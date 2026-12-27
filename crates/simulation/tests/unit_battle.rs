@@ -167,7 +167,8 @@ fn an_early_withdrawal_saves_men() {
         battles.map(|battle| battle.losses()).sum()
     };
     let (left, stayed) = (losses(true), losses(false));
-    assert!(left > 0 && left * 3 < stayed, "{left} {stayed}");
+    // Bunkers that are destroyed after the platoon has left take nobody with them.
+    assert!(left > 0 && left * 7 < stayed * 2, "{left} {stayed}");
 }
 
 #[test]

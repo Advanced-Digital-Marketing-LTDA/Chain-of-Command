@@ -285,8 +285,10 @@ impl UnitBattle {
         if !down {
             let destroyed = hits(attack.tanks as f32, BUNKER_DESTROYED, random).min(self.bunkers);
             self.bunkers -= destroyed;
-            // One of the men inside falls with it.
-            self.in_the_trench = self.in_the_trench.saturating_sub(destroyed);
+            if self.withdrew_at.is_none() {
+                // One of the men inside falls with it.
+                self.in_the_trench = self.in_the_trench.saturating_sub(destroyed);
+            }
         }
     }
 
