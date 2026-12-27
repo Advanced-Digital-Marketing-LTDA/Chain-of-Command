@@ -52,8 +52,12 @@ func play() -> void:
 func _fill_the_table_of_reports() -> void:
 	var day_end: DayEnd = game.get_node("DayEnd")
 	var many: Array[Dictionary] = []
+	var report := {
+		"written_at": 0, "written_claim": "need_help", "written_losses": 10,
+		"arrives_at": 1, "read_claim": "holding", "read_losses": 1, "has_arrived": true,
+	}
 	for _report in 40:
-		many.append(game.war.reports()[0])
+		many.append(report)
 	day_end._add_reports(many)
 	await frames(2)
 	var panel: Control = day_end.get_child(0)
