@@ -329,6 +329,151 @@ fn an_older_order_changes_nothing_once_a_newer_one_is_there() {
     panic!("{overtaken}");
 }
 
+/// Whether this unit's Report of taking over this stretch has come in.
+fn told_it_took_over(sector: &Sector, unit: usize, stretch: usize) -> bool {
+    arrived(sector, unit).any(|report| report.read.claim == Claim::TookOver(stretch))
+}
+
+fn arrived(sector: &Sector, unit: usize) -> impl Iterator<Item = &Report> {
+    let reports = sector.units()[unit].dispatches().reports().iter();
+    reports.filter(|report| report.has_arrived(sector.steps()))
+}
+
+#[test]
+fn a_relieved_unit_stays_off_the_map_after_its_relief_has_left_too() {
+    let mut left = 0;
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, 4, Task::TakeOver(2));
+        if !play_until(&mut sector, |sector| told_it_took_over(sector, 4, 2)) {
+            continue;
+        }
+        order(&mut sector, 4, Task::Withdraw);
+        if play_until(&mut sector, |sector| sector.believed_at(4).is_none()) {
+            assert_eq!(sector.believed_at(2), None, "{seed}");
+            left += 1;
+        }
+    }
+    assert!(left > 15, "{left}");
+}
+
+#[test]
+fn only_one_of_two_units_that_arrive_together_is_on_the_map() {
+    let mut together = 0;
+    for seed in 0..40 {
+        let marching_until = |sector: &Sector, unit: usize| match sector.units()[unit].place() {
+            Place::Marching { arrives_at, .. } => Some(arrives_at),
+            _ => None,
+        };
+        let arrival = |unit: usize| {
+            let mut sector = Sector::new(seed);
+            order(&mut sector, unit, Task::TakeOver(1));
+            play(&mut sector, 15 * MINUTE);
+            marching_until(&sector, unit)
+        };
+        let (Some(fourth), Some(fifth)) = (arrival(4), arrival(5)) else {
+            continue;
+        };
+        // Whoever is faster gets its Order later.
+        let (slow, fast) = if fourth > fifth { (4, 5) } else { (5, 4) };
+        let mut sector = Sector::new(seed);
+        order(&mut sector, slow, Task::TakeOver(1));
+        play(&mut sector, fourth.abs_diff(fifth));
+        order(&mut sector, fast, Task::TakeOver(1));
+        let both = |sector: &Sector| (4..6).all(|unit| told_it_took_over(sector, unit, 1));
+        if !play_until(&mut sector, both) {
+            continue;
+        }
+        let written = |unit: usize| {
+            let mut reports = arrived(&sector, unit);
+            let report = reports.find(|report| report.read.claim == Claim::TookOver(1));
+            report.unwrap().written_at
+        };
+        if written(4) != written(5) || holders(&sector, 1).is_empty() {
+            continue;
+        }
+        assert_eq!(sector.units()[5].place(), Place::Line(1));
+        assert_eq!(sector.believed_at(5), Some(1));
+        assert_eq!(sector.believed_at(4), None);
+        together += 1;
+    }
+    assert!(together > 5, "{together}");
+}
+
+#[test]
+fn a_redirected_unit_is_expected_until_it_reports_from_its_new_stretch() {
+    let (mut on_the_way, mut there) = (0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, 4, Task::TakeOver(0));
+        let nearly_there = |sector: &Sector| match sector.units()[4].place() {
+            Place::Marching { arrives_at, .. } => arrives_at <= sector.steps() + MINUTE,
+            _ => false,
+        };
+        if !play_until(&mut sector, nearly_there) {
+            continue;
+        }
+        order(&mut sector, 4, Task::TakeOver(1));
+        let redirected_at = sector.steps();
+        while sector.ending().is_none() && sector.steps() < redirected_at + 2 * HOUR {
+            let is_there = told_it_took_over(&sector, 4, 1);
+            let expected = (!is_there).then_some(1);
+            assert_eq!(sector.expected_at(4), expected, "{seed}");
+            on_the_way += u32::from(!is_there && told_it_took_over(&sector, 4, 0));
+            there += u32::from(is_there);
+            play(&mut sector, MINUTE);
+        }
+    }
+    assert!(on_the_way > 50 && there > 50, "{on_the_way} {there}");
+}
+
+#[test]
+fn a_unit_that_took_over_and_was_relieved_is_not_expected_back() {
+    let mut relieved = 0;
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, 4, Task::TakeOver(0));
+        play(&mut sector, 20 * MINUTE);
+        order(&mut sector, 5, Task::TakeOver(0));
+        let both = |sector: &Sector| (4..6).all(|unit| told_it_took_over(sector, unit, 0));
+        if !play_until(&mut sector, both) {
+            continue;
+        }
+        order(&mut sector, 4, Task::SendReport);
+        let is_out = |report: &Report| report.read.claim == Claim::Withdrawing;
+        if play_until(&mut sector, |sector| arrived(sector, 4).any(is_out))
+            && sector.steps() < 2 * HOUR
+        {
+            assert_eq!(sector.expected_at(4), None, "{seed}");
+            relieved += 1;
+        }
+    }
+    assert!(relieved > 10, "{relieved}");
+}
+
+#[test]
+fn an_overtaken_order_does_not_hide_a_refusal() {
+    let mut overtaken = 0;
+    for seed in 0..100 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
+        order(&mut sector, 4, Task::TakeOver(0));
+        order(&mut sector, 4, Task::TakeOver(1));
+        play(&mut sector, 15 * MINUTE);
+        let dispatches = sector.units()[4].dispatches();
+        let orders = dispatches.orders();
+        if orders[1].arrives_at <= orders[2].arrives_at
+            || dispatches.answer() != Some(Answer::Refuse)
+        {
+            continue;
+        }
+        let claims = dispatches.reports().iter().map(|it| it.written.claim);
+        let refusals = [Claim::Received(Answer::Refuse); 2];
+        assert_eq!(claims.collect::<Vec<_>>(), refusals, "{seed}");
+        overtaken += 1;
+    }
+    assert!(overtaken > 10, "{overtaken}");
+}
+
 #[test]
 fn commanders_refuse_without_trust_and_stay_where_they_are() {
     let (mut refused, mut went) = (0, 0);

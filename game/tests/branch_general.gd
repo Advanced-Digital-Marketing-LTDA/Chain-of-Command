@@ -20,6 +20,15 @@ func play() -> void:
 	await press_last_button("Remove commander")
 	check(war.relations().fear == 15, "nobody is removed twice")
 
+	await click_map(spot_of(0) + Vector2(0.0, 55.0))
+	check(reads("1st Company, at the lakeshore"), "clicking the text below a unit chooses it")
+	await press_key(KEY_6)
+	check(reads("6th Company, in reserve"), "a number key chooses a unit")
+	await press_key(KEY_7)
+	check(reads("6th Company, in reserve"), "a number without a unit changes nothing")
+	await click_map(spot_of(0) - Vector2(0.0, 120.0))
+	check(war.unit_orders(5).size() == 1 and reads("6th Company, in reserve"), "clicking an empty place on the map sends nobody")
+
 	await click_unit(4)
 	await press_button("Send two engineers")
 	check(war.units()[4].engineers_sent and not war.units()[5].engineers_sent, "engineers go to the chosen unit")
@@ -66,12 +75,23 @@ func play() -> void:
 
 ## Clicks a unit where it is drawn on the Situation Map.
 func click_unit(unit: int) -> void:
-	var map: SituationMap = root.find_children("*", "SituationMap", true, false)[0]
-	await frames(2)
+	await click_map(spot_of(unit))
+
+
+func spot_of(unit: int) -> Vector2:
+	return situation_map().spot_of(unit)
+
+
+func situation_map() -> SituationMap:
+	return root.find_children("*", "SituationMap", true, false)[0]
+
+
+## Clicks this place on the Situation Map.
+func click_map(spot: Vector2) -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
-	click.position = map.global_position + map.spot_of(unit)
+	click.position = situation_map().global_position + spot
 	click.global_position = click.position
 	root.push_input(click, true)
 	await frames(2)

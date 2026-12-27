@@ -3,7 +3,6 @@ extends Control
 ## The Branch General's map of the sector. It shows only what the Reports say.
 
 signal unit_pressed(unit: int)
-signal stretch_pressed(stretch: int)
 
 const SNOW := Color(0.86, 0.89, 0.93)
 const WOODS := Color(0.62, 0.71, 0.68)
@@ -12,6 +11,8 @@ const SOVIET := Color(0.5, 0.07, 0.06)
 const INK := Color(0.12, 0.15, 0.2)
 const CHOSEN := Color(0.95, 0.68, 0.15)
 const UNIT := Vector2(76.0, 44.0)
+## A unit can be clicked on its name and the two lines below it as well.
+const CLICK_AREA := Rect2(-70.0, -50.0, 140.0, 116.0)
 ## How far down the map the front runs, and the units in reserve wait.
 const LINE := 0.5
 const RESERVE := 0.84
@@ -38,11 +39,9 @@ func _gui_input(event: InputEvent) -> void:
 	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
 		return
 	for unit in _units.size():
-		if Rect2(spot_of(unit) - UNIT / 2.0, UNIT).has_point(click.position):
+		if CLICK_AREA.has_point(click.position - spot_of(unit)):
 			unit_pressed.emit(unit)
 			return
-	if click.position.y < size.y * (RESERVE - 0.12):
-		stretch_pressed.emit(int(click.position.x / _width()))
 
 
 ## The middle of this unit on the map.
@@ -94,6 +93,8 @@ func _draw_unit(unit: int) -> void:
 	draw_line(box.position, box.end, SNOW, 2.0, true)
 	draw_line(box.position + Vector2(0.0, UNIT.y), box.position + Vector2(UNIT.x, 0.0), SNOW, 2.0, true)
 	if unit == _chosen:
+		# The dark edge stands out from the snow and the woods.
+		draw_rect(box.grow(4.0), INK, false, 8.0)
 		draw_rect(box.grow(4.0), CHOSEN, false, 4.0)
 	_write_centered(middle - Vector2(0.0, UNIT.y / 2.0 + 10.0), WarText.UNITS[unit], INK)
 	_write_centered(middle + Vector2(0.0, UNIT.y / 2.0 + 20.0), _units[unit].news, INK)

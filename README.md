@@ -37,7 +37,13 @@ As the Platoon Leader:
 | O | Read the Order |
 | H | Hide or show the list of keys |
 
-The Branch General uses the buttons on screen.
+As the Branch General:
+
+| Key | Does |
+| --- | --- |
+| 1 to 6, or left click on a company | Choose a company |
+
+Everything else is done with the buttons on screen.
 
 ## Build and run
 

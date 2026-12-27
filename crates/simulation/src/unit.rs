@@ -226,7 +226,7 @@ impl Unit {
                     continue;
                 }
             }
-            self.report(Claim::Received(Answer::Obey), now, stretches);
+            self.report(Claim::Received(self.in_charge.answer()), now, stretches);
             if counts {
                 self.set_out(order.task, now);
             }

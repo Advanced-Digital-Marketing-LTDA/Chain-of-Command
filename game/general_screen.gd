@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const SIDE_WIDTH := 540.0
 const TOP_BAR := 60.0
-const RULES := "An Order takes the Staff 5 to 15 minutes, and a march 20 to 35. If no link works, a Runner takes 20 to 40 more. Two gaps in the line lose the sector, and so does one that stays open for two hours."
+const RULES := "Click a company or press 1 to 6 to choose it. An Order takes the Staff 5 to 15 minutes, and a march 20 to 35. If no link works, a Runner takes 20 to 40 more. Two gaps in the line lose the sector, and so does one that stays open for two hours."
 
 var _war: WarSession
 var _map: SituationMap
@@ -39,7 +39,6 @@ func _ready() -> void:
 	_map = SituationMap.new()
 	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map.unit_pressed.connect(choose)
-	_map.stretch_pressed.connect(_send_there)
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -76,6 +75,7 @@ func _build_unit(side: VBoxContainer) -> void:
 	go_to.add_child(Ui.label("Send to:"))
 	for stretch in WarText.STRETCHES.size():
 		_go_to.append(Ui.button(WarText.STRETCHES[stretch], _send_there.bind(stretch)))
+		_go_to[stretch].accessibility_name = "Send to: " + WarText.STRETCHES[stretch]
 		go_to.add_child(_go_to[stretch])
 	side.add_child(go_to)
 	var others := HBoxContainer.new()
@@ -97,6 +97,7 @@ func _build_guns(side: VBoxContainer) -> void:
 	for stretch in WarText.STRETCHES.size():
 		var button := Ui.button(WarText.STRETCHES[stretch], _aim_guns.bind(stretch))
 		button.toggle_mode = true
+		button.accessibility_name = "Guns fire for: " + WarText.STRETCHES[stretch]
 		_guns.append(button)
 		guns.add_child(button)
 	side.add_child(guns)

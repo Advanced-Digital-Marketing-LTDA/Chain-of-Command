@@ -362,10 +362,13 @@ impl Sector {
     /// writes otherwise, it is where it started the day.
     pub fn believed_at(&self, unit: usize) -> Option<usize> {
         let (since, stretch) = self.last_heard_at(unit);
-        // Whoever took over there later has relieved it.
+        // Whoever took over there later has relieved it, wherever they went after that. Of two units
+        // that arrive together, the last one stays.
         let relieved = (0..self.units.len()).any(|other| {
-            let (later, there) = self.last_heard_at(other);
-            other != unit && there == stretch && later > since
+            let mut takeovers = self.heard_takeovers(other);
+            other != unit
+                && takeovers
+                    .any(|(at, there)| Some(there) == stretch && (at, other) > (since, unit))
         });
         stretch.filter(|_| !relieved)
     }
@@ -378,26 +381,37 @@ impl Sector {
         let Task::TakeOver(to) = last.task else {
             return None;
         };
-        let (heard, there) = self.last_heard_at(unit);
-        let is_there = there.is_some() && heard > last.written_at;
+        let mut takeovers = self.heard_takeovers(unit);
+        let got_there = takeovers.any(|(at, there)| there == to && at > last.written_at);
         let overdue = self.steps >= last.written_at + 2 * HOUR;
-        (!is_there && !overdue).then_some(to)
+        (!got_there && !overdue).then_some(to)
     }
 
-    fn last_heard_at(&self, unit: usize) -> (u64, Option<usize>) {
+    /// Every stretch this unit has reported taking over, and when it wrote that.
+    fn heard_takeovers(&self, unit: usize) -> impl Iterator<Item = (u64, usize)> {
+        let heard = self.heard_moves(unit);
+        heard.filter_map(|(at, stretch)| Some((at, stretch?)))
+    }
+
+    /// Every time this unit has reported taking over a stretch or leaving the line.
+    fn heard_moves(&self, unit: usize) -> impl Iterator<Item = (u64, Option<usize>)> {
         let reports = self.units[unit].dispatches().reports().iter();
-        let told = reports
+        reports
             .filter(|report| report.has_arrived(self.steps))
             .filter_map(|report| match report.read.claim {
                 Claim::TookOver(stretch) => Some((report.written_at, Some(stretch))),
                 Claim::Withdrawing => Some((report.written_at, None)),
                 _ => None,
-            });
+            })
+    }
+
+    fn last_heard_at(&self, unit: usize) -> (u64, Option<usize>) {
         let start = match starts_at(unit) {
             Place::Line(stretch) => Some(stretch),
             Place::Reserve | Place::Marching { .. } => None,
         };
-        told.max_by_key(|(written_at, _)| *written_at)
+        self.heard_moves(unit)
+            .max_by_key(|(written_at, _)| *written_at)
             .unwrap_or((0, start))
     }
 }

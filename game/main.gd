@@ -153,7 +153,12 @@ func _press(key: Key) -> void:
 			save_war()
 		KEY_F9:
 			load_war()
-	if war.is_general() or war.leader_has_fallen() or war.ending():
+	if war.is_general():
+		var unit := key - KEY_1
+		if unit >= 0 and unit < war.units().size():
+			_general.choose(unit)
+		return
+	if war.leader_has_fallen() or war.ending():
 		return
 	match key:
 		KEY_1, KEY_2, KEY_3, KEY_4:

@@ -540,7 +540,8 @@ impl War {
         } else if counts && !self.withdrawn && self.officer_refuses() {
             self.answer_for_themselves();
         } else {
-            self.report(self.as_they_write(Claim::Received(Answer::Obey)), 1);
+            let answer = self.in_charge.answer();
+            self.report(self.as_they_write(Claim::Received(answer)), 1);
         }
     }
 
