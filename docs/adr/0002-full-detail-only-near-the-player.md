@@ -1,0 +1,11 @@
+# Full battle detail only near the player
+
+Decided 27 December 2026.
+
+The Battlefield the player is on simulates every soldier. All other fighting uses simplified math on whole units. Simulating every soldier everywhere would cost far more to run, and the player would see almost none of it.
+
+## Consequences
+
+- The two methods must give similar results. Otherwise the Post a player picks would change who wins.
+- A property test runs the same fights through both methods across many random seeds and compares wins and losses. Any change to combat rules has to pass it.
+- When the player is Branch General, every fight uses the simplified math, including the platoon's.
