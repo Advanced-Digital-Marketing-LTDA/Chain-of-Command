@@ -80,6 +80,7 @@ func _build_unit(side: VBoxContainer) -> void:
 	var choices := HBoxContainer.new()
 	for unit in WarText.UNITS.size():
 		var choice := Ui.button("%d" % (unit + 1), choose.bind(unit))
+		choice.accessibility_name = WarText.UNITS[unit]
 		choice.toggle_mode = true
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_choices.append(choice)
