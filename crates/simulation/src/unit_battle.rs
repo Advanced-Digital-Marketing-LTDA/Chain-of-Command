@@ -204,11 +204,7 @@ impl UnitBattle {
         let marching = self.withdrew_at.is_some() && marched < REAR - LINE;
         let distance = (LINE + marched - attack.front).abs();
         let closeness = (1.0 - distance / FURTHEST_SHOT).max(0.0);
-        // Men keep down while tanks come ahead of their infantry.
-        let down = !attack.beaten
-            && attack.tanks > 0
-            && attack.tanks_at < LINE
-            && attack.front < LINE - SQUADS_OPEN_FIRE_WITHIN;
+        let down = attack.keeps_the_platoon_down();
         if !down && !marching {
             self.platoon_shoots(attack, closeness, random);
         }
@@ -334,6 +330,14 @@ impl Attack {
         } else {
             Cover::None
         }
+    }
+
+    /// Men keep down while tanks come ahead of their infantry.
+    fn keeps_the_platoon_down(&self) -> bool {
+        !self.beaten
+            && self.tanks > 0
+            && self.tanks_at < LINE
+            && self.front < LINE - SQUADS_OPEN_FIRE_WITHIN
     }
 
     fn escorts_tanks(&self) -> bool {
