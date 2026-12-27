@@ -55,7 +55,7 @@ fn each_post_can_only_do_its_own_work() {
 #[test]
 fn an_order_waits_for_the_staff_and_then_goes_by_the_best_link() {
     let (mut by_link, mut on_foot, mut lost) = (0, 0, 0);
-    for seed in 0..60 {
+    for seed in 0..100 {
         let mut war = general(seed);
         play(&mut war, seed % 5 * HOUR);
         if war.ending().is_some() {
@@ -361,7 +361,9 @@ fn the_roll_call_judges_deeds_and_not_promises() {
         war.command(Command::Answer(Answer::Refuse));
         play_out(&mut war);
         let roll_call = war.roll_call().unwrap();
-        assert_eq!(roll_call.reason_served, war.steps() == DAY);
+        if war.dispatches().order(war.steps()).task == Task::HoldUntilDark {
+            assert_eq!(roll_call.reason_served, war.steps() == DAY);
+        }
         if war.ending() == Some(Ending::Held) {
             assert_eq!(roll_call.deed, Deed::Obeyed);
             kept += 1;

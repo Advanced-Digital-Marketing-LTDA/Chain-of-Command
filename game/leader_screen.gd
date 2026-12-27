@@ -17,7 +17,7 @@ const MEANINGS: Dictionary[String, String] = {
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers"]
-const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nR  send a Report\nO  read the Order"
+const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nR  send a Report\nO  read the Order\nH  hide this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
@@ -33,6 +33,7 @@ var _losses: Label
 var _untruth := 0
 var _two_runners: Button
 var _squads: Label
+var _keys: VBoxContainer
 var _link: Label
 
 
@@ -42,7 +43,8 @@ func _ready() -> void:
 	_link = Ui.label("", &"QuietLabel")
 	squads.add_child(_squads)
 	squads.add_child(_link)
-	Ui.panel(self, Control.PRESET_BOTTOM_RIGHT).add_child(Ui.label(KEYS, &"QuietLabel"))
+	_keys = Ui.panel(self, Control.PRESET_BOTTOM_RIGHT)
+	_keys.add_child(Ui.label(KEYS, &"QuietLabel"))
 	_build_order()
 	_build_report()
 
@@ -81,6 +83,10 @@ func close_report() -> void:
 	_panel(_report).hide()
 
 
+func show_or_hide_keys() -> void:
+	_panel(_keys).visible = not _panel(_keys).visible
+
+
 ## Chooses one squad, or all of them with -1.
 func choose(squad: int) -> void:
 	if squad == -1:
@@ -95,7 +101,9 @@ func show_war() -> void:
 	for squad in strengths.size():
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
-		lines.append("%s%s: %s" % [mark, its_name, WarText.men(strengths[squad])])
+		var keeps_down := ", keeping down" if _war.is_down(squad) else ""
+		lines.append("%s%s: %s%s" % [mark, its_name, WarText.men(strengths[squad]), keeps_down])
+	lines.append("Your charges against tanks: %d" % _war.leader_charges())
 	_squads.text = "\n".join(lines)
 	_link.text = _links()
 	_show_report()

@@ -12,6 +12,8 @@ use crate::{
 const HOUR: u64 = steps_in(60 * 60);
 const NOON: u64 = 2 * HOUR;
 const DARK: u64 = 6 * HOUR;
+/// How long before an attack its barrage begins.
+const BARRAGE_BEFORE: u64 = steps_in(6 * 60);
 /// How long a platoon has to leave the line once it is told to.
 const TIME_TO_LEAVE: u64 = steps_in(15 * 60);
 /// Headquarters demands a Report after this long without one.
@@ -35,6 +37,10 @@ pub enum Command {
     Shoot(Spot),
     SendSquad(usize, Spot),
     CallSquad(usize),
+    /// Whether this squad keeps down instead of shooting.
+    KeepDown(usize, bool),
+    /// Sends two men of this squad after the nearest tank.
+    HuntTank(usize),
     /// Answers the Order that counts, which also confirms it.
     Answer(Answer),
     /// Writes whatever the player likes, true or not. If it goes on foot, this many runners take it.
@@ -79,6 +85,8 @@ pub enum Alert {
     ShellingBegan,
     AttackBegan,
     AttackBeaten,
+    TankDestroyed,
+    BunkerLost,
     ReserveArrived,
     EngineersArrived,
     WireCut,
@@ -173,6 +181,8 @@ impl War {
             }
             Command::SendSquad(squad, spot) => self.battle.send(squad, spot),
             Command::CallSquad(squad) => self.battle.follow(squad),
+            Command::KeepDown(squad, down) => self.battle.keep_down(squad, down),
+            Command::HuntTank(squad) => self.battle.hunt(squad),
             Command::Answer(answer) => {
                 if self.dispatches.answer != Some(answer) {
                     self.dispatches.answer = Some(answer);
@@ -198,6 +208,10 @@ impl War {
         self.steps += 1;
         let now = self.steps;
         let mut alerts = Vec::new();
+        let attack_ahead = self.battle.next_wave_at() == now + BARRAGE_BEFORE;
+        if self.ending.is_none() && attack_ahead && self.shelling.prepare_attack(now) {
+            alerts.push(Alert::ShellingBegan);
+        }
         let landed = self.shelling.step(now, &mut self.random);
         if landed.as_ref().is_some_and(|shell| shell.begins) {
             alerts.push(Alert::ShellingBegan);
@@ -245,6 +259,8 @@ impl War {
                     alerts.push(Alert::LeaderFell);
                 }
                 Event::RunnerFell(report) => self.dispatches.runner_fell(*report),
+                Event::TankDestroyed => alerts.push(Alert::TankDestroyed),
+                Event::BunkerLost => alerts.push(Alert::BunkerLost),
                 Event::RunnerPresumedDead => alerts.push(Alert::RunnerPresumedDead),
             }
         }
@@ -272,6 +288,9 @@ impl War {
     fn lead(&mut self, attack_beaten: bool) {
         if self.withdrawn {
             return;
+        }
+        if self.steps.is_multiple_of(u64::from(Self::STEPS_PER_SECOND)) {
+            self.battle.squads_decide();
         }
         let order = self.dispatches.order(self.steps);
         let leaves_at = match order.task {

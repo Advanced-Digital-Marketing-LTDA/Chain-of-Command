@@ -2,8 +2,9 @@ use proptest::prelude::*;
 use simulation::{Alert, Battlefield, Post, War};
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
-/// 24 barrages of 30 shells, since barrages are at least an hour apart and snow hides craters after a day.
-const MOST_CRATERS: usize = 720;
+/// 24 barrages of 30 shells, since barrages are at least an hour apart and snow hides craters after a
+/// day, and 40 more before each of the three attacks.
+const MOST_CRATERS: usize = 840;
 
 /// Steps at which barrages began and shells fell over this many steps.
 fn watch(war: &mut War, steps: u64) -> (Vec<u64>, Vec<u64>) {
@@ -30,19 +31,46 @@ proptest! {
     fn barrages_follow_their_rhythm(seed: u64) {
         let (barrages, shells) = watch(&mut War::new(seed, Post::PlatoonLeader), 24 * HOUR);
         prop_assert!((HOUR / 12..=HOUR / 4).contains(&barrages[0]));
-        prop_assert!(barrages.len() >= 4);
-        for (index, began) in barrages.iter().enumerate() {
-            let next = barrages.get(index + 1).copied().unwrap_or(u64::MAX);
-            let fell: Vec<u64> = shells.iter().copied().filter(|shell| (*began..next).contains(shell)).collect();
-            prop_assert_eq!(fell[0], *began);
+        // The day is over by now, so no attacks are being prepared.
+        let night: Vec<u64> = barrages.into_iter().filter(|began| *began > 6 * HOUR).collect();
+        prop_assert!(night.len() >= 3);
+        for pair in night.windows(2) {
+            let fell: Vec<u64> = shells.iter().copied().filter(|shell| (pair[0]..pair[1]).contains(shell)).collect();
+            prop_assert_eq!(fell[0], pair[0]);
             for pair in fell.windows(2) {
                 prop_assert!((20..=160).contains(&(pair[1] - pair[0])));
             }
-            if next != u64::MAX {
-                prop_assert!((12..=30).contains(&fell.len()));
-                prop_assert!((HOUR..=6 * HOUR).contains(&(next - fell[fell.len() - 1])));
+            prop_assert!((12..=30).contains(&fell.len()));
+            prop_assert!((HOUR..=6 * HOUR).contains(&(pair[1] - fell[fell.len() - 1])));
+        }
+    }
+
+    #[test]
+    fn every_attack_is_prepared_with_a_barrage_on_the_line(seed: u64) {
+        let mut war = War::new(seed, Post::PlatoonLeader);
+        let mut landed: Vec<(u64, simulation::Crater)> = Vec::new();
+        let mut attacks = 0;
+        while war.ending().is_none() {
+            let alerts = war.step();
+            if let Some(newest) = war.craters().last().copied()
+                && landed.last().is_none_or(|(_, last)| *last != newest)
+            {
+                landed.push((war.steps(), newest));
+            }
+            if alerts.contains(&Alert::AttackBegan) {
+                attacks += 1;
+                let began = war.steps() - HOUR / 10;
+                let barrage: Vec<_> = landed.iter().filter(|(at, _)| *at >= began).collect();
+                prop_assert_eq!(barrage[0].0, began);
+                prop_assert!(barrage.len() >= 40);
+                for (_, crater) in &barrage[..40] {
+                    prop_assert!(crater.x.abs() <= 60.0 && (7.0..=57.0).contains(&crater.z));
+                }
+                let reaches = |test: &dyn Fn(f32) -> bool| barrage[..40].iter().any(|(_, crater)| test(crater.z));
+                prop_assert!(reaches(&|z| z < 22.0) && reaches(&|z| z > 42.0));
             }
         }
+        prop_assert!(attacks > 0);
     }
 
     #[test]

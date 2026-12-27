@@ -11,6 +11,11 @@ const CUT := Color(0.9, 0.1, 0.1)
 var _spruce := SpruceMesh.build()
 var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
+var _trench := MeshInstance3D.new()
+var _posts := MeshInstance3D.new()
+var _strands := MeshInstance3D.new()
+## Gaps in the barbed wire as it is drawn now.
+var _gaps_drawn: PackedFloat32Array = []
 
 @onready var _ground: MeshInstance3D = $Ground
 @onready var _trees: Node3D = $Trees
@@ -20,6 +25,10 @@ var _cuts := MultiMeshInstance3D.new()
 @onready var _leader: MultiMeshInstance3D = $Leader
 @onready var _fallen_finns: MultiMeshInstance3D = $FallenFinns
 @onready var _fallen_soviets: MultiMeshInstance3D = $FallenSoviets
+@onready var _tanks: MultiMeshInstance3D = $Tanks
+@onready var _wrecks: MultiMeshInstance3D = $Wrecks
+@onready var _bunkers: MultiMeshInstance3D = $Bunkers
+@onready var _ruins: MultiMeshInstance3D = $Ruins
 @onready var _chosen: MultiMeshInstance3D = $Chosen
 @onready var _shots: MeshInstance3D = $Shots
 
@@ -33,10 +42,20 @@ func _ready() -> void:
 	_soviets.multimesh = _many(soviet)
 	_fallen_soviets.multimesh = _many(soviet)
 	_leader.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.LEADER_HAT))
+	_tanks.multimesh = _many(TankMesh.build())
+	_wrecks.multimesh = _many(TankMesh.build_wreck())
+	_bunkers.multimesh = _many(WorksMesh.build_bunker())
+	_ruins.multimesh = _many(WorksMesh.build_ruin())
 	_chosen.multimesh = _many(_ring(CHOSEN, 0.75))
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
 	add_child(_wire)
+	_trench.mesh = WorksMesh.build_trench(WarSession.trench())
+	add_child(_trench)
+	add_child(_posts)
+	_strands.mesh = ImmediateMesh.new()
+	_strands.material_override = _glowing(WIRE)
+	add_child(_strands)
 	_cuts.multimesh = _many(_ring(CUT, 3.0))
 	add_child(_cuts)
 	_shots.mesh = ImmediateMesh.new()
@@ -49,10 +68,17 @@ func show_ground(war: WarSession) -> void:
 	_ground.mesh = ground
 	_plant(war.tree_transforms())
 	_draw_lines(_wire, war.wire(), 0.6)
+	_draw_barbed_wire(war.gaps())
 
 
 func show_moving(war: WarSession, chosen_squads: Array[int]) -> void:
 	_place(_craters.multimesh, war.crater_transforms())
+	if war.gaps() != _gaps_drawn:
+		_draw_barbed_wire(war.gaps())
+	_place(_tanks.multimesh, war.tank_transforms(false))
+	_place(_wrecks.multimesh, war.tank_transforms(true))
+	_place(_bunkers.multimesh, war.bunker_transforms(false))
+	_place(_ruins.multimesh, war.bunker_transforms(true))
 	var finns := war.fighter_transforms("finns", false)
 	finns.append_array(war.fighter_transforms("engineers", false))
 	_place(_finns.multimesh, finns)
@@ -65,13 +91,21 @@ func show_moving(war: WarSession, chosen_squads: Array[int]) -> void:
 	_place(_fallen_soviets.multimesh, war.fighter_transforms("soviets", true))
 	var chosen: Array[Transform3D] = []
 	for squad in chosen_squads:
-		chosen.append_array(war.squad_transforms(squad))
+		for man in war.squad_transforms(squad):
+			chosen.append(Transform3D(Basis.IDENTITY, Vector3(man.origin.x, 0.1, man.origin.z)))
 	_place(_chosen.multimesh, chosen)
 	_draw_lines(_shots, war.shots(), 1.2)
 	var cuts: Array[Transform3D] = []
 	for cut in war.wire_cuts():
 		cuts.append(Transform3D(Basis.IDENTITY, Vector3(cut.x, 0.4, cut.y)))
 	_place(_cuts.multimesh, cuts)
+
+
+func _draw_barbed_wire(gaps: PackedFloat32Array) -> void:
+	_gaps_drawn = gaps
+	var corners := WarSession.barbed_wire()
+	_posts.mesh = WorksMesh.build_posts(corners, gaps)
+	_draw_lines(_strands, WorksMesh.strands(corners, gaps), 0.8)
 
 
 ## Draws a line between each pair of points, this high above the ground.

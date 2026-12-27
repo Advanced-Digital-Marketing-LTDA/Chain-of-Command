@@ -2,8 +2,9 @@
 
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Command, Deed, Detachment, Ending, Fighter, Mistake, News,
-    Order, Post, Report, Role, Session, Speed, Spot, Task, Temperament, War,
+    Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Ending, Fighter,
+    Mistake, News, Order, Post, Report, Role, Session, Speed, Spot, Tank, TankState, Task,
+    Temperament, War, Works,
 };
 
 struct ChainOfCommand;
@@ -153,6 +154,65 @@ impl WarSession {
             .collect()
     }
 
+    /// One transform per tank here, for a life-size mesh that faces -z.
+    #[func]
+    fn tank_transforms(&self, destroyed: bool) -> Array<Transform3D> {
+        let wanted = |tank: &&Tank| {
+            if destroyed {
+                tank.state == TankState::Destroyed
+            } else {
+                tank.runs()
+            }
+        };
+        let tanks = self.session.war().battle().tanks().iter();
+        let transform = |tank: &Tank| {
+            let place = tank.drawn_at(self.session.part_of_step());
+            let facing = Basis::from_axis_angle(Vector3::UP, tank.heading);
+            Transform3D::new(facing, Vector3::new(place.x, 0.0, place.z))
+        };
+        tanks.filter(wanted).map(transform).collect()
+    }
+
+    #[func]
+    fn tanks_destroyed(&self) -> i32 {
+        count(self.session.war().battle().tanks_destroyed())
+    }
+
+    /// One transform per bunker, for a life-size mesh.
+    #[func]
+    fn bunker_transforms(&self, destroyed: bool) -> Array<Transform3D> {
+        let bunkers = self.session.war().battle().works().bunkers().iter();
+        let transform = |bunker: &Bunker| standing_at(bunker.spot.x, bunker.spot.z, 1.0);
+        bunkers
+            .filter(|bunker| bunker.destroyed == destroyed)
+            .map(transform)
+            .collect()
+    }
+
+    /// Two opposite corners of the trench.
+    #[func]
+    fn trench() -> PackedVector2Array {
+        Works::trench().map(vector).into_iter().collect()
+    }
+
+    /// Two opposite corners of the barbed wire.
+    #[func]
+    fn barbed_wire() -> PackedVector2Array {
+        Works::barbed_wire().map(vector).into_iter().collect()
+    }
+
+    /// How far along the barbed wire tanks have flattened it, as x.
+    #[func]
+    fn gaps(&self) -> PackedFloat32Array {
+        let gaps = self.session.war().battle().works().gaps();
+        gaps.iter().copied().collect()
+    }
+
+    #[func]
+    fn gap_width() -> f32 {
+        Works::GAP_WIDTH
+    }
+
     /// Men in each squad who can still fight. The reserve comes last, once it has arrived.
     #[func]
     fn squad_strengths(&self) -> PackedInt32Array {
@@ -172,6 +232,13 @@ impl WarSession {
     #[func]
     fn leader_has_fallen(&self) -> bool {
         self.session.war().battle().leader().fallen
+    }
+
+    /// Charges that the Platoon Leader still carries.
+    #[func]
+    fn leader_charges(&self) -> i32 {
+        let charges = self.session.war().battle().leader().charges;
+        i32::try_from(charges).expect("nobody carries that many")
     }
 
     /// The start and end of every shot in the air, one after the other.
@@ -203,6 +270,23 @@ impl WarSession {
     #[func]
     fn call_squad(&mut self, squad: i32) {
         self.session.command(Command::CallSquad(whole(squad)));
+    }
+
+    /// Has a squad keep down, or open fire again.
+    #[func]
+    fn keep_down(&mut self, squad: i32, down: bool) {
+        self.session.command(Command::KeepDown(whole(squad), down));
+    }
+
+    #[func]
+    fn is_down(&self, squad: i32) -> bool {
+        self.session.war().battle().is_down(whole(squad))
+    }
+
+    /// Sends two men of a squad after the nearest tank.
+    #[func]
+    fn hunt_tank(&mut self, squad: i32) {
+        self.session.command(Command::HuntTank(whole(squad)));
     }
 
     /// Answers the Order with obey, improvise or refuse.
@@ -473,10 +557,17 @@ impl WarSession {
     fn transform_of(&self, fighter: &Fighter) -> Transform3D {
         let place = fighter.drawn_at(self.session.part_of_step());
         let mut facing = Basis::from_axis_angle(Vector3::UP, fighter.heading);
-        let mut height = 0.0;
+        let battle = self.session.war().battle();
+        let dug_in = matches!(
+            battle.works().cover_at(place),
+            Cover::Trench | Cover::Bunker
+        );
+        let mut height = if dug_in { -0.5 } else { 0.0 };
         if fighter.fallen {
             facing = facing * Basis::from_axis_angle(Vector3::RIGHT, std::f32::consts::FRAC_PI_2);
             height = 0.2;
+        } else if battle.keeps_down(fighter) {
+            facing = facing * Basis::from_scale(Vector3::new(1.0, 0.6, 1.0));
         }
         Transform3D::new(facing, Vector3::new(place.x, height, place.z))
     }
@@ -487,6 +578,8 @@ fn alert_name(alert: Alert) -> GString {
         Alert::ShellingBegan => "shelling_began",
         Alert::AttackBegan => "attack_began",
         Alert::AttackBeaten => "attack_over",
+        Alert::TankDestroyed => "tank_destroyed",
+        Alert::BunkerLost => "bunker_lost",
         Alert::ReserveArrived => "reserve_arrived",
         Alert::EngineersArrived => "engineers_arrived",
         Alert::WireCut => "wire_cut",

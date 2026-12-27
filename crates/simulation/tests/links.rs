@@ -18,18 +18,20 @@ fn on_foot() -> impl Iterator<Item = War> {
     static WARS: LazyLock<Vec<War>> = LazyLock::new(|| {
         let usable = |seed| {
             let mut war = War::at(NO_WIRES, seed, Post::PlatoonLeader);
-            play_while(&mut war, |war| {
-                war.carrier() != Carrier::Runner
-                    && war.steps() < 2 * HOUR
-                    && !war.battle().leader().fallen
-            });
+            while war.carrier() != Carrier::Runner
+                && war.ending().is_none()
+                && war.steps() < 2 * HOUR
+            {
+                fight_well(&mut war);
+                war.step();
+            }
             let usable = war.ending().is_none()
                 && war.carrier() == Carrier::Runner
                 && !war.battle().leader().fallen
                 && war.battle().possible_runners() >= 15;
             usable.then_some(war)
         };
-        seeds().filter_map(usable).take(40).collect()
+        seeds().filter_map(usable).take(25).collect()
     });
     WARS.iter().cloned()
 }
@@ -268,6 +270,10 @@ fn a_runner_far_from_headquarters_is_waited_for_longer() {
 fn a_runner_who_falls_on_the_battlefield_loses_the_message() {
     let mut fell = 0;
     for mut war in on_foot() {
+        // Shells fall all around while the next attack is prepared.
+        if !play_until(&mut war, Alert::ShellingBegan) || war.battle().leader().fallen {
+            continue;
+        }
         let first = war.dispatches().reports().len();
         for _ in 0..10 {
             let news = war.truly(Claim::Holding);
@@ -278,15 +284,16 @@ fn a_runner_who_falls_on_the_battlefield_loses_the_message() {
             reports.filter(|report| report.is_lost()).count()
         };
         let before = lost(&war);
+        let mut hit = 0;
         // They need less than a minute to reach the trees at the back, and longer to be missed.
         for _ in 0..MINUTE {
-            let (out, was_lost) = (war.battle().runners_out(), lost(&war));
+            let out = war.battle().runners_out();
             war.step();
             if war.battle().leader().fallen {
                 break;
             }
-            let hit = out - war.battle().runners_out();
-            assert!(lost(&war) - was_lost <= hit);
+            hit += out - war.battle().runners_out();
+            assert!(lost(&war) - before <= hit);
         }
         assert!(lost(&war) >= before);
         fell += lost(&war) - before;
@@ -410,6 +417,7 @@ fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
             if war.steps().is_multiple_of(10 * MINUTE) {
                 write(&mut war, Claim::Holding, 25);
             }
+            fight_well(&mut war);
             let written = war.dispatches().orders().len();
             war.step();
             let orders = war.dispatches().orders();

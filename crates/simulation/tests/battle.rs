@@ -412,10 +412,10 @@ fn held(seeds: std::ops::Range<u64>, prepare: impl Fn(&mut War) + Sync) -> (usiz
 
 #[test]
 fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
-    let (in_the_trees, losses) = held(0..24, |_| {});
-    assert!((5..=19).contains(&in_the_trees), "{in_the_trees} of 24");
-    assert!((240..=840).contains(&losses), "{losses}");
-    let (in_the_open, _) = held(0..24, |war| {
+    let (in_the_trees, losses) = held(0..48, |_| {});
+    assert!((6..=30).contains(&in_the_trees), "{in_the_trees} of 48");
+    assert!((720..=1_680).contains(&losses), "{losses}");
+    let (in_the_open, _) = held(0..48, |war| {
         for squad in 0..3 {
             let x = (squad as f32 - 1.0) * 36.0;
             war.command(Command::SendSquad(squad, Spot::new(x, 18.0)));
@@ -443,7 +443,9 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
         // Finns keep their place in the list, so none of them gets up again.
         assert!(index >= 40 || man.fallen || !fallen_before[index]);
         let step = man.spot.distance(man.was);
-        assert!(step <= 1.6 / 20.0 + 0.001);
+        // Men who go after a tank run.
+        let fastest = if is_soviet(man.role) { 1.4 } else { 3.0 };
+        assert!(step <= fastest / 20.0 + 0.001);
         assert!(!(man.fallen && fallen_before.get(index) == Some(&true) && step > 0.0));
     }
     for shot in battle.shots() {

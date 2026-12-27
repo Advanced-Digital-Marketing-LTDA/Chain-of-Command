@@ -92,6 +92,18 @@ _Avoid_: Operator, signaller
 A man from Headquarters who is trained to repair a cut telephone wire.
 _Avoid_: Sapper, technician
 
+**Charge**:
+Explosives that a man carries to destroy a tank from a few metres away.
+_Avoid_: Grenade, Molotov, anti-tank weapon
+
+**Keeping Down**:
+Staying low in cover without shooting, so that the enemy hardly sees the squad. It ends when the squad opens fire.
+_Avoid_: Hiding, ambush, stealth
+
+**Bunker**:
+A log shelter with a machine gun, built into the platoon's line. The men inside work the gun.
+_Avoid_: Pillbox, fort
+
 **Roll Call**:
 The count of a platoon's men after a battle. It always exposes a false Report about losses and any hidden disobedience.
 _Avoid_: Debrief, summary

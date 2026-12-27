@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ground::LINE;
 use crate::war::steps_in;
 use crate::{Battlefield, SeededRandom, Spot};
 
@@ -9,6 +10,8 @@ const FIRST_BARRAGE: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
 const BETWEEN_BARRAGES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(6 * 60 * 60);
 const BETWEEN_SHELLS: RangeInclusive<u64> = steps_in(1)..=steps_in(8);
 const SHELLS_IN_A_BARRAGE: RangeInclusive<u64> = 12..=30;
+/// An attack is prepared with this many shells on and around the platoon's line.
+const SHELLS_BEFORE_AN_ATTACK: u64 = 40;
 /// Fresh snow hides a crater after a day.
 const CRATER_LASTS: u64 = steps_in(24 * 60 * 60);
 
@@ -34,6 +37,8 @@ pub(crate) struct Shelling {
     next_shell_at: u64,
     /// Shells still to fall in this barrage, or none between barrages.
     shells_left: u64,
+    /// Whether this barrage falls on the line instead of anywhere.
+    on_the_line: bool,
     craters: Vec<Crater>,
 }
 
@@ -42,6 +47,7 @@ impl Shelling {
         Self {
             next_shell_at: random.pick(FIRST_BARRAGE),
             shells_left: 0,
+            on_the_line: false,
             craters: Vec::new(),
         }
     }
@@ -59,10 +65,11 @@ impl Shelling {
         if begins {
             self.shells_left = random.pick(SHELLS_IN_A_BARRAGE);
         }
-        let crater = land_shell(now, random);
+        let crater = land_shell(now, self.on_the_line, random);
         let spot = Spot::new(crater.x, crater.z);
         self.craters.push(crater);
         self.shells_left -= 1;
+        self.on_the_line &= self.shells_left > 0;
         let wait = if self.shells_left == 0 {
             BETWEEN_BARRAGES
         } else {
@@ -70,6 +77,16 @@ impl Shelling {
         };
         self.next_shell_at = now + random.pick(wait);
         Some(Landed { spot, begins })
+    }
+
+    /// Starts a barrage on the platoon's line now, in place of any other. Returns whether none was
+    /// falling.
+    pub fn prepare_attack(&mut self, now: u64) -> bool {
+        let quiet = !self.underway();
+        self.next_shell_at = now;
+        self.shells_left = SHELLS_BEFORE_AN_ATTACK;
+        self.on_the_line = true;
+        quiet
     }
 
     /// Whether a barrage is falling.
@@ -82,11 +99,16 @@ impl Shelling {
     }
 }
 
-fn land_shell(now: u64, random: &mut SeededRandom) -> Crater {
+fn land_shell(now: u64, on_the_line: bool, random: &mut SeededRandom) -> Crater {
     let edge = Battlefield::SIDE / 2.0;
+    let (width, depth) = if on_the_line {
+        (-60.0..60.0, LINE - 20.0..LINE + 30.0)
+    } else {
+        (-edge..edge, -edge..edge)
+    };
     Crater {
-        x: random.between(-edge, edge),
-        z: random.between(-edge, edge),
+        x: random.between(width.start, width.end),
+        z: random.between(depth.start, depth.end),
         radius: random.between(1.0, 2.5),
         made_at: now,
     }

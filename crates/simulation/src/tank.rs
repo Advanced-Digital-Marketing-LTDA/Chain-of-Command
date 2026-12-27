@@ -1,0 +1,374 @@
+use std::ops::RangeInclusive;
+
+use serde::{Deserialize, Serialize};
+
+use crate::battle::{Battle, EDGE, Event, Fighter, Role, Shot, pace};
+use crate::ground::LINE;
+use crate::war::steps_in;
+use crate::{SeededRandom, Spot};
+
+/// Tanks in each of the attacks.
+pub(crate) const TANKS: [usize; 3] = [1, 2, 2];
+const DRIVE: f32 = pace(3.0);
+/// Tanks under fire wait for any of their infantry that is further back than this.
+const LEAD: f32 = 12.0;
+/// Infantry this close protects a tank from anyone who comes near.
+const ESCORTS_WITHIN: f32 = 20.0;
+/// Without this many men around it, a tank is on its own.
+const ESCORT: usize = 3;
+/// How long the platoon's fire keeps the tanks back.
+pub(crate) const STAYS_ENGAGED: u64 = steps_in(10);
+/// Tanks don't wait before they are this close to the platoon's side of the field.
+const SUPPORTS_FROM: f32 = -15.0;
+
+const SEES_WITHIN: f32 = 90.0;
+/// Without infantry to point out targets, the crew sees less.
+const SEES_ALONE_WITHIN: f32 = 25.0;
+/// The crew can't see men who keep down until they are this close.
+const FINDS_HIDDEN_WITHIN: f32 = 10.0;
+/// Nor can it aim at anyone this close.
+const BLIND_WITHIN: f32 = 6.0;
+const GUN_AIM: f32 = 0.4;
+const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
+const CANNON_AIM: f32 = 0.2;
+const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
+/// Chance that someone inside falls with their bunker.
+const DIES_WITH_THE_BUNKER: f32 = 0.5;
+
+pub(crate) const THROWS_WITHIN: f32 = 6.0;
+/// Chance that a charge thrown from the trench destroys a tank, and one placed by a hunter.
+const THROWN: f32 = 0.12;
+const PLACED: f32 = 0.4;
+const NEXT_THROW: u64 = steps_in(4);
+const HUNTERS: usize = 2;
+const HUNTS_WITHIN: f32 = 30.0;
+
+/// A Soviet tank. Rifles and machine guns can't harm it, but a charge thrown from close by can.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tank {
+    pub spot: Spot,
+    /// Where it was a step ago, so that it can be drawn between steps.
+    pub was: Spot,
+    /// Radians turned left from -z.
+    pub heading: f32,
+    pub state: TankState,
+    goal: Spot,
+    gun_ready_at: u64,
+    cannon_ready_at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TankState {
+    Attacking,
+    /// Its attack was beaten, so it drives back.
+    Returning,
+    Destroyed,
+    /// Back in the Soviet woods.
+    Gone,
+}
+
+impl Tank {
+    pub(crate) fn new(x: f32, now: u64) -> Self {
+        let spot = Spot::new(x, -EDGE);
+        Self {
+            spot,
+            was: spot,
+            // It comes from -z, so it faces the other way.
+            heading: std::f32::consts::PI,
+            state: TankState::Attacking,
+            goal: Spot::new(x, LINE + 25.0),
+            gun_ready_at: now,
+            cannon_ready_at: now,
+        }
+    }
+
+    pub(crate) fn turn_back(&mut self) {
+        if self.state == TankState::Attacking {
+            self.state = TankState::Returning;
+            self.goal = Spot::new(self.spot.x, -EDGE);
+        }
+    }
+
+    /// Whether it can still drive and shoot here.
+    pub fn runs(&self) -> bool {
+        matches!(self.state, TankState::Attacking | TankState::Returning)
+    }
+
+    /// Where it is this far into the next step.
+    pub fn drawn_at(&self, part_of_step: f32) -> Spot {
+        self.was.between(self.spot, part_of_step)
+    }
+}
+
+impl Battle {
+    pub fn tanks(&self) -> &[Tank] {
+        &self.tanks
+    }
+
+    pub fn tanks_destroyed(&self) -> usize {
+        let destroyed = |tank: &&Tank| tank.state == TankState::Destroyed;
+        self.tanks.iter().filter(destroyed).count()
+    }
+
+    pub(crate) fn tanks_run(&self) -> bool {
+        self.tanks.iter().any(Tank::runs)
+    }
+
+    /// Whether so few attackers are around this tank that men can get close to it.
+    pub fn is_alone(&self, tank: &Tank) -> bool {
+        let escorts = |soviet: &&Fighter| {
+            soviet.role.is_soviet()
+                && !soviet.fallen
+                && soviet.spot.distance(tank.spot) <= ESCORTS_WITHIN
+        };
+        self.fighters.iter().filter(escorts).count() < ESCORT
+    }
+
+    pub(crate) fn drive_tanks(&mut self, now: u64, random: &mut SeededRandom) {
+        let engaged = now < self.last_fire_at + STAYS_ENGAGED;
+        for index in 0..self.tanks.len() {
+            let mut tank = self.tanks[index];
+            tank.was = tank.spot;
+            if tank.runs() && !(engaged && self.waits_for_infantry(&tank)) {
+                let distance = tank.spot.distance(tank.goal);
+                if distance > 0.0 {
+                    tank.heading = tank.spot.heading_to(tank.goal);
+                    tank.spot = tank.spot.between(tank.goal, (DRIVE / distance).min(1.0));
+                    self.works.flatten(tank.spot);
+                } else if tank.state == TankState::Returning {
+                    tank.state = TankState::Gone;
+                } else {
+                    // Behind the line it drives about without a plan.
+                    tank.goal = Spot::new(
+                        random.between(-50.0, 50.0),
+                        random.between(LINE + 8.0, LINE + 40.0),
+                    );
+                }
+            }
+            self.tanks[index] = tank;
+        }
+    }
+
+    fn waits_for_infantry(&self, tank: &Tank) -> bool {
+        let behind = |soviet: &Fighter| {
+            soviet.role.is_soviet() && !soviet.fallen && soviet.spot.z < tank.spot.z - LEAD
+        };
+        tank.state == TankState::Attacking
+            && (SUPPORTS_FROM..LINE).contains(&tank.spot.z)
+            && self.fighters.iter().any(behind)
+    }
+
+    pub(crate) fn tanks_shoot(
+        &mut self,
+        now: u64,
+        random: &mut SeededRandom,
+        events: &mut Vec<Event>,
+    ) {
+        for index in 0..self.tanks.len() {
+            let tank = self.tanks[index];
+            if !tank.runs() {
+                continue;
+            }
+            if tank.gun_ready_at <= now
+                && let Some(target) = self.seen_from(&tank)
+            {
+                self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
+                self.shoot(tank.spot, target, GUN_AIM, now, random);
+            }
+            if tank.cannon_ready_at <= now
+                && let Some(bunker) = self.bunker_ahead_of(&tank, now)
+            {
+                self.tanks[index].cannon_ready_at = now + random.pick(CANNON_RELOAD);
+                self.shell_bunker(tank.spot, bunker, now, random, events);
+            }
+        }
+    }
+
+    /// The nearest Finn the crew can see and aim at.
+    fn seen_from(&self, tank: &Tank) -> Option<usize> {
+        let furthest = if self.is_alone(tank) {
+            SEES_ALONE_WITHIN
+        } else {
+            SEES_WITHIN
+        };
+        let mut nearest = None;
+        for (index, finn) in self.fighters.iter().enumerate() {
+            if finn.role.is_soviet() || finn.fallen || !finn.is_here() {
+                continue;
+            }
+            let distance = finn.spot.distance(tank.spot);
+            let sees_within = if self.keeps_down(finn) {
+                FINDS_HIDDEN_WITHIN
+            } else {
+                furthest
+            };
+            let closest = nearest.is_none_or(|(_, other)| distance < other);
+            if closest && (BLIND_WITHIN..=sees_within).contains(&distance) {
+                nearest = Some((index, distance));
+            }
+        }
+        nearest.map(|(index, _)| index)
+    }
+
+    /// The nearest bunker that has fired in front of a tank that hasn't reached the line.
+    fn bunker_ahead_of(&self, tank: &Tank, now: u64) -> Option<usize> {
+        let bunkers = self.works.bunkers().iter().enumerate();
+        bunkers
+            .filter(|(_, bunker)| {
+                !bunker.destroyed
+                    && now < bunker.seen_until
+                    && bunker.spot.z > tank.spot.z
+                    && bunker.spot.distance(tank.spot) <= SEES_WITHIN
+            })
+            .min_by(|(_, a), (_, b)| {
+                let distance = |spot: Spot| spot.distance(tank.spot);
+                distance(a.spot).total_cmp(&distance(b.spot))
+            })
+            .map(|(index, _)| index)
+    }
+
+    fn shell_bunker(
+        &mut self,
+        from: Spot,
+        index: usize,
+        now: u64,
+        random: &mut SeededRandom,
+        events: &mut Vec<Event>,
+    ) {
+        let bunker = self.works.bunkers()[index];
+        self.shots.push(Shot {
+            from,
+            to: bunker.spot,
+            at: now,
+        });
+        if random.unit() >= CANNON_AIM {
+            return;
+        }
+        for fighter in &mut self.fighters {
+            if fighter.is_here() && bunker.holds(fighter.spot) {
+                fighter.fallen |= random.unit() < DIES_WITH_THE_BUNKER;
+            }
+        }
+        self.works.bunkers_mut()[index].destroyed = true;
+        events.push(Event::BunkerLost);
+    }
+
+    /// Anyone close enough to a tank throws a charge at it. The Platoon Leader does it by hand.
+    pub(crate) fn throw_charges(&mut self, now: u64, random: &mut SeededRandom) {
+        for tank in 0..self.tanks.len() {
+            for man in 1..self.fighters.len() {
+                if self.can_throw(man, tank, now) {
+                    self.throw(man, tank, now, random);
+                }
+            }
+        }
+        for fighter in &mut self.fighters {
+            let done = |tank: usize| fighter.charges == 0 || !self.tanks[tank].runs();
+            if fighter.hunts.is_some_and(done) {
+                fighter.hunts = None;
+            }
+        }
+    }
+
+    pub(crate) fn can_throw(&self, man: usize, tank: usize, now: u64) -> bool {
+        let (fighter, tank) = (&self.fighters[man], &self.tanks[tank]);
+        tank.runs()
+            && fighter.can_fight()
+            && fighter.charges > 0
+            && fighter.next_throw_at <= now
+            && fighter.spot.distance(tank.spot) <= THROWS_WITHIN
+    }
+
+    pub(crate) fn throw(&mut self, man: usize, tank: usize, now: u64, random: &mut SeededRandom) {
+        let to = self.tanks[tank].spot;
+        let fighter = &mut self.fighters[man];
+        fighter.charges -= 1;
+        fighter.next_throw_at = now + NEXT_THROW;
+        fighter.heading = fighter.spot.heading_to(to);
+        let placed = fighter.hunts.is_some() || fighter.role == Role::Leader;
+        self.shots.push(Shot {
+            from: fighter.spot,
+            to,
+            at: now,
+        });
+        if random.unit() < if placed { PLACED } else { THROWN } {
+            self.tanks[tank].state = TankState::Destroyed;
+            self.tanks[tank].was = to;
+        }
+    }
+
+    /// Sends two men of a squad after the nearest tank.
+    pub(crate) fn hunt(&mut self, squad: usize) {
+        let Some(middle) = self.middle_of(squad) else {
+            return;
+        };
+        let tanks = self.tanks.iter().enumerate();
+        let nearest = tanks
+            .filter(|(_, tank)| tank.runs())
+            .min_by(|(_, a), (_, b)| {
+                let distance = |tank: &Tank| tank.spot.distance(middle);
+                distance(a).total_cmp(&distance(b))
+            });
+        let Some((tank, target)) = nearest.map(|(index, tank)| (index, tank.spot)) else {
+            return;
+        };
+        let mut men: Vec<usize> = (0..self.fighters.len())
+            .filter(|man| {
+                let fighter = &self.fighters[*man];
+                fighter.role == Role::Finn(squad)
+                    && fighter.can_run()
+                    && fighter.charges > 0
+                    && fighter.hunts.is_none()
+            })
+            .collect();
+        men.sort_by(|a, b| {
+            let distance = |man: usize| self.fighters[man].spot.distance(target);
+            distance(*a).total_cmp(&distance(*b))
+        });
+        let already = |man: &&Fighter| {
+            man.role == Role::Finn(squad) && man.hunts == Some(tank) && !man.fallen
+        };
+        let missing = HUNTERS.saturating_sub(self.fighters.iter().filter(already).count());
+        for man in men.into_iter().take(missing) {
+            self.fighters[man].hunts = Some(tank);
+        }
+    }
+
+    /// Without the player, a squad keeps down while tanks come ahead of their infantry, and goes
+    /// after a tank that is on its own.
+    pub(crate) fn squads_decide(&mut self) {
+        for squad in 0..self.squads() {
+            let Some(middle) = self.middle_of(squad) else {
+                continue;
+            };
+            let coming = |tank: &Tank| tank.state == TankState::Attacking && tank.spot.z < LINE;
+            let infantry_close = self.fighters.iter().any(|soviet| {
+                soviet.role.is_soviet() && !soviet.fallen && soviet.spot.z > LINE - 45.0
+            });
+            self.down[squad] = self.tanks.iter().any(coming) && !infantry_close;
+            let hunted = |tank: usize| self.fighters.iter().any(|man| man.hunts == Some(tank));
+            let mut tanks = self.tanks.iter().enumerate();
+            if tanks.any(|(index, tank)| {
+                tank.runs()
+                    && tank.spot.distance(middle) <= HUNTS_WITHIN
+                    && self.is_alone(tank)
+                    && !hunted(index)
+            }) {
+                self.hunt(squad);
+            }
+        }
+    }
+
+    /// The middle of a squad's men, if any are left.
+    fn middle_of(&self, squad: usize) -> Option<Spot> {
+        let (mut x, mut z, mut men) = (0.0, 0.0, 0);
+        for fighter in &self.fighters {
+            if fighter.role == Role::Finn(squad) && fighter.can_fight() {
+                x += fighter.spot.x;
+                z += fighter.spot.z;
+                men += 1;
+            }
+        }
+        (men > 0).then(|| Spot::new(x / men as f32, z / men as f32))
+    }
+}

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::SeededRandom;
+use crate::{SeededRandom, Works};
 
 /// Trees grow at most one to a square cell this wide, in metres.
 const CELL: f32 = 4.0;
@@ -40,7 +40,8 @@ impl Battlefield {
                     height: random.between(*Self::TREE_HEIGHTS.start(), *Self::TREE_HEIGHTS.end()),
                 };
                 let grows = random.unit() < TREE_CHANCE;
-                if grows && tree.z.abs() > Self::FIELD_WIDTH / 2.0 {
+                let in_the_field = tree.z.abs() <= Self::FIELD_WIDTH / 2.0;
+                if grows && !in_the_field && !Works::cleared(tree.x, tree.z) {
                     trees.push(tree);
                 }
             }

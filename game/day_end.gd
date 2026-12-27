@@ -54,7 +54,7 @@ func show_result(war: WarSession) -> void:
 		var sent := "The reserve squad was sent at %s and " % WarText.clock(reserve.sent_at)
 		var then := "arrived at %s." % WarText.clock(reserve.arrives_at) if reserve.has_arrived else "was still on its way."
 		_stack.add_child(Ui.label(sent + then))
-	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell." % [war.losses(), war.finns(), war.soviet_losses()]))
+	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [war.losses(), war.finns(), war.soviet_losses(), war.tanks_destroyed()]))
 	_add_reports(war.reports())
 	_stack.add_child(Ui.button("Play another day", another_day.emit))
 	show()
