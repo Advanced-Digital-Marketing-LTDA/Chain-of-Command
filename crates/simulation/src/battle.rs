@@ -728,11 +728,8 @@ impl Battle {
                 continue;
             }
             let target = self
-                .nearest_enemy(Role::Leader, bunker.spot)
-                .filter(|target| {
-                    let spot = self.fighters[*target].spot;
-                    spot.z < bunker.spot.z && spot.distance(bunker.spot) < FURTHEST_SHOT
-                });
+                .nearest_enemy_in(Role::Leader, bunker.spot, |spot| spot.z < bunker.spot.z)
+                .filter(|target| self.fighters[*target].spot.distance(bunker.spot) < FURTHEST_SHOT);
             if let Some(target) = target {
                 let firing = &mut self.works.bunkers_mut()[index];
                 firing.ready_at = now + random.pick(MACHINE_GUN_RELOAD);
@@ -743,9 +740,20 @@ impl Battle {
     }
 
     fn nearest_enemy(&self, role: Role, spot: Spot) -> Option<usize> {
+        self.nearest_enemy_in(role, spot, |_| true)
+    }
+
+    /// The nearest enemy among those who stand where they can be hit.
+    fn nearest_enemy_in(
+        &self,
+        role: Role,
+        spot: Spot,
+        in_reach: impl Fn(Spot) -> bool,
+    ) -> Option<usize> {
         let enemies = self.fighters.iter().enumerate().filter(|(_, other)| {
             !other.fallen
                 && other.is_here()
+                && in_reach(other.spot)
                 && other.role.is_soviet() != role.is_soviet()
                 && (!self.keeps_down(other) || other.spot.distance(spot) <= FINDS_HIDDEN_WITHIN)
         });

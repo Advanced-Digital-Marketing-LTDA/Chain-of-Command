@@ -2,7 +2,7 @@ mod common;
 
 use common::*;
 use simulation::{
-    Alert, Claim, Command, Cover, Ending, Fighter, Role, Spot, Tank, TankState, War, Works,
+    Alert, Battle, Claim, Command, Cover, Ending, Fighter, Role, Spot, Tank, TankState, War, Works,
 };
 
 fn men_of(war: &War, squad: usize) -> Vec<Fighter> {
@@ -533,4 +533,55 @@ fn hunters_come_along_when_their_squad_is_sent_or_called() {
         }
     }
     assert!(hunting > 6, "{hunting}");
+}
+
+#[test]
+fn an_attacker_behind_a_bunker_doesnt_silence_it() {
+    let mut moments = 0;
+    let fired = |battle: &Battle, from: Spot| {
+        let shots = battle.shots().iter();
+        shots.filter(|shot| shot.from == from).count()
+    };
+    for seed in 0..80 {
+        let mut war = general(seed);
+        while war.ending().is_none() {
+            let before = war.battle().clone();
+            war.step();
+            let battle = war.battle();
+            for bunker in battle.works().bunkers() {
+                let near = |man: &&Fighter| !man.fallen && man.spot.distance(bunker.spot) < 40.0;
+                let nearest = battle
+                    .fighters()
+                    .iter()
+                    .filter(|man| matches!(man.role, Role::Soviet(_)))
+                    .filter(near)
+                    .min_by(|a, b| {
+                        let distance = |man: &Fighter| man.spot.distance(bunker.spot);
+                        distance(a).total_cmp(&distance(b))
+                    });
+                // Far enough back that nobody crossed the bunker on this very step.
+                if nearest.is_some_and(|man| man.spot.z > bunker.spot.z + 0.5) {
+                    let people = battle.fighters().iter().filter(|man| !man.fallen);
+                    let crewed = people.clone().any(|man| {
+                        matches!(man.role, Role::Finn(_))
+                            && !battle.keeps_down(man)
+                            && man.spot.distance(bunker.spot) < 2.0
+                    });
+                    let ahead = people.clone().any(|man| {
+                        matches!(man.role, Role::Soviet(_))
+                            && man.spot.z < bunker.spot.z
+                            && man.spot.distance(bunker.spot) < 80.0
+                    });
+                    if !crewed || !ahead {
+                        continue;
+                    }
+                    moments += 1;
+                    if fired(battle, bunker.spot) > fired(&before, bunker.spot) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    panic!("it never fired in {moments} steps");
 }
