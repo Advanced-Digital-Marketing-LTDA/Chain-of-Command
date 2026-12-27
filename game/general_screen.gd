@@ -40,7 +40,7 @@ func _ready() -> void:
 		side.add_child(Ui.button(WarText.TASKS[task], _give_order.bind(task)))
 	_reserve = Ui.button("Send the reserve squad", _send_reserve)
 	side.add_child(_reserve)
-	side.add_child(Ui.paragraph("An Order takes 5 to 20 minutes to arrive. The reserve takes 20 to 35, and you have only one.", SIDE_WIDTH, &"QuietLabel"))
+	side.add_child(Ui.paragraph("An Order takes 5 to 20 minutes to arrive. The reserve takes 20 to 35, and you have only one. The platoon pulls back by itself once three in five men are lost.", SIDE_WIDTH, &"QuietLabel"))
 	side.add_child(Ui.label("Reports", &"TitleLabel"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

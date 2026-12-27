@@ -45,6 +45,10 @@ func show_result(war: WarSession) -> void:
 		var order := war.last_order()
 		var sent := [WarText.clock(order.written_at), WarText.TASKS[order.task]]
 		_stack.add_child(Ui.paragraph("Your last Order, sent at %s: %s." % sent, 820.0))
+		for report in war.reports():
+			if report.written_claim == "withdrawing":
+				var left := [WarText.clock(report.written_at), report.written_losses]
+				_stack.add_child(Ui.label("The platoon pulled back at %s, with %d men lost." % left))
 	else:
 		_stack.add_child(Ui.paragraph(LEADER_VERDICTS[war.answer_given()][ending], 820.0))
 	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell." % [war.losses(), war.finns(), war.soviet_losses()]))

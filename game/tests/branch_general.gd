@@ -20,6 +20,7 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	await frames(2)
 	check(war.ending() != "held", "a platoon told to withdraw leaves the line")
+	check(reads("The platoon pulled back at"), "the day ends with when the platoon left")
 	check(reads("The platoon wrote"), "the day ends with what the platoon really wrote")
 
 

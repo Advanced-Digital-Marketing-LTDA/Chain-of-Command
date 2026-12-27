@@ -5,7 +5,7 @@ content_margin_left = 20.0
 content_margin_top = 10.0
 content_margin_right = 20.0
 content_margin_bottom = 10.0
-bg_color = Color(0.09, 0.12, 0.17, 0.88)
+bg_color = Color(0.09, 0.12, 0.17, 1)
 
 [sub_resource type="StyleBoxFlat" id="Button_1"]
 content_margin_left = 14.0
