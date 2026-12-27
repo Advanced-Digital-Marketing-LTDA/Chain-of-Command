@@ -240,9 +240,16 @@ impl Unit {
         self.report(Claim::Received(Answer::Refuse), now, stretches);
     }
 
-    /// Outside the line, it does at once what it is told.
+    /// Outside the line, it does at once what it is told. While it is leaving the line, it goes on to
+    /// wherever the newest Order sends it.
     fn set_out(&mut self, task: Task, now: u64) {
         match (self.place, task) {
+            (Place::Line(_), Task::TakeOver(to)) if self.is_leaving() => {
+                self.leaves_for = Some(Destination::Stretch(to));
+            }
+            (Place::Line(_), Task::Withdraw) if self.is_leaving() => {
+                self.leaves_for = Some(Destination::Reserve);
+            }
             (Place::Line(_), _) => {}
             (_, Task::TakeOver(to)) if self.standing > 0 => {
                 let arrives_at = self.dispatches.arrives_after_a_march(now);

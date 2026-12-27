@@ -451,6 +451,49 @@ fn a_unit_that_took_over_and_was_relieved_is_not_expected_back() {
     assert!(relieved > 10, "{relieved}");
 }
 
+/// A day on which the first unit is told to go to the last stretch, and then gets this Order while it
+/// is leaving its own. It ends once the unit is out of the line.
+fn redirected_while_leaving(seed: u64, task: Task) -> Option<Sector> {
+    let mut sector = Sector::new(seed);
+    order(&mut sector, 0, Task::TakeOver(3));
+    // The Staff can pass the second Order on just after the first.
+    play(&mut sector, MINUTE);
+    order(&mut sector, 0, task);
+    let mut came_while_leaving = false;
+    while sector.units()[0].place() == Place::Line(0) {
+        if sector.ending().is_some() {
+            return None;
+        }
+        sector.step();
+        let now = sector.steps();
+        let unit = &sector.units()[0];
+        let mut reports = unit.dispatches().reports().iter();
+        let leaves =
+            reports.any(|it| it.written.claim == Claim::Withdrawing && it.written_at < now);
+        let order = unit.dispatches().orders()[2];
+        came_while_leaving |= leaves && order.arrives_at == Some(now);
+    }
+    let accepted = sector.units()[0].dispatches().answer() == Some(Answer::Obey);
+    (came_while_leaving && accepted).then_some(sector)
+}
+
+#[test]
+fn a_unit_that_is_leaving_goes_where_the_newest_order_sends_it() {
+    let (mut marched, mut stayed) = (0, 0);
+    for seed in 0..300 {
+        if let Some(sector) = redirected_while_leaving(seed, Task::TakeOver(2)) {
+            let place = sector.units()[0].place();
+            assert!(matches!(place, Place::Marching { to: 2, .. }), "{place:?}");
+            marched += 1;
+        }
+        if let Some(sector) = redirected_while_leaving(seed, Task::Withdraw) {
+            assert_eq!(sector.units()[0].place(), Place::Reserve);
+            stayed += 1;
+        }
+    }
+    assert!(marched > 5 && stayed > 5, "{marched} {stayed}");
+}
+
 #[test]
 fn an_overtaken_order_does_not_hide_a_refusal() {
     let mut overtaken = 0;
