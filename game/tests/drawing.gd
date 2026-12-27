@@ -28,10 +28,13 @@ func _run() -> void:
 	_check(_battlefield.get_node("Trees").get_child_count() > 1, "trees are split into chunks")
 
 	game.save_war()
+	var saved_trees := _trees_drawn()
 	game.war = WarSession.start(8)
+	_battlefield.show_ground(game.war)
+	_check(_trees_drawn() != saved_trees, "another war has other trees")
 	game.load_war()
 	DirAccess.remove_absolute(SAVE)
-	_check(_trees_drawn() == game.war.tree_transforms().size(), "loading replaces the trees")
+	_check(_trees_drawn() == saved_trees, "loading brings back the saved war's trees")
 
 	if not _failed:
 		print("PASSED")
