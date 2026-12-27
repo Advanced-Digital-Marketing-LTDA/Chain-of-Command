@@ -49,10 +49,10 @@ fn a_long_frame_does_not_jump_ahead() {
 #[test]
 fn saves_from_another_version_are_refused() {
     let save = Session::new(1).save();
-    let newer = save.replacen("\"version\":1", "\"version\":2", 1);
+    let newer = save.replacen("\"version\":2", "\"version\":3", 1);
     let error = Session::load(&newer).unwrap_err();
-    assert!(matches!(error, SaveError::WrongVersion(2)));
-    assert!(error.to_string().contains("save version 2"));
+    assert!(matches!(error, SaveError::WrongVersion(3)));
+    assert!(error.to_string().contains("save version 3"));
 }
 
 #[test]

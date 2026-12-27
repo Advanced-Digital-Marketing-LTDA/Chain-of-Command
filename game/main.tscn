@@ -41,8 +41,14 @@ script = ExtResource("2")
 [node name="Ground" type="MeshInstance3D" parent="Battlefield"]
 material_override = SubResource("Snow_1")
 
-[node name="Trees" type="MultiMeshInstance3D" parent="Battlefield"]
+[node name="Trees" type="Node3D" parent="Battlefield"]
 
 [node name="Craters" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="Finns" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="Soviets" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="Tanks" type="MultiMeshInstance3D" parent="Battlefield"]
 
 [node name="Hud" parent="." instance=ExtResource("4")]

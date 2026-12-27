@@ -76,6 +76,6 @@ func load_war() -> void:
 
 func _show_war() -> void:
 	var time := war.unix_time()
-	_battlefield.show_craters(war)
+	_battlefield.show_moving(war)
 	_daylight.show_time(time)
 	_hud.show_clock(time, war.speed(), war.is_paused())

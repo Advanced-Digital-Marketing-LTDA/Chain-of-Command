@@ -85,6 +85,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
+[node name="FrameRate" type="Label" parent="Layout/Bar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Frames per second, and the lowest in the last 10 seconds"
+mouse_filter = 0
+theme_override_colors/font_color = Color(0.7, 0.77, 0.87, 1)
+
 [node name="Save" type="Button" parent="Layout/Bar/Row"]
 unique_name_in_owner = true
 layout_mode = 2

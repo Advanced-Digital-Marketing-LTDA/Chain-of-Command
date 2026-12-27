@@ -1,0 +1,50 @@
+extends SceneTree
+## Checks that the real game draws everyone and every tree. Prints PASSED at the end only if every
+## check held. Headless Godot doesn't keep the positions of what it draws, so this counts them.
+
+const SAVE := "user://test-drawing.json"
+const CROWDS: Dictionary[String, int] = {"Finns": 40, "Soviets": 150, "Tanks": 5}
+
+var _battlefield: Node3D
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var game: Node3D = (load("res://main.tscn") as PackedScene).instantiate()
+	game.save_path = SAVE
+	game.war = WarSession.start(7)
+	root.add_child(game)
+	_battlefield = game.get_node("Battlefield")
+	await process_frame
+
+	for crowd in CROWDS:
+		var copies := (_battlefield.get_node(crowd) as MultiMeshInstance3D).multimesh
+		_check(copies.instance_count == CROWDS[crowd], "%s: %d are drawn" % [crowd, CROWDS[crowd]])
+	_check(_trees_drawn() == game.war.tree_transforms().size(), "every tree is drawn once")
+	_check(_battlefield.get_node("Trees").get_child_count() > 1, "trees are split into chunks")
+
+	game.save_war()
+	game.war = WarSession.start(8)
+	game.load_war()
+	DirAccess.remove_absolute(SAVE)
+	_check(_trees_drawn() == game.war.tree_transforms().size(), "loading replaces the trees")
+
+	if not _failed:
+		print("PASSED")
+	quit(1 if _failed else 0)
+
+
+func _trees_drawn() -> int:
+	var count := 0
+	for chunk: MultiMeshInstance3D in _battlefield.get_node("Trees").get_children():
+		count += chunk.multimesh.instance_count
+	return count
+
+
+func _check(held: bool, what: String) -> void:
+	print("ok: " if held else "FAILED: ", what)
+	_failed = _failed or not held

@@ -1,7 +1,7 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
 use godot::prelude::*;
-use simulation::{Session, Speed};
+use simulation::{Kind, Session, Speed};
 
 struct ChainOfCommand;
 
@@ -104,6 +104,21 @@ impl WarSession {
             .collect()
     }
 
+    #[func]
+    fn finn_transforms(&self) -> Array<Transform3D> {
+        self.transforms_of(Kind::Finn)
+    }
+
+    #[func]
+    fn soviet_transforms(&self) -> Array<Transform3D> {
+        self.transforms_of(Kind::Soviet)
+    }
+
+    #[func]
+    fn tank_transforms(&self) -> Array<Transform3D> {
+        self.transforms_of(Kind::Tank)
+    }
+
     /// One transform per crater, for a mesh one metre in radius.
     #[func]
     fn crater_transforms(&self) -> Array<Transform3D> {
@@ -111,6 +126,20 @@ impl WarSession {
         craters
             .iter()
             .map(|crater| standing_at(crater.x, crater.z, crater.radius))
+            .collect()
+    }
+}
+
+impl WarSession {
+    /// One transform per man or tank of a kind, for a life-size mesh that faces -z.
+    fn transforms_of(&self, wanted: Kind) -> Array<Transform3D> {
+        self.session
+            .places()
+            .filter(|(kind, _)| *kind == wanted)
+            .map(|(_, place)| {
+                let facing = Basis::from_axis_angle(Vector3::UP, place.heading);
+                Transform3D::new(facing, Vector3::new(place.x, 0.0, place.z))
+            })
             .collect()
     }
 }

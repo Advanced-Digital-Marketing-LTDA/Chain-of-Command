@@ -7,15 +7,21 @@ signal save_pressed
 signal load_pressed
 
 const MESSAGE_SECONDS := 6.0
+const FRAME_RATE_SECONDS := 10
 const MONTHS: PackedStringArray = [
 	"January", "February", "March", "April", "May", "June",
 	"July", "August", "September", "October", "November", "December",
 ]
 
+## The frame rates of the latest seconds, oldest first.
+var _frame_rates: Array[int] = []
+var _frames := 0
+var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
+@onready var _frame_rate: Label = %FrameRate
 @onready var _pause: Button = %Pause
 @onready var _speeds: HBoxContainer = %Speeds
 @onready var _message: Label = %Message
@@ -31,6 +37,20 @@ func _ready() -> void:
 	_message_panel.hide()
 	for speed in WarSession.speeds():
 		_add_speed_button(speed)
+
+
+func _process(_delta: float) -> void:
+	_frames += 1
+	var now := Time.get_ticks_usec()
+	var seconds := (now - _second_began) / 1_000_000.0
+	if seconds < 1.0:
+		return
+	_frame_rates.append(roundi(_frames / seconds))
+	if _frame_rates.size() > FRAME_RATE_SECONDS:
+		_frame_rates.pop_front()
+	_frame_rate.text = "%d fps, lowest %d" % [_frame_rates.back(), _frame_rates.min()]
+	_frames = 0
+	_second_began = now
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:

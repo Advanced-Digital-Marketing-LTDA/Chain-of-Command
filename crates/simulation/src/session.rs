@@ -1,4 +1,4 @@
-use crate::{Alert, Clock, SaveError, War, save};
+use crate::{Alert, Clock, Kind, Place, SaveError, War, save};
 
 /// One War being played, and the clock that drives it.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +17,12 @@ impl Session {
 
     pub fn war(&self) -> &War {
         &self.war
+    }
+
+    /// Everyone's place right now, including the part of a step that has yet to be played.
+    pub fn places(&self) -> impl Iterator<Item = (Kind, Place)> {
+        self.war
+            .places_at(self.war.steps() as f64 + self.clock.part_of_step())
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal

@@ -18,6 +18,20 @@ static func add_cone(surface: SurfaceTool, sides: int, bottom: float, top: float
 		surface.add_vertex(rim(side + 1, sides, bottom, radius))
 
 
+static func add_box(surface: SurfaceTool, center: Vector3, size: Vector3, color: Color) -> void:
+	surface.set_color(color)
+	for axis in 3:
+		for direction: float in [-1.0, 1.0]:
+			var out := Vector3.ZERO
+			out[axis] = direction
+			var across := Vector3.ZERO
+			across[(axis + 1) % 3] = direction
+			var along := Vector3.ZERO
+			along[(axis + 2) % 3] = 1.0
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				surface.add_vertex(center + (out + across * corner.x + along * corner.y) * size / 2.0)
+
+
 static func rim(side: int, sides: int, height: float, radius: float) -> Vector3:
 	var angle := TAU * side / sides
 	return Vector3(cos(angle) * radius, height, -sin(angle) * radius)

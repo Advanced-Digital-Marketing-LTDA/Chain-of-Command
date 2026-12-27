@@ -16,12 +16,14 @@ mkdir -p build/linux build/windows
 mkdir -p game/.godot
 echo "res://simulation.gdextension" >game/.godot/extension_list.cfg
 "$GODOT" --headless --path game --import
-log=$("$GODOT" --headless --path game --fixed-fps 60 --script res://tests/clock_and_saves.gd 2>&1)
-echo "$log"
-if ! grep -qx "PASSED" <<<"$log"; then
-	echo "The clock and saves test failed." >&2
-	exit 1
-fi
+for test in clock_and_saves drawing; do
+	log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1)
+	echo "$log"
+	if ! grep -qx "PASSED" <<<"$log"; then
+		echo "The $test test failed." >&2
+		exit 1
+	fi
+done
 "$GODOT" --headless --path game --export-release Linux
 "$GODOT" --headless --path game --export-release Windows
 

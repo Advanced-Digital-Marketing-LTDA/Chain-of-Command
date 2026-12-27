@@ -73,6 +73,11 @@ impl Clock {
         whole as u64
     }
 
+    /// How far the War is into its next step, from 0 up to 1.
+    pub(crate) fn part_of_step(&self) -> f64 {
+        self.leftover
+    }
+
     /// Drops to normal speed and forgets time that hasn't been played yet.
     pub(crate) fn slow_down(&mut self) {
         self.speed = Speed::Normal;

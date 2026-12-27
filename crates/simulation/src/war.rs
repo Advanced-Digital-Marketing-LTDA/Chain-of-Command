@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::shelling::Shelling;
-use crate::{Battlefield, Crater, SeededRandom};
+use crate::{Battlefield, Crater, Kind, Mover, Place, SeededRandom, march};
 
 /// The whole state of one War. It moves forward only in fixed steps, so the same seed always gives
 /// the same War.
@@ -11,6 +11,7 @@ pub struct War {
     random: SeededRandom,
     battlefield: Battlefield,
     shelling: Shelling,
+    movers: Vec<Mover>,
 }
 
 /// Something that needs the player now.
@@ -28,16 +29,19 @@ impl War {
         let mut random = SeededRandom::new(seed);
         let battlefield = Battlefield::generate(random.next_u64());
         let shelling = Shelling::new(&mut random);
+        let movers = march::muster(&mut random);
         Self {
             steps: 0,
             random,
             battlefield,
             shelling,
+            movers,
         }
     }
 
     pub fn step(&mut self) -> Option<Alert> {
         self.steps += 1;
+        march::step(&mut self.movers, self.steps, &mut self.random);
         self.shelling.step(self.steps, &mut self.random)
     }
 
@@ -53,6 +57,13 @@ impl War {
 
     pub fn battlefield(&self) -> &Battlefield {
         &self.battlefield
+    }
+
+    /// Everyone's place at this many steps since the War began, which may be partway to the next.
+    pub fn places_at(&self, steps: f64) -> impl Iterator<Item = (Kind, Place)> {
+        self.movers
+            .iter()
+            .map(move |mover| (mover.kind(), mover.place_at(steps)))
     }
 
     pub fn craters(&self) -> &[Crater] {
