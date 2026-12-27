@@ -41,6 +41,9 @@ const BUNKER_DESTROYED: f32 = 0.017;
 /// Chance that a man is lost between two attacks, as a Runner or to a stray shell.
 const LOST_BETWEEN_ATTACKS: f32 = 0.55;
 
+/// Chance that the sector's guns hit each man of a wave they fire on.
+const GUNS_KILL: f32 = 0.25;
+
 /// A battle that the player doesn't see, worked out for the platoon and each wave as a whole. It
 /// gives about the same results as a `Battle`, for a fraction of the work.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,6 +95,58 @@ impl UnitBattle {
         }
     }
 
+    /// A part of the line with nobody in it, and no attacks of its own.
+    pub(crate) fn empty() -> Self {
+        Self {
+            in_the_trench: 0,
+            in_the_trees: 0,
+            finns: 0,
+            bunkers: 2,
+            withdrew_at: None,
+            attack: None,
+            waves_sent: 0,
+            next_wave_at: u64::MAX,
+            past_the_line: 0,
+            soviet_losses: 0,
+            tanks_destroyed: 0,
+        }
+    }
+
+    /// These men take over the trench from whoever was there.
+    pub(crate) fn man(&mut self, men: usize) {
+        (self.in_the_trench, self.in_the_trees, self.finns) = (men, 0, men);
+        self.withdrew_at = None;
+    }
+
+    /// Our own guns fire on the wave that is setting out.
+    pub(crate) fn shell_the_attackers(&mut self, random: &mut SeededRandom) {
+        if let Some(attack) = &mut self.attack {
+            let fallen = hits(attack.men as f32, GUNS_KILL, random);
+            attack.men -= fallen;
+            attack.fallen += fallen;
+            self.soviet_losses += fallen;
+        }
+    }
+
+    pub(crate) fn is_under_attack(&self) -> bool {
+        self.attack.is_some()
+    }
+
+    pub(crate) fn is_broken_through(&self) -> bool {
+        self.past_the_line >= BREAKTHROUGH
+    }
+
+    /// The Soviets who are through have moved on.
+    pub(crate) fn let_them_through(&mut self) {
+        self.attack = None;
+        self.past_the_line = 0;
+    }
+
+    /// Whether the platoon has withdrawn all the way to the rear.
+    pub(crate) fn is_away(&self, now: u64) -> bool {
+        self.withdrew_at.is_some() && self.marched(now) >= REAR - LINE
+    }
+
     /// Finns who have taken part, fallen or not.
     pub fn finns(&self) -> usize {
         self.finns
@@ -124,8 +179,22 @@ impl UnitBattle {
     /// gives up.
     pub fn advance(&mut self, now: u64, leader: Temperament, random: &mut SeededRandom) {
         if now >= self.next_wave_at {
-            self.begin_an_attack(now, random);
+            self.come_under_attack(TANKS[self.waves_sent], random);
+            self.waves_sent += 1;
+            self.next_wave_at = if self.waves_sent < WAVES {
+                now + random.pick(BETWEEN_WAVES)
+            } else {
+                u64::MAX
+            };
         }
+        self.fight_on(now, random);
+        if leader.gives_up(self.losses(), self.finns) {
+            self.withdraw(now);
+        }
+    }
+
+    /// The same, for a platoon whose attacks and leader are decided elsewhere.
+    pub(crate) fn fight_on(&mut self, now: u64, random: &mut SeededRandom) {
         if let Some(mut attack) = self.attack.take() {
             self.fight(&mut attack, now, random);
             if attack.is_over() {
@@ -133,9 +202,6 @@ impl UnitBattle {
             } else {
                 self.attack = Some(attack);
             }
-        }
-        if leader.gives_up(self.losses(), self.finns) {
-            self.withdraw(now);
         }
     }
 
@@ -159,7 +225,7 @@ impl UnitBattle {
         }
     }
 
-    fn standing(&self) -> usize {
+    pub(crate) fn standing(&self) -> usize {
         self.in_the_trench + self.in_the_trees
     }
 
@@ -174,7 +240,8 @@ impl UnitBattle {
         (since as f32 * MARCH).min(REAR - LINE)
     }
 
-    fn begin_an_attack(&mut self, now: u64, random: &mut SeededRandom) {
+    /// The barrage falls, and then a wave with this many tanks sets out.
+    pub(crate) fn come_under_attack(&mut self, tanks: usize, random: &mut SeededRandom) {
         if self.withdrew_at.is_none() {
             self.in_the_trench -= fallen_to_shells(self.in_the_trench, Cover::Trench, random);
             self.in_the_trees -= fallen_to_shells(self.in_the_trees, Cover::Trees, random);
@@ -183,16 +250,10 @@ impl UnitBattle {
             men: MEN_IN_A_WAVE,
             fallen: 0,
             front: NEAREST_START,
-            tanks: TANKS[self.waves_sent],
+            tanks,
             tanks_at: -EDGE,
             beaten: false,
         });
-        self.waves_sent += 1;
-        self.next_wave_at = if self.waves_sent < WAVES {
-            now + random.pick(BETWEEN_WAVES)
-        } else {
-            u64::MAX
-        };
     }
 
     fn fight(&mut self, attack: &mut Attack, now: u64, random: &mut SeededRandom) {

@@ -6,7 +6,7 @@ use crate::war::steps_in;
 use crate::{Carrier, SeededRandom};
 
 /// How long the Staff takes to pass a message on, up or down.
-const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
+pub(crate) const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
 const MARCH_TAKES: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(35 * 60);
 /// A Report read out over the telephone when the wire is cut arrives half heard.
 const CALL_TAKES: u64 = steps_in(60);
@@ -26,6 +26,8 @@ pub enum Task {
     HoldUntilNoon,
     Withdraw,
     SendReport,
+    /// Only for a unit: take over this stretch of the sector, and hold it until dark.
+    TakeOver(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +57,8 @@ pub enum Claim {
     Withdrawing,
     NeedEngineers,
     ReserveArrived,
+    /// A unit holds this stretch of the sector now.
+    TookOver(usize),
     /// A Confirmation: the Order has been received, and this is the answer.
     Received(Answer),
 }
@@ -191,10 +195,10 @@ pub struct Dispatches {
 }
 
 impl Dispatches {
-    /// The day starts with the Order already in the platoon's hands.
-    pub(crate) fn new(seed: u64) -> Self {
+    /// The day starts with this Order already received.
+    pub(crate) fn new(seed: u64, task: Task) -> Self {
         let order = Order {
-            task: Task::HoldUntilDark,
+            task,
             written_at: 0,
             leaves_at: 0,
             carrier: Some(Carrier::Telephone),
@@ -384,8 +388,8 @@ impl Dispatches {
         }
     }
 
-    /// How long a Replacement takes to reach the platoon.
-    pub(crate) fn send_replacement(&mut self, now: u64) -> u64 {
+    /// When whoever sets out now gets there.
+    pub(crate) fn arrives_after_a_march(&mut self, now: u64) -> u64 {
         Detachment::leaving(now, &mut self.random).arrives_at
     }
 

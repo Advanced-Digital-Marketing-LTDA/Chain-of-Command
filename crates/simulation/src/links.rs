@@ -12,7 +12,7 @@ const WIRE_STARTS: f32 = 33.0;
 const SHELL_CUTS_WITHIN: f32 = 6.0;
 const REPAIR_TAKES: u64 = steps_in(5 * 60);
 /// A radio breaks by itself at some point in this time, so about one in four fails during the day.
-const RADIO_LASTS_UP_TO: u64 = steps_in(24 * 60 * 60);
+pub(crate) const RADIO_LASTS_UP_TO: u64 = steps_in(24 * 60 * 60);
 
 /// What carries a message between the platoon and Headquarters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
