@@ -80,6 +80,14 @@ _Avoid_: Receipt, acknowledgement
 What an upper Post believes is happening in the War, assembled only from Reports. It can differ from the truth.
 _Avoid_: Live map, minimap, fog of war
 
+**Sighting**:
+A Report of enemies seen, with a place, a rough number and a time. Any of the three can be wrong.
+_Avoid_: Contact, spot, marker
+
+**Patrol**:
+A few men sent out from a Unit to find the enemy.
+_Avoid_: Scouts, recon
+
 **Trust**:
 How much the characters below someone in the chain of command believe in them. It is the downward counterpart of Standing and is lost when a Replacement takes over.
 _Avoid_: Morale, loyalty, Standing

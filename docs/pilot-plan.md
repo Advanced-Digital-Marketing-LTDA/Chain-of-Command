@@ -96,6 +96,8 @@ Build the simplified math for whole units and the test that compares it with ful
 
 ### 9. The Branch General
 
+This step is being redesigned around a real battlefield map. The decisions so far are in [situation-map.md](situation-map.md), and they replace what is written here where the two differ.
+
 The player commands a sector of six units, one of which contains the platoon, from the Situation Map. They position units, send reserves, assign artillery, and order units to hold or withdraw. The Staff turns those Orders into platoon Orders.
 
 - **The Sector** has four Stretches: the lakeshore, the tree line, the road and the ridge. Each has its own distance to Headquarters, and the ridge has no telephone wires. The platoon is at the tree line.
