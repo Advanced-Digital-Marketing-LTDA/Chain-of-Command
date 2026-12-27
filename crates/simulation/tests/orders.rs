@@ -163,7 +163,7 @@ fn a_demand_brings_a_report_and_changes_no_orders() {
 
 #[test]
 fn headquarters_demands_a_report_from_a_silent_player() {
-    let mut war = SEEDS
+    let mut war = seeds()
         .find_map(|seed| {
             let mut war = leader(seed);
             play(&mut war, 90 * MINUTE - 1);
@@ -218,7 +218,7 @@ fn the_player_is_asked_to_answer_a_new_order() {
 #[test]
 fn headquarters_calls_back_only_a_platoon_that_has_lost_half() {
     for (losses, called) in [(19, false), (20, true)] {
-        let mut war = SEEDS
+        let mut war = seeds()
             .find_map(|seed| {
                 let mut war = leader(seed);
                 write(&mut war, Claim::Holding, losses);

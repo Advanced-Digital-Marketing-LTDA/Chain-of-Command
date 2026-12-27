@@ -29,7 +29,7 @@ fn on_foot() -> impl Iterator<Item = War> {
                 && war.battle().possible_runners() >= 15;
             usable.then_some(war)
         };
-        SEEDS.filter_map(usable).take(40).collect()
+        seeds().filter_map(usable).take(40).collect()
     });
     WARS.iter().cloned()
 }
@@ -252,7 +252,7 @@ fn a_runner_far_from_headquarters_is_waited_for_longer() {
     assert_eq!(Location::SUMMA.trip(), 30 * MINUTE);
     assert_eq!(Location::SUMMA.runner_overdue(), HOUR);
     assert_eq!((far.trip(), far.runner_overdue()), (HOUR, 2 * HOUR));
-    let mut war = SEEDS
+    let mut war = seeds()
         .find_map(|seed| {
             let mut war = War::at(far, seed, Post::PlatoonLeader);
             play_while(&mut war, |war| war.carrier() != Carrier::Runner);

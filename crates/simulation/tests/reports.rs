@@ -179,7 +179,7 @@ fn false_losses_and_false_claims_are_lies() {
 
 /// Writes two Reports a quarter of an hour apart, both read as written, and lets both arrive.
 fn write_twice(first: usize, second: usize) -> (War, Vec<Alert>) {
-    SEEDS
+    seeds()
         .find_map(|seed| {
             let mut war = leader(seed);
             write(&mut war, Claim::Holding, first);
