@@ -30,7 +30,7 @@ The [pilot plan](pilot-plan.md) breaks this into steps.
 ## Later, in order
 
 1. Morale, so that a soldier, a squad, a platoon or a larger group can surrender on its own, and aerial reconnaissance
-2. The other Posts, with the Leader's full economy last. [The command levels](command-levels.md) has the plan for how each one plays, with seven Posts instead of six
+2. The other Posts, with the Leader's full economy last. [The command levels](command-levels.md) has the plan for how each one plays, with eight Posts instead of six
 3. The Soviet side, a playable air force and named AI officers
 4. Co-op, then versus
 5. New Theaters and the navy
