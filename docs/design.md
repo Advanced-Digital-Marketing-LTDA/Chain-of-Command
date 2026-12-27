@@ -13,7 +13,7 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 - **Death or Removal:** the player continues in the same Post, but skills, Standing and Trust reset. Removal of the Leader ends the War.
 - **Saves:** the player can save at any time. Death is permanent by default, and free reloading is an option at the start.
 - **Success:** the country's result and the results of the player's own Post both count. For Finland, better terms than history is a win.
-- **Real people:** the top Posts use real names. Everyone from Branch General down is fictional.
+- **Real people:** all major figures are real people, from the Leader down to the generals. Everyone from Platoon Leader down is fictional.
 - **Look and controls:** isometric low-poly 3D with strong snow, light and sound. The lower Posts control their own character directly.
 - **Length:** 8-12 hours for a full War in the lower Posts, 4-6 in the upper ones.
 - **Technology:** Godot 4.8, a separate Rust simulation, GDScript for screens and input, and traditional game AI, on Windows and Linux.
@@ -30,7 +30,7 @@ The [pilot plan](pilot-plan.md) breaks this into steps.
 ## Later, in order
 
 1. Morale, so that a soldier, a squad, a platoon or a larger group can surrender on its own, and aerial reconnaissance
-2. The other Posts, with the Leader's full economy last. [The command levels](command-levels.md) has the plan for how each one plays, with seven Posts instead of six
+2. The other Posts, with the Leader's full economy last. [The command levels](command-levels.md) has the plan for how each one plays, with eight Posts instead of six
 3. The Soviet side, a playable air force and named AI officers
 4. Co-op, then versus
 5. New Theaters and the navy
