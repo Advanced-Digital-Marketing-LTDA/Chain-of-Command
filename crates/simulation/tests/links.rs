@@ -3,7 +3,9 @@ mod common;
 use std::sync::LazyLock;
 
 use common::*;
-use simulation::{Alert, Carrier, Claim, Command, Location, Mistake, Post, Role, Spot, War, wire};
+use simulation::{
+    Alert, Carrier, Claim, Command, Location, Mistake, Post, Role, Spot, Task, War, wire,
+};
 
 /// Nothing but runners from the first minute, and only once the radio man is dead.
 const NO_WIRES: Location = Location {
@@ -393,4 +395,29 @@ fn a_call_is_cut_off_with_the_wire() {
         }
     }
     assert!(cut_off >= 3, "{cut_off}");
+}
+
+#[test]
+fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
+    let mut again = 0;
+    for mut war in on_foot() {
+        while war.ending().is_none() && !war.battle().leader().fallen {
+            if war.steps().is_multiple_of(10 * MINUTE) {
+                write(&mut war, Claim::Holding, 25);
+            }
+            let written = war.dispatches().orders().len();
+            war.step();
+            let orders = war.dispatches().orders();
+            if orders.len() == written || last_order(&war).task != Task::Withdraw {
+                continue;
+            }
+            let earlier = orders[..written].iter();
+            for lost in earlier.filter(|order| order.task == Task::Withdraw) {
+                assert_eq!(lost.arrives_at, None);
+                assert!(war.steps() >= lost.leaves_at + HOUR);
+                again += 1;
+            }
+        }
+    }
+    assert!(again > 0);
 }

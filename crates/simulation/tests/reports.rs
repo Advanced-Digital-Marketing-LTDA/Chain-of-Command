@@ -2,7 +2,9 @@ mod common;
 
 use common::*;
 use proptest::prelude::*;
-use simulation::{Alert, Answer, Carrier, Claim, Command, Mistake, Report, Role, Temperament, War};
+use simulation::{
+    Alert, Answer, Carrier, Claim, Command, Deed, Mistake, Report, Role, Temperament, War,
+};
 
 /// Everyone who reads a Report sees one of these when something went wrong with it.
 fn check_mistake(report: &Report) {
@@ -221,13 +223,37 @@ fn losses_that_shrink_give_a_lie_away() {
 }
 
 #[test]
+fn a_lie_is_caught_even_if_the_truth_arrives_first() {
+    let mut overtaken = 0;
+    for seed in 0..60 {
+        let mut war = leader(seed);
+        write(&mut war, Claim::Holding, 6);
+        let lie = last_report(&war);
+        play(&mut war, MINUTE);
+        write(&mut war, Claim::Holding, 0);
+        let truth = last_report(&war);
+        let clean = lie.mistake.is_none() && truth.mistake.is_none();
+        if clean && truth.arrives_at < lie.arrives_at {
+            let wait = lie.arrives_at - war.steps() - 1;
+            let before = play(&mut war, wait);
+            assert!(!before.contains(&Alert::CaughtLying));
+            assert!(war.step().contains(&Alert::CaughtLying));
+            overtaken += 1;
+        }
+    }
+    assert!(overtaken > 5, "{overtaken}");
+}
+
+#[test]
 fn a_caught_liar_gets_no_help() {
     let (mut war, _) = write_twice(7, 0);
-    write(&mut war, Claim::NeedHelp, 15);
-    write(&mut war, Claim::NeedEngineers, 15);
+    write(&mut war, Claim::NeedHelp, 25);
+    write(&mut war, Claim::NeedEngineers, 25);
     play(&mut war, 60 * MINUTE);
     assert_eq!(war.dispatches().reserve(), None);
     assert_eq!(war.dispatches().engineers(), None);
+    let mut orders = war.dispatches().orders().iter();
+    assert!(!orders.any(|order| order.task == simulation::Task::Withdraw));
 }
 
 #[test]
@@ -405,7 +431,10 @@ fn a_stubborn_leader_leaves_forty_minutes_late() {
         let left = reports.find(|report| report.written.claim == Claim::Withdrawing);
         if let Some(left) = left {
             assert!(left.written_at <= told + 40 * MINUTE);
-            late += usize::from(left.written_at == told + 40 * MINUTE);
+            if left.written_at == told + 40 * MINUTE {
+                assert_eq!(war.roll_call().unwrap().deed, Deed::DisobeyedInSecret);
+                late += 1;
+            }
         }
     }
     assert!(late >= 5, "{late}");

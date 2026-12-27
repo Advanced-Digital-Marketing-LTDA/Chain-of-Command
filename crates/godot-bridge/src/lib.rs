@@ -285,15 +285,12 @@ impl WarSession {
     fn orders(&self) -> Array<VarDictionary> {
         let war = self.session.war();
         let describe = |order: &Order| {
-            let overdue = order.carrier == Some(Carrier::Runner)
-                && order.arrives_at.is_none()
-                && war.steps() >= order.leaves_at + war.location().runner_overdue();
             vdict! {
                 "task" => task_name(order.task),
                 "written_at" => War::unix_time_at(order.written_at),
                 "leaves_at" => War::unix_time_at(order.leaves_at),
                 "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
-                "is_overdue" => overdue,
+                "is_overdue" => war.presumed_lost(order),
             }
         };
         war.dispatches().orders().iter().map(describe).collect()

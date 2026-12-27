@@ -162,13 +162,14 @@ func _show_report() -> void:
 		way = "No link works, so a man from your platoon runs with it. He needs %d minutes, and is presumed dead if he isn't back in %d." % [minutes, 2 * minutes]
 	_report_note.text = way + " The reserve comes if you ask for help and write 8 losses or more. If your Reports contradict each other, Headquarters will notice."
 	_two_runners.visible = on_foot
-	_untruth = maxi(_untruth, -_war.losses())
+	_change_losses(0)
 	_losses.text = "Losses to write: %d.  The truth: %d." % [_war.losses() + _untruth, _war.losses()]
 	for claim in _report_buttons:
 		_report_buttons[claim].disabled = on_foot and _war.possible_runners() == 0
 	_report_buttons["need_engineers"].visible = not _war.wire_cuts().is_empty()
 
 
+## Keeps the written losses between nobody and the whole platoon.
 func _change_losses(by: int) -> void:
 	_untruth = clampi(_untruth + by, -_war.losses(), _war.finns() - _war.losses())
 

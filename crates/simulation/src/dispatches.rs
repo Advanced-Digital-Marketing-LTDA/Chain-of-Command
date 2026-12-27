@@ -247,21 +247,18 @@ impl Dispatches {
     /// Whether what was read in this Report can't be true if an earlier one was. The dead don't get
     /// up again.
     pub fn contradicts_an_earlier(&self, report: &Report, now: u64) -> bool {
-        self.earlier_with_more_losses(report, now).next().is_some()
+        self.reports
+            .iter()
+            .any(|earlier| earlier.has_arrived(now) && losses_shrink(earlier, report))
     }
 
-    /// Whether this Report gives away a lie, in itself or in an earlier one.
+    /// Whether this Report gives away a lie, in itself or in another one. Reports can arrive in a
+    /// different order than they were written.
     pub(crate) fn exposes_a_lie(&self, report: &Report, now: u64) -> bool {
-        self.earlier_with_more_losses(report, now)
-            .any(|earlier| earlier.is_lie || report.is_lie)
-    }
-
-    fn earlier_with_more_losses(&self, report: &Report, now: u64) -> impl Iterator<Item = &Report> {
-        let (written_at, losses) = (report.written_at, report.read.losses);
-        self.reports.iter().filter(move |earlier| {
-            earlier.has_arrived(now)
-                && earlier.written_at < written_at
-                && earlier.read.losses > losses
+        self.reports.iter().any(|other| {
+            other.has_arrived(now)
+                && (other.is_lie || report.is_lie)
+                && (losses_shrink(other, report) || losses_shrink(report, other))
         })
     }
 
@@ -416,4 +413,9 @@ fn garble(written: News, random: &mut SeededRandom) -> News {
             ..written
         },
     }
+}
+
+/// Whether the later of two Reports was read with fewer losses than the earlier.
+fn losses_shrink(earlier: &Report, later: &Report) -> bool {
+    earlier.written_at < later.written_at && earlier.read.losses > later.read.losses
 }

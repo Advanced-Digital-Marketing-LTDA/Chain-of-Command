@@ -366,7 +366,7 @@ impl War {
         // An old Order that was overtaken by a newer one changes nothing.
         let counts = !demand && self.dispatches.order(self.steps) == order;
         if counts {
-            self.dispatches.answer = None;
+            self.dispatches.answer = self.leads_itself().then_some(Answer::Obey);
         }
         if !self.leads_itself() {
             alerts.push(if demand {
@@ -382,7 +382,6 @@ impl War {
             };
             self.report(self.as_they_write(claim), 1);
         } else {
-            self.dispatches.answer = Some(Answer::Obey);
             self.report(self.as_they_write(Claim::Received(Answer::Obey)), 1);
         }
     }
@@ -404,12 +403,16 @@ impl War {
             self.caught_lying = true;
             alerts.push(Alert::CaughtLying);
         }
-        let ordered = self.dispatches.orders().iter();
-        let told_to_leave = ordered.clone().any(|order| order.task == Task::Withdraw);
+        if self.caught_lying {
+            return;
+        }
+        let mut orders = self.dispatches.orders().iter();
+        let told_to_leave =
+            orders.any(|order| order.task == Task::Withdraw && !self.presumed_lost(order));
         if report.read.losses * 2 >= self.battle.finns() && !told_to_leave {
             self.dispatches.give(Task::Withdraw, now);
         }
-        if self.caught_lying || self.dispatches.heard_a_refusal(now) {
+        if self.dispatches.heard_a_refusal(now) {
             return;
         }
         match report.read.claim {
@@ -472,17 +475,18 @@ impl War {
 
     fn deed(&self) -> Deed {
         let order = self.dispatches.order(self.steps);
-        let disobeyed = match (self.left_line, order.task) {
-            (Some((_, Task::HoldUntilDark)), _) => true,
-            (Some((at, Task::HoldUntilNoon)), _) => at < NOON,
-            (None, Task::Withdraw) => {
-                let had_time = order
-                    .arrives_at
-                    .is_some_and(|at| self.steps >= at + TIME_TO_LEAVE);
-                had_time && self.battle.anyone_left()
-            }
+        let too_early = match self.left_line {
+            Some((_, Task::HoldUntilDark)) => true,
+            Some((at, Task::HoldUntilNoon)) => at < NOON,
             _ => false,
         };
+        let held_until = match self.left_line {
+            Some((at, _)) => Some(at),
+            None => self.battle.anyone_left().then_some(self.steps),
+        };
+        let leave_by = order.arrives_at.map(|at| at + TIME_TO_LEAVE);
+        let too_late = order.task == Task::Withdraw && held_until >= leave_by;
+        let disobeyed = too_early || too_late;
         match self.dispatches.answer {
             _ if !disobeyed => Deed::Obeyed,
             Some(Answer::Improvise) => Deed::Improvised,
@@ -549,6 +553,12 @@ impl War {
 
     pub fn dispatches(&self) -> &Dispatches {
         &self.dispatches
+    }
+
+    /// Whether the runner with this Order should have been back by now.
+    pub fn presumed_lost(&self, order: &Order) -> bool {
+        let overdue_at = order.leaves_at + self.links.location.runner_overdue();
+        order.arrives_at.is_none() && self.steps >= overdue_at
     }
 
     pub fn location(&self) -> Location {
