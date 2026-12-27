@@ -532,6 +532,30 @@ fn a_unit_relieved_before_it_has_left_still_goes_where_it_was_sent() {
 }
 
 #[test]
+fn a_refused_order_is_followed_once_the_commander_is_gone() {
+    let mut followed = 0;
+    for seed in 0..60 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
+        order(&mut sector, 4, Task::TakeOver(0));
+        play(&mut sector, 15 * MINUTE);
+        let refused = sector.units()[4].dispatches().answer() == Some(Answer::Refuse);
+        if !refused {
+            continue;
+        }
+        assert_eq!(sector.units()[4].place(), Place::Reserve);
+        sector.command(SectorCommand::RemoveCommander(4));
+        let place = sector.units()[4].place();
+        let Place::Marching { to: 0, arrives_at } = place else {
+            panic!("{place:?}");
+        };
+        let takes = arrives_at - sector.steps();
+        assert!((20 * MINUTE..=35 * MINUTE).contains(&takes), "{takes}");
+        followed += 1;
+    }
+    assert!(followed > 10, "{followed}");
+}
+
+#[test]
 fn an_overtaken_order_does_not_hide_a_refusal() {
     let mut overtaken = 0;
     for seed in 0..100 {

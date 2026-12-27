@@ -134,9 +134,14 @@ impl Unit {
         }
     }
 
+    /// Those who now lead it do what its commander refused to do.
     pub(crate) fn punish_commander(&mut self, now: u64) {
+        let refused = self.in_charge.refuses;
         let replacement_at = self.dispatches.arrives_after_a_march(now);
         self.in_charge.is_punished(replacement_at);
+        if refused {
+            self.set_out(self.dispatches.order(now).task, now);
+        }
     }
 
     pub(crate) fn give(&mut self, task: Task, now: u64) {
