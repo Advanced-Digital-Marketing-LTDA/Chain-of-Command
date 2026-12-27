@@ -15,7 +15,6 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), taken one roun
 
 - Orders go to the six companies. The Staff places their platoons.
 - A company can be sent anywhere. Prepared trenches protect best. Elsewhere the men have only trees and snow for cover.
-
 - The Orders are: defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, and report now. Lost trenches can be retaken.
 - The guns can fire anywhere on the map, with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.
 - The six company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 18 platoon leaders stay under them.
@@ -23,14 +22,17 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), taken one roun
 
 ## Winning, losing and days
 
-- Major and minor strategic points are marked on the map. Once a side has taken them, the battle is won or lost at the end of the day.
-- Otherwise the battle goes on the next day from exactly where it ended.
-- A day runs from 00:00 to 23:59.
+- The battle starts on 17 December 1939, the first big attack, and goes on until one side wins. It is over when a side surrenders, is wiped out, or has lost all major strategic points.
+- Major points are Summa village and the Lähde road junction for the Finns, and the guns and the supply road for the Soviets.
+- Minor points help but don't decide the battle. Hills see farther, bunkers protect, and crossroads speed up movement and Supply.
+- A day runs from 00:00 to 23:59, and the next one starts exactly where it ended: positions, losses, damage and cut wires.
+- New shells arrive at midnight, and a few new men on some nights. How many depends on the roads, supply points and other places that a side holds.
+- At night men see less far. It is the time for moving, repairs, Patrols and surprise attacks.
+- Quiet hours pass quickly, and time slows down when a Report arrives.
 
 ## The enemy
 
-- The Soviets may also stay back and defend.
-
+- The Soviet commander reacts. It sees only what its own men report, picks a target each day, and may attack, wait or defend.
 - The Soviets really move across the map. They gather in the woods before an attack, so an early Report can warn of it.
 - A Sighting shows a place, a rough number and the time. Each of the three can be wrong, and the marker fades as it gets old.
 - Patrols can be sent. They see more than platoons in the line, but cost men if they are caught.
@@ -38,6 +40,15 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), taken one roun
 ## Playing as Platoon Leader
 
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
+- It is the same battle, with the same days, and an AI Branch General in command.
+
+## Numbers from history
+
+Older sources may be used for historical facts only.
+
+- One Finnish battalion at Lähde had [about 400 men fit to fight](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940.
+- The Soviets attacked with [50 tanks on 17 December and 86 on 18 December](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
+- The Finnish 3rd Division fired [about 3,300 shells on its best day at Summa](https://yle.fi/a/3-5516723), in early February 1940.
 
 ## Later
 
