@@ -3,11 +3,14 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
-use crate::{Battlefield, SeededRandom, War};
+use crate::{Battlefield, SeededRandom, War, wire};
 
 const SQUADS: usize = 3;
 const MEN_IN_A_SQUAD: usize = 13;
 const MEN_IN_THE_RESERVE: usize = 12;
+const ENGINEERS: usize = 2;
+/// Carries the radio, in the middle of his squad.
+const RADIO_MAN: usize = MEN_IN_A_SQUAD / 2;
 const MEN_IN_A_WAVE: usize = 50;
 const WAVES: usize = 3;
 const FIRST_WAVE: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(40 * 60);
@@ -93,6 +96,8 @@ pub enum Role {
     Leader,
     /// A Finn in this squad, counted from 0. The reserve is the last squad.
     Finn(usize),
+    /// Sent from Headquarters to repair the wire. He doesn't fight.
+    Engineer,
     /// A Soviet in this wave, counted from 0.
     Soviet(usize),
 }
@@ -116,6 +121,20 @@ pub struct Fighter {
     ready_at: u64,
     /// Sets when an attacker runs and when they shoot.
     rhythm: u64,
+    pub radio_man: bool,
+    errand: Option<Errand>,
+}
+
+/// A run to Headquarters and back with a Report.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Errand {
+    /// Which Report, counted from 0.
+    report: usize,
+    /// Whether he is killed beyond the Battlefield, which nobody knows until he is overdue.
+    killed: bool,
+    back_at: u64,
+    /// Whether he has left the Battlefield.
+    gone: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -148,6 +167,9 @@ pub(crate) enum Event {
     AttackBegan,
     AttackBeaten,
     LeaderFell,
+    /// A runner fell on the Battlefield with this Report, which would have got through.
+    RunnerFell(usize),
+    RunnerPresumedDead,
 }
 
 /// The fight for the platoon's strongpoint.
@@ -187,6 +209,8 @@ impl Battle {
                     .push(Fighter::new(Role::Finn(squad), spot, 0));
             }
         }
+        let radio_man = 1 + MEN_IN_A_SQUAD + RADIO_MAN;
+        battle.fighters[radio_man].radio_man = true;
         battle
     }
 
@@ -210,7 +234,7 @@ impl Battle {
 
     /// Men in a squad who can still fight.
     pub fn strength(&self, squad: usize) -> usize {
-        self.count(|fighter| !fighter.fallen && fighter.role == Role::Finn(squad))
+        self.count(|fighter| fighter.can_fight() && fighter.role == Role::Finn(squad))
     }
 
     /// Finns who have fallen.
@@ -224,9 +248,39 @@ impl Battle {
 
     /// Finns who can still fight and haven't left the line.
     pub fn holding(&self) -> usize {
-        self.count(|fighter| {
-            !fighter.fallen && !fighter.role.is_soviet() && fighter.spot.z < BEHIND_THE_LINE
-        })
+        self.count(Fighter::holds)
+    }
+
+    pub(crate) fn anyone_holds(&self) -> bool {
+        self.fighters.iter().any(Fighter::holds)
+    }
+
+    /// Whether any of the platoon who are here can still fight.
+    pub(crate) fn anyone_left(&self) -> bool {
+        self.fighters
+            .iter()
+            .any(|fighter| fighter.can_fight() && !fighter.role.is_soviet())
+    }
+
+    /// Runners who haven't come back and aren't presumed dead yet.
+    pub fn runners_out(&self) -> usize {
+        self.count(|fighter| fighter.errand.is_some() && !fighter.fallen)
+    }
+
+    /// Whether one of the men who can work the radio is still standing.
+    pub fn radio_man_stands(&self) -> bool {
+        self.fighters
+            .iter()
+            .any(|fighter| fighter.radio_man && !fighter.fallen)
+    }
+
+    /// Men who could carry a Report.
+    pub fn possible_runners(&self) -> usize {
+        self.count(Fighter::can_run)
+    }
+
+    pub(crate) fn attack_underway(&self) -> bool {
+        self.wave_fighting
     }
 
     fn count(&self, test: impl Fn(&Fighter) -> bool) -> usize {
@@ -263,8 +317,70 @@ impl Battle {
         self.tasks.push(Task::Hold(Spot::new(0.0, LINE + 4.0)));
         for man in 0..MEN_IN_THE_RESERVE {
             let spot = Spot::new(self.post_of(SQUADS, man).x, EDGE);
-            self.fighters
-                .push(Fighter::new(Role::Finn(SQUADS), spot, 0));
+            let mut finn = Fighter::new(Role::Finn(SQUADS), spot, 0);
+            finn.radio_man = man == RADIO_MAN;
+            self.fighters.push(finn);
+        }
+    }
+
+    /// Sends one man for each of these out with a Report. Each says whether he will be killed.
+    pub(crate) fn send_runners(&mut self, report: usize, killed: &[bool], back_at: u64) {
+        for killed in killed {
+            let runner = self.next_runner();
+            self.fighters[runner].errand = Some(Errand {
+                report,
+                killed: *killed,
+                back_at,
+                gone: false,
+            });
+        }
+    }
+
+    /// The last man of the strongest squad.
+    fn next_runner(&self) -> usize {
+        let runners = (0..self.fighters.len()).filter(|index| self.fighters[*index].can_run());
+        runners
+            .max_by_key(|index| match self.fighters[*index].role {
+                Role::Finn(squad) => self.strength(squad),
+                _ => 0,
+            })
+            .expect("there is someone to send")
+    }
+
+    /// Two men come along the wire from the rear.
+    pub(crate) fn engineers_arrive(&mut self) {
+        let [_, rear] = wire();
+        for man in 0..ENGINEERS {
+            let spot = Spot::new(rear.x + man as f32 * 1.5, rear.z);
+            self.fighters.push(Fighter::new(Role::Engineer, spot, 0));
+        }
+    }
+
+    /// Sends the engineers to a cut in the wire, or back to wait for one. Returns whether any of
+    /// them is at work.
+    pub(crate) fn engineers_work(&mut self, cut_at: Option<Spot>) -> bool {
+        let [_, rear] = wire();
+        let mut at_work = false;
+        for fighter in &mut self.fighters {
+            if fighter.role == Role::Engineer {
+                fighter.goal.z = cut_at.unwrap_or(rear).z;
+                at_work |= cut_at.is_some() && !fighter.fallen && fighter.spot == fighter.goal;
+            }
+        }
+        at_work
+    }
+
+    /// Whether an engineer who has come can still work.
+    pub(crate) fn engineer_stands(&self) -> bool {
+        self.fighters
+            .iter()
+            .any(|fighter| fighter.role == Role::Engineer && !fighter.fallen)
+    }
+
+    /// The day is over, so runners who were killed out of sight are counted too.
+    pub(crate) fn count_the_missing(&mut self) {
+        for fighter in &mut self.fighters {
+            fighter.fallen |= fighter.errand.is_some_and(|errand| errand.killed);
         }
     }
 
@@ -293,7 +409,8 @@ impl Battle {
     pub(crate) fn shell_lands(&mut self, spot: Spot) -> Option<Event> {
         let leader_stood = !self.leader().fallen;
         for fighter in &mut self.fighters {
-            fighter.fallen |= fighter.spot.distance(spot) <= SHELL_KILLS_WITHIN;
+            fighter.fallen |=
+                fighter.is_here() && fighter.spot.distance(spot) <= SHELL_KILLS_WITHIN;
         }
         (leader_stood && self.leader().fallen).then_some(Event::LeaderFell)
     }
@@ -308,6 +425,7 @@ impl Battle {
             events.push(Event::AttackBegan);
         }
         self.move_everyone(now);
+        self.check_runners(now, &mut events);
         if self.wave_fighting {
             self.everyone_shoots(now, random);
             self.settle_wave(&mut events);
@@ -321,14 +439,14 @@ impl Battle {
     /// How the fight has ended, once the Soviets are through or it is dark.
     pub(crate) fn ending(&self, dark: bool) -> Option<Ending> {
         if self.past_the_line >= BREAKTHROUGH {
-            let left = self.holding() == 0 && self.losses() < self.finns();
+            let left = !self.anyone_holds() && self.anyone_left();
             Some(if left {
                 Ending::GivenUp
             } else {
                 Ending::Overrun
             })
         } else if dark {
-            Some(if self.holding() > 0 {
+            Some(if self.anyone_holds() {
                 Ending::Held
             } else {
                 Ending::GivenUp
@@ -397,8 +515,14 @@ impl Battle {
                 Role::Finn(squad) => {
                     let man = men_seen[squad];
                     men_seen[squad] += 1;
-                    (self.post_of(squad, man), MARCH)
+                    let goal = if fighter.errand.is_some() {
+                        Spot::new(fighter.spot.x, EDGE)
+                    } else {
+                        self.post_of(squad, man)
+                    };
+                    (goal, MARCH)
                 }
+                Role::Engineer => (fighter.goal, MARCH),
                 Role::Soviet(_) => (fighter.goal, ATTACK),
             };
             if !fighter.stops_to_shoot(now) {
@@ -408,12 +532,36 @@ impl Battle {
         }
     }
 
+    /// Notices runners who have fallen, left the Battlefield, come back or stayed away too long.
+    fn check_runners(&mut self, now: u64, events: &mut Vec<Event>) {
+        for fighter in &mut self.fighters {
+            let Some(errand) = &mut fighter.errand else {
+                continue;
+            };
+            if !errand.gone && fighter.fallen {
+                if !errand.killed {
+                    events.push(Event::RunnerFell(errand.report));
+                }
+                fighter.errand = None;
+            } else if !errand.gone {
+                errand.gone = fighter.spot.z == EDGE;
+            } else if now >= errand.back_at && !fighter.fallen {
+                if errand.killed {
+                    fighter.fallen = true;
+                    events.push(Event::RunnerPresumedDead);
+                } else {
+                    fighter.errand = None;
+                }
+            }
+        }
+    }
+
     fn everyone_shoots(&mut self, now: u64, random: &mut SeededRandom) {
         for index in 0..self.fighters.len() {
             let fighter = self.fighters[index];
             let moving = fighter.spot != fighter.was;
             let by_hand = fighter.role == Role::Leader;
-            if fighter.fallen || moving || by_hand || fighter.ready_at > now {
+            if !fighter.can_fight() || moving || by_hand || fighter.ready_at > now {
                 continue;
             }
             let target = self
@@ -435,11 +583,9 @@ impl Battle {
     }
 
     fn nearest_enemy(&self, role: Role, spot: Spot) -> Option<usize> {
-        let enemies = self
-            .fighters
-            .iter()
-            .enumerate()
-            .filter(|(_, other)| !other.fallen && other.role.is_soviet() != role.is_soviet());
+        let enemies = self.fighters.iter().enumerate().filter(|(_, other)| {
+            !other.fallen && other.is_here() && other.role.is_soviet() != role.is_soviet()
+        });
         enemies
             .min_by(|(_, a), (_, b)| a.spot.distance(spot).total_cmp(&b.spot.distance(spot)))
             .map(|(index, _)| index)
@@ -494,7 +640,27 @@ impl Fighter {
             goal: spot,
             ready_at,
             rhythm: 0,
+            radio_man: false,
+            errand: None,
         }
+    }
+
+    /// Whether they are on the Battlefield. A runner who has left it isn't, dead or alive.
+    pub fn is_here(&self) -> bool {
+        self.errand.is_none_or(|errand| !errand.gone)
+    }
+
+    /// Whether they are standing and free to fight.
+    pub fn can_fight(&self) -> bool {
+        !self.fallen && self.errand.is_none() && self.role != Role::Engineer
+    }
+
+    fn holds(&self) -> bool {
+        self.can_fight() && !self.role.is_soviet() && self.spot.z < BEHIND_THE_LINE
+    }
+
+    fn can_run(&self) -> bool {
+        self.can_fight() && matches!(self.role, Role::Finn(_)) && !self.radio_man
     }
 
     /// Where they are this far into the next step.

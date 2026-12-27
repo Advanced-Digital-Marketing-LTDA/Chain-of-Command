@@ -12,4 +12,4 @@ func _ready() -> void:
 	stack.add_child(Ui.button("Platoon Leader", chosen.emit.bind(false)))
 	stack.add_child(Ui.paragraph("Lead 40 men at the tree line. Obey the Order you were given, improvise, or refuse.", 560.0, &"QuietLabel"))
 	stack.add_child(Ui.button("Branch General", chosen.emit.bind(true)))
-	stack.add_child(Ui.paragraph("Command the same platoon from the rear. You see only its Reports, which can be late or wrong.", 560.0, &"QuietLabel"))
+	stack.add_child(Ui.paragraph("Command the same platoon from the rear. You see only its Reports, which can be late, wrong or lost.", 560.0, &"QuietLabel"))

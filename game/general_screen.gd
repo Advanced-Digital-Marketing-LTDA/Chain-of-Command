@@ -7,8 +7,11 @@ const TOP_BAR := 60.0
 
 var _war: WarSession
 var _map: SituationMap
-var _order: Label
+var _record: Label
+var _orders: Label
 var _reserve: Button
+var _engineers: Button
+var _until_noon: Button
 var _reports: VBoxContainer
 var _reports_shown := -1
 
@@ -34,13 +37,22 @@ func _ready() -> void:
 	columns.add_child(side)
 
 	side.add_child(Ui.label("Orders to the platoon", &"TitleLabel"))
-	_order = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
-	side.add_child(_order)
+	_record = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
+	side.add_child(_record)
 	for task in WarText.TASKS:
-		side.add_child(Ui.button(WarText.TASKS[task], _give_order.bind(task)))
+		var button := Ui.button(WarText.TASKS[task], _give_order.bind(task))
+		if task == "hold_until_noon":
+			_until_noon = button
+		side.add_child(button)
+	var help := HBoxContainer.new()
 	_reserve = Ui.button("Send the reserve squad", _send_reserve)
-	side.add_child(_reserve)
-	side.add_child(Ui.paragraph("An Order takes 5 to 20 minutes to arrive. The reserve takes 20 to 35, and you have only one. The platoon pulls back by itself once three in five men are lost.", SIDE_WIDTH, &"QuietLabel"))
+	_engineers = Ui.button("Send two engineers", _send_engineers)
+	help.add_child(_reserve)
+	help.add_child(_engineers)
+	side.add_child(help)
+	side.add_child(Ui.paragraph("The Staff needs 5 to 15 minutes to pass an Order on. If no link works, a Runner takes 30 more, and he can be killed. The reserve and the engineers take 20 to 35, and each can go once.", SIDE_WIDTH, &"QuietLabel"))
+	_orders = Ui.paragraph("", SIDE_WIDTH)
+	side.add_child(_orders)
 	side.add_child(Ui.label("Reports", &"TitleLabel"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -53,14 +65,18 @@ func _ready() -> void:
 func begin(war: WarSession) -> void:
 	_war = war
 	_reports_shown = -1
+	var records: Array = WarText.SERVICE_RECORDS[war.temperament()]
+	_record.text = "From the Platoon Leader's service record: " + records[war.service_record(records.size())]
 
 
 func show_war() -> void:
-	var order := _war.last_order()
-	_order.text = "Last sent at %s: %s." % [WarText.clock(order.written_at), WarText.TASKS[order.task]]
+	_orders.text = _latest_orders()
+	_until_noon.disabled = Time.get_datetime_dict_from_unix_time(_war.unix_time()).hour >= 12
 	var reserve := _war.reserve()
 	_reserve.disabled = not reserve.is_empty()
-	_reserve.text = "The reserve squad has been sent" if _reserve.disabled else "Send the reserve squad"
+	_reserve.text = "Reserve squad sent" if _reserve.disabled else "Send the reserve squad"
+	_engineers.disabled = not _war.engineers().is_empty()
+	_engineers.text = "Engineers sent" if _engineers.disabled else "Send two engineers"
 	var arrived := _war.reports().filter(func(report: Dictionary) -> bool: return report.has_arrived)
 	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
 	var newest := {}
@@ -71,6 +87,21 @@ func show_war() -> void:
 	if arrived.size() != _reports_shown:
 		_reports_shown = arrived.size()
 		_list(arrived)
+
+
+## The last three Orders, newest first, and how far each has come.
+func _latest_orders() -> String:
+	var orders := _war.orders()
+	orders.reverse()
+	var lines: PackedStringArray = []
+	for order: Dictionary in orders.slice(0, 3):
+		var progress := "with the Staff"
+		if order.is_overdue:
+			progress = "Runner never came back"
+		elif order.carrier:
+			progress = "by %s at %s" % [WarText.CARRIERS[order.carrier], WarText.clock(order.leaves_at)]
+		lines.append("%s  %s: %s." % [WarText.clock(order.written_at), WarText.SHORT_TASKS[order.task], progress])
+	return "\n".join(lines)
 
 
 func _has_withdrawn(arrived: Array) -> bool:
@@ -94,9 +125,11 @@ func _list(arrived: Array) -> void:
 	if arrived.is_empty():
 		_reports.add_child(Ui.label("None yet.", &"QuietLabel"))
 	for report: Dictionary in arrived:
-		var times := [WarText.clock(report.arrives_at), WarText.clock(report.written_at)]
-		_reports.add_child(Ui.label("Arrived %s, written %s" % times, &"QuietLabel"))
+		var facts := [WarText.clock(report.arrives_at), WarText.CARRIERS[report.carrier], WarText.clock(report.written_at)]
+		_reports.add_child(Ui.label("Arrived %s by %s, written %s" % facts, &"QuietLabel"))
 		_reports.add_child(Ui.paragraph(WarText.news(report.read_claim, report.read_losses), SIDE_WIDTH - 20.0))
+		if report.contradicts:
+			_reports.add_child(Ui.label("An earlier Report gave higher losses.", &"QuietLabel"))
 
 
 func _give_order(task: String) -> void:
@@ -105,3 +138,7 @@ func _give_order(task: String) -> void:
 
 func _send_reserve() -> void:
 	_war.send_reserve()
+
+
+func _send_engineers() -> void:
+	_war.send_engineers()

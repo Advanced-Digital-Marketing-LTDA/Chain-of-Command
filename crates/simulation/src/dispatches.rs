@@ -2,29 +2,42 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::SeededRandom;
 use crate::war::steps_in;
+use crate::{Carrier, SeededRandom};
 
-/// Runners and cut telephone lines make every message late.
-const ORDER_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(20 * 60);
-const REPORT_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(40 * 60);
-const RESERVE_TAKES: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(35 * 60);
-/// Chance that a Report is wrong by the time it is read.
-const GARBLED: f32 = 0.4;
+/// How long the Staff takes to pass a message on, up or down.
+const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
+const MARCH_TAKES: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(35 * 60);
+/// A Report read out over the telephone when the wire is cut arrives half heard.
+const CALL_TAKES: u64 = steps_in(60);
 
-/// An Order from the Branch General, as the Staff passes it to the platoon.
+const RUNNER_DIES: f32 = 0.15;
+const RUNNER_DIES_IN_DANGER: f32 = 0.4;
+
+const PANIC: f32 = 0.25;
+const BAD_SIGNAL: f32 = 0.15;
+const SHAKEN_RUNNER: f32 = 0.25;
+const HUMAN_ERROR: f32 = 0.1;
+
+/// What the Branch General wants done, as the Staff passes it to the platoon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Task {
     HoldUntilDark,
     HoldUntilNoon,
     Withdraw,
+    SendReport,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Order {
     pub task: Task,
     pub written_at: u64,
-    pub arrives_at: u64,
+    /// When the Staff has passed it on.
+    pub leaves_at: u64,
+    /// What carried it, once it has left Headquarters.
+    pub carrier: Option<Carrier>,
+    /// When it reaches the platoon. Nothing before it leaves, or if its runner was killed.
+    pub arrives_at: Option<u64>,
 }
 
 /// What the Platoon Leader tells their superior about an Order.
@@ -40,7 +53,10 @@ pub enum Claim {
     Holding,
     NeedHelp,
     Withdrawing,
+    NeedEngineers,
     ReserveArrived,
+    /// A Confirmation: the Order has been received, and this is the answer.
+    Received(Answer),
 }
 
 /// The contents of a Report.
@@ -50,132 +66,348 @@ pub struct News {
     pub losses: usize,
 }
 
+/// What made a Report wrong by accident.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mistake {
+    /// It was written in the middle of an attack.
+    Panic,
+    /// The telephone wire was cut during the call.
+    CutWire,
+    BadSignal,
+    /// Its runner came through shelling or an attack.
+    ShakenRunner,
+    HumanError,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub written: News,
     /// What the Branch General reads, which can differ from what was written.
     pub read: News,
+    /// The losses the writer knew of.
+    pub true_losses: usize,
+    /// Whether the player wrote something they knew to be untrue. A Temperament that colours a Report
+    /// isn't lying.
+    pub is_lie: bool,
+    pub mistake: Option<Mistake>,
     pub written_at: u64,
+    pub carrier: Carrier,
+    /// When it is read, if anyone gets through with it.
     pub arrives_at: u64,
+    /// Runners who will get through, or one for a call.
+    getting_through: usize,
 }
 
-/// The reserve squad, once it has been sent.
+impl Report {
+    pub fn is_lost(&self) -> bool {
+        self.getting_through == 0
+    }
+
+    pub fn has_arrived(&self, now: u64) -> bool {
+        !self.is_lost() && self.arrives_at <= now
+    }
+}
+
+/// Men sent from Headquarters to the platoon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Reserve {
+pub struct Detachment {
     pub sent_at: u64,
     pub arrives_at: u64,
 }
 
-impl Reserve {
-    /// When it can be expected, as far as the sender knows.
+impl Detachment {
+    fn leaving(now: u64, random: &mut SeededRandom) -> Self {
+        Self {
+            sent_at: now,
+            arrives_at: now + random.pick(MARCH_TAKES),
+        }
+    }
+
+    /// When they can be expected, as far as the sender knows.
     pub fn due(&self) -> RangeInclusive<u64> {
-        self.sent_at + RESERVE_TAKES.start()..=self.sent_at + RESERVE_TAKES.end()
+        self.sent_at + MARCH_TAKES.start()..=self.sent_at + MARCH_TAKES.end()
+    }
+}
+
+/// What a message goes through on its way.
+#[derive(Clone, Copy)]
+pub(crate) struct Conditions {
+    pub now: u64,
+    pub carrier: Carrier,
+    /// How long a runner takes.
+    pub trip: u64,
+    pub shelling: bool,
+    pub attack: bool,
+}
+
+impl Conditions {
+    fn runner_dies(&self, random: &mut SeededRandom) -> bool {
+        random.unit()
+            < if self.shelling || self.attack {
+                RUNNER_DIES_IN_DANGER
+            } else {
+                RUNNER_DIES
+            }
+    }
+
+    fn on_the_way(&self) -> u64 {
+        if self.carrier == Carrier::Runner {
+            self.trip
+        } else {
+            0
+        }
+    }
+
+    fn mistake(&self, random: &mut SeededRandom) -> Option<Mistake> {
+        let danger = self.shelling || self.attack;
+        let risks = [
+            (self.attack, PANIC, Mistake::Panic),
+            (
+                self.carrier == Carrier::Radio,
+                BAD_SIGNAL,
+                Mistake::BadSignal,
+            ),
+            (
+                self.carrier == Carrier::Runner && danger,
+                SHAKEN_RUNNER,
+                Mistake::ShakenRunner,
+            ),
+            (true, HUMAN_ERROR, Mistake::HumanError),
+        ];
+        let mut met = risks.into_iter().filter(|(applies, ..)| *applies);
+        met.find(|(_, chance, _)| random.unit() < *chance)
+            .map(|(.., mistake)| mistake)
     }
 }
 
 /// Every Order, Report and request between the Branch General and the platoon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dispatches {
+    random: SeededRandom,
     orders: Vec<Order>,
     reports: Vec<Report>,
     pub(crate) answer: Option<Answer>,
-    reserve: Option<Reserve>,
+    reserve: Option<Detachment>,
+    engineers: Option<Detachment>,
 }
 
 impl Dispatches {
     /// The day starts with the Order already in the platoon's hands.
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         let order = Order {
             task: Task::HoldUntilDark,
             written_at: 0,
-            arrives_at: 0,
+            leaves_at: 0,
+            carrier: Some(Carrier::Telephone),
+            arrives_at: Some(0),
         };
         Self {
+            random: SeededRandom::new(seed),
             orders: vec![order],
             reports: Vec::new(),
             answer: None,
             reserve: None,
+            engineers: None,
         }
     }
 
-    /// The newest Order that has reached the platoon.
+    /// The Order that counts: the last one written of those that have reached the platoon.
     pub fn order(&self, now: u64) -> Order {
         let mut newest_first = self.orders.iter().rev();
         *newest_first
-            .find(|order| order.arrives_at <= now)
+            .find(|order| {
+                order.task != Task::SendReport && order.arrives_at.is_some_and(|at| at <= now)
+            })
             .expect("the first Order arrives at once")
     }
 
-    /// The newest Order that was sent.
-    pub fn last_order(&self) -> Order {
-        self.orders[self.orders.len() - 1]
+    /// Every Order so far, including those on their way or lost.
+    pub fn orders(&self) -> &[Order] {
+        &self.orders
     }
 
+    /// The answer to the Order that counts.
     pub fn answer(&self) -> Option<Answer> {
         self.answer
     }
 
-    /// Every Report so far, including those still on their way.
+    /// Every Report so far, including those on their way or lost.
     pub fn reports(&self) -> &[Report] {
         &self.reports
     }
 
-    /// Whether a runner is still out with a Report.
-    pub fn report_on_its_way(&self, now: u64) -> bool {
-        self.reports.iter().any(|report| report.arrives_at > now)
-    }
-
-    pub fn reserve(&self) -> Option<Reserve> {
+    pub fn reserve(&self) -> Option<Detachment> {
         self.reserve
     }
 
-    pub(crate) fn reserve_arrives(&self, now: u64) -> bool {
-        self.reserve
-            .is_some_and(|reserve| reserve.arrives_at == now)
+    pub fn engineers(&self) -> Option<Detachment> {
+        self.engineers
     }
 
-    pub(crate) fn give(&mut self, task: Task, now: u64, random: &mut SeededRandom) {
-        // A later Order never overtakes an earlier one.
-        let earliest = self.last_order().arrives_at;
+    /// Whether what was read in this Report can't be true if an earlier one was. The dead don't get
+    /// up again.
+    pub fn contradicts_an_earlier(&self, report: &Report, now: u64) -> bool {
+        self.reports
+            .iter()
+            .any(|earlier| earlier.has_arrived(now) && losses_shrink(earlier, report))
+    }
+
+    /// Whether this Report gives away a lie, in itself or in another one. Reports can arrive in a
+    /// different order than they were written.
+    pub(crate) fn exposes_a_lie(&self, report: &Report, now: u64) -> bool {
+        self.reports.iter().any(|other| {
+            other.has_arrived(now)
+                && (other.is_lie || report.is_lie)
+                && (losses_shrink(other, report) || losses_shrink(report, other))
+        })
+    }
+
+    /// What had been answered before this step to the Order that counted then.
+    pub(crate) fn answer_before(&self, step: u64) -> Option<Answer> {
+        let order_came_at = self.order(step).arrives_at;
+        let mut newest_first = self.reports.iter().rev();
+        newest_first.find_map(|report| match report.written.claim {
+            Claim::Received(answer)
+                if report.written_at < step && Some(report.written_at) >= order_came_at =>
+            {
+                Some(answer)
+            }
+            _ => None,
+        })
+    }
+
+    /// Whether the last answer that reached Headquarters was a refusal.
+    pub(crate) fn heard_a_refusal(&self, now: u64) -> bool {
+        let mut newest_first = self.reports.iter().rev();
+        let last = newest_first.find_map(|report| match report.read.claim {
+            Claim::Received(answer) if report.has_arrived(now) => Some(answer),
+            _ => None,
+        });
+        last == Some(Answer::Refuse)
+    }
+
+    /// When Headquarters last heard from the platoon or asked it for a Report.
+    pub(crate) fn last_contact(&self, now: u64) -> u64 {
+        let heard = self
+            .reports
+            .iter()
+            .filter(|report| report.has_arrived(now))
+            .map(|report| report.arrives_at);
+        let asked = self
+            .orders
+            .iter()
+            .filter(|order| order.task == Task::SendReport)
+            .map(|order| order.written_at);
+        heard.chain(asked).max().unwrap_or(0)
+    }
+
+    pub(crate) fn give(&mut self, task: Task, now: u64) {
         self.orders.push(Order {
             task,
             written_at: now,
-            arrives_at: (now + random.pick(ORDER_TAKES)).max(earliest),
+            leaves_at: now + self.random.pick(STAFF_TAKES),
+            carrier: None,
+            arrives_at: None,
         });
     }
 
-    pub(crate) fn report(&mut self, written: News, now: u64, random: &mut SeededRandom) {
+    /// Whether any Order leaves Headquarters or reaches the platoon now.
+    pub(crate) fn orders_move(&self, now: u64) -> bool {
+        let mut orders = self.orders.iter();
+        orders.any(|order| order.leaves_at == now || order.arrives_at == Some(now))
+    }
+
+    /// Sends off the Orders that the Staff has finished with. Returns those that arrive now.
+    pub(crate) fn move_orders(&mut self, conditions: Conditions) -> Vec<Order> {
+        let now = conditions.now;
+        for order in &mut self.orders {
+            if order.leaves_at == now {
+                order.carrier = Some(conditions.carrier);
+                let killed = conditions.carrier == Carrier::Runner
+                    && conditions.runner_dies(&mut self.random);
+                order.arrives_at = (!killed).then_some(now + conditions.on_the_way());
+            }
+        }
+        let arriving = |order: &&Order| order.arrives_at == Some(now);
+        self.orders.iter().filter(arriving).copied().collect()
+    }
+
+    /// Writes a Report and sends it off. Returns whether each of its runners will be killed.
+    pub(crate) fn report(
+        &mut self,
+        written: News,
+        true_losses: usize,
+        is_lie: bool,
+        runners: usize,
+        conditions: Conditions,
+    ) -> Vec<bool> {
+        let by_runner = conditions.carrier == Carrier::Runner;
+        let killed: Vec<bool> = (0..if by_runner { runners } else { 0 })
+            .map(|_| conditions.runner_dies(&mut self.random))
+            .collect();
+        let mistake = conditions.mistake(&mut self.random);
+        let read = match mistake {
+            Some(_) => garble(written, &mut self.random),
+            None => written,
+        };
         self.reports.push(Report {
             written,
-            read: garble(written, random),
-            written_at: now,
-            arrives_at: now + random.pick(REPORT_TAKES),
+            read,
+            true_losses,
+            is_lie,
+            mistake,
+            written_at: conditions.now,
+            carrier: conditions.carrier,
+            arrives_at: conditions.now + conditions.on_the_way() + self.random.pick(STAFF_TAKES),
+            getting_through: if by_runner {
+                killed.iter().filter(|killed| !**killed).count()
+            } else {
+                1
+            },
         });
+        killed
     }
 
-    pub(crate) fn send_reserve(&mut self, now: u64, random: &mut SeededRandom) {
-        if self.reserve.is_none() {
-            self.reserve = Some(Reserve {
-                sent_at: now,
-                arrives_at: now + random.pick(RESERVE_TAKES),
-            });
+    /// A runner who would have got through has fallen on the Battlefield.
+    pub(crate) fn runner_fell(&mut self, report: usize) {
+        self.reports[report].getting_through -= 1;
+    }
+
+    /// Whoever is on the telephone is cut off.
+    pub(crate) fn wire_is_cut(&mut self, now: u64) {
+        for report in &mut self.reports {
+            let on_the_line =
+                report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
+            if on_the_line && report.mistake.is_none() {
+                report.mistake = Some(Mistake::CutWire);
+                report.read = garble(report.written, &mut self.random);
+            }
         }
     }
 
     pub(crate) fn arriving(&self, now: u64) -> Vec<Report> {
         let reports = self.reports.iter();
         reports
-            .filter(|report| report.arrives_at == now)
+            .filter(|report| report.arrives_at == now && !report.is_lost())
             .copied()
             .collect()
     }
+
+    pub(crate) fn send_reserve(&mut self, now: u64) {
+        if self.reserve.is_none() {
+            self.reserve = Some(Detachment::leaving(now, &mut self.random));
+        }
+    }
+
+    pub(crate) fn send_engineers(&mut self, now: u64) {
+        if self.engineers.is_none() {
+            self.engineers = Some(Detachment::leaving(now, &mut self.random));
+        }
+    }
 }
 
-/// What a Report says once it has passed through many hands.
+/// What a Report says once something has gone wrong with it.
 fn garble(written: News, random: &mut SeededRandom) -> News {
-    if random.unit() >= GARBLED {
-        return written;
-    }
     match (random.pick(0..=2), written.claim) {
         // Nobody lost can't be read as fewer.
         (0, _) if written.losses > 0 => News {
@@ -195,4 +427,9 @@ fn garble(written: News, random: &mut SeededRandom) -> News {
             ..written
         },
     }
+}
+
+/// Whether the later of two Reports was read with fewer losses than the earlier.
+fn losses_shrink(earlier: &Report, later: &Report) -> bool {
+    earlier.written_at < later.written_at && earlier.read.losses > later.read.losses
 }

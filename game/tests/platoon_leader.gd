@@ -4,10 +4,11 @@ extends "res://tests/playtest.gd"
 func play() -> void:
 	await press_button("Platoon Leader")
 	var war: WarSession = game.war
-	check(reads("Hold the tree line until dark"), "the day starts with an Order")
+	check(reads("Hold the tree line until dark, at 16:00, so the next line"), "the day starts with an Order and its reason")
 	await press_key(KEY_SPACE)
 	check(war.is_paused(), "time waits for an answer")
 	await press_button("Obey")
+	check(war.reports()[0].written_claim == "will_obey", "the answer goes back as a Confirmation")
 	check(war.answer_given() == "obey" and not war.is_paused(), "answering starts the day")
 
 	var start := war.leader_spot()
@@ -32,20 +33,38 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 
+	var lied := false
 	if not war.leader_has_fallen():
 		await press_key(KEY_R)
 		for claim: String in ["We are holding", "We are pulling back", "We need help"]:
 			check(offers(claim), "a Report can say: " + claim)
 		check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
+		var losses := war.losses()
+		await press_button("More")
+		await press_button("More")
+		await press_button("Fewer")
+		check(reads("Losses to write: %d.  The truth: %d." % [losses + 1, losses]), "the losses can be a lie")
+		var sent := war.reports().size()
 		await press_button("We need help")
-		check(war.reports().size() == 1 and war.report_on_its_way(), "R sends a Report")
-	await fast_forward_until(func() -> bool: return war.ending() != "")
+		check(war.reports().size() == sent + 1, "R sends a Report")
+		check(war.reports()[-1].written_losses == losses + 1 and war.reports()[-1].is_lie, "the lie is in it")
+		lied = true
+	await fast_forward_until(_over_or_ordered)
+	if war.ending() == "":
+		check(war.is_paused() and reads("written at"), "a new Order stops time")
+		await press_button("Obey")
+		await fast_forward_until(func() -> bool: return war.ending() != "")
 	await frames(2)
 	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
+	check(reads("False Reports: 1.") == lied, "the Roll Call exposes the lie")
 	await _fill_the_table_of_reports()
 	await press_button("Play another day")
 	check(game.war == null and reads("Choose your Post"), "another day can be played")
+
+
+func _over_or_ordered() -> bool:
+	return game.war.ending() != "" or game.war.answer_given() == ""
 
 
 ## Adds 40 more Reports, and checks that everything still fits on the screen.
@@ -53,8 +72,9 @@ func _fill_the_table_of_reports() -> void:
 	var day_end: DayEnd = game.get_node("DayEnd")
 	var many: Array[Dictionary] = []
 	var report := {
-		"written_at": 0, "written_claim": "need_help", "written_losses": 10,
-		"arrives_at": 1, "read_claim": "holding", "read_losses": 1, "has_arrived": true,
+		"written_at": 0, "written_claim": "need_engineers", "written_losses": 10,
+		"arrives_at": 1, "read_claim": "need_engineers", "read_losses": 11, "has_arrived": true,
+		"true_losses": 4, "is_lie": true, "is_lost": false, "mistake": "cut_wire",
 	}
 	for _report in 40:
 		many.append(report)

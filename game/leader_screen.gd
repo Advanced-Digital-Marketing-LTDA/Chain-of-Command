@@ -10,61 +10,51 @@ const ANSWERS: Dictionary[String, String] = {
 	"refuse": "Refuse",
 }
 const MEANINGS: Dictionary[String, String] = {
-	"obey": "Obey: you will stay on the line. The Staff can send a reserve squad if you ask for help.",
-	"improvise": "Improvise: you will stop them your own way, from wherever you choose. The Staff can still send help.",
-	"refuse": "Refuse: you won't promise to stop them. The Staff will send no help.",
+	"obey": "Obey: you promise to do it.",
+	"improvise": "Improvise: you will serve the reason for it in your own way.",
+	"refuse": "Refuse: you say so openly. Headquarters will send no help.",
 }
-## What a Platoon Leader can say in a Report.
-const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing"]
+const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
+## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
+const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers"]
 const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nR  send a Report\nO  read the Order"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
 var _war: WarSession
 var _order: VBoxContainer
+var _order_written: Label
+var _order_text: Label
 var _report: VBoxContainer
 var _report_note: Label
-var _report_buttons: Array[Button] = []
+var _report_buttons: Dictionary[String, Button] = {}
+var _losses: Label
+## How far the losses in the Report are from the truth.
+var _untruth := 0
+var _two_runners: Button
 var _squads: Label
-var _runner: Label
+var _link: Label
 
 
 func _ready() -> void:
 	var squads := Ui.panel(self, Control.PRESET_BOTTOM_LEFT)
 	_squads = Ui.label("")
-	_runner = Ui.label("", &"QuietLabel")
+	_link = Ui.label("", &"QuietLabel")
 	squads.add_child(_squads)
-	squads.add_child(_runner)
+	squads.add_child(_link)
 	Ui.panel(self, Control.PRESET_BOTTOM_RIGHT).add_child(Ui.label(KEYS, &"QuietLabel"))
-
-	_order = Ui.panel(self, Control.PRESET_CENTER)
-	_order.add_child(Ui.label("Order from the Branch General, through the Staff", &"QuietLabel"))
-	_order.add_child(Ui.label(WarText.TASKS["hold_until_dark"] + ".", &"TitleLabel"))
-	for answer in ANSWERS:
-		_order.add_child(Ui.paragraph(MEANINGS[answer], 640.0))
-	var answers := HBoxContainer.new()
-	for answer in ANSWERS:
-		answers.add_child(Ui.button(ANSWERS[answer], _answer.bind(answer)))
-	_order.add_child(answers)
-
-	_report = Ui.panel(self, Control.PRESET_CENTER)
-	_report.add_child(Ui.label("Send a Report to the Branch General", &"TitleLabel"))
-	_report_note = Ui.paragraph("", 560.0)
-	_report.add_child(_report_note)
-	var claims := HBoxContainer.new()
-	for claim in CLAIMS:
-		var button := Ui.button(WarText.CLAIMS[claim], _send_report.bind(claim))
-		_report_buttons.append(button)
-		claims.add_child(button)
-	_report.add_child(claims)
-	_report.add_child(Ui.button("Not now", close_report))
+	_build_order()
+	_build_report()
 
 
 func begin(war: WarSession) -> void:
 	_war = war
 	chosen_squads = [0, 1, 2, 3]
 	close_report()
-	_panel(_order).visible = war.answer_given().is_empty()
+	if war.answer_given().is_empty():
+		open_order()
+	else:
+		_panel(_order).hide()
 
 
 func waits_for_an_answer() -> bool:
@@ -73,12 +63,17 @@ func waits_for_an_answer() -> bool:
 
 func open_order() -> void:
 	close_report()
+	var order := _war.order()
+	_order_written.text = "Order from the Branch General, written at %s" % WarText.clock(order.written_at)
+	_order_text.text = WarText.order(order.task)
 	_panel(_order).show()
 
 
 func open_report() -> void:
 	if waits_for_an_answer():
 		return
+	_untruth = 0
+	_two_runners.button_pressed = false
 	_panel(_report).show()
 
 
@@ -100,17 +95,83 @@ func show_war() -> void:
 	for squad in strengths.size():
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
-		lines.append("%s%s: %d men" % [mark, its_name, strengths[squad]])
+		lines.append("%s%s: %s" % [mark, its_name, WarText.men(strengths[squad])])
 	_squads.text = "\n".join(lines)
-	var out := _war.report_on_its_way()
-	_runner.text = "Your Report is on its way" if out else "A runner is ready for a Report"
-	for button in _report_buttons:
-		button.disabled = out
-	var note := "Your losses go with it: %d of %d. It can arrive late, or wrong." % [_war.losses(), _war.finns()]
-	_report_note.text = "Your last Report is still on its way. The runner must arrive first." if out else note
+	_link.text = _links()
+	_show_report()
 	if _war.leader_has_fallen() or _war.ending():
 		close_report()
 		_panel(_order).hide()
+
+
+func _build_order() -> void:
+	_order = Ui.panel(self, Control.PRESET_CENTER)
+	_order_written = Ui.label("", &"QuietLabel")
+	_order.add_child(_order_written)
+	_order_text = Ui.paragraph("", 640.0, &"TitleLabel")
+	_order.add_child(_order_text)
+	for answer in ANSWERS:
+		_order.add_child(Ui.paragraph(MEANINGS[answer], 640.0))
+	_order.add_child(Ui.paragraph(FACTS, 640.0, &"QuietLabel"))
+	var answers := HBoxContainer.new()
+	for answer in ANSWERS:
+		answers.add_child(Ui.button(ANSWERS[answer], _answer.bind(answer)))
+	_order.add_child(answers)
+
+
+func _build_report() -> void:
+	_report = Ui.panel(self, Control.PRESET_CENTER)
+	_report.add_child(Ui.label("Send a Report to Headquarters", &"TitleLabel"))
+	_report_note = Ui.paragraph("", 640.0)
+	_report.add_child(_report_note)
+	var losses := HBoxContainer.new()
+	losses.add_child(Ui.button("Fewer", _change_losses.bind(-1)))
+	losses.add_child(Ui.button("More", _change_losses.bind(1)))
+	_losses = Ui.label("")
+	losses.add_child(_losses)
+	_report.add_child(losses)
+	_two_runners = Ui.button("Send two Runners", show_war)
+	_two_runners.toggle_mode = true
+	_report.add_child(_two_runners)
+	var claims := HFlowContainer.new()
+	for claim in CLAIMS:
+		var button := Ui.button(WarText.CLAIMS[claim], _send_report.bind(claim))
+		_report_buttons[claim] = button
+		claims.add_child(button)
+	_report.add_child(claims)
+	_report.add_child(Ui.button("Not now", close_report))
+
+
+func _links() -> String:
+	var lines: PackedStringArray = []
+	if _war.wire().is_empty():
+		lines.append("Telephone: no wires here")
+	else:
+		lines.append("Telephone: %s" % ("working" if _war.wire_cuts().is_empty() else "wire cut"))
+	lines.append("Radio: %s" % ("working" if _war.radio_works() else "lost"))
+	if _war.runners_out() > 0:
+		lines.append("Runners out: %d" % _war.runners_out())
+	return "\n".join(lines)
+
+
+func _show_report() -> void:
+	var on_foot := _war.carrier() == "runner"
+	var way := "It goes by %s. The Staff needs 5 to 15 minutes to pass it on." % WarText.CARRIERS[_war.carrier()]
+	if on_foot:
+		var minutes := _war.runner_minutes()
+		way = "No link works, so a man from your platoon runs with it. He needs %d minutes, and is presumed dead if he isn't back in %d." % [minutes, 2 * minutes]
+	_report_note.text = way + " The reserve comes if you ask for help and write 8 losses or more. If your Reports contradict each other, Headquarters will notice."
+	_two_runners.visible = on_foot
+	_change_losses(0)
+	_losses.text = "Losses to write: %d.  The truth: %d." % [_war.losses() + _untruth, _war.losses()]
+	for claim in _report_buttons:
+		_report_buttons[claim].disabled = on_foot and _war.possible_runners() == 0
+	_report_buttons["need_engineers"].visible = not _war.wire_cuts().is_empty()
+
+
+## Keeps the written losses between nobody and the whole platoon.
+func _change_losses(by: int) -> void:
+	_untruth = clampi(_untruth + by, -_war.losses(), _war.finns() - _war.losses())
 
 
 func _answer(answer: String) -> void:
@@ -120,7 +181,7 @@ func _answer(answer: String) -> void:
 
 
 func _send_report(claim: String) -> void:
-	_war.report(claim)
+	_war.report(claim, _war.losses() + _untruth, 2 if _two_runners.button_pressed else 1)
 	close_report()
 
 

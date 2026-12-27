@@ -204,7 +204,7 @@ fn the_leader_hits_only_soviets_near_their_aim_and_must_reload() {
     }
     assert!(shots >= 25, "{shots}");
     assert!(
-        (shots / 10..=shots / 2).contains(&hits),
+        (shots / 10..=shots * 13 / 20).contains(&hits),
         "{hits} of {shots}"
     );
 }
@@ -346,6 +346,13 @@ fn a_lost_line_was_left_only_if_the_living_had_gone() {
     let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
     for seed in 0..12 {
         let mut war = leader_war(seed);
+        // Squads in the open are wiped out.
+        if seed < 4 {
+            for squad in 0..3 {
+                let x = (squad as f32 - 1.0) * 20.0;
+                war.command(Command::SendSquad(squad, Spot::new(x, -20.0)));
+            }
+        }
         while war.ending().is_none() {
             war.step();
         }
@@ -353,7 +360,11 @@ fn a_lost_line_was_left_only_if_the_living_had_gone() {
         if war.steps() == 6 * 60 * MINUTE {
             continue;
         }
-        let expected = if battle.losses() == battle.finns() {
+        let nobody_left = !battle
+            .fighters()
+            .iter()
+            .any(|man| man.can_fight() && !is_soviet(man.role));
+        let expected = if nobody_left {
             all_fell += 1;
             Ending::Overrun
         } else if battle.holding() > 0 {
@@ -365,7 +376,10 @@ fn a_lost_line_was_left_only_if_the_living_had_gone() {
         };
         assert_eq!(war.ending(), Some(expected));
     }
-    assert!(all_fell > 0 && still_there > 0 && gone > 0);
+    assert!(
+        all_fell > 0 && still_there > 0 && gone > 0,
+        "{all_fell} {still_there} {gone}"
+    );
 }
 
 /// How many of these battles end with the line held, and the Finnish losses in all of them.

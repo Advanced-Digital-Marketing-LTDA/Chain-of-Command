@@ -72,6 +72,11 @@ impl Shelling {
         Some(Landed { spot, begins })
     }
 
+    /// Whether a barrage is falling.
+    pub fn underway(&self) -> bool {
+        self.shells_left > 0
+    }
+
     pub fn craters(&self) -> &[Crater] {
         &self.craters
     }

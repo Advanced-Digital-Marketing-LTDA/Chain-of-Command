@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play one day at Summa, in rough form, from two positions: a Platoon Leader holding the tree line with 40 men, or the Branch General who commands that platoon through Orders and Reports.
+The pilot is being built one step at a time. So far you can play one day at Summa, in rough form, from two positions: a Platoon Leader holding the tree line with 40 men, or the Branch General who commands that platoon through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
@@ -40,7 +40,7 @@ You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/down
 
 - **Play from the editor:** run `cargo build`, then open `game/project.godot` in Godot and press F5.
 - **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`.
-- **Test:** run `cargo test`, and `cargo mutants -p simulation` for mutation testing.
+- **Test:** run `cargo test`, and `cargo mutants -p simulation` for mutation testing, which also needs [cargo-nextest](https://nexte.st).
 
 Every pull request also builds both games, which can be downloaded from its Checks page.
 
