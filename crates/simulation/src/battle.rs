@@ -249,7 +249,9 @@ impl Battle {
         }
     }
 
+    /// The whole platoon goes to the rear, its leader included.
     pub(crate) fn withdraw(&mut self) {
+        self.walk = Spot::new(0.0, 1.0);
         for (squad, task) in self.tasks.iter_mut().enumerate() {
             *task = Task::Hold(Spot::new((squad as f32 - 1.0) * 36.0, REAR));
         }

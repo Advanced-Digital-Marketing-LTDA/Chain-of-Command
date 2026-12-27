@@ -4,8 +4,8 @@ extends Control
 
 const SNOW := Color(0.86, 0.89, 0.93)
 const WOODS := Color(0.62, 0.71, 0.68)
-const FINNISH := Color(0.12, 0.3, 0.62)
-const SOVIET := Color(0.7, 0.16, 0.14)
+const FINNISH := Color(0.08, 0.22, 0.5)
+const SOVIET := Color(0.5, 0.07, 0.06)
 const INK := Color(0.12, 0.15, 0.2)
 
 ## The newest Report that has arrived. Empty before the first one.

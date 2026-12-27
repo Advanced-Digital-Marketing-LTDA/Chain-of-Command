@@ -170,11 +170,7 @@ fn the_platoon_obeys_the_newest_order_it_has_received() {
     for _ in 0..2 * MINUTE {
         war.step();
     }
-    assert_eq!(
-        war.battle().holding(),
-        1,
-        "only the Platoon Leader sees the others off"
-    );
+    assert_eq!(war.battle().holding(), 0);
 }
 
 #[test]
@@ -205,6 +201,28 @@ fn a_platoon_told_to_hold_until_noon_leaves_at_noon() {
         assert!(left.is_none_or(|report| report.written_at <= 120 * MINUTE));
     }
     assert!(left_at_noon >= 5, "{left_at_noon}");
+}
+
+#[test]
+fn a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve() {
+    let mut joined = 0;
+    for seed in 0..10 {
+        let mut war = general(seed);
+        war.command(Command::GiveOrder(Task::Withdraw));
+        war.command(Command::SendReserve);
+        let mut arrived_for = 0;
+        while war.ending().is_none() && arrived_for < 5 * MINUTE {
+            war.step();
+            arrived_for += u64::from(war.battle().squads() == 4);
+        }
+        if war.ending().is_none() {
+            assert_eq!(war.battle().holding(), 0, "seed {seed}");
+            joined += 1;
+            play_out(&mut war);
+            assert_ne!(war.ending(), Some(Ending::Held), "seed {seed}");
+        }
+    }
+    assert!(joined >= 5, "{joined}");
 }
 
 #[test]

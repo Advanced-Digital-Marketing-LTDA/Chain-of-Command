@@ -198,6 +198,9 @@ impl War {
         }
         if self.dispatches.reserve_arrives(self.steps) {
             self.battle.reserve_arrives();
+            if self.withdrawn {
+                self.battle.withdraw();
+            }
             alerts.push(Alert::ReserveArrived);
         }
         if self.post == Post::PlatoonLeader {
