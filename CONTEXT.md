@@ -1,0 +1,91 @@
+# Chain of Command
+
+A historical war game in which one war between two countries can be played from any of six positions, from country leader to individual soldier.
+
+## Language
+
+**Post**:
+One of the six positions in the chain of command that a player can hold. A player holds the same Post for the whole War.
+_Avoid_: Level, role, rank, class
+
+**War**:
+The single historical conflict being played, fought between two countries in one region.
+_Avoid_: Campaign, match, scenario
+
+**Winter War**:
+The War being modelled: Finland against the Soviet Union, 1939-40. It starts from historical conditions, and its course and outcome are open.
+_Avoid_: WWII, Russo-Finnish campaign
+
+**Order**:
+An instruction passed from a Post to one below it in the chain of command. Whoever receives it may obey, improvise or refuse, and refusing or improvising has consequences.
+_Avoid_: Mission, quest, objective
+
+**Staff**:
+The unseen layers of command between Branch General and Platoon Leader that turn large Orders into small ones.
+_Avoid_: Middle command, AI officers
+
+**Replacement**:
+The new character a player takes over in the same Post after their character is killed. A Replacement inherits none of the previous character's experience, stats or benefits.
+_Avoid_: Respawn, new life
+
+**Standing**:
+How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal.
+_Avoid_: Reputation, morale, loyalty
+
+**Removal**:
+The dismissal of a character from their Post by a superior. The player continues as the successor, who starts from zero; Removal of the Leader means the government has fallen and the War is over.
+_Avoid_: Firing, demotion, game over
+
+**Theater**:
+A region in which a War is fought, with its own countries, terrain and branches of the armed forces. The Winter War is the first Theater.
+_Avoid_: Map, front, expansion
+
+**Battlefield**:
+A place within the Theater where the lower Posts fight in person.
+_Avoid_: Level, map, arena
+
+**Report**:
+Information passed from a Post to the one above it in the chain of command. A Report may arrive late or be wrong.
+_Avoid_: Intel, update, notification
+
+**Situation Map**:
+What an upper Post believes is happening in the War, assembled only from Reports. It can differ from the truth.
+_Avoid_: Live map, minimap, fog of war
+
+**Trust**:
+How much the characters below someone in the chain of command believe in them. It is the downward counterpart of Standing and is lost when a Replacement takes over.
+_Avoid_: Morale, loyalty, Standing
+
+**Air Mission**:
+A sortie that an army Branch General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.
+_Avoid_: Airstrike ability, air support power
+
+**Supply**:
+The ammunition, food, fuel and winter equipment that units consume and that must physically reach them.
+_Avoid_: Logistics points, resources, economy
+
+### Posts
+
+**Leader**:
+The Post that heads a country.
+_Avoid_: President, player nation
+
+**Supreme Commander**:
+The Post that commands all of a country's armed forces, under the Leader.
+_Avoid_: Commander, commander-in-chief
+
+**Branch General**:
+The Post that commands within one branch of the armed forces, under the Supreme Commander.
+_Avoid_: General, branch head
+
+**Platoon Leader**:
+The Post that commands a platoon.
+_Avoid_: Lieutenant, officer
+
+**Squad Leader**:
+The Post that commands one squad within a platoon.
+_Avoid_: Sergeant, team leader
+
+**Soldier**:
+The Post of one individual under a Squad Leader's command.
+_Avoid_: Private, grunt, unit

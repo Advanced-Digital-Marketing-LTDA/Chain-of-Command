@@ -1,0 +1,109 @@
+# Pilot plan
+
+The pilot answers one question: is it fun when an Order comes down, someone acts on it, and a Report goes back up? The steps reach a rough version of that loop by step 4, before most of the art and content.
+
+Capitalized terms are defined in the [glossary](../CONTEXT.md).
+
+## The battle
+
+The first Soviet attack on Summa ran from [16 to 22 December 1939](https://en.wikipedia.org/wiki/Battle_of_Summa), and Finland held. Three facts from it shape the pilot:
+
+- **Tanks and infantry came apart.** On 19 December the Finns let tanks roll past their trenches, then stopped the infantry behind them. The player can win the same way.
+- **The Finns lacked effective anti-tank weapons.** Tanks are dealt with up close or left behind the line.
+- **Finnish aircraft were too few to support ground troops.** Finland had [114 combat aircraft fit for duty](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War) at the outbreak. Most Air Missions are refused, and an accepted one matters.
+
+The platoon and its strongpoint are fictional. The ground, dates and pressure are Summa's.
+
+## Code layout
+
+| Folder | Contents |
+|---|---|
+| `src/Simulation` | All rules, in C#, with no reference to Godot |
+| `src/Game` | The Godot project: drawing, sound, menus and input |
+| `tests/Simulation.Tests` | Functional and property tests |
+
+Mutation testing with [Stryker.NET](https://www.nuget.org/packages/dotnet-stryker) runs on `src/Simulation` and shows which rules the tests fail to protect.
+
+## Steps
+
+Each step is one pull request, and each ends with something Andrew can check.
+
+### 1. Empty game that runs
+
+Set up the folders, the Godot project, the tests, and automatic Windows and Linux builds.
+
+**Done when:** a build opens on Andrew's Bazzite machine and shows a snowy field, and the Windows build is produced.
+
+### 2. Clock and saves
+
+Build the simulation core: fixed time steps, a stored random seed, pause, fast-forward, and save and load.
+
+**Done when:** the same seed and inputs always give the same result, including after a save and load partway through.
+
+### 3. Drawing test
+
+Put 40 Finns, 150 Soviets and 5 tanks on a snowy, wooded Battlefield, all moving. Trees and other repeated scenery use [MultiMesh split into chunks](https://forum.godotengine.org/t/multimesh-vs-renderingserver-meshinstances-for-an-extremely-high-number-of-instances/143319), so the engine can skip what is off screen.
+
+**Done when:** it holds 60 frames per second on Andrew's machine.
+
+### 4. The loop, in rough form
+
+The player moves, shoots and directs squads as Platoon Leader, using plain shapes for art. One Order arrives, such as "hold until dark". The player obeys, improvises or refuses, and a Report goes up. A bare Branch General screen shows that Report arriving late or wrong.
+
+**Done when:** Andrew has played both sides of the loop and says whether it is worth building further. **This is the first point to stop or change the design.**
+
+### 5. The platoon battle
+
+Add trenches, bunkers, wire, cover, artillery fire, tanks, close-range anti-tank attacks, and AI for both sides.
+
+**Done when:** the platoon can win or lose the battle, and separating tanks from infantry works as a tactic.
+
+### 6. Standing, Trust and Removal
+
+Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey.
+
+**Done when:** two playthroughs with opposite choices lead to visibly different support and behavior.
+
+### 7. Battles away from the player
+
+Build the simplified math for whole units and the test that compares it with full detail.
+
+**Done when:** over many seeds, both methods pick the same winner within 5 percentage points, and average losses are within 10%.
+
+### 8. The Branch General
+
+The player commands a sector of six units, one of which contains the platoon, from the Situation Map. They position units, send reserves, assign artillery, and order units to hold or withdraw. The Staff turns those Orders into platoon Orders.
+
+**Done when:** a full battle can be played from the map, and a wrong Report can cause a wrong decision.
+
+### 9. Air Missions and Supply
+
+The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by road to each unit and can be cut off.
+
+**Done when:** a unit that loses Supply fights worse in both Posts, and every refused Air Mission gives a reason.
+
+### 10. Death and Replacements
+
+A killed Platoon Leader is followed by a Replacement with skills, Standing and Trust reset. Permanent death is the default, and free reloading is a choice at the start.
+
+**Done when:** losing a veteran hurts, and a Replacement can still win.
+
+### 11. Look and sound
+
+Replace the plain shapes with CC0 low-poly models, and add snow, light, weather, sound and a short tutorial for each Post.
+
+**Done when:** every asset is listed with its source and CC0 license, and step 3's frame rate still holds.
+
+### 12. Playtest
+
+Andrew plays both Posts from start to finish. Bugs and balance problems are fixed as they are found.
+
+**Done when:** Andrew says it works.
+
+## Left out of the pilot
+
+The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer and the rest of the front.
+
+## Time and cost
+
+The pilot is estimated at 80-100 hours of Andrew's time. That is 4-5 weeks at 20 hours a week, or about $100-$200 on a $100/month Claude plan.
