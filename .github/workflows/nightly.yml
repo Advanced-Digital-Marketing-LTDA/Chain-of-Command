@@ -1,0 +1,25 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  property-tests:
+    runs-on: ubuntu-24.04
+    env:
+      # These replace the smaller numbers written in the tests.
+      PROPTEST_CASES: 1000
+      PROPTEST_MAX_SHRINK_ITERS: 1000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --package simulation --no-fail-fast
+
+  mutation-tests:
+    uses: ./.github/workflows/mutation-tests.yml
