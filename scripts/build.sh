@@ -12,6 +12,9 @@ cargo build --locked -p godot-bridge
 
 rm -rf build
 mkdir -p build/linux build/windows
+# Godot 4.8 crashes on exit if it first discovers an extension while running, so list ours beforehand.
+mkdir -p game/.godot
+echo "res://simulation.gdextension" >game/.godot/extension_list.cfg
 "$GODOT" --headless --path game --import
 "$GODOT" --headless --path game --export-release Linux
 "$GODOT" --headless --path game --export-release Windows
