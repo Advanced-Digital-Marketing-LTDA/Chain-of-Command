@@ -30,6 +30,11 @@ Orders go down one level at a time, and Reports come back up. The Staff still fi
 
 The player can change the level they play at any time during a War. It stays the same War: the clock, the battles, the losses and the Orders carry on from where they are.
 
+- The player can take over anyone on their side, at any level.
+- One character at each level is always the player's own.
+- Standing, Trust and skills belong to each character. Whoever takes over a character takes on theirs.
+- What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
+
 ## Graphics
 
 The first-person levels stay basic: simple models and few textures, well below a modern first-person shooter.
@@ -54,9 +59,6 @@ The first-person levels stay basic: simple models and few textures, well below a
 
 ## To decide before building
 
-- Whether the player can take over any character on their side, or only those directly above and below them in the chain of command.
-- Whether Standing, Trust and skills belong to each character, so the player takes on those of whoever they change to.
-- What the player still knows after changing level. A Soldier who was just the Division General has seen the whole Situation Map.
 - Whether the air force and navy get their own generals, now that the two general levels are about sectors and areas.
 - Whether the Army General is a real person, like the Leader and Supreme Commander, or fictional, like everyone from Branch General down.
 - Whether corps are part of the unseen Staff or a level the player sees.
