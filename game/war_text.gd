@@ -36,6 +36,7 @@ const CLAIMS: Dictionary[String, String] = {
 	"refuses": "We refuse the Order",
 	"in_position": "We are in position",
 	"broken_through": "The Soviets have broken through us",
+	"attack_failed": "Our attack was beaten back",
 	"all_quiet": "Nothing new here",
 }
 ## The same, short enough for a table.
@@ -46,6 +47,7 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"need_engineers": "Wire cut",
 	"in_position": "In position",
 	"broken_through": "Broken through",
+	"attack_failed": "Beaten back",
 	"all_quiet": "Nothing new",
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",

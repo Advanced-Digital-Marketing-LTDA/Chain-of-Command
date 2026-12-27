@@ -95,7 +95,10 @@ impl InCharge {
 
     /// Whether they are afraid enough to lie, and have something to lie about.
     pub fn lies_about(&self, claim: Claim, losses: usize) -> bool {
-        let enemies = matches!(claim, Claim::Spotted(_) | Claim::BrokenThrough);
+        let enemies = matches!(
+            claim,
+            Claim::Spotted(_) | Claim::BrokenThrough | Claim::AttackFailed
+        );
         self.afraid && (losses > 0 || enemies)
     }
 
@@ -110,7 +113,9 @@ impl InCharge {
             };
         }
         let claim = match claim {
-            Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough => Claim::Holding,
+            Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough | Claim::AttackFailed => {
+                Claim::Holding
+            }
             Claim::Spotted(sighting) => Claim::Spotted(Sighting {
                 men: sighting.men * 3,
                 ..sighting

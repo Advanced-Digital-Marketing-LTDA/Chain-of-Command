@@ -390,7 +390,8 @@ impl Unit {
         ordered.is_none()
     }
 
-    /// Whether everyone who is left has just got where they were sent.
+    /// Whether everyone who is left has just stopped where they were sent. Those who were thrown back
+    /// on the way stop too, but are not in position.
     pub(crate) fn takes_up_positions(&mut self) -> bool {
         let there = |platoon: &Platoon| platoon.men == 0 || platoon.way.is_empty();
         let arrives = self.is_expected && !self.is_fighting() && self.platoons.iter().all(there);
@@ -398,7 +399,8 @@ impl Unit {
             self.is_expected = false;
             self.stance = Stance::Defending;
         }
-        arrives
+        let mut posts = self.platoons.iter().zip(self.posts);
+        arrives && posts.any(|(platoon, post)| platoon.men > 0 && platoon.at == post)
     }
 
     fn how_it_is(&self) -> Claim {

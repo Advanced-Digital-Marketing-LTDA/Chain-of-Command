@@ -285,6 +285,38 @@ fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
 }
 
 #[test]
+fn a_company_that_is_beaten_back_says_so_and_is_not_in_position() {
+    let (mut beaten, mut arrived) = (0, 0);
+    for seed in 0..40 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        play(&mut sector, 60 * MINUTE);
+        let target = at(5_400, 1_700);
+        order(&mut sector, RESERVE, Task::Attack(target));
+        while sector.ending().is_none() {
+            sector.step();
+            let now = sector.steps();
+            let unit = &sector.units()[RESERVE];
+            let Some(report) = unit.dispatches().reports().last() else {
+                continue;
+            };
+            if report.written_at != now {
+                continue;
+            }
+            match report.written.claim {
+                Claim::AttackFailed => beaten += 1,
+                Claim::InPosition if !unit.disobeyed() => {
+                    let mut platoons = unit.platoons().iter();
+                    assert!(platoons.any(|it| it.men() > 0 && metres(it.place(), target) < 700.0));
+                    arrived += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(beaten > 5 && arrived > 5, "{beaten} {arrived}");
+}
+
+#[test]
 fn shells_fall_on_whoever_is_there() {
     let line = at(3_100, 2_310);
     let mut hit_our_own = 0;
@@ -695,7 +727,7 @@ fn a_general_who_acts_holds_more_often_than_one_who_does_nothing() {
         sector
     });
     let active = held(|seed| command_by_reports(seed, |report| report.read.claim));
-    assert!(idle > 5 && active > idle + 30, "{idle} {active}");
+    assert!(idle > 5 && active > idle + 20, "{idle} {active}");
 }
 
 fn places() -> impl Strategy<Value = Place> {

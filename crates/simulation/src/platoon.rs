@@ -9,8 +9,6 @@ use crate::unit_battle::{
 };
 use crate::{Cover, Ground, Place, SeededRandom, Terrain, UnitBattle};
 
-/// Machine guns in the bunkers of a prepared trench, for each platoon in it.
-const BUNKERS: usize = 2;
 /// A platoon that attacks gives up at these losses, and Soviets who defend run at theirs.
 const ATTACK_BREAKS_AT: f32 = 0.4;
 const DEFENCE_BREAKS_AT: f32 = 0.6;
@@ -22,7 +20,6 @@ pub struct Platoon {
     pub(crate) at: Point,
     /// The rest of the way, with the next point last.
     pub(crate) way: Vec<Point>,
-    pub(crate) bunkers: usize,
     pub(crate) fight: Option<Fight>,
 }
 
@@ -71,11 +68,6 @@ impl Platoon {
             men,
             at,
             way: Vec::new(),
-            bunkers: if Terrain::is_entrenched(at) {
-                BUNKERS
-            } else {
-                0
-            },
             fight: None,
         }
     }
@@ -101,34 +93,26 @@ impl Platoon {
         let way = Terrain::summa().route(self.at, to, Mover::Skis);
         self.way = way.expect("skiers can go anywhere");
         self.way.reverse();
-        self.bunkers = 0;
     }
 
     pub(crate) fn moves(&mut self, seconds: f32) {
-        if self.way.is_empty() {
-            return;
-        }
         self.at = advance(self.at, &mut self.way, Mover::Skis, seconds);
-        if self.way.is_empty() && Terrain::is_entrenched(self.at) {
-            self.bunkers = BUNKERS;
-        }
     }
 
     /// Whether it stands in a prepared trench instead of on its way somewhere.
-    fn is_entrenched(&self) -> bool {
+    pub(crate) fn is_entrenched(&self) -> bool {
         self.way.is_empty() && Terrain::is_entrenched(self.at)
     }
 
     pub(crate) fn is_attacked_by(
         &mut self,
         group: usize,
-        men: usize,
-        tanks: usize,
+        (men, tanks): (usize, usize),
+        bunkers: usize,
         barrage: bool,
         random: &mut SeededRandom,
     ) {
-        let mut battle =
-            UnitBattle::against(self.men, self.is_entrenched(), self.bunkers, men, tanks);
+        let mut battle = UnitBattle::against(self.men, self.is_entrenched(), bunkers, men, tanks);
         if barrage {
             battle.comes_under_a_barrage(random);
         }
@@ -182,7 +166,6 @@ impl Platoon {
             Kind::Defence(battle) => {
                 battle.fight_on(now, random);
                 self.men = battle.standing();
-                self.bunkers = battle.bunkers();
                 if battle.is_overrun_by(fight.men) {
                     Some(Outcome::Overrun)
                 } else if battle.is_away(now) {
@@ -233,6 +216,14 @@ impl Platoon {
 }
 
 impl Fight {
+    /// The bunkers that still stand around the platoon, if it defends.
+    pub fn bunkers(&self) -> usize {
+        match &self.kind {
+            Kind::Defence(battle) => battle.bunkers(),
+            Kind::Attack(_) => 0,
+        }
+    }
+
     /// The Soviets and tanks who are left.
     pub fn soviets_left(&self) -> (usize, usize) {
         match &self.kind {

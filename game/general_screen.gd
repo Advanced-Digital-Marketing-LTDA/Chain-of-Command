@@ -30,6 +30,8 @@ var _reports: VBoxContainer
 var _reports_shown := -1
 ## Losses in the newest Report of each company.
 var _losses: Array[int] = []
+## When each company last wrote that it refuses an Order.
+var _refused_at: Array[float] = []
 var _chosen := 0
 ## The task whose place is picked with the next click on the map, or nothing.
 var _picking := ""
@@ -156,24 +158,30 @@ func show_war() -> void:
 func _read_reports(units: int) -> void:
 	var arrived: Array[Dictionary] = []
 	_losses.clear()
+	_refused_at.clear()
 	for unit in units:
 		var newest := {"written_at": -INF, "read_losses": 0}
+		var refused_at := -INF
 		for report in _war.unit_reports(unit):
 			if report.has_arrived:
 				report.unit = unit
 				arrived.append(report)
+				if report.read_claim == "refuses":
+					refused_at = maxf(refused_at, report.written_at)
 				if report.written_at > newest.written_at:
 					newest = report
 		_losses.append(newest.read_losses)
+		_refused_at.append(refused_at)
 	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
 	_list(arrived)
 
 
-## What the map shows of a company, with the way to where it was sent until it reports from there.
+## What the map shows of a company, with the way to where it was sent until it reports from there
+## or refuses.
 func _mark(unit: int, known: Dictionary) -> Dictionary:
 	var mark := {"platoons": known.platoons, "written_at": known.written_at, "losses": _losses[unit]}
 	var orders := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
-	if orders and not _is_near(known.platoons, orders.back().to):
+	if orders and orders.back().written_at > _refused_at[unit] and not _is_near(known.platoons, orders.back().to):
 		mark.to = orders.back().to
 	return mark
 

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::FURTHEST_SHOT;
-use crate::platoon::Outcome;
+use crate::platoon::{Fight, Outcome, Platoon};
 use crate::soviets::Group;
 use crate::terrain::Point;
 use crate::unit::{Lines, PLATOONS, Stance};
@@ -49,6 +49,10 @@ const REPORTED_WITHIN: u64 = steps_in(30 * 60);
 const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
 const WORTH_WRITING: usize = 20;
+/// Machine guns in the bunkers of a prepared trench, for each platoon's part of it, and how far that
+/// part reaches to either side.
+const BUNKERS: usize = 2;
+const PART_OF_A_TRENCH: f32 = 175.0;
 /// Chance that the shells before an attack cut the telephone wire.
 const WIRE_CUT: f32 = 0.35;
 /// Chance, every five seconds, that Soviets under our shells run back and start over.
@@ -119,6 +123,8 @@ pub struct Sector {
     guns: Guns,
     /// For each telephone, how long engineers have worked on its wire since it was cut.
     cut_wires: Vec<Option<u64>>,
+    /// Bunkers that were destroyed, by where the platoon stood that had them.
+    lost_bunkers: Vec<(Point, usize)>,
     /// What each company has written about, and when.
     spotted: Vec<Vec<(Sighting, u64)>>,
     relations: Relations,
@@ -162,6 +168,7 @@ impl Sector {
                 missions: Vec::new(),
                 finns_hit: 0,
             },
+            lost_bunkers: Vec::new(),
             cut_wires: vec![None; Terrain::TELEPHONES.len()],
             relations,
             verdict: None,
@@ -392,11 +399,12 @@ impl Sector {
         let group = &mut self.soviets[attacker];
         group.fights = true;
         let barrage = std::mem::take(&mut group.has_a_barrage);
-        let (men, tanks) = (group.men, group.tanks);
+        let soviets = (group.men, group.tanks);
+        let bunkers = self.bunkers_for(&self.units[unit].platoons[index]);
         let company = &mut self.units[unit];
         let platoon = &mut company.platoons[index];
         let before = platoon.men;
-        platoon.is_attacked_by(attacker, men, tanks, barrage, &mut self.random);
+        platoon.is_attacked_by(attacker, soviets, bunkers, barrage, &mut self.random);
         let fallen = before - platoon.men;
         company.loses(fallen, &mut self.random);
         if company.stance == Stance::Withdrawing {
@@ -416,6 +424,21 @@ impl Sector {
         }
     }
 
+    /// The bunkers around this platoon that still stand and that no other platoon is fighting from.
+    fn bunkers_for(&self, platoon: &Platoon) -> usize {
+        if !platoon.is_entrenched() {
+            return 0;
+        }
+        let near = |at: Point| at.distance(platoon.at) < PART_OF_A_TRENCH;
+        let lost = self.lost_bunkers.iter().filter(|(at, _)| near(*at));
+        let others = self.units.iter().flat_map(Unit::platoons);
+        let used = others.filter(|other| near(other.at)).map(|other| {
+            let fight = other.fight.as_ref();
+            fight.map_or(0, Fight::bunkers)
+        });
+        BUNKERS.saturating_sub(lost.map(|(_, lost)| lost).sum::<usize>() + used.sum::<usize>())
+    }
+
     /// One piece of every fight.
     fn fight(&mut self) {
         let now = self.steps;
@@ -427,10 +450,15 @@ impl Sector {
                     continue;
                 };
                 let group = fight.group;
+                let bunkers = fight.bunkers();
                 let outcome = platoon.fights_on(now, &mut self.random);
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (men, tanks) = fight.soviets_left();
                 let fallen = before - platoon.men;
+                let destroyed = bunkers - fight.bunkers();
+                if destroyed > 0 {
+                    self.lost_bunkers.push((platoon.at, destroyed));
+                }
                 (self.soviets[group].men, self.soviets[group].tanks) = (men, tanks);
                 self.units[unit].loses(fallen, &mut self.random);
                 if let Some(outcome) = outcome {
@@ -451,7 +479,8 @@ impl Sector {
         let is_withdrawing = company.stance == Stance::Withdrawing;
         let platoon = &mut company.platoons[index];
         platoon.fight = None;
-        if outcome == Outcome::Overrun || (outcome == Outcome::LetGo && is_attacking) {
+        let is_beaten_back = outcome == Outcome::LetGo && is_attacking;
+        if outcome == Outcome::Overrun || is_beaten_back {
             let back = Point {
                 north: platoon.at.north + RUNS,
                 ..platoon.at
@@ -460,6 +489,8 @@ impl Sector {
         }
         if outcome == Outcome::Overrun {
             self.report(unit, Claim::BrokenThrough);
+        } else if is_beaten_back {
+            self.report(unit, Claim::AttackFailed);
         } else if !is_withdrawing && !company.is_fighting() {
             let claim = company.claim_after_an_attack();
             self.report(unit, claim);
@@ -492,7 +523,7 @@ impl Sector {
         for group in &mut self.soviets {
             if !group.fights && group.at.distance(middle) <= reach {
                 group.men -= hits(group.men as f32, chance, &mut self.random);
-                if !group.is_retreating() && self.random.chance(SCATTERS) {
+                if !group.is_retreating() && (group.is_spent() || self.random.chance(SCATTERS)) {
                     group.retreats();
                 }
             }

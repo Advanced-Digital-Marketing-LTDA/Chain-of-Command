@@ -187,11 +187,15 @@ impl Group {
                     self.set_out(self.target);
                 }
             }
+            // A fight can have drawn it away.
+            Doing::Holding if self.way.is_empty() && self.at != self.target => {
+                self.set_out(self.target);
+            }
             Doing::Retreating if self.way.is_empty() => {
-                self.doing = if self.men >= COMES_AGAIN {
-                    Doing::Gathering(now + random.pick(RESTS))
-                } else {
+                self.doing = if self.is_spent() {
                     Doing::Gone
+                } else {
+                    Doing::Gathering(now + random.pick(RESTS))
                 };
             }
             _ => {}
@@ -207,15 +211,20 @@ impl Group {
         self.way.clear();
     }
 
+    /// Whether too few are left to go on with an attack.
+    pub(crate) fn is_spent(&self) -> bool {
+        self.men < COMES_AGAIN
+    }
+
     pub(crate) fn retreats(&mut self) {
         self.doing = Doing::Retreating;
-        let to = if self.men >= COMES_AGAIN {
-            self.gathers_at
-        } else {
+        let to = if self.is_spent() {
             Point {
                 north: 0.0,
                 ..self.gathers_at
             }
+        } else {
+            self.gathers_at
         };
         self.set_out(to);
     }

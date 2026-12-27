@@ -66,6 +66,8 @@ pub enum Claim {
     InPosition,
     /// The Soviets are past it.
     BrokenThrough,
+    /// Its attack was beaten back.
+    AttackFailed,
     /// Nothing has happened since its last Report.
     AllQuiet,
     /// It has seen enemies.
@@ -454,10 +456,12 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
             claim: Claim::NeedHelp,
             ..written
         },
-        (1, Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough) => News {
-            claim: Claim::Holding,
-            ..written
-        },
+        (1, Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough | Claim::AttackFailed) => {
+            News {
+                claim: Claim::Holding,
+                ..written
+            }
+        }
         // Nobody can lose more than everyone.
         _ if written.losses >= men => News {
             losses: written.losses / 3,

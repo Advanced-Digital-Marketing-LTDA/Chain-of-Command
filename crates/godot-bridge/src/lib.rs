@@ -659,6 +659,7 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::ReserveArrived => "reserve_arrived",
         Claim::InPosition => "in_position",
         Claim::BrokenThrough => "broken_through",
+        Claim::AttackFailed => "attack_failed",
         Claim::AllQuiet => "all_quiet",
         Claim::Spotted(_) => "spotted",
         Claim::Received(Answer::Obey) => "will_obey",
