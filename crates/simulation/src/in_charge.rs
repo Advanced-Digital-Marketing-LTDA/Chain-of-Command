@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Claim, News, Officer, Relations, SeededRandom, Sighting, Temperament};
+use crate::{Answer, Claim, News, Officer, Relations, SeededRandom, Sighting, Temperament};
 
 /// Whoever leads a platoon or a unit without the player: what they decide, and what they write.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +64,15 @@ impl InCharge {
     /// Whether they decide against an Order that has just come in.
     pub fn is_against_it(&self, relations: &Relations, random: &mut SeededRandom) -> bool {
         !self.awaits_a_replacement() && random.chance(relations.officer_refuses())
+    }
+
+    /// What they say about the Order that counts, also when an older one comes in.
+    pub fn answer(&self) -> Answer {
+        if self.refuses {
+            Answer::Refuse
+        } else {
+            Answer::Obey
+        }
     }
 
     /// Whether they leave the line now. The Order says when to leave, if at all. Nobody stays to be

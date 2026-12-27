@@ -555,6 +555,24 @@ fn commanders_refuse_without_trust_and_stay_where_they_are() {
 }
 
 #[test]
+fn a_refused_order_is_followed_once_the_commander_is_gone() {
+    let mut followed = 0;
+    for seed in 0..40 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
+        order(&mut sector, RESERVE, Task::Defend(QUIET));
+        play(&mut sector, 17 * MINUTE);
+        if sector.units()[RESERVE].dispatches().answer() != Some(Answer::Refuse) {
+            continue;
+        }
+        sector.command(SectorCommand::RemoveCommander(RESERVE));
+        let there = |sector: &Sector| distance(sector, RESERVE, QUIET) < 300.0;
+        assert!(play_until(&mut sector, there));
+        followed += 1;
+    }
+    assert!(followed > 10, "{followed}");
+}
+
+#[test]
 fn whoever_left_the_line_against_orders_is_guilty() {
     let (mut guilty, mut innocent) = (0, 0);
     for seed in 0..60 {

@@ -664,6 +664,29 @@ fn a_demand_for_a_report_doesnt_undo_a_refusal() {
 }
 
 #[test]
+fn an_overtaken_order_does_not_hide_a_leaders_refusal() {
+    let mut overtaken = 0;
+    for seed in seeds() {
+        let mut war = commanded(seed, trusted(10));
+        war.command(Command::GiveOrder(Task::HoldUntilNoon));
+        war.command(Command::GiveOrder(Task::HoldUntilDark));
+        play(&mut war, 15 * MINUTE);
+        let dispatches = war.dispatches();
+        let orders = dispatches.orders();
+        let is_overtaken = orders[1].arrives_at > orders[2].arrives_at;
+        if is_overtaken && dispatches.answer() == Some(Answer::Refuse) {
+            let last = dispatches.reports().last().unwrap();
+            assert_eq!(last.written.claim, Claim::Received(Answer::Refuse));
+            overtaken += 1;
+        }
+        if overtaken > 5 {
+            return;
+        }
+    }
+    panic!("{overtaken}");
+}
+
+#[test]
 fn officers_have_their_own_service_records() {
     let record = |seed| {
         let war = leader(seed);
