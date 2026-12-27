@@ -30,11 +30,11 @@ func _run() -> void:
 	await _frames(70)
 	_check(war.is_paused() and war.unix_time() == paused_at, "space stops time")
 
-	for _press_count in 3:
+	for _press_count in 4:
 		await _press(KEY_EQUAL)
-	_check(war.speed() == 240 and not war.is_paused(), "= speeds time up to the fastest")
+	_check(war.speed() == 960 and not war.is_paused(), "= speeds time up to the fastest")
 	await _press(KEY_MINUS)
-	_check(war.speed() == 60, "- slows it down")
+	_check(war.speed() == 240, "- slows it down")
 	await _press(KEY_EQUAL)
 	await _until_slowed(war)
 	_check(war.speed() == 1 and _message() == _game.ALERTS["shelling_began"], "shelling slows time and tells the player")

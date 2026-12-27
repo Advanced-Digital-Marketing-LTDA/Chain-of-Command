@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
-const RULES := "Keep the Soviets out of Summa and Lähde until dark. The map shows only what Reports say, and fades as they get old. An Order or a call to the guns takes the Staff 5 to 15 minutes."
+const RULES := "Hold Summa and the Lähde road junction, and take the Soviet guns and supply road to win. Ringed flags are the major points, and they show who held them at midnight. Everything else on the map comes from Reports, and fades as they get old. An Order takes the Staff 5 to 15 minutes."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 const GUNS := "guns"
 const PROMPTS: Dictionary[String, String] = {
@@ -149,11 +149,14 @@ func show_war() -> void:
 	for unit in units.size():
 		marks.append(_mark(unit, units[unit]))
 	var guns := _war.guns()
-	_map.show_sector(marks, _war.known_enemies(), guns, _chosen, _war.unix_time())
+	_map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), guns, _chosen, _war.unix_time())
 	_show_unit(units)
 	_show_guns(guns)
 	var relations := _war.relations()
 	_relations.text = "Standing with the Supreme Commander: %d.  Trust of the commanders: %d.  Fear: %d." % [relations.standing, relations.trust, relations.fear]
+	var came := _war.arrived()
+	if came:
+		_relations.text += "\nCame at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
 
 
 func _read_reports(units: int) -> void:

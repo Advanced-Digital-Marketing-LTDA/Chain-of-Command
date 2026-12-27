@@ -2,13 +2,15 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the six days of the first attack on Summa, in rough form, from two positions: a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands six companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. What you did changes how much your superior and your men trust you the day after.
+The pilot is being built one step at a time. So far you can play the battle for Summa from 17 December 1939 until one side wins, in rough form, from two positions: a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands six companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. The next day starts where the last one ended, with the same losses and the same ground held. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
 - [Logistics](docs/logistics.md): the plan for how Supply is made, moved and lost
+- [Morale](docs/morale.md): when men run, and who is blamed
+- [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
@@ -18,7 +20,7 @@ The pilot is being built one step at a time. So far you can play the six days of
 | Key | Does |
 | --- | --- |
 | Space | Pause or carry on |
-| `-`, `=` | Slow down or speed up time, from 1× to 240× |
+| `-`, `=` | Slow down or speed up time, from 1× to 960× |
 | F5 | Save |
 | F9 | Load |
 
@@ -37,6 +39,7 @@ As the Platoon Leader:
 | Left click on a tank within 6 m | Throw a charge at it |
 | R | Send a Report |
 | O | Read the Order |
+| M | Open or close the map around you |
 | H | Hide or show the list of keys |
 
 As the Branch General:

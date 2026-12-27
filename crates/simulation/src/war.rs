@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{Event, MEN_IN_A_SQUAD, PLATOON};
+use crate::day::{DAY, is_dark};
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
 use crate::links::Links;
+use crate::morale::Morale;
+use crate::nerves::Nerves;
 use crate::shelling::Shelling;
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, News,
@@ -19,6 +22,9 @@ const BARRAGE_BEFORE: u64 = steps_in(6 * 60);
 const TIME_TO_LEAVE: u64 = steps_in(15 * 60);
 /// Headquarters demands a Report after this long without one.
 const PATIENCE: u64 = steps_in(90 * 60);
+const PATIENCE_AT_NIGHT: u64 = steps_in(6 * 60 * 60);
+/// A platoon in the sector that hasn't come back to its line after this long has lost it.
+const COMES_BACK_WITHIN: u64 = steps_in(30 * 60);
 /// 10:00 on 17 December 1939, the first day of the attack on Summa, in seconds from 1970.
 const START: i64 = -948_031_200;
 const FROM_ONE_DAY_TO_THE_NEXT: i64 = 24 * 60 * 60;
@@ -65,6 +71,7 @@ pub enum Command {
 pub struct War {
     post: Post,
     steps: u64,
+    day: Day,
     random: SeededRandom,
     battlefield: Battlefield,
     shelling: Shelling,
@@ -81,10 +88,24 @@ pub struct War {
     withdrawn: bool,
     /// When the platoon last left the line, and the Order that counted then.
     left_line: Option<(u64, Task)>,
+    /// Whether they left it because the men ran.
+    men_ran: bool,
+    /// How many men the reserve brought today.
+    reserve_came: usize,
     leader_fell_at: Option<u64>,
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
     ending: Option<Ending>,
+}
+
+/// When a day begins and ends, in steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Day {
+    begins: u64,
+    ends: u64,
+    /// Whether the platoon is part of a battle that goes on after this day, instead of a day on its own
+    /// that lasts from 10:00 until dark.
+    in_the_sector: bool,
 }
 
 /// Something that needs the player now.
@@ -107,6 +128,10 @@ pub enum Alert {
     ReportDemanded,
     CaughtLying,
     SquadDisobeyed,
+    /// The first of the player's men run, against their Orders.
+    MenRan,
+    /// So does a whole squad.
+    SquadRan,
     LeaderFell,
     ReportArrived,
     BattleOver,
@@ -116,6 +141,8 @@ pub enum Alert {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Deed {
     Obeyed,
+    /// The line was lost because the men ran, against their Orders and their leader's.
+    MenRan,
     Improvised,
     RefusedOpenly,
     DisobeyedInSecret,
@@ -165,6 +192,11 @@ impl War {
         Self {
             post,
             steps: 0,
+            day: Day {
+                begins: 0,
+                ends: DARK,
+                in_the_sector: false,
+            },
             random,
             battlefield,
             shelling,
@@ -177,26 +209,91 @@ impl War {
             verdict: None,
             withdrawn: false,
             left_line: None,
+            men_ran: false,
+            reserve_came: 0,
             leader_fell_at: None,
             caught_lying: false,
             ending: None,
         }
     }
 
-    /// The next day of the same War, or nothing if this one isn't over or was the last. A player who
+    /// A platoon of this many men in a battle for the whole sector, from this midnight on. The player
+    /// leads it, and the sector decides who attacks it. Its men have about this Morale now, and usually.
+    pub(crate) fn in_the_sector(
+        seed: u64,
+        midnight: u64,
+        men: usize,
+        (morale, usual): (Morale, Morale),
+        relations: Relations,
+    ) -> Self {
+        let mut war = Self::with(Location::SUMMA, seed, Post::PlatoonLeader, Some(relations));
+        war.steps = midnight;
+        let nerves = Nerves::new(usual, relations.fear);
+        war.battle = Battle::in_the_sector(men, morale, nerves, &mut war.random);
+        war.shelling = Shelling::from(midnight, &mut war.random);
+        war.links.new_day(midnight, &mut war.random);
+        war.begins_a_day();
+        war
+    }
+
+    fn begins_a_day(&mut self) {
+        let now = self.steps;
+        self.day = Day {
+            begins: now,
+            ends: now + DAY,
+            in_the_sector: true,
+        };
+        // Someone can be lost who comes with the reserve.
+        let men = self.battle.finns() + MEN_IN_A_SQUAD;
+        self.dispatches.begins_a_day(Task::Hold, now, men);
+    }
+
+    /// Goes on in the same place at midnight, with this many men.
+    pub(crate) fn goes_on(&mut self, men: usize, usual: Morale, relations: Relations) {
+        self.battle.new_day(men, Nerves::new(usual, relations.fear));
+        self.links.new_day(self.steps, &mut self.random);
+        self.relations = relations;
+        (self.verdict, self.ending) = (None, None);
+        (self.withdrawn, self.caught_lying) = (false, false);
+        (self.left_line, self.leader_fell_at) = (None, None);
+        self.hesitating.clear();
+        self.in_charge.refuses = false;
+        self.begins_a_day();
+    }
+
+    /// Soviets from the sector come at the platoon, after a barrage if their guns still have one.
+    pub(crate) fn is_attacked_by(&mut self, men: usize, tanks: usize, barrage: bool) {
+        let wait = if barrage { BARRAGE_BEFORE } else { 0 };
+        self.battle
+            .will_be_attacked(self.steps + 1 + wait, men, tanks);
+    }
+
+    /// The battle for the sector is over, and so is this day.
+    pub(crate) fn is_over(&mut self) {
+        let ending = self.battle.ending(true);
+        self.ends(ending.expect("a day that is over has an ending"));
+    }
+
+    /// The Relations with which the player goes on tomorrow. Whoever fell or was punished with Removal
+    /// or Execution is followed by a Replacement.
+    pub(crate) fn relations_tomorrow(&self) -> Option<Relations> {
+        let verdict = self.verdict?;
+        let relations = self.relations.after(verdict);
+        let dismissed = verdict.punishment >= Some(Punishment::Removal);
+        let fell = self.post == Post::PlatoonLeader && self.battle.leader().fallen;
+        Some(if dismissed || fell {
+            relations.of_a_replacement()
+        } else {
+            relations
+        })
+    }
+
+    /// The next day of the same War, or nothing if this one isn't over. A player who
     /// fell or was punished with Removal or Execution carries on as a Replacement.
     pub fn next_day(&self) -> Option<Self> {
-        let verdict = self.verdict?;
-        if self.relations.is_last_day() {
-            return None;
-        }
+        let relations = self.relations_tomorrow()?;
         let mut random = self.random.clone();
-        let mut relations = self.relations.after(verdict);
-        let dismissed = verdict.punishment >= Some(Punishment::Removal);
         let fell = self.battle.leader().fallen;
-        if dismissed || (self.post == Post::PlatoonLeader && fell) {
-            relations = relations.of_a_replacement();
-        }
         let seed = random.next_u64();
         let mut next = Self::with(self.links.location, seed, self.post, Some(relations));
         if !fell && !self.in_charge.awaits_a_replacement() {
@@ -323,7 +420,8 @@ impl War {
         let mut reports = self.dispatches.reports().iter();
         let lied = reports.any(|report| report.is_lie && report.written_at >= since);
         // What the platoon did before a Replacement came isn't their fault.
-        let their_doing = since == 0 || self.left_line.is_some_and(|(at, _)| at >= since);
+        let their_doing =
+            since <= self.day.begins || self.left_line.is_some_and(|(at, _)| at >= since);
         let disobeyed = their_doing && self.judge().disobeyed();
         self.in_charge.officer.offended || lied || disobeyed
     }
@@ -353,10 +451,12 @@ impl War {
             self.deliver_reports(&mut alerts);
             self.receive_detachments(&mut alerts);
             self.watch_the_line();
-            self.ending = self.battle.ending(now >= DARK);
+            self.ending = self.battle.ending(now >= self.day.ends);
+            if self.has_left_for_good() {
+                self.ending = Some(Ending::GivenUp);
+            }
             if let Some(ending) = self.ending {
-                self.battle.count_the_missing();
-                self.verdict = Some(self.judge_the_player(ending));
+                self.ends(ending);
                 alerts.push(Alert::BattleOver);
             }
         }
@@ -368,6 +468,27 @@ impl War {
             Post::PlatoonLeader => alerts.retain(|alert| *alert != Alert::ReportArrived),
         }
         alerts
+    }
+
+    fn ends(&mut self, ending: Ending) {
+        self.ending = Some(ending);
+        self.battle.count_the_missing();
+        self.verdict = Some(self.judge_the_player(ending));
+    }
+
+    /// In the sector, a platoon that has been away from its line for a while doesn't get it back.
+    fn has_left_for_good(&self) -> bool {
+        let left = self.left_line.map(|(at, _)| at);
+        self.day.in_the_sector && left.is_some_and(|at| self.steps >= at + COMES_BACK_WITHIN)
+    }
+
+    /// How long Headquarters waits for a Report before it demands one.
+    fn patience(&self) -> u64 {
+        if self.day.in_the_sector && is_dark(self.steps) {
+            PATIENCE_AT_NIGHT
+        } else {
+            PATIENCE
+        }
     }
 
     /// One step of the battle, and of what it does to the links with Headquarters.
@@ -393,6 +514,8 @@ impl War {
                 Event::RunnerFell(report) => self.dispatches.runner_fell(*report),
                 Event::TankDestroyed => alerts.push(Alert::TankDestroyed),
                 Event::BunkerLost => alerts.push(Alert::BunkerLost),
+                Event::MenRan => alerts.push(Alert::MenRan),
+                Event::SquadRan => alerts.push(Alert::SquadRan),
                 Event::RunnerPresumedDead => alerts.push(Alert::RunnerPresumedDead),
             }
         }
@@ -430,6 +553,7 @@ impl War {
             Task::HoldUntilNoon => Some(NOON),
             Task::Withdraw => order.arrives_at,
             Task::HoldUntilDark
+            | Task::Hold
             | Task::SendReport
             | Task::Defend(_)
             | Task::WithdrawTo(_)
@@ -512,7 +636,7 @@ impl War {
 
     fn deliver_orders(&mut self, alerts: &mut Vec<Alert>) {
         if self.post == Post::PlatoonLeader
-            && self.steps - self.dispatches.last_contact(self.steps) >= PATIENCE
+            && self.steps - self.dispatches.last_contact(self.steps) >= self.patience()
         {
             self.dispatches.give(Task::SendReport, self.steps);
         }
@@ -606,7 +730,7 @@ impl War {
         );
         if reserve {
             let had_radio = self.radio_works_at(self.steps);
-            self.battle.reserve_arrives();
+            self.reserve_came = self.battle.reserve_arrives();
             if self.withdrawn {
                 self.battle.withdraw();
             }
@@ -630,6 +754,7 @@ impl War {
             self.left_line = None;
         } else if self.left_line.is_none() && self.battle.anyone_left() {
             self.left_line = Some((self.steps, self.dispatches.order(self.steps).task));
+            self.men_ran = self.battle.has_run();
         }
     }
 
@@ -688,10 +813,14 @@ impl War {
     fn deed(&self) -> Deed {
         let order = self.dispatches.order(self.steps);
         let left_too_early = match self.left_line {
-            Some((at, Task::HoldUntilDark)) => Some(at),
+            Some((at, Task::HoldUntilDark | Task::Hold)) => Some(at),
             Some((at, Task::HoldUntilNoon)) if at < NOON => Some(at),
             _ => None,
         };
+        let overrun = self.ending == Some(Ending::Overrun);
+        if left_too_early.is_some() && self.men_ran || overrun && self.battle.has_run() {
+            return Deed::MenRan;
+        }
         let held_until = match self.left_line {
             Some((at, _)) => Some(at),
             None => self.battle.anyone_left().then_some(self.steps),
@@ -700,6 +829,7 @@ impl War {
             Task::Withdraw => order.arrives_at,
             Task::HoldUntilNoon => order.arrives_at.map(|at| at.max(NOON)),
             Task::HoldUntilDark
+            | Task::Hold
             | Task::SendReport
             | Task::Defend(_)
             | Task::WithdrawTo(_)
@@ -725,10 +855,11 @@ impl War {
             Task::Withdraw => self.battle.losses() * 2 < self.battle.finns(),
             Task::HoldUntilNoon => self.steps >= NOON,
             Task::HoldUntilDark
+            | Task::Hold
             | Task::SendReport
             | Task::Defend(_)
             | Task::WithdrawTo(_)
-            | Task::Attack(_) => self.steps >= DARK,
+            | Task::Attack(_) => self.steps >= self.day.ends,
         }
     }
 
@@ -768,11 +899,20 @@ impl War {
 
     /// Local time after this many steps of this day.
     pub fn unix_time_at(&self, steps: u64) -> i64 {
-        unix_time(self.relations.day, steps)
+        if self.day.in_the_sector {
+            crate::day::unix_time(steps)
+        } else {
+            unix_time(self.relations.day, steps)
+        }
     }
 
     pub fn battlefield(&self) -> &Battlefield {
         &self.battlefield
+    }
+
+    /// How many men the reserve brought when it last came.
+    pub(crate) fn reserve_came(&self) -> usize {
+        self.reserve_came
     }
 
     pub fn battle(&self) -> &Battle {

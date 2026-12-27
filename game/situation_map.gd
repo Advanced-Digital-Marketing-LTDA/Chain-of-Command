@@ -1,6 +1,6 @@
 class_name SituationMap
 extends Control
-## The Branch General's map of the sector. It shows only what the Reports say.
+## A map of the sector, or of a part of it. It shows only what the Reports say.
 
 signal unit_pressed(unit: int)
 signal place_pressed(place: Vector2i)
@@ -13,6 +13,7 @@ const CHOSEN := Color(1.0, 0.76, 0.2)
 const FIRE := Color(0.75, 0.25, 0.0)
 const PLATOON := Vector2(26.0, 18.0)
 const ENEMY := 11.0
+const POINT := 18.0
 ## A click this close to a platoon chooses its company.
 const CLOSE_ENOUGH := 26.0
 const SMALL := 14
@@ -44,13 +45,17 @@ var picks_a_place := false:
 ## Each company with its platoons, when that was written, its losses, and where it was sent, if it
 ## isn't there yet.
 var _units: Array[Dictionary] = []
+## Strategic Points, with who held them at the last midnight.
+var _points: Array[Dictionary] = []
 var _enemies: Array[Dictionary] = []
-var _guns: Dictionary = {}
-var _chosen := 0
+var _guns: Dictionary = {"missions": []}
+var _chosen := -1
 var _now := 0
 var _ground: GroundMap
 ## The place that Enter picks.
 var _target: Vector2
+## Where the player's own platoon is, if they lead one.
+var _own := Vector2.INF
 ## Where there is text already.
 var _written: Array[Rect2] = []
 
@@ -64,12 +69,23 @@ func _init() -> void:
 	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 
 
-func show_sector(units: Array[Dictionary], enemies: Array[Dictionary], guns: Dictionary, chosen: int, now: int) -> void:
+## Shows only the ground this close to a place, in metres, and marks the player's platoon there.
+func show_only_around(at: Vector2, reach: Vector2) -> void:
+	_own = at
+	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
+	_ground.shown = Rect2(corner, reach * 2.0)
+	clip_contents = true
+	queue_redraw()
+
+
+## A chosen company of -1 chooses none.
+func show_sector(units: Array[Dictionary], enemies: Array[Dictionary], points: Array[Dictionary], guns: Dictionary, chosen: int, now: int) -> void:
 	# Marks fade too slowly to draw them more than once a minute.
-	if units == _units and enemies == _enemies and guns == _guns and chosen == _chosen and now / 60 == _now / 60:
+	if units == _units and enemies == _enemies and points == _points and guns == _guns and chosen == _chosen and now / 60 == _now / 60:
 		return
 	_units = units
 	_enemies = enemies
+	_points = points
 	_guns = guns
 	_chosen = chosen
 	_now = now
@@ -125,6 +141,8 @@ func _unit_near(at: Vector2) -> int:
 
 func _draw() -> void:
 	_written = _ground.name_boxes()
+	for point in _points:
+		_draw_point(point)
 	for mission: Dictionary in _guns.missions:
 		_draw_mission(mission)
 	for enemies in _enemies:
@@ -133,9 +151,49 @@ func _draw() -> void:
 		if unit != _chosen:
 			_draw_unit(unit)
 	# On top, where nothing hides it.
-	_draw_unit(_chosen)
+	if _chosen >= 0:
+		_draw_unit(_chosen)
+	if _own.is_finite():
+		_draw_own()
 	if picks_a_place:
 		_draw_target()
+
+
+## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
+## for the Soviets. Major points stand in a ring.
+func _draw_point(point: Dictionary) -> void:
+	var at := spot(point.at)
+	var color := FINNISH if point.held_by == "finns" else SOVIET
+	if point.is_major:
+		draw_circle(at, POINT, Color(PAPER, 0.8))
+		draw_arc(at, POINT, 0.0, TAU, 40, color, 3.5, true)
+	var foot := at + Vector2(-6.0, 10.0)
+	var flag := Rect2(at + Vector2(-6.0, -10.0), Vector2(15.0, 11.0))
+	draw_line(foot, flag.position, INK, 2.0)
+	draw_rect(flag, color)
+	if point.held_by == "finns":
+		draw_line(flag.position + Vector2(0.0, 5.5), flag.position + Vector2(15.0, 5.5), PAPER, 2.5)
+		draw_line(flag.position + Vector2(5.0, 0.0), flag.position + Vector2(5.0, 11.0), PAPER, 2.5)
+	else:
+		draw_line(flag.position, flag.end, PAPER, 2.0)
+		draw_line(flag.position + Vector2(15.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
+
+
+func _get_tooltip(at: Vector2) -> String:
+	for point in _points:
+		if spot(point.at).distance_to(at) <= POINT:
+			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
+			var holder := "The Finns" if point.held_by == "finns" else "The Soviets"
+			return "%s, %s. %s held it at midnight." % [point.name, kind, holder]
+	return ""
+
+
+func _draw_own() -> void:
+	var box := Rect2(spot(_own) - PLATOON / 2.0, PLATOON)
+	draw_rect(box.grow(5.0), INK)
+	draw_rect(box.grow(3.0), CHOSEN)
+	draw_rect(box, FINNISH)
+	_write_above(spot(_own) - Vector2(0.0, PLATOON.y / 2.0 + 10.0), "Your platoon", INK)
 
 
 func _draw_target() -> void:
@@ -187,7 +245,10 @@ func _draw_unit(unit: int) -> void:
 			draw_rect(box.grow(3.0), CHOSEN)
 		draw_rect(box, fill)
 		draw_string(get_theme_default_font(), box.position + Vector2(0.0, 14.0), str(unit + 1), HORIZONTAL_ALIGNMENT_CENTER, PLATOON.x, SMALL, number)
-	_write_above(middle - Vector2(0.0, PLATOON.y / 2.0 + 10.0), "%s, %d lost" % [WarText.clock(known.written_at), known.losses], INK)
+	var told := WarText.clock(known.written_at)
+	if "losses" in known:
+		told += ", %d lost" % known.losses
+	_write_above(middle - Vector2(0.0, PLATOON.y / 2.0 + 10.0), told, INK)
 
 
 ## How strong a mark still is.

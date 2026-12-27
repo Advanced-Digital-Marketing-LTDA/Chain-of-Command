@@ -1,10 +1,12 @@
 //! What the Branch General sees and commands.
 
 use godot::prelude::*;
-use simulation::{Mission, Order, SectorCommand, Sighting, Task, Temperament, Terrain, Unit};
+use simulation::{
+    Mission, Order, SectorCommand, Side, Sighting, StrategicPoint, Task, Temperament, Unit,
+};
 
 use crate::map::{describe_enemies, place, vector};
-use crate::{WarSession, by_name, carrier_name, count, task_name, whole};
+use crate::{WarSession, by_name, carrier_name, count, side_name, task_name, whole};
 
 #[godot_api(secondary)]
 impl WarSession {
@@ -19,7 +21,6 @@ impl WarSession {
             vdict! {
                 "platoons" => &platoons.collect::<Array<Vector2i>>(),
                 "written_at" => self.time_at(known.written_at),
-                "men" => count(unit.men()),
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
                 "engineers_sent" => unit.dispatches().engineers().is_some(),
             }
@@ -162,7 +163,8 @@ impl WarSession {
         }
         let describe = |unit: &Unit| {
             vdict! {
-                "losses" => count(unit.losses()),
+                "losses" => count(unit.losses_today()),
+                "standing" => count(unit.standing()),
                 "lies" => count(unit.lies()),
                 "disobeyed" => unit.disobeyed(),
             }
@@ -170,24 +172,49 @@ impl WarSession {
         sector.units().iter().map(describe).collect()
     }
 
-    /// The truth about the whole sector, or nothing until the day is over: the places the Soviets
-    /// hold, what they lost, and the Finns who fell to their own guns.
+    /// Every Strategic Point, and who held it at the last midnight: finns or soviets.
+    #[func]
+    fn strategic_points(&self) -> Array<VarDictionary> {
+        let points = self.session.sector().known_holders();
+        points.map(describe_point).collect()
+    }
+
+    /// The shells and men that reached the Finns at the last midnight. Empty on the first day.
+    #[func]
+    fn arrived(&self) -> VarDictionary {
+        let Some(arrived) = self.session.sector().arrived() else {
+            return VarDictionary::new();
+        };
+        vdict! { "shells" => count(arrived.shells), "men" => count(arrived.men) }
+    }
+
+    /// The truth about the whole sector, or nothing until the day is over: who holds each Strategic
+    /// Point, what fell today and in the whole battle, and the Finns who fell to their own guns.
     #[func]
     fn sector_truth(&self) -> VarDictionary {
         let sector = self.session.sector();
         if sector.ending().is_none() {
             return VarDictionary::new();
         }
-        let summa = ("Summa", Terrain::SUMMA_VILLAGE);
-        let named = [summa, ("Lähde", Terrain::LAHDE)].into_iter();
-        let taken = named.filter(|(_, place)| sector.is_taken(*place));
-        let soviets = sector.soviets().iter();
         vdict! {
-            "taken" => &taken.map(|(name, _)| GString::from(name)).collect::<PackedStringArray>(),
-            "soviet_losses" => count(soviets.clone().map(|group| group.losses()).sum()),
-            "tanks_destroyed" => count(soviets.map(|group| group.tanks_destroyed()).sum()),
+            "points" => &sector.holders().map(describe_point).collect::<Array<_>>(),
+            "losses" => count(sector.losses_today()),
+            "soviet_losses" => count(sector.soviet_losses_today()),
+            "tanks_destroyed" => count(sector.tanks_destroyed_today()),
+            "all_losses" => count(sector.losses()),
+            "all_soviet_losses" => count(sector.soviet_losses()),
+            "all_tanks_destroyed" => count(sector.tanks_destroyed()),
             "hit_by_our_guns" => count(sector.hit_by_our_guns()),
         }
+    }
+}
+
+fn describe_point((point, held_by): (&'static StrategicPoint, Side)) -> VarDictionary {
+    vdict! {
+        "name" => point.name,
+        "at" => vector(point.place),
+        "is_major" => point.is_major,
+        "held_by" => side_name(held_by),
     }
 }
 

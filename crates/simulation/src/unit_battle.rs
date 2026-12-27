@@ -205,6 +205,13 @@ impl UnitBattle {
         }
     }
 
+    /// This many men leave the fight alive.
+    pub(crate) fn run_away(&mut self, men: usize) {
+        let from_outside = men.min(self.outside);
+        self.outside -= from_outside;
+        self.in_the_trench -= (men - from_outside).min(self.in_the_trench);
+    }
+
     /// The same, for a platoon whose attacks and leader are decided elsewhere.
     pub(crate) fn fight_on(&mut self, now: u64, random: &mut SeededRandom) {
         if let Some(mut attack) = self.attack.take() {

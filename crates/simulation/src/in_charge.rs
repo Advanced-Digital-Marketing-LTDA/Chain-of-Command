@@ -11,7 +11,7 @@ pub(crate) struct InCharge {
     /// Whether they have refused the Order that counts.
     pub refuses: bool,
     /// When the Replacement for a punished one arrives.
-    replacement_at: Option<u64>,
+    pub replacement_at: Option<u64>,
     /// When they took over.
     pub since: u64,
 }
@@ -61,6 +61,11 @@ impl InCharge {
         }
     }
 
+    /// A new day can bring other fears.
+    pub fn sleeps_on_it(&mut self, relations: &Relations, random: &mut SeededRandom) {
+        self.afraid = !self.awaits_a_replacement() && random.chance(relations.officer_lies());
+    }
+
     /// Whether they decide against an Order that has just come in.
     pub fn is_against_it(&self, relations: &Relations, random: &mut SeededRandom) -> bool {
         !self.awaits_a_replacement() && random.chance(relations.officer_refuses())
@@ -97,7 +102,7 @@ impl InCharge {
     pub fn lies_about(&self, claim: Claim, losses: usize) -> bool {
         let enemies = matches!(
             claim,
-            Claim::Spotted(_) | Claim::BrokenThrough | Claim::AttackFailed
+            Claim::Spotted(_) | Claim::BrokenThrough | Claim::AttackFailed | Claim::MenRan
         );
         self.afraid && (losses > 0 || enemies)
     }
@@ -113,9 +118,11 @@ impl InCharge {
             };
         }
         let claim = match claim {
-            Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough | Claim::AttackFailed => {
-                Claim::Holding
-            }
+            Claim::NeedHelp
+            | Claim::Withdrawing
+            | Claim::BrokenThrough
+            | Claim::AttackFailed
+            | Claim::MenRan => Claim::Holding,
             Claim::Spotted(sighting) => Claim::Spotted(Sighting {
                 men: sighting.men * 3,
                 ..sighting

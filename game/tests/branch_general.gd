@@ -14,6 +14,7 @@ func play() -> void:
 	for unit in war.units():
 		platoons += unit.platoons.size()
 	check(platoons == 18 and reads("1st Company, 2.1 km west of Summa"), "eighteen platoons are on the map, and one company is chosen")
+	check(war.strategic_points().size() == 13 and reads("Hold Summa and the Lähde road junction"), "the Strategic Points are known")
 	check(reads("Its commander: "), "the commander's service record is shown")
 	check(not reads(war.unit_temperament(0)), "their Temperament isn't named")
 	check(war.unit_truths().is_empty() and war.sector_truth().is_empty(), "the truth stays hidden")
@@ -86,8 +87,15 @@ func play() -> void:
 	await press_button("Execute")
 	fear += 35
 	check(war.relations().fear == fear and reads("A new commander comes"), "an execution spreads more Fear")
+	var fallen: int = war.sector_truth().all_losses
+	var points: Array = war.sector_truth().points
 	await press_button("On to 18 December")
 	check(war.ending() == "" and reads("Fear: %d." % fear), "the next day remembers the Fear")
+	check(reads("18 December 1939") and reads("00:00"), "it begins at midnight")
+	check(war.strategic_points() == points, "whoever held a Strategic Point still does")
+	check(reads("Came at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
+	await fast_forward_until(func() -> bool: return war.ending() != "")
+	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
 
 
 ## Clicks the Situation Map where this place is drawn.

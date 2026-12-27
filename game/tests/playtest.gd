@@ -2,6 +2,8 @@ extends SceneTree
 ## Plays the real game with key presses and clicks. Prints PASSED at the end only if every check
 ## held.
 
+## The same War every time.
+var war_seed := 7
 var game: Node3D
 var _failed := false
 
@@ -67,8 +69,8 @@ func fast_forward_until(done: Callable) -> void:
 	for _frame in 8000:
 		if done.call():
 			return
-		if game.war.speed() != 240 or game.war.is_paused():
-			game.play_at(240)
+		if game.war.speed() != 960 or game.war.is_paused():
+			game.play_at(960)
 		await process_frame
 	check(false, "the wait is over within a day")
 
@@ -79,8 +81,7 @@ func check(held: bool, what: String) -> void:
 
 
 func _run() -> void:
-	# The same War every time.
-	seed(7)
+	seed(war_seed)
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	await frames(2)

@@ -17,6 +17,8 @@ const ALERTS: Dictionary[String, String] = {
 	"report_demanded": "Headquarters demands a Report within the hour. Press R.",
 	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
 	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
+	"men_ran": "Some of your men are running. Run over to them to bring them back.",
+	"squad_ran": "A whole squad is running to the rear.",
 	"leader_fell": "You have been hit. Your men fight on without you.",
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
@@ -175,6 +177,8 @@ func _press(key: Key) -> void:
 			_leader.show_or_hide_keys()
 		KEY_R:
 			_leader.open_report()
+		KEY_M:
+			_leader.show_or_hide_map()
 		KEY_O:
 			_leader.open_order()
 			war.set_paused(true)

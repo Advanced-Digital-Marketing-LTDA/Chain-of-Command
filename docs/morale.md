@@ -1,0 +1,34 @@
+# Morale
+
+Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defines the terms.
+
+## Who has it
+
+- In the platoon that the player leads, every man has his own Morale. Every other platoon, and every group of Soviets, has one that its men share. It goes from 0 to 100.
+- The Soviets follow the same rules. Beaten groups run back and come again once they are calm.
+
+## What changes it
+
+- It falls when men fall close by, under shells, with tanks close by, when the Soviets break through, and when others run. Poor Supply lowers it slowly.
+- It rises with every attack that is won or beaten off, with every Strategic Point that is taken, major ones most of all, and with quiet hours and good Supply.
+- Men who Trust whoever leads them have more of it. A Platoon Leader who stands close to their men steadies them.
+- Skill and experience make it fall more slowly. A platoon gains experience with every attack it survives, and new men bring none.
+
+## When it breaks
+
+- Men run to the rear, whatever their Orders are. They surrender only when they are surrounded, which comes with the Soviet commander.
+- It spreads. One man runs first. When half a squad has run, the squad runs. When most squads have run, the platoon runs, and when two of the three platoons in a company have run, so does the company.
+- A Platoon Leader can run over to them and rally them. A Branch General can't, and reads about it only if the company's commander reports it.
+- After a few quiet hours, men who ran go back to their posts by themselves.
+- High Fear makes men run later, but then more of them run at once, and they take longer to come back.
+
+## Who is blamed
+
+- A company's commander isn't guilty of disobedience if their men ran without them.
+- A Platoon Leader loses Standing if the line is lost because their men ran.
+- Squad leaders will share the blame once the game has them.
+
+## What the player sees
+
+- A Platoon Leader sees a word for each squad: steady, shaken or breaking.
+- A Branch General sees only what the Reports say.

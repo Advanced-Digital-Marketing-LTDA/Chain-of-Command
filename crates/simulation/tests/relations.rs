@@ -329,10 +329,7 @@ fn the_next_day_remembers_the_last_one() {
         }
         let (before, verdict) = (*war.relations(), verdict(&war));
         assert_eq!(before.day, day);
-        let Some(next) = war.next_day() else {
-            assert_eq!(day, 5);
-            return;
-        };
+        let next = war.next_day().unwrap();
         assert_eq!(
             next.unix_time() - (war.unix_time() - (war.steps() / 20) as i64),
             86_400
@@ -356,7 +353,7 @@ fn the_next_day_remembers_the_last_one() {
         assert_eq!(after.harshness, before.harshness);
         war = next;
     }
-    unreachable!("{lasted}");
+    assert!(lasted > 0);
 }
 
 /// A day as the Branch General over a platoon that feels like this.

@@ -1,6 +1,6 @@
 # The Situation Map and the Sector
 
-Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. Part 1 is built: the map, movement, Orders, guns and Sightings. Its days still run from 10:00 to 16:00 and start afresh each morning. Terms are in [CONTEXT.md](../CONTEXT.md).
+Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. Parts 1 and 2 are built: the map, movement, Orders, guns, Sightings, whole days, Strategic Points, night, [Morale](morale.md), and the shells and men that arrive at midnight. Terms are in [CONTEXT.md](../CONTEXT.md).
 
 ## The map
 
@@ -37,7 +37,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - The Soviet commander reacts. It sees only what its own men report, picks a target each day, and may attack, wait or defend.
 - The Soviets really move across the map. They gather in the woods before an attack, so an early Report can warn of it.
 - A Sighting shows a place, a rough number and the time. Each of the three can be wrong, and the marker fades as it gets old.
-- A commander's skill and experience reduce the errors in what they report. Every commander starts with some skill and gains more with each fight they survive.
+- A commander's [Skill and experience](skill-and-experience.md) reduce the errors in what they report.
 - Commanders can lie about the enemy. A frightened one may report too many to get help, or hide that enemies got through.
 - Two companies that see the same enemies can put two markers on the map.
 - A Patrol is about ten men who leave a company, go to a place, look around and come back. They see more than platoons in the line. Their Report comes only when they return, and a Patrol that is caught may never return.
@@ -60,7 +60,6 @@ Older sources may be used for historical facts only.
 ## Later
 
 - Aerial reconnaissance.
-- [Morale](../CONTEXT.md) for every soldier, squad, platoon and larger group, so that each can surrender on its own.
 - Supply trucks that drive the roads and can be attacked come in step 10. Until then, the roads and supply points a side holds decide what arrives at midnight.
 
 ## Built in three parts
@@ -74,8 +73,17 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 ## What part 1 uses
 
 - The map is 7 by 6 km. Four companies start in the main trenches and two in the support line.
-- 1,800 Soviets come in three waves of four detachments, each 150 men and up to 4 tanks. Each detachment gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
-- The guns have 1,200 shells a day. A mission is 150 shells within 200 m of a place. Shells can also send gathering Soviets back to start over.
+- A detachment has up to 150 men and 4 tanks. It gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
+- A mission of the guns is 150 shells within 200 m of a place. Shells can also send gathering Soviets back to start over.
 - A company sees 500 m into woods and 800 m over open ground, and half as far again from a hill. It hears tanks from 700 m.
-- The sector is lost if the Soviets hold Summa or Lähde at dark.
-- Over 300 simulated days, a Branch General who did nothing held the sector on about a third of them.
+
+## What part 2 uses
+
+- 1,500 Soviets and 50 tanks attack on the first day, besides those who guard their guns and supply road. The numbers fall and rise with what is left and what arrives.
+- There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
+- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. Up to 130 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
+- Those are the numbers for a side that holds as much as on the first day. Every village, crossroads, road and supply point lost brings them down, and every one taken brings them up.
+- Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
+- It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
+- A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
+- In 16 simulated battles, a Branch General who did nothing lost on the second to fourth day, usually the third. An AI one lasted seven days in the middle case, and 3 of the 16 still held after four weeks.

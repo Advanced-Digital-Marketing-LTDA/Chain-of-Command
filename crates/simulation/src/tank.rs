@@ -107,7 +107,12 @@ impl Battle {
         &self.tanks
     }
 
+    /// Destroyed today.
     pub fn tanks_destroyed(&self) -> usize {
+        self.wrecks() - self.old_wrecks
+    }
+
+    pub(crate) fn wrecks(&self) -> usize {
         let destroyed = |tank: &&Tank| tank.state == TankState::Destroyed;
         self.tanks.iter().filter(destroyed).count()
     }

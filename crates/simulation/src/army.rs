@@ -1,0 +1,246 @@
+use std::ops::RangeInclusive;
+
+use serde::{Deserialize, Serialize};
+
+use crate::battle::MEN_IN_A_WAVE;
+use crate::day::HOUR;
+use crate::points::{Holders, Side, StrategicPoint};
+use crate::soviets::{Group, Plan};
+use crate::terrain::Point;
+use crate::war::steps_in;
+use crate::{Place, SeededRandom, Terrain};
+
+/// Soviets and tanks on the first day, besides those who guard their major points.
+const MEN_AT_FIRST: usize = 1_500;
+const TANKS_AT_FIRST: usize = 50;
+/// The real attack was strongest in tanks on the second day.
+const MORE_TANKS_THE_FIRST_NIGHT: f32 = 11.0;
+/// Those who arrive each midnight, if the Soviets hold as much as on the first day.
+const MEN_A_NIGHT: f32 = 130.0;
+const TANKS_A_NIGHT: f32 = 6.0;
+/// Groups that guard each major point.
+const GUARDS: usize = 3;
+
+/// Groups that move together, in a detachment, go side by side, this far apart.
+const IN_A_DETACHMENT: usize = 3;
+const SIDE_BY_SIDE: f32 = 180.0;
+/// When each wave sets out for the woods in front of the line.
+const FIRST_LIGHT: u64 = 7 * HOUR + HOUR / 3;
+const WAVES_SET_OUT: [RangeInclusive<u64>; 3] = [
+    FIRST_LIGHT..=FIRST_LIGHT + steps_in(10 * 60),
+    FIRST_LIGHT + steps_in(70 * 60)..=FIRST_LIGHT + steps_in(110 * 60),
+    FIRST_LIGHT + steps_in(150 * 60)..=FIRST_LIGHT + steps_in(190 * 60),
+];
+/// Chance that a detachment attacks by surprise in the night, from the second day on, and when it
+/// sets out.
+const ATTACKS_BY_NIGHT: f32 = 0.35;
+const SETS_OUT_BY_NIGHT: RangeInclusive<u64> = HOUR..=3 * HOUR;
+/// Chance that a detachment goes for the day's main target.
+const MAIN_TARGET: f32 = 0.7;
+
+/// The Soviets in the sector: those on the map, and those who wait behind it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Army {
+    pub groups: Vec<Group>,
+    men_behind: usize,
+    tanks_behind: usize,
+    /// Everyone and every tank that ever came.
+    men_came: usize,
+    tanks_came: usize,
+}
+
+impl Army {
+    pub fn new(random: &mut SeededRandom) -> Self {
+        let own = StrategicPoint::ALL.iter();
+        let own = own.filter(|point| point.is_major && point.belongs_to == Side::Soviets);
+        let guards = own.flat_map(|point| {
+            (0..GUARDS).map(|_| Group::guarding(MEN_IN_A_WAVE, point.place.into()))
+        });
+        let groups: Vec<Group> = guards.collect();
+        let mut army = Self {
+            men_came: groups.len() * MEN_IN_A_WAVE,
+            groups,
+            men_behind: 0,
+            tanks_behind: 0,
+            tanks_came: 0,
+        };
+        army.arrive(MEN_AT_FIRST, TANKS_AT_FIRST);
+        army.plan_the_day(0, &Holders::at_first(), random);
+        army
+    }
+
+    fn arrive(&mut self, men: usize, tanks: usize) {
+        self.men_behind += men;
+        self.men_came += men;
+        self.tanks_behind += tanks;
+        self.tanks_came += tanks;
+    }
+
+    /// Soviets who have fallen since the first day.
+    pub fn losses(&self) -> usize {
+        self.men_came - self.standing()
+    }
+
+    pub fn tanks_destroyed(&self) -> usize {
+        let on_the_map: usize = self.groups.iter().map(Group::tanks).sum();
+        self.tanks_came - self.tanks_behind - on_the_map
+    }
+
+    pub fn standing(&self) -> usize {
+        self.men_behind + self.groups.iter().map(Group::men).sum::<usize>()
+    }
+
+    /// Groups that don't fight calm down. The Soviets fear and trust their officers about as much as
+    /// anyone.
+    pub fn rests(&mut self, steps: u64, holders: &Holders) {
+        let usual = Group::usual_morale(holders.supply(Side::Soviets));
+        for group in self.groups.iter_mut().filter(|group| !group.fights) {
+            group.morale.rests(steps, usual, 0);
+        }
+    }
+
+    /// Whatever gets through at midnight, and what everyone does that day.
+    pub fn new_day(&mut self, midnight: u64, holders: &Holders, random: &mut SeededRandom) {
+        let supply = holders.supply(Side::Soviets) * random.between(0.75, 1.25);
+        let mut tanks = TANKS_A_NIGHT * supply;
+        if midnight == crate::day::DAY {
+            tanks += MORE_TANKS_THE_FIRST_NIGHT * supply;
+        }
+        self.arrive((MEN_A_NIGHT * supply) as usize, tanks as usize);
+        self.plan_the_day(midnight, holders, random);
+    }
+
+    /// New men set out from the base. Everyone else goes on from where they are.
+    fn plan_the_day(&mut self, midnight: u64, holders: &Holders, random: &mut SeededRandom) {
+        self.go_home();
+        let targets = targets(holders);
+        if targets.is_empty() {
+            return;
+        }
+        let mut free: Vec<usize> = (0..self.groups.len())
+            .filter(|index| self.groups[*index].is_free())
+            .collect();
+        free.extend(self.not_needed_where_they_are(&targets));
+        let old = free.len();
+        free.extend(self.form_groups());
+        let detachments = free.len().div_ceil(IN_A_DETACHMENT);
+        let main = random.pick(0..=targets.len() as u64 - 1) as usize;
+        let night = midnight > 0 && random.chance(ATTACKS_BY_NIGHT);
+        for (number, groups) in free.chunks(IN_A_DETACHMENT).enumerate() {
+            let target = if random.chance(MAIN_TARGET) {
+                main
+            } else {
+                (main + 1) % targets.len()
+            };
+            let by_night = night && number == 0;
+            let sets_out = if by_night {
+                random.pick(SETS_OUT_BY_NIGHT)
+            } else {
+                let wave = number * WAVES_SET_OUT.len() / detachments;
+                random.pick(WAVES_SET_OUT[wave].clone())
+            };
+            let target = &targets[target];
+            let crossing = random.pick(target.crossings.clone()) as f32;
+            let gathers = random.between(1_600.0, 1_900.0);
+            let starts = random.between(200.0, 800.0);
+            for (beside, group) in groups.iter().enumerate() {
+                let point = |north: f32| Point {
+                    east: crossing + (beside as f32 - 1.0) * SIDE_BY_SIDE,
+                    north,
+                };
+                let is_new = number * IN_A_DETACHMENT + beside >= old;
+                let group = &mut self.groups[*group];
+                if is_new {
+                    group.at = point(starts);
+                }
+                let plan = Plan {
+                    sets_out: midnight + sets_out,
+                    gathers_at: point(gathers),
+                    crosses_at: point(target.crosses_at),
+                    target: target.place.into(),
+                    by_night,
+                };
+                if is_new && group.tanks > 0 && !group.can_drive(&plan) {
+                    self.tanks_behind += std::mem::take(&mut group.tanks);
+                }
+                group.follows(plan);
+            }
+        }
+    }
+
+    /// Whoever went back joins those who wait behind.
+    fn go_home(&mut self) {
+        for group in self.groups.iter_mut().filter(|group| group.is_gone()) {
+            self.men_behind += std::mem::take(&mut group.men);
+            self.tanks_behind += std::mem::take(&mut group.tanks);
+        }
+    }
+
+    /// A detachment stays in a place that was taken, and the others there go on.
+    fn not_needed_where_they_are(&self, targets: &[Target]) -> Vec<usize> {
+        let taken = StrategicPoint::ALL.iter().filter(|point| {
+            point.is_major && targets.iter().all(|target| target.place != point.place)
+        });
+        let others = taken.flat_map(|point| {
+            let there = (0..self.groups.len())
+                .filter(|index| self.groups[*index].holds(point.place.into()));
+            there.skip(IN_A_DETACHMENT)
+        });
+        others.collect()
+    }
+
+    /// Turns those who wait behind into groups, which take the places of groups that are gone.
+    fn form_groups(&mut self) -> Vec<usize> {
+        let new = self.men_behind / MEN_IN_A_WAVE;
+        self.men_behind -= new * MEN_IN_A_WAVE;
+        let mut formed = Vec::new();
+        for left in (1..=new).rev() {
+            let tanks = self.tanks_behind.div_ceil(left);
+            self.tanks_behind -= tanks;
+            let base = Point {
+                east: 0.0,
+                north: 0.0,
+            };
+            let group = Group::arriving(MEN_IN_A_WAVE, tanks, base);
+            let empty = self.groups.iter().position(Group::is_gone);
+            if let Some(index) = empty {
+                self.groups[index] = group;
+                formed.push(index);
+            } else {
+                formed.push(self.groups.len());
+                self.groups.push(group);
+            }
+        }
+        formed
+    }
+}
+
+/// Where the Soviets try to get to, and where they cross the front on the way.
+struct Target {
+    place: Place,
+    crossings: RangeInclusive<u64>,
+    crosses_at: f32,
+}
+
+/// The major points that the Finns hold.
+fn targets(holders: &Holders) -> Vec<Target> {
+    let wanted = holders
+        .each()
+        .filter(|(point, holder)| point.is_major && *holder == Side::Finns);
+    let target = |(point, _): (&StrategicPoint, Side)| {
+        let (crossings, crosses_at) = match point.place {
+            Terrain::SUMMA_VILLAGE => (1_100..=3_900, 2_350.0),
+            Terrain::LAHDE => (5_000..=6_500, 2_350.0),
+            Place { east, north } => {
+                let east = u64::from(east.unsigned_abs());
+                (east..=east, north as f32)
+            }
+        };
+        Target {
+            place: point.place,
+            crossings,
+            crosses_at,
+        }
+    };
+    wanted.map(target).collect()
+}

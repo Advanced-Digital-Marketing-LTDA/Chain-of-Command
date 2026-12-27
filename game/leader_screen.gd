@@ -14,10 +14,13 @@ const MEANINGS: Dictionary[String, String] = {
 	"improvise": "Improvise: you will serve the reason for it in your own way.",
 	"refuse": "Refuse: you say so openly. Headquarters will send no help.",
 }
+## How far the map reaches from the platoon to each side, in metres.
+const MAP_REACHES := Vector2(1600.0, 1200.0)
+const MAP_SIZE := Vector2(800.0, 600.0)
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers"]
-const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nR  send a Report\nO  read the Order\nH  hide or show this list"
+const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open or close the map\nR  send a Report\nO  read the Order\nH  hide or show this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
@@ -36,6 +39,7 @@ var _two_runners: Button
 var _squads: Label
 var _keys: VBoxContainer
 var _link: Label
+var _map: SituationMap
 
 
 func _ready() -> void:
@@ -46,6 +50,7 @@ func _ready() -> void:
 	squads.add_child(_link)
 	_keys = Ui.panel(self, Control.PRESET_BOTTOM_RIGHT)
 	_keys.add_child(Ui.label(KEYS, &"QuietLabel"))
+	_build_map()
 	_build_order()
 	_build_report()
 
@@ -54,6 +59,8 @@ func begin(war: WarSession) -> void:
 	_war = war
 	chosen_squads = [0, 1, 2, 3]
 	close_report()
+	_map_panel().hide()
+	_map.show_only_around(war.platoon_place(), MAP_REACHES)
 	if war.answer_given().is_empty():
 		open_order()
 	else:
@@ -66,6 +73,7 @@ func waits_for_an_answer() -> bool:
 
 func open_order() -> void:
 	close_report()
+	_map_panel().hide()
 	var order := _war.order()
 	_order_written.text = "Order from the Branch General, written at %s" % WarText.clock(order.written_at)
 	_order_text.text = WarText.order(order.task)
@@ -79,6 +87,7 @@ func open_report() -> void:
 		return
 	_untruth = 0
 	_two_runners.button_pressed = false
+	_map_panel().hide()
 	_panel(_report).show()
 
 
@@ -88,6 +97,11 @@ func close_report() -> void:
 
 func show_or_hide_keys() -> void:
 	_panel(_keys).visible = not _panel(_keys).visible
+
+
+func show_or_hide_map() -> void:
+	close_report()
+	_map_panel().visible = not _map_panel().visible and not waits_for_an_answer()
 
 
 ## Chooses one squad, or all of them with -1.
@@ -101,22 +115,46 @@ func choose(squad: int) -> void:
 func show_war() -> void:
 	var lines: PackedStringArray = []
 	var strengths := _war.squad_strengths()
+	var moods := _war.squad_moods()
 	for squad in strengths.size():
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
 		var keeps_down := ", keeping down" if _war.is_down(squad) else ""
 		var hesitates := ", hesitating" if _war.hesitates(squad) else ""
-		lines.append("%s%s: %s%s%s" % [mark, its_name, WarText.men(strengths[squad]), keeps_down, hesitates])
+		var mood := ", " + moods[squad] if moods[squad] else ""
+		var ran := ", %s ran" % WarText.men(_war.men_running(squad)) if _war.men_running(squad) else ""
+		lines.append("%s%s: %s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, hesitates])
 	var relations := _war.relations()
 	lines.append("Trust of your squads: %d of 100" % relations.trust)
 	lines.append("Standing with the Branch General: %d of 100" % relations.standing)
 	lines.append("Your charges against tanks: %d" % _war.leader_charges())
 	_squads.text = "\n".join(lines)
 	_link.text = _links()
+	_show_map()
 	_show_report()
 	if _war.leader_has_fallen() or _war.ending():
 		close_report()
+		_map_panel().hide()
 		_panel(_order).hide()
+
+
+func _build_map() -> void:
+	var stack := Ui.panel(self, Control.PRESET_CENTER)
+	stack.add_child(Ui.label("What Headquarters has told you", &"TitleLabel"))
+	_map = SituationMap.new()
+	_map.custom_minimum_size = MAP_SIZE
+	stack.add_child(_map)
+	_map_panel().hide()
+
+
+## Neighbors and enemies as Headquarters knows them.
+func _show_map() -> void:
+	if not _map_panel().visible:
+		return
+	var marks: Array[Dictionary] = []
+	for unit in _war.units():
+		marks.append({"platoons": unit.platoons, "written_at": unit.written_at})
+	_map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), _war.guns(), -1, _war.unix_time())
 
 
 func _build_order() -> void:
@@ -207,6 +245,10 @@ func _answer(answer: String) -> void:
 func _send_report(claim: String) -> void:
 	_war.report(claim, _war.losses() + _untruth, 2 if _two_runners.button_pressed else 1)
 	close_report()
+
+
+func _map_panel() -> PanelContainer:
+	return _panel(_map.get_parent())
 
 
 func _panel(stack: VBoxContainer) -> PanelContainer:

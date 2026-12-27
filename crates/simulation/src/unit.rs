@@ -4,6 +4,7 @@ use crate::battle::PLATOON;
 use crate::dispatches::{Conditions, misplace};
 use crate::in_charge::InCharge;
 use crate::links::RADIO_LASTS_UP_TO;
+use crate::morale::Morale;
 use crate::platoon::Platoon;
 use crate::terrain::Point;
 use crate::war::steps_in;
@@ -13,12 +14,14 @@ use crate::{
 };
 
 pub const PLATOONS: usize = 3;
-/// Everyone in a company at the start of a day.
+/// Everyone in a company on the first day.
 const MEN: usize = PLATOONS * PLATOON;
 /// How far a company that gives up goes back by itself, in metres.
 const FALLS_BACK: f32 = 1_000.0;
 /// Out of touch for this long, a commander writes that nothing has happened.
 const WRITES_AT_LEAST_EVERY: u64 = steps_in(60 * 60);
+/// At midnight, Reports older than this are put away.
+const KEEPS_REPORTS_FOR: u64 = steps_in(6 * 60 * 60);
 /// Chance that a Report with a mistake in it also puts the platoons in the wrong place.
 const MISPLACED: f32 = 0.3;
 
@@ -56,6 +59,14 @@ pub struct Unit {
     radio_man_stands: bool,
     radio_breaks_at: u64,
     pub(crate) has_engineers: bool,
+    /// How long its engineers have worked on a destroyed bunker.
+    pub(crate) worked_on_a_bunker: u64,
+    /// Everyone who has ever been in it.
+    men: usize,
+    /// When this day began.
+    day_began: u64,
+    /// Its losses before this day.
+    lost_before: usize,
     in_charge: InCharge,
     disobeyed_at: Option<u64>,
     /// Whether it still has to report that it got where it was sent.
@@ -66,8 +77,8 @@ pub struct Unit {
 #[derive(Clone, Copy)]
 pub(crate) struct Lines<'a> {
     pub now: u64,
-    /// Which of the telephones work.
-    pub telephones: &'a [bool],
+    /// The telephone wires that are cut.
+    pub cut_wires: &'a [Option<u64>],
 }
 
 impl Unit {
@@ -85,7 +96,7 @@ impl Unit {
         Self {
             platoons: posts
                 .into_iter()
-                .map(|post| Platoon::new(PLATOON, post))
+                .map(|post| Platoon::new(PLATOON, post, Morale::usual(relations.trust, 1.0)))
                 .collect(),
             stance: Stance::Defending,
             posts,
@@ -96,6 +107,10 @@ impl Unit {
             radio_man_stands: true,
             radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
             has_engineers: false,
+            worked_on_a_bunker: 0,
+            men: MEN,
+            day_began: 0,
+            lost_before: 0,
             in_charge: InCharge::new(officer, relations, random),
             disobeyed_at: None,
             is_expected: false,
@@ -107,16 +122,26 @@ impl Unit {
         &self.platoons
     }
 
+    /// Everyone who has ever been in it, fallen or not.
     pub fn men(&self) -> usize {
-        MEN
+        self.men
     }
 
     pub fn standing(&self) -> usize {
         self.platoons.iter().map(Platoon::men).sum()
     }
 
+    /// Everyone who is left, even if they have run.
+    fn everyone(&self) -> usize {
+        self.platoons.iter().map(Platoon::everyone).sum()
+    }
+
     pub fn losses(&self) -> usize {
-        MEN - self.standing()
+        self.men - self.everyone()
+    }
+
+    pub fn losses_today(&self) -> usize {
+        self.losses() - self.lost_before
     }
 
     pub fn dispatches(&self) -> &Dispatches {
@@ -132,18 +157,20 @@ impl Unit {
         self.in_charge.awaits_a_replacement()
     }
 
+    /// The lies it has written today.
     pub fn lies(&self) -> usize {
         let reports = self.dispatches.reports().iter();
-        reports.filter(|report| report.is_lie).count()
+        let today = reports.filter(|report| report.written_at >= self.day_began);
+        today.filter(|report| report.is_lie).count()
     }
 
     /// Whether it refused an Order today, or fell back without one.
     pub fn disobeyed(&self) -> bool {
-        self.disobeyed_at.is_some()
+        self.disobeyed_at.is_some_and(|at| at >= self.day_began)
     }
 
     /// Where the newest Report that has arrived puts its platoons. Until one does, they are where
-    /// they started the day.
+    /// they started.
     pub fn believed_at(&self, now: u64) -> Whereabouts {
         let reports = self.dispatches.reports().iter();
         let told = reports.zip(&self.whereabouts[1..]);
@@ -162,15 +189,91 @@ impl Unit {
             || self.dispatches.reports().iter().any(lied)
     }
 
-    /// The commander who leads it the day after.
-    pub(crate) fn officer_tomorrow(&self, random: &mut SeededRandom) -> Officer {
-        if self.awaits_a_replacement() {
-            return Officer::any(random);
+    /// A new day begins. Platoons that were thrown back return to their company in the dark.
+    pub(crate) fn new_day(&mut self, now: u64, relations: &Relations, random: &mut SeededRandom) {
+        self.day_began = now;
+        self.lost_before = self.losses();
+        self.in_charge.officer.offended = self.is_guilty();
+        self.puts_away_reports(now);
+        self.in_charge.sleeps_on_it(relations, random);
+        self.men_here = self.everyone();
+        for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+            let is_led =
+                platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
+            if self.stance == Stance::Defending && is_led {
+                platoon.is_beaten = false;
+                platoon.sets_out(post);
+            }
         }
-        Officer {
-            offended: self.is_guilty(),
-            ..self.officer()
+    }
+
+    fn puts_away_reports(&mut self, now: u64) {
+        let known = self.believed_at(now);
+        let kept = self
+            .dispatches
+            .puts_away(now.saturating_sub(KEEPS_REPORTS_FOR), now);
+        let whereabouts = kept.iter().zip(&self.whereabouts[1..]);
+        let whereabouts = whereabouts.filter(|(kept, _)| **kept).map(|(_, it)| *it);
+        self.whereabouts = std::iter::once(known).chain(whereabouts).collect();
+    }
+
+    /// Where a new man is needed most: the platoon with the fewest who isn't in a fight. A platoon
+    /// that is gone is raised again, but not a company.
+    pub(crate) fn weakest_platoon(&self) -> Option<usize> {
+        let needy = |index: &usize| {
+            let platoon = &self.platoons[*index];
+            platoon.men < PLATOON && !platoon.is_fighting()
+        };
+        (0..PLATOONS)
+            .filter(|_| self.standing() > 0)
+            .filter(needy)
+            .min_by_key(|index| self.platoons[*index].men)
+    }
+
+    /// Its platoons calm down while they don't fight, and go back to their posts once they can be led
+    /// again.
+    pub(crate) fn rests(&mut self, steps: u64, usual: Morale, fear: i32) {
+        for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+            if !platoon.is_fighting() && platoon.rests(steps, usual, fear) {
+                platoon.is_beaten = false;
+                platoon.sets_out(post);
+            }
         }
+    }
+
+    /// Where the Staff wants this platoon.
+    pub(crate) fn post(&self, platoon: usize) -> Point {
+        self.posts[platoon]
+    }
+
+    /// A squad has joined one of its platoons.
+    pub(crate) fn men_join(&mut self, men: usize) {
+        self.men += men;
+        self.men_here += men;
+        self.dispatches.men_join(men);
+    }
+
+    pub(crate) fn man_joins(&mut self, platoon: usize, morale: Morale) {
+        let at = self.command_post();
+        let joined = &mut self.platoons[platoon];
+        if joined.men == 0 {
+            let away = joined.away;
+            *joined = Platoon {
+                away,
+                ..Platoon::new(0, at, morale)
+            };
+        }
+        joined.morale.is_joined(joined.men);
+        joined.men += 1;
+        self.men_join(1);
+    }
+
+    /// Whoever brings new men brings a radio too, and shows one of them how it works.
+    pub(crate) fn gets_a_radio(&mut self, now: u64, random: &mut SeededRandom) {
+        self.radio_man_stands = true;
+        self.radio_breaks_at = self
+            .radio_breaks_at
+            .max(now + random.pick(1..=RADIO_LASTS_UP_TO));
     }
 
     /// Those who now lead it do what its commander refused to do.
@@ -212,7 +315,7 @@ impl Unit {
     pub(crate) fn carrier(&self, lines: Lines) -> Carrier {
         if self
             .telephone()
-            .is_some_and(|index| lines.telephones[index])
+            .is_some_and(|index| lines.cut_wires[index].is_none())
         {
             Carrier::Telephone
         } else if self.radio_man_stands && lines.now < self.radio_breaks_at {
@@ -258,7 +361,7 @@ impl Unit {
         }
         let losses = self.losses();
         let mut news = self.in_charge.writes(claim, losses);
-        news.losses = news.losses.min(MEN);
+        news.losses = news.losses.min(self.men);
         let is_lie = self.in_charge.lies_about(claim, losses);
         let conditions = self.conditions(lines);
         self.dispatches.report(news, losses, is_lie, 1, conditions);
@@ -332,6 +435,13 @@ impl Unit {
         }
     }
 
+    /// When it next hears something, or Headquarters hears from it.
+    pub(crate) fn next_event(&self, now: u64) -> u64 {
+        let messages = self.dispatches.next_event(now);
+        let replacement = self.in_charge.replacement_at.filter(|at| *at > now);
+        replacement.map_or(messages, |at| messages.min(at))
+    }
+
     fn does(&mut self, task: Task, now: u64) {
         self.withdraws_to = None;
         match task {
@@ -341,7 +451,11 @@ impl Unit {
                 self.goes_to(place, Stance::Withdrawing);
             }
             Task::WithdrawTo(place) => self.withdraws_to = Some((place, now)),
-            Task::HoldUntilDark | Task::HoldUntilNoon | Task::Withdraw | Task::SendReport => {}
+            Task::HoldUntilDark
+            | Task::HoldUntilNoon
+            | Task::Hold
+            | Task::Withdraw
+            | Task::SendReport => {}
         }
     }
 
@@ -349,13 +463,24 @@ impl Unit {
         self.posts = Terrain::summa().positions(place);
         self.stance = stance;
         self.is_expected = true;
-        self.men_here = self.standing();
+        self.men_here = self.everyone();
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
-            if platoon.men > 0 {
+            if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
                 platoon.sets_out(post);
             }
         }
+    }
+
+    /// Once most of its platoons have run, the others run too. Returns whether they did just now.
+    pub(crate) fn breaks(&mut self) -> bool {
+        let flee = |platoon: &&Platoon| platoon.flees || platoon.men == 0;
+        let calm = PLATOONS - self.platoons.iter().filter(flee).count();
+        calm == 1
+            && self
+                .platoons
+                .iter()
+                .any(|platoon| platoon.flees && platoon.men > 0)
     }
 
     /// Goes back once it is told to, or once its commander has had enough. Returns whether it gave
@@ -371,7 +496,7 @@ impl Unit {
         } else {
             self.withdraws_to.map(|(_, at)| at)
         };
-        let losses = self.men_here - self.standing();
+        let losses = self.men_here - self.everyone();
         if !self
             .in_charge
             .leaves(now, ordered_at, losses, self.men_here)
@@ -391,7 +516,7 @@ impl Unit {
             |(place, _)| place,
         );
         self.goes_to(place, Stance::Withdrawing);
-        for platoon in &mut self.platoons {
+        for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
             platoon.breaks_off(now);
         }
         if ordered.is_none() {
@@ -403,14 +528,15 @@ impl Unit {
     /// Whether everyone who is left has just stopped where they were sent. A platoon that was thrown
     /// back on the way stops too, and then the company is not in position.
     pub(crate) fn takes_up_positions(&mut self) -> bool {
-        let there = |platoon: &Platoon| platoon.men == 0 || platoon.way.is_empty();
+        let there =
+            |platoon: &Platoon| platoon.men == 0 || platoon.way.is_empty() || platoon.by_hand;
         let arrives = self.is_expected && !self.is_fighting() && self.platoons.iter().all(there);
         if arrives {
             self.is_expected = false;
             self.stance = Stance::Defending;
         }
         let at_its_post =
-            |(platoon, post): (&Platoon, Point)| platoon.men == 0 || platoon.at == post;
+            |(it, post): (&Platoon, Point)| it.men == 0 || it.at == post || it.by_hand;
         arrives && self.standing() > 0 && self.platoons.iter().zip(self.posts).all(at_its_post)
     }
 
@@ -424,7 +550,7 @@ impl Unit {
 
     pub(crate) fn claim_after_an_attack(&self) -> Claim {
         self.in_charge
-            .claim_after_an_attack(self.men_here - self.standing(), self.men_here)
+            .claim_after_an_attack(self.men_here - self.everyone(), self.men_here)
     }
 
     pub(crate) fn wire_is_cut(&mut self, now: u64) {

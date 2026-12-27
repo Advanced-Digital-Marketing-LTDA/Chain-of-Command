@@ -7,8 +7,8 @@ use crate::map::enemies_in;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
-    Fighter, Harshness, Mistake, News, Post, Punishment, Relations, Report, Role, Session, Speed,
-    Spot, Tank, TankState, Task, War, Works,
+    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, Relations, Report, Role, Session,
+    Side, Speed, Spot, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -43,15 +43,17 @@ impl WarSession {
         self.session.post() == Post::BranchGeneral
     }
 
-    /// Goes on to the next day, once this one is over. It can't after the last.
+    /// Goes on to the next day, once this one is over. It can't once a side has won.
     #[func]
     fn next_day(&mut self) {
         self.session.next_day();
     }
 
+    /// Who has won the battle for the sector: finns or soviets. Nothing while it goes on.
     #[func]
-    fn is_last_day(&self) -> bool {
-        self.relations_now().is_last_day()
+    fn winner(&self) -> GString {
+        let winner = self.session.sector().winner();
+        winner.map(side_name).unwrap_or_default().into()
     }
 
     /// Plays this much real time. Returns the names of whatever now needs the player.
@@ -235,6 +237,33 @@ impl WarSession {
         (0..battle.squads())
             .map(|squad| count(battle.strength(squad)))
             .collect()
+    }
+
+    /// How each squad looks: steady, shaken or breaking, or nothing if none of it is left.
+    #[func]
+    fn squad_moods(&self) -> PackedStringArray {
+        let battle = self.session.war().battle();
+        let name = |squad| match battle.mood(squad) {
+            None => "",
+            Some(Mood::Steady) => "steady",
+            Some(Mood::Shaken) => "shaken",
+            Some(Mood::Breaking) => "breaking",
+        };
+        (0..battle.squads())
+            .map(|squad| GString::from(name(squad)))
+            .collect()
+    }
+
+    /// Men of a squad who have run.
+    #[func]
+    fn men_running(&self, squad: i32) -> i32 {
+        count(self.session.war().battle().men_running(whole(squad)))
+    }
+
+    /// Where the platoon is on the map of the sector.
+    #[func]
+    fn platoon_place(&self) -> Vector2i {
+        map::vector(self.session.front().place())
     }
 
     /// Where the Platoon Leader is, as x and z.
@@ -476,8 +505,8 @@ impl WarSession {
         i32::try_from(self.session.war().service_record() % lines).expect("it is less than lines")
     }
 
-    /// The truth once the day is over: what the platoon did (obeyed, improvised, refused_openly or
-    /// disobeyed_in_secret), whether the Order's reason was served, and the lies and ignored demands.
+    /// The truth once the day is over: what the platoon did (obeyed, men_ran, improvised, refused_openly
+    /// or disobeyed_in_secret), whether the Order's reason was served, and the lies and ignored demands.
     #[func]
     fn roll_call(&self) -> VarDictionary {
         let Some(roll_call) = self.session.war().roll_call() else {
@@ -485,6 +514,7 @@ impl WarSession {
         };
         let deed = match roll_call.deed {
             Deed::Obeyed => "obeyed",
+            Deed::MenRan => "men_ran",
             Deed::Improvised => "improvised",
             Deed::RefusedOpenly => "refused_openly",
             Deed::DisobeyedInSecret => "disobeyed_in_secret",
@@ -633,6 +663,8 @@ fn alert_name(alert: Alert) -> GString {
         Alert::OrderArrived => "order_arrived",
         Alert::ReportDemanded => "report_demanded",
         Alert::SquadDisobeyed => "squad_disobeyed",
+        Alert::MenRan => "men_ran",
+        Alert::SquadRan => "squad_ran",
         Alert::CaughtLying => "caught_lying",
         Alert::LeaderFell => "leader_fell",
         Alert::ReportArrived => "report_arrived",
@@ -641,7 +673,13 @@ fn alert_name(alert: Alert) -> GString {
     name.into()
 }
 
-/// The stretch that a unit writes it has taken over, or -1.
+fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Finns => "finns",
+        Side::Soviets => "soviets",
+    }
+}
+
 fn answer_name(answer: Answer) -> &'static str {
     match answer {
         Answer::Obey => "obey",
@@ -659,6 +697,7 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::ReserveArrived => "reserve_arrived",
         Claim::InPosition => "in_position",
         Claim::BrokenThrough => "broken_through",
+        Claim::MenRan => "men_ran",
         Claim::AttackFailed => "attack_failed",
         Claim::AllQuiet => "all_quiet",
         Claim::Spotted(_) => "spotted",
@@ -672,6 +711,7 @@ fn task_name(task: Task) -> &'static str {
     match task {
         Task::HoldUntilDark => "hold_until_dark",
         Task::HoldUntilNoon => "hold_until_noon",
+        Task::Hold => "hold",
         Task::Withdraw => "withdraw",
         Task::SendReport => "send_report",
         Task::Defend(_) => "defend",
