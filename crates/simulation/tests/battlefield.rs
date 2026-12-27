@@ -59,3 +59,17 @@ fn the_tallest_tree_is_allowed() {
             .all(|tree| Battlefield::TREE_HEIGHTS.contains(&tree.height))
     );
 }
+
+#[test]
+fn no_tree_stands_in_the_trench() {
+    let [front, rear] = simulation::Works::trench();
+    let mut behind = 0;
+    for seed in 0..50 {
+        for tree in Battlefield::generate(seed).trees() {
+            let along = (front.x - 1.0..=rear.x + 1.0).contains(&tree.x);
+            assert!(!(along && (front.z - 1.0..=rear.z + 1.0).contains(&tree.z)));
+            behind += usize::from(along && (rear.z + 1.0..rear.z + 3.0).contains(&tree.z));
+        }
+    }
+    assert!(behind > 100, "{behind}");
+}

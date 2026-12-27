@@ -3,7 +3,7 @@ extends SceneTree
 ## check held. Headless Godot doesn't keep the positions of what it draws, so this counts them.
 
 const SAVE := "user://test-drawing.json"
-const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 39, "Soviets": 0}
+const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 39, "Soviets": 0, "Bunkers": 2, "Ruins": 0, "Tanks": 0, "Wrecks": 0}
 
 var _battlefield: Node3D
 var _failed := false
@@ -26,6 +26,11 @@ func _run() -> void:
 		_check(copies.instance_count == CROWDS[crowd], "%s: %d are drawn" % [crowd, CROWDS[crowd]])
 	_check(_trees_drawn() == game.war.tree_transforms().size(), "every tree is drawn once")
 	_check(_battlefield.get_node("Trees").get_child_count() > 1, "trees are split into chunks")
+
+	var corners := WarSession.barbed_wire()
+	var whole := WorksMesh.posts(corners, []).size()
+	_check(WorksMesh.posts(corners, [0.0]).size() < whole, "flattened barbed wire has fewer posts")
+	_check(WorksMesh.strands(corners, [0.0]).size() < WorksMesh.strands(corners, []).size(), "and fewer strands")
 
 	game.save_war()
 	var saved_trees := _trees_drawn()

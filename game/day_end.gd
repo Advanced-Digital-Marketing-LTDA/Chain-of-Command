@@ -2,7 +2,8 @@ class_name DayEnd
 extends CanvasLayer
 ## Shows how the day ended, and what the Branch General read against what the platoon wrote.
 
-signal another_day
+signal next_day
+signal new_war
 
 const WRONG := Color(1.0, 0.66, 0.5)
 const TALLEST_TABLE := 400.0
@@ -18,6 +19,12 @@ const DEEDS: Dictionary[String, String] = {
 	"improvised": "The platoon did it its own way, as it had said it would",
 	"refused_openly": "The platoon refused the Order, and said so",
 	"disobeyed_in_secret": "The platoon disobeyed the Order, and told nobody",
+}
+const PUNISHMENTS: Dictionary[String, String] = {
+	"warning": "The Branch General warns you in writing.",
+	"worse_support": "The Branch General punishes you with worse support: no reserve and no engineers.",
+	"removal": "The Branch General has removed you.",
+	"execution": "The Branch General has you executed.",
 }
 const SERVED := ", and the reason for it was served."
 const NOT_SERVED := ", and the reason for it was not served."
@@ -46,18 +53,62 @@ func show_result(war: WarSession) -> void:
 				var left := [WarText.clock(report.written_at), WarText.men(report.true_losses)]
 				_stack.add_child(Ui.label("The platoon pulled back at %s, with %s lost." % left))
 	if roll_call.lies > 0:
-		_stack.add_child(Ui.label("The Roll Call exposed your lies. False Reports: %d." % roll_call.lies))
+		var whose := "the Platoon Leader's" if war.is_general() else "your"
+		_stack.add_child(Ui.label("The Roll Call exposed %s lies. False Reports: %d." % [whose, roll_call.lies]))
 	if roll_call.ignored_demands > 0:
-		_stack.add_child(Ui.label("Demands for a Report that you left unanswered: %d." % roll_call.ignored_demands))
+		var who := "the platoon" if war.is_general() else "you"
+		_stack.add_child(Ui.label("Demands for a Report that %s left unanswered: %d." % [who, roll_call.ignored_demands]))
 	var reserve := war.reserve()
 	if reserve:
 		var sent := "The reserve squad was sent at %s and " % WarText.clock(reserve.sent_at)
 		var then := "arrived at %s." % WarText.clock(reserve.arrives_at) if reserve.has_arrived else "was still on its way."
 		_stack.add_child(Ui.label(sent + then))
-	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell." % [war.losses(), war.finns(), war.soviet_losses()]))
+	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [war.losses(), war.finns(), war.soviet_losses(), war.tanks_destroyed()]))
 	_add_reports(war.reports())
-	_stack.add_child(Ui.button("Play another day", another_day.emit))
+	_add_relations(war)
+	var buttons := HBoxContainer.new()
+	if war.is_general() and war.leader_can_be_punished():
+		buttons.add_child(Ui.button("Remove the Platoon Leader", _punish.bind(war, war.remove_leader)))
+		buttons.add_child(Ui.button("Have them executed", _punish.bind(war, war.execute_leader)))
+	if war.is_last_day():
+		_stack.add_child(Ui.label("The first attack on Summa ends here."))
+	else:
+		buttons.add_child(Ui.button("On to %s" % WarText.date(war.unix_time() + 86400), next_day.emit))
+	buttons.add_child(Ui.button("Start a new war", new_war.emit))
+	_stack.add_child(buttons)
 	show()
+
+
+func _punish(war: WarSession, punishment: Callable) -> void:
+	punishment.call()
+	show_result(war)
+
+
+## What the day has done to what others think of the player.
+func _add_relations(war: WarSession) -> void:
+	var relations := war.relations()
+	var verdict := war.verdict()
+	if war.is_general():
+		_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the Platoon Leader: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
+		if verdict.punishment:
+			_stack.add_child(Ui.label("The Supreme Commander has removed you. You carry on as your Replacement."))
+		if war.leader_has_fallen():
+			_stack.add_child(Ui.label("The Platoon Leader fell. A Replacement takes over."))
+		elif not war.leader_can_be_punished():
+			_stack.add_child(Ui.label("A Replacement takes over from the Platoon Leader."))
+		return
+	if war.leader_has_fallen():
+		_stack.add_child(Ui.label("You fell. You carry on as your Replacement."))
+		return
+	_stack.add_child(Ui.label("Standing with the Branch General: %s.  Trust of your squads: %s." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust)]))
+	if verdict.punishment:
+		var replaced: bool = verdict.punishment in ["removal", "execution"]
+		_stack.add_child(Ui.label(PUNISHMENTS[verdict.punishment] + (" You carry on as your Replacement." if replaced else "")))
+
+
+func _changed(from: int, by: int) -> String:
+	var now := clampi(from + by, 0, 100)
+	return str(now) if now == from else "%d, was %d" % [now, from]
 
 
 func _add_reports(reports: Array[Dictionary]) -> void:

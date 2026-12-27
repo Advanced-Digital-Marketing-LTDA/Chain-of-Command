@@ -1,6 +1,9 @@
 #![allow(dead_code, reason = "each test file uses only some of these")]
 
-use simulation::{Alert, Claim, Command, Post, Report, Task, Temperament, War};
+use simulation::{
+    Alert, Claim, Command, Fighter, Post, Report, Role, Spot, Tank, TankState, Task, Temperament,
+    War,
+};
 
 pub const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
 pub const HOUR: u64 = 60 * MINUTE;
@@ -83,4 +86,47 @@ pub fn order_arrives(war: &mut War, task: Task) -> bool {
             .arrives_at
             .is_none_or(|at| at > war.steps())
     })
+}
+
+/// Walks the Platoon Leader into a bunker, where shells can't reach them.
+pub fn into_the_bunker(war: &mut War) {
+    let bunker = war.battle().works().bunkers()[1].spot;
+    let arrived = |war: &War| war.battle().leader().spot.distance(bunker) < 1.0;
+    while !arrived(war) && !war.battle().leader().fallen && war.ending().is_none() {
+        let from = war.battle().leader().spot;
+        war.command(Command::Walk(Spot::new(
+            bunker.x - from.x,
+            bunker.z - from.z,
+        )));
+        war.step();
+    }
+    war.command(Command::Walk(Spot::new(0.0, 0.0)));
+}
+
+pub fn soviets(war: &War) -> impl Iterator<Item = &Fighter> {
+    let fighters = war.battle().fighters().iter();
+    fighters.filter(|man| matches!(man.role, Role::Soviet(_)) && !man.fallen)
+}
+
+pub fn keep_down(war: &mut War, down: bool) {
+    for squad in 0..war.battle().squads() {
+        war.command(Command::KeepDown(squad, down));
+    }
+}
+
+/// Has the player let tanks pass, stop the infantry, and hunt tanks that are on their own.
+pub fn fight_well(war: &mut War) {
+    if !war.steps().is_multiple_of(20) {
+        return;
+    }
+    let infantry_close = soviets(war).any(|man| man.spot.z > -18.0);
+    let mut tanks = war.battle().tanks().iter();
+    let coming = tanks.any(|tank| tank.state == TankState::Attacking && tank.spot.z < 27.0);
+    keep_down(war, coming && !infantry_close);
+    let alone = |tank: &Tank| tank.runs() && tank.spot.z > 20.0 && war.battle().is_alone(tank);
+    if war.battle().tanks().iter().any(alone) {
+        for squad in 0..war.battle().squads() {
+            war.command(Command::HuntTank(squad));
+        }
+    }
 }

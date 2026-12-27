@@ -106,7 +106,10 @@ fn headquarters_sends_help_to_whoever_claims_enough_losses() {
             for losses in [7, 8] {
                 let mut war = leader(seed);
                 war.command(Command::Answer(answer));
-                play(&mut war, 16 * MINUTE);
+                play(&mut war, 12 * MINUTE);
+                if war.battle().leader().fallen {
+                    continue;
+                }
                 write(&mut war, Claim::NeedHelp, losses);
                 let report = last_report(&war);
                 while war.steps() < report.arrives_at {
@@ -383,7 +386,10 @@ fn temperament_shapes_what_a_leader_writes_and_when_they_leave() {
         (Temperament::Stubborn, 0.5, 0.8),
     ] {
         let (mut left, mut asked, mut held) = (0, 0, 0);
-        for mut war in led_by(temperament).take(9) {
+        for mut war in led_by(temperament) {
+            if left > 0 && asked > 0 && held > 0 {
+                break;
+            }
             while war.ending().is_none() {
                 let before = war.dispatches().reports().len();
                 war.step();

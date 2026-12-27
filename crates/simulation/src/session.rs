@@ -15,6 +15,13 @@ impl Session {
         }
     }
 
+    /// Goes on to the next day of the War.
+    pub fn next_day(&mut self) {
+        let next = self.war.next_day();
+        self.war = next.expect("the day is over and wasn't the last");
+        self.clock = Clock::new(true);
+    }
+
     pub fn war(&self) -> &War {
         &self.war
     }

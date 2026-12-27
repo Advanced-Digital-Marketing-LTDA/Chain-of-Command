@@ -9,6 +9,9 @@ func play() -> void:
 
 	check(reads("service record: "), "the Platoon Leader's service record is shown")
 	check(not reads(war.temperament()), "their Temperament isn't named")
+	await press_button("Remove the Platoon Leader")
+	check(reads("A Replacement is on the way") and reads("Fear: 15."), "removing the Platoon Leader spreads Fear")
+	check(not offers("Have them executed"), "nobody is there to be punished until the Replacement comes")
 	await press_button("Send the reserve squad")
 	check(war.reserve().size() > 0, "the reserve can be sent")
 	await press_button("Send two engineers")
@@ -37,6 +40,13 @@ func play() -> void:
 	check(reads("and arrived at " + WarText.clock(war.reserve().arrives_at)), "the day ends with when the reserve arrived")
 	check(reads("Its Platoon Leader was " + war.temperament()), "the day ends with the Platoon Leader's Temperament")
 	check(reads("The platoon wrote"), "the day ends with what the platoon really wrote")
+	if not war.leader_has_fallen():
+		await press_button("Have them executed")
+		check(reads("Fear: 50."), "an execution spreads more Fear")
+		check(not offers("Have them executed") and reads("A Replacement takes over"), "it happens once")
+	var fear: int = war.relations().fear
+	await press_button("On to 18 December")
+	check(war.ending() == "" and reads("Fear: %d." % fear), "the next day remembers the Fear")
 
 
 func _arrived() -> Array[Dictionary]:

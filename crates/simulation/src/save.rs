@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::War;
 
 /// Raise this whenever a change to the War makes older saves unreadable.
-const VERSION: u32 = 5;
+const VERSION: u32 = 7;
 
 #[derive(Serialize)]
 struct SaveRef<'a> {

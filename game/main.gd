@@ -2,8 +2,10 @@ extends Node3D
 
 const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
-	"attack_began": "Soviet infantry is coming out of the far trees.",
+	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"attack_over": "The attack is over. Press R to send a Report.",
+	"tank_destroyed": "A Soviet tank has been destroyed.",
+	"bunker_lost": "A tank has destroyed one of your bunkers.",
 	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
 	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
 	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",
@@ -13,7 +15,8 @@ const ALERTS: Dictionary[String, String] = {
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press R.",
-	"caught_lying": "Headquarters has caught you in a lie. It will send no more help.",
+	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
+	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
 	"leader_fell": "You have been hit. Your men fight on without you.",
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
@@ -51,7 +54,8 @@ func _ready() -> void:
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
 	_post_choice.chosen.connect(start_war)
-	_day_end.another_day.connect(_choose_post)
+	_day_end.new_war.connect(_choose_post)
+	_day_end.next_day.connect(start_next_day)
 	_leader.answered.connect(_on_answered)
 	if war == null:
 		_choose_post()
@@ -89,6 +93,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func start_war(as_general: bool) -> void:
 	war = WarSession.start(randi(), as_general)
 	war.set_paused(true)
+	_begin()
+
+
+func start_next_day() -> void:
+	war.next_day()
 	_begin()
 
 
@@ -154,11 +163,26 @@ func _press(key: Key) -> void:
 		KEY_F:
 			for squad in _present_chosen_squads():
 				war.call_squad(squad)
+		KEY_C:
+			_keep_down_or_open_fire()
+		KEY_G:
+			for squad in _present_chosen_squads():
+				war.hunt_tank(squad)
+		KEY_H:
+			_leader.show_or_hide_keys()
 		KEY_R:
 			_leader.open_report()
 		KEY_O:
 			_leader.open_order()
 			war.set_paused(true)
+
+
+## The chosen squads keep down, or open fire if all of them are down already.
+func _keep_down_or_open_fire() -> void:
+	var squads := _present_chosen_squads()
+	var down := not squads.all(war.is_down)
+	for squad in squads:
+		war.keep_down(squad, down)
 
 
 func _choose_post() -> void:

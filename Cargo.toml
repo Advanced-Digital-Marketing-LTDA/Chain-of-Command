@@ -9,4 +9,4 @@ publish = false
 
 # Days of War pass in the tests and in the editor, which is too slow unoptimized.
 [profile.dev.package.simulation]
-opt-level = 2
+opt-level = 3

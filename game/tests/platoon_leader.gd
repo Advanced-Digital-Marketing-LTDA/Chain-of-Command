@@ -30,6 +30,29 @@ func play() -> void:
 
 	await fast_forward_until(func() -> bool: return reads(game.ALERTS["attack_began"]))
 	check(war.speed() == 1, "an attack slows time")
+	check(war.tank_transforms(false).size() == 1, "the first attack brings a tank")
+	await frames(2)
+	check((game.get_node("Battlefield/Tanks") as MultiMeshInstance3D).multimesh.instance_count == 1, "the tank is drawn")
+	await press_key(KEY_C)
+	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
+	check(reads("keeping down"), "the list says who keeps down")
+	await press_key(KEY_5)
+	await press_key(KEY_C)
+	check(war.is_down(0) and war.is_down(1) and war.is_down(2), "C has every chosen squad keep down")
+	await press_key(KEY_C)
+	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
+	check(reads("Your charges against tanks: 3"), "the charges are shown")
+	var before := war.squad_transforms(0)
+	await press_key(KEY_G)
+	await frames(60)
+	var gone := 0
+	var now := war.squad_transforms(0)
+	for man in mini(before.size(), now.size()):
+		gone += int(before[man].origin.distance_to(now[man].origin) > 2.0)
+	check(gone == 2, "G sends two men after the tank")
+	check(reads("WASD  run"), "the keys are listed")
+	await press_key(KEY_H)
+	check(not reads("WASD  run"), "H hides the keys")
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 
@@ -56,11 +79,28 @@ func play() -> void:
 		await fast_forward_until(func() -> bool: return war.ending() != "")
 	await frames(2)
 	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
+	check(reads("Soviet tanks destroyed: %d." % war.tanks_destroyed()), "the tanks are counted")
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
 	check(reads("False Reports: 1.") == lied, "the Roll Call exposes the lie")
 	await _fill_the_table_of_reports()
-	await press_button("Play another day")
-	check(game.war == null and reads("Choose your Post"), "another day can be played")
+	var over := war.save()
+	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
+	if war.leader_has_fallen():
+		trust = 50
+	else:
+		check(reads("Trust of your squads: %d" % trust), "the day ends with what the squads think")
+	await press_button("On to 18 December")
+	check(war.ending() == "" and war.is_paused() and reads("18 December 1939"), "the next day begins with an Order")
+	check(reads("What people say about the Branch General: "), "the Order tells about the Branch General")
+	await press_button("Obey")
+	check(reads("Trust of your squads: %d of 100" % trust), "the squads remember the day before")
+	war.load(over)
+	game.start_next_day()
+	check(war.relations().trust == trust, "a saved War remembers it too")
+	war.load(over)
+	game._begin()
+	await press_button("Start a new war")
+	check(game.war == null and reads("Choose your Post"), "a new war can be started")
 
 
 func _over_or_ordered() -> bool:
