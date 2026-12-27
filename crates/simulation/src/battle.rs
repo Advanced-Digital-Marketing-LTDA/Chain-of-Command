@@ -454,11 +454,7 @@ impl Battle {
         let wave = Role::Soviet(self.waves_sent - 1);
         let fallen = self.count(|fighter| fighter.fallen && fighter.role == wave);
         if fallen >= WAVE_BREAKS_AT {
-            for fighter in &mut self.fighters {
-                if fighter.role.is_soviet() {
-                    fighter.goal = Spot::new(fighter.spot.x, -EDGE);
-                }
-            }
+            self.turn_the_wave_back();
         }
         let past = |fighter: &Fighter| {
             fighter.role.is_soviet() && !fighter.fallen && fighter.spot.z > BEHIND_THE_LINE
@@ -471,6 +467,14 @@ impl Battle {
         if self.count(|fighter| fighter.role.is_soviet() && !fighter.fallen) == 0 {
             self.wave_fighting = false;
             events.push(Event::AttackBeaten);
+        }
+    }
+
+    fn turn_the_wave_back(&mut self) {
+        for fighter in &mut self.fighters {
+            if fighter.role.is_soviet() {
+                fighter.goal = Spot::new(fighter.spot.x, -EDGE);
+            }
         }
     }
 }

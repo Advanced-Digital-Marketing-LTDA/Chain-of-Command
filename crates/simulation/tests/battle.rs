@@ -299,6 +299,30 @@ fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
     );
 }
 
+/// Fifty Soviets appear at the far edge. Someone may already be hit on the step they appear.
+fn check_new_wave(battle: &Battle, wave: usize) {
+    let in_wave = |man: &&Fighter| man.role == Role::Soviet(wave);
+    assert_eq!(battle.fighters().iter().filter(in_wave).count(), 50);
+    for soviet in standing(battle, is_soviet) {
+        assert!(soviet.spot.z < -70.0 && soviet.spot.x.abs() <= 50.0);
+    }
+}
+
+/// Everyone stays on the field, moves at a human pace, and stays down once fallen.
+fn check_step(battle: &Battle, fallen_before: &[bool]) {
+    for (index, man) in battle.fighters().iter().enumerate() {
+        assert!(man.spot.x.abs() <= 97.0 && man.spot.z.abs() <= 97.0);
+        // Finns keep their place in the list, so none of them gets up again.
+        assert!(index >= 40 || man.fallen || !fallen_before[index]);
+        let step = man.spot.distance(man.was);
+        assert!(step <= 1.6 / 20.0 + 0.001);
+        assert!(!(man.fallen && fallen_before.get(index) == Some(&true) && step > 0.0));
+    }
+    for shot in battle.shots() {
+        assert!(shot.from.distance(shot.to) <= 112.0);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 6, max_shrink_iters: 0, ..Default::default() })]
 
@@ -313,30 +337,13 @@ proptest! {
             let battle = war.battle();
             if alerts.contains(&Alert::AttackBegan) {
                 attacks.push(war.steps());
-                // Someone may already be hit on the step they appear.
-                let wave = Role::Soviet(attacks.len() - 1);
-                prop_assert_eq!(battle.fighters().iter().filter(|man| man.role == wave).count(), 50);
-                for soviet in standing(battle, is_soviet) {
-                    prop_assert!(soviet.spot.z < -70.0 && soviet.spot.x.abs() <= 50.0);
-                }
+                check_new_wave(battle, attacks.len() - 1);
             }
             if alerts.contains(&Alert::AttackBeaten) {
                 beaten += 1;
                 prop_assert!(standing(battle, is_soviet).is_empty());
             }
-            for (index, man) in battle.fighters().iter().enumerate() {
-                prop_assert!(man.spot.x.abs() <= 97.0 && man.spot.z.abs() <= 97.0);
-                // Finns keep their place in the list, so none of them gets up again.
-                if index < 40 && fallen[index] {
-                    prop_assert!(man.fallen);
-                }
-                let step = man.spot.distance(man.was);
-                prop_assert!(step <= 1.6 / 20.0 + 0.001);
-                prop_assert!(!(man.fallen && fallen.get(index) == Some(&true) && step > 0.0));
-            }
-            for shot in battle.shots() {
-                prop_assert!(shot.from.distance(shot.to) <= 112.0);
-            }
+            check_step(battle, &fallen);
             if war.ending().is_some() {
                 break;
             }

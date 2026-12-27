@@ -84,26 +84,36 @@ impl War {
     }
 
     pub fn command(&mut self, command: Command) {
-        let now = self.steps;
+        if self.ending.is_some() {
+            return;
+        }
         match self.post {
-            _ if self.ending.is_some() => {}
-            Post::PlatoonLeader if self.battle.leader().fallen => {}
-            Post::PlatoonLeader => match command {
-                Command::Walk(direction) => self.battle.walk(direction),
-                Command::Shoot(aim) => self.battle.leader_shoots(aim, now, &mut self.random),
-                Command::SendSquad(squad, spot) => self.battle.send(squad, spot),
-                Command::CallSquad(squad) => self.battle.follow(squad),
-                Command::Answer(answer) => self.dispatches.answer = Some(answer),
-                Command::Report(claim) if !self.dispatches.report_on_its_way(now) => {
-                    self.report(claim);
-                }
-                Command::Report(_) | Command::GiveOrder(_) | Command::SendReserve => {}
-            },
-            Post::BranchGeneral => match command {
-                Command::GiveOrder(task) => self.dispatches.give(task, now, &mut self.random),
-                Command::SendReserve => self.dispatches.send_reserve(now, &mut self.random),
-                _ => {}
-            },
+            Post::PlatoonLeader => self.command_as_leader(command),
+            Post::BranchGeneral => self.command_as_general(command),
+        }
+    }
+
+    fn command_as_leader(&mut self, command: Command) {
+        let now = self.steps;
+        if self.battle.leader().fallen {
+            return;
+        }
+        match command {
+            Command::Walk(direction) => self.battle.walk(direction),
+            Command::Shoot(aim) => self.battle.leader_shoots(aim, now, &mut self.random),
+            Command::SendSquad(squad, spot) => self.battle.send(squad, spot),
+            Command::CallSquad(squad) => self.battle.follow(squad),
+            Command::Answer(answer) => self.dispatches.answer = Some(answer),
+            Command::Report(claim) if !self.dispatches.report_on_its_way(now) => self.report(claim),
+            Command::Report(_) | Command::GiveOrder(_) | Command::SendReserve => {}
+        }
+    }
+
+    fn command_as_general(&mut self, command: Command) {
+        match command {
+            Command::GiveOrder(task) => self.dispatches.give(task, self.steps, &mut self.random),
+            Command::SendReserve => self.dispatches.send_reserve(self.steps, &mut self.random),
+            _ => {}
         }
     }
 
