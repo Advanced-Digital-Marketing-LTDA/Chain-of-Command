@@ -147,6 +147,29 @@ fn some_reports_are_wrong_and_most_are_late() {
 }
 
 #[test]
+fn a_wrong_claim_swaps_good_news_and_bad() {
+    let (mut worse, mut better) = (0, 0);
+    for seed in 0..40 {
+        let mut war = general(seed);
+        play_out(&mut war);
+        for report in war.dispatches().reports() {
+            let (written, read) = (report.written.claim, report.read.claim);
+            if written != read {
+                assert_eq!(report.written.losses, report.read.losses);
+                if written == Claim::Holding {
+                    assert_eq!(read, Claim::NeedHelp);
+                    worse += 1;
+                } else {
+                    assert_eq!(read, Claim::Holding);
+                    better += 1;
+                }
+            }
+        }
+    }
+    assert!(worse > 0 && better > 0, "{worse} and {better}");
+}
+
+#[test]
 fn reports_without_losses_are_wrong_as_often_as_others() {
     let (mut wrong, mut total) = (0, 0);
     for seed in 0..300 {
