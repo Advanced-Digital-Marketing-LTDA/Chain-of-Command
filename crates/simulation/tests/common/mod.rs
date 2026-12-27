@@ -5,6 +5,8 @@ use simulation::{Alert, Claim, Command, Post, Report, Task, Temperament, War};
 pub const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
 pub const HOUR: u64 = 60 * MINUTE;
 pub const DAY: u64 = 6 * HOUR;
+/// Wars to look through for one that fits. There is an end to them, so a broken rule fails quickly.
+pub const SEEDS: std::ops::Range<u64> = 0..400;
 
 pub fn general(seed: u64) -> War {
     War::new(seed, Post::BranchGeneral)
@@ -16,7 +18,7 @@ pub fn leader(seed: u64) -> War {
 
 /// Wars in which the platoon's leader has this Temperament, seen as the Branch General.
 pub fn led_by(temperament: Temperament) -> impl Iterator<Item = War> {
-    (0..)
+    SEEDS
         .map(general)
         .filter(move |war| war.temperament() == temperament)
 }

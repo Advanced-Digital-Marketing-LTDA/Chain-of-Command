@@ -1,3 +1,6 @@
+# Unlike cargo test, nextest can stop every test as soon as one fails.
+test_tool = "nextest"
+
 exclude_re = [
     # These only change what happens when a random number lands exactly on the limit.
     "replace < with <= in Battlefield::generate",

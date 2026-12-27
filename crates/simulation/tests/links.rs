@@ -29,7 +29,7 @@ fn on_foot() -> impl Iterator<Item = War> {
                 && war.battle().possible_runners() >= 15;
             usable.then_some(war)
         };
-        (0..).filter_map(usable).take(40).collect()
+        SEEDS.filter_map(usable).take(40).collect()
     });
     WARS.iter().cloned()
 }
@@ -183,6 +183,11 @@ fn engineers_come_when_asked_and_mend_the_wire() {
                 .collect::<Vec<_>>()
         };
         assert_eq!(engineers(&war).len(), 2);
+        let places = engineers(&war)
+            .iter()
+            .map(|man| man.spot)
+            .collect::<Vec<_>>();
+        assert_eq!(places, [Spot::new(-12.0, 97.0), Spot::new(-10.5, 97.0)]);
         let cut = war.wire_cut_at().unwrap();
         let arrived = war.steps();
         if play_until(&mut war, Alert::WireRepaired) {
@@ -247,7 +252,7 @@ fn a_runner_far_from_headquarters_is_waited_for_longer() {
     assert_eq!(Location::SUMMA.trip(), 30 * MINUTE);
     assert_eq!(Location::SUMMA.runner_overdue(), HOUR);
     assert_eq!((far.trip(), far.runner_overdue()), (HOUR, 2 * HOUR));
-    let mut war = (0..)
+    let mut war = SEEDS
         .find_map(|seed| {
             let mut war = War::at(far, seed, Post::PlatoonLeader);
             play_while(&mut war, |war| war.carrier() != Carrier::Runner);
@@ -419,5 +424,5 @@ fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
             }
         }
     }
-    assert!(again > 0);
+    assert!(again > 0, "{again}");
 }
