@@ -14,6 +14,8 @@ const MEANINGS: Dictionary[String, String] = {
 	"improvise": "Improvise: you will stop them your own way, from wherever you choose. The Staff can still send help.",
 	"refuse": "Refuse: you won't promise to stop them. The Staff will send no help.",
 }
+## What a Platoon Leader can say in a Report.
+const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing"]
 const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nR  send a Report\nO  read the Order"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
@@ -50,7 +52,7 @@ func _ready() -> void:
 	_report_note = Ui.paragraph("", 560.0)
 	_report.add_child(_report_note)
 	var claims := HBoxContainer.new()
-	for claim in WarText.CLAIMS:
+	for claim in CLAIMS:
 		var button := Ui.button(WarText.CLAIMS[claim], _send_report.bind(claim))
 		_report_buttons.append(button)
 		claims.add_child(button)

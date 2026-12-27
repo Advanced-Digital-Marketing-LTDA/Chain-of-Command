@@ -42,6 +42,14 @@ func press_button(text: String) -> void:
 	check(false, "there is a button for " + text)
 
 
+## Whether there is a visible button that reads this.
+func offers(text: String) -> bool:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == text and button.is_visible_in_tree():
+			return true
+	return false
+
+
 func reads(text: String) -> bool:
 	for label: Label in root.find_children("*", "Label", true, false):
 		if label.is_visible_in_tree() and text in label.text:

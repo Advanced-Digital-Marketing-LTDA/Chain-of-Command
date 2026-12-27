@@ -34,6 +34,9 @@ func play() -> void:
 
 	if not war.leader_has_fallen():
 		await press_key(KEY_R)
+		for claim: String in ["We are holding", "We are pulling back", "We need help"]:
+			check(offers(claim), "a Report can say: " + claim)
+		check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
 		await press_button("We need help")
 		check(war.reports().size() == 1 and war.report_on_its_way(), "R sends a Report")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
