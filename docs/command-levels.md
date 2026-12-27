@@ -35,6 +35,15 @@ The player can change the level they play at any time during a War. It stays the
 - Standing, Trust and skills belong to each character. Whoever takes over a character takes on theirs.
 - What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
 
+## Real people
+
+All major figures are real people: the Leader, the Supreme Commander, the Army Generals and the Division Generals. For Finland in the Winter War, that includes:
+
+- **Army of the Isthmus:** [Hugo Österman, then Erik Heinrichs](https://en.wikipedia.org/wiki/Army_of_the_Isthmus) from 19 February 1940.
+- **5th Division:** [Selim Isakson](https://en.wikipedia.org/wiki/5th_Division_(Winter_War)).
+
+Everyone from Platoon Leader down is fictional.
+
 ## Graphics
 
 The first-person levels stay basic: simple models and few textures, well below a modern first-person shooter.
@@ -56,9 +65,9 @@ The first-person levels stay basic: simple models and few textures, well below a
 - **Squad Leader and Soldier become first person.** The [game design](design.md) has isometric 3D for every Post that fights in person. The Platoon Leader keeps the view from above.
 - **The player is no longer tied to one Post per War.** The glossary keeps that rule until changing level is built.
 - **Battles have to change detail while they run.** [Only the player's Battlefield simulates every soldier](adr/0002-full-detail-only-near-the-player.md), so a battle the player joins has to go from whole units to single soldiers, and back when they leave.
+- **The generals become real people.** The pilot's Branch General has no name yet.
 
 ## To decide before building
 
 - Whether the air force and navy get their own generals, now that the two general levels are about sectors and areas.
-- Whether the Army General is a real person, like the Leader and Supreme Commander, or fictional, like everyone from Branch General down.
 - Whether corps are part of the unseen Staff or a level the player sees.
