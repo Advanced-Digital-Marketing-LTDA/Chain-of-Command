@@ -49,10 +49,10 @@ fn a_long_frame_does_not_jump_ahead() {
 #[test]
 fn saves_from_another_version_are_refused() {
     let save = Session::new(1).save();
-    let newer = save.replacen("\"version\":1", "\"version\":2", 1);
+    let newer = save.replacen("\"version\":2", "\"version\":3", 1);
     let error = Session::load(&newer).unwrap_err();
-    assert!(matches!(error, SaveError::WrongVersion(2)));
-    assert!(error.to_string().contains("save version 2"));
+    assert!(matches!(error, SaveError::WrongVersion(3)));
+    assert!(error.to_string().contains("save version 3"));
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn a_save_from_another_version_is_named_even_if_its_war_is_unreadable() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(ProptestConfig { cases: 48, max_shrink_iters: 200, ..Default::default() })]
 
     #[test]
     fn speed_pauses_and_frame_rate_never_change_the_war(
@@ -73,7 +73,10 @@ proptest! {
         for (seconds, speed, paused) in frames {
             session.clock.set_speed(speed);
             session.clock.set_paused(paused);
+            let before = session.war().steps();
             session.advance(seconds);
+            // A quarter of a second at the fastest speed, and one step carried over.
+            prop_assert!(session.war().steps() - before <= 1_201);
         }
         let mut stepped = War::new(seed);
         for _ in 0..session.war().steps() {
@@ -92,7 +95,9 @@ proptest! {
         let mut session = Session::new(seed);
         session.clock.set_speed(Speed::Fastest);
         for _ in 0..frames_before {
+            let before = session.war().steps();
             session.advance(FRAME);
+            prop_assert!(session.war().steps() - before <= 81);
             session.clock.set_speed(Speed::Fastest);
         }
         let loaded = Session::load(&session.save()).unwrap();

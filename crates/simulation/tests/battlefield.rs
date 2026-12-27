@@ -46,3 +46,16 @@ proptest! {
         prop_assert!((650..1050).contains(&trees.len()), "{} trees", trees.len());
     }
 }
+
+#[test]
+fn the_tallest_tree_is_allowed() {
+    // Rounding makes one tree here exactly the tallest height.
+    let battlefield = Battlefield::generate(9_884_278_239_797_641_875);
+    let trees = battlefield.trees();
+    assert!(trees.iter().any(|tree| tree.height == 11.0));
+    assert!(
+        trees
+            .iter()
+            .all(|tree| Battlefield::TREE_HEIGHTS.contains(&tree.height))
+    );
+}

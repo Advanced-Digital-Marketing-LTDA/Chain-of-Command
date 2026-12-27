@@ -2,6 +2,8 @@ use proptest::prelude::*;
 use simulation::{Battlefield, War};
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
+/// 24 barrages of 30 shells, since barrages are at least an hour apart and snow hides craters after a day.
+const MOST_CRATERS: usize = 720;
 
 /// Steps at which barrages began and shells fell over this many steps.
 fn watch(war: &mut War, steps: u64) -> (Vec<u64>, Vec<u64>) {
@@ -15,13 +17,14 @@ fn watch(war: &mut War, steps: u64) -> (Vec<u64>, Vec<u64>) {
         if newest.is_some() && newest != last {
             shells.push(war.steps());
         }
+        assert!(war.craters().len() <= MOST_CRATERS);
         last = newest;
     }
     (barrages, shells)
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(12))]
+    #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 0, ..Default::default() })]
 
     #[test]
     fn barrages_follow_their_rhythm(seed: u64) {
@@ -84,6 +87,7 @@ fn shelling_reaches_every_edge_and_leaves_long_quiet_spells() {
             longest_quiet = longest_quiet.max(war.steps() - last_shell);
             last_shell = war.steps();
         }
+        assert!(war.craters().len() <= MOST_CRATERS);
         last = newest;
     }
     assert!(west && east && north && south);

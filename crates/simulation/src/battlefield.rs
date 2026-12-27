@@ -27,7 +27,7 @@ impl Battlefield {
     pub const SIDE: f32 = CELL * CELLS_PER_SIDE as f32;
     /// Width of the open field between the two tree lines.
     pub const FIELD_WIDTH: f32 = 48.0;
-    pub const TREE_HEIGHTS: std::ops::Range<f32> = 5.0..11.0;
+    pub const TREE_HEIGHTS: std::ops::RangeInclusive<f32> = 5.0..=11.0;
 
     pub fn generate(seed: u64) -> Self {
         let mut random = SeededRandom::new(seed);
@@ -37,7 +37,7 @@ impl Battlefield {
                 let tree = Tree {
                     x: place_in_cell(column, &mut random),
                     z: place_in_cell(row, &mut random),
-                    height: random.between(Self::TREE_HEIGHTS.start, Self::TREE_HEIGHTS.end),
+                    height: random.between(*Self::TREE_HEIGHTS.start(), *Self::TREE_HEIGHTS.end()),
                 };
                 let grows = random.unit() < TREE_CHANCE;
                 if grows && tree.z.abs() > Self::FIELD_WIDTH / 2.0 {
