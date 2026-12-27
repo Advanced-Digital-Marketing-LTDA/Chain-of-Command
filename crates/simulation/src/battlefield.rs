@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::SeededRandom;
 
 /// Trees grow at most one to a square cell this wide, in metres.
@@ -8,12 +10,12 @@ const CELLS_PER_SIDE: i16 = 50;
 const TREE_CHANCE: f32 = 0.45;
 
 /// The ground the lower Posts fight over, centred on the origin. Distances are in metres.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Battlefield {
     trees: Vec<Tree>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tree {
     pub x: f32,
     pub z: f32,

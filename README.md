@@ -2,12 +2,21 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far the game opens on a snowy, wooded field.
+The pilot is being built one step at a time. So far you can watch shelling hit a snowy, wooded field, pause or speed up time, and save and load the war.
 
 - [Game design](docs/design.md): what the game is
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
+
+## Controls
+
+| Key | Does |
+| --- | --- |
+| Space | Pause or carry on |
+| 1, 2, 3, 4 | Play at 1×, 10×, 60× or 240× speed |
+| F5 | Save |
+| F9 | Load |
 
 ## Build and run
 

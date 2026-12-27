@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Windows and Linux games into build/, then starts the Linux one to check that it runs.
+# Tests the game, builds it for Windows and Linux into build/, then starts the Linux one to check that it runs.
 # GODOT is the path of the Godot 4.8 editor. Its export templates must be installed.
 set -euo pipefail
 : "${GODOT:?Set GODOT to the path of the Godot 4.8 editor}"
@@ -16,6 +16,12 @@ mkdir -p build/linux build/windows
 mkdir -p game/.godot
 echo "res://simulation.gdextension" >game/.godot/extension_list.cfg
 "$GODOT" --headless --path game --import
+log=$("$GODOT" --headless --path game --fixed-fps 60 --script res://tests/clock_and_saves.gd 2>&1)
+echo "$log"
+if ! grep -qx "PASSED" <<<"$log"; then
+	echo "The clock and saves test failed." >&2
+	exit 1
+fi
 "$GODOT" --headless --path game --export-release Linux
 "$GODOT" --headless --path game --export-release Windows
 
