@@ -23,8 +23,26 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
 
-  mutation-tests:
+  changed-code:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      simulation: ${{ steps.diff.outputs.simulation }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge of the pull request, and the commits it merges.
+          fetch-depth: 2
+      - id: diff
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD -- crates/simulation/src)
+          echo "simulation=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  # Pull requests that leave the simulation's code alone have nothing to mutate.
+  mutation-tests:
+    needs: changed-code
+    if: needs.changed-code.outputs.simulation == 'true'
     uses: ./.github/workflows/mutation-tests.yml
 
   builds:

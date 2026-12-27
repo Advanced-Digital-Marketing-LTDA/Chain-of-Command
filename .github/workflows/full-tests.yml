@@ -1,8 +1,7 @@
-name: Nightly
+name: Full tests
 
+# Runs only when someone starts it from the Actions tab.
 on:
-  schedule:
-    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
