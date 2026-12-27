@@ -39,6 +39,26 @@ fn each_speed_covers_its_share_of_time() {
 }
 
 #[test]
+fn drawing_knows_how_far_the_next_step_has_come() {
+    let mut session = Session::new(1, Post::PlatoonLeader);
+    assert_eq!(session.part_of_step(), 0.0);
+    session.advance(0.01);
+    assert!((session.part_of_step() - 0.2).abs() < 0.001);
+    session.advance(0.0625);
+    assert_eq!(session.war().steps(), 1);
+    assert!((session.part_of_step() - 0.45).abs() < 0.001);
+}
+
+#[test]
+fn commands_reach_the_war() {
+    let mut session = Session::new(1, Post::PlatoonLeader);
+    let start = session.war().battle().leader().spot;
+    session.command(Command::Walk(Spot::new(1.0, 0.0)));
+    session.advance(0.25);
+    assert!(session.war().battle().leader().spot.x > start.x);
+}
+
+#[test]
 fn a_long_frame_does_not_jump_ahead() {
     let mut session = Session::new(1, Post::PlatoonLeader);
     session.advance(30.0);

@@ -36,10 +36,11 @@ const LEADER_AIM_RADIUS: f32 = 4.0;
 const TREES: f32 = 0.35;
 const RELOAD: RangeInclusive<u64> = steps_in(3)..=steps_in(6);
 const LEADER_RELOAD: u64 = steps_in(2);
-const LOOK_AGAIN: u64 = steps_in(1);
 const SHOT_SHOWS: u64 = 4;
 /// Attackers take turns running and shooting, each for this long.
 const BOUND: u64 = steps_in(6);
+/// Where in that pattern an attacker can start, so that they don't all stop together.
+const RHYTHMS: RangeInclusive<u64> = 0..=2 * BOUND - 1;
 const SHELL_KILLS_WITHIN: f32 = 5.0;
 
 const MARCH: f32 = pace(1.6);
@@ -300,7 +301,8 @@ impl Battle {
     pub(crate) fn step(&mut self, now: u64, random: &mut SeededRandom) -> Vec<Event> {
         let mut events = Vec::new();
         let leader_stood = !self.leader().fallen;
-        self.shots.retain(|shot| now - shot.at < SHOT_SHOWS);
+        self.shots
+            .retain(|shot| now.saturating_sub(shot.at) < SHOT_SHOWS);
         if now == self.next_wave_at {
             self.send_wave(now, random);
             events.push(Event::AttackBegan);
@@ -356,12 +358,13 @@ impl Battle {
     }
 
     fn send_wave(&mut self, now: u64, random: &mut SeededRandom) {
+        assert!(self.waves_sent < WAVES, "there are only {WAVES} waves");
         let role = Role::Soviet(self.waves_sent);
         for _ in 0..MEN_IN_A_WAVE {
             let x = random.between(-50.0, 50.0);
             let mut soviet = Fighter::new(role, Spot::new(x, random.between(-EDGE, -75.0)), now);
             soviet.goal = Spot::new(x, EDGE);
-            soviet.rhythm = random.pick(0..=2 * BOUND - 1);
+            soviet.rhythm = random.pick(RHYTHMS);
             self.fighters.push(soviet);
         }
         self.waves_sent += 1;
@@ -427,8 +430,6 @@ impl Battle {
                     FINNISH_AIM
                 };
                 self.shoot(index, target, aim, now, random);
-            } else {
-                self.fighters[index].ready_at = now + LOOK_AGAIN;
             }
         }
     }

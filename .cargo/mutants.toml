@@ -2,5 +2,11 @@ exclude_re = [
     # These only change what happens when a random number lands exactly on the limit.
     "replace < with <= in Battlefield::generate",
     "replace > with >= in Battlefield::generate",
+    "replace < with <= in Battle::shoot",
+    # These only change what happens to someone standing exactly on a line, to the last decimal.
     "replace > with >= in Spot::among_trees",
+    "replace < with <= in Battle::holding",
+    "replace < with <= in Battle::everyone_shoots",
+    "replace > with >= in Battle::settle_wave",
+    "replace > with >= in Fighter::stops_to_shoot",
 ]

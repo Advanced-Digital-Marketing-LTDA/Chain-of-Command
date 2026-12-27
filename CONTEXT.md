@@ -17,7 +17,7 @@ The War being modelled: Finland against the Soviet Union, 1939-40. It starts fro
 _Avoid_: WWII, Russo-Finnish campaign
 
 **Order**:
-An instruction passed from a Post to one below it in the chain of command. Whoever receives it may obey, improvise or refuse, and refusing or improvising has consequences.
+An instruction passed from a Post to one below it in the chain of command. Whoever receives it may obey, improvise or refuse, and is judged by what they do rather than what they promise.
 _Avoid_: Mission, quest, objective
 
 **Staff**:
@@ -45,8 +45,16 @@ A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
 **Report**:
-Information passed from a Post to the one above it in the chain of command. A Report may arrive late or be wrong.
+Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
 _Avoid_: Intel, update, notification
+
+**Runner**:
+A man who carries an Order or a Report on foot. He can be killed on the way, and then the message is lost.
+_Avoid_: Messenger, courier
+
+**Confirmation**:
+A Report that says an Order has been received.
+_Avoid_: Receipt, acknowledgement
 
 **Situation Map**:
 What an upper Post believes is happening in the War, assembled only from Reports. It can differ from the truth.

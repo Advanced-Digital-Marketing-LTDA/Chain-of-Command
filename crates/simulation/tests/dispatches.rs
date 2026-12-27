@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use simulation::{Alert, Answer, Claim, Command, Ending, Post, Task, War};
+use simulation::{Alert, Answer, Claim, Command, Ending, Post, Role, Spot, Task, War};
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
 const DAY: u64 = 6 * 60 * MINUTE;
@@ -268,6 +268,32 @@ fn a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve() {
         }
     }
     assert!(joined >= 5, "{joined}");
+}
+
+#[test]
+fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
+    let place = |war: &War, squad: usize| {
+        let men = war.battle().fighters().iter();
+        let men: Vec<_> = men.filter(|man| man.role == Role::Finn(squad)).collect();
+        men[men.len() / 2].spot
+    };
+    let mut war = general(1);
+    war.command(Command::GiveOrder(Task::Withdraw));
+    for _ in 0..war.dispatches().last_order().arrives_at + 2 * MINUTE {
+        war.step();
+    }
+    for (squad, x) in [(0, -36.0), (1, 0.0), (2, 36.0)] {
+        assert!(place(&war, squad).distance(Spot::new(x, 85.0)) < 0.01);
+    }
+
+    let mut war = general(1);
+    let start = place(&war, 1);
+    war.command(Command::SendReserve);
+    let arrives_at = war.dispatches().reserve().unwrap().arrives_at;
+    for _ in 0..arrives_at + 2 * MINUTE {
+        war.step();
+    }
+    assert!(place(&war, 3).distance(Spot::new(start.x, start.z + 4.0)) < 0.01);
 }
 
 #[test]

@@ -62,6 +62,10 @@ fn the_platoon_starts_whole_and_just_inside_its_trees() {
     }
     for (squad, x) in [(0, -36.0), (1, 0.0), (2, 36.0)] {
         assert!((middle(&war, squad).x - x).abs() < 0.01);
+        let men = standing(battle, |role| role == Role::Finn(squad));
+        assert!((men[12].spot.x - men[0].spot.x - 31.2).abs() < 0.01);
+        // Every other man stands a little further back from the field.
+        assert!((men[1].spot.z - men[0].spot.z - 1.5).abs() < 0.01);
     }
 }
 
@@ -252,6 +256,116 @@ fn an_undefended_line_is_given_up_and_an_absent_platoon_is_unhurt() {
         .unwrap();
     assert_eq!(*last, Alert::BattleOver);
     assert!(*ended < 3 * 60 * MINUTE);
+    // Those who got past are gone from the Battlefield. The rest of the only attack is still there.
+    let begun = alerts
+        .iter()
+        .filter(|(_, alert)| *alert == Alert::AttackBegan);
+    assert_eq!(begun.count(), 1);
+    let soviets = war
+        .battle()
+        .fighters()
+        .iter()
+        .filter(|man| is_soviet(man.role));
+    let past = 50 - soviets.count();
+    assert!((15..=25).contains(&past), "{past}");
+}
+
+#[test]
+fn a_shell_can_kill_the_leader_which_is_told_once() {
+    let mut killed = 0;
+    for seed in 0..200 {
+        let mut war = leader_war(seed);
+        let alerts = play(&mut war, 20 * MINUTE);
+        let told = alerts
+            .iter()
+            .filter(|(_, alert)| *alert == Alert::LeaderFell);
+        assert_eq!(told.count(), usize::from(war.battle().leader().fallen));
+        killed += usize::from(war.battle().leader().fallen);
+    }
+    assert!(killed > 0);
+}
+
+#[test]
+fn every_shot_shows_for_four_steps() {
+    let mut war = leader_war(1);
+    play(&mut war, 10);
+    war.command(Command::Shoot(Spot::new(0.0, 0.0)));
+    for _ in 0..3 {
+        war.step();
+        assert_eq!(war.battle().shots().len(), 1);
+    }
+    war.step();
+    assert!(war.battle().shots().is_empty());
+}
+
+#[test]
+fn attackers_take_turns_running_and_shooting() {
+    let mut war = leader_war(1);
+    play_until(&mut war, Alert::AttackBegan);
+    let mut checked = 0;
+    for _ in 0..3 * MINUTE {
+        war.step();
+        let close: Vec<_> = standing(war.battle(), is_soviet)
+            .into_iter()
+            .filter(|soviet| soviet.spot.z > -40.0)
+            .collect();
+        if close.len() >= 35 {
+            let running = close.iter().filter(|man| man.spot != man.was).count();
+            let share = running as f32 / close.len() as f32;
+            assert!((0.2..=0.8).contains(&share), "{share}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 100, "{checked}");
+}
+
+#[test]
+fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
+    let mut war = (0..20)
+        .find_map(|seed| {
+            let mut war = leader_war(seed);
+            let mut beaten = 0;
+            while war.ending().is_none() && beaten < 3 {
+                beaten += usize::from(war.step().contains(&Alert::AttackBeaten));
+            }
+            (beaten == 3 && !war.battle().leader().fallen).then_some(war)
+        })
+        .unwrap();
+    war.command(Command::Walk(Spot::new(0.0, 1.0)));
+    for squad in 0..war.battle().squads() {
+        war.command(Command::SendSquad(squad, Spot::new(0.0, 95.0)));
+    }
+    let left = 6 * 60 * MINUTE - war.steps();
+    play(&mut war, left);
+    assert_eq!(war.battle().holding(), 0);
+    assert_eq!(war.ending(), Some(Ending::GivenUp));
+}
+
+#[test]
+fn a_lost_line_was_left_only_if_the_living_had_gone() {
+    let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
+    for seed in 0..12 {
+        let mut war = leader_war(seed);
+        while war.ending().is_none() {
+            war.step();
+        }
+        let battle = war.battle();
+        if war.steps() == 6 * 60 * MINUTE {
+            continue;
+        }
+        let expected = if battle.losses() == battle.finns() {
+            all_fell += 1;
+            Ending::Overrun
+        } else if battle.holding() > 0 {
+            still_there += 1;
+            Ending::Overrun
+        } else {
+            gone += 1;
+            Ending::GivenUp
+        };
+        assert_eq!(war.ending(), Some(expected));
+    }
+    assert!(all_fell > 0 && still_there > 0 && gone > 0);
 }
 
 /// How many of these battles end with the line held, and the Finnish losses in all of them.
