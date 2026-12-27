@@ -24,7 +24,7 @@ Andrew's plan of 27 December 2026 for how each level of the chain of command sho
 - **Squad Leader:** fights in first person and commands the squad.
 - **Soldier:** fights in first person under a Squad Leader.
 
-Orders go down one level at a time, and Reports come back up. The Staff still fills the layers between Division General and Platoon Leader.
+Orders go down one level at a time, and Reports come back up. The unseen Staff fills the layers in between: corps between Army General and Division General, and regiments, battalions and companies between Division General and Platoon Leader.
 
 ## Air force and navy
 
@@ -71,7 +71,3 @@ The first-person levels stay basic: simple models and few textures, well below a
 - **The player is no longer tied to one Post per War.** The glossary keeps that rule until changing level is built.
 - **Battles have to change detail while they run.** [Only the player's Battlefield simulates every soldier](adr/0002-full-detail-only-near-the-player.md), so a battle the player joins has to go from whole units to single soldiers, and back when they leave.
 - **The generals become real people.** The pilot's Branch General has no name yet.
-
-## To decide before building
-
-- Whether corps are part of the unseen Staff or a level the player sees.
