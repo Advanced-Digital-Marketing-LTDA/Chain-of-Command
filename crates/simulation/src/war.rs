@@ -11,7 +11,7 @@ use crate::{
 
 const HOUR: u64 = steps_in(60 * 60);
 const NOON: u64 = 2 * HOUR;
-const DARK: u64 = 6 * HOUR;
+pub(crate) const DARK: u64 = 6 * HOUR;
 /// How long before an attack its barrage begins.
 const BARRAGE_BEFORE: u64 = steps_in(6 * 60);
 /// How long a platoon has to leave the line once it is told to.
@@ -230,18 +230,27 @@ impl War {
             return;
         }
         if let Some(instruction) = command.for_a_squad() {
-            // Only the last thing a squad was told about something counts.
+            // Only the last thing a squad was told about something counts, and hunters come along
+            // when their squad is told to go somewhere else.
             self.hesitating
-                .retain(|(_, earlier)| earlier.for_a_squad() != Some(instruction));
+                .retain(|(_, earlier)| !earlier.is_overtaken_by(instruction));
             let longest = self.relations.hesitation();
             if longest > 0 {
-                let seconds = self.random.pick(1..=longest);
-                self.hesitating
-                    .push((self.steps + steps_in(seconds), command));
+                let made_up_at = self.steps + steps_in(self.random.pick(1..=longest));
+                // A squad does what it was told in the order it was told.
+                let after = self.squad_is_ready_at(instruction.0);
+                self.hesitating.push((made_up_at.max(after), command));
                 return;
             }
         }
         self.carry_out(command);
+    }
+
+    /// When this squad has made up its mind about everything it was told so far.
+    fn squad_is_ready_at(&self, squad: usize) -> u64 {
+        let waiting = self.hesitating.iter();
+        let its = waiting.filter(|(_, command)| command.is_for(squad));
+        its.map(|(at, _)| *at).max().unwrap_or(self.steps)
     }
 
     /// Squads that have made up their minds do what they were told, or don't.
@@ -307,6 +316,19 @@ impl War {
         let guilty = self.leader_is_guilty();
         self.relations.punish_officer(punishment, guilty);
         self.replacement_at = Some(self.dispatches.send_replacement(self.steps));
+        // Nobody follows the punished leader any more.
+        self.afraid = false;
+        self.refuses = false;
+    }
+
+    /// Until a Replacement arrives, the squad leaders lead the platoon together, and do as they are
+    /// told.
+    fn temperament_in_charge(&self) -> Temperament {
+        if self.replacement_at.is_some() {
+            Temperament::Steady
+        } else {
+            self.temperament()
+        }
     }
 
     pub fn leader_can_be_punished(&self) -> bool {
@@ -440,8 +462,9 @@ impl War {
         // Whoever refuses to hold goes at the first losses, and whoever refuses to leave stays.
         let goes_early = self.refuses && leaves_at.is_none() && losses * 10 >= finns;
         let leaves = !self.refuses
-            && leaves_at.is_some_and(|time| self.steps >= time + self.temperament().lingers());
-        if leaves || goes_early || self.temperament().gives_up(losses, finns) {
+            && leaves_at
+                .is_some_and(|time| self.steps >= time + self.temperament_in_charge().lingers());
+        if leaves || goes_early || self.temperament_in_charge().gives_up(losses, finns) {
             self.withdrawn = true;
             self.battle.withdraw();
             self.report(self.as_they_write(Claim::Withdrawing), 1);
@@ -452,7 +475,7 @@ impl War {
 
     fn claim_after_an_attack(&self) -> Claim {
         let (losses, finns) = (self.battle.losses(), self.battle.finns());
-        if self.temperament().asks_for_help(losses, finns) {
+        if self.temperament_in_charge().asks_for_help(losses, finns) {
             Claim::NeedHelp
         } else {
             Claim::Holding
@@ -469,7 +492,7 @@ impl War {
 
     /// This claim as the AI Platoon Leader puts it. Out of Fear, they hide trouble and most losses.
     fn as_they_write(&self, claim: Claim) -> News {
-        let losses = self.temperament().writes(self.battle.losses());
+        let losses = self.temperament_in_charge().writes(self.battle.losses());
         match claim {
             Claim::NeedHelp | Claim::Withdrawing if self.lies_now() => News {
                 claim: Claim::Holding,
@@ -489,7 +512,7 @@ impl War {
     }
 
     fn officer_refuses(&mut self) -> bool {
-        self.random.chance(self.relations.officer_refuses())
+        self.replacement_at.is_none() && self.random.chance(self.relations.officer_refuses())
     }
 
     /// The AI Platoon Leader says openly that they won't follow the Order.
@@ -707,7 +730,7 @@ impl War {
     /// Whether this squad is still making up its mind about a command.
     pub fn hesitates(&self, squad: usize) -> bool {
         let mut waiting = self.hesitating.iter();
-        waiting.any(|(_, command)| command.for_a_squad().is_some_and(|(its, _)| its == squad))
+        waiting.any(|(_, command)| command.is_for(squad))
     }
 
     fn deed(&self) -> Deed {
@@ -850,6 +873,17 @@ impl War {
 }
 
 impl Command {
+    fn is_overtaken_by(&self, (squad, about): (usize, About)) -> bool {
+        self.for_a_squad().is_some_and(|(its, earlier)| {
+            let ends_the_hunt = (earlier, about) == (About::Tanks, About::Going);
+            its == squad && (earlier == about || ends_the_hunt)
+        })
+    }
+
+    fn is_for(&self, squad: usize) -> bool {
+        self.for_a_squad().is_some_and(|(its, _)| its == squad)
+    }
+
     /// The squad that this tells what to do, and what about.
     fn for_a_squad(&self) -> Option<(usize, About)> {
         match self {

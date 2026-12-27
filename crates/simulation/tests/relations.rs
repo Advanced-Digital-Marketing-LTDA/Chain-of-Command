@@ -4,7 +4,7 @@ use common::*;
 use proptest::prelude::*;
 use simulation::{
     Alert, Answer, Claim, Command, Deed, Ending, Harshness, News, Post, Punishment, Relations,
-    RollCall, Spot, Task, Verdict, War,
+    RollCall, Spot, Task, Temperament, Verdict, War,
 };
 
 /// The Relations a War starts with, changed like this.
@@ -651,4 +651,140 @@ fn opposite_choices_lead_to_different_support_and_behaviour() {
             (helped, obeyed)
         );
     }
+}
+
+#[test]
+fn a_demand_for_a_report_doesnt_undo_a_refusal() {
+    let mut checked = 0;
+    for seed in (0..40).filter(|seed| refuses(*seed, 0, 0)) {
+        let mut war = commanded(seed, trusted(0));
+        if order_arrives(&mut war, Task::SendReport) {
+            assert_eq!(war.dispatches().answer(), Some(Answer::Refuse));
+            checked += 1;
+        }
+    }
+    assert!(checked > 5, "{checked}");
+}
+
+#[test]
+fn officers_have_their_own_service_records() {
+    let record = |seed| {
+        let war = leader(seed);
+        assert_eq!(war.service_record(), war.relations().officer.service_record);
+        war.service_record() % 3
+    };
+    let records: Vec<u64> = (0..40).map(record).collect();
+    assert!((0..3).all(|line| records.contains(&line)));
+}
+
+/// Wars whose hesitating squads have a tank at their line.
+fn with_a_tank_at_the_line() -> impl Iterator<Item = War> {
+    (0..60).filter_map(|seed| {
+        let mut war = War::on(seed, Post::PlatoonLeader, trusted(32));
+        keep_down(&mut war, true);
+        let arrived = play_while(&mut war, |war| {
+            let mut tanks = war.battle().tanks().iter();
+            !tanks.any(|tank| tank.runs() && tank.spot.z > 33.0)
+        });
+        (arrived && !war.battle().leader().fallen).then_some(war)
+    })
+}
+
+/// Whether anyone in squad 1 runs, which only hunters do.
+fn squad_runs(war: &War) -> bool {
+    let squad = |man: &&simulation::Fighter| man.role == simulation::Role::Finn(1);
+    let mut men = war.battle().fighters().iter().filter(squad);
+    men.any(|man| !man.fallen && man.spot.distance(man.was) > 0.1)
+}
+
+#[test]
+fn a_new_destination_overtakes_a_hunt_that_the_squad_hesitates_about() {
+    let (mut hunted, mut went) = (0, 0);
+    for mut war in with_a_tank_at_the_line() {
+        let runs = |mut war: War| {
+            play(&mut war, 90);
+            squad_runs(&war)
+        };
+        war.command(Command::HuntTank(1));
+        hunted += usize::from(runs(war.clone()));
+        for go in [
+            Command::CallSquad(1),
+            Command::SendSquad(1, Spot::new(0.0, 80.0)),
+        ] {
+            let mut war = war.clone();
+            war.command(go);
+            assert!(!runs(war));
+            went += 1;
+        }
+    }
+    assert!(hunted > 5 && went > 10, "{hunted} {went}");
+}
+
+#[test]
+fn a_hesitating_squad_does_what_it_was_told_in_that_order() {
+    let mut hunts = 0;
+    for war in with_a_tank_at_the_line() {
+        // Going somewhere calls hunters back, so it must not come after the hunt.
+        let still_hunts = |go: Option<Command>| {
+            let mut war = war.clone();
+            for command in go.into_iter().chain([Command::HuntTank(1)]) {
+                war.command(command);
+            }
+            play_while(&mut war, |war| war.hesitates(1));
+            play(&mut war, 2);
+            squad_runs(&war)
+        };
+        if still_hunts(None) {
+            hunts += 1;
+            assert!(still_hunts(Some(Command::CallSquad(1))));
+        }
+    }
+    assert!(hunts > 5, "{hunts}");
+}
+
+#[test]
+fn a_punished_leader_no_longer_decides_anything() {
+    let (mut lied, mut refused, mut answered) = (0, 0, 0);
+    for seed in 0..60 {
+        let start = relations(|relations| (relations.trust, relations.fear) = (0, 0));
+        let mut war = commanded(seed, start);
+        war.command(Command::RemoveLeader);
+        war.command(Command::GiveOrder(Task::HoldUntilNoon));
+        play(&mut war, 20 * MINUTE - 1);
+        refused += usize::from(war.dispatches().answer() == Some(Answer::Refuse));
+        answered += usize::from(!war.dispatches().reports().is_empty());
+        let mut war = commanded(seed, feared(100));
+        play_while(&mut war, |war| war.battle().losses() == 0);
+        if !war.leader_can_be_punished() {
+            continue;
+        }
+        let written = war.dispatches().reports().len();
+        war.command(Command::RemoveLeader);
+        war.command(Command::GiveOrder(Task::SendReport));
+        play(&mut war, 20 * MINUTE - 1);
+        let reports = war.dispatches().reports()[written..].iter();
+        lied += reports.filter(|report| report.is_lie).count();
+    }
+    assert!(answered > 30, "{answered}");
+    assert_eq!((lied, refused), (0, 0));
+}
+
+#[test]
+fn a_platoon_without_a_leader_leaves_as_soon_as_a_steady_one_would() {
+    let mut left = 0;
+    for mut war in led_by(Temperament::Stubborn).take(40) {
+        war.command(Command::GiveOrder(Task::Withdraw));
+        play_while(&mut war, |war| war.dispatches().answer().is_none());
+        war.command(Command::RemoveLeader);
+        let arrived = war.steps();
+        let going = |war: &War| {
+            let mut reports = war.dispatches().reports().iter();
+            !reports.any(|report| report.written.claim == Claim::Withdrawing)
+        };
+        if play_while(&mut war, going) {
+            assert!(war.steps() <= arrived + 1, "{}", war.steps() - arrived);
+            left += 1;
+        }
+    }
+    assert!(left > 30, "{left}");
 }

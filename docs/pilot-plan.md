@@ -87,6 +87,11 @@ Failed disobedience lowers Standing and successful improvisation can raise it. L
 
 Build the simplified math for whole units and the test that compares it with full detail.
 
+- **What it covers:** infantry, tanks, bunkers, artillery, the reserve, and withdrawing by Order or because the Platoon Leader gives up.
+- **How it works:** it follows how many men stand, how far the attack has come and what cover there is, five seconds at a time, instead of every man. It starts from the aim, cover, pace and numbers of full detail, and adjusts them with factors tuned to give the same results.
+- **The test** plays 400 battles in full detail and compares them with the simplified ones. When the rules of combat change, the numbers at the top of `unit_battle.rs` have to be tuned until it passes again.
+- Step 9 is the first to use it in the game.
+
 **Done when:** over many seeds, both methods pick the same winner within 5 percentage points, and average losses are within 10%.
 
 ### 9. The Branch General

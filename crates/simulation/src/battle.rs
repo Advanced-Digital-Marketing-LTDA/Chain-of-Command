@@ -9,33 +9,39 @@ use crate::{Battlefield, Cover, SeededRandom, Tank, TankState, War, Works, wire}
 
 const SQUADS: usize = 3;
 const MEN_IN_A_SQUAD: usize = 13;
-const MEN_IN_THE_RESERVE: usize = 12;
+/// The Platoon Leader and their squads.
+pub(crate) const PLATOON: usize = 1 + SQUADS * MEN_IN_A_SQUAD;
+pub(crate) const MEN_IN_THE_RESERVE: usize = 12;
 const ENGINEERS: usize = 2;
 /// Carries the radio, in the middle of his squad.
 const RADIO_MAN: usize = MEN_IN_A_SQUAD / 2;
-const MEN_IN_A_WAVE: usize = 50;
-const WAVES: usize = 3;
-const FIRST_WAVE: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(40 * 60);
-const BETWEEN_WAVES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(100 * 60);
+pub(crate) const MEN_IN_A_WAVE: usize = 50;
+pub(crate) const WAVES: usize = 3;
+pub(crate) const FIRST_WAVE: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(40 * 60);
+pub(crate) const BETWEEN_WAVES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(100 * 60);
+/// Attackers start between the edge and here.
+pub(crate) const NEAREST_START: f32 = -75.0;
 /// A wave turns back once this many of its men have fallen.
-const WAVE_BREAKS_AT: usize = 30;
+pub(crate) const WAVE_BREAKS_AT: usize = 30;
+/// Squads that keep down open fire at infantry this close to the line.
+pub(crate) const SQUADS_OPEN_FIRE_WITHIN: f32 = 45.0;
 /// The line is lost once this many Soviets are past it.
-const BREAKTHROUGH: usize = 15;
+pub(crate) const BREAKTHROUGH: usize = 15;
 
-const FIELD_EDGE: f32 = Battlefield::FIELD_WIDTH / 2.0;
+pub(crate) const FIELD_EDGE: f32 = Battlefield::FIELD_WIDTH / 2.0;
 /// Anyone further back than this has left the line.
-const BEHIND_THE_LINE: f32 = LINE + 15.0;
-const REAR: f32 = 85.0;
+pub(crate) const BEHIND_THE_LINE: f32 = LINE + 15.0;
+pub(crate) const REAR: f32 = 85.0;
 pub(crate) const EDGE: f32 = Battlefield::SIDE / 2.0 - 3.0;
 
-const FURTHEST_SHOT: f32 = 110.0;
+pub(crate) const FURTHEST_SHOT: f32 = 110.0;
 /// Chance to hit someone in the open at no distance.
-const FINNISH_AIM: f32 = 0.11;
-const SOVIET_AIM: f32 = 0.045;
+pub(crate) const FINNISH_AIM: f32 = 0.11;
+pub(crate) const SOVIET_AIM: f32 = 0.045;
 /// The Platoon Leader is played by hand, so their shots count for more.
 const LEADER_AIM: f32 = 0.6;
 const LEADER_AIM_RADIUS: f32 = 4.0;
-const MACHINE_GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(2);
+pub(crate) const MACHINE_GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(2);
 /// How much of the chance to be hit is left for men who keep down.
 const KEEPING_DOWN: f32 = 0.3;
 /// Attackers can't see men who keep down until they are this close.
@@ -43,7 +49,7 @@ const FINDS_HIDDEN_WITHIN: f32 = 25.0;
 /// How much of the chance to be hit is left behind a tank, and how close to it that is.
 const BEHIND_A_TANK: f32 = 0.4;
 const BEHIND: f32 = 10.0;
-const RELOAD: RangeInclusive<u64> = steps_in(3)..=steps_in(6);
+pub(crate) const RELOAD: RangeInclusive<u64> = steps_in(3)..=steps_in(6);
 const LEADER_RELOAD: u64 = steps_in(2);
 const SHOT_SHOWS: u64 = 4;
 /// Attackers take turns running and shooting, each for this long.
@@ -56,8 +62,8 @@ const TANGLED: f32 = 0.25;
 const CHARGES: u32 = 1;
 const LEADER_CHARGES: u32 = 3;
 
-const MARCH: f32 = pace(1.6);
-const ATTACK: f32 = pace(1.4);
+pub(crate) const MARCH: f32 = pace(1.6);
+pub(crate) const ATTACK: f32 = pace(1.4);
 const LEADER_RUN: f32 = pace(3.5);
 const HUNT: f32 = pace(3.0);
 
@@ -579,7 +585,11 @@ impl Battle {
         let role = Role::Soviet(self.waves_sent);
         for _ in 0..MEN_IN_A_WAVE {
             let x = random.between(-50.0, 50.0);
-            let mut soviet = Fighter::new(role, Spot::new(x, random.between(-EDGE, -75.0)), now);
+            let mut soviet = Fighter::new(
+                role,
+                Spot::new(x, random.between(-EDGE, NEAREST_START)),
+                now,
+            );
             soviet.goal = Spot::new(x, EDGE);
             soviet.rhythm = random.pick(RHYTHMS);
             self.fighters.push(soviet);
