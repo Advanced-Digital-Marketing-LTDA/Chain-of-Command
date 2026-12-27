@@ -24,7 +24,7 @@ Andrew's plan of 27 December 2026 for how each level of the chain of command sho
 - **Squad Leader:** fights in first person and commands the squad.
 - **Soldier:** fights in first person under a Squad Leader.
 
-Orders go down one level at a time, and Reports come back up. The unseen Staff fills the layers in between: corps between Army General and Division General, and regiments, battalions and companies between Division General and Platoon Leader.
+Orders go down one level at a time, and Reports come back up. The unseen Staff fills the layers in between: corps between Army General and Division General, and regiments and battalions between the Division General and the companies. It also places each company's platoons, as in the pilot.
 
 ## Air force and navy
 
