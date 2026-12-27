@@ -29,7 +29,7 @@ The new character a player takes over in the same Post after their character is 
 _Avoid_: Respawn, new life
 
 **Standing**:
-How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal.
+How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal. It can be won back over months.
 _Avoid_: Reputation, morale, loyalty
 
 **Removal**:
@@ -83,6 +83,14 @@ _Avoid_: Character, personality, class
 **Link**:
 The instant connection between a platoon and its Headquarters, by telephone where the location has working wires, or else by radio. Without one, messages go by Runner.
 _Avoid_: Line, comms, signal
+
+**Radio Man**:
+The man in a platoon who carries and works its radio.
+_Avoid_: Operator, signaller
+
+**Engineer**:
+A man trained to repair a cut telephone wire.
+_Avoid_: Sapper, technician
 
 **Roll Call**:
 The count of a platoon's men after a battle. It always exposes a false Report about losses and any hidden disobedience.
