@@ -49,7 +49,7 @@ Information passed from a Post to the one above it in the chain of command. A Re
 _Avoid_: Intel, update, notification
 
 **Runner**:
-A man who carries an Order or a Report on foot. He can be killed on the way, and then the message is lost.
+A man from the platoon who carries an Order or a Report on foot. He can be killed on the way, and then the message is lost.
 _Avoid_: Messenger, courier
 
 **Confirmation**:
@@ -63,6 +63,26 @@ _Avoid_: Live map, minimap, fog of war
 **Trust**:
 How much the characters below someone in the chain of command believe in them. It is the downward counterpart of Standing and is lost when a Replacement takes over.
 _Avoid_: Morale, loyalty, Standing
+
+**Fear**:
+How much the characters below someone in the chain of command expect to be punished by them. Demotions and Executions raise it. High Fear brings fewer refusals and more lies, and it can exist alongside Trust.
+_Avoid_: Harshness, reputation, Trust
+
+**Execution**:
+The killing of a Platoon Leader on a Branch General's command, for any reason the Branch General chooses.
+_Avoid_: Removal, punishment
+
+**Temperament**:
+The lasting trait of an AI Platoon Leader that shapes what they do and what they write: cautious, steady or stubborn.
+_Avoid_: Character, personality, class
+
+**Link**:
+The instant connection between a platoon and the Staff, by radio or telephone, whichever is available. Without one, messages go by Runner.
+_Avoid_: Line, comms, signal
+
+**Roll Call**:
+The count of a platoon's men after a battle. It always exposes a false Report about losses and any hidden disobedience.
+_Avoid_: Debrief, summary
 
 **Air Mission**:
 A sortie that an army Branch General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.
