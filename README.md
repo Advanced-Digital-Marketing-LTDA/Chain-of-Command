@@ -45,6 +45,7 @@ You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/down
 - **Play from the editor:** run `cargo build`, then open `game/project.godot` in Godot and press F5.
 - **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`.
 - **Test:** run `cargo test`, and `cargo mutants -p simulation` for mutation testing, which also needs [cargo-nextest](https://nexte.st).
+- **Mutation goal:** the tests must kill at least 80% of the mutants. Pull requests check the lines they change, and a nightly run checks the whole simulation and gives every property test 1,000 cases.
 
 Every pull request also builds both games, which can be downloaded from its Checks page.
 
