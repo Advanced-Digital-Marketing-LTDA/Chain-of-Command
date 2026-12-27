@@ -451,6 +451,24 @@ fn holding_until_noon_ends_the_promise_at_noon() {
 }
 
 #[test]
+fn staying_long_after_noon_is_disobeying() {
+    let mut late = 0;
+    for mut war in led_by(Temperament::Stubborn).take(8) {
+        if !order_arrives(&mut war, Task::HoldUntilNoon) {
+            continue;
+        }
+        play_out(&mut war);
+        let mut reports = war.dispatches().reports().iter();
+        let left = reports.find(|report| report.written.claim == Claim::Withdrawing);
+        if left.is_some_and(|left| left.written_at == 2 * HOUR + 40 * MINUTE) {
+            assert_eq!(war.roll_call().unwrap().deed, Deed::DisobeyedInSecret);
+            late += 1;
+        }
+    }
+    assert!(late >= 3, "{late}");
+}
+
+#[test]
 fn the_roll_call_counts_lies_and_ignored_demands() {
     let (mut ignored, mut answered) = (0, 0);
     for seed in 0..18 {

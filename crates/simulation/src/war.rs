@@ -484,8 +484,13 @@ impl War {
             Some((at, _)) => Some(at),
             None => self.battle.anyone_left().then_some(self.steps),
         };
-        let leave_by = order.arrives_at.map(|at| at + TIME_TO_LEAVE);
-        let too_late = order.task == Task::Withdraw && held_until >= leave_by;
+        let told_to_leave_at = match order.task {
+            Task::Withdraw => order.arrives_at,
+            Task::HoldUntilNoon => order.arrives_at.map(|at| at.max(NOON)),
+            Task::HoldUntilDark | Task::SendReport => None,
+        };
+        let too_late =
+            told_to_leave_at.is_some_and(|told| held_until >= Some(told + TIME_TO_LEAVE));
         let disobeyed = too_early || too_late;
         match self.dispatches.answer {
             _ if !disobeyed => Deed::Obeyed,
