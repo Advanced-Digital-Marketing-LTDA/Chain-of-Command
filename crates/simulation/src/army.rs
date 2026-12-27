@@ -139,33 +139,25 @@ impl Army {
                 let wave = number * WAVES_SET_OUT.len() / detachments;
                 random.pick(WAVES_SET_OUT[wave].clone())
             };
-            let target = &targets[target];
-            let crossing = random.pick(target.crossings.clone()) as f32;
-            let gathers = random.between(1_600.0, 1_900.0);
-            let starts = random.between(200.0, 800.0);
+            let is_new = |beside| number * IN_A_DETACHMENT + beside >= old;
+            let route = Route::draw(&targets[target], midnight + sets_out, by_night, random);
             for (beside, group) in groups.iter().enumerate() {
-                let point = |north: f32| Point {
-                    east: crossing + (beside as f32 - 1.0) * SIDE_BY_SIDE,
-                    north,
-                };
-                let is_new = number * IN_A_DETACHMENT + beside >= old;
-                let group = &mut self.groups[*group];
-                if is_new {
-                    group.at = point(starts);
-                }
-                let plan = Plan {
-                    sets_out: midnight + sets_out,
-                    gathers_at: point(gathers),
-                    crosses_at: point(target.crosses_at),
-                    target: target.place.into(),
-                    by_night,
-                };
-                if is_new && group.tanks > 0 && !group.can_drive(&plan) {
-                    self.tanks_behind += std::mem::take(&mut group.tanks);
-                }
-                group.follows(plan);
+                self.sends(*group, is_new(beside), &route, beside);
             }
         }
+    }
+
+    /// Has a group go with its detachment. A new one appears at the base.
+    fn sends(&mut self, group: usize, is_new: bool, route: &Route, beside: usize) {
+        let group = &mut self.groups[group];
+        let plan = route.plan(beside);
+        if is_new {
+            group.at = route.start(beside);
+            if group.tanks > 0 && !group.can_drive(&plan) {
+                self.tanks_behind += std::mem::take(&mut group.tanks);
+            }
+        }
+        group.follows(plan);
     }
 
     /// Whoever went back joins those who wait behind.
@@ -220,6 +212,55 @@ struct Target {
     place: Place,
     crossings: RangeInclusive<u64>,
     crosses_at: f32,
+}
+
+/// How a detachment gets to its target. Its groups go side by side.
+struct Route {
+    sets_out: u64,
+    by_night: bool,
+    /// The middle of the detachment, in metres east.
+    crossing: f32,
+    starts: f32,
+    gathers: f32,
+    crosses_at: f32,
+    target: Place,
+}
+
+impl Route {
+    fn draw(target: &Target, sets_out: u64, by_night: bool, random: &mut SeededRandom) -> Self {
+        let crossing = random.pick(target.crossings.clone()) as f32;
+        let gathers = random.between(1_600.0, 1_900.0);
+        Self {
+            sets_out,
+            by_night,
+            crossing,
+            starts: random.between(200.0, 800.0),
+            gathers,
+            crosses_at: target.crosses_at,
+            target: target.place,
+        }
+    }
+
+    fn point(&self, beside: usize, north: f32) -> Point {
+        Point {
+            east: self.crossing + (beside as f32 - 1.0) * SIDE_BY_SIDE,
+            north,
+        }
+    }
+
+    fn start(&self, beside: usize) -> Point {
+        self.point(beside, self.starts)
+    }
+
+    fn plan(&self, beside: usize) -> Plan {
+        Plan {
+            sets_out: self.sets_out,
+            gathers_at: self.point(beside, self.gathers),
+            crosses_at: self.point(beside, self.crosses_at),
+            target: self.target.into(),
+            by_night: self.by_night,
+        }
+    }
 }
 
 /// The major points that the Finns hold.
