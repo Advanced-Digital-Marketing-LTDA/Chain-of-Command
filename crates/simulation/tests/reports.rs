@@ -11,7 +11,8 @@ fn check_mistake(report: &Report) {
     let (written, read) = (report.written, report.read);
     assert_eq!(report.mistake.is_some(), read != written);
     if read.losses > written.losses {
-        assert_eq!(read.losses, written.losses * 2 + 5);
+        // A platoon of 40 and a reserve squad of 13 can't lose more than that.
+        assert_eq!(read.losses, (written.losses * 2 + 5).min(53));
     } else if read.losses < written.losses {
         assert_eq!(read.losses, written.losses / 3);
     }

@@ -1,6 +1,6 @@
 # The Situation Map and the Sector
 
-Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. The code in this branch still has the first version of the map. Terms are in [CONTEXT.md](../CONTEXT.md).
+Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. Part 1 is built: the map, movement, Orders, guns and Sightings. Its days still run from 10:00 to 16:00 and start afresh each morning. Terms are in [CONTEXT.md](../CONTEXT.md).
 
 ## The map
 
@@ -70,3 +70,12 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 1. The real map, with moving companies, Orders and reported enemies.
 2. Whole days, strategic points, night and reinforcements.
 3. The reacting Soviet commander, Patrols and surrender.
+
+## What part 1 uses
+
+- The map is 7 by 6 km. Four companies start in the main trenches and two in the support line.
+- 1,800 Soviets come in three waves of four detachments, each 150 men and up to 4 tanks. Each detachment gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
+- The guns have 1,200 shells a day. A mission is 150 shells within 200 m of a place. Shells can also send gathering Soviets back to start over.
+- A company sees 500 m into woods and 800 m over open ground, and half as far again from a hill. It hears tanks from 700 m.
+- The sector is lost if the Soviets hold Summa or Lähde at dark.
+- Over 300 simulated days, a Branch General who did nothing held the sector on about a third of them.

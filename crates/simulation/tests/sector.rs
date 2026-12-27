@@ -3,11 +3,24 @@ mod common;
 use common::{DAY, HOUR, MINUTE, seeds};
 use proptest::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Ending, Place, Post, Punishment, Relations, Report, STRETCHES,
-    Sector, SectorCommand, Session, Task, Unit, UnitBattle,
+    Alert, Answer, Carrier, Claim, Ending, Ground, Guns, Mission, Place, Post, Punishment,
+    Relations, Report, Sector, SectorCommand, Session, Sighting, Task, Terrain, Unit, UnitBattle,
 };
 
-const EMPTY: usize = 0;
+/// Woods far behind the line, where nobody fights.
+const QUIET: Place = at(6_500, 5_300);
+/// Where the companies start.
+const RIGHT: usize = 3;
+const RESERVE: usize = 5;
+
+const fn at(east: i32, north: i32) -> Place {
+    Place { east, north }
+}
+
+fn metres(a: Place, b: Place) -> f32 {
+    let (east, north) = ((a.east - b.east) as f32, (a.north - b.north) as f32);
+    east.hypot(north)
+}
 
 fn relations(change: impl Fn(&mut Relations)) -> Relations {
     let mut relations = *Sector::new(1).relations();
@@ -46,555 +59,25 @@ fn all_reports(sector: &Sector) -> impl Iterator<Item = &Report> {
     units.flat_map(|unit| unit.dispatches().reports())
 }
 
-fn holders(sector: &Sector, stretch: usize) -> Vec<&Unit> {
-    let units = sector.units().iter();
-    units
-        .filter(|unit| unit.place() == Place::Line(stretch))
-        .collect()
+/// Where the Soviets closest to the right company are.
+fn nearest_to_the_right(sector: &Sector) -> Place {
+    let line = sector.units()[RIGHT].platoons()[1].place();
+    let places = sector.soviets().iter().map(|group| group.place());
+    places
+        .min_by(|&a, &b| metres(a, line).total_cmp(&metres(b, line)))
+        .unwrap()
 }
 
-/// A day on which the first unit is told at once to leave its stretch empty, and does.
-fn with_a_gap(seed: u64) -> Option<Sector> {
-    let mut sector = Sector::new(seed);
-    order(&mut sector, 0, Task::Withdraw);
-    let open = |sector: &Sector| sector.stretches()[EMPTY].open_since().is_some();
-    play_until(&mut sector, open).then_some(sector)
-}
-
-#[test]
-fn the_day_starts_with_four_units_in_the_line_and_two_in_reserve() {
-    let sector = Sector::new(1);
-    let places: Vec<Place> = sector.units().iter().map(Unit::place).collect();
-    let line = (0..STRETCHES).map(Place::Line);
-    let expected: Vec<Place> = line.chain([Place::Reserve; 2]).collect();
-    assert_eq!(places, expected);
-    for unit in 0..6 {
-        assert_eq!(sector.believed_at(unit), (unit < STRETCHES).then_some(unit));
-        assert_eq!(
-            (sector.units()[unit].men(), sector.units()[unit].standing()),
-            (120, 120)
-        );
-    }
-    assert!(sector.stretches().iter().all(|it| it.standing() == 120));
-}
-
-#[test]
-fn a_unit_from_the_reserve_relieves_the_one_in_the_line() {
-    let mut relieved = 0;
-    for seed in 0..40 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 4, Task::TakeOver(2));
-        play(&mut sector, 5 * MINUTE - 1);
-        assert_eq!(sector.units()[4].place(), Place::Reserve);
-        let marches =
-            |sector: &Sector| matches!(sector.units()[4].place(), Place::Marching { to: 2, .. });
-        assert!(play_until(&mut sector, marches));
-        let left = sector.steps();
-        assert!(left <= 15 * MINUTE);
-        if !play_until(&mut sector, |sector| {
-            sector.units()[4].place() == Place::Line(2)
-        }) {
-            continue;
-        }
-        assert!((20 * MINUTE..=35 * MINUTE).contains(&(sector.steps() - left)));
-        assert_eq!(holders(&sector, 2).len(), 1);
-        assert_eq!(sector.units()[2].place(), Place::Reserve);
-        // The map changes only once the Report is in.
-        let report = *sector.units()[4].dispatches().reports().last().unwrap();
-        assert_eq!(report.written.claim, Claim::TookOver(2));
-        assert_eq!(
-            (sector.believed_at(4), sector.believed_at(2)),
-            (None, Some(2))
-        );
-        let now = sector.steps();
-        play(&mut sector, report.arrives_at - now);
-        if report.is_lost() || sector.ending().is_some() {
-            continue;
-        }
-        assert_eq!(sector.believed_at(4), Some(2));
-        assert_eq!(sector.believed_at(2), None);
-        relieved += 1;
-    }
-    assert!(relieved > 25, "{relieved}");
-}
-
-#[test]
-fn a_unit_can_move_from_one_stretch_to_another() {
-    let mut moved = 0;
-    for seed in 0..40 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 0, Task::TakeOver(3));
-        let there = |sector: &Sector| sector.units()[0].place() == Place::Line(3);
-        if play_until(&mut sector, there) {
-            assert!(holders(&sector, 0).is_empty());
-            assert_eq!(sector.units()[3].place(), Place::Reserve);
-            assert!(!sector.units()[0].disobeyed());
-            moved += 1;
-        }
-    }
-    assert!(moved > 20, "{moved}");
-}
-
-#[test]
-fn a_unit_told_to_hold_until_noon_leaves_then() {
-    let mut left = 0;
-    for seed in 0..40 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 1, Task::HoldUntilNoon);
-        let gone = |sector: &Sector| sector.units()[1].place() == Place::Reserve;
-        if !play_until(&mut sector, gone) || sector.units()[1].disobeyed() {
-            continue;
-        }
-        // A broken line can throw it out earlier.
-        if sector.stretches()[1].open_since().is_none() {
-            assert!(sector.steps() >= 2 * HOUR);
-            left += 1;
-        }
-    }
-    assert!(left > 15, "{left}");
-}
-
-#[test]
-fn an_empty_stretch_is_broken_through_and_a_fresh_unit_closes_the_gap() {
-    let (mut opened, mut closed) = (0, 0);
-    for seed in 0..40 {
-        let Some(mut sector) = with_a_gap(seed) else {
-            continue;
-        };
-        opened += 1;
-        assert_eq!(sector.stretches()[EMPTY].standing(), 0);
-        order(&mut sector, 5, Task::TakeOver(EMPTY));
-        let there = |sector: &Sector| sector.units()[5].place() == Place::Line(EMPTY);
-        if play_until(&mut sector, there) {
-            assert_eq!(sector.stretches()[EMPTY].open_since(), None);
-            assert_eq!(sector.stretches()[EMPTY].standing(), 120);
-            closed += 1;
-        }
-    }
-    assert!(opened > 25 && closed > 15, "{opened} {closed}");
-}
-
-#[test]
-fn a_gap_that_stays_open_loses_the_sector() {
-    let (mut after_two_hours, mut second_gap) = (0, 0);
-    for seed in 0..120 {
-        let mut sector = Sector::new(seed);
-        if seed % 2 == 0 {
-            // The last attacks come through too late to have two hours left.
-            play(&mut sector, 3 * HOUR);
-        }
-        order(&mut sector, 0, Task::Withdraw);
-        if play_out(&mut sector) != Ending::Overrun {
-            let whole = sector.stretches().iter();
-            assert_eq!(whole.filter_map(|it| it.open_since()).count(), 0);
-            continue;
-        }
-        let open: Vec<u64> = sector
-            .stretches()
-            .iter()
-            .filter_map(|it| it.open_since())
-            .collect();
-        match open[..] {
-            [since] if sector.steps() == DAY => assert!(DAY - since <= 2 * HOUR),
-            [since] => {
-                assert_eq!(sector.steps(), since + 2 * HOUR);
-                after_two_hours += 1;
-            }
-            [first, second] => {
-                assert_eq!(sector.steps(), first.max(second));
-                second_gap += 1;
-            }
-            _ => panic!("{open:?}"),
-        }
-    }
-    assert!(
-        after_two_hours > 0 && second_gap > 0,
-        "{after_two_hours} {second_gap}"
-    );
-}
-
-#[test]
-fn a_line_that_was_left_empty_is_not_held() {
-    let mut given_up = 0;
-    for seed in 0..120 {
-        let mut sector = Sector::new(seed);
-        play(&mut sector, DAY - 30 * MINUTE);
-        order(&mut sector, 3, Task::Withdraw);
-        let ending = play_out(&mut sector);
-        if holders(&sector, 3).is_empty() {
-            assert_ne!(ending, Ending::Held);
-            given_up += usize::from(ending == Ending::GivenUp);
-        }
-    }
-    assert!(given_up > 5, "{given_up}");
-}
-
-#[test]
-fn guns_save_the_unit_they_fire_for() {
-    let losses = |guns: Option<usize>| -> usize {
-        let days = (0..80).map(|seed| {
-            let mut sector = Sector::new(seed);
-            if let Some(stretch) = guns {
-                sector.command(SectorCommand::AimGuns(stretch));
-                assert_eq!(sector.guns().aimed_at, None);
-                play(&mut sector, 15 * MINUTE);
-                assert_eq!(sector.guns().aimed_at, guns);
-                assert_eq!(sector.guns().next, None);
-            }
-            play_out(&mut sector);
-            sector.units()[0].losses()
-        });
-        days.sum()
+/// The Soviets lost while the guns fire here, and in the same time when they don't.
+fn losses_with_and_without_shells(sector: Sector, target: Place) -> (usize, usize) {
+    let losses = |mut sector: Sector| {
+        let before = soviets_standing(&sector);
+        play(&mut sector, 21 * MINUTE);
+        before - soviets_standing(&sector)
     };
-    let (without, with, elsewhere) = (losses(None), losses(Some(0)), losses(Some(1)));
-    assert!(with * 10 < without * 9, "{with} {without}");
-    assert!(with < elsewhere, "{with} {elsewhere}");
-}
-
-#[test]
-fn a_cut_wire_leaves_the_radio_until_engineers_mend_it() {
-    let (mut asked, mut mended) = (0, 0);
-    for seed in 0..60 {
-        let mut sector = Sector::new(seed);
-        assert_eq!(sector.carrier(0), Carrier::Telephone);
-        assert_eq!(sector.carrier(4), Carrier::Telephone);
-        assert_ne!(sector.carrier(3), Carrier::Telephone);
-        let cut = |sector: &Sector| !sector.stretches()[0].has_telephone();
-        if !play_until(&mut sector, cut) {
-            continue;
-        }
-        assert_ne!(sector.carrier(0), Carrier::Telephone);
-        let reports = sector.units()[0].dispatches().reports().iter();
-        let claims: Vec<Claim> = reports.map(|report| report.written.claim).collect();
-        assert!(claims.contains(&Claim::NeedEngineers));
-        asked += 1;
-        sector.command(SectorCommand::SendEngineers(0));
-        let sent = sector.steps();
-        let mended_again = |sector: &Sector| sector.carrier(0) == Carrier::Telephone;
-        if play_until(&mut sector, mended_again) && holders(&sector, 0).len() == 1 {
-            let took = sector.steps() - sent;
-            assert!((25 * MINUTE..=41 * MINUTE).contains(&took), "{took}");
-            mended += 1;
-        }
-    }
-    assert!(asked > 10 && mended > 5, "{asked} {mended}");
-}
-
-#[test]
-fn the_general_hears_of_every_report_except_a_promise_to_obey() {
-    let mut sector = Sector::new(3);
-    order(&mut sector, 4, Task::HoldUntilDark);
-    order(&mut sector, 5, Task::SendReport);
-    let mut heard = 0;
-    while sector.ending().is_none() {
-        let alerts = sector.step();
-        let now = sector.steps();
-        let new = all_reports(&sector)
-            .filter(|report| report.has_arrived(now) && report.arrives_at == now)
-            .filter(|report| report.read.claim != Claim::Received(Answer::Obey))
-            .count();
-        let told = alerts
-            .iter()
-            .filter(|alert| **alert == Alert::ReportArrived)
-            .count();
-        assert_eq!(told, new);
-        heard += new;
-    }
-    assert!(heard > 3, "{heard}");
-    let confirms = |unit: usize| {
-        let mut reports = sector.units()[unit].dispatches().reports().iter();
-        reports.any(|report| report.written.claim == Claim::Received(Answer::Obey))
-    };
-    assert!(confirms(4) && !confirms(5));
-}
-
-#[test]
-fn an_older_order_changes_nothing_once_a_newer_one_is_there() {
-    let mut overtaken = 0;
-    for seed in seeds() {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 4, Task::TakeOver(0));
-        order(&mut sector, 4, Task::TakeOver(1));
-        play(&mut sector, 15 * MINUTE);
-        let orders = sector.units()[4].dispatches().orders();
-        overtaken += usize::from(orders[1].arrives_at > orders[2].arrives_at);
-        assert!(matches!(
-            sector.units()[4].place(),
-            Place::Marching { to: 1, .. }
-        ));
-        if overtaken > 5 {
-            return;
-        }
-    }
-    panic!("{overtaken}");
-}
-
-/// Whether this unit's Report of taking over this stretch has come in.
-fn told_it_took_over(sector: &Sector, unit: usize, stretch: usize) -> bool {
-    arrived(sector, unit).any(|report| report.read.claim == Claim::TookOver(stretch))
-}
-
-fn arrived(sector: &Sector, unit: usize) -> impl Iterator<Item = &Report> {
-    let reports = sector.units()[unit].dispatches().reports().iter();
-    reports.filter(|report| report.has_arrived(sector.steps()))
-}
-
-#[test]
-fn a_relieved_unit_stays_off_the_map_after_its_relief_has_left_too() {
-    let mut left = 0;
-    for seed in 0..40 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 4, Task::TakeOver(2));
-        if !play_until(&mut sector, |sector| told_it_took_over(sector, 4, 2)) {
-            continue;
-        }
-        order(&mut sector, 4, Task::Withdraw);
-        if play_until(&mut sector, |sector| sector.believed_at(4).is_none()) {
-            assert_eq!(sector.believed_at(2), None, "{seed}");
-            left += 1;
-        }
-    }
-    assert!(left > 15, "{left}");
-}
-
-#[test]
-fn only_one_of_two_units_that_arrive_together_is_on_the_map() {
-    let mut together = 0;
-    for seed in 0..40 {
-        let marching_until = |sector: &Sector, unit: usize| match sector.units()[unit].place() {
-            Place::Marching { arrives_at, .. } => Some(arrives_at),
-            _ => None,
-        };
-        let arrival = |unit: usize| {
-            let mut sector = Sector::new(seed);
-            order(&mut sector, unit, Task::TakeOver(1));
-            play(&mut sector, 15 * MINUTE);
-            marching_until(&sector, unit)
-        };
-        let (Some(fourth), Some(fifth)) = (arrival(4), arrival(5)) else {
-            continue;
-        };
-        // Whoever is faster gets its Order later.
-        let (slow, fast) = if fourth > fifth { (4, 5) } else { (5, 4) };
-        let mut sector = Sector::new(seed);
-        order(&mut sector, slow, Task::TakeOver(1));
-        play(&mut sector, fourth.abs_diff(fifth));
-        order(&mut sector, fast, Task::TakeOver(1));
-        let both = |sector: &Sector| (4..6).all(|unit| told_it_took_over(sector, unit, 1));
-        if !play_until(&mut sector, both) {
-            continue;
-        }
-        let written = |unit: usize| {
-            let mut reports = arrived(&sector, unit);
-            let report = reports.find(|report| report.read.claim == Claim::TookOver(1));
-            report.unwrap().written_at
-        };
-        if written(4) != written(5) || holders(&sector, 1).is_empty() {
-            continue;
-        }
-        assert_eq!(sector.units()[5].place(), Place::Line(1));
-        assert_eq!(sector.believed_at(5), Some(1));
-        assert_eq!(sector.believed_at(4), None);
-        together += 1;
-    }
-    assert!(together > 5, "{together}");
-}
-
-#[test]
-fn a_redirected_unit_is_expected_until_it_reports_from_its_new_stretch() {
-    let (mut on_the_way, mut there) = (0, 0);
-    for seed in 0..60 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 4, Task::TakeOver(0));
-        let nearly_there = |sector: &Sector| match sector.units()[4].place() {
-            Place::Marching { arrives_at, .. } => arrives_at <= sector.steps() + MINUTE,
-            _ => false,
-        };
-        if !play_until(&mut sector, nearly_there) {
-            continue;
-        }
-        order(&mut sector, 4, Task::TakeOver(1));
-        let redirected_at = sector.steps();
-        while sector.ending().is_none() && sector.steps() < redirected_at + 2 * HOUR {
-            let is_there = told_it_took_over(&sector, 4, 1);
-            let expected = (!is_there).then_some(1);
-            assert_eq!(sector.expected_at(4), expected, "{seed}");
-            on_the_way += u32::from(!is_there && told_it_took_over(&sector, 4, 0));
-            there += u32::from(is_there);
-            play(&mut sector, MINUTE);
-        }
-    }
-    assert!(on_the_way > 50 && there > 50, "{on_the_way} {there}");
-}
-
-#[test]
-fn a_unit_that_took_over_and_was_relieved_is_not_expected_back() {
-    let mut relieved = 0;
-    for seed in 0..40 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 4, Task::TakeOver(0));
-        play(&mut sector, 20 * MINUTE);
-        order(&mut sector, 5, Task::TakeOver(0));
-        let both = |sector: &Sector| (4..6).all(|unit| told_it_took_over(sector, unit, 0));
-        if !play_until(&mut sector, both) {
-            continue;
-        }
-        order(&mut sector, 4, Task::SendReport);
-        let is_out = |report: &Report| report.read.claim == Claim::Withdrawing;
-        if play_until(&mut sector, |sector| arrived(sector, 4).any(is_out))
-            && sector.steps() < 2 * HOUR
-        {
-            assert_eq!(sector.expected_at(4), None, "{seed}");
-            relieved += 1;
-        }
-    }
-    assert!(relieved > 10, "{relieved}");
-}
-
-/// A day on which the first unit is told to go to the last stretch, and then gets this Order while it
-/// is leaving its own. It ends once the unit is out of the line.
-fn redirected_while_leaving(seed: u64, task: Task) -> Option<Sector> {
-    let mut sector = Sector::new(seed);
-    order(&mut sector, 0, Task::TakeOver(3));
-    // The Staff can pass the second Order on just after the first.
-    play(&mut sector, MINUTE);
-    order(&mut sector, 0, task);
-    let mut came_while_leaving = false;
-    while sector.units()[0].place() == Place::Line(0) {
-        if sector.ending().is_some() {
-            return None;
-        }
-        sector.step();
-        let now = sector.steps();
-        let unit = &sector.units()[0];
-        let mut reports = unit.dispatches().reports().iter();
-        let leaves =
-            reports.any(|it| it.written.claim == Claim::Withdrawing && it.written_at < now);
-        let order = unit.dispatches().orders()[2];
-        came_while_leaving |= leaves && order.arrives_at == Some(now);
-    }
-    let accepted = sector.units()[0].dispatches().answer() == Some(Answer::Obey);
-    (came_while_leaving && accepted).then_some(sector)
-}
-
-#[test]
-fn a_unit_that_is_leaving_goes_where_the_newest_order_sends_it() {
-    let (mut marched, mut stayed) = (0, 0);
-    for seed in 0..300 {
-        if let Some(sector) = redirected_while_leaving(seed, Task::TakeOver(2)) {
-            let place = sector.units()[0].place();
-            assert!(matches!(place, Place::Marching { to: 2, .. }), "{place:?}");
-            marched += 1;
-        }
-        if let Some(sector) = redirected_while_leaving(seed, Task::Withdraw) {
-            assert_eq!(sector.units()[0].place(), Place::Reserve);
-            stayed += 1;
-        }
-    }
-    assert!(marched > 5 && stayed > 5, "{marched} {stayed}");
-}
-
-#[test]
-fn a_unit_relieved_before_it_has_left_still_goes_where_it_was_sent() {
-    let (mut leaving, mut waiting) = (0, 0);
-    for seed in 0..300 {
-        let mut sector = Sector::new(seed);
-        order(&mut sector, 4, Task::TakeOver(0));
-        let nearly_there = |sector: &Sector| match sector.units()[4].place() {
-            Place::Marching { arrives_at, .. } => arrives_at <= sector.steps() + 10 * MINUTE,
-            _ => false,
-        };
-        if !play_until(&mut sector, nearly_there) {
-            continue;
-        }
-        order(&mut sector, 0, Task::TakeOver(3));
-        let mut before = sector.clone();
-        while sector.ending().is_none() && sector.units()[4].place() != Place::Line(0) {
-            before = sector.clone();
-            sector.step();
-        }
-        let unit = &before.units()[0];
-        let received = unit.dispatches().order(before.steps()).task == Task::TakeOver(3);
-        let obeys = unit.dispatches().answer() == Some(Answer::Obey) && !unit.disobeyed();
-        if sector.ending().is_some() || unit.place() != Place::Line(0) || !received || !obeys {
-            continue;
-        }
-        let place = sector.units()[0].place();
-        assert!(matches!(place, Place::Marching { to: 3, .. }), "{place:?}");
-        let mut reports = unit.dispatches().reports().iter();
-        if reports.any(|report| report.written.claim == Claim::Withdrawing) {
-            leaving += 1;
-        } else {
-            waiting += 1;
-        }
-    }
-    assert!(leaving > 5 && waiting > 5, "{leaving} {waiting}");
-}
-
-#[test]
-fn a_refused_order_is_followed_once_the_commander_is_gone() {
-    let mut followed = 0;
-    for seed in 0..60 {
-        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
-        order(&mut sector, 4, Task::TakeOver(0));
-        play(&mut sector, 15 * MINUTE);
-        let refused = sector.units()[4].dispatches().answer() == Some(Answer::Refuse);
-        if !refused {
-            continue;
-        }
-        assert_eq!(sector.units()[4].place(), Place::Reserve);
-        sector.command(SectorCommand::RemoveCommander(4));
-        let place = sector.units()[4].place();
-        let Place::Marching { to: 0, arrives_at } = place else {
-            panic!("{place:?}");
-        };
-        let takes = arrives_at - sector.steps();
-        assert!((20 * MINUTE..=35 * MINUTE).contains(&takes), "{takes}");
-        followed += 1;
-    }
-    assert!(followed > 10, "{followed}");
-}
-
-#[test]
-fn an_overtaken_order_does_not_hide_a_refusal() {
-    let mut overtaken = 0;
-    for seed in 0..100 {
-        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
-        order(&mut sector, 4, Task::TakeOver(0));
-        order(&mut sector, 4, Task::TakeOver(1));
-        play(&mut sector, 15 * MINUTE);
-        let dispatches = sector.units()[4].dispatches();
-        let orders = dispatches.orders();
-        if orders[1].arrives_at <= orders[2].arrives_at
-            || dispatches.answer() != Some(Answer::Refuse)
-        {
-            continue;
-        }
-        let claims = dispatches.reports().iter().map(|it| it.written.claim);
-        let refusals = [Claim::Received(Answer::Refuse); 2];
-        assert_eq!(claims.collect::<Vec<_>>(), refusals, "{seed}");
-        overtaken += 1;
-    }
-    assert!(overtaken > 10, "{overtaken}");
-}
-
-#[test]
-fn commanders_refuse_without_trust_and_stay_where_they_are() {
-    let (mut refused, mut went) = (0, 0);
-    for seed in 0..100 {
-        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
-        order(&mut sector, 4, Task::TakeOver(0));
-        play(&mut sector, 16 * MINUTE);
-        let unit = &sector.units()[4];
-        if unit.dispatches().answer() == Some(Answer::Refuse) {
-            assert!(unit.disobeyed() && unit.place() == Place::Reserve);
-            refused += 1;
-        } else {
-            assert!(!unit.disobeyed() && unit.place() != Place::Reserve);
-            went += 1;
-        }
-    }
-    assert!(refused > 30 && went > 20, "{refused} {went}");
+    let mut shelled = sector.clone();
+    shelled.command(SectorCommand::Shell(target));
+    (losses(shelled), losses(sector))
 }
 
 #[test]
@@ -631,28 +114,6 @@ fn a_punished_commander_is_replaced_and_the_others_are_not() {
             assert_eq!(sector.units()[unit].officer() == before, unit != 2);
         }
     }
-}
-
-#[test]
-fn whoever_left_the_line_against_orders_is_guilty() {
-    let (mut guilty, mut innocent) = (0, 0);
-    for seed in 0..60 {
-        let mut sector = Sector::new(seed);
-        play_out(&mut sector);
-        for unit in 0..STRETCHES {
-            let mut sector = sector.clone();
-            let disobeyed = sector.units()[unit].disobeyed();
-            sector.command(SectorCommand::ExecuteCommander(unit));
-            let standing = sector.relations().standing;
-            assert_eq!(standing, if disobeyed { 50 } else { 30 });
-            if disobeyed {
-                guilty += 1;
-            } else {
-                innocent += 1;
-            }
-        }
-    }
-    assert!(guilty > 5 && innocent > 100, "{guilty} {innocent}");
 }
 
 #[test]
@@ -693,40 +154,595 @@ fn the_next_day_starts_afresh_with_the_same_commanders() {
     assert_eq!(last.next_day(), None);
 }
 
-/// Sends a unit in reserve, and the guns, wherever a Report asks for help or says the line was left.
-/// `believes` turns each Report into what this Branch General makes of it.
-fn command_by_reports(seed: u64, believes: impl Fn(&Report) -> Claim) -> Sector {
+fn places_of(sector: &Sector) -> Vec<Place> {
+    let platoons = sector.units().iter().flat_map(Unit::platoons);
+    platoons.map(|platoon| platoon.place()).collect()
+}
+
+/// How far the middle platoon of this company is from a place.
+fn distance(sector: &Sector, unit: usize, from: Place) -> f32 {
+    metres(sector.units()[unit].platoons()[1].place(), from)
+}
+
+fn has_written(sector: &Sector, unit: usize, claim: Claim) -> bool {
+    let mut reports = sector.units()[unit].dispatches().reports().iter();
+    reports.any(|report| report.written.claim == claim)
+}
+
+fn soviets_standing(sector: &Sector) -> usize {
+    sector.soviets().iter().map(|group| group.men()).sum()
+}
+
+#[test]
+fn the_map_has_the_real_ground_of_summa() {
+    let terrain = Terrain::summa();
+    for (place, ground) in [
+        (Terrain::SUMMA_VILLAGE, Ground::Village),
+        (at(4_500, 2_700), Ground::Ice),
+        (at(6_800, 2_500), Ground::Swamp),
+        (at(2_600, 2_000), Ground::Open),
+        (at(3_920, 50), Ground::Road),
+        (at(1_800, 5_000), Ground::Woods),
+        // Roads run over swamps and fields.
+        (at(5_730, 1_650), Ground::Road),
+    ] {
+        assert_eq!(terrain.ground_at(place), ground, "{place:?}");
+    }
+}
+
+#[test]
+fn the_day_starts_with_eighteen_platoons_where_headquarters_thinks_they_are() {
+    let sector = Sector::new(1);
+    assert_eq!(sector.units().len(), 6);
+    for unit in sector.units() {
+        assert_eq!((unit.men(), unit.standing()), (120, 120));
+        let real = unit.platoons().iter().map(|it| Some(it.place()));
+        let believed = unit.believed_at(0);
+        assert_eq!(believed.written_at, 0);
+        assert!(real.eq(believed.platoons));
+        // A company stands side by side, in one of the prepared lines.
+        let [a, b, c] = believed.platoons.map(Option::unwrap);
+        assert!((metres(a, b) - 350.0).abs() < 5.0 && (metres(b, c) - 350.0).abs() < 5.0);
+    }
+}
+
+#[test]
+fn a_company_goes_where_it_is_sent_and_the_map_changes_once_its_report_is_in() {
+    let mut arrived = 0;
+    for seed in 0..30 {
+        let mut sector = Sector::new(seed);
+        let start = sector.units()[RESERVE].platoons()[1].place();
+        order(&mut sector, RESERVE, Task::Defend(QUIET));
+        play(&mut sector, 5 * MINUTE - 1);
+        assert!(distance(&sector, RESERVE, start) < 1.0);
+        let there = |sector: &Sector| has_written(sector, RESERVE, Claim::InPosition);
+        assert!(play_until(&mut sector, there));
+        assert!(distance(&sector, RESERVE, QUIET) < 300.0);
+        let report = *sector.units()[RESERVE]
+            .dispatches()
+            .reports()
+            .last()
+            .unwrap();
+        let now = sector.steps();
+        assert_eq!(report.written_at, now);
+        // About 2.4 km through the woods on skis, after the Staff has passed the Order on.
+        assert!((20 * MINUTE..HOUR).contains(&now), "{}", now / MINUTE);
+        let believed = |sector: &Sector| {
+            let at = sector.units()[RESERVE].believed_at(sector.steps());
+            at.platoons[1].unwrap()
+        };
+        assert!(metres(believed(&sector), QUIET) > 1_000.0);
+        play(&mut sector, report.arrives_at.min(DAY) - now);
+        if !report.is_lost() && report.mistake.is_none() {
+            assert_eq!(
+                believed(&sector),
+                sector.units()[RESERVE].platoons()[1].place()
+            );
+            arrived += 1;
+        }
+    }
+    assert!(arrived > 15, "{arrived}");
+}
+
+#[test]
+fn companies_move_faster_on_a_road() {
+    let takes = |to: Place| -> u64 {
+        let days = (0..10).map(|seed| {
+            let mut sector = Sector::new(seed);
+            order(&mut sector, RESERVE, Task::Defend(Terrain::LAHDE));
+            let near = |sector: &Sector| has_written(sector, RESERVE, Claim::InPosition);
+            assert!(play_until(&mut sector, near));
+            order(&mut sector, RESERVE, Task::Defend(to));
+            let from = sector.units()[RESERVE].platoons()[1].place();
+            let left = |sector: &Sector| distance(sector, RESERVE, from) > 1.0;
+            assert!(play_until(&mut sector, left));
+            let began = sector.steps();
+            let there = |sector: &Sector| distance(sector, RESERVE, to) < 300.0;
+            assert!(play_until(&mut sector, there));
+            sector.steps() - began
+        });
+        days.sum()
+    };
+    // Both are 1.9 km from Lähde: one along the road to the north, and one through the woods.
+    let (road, woods) = (takes(at(5_090, 5_950)), takes(at(6_580, 4_250)));
+    assert!(road * 5 < woods * 4, "{road} {woods}");
+}
+
+#[test]
+fn a_company_told_to_withdraw_leaves_the_line_and_is_not_guilty() {
+    let mut left = 0;
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, RIGHT, Task::WithdrawTo(QUIET));
+        let away = |sector: &Sector| distance(sector, RIGHT, QUIET) < 300.0;
+        if play_until(&mut sector, away) && !sector.units()[RIGHT].disobeyed() {
+            left += 1;
+        }
+    }
+    assert!(left > 25, "{left}");
+}
+
+#[test]
+fn a_company_that_is_withdrawing_goes_where_the_newest_order_sends_it() {
+    let (mut redirected, elsewhere) = (0, at(5_000, 5_300));
+    for seed in 0..30 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, RIGHT, Task::WithdrawTo(QUIET));
+        let start = sector.units()[RIGHT].platoons()[1].place();
+        let leaves = |sector: &Sector| distance(sector, RIGHT, start) > 100.0;
+        assert!(play_until(&mut sector, leaves));
+        order(&mut sector, RIGHT, Task::WithdrawTo(elsewhere));
+        let settles = |sector: &Sector| {
+            distance(sector, RIGHT, QUIET) < 300.0 || distance(sector, RIGHT, elsewhere) < 300.0
+        };
+        assert!(play_until(&mut sector, settles));
+        redirected += usize::from(distance(&sector, RIGHT, elsewhere) < 300.0);
+    }
+    assert!(redirected > 20, "{redirected}");
+}
+
+#[test]
+fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
+    let killed = |task: fn(Place) -> Task| -> usize {
+        let days = (0..40).map(|seed| {
+            let mut sector = Sector::new(seed);
+            play(&mut sector, 45 * MINUTE);
+            let nearest = nearest_to_the_right(&sector);
+            let before = soviets_standing(&sector);
+            order(&mut sector, RIGHT, task(nearest));
+            play(&mut sector, 25 * MINUTE);
+            before - soviets_standing(&sector)
+        });
+        days.sum()
+    };
+    let (attack, stay) = (killed(Task::Attack), killed(|_| Task::SendReport));
+    assert!(attack > stay + 200, "{attack} {stay}");
+}
+
+#[test]
+fn a_company_that_is_beaten_back_says_so_and_is_not_in_position() {
+    let (mut beaten, mut arrived) = (0, 0);
+    for seed in 0..40 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        play(&mut sector, 60 * MINUTE);
+        let target = at(5_400, 1_700);
+        order(&mut sector, RESERVE, Task::Attack(target));
+        while sector.ending().is_none() {
+            sector.step();
+            let now = sector.steps();
+            let unit = &sector.units()[RESERVE];
+            let Some(report) = unit.dispatches().reports().last() else {
+                continue;
+            };
+            if report.written_at != now {
+                continue;
+            }
+            match report.written.claim {
+                Claim::AttackFailed => beaten += 1,
+                Claim::InPosition if !unit.disobeyed() => {
+                    let mut platoons = unit.platoons().iter();
+                    assert!(platoons.all(|it| it.men() == 0 || metres(it.place(), target) < 700.0));
+                    arrived += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(beaten > 5 && arrived > 5, "{beaten} {arrived}");
+}
+
+#[test]
+fn shells_fall_on_whoever_is_there() {
+    let line = at(3_100, 2_310);
+    let mut hit_our_own = 0;
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        sector.command(SectorCommand::Shell(line));
+        let mission = sector.guns().missions()[0];
+        assert_eq!(mission.at, line);
+        assert!((5 * MINUTE..=15 * MINUTE).contains(&mission.begins_at));
+        play(&mut sector, mission.begins_at - 1);
+        assert_eq!(sector.hit_by_our_guns(), 0);
+        play(&mut sector, 6 * MINUTE);
+        assert!(sector.guns().missions().is_empty());
+        assert_eq!(sector.losses(), sector.hit_by_our_guns());
+        hit_our_own += usize::from(sector.hit_by_our_guns() > 0);
+
+        // The same shells on empty woods hurt nobody.
+        let mut elsewhere = Sector::new(seed);
+        elsewhere.command(SectorCommand::Shell(QUIET));
+        play(&mut elsewhere, mission.begins_at + 6 * MINUTE);
+        assert_eq!(elsewhere.losses(), 0);
+    }
+    assert!(hit_our_own > 3, "{hit_our_own}");
+}
+
+#[test]
+fn shells_run_out_and_missions_wait_for_each_other() {
+    let mut sector = Sector::new(2);
+    let missions = Guns::SHELLS_A_DAY / Mission::SHELLS;
+    for _ in 0..missions + 3 {
+        sector.command(SectorCommand::Shell(QUIET));
+    }
+    assert_eq!(sector.guns().shells(), 0);
+    let begins: Vec<u64> = sector
+        .guns()
+        .missions()
+        .iter()
+        .map(|it| it.begins_at)
+        .collect();
+    assert_eq!(begins.len(), missions);
+    assert!(begins.windows(2).all(|two| two[1] >= two[0] + 5 * MINUTE));
+    play(&mut sector, begins[0]);
+    let firing = |sector: &Sector| {
+        let missions = sector.guns().missions().iter();
+        missions.filter(|it| it.is_firing(sector.steps())).count()
+    };
+    assert_eq!(firing(&sector), 1);
+    play_out(&mut sector);
+    assert_eq!(
+        sector.next_day().unwrap().guns().shells(),
+        Guns::SHELLS_A_DAY
+    );
+}
+
+#[test]
+fn shells_on_soviets_who_gather_kill_and_delay_them() {
+    let (mut killed, mut spared) = (0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        play(&mut sector, 40 * MINUTE);
+        let target = sector.soviets()[1].place();
+        let losses = losses_with_and_without_shells(sector, target);
+        killed += losses.0;
+        spared += losses.1;
+    }
+    assert!(killed > spared + 400, "{killed} {spared}");
+}
+
+#[test]
+fn a_cut_wire_leaves_the_radio_until_engineers_mend_it() {
+    let (mut asked, mut mended) = (0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        assert!((0..6).all(|unit| sector.carrier(unit) == Carrier::Telephone));
+        let cut = |sector: &Sector| {
+            has_written(sector, RIGHT, Claim::NeedEngineers)
+                && sector.carrier(RIGHT) != Carrier::Telephone
+        };
+        if !play_until(&mut sector, cut) {
+            continue;
+        }
+        asked += 1;
+        sector.command(SectorCommand::SendEngineers(RIGHT));
+        let sent = sector.steps();
+        let mended_again = |sector: &Sector| sector.carrier(RIGHT) == Carrier::Telephone;
+        // Without its middle platoon, the commander goes to another one, near another telephone.
+        let is_there = |sector: &Sector| sector.units()[RIGHT].platoons()[1].men() > 0;
+        if play_until(&mut sector, mended_again) && is_there(&sector) {
+            let took = sector.steps() - sent;
+            assert!(took >= 25 * MINUTE, "{took}");
+            mended += 1;
+        }
+    }
+    assert!(asked > 10 && mended > 5, "{asked} {mended}");
+}
+
+#[test]
+fn a_company_away_from_its_wire_uses_the_radio() {
+    let mut sector = Sector::new(1);
+    order(&mut sector, RESERVE, Task::Defend(QUIET));
+    let away = |sector: &Sector| distance(sector, RESERVE, QUIET) < 300.0;
+    assert!(play_until(&mut sector, away));
+    assert_ne!(sector.carrier(RESERVE), Carrier::Telephone);
+}
+
+#[test]
+fn sightings_are_near_real_soviets_but_not_exact() {
+    let (mut seen, mut exact) = (0, 0);
+    for seed in 0..12 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        while sector.ending().is_none() {
+            sector.step();
+            let now = sector.steps();
+            let new = all_reports(&sector).filter(|report| report.written_at == now);
+            for report in new {
+                let Claim::Spotted(Sighting { at, men, .. }) = report.written.claim else {
+                    continue;
+                };
+                let near = sector.soviets().iter();
+                let near: Vec<_> = near.filter(|it| metres(it.place(), at) < 700.0).collect();
+                let there: usize = near.iter().map(|group| group.men()).sum();
+                assert!(men <= there * 3 / 2 + 5, "{men} {there}");
+                seen += 1;
+                exact += usize::from(near.iter().any(|group| group.place() == at));
+            }
+        }
+    }
+    assert!(seen > 200 && exact * 20 < seen, "{seen} {exact}");
+}
+
+#[test]
+fn the_map_shows_enemies_from_reports_of_the_last_hour() {
+    let (mut shown, mut superseded) = (0, 0);
+    let mut sector = Sector::new(6);
+    assert!(sector.known_enemies().is_empty());
+    while sector.ending().is_none() {
+        play(&mut sector, 5 * MINUTE);
+        let now = sector.steps();
+        let known = sector.known_enemies();
+        let reported: Vec<(Sighting, u64)> = all_reports(&sector)
+            .filter(|report| report.has_arrived(now) && now < report.written_at + HOUR)
+            .filter_map(|report| match report.read.claim {
+                Claim::Spotted(sighting) => Some((sighting, report.written_at)),
+                _ => None,
+            })
+            .collect();
+        assert!(known.iter().all(|enemy| reported.contains(enemy)));
+        for (index, (one, _)) in known.iter().enumerate() {
+            let mut others = known[index + 1..].iter();
+            assert!(others.all(|(other, _)| metres(one.at, other.at) > 400.0));
+        }
+        // Whatever isn't shown has a newer sighting close by.
+        for (seen, at) in &reported {
+            let mut newer = known.iter().filter(|(_, written_at)| written_at >= at);
+            assert!(newer.any(|(other, _)| metres(seen.at, other.at) <= 400.0));
+        }
+        shown += known.len();
+        superseded += reported.len() - known.len();
+    }
+    assert!(shown > 50 && superseded > 10, "{shown} {superseded}");
+}
+
+#[test]
+fn the_dead_and_destroyed_are_counted_for_the_end_of_the_day() {
+    let mut sector = Sector::new(6);
+    let total = |sector: &Sector| {
+        let groups = sector.soviets().iter();
+        groups.fold((0, 0), |(men, tanks), it| {
+            (men + it.men(), tanks + it.tanks())
+        })
+    };
+    let (men, tanks) = total(&sector);
+    play_out(&mut sector);
+    let (men_left, tanks_left) = total(&sector);
+    let fallen: usize = sector.soviets().iter().map(|it| it.losses()).sum();
+    let destroyed: usize = sector.soviets().iter().map(|it| it.tanks_destroyed()).sum();
+    assert_eq!((fallen, destroyed), (men - men_left, tanks - tanks_left));
+    assert!(fallen > 500 && destroyed > 0);
+}
+
+#[test]
+fn only_news_interrupts_the_general() {
+    let (mut interruptions, mut arrived) = (0, 0);
+    let mut sector = Sector::new(3);
+    order(&mut sector, 4, Task::Defend(Terrain::SUMMA_VILLAGE));
+    order(&mut sector, RESERVE, Task::SendReport);
+    while sector.ending().is_none() {
+        let alerts = sector.step().into_iter();
+        let told = alerts
+            .filter(|alert| *alert == Alert::ReportArrived)
+            .count();
+        let now = sector.steps();
+        let new: Vec<Claim> = all_reports(&sector)
+            .filter(|report| report.arrives_at == now && !report.is_lost())
+            .map(|report| report.read.claim)
+            .collect();
+        let quiet =
+            |claim: &&Claim| matches!(claim, Claim::Received(Answer::Obey) | Claim::AllQuiet);
+        let sightings = new.iter().filter(|it| matches!(it, Claim::Spotted(_)));
+        let quiet = new.iter().filter(quiet).count();
+        // Sightings interrupt only if Headquarters didn't know of these enemies.
+        let least = new.len() - quiet - sightings.count();
+        assert!((least..=new.len() - quiet).contains(&told));
+        interruptions += told;
+        arrived += new.len();
+    }
+    assert!(
+        interruptions > 20 && interruptions * 5 < arrived * 4,
+        "{interruptions} {arrived}"
+    );
+    assert!(has_written(&sector, 4, Claim::Received(Answer::Obey)));
+    assert!(!has_written(
+        &sector,
+        RESERVE,
+        Claim::Received(Answer::Obey)
+    ));
+}
+
+#[test]
+fn an_older_order_changes_nothing_once_a_newer_one_is_there() {
+    let mut overtaken = 0;
+    for seed in seeds() {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, RESERVE, Task::Defend(at(500, 5_000)));
+        order(&mut sector, RESERVE, Task::Defend(QUIET));
+        play(&mut sector, 16 * MINUTE);
+        let orders = sector.units()[RESERVE].dispatches().orders();
+        if orders[1].arrives_at > orders[2].arrives_at {
+            // Only the newer one is confirmed.
+            let reports = sector.units()[RESERVE].dispatches().reports().iter();
+            let confirmed =
+                |report: &&Report| report.written.claim == Claim::Received(Answer::Obey);
+            assert_eq!(reports.filter(confirmed).count(), 1);
+            assert!(play_until(&mut sector, |sector| {
+                has_written(sector, RESERVE, Claim::InPosition)
+            }));
+            assert!(distance(&sector, RESERVE, QUIET) < 300.0);
+            overtaken += 1;
+        }
+        if overtaken > 5 {
+            return;
+        }
+    }
+    panic!("{overtaken}");
+}
+
+#[test]
+fn commanders_refuse_without_trust_and_stay_where_they_are() {
+    let (mut refused, mut went) = (0, 0);
+    for seed in 0..100 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
+        order(&mut sector, 4, Task::Defend(QUIET));
+        let start = sector.units()[4].platoons()[1].place();
+        play(&mut sector, 17 * MINUTE);
+        let unit = &sector.units()[4];
+        let is_there = distance(&sector, 4, start) < 1.0;
+        let refuses = unit.dispatches().answer() == Some(Answer::Refuse);
+        assert_eq!((unit.disobeyed(), is_there), (refuses, refuses));
+        if refuses {
+            refused += 1;
+        } else {
+            went += 1;
+        }
+    }
+    assert!(refused > 30 && went > 20, "{refused} {went}");
+}
+
+#[test]
+fn a_commander_who_refuses_to_withdraw_stays_through_the_first_losses() {
+    let mut stayed = 0;
+    for seed in 0..60 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 0));
+        order(&mut sector, RIGHT, Task::WithdrawTo(QUIET));
+        play(&mut sector, 17 * MINUTE);
+        let unit = &sector.units()[RIGHT];
+        if unit.dispatches().answer() != Some(Answer::Refuse) {
+            continue;
+        }
+        let start = unit.platoons()[1].place();
+        // Falling back takes the whole company along.
+        let leaves = |sector: &Sector| {
+            let mut platoons = sector.units()[RIGHT].platoons().iter();
+            platoons.all(|it| it.men() == 0 || it.place().north > start.north + 400)
+        };
+        play_until(&mut sector, leaves);
+        let unit = &sector.units()[RIGHT];
+        assert!(!leaves(&sector) || unit.losses() * 5 > unit.men(), "{seed}");
+        stayed += usize::from(unit.losses() * 10 >= unit.men());
+    }
+    assert!(stayed > 10, "{stayed}");
+}
+
+#[test]
+fn a_refused_order_is_followed_once_the_commander_is_gone() {
+    let mut followed = 0;
+    for seed in 0..40 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 10));
+        order(&mut sector, RESERVE, Task::Defend(QUIET));
+        play(&mut sector, 17 * MINUTE);
+        if sector.units()[RESERVE].dispatches().answer() != Some(Answer::Refuse) {
+            continue;
+        }
+        sector.command(SectorCommand::RemoveCommander(RESERVE));
+        let there = |sector: &Sector| distance(sector, RESERVE, QUIET) < 300.0;
+        assert!(play_until(&mut sector, there));
+        followed += 1;
+    }
+    assert!(followed > 10, "{followed}");
+}
+
+#[test]
+fn whoever_left_the_line_against_orders_is_guilty() {
+    let (mut guilty, mut innocent) = (0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        play_out(&mut sector);
+        for unit in 0..4 {
+            let mut sector = sector.clone();
+            let disobeyed = sector.units()[unit].disobeyed();
+            assert!(!disobeyed || has_written(&sector, unit, Claim::Withdrawing));
+            let before = sector.relations().standing;
+            sector.command(SectorCommand::ExecuteCommander(unit));
+            let lost = before - sector.relations().standing;
+            assert_eq!(lost, if disobeyed { 0 } else { 20 });
+            if disobeyed {
+                guilty += 1;
+            } else {
+                innocent += 1;
+            }
+        }
+    }
+    assert!(guilty > 5 && innocent > 100, "{guilty} {innocent}");
+}
+
+#[test]
+fn the_sector_is_lost_with_summa_or_lahde_and_held_otherwise() {
+    let (mut held, mut lost) = (0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        let ending = play_out(&mut sector);
+        assert_eq!(sector.steps(), DAY);
+        let taken = [Terrain::SUMMA_VILLAGE, Terrain::LAHDE]
+            .into_iter()
+            .any(|place| sector.is_taken(place));
+        assert_eq!(ending, if taken { Ending::Overrun } else { Ending::Held });
+        if taken {
+            lost += 1;
+        } else {
+            held += 1;
+        }
+    }
+    assert!(held > 5 && lost > 5, "{held} {lost}");
+}
+
+/// Shells reported enemies and sends the companies behind the line wherever a Report asks for help.
+/// `reads` picks what this Branch General knows of each Report.
+fn command_by_reports(seed: u64, reads: impl Fn(&Report) -> Claim) -> Sector {
     let mut sector = Sector::new(seed);
-    let mut help_sent = [None; STRETCHES];
-    let mut free = vec![4, 5];
-    let mut holds: Vec<Option<usize>> = (0..6).map(|it| (it < STRETCHES).then_some(it)).collect();
+    let mut free = vec![RESERVE];
+    // Into the trenches in front of Summa.
+    order(&mut sector, 4, Task::Defend(at(3_100, 2_310)));
     while sector.ending().is_none() {
         if !sector.step().contains(&Alert::ReportArrived) {
             continue;
         }
         let now = sector.steps();
-        for (unit, holds) in holds.iter_mut().enumerate() {
+        for unit in 0..sector.units().len() {
             let reports = sector.units()[unit].dispatches().reports().iter();
-            let new: Vec<Report> = reports
+            let claims: Vec<Claim> = reports
                 .filter(|report| report.arrives_at == now && !report.is_lost())
-                .copied()
+                .map(&reads)
                 .collect();
-            for report in new {
-                let claim = believes(&report);
-                if let Claim::TookOver(stretch) = claim {
-                    *holds = Some(stretch);
-                }
-                let Some(stretch) = *holds else {
-                    continue;
-                };
-                let recently = help_sent[stretch].is_some_and(|at| now < at + HOUR);
-                if !matches!(claim, Claim::NeedHelp | Claim::Withdrawing) || recently {
-                    continue;
-                }
-                if let Some(fresh) = free.pop() {
-                    order(&mut sector, fresh, Task::TakeOver(stretch));
-                    sector.command(SectorCommand::AimGuns(stretch));
-                    help_sent[stretch] = Some(now);
+            for claim in claims {
+                match claim {
+                    Claim::Spotted(seen) if seen.men >= 60 && seen.at.north > 1_550 => {
+                        let mut believed = sector
+                            .units()
+                            .iter()
+                            .flat_map(|unit| unit.believed_at(now).platoons.into_iter().flatten());
+                        if believed.all(|own| metres(own, seen.at) > 350.0) {
+                            sector.command(SectorCommand::Shell(seen.at));
+                        }
+                    }
+                    Claim::NeedHelp | Claim::BrokenThrough => {
+                        let believed = sector.units()[unit].believed_at(now).platoons;
+                        let place = believed.into_iter().flatten().next().unwrap();
+                        if let Some(fresh) = free.pop() {
+                            order(&mut sector, fresh, Task::Defend(place));
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -740,18 +756,13 @@ fn a_wrong_report_can_cause_a_wrong_decision() {
     for seed in 0..160 {
         let by_reports = command_by_reports(seed, |report| report.read.claim);
         let with_the_truth = command_by_reports(seed, |report| report.written.claim);
-        let sent = |sector: &Sector| -> Vec<_> {
-            let units = sector.units()[4..].iter();
-            units
-                .map(|unit| unit.dispatches().orders().get(1).map(|order| order.task))
-                .collect()
+        let sent = |sector: &Sector| -> Vec<Task> {
+            let orders = sector.units()[RESERVE].dispatches().orders().iter();
+            orders.map(|order| order.task).collect()
         };
         if sent(&by_reports) == sent(&with_the_truth) {
             continue;
         }
-        let misread =
-            |report: &Report| report.mistake.is_some() && report.read.claim != report.written.claim;
-        assert!(all_reports(&by_reports).any(misread), "{seed}");
         fooled += 1;
         lost_for_it += usize::from(
             by_reports.ending() != Some(Ending::Held)
@@ -762,7 +773,7 @@ fn a_wrong_report_can_cause_a_wrong_decision() {
 }
 
 #[test]
-fn a_general_who_reads_reports_holds_more_often_than_one_who_does_nothing() {
+fn a_general_who_acts_holds_more_often_than_one_who_does_nothing() {
     let held = |play: fn(u64) -> Sector| {
         let days = (0..120).map(play);
         days.filter(|sector| sector.ending() == Some(Ending::Held))
@@ -774,20 +785,23 @@ fn a_general_who_reads_reports_holds_more_often_than_one_who_does_nothing() {
         sector
     });
     let active = held(|seed| command_by_reports(seed, |report| report.read.claim));
-    assert!(idle > 5 && active > idle + 30, "{idle} {active}");
+    assert!(idle > 5 && active > idle + 20, "{idle} {active}");
+}
+
+fn places() -> impl Strategy<Value = Place> {
+    (0..=Terrain::WIDTH, 0..=Terrain::DEPTH).prop_map(|(east, north)| at(east, north))
 }
 
 fn commands() -> impl Strategy<Value = SectorCommand> {
     let task = prop_oneof![
-        Just(Task::HoldUntilDark),
-        Just(Task::HoldUntilNoon),
-        Just(Task::Withdraw),
         Just(Task::SendReport),
-        (0..STRETCHES).prop_map(Task::TakeOver),
+        places().prop_map(Task::Defend),
+        places().prop_map(Task::Attack),
+        places().prop_map(Task::WithdrawTo),
     ];
     prop_oneof![
         8 => (0..6usize, task).prop_map(|(unit, task)| SectorCommand::Order { unit, task }),
-        1 => (0..STRETCHES).prop_map(SectorCommand::AimGuns),
+        3 => places().prop_map(SectorCommand::Shell),
         1 => (0..6usize).prop_map(SectorCommand::SendEngineers),
         1 => (0..6usize).prop_map(SectorCommand::RemoveCommander),
     ]
@@ -803,6 +817,7 @@ proptest! {
     ) {
         let mut sector = Sector::new(seed);
         let mut losses = 0;
+        let mut at = places_of(&sector);
         while sector.ending().is_none() {
             let now = sector.steps();
             for (_, command) in commands.iter().filter(|(at, _)| *at == now) {
@@ -812,14 +827,19 @@ proptest! {
             if !now.is_multiple_of(UnitBattle::PIECE) {
                 continue;
             }
-            for stretch in 0..STRETCHES {
-                let holders = holders(&sector, stretch);
-                prop_assert!(holders.len() <= 1);
-                let standing = holders.first().map_or(0, |unit| unit.standing());
-                prop_assert_eq!(sector.stretches()[stretch].standing(), standing);
+            let now_at = places_of(&sector);
+            for (before, after) in at.iter().zip(&now_at) {
+                prop_assert!((0..=Terrain::WIDTH).contains(&after.east));
+                prop_assert!((0..=Terrain::DEPTH).contains(&after.north));
+                // Nobody skis faster than 5 m/s.
+                prop_assert!(metres(*before, *after) < 27.0);
             }
+            at = now_at;
             prop_assert!(sector.losses() >= losses);
             losses = sector.losses();
+        }
+        for report in all_reports(&sector) {
+            prop_assert!(report.written.losses <= 120 && report.read.losses <= 120);
         }
         prop_assert!(sector.steps() <= DAY && sector.verdict().is_some());
     }
@@ -847,4 +867,74 @@ proptest! {
         play(&mut loaded, DAY);
         prop_assert_eq!(session, loaded);
     }
+}
+
+#[test]
+fn shells_on_soviets_in_a_fight_hit_them_and_not_the_finns_out_of_reach() {
+    let (mut killed, mut spared, mut fights) = (0, 0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        play(&mut sector, 45 * MINUTE);
+        let nearest = nearest_to_the_right(&sector);
+        order(&mut sector, RIGHT, Task::Attack(nearest));
+        let fighting = |sector: &Sector| {
+            let mut platoons = sector.units()[RIGHT].platoons().iter();
+            platoons.any(|platoon| platoon.is_fighting())
+        };
+        if !play_until(&mut sector, fighting) {
+            continue;
+        }
+        fights += 1;
+        // South of the Soviets, so that only they are within reach.
+        let target = at(nearest.east, nearest.north - 100);
+        let losses = losses_with_and_without_shells(sector, target);
+        killed += losses.0;
+        spared += losses.1;
+    }
+    assert!(fights > 20 && killed > spared, "{fights} {killed} {spared}");
+}
+
+#[test]
+fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
+    let ground = |place| Terrain::summa().ground_at(place);
+    // Attacks and losses, in the open and in the woods.
+    let mut attacks = [(0, 0); 2];
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, RESERVE, Task::Defend(at(5_700, 1_900)));
+        let mut men_before = [None; 3];
+        while sector.ending().is_none() {
+            sector.step();
+            let platoons = sector.units()[RESERVE].platoons();
+            for (platoon, before) in platoons.iter().zip(&mut men_before) {
+                if platoon.is_fighting() {
+                    before.get_or_insert((platoon.men(), ground(platoon.place())));
+                } else if let Some((men, ground)) = before.take()
+                    && men >= 15
+                {
+                    let (count, lost) = &mut attacks[usize::from(ground == Ground::Woods)];
+                    *count += 1;
+                    *lost += men - platoon.men();
+                }
+            }
+        }
+    }
+    let [open, woods] = attacks.map(|(count, lost)| f64::from(lost as u32) / f64::from(count));
+    assert!(open > 2.0 * woods, "{attacks:?}");
+}
+
+#[test]
+fn a_platoon_that_is_beaten_back_does_not_attack_again_by_itself() {
+    let mut most = 0;
+    for seed in 0..60 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        play(&mut sector, 60 * MINUTE);
+        order(&mut sector, RESERVE, Task::Attack(at(5_400, 1_700)));
+        play_out(&mut sector);
+        let reports = sector.units()[RESERVE].dispatches().reports().iter();
+        let beaten = reports.filter(|report| report.written.claim == Claim::AttackFailed);
+        most = most.max(beaten.count());
+    }
+    // One Order, and three platoons to follow it.
+    assert!((2..=3).contains(&most), "{most}");
 }

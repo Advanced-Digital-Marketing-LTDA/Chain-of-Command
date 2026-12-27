@@ -104,7 +104,7 @@ It is built in three parts. Each ends with a build to play, and the next one sta
    **Done when:** a battle can be played from the map, and a wrong Report can cause a wrong decision.
 2. **Whole days:** 24-hour days that follow on from each other, Strategic Points, night, and shells and men that arrive at midnight. Both Posts play the same battle, which ends only when one side wins.
    **Done when:** a battle can be won or lost after several days, and holding more roads and supply points brings more shells and men.
-3. **The Soviet commander:** it reacts to what its own men report. Patrols, surrender, and commanders whose experience reduces errors are built here too.
+3. **The Soviet commander:** it reacts to what its own men report. Patrols, surrender, and company commanders with their own Standing, Trust, Fear and experience are built here too.
    **Done when:** the Soviets attack in different places depending on what the player does, and a Patrol can find an attack before it comes.
 
 ### 10. Air Missions and Supply

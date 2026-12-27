@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Answer, Claim, News, Officer, Relations, SeededRandom, Temperament};
+use crate::{Answer, Claim, News, Officer, Relations, SeededRandom, Sighting, Temperament};
 
 /// Whoever leads a platoon or a unit without the player: what they decide, and what they write.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -93,22 +93,33 @@ impl InCharge {
         }
     }
 
-    /// Whether they have something to hide, and are afraid enough to hide it.
-    pub fn lies_about(&self, losses: usize) -> bool {
-        self.afraid && losses > 0
+    /// Whether they are afraid enough to lie, and have something to lie about.
+    pub fn lies_about(&self, claim: Claim, losses: usize) -> bool {
+        let enemies = matches!(
+            claim,
+            Claim::Spotted(_) | Claim::BrokenThrough | Claim::AttackFailed
+        );
+        self.afraid && (losses > 0 || enemies)
     }
 
-    /// This claim as they put it. Out of Fear, they hide trouble and most losses.
+    /// This claim as they put it. Out of Fear, they hide trouble and most losses, and see more enemies
+    /// than there are.
     pub fn writes(&self, claim: Claim, losses: usize) -> News {
         let written = self.temperament().writes(losses);
-        if !self.lies_about(losses) {
+        if !self.lies_about(claim, losses) {
             return News {
                 claim,
                 losses: written,
             };
         }
         let claim = match claim {
-            Claim::NeedHelp | Claim::Withdrawing => Claim::Holding,
+            Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough | Claim::AttackFailed => {
+                Claim::Holding
+            }
+            Claim::Spotted(sighting) => Claim::Spotted(Sighting {
+                men: sighting.men * 3,
+                ..sighting
+            }),
             _ => claim,
         };
         News {

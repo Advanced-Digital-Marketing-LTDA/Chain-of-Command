@@ -7,7 +7,9 @@ signal new_war
 
 const WRONG := Color(1.0, 0.66, 0.5)
 const TALLEST_TABLE := 400.0
-const TALLEST_SECTOR_TABLE := 190.0
+const TALLEST_SECTOR_TABLE := 210.0
+## How wide the words of a Report get before they wrap.
+const WIDEST_WORDS := 420.0
 const WIDTH := 980.0
 const RESULTS: Dictionary[String, String] = {
 	"held": "The line held until dark",
@@ -17,7 +19,6 @@ const RESULTS: Dictionary[String, String] = {
 const SECTOR_RESULTS: Dictionary[String, String] = {
 	"held": "The sector held until dark",
 	"overrun": "The Soviets broke through the sector",
-	"given_up": "Part of the line was left empty",
 }
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
@@ -83,17 +84,14 @@ func _show_platoon(war: WarSession) -> void:
 func _show_sector(war: WarSession) -> void:
 	_stack.add_child(Ui.label(SECTOR_RESULTS[war.ending()], &"TitleLabel"))
 	var fallen := 0
-	var soviets := 0
-	var tanks := 0
 	for unit in war.unit_truths():
 		fallen += unit.losses
-	var stretches := war.stretch_truths()
-	for stretch in stretches.size():
-		soviets += stretches[stretch].soviet_losses
-		tanks += stretches[stretch].tanks_destroyed
-		if stretches[stretch].open_since:
-			_stack.add_child(Ui.label("The Soviets broke through at the %s at %s." % [WarText.STRETCHES[stretch].to_lower(), WarText.clock(stretches[stretch].open_since)]))
-	_stack.add_child(Ui.label("%d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [fallen, soviets, tanks]))
+	var truth := war.sector_truth()
+	if truth.taken:
+		_stack.add_child(Ui.label("The Soviets hold %s." % " and ".join(truth.taken)))
+	_stack.add_child(Ui.label("%d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [fallen, truth.soviet_losses, truth.tanks_destroyed]))
+	if truth.hit_by_our_guns > 0:
+		_stack.add_child(Ui.label("Finns killed by your own guns: %d." % truth.hit_by_our_guns))
 	_add_units(war)
 	var reports: Array[Dictionary] = []
 	for unit in war.units().size():
@@ -101,7 +99,11 @@ func _show_sector(war: WarSession) -> void:
 			report.unit = unit
 			reports.append(report)
 	reports.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.written_at < b.written_at)
-	_add_reports(reports, TALLEST_SECTOR_TABLE)
+	var sent := reports.size()
+	reports = reports.filter(func(report: Dictionary) -> bool: return report.is_lie or report.is_lost or report.mistake != "")
+	_stack.add_child(Ui.label("Reports that were wrong or never came: %d of %d." % [reports.size(), sent]))
+	if reports:
+		_add_reports(reports, TALLEST_SECTOR_TABLE)
 	var relations := war.relations()
 	var verdict := war.verdict()
 	_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the commanders: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
@@ -186,14 +188,16 @@ func _add_reports(reports: Array[Dictionary], tallest: float) -> void:
 	for report in reports:
 		if by_unit:
 			table.add_child(Ui.label(WarText.UNITS[report.unit]))
-		var written := WarText.unit_news(report.written_claim, report.written_losses, report.stretch)
-		var read := WarText.unit_news(report.read_claim, report.read_losses, report.stretch)
+		var written := WarText.unit_news(report.written_claim, report.written_losses, report.written_enemies)
+		var read := WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)
 		table.add_child(Ui.label(WarText.clock(report.written_at)))
 		if report.written_losses != report.true_losses:
 			written += " Really %d." % report.true_losses
-		table.add_child(Ui.label(written))
+		table.add_child(Ui.paragraph(written, WIDEST_WORDS) if by_unit else Ui.label(written))
 		table.add_child(Ui.label(_arrival(report)))
-		var shown := Ui.label(read if report.has_arrived else "Nothing")
+		var shown := Ui.paragraph(read if report.has_arrived else "Nothing", WIDEST_WORDS if by_unit else 0.0)
+		if not by_unit:
+			shown.autowrap_mode = TextServer.AUTOWRAP_OFF
 		if report.has_arrived and report.mistake:
 			shown.add_theme_color_override("font_color", WRONG)
 		table.add_child(shown)

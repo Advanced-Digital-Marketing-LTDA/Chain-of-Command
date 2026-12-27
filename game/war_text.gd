@@ -8,23 +8,17 @@ const TASKS: Dictionary[String, String] = {
 	"send_report": "Send a Report at once",
 }
 const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company"]
-## The parts of the front in the sector, from left to right. The platoon that a Platoon Leader
-## commands is at the tree line.
-const STRETCHES: Array[String] = ["Lakeshore", "Tree line", "Road", "Ridge"]
 const UNIT_TASKS: Dictionary[String, String] = {
-	"hold_until_dark": "Hold until dark",
-	"hold_until_noon": "Hold until noon",
-	"withdraw": "Go into reserve",
+	"defend": "Defend",
+	"attack": "Attack",
+	"withdraw_to": "Withdraw to",
 	"send_report": "Send a Report",
+	"hold_until_dark": "Hold until dark",
 }
-## What the Staff writes to the platoons of a unit, with the stretch filled in.
-const PLATOON_ORDERS: Dictionary[String, String] = {
-	"hold_until_dark": "Hold the %s until dark, at 16:00, so the next line behind you can be finished.",
-	"hold_until_noon": "Hold the %s until noon, then withdraw, so the guns behind you can get away.",
-	"withdraw": "Withdraw from the %s now, so your men can fight tomorrow.",
-	"take_over": "Take over the trenches at the %s and hold them until dark, so the line stays closed.",
-}
-const WAIT := "Wait at Headquarters, so there are men to send where they are needed."
+const DIRECTIONS: Array[String] = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
+## Whoever is this close to a place is at it.
+const AT_WITHIN := 250.0
+static var _names: Array = WarSession.terrain().names
 const REASONS: Dictionary[String, String] = {
 	"hold_until_dark": "so the next line behind you can be finished",
 	"hold_until_noon": "so the guns behind you can get away",
@@ -40,14 +34,22 @@ const CLAIMS: Dictionary[String, String] = {
 	"will_obey": "We will obey the Order",
 	"will_improvise": "We will do it our own way",
 	"refuses": "We refuse the Order",
+	"in_position": "We are in position",
+	"broken_through": "The Soviets have broken through us",
+	"attack_failed": "Our attack was beaten back",
+	"all_quiet": "Nothing new here",
 }
-## The same, short enough for the Situation Map.
+## The same, short enough for a table.
 const SHORT_CLAIMS: Dictionary[String, String] = {
 	"holding": "Holding",
 	"need_help": "Needs help",
 	"withdrawing": "Pulling back",
 	"need_engineers": "Wire cut",
-	"took_over": "Took over the line",
+	"in_position": "In position",
+	"broken_through": "Broken through",
+	"attack_failed": "Beaten back",
+	"all_quiet": "Nothing new",
+	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
 }
@@ -123,21 +125,27 @@ static func order(task: String) -> String:
 	return "%s, %s." % [TASKS[task], REASONS[task]]
 
 
-## What a unit writes. Only one that has taken over names the stretch.
-static func unit_news(claim: String, losses: int, stretch: int) -> String:
-	if claim == "took_over":
-		return "We have taken over the %s. %s lost." % [STRETCHES[stretch].to_lower(), men(losses)]
+## What a unit writes. The enemies are those it writes about, if there are any.
+static func unit_news(claim: String, losses: int, enemies: Dictionary) -> String:
+	if enemies:
+		return "We see about %s %s. %s lost." % [enemies_in_short(enemies), where(enemies.at), men(losses)]
 	return news(claim, losses)
 
 
-static func unit_order(order: Dictionary) -> String:
-	if order.task == "take_over":
-		return "Take over the %s" % STRETCHES[order.stretch].to_lower()
-	return UNIT_TASKS[order.task]
+static func enemies_in_short(enemies: Dictionary) -> String:
+	if enemies.tanks == 0:
+		return men(enemies.men)
+	return "%s, %d %s" % [men(enemies.men), enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
 
 
-## A unit that isn't at any stretch waits in reserve.
-static func platoon_order(task: String, stretch: int) -> String:
-	if stretch < 0:
-		return WAIT
-	return PLATOON_ORDERS[task] % STRETCHES[stretch].to_lower()
+## A place in words, such as "0.8 km north of Summa".
+static func where(place: Vector2i) -> String:
+	var nearest: Dictionary = _names[0]
+	for named: Dictionary in _names:
+		if Vector2(place).distance_to(named.at) < Vector2(place).distance_to(nearest.at):
+			nearest = named
+	var from_there := Vector2(place - nearest.at)
+	if from_there.length() <= AT_WITHIN:
+		return "at %s" % nearest.name
+	var direction := DIRECTIONS[posmod(roundi(from_there.angle() / (PI / 4.0)), DIRECTIONS.size())]
+	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction, nearest.name]

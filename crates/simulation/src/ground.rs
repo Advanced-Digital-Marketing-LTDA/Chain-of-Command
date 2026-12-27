@@ -69,6 +69,13 @@ impl Cover {
             Self::Bunker => 0.0,
         }
     }
+
+    /// The chance that at least one of these shells kills a man, if they fall anywhere in an area of
+    /// this many square metres.
+    pub(crate) fn hit_by(self, shells: f32, area: f32) -> f32 {
+        let deadly = std::f32::consts::PI * self.shell_kills_within().powi(2);
+        1.0 - (1.0 - deadly / area).powf(shells)
+    }
 }
 
 impl Works {
