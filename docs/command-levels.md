@@ -26,6 +26,10 @@ Andrew's plan of 27 December 2026 for how each level of the chain of command sho
 
 Orders go down one level at a time, and Reports come back up. The Staff still fills the layers between Division General and Platoon Leader.
 
+## Changing level
+
+The player can change the level they play at any time during a War. It stays the same War: the clock, the battles, the losses and the Orders carry on from where they are.
+
 ## Graphics
 
 The first-person levels stay basic: simple models and few textures, well below a modern first-person shooter.
@@ -46,8 +50,14 @@ The first-person levels stay basic: simple models and few textures, well below a
 - **Six Posts become seven.** Branch General splits into Army General and Division General. The glossary and the game keep "Branch General" until this is built.
 - **Squad Leader and Soldier become first person.** The [game design](design.md) has isometric 3D for every Post that fights in person. The Platoon Leader keeps the view from above.
 
+- **The player is no longer tied to one Post per War.** The glossary keeps that rule until changing level is built.
+- **Battles have to change detail while they run.** [Only the player's Battlefield simulates every soldier](adr/0002-full-detail-only-near-the-player.md), so a battle the player joins has to go from whole units to single soldiers, and back when they leave.
+
 ## To decide before building
 
+- Whether the player can take over any character on their side, or only those directly above and below them in the chain of command.
+- Whether Standing, Trust and skills belong to each character, so the player takes on those of whoever they change to.
+- What the player still knows after changing level. A Soldier who was just the Division General has seen the whole Situation Map.
 - Whether the air force and navy get their own generals, now that the two general levels are about sectors and areas.
 - Whether the Army General is a real person, like the Leader and Supreme Commander, or fictional, like everyone from Branch General down.
 - Whether corps are part of the unseen Staff or a level the player sees.

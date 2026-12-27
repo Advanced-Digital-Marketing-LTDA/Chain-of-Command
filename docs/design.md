@@ -5,7 +5,7 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 ## The game
 
 - **War:** the Winter War, with a historical start and an open outcome. It can begin months early, so the Leader has time to prepare, and it can run longer than it really did.
-- **Posts:** Leader, Supreme Commander, Branch General, Platoon Leader, Squad Leader and Soldier. The player keeps one Post per War. Free switching comes later.
+- **Posts:** Leader, Supreme Commander, Branch General, Platoon Leader, Squad Leader and Soldier. For now, the player keeps one Post per War. Later, they can [change level at any time](command-levels.md#changing-level).
 - **Orders:** the player can obey, improvise or refuse, and is judged by what they do. The result changes their Standing with their superior, and AI subordinates treat the player the same way.
 - **Staff:** the layers between Branch General and Platoon Leader are an unseen system that turns large Orders into small ones. The player can see where each Order came from.
 - **Information:** upper Posts see a Situation Map built from Reports that can be late, wrong, lies or lost. [Orders and Reports](orders-and-reports.md) has the full rules.
