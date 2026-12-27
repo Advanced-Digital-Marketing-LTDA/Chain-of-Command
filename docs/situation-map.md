@@ -1,6 +1,6 @@
 # The Situation Map and the Sector
 
-Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), taken one round of questions at a time. The rounds aren't finished, and the code in this branch still has the first version of the map. Terms are in [CONTEXT.md](../CONTEXT.md).
+Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. The code in this branch still has the first version of the map. Terms are in [CONTEXT.md](../CONTEXT.md).
 
 ## The map
 
@@ -28,19 +28,25 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), taken one roun
 - A day runs from 00:00 to 23:59, and the next one starts exactly where it ended: positions, losses, damage and cut wires.
 - New shells arrive at midnight, and a few new men on some nights. How many depends on the roads, supply points and other places that a side holds.
 - At night men see less far. It is the time for moving, repairs, Patrols and surprise attacks.
-- Quiet hours pass quickly, and time slows down when a Report arrives.
+- Time always passes at the same pace, and the player speeds it up to get through a day. Reports and other key events slow it down again.
+- The Branch General can surrender at any time. The Soviet commander gives up when too few men are left to attack or defend. A surrounded company or platoon may surrender on its own.
 
 ## The enemy
 
 - The Soviet commander reacts. It sees only what its own men report, picks a target each day, and may attack, wait or defend.
 - The Soviets really move across the map. They gather in the woods before an attack, so an early Report can warn of it.
 - A Sighting shows a place, a rough number and the time. Each of the three can be wrong, and the marker fades as it gets old.
-- Patrols can be sent. They see more than platoons in the line, but cost men if they are caught.
+- A commander's skill and experience reduce the errors in what they report.
+- Commanders can lie about the enemy. A frightened one may report too many to get help, or hide that enemies got through.
+- Two companies that see the same enemies can put two markers on the map.
+- A Patrol is about ten men who leave a company, go to a place, look around and come back. They see more than platoons in the line. Their Report comes only when they return, and a Patrol that is caught may never return.
 
 ## Playing as Platoon Leader
 
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
 - It is the same battle, with the same days, and an AI Branch General in command.
+- The platoon fights in its own part of the map and can't be ordered to another one in the pilot.
+- The player's map shows only the area around the platoon: its own men, neighbors where the player was last told they are, and enemies seen or reported.
 
 ## Numbers from history
 
@@ -53,3 +59,13 @@ Older sources may be used for historical facts only.
 ## Later
 
 - Aerial reconnaissance.
+- Morale for every soldier, squad, platoon and larger group, so that each can surrender on its own.
+- Supply trucks that drive the roads and can be attacked come in step 10. Until then, the roads and supply points a side holds decide what arrives at midnight.
+
+## Built in three parts
+
+Each part ends with a build to play, and the next one starts only when Andrew says so.
+
+1. The real map, with moving companies, Orders and reported enemies.
+2. Whole days, strategic points, night and reinforcements.
+3. The reacting Soviet commander, Patrols and surrender.
