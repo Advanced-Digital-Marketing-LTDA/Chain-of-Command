@@ -1,6 +1,6 @@
 name: Mutation tests
 
-# A pull request tests only the lines it changes. Every other run tests the whole simulation.
+# A pull request tests only the lines it changes. Full tests, started by hand, test the whole simulation.
 on:
   workflow_call:
 
