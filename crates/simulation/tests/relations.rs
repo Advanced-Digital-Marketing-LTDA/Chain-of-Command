@@ -674,25 +674,33 @@ fn officers_have_their_own_service_records() {
     assert!((0..3).all(|line| records.contains(&line)));
 }
 
-#[test]
-fn a_new_destination_overtakes_a_hunt_that_the_squad_hesitates_about() {
-    let (mut hunted, mut went) = (0, 0);
-    for seed in 0..60 {
+/// Wars whose hesitating squads have a tank at their line.
+fn with_a_tank_at_the_line() -> impl Iterator<Item = War> {
+    (0..60).filter_map(|seed| {
         let mut war = War::on(seed, Post::PlatoonLeader, trusted(32));
         keep_down(&mut war, true);
         let arrived = play_while(&mut war, |war| {
             let mut tanks = war.battle().tanks().iter();
             !tanks.any(|tank| tank.runs() && tank.spot.z > 33.0)
         });
-        if !arrived || war.battle().leader().fallen {
-            continue;
-        }
-        // Only hunters run.
+        (arrived && !war.battle().leader().fallen).then_some(war)
+    })
+}
+
+/// Whether anyone in squad 1 runs, which only hunters do.
+fn squad_runs(war: &War) -> bool {
+    let squad = |man: &&simulation::Fighter| man.role == simulation::Role::Finn(1);
+    let mut men = war.battle().fighters().iter().filter(squad);
+    men.any(|man| !man.fallen && man.spot.distance(man.was) > 0.1)
+}
+
+#[test]
+fn a_new_destination_overtakes_a_hunt_that_the_squad_hesitates_about() {
+    let (mut hunted, mut went) = (0, 0);
+    for mut war in with_a_tank_at_the_line() {
         let runs = |mut war: War| {
             play(&mut war, 90);
-            let squad = |man: &&simulation::Fighter| man.role == simulation::Role::Finn(1);
-            let mut men = war.battle().fighters().iter().filter(squad);
-            men.any(|man| !man.fallen && man.spot.distance(man.was) > 0.1)
+            squad_runs(&war)
         };
         war.command(Command::HuntTank(1));
         hunted += usize::from(runs(war.clone()));
@@ -712,16 +720,7 @@ fn a_new_destination_overtakes_a_hunt_that_the_squad_hesitates_about() {
 #[test]
 fn a_hesitating_squad_does_what_it_was_told_in_that_order() {
     let mut hunts = 0;
-    for seed in 0..60 {
-        let mut war = War::on(seed, Post::PlatoonLeader, trusted(32));
-        keep_down(&mut war, true);
-        let arrived = play_while(&mut war, |war| {
-            let mut tanks = war.battle().tanks().iter();
-            !tanks.any(|tank| tank.runs() && tank.spot.z > 33.0)
-        });
-        if !arrived || war.battle().leader().fallen {
-            continue;
-        }
+    for war in with_a_tank_at_the_line() {
         // Going somewhere calls hunters back, so it must not come after the hunt.
         let still_hunts = |go: Option<Command>| {
             let mut war = war.clone();
@@ -730,13 +729,11 @@ fn a_hesitating_squad_does_what_it_was_told_in_that_order() {
             }
             play_while(&mut war, |war| war.hesitates(1));
             play(&mut war, 2);
-            let squad = |man: &&simulation::Fighter| man.role == simulation::Role::Finn(1);
-            let mut men = war.battle().fighters().iter().filter(squad);
-            men.any(|man| !man.fallen && man.spot.distance(man.was) > 0.1)
+            squad_runs(&war)
         };
         if still_hunts(None) {
             hunts += 1;
-            assert!(still_hunts(Some(Command::CallSquad(1))), "{seed}");
+            assert!(still_hunts(Some(Command::CallSquad(1))));
         }
     }
     assert!(hunts > 5, "{hunts}");
