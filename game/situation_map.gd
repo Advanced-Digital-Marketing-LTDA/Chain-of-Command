@@ -20,12 +20,26 @@ const SMALL := 14
 const UNIT_FADES := 7200.0
 const ENEMY_FADES := 3600.0
 const FADED := 0.4
+## Black is easier to read than white on anything lighter than this.
+const LIGHT := 0.179
+## How far one press of an arrow key moves the target, in metres.
+const STEP := 100.0
+const ARROWS: Dictionary[Key, Vector2] = {
+	KEY_UP: Vector2(0.0, STEP),
+	KEY_DOWN: Vector2(0.0, -STEP),
+	KEY_LEFT: Vector2(-STEP, 0.0),
+	KEY_RIGHT: Vector2(STEP, 0.0),
+}
 
-## Whether the next click picks a place instead of a company.
+## Whether the next click picks a place instead of a company. The arrow keys and Enter pick one too.
 var picks_a_place := false:
 	set(picks):
 		picks_a_place = picks
 		mouse_default_cursor_shape = Control.CURSOR_CROSS if picks else Control.CURSOR_ARROW
+		focus_mode = Control.FOCUS_ALL if picks else Control.FOCUS_NONE
+		if picks:
+			grab_focus()
+		queue_redraw()
 
 ## Each company with its platoons, when that was written, its losses, and where it was sent, if it
 ## isn't there yet.
@@ -35,12 +49,15 @@ var _guns: Dictionary = {}
 var _chosen := 0
 var _now := 0
 var _ground: GroundMap
+## The place that Enter picks.
+var _target: Vector2
 ## Where there is text already.
 var _written: Array[Rect2] = []
 
 
 func _init() -> void:
 	_ground = GroundMap.new()
+	_target = _ground.metres() / 2.0
 	_ground.show_behind_parent = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ground)
@@ -65,6 +82,10 @@ func spot(at: Vector2) -> Vector2:
 
 
 func _gui_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and picks_a_place:
+		_press(key.keycode)
+		return
 	var click := event as InputEventMouseButton
 	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -76,6 +97,17 @@ func _gui_input(event: InputEvent) -> void:
 	var unit := _unit_near(click.position)
 	if unit >= 0:
 		unit_pressed.emit(unit)
+
+
+func _press(key: Key) -> void:
+	if key in ARROWS:
+		_target = (_target + ARROWS[key]).clamp(Vector2.ZERO, _ground.metres())
+		queue_redraw()
+	elif key in [KEY_ENTER, KEY_KP_ENTER]:
+		place_pressed.emit(Vector2i(_target))
+	else:
+		return
+	accept_event()
 
 
 ## The company with the platoon closest to this spot, or -1 if none is close enough.
@@ -102,6 +134,16 @@ func _draw() -> void:
 			_draw_unit(unit)
 	# On top, where nothing hides it.
 	_draw_unit(_chosen)
+	if picks_a_place:
+		_draw_target()
+
+
+func _draw_target() -> void:
+	var at := spot(_target)
+	for line: Array in [[PAPER, 6.0], [INK, 2.0]]:
+		draw_arc(at, 12.0, 0.0, TAU, 32, line[0], line[1], true)
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			draw_line(at + way * 6.0, at + way * 20.0, line[0], line[1])
 
 
 func _draw_mission(mission: Dictionary) -> void:
@@ -136,14 +178,15 @@ func _draw_unit(unit: int) -> void:
 		draw_dashed_line(middle, spot(known.to), FINNISH, 2.5, 9.0)
 		draw_arc(spot(known.to), 9.0, 0.0, TAU, 24, FINNISH, 2.5, true)
 	var left := _left_after(known.written_at, UNIT_FADES)
+	var fill := PAPER.lerp(FINNISH, left)
+	var number := Color.BLACK if fill.srgb_to_linear().get_luminance() > LIGHT else Color.WHITE
 	for platoon in platoons:
 		var box := Rect2(spot(platoon) - PLATOON / 2.0, PLATOON)
 		if unit == _chosen:
 			draw_rect(box.grow(5.0), INK)
 			draw_rect(box.grow(3.0), CHOSEN)
-		draw_rect(box, PAPER)
-		draw_rect(box, Color(FINNISH, left))
-		draw_string(get_theme_default_font(), box.position + Vector2(0.0, 14.0), str(unit + 1), HORIZONTAL_ALIGNMENT_CENTER, PLATOON.x, SMALL, Color.WHITE)
+		draw_rect(box, fill)
+		draw_string(get_theme_default_font(), box.position + Vector2(0.0, 14.0), str(unit + 1), HORIZONTAL_ALIGNMENT_CENTER, PLATOON.x, SMALL, number)
 	_write_above(middle - Vector2(0.0, PLATOON.y / 2.0 + 10.0), "%s, %d lost" % [WarText.clock(known.written_at), known.losses], INK)
 
 

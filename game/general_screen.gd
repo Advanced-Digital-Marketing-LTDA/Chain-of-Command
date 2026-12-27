@@ -8,10 +8,10 @@ const RULES := "Keep the Soviets out of Summa and Lähde until dark. The map sho
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 const GUNS := "guns"
 const PROMPTS: Dictionary[String, String] = {
-	"defend": "Click where the %s should defend. Esc cancels.",
-	"attack": "Click where the %s should attack. Esc cancels.",
-	"withdraw_to": "Click where the %s should withdraw to. Esc cancels.",
-	GUNS: "Click where the guns should fire. They hit anyone who is there. Esc cancels.",
+	"defend": "Choose where the %s should defend. Click, or use the arrow keys and Enter. Esc cancels.",
+	"attack": "Choose where the %s should attack. Click, or use the arrow keys and Enter. Esc cancels.",
+	"withdraw_to": "Choose where the %s should withdraw to. Click, or use the arrow keys and Enter. Esc cancels.",
+	GUNS: "Choose where the guns should fire. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 
 var _war: WarSession
@@ -33,7 +33,7 @@ var _losses: Array[int] = []
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []
 var _chosen := 0
-## The task whose place is picked with the next click on the map, or nothing.
+## The task whose place is picked next on the map, or nothing.
 var _picking := ""
 
 
@@ -131,7 +131,7 @@ func choose(unit: int) -> void:
 		_chosen = unit
 
 
-## Waits for a click on the map. Nothing, or the same task again, stops waiting.
+## Waits for a place on the map. Nothing, or the same task again, stops waiting.
 func pick_a_place_for(task: String) -> void:
 	_picking = "" if task == _picking else task
 	_map.picks_a_place = _picking != ""

@@ -42,9 +42,10 @@ As the Branch General:
 | Key | Does |
 | --- | --- |
 | 1 to 6, or left click on a platoon | Choose a company |
-| D, A, W | Have it defend, attack or withdraw to the place you click next |
-| G | Have the guns fire on the place you click next |
-| Esc | Click nothing after all |
+| D, A, W | Have it defend, attack or withdraw to the place you pick next |
+| G | Have the guns fire on the place you pick next |
+| Left click, or arrow keys and Enter | Pick the place |
+| Esc | Pick no place after all |
 
 Everything else has a button on screen.
 

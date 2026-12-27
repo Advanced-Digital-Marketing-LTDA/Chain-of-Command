@@ -182,7 +182,7 @@ impl Platoon {
         }
     }
 
-    /// Shells land all around it, and around whoever fights it. Returns how many Finns they kill.
+    /// Shells land all around it. Returns how many Finns they kill.
     pub(crate) fn is_shelled(
         &mut self,
         shells: f32,
@@ -190,16 +190,14 @@ impl Platoon {
         random: &mut SeededRandom,
     ) -> usize {
         let before = self.men;
-        let in_the_open = Cover::None.hit_by(shells, area);
         match self.fight.as_mut().map(|fight| &mut fight.kind) {
             Some(Kind::Defence(battle)) => {
                 battle.shell_the_platoon(shells, area, random);
-                battle.shell_the_attackers(in_the_open, random);
                 self.men = battle.standing();
             }
             Some(Kind::Attack(assault)) => {
-                assault.finns -= hits(assault.finns as f32, in_the_open, random);
-                assault.soviets -= hits(assault.soviets as f32, in_the_open, random);
+                let chance = Cover::None.hit_by(shells, area);
+                assault.finns -= hits(assault.finns as f32, chance, random);
                 self.men = assault.finns;
             }
             None => {
@@ -212,6 +210,17 @@ impl Platoon {
             }
         }
         before - self.men
+    }
+
+    /// Shells hit each of the Soviets who fight it with this chance.
+    pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) {
+        match self.fight.as_mut().map(|fight| &mut fight.kind) {
+            Some(Kind::Defence(battle)) => battle.shell_the_attackers(chance, random),
+            Some(Kind::Attack(assault)) => {
+                assault.soviets -= hits(assault.soviets as f32, chance, random);
+            }
+            None => {}
+        }
     }
 }
 

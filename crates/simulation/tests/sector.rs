@@ -262,6 +262,25 @@ fn a_company_told_to_withdraw_leaves_the_line_and_is_not_guilty() {
 }
 
 #[test]
+fn a_company_that_is_withdrawing_goes_where_the_newest_order_sends_it() {
+    let (mut redirected, elsewhere) = (0, at(5_000, 5_300));
+    for seed in 0..30 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, RIGHT, Task::WithdrawTo(QUIET));
+        let start = sector.units()[RIGHT].platoons()[1].place();
+        let leaves = |sector: &Sector| distance(sector, RIGHT, start) > 100.0;
+        assert!(play_until(&mut sector, leaves));
+        order(&mut sector, RIGHT, Task::WithdrawTo(elsewhere));
+        let settles = |sector: &Sector| {
+            distance(sector, RIGHT, QUIET) < 300.0 || distance(sector, RIGHT, elsewhere) < 300.0
+        };
+        assert!(play_until(&mut sector, settles));
+        redirected += usize::from(distance(&sector, RIGHT, elsewhere) < 300.0);
+    }
+    assert!(redirected > 20, "{redirected}");
+}
+
+#[test]
 fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
     let killed = |task: fn(Place) -> Task| -> usize {
         let days = (0..40).map(|seed| {
@@ -306,7 +325,7 @@ fn a_company_that_is_beaten_back_says_so_and_is_not_in_position() {
                 Claim::AttackFailed => beaten += 1,
                 Claim::InPosition if !unit.disobeyed() => {
                     let mut platoons = unit.platoons().iter();
-                    assert!(platoons.any(|it| it.men() > 0 && metres(it.place(), target) < 700.0));
+                    assert!(platoons.all(|it| it.men() == 0 || metres(it.place(), target) < 700.0));
                     arrived += 1;
                 }
                 _ => {}
@@ -809,4 +828,38 @@ proptest! {
         play(&mut loaded, DAY);
         prop_assert_eq!(session, loaded);
     }
+}
+
+#[test]
+fn shells_on_soviets_in_a_fight_hit_them_and_not_the_finns_out_of_reach() {
+    let (mut killed, mut spared, mut fights) = (0, 0, 0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        play(&mut sector, 45 * MINUTE);
+        let line = sector.units()[RIGHT].platoons()[1].place();
+        let groups = sector.soviets().iter();
+        let nearest = groups
+            .min_by(|a, b| metres(a.place(), line).total_cmp(&metres(b.place(), line)))
+            .unwrap()
+            .place();
+        order(&mut sector, RIGHT, Task::Attack(nearest));
+        let fighting = |sector: &Sector| {
+            let mut platoons = sector.units()[RIGHT].platoons().iter();
+            platoons.any(|platoon| platoon.is_fighting())
+        };
+        if !play_until(&mut sector, fighting) {
+            continue;
+        }
+        fights += 1;
+        // South of the Soviets, so that only they are within reach.
+        let target = at(nearest.east, nearest.north - 100);
+        let mut spares = sector.clone();
+        sector.command(SectorCommand::Shell(target));
+        let before = soviets_standing(&sector);
+        for (sector, losses) in [(&mut sector, &mut killed), (&mut spares, &mut spared)] {
+            play(sector, 21 * MINUTE);
+            *losses += before - soviets_standing(sector);
+        }
+    }
+    assert!(fights > 20 && killed > spared, "{fights} {killed} {spared}");
 }

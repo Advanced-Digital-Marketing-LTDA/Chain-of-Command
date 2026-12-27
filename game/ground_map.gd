@@ -25,7 +25,7 @@ var _terrain := WarSession.terrain()
 
 
 func _draw() -> void:
-	draw_rect(Rect2(spot(Vector2(0.0, _size().y)), _size() * _scale()), COLORS.woods)
+	draw_rect(Rect2(spot(Vector2(0.0, metres().y)), metres() * _scale()), COLORS.woods)
 	for area: Dictionary in _terrain.areas:
 		draw_colored_polygon(_spots(area.corners), COLORS[area.ground])
 	_draw_marks()
@@ -45,17 +45,17 @@ func _draw() -> void:
 
 ## Where a place on the ground is on this control.
 func spot(at: Vector2) -> Vector2:
-	return _corner() + Vector2(at.x, _size().y - at.y) * _scale()
+	return _corner() + Vector2(at.x, metres().y - at.y) * _scale()
 
 
 ## The place on the ground under a spot on this control.
 func place(at: Vector2) -> Vector2i:
 	var from_corner := (at - _corner()) / _scale()
-	return Vector2i(Vector2(from_corner.x, _size().y - from_corner.y).round())
+	return Vector2i(Vector2(from_corner.x, metres().y - from_corner.y).round())
 
 
 func is_on_the_map(at: Vector2) -> bool:
-	return Rect2(_corner(), _size() * _scale()).has_point(at)
+	return Rect2(_corner(), metres() * _scale()).has_point(at)
 
 
 ## Where the names of places are written.
@@ -66,21 +66,22 @@ func name_boxes() -> Array[Rect2]:
 	return boxes
 
 
-## Metres on the ground in pixels.
-func pixels(metres: float) -> float:
-	return metres * _scale()
+## A length on the ground, in metres, in pixels.
+func pixels(length: float) -> float:
+	return length * _scale()
 
 
-func _size() -> Vector2:
+## How far the map reaches east and north.
+func metres() -> Vector2:
 	return _terrain.size
 
 
 func _scale() -> float:
-	return minf(size.x / _size().x, size.y / _size().y)
+	return minf(size.x / metres().x, size.y / metres().y)
 
 
 func _corner() -> Vector2:
-	return (size - _size() * _scale()) / 2.0
+	return (size - metres() * _scale()) / 2.0
 
 
 func _spots(places: PackedVector2Array) -> PackedVector2Array:
@@ -102,8 +103,8 @@ func _ground(at: Vector2) -> String:
 func _draw_marks() -> void:
 	var moved := RandomNumberGenerator.new()
 	moved.seed = 1939
-	for east in range(MARKS_APART / 2, int(_size().x) - MARKS_APART / 2, MARKS_APART):
-		for north in range(MARKS_APART / 2, int(_size().y) - MARKS_APART / 2, MARKS_APART):
+	for east in range(MARKS_APART / 2, int(metres().x) - MARKS_APART / 2, MARKS_APART):
+		for north in range(MARKS_APART / 2, int(metres().y) - MARKS_APART / 2, MARKS_APART):
 			var at := Vector2(east + moved.randf_range(-40.0, 40.0), north + moved.randf_range(-40.0, 40.0))
 			var here := spot(at)
 			match _ground(at):
@@ -144,7 +145,7 @@ func _name_box(text: String, at: Vector2) -> Rect2:
 
 
 func _draw_scale() -> void:
-	var right := spot(Vector2(_size().x - 150.0, 150.0))
+	var right := spot(Vector2(metres().x - 150.0, 150.0))
 	var left := right - Vector2(pixels(1000.0), 0.0)
 	draw_line(left, right, INK, 3.0)
 	draw_string(get_theme_default_font(), left - Vector2(0.0, 8.0), "1 km", HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x, 15, INK)

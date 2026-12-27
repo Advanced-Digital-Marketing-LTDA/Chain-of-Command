@@ -337,6 +337,9 @@ impl Unit {
         match task {
             Task::Defend(place) => self.goes_to(place, Stance::Defending),
             Task::Attack(place) => self.goes_to(place, Stance::Attacking),
+            Task::WithdrawTo(place) if self.stance == Stance::Withdrawing => {
+                self.goes_to(place, Stance::Withdrawing);
+            }
             Task::WithdrawTo(place) => self.withdraws_to = Some((place, now)),
             Task::HoldUntilDark | Task::HoldUntilNoon | Task::Withdraw | Task::SendReport => {}
         }
@@ -390,8 +393,8 @@ impl Unit {
         ordered.is_none()
     }
 
-    /// Whether everyone who is left has just stopped where they were sent. Those who were thrown back
-    /// on the way stop too, but are not in position.
+    /// Whether everyone who is left has just stopped where they were sent. A platoon that was thrown
+    /// back on the way stops too, and then the company is not in position.
     pub(crate) fn takes_up_positions(&mut self) -> bool {
         let there = |platoon: &Platoon| platoon.men == 0 || platoon.way.is_empty();
         let arrives = self.is_expected && !self.is_fighting() && self.platoons.iter().all(there);
@@ -399,8 +402,9 @@ impl Unit {
             self.is_expected = false;
             self.stance = Stance::Defending;
         }
-        let mut posts = self.platoons.iter().zip(self.posts);
-        arrives && posts.any(|(platoon, post)| platoon.men > 0 && platoon.at == post)
+        let at_its_post =
+            |(platoon, post): (&Platoon, Point)| platoon.men == 0 || platoon.at == post;
+        arrives && self.standing() > 0 && self.platoons.iter().zip(self.posts).all(at_its_post)
     }
 
     fn how_it_is(&self) -> Claim {

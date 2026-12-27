@@ -509,17 +509,21 @@ impl Sector {
         let reach = Mission::REACH as f32;
         let area = std::f32::consts::PI * reach.powi(2);
         let middle = Point::from(mission.at);
+        let chance = Cover::None.hit_by(shells, area);
         for unit in &mut self.units {
             let mut fallen = 0;
             for platoon in &mut unit.platoons {
                 if platoon.men > 0 && platoon.at.distance(middle) <= reach {
                     fallen += platoon.is_shelled(shells, area, &mut self.random);
                 }
+                let enemies = platoon.fight.as_ref().map(|fight| fight.group);
+                if enemies.is_some_and(|it| self.soviets[it].at.distance(middle) <= reach) {
+                    platoon.shell_its_enemies(chance, &mut self.random);
+                }
             }
             unit.loses(fallen, &mut self.random);
             self.guns.finns_hit += fallen;
         }
-        let chance = Cover::None.hit_by(shells, area);
         for group in &mut self.soviets {
             if !group.fights && group.at.distance(middle) <= reach {
                 group.men -= hits(group.men as f32, chance, &mut self.random);
