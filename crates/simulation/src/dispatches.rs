@@ -2,8 +2,9 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::terrain::Point;
 use crate::war::steps_in;
-use crate::{Carrier, SeededRandom};
+use crate::{Carrier, Place, SeededRandom};
 
 /// How long the Staff takes to pass a message on, up or down.
 pub(crate) const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
@@ -26,8 +27,12 @@ pub enum Task {
     HoldUntilNoon,
     Withdraw,
     SendReport,
-    /// Only for a unit: take over this stretch of the sector, and hold it until dark.
-    TakeOver(usize),
+    /// These three are only for a company. Take up positions here and hold them.
+    Defend(Place),
+    /// Go back to here without stopping to fight, and hold it.
+    WithdrawTo(Place),
+    /// Drive the enemy from here and hold it.
+    Attack(Place),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,10 +62,24 @@ pub enum Claim {
     Withdrawing,
     NeedEngineers,
     ReserveArrived,
-    /// A unit holds this stretch of the sector now.
-    TookOver(usize),
+    /// These are only for a company. It has reached the place it was sent to.
+    InPosition,
+    /// The Soviets are past it.
+    BrokenThrough,
+    /// Nothing has happened since its last Report.
+    AllQuiet,
+    /// It has seen enemies.
+    Spotted(Sighting),
     /// A Confirmation: the Order has been received, and this is the answer.
     Received(Answer),
+}
+
+/// Enemies that someone has seen: where, and about how many.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sighting {
+    pub at: Place,
+    pub men: usize,
+    pub tanks: usize,
 }
 
 /// The contents of a Report.
@@ -416,6 +435,12 @@ impl Dispatches {
 
 /// What a Report says once something has gone wrong with it.
 fn garble(written: News, random: &mut SeededRandom) -> News {
+    if let Claim::Spotted(sighting) = written.claim {
+        return News {
+            claim: Claim::Spotted(garble_sighting(sighting, random)),
+            ..written
+        };
+    }
     match (random.pick(0..=2), written.claim) {
         // Nobody lost can't be read as fewer.
         (0, _) if written.losses > 0 => News {
@@ -426,7 +451,7 @@ fn garble(written: News, random: &mut SeededRandom) -> News {
             claim: Claim::NeedHelp,
             ..written
         },
-        (1, Claim::NeedHelp | Claim::Withdrawing) => News {
+        (1, Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough) => News {
             claim: Claim::Holding,
             ..written
         },
@@ -435,6 +460,36 @@ fn garble(written: News, random: &mut SeededRandom) -> News {
             ..written
         },
     }
+}
+
+fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
+    match random.pick(0..=2) {
+        0 => Sighting {
+            at: misplace(sighting.at, random),
+            ..sighting
+        },
+        1 => Sighting {
+            men: sighting.men * 3,
+            tanks: sighting.tanks * 2,
+            ..sighting
+        },
+        _ => Sighting {
+            men: sighting.men / 3,
+            tanks: 0,
+            ..sighting
+        },
+    }
+}
+
+/// Another place than the one that was meant, half a kilometre away or more.
+pub(crate) fn misplace(place: Place, random: &mut SeededRandom) -> Place {
+    let direction = random.between(0.0, std::f32::consts::TAU);
+    let metres = random.between(500.0, 1_000.0);
+    let to = Point {
+        east: place.east as f32 + metres * direction.cos(),
+        north: place.north as f32 + metres * direction.sin(),
+    };
+    to.within_the_map().into()
 }
 
 /// Whether the later of two Reports was read with fewer losses than the earlier.

@@ -286,7 +286,7 @@ impl War {
     fn command_as_general(&mut self, command: Command) {
         match command {
             // A platoon can't be sent elsewhere by itself.
-            Command::GiveOrder(Task::TakeOver(_)) => {}
+            Command::GiveOrder(Task::Defend(_) | Task::WithdrawTo(_) | Task::Attack(_)) => {}
             Command::GiveOrder(task) => self.dispatches.give(task, self.steps),
             Command::SendReserve if self.relations.has_a_reserve() => {
                 self.dispatches.send_reserve(self.steps);
@@ -425,7 +425,11 @@ impl War {
         let leaves_at = match order.task {
             Task::HoldUntilNoon => Some(NOON),
             Task::Withdraw => order.arrives_at,
-            Task::HoldUntilDark | Task::SendReport | Task::TakeOver(_) => None,
+            Task::HoldUntilDark
+            | Task::SendReport
+            | Task::Defend(_)
+            | Task::WithdrawTo(_)
+            | Task::Attack(_) => None,
         };
         if self.in_charge.leaves(self.steps, leaves_at, losses, finns) {
             self.withdrawn = true;
@@ -480,7 +484,7 @@ impl War {
         };
         let is_lie = if self.leads_itself() {
             // A Temperament that colours a Report isn't lying.
-            self.in_charge.lies_about(truth)
+            self.in_charge.lies_about(news.claim, truth)
         } else {
             false_claim || news.losses != truth
         };
@@ -690,7 +694,11 @@ impl War {
         let told_to_leave_at = match order.task {
             Task::Withdraw => order.arrives_at,
             Task::HoldUntilNoon => order.arrives_at.map(|at| at.max(NOON)),
-            Task::HoldUntilDark | Task::SendReport | Task::TakeOver(_) => None,
+            Task::HoldUntilDark
+            | Task::SendReport
+            | Task::Defend(_)
+            | Task::WithdrawTo(_)
+            | Task::Attack(_) => None,
         };
         let stayed_too_long = told_to_leave_at
             .map(|told| told + TIME_TO_LEAVE)
@@ -711,7 +719,11 @@ impl War {
         match self.dispatches.order(self.steps).task {
             Task::Withdraw => self.battle.losses() * 2 < self.battle.finns(),
             Task::HoldUntilNoon => self.steps >= NOON,
-            Task::HoldUntilDark | Task::SendReport | Task::TakeOver(_) => self.steps >= DARK,
+            Task::HoldUntilDark
+            | Task::SendReport
+            | Task::Defend(_)
+            | Task::WithdrawTo(_)
+            | Task::Attack(_) => self.steps >= DARK,
         }
     }
 
