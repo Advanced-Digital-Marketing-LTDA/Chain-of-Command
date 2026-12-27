@@ -59,6 +59,27 @@ fn all_reports(sector: &Sector) -> impl Iterator<Item = &Report> {
     units.flat_map(|unit| unit.dispatches().reports())
 }
 
+/// Where the Soviets closest to the right company are.
+fn nearest_to_the_right(sector: &Sector) -> Place {
+    let line = sector.units()[RIGHT].platoons()[1].place();
+    let places = sector.soviets().iter().map(|group| group.place());
+    places
+        .min_by(|&a, &b| metres(a, line).total_cmp(&metres(b, line)))
+        .unwrap()
+}
+
+/// The Soviets lost while the guns fire here, and in the same time when they don't.
+fn losses_with_and_without_shells(sector: Sector, target: Place) -> (usize, usize) {
+    let losses = |mut sector: Sector| {
+        let before = soviets_standing(&sector);
+        play(&mut sector, 21 * MINUTE);
+        before - soviets_standing(&sector)
+    };
+    let mut shelled = sector.clone();
+    shelled.command(SectorCommand::Shell(target));
+    (losses(shelled), losses(sector))
+}
+
 #[test]
 fn afraid_commanders_lie_and_calm_ones_do_not() {
     let lies = |fear: i32| -> usize {
@@ -286,12 +307,7 @@ fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
         let days = (0..40).map(|seed| {
             let mut sector = Sector::new(seed);
             play(&mut sector, 45 * MINUTE);
-            let line = sector.units()[RIGHT].platoons()[1].place();
-            let groups = sector.soviets().iter();
-            let nearest = groups
-                .min_by(|a, b| metres(a.place(), line).total_cmp(&metres(b.place(), line)))
-                .unwrap()
-                .place();
+            let nearest = nearest_to_the_right(&sector);
             let before = soviets_standing(&sector);
             order(&mut sector, RIGHT, task(nearest));
             play(&mut sector, 25 * MINUTE);
@@ -397,13 +413,9 @@ fn shells_on_soviets_who_gather_kill_and_delay_them() {
         let mut sector = Sector::new(seed);
         play(&mut sector, 40 * MINUTE);
         let target = sector.soviets()[1].place();
-        let mut spares = sector.clone();
-        let before = soviets_standing(&sector);
-        sector.command(SectorCommand::Shell(target));
-        for (sector, losses) in [(&mut sector, &mut killed), (&mut spares, &mut spared)] {
-            play(sector, 21 * MINUTE);
-            *losses += before - soviets_standing(sector);
-        }
+        let losses = losses_with_and_without_shells(sector, target);
+        killed += losses.0;
+        spared += losses.1;
     }
     assert!(killed > spared + 400, "{killed} {spared}");
 }
@@ -836,12 +848,7 @@ fn shells_on_soviets_in_a_fight_hit_them_and_not_the_finns_out_of_reach() {
     for seed in 0..60 {
         let mut sector = Sector::new(seed);
         play(&mut sector, 45 * MINUTE);
-        let line = sector.units()[RIGHT].platoons()[1].place();
-        let groups = sector.soviets().iter();
-        let nearest = groups
-            .min_by(|a, b| metres(a.place(), line).total_cmp(&metres(b.place(), line)))
-            .unwrap()
-            .place();
+        let nearest = nearest_to_the_right(&sector);
         order(&mut sector, RIGHT, Task::Attack(nearest));
         let fighting = |sector: &Sector| {
             let mut platoons = sector.units()[RIGHT].platoons().iter();
@@ -853,13 +860,9 @@ fn shells_on_soviets_in_a_fight_hit_them_and_not_the_finns_out_of_reach() {
         fights += 1;
         // South of the Soviets, so that only they are within reach.
         let target = at(nearest.east, nearest.north - 100);
-        let mut spares = sector.clone();
-        sector.command(SectorCommand::Shell(target));
-        let before = soviets_standing(&sector);
-        for (sector, losses) in [(&mut sector, &mut killed), (&mut spares, &mut spared)] {
-            play(sector, 21 * MINUTE);
-            *losses += before - soviets_standing(sector);
-        }
+        let losses = losses_with_and_without_shells(sector, target);
+        killed += losses.0;
+        spared += losses.1;
     }
     assert!(fights > 20 && killed > spared, "{fights} {killed} {spared}");
 }

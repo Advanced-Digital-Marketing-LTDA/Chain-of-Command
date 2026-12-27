@@ -5,7 +5,6 @@ use crate::platoon::{Fight, Outcome, Platoon};
 use crate::soviets::Group;
 use crate::terrain::Point;
 use crate::unit::{Lines, PLATOONS, Stance};
-use crate::unit_battle::hits;
 use crate::war::{DARK, steps_in, unix_time};
 use crate::{
     Alert, Answer, Carrier, Claim, Cover, Ending, Officer, Order, Place, Punishment, Relations,
@@ -55,8 +54,6 @@ const BUNKERS: usize = 2;
 const PART_OF_A_TRENCH: f32 = 175.0;
 /// Chance that the shells before an attack cut the telephone wire.
 const WIRE_CUT: f32 = 0.35;
-/// Chance, every five seconds, that Soviets under our shells run back and start over.
-const SCATTERS: f32 = 0.03;
 const REPAIR_TAKES: u64 = steps_in(5 * 60);
 /// A place is taken if Soviets are this close to it and no Finns are.
 const HOLDS_WITHIN: f32 = 300.0;
@@ -312,10 +309,14 @@ impl Sector {
     }
 
     fn move_everyone(&mut self) {
-        let now = self.steps;
         let seconds = UnitBattle::SECONDS as f32;
+        self.move_the_finns(seconds);
+        self.move_the_soviets(seconds);
+    }
+
+    fn move_the_finns(&mut self, seconds: f32) {
         for index in 0..self.units.len() {
-            if self.units[index].may_withdraw(now) {
+            if self.units[index].may_withdraw(self.steps) {
                 self.report(index, Claim::Withdrawing);
             }
             for platoon in &mut self.units[index].platoons {
@@ -327,6 +328,9 @@ impl Sector {
                 self.report(index, Claim::InPosition);
             }
         }
+    }
+
+    fn move_the_soviets(&mut self, seconds: f32) {
         for index in 0..self.soviets.len() {
             let group = &self.soviets[index];
             if !group.is_there() || group.fights {
@@ -336,7 +340,7 @@ impl Sector {
             let group = &mut self.soviets[index];
             match prey {
                 Some(prey) => group.close_in(prey, seconds),
-                None => group.go_on(now, seconds, &mut self.random),
+                None => group.go_on(self.steps, seconds, &mut self.random),
             }
         }
     }
@@ -510,14 +514,15 @@ impl Sector {
         let area = std::f32::consts::PI * reach.powi(2);
         let middle = Point::from(mission.at);
         let chance = Cover::None.hit_by(shells, area);
+        let within = |at: Point| at.distance(middle) <= reach;
         for unit in &mut self.units {
             let mut fallen = 0;
             for platoon in &mut unit.platoons {
-                if platoon.men > 0 && platoon.at.distance(middle) <= reach {
+                if platoon.men > 0 && within(platoon.at) {
                     fallen += platoon.is_shelled(shells, area, &mut self.random);
                 }
                 let enemies = platoon.fight.as_ref().map(|fight| fight.group);
-                if enemies.is_some_and(|it| self.soviets[it].at.distance(middle) <= reach) {
+                if enemies.is_some_and(|it| within(self.soviets[it].at)) {
                     platoon.shell_its_enemies(chance, &mut self.random);
                 }
             }
@@ -525,11 +530,8 @@ impl Sector {
             self.guns.finns_hit += fallen;
         }
         for group in &mut self.soviets {
-            if !group.fights && group.at.distance(middle) <= reach {
-                group.men -= hits(group.men as f32, chance, &mut self.random);
-                if !group.is_retreating() && (group.is_spent() || self.random.chance(SCATTERS)) {
-                    group.retreats();
-                }
+            if !group.fights && within(group.at) {
+                group.is_shelled(chance, &mut self.random);
             }
         }
     }

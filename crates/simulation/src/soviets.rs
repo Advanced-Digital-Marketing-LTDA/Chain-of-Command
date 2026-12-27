@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::MEN_IN_A_WAVE;
 use crate::terrain::{Mover, Point};
+use crate::unit_battle::hits;
 use crate::war::steps_in;
 use crate::{Ground, Place, SeededRandom, Terrain};
 
@@ -24,6 +25,8 @@ const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
 /// How long a beaten group rests before it comes again, and the fewest men who do.
 const RESTS: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(90 * 60);
 const COMES_AGAIN: usize = 25;
+/// Chance, every five seconds, that Soviets under our shells run back and start over.
+const SCATTERS: f32 = 0.03;
 /// Groups of a detachment go side by side, this far apart.
 const SIDE_BY_SIDE: f32 = 180.0;
 
@@ -214,6 +217,14 @@ impl Group {
     /// Whether too few are left to go on with an attack.
     pub(crate) fn is_spent(&self) -> bool {
         self.men < COMES_AGAIN
+    }
+
+    /// Shells hit each of its men with this chance, and can scatter those who are left.
+    pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) {
+        self.men -= hits(self.men as f32, chance, random);
+        if !self.is_retreating() && (self.is_spent() || random.chance(SCATTERS)) {
+            self.retreats();
+        }
     }
 
     pub(crate) fn retreats(&mut self) {
