@@ -6,7 +6,7 @@ How Orders travel down and Reports travel up, and what happens when someone diso
 
 A platoon uses the first Link that works where it is:
 
-1. **Telephone**, if the location has wires. Battle can cut them. Two Engineers can go out and repair them under fire.
+1. **Telephone**, if the location has wires. Battle can cut them. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
 2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. If its Radio Man dies, another Radio Man can pick it up, if there is one.
 3. **Runner**, who comes from the platoon and costs it a rifle. Two can carry the same message.
 
