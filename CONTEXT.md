@@ -17,7 +17,7 @@ The War being modelled: Finland against the Soviet Union, 1939-40. It starts fro
 _Avoid_: WWII, Russo-Finnish campaign
 
 **Order**:
-An instruction passed from a Post to one below it in the chain of command. Whoever receives it may obey, improvise or refuse, and is judged by what they do rather than what they promise.
+An instruction passed from a Post to one below it in the chain of command. It names a task, a time limit and the reason for it. Whoever receives it may obey, improvise or refuse, and is judged by what they do rather than what they promise.
 _Avoid_: Mission, quest, objective
 
 **Staff**:
@@ -48,6 +48,10 @@ _Avoid_: Level, map, arena
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
 _Avoid_: Intel, update, notification
 
+**Headquarters**:
+The place that a platoon's Reports go to and its Orders come from. The Staff works there, and its distance decides how long a Runner takes.
+_Avoid_: HQ, base, command post
+
 **Runner**:
 A man from the platoon who carries an Order or a Report on foot. He can be killed on the way, and then the message is lost.
 _Avoid_: Messenger, courier
@@ -65,11 +69,11 @@ How much the characters below someone in the chain of command believe in them. I
 _Avoid_: Morale, loyalty, Standing
 
 **Fear**:
-How much the characters below someone in the chain of command expect to be punished by them. Demotions and Executions raise it. High Fear brings fewer refusals and more lies, and it can exist alongside Trust.
+How much the characters below someone in the chain of command expect to be punished by them. Removals and Executions raise it, and it fades only over months. High Fear brings fewer refusals and more lies, and it can exist alongside Trust. Like Trust, it is lost when a Replacement takes over.
 _Avoid_: Harshness, reputation, Trust
 
 **Execution**:
-The killing of a Platoon Leader on a Branch General's command, for any reason the Branch General chooses.
+The killing of a Platoon Leader on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
 _Avoid_: Removal, punishment
 
 **Temperament**:
@@ -77,7 +81,7 @@ The lasting trait of an AI Platoon Leader that shapes what they do and what they
 _Avoid_: Character, personality, class
 
 **Link**:
-The instant connection between a platoon and the Staff, by radio or telephone, whichever is available. Without one, messages go by Runner.
+The instant connection between a platoon and its Headquarters, by telephone where the location has working wires, or else by radio. Without one, messages go by Runner.
 _Avoid_: Line, comms, signal
 
 **Roll Call**:
