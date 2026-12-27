@@ -89,7 +89,7 @@ The man in a platoon who carries and works its radio.
 _Avoid_: Operator, signaller
 
 **Engineer**:
-A man trained to repair a cut telephone wire.
+A man from Headquarters who is trained to repair a cut telephone wire.
 _Avoid_: Sapper, technician
 
 **Roll Call**:
