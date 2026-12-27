@@ -47,7 +47,7 @@ Each level gets a smaller piece of the same map, and commands only the units one
 
 ## Logistics
 
-Logistics has to be modeled very well, at every level. The rules are being worked out with Andrew and get their own page.
+Logistics has to be modeled very well, at every level. [Logistics](logistics.md) has the rules.
 
 ## Air force and navy
 
