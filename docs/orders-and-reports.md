@@ -67,12 +67,12 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 
 ## Units under a Branch General
 
-The rules above hold for the six Units of a Sector too, with a few differences.
+The rules above hold for the six companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
 
-- **Orders:** hold until dark, hold until noon, go into reserve, take over a Stretch, or send a Report. The Staff turns each into an Order for the Unit's three platoons.
-- **Links:** a Unit in the line uses the wires of its Stretch, and its own radio. One in reserve is at Headquarters and always has a telephone. One on the march has only its radio and Runners.
-- **Runners** are waited for twice as long as the longest trip in the Sector takes.
-- **Where a Unit is:** the Situation Map moves it only when a Report says that it has taken over a Stretch or is pulling back. Until then, it shows where the Unit was ordered to.
-- **Relief** isn't disobedience. Neither is losing the line to a breakthrough.
-- **Commanders** have a Temperament and can be removed or executed one by one. Their Trust and Fear are shared.
+- **Orders:** defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, or report now. The Staff turns each into Orders for the company's three platoons.
+- **Runners** take longer the farther they go, about 30 minutes to the front.
+- **Where a company is:** the Situation Map shows where its platoons last reported, with the time. The markers fade as they get old.
+- **Commanders** each have their own Temperament, Standing, Trust and Fear, and can be removed or executed one by one. The 18 platoon leaders stay under them.
+- **Sightings** can be wrong by accident or on purpose. A frightened commander may report too many enemies to get help, or hide that enemies got through.
+- **Skill and experience** reduce the errors in a commander's Reports.
 - **A promise to obey** doesn't slow time. Every other Report does.

@@ -75,7 +75,7 @@ Add trenches, bunkers, barbed wire, cover, artillery fire, tanks, close-range an
 
 Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey. Fear, Execution and lies by AI Platoon Leaders follow [Orders and Reports](orders-and-reports.md#fear-and-punishment).
 
-- **Six days:** the War goes on from 17 to 22 December. Every day starts with a full platoon, and Standing, Trust and Fear carry over.
+- **Six days:** the War goes on from 17 to 22 December, until step 9 replaces this with a battle that goes on until one side wins. Every day starts with a full platoon, and Standing, Trust and Fear carry over.
 - **Standing, Trust and Fear** go from 0 to 100. Standing and Trust start at 50, and Fear at 0.
 - **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Branch General it depends on whether the line held. Below 35 they lose reserves, and below 25 they may be removed.
 - **Trust** changes with the losses. Below 40, squads hesitate. Below 30, they refuse some commands. Below 45, an AI Platoon Leader refuses some Orders.
@@ -96,24 +96,20 @@ Build the simplified math for whole units and the test that compares it with ful
 
 ### 9. The Branch General
 
-This step is being redesigned around a real battlefield map. The decisions so far are in [situation-map.md](situation-map.md), and they replace what is written here where the two differ.
+The player commands six companies of three platoons on a real map of the ground around Summa and Lähde. One of the 18 platoons is the one the Platoon Leader Post plays. The map shows only what has been reported, about the Finns and about the enemy. [The Situation Map and the Sector](situation-map.md) has the full rules.
 
-The player commands a sector of six units, one of which contains the platoon, from the Situation Map. They position units, send reserves, assign artillery, and order units to hold or withdraw. The Staff turns those Orders into platoon Orders.
+It is built in three parts. Each ends with a build to play, and the next one starts only when Andrew says so.
 
-- **The Sector** has four Stretches: the lakeshore, the tree line, the road and the ridge. Each has its own distance to Headquarters, and the ridge has no telephone wires. The platoon is at the tree line.
-- **Six Units** of 120 men start every day at full strength. Four hold the line and two are in reserve. A Unit that arrives at a Stretch relieves the one that is there, which goes into reserve.
-- **Attacks:** every Stretch is attacked three times. Each attack hits one to three of its platoons, and most of the day's heaviest ones fall on the same Stretch. After an attack, the men who are left spread out over the three platoons again.
-- **A Gap** opens where the Soviets break through. A Unit that takes over the Stretch closes it. Two Gaps at once lose the Sector, and so does one that is open for two hours or at dark.
-- **The guns** fire for one Stretch at a time, and hit about a quarter of the men in each attack there.
-- **The Situation Map** shows every Unit where the Reports put it. The truth comes out in the Roll Call at the end of the day.
-- **Out of favour:** below 35 Standing, the Branch General loses one of the two Units in reserve.
-- **Balance:** over 240 days, the Sector held on 17% of them without any Orders, and on 85% when the reserve and the guns went wherever a Report asked for help.
-
-**Done when:** a full battle can be played from the map, and a wrong Report can cause a wrong decision.
+1. **The real map:** the ground, moving companies, Orders, the guns and Sightings of the enemy. A first version with four fixed parts of the front and blocks for companies is replaced.
+   **Done when:** a battle can be played from the map, and a wrong Report can cause a wrong decision.
+2. **Whole days:** 24-hour days that follow on from each other, Strategic Points, night, and shells and men that arrive at midnight. Both Posts play the same battle, which ends only when one side wins.
+   **Done when:** a battle can be won or lost after several days, and holding more roads and supply points brings more shells and men.
+3. **The Soviet commander:** it reacts to what its own men report. Patrols, surrender, and commanders whose experience reduces errors are built here too.
+   **Done when:** the Soviets attack in different places depending on what the player does, and a Patrol can find an attack before it comes.
 
 ### 10. Air Missions and Supply
 
-The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by road to each unit and can be cut off.
+The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by truck on the roads of the map, and can be attacked and cut off. This replaces the shells and men that simply arrive at midnight in step 9.
 
 **Done when:** a unit that loses Supply fights worse in both Posts, and every refused Air Mission gives a reason.
 
@@ -137,7 +133,7 @@ Andrew plays both Posts from start to finish. Bugs and balance problems are fixe
 
 ## Left out of the pilot
 
-The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer and the rest of the front.
+The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance, Morale and the rest of the front.
 
 ## Time and cost
 

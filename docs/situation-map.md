@@ -23,12 +23,13 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 ## Winning, losing and days
 
 - The battle starts on 17 December 1939, the first big attack, and goes on until one side wins. It is over when a side surrenders, is wiped out, or has lost all major strategic points.
-- Major points are Summa village and the Lähde road junction for the Finns, and the guns and the supply road for the Soviets.
-- Minor points help but don't decide the battle. Hills see farther, bunkers protect, and crossroads speed up movement and Supply.
+- Major Strategic Points are Summa village and the Lähde road junction for the Finns, and the guns and the supply road for the Soviets.
+- Minor Strategic Points help but don't decide the battle. Hills see farther, bunkers protect, and crossroads speed up movement and Supply.
 - A day runs from 00:00 to 23:59, and the next one starts exactly where it ended: positions, losses, damage and cut wires.
 - New shells arrive at midnight, and a few new men on some nights. How many depends on the roads, supply points and other places that a side holds.
 - At night men see less far. It is the time for moving, repairs, Patrols and surprise attacks.
 - Time always passes at the same pace, and the player speeds it up to get through a day. Reports and other key events slow it down again.
+- A Branch General who does nothing loses within a few days. Good command holds for weeks, and beating the Soviets is hard.
 - The Branch General can surrender at any time. The Soviet commander gives up when too few men are left to attack or defend. A surrounded company or platoon may surrender on its own.
 
 ## The enemy
@@ -36,7 +37,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - The Soviet commander reacts. It sees only what its own men report, picks a target each day, and may attack, wait or defend.
 - The Soviets really move across the map. They gather in the woods before an attack, so an early Report can warn of it.
 - A Sighting shows a place, a rough number and the time. Each of the three can be wrong, and the marker fades as it gets old.
-- A commander's skill and experience reduce the errors in what they report.
+- A commander's skill and experience reduce the errors in what they report. Every commander starts with some skill and gains more with each fight they survive.
 - Commanders can lie about the enemy. A frightened one may report too many to get help, or hide that enemies got through.
 - Two companies that see the same enemies can put two markers on the map.
 - A Patrol is about ten men who leave a company, go to a place, look around and come back. They see more than platoons in the line. Their Report comes only when they return, and a Patrol that is caught may never return.
@@ -59,7 +60,7 @@ Older sources may be used for historical facts only.
 ## Later
 
 - Aerial reconnaissance.
-- Morale for every soldier, squad, platoon and larger group, so that each can surrender on its own.
+- [Morale](../CONTEXT.md) for every soldier, squad, platoon and larger group, so that each can surrender on its own.
 - Supply trucks that drive the roads and can be attacked come in step 10. Until then, the roads and supply points a side holds decide what arrives at midnight.
 
 ## Built in three parts

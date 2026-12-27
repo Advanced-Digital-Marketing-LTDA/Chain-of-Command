@@ -30,7 +30,7 @@ _Avoid_: Respawn, new life
 
 **Standing**:
 How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal. It can be won back over months.
-_Avoid_: Reputation, morale, loyalty
+_Avoid_: Reputation, Morale, loyalty
 
 **Removal**:
 The dismissal of a character from their Post by a superior. The player continues as the successor, who starts from zero; Removal of the Leader means the government has fallen and the War is over.
@@ -45,20 +45,20 @@ A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
 **Sector**:
-The part of the front that a Branch General commands in the pilot: four Stretches, six Units and their artillery.
+The part of the front that a Branch General commands in the pilot: the ground around Summa and Lähde, six Units and their artillery.
 _Avoid_: Zone, region, area
 
-**Stretch**:
-A part of the Sector's front that one Unit can hold.
-_Avoid_: Position, lane, segment
-
 **Unit**:
-A company of three platoons that a Branch General commands as one. Its commander leads it without the player, and has a Temperament.
+A company of three platoons that a Branch General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
 _Avoid_: Group, army, squad
 
-**Gap**:
-A Stretch that the Soviets have broken through. It stays open until a Unit takes over the Stretch.
-_Avoid_: Breach, hole, breakthrough
+**Strategic Point**:
+A marked place in the Sector that both sides want. Holding all the major ones wins the battle, and minor ones bring an advantage.
+_Avoid_: Objective, capture point, victory location
+
+**Morale**:
+How willing a man or a group is to keep fighting. When it breaks, they surrender.
+_Avoid_: Trust, Standing, Fear
 
 **Report**:
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
