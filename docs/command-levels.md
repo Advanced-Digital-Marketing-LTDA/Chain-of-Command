@@ -49,7 +49,6 @@ The first-person levels stay basic: simple models and few textures, well below a
 
 - **Six Posts become seven.** Branch General splits into Army General and Division General. The glossary and the game keep "Branch General" until this is built.
 - **Squad Leader and Soldier become first person.** The [game design](design.md) has isometric 3D for every Post that fights in person. The Platoon Leader keeps the view from above.
-
 - **The player is no longer tied to one Post per War.** The glossary keeps that rule until changing level is built.
 - **Battles have to change detail while they run.** [Only the player's Battlefield simulates every soldier](adr/0002-full-detail-only-near-the-player.md), so a battle the player joins has to go from whole units to single soldiers, and back when they leave.
 
