@@ -75,6 +75,12 @@ Add trenches, bunkers, barbed wire, cover, artillery fire, tanks, close-range an
 
 Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey. Fear, Execution and lies by AI Platoon Leaders follow [Orders and Reports](orders-and-reports.md#fear-and-punishment).
 
+- **Six days:** the War goes on from 17 to 22 December. Every day starts with a full platoon, and Standing, Trust and Fear carry over.
+- **Standing, Trust and Fear** go from 0 to 100. Standing and Trust start at 50, and Fear at 0.
+- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Branch General it depends on whether the line held. Below 35 they lose their reserve, and below 25 they may be removed.
+- **Trust** changes with the losses. Below 40, squads hesitate. Below 30, they refuse some commands. Below 45, an AI Platoon Leader refuses some Orders.
+- **Fear** above 20 makes AI Platoon Leaders lie. From 50 on, none of them refuses.
+
 **Done when:** two playthroughs with opposite choices lead to visibly different support and behavior.
 
 ### 8. Battles away from the player

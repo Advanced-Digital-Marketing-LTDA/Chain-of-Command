@@ -60,10 +60,33 @@ const SERVICE_RECORDS: Dictionary[String, Array] = {
 	],
 }
 
+## Lines about an AI Branch General. They hint at their harshness without naming it.
+const GENERALS: Dictionary[String, Array] = {
+	"patient": [
+		"Has kept the same staff officers for seven years.",
+		"Answers a mistake with a visit, not a letter.",
+		"Is known to ask twice before deciding.",
+	],
+	"strict": [
+		"Relieved two company commanders during the autumn exercises.",
+		"Returns untidy Reports unread.",
+		"Keeps a list of everyone who has ever been late.",
+	],
+	"harsh": [
+		"Sat on the court martial in 1918 and signed every sentence.",
+		"Keeps a loaded pistol on the map table during briefings.",
+		"Lost a regiment to a retreat once, and swore it would be the last.",
+	],
+}
+
 
 static func clock(unix_time: int) -> String:
 	var time := Time.get_datetime_dict_from_unix_time(unix_time)
 	return "%02d:%02d" % [time.hour, time.minute]
+
+
+static func date(unix_time: int) -> String:
+	return "%d December" % Time.get_datetime_dict_from_unix_time(unix_time).day
 
 
 static func men(number: int) -> String:

@@ -15,7 +15,8 @@ const ALERTS: Dictionary[String, String] = {
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press R.",
-	"caught_lying": "Headquarters has caught you in a lie. It will send no more help.",
+	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
+	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
 	"leader_fell": "You have been hit. Your men fight on without you.",
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
@@ -53,7 +54,8 @@ func _ready() -> void:
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
 	_post_choice.chosen.connect(start_war)
-	_day_end.another_day.connect(_choose_post)
+	_day_end.new_war.connect(_choose_post)
+	_day_end.next_day.connect(start_next_day)
 	_leader.answered.connect(_on_answered)
 	if war == null:
 		_choose_post()
@@ -91,6 +93,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func start_war(as_general: bool) -> void:
 	war = WarSession.start(randi(), as_general)
 	war.set_paused(true)
+	_begin()
+
+
+func start_next_day() -> void:
+	war.next_day()
 	_begin()
 
 

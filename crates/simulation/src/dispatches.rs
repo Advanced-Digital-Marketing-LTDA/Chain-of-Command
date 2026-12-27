@@ -384,6 +384,11 @@ impl Dispatches {
         }
     }
 
+    /// How long a Replacement takes to reach the platoon.
+    pub(crate) fn send_replacement(&mut self, now: u64) -> u64 {
+        Detachment::leaving(now, &mut self.random).arrives_at
+    }
+
     pub(crate) fn arriving(&self, now: u64) -> Vec<Report> {
         let reports = self.reports.iter();
         reports

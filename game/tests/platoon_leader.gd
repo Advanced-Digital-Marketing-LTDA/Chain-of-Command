@@ -83,8 +83,24 @@ func play() -> void:
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
 	check(reads("False Reports: 1.") == lied, "the Roll Call exposes the lie")
 	await _fill_the_table_of_reports()
-	await press_button("Play another day")
-	check(game.war == null and reads("Choose your Post"), "another day can be played")
+	var over := war.save()
+	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
+	if war.leader_has_fallen():
+		trust = 50
+	else:
+		check(reads("Trust of your squads: %d" % trust), "the day ends with what the squads think")
+	await press_button("On to 18 December")
+	check(war.ending() == "" and war.is_paused() and reads("18 December 1939"), "the next day begins with an Order")
+	check(reads("What people say about the Branch General: "), "the Order tells about the Branch General")
+	await press_button("Obey")
+	check(reads("Trust of your squads: %d of 100" % trust), "the squads remember the day before")
+	war.load(over)
+	game.start_next_day()
+	check(war.relations().trust == trust, "a saved War remembers it too")
+	war.load(over)
+	game._begin()
+	await press_button("Start a new war")
+	check(game.war == null and reads("Choose your Post"), "a new war can be started")
 
 
 func _over_or_ordered() -> bool:

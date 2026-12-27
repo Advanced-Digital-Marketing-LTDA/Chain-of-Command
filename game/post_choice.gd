@@ -8,7 +8,7 @@ func _ready() -> void:
 	Ui.background(self)
 	var stack := Ui.panel(self, Control.PRESET_CENTER)
 	stack.add_child(Ui.label("Summa, 17 December 1939", &"TitleLabel"))
-	stack.add_child(Ui.paragraph("The Soviet attack on the Finnish line begins today. Choose your Post.", 560.0))
+	stack.add_child(Ui.paragraph("The Soviet attack on the Finnish line begins today and lasts six days. Choose your Post.", 560.0))
 	stack.add_child(Ui.button("Platoon Leader", chosen.emit.bind(false)))
 	stack.add_child(Ui.paragraph("Lead 40 men at the tree line. Obey the Order you were given, improvise, or refuse.", 560.0, &"QuietLabel"))
 	stack.add_child(Ui.button("Branch General", chosen.emit.bind(true)))

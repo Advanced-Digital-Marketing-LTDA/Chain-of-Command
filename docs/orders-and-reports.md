@@ -41,7 +41,7 @@ What a Platoon Leader does counts, not what they promised.
 ## Reports
 
 - **Wrong by accident:** a panicked writer, a wire cut in the middle of a call, a bad radio signal, a Runner under shelling, or plain human error at random.
-- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help: an AI Branch General sends the reserve to a platoon that asks for help and reports 8 losses or more. It sends no more help once it catches a lie or hears a refusal.
+- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help: an AI Branch General sends the reserve to a platoon that asks for help and reports enough losses: 5 for a platoon with high Standing, 8 normally, 12 with low Standing. It sends no more help once it catches a lie or hears a refusal.
 - **Demanded:** the Branch General can demand a Report, which takes time both ways. After an hour of silence they may assume the worst. An AI Branch General demands a Report after 90 minutes of silence.
 - **The truth:** the Roll Call after the battle always exposes lies, hidden disobedience, and a demand that the platoon could have answered but didn't. A later message that contradicts a lie can expose it sooner. The player sees the full truth only at the end of a battle.
 
@@ -63,3 +63,4 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - An AI Branch General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
 - A player who is removed or executed continues as a Replacement.
+- Removing or executing an AI Platoon Leader takes effect at once. A Replacement arrives 20 to 35 minutes later.

@@ -5,8 +5,8 @@ use crate::dispatches::{Conditions, Task};
 use crate::links::Links;
 use crate::shelling::Shelling;
 use crate::{
-    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, News, Order,
-    Report, SeededRandom, Spot, Temperament,
+    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, News,
+    Officer, Order, Punishment, Relations, Report, SeededRandom, Spot, Temperament, Verdict,
 };
 
 const HOUR: u64 = steps_in(60 * 60);
@@ -18,8 +18,7 @@ const BARRAGE_BEFORE: u64 = steps_in(6 * 60);
 const TIME_TO_LEAVE: u64 = steps_in(15 * 60);
 /// Headquarters demands a Report after this long without one.
 const PATIENCE: u64 = steps_in(90 * 60);
-/// The Staff sends its only reserve squad to a platoon that reports at least this many losses.
-const LOSSES_WORTH_A_RESERVE: usize = 8;
+const FROM_ONE_DAY_TO_THE_NEXT: i64 = 24 * 60 * 60;
 
 /// The position in the chain of command that the player holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,7 +29,7 @@ pub enum Post {
 
 /// Everything a player can do. What their Post can't do is ignored, and so is everything from a
 /// Platoon Leader who has fallen.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Command {
     /// Run this way until told otherwise. No direction means stop.
     Walk(Spot),
@@ -51,9 +50,13 @@ pub enum Command {
     GiveOrder(Task),
     SendReserve,
     SendEngineers,
+    /// Has the Platoon Leader removed. A Replacement takes over once they arrive.
+    RemoveLeader,
+    /// Has the Platoon Leader executed, whatever they did.
+    ExecuteLeader,
 }
 
-/// The whole state of one War. It moves forward only in fixed steps, so the same seed and commands
+/// One day of a War, and what is left of the days before it. It moves forward only in fixed steps, so the same seed and commands
 /// always give the same War.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct War {
@@ -65,10 +68,18 @@ pub struct War {
     battle: Battle,
     links: Links,
     dispatches: Dispatches,
-    /// Of whoever leads the platoon when the player doesn't.
-    temperament: Temperament,
-    /// Picks the line in their service record that hints at it.
-    service_record: u64,
+    relations: Relations,
+    /// Commands that squads hesitate to follow, and when each of them makes up its mind.
+    hesitating: Vec<(u64, Command)>,
+    /// Whether the AI Platoon Leader is too afraid to write the truth today.
+    afraid: bool,
+    /// Whether the AI Platoon Leader has refused the Order that counts.
+    refuses: bool,
+    /// When the Replacement for a punished Platoon Leader arrives.
+    replacement_at: Option<u64>,
+    /// When whoever leads the platoon now took over.
+    officer_since: u64,
+    verdict: Option<Verdict>,
     /// Whether the platoon has left the line without the player leading it.
     withdrawn: bool,
     /// When the platoon last left the line, and the Order that counted then.
@@ -98,6 +109,7 @@ pub enum Alert {
     OrderArrived,
     ReportDemanded,
     CaughtLying,
+    SquadDisobeyed,
     LeaderFell,
     ReportArrived,
     BattleOver,
@@ -133,14 +145,24 @@ impl War {
     }
 
     pub fn at(location: Location, seed: u64, post: Post) -> Self {
+        Self::with(location, seed, post, None)
+    }
+
+    /// A day that starts with these Relations.
+    pub fn on(seed: u64, post: Post, relations: Relations) -> Self {
+        Self::with(Location::SUMMA, seed, post, Some(relations))
+    }
+
+    fn with(location: Location, seed: u64, post: Post, relations: Option<Relations>) -> Self {
         let mut random = SeededRandom::new(seed);
         let battlefield = Battlefield::generate(random.next_u64());
         let shelling = Shelling::new(&mut random);
         let battle = Battle::new(&mut random);
         let links = Links::new(location, &mut random);
         let dispatches = Dispatches::new(random.next_u64());
-        let temperament = Temperament::any(&mut random);
-        let service_record = random.next_u64();
+        let strangers = Relations::new(Officer::any(&mut random));
+        let relations = relations.unwrap_or(strangers);
+        let afraid = random.clone().chance(relations.officer_lies());
         Self {
             post,
             steps: 0,
@@ -150,8 +172,13 @@ impl War {
             battle,
             links,
             dispatches,
-            temperament,
-            service_record,
+            relations,
+            hesitating: Vec::new(),
+            afraid,
+            refuses: false,
+            replacement_at: None,
+            officer_since: 0,
+            verdict: None,
             withdrawn: false,
             left_line: None,
             leader_fell_at: None,
@@ -160,8 +187,36 @@ impl War {
         }
     }
 
+    /// The next day of the same War, or nothing if this one isn't over or was the last. A player who
+    /// fell or was punished with Removal or Execution carries on as a Replacement.
+    pub fn next_day(&self) -> Option<Self> {
+        let verdict = self.verdict?;
+        if self.relations.is_last_day() {
+            return None;
+        }
+        let mut random = self.random.clone();
+        let mut relations = self.relations.after(verdict);
+        let dismissed = verdict.punishment >= Some(Punishment::Removal);
+        let fell = self.battle.leader().fallen;
+        if dismissed || (self.post == Post::PlatoonLeader && fell) {
+            relations = relations.of_a_replacement();
+        }
+        if fell || self.replacement_at.is_some() {
+            relations.officer = Officer::any(&mut random);
+        }
+        let seed = random.next_u64();
+        Some(Self::with(
+            self.links.location,
+            seed,
+            self.post,
+            Some(relations),
+        ))
+    }
+
     pub fn command(&mut self, command: Command) {
-        if self.ending.is_some() {
+        // The Branch General can still punish the Platoon Leader once the day is over.
+        let punishes = matches!(command, Command::RemoveLeader | Command::ExecuteLeader);
+        if self.ending.is_some() && !punishes {
             return;
         }
         match self.post {
@@ -174,6 +229,39 @@ impl War {
         if self.battle.leader().fallen {
             return;
         }
+        if let Some(instruction) = command.for_a_squad() {
+            // Only the last thing a squad was told about something counts.
+            self.hesitating
+                .retain(|(_, earlier)| earlier.for_a_squad() != Some(instruction));
+            let longest = self.relations.hesitation();
+            if longest > 0 {
+                let seconds = self.random.pick(1..=longest);
+                self.hesitating
+                    .push((self.steps + steps_in(seconds), command));
+                return;
+            }
+        }
+        self.carry_out(command);
+    }
+
+    /// Squads that have made up their minds do what they were told, or don't.
+    fn squads_make_up_their_minds(&mut self, alerts: &mut Vec<Alert>) {
+        let now = self.steps;
+        let ready: Vec<Command> = self
+            .hesitating
+            .extract_if(.., |(at, _)| *at <= now)
+            .map(|(_, command)| command)
+            .collect();
+        for command in ready {
+            if self.random.chance(self.relations.squad_disobeys()) {
+                alerts.push(Alert::SquadDisobeyed);
+            } else {
+                self.carry_out(command);
+            }
+        }
+    }
+
+    fn carry_out(&mut self, command: Command) {
         match command {
             Command::Walk(direction) => self.battle.walk(direction),
             Command::Shoot(aim) => {
@@ -190,17 +278,61 @@ impl War {
                 }
             }
             Command::Report { news, runners } => self.report(news, runners),
-            Command::GiveOrder(_) | Command::SendReserve | Command::SendEngineers => {}
+            Command::GiveOrder(_)
+            | Command::SendReserve
+            | Command::SendEngineers
+            | Command::RemoveLeader
+            | Command::ExecuteLeader => {}
         }
     }
 
     fn command_as_general(&mut self, command: Command) {
         match command {
             Command::GiveOrder(task) => self.dispatches.give(task, self.steps),
-            Command::SendReserve => self.dispatches.send_reserve(self.steps),
+            Command::SendReserve if self.relations.has_a_reserve() => {
+                self.dispatches.send_reserve(self.steps);
+            }
             Command::SendEngineers => self.dispatches.send_engineers(self.steps),
+            Command::RemoveLeader => self.punish_leader(Punishment::Removal),
+            Command::ExecuteLeader => self.punish_leader(Punishment::Execution),
             _ => {}
         }
+    }
+
+    /// Nobody is punished twice, or after they have fallen.
+    fn punish_leader(&mut self, punishment: Punishment) {
+        if !self.leader_can_be_punished() {
+            return;
+        }
+        let guilty = self.leader_is_guilty();
+        self.relations.punish_officer(punishment, guilty);
+        self.replacement_at = Some(self.dispatches.send_replacement(self.steps));
+    }
+
+    pub fn leader_can_be_punished(&self) -> bool {
+        self.replacement_at.is_none() && !self.battle.leader().fallen
+    }
+
+    /// Whether the AI Platoon Leader has lied or disobeyed since they took over.
+    fn leader_is_guilty(&self) -> bool {
+        let since = self.officer_since;
+        let mut reports = self.dispatches.reports().iter();
+        let lied = reports.any(|report| report.is_lie && report.written_at >= since);
+        // What the platoon did before a Replacement came isn't their fault.
+        let their_doing = since == 0 || self.left_line.is_some_and(|(at, _)| at >= since);
+        let disobeyed = their_doing && self.judge().disobeyed();
+        self.relations.officer.offended || lied || disobeyed
+    }
+
+    fn receive_replacement(&mut self) {
+        if self.replacement_at != Some(self.steps) {
+            return;
+        }
+        self.replacement_at = None;
+        self.officer_since = self.steps;
+        self.relations.officer = Officer::any(&mut self.random);
+        self.afraid = self.random.chance(self.relations.officer_lies());
+        self.refuses = false;
     }
 
     /// Moves the War on by one step. Returns whatever now needs the player.
@@ -217,14 +349,20 @@ impl War {
             alerts.push(Alert::ShellingBegan);
         }
         if self.ending.is_none() {
+            self.squads_make_up_their_minds(&mut alerts);
+            self.receive_replacement();
+            if now == 1 && self.leads_itself() && self.officer_refuses() {
+                self.answer_for_themselves();
+            }
             self.fight(landed.map(|shell| shell.spot), &mut alerts);
             self.deliver_orders(&mut alerts);
             self.deliver_reports(&mut alerts);
             self.receive_detachments(&mut alerts);
             self.watch_the_line();
             self.ending = self.battle.ending(now >= DARK);
-            if self.ending.is_some() {
+            if let Some(ending) = self.ending {
                 self.battle.count_the_missing();
+                self.verdict = Some(self.judge_the_player(ending));
                 alerts.push(Alert::BattleOver);
             }
         }
@@ -292,15 +430,18 @@ impl War {
         if self.steps.is_multiple_of(u64::from(Self::STEPS_PER_SECOND)) {
             self.battle.squads_decide();
         }
+        let (losses, finns) = (self.battle.losses(), self.battle.finns());
         let order = self.dispatches.order(self.steps);
         let leaves_at = match order.task {
             Task::HoldUntilNoon => Some(NOON),
             Task::Withdraw => order.arrives_at,
             Task::HoldUntilDark | Task::SendReport => None,
         };
-        let leaves = leaves_at.is_some_and(|time| self.steps >= time + self.temperament.lingers());
-        let (losses, finns) = (self.battle.losses(), self.battle.finns());
-        if leaves || self.temperament.gives_up(losses, finns) {
+        // Whoever refuses to hold goes at the first losses, and whoever refuses to leave stays.
+        let goes_early = self.refuses && leaves_at.is_none() && losses * 10 >= finns;
+        let leaves = !self.refuses
+            && leaves_at.is_some_and(|time| self.steps >= time + self.temperament().lingers());
+        if leaves || goes_early || self.temperament().gives_up(losses, finns) {
             self.withdrawn = true;
             self.battle.withdraw();
             self.report(self.as_they_write(Claim::Withdrawing), 1);
@@ -311,7 +452,7 @@ impl War {
 
     fn claim_after_an_attack(&self) -> Claim {
         let (losses, finns) = (self.battle.losses(), self.battle.finns());
-        if self.temperament.asks_for_help(losses, finns) {
+        if self.temperament().asks_for_help(losses, finns) {
             Claim::NeedHelp
         } else {
             Claim::Holding
@@ -326,12 +467,36 @@ impl War {
         }
     }
 
-    /// This claim as the AI Platoon Leader puts it.
+    /// This claim as the AI Platoon Leader puts it. Out of Fear, they hide trouble and most losses.
     fn as_they_write(&self, claim: Claim) -> News {
-        News {
-            claim,
-            losses: self.temperament.writes(self.battle.losses()),
+        let losses = self.temperament().writes(self.battle.losses());
+        match claim {
+            Claim::NeedHelp | Claim::Withdrawing if self.lies_now() => News {
+                claim: Claim::Holding,
+                losses: losses / 3,
+            },
+            _ if self.lies_now() => News {
+                claim,
+                losses: losses / 3,
+            },
+            _ => News { claim, losses },
         }
+    }
+
+    /// Whether the AI Platoon Leader has something to hide, and is afraid enough to hide it.
+    fn lies_now(&self) -> bool {
+        self.afraid && self.battle.losses() > 0
+    }
+
+    fn officer_refuses(&mut self) -> bool {
+        self.random.chance(self.relations.officer_refuses())
+    }
+
+    /// The AI Platoon Leader says openly that they won't follow the Order.
+    fn answer_for_themselves(&mut self) {
+        self.refuses = true;
+        self.dispatches.answer = Some(Answer::Refuse);
+        self.report(self.as_they_write(Claim::Received(Answer::Refuse)), 1);
     }
 
     /// Sends a Report by the best carrier there is. On foot, it needs someone to run.
@@ -347,7 +512,12 @@ impl War {
             Claim::NeedEngineers => self.links.cut_at.is_none(),
             _ => false,
         };
-        let is_lie = !self.leads_itself() && (false_claim || news.losses != truth);
+        let is_lie = if self.leads_itself() {
+            // A Temperament that colours a Report isn't lying.
+            self.lies_now()
+        } else {
+            false_claim || news.losses != truth
+        };
         let killed = self
             .dispatches
             .report(news, truth, is_lie, runners, conditions);
@@ -386,6 +556,7 @@ impl War {
         let counts = !demand && self.dispatches.order(self.steps) == order;
         if counts {
             self.dispatches.answer = self.leads_itself().then_some(Answer::Obey);
+            self.refuses = false;
         }
         if !self.leads_itself() {
             alerts.push(if demand {
@@ -400,6 +571,8 @@ impl War {
                 self.claim_after_an_attack()
             };
             self.report(self.as_they_write(claim), 1);
+        } else if counts && !self.withdrawn && self.officer_refuses() {
+            self.answer_for_themselves();
         } else {
             self.report(self.as_they_write(Claim::Received(Answer::Obey)), 1);
         }
@@ -435,10 +608,15 @@ impl War {
             return;
         }
         match report.read.claim {
-            Claim::NeedHelp if report.read.losses >= LOSSES_WORTH_A_RESERVE => {
-                self.dispatches.send_reserve(now);
+            Claim::NeedHelp => {
+                let enough = self.relations.losses_worth_a_reserve();
+                if enough.is_some_and(|enough| report.read.losses >= enough) {
+                    self.dispatches.send_reserve(now);
+                }
             }
-            Claim::NeedEngineers => self.dispatches.send_engineers(now),
+            Claim::NeedEngineers if self.relations.gets_engineers() => {
+                self.dispatches.send_engineers(now)
+            }
             _ => {}
         }
     }
@@ -483,13 +661,53 @@ impl War {
     /// The truth, once the day is over.
     pub fn roll_call(&self) -> Option<RollCall> {
         self.ending?;
+        Some(self.judge())
+    }
+
+    /// The truth so far.
+    fn judge(&self) -> RollCall {
         let reports = self.dispatches.reports().iter();
-        Some(RollCall {
+        RollCall {
             deed: self.deed(),
             reason_served: self.reason_served(),
             lies: reports.filter(|report| report.is_lie).count(),
             ignored_demands: self.ignored_demands(),
-        })
+        }
+    }
+
+    fn judge_the_player(&mut self, ending: Ending) -> Verdict {
+        let losses = self.battle.losses() as f32 / self.battle.finns() as f32;
+        let roll_call = self.judge();
+        self.relations.officer.offended = self.leads_itself() && self.leader_is_guilty();
+        match self.post {
+            Post::BranchGeneral => self
+                .relations
+                .judge_general(ending, losses, &mut self.random),
+            // The dead aren't punished.
+            Post::PlatoonLeader if self.battle.leader().fallen => Verdict {
+                standing: 0,
+                trust: 0,
+                punishment: None,
+            },
+            Post::PlatoonLeader => self
+                .relations
+                .judge_leader(roll_call, losses, &mut self.random),
+        }
+    }
+
+    pub fn relations(&self) -> &Relations {
+        &self.relations
+    }
+
+    /// What the day has changed for the player, once it is over.
+    pub fn verdict(&self) -> Option<Verdict> {
+        self.verdict
+    }
+
+    /// Whether this squad is still making up its mind about a command.
+    pub fn hesitates(&self, squad: usize) -> bool {
+        let mut waiting = self.hesitating.iter();
+        waiting.any(|(_, command)| command.for_a_squad().is_some_and(|(its, _)| its == squad))
     }
 
     fn deed(&self) -> Deed {
@@ -562,12 +780,13 @@ impl War {
 
     /// Local time in seconds from 1970, which is negative in 1939.
     pub fn unix_time(&self) -> i64 {
-        Self::unix_time_at(self.steps)
+        self.unix_time_at(self.steps)
     }
 
-    /// Local time after this many steps.
-    pub fn unix_time_at(steps: u64) -> i64 {
-        Self::START + (steps / u64::from(Self::STEPS_PER_SECOND)).cast_signed()
+    /// Local time after this many steps of this day.
+    pub fn unix_time_at(&self, steps: u64) -> i64 {
+        let days_before = i64::from(self.relations.day) * FROM_ONE_DAY_TO_THE_NEXT;
+        Self::START + days_before + (steps / u64::from(Self::STEPS_PER_SECOND)).cast_signed()
     }
 
     pub fn battlefield(&self) -> &Battlefield {
@@ -612,12 +831,12 @@ impl War {
     }
 
     pub fn temperament(&self) -> Temperament {
-        self.temperament
+        self.relations.officer.temperament
     }
 
     /// A number that picks the line of their service record to show.
     pub fn service_record(&self) -> u64 {
-        self.service_record
+        self.relations.officer.service_record
     }
 
     /// How the day ended, or nothing while the fight goes on.
@@ -628,6 +847,25 @@ impl War {
     pub fn craters(&self) -> &[Crater] {
         self.shelling.craters()
     }
+}
+
+impl Command {
+    /// The squad that this tells what to do, and what about.
+    fn for_a_squad(&self) -> Option<(usize, About)> {
+        match self {
+            Self::SendSquad(squad, _) | Self::CallSquad(squad) => Some((*squad, About::Going)),
+            Self::KeepDown(squad, _) => Some((*squad, About::Shooting)),
+            Self::HuntTank(squad) => Some((*squad, About::Tanks)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum About {
+    Going,
+    Shooting,
+    Tanks,
 }
 
 /// How many steps a length of time in the War takes.

@@ -25,6 +25,7 @@ var _war: WarSession
 var _order: VBoxContainer
 var _order_written: Label
 var _order_text: Label
+var _general: Label
 var _report: VBoxContainer
 var _report_note: Label
 var _report_buttons: Dictionary[String, Button] = {}
@@ -68,6 +69,8 @@ func open_order() -> void:
 	var order := _war.order()
 	_order_written.text = "Order from the Branch General, written at %s" % WarText.clock(order.written_at)
 	_order_text.text = WarText.order(order.task)
+	var generals: Array = WarText.GENERALS[_war.relations().harshness]
+	_general.text = "What people say about the Branch General: " + generals[_war.service_record(generals.size())]
 	_panel(_order).show()
 
 
@@ -102,7 +105,11 @@ func show_war() -> void:
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
 		var keeps_down := ", keeping down" if _war.is_down(squad) else ""
-		lines.append("%s%s: %s%s" % [mark, its_name, WarText.men(strengths[squad]), keeps_down])
+		var hesitates := ", hesitating" if _war.hesitates(squad) else ""
+		lines.append("%s%s: %s%s%s" % [mark, its_name, WarText.men(strengths[squad]), keeps_down, hesitates])
+	var relations := _war.relations()
+	lines.append("Trust of your squads: %d of 100" % relations.trust)
+	lines.append("Standing with the Branch General: %d of 100" % relations.standing)
 	lines.append("Your charges against tanks: %d" % _war.leader_charges())
 	_squads.text = "\n".join(lines)
 	_link.text = _links()
@@ -118,6 +125,8 @@ func _build_order() -> void:
 	_order.add_child(_order_written)
 	_order_text = Ui.paragraph("", 640.0, &"TitleLabel")
 	_order.add_child(_order_text)
+	_general = Ui.paragraph("", 640.0, &"QuietLabel")
+	_order.add_child(_general)
 	for answer in ANSWERS:
 		_order.add_child(Ui.paragraph(MEANINGS[answer], 640.0))
 	_order.add_child(Ui.paragraph(FACTS, 640.0, &"QuietLabel"))
@@ -168,13 +177,20 @@ func _show_report() -> void:
 	if on_foot:
 		var minutes := _war.runner_minutes()
 		way = "No link works, so a man from your platoon runs with it. He needs %d minutes, and is presumed dead if he isn't back in %d." % [minutes, 2 * minutes]
-	_report_note.text = way + " The reserve comes if you ask for help and write 8 losses or more. If your Reports contradict each other, Headquarters will notice."
+	_report_note.text = way + " " + _help() + " If your Reports contradict each other, Headquarters will notice."
 	_two_runners.visible = on_foot
 	_change_losses(0)
 	_losses.text = "Losses to write: %d.  The truth: %d." % [_war.losses() + _untruth, _war.losses()]
 	for claim in _report_buttons:
 		_report_buttons[claim].disabled = on_foot and _war.possible_runners() == 0
 	_report_buttons["need_engineers"].visible = not _war.wire_cuts().is_empty()
+
+
+func _help() -> String:
+	var losses := _war.losses_worth_a_reserve()
+	if losses == 0:
+		return "The Branch General sends you no more help."
+	return "The reserve comes if you ask for help and write %d losses or more." % losses
 
 
 ## Keeps the written losses between nobody and the whole platoon.

@@ -3,8 +3,8 @@
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Ending, Fighter,
-    Mistake, News, Order, Post, Report, Role, Session, Speed, Spot, Tank, TankState, Task,
-    Temperament, War, Works,
+    Harshness, Mistake, News, Order, Post, Punishment, Report, Role, Session, Speed, Spot, Tank,
+    TankState, Task, Temperament, War, Works,
 };
 
 struct ChainOfCommand;
@@ -37,6 +37,17 @@ impl WarSession {
     #[func]
     fn is_general(&self) -> bool {
         self.session.war().post() == Post::BranchGeneral
+    }
+
+    /// Goes on to the next day, once this one is over. It can't after the last.
+    #[func]
+    fn next_day(&mut self) {
+        self.session.next_day();
+    }
+
+    #[func]
+    fn is_last_day(&self) -> bool {
+        self.session.war().relations().is_last_day()
     }
 
     /// Plays this much real time. Returns the names of whatever now needs the player.
@@ -283,6 +294,12 @@ impl WarSession {
         self.session.war().battle().is_down(whole(squad))
     }
 
+    /// Whether a squad is still making up its mind about a command.
+    #[func]
+    fn hesitates(&self, squad: i32) -> bool {
+        self.session.war().hesitates(whole(squad))
+    }
+
     /// Sends two men of a squad after the nearest tank.
     #[func]
     fn hunt_tank(&mut self, squad: i32) {
@@ -332,8 +349,8 @@ impl WarSession {
         let now = war.steps();
         let describe = |report: &Report| {
             vdict! {
-                "written_at" => War::unix_time_at(report.written_at),
-                "arrives_at" => War::unix_time_at(report.arrives_at),
+                "written_at" => war.unix_time_at(report.written_at),
+                "arrives_at" => war.unix_time_at(report.arrives_at),
                 "has_arrived" => report.has_arrived(now),
                 "is_lost" => report.is_lost(),
                 "carrier" => carrier_name(report.carrier),
@@ -371,8 +388,8 @@ impl WarSession {
         let describe = |order: &Order| {
             vdict! {
                 "task" => task_name(order.task),
-                "written_at" => War::unix_time_at(order.written_at),
-                "leaves_at" => War::unix_time_at(order.leaves_at),
+                "written_at" => war.unix_time_at(order.written_at),
+                "leaves_at" => war.unix_time_at(order.leaves_at),
                 "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
                 "is_overdue" => war.presumed_lost(order),
             }
@@ -387,7 +404,7 @@ impl WarSession {
         let order = war.dispatches().order(war.steps());
         vdict! {
             "task" => task_name(order.task),
-            "written_at" => War::unix_time_at(order.written_at),
+            "written_at" => war.unix_time_at(order.written_at),
         }
     }
 
@@ -399,6 +416,74 @@ impl WarSession {
     #[func]
     fn send_engineers(&mut self) {
         self.session.command(Command::SendEngineers);
+    }
+
+    #[func]
+    fn remove_leader(&mut self) {
+        self.session.command(Command::RemoveLeader);
+    }
+
+    #[func]
+    fn execute_leader(&mut self) {
+        self.session.command(Command::ExecuteLeader);
+    }
+
+    /// False once the Platoon Leader has fallen, and until a Replacement has arrived.
+    #[func]
+    fn leader_can_be_punished(&self) -> bool {
+        self.session.war().leader_can_be_punished()
+    }
+
+    /// Standing, trust and fear from 0 to 100. The harshness of the AI Branch General is patient,
+    /// strict or harsh.
+    #[func]
+    fn relations(&self) -> VarDictionary {
+        let relations = self.session.war().relations();
+        let harshness = match relations.harshness {
+            Harshness::Patient => "patient",
+            Harshness::Strict => "strict",
+            Harshness::Harsh => "harsh",
+        };
+        vdict! {
+            "standing" => relations.standing,
+            "trust" => relations.trust,
+            "fear" => relations.fear,
+            "harshness" => harshness,
+        }
+    }
+
+    /// How the day changed standing and trust, and the punishment, if any: warning, worse_support,
+    /// removal or execution. Empty until the day is over.
+    #[func]
+    fn verdict(&self) -> VarDictionary {
+        let Some(verdict) = self.session.war().verdict() else {
+            return VarDictionary::new();
+        };
+        let punishment = match verdict.punishment {
+            None => "",
+            Some(Punishment::Warning) => "warning",
+            Some(Punishment::WorseSupport) => "worse_support",
+            Some(Punishment::Removal) => "removal",
+            Some(Punishment::Execution) => "execution",
+        };
+        vdict! {
+            "standing" => verdict.standing,
+            "trust" => verdict.trust,
+            "punishment" => punishment,
+        }
+    }
+
+    /// The losses a Platoon Leader has to write to get the reserve, or 0 if nothing gets it.
+    #[func]
+    fn losses_worth_a_reserve(&self) -> i32 {
+        let losses = self.session.war().relations().losses_worth_a_reserve();
+        losses.map(count).unwrap_or_default()
+    }
+
+    /// Whether the Supreme Commander lets the Branch General have a reserve.
+    #[func]
+    fn has_a_reserve(&self) -> bool {
+        self.session.war().relations().has_a_reserve()
     }
 
     /// When the reserve was sent, when it can be expected, and when it arrives. Empty until it is sent.
@@ -545,12 +630,13 @@ impl WarSession {
         let Some(sent) = sent else {
             return VarDictionary::new();
         };
+        let war = self.session.war();
         vdict! {
-            "sent_at" => War::unix_time_at(sent.sent_at),
-            "due_from" => War::unix_time_at(*sent.due().start()),
-            "due_by" => War::unix_time_at(*sent.due().end()),
-            "arrives_at" => War::unix_time_at(sent.arrives_at),
-            "has_arrived" => sent.arrives_at <= self.session.war().steps(),
+            "sent_at" => war.unix_time_at(sent.sent_at),
+            "due_from" => war.unix_time_at(*sent.due().start()),
+            "due_by" => war.unix_time_at(*sent.due().end()),
+            "arrives_at" => war.unix_time_at(sent.arrives_at),
+            "has_arrived" => sent.arrives_at <= war.steps(),
         }
     }
 
@@ -589,6 +675,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::RunnerPresumedDead => "runner_presumed_dead",
         Alert::OrderArrived => "order_arrived",
         Alert::ReportDemanded => "report_demanded",
+        Alert::SquadDisobeyed => "squad_disobeyed",
         Alert::CaughtLying => "caught_lying",
         Alert::LeaderFell => "leader_fell",
         Alert::ReportArrived => "report_arrived",

@@ -7,6 +7,7 @@ mod dispatches;
 mod ground;
 mod links;
 mod random;
+mod relations;
 mod save;
 mod session;
 mod shelling;
@@ -21,6 +22,7 @@ pub use dispatches::{Answer, Claim, Detachment, Dispatches, Mistake, News, Order
 pub use ground::{Bunker, Cover, Works};
 pub use links::{Carrier, Location, wire};
 pub use random::SeededRandom;
+pub use relations::{Harshness, Officer, Punishment, Relations, Verdict};
 pub use save::SaveError;
 pub use session::Session;
 pub use shelling::Crater;
