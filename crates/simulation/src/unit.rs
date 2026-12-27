@@ -352,6 +352,7 @@ impl Unit {
         self.men_here = self.standing();
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
             if platoon.men > 0 {
+                platoon.is_beaten = false;
                 platoon.sets_out(post);
             }
         }

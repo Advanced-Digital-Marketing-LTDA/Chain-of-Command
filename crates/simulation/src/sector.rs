@@ -385,7 +385,7 @@ impl Sector {
                         .min_by(|a, b| near(&self.soviets[*a]).total_cmp(&near(&self.soviets[*b])))
                 };
                 let attacker = nearest(FURTHEST_SHOT, Group::attacks);
-                let goes_at_them = company.stance == Stance::Attacking;
+                let goes_at_them = company.stance == Stance::Attacking && !platoon.is_beaten;
                 if let Some(attacker) = attacker {
                     self.defend(unit, index, attacker);
                 } else if goes_at_them && let Some(target) = nearest(FIGHTS_WITHIN, |_| true) {
@@ -489,6 +489,7 @@ impl Sector {
                 north: platoon.at.north + RUNS,
                 ..platoon.at
             };
+            platoon.is_beaten = true;
             platoon.sets_out(back.within_the_map());
         }
         if outcome == Outcome::Overrun {

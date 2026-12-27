@@ -46,8 +46,10 @@ const LOST_BETWEEN_ATTACKS: f32 = 0.55;
 pub struct UnitBattle {
     /// Men standing in the trench and its bunkers.
     in_the_trench: usize,
-    /// Men of the reserve standing among the trees behind it.
-    in_the_trees: usize,
+    /// Men standing outside it, such as the reserve among the trees behind it.
+    outside: usize,
+    /// How much of the chance to be hit is left outside the trench.
+    left_outside: f32,
     finns: usize,
     bunkers: usize,
     withdrew_at: Option<u64>,
@@ -81,7 +83,8 @@ impl UnitBattle {
     pub fn new(random: &mut SeededRandom) -> Self {
         Self {
             in_the_trench: PLATOON,
-            in_the_trees: 0,
+            outside: 0,
+            left_outside: Cover::Trees.chance_left(),
             finns: PLATOON,
             bunkers: 2,
             withdrew_at: None,
@@ -95,18 +98,20 @@ impl UnitBattle {
     }
 
     /// A platoon that this many Soviets attack where it stands: in a trench with its bunkers, or
-    /// among trees.
+    /// outside. `left_outside` is how much of the chance to be hit the ground there leaves.
     pub(crate) fn against(
         men: usize,
         entrenched: bool,
+        left_outside: f32,
         bunkers: usize,
         soviets: usize,
         tanks: usize,
     ) -> Self {
-        let (in_the_trench, in_the_trees) = if entrenched { (men, 0) } else { (0, men) };
+        let (in_the_trench, outside) = if entrenched { (men, 0) } else { (0, men) };
         Self {
             in_the_trench,
-            in_the_trees,
+            outside,
+            left_outside,
             finns: men,
             bunkers,
             withdrew_at: None,
@@ -147,7 +152,7 @@ impl UnitBattle {
     pub(crate) fn shell_the_platoon(&mut self, shells: f32, area: f32, random: &mut SeededRandom) {
         let mut falls = |men, cover: Cover| hits(men as f32, cover.hit_by(shells, area), random);
         self.in_the_trench -= falls(self.in_the_trench, Cover::Trench);
-        self.in_the_trees -= falls(self.in_the_trees, Cover::Trees);
+        self.outside -= falls(self.outside, Cover::None);
     }
 
     pub(crate) fn bunkers(&self) -> usize {
@@ -173,7 +178,7 @@ impl UnitBattle {
     }
 
     pub fn reserve_arrives(&mut self) {
-        self.in_the_trees += MEN_IN_THE_RESERVE;
+        self.outside += MEN_IN_THE_RESERVE;
         self.finns += MEN_IN_THE_RESERVE;
     }
 
@@ -233,7 +238,7 @@ impl UnitBattle {
     }
 
     pub(crate) fn standing(&self) -> usize {
-        self.in_the_trench + self.in_the_trees
+        self.in_the_trench + self.outside
     }
 
     fn holds(&self, now: u64) -> bool {
@@ -316,17 +321,17 @@ impl UnitBattle {
             let target = random.unit() * self.standing() as f32;
             let in_the_trench = target < self.in_the_trench as f32;
             let left = if self.withdrew_at.is_some() {
-                Cover::Trees.chance_left() * AFTER_WITHDRAWING
+                self.left_outside * AFTER_WITHDRAWING
             } else if in_the_trench {
                 Cover::Trench.chance_left()
             } else {
-                Cover::Trees.chance_left()
+                self.left_outside
             };
             if self.standing() > 0 && random.chance(aim * left) {
                 if in_the_trench {
                     self.in_the_trench -= 1;
                 } else {
-                    self.in_the_trees -= 1;
+                    self.outside -= 1;
                 }
             }
         }

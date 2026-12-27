@@ -437,7 +437,9 @@ fn a_cut_wire_leaves_the_radio_until_engineers_mend_it() {
         sector.command(SectorCommand::SendEngineers(RIGHT));
         let sent = sector.steps();
         let mended_again = |sector: &Sector| sector.carrier(RIGHT) == Carrier::Telephone;
-        if play_until(&mut sector, mended_again) {
+        // Without its middle platoon, the commander goes to another one, near another telephone.
+        let is_there = |sector: &Sector| sector.units()[RIGHT].platoons()[1].men() > 0;
+        if play_until(&mut sector, mended_again) && is_there(&sector) {
             let took = sector.steps() - sent;
             assert!(took >= 25 * MINUTE, "{took}");
             mended += 1;
@@ -865,4 +867,49 @@ fn shells_on_soviets_in_a_fight_hit_them_and_not_the_finns_out_of_reach() {
         spared += losses.1;
     }
     assert!(fights > 20 && killed > spared, "{fights} {killed} {spared}");
+}
+
+#[test]
+fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
+    let ground = |place| Terrain::summa().ground_at(place);
+    // Attacks and losses, in the open and in the woods.
+    let mut attacks = [(0, 0); 2];
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, RESERVE, Task::Defend(at(5_700, 1_900)));
+        let mut men_before = [None; 3];
+        while sector.ending().is_none() {
+            sector.step();
+            let platoons = sector.units()[RESERVE].platoons();
+            for (platoon, before) in platoons.iter().zip(&mut men_before) {
+                if platoon.is_fighting() {
+                    before.get_or_insert((platoon.men(), ground(platoon.place())));
+                } else if let Some((men, ground)) = before.take()
+                    && men >= 15
+                {
+                    let (count, lost) = &mut attacks[usize::from(ground == Ground::Woods)];
+                    *count += 1;
+                    *lost += men - platoon.men();
+                }
+            }
+        }
+    }
+    let [open, woods] = attacks.map(|(count, lost)| f64::from(lost as u32) / f64::from(count));
+    assert!(open > 2.0 * woods, "{attacks:?}");
+}
+
+#[test]
+fn a_platoon_that_is_beaten_back_does_not_attack_again_by_itself() {
+    let mut most = 0;
+    for seed in 0..60 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        play(&mut sector, 60 * MINUTE);
+        order(&mut sector, RESERVE, Task::Attack(at(5_400, 1_700)));
+        play_out(&mut sector);
+        let reports = sector.units()[RESERVE].dispatches().reports().iter();
+        let beaten = reports.filter(|report| report.written.claim == Claim::AttackFailed);
+        most = most.max(beaten.count());
+    }
+    // One Order, and three platoons to follow it.
+    assert!((2..=3).contains(&most), "{most}");
 }

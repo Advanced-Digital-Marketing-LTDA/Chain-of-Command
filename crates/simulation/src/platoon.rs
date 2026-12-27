@@ -21,6 +21,8 @@ pub struct Platoon {
     /// The rest of the way, with the next point last.
     pub(crate) way: Vec<Point>,
     pub(crate) fight: Option<Fight>,
+    /// Whether it ran from a fight. It attacks nobody until its company goes somewhere else.
+    pub(crate) is_beaten: bool,
 }
 
 /// A fight between a platoon and one group of Soviets.
@@ -69,6 +71,7 @@ impl Platoon {
             at,
             way: Vec::new(),
             fight: None,
+            is_beaten: false,
         }
     }
 
@@ -112,7 +115,14 @@ impl Platoon {
         barrage: bool,
         random: &mut SeededRandom,
     ) {
-        let mut battle = UnitBattle::against(self.men, self.is_entrenched(), bunkers, men, tanks);
+        let mut battle = UnitBattle::against(
+            self.men,
+            self.is_entrenched(),
+            cover(self.at),
+            bunkers,
+            men,
+            tanks,
+        );
         if barrage {
             battle.comes_under_a_barrage(random);
         }
