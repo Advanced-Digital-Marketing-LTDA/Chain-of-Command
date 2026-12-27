@@ -364,7 +364,13 @@ impl Unit {
         if self.stance == Stance::Withdrawing || self.standing() == 0 {
             return false;
         }
-        let ordered_at = self.withdraws_to.map(|(_, at)| at);
+        let order = self.dispatches.order(now);
+        let refuses_to_go = self.in_charge.refuses && matches!(order.task, Task::WithdrawTo(_));
+        let ordered_at = if refuses_to_go {
+            order.arrives_at
+        } else {
+            self.withdraws_to.map(|(_, at)| at)
+        };
         let losses = self.men_here - self.standing();
         if !self
             .in_charge

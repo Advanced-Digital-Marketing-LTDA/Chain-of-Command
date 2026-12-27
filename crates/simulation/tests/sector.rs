@@ -620,6 +620,31 @@ fn commanders_refuse_without_trust_and_stay_where_they_are() {
 }
 
 #[test]
+fn a_commander_who_refuses_to_withdraw_stays_through_the_first_losses() {
+    let mut stayed = 0;
+    for seed in 0..60 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = 0));
+        order(&mut sector, RIGHT, Task::WithdrawTo(QUIET));
+        play(&mut sector, 17 * MINUTE);
+        let unit = &sector.units()[RIGHT];
+        if unit.dispatches().answer() != Some(Answer::Refuse) {
+            continue;
+        }
+        let start = unit.platoons()[1].place();
+        // Falling back takes the whole company along.
+        let leaves = |sector: &Sector| {
+            let mut platoons = sector.units()[RIGHT].platoons().iter();
+            platoons.all(|it| it.men() == 0 || it.place().north > start.north + 400)
+        };
+        play_until(&mut sector, leaves);
+        let unit = &sector.units()[RIGHT];
+        assert!(!leaves(&sector) || unit.losses() * 5 > unit.men(), "{seed}");
+        stayed += usize::from(unit.losses() * 10 >= unit.men());
+    }
+    assert!(stayed > 10, "{stayed}");
+}
+
+#[test]
 fn a_refused_order_is_followed_once_the_commander_is_gone() {
     let mut followed = 0;
     for seed in 0..40 {
