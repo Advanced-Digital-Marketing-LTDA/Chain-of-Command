@@ -211,11 +211,13 @@ pub struct Dispatches {
     pub(crate) answer: Option<Answer>,
     reserve: Option<Detachment>,
     engineers: Option<Detachment>,
+    /// Everyone there is to lose. Headquarters never reads a higher number.
+    men: usize,
 }
 
 impl Dispatches {
     /// The day starts with this Order already received.
-    pub(crate) fn new(seed: u64, task: Task) -> Self {
+    pub(crate) fn new(seed: u64, task: Task, men: usize) -> Self {
         let order = Order {
             task,
             written_at: 0,
@@ -230,6 +232,7 @@ impl Dispatches {
             answer: None,
             reserve: None,
             engineers: None,
+            men,
         }
     }
 
@@ -369,7 +372,7 @@ impl Dispatches {
             .collect();
         let mistake = conditions.mistake(&mut self.random);
         let read = match mistake {
-            Some(_) => garble(written, &mut self.random),
+            Some(_) => garble(written, self.men, &mut self.random),
             None => written,
         };
         self.reports.push(Report {
@@ -402,7 +405,7 @@ impl Dispatches {
                 report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
             if on_the_line && report.mistake.is_none() {
                 report.mistake = Some(Mistake::CutWire);
-                report.read = garble(report.written, &mut self.random);
+                report.read = garble(report.written, self.men, &mut self.random);
             }
         }
     }
@@ -434,7 +437,7 @@ impl Dispatches {
 }
 
 /// What a Report says once something has gone wrong with it.
-fn garble(written: News, random: &mut SeededRandom) -> News {
+fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
     if let Claim::Spotted(sighting) = written.claim {
         return News {
             claim: Claim::Spotted(garble_sighting(sighting, random)),
@@ -455,8 +458,13 @@ fn garble(written: News, random: &mut SeededRandom) -> News {
             claim: Claim::Holding,
             ..written
         },
+        // Nobody can lose more than everyone.
+        _ if written.losses >= men => News {
+            losses: written.losses / 3,
+            ..written
+        },
         _ => News {
-            losses: written.losses * 2 + 5,
+            losses: (written.losses * 2 + 5).min(men),
             ..written
         },
     }

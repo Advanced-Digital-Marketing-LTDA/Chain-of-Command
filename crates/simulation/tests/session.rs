@@ -78,8 +78,8 @@ fn saves_from_another_version_are_refused() {
 
 #[test]
 fn a_save_from_another_version_is_named_even_if_its_war_is_unreadable() {
-    let error = Session::load(r#"{"version":9,"war":"different"}"#).unwrap_err();
-    assert!(matches!(error, SaveError::WrongVersion(9)));
+    let error = Session::load(r#"{"version":8,"war":"different"}"#).unwrap_err();
+    assert!(matches!(error, SaveError::WrongVersion(8)));
 }
 
 proptest! {

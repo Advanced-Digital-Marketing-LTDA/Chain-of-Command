@@ -8,7 +8,7 @@ use crate::war::steps_in;
 use crate::{Battlefield, Cover, SeededRandom, Tank, TankState, War, Works, wire};
 
 const SQUADS: usize = 3;
-const MEN_IN_A_SQUAD: usize = 13;
+pub(crate) const MEN_IN_A_SQUAD: usize = 13;
 /// The Platoon Leader and their squads.
 pub(crate) const PLATOON: usize = 1 + SQUADS * MEN_IN_A_SQUAD;
 pub(crate) const MEN_IN_THE_RESERVE: usize = 12;

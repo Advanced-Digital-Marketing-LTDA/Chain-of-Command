@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the six days of the first attack on Summa, in rough form, from two positions: a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands that platoon through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. What you did changes how much your superior and your men trust you the day after.
+The pilot is being built one step at a time. So far you can play the six days of the first attack on Summa, in rough form, from two positions: a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands six companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. What you did changes how much your superior and your men trust you the day after.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
@@ -37,7 +37,16 @@ As the Platoon Leader:
 | O | Read the Order |
 | H | Hide or show the list of keys |
 
-The Branch General uses the buttons on screen.
+As the Branch General:
+
+| Key | Does |
+| --- | --- |
+| 1 to 6, or left click on a platoon | Choose a company |
+| D, A, W | Have it defend, attack or withdraw to the place you click next |
+| G | Have the guns fire on the place you click next |
+| Esc | Click nothing after all |
+
+Everything else has a button on screen.
 
 ## Build and run
 

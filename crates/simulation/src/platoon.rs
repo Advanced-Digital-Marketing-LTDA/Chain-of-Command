@@ -177,7 +177,8 @@ impl Platoon {
     /// One piece of the fight. Returns how it went once it is over.
     pub(crate) fn fights_on(&mut self, now: u64, random: &mut SeededRandom) -> Option<Outcome> {
         let fight = self.fight.as_mut()?;
-        let outcome = match &mut fight.kind {
+
+        match &mut fight.kind {
             Kind::Defence(battle) => {
                 battle.fight_on(now, random);
                 self.men = battle.standing();
@@ -195,8 +196,7 @@ impl Platoon {
                 self.men = assault.finns;
                 outcome
             }
-        };
-        outcome
+        }
     }
 
     /// Shells land all around it, and around whoever fights it. Returns how many Finns they kill.

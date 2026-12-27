@@ -1,7 +1,9 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod map;
 mod sector;
 
+use crate::map::enemies_in;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
@@ -577,7 +579,8 @@ impl WarSession {
                 "is_lie" => report.is_lie,
                 "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
                 "contradicts" => dispatches.contradicts_an_earlier(report, now),
-                "stretch" => stretch_in(report.read.claim),
+                "written_enemies" => &enemies_in(report.written.claim),
+                "read_enemies" => &enemies_in(report.read.claim),
             }
         };
         dispatches.reports().iter().map(describe).collect()
@@ -639,13 +642,6 @@ fn alert_name(alert: Alert) -> GString {
 }
 
 /// The stretch that a unit writes it has taken over, or -1.
-fn stretch_in(claim: Claim) -> i32 {
-    match claim {
-        Claim::TookOver(stretch) => count(stretch),
-        _ => -1,
-    }
-}
-
 fn answer_name(answer: Answer) -> &'static str {
     match answer {
         Answer::Obey => "obey",
@@ -661,7 +657,10 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::Withdrawing => "withdrawing",
         Claim::NeedEngineers => "need_engineers",
         Claim::ReserveArrived => "reserve_arrived",
-        Claim::TookOver(_) => "took_over",
+        Claim::InPosition => "in_position",
+        Claim::BrokenThrough => "broken_through",
+        Claim::AllQuiet => "all_quiet",
+        Claim::Spotted(_) => "spotted",
         Claim::Received(Answer::Obey) => "will_obey",
         Claim::Received(Answer::Improvise) => "will_improvise",
         Claim::Received(Answer::Refuse) => "refuses",
@@ -674,7 +673,9 @@ fn task_name(task: Task) -> &'static str {
         Task::HoldUntilNoon => "hold_until_noon",
         Task::Withdraw => "withdraw",
         Task::SendReport => "send_report",
-        Task::TakeOver(_) => "take_over",
+        Task::Defend(_) => "defend",
+        Task::WithdrawTo(_) => "withdraw_to",
+        Task::Attack(_) => "attack",
     }
 }
 

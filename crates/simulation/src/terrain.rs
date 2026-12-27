@@ -62,9 +62,9 @@ const ROWS: usize = (Terrain::DEPTH / SQUARE) as usize;
 /// Neighbouring platoons stand this far apart.
 const BETWEEN_PLATOONS: f32 = 350.0;
 /// A company goes into prepared trenches if they are this close to where it was sent.
-const TRENCH_WITHIN: f32 = 400.0;
-/// How far a platoon looks for trees to stand among.
-const TREES_WITHIN: i32 = 200;
+const TRENCH_WITHIN: f32 = 200.0;
+/// How far a platoon looks for trees or houses to stand among.
+const COVER_WITHIN: i32 = 200;
 
 static SUMMA: LazyLock<Terrain> = LazyLock::new(Terrain::build);
 
@@ -74,6 +74,16 @@ impl Terrain {
     pub const HEADQUARTERS: Place = at(3_700, 5_500);
     pub const SUMMA_VILLAGE: Place = at(3_300, 2_650);
     pub const LAHDE: Place = at(4_700, 4_050);
+
+    /// Places that have a name on the map.
+    pub const NAMES: &'static [(&'static str, Place)] = &[
+        ("Headquarters", Self::HEADQUARTERS),
+        ("Summa", Self::SUMMA_VILLAGE),
+        ("Lähde", Self::LAHDE),
+        ("Summajärvi", at(4_500, 2_800)),
+        ("Munasuo", at(6_700, 2_600)),
+        ("Hill 65.5", at(5_700, 2_400)),
+    ];
 
     /// Later ones lie on top of earlier ones, and everything else is woods.
     pub const AREAS: &'static [Area] = &[
@@ -301,7 +311,7 @@ impl Terrain {
     }
 
     /// Where the Staff puts the three platoons of a company that is sent here: in a prepared trench
-    /// if there is one, or else among trees.
+    /// if there is one, or else among trees or houses.
     pub(crate) fn positions(&self, place: Place) -> [Point; 3] {
         let middle = Point::from(place);
         let nearest = Self::TRENCHES
@@ -320,13 +330,13 @@ impl Terrain {
                     east: middle.east + offset,
                     ..middle
                 };
-                self.trees_near(spot.within_the_map())
+                self.cover_near(spot.within_the_map())
             }),
         }
     }
 
-    fn trees_near(&self, spot: Point) -> Point {
-        let around = (-TREES_WITHIN..=TREES_WITHIN).step_by(SQUARE as usize);
+    fn cover_near(&self, spot: Point) -> Point {
+        let around = (-COVER_WITHIN..=COVER_WITHIN).step_by(SQUARE as usize);
         let mut spots = around.clone().flat_map(|east| {
             around.clone().map(move |north| Point {
                 east: spot.east + east as f32,
@@ -338,7 +348,7 @@ impl Terrain {
         for found in &mut spots {
             let away = found.distance(spot);
             if found.within_the_map() == found
-                && self.ground(found) == Ground::Woods
+                && matches!(self.ground(found), Ground::Woods | Ground::Village)
                 && away < distance
             {
                 (nearest, distance) = (found, away);

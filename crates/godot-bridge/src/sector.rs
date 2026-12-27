@@ -1,31 +1,51 @@
 //! What the Branch General sees and commands.
 
 use godot::prelude::*;
-use simulation::{Order, Place, SectorCommand, Stretch, Task, Temperament, Unit};
+use simulation::{Mission, Order, SectorCommand, Sighting, Task, Temperament, Terrain, Unit};
 
+use crate::map::{describe_enemies, place, vector};
 use crate::{WarSession, by_name, carrier_name, count, task_name, whole};
-
-/// In place of a stretch, for a unit in reserve.
-const NOWHERE: i32 = -1;
 
 #[godot_api(secondary)]
 impl WarSession {
-    /// Every unit as the Branch General knows it. `believed_at` is the stretch its Reports put it in,
-    /// and `expected_at` the one it was sent to, or -1.
+    /// Every company as the Branch General knows it. `platoons` are where its newest Report puts
+    /// those that are left, and `written_at` is when that was, or the start of the day.
     #[func]
     fn units(&self) -> Array<VarDictionary> {
         let sector = self.session.sector();
-        let describe = |(index, unit): (usize, &Unit)| {
-            let engineers = unit.dispatches().engineers();
+        let describe = |unit: &Unit| {
+            let known = unit.believed_at(sector.steps());
+            let platoons = known.platoons.into_iter().flatten().map(vector);
             vdict! {
-                "believed_at" => stretch(sector.believed_at(index)),
-                "expected_at" => stretch(sector.expected_at(index)),
+                "platoons" => &platoons.collect::<Array<Vector2i>>(),
+                "written_at" => self.time_at(known.written_at),
                 "men" => count(unit.men()),
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
-                "engineers_sent" => engineers.is_some(),
+                "engineers_sent" => unit.dispatches().engineers().is_some(),
             }
         };
-        sector.units().iter().enumerate().map(describe).collect()
+        sector.units().iter().map(describe).collect()
+    }
+
+    /// The enemies that Reports of the last hour put on the map.
+    #[func]
+    fn known_enemies(&self) -> Array<VarDictionary> {
+        let describe = |(seen, written_at): (Sighting, u64)| {
+            let mut enemies = describe_enemies(seen);
+            enemies.set("written_at", self.time_at(written_at));
+            enemies
+        };
+        let known = self.session.sector().known_enemies().into_iter();
+        known.map(describe).collect()
+    }
+
+    /// How many Reports have arrived from all companies together.
+    #[func]
+    fn arrived_reports(&self) -> i32 {
+        let sector = self.session.sector();
+        let reports = sector.units().iter();
+        let reports = reports.flat_map(|unit| unit.dispatches().reports());
+        count(reports.filter(|it| it.has_arrived(sector.steps())).count())
     }
 
     /// Every Report from this unit so far, oldest first, with how far it has come.
@@ -35,23 +55,23 @@ impl WarSession {
     }
 
     /// Every Order to this unit so far, oldest first. The carrier is empty until it leaves
-    /// Headquarters. A runner who doesn't come back in time is overdue.
+    /// Headquarters. A runner who doesn't come back in time is overdue. `to` is there only if the
+    /// Order names a place.
     #[func]
     fn unit_orders(&self, unit: i32) -> Array<VarDictionary> {
         let sector = self.session.sector();
         let describe = |order: &Order| {
-            let to = match order.task {
-                Task::TakeOver(to) => Some(to),
-                _ => None,
-            };
-            vdict! {
+            let mut described = vdict! {
                 "task" => task_name(order.task),
-                "stretch" => stretch(to),
                 "written_at" => self.time_at(order.written_at),
                 "leaves_at" => self.time_at(order.leaves_at),
                 "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
-                "is_overdue" => sector.presumed_lost(order),
+                "is_overdue" => sector.presumed_lost(whole(unit), order),
+            };
+            if let Task::Defend(to) | Task::Attack(to) | Task::WithdrawTo(to) = order.task {
+                described.set("to", vector(to));
             }
+            described
         };
         let orders = self.unit(unit).dispatches().orders().iter();
         orders.map(describe).collect()
@@ -76,38 +96,42 @@ impl WarSession {
         i32::try_from(record % lines).expect("it is less than lines")
     }
 
-    /// Sends this unit an Order: hold_until_dark, hold_until_noon, withdraw or send_report.
+    /// Orders this unit to defend, attack or withdraw_to a place.
     #[func]
-    fn order_unit(&mut self, unit: i32, task: GString) {
-        let tasks = [
-            Task::HoldUntilDark,
-            Task::HoldUntilNoon,
-            Task::Withdraw,
-            Task::SendReport,
-        ];
-        let task = by_name(&task, &tasks, task_name);
-        self.give(unit, task);
-    }
-
-    /// Orders this unit to take over a stretch.
-    #[func]
-    fn send_unit(&mut self, unit: i32, stretch: i32) {
-        self.give(unit, Task::TakeOver(whole(stretch)));
+    fn order_unit(&mut self, unit: i32, task: GString, to: Vector2i) {
+        let to = place(to);
+        let tasks = [Task::Defend(to), Task::Attack(to), Task::WithdrawTo(to)];
+        self.give(unit, by_name(&task, &tasks, task_name));
     }
 
     #[func]
-    fn aim_guns(&mut self, stretch: i32) {
-        let command = SectorCommand::AimGuns(whole(stretch));
-        self.session.command_sector(command);
+    fn demand_unit_report(&mut self, unit: i32) {
+        self.give(unit, Task::SendReport);
     }
 
-    /// The stretch the guns fire for, and the one they are about to turn to, or -1.
+    /// Has the guns fire on a place once they are ready.
+    #[func]
+    fn shell(&mut self, at: Vector2i) {
+        self.session.command_sector(SectorCommand::Shell(place(at)));
+    }
+
+    /// The shells that are left today, how many each mission takes, and the missions that are still
+    /// to be fired.
     #[func]
     fn guns(&self) -> VarDictionary {
-        let guns = self.session.sector().guns();
+        let sector = self.session.sector();
+        let describe = |mission: &Mission| {
+            vdict! {
+                "at" => vector(mission.at),
+                "is_firing" => mission.is_firing(sector.steps()),
+            }
+        };
+        let missions = sector.guns().missions().iter().map(describe);
         vdict! {
-            "aimed_at" => stretch(guns.aimed_at),
-            "next" => stretch(guns.next.map(|(next, _)| next)),
+            "shells" => count(sector.guns().shells()),
+            "shells_a_mission" => count(Mission::SHELLS),
+            "reach" => Mission::REACH,
+            "missions" => &missions.collect::<Array<_>>(),
         }
     }
 
@@ -137,12 +161,7 @@ impl WarSession {
             return Array::new();
         }
         let describe = |unit: &Unit| {
-            let at = match unit.place() {
-                Place::Line(at) => Some(at),
-                Place::Reserve | Place::Marching { .. } => None,
-            };
             vdict! {
-                "at" => stretch(at),
                 "losses" => count(unit.losses()),
                 "lies" => count(unit.lies()),
                 "disobeyed" => unit.disobeyed(),
@@ -151,24 +170,24 @@ impl WarSession {
         sector.units().iter().map(describe).collect()
     }
 
-    /// The truth about each stretch, or nothing until the day is over: when a gap that is still open
-    /// was made, or 0, and what the Soviets lost there.
+    /// The truth about the whole sector, or nothing until the day is over: the places the Soviets
+    /// hold, what they lost, and the Finns who fell to their own guns.
     #[func]
-    fn stretch_truths(&self) -> Array<VarDictionary> {
+    fn sector_truth(&self) -> VarDictionary {
         let sector = self.session.sector();
         if sector.ending().is_none() {
-            return Array::new();
+            return VarDictionary::new();
         }
-        let describe = |stretch: &Stretch| {
-            let open_since = stretch.open_since().map(|at| self.time_at(at));
-            vdict! {
-                "open_since" => open_since.unwrap_or_default(),
-                "standing" => count(stretch.standing()),
-                "soviet_losses" => count(stretch.soviet_losses()),
-                "tanks_destroyed" => count(stretch.tanks_destroyed()),
-            }
-        };
-        sector.stretches().iter().map(describe).collect()
+        let summa = ("Summa", Terrain::SUMMA_VILLAGE);
+        let named = [summa, ("Lähde", Terrain::LAHDE)].into_iter();
+        let taken = named.filter(|(_, place)| sector.is_taken(*place));
+        let soviets = sector.soviets().iter();
+        vdict! {
+            "taken" => &taken.map(|(name, _)| GString::from(name)).collect::<PackedStringArray>(),
+            "soviet_losses" => count(soviets.clone().map(|group| group.losses()).sum()),
+            "tanks_destroyed" => count(soviets.map(|group| group.tanks_destroyed()).sum()),
+            "hit_by_our_guns" => count(sector.hit_by_our_guns()),
+        }
     }
 }
 
@@ -182,8 +201,4 @@ impl WarSession {
         self.session
             .command_sector(SectorCommand::Order { unit, task });
     }
-}
-
-fn stretch(stretch: Option<usize>) -> i32 {
-    stretch.map_or(NOWHERE, count)
 }

@@ -43,6 +43,10 @@ const TOGETHER: f32 = 500.0;
 const SAME_ENEMIES: f32 = 400.0;
 const WROTE_WITHIN: u64 = steps_in(60 * 60);
 const MANY_MORE: usize = 2;
+/// Headquarters already knows of enemies that were reported this recently.
+const REPORTED_WITHIN: u64 = steps_in(30 * 60);
+/// How long a reported enemy stays on the map.
+const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
 const WORTH_WRITING: usize = 20;
 /// Chance that the shells before an attack cut the telephone wire.
@@ -248,12 +252,12 @@ impl Sector {
         if now.is_multiple_of(LOOKS_EVERY) {
             self.look_around();
         }
-        let mut alerts = Vec::new();
-        let arriving = self.units.iter().flat_map(|unit| {
-            let reports = unit.dispatches().arriving(now);
-            reports.into_iter().filter(needs_attention)
-        });
-        alerts.extend(arriving.map(|_| Alert::ReportArrived));
+        let arriving = self
+            .units
+            .iter()
+            .flat_map(|unit| unit.dispatches().arriving(now));
+        let news = arriving.filter(|report| self.is_news(report));
+        let mut alerts: Vec<Alert> = news.map(|_| Alert::ReportArrived).collect();
         self.ending = self.ends();
         if let Some(ending) = self.ending {
             let men: usize = self.units.iter().map(Unit::men).sum();
@@ -265,6 +269,26 @@ impl Sector {
             alerts.push(Alert::BattleOver);
         }
         alerts
+    }
+
+    /// Whether a Report that arrives now has to interrupt the Branch General. A company that will do
+    /// as it was told doesn't, and neither do enemies who have just been reported.
+    fn is_news(&self, report: &Report) -> bool {
+        match report.read.claim {
+            Claim::Received(Answer::Obey) | Claim::AllQuiet => false,
+            Claim::Spotted(sighting) => {
+                let reports = self.units.iter().flat_map(|it| it.dispatches().reports());
+                let mut earlier = reports.filter(|earlier| {
+                    earlier.has_arrived(self.steps - 1)
+                        && self.steps < earlier.arrives_at + REPORTED_WITHIN
+                });
+                !earlier.any(|earlier| match earlier.read.claim {
+                    Claim::Spotted(before) => is_known(sighting, before),
+                    _ => false,
+                })
+            }
+            _ => true,
+        }
     }
 
     fn telephones(&self) -> Vec<bool> {
@@ -499,11 +523,7 @@ impl Sector {
             for seen in self.seen_by(unit) {
                 let known = &mut self.spotted[unit];
                 known.retain(|(_, at)| now < at + WROTE_WITHIN);
-                let is_known = known.iter().any(|(before, _)| {
-                    Point::from(seen.at).distance(before.at.into()) <= SAME_ENEMIES
-                        && seen.men < before.men * MANY_MORE
-                });
-                if is_known {
+                if known.iter().any(|(before, _)| is_known(seen, *before)) {
                     continue;
                 }
                 known.push((seen, now));
@@ -604,6 +624,31 @@ impl Sector {
         &self.soviets
     }
 
+    /// The enemies on the map: what arrived Reports of the last hour say, with when they were
+    /// written. A newer sighting takes the place of older ones close by.
+    pub fn known_enemies(&self) -> Vec<(Sighting, u64)> {
+        let reports = self.units.iter().flat_map(|it| it.dispatches().reports());
+        let mut seen: Vec<(Sighting, u64)> = reports
+            .filter(|report| report.has_arrived(self.steps))
+            .filter(|report| self.steps < report.written_at + ON_THE_MAP_FOR)
+            .filter_map(|report| match report.read.claim {
+                Claim::Spotted(sighting) => Some((sighting, report.written_at)),
+                _ => None,
+            })
+            .collect();
+        seen.sort_by_key(|(_, written_at)| std::cmp::Reverse(*written_at));
+        let mut known: Vec<(Sighting, u64)> = Vec::new();
+        for (sighting, written_at) in seen {
+            let near = |(newer, _): &(Sighting, u64)| {
+                Point::from(newer.at).distance(sighting.at.into()) <= SAME_ENEMIES
+            };
+            if !known.iter().any(near) {
+                known.push((sighting, written_at));
+            }
+        }
+        known
+    }
+
     pub fn guns(&self) -> &Guns {
         &self.guns
     }
@@ -643,6 +688,12 @@ impl Sector {
     }
 }
 
+/// Whether these are the same enemies as before, as far as anyone can tell.
+fn is_known(seen: Sighting, before: Sighting) -> bool {
+    Point::from(seen.at).distance(before.at.into()) <= SAME_ENEMIES
+        && seen.men < before.men * MANY_MORE
+}
+
 /// Whether someone here can see this group.
 fn sees(from: Point, group: &Group) -> bool {
     let far = Terrain::summa().ground(group.at).seen_from();
@@ -653,13 +704,4 @@ fn sees(from: Point, group: &Group) -> bool {
     };
     let distance = from.distance(group.at);
     distance <= far || (group.tanks > 0 && distance <= TANKS_HEARD)
-}
-
-/// A company that will do as it was told, or has nothing to say, doesn't have to interrupt the
-/// Branch General.
-fn needs_attention(report: &Report) -> bool {
-    !matches!(
-        report.read.claim,
-        Claim::Received(Answer::Obey) | Claim::AllQuiet
-    )
 }

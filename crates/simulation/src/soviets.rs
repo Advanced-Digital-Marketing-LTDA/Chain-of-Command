@@ -49,6 +49,8 @@ const TARGETS: [Target; 2] = [
 pub struct Group {
     pub(crate) men: usize,
     pub(crate) tanks: usize,
+    /// Tanks it came with.
+    came_with: usize,
     pub(crate) at: Point,
     /// The rest of the way, with the next point last.
     way: Vec<Point>,
@@ -113,9 +115,11 @@ impl Group {
                 let target = target.place.into();
                 let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
                 let can_drive = drives(at, crosses_at) && drives(crosses_at, target);
+                let tanks = if can_drive { tanks } else { 0 };
                 Self {
                     men: MEN_IN_A_WAVE,
-                    tanks: if can_drive { tanks } else { 0 },
+                    tanks,
+                    came_with: tanks,
                     at,
                     way: Vec::new(),
                     gathers_at,
@@ -135,6 +139,14 @@ impl Group {
 
     pub fn tanks(&self) -> usize {
         self.tanks
+    }
+
+    pub fn losses(&self) -> usize {
+        MEN_IN_A_WAVE - self.men
+    }
+
+    pub fn tanks_destroyed(&self) -> usize {
+        self.came_with - self.tanks
     }
 
     pub fn place(&self) -> Place {

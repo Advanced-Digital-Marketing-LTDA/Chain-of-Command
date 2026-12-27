@@ -153,7 +153,10 @@ func _press(key: Key) -> void:
 			save_war()
 		KEY_F9:
 			load_war()
-	if war.is_general() or war.leader_has_fallen() or war.ending():
+	if war.is_general():
+		_press_as_general(key)
+		return
+	if war.leader_has_fallen() or war.ending():
 		return
 	match key:
 		KEY_1, KEY_2, KEY_3, KEY_4:
@@ -175,6 +178,22 @@ func _press(key: Key) -> void:
 		KEY_O:
 			_leader.open_order()
 			war.set_paused(true)
+
+
+func _press_as_general(key: Key) -> void:
+	match key:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+			_general.choose(key - KEY_1)
+		KEY_D:
+			_general.pick_a_place_for("defend")
+		KEY_A:
+			_general.pick_a_place_for("attack")
+		KEY_W:
+			_general.pick_a_place_for("withdraw_to")
+		KEY_G:
+			_general.pick_a_place_for(GeneralScreen.GUNS)
+		KEY_ESCAPE:
+			_general.pick_a_place_for("")
 
 
 ## The chosen squads keep down, or open fire if all of them are down already.

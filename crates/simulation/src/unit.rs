@@ -91,7 +91,7 @@ impl Unit {
             posts,
             men_here: MEN,
             withdraws_to: None,
-            dispatches: Dispatches::new(random.next_u64(), Task::Defend(place)),
+            dispatches: Dispatches::new(random.next_u64(), Task::Defend(place), MEN),
             whereabouts: vec![start],
             radio_man_stands: true,
             radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
@@ -252,7 +252,8 @@ impl Unit {
             return;
         }
         let losses = self.losses();
-        let news = self.in_charge.writes(claim, losses);
+        let mut news = self.in_charge.writes(claim, losses);
+        news.losses = news.losses.min(MEN);
         let is_lie = self.in_charge.lies_about(claim, losses);
         let conditions = self.conditions(lines);
         self.dispatches.report(news, losses, is_lie, 1, conditions);
