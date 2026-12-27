@@ -262,6 +262,20 @@ impl Dispatches {
         })
     }
 
+    /// What had been answered before this step to the Order that counted then.
+    pub(crate) fn answer_before(&self, step: u64) -> Option<Answer> {
+        let order_came_at = self.order(step).arrives_at;
+        let mut newest_first = self.reports.iter().rev();
+        newest_first.find_map(|report| match report.written.claim {
+            Claim::Received(answer)
+                if report.written_at < step && Some(report.written_at) >= order_came_at =>
+            {
+                Some(answer)
+            }
+            _ => None,
+        })
+    }
+
     /// Whether the last answer that reached Headquarters was a refusal.
     pub(crate) fn heard_a_refusal(&self, now: u64) -> bool {
         let mut newest_first = self.reports.iter().rev();

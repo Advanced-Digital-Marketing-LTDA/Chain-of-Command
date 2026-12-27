@@ -475,10 +475,10 @@ impl War {
 
     fn deed(&self) -> Deed {
         let order = self.dispatches.order(self.steps);
-        let too_early = match self.left_line {
-            Some((_, Task::HoldUntilDark)) => true,
-            Some((at, Task::HoldUntilNoon)) => at < NOON,
-            _ => false,
+        let left_too_early = match self.left_line {
+            Some((at, Task::HoldUntilDark)) => Some(at),
+            Some((at, Task::HoldUntilNoon)) if at < NOON => Some(at),
+            _ => None,
         };
         let held_until = match self.left_line {
             Some((at, _)) => Some(at),
@@ -489,11 +489,14 @@ impl War {
             Task::HoldUntilNoon => order.arrives_at.map(|at| at.max(NOON)),
             Task::HoldUntilDark | Task::SendReport => None,
         };
-        let too_late =
-            told_to_leave_at.is_some_and(|told| held_until >= Some(told + TIME_TO_LEAVE));
-        let disobeyed = too_early || too_late;
-        match self.dispatches.answer {
-            _ if !disobeyed => Deed::Obeyed,
+        let stayed_too_long = told_to_leave_at
+            .map(|told| told + TIME_TO_LEAVE)
+            .filter(|latest| held_until >= Some(*latest));
+        let Some(disobeyed_at) = left_too_early.or(stayed_too_long) else {
+            return Deed::Obeyed;
+        };
+        // Whatever they answer afterwards comes too late to make it open.
+        match self.dispatches.answer_before(disobeyed_at) {
             Some(Answer::Improvise) => Deed::Improvised,
             Some(Answer::Refuse) => Deed::RefusedOpenly,
             Some(Answer::Obey) | None => Deed::DisobeyedInSecret,

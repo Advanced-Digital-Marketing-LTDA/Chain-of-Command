@@ -371,6 +371,23 @@ fn the_roll_call_judges_deeds_and_not_promises() {
 }
 
 #[test]
+fn an_answer_only_counts_if_it_was_sent_before_disobeying() {
+    for (before, after, deed) in [
+        (Answer::Obey, Answer::Refuse, Deed::DisobeyedInSecret),
+        (Answer::Obey, Answer::Improvise, Deed::DisobeyedInSecret),
+        (Answer::Refuse, Answer::Obey, Deed::RefusedOpenly),
+    ] {
+        let mut war = leader(3);
+        war.command(Command::Answer(before));
+        move_all(&mut war, 95.0);
+        assert!(play_while(&mut war, |war| war.battle().holding() > 0));
+        war.command(Command::Answer(after));
+        play_out(&mut war);
+        assert_eq!(war.roll_call().unwrap().deed, deed);
+    }
+}
+
+#[test]
 fn coming_back_to_the_line_in_time_is_not_leaving_it() {
     let mut kept = 0;
     for seed in 0..12 {
