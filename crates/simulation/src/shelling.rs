@@ -11,7 +11,13 @@ const BETWEEN_BARRAGES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(6 * 6
 const BETWEEN_SHELLS: RangeInclusive<u64> = steps_in(1)..=steps_in(8);
 const SHELLS_IN_A_BARRAGE: RangeInclusive<u64> = 12..=30;
 /// An attack is prepared with this many shells on and around the platoon's line.
-const SHELLS_BEFORE_AN_ATTACK: u64 = 40;
+pub(crate) const SHELLS_BEFORE_AN_ATTACK: u64 = 40;
+/// Those fall this far to each side of the middle, and this far before and behind the line.
+const TO_EACH_SIDE: f32 = 60.0;
+const BEFORE_THE_LINE: f32 = 20.0;
+const BEHIND_THE_LINE: f32 = 30.0;
+/// In square metres.
+pub(crate) const SHELLED_AREA: f32 = 2.0 * TO_EACH_SIDE * (BEFORE_THE_LINE + BEHIND_THE_LINE);
 /// Fresh snow hides a crater after a day.
 const CRATER_LASTS: u64 = steps_in(24 * 60 * 60);
 
@@ -102,7 +108,10 @@ impl Shelling {
 fn land_shell(now: u64, on_the_line: bool, random: &mut SeededRandom) -> Crater {
     let edge = Battlefield::SIDE / 2.0;
     let (width, depth) = if on_the_line {
-        (-60.0..60.0, LINE - 20.0..LINE + 30.0)
+        (
+            -TO_EACH_SIDE..TO_EACH_SIDE,
+            LINE - BEFORE_THE_LINE..LINE + BEHIND_THE_LINE,
+        )
     } else {
         (-edge..edge, -edge..edge)
     };

@@ -63,4 +63,4 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - An AI Branch General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
 - A player who is removed or executed continues as a Replacement.
-- Removing or executing an AI Platoon Leader takes effect at once. A Replacement arrives 20 to 35 minutes later.
+- Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.

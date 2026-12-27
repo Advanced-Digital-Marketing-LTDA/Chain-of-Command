@@ -2,14 +2,16 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::battle::{Battle, EDGE, Event, Fighter, Role, Shot, pace};
+use crate::battle::{Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, pace};
 use crate::ground::LINE;
 use crate::war::steps_in;
 use crate::{SeededRandom, Spot};
 
 /// Tanks in each of the attacks.
 pub(crate) const TANKS: [usize; 3] = [1, 2, 2];
-const DRIVE: f32 = pace(3.0);
+pub(crate) const DRIVE: f32 = pace(3.0);
+/// Tanks stop here, behind the platoon's line.
+pub(crate) const PAST_THE_LINE: f32 = LINE + 25.0;
 /// Tanks under fire wait for any of their infantry that is further back than this.
 const LEAD: f32 = 12.0;
 /// Infantry this close protects a tank from anyone who comes near.
@@ -23,13 +25,13 @@ const SUPPORTS_FROM: f32 = -15.0;
 
 const SEES_WITHIN: f32 = 90.0;
 /// Without infantry to point out targets, the crew sees less.
-const SEES_ALONE_WITHIN: f32 = 25.0;
+pub(crate) const SEES_ALONE_WITHIN: f32 = 25.0;
 /// The crew can't see men who keep down until they are this close.
 const FINDS_HIDDEN_WITHIN: f32 = 10.0;
 /// Nor can it aim at anyone this close.
 const BLIND_WITHIN: f32 = 6.0;
-const GUN_AIM: f32 = 0.4;
-const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
+pub(crate) const GUN_AIM: f32 = 0.4;
+pub(crate) const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
 const CANNON_AIM: f32 = 0.2;
 const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
 /// Chance that someone inside falls with their bunker.
@@ -76,7 +78,7 @@ impl Tank {
             // It comes from -z, so it faces the other way.
             heading: std::f32::consts::PI,
             state: TankState::Attacking,
-            goal: Spot::new(x, LINE + 25.0),
+            goal: Spot::new(x, PAST_THE_LINE),
             gun_ready_at: now,
             cannon_ready_at: now,
         }
@@ -348,7 +350,9 @@ impl Battle {
             };
             let coming = |tank: &Tank| tank.state == TankState::Attacking && tank.spot.z < LINE;
             let infantry_close = self.fighters.iter().any(|soviet| {
-                soviet.role.is_soviet() && !soviet.fallen && soviet.spot.z > LINE - 45.0
+                soviet.role.is_soviet()
+                    && !soviet.fallen
+                    && soviet.spot.z > LINE - SQUADS_OPEN_FIRE_WITHIN
             });
             self.down[squad] = self.tanks.iter().any(coming) && !infantry_close;
             let hunted = |tank: usize| {

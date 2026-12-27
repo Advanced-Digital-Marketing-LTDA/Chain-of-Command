@@ -11,7 +11,7 @@ const TRENCH: RangeInclusive<f32> = LINE - 1.0..=LINE + 2.5;
 /// The trench and the barbed wire end this far from the middle.
 const WORKS_END: f32 = 58.0;
 /// The barbed wire crosses the open field here.
-const BARBED_WIRE: RangeInclusive<f32> = 6.0..=8.0;
+pub(crate) const BARBED_WIRE: RangeInclusive<f32> = 6.0..=8.0;
 /// A tank flattens the barbed wire this far to each side.
 const FLATTENED: f32 = 2.5;
 const BUNKERS: [Spot; 2] = [Spot::new(-36.0, LINE - 0.5), Spot::new(36.0, LINE - 0.5)];

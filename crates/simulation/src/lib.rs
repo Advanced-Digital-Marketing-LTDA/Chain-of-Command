@@ -13,6 +13,7 @@ mod session;
 mod shelling;
 mod tank;
 mod temperament;
+mod unit_battle;
 mod war;
 
 pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot};
@@ -28,4 +29,5 @@ pub use session::Session;
 pub use shelling::Crater;
 pub use tank::{Tank, TankState};
 pub use temperament::Temperament;
+pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};

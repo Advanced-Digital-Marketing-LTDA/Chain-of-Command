@@ -11,7 +11,7 @@ use crate::{
 
 const HOUR: u64 = steps_in(60 * 60);
 const NOON: u64 = 2 * HOUR;
-const DARK: u64 = 6 * HOUR;
+pub(crate) const DARK: u64 = 6 * HOUR;
 /// How long before an attack its barrage begins.
 const BARRAGE_BEFORE: u64 = steps_in(6 * 60);
 /// How long a platoon has to leave the line once it is told to.
