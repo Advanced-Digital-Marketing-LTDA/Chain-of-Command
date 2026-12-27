@@ -1,0 +1,12 @@
+[package]
+name = "godot-bridge"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = { version = "=0.5.6", features = ["api-4-7"] }
+simulation = { path = "../simulation" }
