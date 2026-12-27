@@ -55,6 +55,13 @@ const fn at(east: i32, north: i32) -> Place {
     Place { east, north }
 }
 
+/// Places in a row, each written as metres to the east and to the north.
+macro_rules! places {
+    ($($east:literal $north:literal),+) => {
+        &[$(at($east, $north)),+]
+    };
+}
+
 /// Side of the squares that the ground is worked out in.
 const SQUARE: i32 = 100;
 const COLUMNS: usize = (Terrain::WIDTH / SQUARE) as usize;
@@ -76,7 +83,7 @@ impl Terrain {
     pub const LAHDE: Place = at(4_700, 4_050);
 
     /// Places that have a name on the map.
-    pub const NAMES: &'static [(&'static str, Place)] = &[
+    pub const NAMES: &[(&str, Place)] = &[
         ("Headquarters", Self::HEADQUARTERS),
         ("Summa", Self::SUMMA_VILLAGE),
         ("Lähde", Self::LAHDE),
@@ -86,170 +93,89 @@ impl Terrain {
     ];
 
     /// Later ones lie on top of earlier ones, and everything else is woods.
-    pub const AREAS: &'static [Area] = &[
+    pub const AREAS: &[Area] = &[
         // The fields around Summa, and those south of the line.
         Area {
             ground: Ground::Open,
-            corners: &[
-                at(2_000, 3_050),
-                at(2_300, 1_900),
-                at(2_900, 1_450),
-                at(3_900, 1_500),
-                at(4_100, 2_300),
-                at(3_800, 3_050),
-                at(2_900, 3_300),
+            corners: places![
+                2_000 3_050, 2_300 1_900, 2_900 1_450, 3_900 1_500, 4_100 2_300,
+                3_800 3_050, 2_900 3_300
             ],
         },
         // The river meadows in the west.
         Area {
             ground: Ground::Open,
-            corners: &[
-                at(300, 2_900),
-                at(200, 1_500),
-                at(900, 1_300),
-                at(1_300, 2_000),
-                at(1_100, 2_700),
-            ],
+            corners: places![300 2_900, 200 1_500, 900 1_300, 1_300 2_000, 1_100 2_700],
         },
         // The clearing before the Lähde road strongpoint.
         Area {
             ground: Ground::Open,
-            corners: &[
-                at(5_150, 2_350),
-                at(5_250, 1_600),
-                at(5_900, 1_350),
-                at(6_250, 1_700),
-                at(6_100, 2_450),
-                at(5_500, 2_750),
+            corners: places![
+                5_150 2_350, 5_250 1_600, 5_900 1_350, 6_250 1_700, 6_100 2_450,
+                5_500 2_750
             ],
         },
         Area {
             ground: Ground::Open,
-            corners: &[
-                at(4_350, 4_350),
-                at(4_300, 3_850),
-                at(4_800, 3_600),
-                at(5_150, 3_900),
-                at(4_950, 4_400),
-            ],
+            corners: places![4_350 4_350, 4_300 3_850, 4_800 3_600, 5_150 3_900, 4_950 4_400],
         },
         // The valley of the Majajoki, south of the lake.
         Area {
             ground: Ground::Swamp,
-            corners: &[
-                at(4_250, 2_250),
-                at(4_350, 1_300),
-                at(4_250, 500),
-                at(4_600, 500),
-                at(4_750, 1_300),
-                at(4_800, 2_250),
+            corners: places![
+                4_250 2_250, 4_350 1_300, 4_250 500, 4_600 500, 4_750 1_300,
+                4_800 2_250
             ],
         },
         // Munasuo.
         Area {
             ground: Ground::Swamp,
-            corners: &[
-                at(6_450, 3_300),
-                at(6_350, 2_300),
-                at(6_550, 1_300),
-                at(7_000, 1_000),
-                at(7_000, 3_500),
-            ],
+            corners: places![6_450 3_300, 6_350 2_300, 6_550 1_300, 7_000 1_000, 7_000 3_500],
         },
         // Summajärvi.
         Area {
             ground: Ground::Ice,
-            corners: &[
-                at(4_150, 2_500),
-                at(4_350, 2_200),
-                at(4_700, 2_200),
-                at(4_900, 2_550),
-                at(4_850, 3_050),
-                at(4_600, 3_350),
-                at(4_300, 3_200),
+            corners: places![
+                4_150 2_500, 4_350 2_200, 4_700 2_200, 4_900 2_550, 4_850 3_050,
+                4_600 3_350, 4_300 3_200
             ],
         },
         Area {
             ground: Ground::Village,
-            corners: &[
-                at(3_100, 2_800),
-                at(3_100, 2_500),
-                at(3_500, 2_500),
-                at(3_500, 2_800),
-            ],
+            corners: places![3_100 2_800, 3_100 2_500, 3_500 2_500, 3_500 2_800],
         },
     ];
 
     /// The main road from Leningrad to Viipuri, the road to Lähde and on to Kämärä, and the lanes
     /// between them.
-    pub const ROADS: &'static [&'static [Place]] = &[
-        &[
-            at(3_900, 0),
-            at(3_650, 900),
-            at(3_450, 1_800),
-            at(3_300, 2_650),
-            at(2_900, 3_600),
-            at(2_300, 4_700),
-            at(1_700, 6_000),
+    pub const ROADS: &[&[Place]] = &[
+        places![
+            3_900 0, 3_650 900, 3_450 1_800, 3_300 2_650, 2_900 3_600,
+            2_300 4_700, 1_700 6_000
         ],
-        &[
-            at(6_000, 0),
-            at(5_850, 900),
-            at(5_700, 1_800),
-            at(5_500, 2_600),
-            at(5_100, 3_300),
-            at(4_700, 4_050),
-            at(4_900, 5_000),
-            at(5_100, 6_000),
+        places![
+            6_000 0, 5_850 900, 5_700 1_800, 5_500 2_600, 5_100 3_300,
+            4_700 4_050, 4_900 5_000, 5_100 6_000
         ],
-        &[
-            at(2_900, 3_600),
-            at(3_800, 3_800),
-            at(4_700, 4_050),
-            at(3_700, 5_500),
-            at(2_300, 4_700),
-        ],
-        &[
-            at(0, 700),
-            at(1_500, 600),
-            at(3_700, 700),
-            at(5_880, 700),
-            at(7_000, 600),
-        ],
+        places![2_900 3_600, 3_800 3_800, 4_700 4_050, 3_700 5_500, 2_300 4_700],
+        places![0 700, 1_500 600, 3_700 700, 5_880 700, 7_000 600],
     ];
 
-    pub const RIVERS: &'static [&'static [Place]] = &[
-        &[
-            at(0, 1_700),
-            at(300, 2_300),
-            at(600, 2_550),
-            at(500, 3_100),
-            at(100, 3_600),
-        ],
-        &[
-            at(4_500, 2_200),
-            at(4_550, 1_500),
-            at(4_400, 800),
-            at(4_500, 0),
-        ],
+    pub const RIVERS: &[&[Place]] = &[
+        places![0 1_700, 300 2_300, 600 2_550, 500 3_100, 100 3_600],
+        places![4_500 2_200, 4_550 1_500, 4_400 800, 4_500 0],
     ];
 
     /// The main line west and east of the lake, and the support line.
-    pub const TRENCHES: &'static [&'static [Place]] = &[
-        &[
-            at(700, 2_350),
-            at(1_600, 2_300),
-            at(2_600, 2_250),
-            at(3_500, 2_350),
-            at(4_050, 2_500),
-        ],
-        &[at(4_900, 2_450), at(5_600, 2_350), at(6_400, 2_350)],
-        &[at(1_600, 3_800), at(2_900, 3_900), at(3_700, 3_700)],
-        &[at(4_100, 3_750), at(4_900, 3_750), at(6_000, 3_800)],
+    pub const TRENCHES: &[&[Place]] = &[
+        places![700 2_350, 1_600 2_300, 2_600 2_250, 3_500 2_350, 4_050 2_500],
+        places![4_900 2_450, 5_600 2_350, 6_400 2_350],
+        places![1_600 3_800, 2_900 3_900, 3_700 3_700],
+        places![4_100 3_750, 4_900 3_750, 6_000 3_800],
     ];
 
     /// Hills to see far from, with how far they reach.
-    pub const HILLS: &'static [(Place, i32)] = &[
+    pub const HILLS: &[(Place, i32)] = &[
         // Hill 65.5.
         (at(5_700, 2_400), 300),
         (at(5_050, 2_500), 250),
@@ -258,13 +184,9 @@ impl Terrain {
     ];
 
     /// Places with a telephone wire to Headquarters.
-    pub const TELEPHONES: &'static [Place] = &[
-        at(1_250, 2_320),
-        at(3_100, 2_310),
-        at(5_250, 2_400),
-        at(6_050, 2_350),
-        at(4_700, 3_750),
-        at(2_900, 3_900),
+    pub const TELEPHONES: &[Place] = places![
+        1_250 2_320, 3_100 2_310, 5_250 2_400, 6_050 2_350, 4_700 3_750,
+        2_900 3_900
     ];
 
     pub fn summa() -> &'static Self {
