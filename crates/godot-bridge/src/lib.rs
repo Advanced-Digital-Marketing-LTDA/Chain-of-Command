@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Claim, Command, Ending, Fighter, Post, Report, Role, Session, Speed, Spot, Task,
-    War,
+    Alert, Answer, Carrier, Claim, Command, Deed, Detachment, Ending, Fighter, Mistake, News,
+    Order, Post, Report, Role, Session, Speed, Spot, Task, Temperament, War,
 };
 
 struct ChainOfCommand;
@@ -120,7 +120,7 @@ impl WarSession {
     }
 
     /// One transform per fighter of a kind, for a life-size mesh that faces -z. The kinds are
-    /// leader, finns and soviets. The fallen lie on their backs.
+    /// leader, finns, engineers and soviets. The fallen lie on their backs.
     #[func]
     fn fighter_transforms(&self, kind: GString, fallen: bool) -> Array<Transform3D> {
         let kind = kind.to_string();
@@ -128,9 +128,10 @@ impl WarSession {
             let its_kind = match fighter.role {
                 Role::Leader => "leader",
                 Role::Finn(_) => "finns",
+                Role::Engineer => "engineers",
                 Role::Soviet(_) => "soviets",
             };
-            its_kind == kind && fighter.fallen == fallen
+            its_kind == kind && fighter.fallen == fallen && fighter.is_here()
         };
         let fighters = self.session.war().battle().fighters();
         fighters
@@ -143,11 +144,11 @@ impl WarSession {
     /// One transform per man of this squad who can still fight.
     #[func]
     fn squad_transforms(&self, squad: i32) -> Array<Transform3D> {
-        let role = Role::Finn(index(squad));
+        let role = Role::Finn(whole(squad));
         let fighters = self.session.war().battle().fighters();
         fighters
             .iter()
-            .filter(|fighter| fighter.role == role && !fighter.fallen)
+            .filter(|fighter| fighter.role == role && fighter.can_fight())
             .map(|fighter| self.transform_of(fighter))
             .collect()
     }
@@ -196,12 +197,12 @@ impl WarSession {
     #[func]
     fn send_squad(&mut self, squad: i32, to: Vector2) {
         self.session
-            .command(Command::SendSquad(index(squad), spot(to)));
+            .command(Command::SendSquad(whole(squad), spot(to)));
     }
 
     #[func]
     fn call_squad(&mut self, squad: i32) {
-        self.session.command(Command::CallSquad(index(squad)));
+        self.session.command(Command::CallSquad(whole(squad)));
     }
 
     /// Answers the Order with obey, improvise or refuse.
@@ -222,50 +223,87 @@ impl WarSession {
         answer.map(answer_name).unwrap_or_default().into()
     }
 
-    /// Sends a Report that says holding, need_help or withdrawing.
+    /// Sends a Report that says holding, need_help, withdrawing or need_engineers. The losses are
+    /// whatever the player likes. If it goes on foot, this many runners take it.
     #[func]
-    fn report(&mut self, claim: GString) {
-        let claims = [Claim::Holding, Claim::NeedHelp, Claim::Withdrawing];
-        let claim = by_name(&claim, &claims, claim_name);
-        self.session.command(Command::Report(claim));
+    fn report(&mut self, claim: GString, losses: i32, runners: i32) {
+        let claims = [
+            Claim::Holding,
+            Claim::NeedHelp,
+            Claim::Withdrawing,
+            Claim::NeedEngineers,
+        ];
+        let news = News {
+            claim: by_name(&claim, &claims, claim_name),
+            losses: whole(losses),
+        };
+        let runners = whole(runners);
+        self.session.command(Command::Report { news, runners });
     }
 
-    #[func]
-    fn report_on_its_way(&self) -> bool {
-        let war = self.session.war();
-        war.dispatches().report_on_its_way(war.steps())
-    }
-
-    /// Every Report so far, oldest first. One that hasn't arrived yet is marked as such.
+    /// Every Report so far, oldest first, with how far it has come.
     #[func]
     fn reports(&self) -> Array<VarDictionary> {
         let war = self.session.war();
+        let now = war.steps();
         let describe = |report: &Report| {
             vdict! {
                 "written_at" => War::unix_time_at(report.written_at),
                 "arrives_at" => War::unix_time_at(report.arrives_at),
-                "has_arrived" => report.arrives_at <= war.steps(),
+                "has_arrived" => report.has_arrived(now),
+                "is_lost" => report.is_lost(),
+                "carrier" => carrier_name(report.carrier),
                 "written_claim" => claim_name(report.written.claim),
                 "written_losses" => count(report.written.losses),
                 "read_claim" => claim_name(report.read.claim),
                 "read_losses" => count(report.read.losses),
+                "true_losses" => count(report.true_losses),
+                "is_lie" => report.is_lie,
+                "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
+                "contradicts" => war.dispatches().contradicts_an_earlier(report, now),
             }
         };
         war.dispatches().reports().iter().map(describe).collect()
     }
 
-    /// Sends the platoon an Order: hold_until_dark, hold_until_noon or withdraw.
+    /// Sends the platoon an Order: hold_until_dark, hold_until_noon, withdraw or send_report.
     #[func]
     fn give_order(&mut self, task: GString) {
-        let tasks = [Task::HoldUntilDark, Task::HoldUntilNoon, Task::Withdraw];
+        let tasks = [
+            Task::HoldUntilDark,
+            Task::HoldUntilNoon,
+            Task::Withdraw,
+            Task::SendReport,
+        ];
         let task = by_name(&task, &tasks, task_name);
         self.session.command(Command::GiveOrder(task));
     }
 
-    /// The newest Order that was sent, and when.
+    /// Every Order and demand for a Report so far, oldest first. The carrier is empty until it leaves
+    /// Headquarters. A runner who doesn't come back in time is overdue.
     #[func]
-    fn last_order(&self) -> VarDictionary {
-        let order = self.session.war().dispatches().last_order();
+    fn orders(&self) -> Array<VarDictionary> {
+        let war = self.session.war();
+        let describe = |order: &Order| {
+            let overdue = order.carrier == Some(Carrier::Runner)
+                && order.arrives_at.is_none()
+                && war.steps() >= order.leaves_at + war.location().runner_overdue();
+            vdict! {
+                "task" => task_name(order.task),
+                "written_at" => War::unix_time_at(order.written_at),
+                "leaves_at" => War::unix_time_at(order.leaves_at),
+                "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
+                "is_overdue" => overdue,
+            }
+        };
+        war.dispatches().orders().iter().map(describe).collect()
+    }
+
+    /// The Order that counts, as the platoon has received it.
+    #[func]
+    fn order(&self) -> VarDictionary {
+        let war = self.session.war();
+        let order = war.dispatches().order(war.steps());
         vdict! {
             "task" => task_name(order.task),
             "written_at" => War::unix_time_at(order.written_at),
@@ -277,19 +315,109 @@ impl WarSession {
         self.session.command(Command::SendReserve);
     }
 
+    #[func]
+    fn send_engineers(&mut self) {
+        self.session.command(Command::SendEngineers);
+    }
+
     /// When the reserve was sent, when it can be expected, and when it arrives. Empty until it is sent.
     #[func]
     fn reserve(&self) -> VarDictionary {
-        let war = self.session.war();
-        let Some(reserve) = war.dispatches().reserve() else {
+        self.describe(self.session.war().dispatches().reserve())
+    }
+
+    /// The same for the engineers.
+    #[func]
+    fn engineers(&self) -> VarDictionary {
+        self.describe(self.session.war().dispatches().engineers())
+    }
+
+    /// What would carry a Report right now: telephone, radio or runner.
+    #[func]
+    fn carrier(&self) -> GString {
+        carrier_name(self.session.war().carrier()).into()
+    }
+
+    #[func]
+    fn radio_works(&self) -> bool {
+        self.session.war().radio_works()
+    }
+
+    /// Minutes a runner takes to reach Headquarters.
+    #[func]
+    fn runner_minutes(&self) -> i32 {
+        let steps = self.session.war().location().trip();
+        i32::try_from(steps / u64::from(War::STEPS_PER_SECOND) / 60).expect("a trip takes hours")
+    }
+
+    #[func]
+    fn runners_out(&self) -> i32 {
+        count(self.session.war().battle().runners_out())
+    }
+
+    /// Men who could carry a Report.
+    #[func]
+    fn possible_runners(&self) -> i32 {
+        count(self.session.war().battle().possible_runners())
+    }
+
+    /// The two ends of the telephone wire. None where there are no wires.
+    #[func]
+    fn wire(&self) -> PackedVector2Array {
+        if self.session.war().location().has_wires {
+            simulation::wire().map(vector).into_iter().collect()
+        } else {
+            PackedVector2Array::new()
+        }
+    }
+
+    /// Where the wire is cut, or nothing while it is whole.
+    #[func]
+    fn wire_cuts(&self) -> PackedVector2Array {
+        self.session
+            .war()
+            .wire_cut_at()
+            .into_iter()
+            .map(vector)
+            .collect()
+    }
+
+    /// The AI Platoon Leader's Temperament: cautious, steady or stubborn.
+    #[func]
+    fn temperament(&self) -> GString {
+        let name = match self.session.war().temperament() {
+            Temperament::Cautious => "cautious",
+            Temperament::Steady => "steady",
+            Temperament::Stubborn => "stubborn",
+        };
+        name.into()
+    }
+
+    /// Picks one of this many lines for their service record. It is the same all through a War.
+    #[func]
+    fn service_record(&self, lines: i32) -> i32 {
+        let lines = u64::try_from(lines).expect("there are lines to pick from");
+        i32::try_from(self.session.war().service_record() % lines).expect("it is less than lines")
+    }
+
+    /// The truth once the day is over: what the platoon did (obeyed, improvised, refused_openly or
+    /// disobeyed_in_secret), whether the Order's reason was served, and the lies and ignored demands.
+    #[func]
+    fn roll_call(&self) -> VarDictionary {
+        let Some(roll_call) = self.session.war().roll_call() else {
             return VarDictionary::new();
         };
+        let deed = match roll_call.deed {
+            Deed::Obeyed => "obeyed",
+            Deed::Improvised => "improvised",
+            Deed::RefusedOpenly => "refused_openly",
+            Deed::DisobeyedInSecret => "disobeyed_in_secret",
+        };
         vdict! {
-            "sent_at" => War::unix_time_at(reserve.sent_at),
-            "due_from" => War::unix_time_at(*reserve.due().start()),
-            "due_by" => War::unix_time_at(*reserve.due().end()),
-            "arrives_at" => War::unix_time_at(reserve.arrives_at),
-            "has_arrived" => reserve.arrives_at <= war.steps(),
+            "deed" => deed,
+            "reason_served" => roll_call.reason_served,
+            "lies" => count(roll_call.lies),
+            "ignored_demands" => count(roll_call.ignored_demands),
         }
     }
 
@@ -332,6 +460,19 @@ impl WarSession {
 }
 
 impl WarSession {
+    fn describe(&self, sent: Option<Detachment>) -> VarDictionary {
+        let Some(sent) = sent else {
+            return VarDictionary::new();
+        };
+        vdict! {
+            "sent_at" => War::unix_time_at(sent.sent_at),
+            "due_from" => War::unix_time_at(*sent.due().start()),
+            "due_by" => War::unix_time_at(*sent.due().end()),
+            "arrives_at" => War::unix_time_at(sent.arrives_at),
+            "has_arrived" => sent.arrives_at <= self.session.war().steps(),
+        }
+    }
+
     fn transform_of(&self, fighter: &Fighter) -> Transform3D {
         let place = fighter.drawn_at(self.session.part_of_step());
         let mut facing = Basis::from_axis_angle(Vector3::UP, fighter.heading);
@@ -350,6 +491,15 @@ fn alert_name(alert: Alert) -> GString {
         Alert::AttackBegan => "attack_began",
         Alert::AttackBeaten => "attack_over",
         Alert::ReserveArrived => "reserve_arrived",
+        Alert::EngineersArrived => "engineers_arrived",
+        Alert::WireCut => "wire_cut",
+        Alert::WireRepaired => "wire_repaired",
+        Alert::RadioLost => "radio_lost",
+        Alert::RadioRecovered => "radio_recovered",
+        Alert::RunnerPresumedDead => "runner_presumed_dead",
+        Alert::OrderArrived => "order_arrived",
+        Alert::ReportDemanded => "report_demanded",
+        Alert::CaughtLying => "caught_lying",
         Alert::LeaderFell => "leader_fell",
         Alert::ReportArrived => "report_arrived",
         Alert::BattleOver => "battle_over",
@@ -370,7 +520,11 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::Holding => "holding",
         Claim::NeedHelp => "need_help",
         Claim::Withdrawing => "withdrawing",
+        Claim::NeedEngineers => "need_engineers",
         Claim::ReserveArrived => "reserve_arrived",
+        Claim::Received(Answer::Obey) => "will_obey",
+        Claim::Received(Answer::Improvise) => "will_improvise",
+        Claim::Received(Answer::Refuse) => "refuses",
     }
 }
 
@@ -379,6 +533,25 @@ fn task_name(task: Task) -> &'static str {
         Task::HoldUntilDark => "hold_until_dark",
         Task::HoldUntilNoon => "hold_until_noon",
         Task::Withdraw => "withdraw",
+        Task::SendReport => "send_report",
+    }
+}
+
+fn carrier_name(carrier: Carrier) -> &'static str {
+    match carrier {
+        Carrier::Telephone => "telephone",
+        Carrier::Radio => "radio",
+        Carrier::Runner => "runner",
+    }
+}
+
+fn mistake_name(mistake: Mistake) -> &'static str {
+    match mistake {
+        Mistake::Panic => "panic",
+        Mistake::CutWire => "cut_wire",
+        Mistake::BadSignal => "bad_signal",
+        Mistake::ShakenRunner => "shaken_runner",
+        Mistake::HumanError => "human_error",
     }
 }
 
@@ -388,8 +561,8 @@ fn by_name<T: Copy>(name: &GString, all: &[T], name_of: fn(T) -> &'static str) -
     *found.unwrap_or_else(|| panic!("there is no {name}"))
 }
 
-fn index(squad: i32) -> usize {
-    usize::try_from(squad).expect("squads count from 0")
+fn whole(number: i32) -> usize {
+    usize::try_from(number).expect("nothing here is counted below 0")
 }
 
 fn count(number: usize) -> i32 {

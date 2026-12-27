@@ -5,6 +5,15 @@ const ALERTS: Dictionary[String, String] = {
 	"attack_began": "Soviet infantry is coming out of the far trees.",
 	"attack_over": "The attack is over. Press R to send a Report.",
 	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
+	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
+	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",
+	"wire_repaired": "The telephone works again.",
+	"radio_lost": "The radio is lost.",
+	"radio_recovered": "The reserve's radio man has picked up the radio. It works again.",
+	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
+	"order_arrived": "A new Order has arrived.",
+	"report_demanded": "Headquarters demands a Report within the hour. Press R.",
+	"caught_lying": "Headquarters has caught you in a lie. It will send no more help.",
 	"leader_fell": "You have been hit. Your men fight on without you.",
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
@@ -57,6 +66,9 @@ func _process(delta: float) -> void:
 		_lead()
 	for alert in war.advance(delta):
 		_hud.announce(ALERTS[alert])
+		if alert == "order_arrived":
+			war.set_paused(true)
+			_leader.open_order()
 		if alert == "battle_over":
 			war.set_paused(true)
 			_day_end.show_result(war)

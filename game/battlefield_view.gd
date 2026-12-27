@@ -5,8 +5,12 @@ extends Node3D
 const CHUNK := 25.0
 const CHOSEN := Color(1.0, 0.75, 0.2)
 const SHOT := Color(1.0, 0.55, 0.15)
+const WIRE := Color(0.12, 0.1, 0.1)
+const CUT := Color(0.9, 0.1, 0.1)
 
 var _spruce := SpruceMesh.build()
+var _wire := MeshInstance3D.new()
+var _cuts := MultiMeshInstance3D.new()
 
 @onready var _ground: MeshInstance3D = $Ground
 @onready var _trees: Node3D = $Trees
@@ -29,7 +33,12 @@ func _ready() -> void:
 	_soviets.multimesh = _many(soviet)
 	_fallen_soviets.multimesh = _many(soviet)
 	_leader.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.LEADER_HAT))
-	_chosen.multimesh = _many(_ring(CHOSEN))
+	_chosen.multimesh = _many(_ring(CHOSEN, 0.75))
+	_wire.mesh = ImmediateMesh.new()
+	_wire.material_override = _glowing(WIRE)
+	add_child(_wire)
+	_cuts.multimesh = _many(_ring(CUT, 3.0))
+	add_child(_cuts)
 	_shots.mesh = ImmediateMesh.new()
 	_shots.material_override = _glowing(SHOT)
 
@@ -39,39 +48,48 @@ func show_ground(war: WarSession) -> void:
 	ground.size = Vector2.ONE * WarSession.battlefield_side()
 	_ground.mesh = ground
 	_plant(war.tree_transforms())
+	_draw_lines(_wire, war.wire(), 0.6)
 
 
 func show_moving(war: WarSession, chosen_squads: Array[int]) -> void:
 	_place(_craters.multimesh, war.crater_transforms())
-	_place(_finns.multimesh, war.fighter_transforms("finns", false))
+	var finns := war.fighter_transforms("finns", false)
+	finns.append_array(war.fighter_transforms("engineers", false))
+	_place(_finns.multimesh, finns)
 	_place(_soviets.multimesh, war.fighter_transforms("soviets", false))
 	_place(_leader.multimesh, war.fighter_transforms("leader", false))
 	var fallen_finns := war.fighter_transforms("finns", true)
 	fallen_finns.append_array(war.fighter_transforms("leader", true))
+	fallen_finns.append_array(war.fighter_transforms("engineers", true))
 	_place(_fallen_finns.multimesh, fallen_finns)
 	_place(_fallen_soviets.multimesh, war.fighter_transforms("soviets", true))
 	var chosen: Array[Transform3D] = []
 	for squad in chosen_squads:
 		chosen.append_array(war.squad_transforms(squad))
 	_place(_chosen.multimesh, chosen)
-	_draw_shots(war.shots())
+	_draw_lines(_shots, war.shots(), 1.2)
+	var cuts: Array[Transform3D] = []
+	for cut in war.wire_cuts():
+		cuts.append(Transform3D(Basis.IDENTITY, Vector3(cut.x, 0.4, cut.y)))
+	_place(_cuts.multimesh, cuts)
 
 
-func _draw_shots(ends: PackedVector2Array) -> void:
-	var lines := _shots.mesh as ImmediateMesh
+## Draws a line between each pair of points, this high above the ground.
+func _draw_lines(on: MeshInstance3D, ends: PackedVector2Array, height: float) -> void:
+	var lines := on.mesh as ImmediateMesh
 	lines.clear_surfaces()
 	if ends.is_empty():
 		return
 	lines.surface_begin(Mesh.PRIMITIVE_LINES)
 	for end in ends:
-		lines.surface_add_vertex(Vector3(end.x, 1.2, end.y))
+		lines.surface_add_vertex(Vector3(end.x, height, end.y))
 	lines.surface_end()
 
 
-func _ring(color: Color) -> TorusMesh:
+func _ring(color: Color, radius: float) -> TorusMesh:
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.6
-	ring.outer_radius = 0.75
+	ring.inner_radius = radius * 0.8
+	ring.outer_radius = radius
 	ring.rings = 16
 	ring.ring_segments = 4
 	ring.material = _glowing(color)

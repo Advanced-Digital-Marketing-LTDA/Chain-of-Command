@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play one day at Summa, in rough form, from two positions: a Platoon Leader holding the tree line with 40 men, or the Branch General who commands that platoon through Orders and Reports.
+The pilot is being built one step at a time. So far you can play one day at Summa, in rough form, from two positions: a Platoon Leader holding the tree line with 40 men, or the Branch General who commands that platoon through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost

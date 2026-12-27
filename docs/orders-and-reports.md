@@ -8,7 +8,7 @@ A platoon uses the first Link that works where it is:
 
 1. **Telephone**, if the location has wires. Battle can cut them. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
 2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. If its Radio Man dies, another Radio Man can pick it up, if there is one.
-3. **Runner**, who comes from the platoon and costs it a rifle. Two can carry the same message.
+3. **Runner**. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
 
 Every platoon starts with one Radio Man. Every location has its own wires and its own distance to Headquarters.
 
@@ -40,9 +40,9 @@ What a Platoon Leader does counts, not what they promised.
 
 ## Reports
 
-- **Wrong by accident:** a panicked writer, a broken Link, a Runner under shelling, or plain human error at random.
-- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help.
-- **Demanded:** the Branch General can demand a Report, which takes time both ways. After an hour of silence they may assume the worst.
+- **Wrong by accident:** a panicked writer, a wire cut in the middle of a call, a bad radio signal, a Runner under shelling, or plain human error at random.
+- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help: an AI Branch General sends the reserve to a platoon that asks for help and reports 8 losses or more. It sends no more help once it catches a lie or hears a refusal.
+- **Demanded:** the Branch General can demand a Report, which takes time both ways. After an hour of silence they may assume the worst. An AI Branch General demands a Report after 90 minutes of silence.
 - **The truth:** the Roll Call after the battle always exposes lies, hidden disobedience, and a demand that the platoon could have answered but didn't. A later message that contradicts a lie can expose it sooner. The player sees the full truth only at the end of a battle.
 
 ## Temperament

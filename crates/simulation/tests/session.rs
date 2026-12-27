@@ -9,8 +9,9 @@ fn speeds() -> impl Strategy<Value = Speed> {
 
 fn play_to_first_alert(seed: u64) -> Session {
     let mut session = Session::new(seed, Post::PlatoonLeader);
-    session.clock.set_speed(Speed::Fastest);
     for _ in 0..1000 {
+        // A radio that breaks first slows time too.
+        session.clock.set_speed(Speed::Fastest);
         if session.advance(FRAME).contains(&Alert::ShellingBegan) {
             return session;
         }
@@ -69,8 +70,8 @@ fn a_long_frame_does_not_jump_ahead() {
 #[test]
 fn saves_from_another_version_are_refused() {
     let save = Session::new(1, Post::PlatoonLeader).save();
-    let newer = save.replacen("{\"version\":", "{\"version\":9", 1);
-    let error = Session::load(&newer).unwrap_err();
+    let (_, rest) = save.split_once(',').unwrap();
+    let error = Session::load(&format!("{{\"version\":94,{rest}")).unwrap_err();
     assert!(matches!(error, SaveError::WrongVersion(94)));
     assert!(error.to_string().contains("save version 94"));
 }

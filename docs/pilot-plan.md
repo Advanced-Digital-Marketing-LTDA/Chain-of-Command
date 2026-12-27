@@ -66,7 +66,7 @@ Add trenches, bunkers, wire, cover, artillery fire, tanks, close-range anti-tank
 
 ### 7. Standing, Trust, Fear and Removal
 
-Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey. Fear and Execution follow [Orders and Reports](orders-and-reports.md#fear-and-punishment).
+Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey. Fear, Execution and lies by AI Platoon Leaders follow [Orders and Reports](orders-and-reports.md#fear-and-punishment).
 
 **Done when:** two playthroughs with opposite choices lead to visibly different support and behavior.
 
