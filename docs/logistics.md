@@ -26,8 +26,27 @@ Each kind is tracked separately, but calibers are not.
 
 ## Moving it
 
-- Every train and convoy is a real thing on the map, with a cargo, a route and an arrival time.
+- Every train and convoy is tracked with a cargo, a route and an arrival time.
 - It can be attacked and cut off. If it is destroyed, its cargo is gone.
+- Roads, railways and depots only handle so much. One road can't feed a whole corps, and traffic jams happen.
+- Trucks, horses, sleds and trains are limited too. They can be lost and have to be replaced. Trucks burn fuel, and horses eat.
+- Snow slows trucks and blocks roads until they are cleared. Sleds cross snow and frozen lakes.
+- Wounded men ride back on emptied convoys. New men compete with cargo for space.
+
+## Calculated in the background
+
+The vast majority of this is calculated in the background and reported to the player, as in Gary Grigsby's games. In [War in the East 2](https://dornshuld.chemistry.msstate.edu/rules/wite2/25-0.html), the player sets priorities for headquarters and depots, the game moves the freight by itself, and reports and logs show the result.
+
+- The simulation moves every load as numbers. Trains and convoys are only drawn when they are on the Battlefield the player is on.
+- The player sets priorities, reads the results and steps in when something goes wrong. Nobody has to send trucks one by one.
+- Each general gets a regular Supply Report about their own sector: what arrived, what was lost on the way, what is running short, and which roads and railways are full or cut.
+
+## Damage, raids and capture
+
+- Each sector has a few repair crews for railways, roads and bridges. Its general sends them where they matter most.
+- Units can attack convoys, cut roads and take enemy stocks.
+- Captured rifle ammunition works for both sides.
+- The Soviets follow the same rules, so cutting their supply road starves an attack.
 
 ## What each level decides
 
@@ -40,11 +59,18 @@ Each kind is tracked separately, but calibers are not.
 | Platoon Leader and Squad Leader | What to ask for, and how to share out what they have |
 | Soldier | What they carry themselves |
 
-The Staff runs every convoy by default. The player sets priorities, and steps in when something goes wrong.
+The Staff runs every convoy by default.
 
 ## Knowing what there is
 
 Stocks are known only through [Reports](orders-and-reports.md), which can be late, wrong, lies or lost. A general can believe a company has ammunition when it doesn't.
+
+Commanders can ask for more than they need, or hide what they have. Fear and Trust drive this, like other lies.
+
+## When it is built
+
+- **Pilot, step 10:** trucks, depots, ammunition, food, fuel and winter equipment, on the Summa map.
+- **With the higher levels:** trains, production, imports and the rest.
 
 ## Numbers from history
 

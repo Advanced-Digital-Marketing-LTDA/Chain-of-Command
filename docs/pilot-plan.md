@@ -109,7 +109,7 @@ It is built in three parts. Each ends with a build to play, and the next one sta
 
 ### 10. Air Missions and Supply
 
-The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by truck on the roads of the map, and can be attacked and cut off. This replaces the shells and men that simply arrive at midnight in step 9.
+The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. This replaces the shells and men that simply arrive at midnight in step 9.
 
 **Done when:** a unit that loses Supply fights worse in both Posts, and every refused Air Mission gives a reason.
 
