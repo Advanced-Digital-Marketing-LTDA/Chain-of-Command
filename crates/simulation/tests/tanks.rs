@@ -509,3 +509,28 @@ fn nobody_goes_forward_once_the_platoon_withdraws() {
     }
     assert!(hunting > 5, "{hunting}");
 }
+
+#[test]
+fn hunters_come_along_when_their_squad_is_sent_or_called() {
+    let mut hunting = 0;
+    for mut war in tanks_behind_the_line(12) {
+        war.command(Command::HuntTank(1));
+        play(&mut war, 10);
+        hunting += men_of(&war, 1)
+            .iter()
+            .filter(|man| man.spot.distance(man.was) > 0.1)
+            .count();
+        for command in [
+            Command::SendSquad(1, Spot::new(0.0, 90.0)),
+            Command::CallSquad(1),
+        ] {
+            let mut war = war.clone();
+            war.command(command);
+            play(&mut war, 10);
+            // Only hunters run.
+            let men = men_of(&war, 1);
+            assert!(men.iter().all(|man| man.spot.distance(man.was) < 0.1));
+        }
+    }
+    assert!(hunting > 6, "{hunting}");
+}

@@ -446,8 +446,13 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
         // Men who go after a tank run.
         let fastest = if is_soviet(man.role) { 1.4 } else { 3.0 };
         assert!(step <= fastest / 20.0 + 0.001);
-        assert!(!(man.fallen && fallen_before.get(index) == Some(&true) && step > 0.0));
     }
+    // Only someone who fell on this very step has moved. Attackers who go home leave the list, so
+    // these are counted, not compared one by one.
+    let men = battle.fighters().iter().filter(|man| man.fallen);
+    let moved = men.clone().filter(|man| man.spot != man.was).count();
+    let just_fell = men.count() - fallen_before.iter().filter(|fallen| **fallen).count();
+    assert!(moved <= just_fell);
     for shot in battle.shots() {
         assert!(shot.from.distance(shot.to) <= 112.0);
     }

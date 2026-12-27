@@ -309,9 +309,14 @@ impl Battle {
                 let distance = |tank: &Tank| tank.spot.distance(middle);
                 distance(a).total_cmp(&distance(b))
             });
-        let Some((tank, target)) = nearest.map(|(index, tank)| (index, tank.spot)) else {
-            return;
-        };
+        if let Some((tank, _)) = nearest {
+            self.hunt_down(squad, tank);
+        }
+    }
+
+    /// Sends two men of a squad after this tank.
+    fn hunt_down(&mut self, squad: usize, tank: usize) {
+        let target = self.tanks[tank].spot;
         let mut men: Vec<usize> = (0..self.fighters.len())
             .filter(|man| {
                 let fighter = &self.fighters[*man];
@@ -351,13 +356,14 @@ impl Battle {
                 men.any(|man| man.hunts == Some(tank) && !man.fallen)
             };
             let mut tanks = self.tanks.iter().enumerate();
-            if tanks.any(|(index, tank)| {
+            let target = tanks.position(|(index, tank)| {
                 tank.runs()
                     && tank.spot.distance(middle) <= HUNTS_WITHIN
                     && self.is_alone(tank)
                     && !hunted(index)
-            }) {
-                self.hunt(squad);
+            });
+            if let Some(tank) = target {
+                self.hunt_down(squad, tank);
             }
         }
     }

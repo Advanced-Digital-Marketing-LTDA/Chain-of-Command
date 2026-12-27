@@ -348,12 +348,23 @@ impl Battle {
     pub(crate) fn send(&mut self, squad: usize, spot: Spot) {
         if let Some(task) = self.tasks.get_mut(squad) {
             *task = Task::Hold(spot.on_the_battlefield());
+            self.end_hunts(squad);
         }
     }
 
     pub(crate) fn follow(&mut self, squad: usize) {
         if let Some(task) = self.tasks.get_mut(squad) {
             *task = Task::Follow;
+            self.end_hunts(squad);
+        }
+    }
+
+    /// A squad that is sent somewhere takes its hunters along.
+    fn end_hunts(&mut self, squad: usize) {
+        for fighter in &mut self.fighters {
+            if fighter.role == Role::Finn(squad) {
+                fighter.hunts = None;
+            }
         }
     }
 
