@@ -16,7 +16,7 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 - **Real people:** the top Posts use real names. Everyone from Branch General down is fictional.
 - **Look and controls:** isometric low-poly 3D with strong snow, light and sound. The lower Posts control their own character directly.
 - **Length:** 8-12 hours for a full War in the lower Posts, 4-6 in the upper ones.
-- **Technology:** Godot 4.8, a separate C# simulation and traditional game AI, on Windows and Linux.
+- **Technology:** Godot 4.8, a separate Rust simulation, GDScript for screens and input, and traditional game AI, on Windows and Linux.
 
 ## The pilot
 

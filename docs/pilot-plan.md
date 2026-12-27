@@ -18,11 +18,11 @@ The platoon and its strongpoint are fictional. The ground, dates and pressure ar
 
 | Folder | Contents |
 |---|---|
-| `src/Simulation` | All rules, in C#, with no reference to Godot |
-| `src/Game` | The Godot project: drawing, sound, menus and input |
-| `tests/Simulation.Tests` | Functional and property tests |
+| `crates/simulation` | All rules, in Rust, with no reference to Godot |
+| `crates/godot-bridge` | The thin connector between the simulation and Godot, using godot-rust |
+| `game` | The Godot project: drawing, sound, menus and input, in GDScript |
 
-Mutation testing with [Stryker.NET](https://www.nuget.org/packages/dotnet-stryker) runs on `src/Simulation` and shows which rules the tests fail to protect.
+Functional and property tests sit beside the simulation, with [proptest](https://crates.io/crates/proptest) for the property tests. Mutation testing with [cargo-mutants](https://crates.io/crates/cargo-mutants) shows which rules the tests fail to protect.
 
 ## Steps
 
@@ -30,9 +30,9 @@ Each step is one pull request, and each ends with something Andrew can check.
 
 ### 1. Empty game that runs
 
-Set up the folders, the Godot project, the tests, and automatic Windows and Linux builds.
+Set up the Rust library, the connector, the Godot project, the tests, and automatic Windows and Linux builds. The snowy field's trees are placed by the Rust library, which proves the connection works.
 
-**Done when:** a build opens on Andrew's Bazzite machine and shows a snowy field, and the Windows build is produced.
+**Done when:** a build opens on Andrew's Bazzite machine and shows a snowy, wooded field, and the Windows build is produced.
 
 ### 2. Clock and saves
 
