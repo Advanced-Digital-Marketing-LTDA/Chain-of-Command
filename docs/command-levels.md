@@ -26,6 +26,11 @@ Andrew's plan of 27 December 2026 for how each level of the chain of command sho
 
 Orders go down one level at a time, and Reports come back up. The Staff still fills the layers between Division General and Platoon Leader.
 
+## Air force and navy
+
+- **Air force:** for now it has no generals of its own. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md).
+- **Navy:** not in the game yet, so it has no generals either.
+
 ## Changing level
 
 The player can change the level they play at any time during a War. It stays the same War: the clock, the battles, the losses and the Orders carry on from where they are.
@@ -69,5 +74,4 @@ The first-person levels stay basic: simple models and few textures, well below a
 
 ## To decide before building
 
-- Whether the air force and navy get their own generals, now that the two general levels are about sectors and areas.
 - Whether corps are part of the unseen Staff or a level the player sees.
