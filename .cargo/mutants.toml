@@ -2,6 +2,5 @@ exclude_re = [
     # These only change what happens when a random number lands exactly on the limit.
     "replace < with <= in Battlefield::generate",
     "replace > with >= in Battlefield::generate",
-    # Half a turn left and half a turn right are the same.
-    "replace \\+ with - in shortest_turn",
+    "replace > with >= in Spot::among_trees",
 ]

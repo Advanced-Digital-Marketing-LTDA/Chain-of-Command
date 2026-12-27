@@ -1,7 +1,10 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
 use godot::prelude::*;
-use simulation::{Kind, Session, Speed};
+use simulation::{
+    Alert, Answer, Claim, Command, Ending, Fighter, Post, Report, Role, Session, Speed, Spot, Task,
+    War,
+};
 
 struct ChainOfCommand;
 
@@ -17,17 +20,29 @@ struct WarSession {
 
 #[godot_api]
 impl WarSession {
+    /// Starts a War as the Platoon Leader, or as the Branch General.
     #[func]
-    fn start(seed: i64) -> Gd<Self> {
+    fn start(seed: i64, as_general: bool) -> Gd<Self> {
+        let post = if as_general {
+            Post::BranchGeneral
+        } else {
+            Post::PlatoonLeader
+        };
         Gd::from_object(Self {
-            session: Session::new(seed.cast_unsigned()),
+            session: Session::new(seed.cast_unsigned(), post),
         })
     }
 
-    /// Plays this much real time. Returns true if something now needs the player.
     #[func]
-    fn advance(&mut self, real_seconds: f64) -> bool {
-        self.session.advance(real_seconds).is_some()
+    fn is_general(&self) -> bool {
+        self.session.war().post() == Post::BranchGeneral
+    }
+
+    /// Plays this much real time. Returns the names of whatever now needs the player.
+    #[func]
+    fn advance(&mut self, real_seconds: f64) -> PackedStringArray {
+        let alerts = self.session.advance(real_seconds);
+        alerts.into_iter().map(alert_name).collect()
     }
 
     /// Local time in seconds from 1970, which is negative in 1939.
@@ -104,19 +119,194 @@ impl WarSession {
             .collect()
     }
 
+    /// One transform per fighter of a kind, for a life-size mesh that faces -z. The kinds are
+    /// leader, finns and soviets. The fallen lie on their backs.
     #[func]
-    fn finn_transforms(&self) -> Array<Transform3D> {
-        self.transforms_of(Kind::Finn)
+    fn fighter_transforms(&self, kind: GString, fallen: bool) -> Array<Transform3D> {
+        let kind = kind.to_string();
+        let wanted = |fighter: &&Fighter| {
+            let its_kind = match fighter.role {
+                Role::Leader => "leader",
+                Role::Finn(_) => "finns",
+                Role::Soviet(_) => "soviets",
+            };
+            its_kind == kind && fighter.fallen == fallen
+        };
+        let fighters = self.session.war().battle().fighters();
+        fighters
+            .iter()
+            .filter(wanted)
+            .map(|fighter| self.transform_of(fighter))
+            .collect()
+    }
+
+    /// One transform per man of this squad who can still fight.
+    #[func]
+    fn squad_transforms(&self, squad: i32) -> Array<Transform3D> {
+        let role = Role::Finn(index(squad));
+        let fighters = self.session.war().battle().fighters();
+        fighters
+            .iter()
+            .filter(|fighter| fighter.role == role && !fighter.fallen)
+            .map(|fighter| self.transform_of(fighter))
+            .collect()
+    }
+
+    /// Men in each squad who can still fight. The reserve comes last, once it has arrived.
+    #[func]
+    fn squad_strengths(&self) -> PackedInt32Array {
+        let battle = self.session.war().battle();
+        (0..battle.squads())
+            .map(|squad| count(battle.strength(squad)))
+            .collect()
+    }
+
+    /// Where the Platoon Leader is, as x and z.
+    #[func]
+    fn leader_spot(&self) -> Vector2 {
+        let leader = self.session.war().battle().leader();
+        vector(leader.drawn_at(self.session.part_of_step()))
     }
 
     #[func]
-    fn soviet_transforms(&self) -> Array<Transform3D> {
-        self.transforms_of(Kind::Soviet)
+    fn leader_has_fallen(&self) -> bool {
+        self.session.war().battle().leader().fallen
+    }
+
+    /// The start and end of every shot in the air, one after the other.
+    #[func]
+    fn shots(&self) -> PackedVector2Array {
+        let shots = self.session.war().battle().shots();
+        shots
+            .iter()
+            .flat_map(|shot| [vector(shot.from), vector(shot.to)])
+            .collect()
     }
 
     #[func]
-    fn tank_transforms(&self) -> Array<Transform3D> {
-        self.transforms_of(Kind::Tank)
+    fn walk(&mut self, direction: Vector2) {
+        self.session.command(Command::Walk(spot(direction)));
+    }
+
+    #[func]
+    fn shoot(&mut self, aim: Vector2) {
+        self.session.command(Command::Shoot(spot(aim)));
+    }
+
+    #[func]
+    fn send_squad(&mut self, squad: i32, to: Vector2) {
+        self.session
+            .command(Command::SendSquad(index(squad), spot(to)));
+    }
+
+    #[func]
+    fn call_squad(&mut self, squad: i32) {
+        self.session.command(Command::CallSquad(index(squad)));
+    }
+
+    /// Answers the Order with obey, improvise or refuse.
+    #[func]
+    fn answer(&mut self, answer: GString) {
+        let answer = by_name(
+            &answer,
+            &[Answer::Obey, Answer::Improvise, Answer::Refuse],
+            answer_name,
+        );
+        self.session.command(Command::Answer(answer));
+    }
+
+    /// The answer given to the Order, or nothing so far.
+    #[func]
+    fn answer_given(&self) -> GString {
+        let answer = self.session.war().dispatches().answer();
+        answer.map(answer_name).unwrap_or_default().into()
+    }
+
+    /// Sends a Report that says holding, need_help or withdrawing.
+    #[func]
+    fn report(&mut self, claim: GString) {
+        let claims = [Claim::Holding, Claim::NeedHelp, Claim::Withdrawing];
+        let claim = by_name(&claim, &claims, claim_name);
+        self.session.command(Command::Report(claim));
+    }
+
+    #[func]
+    fn report_on_its_way(&self) -> bool {
+        let war = self.session.war();
+        war.dispatches().report_on_its_way(war.steps())
+    }
+
+    /// Every Report so far, oldest first. One that hasn't arrived yet is marked as such.
+    #[func]
+    fn reports(&self) -> Array<VarDictionary> {
+        let war = self.session.war();
+        let describe = |report: &Report| {
+            vdict! {
+                "written_at" => War::unix_time_at(report.written_at),
+                "arrives_at" => War::unix_time_at(report.arrives_at),
+                "has_arrived" => report.arrives_at <= war.steps(),
+                "written_claim" => claim_name(report.written.claim),
+                "written_losses" => count(report.written.losses),
+                "read_claim" => claim_name(report.read.claim),
+                "read_losses" => count(report.read.losses),
+            }
+        };
+        war.dispatches().reports().iter().map(describe).collect()
+    }
+
+    /// Sends the platoon an Order: hold_until_dark, hold_until_noon or withdraw.
+    #[func]
+    fn give_order(&mut self, task: GString) {
+        let tasks = [Task::HoldUntilDark, Task::HoldUntilNoon, Task::Withdraw];
+        let task = by_name(&task, &tasks, task_name);
+        self.session.command(Command::GiveOrder(task));
+    }
+
+    /// The newest Order that was sent, and when.
+    #[func]
+    fn last_order(&self) -> VarDictionary {
+        let order = self.session.war().dispatches().last_order();
+        vdict! {
+            "task" => task_name(order.task),
+            "written_at" => War::unix_time_at(order.written_at),
+        }
+    }
+
+    #[func]
+    fn send_reserve(&mut self) {
+        self.session.command(Command::SendReserve);
+    }
+
+    #[func]
+    fn reserve_sent(&self) -> bool {
+        self.session.war().dispatches().reserve_sent()
+    }
+
+    /// How the day ended: held, overrun or given_up. Nothing while the fight goes on.
+    #[func]
+    fn ending(&self) -> GString {
+        let name = match self.session.war().ending() {
+            None => "",
+            Some(Ending::Held) => "held",
+            Some(Ending::Overrun) => "overrun",
+            Some(Ending::GivenUp) => "given_up",
+        };
+        name.into()
+    }
+
+    #[func]
+    fn finns(&self) -> i32 {
+        count(self.session.war().battle().finns())
+    }
+
+    #[func]
+    fn losses(&self) -> i32 {
+        count(self.session.war().battle().losses())
+    }
+
+    #[func]
+    fn soviet_losses(&self) -> i32 {
+        count(self.session.war().battle().soviet_losses())
     }
 
     /// One transform per crater, for a mesh one metre in radius.
@@ -131,17 +321,75 @@ impl WarSession {
 }
 
 impl WarSession {
-    /// One transform per man or tank of a kind, for a life-size mesh that faces -z.
-    fn transforms_of(&self, wanted: Kind) -> Array<Transform3D> {
-        self.session
-            .places()
-            .filter(|(kind, _)| *kind == wanted)
-            .map(|(_, place)| {
-                let facing = Basis::from_axis_angle(Vector3::UP, place.heading);
-                Transform3D::new(facing, Vector3::new(place.x, 0.0, place.z))
-            })
-            .collect()
+    fn transform_of(&self, fighter: &Fighter) -> Transform3D {
+        let place = fighter.drawn_at(self.session.part_of_step());
+        let mut facing = Basis::from_axis_angle(Vector3::UP, fighter.heading);
+        let mut height = 0.0;
+        if fighter.fallen {
+            facing = facing * Basis::from_axis_angle(Vector3::RIGHT, std::f32::consts::FRAC_PI_2);
+            height = 0.2;
+        }
+        Transform3D::new(facing, Vector3::new(place.x, height, place.z))
     }
+}
+
+fn alert_name(alert: Alert) -> GString {
+    let name = match alert {
+        Alert::ShellingBegan => "shelling_began",
+        Alert::AttackBegan => "attack_began",
+        Alert::AttackBeaten => "attack_over",
+        Alert::ReserveArrived => "reserve_arrived",
+        Alert::LeaderFell => "leader_fell",
+        Alert::ReportArrived => "report_arrived",
+        Alert::BattleOver => "battle_over",
+    };
+    name.into()
+}
+
+fn answer_name(answer: Answer) -> &'static str {
+    match answer {
+        Answer::Obey => "obey",
+        Answer::Improvise => "improvise",
+        Answer::Refuse => "refuse",
+    }
+}
+
+fn claim_name(claim: Claim) -> &'static str {
+    match claim {
+        Claim::Holding => "holding",
+        Claim::NeedHelp => "need_help",
+        Claim::Withdrawing => "withdrawing",
+    }
+}
+
+fn task_name(task: Task) -> &'static str {
+    match task {
+        Task::HoldUntilDark => "hold_until_dark",
+        Task::HoldUntilNoon => "hold_until_noon",
+        Task::Withdraw => "withdraw",
+    }
+}
+
+fn by_name<T: Copy>(name: &GString, all: &[T], name_of: fn(T) -> &'static str) -> T {
+    let name = name.to_string();
+    let found = all.iter().find(|each| name_of(**each) == name);
+    *found.unwrap_or_else(|| panic!("there is no {name}"))
+}
+
+fn index(squad: i32) -> usize {
+    usize::try_from(squad).expect("squads count from 0")
+}
+
+fn count(number: usize) -> i32 {
+    i32::try_from(number).expect("a battle has only a few hundred fighters")
+}
+
+fn spot(vector: Vector2) -> Spot {
+    Spot::new(vector.x, vector.y)
+}
+
+fn vector(spot: Spot) -> Vector2 {
+    Vector2::new(spot.x, spot.z)
 }
 
 fn standing_at(x: f32, z: f32, scale: f32) -> Transform3D {

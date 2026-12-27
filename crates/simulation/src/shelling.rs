@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
-use crate::{Alert, Battlefield, SeededRandom};
+use crate::{Battlefield, SeededRandom, Spot};
 
 const FIRST_BARRAGE: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
 const BETWEEN_BARRAGES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(6 * 60 * 60);
@@ -21,6 +21,13 @@ pub struct Crater {
     made_at: u64,
 }
 
+/// A shell that has just landed.
+pub(crate) struct Landed {
+    pub spot: Spot,
+    /// Whether it is the first of its barrage.
+    pub begins: bool,
+}
+
 /// Soviet artillery fire on the Battlefield, which comes in barrages with quiet hours between them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Shelling {
@@ -33,13 +40,13 @@ pub(crate) struct Shelling {
 impl Shelling {
     pub fn new(random: &mut SeededRandom) -> Self {
         Self {
-            next_shell_at: pick(FIRST_BARRAGE, random),
+            next_shell_at: random.pick(FIRST_BARRAGE),
             shells_left: 0,
             craters: Vec::new(),
         }
     }
 
-    pub fn step(&mut self, now: u64, random: &mut SeededRandom) -> Option<Alert> {
+    pub fn step(&mut self, now: u64, random: &mut SeededRandom) -> Option<Landed> {
         // Shells land at least a second apart, so no two craters fill in on the same step.
         let oldest = self.craters.first();
         if oldest.is_some_and(|crater| now - crater.made_at == CRATER_LASTS) {
@@ -50,17 +57,19 @@ impl Shelling {
         }
         let begins = self.shells_left == 0;
         if begins {
-            self.shells_left = pick(SHELLS_IN_A_BARRAGE, random);
+            self.shells_left = random.pick(SHELLS_IN_A_BARRAGE);
         }
-        self.craters.push(land_shell(now, random));
+        let crater = land_shell(now, random);
+        let spot = Spot::new(crater.x, crater.z);
+        self.craters.push(crater);
         self.shells_left -= 1;
         let wait = if self.shells_left == 0 {
             BETWEEN_BARRAGES
         } else {
             BETWEEN_SHELLS
         };
-        self.next_shell_at = now + pick(wait, random);
-        begins.then_some(Alert::ShellingBegan)
+        self.next_shell_at = now + random.pick(wait);
+        Some(Landed { spot, begins })
     }
 
     pub fn craters(&self) -> &[Crater] {
@@ -76,8 +85,4 @@ fn land_shell(now: u64, random: &mut SeededRandom) -> Crater {
         radius: random.between(1.0, 2.5),
         made_at: now,
     }
-}
-
-fn pick(range: RangeInclusive<u64>, random: &mut SeededRandom) -> u64 {
-    random.whole_between(*range.start(), *range.end())
 }

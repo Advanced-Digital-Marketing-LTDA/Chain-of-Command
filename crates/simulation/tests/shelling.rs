@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use simulation::{Battlefield, War};
+use simulation::{Alert, Battlefield, Post, War};
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
 /// 24 barrages of 30 shells, since barrages are at least an hour apart and snow hides craters after a day.
@@ -10,7 +10,7 @@ fn watch(war: &mut War, steps: u64) -> (Vec<u64>, Vec<u64>) {
     let (mut barrages, mut shells) = (Vec::new(), Vec::new());
     let mut last = war.craters().last().copied();
     for _ in 0..steps {
-        if war.step().is_some() {
+        if war.step().contains(&Alert::ShellingBegan) {
             barrages.push(war.steps());
         }
         let newest = war.craters().last().copied();
@@ -28,7 +28,7 @@ proptest! {
 
     #[test]
     fn barrages_follow_their_rhythm(seed: u64) {
-        let (barrages, shells) = watch(&mut War::new(seed), 24 * HOUR);
+        let (barrages, shells) = watch(&mut War::new(seed, Post::PlatoonLeader), 24 * HOUR);
         prop_assert!((HOUR / 12..=HOUR / 4).contains(&barrages[0]));
         prop_assert!(barrages.len() >= 4);
         for (index, began) in barrages.iter().enumerate() {
@@ -47,7 +47,7 @@ proptest! {
 
     #[test]
     fn craters_stay_on_the_battlefield_for_a_day(seed: u64) {
-        let mut war = War::new(seed);
+        let mut war = War::new(seed, Post::PlatoonLeader);
         for _ in 0..HOUR {
             war.step();
             if !war.craters().is_empty() {
@@ -71,7 +71,7 @@ proptest! {
 
 #[test]
 fn shelling_reaches_every_edge_and_leaves_long_quiet_spells() {
-    let mut war = War::new(1939);
+    let mut war = War::new(1939, Post::PlatoonLeader);
     let edge = Battlefield::SIDE / 2.0;
     let (mut west, mut east, mut north, mut south) = (false, false, false, false);
     let (mut last_shell, mut longest_quiet) = (0, 0);

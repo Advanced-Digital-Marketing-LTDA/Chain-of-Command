@@ -1,0 +1,49 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="Panel_1"]
+content_margin_left = 20.0
+content_margin_top = 10.0
+content_margin_right = 20.0
+content_margin_bottom = 10.0
+bg_color = Color(0.09, 0.12, 0.17, 0.88)
+
+[sub_resource type="StyleBoxFlat" id="Button_1"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.17, 0.22, 0.3, 1)
+
+[sub_resource type="StyleBoxFlat" id="ButtonHover_1"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.25, 0.32, 0.42, 1)
+
+[sub_resource type="StyleBoxFlat" id="ButtonPressed_1"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.86, 0.9, 0.96, 1)
+
+[resource]
+default_font_size = 20
+Button/colors/font_color = Color(0.88, 0.92, 0.98, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_pressed_color = Color(0.09, 0.12, 0.17, 1)
+Button/colors/font_hover_pressed_color = Color(0.09, 0.12, 0.17, 1)
+Button/styles/normal = SubResource("Button_1")
+Button/styles/hover = SubResource("ButtonHover_1")
+Button/styles/pressed = SubResource("ButtonPressed_1")
+Button/styles/hover_pressed = SubResource("ButtonPressed_1")
+Button/colors/font_disabled_color = Color(0.45, 0.52, 0.62, 1)
+Button/styles/disabled = SubResource("Button_1")
+TitleLabel/base_type = &"Label"
+TitleLabel/font_sizes/font_size = 26
+VBoxContainer/constants/separation = 10
+HBoxContainer/constants/separation = 8
+QuietLabel/base_type = &"Label"
+QuietLabel/colors/font_color = Color(0.7, 0.77, 0.87, 1)
+PanelContainer/styles/panel = SubResource("Panel_1")

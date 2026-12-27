@@ -1,4 +1,4 @@
-use crate::{Alert, Clock, Kind, Place, SaveError, War, save};
+use crate::{Alert, Clock, Command, Post, SaveError, War, save};
 
 /// One War being played, and the clock that drives it.
 #[derive(Clone, Debug, PartialEq)]
@@ -8,10 +8,10 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(seed: u64) -> Self {
+    pub fn new(seed: u64, post: Post) -> Self {
         Self {
             clock: Clock::new(false),
-            war: War::new(seed),
+            war: War::new(seed, post),
         }
     }
 
@@ -19,23 +19,26 @@ impl Session {
         &self.war
     }
 
-    /// Everyone's place right now, including the part of a step that has yet to be played.
-    pub fn places(&self) -> impl Iterator<Item = (Kind, Place)> {
-        self.war
-            .places_at(self.war.steps() as f64 + self.clock.part_of_step())
+    /// How far the War is into its next step, from 0 up to 1, for drawing.
+    pub fn part_of_step(&self) -> f32 {
+        self.clock.part_of_step() as f32
+    }
+
+    pub fn command(&mut self, command: Command) {
+        self.war.command(command);
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal
     /// speed.
-    pub fn advance(&mut self, real_seconds: f64) -> Option<Alert> {
+    pub fn advance(&mut self, real_seconds: f64) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
-            let alert = self.war.step();
-            if alert.is_some() {
+            let alerts = self.war.step();
+            if !alerts.is_empty() {
                 self.clock.slow_down();
-                return alert;
+                return alerts;
             }
         }
-        None
+        Vec::new()
     }
 
     pub fn save(&self) -> String {

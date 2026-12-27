@@ -73,7 +73,7 @@ func _add_speed_button(speed: int) -> void:
 	button.text = "%d×" % speed
 	button.toggle_mode = true
 	button.focus_mode = Control.FOCUS_NONE
-	button.tooltip_text = "Key %d" % (_speed_buttons.size() + 1)
+	button.tooltip_text = "Keys - and ="
 	button.pressed.connect(speed_pressed.emit.bind(speed))
 	_speeds.add_child(button)
 	_speed_buttons[speed] = button

@@ -1,0 +1,82 @@
+extends SceneTree
+## Plays the real game with key presses and clicks. Prints PASSED at the end only if every check
+## held.
+
+var game: Node3D
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+## The checks. Each test fills this in.
+func play() -> void:
+	pass
+
+
+func press_key(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = true
+	Input.parse_input_event(event)
+	await frames(2)
+
+
+func release_key(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	Input.parse_input_event(event)
+	await frames(2)
+
+
+## Presses the visible button that reads this. Fails if there is none, or it can't be pressed.
+func press_button(text: String) -> void:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == text and button.is_visible_in_tree() and not button.disabled:
+			button.pressed.emit()
+			await frames(2)
+			return
+	check(false, "there is a button for " + text)
+
+
+func reads(text: String) -> bool:
+	for label: Label in root.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and text in label.text:
+			return true
+	return false
+
+
+func frames(count: int) -> void:
+	for _frame in count:
+		await process_frame
+
+
+## Plays at the fastest speed until this holds, for at most a day.
+func fast_forward_until(done: Callable) -> void:
+	for _frame in 8000:
+		if done.call():
+			return
+		if game.war.speed() != 240 or game.war.is_paused():
+			game.play_at(240)
+		await process_frame
+	check(false, "the wait is over within a day")
+
+
+func check(held: bool, what: String) -> void:
+	print("ok: " if held else "FAILED: ", what)
+	_failed = _failed or not held
+
+
+func _run() -> void:
+	# The same War every time.
+	seed(7)
+	game = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(game)
+	await frames(2)
+	await play()
+	if not _failed:
+		print("PASSED")
+	quit(1 if _failed else 0)

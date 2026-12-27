@@ -1,14 +1,39 @@
 extends Node3D
 
-const SHELLING_MESSAGE := "Shelling has begun. Time is back to normal speed."
+const ALERTS: Dictionary[String, String] = {
+	"shelling_began": "Shelling has begun. Time is back to normal speed.",
+	"attack_began": "Soviet infantry is coming out of the far trees.",
+	"attack_over": "The attack is over. Press R to send a Report.",
+	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
+	"leader_fell": "You have been hit. Your men fight on without you.",
+	"report_arrived": "A Report has arrived.",
+	"battle_over": "The day is over.",
+}
+const RUN_KEYS: Dictionary[Key, Vector2] = {
+	KEY_W: Vector2.UP,
+	KEY_A: Vector2.LEFT,
+	KEY_S: Vector2.DOWN,
+	KEY_D: Vector2.RIGHT,
+}
+## The camera looks across the field from this far off, so up on screen is towards the far corner.
+const CAMERA_OFFSET := Vector3(86.8842, 86.0365, 86.8842)
+## Metres the camera looks ahead of the Platoon Leader, towards the enemy.
+const LOOK_AHEAD := 16.0
+const SCREEN_TO_GROUND := -PI / 4.0
 
 @export var save_path := "user://war.json"
 
-var war: WarSession = WarSession.start(randi())
+## Nothing until the player has chosen a Post.
+var war: WarSession
 
 @onready var _battlefield: BattlefieldView = $Battlefield
+@onready var _camera: Camera3D = $Camera
 @onready var _daylight: Daylight = $Daylight
 @onready var _hud: Hud = $Hud
+@onready var _leader: LeaderScreen = $LeaderScreen
+@onready var _general: GeneralScreen = $GeneralScreen
+@onready var _day_end: DayEnd = $DayEnd
+@onready var _post_choice: PostChoice = $PostChoice
 
 
 func _ready() -> void:
@@ -16,40 +41,59 @@ func _ready() -> void:
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
-	_battlefield.show_ground(war)
-	_show_war()
+	_post_choice.chosen.connect(start_war)
+	_day_end.another_day.connect(_choose_post)
+	_leader.answered.connect(_on_answered)
+	if war == null:
+		_choose_post()
+	else:
+		_begin()
 
 
 func _process(delta: float) -> void:
-	if war.advance(delta):
-		_hud.announce(SHELLING_MESSAGE)
+	if war == null:
+		return
+	if not war.is_general():
+		_lead()
+	for alert in war.advance(delta):
+		_hud.announce(ALERTS[alert])
+		if alert == "battle_over":
+			war.set_paused(true)
+			_day_end.show_result(war)
 	_show_war()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.is_pressed() or event.is_echo():
+func _unhandled_input(event: InputEvent) -> void:
+	if war == null or not event.is_pressed() or event.is_echo():
 		return
-	match (event as InputEventKey).keycode:
-		KEY_SPACE:
-			toggle_pause()
-		KEY_1, KEY_2, KEY_3, KEY_4:
-			play_at(WarSession.speeds()[(event as InputEventKey).keycode - KEY_1])
-		KEY_F5:
-			save_war()
-		KEY_F9:
-			load_war()
+	if event is InputEventKey:
+		_press((event as InputEventKey).keycode)
+	elif event is InputEventMouseButton and not war.is_general():
+		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+			for squad in _present_chosen_squads():
+				war.send_squad(squad, _spot_for(squad, _under_mouse()))
+
+
+func start_war(as_general: bool) -> void:
+	war = WarSession.start(randi(), as_general)
+	war.set_paused(true)
+	_begin()
 
 
 func toggle_pause() -> void:
-	war.set_paused(not war.is_paused())
+	if _can_play():
+		war.set_paused(not war.is_paused())
 
 
 func play_at(speed: int) -> void:
-	war.set_speed(speed)
-	war.set_paused(false)
+	if _can_play():
+		war.set_speed(speed)
+		war.set_paused(false)
 
 
 func save_war() -> void:
+	if war == null:
+		return
 	var error := SaveFile.write(save_path, war.save())
 	if error == OK:
 		_hud.announce("War saved.")
@@ -66,16 +110,123 @@ func load_war() -> void:
 	if error != OK:
 		_hud.announce("The saved war can't be opened: %s." % error_string(error))
 		return
-	var problem := war.load(text)
+	var loaded := WarSession.start(0, false)
+	var problem := loaded.load(text)
 	if problem:
 		_hud.announce("The saved war can't be opened. " + problem)
 		return
-	_battlefield.show_ground(war)
+	war = loaded
+	_begin()
 	_hud.announce("War loaded and paused.")
+
+
+func _press(key: Key) -> void:
+	match key:
+		KEY_SPACE:
+			toggle_pause()
+		KEY_EQUAL, KEY_KP_ADD:
+			_change_speed(1)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_change_speed(-1)
+		KEY_F5:
+			save_war()
+		KEY_F9:
+			load_war()
+	if war.is_general() or war.leader_has_fallen() or war.ending():
+		return
+	match key:
+		KEY_1, KEY_2, KEY_3, KEY_4:
+			_leader.choose(key - KEY_1)
+		KEY_5:
+			_leader.choose(-1)
+		KEY_F:
+			for squad in _present_chosen_squads():
+				war.call_squad(squad)
+		KEY_R:
+			_leader.open_report()
+		KEY_O:
+			_leader.open_order()
+			war.set_paused(true)
+
+
+func _choose_post() -> void:
+	war = null
+	_day_end.hide()
+	_leader.hide()
+	_general.hide()
+	_post_choice.show()
+
+
+func _begin() -> void:
+	_post_choice.hide()
+	_day_end.hide()
+	_leader.visible = not war.is_general()
+	_general.visible = war.is_general()
+	_battlefield.visible = not war.is_general()
+	_battlefield.show_ground(war)
+	if war.is_general():
+		_general.begin(war)
+	else:
+		_leader.begin(war)
+	_show_war()
+	if war.ending():
+		_day_end.show_result(war)
+
+
+func _on_answered() -> void:
+	war.set_paused(false)
+
+
+## Time stands still while the Order waits for an answer, and once the day is over.
+func _can_play() -> bool:
+	return war != null and not war.ending() and not _leader.waits_for_an_answer()
+
+
+func _change_speed(by: int) -> void:
+	var speeds := WarSession.speeds()
+	var index := clampi(speeds.find(war.speed()) + by, 0, speeds.size() - 1)
+	play_at(speeds[index])
+
+
+func _lead() -> void:
+	var run := Vector2.ZERO
+	for key in RUN_KEYS:
+		if Input.is_physical_key_pressed(key):
+			run += RUN_KEYS[key]
+	war.walk(run.normalized().rotated(SCREEN_TO_GROUND))
+	var over_a_panel := get_viewport().gui_get_hovered_control() != null
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not war.is_paused() and not over_a_panel:
+		war.shoot(_under_mouse())
+
+
+func _present_chosen_squads() -> Array[int]:
+	var present := war.squad_strengths().size()
+	return _leader.chosen_squads.filter(func(squad: int) -> bool: return squad < present)
+
+
+## Several squads sent to one spot line up side by side.
+func _spot_for(squad: int, target: Vector2) -> Vector2:
+	var squads := _present_chosen_squads()
+	var place := squads.find(squad) - (squads.size() - 1) / 2.0
+	return target + Vector2(place * 36.0, 0.0)
+
+
+func _under_mouse() -> Vector2:
+	var mouse := get_viewport().get_mouse_position()
+	var from := _camera.project_ray_origin(mouse)
+	var along := _camera.project_ray_normal(mouse)
+	var ground := from - along * (from.y / along.y)
+	return Vector2(ground.x, ground.z)
 
 
 func _show_war() -> void:
 	var time := war.unix_time()
-	_battlefield.show_moving(war)
 	_daylight.show_time(time)
 	_hud.show_clock(time, war.speed(), war.is_paused())
+	if war.is_general():
+		_general.show_war()
+		return
+	_leader.show_war()
+	_battlefield.show_moving(war, _present_chosen_squads())
+	var leader := war.leader_spot()
+	_camera.position = CAMERA_OFFSET + Vector3(leader.x, 0.0, leader.y - LOOK_AHEAD)
