@@ -236,13 +236,21 @@ impl War {
                 .retain(|(_, earlier)| !earlier.is_overtaken_by(instruction));
             let longest = self.relations.hesitation();
             if longest > 0 {
-                let seconds = self.random.pick(1..=longest);
-                self.hesitating
-                    .push((self.steps + steps_in(seconds), command));
+                let made_up_at = self.steps + steps_in(self.random.pick(1..=longest));
+                // A squad does what it was told in the order it was told.
+                let after = self.squad_is_ready_at(instruction.0);
+                self.hesitating.push((made_up_at.max(after), command));
                 return;
             }
         }
         self.carry_out(command);
+    }
+
+    /// When this squad has made up its mind about everything it was told so far.
+    fn squad_is_ready_at(&self, squad: usize) -> u64 {
+        let waiting = self.hesitating.iter();
+        let its = waiting.filter(|(_, command)| command.is_for(squad));
+        its.map(|(at, _)| *at).max().unwrap_or(self.steps)
     }
 
     /// Squads that have made up their minds do what they were told, or don't.
@@ -722,7 +730,7 @@ impl War {
     /// Whether this squad is still making up its mind about a command.
     pub fn hesitates(&self, squad: usize) -> bool {
         let mut waiting = self.hesitating.iter();
-        waiting.any(|(_, command)| command.for_a_squad().is_some_and(|(its, _)| its == squad))
+        waiting.any(|(_, command)| command.is_for(squad))
     }
 
     fn deed(&self) -> Deed {
@@ -870,6 +878,10 @@ impl Command {
             let ends_the_hunt = (earlier, about) == (About::Tanks, About::Going);
             its == squad && (earlier == about || ends_the_hunt)
         })
+    }
+
+    fn is_for(&self, squad: usize) -> bool {
+        self.for_a_squad().is_some_and(|(its, _)| its == squad)
     }
 
     /// The squad that this tells what to do, and what about.

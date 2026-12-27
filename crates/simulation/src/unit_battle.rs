@@ -18,7 +18,7 @@ const SECONDS: u64 = 5;
 /// How far the last attackers start behind the first.
 const DEPTH: f32 = EDGE + NEAREST_START;
 /// The whole wave is held up for as long as one man is in the barbed wire.
-const TANGLED: f32 = 0.4;
+const TANGLED: f32 = 0.7;
 
 // Full detail knows where everyone stands. These make up for that. They were chosen so that both
 // methods agree over 4,000 days, and have to be chosen again if the rules of combat change.
@@ -233,11 +233,13 @@ impl UnitBattle {
         if attack.beaten {
             aim *= AT_THEIR_BACKS;
         }
+        // Someone has to work them.
+        let machine_guns = self.bunkers.min(self.in_the_trench);
         let fallen = if self.withdrew_at.is_some() {
             hits(rifles, aim * AFTER_WITHDRAWING, random)
         } else {
             hits(
-                rifles + shots(self.bunkers, MACHINE_GUN_RELOAD),
+                rifles + shots(machine_guns, MACHINE_GUN_RELOAD),
                 aim,
                 random,
             )
@@ -317,11 +319,8 @@ impl Attack {
             return;
         }
         // In range, they stop half the time to shoot.
-        let mut pace = if self.is_in_range() { run / 2.0 } else { run };
-        if BARBED_WIRE.contains(&self.front) {
-            pace *= TANGLED;
-        }
-        self.front += pace;
+        let pace = if self.is_in_range() { run / 2.0 } else { run };
+        self.front = through_the_wire(self.front, pace);
         self.tanks_at = (self.tanks_at + metres(DRIVE)).min(PAST_THE_LINE);
     }
 
@@ -354,6 +353,16 @@ impl Attack {
         self.men -= through;
         through
     }
+}
+
+/// Where someone gets to who would cover this distance without barbed wire in the way.
+fn through_the_wire(from: f32, distance: f32) -> f32 {
+    let (begins, ends) = (*BARBED_WIRE.start(), *BARBED_WIRE.end());
+    let free = distance.min((begins - from).max(0.0));
+    let left = distance - free;
+    let wire = (ends - (from + free)).clamp(0.0, ends - begins);
+    let tangled = (left * TANGLED).min(wire);
+    from + free + tangled + (left - tangled / TANGLED)
 }
 
 /// Metres covered at this pace in one piece of the battle.
