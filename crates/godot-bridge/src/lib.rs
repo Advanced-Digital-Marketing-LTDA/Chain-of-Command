@@ -1,10 +1,12 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod sector;
+
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Ending, Fighter,
-    Harshness, Mistake, News, Order, Post, Punishment, Report, Role, Session, Speed, Spot, Tank,
-    TankState, Task, Temperament, War, Works,
+    Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
+    Fighter, Harshness, Mistake, News, Post, Punishment, Relations, Report, Role, Session, Speed,
+    Spot, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -36,7 +38,7 @@ impl WarSession {
 
     #[func]
     fn is_general(&self) -> bool {
-        self.session.war().post() == Post::BranchGeneral
+        self.session.post() == Post::BranchGeneral
     }
 
     /// Goes on to the next day, once this one is over. It can't after the last.
@@ -47,7 +49,7 @@ impl WarSession {
 
     #[func]
     fn is_last_day(&self) -> bool {
-        self.session.war().relations().is_last_day()
+        self.relations_now().is_last_day()
     }
 
     /// Plays this much real time. Returns the names of whatever now needs the player.
@@ -60,7 +62,7 @@ impl WarSession {
     /// Local time in seconds from 1970, which is negative in 1939.
     #[func]
     fn unix_time(&self) -> i64 {
-        self.session.war().unix_time()
+        self.time_at(self.steps())
     }
 
     #[func]
@@ -345,56 +347,7 @@ impl WarSession {
     /// Every Report so far, oldest first, with how far it has come.
     #[func]
     fn reports(&self) -> Array<VarDictionary> {
-        let war = self.session.war();
-        let now = war.steps();
-        let describe = |report: &Report| {
-            vdict! {
-                "written_at" => war.unix_time_at(report.written_at),
-                "arrives_at" => war.unix_time_at(report.arrives_at),
-                "has_arrived" => report.has_arrived(now),
-                "is_lost" => report.is_lost(),
-                "carrier" => carrier_name(report.carrier),
-                "written_claim" => claim_name(report.written.claim),
-                "written_losses" => count(report.written.losses),
-                "read_claim" => claim_name(report.read.claim),
-                "read_losses" => count(report.read.losses),
-                "true_losses" => count(report.true_losses),
-                "is_lie" => report.is_lie,
-                "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
-                "contradicts" => war.dispatches().contradicts_an_earlier(report, now),
-            }
-        };
-        war.dispatches().reports().iter().map(describe).collect()
-    }
-
-    /// Sends the platoon an Order: hold_until_dark, hold_until_noon, withdraw or send_report.
-    #[func]
-    fn give_order(&mut self, task: GString) {
-        let tasks = [
-            Task::HoldUntilDark,
-            Task::HoldUntilNoon,
-            Task::Withdraw,
-            Task::SendReport,
-        ];
-        let task = by_name(&task, &tasks, task_name);
-        self.session.command(Command::GiveOrder(task));
-    }
-
-    /// Every Order and demand for a Report so far, oldest first. The carrier is empty until it leaves
-    /// Headquarters. A runner who doesn't come back in time is overdue.
-    #[func]
-    fn orders(&self) -> Array<VarDictionary> {
-        let war = self.session.war();
-        let describe = |order: &Order| {
-            vdict! {
-                "task" => task_name(order.task),
-                "written_at" => war.unix_time_at(order.written_at),
-                "leaves_at" => war.unix_time_at(order.leaves_at),
-                "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
-                "is_overdue" => war.presumed_lost(order),
-            }
-        };
-        war.dispatches().orders().iter().map(describe).collect()
+        self.describe_reports(self.session.war().dispatches())
     }
 
     /// The Order that counts, as the platoon has received it.
@@ -408,37 +361,11 @@ impl WarSession {
         }
     }
 
-    #[func]
-    fn send_reserve(&mut self) {
-        self.session.command(Command::SendReserve);
-    }
-
-    #[func]
-    fn send_engineers(&mut self) {
-        self.session.command(Command::SendEngineers);
-    }
-
-    #[func]
-    fn remove_leader(&mut self) {
-        self.session.command(Command::RemoveLeader);
-    }
-
-    #[func]
-    fn execute_leader(&mut self) {
-        self.session.command(Command::ExecuteLeader);
-    }
-
-    /// False once the Platoon Leader has fallen, and until a Replacement has arrived.
-    #[func]
-    fn leader_can_be_punished(&self) -> bool {
-        self.session.war().leader_can_be_punished()
-    }
-
     /// Standing, trust and fear from 0 to 100. The harshness of the AI Branch General is patient,
     /// strict or harsh.
     #[func]
     fn relations(&self) -> VarDictionary {
-        let relations = self.session.war().relations();
+        let relations = self.relations_now();
         let harshness = match relations.harshness {
             Harshness::Patient => "patient",
             Harshness::Strict => "strict",
@@ -456,7 +383,11 @@ impl WarSession {
     /// removal or execution. Empty until the day is over.
     #[func]
     fn verdict(&self) -> VarDictionary {
-        let Some(verdict) = self.session.war().verdict() else {
+        let verdict = match self.session.post() {
+            Post::PlatoonLeader => self.session.war().verdict(),
+            Post::BranchGeneral => self.session.sector().verdict(),
+        };
+        let Some(verdict) = verdict else {
             return VarDictionary::new();
         };
         let punishment = match verdict.punishment {
@@ -480,22 +411,10 @@ impl WarSession {
         losses.map(count).unwrap_or_default()
     }
 
-    /// Whether the Supreme Commander lets the Branch General have a reserve.
-    #[func]
-    fn has_a_reserve(&self) -> bool {
-        self.session.war().relations().has_a_reserve()
-    }
-
-    /// When the reserve was sent, when it can be expected, and when it arrives. Empty until it is sent.
+    /// When the reserve was sent, and when it arrives. Empty until it is sent.
     #[func]
     fn reserve(&self) -> VarDictionary {
         self.describe(self.session.war().dispatches().reserve())
-    }
-
-    /// The same for the engineers.
-    #[func]
-    fn engineers(&self) -> VarDictionary {
-        self.describe(self.session.war().dispatches().engineers())
     }
 
     /// What would carry a Report right now: telephone, radio or runner.
@@ -548,17 +467,6 @@ impl WarSession {
             .collect()
     }
 
-    /// The AI Platoon Leader's Temperament: cautious, steady or stubborn.
-    #[func]
-    fn temperament(&self) -> GString {
-        let name = match self.session.war().temperament() {
-            Temperament::Cautious => "cautious",
-            Temperament::Steady => "steady",
-            Temperament::Stubborn => "stubborn",
-        };
-        name.into()
-    }
-
     /// Picks one of this many lines for their service record. It is the same all through a War.
     #[func]
     fn service_record(&self, lines: i32) -> i32 {
@@ -590,7 +498,11 @@ impl WarSession {
     /// How the day ended: held, overrun or given_up. Nothing while the fight goes on.
     #[func]
     fn ending(&self) -> GString {
-        let name = match self.session.war().ending() {
+        let ending = match self.session.post() {
+            Post::PlatoonLeader => self.session.war().ending(),
+            Post::BranchGeneral => self.session.sector().ending(),
+        };
+        let name = match ending {
             None => "",
             Some(Ending::Held) => "held",
             Some(Ending::Overrun) => "overrun",
@@ -626,17 +538,59 @@ impl WarSession {
 }
 
 impl WarSession {
+    fn relations_now(&self) -> &Relations {
+        match self.session.post() {
+            Post::PlatoonLeader => self.session.war().relations(),
+            Post::BranchGeneral => self.session.sector().relations(),
+        }
+    }
+
+    fn steps(&self) -> u64 {
+        match self.session.post() {
+            Post::PlatoonLeader => self.session.war().steps(),
+            Post::BranchGeneral => self.session.sector().steps(),
+        }
+    }
+
+    /// Local time after this many steps of the day, in seconds from 1970.
+    fn time_at(&self, steps: u64) -> i64 {
+        match self.session.post() {
+            Post::PlatoonLeader => self.session.war().unix_time_at(steps),
+            Post::BranchGeneral => self.session.sector().unix_time_at(steps),
+        }
+    }
+
+    fn describe_reports(&self, dispatches: &Dispatches) -> Array<VarDictionary> {
+        let now = self.steps();
+        let describe = |report: &Report| {
+            vdict! {
+                "written_at" => self.time_at(report.written_at),
+                "arrives_at" => self.time_at(report.arrives_at),
+                "has_arrived" => report.has_arrived(now),
+                "is_lost" => report.is_lost(),
+                "carrier" => carrier_name(report.carrier),
+                "written_claim" => claim_name(report.written.claim),
+                "written_losses" => count(report.written.losses),
+                "read_claim" => claim_name(report.read.claim),
+                "read_losses" => count(report.read.losses),
+                "true_losses" => count(report.true_losses),
+                "is_lie" => report.is_lie,
+                "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
+                "contradicts" => dispatches.contradicts_an_earlier(report, now),
+                "stretch" => stretch_in(report.read.claim),
+            }
+        };
+        dispatches.reports().iter().map(describe).collect()
+    }
+
     fn describe(&self, sent: Option<Detachment>) -> VarDictionary {
         let Some(sent) = sent else {
             return VarDictionary::new();
         };
-        let war = self.session.war();
         vdict! {
-            "sent_at" => war.unix_time_at(sent.sent_at),
-            "due_from" => war.unix_time_at(*sent.due().start()),
-            "due_by" => war.unix_time_at(*sent.due().end()),
-            "arrives_at" => war.unix_time_at(sent.arrives_at),
-            "has_arrived" => sent.arrives_at <= war.steps(),
+            "sent_at" => self.time_at(sent.sent_at),
+            "arrives_at" => self.time_at(sent.arrives_at),
+            "has_arrived" => sent.arrives_at <= self.steps(),
         }
     }
 
@@ -684,6 +638,14 @@ fn alert_name(alert: Alert) -> GString {
     name.into()
 }
 
+/// The stretch that a unit writes it has taken over, or -1.
+fn stretch_in(claim: Claim) -> i32 {
+    match claim {
+        Claim::TookOver(stretch) => count(stretch),
+        _ => -1,
+    }
+}
+
 fn answer_name(answer: Answer) -> &'static str {
     match answer {
         Answer::Obey => "obey",
@@ -699,6 +661,7 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::Withdrawing => "withdrawing",
         Claim::NeedEngineers => "need_engineers",
         Claim::ReserveArrived => "reserve_arrived",
+        Claim::TookOver(_) => "took_over",
         Claim::Received(Answer::Obey) => "will_obey",
         Claim::Received(Answer::Improvise) => "will_improvise",
         Claim::Received(Answer::Refuse) => "refuses",
@@ -711,6 +674,7 @@ fn task_name(task: Task) -> &'static str {
         Task::HoldUntilNoon => "hold_until_noon",
         Task::Withdraw => "withdraw",
         Task::SendReport => "send_report",
+        Task::TakeOver(_) => "take_over",
     }
 }
 

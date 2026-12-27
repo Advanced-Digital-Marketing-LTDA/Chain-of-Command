@@ -185,11 +185,11 @@ impl Sector {
 
     /// Moves the War on by one step. Returns whatever now needs the player.
     pub fn step(&mut self) -> Vec<Alert> {
-        self.steps += 1;
-        let now = self.steps;
         if self.ending.is_some() {
             return Vec::new();
         }
+        self.steps += 1;
+        let now = self.steps;
         if let Some((stretch, _)) = self.guns.next.take_if(|(_, at)| *at == now) {
             self.guns.aimed_at = Some(stretch);
         }
@@ -368,6 +368,20 @@ impl Sector {
             other != unit && there == stretch && later > since
         });
         stretch.filter(|_| !relieved)
+    }
+
+    /// The stretch this unit was sent to and hasn't reported from. After two hours nobody expects
+    /// that any more.
+    pub fn expected_at(&self, unit: usize) -> Option<usize> {
+        let orders = self.units[unit].dispatches().orders().iter();
+        let last = orders.rev().find(|order| order.task != Task::SendReport)?;
+        let Task::TakeOver(to) = last.task else {
+            return None;
+        };
+        let (heard, there) = self.last_heard_at(unit);
+        let is_there = there.is_some() && heard > last.written_at;
+        let overdue = self.steps >= last.written_at + 2 * HOUR;
+        (!is_there && !overdue).then_some(to)
     }
 
     fn last_heard_at(&self, unit: usize) -> (u64, Option<usize>) {

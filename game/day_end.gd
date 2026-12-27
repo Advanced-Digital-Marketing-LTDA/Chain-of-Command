@@ -7,11 +7,17 @@ signal new_war
 
 const WRONG := Color(1.0, 0.66, 0.5)
 const TALLEST_TABLE := 400.0
+const TALLEST_SECTOR_TABLE := 190.0
 const WIDTH := 980.0
 const RESULTS: Dictionary[String, String] = {
 	"held": "The line held until dark",
 	"overrun": "The Soviets broke through",
 	"given_up": "The line was left empty",
+}
+const SECTOR_RESULTS: Dictionary[String, String] = {
+	"held": "The sector held until dark",
+	"overrun": "The Soviets broke through the sector",
+	"given_up": "Part of the line was left empty",
 }
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
@@ -40,36 +46,11 @@ func show_result(war: WarSession) -> void:
 	for old in _stack.get_children():
 		_stack.remove_child(old)
 		old.queue_free()
-	var ending := war.ending()
-	_stack.add_child(Ui.label(RESULTS[ending], &"TitleLabel"))
-	var order := war.order()
-	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order.task)], WIDTH))
-	var roll_call := war.roll_call()
-	_stack.add_child(Ui.paragraph(DEEDS[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
 	if war.is_general():
-		_stack.add_child(Ui.label("Its Platoon Leader was %s." % war.temperament()))
-		for report in war.reports():
-			if report.written_claim == "withdrawing":
-				var left := [WarText.clock(report.written_at), WarText.men(report.true_losses)]
-				_stack.add_child(Ui.label("The platoon pulled back at %s, with %s lost." % left))
-	if roll_call.lies > 0:
-		var whose := "the Platoon Leader's" if war.is_general() else "your"
-		_stack.add_child(Ui.label("The Roll Call exposed %s lies. False Reports: %d." % [whose, roll_call.lies]))
-	if roll_call.ignored_demands > 0:
-		var who := "the platoon" if war.is_general() else "you"
-		_stack.add_child(Ui.label("Demands for a Report that %s left unanswered: %d." % [who, roll_call.ignored_demands]))
-	var reserve := war.reserve()
-	if reserve:
-		var sent := "The reserve squad was sent at %s and " % WarText.clock(reserve.sent_at)
-		var then := "arrived at %s." % WarText.clock(reserve.arrives_at) if reserve.has_arrived else "was still on its way."
-		_stack.add_child(Ui.label(sent + then))
-	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [war.losses(), war.finns(), war.soviet_losses(), war.tanks_destroyed()]))
-	_add_reports(war.reports())
-	_add_relations(war)
+		_show_sector(war)
+	else:
+		_show_platoon(war)
 	var buttons := HBoxContainer.new()
-	if war.is_general() and war.leader_can_be_punished():
-		buttons.add_child(Ui.button("Remove the Platoon Leader", _punish.bind(war, war.remove_leader)))
-		buttons.add_child(Ui.button("Have them executed", _punish.bind(war, war.execute_leader)))
 	if war.is_last_day():
 		_stack.add_child(Ui.label("The first attack on Summa ends here."))
 	else:
@@ -79,27 +60,108 @@ func show_result(war: WarSession) -> void:
 	show()
 
 
+func _show_platoon(war: WarSession) -> void:
+	_stack.add_child(Ui.label(RESULTS[war.ending()], &"TitleLabel"))
+	var order := war.order()
+	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order.task)], WIDTH))
+	var roll_call := war.roll_call()
+	_stack.add_child(Ui.paragraph(DEEDS[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
+	if roll_call.lies > 0:
+		_stack.add_child(Ui.label("The Roll Call exposed your lies. False Reports: %d." % roll_call.lies))
+	if roll_call.ignored_demands > 0:
+		_stack.add_child(Ui.label("Demands for a Report that you left unanswered: %d." % roll_call.ignored_demands))
+	var reserve := war.reserve()
+	if reserve:
+		var sent := "The reserve squad was sent at %s and " % WarText.clock(reserve.sent_at)
+		var then := "arrived at %s." % WarText.clock(reserve.arrives_at) if reserve.has_arrived else "was still on its way."
+		_stack.add_child(Ui.label(sent + then))
+	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [war.losses(), war.finns(), war.soviet_losses(), war.tanks_destroyed()]))
+	_add_reports(war.reports(), TALLEST_TABLE)
+	_add_relations_of_a_leader(war)
+
+
+func _show_sector(war: WarSession) -> void:
+	_stack.add_child(Ui.label(SECTOR_RESULTS[war.ending()], &"TitleLabel"))
+	var fallen := 0
+	var soviets := 0
+	var tanks := 0
+	for unit in war.unit_truths():
+		fallen += unit.losses
+	var stretches := war.stretch_truths()
+	for stretch in stretches.size():
+		soviets += stretches[stretch].soviet_losses
+		tanks += stretches[stretch].tanks_destroyed
+		if stretches[stretch].open_since:
+			_stack.add_child(Ui.label("The Soviets broke through at the %s at %s." % [WarText.STRETCHES[stretch].to_lower(), WarText.clock(stretches[stretch].open_since)]))
+	_stack.add_child(Ui.label("%d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [fallen, soviets, tanks]))
+	_add_units(war)
+	var reports: Array[Dictionary] = []
+	for unit in war.units().size():
+		for report in war.unit_reports(unit):
+			report.unit = unit
+			reports.append(report)
+	reports.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.written_at < b.written_at)
+	_add_reports(reports, TALLEST_SECTOR_TABLE)
+	var relations := war.relations()
+	var verdict := war.verdict()
+	_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the commanders: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
+	if verdict.punishment:
+		_stack.add_child(Ui.label("The Supreme Commander has removed you. You carry on as your Replacement."))
+
+
+## The truth about every unit, next to the last thing the Branch General read about it.
+func _add_units(war: WarSession) -> void:
+	var table := _table(["Unit", "Its commander", "Lost", "Last Report read", "What the Roll Call found", ""])
+	var truths := war.unit_truths()
+	var known := war.units()
+	for unit in truths.size():
+		var truth := truths[unit]
+		table.add_child(Ui.label(WarText.UNITS[unit]))
+		table.add_child(Ui.label(war.unit_temperament(unit).capitalize()))
+		table.add_child(Ui.label("%d of %d" % [truth.losses, known[unit].men]))
+		table.add_child(Ui.label(_last_read(war.unit_reports(unit))))
+		table.add_child(Ui.label(_found(truth)))
+		if known[unit].awaits_a_replacement:
+			table.add_child(Ui.label("A new commander comes", &"QuietLabel"))
+			continue
+		var punish := HBoxContainer.new()
+		punish.add_child(Ui.button("Remove", _punish.bind(war, war.remove_commander.bind(unit))))
+		punish.add_child(Ui.button("Execute", _punish.bind(war, war.execute_commander.bind(unit))))
+		table.add_child(punish)
+	_stack.add_child(table)
+
+
+func _last_read(reports: Array[Dictionary]) -> String:
+	var newest := {}
+	for report in reports:
+		if report.has_arrived and (newest.is_empty() or report.written_at > newest.written_at):
+			newest = report
+	if newest.is_empty():
+		return "None"
+	return "%s, %d lost" % [WarText.SHORT_CLAIMS[newest.read_claim], newest.read_losses]
+
+
+func _found(truth: Dictionary) -> String:
+	var found: PackedStringArray = []
+	if truth.disobeyed:
+		found.append("Disobeyed")
+	if truth.lies > 0:
+		found.append("Lied %d times" % truth.lies if truth.lies > 1 else "Lied once")
+	return ". ".join(found) if found else "Nothing wrong"
+
+
 func _punish(war: WarSession, punishment: Callable) -> void:
 	punishment.call()
 	show_result(war)
 
 
 ## What the day has done to what others think of the player.
-func _add_relations(war: WarSession) -> void:
-	var relations := war.relations()
-	var verdict := war.verdict()
-	if war.is_general():
-		_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the Platoon Leader: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
-		if verdict.punishment:
-			_stack.add_child(Ui.label("The Supreme Commander has removed you. You carry on as your Replacement."))
-		if war.leader_has_fallen():
-			_stack.add_child(Ui.label("The Platoon Leader fell. A Replacement takes over."))
-		elif not war.leader_can_be_punished():
-			_stack.add_child(Ui.label("A Replacement takes over from the Platoon Leader."))
-		return
+func _add_relations_of_a_leader(war: WarSession) -> void:
 	if war.leader_has_fallen():
 		_stack.add_child(Ui.label("You fell. You carry on as your Replacement."))
 		return
+	var relations := war.relations()
+	var verdict := war.verdict()
 	_stack.add_child(Ui.label("Standing with the Branch General: %s.  Trust of your squads: %s." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust)]))
 	if verdict.punishment:
 		var replaced: bool = verdict.punishment in ["removal", "execution"]
@@ -111,18 +173,21 @@ func _changed(from: int, by: int) -> String:
 	return str(now) if now == from else "%d, was %d" % [now, from]
 
 
-func _add_reports(reports: Array[Dictionary]) -> void:
+## Several units need a column for their names.
+func _add_reports(reports: Array[Dictionary], tallest: float) -> void:
 	if reports.is_empty():
 		_stack.add_child(Ui.label("No Report was sent.", &"QuietLabel"))
 		return
-	var table := GridContainer.new()
-	table.columns = 5
-	table.add_theme_constant_override("h_separation", 24)
-	for heading: String in ["Written", "The platoon wrote", "Arrived", "The General read", "What went wrong"]:
-		table.add_child(Ui.label(heading, &"QuietLabel"))
+	var by_unit: bool = "unit" in reports[0]
+	var headings: Array[String] = ["Written", "The platoon wrote", "Arrived", "The General read", "What went wrong"]
+	if by_unit:
+		headings = ["Unit", "Written", "The unit wrote", "Arrived", "You read", "What went wrong"]
+	var table := _table(headings)
 	for report in reports:
-		var written := WarText.news(report.written_claim, report.written_losses)
-		var read := WarText.news(report.read_claim, report.read_losses)
+		if by_unit:
+			table.add_child(Ui.label(WarText.UNITS[report.unit]))
+		var written := WarText.unit_news(report.written_claim, report.written_losses, report.stretch)
+		var read := WarText.unit_news(report.read_claim, report.read_losses, report.stretch)
 		table.add_child(Ui.label(WarText.clock(report.written_at)))
 		if report.written_losses != report.true_losses:
 			written += " Really %d." % report.true_losses
@@ -139,7 +204,7 @@ func _add_reports(reports: Array[Dictionary]) -> void:
 	# As wide as the table and its scroll bar, but never so tall that the button below leaves the screen.
 	var bar := scroll.get_v_scroll_bar().get_combined_minimum_size().x
 	var needed := table.get_combined_minimum_size()
-	scroll.custom_minimum_size = Vector2(needed.x + bar, minf(needed.y, TALLEST_TABLE))
+	scroll.custom_minimum_size = Vector2(needed.x + bar, minf(needed.y, tallest))
 
 
 func _arrival(report: Dictionary) -> String:
@@ -157,3 +222,12 @@ func _trouble(report: Dictionary) -> String:
 	elif report.mistake:
 		troubles.append(WarText.MISTAKES[report.mistake])
 	return ". ".join(troubles)
+
+
+func _table(headings: Array[String]) -> GridContainer:
+	var made := GridContainer.new()
+	made.columns = headings.size()
+	made.add_theme_constant_override("h_separation", 24)
+	for heading in headings:
+		made.add_child(Ui.label(heading, &"QuietLabel"))
+	return made

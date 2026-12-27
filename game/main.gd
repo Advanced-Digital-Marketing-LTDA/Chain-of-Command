@@ -199,10 +199,11 @@ func _begin() -> void:
 	_leader.visible = not war.is_general()
 	_general.visible = war.is_general()
 	_battlefield.visible = not war.is_general()
-	_battlefield.show_ground(war)
+	_hud.keep_messages_left(war.is_general())
 	if war.is_general():
 		_general.begin(war)
 	else:
+		_battlefield.show_ground(war)
 		_leader.begin(war)
 	_show_war()
 	if war.ending():

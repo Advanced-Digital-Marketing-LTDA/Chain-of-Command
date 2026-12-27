@@ -1,57 +1,96 @@
 extends "res://tests/playtest.gd"
 
+const ROAD := 2
+
 
 func play() -> void:
 	await press_button("Branch General")
 	var war: WarSession = game.war
 	check(war.is_paused() and reads("None yet."), "the day starts paused, with no Reports")
 	check(not game.get_node("Battlefield").visible, "the battlefield is out of sight")
+	check(war.units().size() == 6 and reads("1st Company, at the lakeshore"), "there are six units, and one is chosen")
+	check(reads("Its commander: "), "the commander's service record is shown")
+	check(not reads(war.unit_temperament(0)), "their Temperament isn't named")
+	check(war.unit_truths().is_empty() and war.stretch_truths().is_empty(), "the truth stays hidden")
 
-	check(reads("service record: "), "the Platoon Leader's service record is shown")
-	check(not reads(war.temperament()), "their Temperament isn't named")
-	await press_button("Remove the Platoon Leader")
-	check(reads("A Replacement is on the way") and reads("Fear: 15."), "removing the Platoon Leader spreads Fear")
-	check(not offers("Have them executed"), "nobody is there to be punished until the Replacement comes")
-	await press_button("Send the reserve squad")
-	check(war.reserve().size() > 0, "the reserve can be sent")
+	await click_unit(5)
+	check(reads("6th Company, in reserve") and reads(WarText.WAIT), "clicking a unit on the map chooses it")
+	await press_button("Remove commander")
+	check(reads("A new commander is on the way") and reads("Fear: 15."), "removing a commander spreads Fear")
+	await press_last_button("Remove commander")
+	check(war.relations().fear == 15, "nobody is removed twice")
+
+	await click_unit(4)
 	await press_button("Send two engineers")
-	check(war.engineers().size() > 0, "engineers can be sent")
-	await press_button(WarText.TASKS["send_report"])
+	check(war.units()[4].engineers_sent and not war.units()[5].engineers_sent, "engineers go to the chosen unit")
+	await press_button("Road")
+	check(war.units()[4].expected_at == ROAD, "a unit in reserve can be sent to a stretch")
+	check(reads("Take over the road: with the Staff."), "the Order waits for the Staff")
+	check(reads("Take over the trenches at the road and hold them until dark"), "the Staff turns it into an Order to the platoons")
+	await press_last_button("Road")
+	check(war.guns().next == ROAD, "the guns can be aimed")
+	await press_button("Send a Report")
 	check(reads("Send a Report: with the Staff."), "a demand for a Report waits for the Staff")
-	await fast_forward_until(func() -> bool: return _arrived().size() > 0)
-	var report: Dictionary = _arrived()[0]
+
+	await fast_forward_until(func() -> bool: return _arrived().any(_isnt_a_promise))
 	check(war.speed() == 1, "a Report slows time")
 	await frames(2)
-	check(reads(WarText.news(report.read_claim, report.read_losses)), "the General sees what the Report says")
-
-	await fast_forward_until(func() -> bool: return _arrived().any(_tells_of_the_reserve))
+	var report: Dictionary = _arrived().filter(_isnt_a_promise)[0]
+	check(reads(WarText.unit_news(report.read_claim, report.read_losses, report.stretch)), "the General sees what the Report says")
+	await fast_forward_until(func() -> bool: return war.units()[4].believed_at == ROAD)
 	await frames(2)
-	check(reads(WarText.CLAIMS["reserve_arrived"]), "a Report says the reserve arrived")
+	check(war.units()[2].believed_at == -1, "a unit that takes over sends the other into reserve")
+	check(war.guns().aimed_at == ROAD, "the guns fire for the stretch they were aimed at")
 
-	await press_button(WarText.TASKS["withdraw"])
-	check(war.orders()[-1].task == "withdraw", "an Order can be sent")
-	await fast_forward_until(func() -> bool: return war.orders()[-1].carrier != "")
-	await frames(2)
-	check(reads("Withdraw: by "), "the General sees how the Order went")
+	var saved := war.save()
+	game.save_path = "user://test-general.json"
+	game.save_war()
+	game.load_war()
+	DirAccess.remove_absolute(game.save_path)
+	war = game.war
+	check(war.is_general() and war.save() == saved, "a saved sector loads")
+
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	await frames(2)
-	check(war.ending() != "held", "a platoon told to withdraw leaves the line")
-	check(reads("The platoon pulled back at"), "the day ends with when the platoon left")
-	check(reads("and arrived at " + WarText.clock(war.reserve().arrives_at)), "the day ends with when the reserve arrived")
-	check(reads("Its Platoon Leader was " + war.temperament()), "the day ends with the Platoon Leader's Temperament")
-	check(reads("The platoon wrote"), "the day ends with what the platoon really wrote")
-	if not war.leader_has_fallen():
-		await press_button("Have them executed")
-		check(reads("Fear: 50."), "an execution spreads more Fear")
-		check(not offers("Have them executed") and reads("A Replacement takes over"), "it happens once")
+	check(war.unit_truths().size() == 6, "the truth comes out at the end of the day")
+	check(reads("What the Roll Call found") and reads("The unit wrote"), "the day ends with what the units really did and wrote")
+	var panel: Control = game.get_node("DayEnd").get_child(0)
+	check(root.get_visible_rect().encloses(panel.get_global_rect()), "it all fits on the screen")
 	var fear: int = war.relations().fear
+	await press_button("Execute")
+	fear += 35
+	check(war.relations().fear == fear and reads("A new commander comes"), "an execution spreads more Fear")
 	await press_button("On to 18 December")
 	check(war.ending() == "" and reads("Fear: %d." % fear), "the next day remembers the Fear")
 
 
+## Clicks a unit where it is drawn on the Situation Map.
+func click_unit(unit: int) -> void:
+	var map: SituationMap = root.find_children("*", "SituationMap", true, false)[0]
+	await frames(2)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = map.global_position + map.spot_of(unit)
+	click.global_position = click.position
+	root.push_input(click, true)
+	await frames(2)
+
+
+## Presses the last visible button that reads this, which belongs to the guns.
+func press_last_button(text: String) -> void:
+	var buttons := root.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == text and button.is_visible_in_tree())
+	(buttons.back() as Button).pressed.emit()
+	await frames(2)
+
+
 func _arrived() -> Array[Dictionary]:
-	return game.war.reports().filter(func(report: Dictionary) -> bool: return report.has_arrived)
+	var arrived: Array[Dictionary] = []
+	for unit in game.war.units().size():
+		arrived.append_array(game.war.unit_reports(unit).filter(func(report: Dictionary) -> bool: return report.has_arrived))
+	return arrived
 
 
-func _tells_of_the_reserve(report: Dictionary) -> bool:
-	return report.read_claim == "reserve_arrived"
+## A unit that promises to obey doesn't slow time.
+func _isnt_a_promise(report: Dictionary) -> bool:
+	return report.read_claim != "will_obey"

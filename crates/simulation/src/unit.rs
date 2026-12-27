@@ -217,16 +217,19 @@ impl Unit {
                 continue;
             }
             // An old Order that was overtaken by a newer one changes nothing.
-            if self.dispatches.order(now) == order {
+            let counts = self.dispatches.order(now) == order;
+            if counts {
                 self.dispatches.answer = Some(Answer::Obey);
                 self.in_charge.refuses = false;
                 if self.in_charge.is_against_it(relations, random) {
                     self.refuse(now, stretches);
                     continue;
                 }
-                self.set_out(order.task, now);
             }
             self.report(Claim::Received(Answer::Obey), now, stretches);
+            if counts {
+                self.set_out(order.task, now);
+            }
         }
     }
 

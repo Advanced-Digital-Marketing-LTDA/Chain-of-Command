@@ -77,7 +77,7 @@ Failed disobedience lowers Standing and successful improvisation can raise it. L
 
 - **Six days:** the War goes on from 17 to 22 December. Every day starts with a full platoon, and Standing, Trust and Fear carry over.
 - **Standing, Trust and Fear** go from 0 to 100. Standing and Trust start at 50, and Fear at 0.
-- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Branch General it depends on whether the line held. Below 35 they lose their reserve, and below 25 they may be removed.
+- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Branch General it depends on whether the line held. Below 35 they lose reserves, and below 25 they may be removed.
 - **Trust** changes with the losses. Below 40, squads hesitate. Below 30, they refuse some commands. Below 45, an AI Platoon Leader refuses some Orders.
 - **Fear** above 20 makes AI Platoon Leaders lie. From 50 on, none of them refuses.
 
@@ -90,13 +90,22 @@ Build the simplified math for whole units and the test that compares it with ful
 - **What it covers:** infantry, tanks, bunkers, artillery, the reserve, and withdrawing by Order or because the Platoon Leader gives up.
 - **How it works:** it follows how many men stand, how far the attack has come and what cover there is, five seconds at a time, instead of every man. It starts from the aim, cover, pace and numbers of full detail, and adjusts them with factors tuned to give the same results.
 - **The test** plays 400 battles in full detail and compares them with the simplified ones. When the rules of combat change, the numbers at the top of `unit_battle.rs` have to be tuned until it passes again.
-- Step 9 is the first to use it in the game.
+- Step 9 uses it for every platoon in the Sector.
 
 **Done when:** over many seeds, both methods pick the same winner within 5 percentage points, and average losses are within 10%.
 
 ### 9. The Branch General
 
 The player commands a sector of six units, one of which contains the platoon, from the Situation Map. They position units, send reserves, assign artillery, and order units to hold or withdraw. The Staff turns those Orders into platoon Orders.
+
+- **The Sector** has four Stretches: the lakeshore, the tree line, the road and the ridge. Each has its own distance to Headquarters, and the ridge has no telephone wires. The platoon is at the tree line.
+- **Six Units** of 120 men start every day at full strength. Four hold the line and two are in reserve. A Unit that arrives at a Stretch relieves the one that is there, which goes into reserve.
+- **Attacks:** every Stretch is attacked three times. Each attack hits one to three of its platoons, and most of the day's heaviest ones fall on the same Stretch. After an attack, the men who are left spread out over the three platoons again.
+- **A Gap** opens where the Soviets break through. A Unit that takes over the Stretch closes it. Two Gaps at once lose the Sector, and so does one that is open for two hours or at dark.
+- **The guns** fire for one Stretch at a time, and hit about a quarter of the men in each attack there.
+- **The Situation Map** shows every Unit where the Reports put it. The truth comes out in the Roll Call at the end of the day.
+- **Out of favour:** below 35 Standing, the Branch General loses one of the two Units in reserve.
+- **Balance:** over 240 days, the Sector held on 17% of them without any Orders, and on 85% when the reserve and the guns went wherever a Report asked for help.
 
 **Done when:** a full battle can be played from the map, and a wrong Report can cause a wrong decision.
 

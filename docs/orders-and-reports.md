@@ -64,3 +64,15 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
 - A player who is removed or executed continues as a Replacement.
 - Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.
+
+## Units under a Branch General
+
+The rules above hold for the six Units of a Sector too, with a few differences.
+
+- **Orders:** hold until dark, hold until noon, go into reserve, take over a Stretch, or send a Report. The Staff turns each into an Order for the Unit's three platoons.
+- **Links:** a Unit in the line uses the wires of its Stretch, and its own radio. One in reserve is at Headquarters and always has a telephone. One on the march has only its radio and Runners.
+- **Runners** are waited for twice as long as the longest trip in the Sector takes.
+- **Where a Unit is:** the Situation Map moves it only when a Report says that it has taken over a Stretch or is pulling back. Until then, it shows where the Unit was ordered to.
+- **Relief** isn't disobedience. Neither is losing the line to a breakthrough.
+- **Commanders** have a Temperament and can be removed or executed one by one. Their Trust and Fear are shared.
+- **A promise to obey** doesn't slow time. Every other Report does.

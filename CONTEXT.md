@@ -44,6 +44,22 @@ _Avoid_: Map, front, expansion
 A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
+**Sector**:
+The part of the front that a Branch General commands in the pilot: four Stretches, six Units and their artillery.
+_Avoid_: Zone, region, area
+
+**Stretch**:
+A part of the Sector's front that one Unit can hold.
+_Avoid_: Position, lane, segment
+
+**Unit**:
+A company of three platoons that a Branch General commands as one. Its commander leads it without the player, and has a Temperament.
+_Avoid_: Group, army, squad
+
+**Gap**:
+A Stretch that the Soviets have broken through. It stays open until a Unit takes over the Stretch.
+_Avoid_: Breach, hole, breakthrough
+
 **Report**:
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
 _Avoid_: Intel, update, notification
@@ -73,11 +89,11 @@ How much the characters below someone in the chain of command expect to be punis
 _Avoid_: Harshness, reputation, Trust
 
 **Execution**:
-The killing of a Platoon Leader on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
+The killing of a Platoon Leader or a Unit's commander on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
 _Avoid_: Removal, punishment
 
 **Temperament**:
-The lasting trait of an AI Platoon Leader that shapes what they do and what they write: cautious, steady or stubborn.
+The lasting trait of an AI Platoon Leader or a Unit's commander that shapes what they do and what they write: cautious, steady or stubborn.
 _Avoid_: Character, personality, class
 
 **Link**:

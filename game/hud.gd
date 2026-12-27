@@ -53,6 +53,11 @@ func _process(_delta: float) -> void:
 	_second_began = now
 
 
+## Messages stay clear of the Branch General's Orders, which are on the right.
+func keep_messages_left(left: bool) -> void:
+	_message_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
+
+
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 	var now := Time.get_datetime_dict_from_unix_time(unix_time)
 	_date.text = "%d %s %d" % [now.day, MONTHS[now.month - 1], now.year]
