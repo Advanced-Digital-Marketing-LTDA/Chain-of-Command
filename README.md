@@ -2,11 +2,21 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The project is at the planning stage. Game code starts once the pilot plan is approved.
+The pilot is being built one step at a time. So far the game opens on a snowy, wooded field.
 
 - [Game design](docs/design.md): what the game is
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
+
+## Build and run
+
+You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/) standard editor with its export templates, and `mingw-w64` for the Windows build.
+
+- **Play from the editor:** run `cargo build`, then open `game/project.godot` in Godot and press F5.
+- **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`.
+- **Test:** run `cargo test`, and `cargo mutants -p simulation` for mutation testing.
+
+Every pull request also builds both games, which can be downloaded from its Checks page.
 
 All rights reserved. Art and sound in this repo are CC0 (public domain) only.

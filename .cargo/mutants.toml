@@ -1,0 +1,5 @@
+# These only change what happens when a random number lands exactly on the limit.
+exclude_re = [
+    "replace < with <= in Battlefield::generate",
+    "replace > with >= in Battlefield::generate",
+]
