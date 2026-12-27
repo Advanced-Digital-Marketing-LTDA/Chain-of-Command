@@ -23,6 +23,14 @@ fn the_whole_battle_is_present() {
 }
 
 #[test]
+fn finns_hold_one_side_and_tanks_keep_to_the_open_field() {
+    // The open field runs from -24 to 24, with woods on both sides.
+    assert_eq!(Kind::Finn.ground(), 20.0..60.0);
+    assert_eq!(Kind::Soviet.ground(), -60.0..16.0);
+    assert_eq!(Kind::Tank.ground(), -20.0..12.0);
+}
+
+#[test]
 fn both_sides_use_all_their_ground() {
     let mut war = War::new(1);
     let mut seen = Kind::ALL.map(|_| (f32::MAX, f32::MIN, f32::MAX, f32::MIN));
