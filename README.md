@@ -2,9 +2,10 @@
 
 A historical war game in which one war can be played from any of six positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can watch 40 Finns, 150 Soviets and 5 tanks move over a snowy, wooded field under shelling, pause or speed up time, and save and load the war.
+The pilot is being built one step at a time. So far you can play one day at Summa, in rough form, from two positions: a Platoon Leader holding the tree line with 40 men, or the Branch General who commands that platoon through Orders and Reports.
 
 - [Game design](docs/design.md): what the game is
+- [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
@@ -14,9 +15,24 @@ The pilot is being built one step at a time. So far you can watch 40 Finns, 150 
 | Key | Does |
 | --- | --- |
 | Space | Pause or carry on |
-| 1, 2, 3, 4 | Play at 1×, 10×, 60× or 240× speed |
+| `-`, `=` | Slow down or speed up time, from 1× to 240× |
 | F5 | Save |
 | F9 | Load |
+
+As the Platoon Leader:
+
+| Key | Does |
+| --- | --- |
+| W, A, S, D | Run |
+| Left click | Shoot |
+| 1, 2, 3, 4 | Choose a squad (4 is the reserve, once it arrives) |
+| 5 | Choose every squad |
+| Right click | Send the chosen squads there |
+| F | Have the chosen squads follow you |
+| R | Send a Report |
+| O | Read the Order |
+
+The Branch General uses the buttons on screen.
 
 ## Build and run
 

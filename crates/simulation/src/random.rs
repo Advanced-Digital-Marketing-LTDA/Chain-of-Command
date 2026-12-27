@@ -30,6 +30,10 @@ impl SeededRandom {
         low + (high - low) * self.unit()
     }
 
+    pub fn pick(&mut self, range: std::ops::RangeInclusive<u64>) -> u64 {
+        self.whole_between(*range.start(), *range.end())
+    }
+
     /// A whole number from `low` up to and including `high`.
     pub fn whole_between(&mut self, low: u64, high: u64) -> u64 {
         low + self.next_u64() % (high - low + 1)

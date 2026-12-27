@@ -4,6 +4,10 @@
 [ext_resource type="Script" path="res://battlefield_view.gd" id="2"]
 [ext_resource type="Script" path="res://daylight.gd" id="3"]
 [ext_resource type="PackedScene" path="res://hud.tscn" id="4"]
+[ext_resource type="Script" path="res://leader_screen.gd" id="5"]
+[ext_resource type="Script" path="res://general_screen.gd" id="6"]
+[ext_resource type="Script" path="res://post_choice.gd" id="7"]
+[ext_resource type="Script" path="res://day_end.gd" id="8"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -31,7 +35,7 @@ directional_shadow_max_distance = 320.0
 [node name="Camera" type="Camera3D" parent="."]
 transform = Transform3D(0.707107, -0.40558, 0.579228, 0, 0.819152, 0.573576, -0.707107, -0.40558, 0.579228, 86.8842, 86.0365, 86.8842)
 projection = 1
-size = 75.0
+size = 60.0
 near = 1.0
 far = 400.0
 
@@ -49,6 +53,34 @@ material_override = SubResource("Snow_1")
 
 [node name="Soviets" type="MultiMeshInstance3D" parent="Battlefield"]
 
-[node name="Tanks" type="MultiMeshInstance3D" parent="Battlefield"]
+[node name="Leader" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="FallenFinns" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="FallenSoviets" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="Chosen" type="MultiMeshInstance3D" parent="Battlefield"]
+
+[node name="Shots" type="MeshInstance3D" parent="Battlefield"]
 
 [node name="Hud" parent="." instance=ExtResource("4")]
+
+[node name="GeneralScreen" type="CanvasLayer" parent="."]
+layer = 0
+visible = false
+script = ExtResource("6")
+
+[node name="LeaderScreen" type="CanvasLayer" parent="."]
+layer = 0
+visible = false
+script = ExtResource("5")
+
+[node name="DayEnd" type="CanvasLayer" parent="."]
+layer = 2
+visible = false
+script = ExtResource("8")
+
+[node name="PostChoice" type="CanvasLayer" parent="."]
+layer = 0
+visible = false
+script = ExtResource("7")

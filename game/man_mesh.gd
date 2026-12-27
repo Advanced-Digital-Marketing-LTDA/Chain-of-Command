@@ -4,6 +4,7 @@ class_name ManMesh
 const SNOWSUIT := Color(0.8, 0.84, 0.9)
 const GREATCOAT := Color(0.36, 0.3, 0.2)
 const HELMET := Color(0.27, 0.31, 0.2)
+const LEADER_HAT := Color(0.75, 0.2, 0.16)
 const SKIN := Color(0.78, 0.58, 0.46)
 const LEATHER := Color(0.16, 0.12, 0.1)
 const WOOD := Color(0.3, 0.19, 0.11)

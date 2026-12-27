@@ -17,7 +17,7 @@ The War being modelled: Finland against the Soviet Union, 1939-40. It starts fro
 _Avoid_: WWII, Russo-Finnish campaign
 
 **Order**:
-An instruction passed from a Post to one below it in the chain of command. Whoever receives it may obey, improvise or refuse, and refusing or improvising has consequences.
+An instruction passed from a Post to one below it in the chain of command. It names a task, a time limit and the reason for it. Whoever receives it may obey, improvise or refuse, and is judged by what they do rather than what they promise.
 _Avoid_: Mission, quest, objective
 
 **Staff**:
@@ -29,7 +29,7 @@ The new character a player takes over in the same Post after their character is 
 _Avoid_: Respawn, new life
 
 **Standing**:
-How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal.
+How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal. It can be won back over months.
 _Avoid_: Reputation, morale, loyalty
 
 **Removal**:
@@ -45,8 +45,20 @@ A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
 **Report**:
-Information passed from a Post to the one above it in the chain of command. A Report may arrive late or be wrong.
+Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
 _Avoid_: Intel, update, notification
+
+**Headquarters**:
+The place that a platoon's Reports go to and its Orders come from. The Staff works there, and its distance decides how long a Runner takes.
+_Avoid_: HQ, base, command post
+
+**Runner**:
+A man from the platoon who carries an Order or a Report on foot. He can be killed on the way, and then the message is lost.
+_Avoid_: Messenger, courier
+
+**Confirmation**:
+A Report that says an Order has been received.
+_Avoid_: Receipt, acknowledgement
 
 **Situation Map**:
 What an upper Post believes is happening in the War, assembled only from Reports. It can differ from the truth.
@@ -55,6 +67,34 @@ _Avoid_: Live map, minimap, fog of war
 **Trust**:
 How much the characters below someone in the chain of command believe in them. It is the downward counterpart of Standing and is lost when a Replacement takes over.
 _Avoid_: Morale, loyalty, Standing
+
+**Fear**:
+How much the characters below someone in the chain of command expect to be punished by them. Removals and Executions raise it, and it fades only over months. High Fear brings fewer refusals and more lies, and it can exist alongside Trust. Like Trust, it is lost when a Replacement takes over.
+_Avoid_: Harshness, reputation, Trust
+
+**Execution**:
+The killing of a Platoon Leader on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
+_Avoid_: Removal, punishment
+
+**Temperament**:
+The lasting trait of an AI Platoon Leader that shapes what they do and what they write: cautious, steady or stubborn.
+_Avoid_: Character, personality, class
+
+**Link**:
+The instant connection between a platoon and its Headquarters, by telephone where the location has working wires, or else by radio. Without one, messages go by Runner.
+_Avoid_: Line, comms, signal
+
+**Radio Man**:
+The man in a platoon who carries and works its radio.
+_Avoid_: Operator, signaller
+
+**Engineer**:
+A man trained to repair a cut telephone wire.
+_Avoid_: Sapper, technician
+
+**Roll Call**:
+The count of a platoon's men after a battle. It always exposes a false Report about losses and any hidden disobedience.
+_Avoid_: Debrief, summary
 
 **Air Mission**:
 A sortie that an army Branch General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.

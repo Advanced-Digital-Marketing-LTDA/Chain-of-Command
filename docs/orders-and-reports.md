@@ -1,0 +1,65 @@
+# Orders and Reports
+
+How Orders travel down and Reports travel up, and what happens when someone disobeys or lies. This is the core of the game. Capitalized terms are defined in the [glossary](../CONTEXT.md).
+
+## How messages travel
+
+A platoon uses the first Link that works where it is:
+
+1. **Telephone**, if the location has wires. Battle can cut them. Two Engineers can go out and repair them under fire.
+2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. If its Radio Man dies, another Radio Man can pick it up, if there is one.
+3. **Runner**, who comes from the platoon and costs it a rifle. Two can carry the same message.
+
+Every platoon starts with one Radio Man. Every location has its own wires and its own distance to Headquarters.
+
+| | Time |
+|---|---|
+| Telephone or radio to Headquarters | At once |
+| The Staff passes a message on | 5-15 minutes |
+| Runner | Depends on the distance, 30 minutes at Summa |
+
+A Runner can be killed, and then the message is lost. The sender isn't told, but presumes him dead after twice the normal trip, which is an hour at Summa.
+
+## Orders
+
+- An Order has a task, a time limit and a one-line reason, such as "so the guns behind you can get away".
+- Every Order shows when it was written, and the newest one counts. A Platoon Leader isn't blamed for an Order that never arrived.
+- The platoon sends a Confirmation for each Order it receives. It travels like any other Report.
+
+## Obeying, improvising and refusing
+
+What a Platoon Leader does counts, not what they promised.
+
+| What they do | Effect on Standing |
+|---|---|
+| Obey | The baseline |
+| Improvise and serve the Order's reason | Rises more than obeying would have earned |
+| Improvise and fail the reason | Falls more than obeying and failing would have cost |
+| Refuse openly, before acting | Falls |
+| Disobey in secret | Falls more than open refusal, once found out |
+
+## Reports
+
+- **Wrong by accident:** a panicked writer, a broken Link, a Runner under shelling, or plain human error at random.
+- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help.
+- **Demanded:** the Branch General can demand a Report, which takes time both ways. After an hour of silence they may assume the worst.
+- **The truth:** the Roll Call after the battle always exposes lies, hidden disobedience, and a demand that the platoon could have answered but didn't. A later message that contradicts a lie can expose it sooner. The player sees the full truth only at the end of a battle.
+
+## Temperament
+
+Each AI Platoon Leader has one Temperament. A one-line service record hints at it before the battle, without naming it.
+
+| Temperament | What they do | What they write |
+|---|---|---|
+| Cautious | Fall back early | Overstate danger |
+| Steady | Obey | Write accurately |
+| Stubborn | Hold too long | Understate losses and ask for help late |
+
+## Fear and punishment
+
+- Removals and Executions raise Fear. High Fear means fewer refusals and more lies.
+- Fear never falls during a battle. It fades in small steps over months. A new Branch General starts with none.
+- A Branch General can execute a Platoon Leader at any time. If the Platoon Leader had done nothing wrong, it also lowers Trust in every unit and the Branch General's own Standing.
+- An AI Branch General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
+- Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
+- A player who is removed or executed continues as a Replacement.

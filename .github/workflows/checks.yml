@@ -25,12 +25,16 @@ jobs:
 
   mutation-tests:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: cargo install cargo-mutants --locked --version 27.1.0
-      - run: cargo mutants --package simulation --jobs 2
+      - run: cargo mutants --package simulation --jobs 2 --shard ${{ matrix.part }}/6
 
   builds:
     runs-on: ubuntu-24.04

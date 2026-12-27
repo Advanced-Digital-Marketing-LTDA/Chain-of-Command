@@ -15,9 +15,12 @@ func _run() -> void:
 	DirAccess.remove_absolute(SAVE)
 	_game = (load("res://main.tscn") as PackedScene).instantiate()
 	_game.save_path = SAVE
-	_game.war = WarSession.start(7)
+	_game.war = WarSession.start(7, false)
 	root.add_child(_game)
 	var war: WarSession = _game.war
+	war.answer("obey")
+
+	_game.get_node("LeaderScreen").begin(war)
 
 	await _press(KEY_F9)
 	_check(_message() == "There is no saved war yet.", "loading without a save says so")
@@ -27,10 +30,14 @@ func _run() -> void:
 	await _frames(70)
 	_check(war.is_paused() and war.unix_time() == paused_at, "space stops time")
 
-	await _press(KEY_4)
-	_check(war.speed() == 240 and not war.is_paused(), "4 plays at the fastest speed")
+	for _press_count in 3:
+		await _press(KEY_EQUAL)
+	_check(war.speed() == 240 and not war.is_paused(), "= speeds time up to the fastest")
+	await _press(KEY_MINUS)
+	_check(war.speed() == 60, "- slows it down")
+	await _press(KEY_EQUAL)
 	await _until_slowed(war)
-	_check(war.speed() == 1 and _message() == _game.SHELLING_MESSAGE, "shelling slows time and tells the player")
+	_check(war.speed() == 1 and _message() == _game.ALERTS["shelling_began"], "shelling slows time and tells the player")
 	_check(_craters() > 0, "shells leave craters")
 
 	await _press(KEY_SPACE)
@@ -38,10 +45,11 @@ func _run() -> void:
 	var saved := war.save()
 	_check(_message() == "War saved.", "F5 saves")
 
-	await _press(KEY_3)
+	await _press(KEY_EQUAL)
 	await _frames(60)
 	_check(war.save() != saved, "the war carries on after a save")
 	await _press(KEY_F9)
+	war = _game.war
 	_check(war.save() == saved and war.is_paused(), "F9 brings back the saved war, paused")
 
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
@@ -49,7 +57,7 @@ func _run() -> void:
 	file.close()
 	await _press(KEY_F9)
 	_check(_message().begins_with("The saved war can't be opened."), "a damaged save says so")
-	_check(war.save() == saved, "a damaged save leaves the war alone")
+	_check(_game.war == war and war.save() == saved, "a damaged save leaves the war alone")
 
 	DirAccess.remove_absolute(SAVE)
 	if not _failed:

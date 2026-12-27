@@ -6,9 +6,9 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 
 - **War:** the Winter War, with a historical start and an open outcome. It can begin months early, so the Leader has time to prepare, and it can run longer than it really did.
 - **Posts:** Leader, Supreme Commander, Branch General, Platoon Leader, Squad Leader and Soldier. The player keeps one Post per War. Free switching comes later.
-- **Orders:** the player can obey, improvise or refuse. The result changes their Standing with their superior, and AI subordinates treat the player the same way.
+- **Orders:** the player can obey, improvise or refuse, and is judged by what they do. The result changes their Standing with their superior, and AI subordinates treat the player the same way.
 - **Staff:** the layers between Branch General and Platoon Leader are an unseen system that turns large Orders into small ones. The player can see where each Order came from.
-- **Information:** upper Posts see a Situation Map built from Reports that can be late or wrong.
+- **Information:** upper Posts see a Situation Map built from Reports that can be late, wrong, lies or lost. [Orders and Reports](orders-and-reports.md) has the full rules.
 - **Time:** one continuous clock with pause and fast-forward. It slows down by itself when something needs the player.
 - **Death or Removal:** the player continues in the same Post, but skills, Standing and Trust reset. Removal of the Leader ends the War.
 - **Saves:** the player can save at any time. Death is permanent by default, and free reloading is an option at the start.

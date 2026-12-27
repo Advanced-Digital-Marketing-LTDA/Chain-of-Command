@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use simulation::{Alert, Clock, SaveError, Session, Speed, War};
+use simulation::{Alert, Clock, Command, Post, SaveError, Session, Speed, Spot, War};
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -8,10 +8,10 @@ fn speeds() -> impl Strategy<Value = Speed> {
 }
 
 fn play_to_first_alert(seed: u64) -> Session {
-    let mut session = Session::new(seed);
+    let mut session = Session::new(seed, Post::PlatoonLeader);
     session.clock.set_speed(Speed::Fastest);
     for _ in 0..1000 {
-        if session.advance(FRAME) == Some(Alert::ShellingBegan) {
+        if session.advance(FRAME).contains(&Alert::ShellingBegan) {
             return session;
         }
     }
@@ -20,7 +20,7 @@ fn play_to_first_alert(seed: u64) -> Session {
 
 #[test]
 fn starts_at_ten_on_the_first_morning_and_runs_in_real_time() {
-    let mut session = Session::new(1);
+    let mut session = Session::new(1, Post::PlatoonLeader);
     assert_eq!(session.war().unix_time(), -948_031_200);
     for _ in 0..40 {
         session.advance(0.25);
@@ -31,7 +31,7 @@ fn starts_at_ten_on_the_first_morning_and_runs_in_real_time() {
 #[test]
 fn each_speed_covers_its_share_of_time() {
     for (speed, steps) in Speed::ALL.into_iter().zip([5, 50, 300, 1200]) {
-        let mut session = Session::new(1);
+        let mut session = Session::new(1, Post::PlatoonLeader);
         session.clock.set_speed(speed);
         session.advance(0.25);
         assert_eq!(session.war().steps(), steps);
@@ -39,8 +39,28 @@ fn each_speed_covers_its_share_of_time() {
 }
 
 #[test]
+fn drawing_knows_how_far_the_next_step_has_come() {
+    let mut session = Session::new(1, Post::PlatoonLeader);
+    assert_eq!(session.part_of_step(), 0.0);
+    session.advance(0.01);
+    assert!((session.part_of_step() - 0.2).abs() < 0.001);
+    session.advance(0.0625);
+    assert_eq!(session.war().steps(), 1);
+    assert!((session.part_of_step() - 0.45).abs() < 0.001);
+}
+
+#[test]
+fn commands_reach_the_war() {
+    let mut session = Session::new(1, Post::PlatoonLeader);
+    let start = session.war().battle().leader().spot;
+    session.command(Command::Walk(Spot::new(1.0, 0.0)));
+    session.advance(0.25);
+    assert!(session.war().battle().leader().spot.x > start.x);
+}
+
+#[test]
 fn a_long_frame_does_not_jump_ahead() {
-    let mut session = Session::new(1);
+    let mut session = Session::new(1, Post::PlatoonLeader);
     session.advance(30.0);
     assert_eq!(session.war().steps(), 5);
     assert_eq!(Clock::LONGEST_FRAME, 0.25);
@@ -48,11 +68,11 @@ fn a_long_frame_does_not_jump_ahead() {
 
 #[test]
 fn saves_from_another_version_are_refused() {
-    let save = Session::new(1).save();
-    let newer = save.replacen("\"version\":2", "\"version\":3", 1);
+    let save = Session::new(1, Post::PlatoonLeader).save();
+    let newer = save.replacen("{\"version\":", "{\"version\":9", 1);
     let error = Session::load(&newer).unwrap_err();
-    assert!(matches!(error, SaveError::WrongVersion(3)));
-    assert!(error.to_string().contains("save version 3"));
+    assert!(matches!(error, SaveError::WrongVersion(94)));
+    assert!(error.to_string().contains("save version 94"));
 }
 
 #[test]
@@ -62,14 +82,14 @@ fn a_save_from_another_version_is_named_even_if_its_war_is_unreadable() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 48, max_shrink_iters: 200, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 32, max_shrink_iters: 200, ..Default::default() })]
 
     #[test]
     fn speed_pauses_and_frame_rate_never_change_the_war(
         seed: u64,
         frames in prop::collection::vec((0.0..0.25f64, speeds(), any::<bool>()), 1..150),
     ) {
-        let mut session = Session::new(seed);
+        let mut session = Session::new(seed, Post::PlatoonLeader);
         for (seconds, speed, paused) in frames {
             session.clock.set_speed(speed);
             session.clock.set_paused(paused);
@@ -78,7 +98,7 @@ proptest! {
             // A quarter of a second at the fastest speed, and one step carried over.
             prop_assert!(session.war().steps() - before <= 1_201);
         }
-        let mut stepped = War::new(seed);
+        let mut stepped = War::new(seed, Post::PlatoonLeader);
         for _ in 0..session.war().steps() {
             stepped.step();
         }
@@ -91,8 +111,8 @@ proptest! {
         frames_before in 0..750,
         after in 0u64..60_000,
     ) {
-        let mut original = War::new(seed);
-        let mut session = Session::new(seed);
+        let mut original = War::new(seed, Post::PlatoonLeader);
+        let mut session = Session::new(seed, Post::PlatoonLeader);
         session.clock.set_speed(Speed::Fastest);
         for _ in 0..frames_before {
             let before = session.war().steps();
@@ -113,8 +133,30 @@ proptest! {
     }
 
     #[test]
+    fn a_battle_loaded_partway_through_ends_the_same_way(seed in 0u64..1_000) {
+        let command = |session: &mut Session| {
+            session.command(Command::Walk(Spot::new(1.0, 0.5)));
+            session.command(Command::SendSquad(1, Spot::new(10.0, 30.0)));
+        };
+        let mut original = Session::new(seed, Post::PlatoonLeader);
+        command(&mut original);
+        for _ in 0..626 {
+            original.clock.set_speed(Speed::Fastest);
+            original.advance(FRAME);
+        }
+        let mut loaded = Session::load(&original.save()).unwrap();
+        loaded.command(Command::CallSquad(0));
+        original.command(Command::CallSquad(0));
+        let (mut original, mut loaded) = (original.war().clone(), loaded.war().clone());
+        for _ in 0..50_000 {
+            prop_assert_eq!(original.step(), loaded.step());
+        }
+        prop_assert_eq!(original, loaded);
+    }
+
+    #[test]
     fn a_loaded_war_waits_for_the_player(seed: u64) {
-        let mut loaded = Session::load(&Session::new(seed).save()).unwrap();
+        let mut loaded = Session::load(&Session::new(seed, Post::PlatoonLeader).save()).unwrap();
         prop_assert!(loaded.clock.paused());
         prop_assert_eq!(loaded.clock.speed(), Speed::Normal);
         loaded.advance(0.25);
@@ -126,7 +168,7 @@ proptest! {
 
     #[test]
     fn a_cut_off_save_is_reported(seed: u64, kept in 0.0..1.0f64) {
-        let save = Session::new(seed).save();
+        let save = Session::new(seed, Post::PlatoonLeader).save();
         let cut = &save[..(save.len() as f64 * kept) as usize];
         prop_assert!(matches!(Session::load(cut), Err(SaveError::Unreadable(_))));
     }

@@ -52,49 +52,55 @@ The player moves, shoots and directs squads as Platoon Leader, using plain shape
 
 **Done when:** Andrew has played both sides of the loop and says whether it is worth building further. **This is the first point to stop or change the design.**
 
-### 5. The platoon battle
+### 5. The full loop
+
+Andrew played both sides of step 4 and called the loop a core part of the game. Build the rest of [Orders and Reports](orders-and-reports.md): telephone, radio and Runners, Confirmations, a reason in every Order, demanded Reports, lies, Temperaments and the Roll Call.
+
+**Done when:** a cut Link changes how a battle goes, and the Roll Call exposes a lie the player told.
+
+### 6. The platoon battle
 
 Add trenches, bunkers, wire, cover, artillery fire, tanks, close-range anti-tank attacks, and AI for both sides.
 
 **Done when:** the platoon can win or lose the battle, and separating tanks from infantry works as a tactic.
 
-### 6. Standing, Trust and Removal
+### 7. Standing, Trust, Fear and Removal
 
-Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey.
+Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey. Fear and Execution follow [Orders and Reports](orders-and-reports.md#fear-and-punishment).
 
 **Done when:** two playthroughs with opposite choices lead to visibly different support and behavior.
 
-### 7. Battles away from the player
+### 8. Battles away from the player
 
 Build the simplified math for whole units and the test that compares it with full detail.
 
 **Done when:** over many seeds, both methods pick the same winner within 5 percentage points, and average losses are within 10%.
 
-### 8. The Branch General
+### 9. The Branch General
 
 The player commands a sector of six units, one of which contains the platoon, from the Situation Map. They position units, send reserves, assign artillery, and order units to hold or withdraw. The Staff turns those Orders into platoon Orders.
 
 **Done when:** a full battle can be played from the map, and a wrong Report can cause a wrong decision.
 
-### 9. Air Missions and Supply
+### 10. Air Missions and Supply
 
 The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by road to each unit and can be cut off.
 
 **Done when:** a unit that loses Supply fights worse in both Posts, and every refused Air Mission gives a reason.
 
-### 10. Death and Replacements
+### 11. Death and Replacements
 
 A killed Platoon Leader is followed by a Replacement with skills, Standing and Trust reset. Permanent death is the default, and free reloading is a choice at the start.
 
 **Done when:** losing a veteran hurts, and a Replacement can still win.
 
-### 11. Look and sound
+### 12. Look and sound
 
 Replace the plain shapes with CC0 low-poly models, and add snow, light, weather, sound and a short tutorial for each Post.
 
 **Done when:** every asset is listed with its source and CC0 license, and step 3's frame rate still holds.
 
-### 12. Playtest
+### 13. Playtest
 
 Andrew plays both Posts from start to finish. Bugs and balance problems are fixed as they are found.
 
@@ -106,4 +112,4 @@ The other four Posts, the Soviet side, the economy, named AI officers, a playabl
 
 ## Time and cost
 
-The pilot is estimated at 80-100 hours of Andrew's time. That is 4-5 weeks at 20 hours a week, or about $100-$200 on a $100/month Claude plan.
+The pilot is estimated at 90-110 hours of Andrew's time. That is 5-6 weeks at 20 hours a week, or about $200 on a $100/month Claude plan.

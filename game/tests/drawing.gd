@@ -3,7 +3,7 @@ extends SceneTree
 ## check held. Headless Godot doesn't keep the positions of what it draws, so this counts them.
 
 const SAVE := "user://test-drawing.json"
-const CROWDS: Dictionary[String, int] = {"Finns": 40, "Soviets": 150, "Tanks": 5}
+const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 39, "Soviets": 0}
 
 var _battlefield: Node3D
 var _failed := false
@@ -16,7 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var game: Node3D = (load("res://main.tscn") as PackedScene).instantiate()
 	game.save_path = SAVE
-	game.war = WarSession.start(7)
+	game.war = WarSession.start(7, false)
 	root.add_child(game)
 	_battlefield = game.get_node("Battlefield")
 	await process_frame
@@ -29,7 +29,7 @@ func _run() -> void:
 
 	game.save_war()
 	var saved_trees := _trees_drawn()
-	game.war = WarSession.start(8)
+	game.war = WarSession.start(8, false)
 	_battlefield.show_ground(game.war)
 	_check(_trees_drawn() != saved_trees, "another war has other trees")
 	game.load_war()
