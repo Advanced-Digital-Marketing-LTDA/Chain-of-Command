@@ -7,12 +7,24 @@ const TASKS: Dictionary[String, String] = {
 	"withdraw": "Withdraw from the tree line now",
 	"send_report": "Send a Report at once",
 }
-const SHORT_TASKS: Dictionary[String, String] = {
+const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company"]
+## The parts of the front in the sector, from left to right. The platoon that a Platoon Leader
+## commands is at the tree line.
+const STRETCHES: Array[String] = ["Lakeshore", "Tree line", "Road", "Ridge"]
+const UNIT_TASKS: Dictionary[String, String] = {
 	"hold_until_dark": "Hold until dark",
 	"hold_until_noon": "Hold until noon",
-	"withdraw": "Withdraw",
+	"withdraw": "Go into reserve",
 	"send_report": "Send a Report",
 }
+## What the Staff writes to the platoons of a unit, with the stretch filled in.
+const PLATOON_ORDERS: Dictionary[String, String] = {
+	"hold_until_dark": "Hold the %s until dark, at 16:00, so the next line behind you can be finished.",
+	"hold_until_noon": "Hold the %s until noon, then withdraw, so the guns behind you can get away.",
+	"withdraw": "Withdraw from the %s now, so your men can fight tomorrow.",
+	"take_over": "Take over the trenches at the %s and hold them until dark, so the line stays closed.",
+}
+const WAIT := "Wait at Headquarters, so there are men to send where they are needed."
 const REASONS: Dictionary[String, String] = {
 	"hold_until_dark": "so the next line behind you can be finished",
 	"hold_until_noon": "so the guns behind you can get away",
@@ -28,6 +40,16 @@ const CLAIMS: Dictionary[String, String] = {
 	"will_obey": "We will obey the Order",
 	"will_improvise": "We will do it our own way",
 	"refuses": "We refuse the Order",
+}
+## The same, short enough for the Situation Map.
+const SHORT_CLAIMS: Dictionary[String, String] = {
+	"holding": "Holding",
+	"need_help": "Needs help",
+	"withdrawing": "Pulling back",
+	"need_engineers": "Wire cut",
+	"took_over": "Took over the line",
+	"will_obey": "Will obey",
+	"refuses": "Refuses",
 }
 const CARRIERS: Dictionary[String, String] = {
 	"telephone": "telephone",
@@ -99,3 +121,23 @@ static func news(claim: String, losses: int) -> String:
 
 static func order(task: String) -> String:
 	return "%s, %s." % [TASKS[task], REASONS[task]]
+
+
+## What a unit writes. Only one that has taken over names the stretch.
+static func unit_news(claim: String, losses: int, stretch: int) -> String:
+	if claim == "took_over":
+		return "We have taken over the %s. %s lost." % [STRETCHES[stretch].to_lower(), men(losses)]
+	return news(claim, losses)
+
+
+static func unit_order(order: Dictionary) -> String:
+	if order.task == "take_over":
+		return "Take over the %s" % STRETCHES[order.stretch].to_lower()
+	return UNIT_TASKS[order.task]
+
+
+## A unit that isn't at any stretch waits in reserve.
+static func platoon_order(task: String, stretch: int) -> String:
+	if stretch < 0:
+		return WAIT
+	return PLATOON_ORDERS[task] % STRETCHES[stretch].to_lower()

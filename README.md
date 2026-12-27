@@ -6,6 +6,7 @@ The pilot is being built one step at a time. So far you can play the six days of
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
+- [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
@@ -36,7 +37,13 @@ As the Platoon Leader:
 | O | Read the Order |
 | H | Hide or show the list of keys |
 
-The Branch General uses the buttons on screen.
+As the Branch General:
+
+| Key | Does |
+| --- | --- |
+| 1 to 6, or left click on a company | Choose a company |
+
+Everything else is done with the buttons on screen.
 
 ## Build and run
 

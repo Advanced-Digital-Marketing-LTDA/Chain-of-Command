@@ -30,7 +30,7 @@ _Avoid_: Respawn, new life
 
 **Standing**:
 How much a character's direct superior trusts them. Failed disobedience lowers it, successful improvisation can raise it, and low Standing leads to worse support and then Removal. It can be won back over months.
-_Avoid_: Reputation, morale, loyalty
+_Avoid_: Reputation, Morale, loyalty
 
 **Removal**:
 The dismissal of a character from their Post by a superior. The player continues as the successor, who starts from zero; Removal of the Leader means the government has fallen and the War is over.
@@ -43,6 +43,22 @@ _Avoid_: Map, front, expansion
 **Battlefield**:
 A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
+
+**Sector**:
+The part of the front that a Branch General commands in the pilot: the ground around Summa and Lähde, six Units and their artillery.
+_Avoid_: Zone, region, area
+
+**Unit**:
+A company of three platoons that a Branch General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
+_Avoid_: Group, army, squad
+
+**Strategic Point**:
+A marked place in the Sector that both sides want. Holding all the major ones wins the battle, and minor ones bring an advantage.
+_Avoid_: Objective, capture point, victory location
+
+**Morale**:
+How willing a man or a group is to keep fighting. When it breaks, they surrender.
+_Avoid_: Trust, Standing, Fear
 
 **Report**:
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
@@ -64,6 +80,14 @@ _Avoid_: Receipt, acknowledgement
 What an upper Post believes is happening in the War, assembled only from Reports. It can differ from the truth.
 _Avoid_: Live map, minimap, fog of war
 
+**Sighting**:
+A Report of enemies seen, with a place, a rough number and a time. Any of the three can be wrong.
+_Avoid_: Contact, spot, marker
+
+**Patrol**:
+A few men sent out from a Unit to find the enemy.
+_Avoid_: Scouts, recon
+
 **Trust**:
 How much the characters below someone in the chain of command believe in them. It is the downward counterpart of Standing and is lost when a Replacement takes over.
 _Avoid_: Morale, loyalty, Standing
@@ -73,11 +97,11 @@ How much the characters below someone in the chain of command expect to be punis
 _Avoid_: Harshness, reputation, Trust
 
 **Execution**:
-The killing of a Platoon Leader on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
+The killing of a Platoon Leader or a Unit's commander on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
 _Avoid_: Removal, punishment
 
 **Temperament**:
-The lasting trait of an AI Platoon Leader that shapes what they do and what they write: cautious, steady or stubborn.
+The lasting trait of an AI Platoon Leader or a Unit's commander that shapes what they do and what they write: cautious, steady or stubborn.
 _Avoid_: Character, personality, class
 
 **Link**:

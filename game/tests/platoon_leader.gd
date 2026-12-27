@@ -114,11 +114,11 @@ func _fill_the_table_of_reports() -> void:
 	var report := {
 		"written_at": 0, "written_claim": "need_engineers", "written_losses": 10,
 		"arrives_at": 1, "read_claim": "need_engineers", "read_losses": 11, "has_arrived": true,
-		"true_losses": 4, "is_lie": true, "is_lost": false, "mistake": "cut_wire",
+		"true_losses": 4, "is_lie": true, "is_lost": false, "mistake": "cut_wire", "stretch": -1,
 	}
 	for _report in 40:
 		many.append(report)
-	day_end._add_reports(many)
+	day_end._add_reports(many, DayEnd.TALLEST_TABLE)
 	await frames(2)
 	var panel: Control = day_end.get_child(0)
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "many Reports still fit on the screen")

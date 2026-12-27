@@ -52,7 +52,7 @@ pub enum Punishment {
     Execution,
 }
 
-/// The AI Platoon Leader, as Headquarters knows them.
+/// An AI Platoon Leader or unit commander, as Headquarters knows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Officer {
     pub temperament: Temperament,
@@ -77,7 +77,6 @@ pub struct Relations {
     pub punishment: Option<Punishment>,
     /// Of the AI Branch General.
     pub harshness: Harshness,
-    pub officer: Officer,
 }
 
 /// What a day has changed.
@@ -100,9 +99,9 @@ impl Officer {
 }
 
 impl Relations {
-    pub(crate) fn new(officer: Officer) -> Self {
-        // The other end of this number picks a line in the service record.
-        let harshness = match (officer.service_record >> 32) % 3 {
+    /// Everyone is a stranger. This number decides how harsh an AI Branch General is.
+    pub(crate) fn new(number: u64) -> Self {
+        let harshness = match number % 3 {
             0 => Harshness::Patient,
             1 => Harshness::Strict,
             _ => Harshness::Harsh,
@@ -114,7 +113,6 @@ impl Relations {
             fear: 0,
             punishment: None,
             harshness,
-            officer,
         }
     }
 

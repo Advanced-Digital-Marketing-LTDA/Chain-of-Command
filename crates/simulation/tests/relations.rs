@@ -370,7 +370,7 @@ fn punishing_a_leader_raises_fear_and_brings_another() {
     for (command, fear, trust, standing) in [(order[0], 15, 40, 50), (order[1], 35, 20, 30)] {
         for seed in 0..10 {
             let mut war = commanded(seed, relations(|_| {}));
-            let before = war.relations().officer;
+            let before = war.officer();
             war.command(command);
             let changed = *war.relations();
             assert_eq!(
@@ -381,9 +381,9 @@ fn punishing_a_leader_raises_fear_and_brings_another() {
             war.command(Command::ExecuteLeader);
             assert_eq!(*war.relations(), changed);
             play(&mut war, 20 * MINUTE - 1);
-            assert_eq!(war.relations().officer, before);
+            assert_eq!(war.officer(), before);
             play(&mut war, 15 * MINUTE + 1);
-            assert_ne!(war.relations().officer, before);
+            assert_ne!(war.officer(), before);
             assert!(war.leader_can_be_punished() || war.battle().leader().fallen);
         }
     }
@@ -408,13 +408,10 @@ fn the_guilty_can_be_executed_at_a_lower_price() {
         let changed = war.relations();
         let expected = if guilty { (25, 50) } else { (0, 30) };
         assert_eq!((changed.trust, changed.standing), expected);
-        assert_ne!(war.next_day().unwrap().relations().officer, changed.officer);
+        assert_ne!(war.next_day().unwrap().officer(), war.officer());
         // Left in place, they are still guilty the day after.
         next = next.next_day().unwrap();
-        assert_eq!(
-            next.relations().officer.temperament,
-            changed.officer.temperament
-        );
+        assert_eq!(next.officer().temperament, war.officer().temperament);
         let standing = next.relations().standing;
         next.command(Command::ExecuteLeader);
         assert_eq!(next.relations().standing == standing, guilty);
@@ -667,10 +664,33 @@ fn a_demand_for_a_report_doesnt_undo_a_refusal() {
 }
 
 #[test]
+fn an_overtaken_order_does_not_hide_a_leaders_refusal() {
+    let mut overtaken = 0;
+    for seed in seeds() {
+        let mut war = commanded(seed, trusted(10));
+        war.command(Command::GiveOrder(Task::HoldUntilNoon));
+        war.command(Command::GiveOrder(Task::HoldUntilDark));
+        play(&mut war, 15 * MINUTE);
+        let dispatches = war.dispatches();
+        let orders = dispatches.orders();
+        let is_overtaken = orders[1].arrives_at > orders[2].arrives_at;
+        if is_overtaken && dispatches.answer() == Some(Answer::Refuse) {
+            let last = dispatches.reports().last().unwrap();
+            assert_eq!(last.written.claim, Claim::Received(Answer::Refuse));
+            overtaken += 1;
+        }
+        if overtaken > 5 {
+            return;
+        }
+    }
+    panic!("{overtaken}");
+}
+
+#[test]
 fn officers_have_their_own_service_records() {
     let record = |seed| {
         let war = leader(seed);
-        assert_eq!(war.service_record(), war.relations().officer.service_record);
+        assert_eq!(war.service_record(), war.officer().service_record);
         war.service_record() % 3
     };
     let records: Vec<u64> = (0..40).map(record).collect();

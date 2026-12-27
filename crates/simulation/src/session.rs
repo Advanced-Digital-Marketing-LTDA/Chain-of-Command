@@ -1,29 +1,63 @@
-use crate::{Alert, Clock, Command, Post, SaveError, War, save};
+use serde::{Deserialize, Serialize};
+
+use crate::{Alert, Clock, Command, Post, SaveError, Sector, SectorCommand, War, save};
 
 /// One War being played, and the clock that drives it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub clock: Clock,
-    war: War,
+    played: Played,
+}
+
+/// What the player commands, in as much detail as their Post sees.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Played {
+    Platoon(Box<War>),
+    Sector(Box<Sector>),
 }
 
 impl Session {
     pub fn new(seed: u64, post: Post) -> Self {
         Self {
             clock: Clock::new(false),
-            war: War::new(seed, post),
+            played: match post {
+                Post::PlatoonLeader => Played::Platoon(Box::new(War::new(seed, post))),
+                Post::BranchGeneral => Played::Sector(Box::new(Sector::new(seed))),
+            },
         }
     }
 
     /// Goes on to the next day of the War.
     pub fn next_day(&mut self) {
-        let next = self.war.next_day();
-        self.war = next.expect("the day is over and wasn't the last");
+        let next = match &self.played {
+            Played::Platoon(war) => war.next_day().map(Box::new).map(Played::Platoon),
+            Played::Sector(sector) => sector.next_day().map(Box::new).map(Played::Sector),
+        };
+        self.played = next.expect("the day is over and wasn't the last");
         self.clock = Clock::new(true);
     }
 
+    pub fn post(&self) -> Post {
+        match self.played {
+            Played::Platoon(_) => Post::PlatoonLeader,
+            Played::Sector(_) => Post::BranchGeneral,
+        }
+    }
+
+    /// The Platoon Leader's War. Panics if the player is the Branch General.
     pub fn war(&self) -> &War {
-        &self.war
+        match &self.played {
+            Played::Platoon(war) => war,
+            Played::Sector(_) => panic!("a Branch General commands a sector"),
+        }
+    }
+
+    /// The Branch General's sector. Panics if the player is a Platoon Leader.
+    pub fn sector(&self) -> &Sector {
+        match &self.played {
+            Played::Platoon(_) => panic!("a Platoon Leader commands a platoon"),
+            Played::Sector(sector) => sector,
+        }
     }
 
     /// How far the War is into its next step, from 0 up to 1, for drawing.
@@ -31,15 +65,28 @@ impl Session {
         self.clock.part_of_step() as f32
     }
 
+    /// Has the platoon do something. A Branch General has none to command.
     pub fn command(&mut self, command: Command) {
-        self.war.command(command);
+        if let Played::Platoon(war) = &mut self.played {
+            war.command(command);
+        }
+    }
+
+    /// Has the sector do something. A Platoon Leader has none to command.
+    pub fn command_sector(&mut self, command: SectorCommand) {
+        if let Played::Sector(sector) = &mut self.played {
+            sector.command(command);
+        }
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal
     /// speed.
     pub fn advance(&mut self, real_seconds: f64) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
-            let alerts = self.war.step();
+            let alerts = match &mut self.played {
+                Played::Platoon(war) => war.step(),
+                Played::Sector(sector) => sector.step(),
+            };
             if !alerts.is_empty() {
                 self.clock.slow_down();
                 return alerts;
@@ -49,14 +96,14 @@ impl Session {
     }
 
     pub fn save(&self) -> String {
-        save::write(&self.war)
+        save::write(&self.played)
     }
 
     /// Opens a saved War, paused so the player can get their bearings.
     pub fn load(text: &str) -> Result<Self, SaveError> {
         Ok(Self {
             clock: Clock::new(true),
-            war: save::read(text)?,
+            played: save::read(text)?,
         })
     }
 }

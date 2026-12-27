@@ -20,16 +20,17 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 
 ## The pilot
 
-- **Battle:** Summa, December 1939, playing as Finland. About 30-40 Finns face 100-150 Soviets and a few tanks.
+- **Battle:** Summa, from 17 December 1939 until one side wins, playing as Finland. In person, about 30-40 Finns face 100-150 Soviets and a few tanks. The Branch General commands six companies on a map of the real ground.
 - **Playable Posts:** Platoon Leader and army Branch General.
-- **Branch General controls:** positions, reserves, artillery, hold or withdraw, Air Missions and Supply.
+- **Branch General controls:** defend, attack, withdraw, Patrols, artillery, Air Missions and Supply. [The Situation Map and the Sector](situation-map.md) has the rules.
 - **Done when:** Andrew, who is playtesting and debugging it, says it works.
 
 The [pilot plan](pilot-plan.md) breaks this into steps.
 
 ## Later, in order
 
-1. The other four Posts, with the Leader's full economy last
-2. The Soviet side, a playable air force and named AI officers
-3. Co-op, then versus
-4. New Theaters and the navy
+1. Morale, so that a soldier, a squad, a platoon or a larger group can surrender on its own, and aerial reconnaissance
+2. The other four Posts, with the Leader's full economy last
+3. The Soviet side, a playable air force and named AI officers
+4. Co-op, then versus
+5. New Theaters and the navy

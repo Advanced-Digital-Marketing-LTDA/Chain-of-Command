@@ -64,3 +64,15 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
 - A player who is removed or executed continues as a Replacement.
 - Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.
+
+## Units under a Branch General
+
+The rules above hold for the six companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
+
+- **Orders:** defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, or report now. The Staff turns each into Orders for the company's three platoons.
+- **Runners** take longer the farther they go, about 30 minutes to the front.
+- **Where a company is:** the Situation Map shows where its platoons last reported, with the time. The markers fade as they get old.
+- **Commanders** each have their own Temperament, Standing, Trust and Fear, and can be removed or executed one by one. The 18 platoon leaders stay under them.
+- **Sightings** can be wrong by accident or on purpose. A frightened commander may report too many enemies to get help, or hide that enemies got through.
+- **Skill and experience** reduce the errors in a commander's Reports.
+- **A promise to obey** doesn't slow time. Every other Report does.
