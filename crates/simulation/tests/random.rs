@@ -30,6 +30,14 @@ fn unit_numbers_spread_evenly() {
     );
 }
 
+#[test]
+fn whole_numbers_reach_both_ends() {
+    let mut random = SeededRandom::new(7);
+    let numbers: Vec<u64> = (0..200).map(|_| random.whole_between(3, 6)).collect();
+    assert_eq!(numbers.iter().min(), Some(&3));
+    assert_eq!(numbers.iter().max(), Some(&6));
+}
+
 proptest! {
     #[test]
     fn unit_stays_below_one(seed: u64) {

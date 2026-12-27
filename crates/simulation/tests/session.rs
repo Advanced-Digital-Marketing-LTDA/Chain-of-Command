@@ -1,0 +1,140 @@
+use proptest::prelude::*;
+use simulation::{Alert, Clock, SaveError, Session, Speed, War};
+
+const FRAME: f64 = 1.0 / 60.0;
+
+fn speeds() -> impl Strategy<Value = Speed> {
+    prop::sample::select(Speed::ALL.to_vec())
+}
+
+fn play_to_first_alert(seed: u64) -> Session {
+    let mut session = Session::new(seed);
+    session.clock.set_speed(Speed::Fastest);
+    for _ in 0..1000 {
+        if session.advance(FRAME) == Some(Alert::ShellingBegan) {
+            return session;
+        }
+    }
+    panic!("no shelling began");
+}
+
+#[test]
+fn starts_at_ten_on_the_first_morning_and_runs_in_real_time() {
+    let mut session = Session::new(1);
+    assert_eq!(session.war().unix_time(), -948_031_200);
+    for _ in 0..40 {
+        session.advance(0.25);
+    }
+    assert_eq!(session.war().unix_time(), -948_031_190);
+}
+
+#[test]
+fn each_speed_covers_its_share_of_time() {
+    for (speed, steps) in Speed::ALL.into_iter().zip([5, 50, 300, 1200]) {
+        let mut session = Session::new(1);
+        session.clock.set_speed(speed);
+        session.advance(0.25);
+        assert_eq!(session.war().steps(), steps);
+    }
+}
+
+#[test]
+fn a_long_frame_does_not_jump_ahead() {
+    let mut session = Session::new(1);
+    session.advance(30.0);
+    assert_eq!(session.war().steps(), 5);
+    assert_eq!(Clock::LONGEST_FRAME, 0.25);
+}
+
+#[test]
+fn saves_from_another_version_are_refused() {
+    let save = Session::new(1).save();
+    let newer = save.replacen("\"version\":1", "\"version\":2", 1);
+    let error = Session::load(&newer).unwrap_err();
+    assert!(matches!(error, SaveError::WrongVersion(2)));
+    assert!(error.to_string().contains("save version 2"));
+}
+
+#[test]
+fn a_save_from_another_version_is_named_even_if_its_war_is_unreadable() {
+    let error = Session::load(r#"{"version":9,"war":"different"}"#).unwrap_err();
+    assert!(matches!(error, SaveError::WrongVersion(9)));
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    #[test]
+    fn speed_pauses_and_frame_rate_never_change_the_war(
+        seed: u64,
+        frames in prop::collection::vec((0.0..0.25f64, speeds(), any::<bool>()), 1..150),
+    ) {
+        let mut session = Session::new(seed);
+        for (seconds, speed, paused) in frames {
+            session.clock.set_speed(speed);
+            session.clock.set_paused(paused);
+            session.advance(seconds);
+        }
+        let mut stepped = War::new(seed);
+        for _ in 0..session.war().steps() {
+            stepped.step();
+        }
+        prop_assert_eq!(session.war(), &stepped);
+    }
+
+    #[test]
+    fn a_loaded_war_carries_on_exactly_as_the_original(
+        seed: u64,
+        frames_before in 0..750,
+        after in 0u64..60_000,
+    ) {
+        let mut original = War::new(seed);
+        let mut session = Session::new(seed);
+        session.clock.set_speed(Speed::Fastest);
+        for _ in 0..frames_before {
+            session.advance(FRAME);
+            session.clock.set_speed(Speed::Fastest);
+        }
+        let loaded = Session::load(&session.save()).unwrap();
+        prop_assert_eq!(loaded.war(), session.war());
+        let mut resumed = loaded.war().clone();
+        for _ in 0..after {
+            resumed.step();
+        }
+        for _ in 0..resumed.steps() {
+            original.step();
+        }
+        prop_assert_eq!(resumed, original);
+    }
+
+    #[test]
+    fn a_loaded_war_waits_for_the_player(seed: u64) {
+        let mut loaded = Session::load(&Session::new(seed).save()).unwrap();
+        prop_assert!(loaded.clock.paused());
+        prop_assert_eq!(loaded.clock.speed(), Speed::Normal);
+        loaded.advance(0.25);
+        prop_assert_eq!(loaded.war().steps(), 0);
+        loaded.clock.set_paused(false);
+        loaded.advance(0.25);
+        prop_assert_eq!(loaded.war().steps(), 5);
+    }
+
+    #[test]
+    fn a_cut_off_save_is_reported(seed: u64, kept in 0.0..1.0f64) {
+        let save = Session::new(seed).save();
+        let cut = &save[..(save.len() as f64 * kept) as usize];
+        prop_assert!(matches!(Session::load(cut), Err(SaveError::Unreadable(_))));
+    }
+
+    #[test]
+    fn shelling_slows_time_at_the_moment_it_begins(seed: u64) {
+        let mut session = play_to_first_alert(seed);
+        prop_assert_eq!(session.clock.speed(), Speed::Normal);
+        prop_assert!(!session.clock.paused());
+        prop_assert_eq!(session.war().craters().len(), 1);
+
+        let began = session.war().steps();
+        session.advance(FRAME);
+        prop_assert!(session.war().steps() - began <= 1);
+    }
+}
