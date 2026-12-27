@@ -142,12 +142,11 @@ pub(crate) struct Conditions {
 
 impl Conditions {
     fn runner_dies(&self, random: &mut SeededRandom) -> bool {
-        random.unit()
-            < if self.shelling || self.attack {
-                RUNNER_DIES_IN_DANGER
-            } else {
-                RUNNER_DIES
-            }
+        random.chance(if self.shelling || self.attack {
+            RUNNER_DIES_IN_DANGER
+        } else {
+            RUNNER_DIES
+        })
     }
 
     fn on_the_way(&self) -> u64 {
@@ -175,7 +174,7 @@ impl Conditions {
             (true, HUMAN_ERROR, Mistake::HumanError),
         ];
         let mut met = risks.into_iter().filter(|(applies, ..)| *applies);
-        met.find(|(_, chance, _)| random.unit() < *chance)
+        met.find(|(_, chance, _)| random.chance(*chance))
             .map(|(.., mistake)| mistake)
     }
 }

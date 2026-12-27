@@ -45,6 +45,14 @@ proptest! {
     }
 
     #[test]
+    fn a_chance_happens_when_the_number_is_below_it(seed: u64) {
+        let random = SeededRandom::new(seed);
+        let number = random.clone().unit();
+        prop_assert!(!random.clone().chance(number));
+        prop_assert!(random.clone().chance(number + 0.001));
+    }
+
+    #[test]
     fn between_stays_in_range(seed: u64, low in -1000.0f32..1000.0, span in 0.0f32..1000.0) {
         let number = SeededRandom::new(seed).between(low, low + span);
         prop_assert!((low..=low + span).contains(&number));

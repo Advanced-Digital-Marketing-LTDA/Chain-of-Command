@@ -17,7 +17,7 @@ const MEANINGS: Dictionary[String, String] = {
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers"]
-const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nR  send a Report\nO  read the Order\nH  hide this list"
+const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nR  send a Report\nO  read the Order\nH  hide or show this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 

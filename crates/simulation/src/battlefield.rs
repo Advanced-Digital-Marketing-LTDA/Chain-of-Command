@@ -39,7 +39,7 @@ impl Battlefield {
                     z: place_in_cell(row, &mut random),
                     height: random.between(*Self::TREE_HEIGHTS.start(), *Self::TREE_HEIGHTS.end()),
                 };
-                let grows = random.unit() < TREE_CHANCE;
+                let grows = random.chance(TREE_CHANCE);
                 let in_the_field = tree.z.abs() <= Self::FIELD_WIDTH / 2.0;
                 if grows && !in_the_field && !Works::cleared(tree.x, tree.z) {
                     trees.push(tree);

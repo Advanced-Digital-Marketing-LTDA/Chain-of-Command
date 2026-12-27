@@ -434,3 +434,34 @@ fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
     }
     assert!(again > 0, "{again}");
 }
+
+#[test]
+fn a_runner_forgets_the_tank_he_was_after() {
+    let mut chasing = 0;
+    for mut war in on_foot() {
+        let tank_is_close = |war: &War| {
+            let mut tanks = war.battle().tanks().iter();
+            tanks.any(|tank| tank.runs() && tank.spot.z > 10.0)
+        };
+        let close = play_while(&mut war, |war| {
+            !tank_is_close(war) && !war.battle().leader().fallen
+        });
+        if !close || war.battle().leader().fallen {
+            continue;
+        }
+        let squads = war.battle().squads();
+        for squad in 0..squads {
+            war.command(Command::HuntTank(squad));
+        }
+        for _ in 0..war.battle().possible_runners() {
+            write(&mut war, Claim::Holding, 0);
+        }
+        // Even from the middle of the field the woods at the back are only a minute away.
+        play(&mut war, 65 * 20);
+        let men = war.battle().fighters().iter();
+        let gone = men.filter(|man| !man.fallen && !man.is_here()).count();
+        assert_eq!(gone, war.battle().runners_out());
+        chasing += usize::from(gone > 0);
+    }
+    assert!(chasing > 3, "{chasing}");
+}

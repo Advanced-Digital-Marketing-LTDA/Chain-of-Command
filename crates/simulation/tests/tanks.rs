@@ -1,7 +1,9 @@
 mod common;
 
 use common::*;
-use simulation::{Alert, Command, Cover, Ending, Fighter, Role, Spot, Tank, TankState, War, Works};
+use simulation::{
+    Alert, Claim, Command, Cover, Ending, Fighter, Role, Spot, Tank, TankState, War, Works,
+};
 
 fn men_of(war: &War, squad: usize) -> Vec<Fighter> {
     let fighters = war.battle().fighters().iter().copied();
@@ -376,7 +378,7 @@ fn a_cannon_destroys_a_bunker_that_has_fired() {
 fn tanks_go_home_when_their_attack_is_beaten() {
     let mut home = 0;
     for seed in 0..12 {
-        let mut war = general(seed);
+        let mut war = leader(seed);
         while war.ending().is_none() {
             war.step();
             for tank in war.battle().tanks() {
@@ -435,4 +437,75 @@ fn separating_tanks_from_their_infantry_wins_battles() {
     assert!(rarely_overrun * 3 <= overrun * 2, "{all}");
     assert!(more_tanks >= tanks * 3, "{all}");
     assert!(fewer_losses * 10 <= losses * 9, "{all}");
+}
+
+/// Whether someone here is on his feet and runs, or is close enough to use his charge.
+fn hunts(man: &Fighter, tank: &Tank) -> bool {
+    man.can_fight() && (man.spot.distance(man.was) > 0.1 || man.spot.distance(tank.spot) < 6.5)
+}
+
+#[test]
+fn others_take_over_when_the_hunters_fall() {
+    let (mut checked, mut fell) = (0, 0);
+    for seed in 0..40 {
+        let mut war = general(seed);
+        let mut withdrew = false;
+        while war.ending().is_none() && !withdrew {
+            let to_the_next_second = 20 - war.steps() % 20;
+            play(&mut war, to_the_next_second + 1);
+            let reports = war.dispatches().reports().iter();
+            withdrew = reports
+                .last()
+                .is_some_and(|report| report.written.claim == Claim::Withdrawing);
+            let battle = war.battle();
+            for tank in battle
+                .tanks()
+                .iter()
+                .filter(|tank| tank.runs() && battle.is_alone(tank))
+            {
+                for squad in 0..battle.squads() {
+                    let men = men_of(&war, squad);
+                    let charged = |man: &&Fighter| man.charges > 0 && !man.radio_man;
+                    let near = men.iter().all(|man| man.spot.distance(tank.spot) < 28.0);
+                    if withdrew || !near || men.iter().filter(charged).count() < 3 {
+                        continue;
+                    }
+                    let fighters = battle.fighters().iter();
+                    assert!(
+                        fighters.clone().any(|man| hunts(man, tank)),
+                        "{seed} {}",
+                        war.steps()
+                    );
+                    checked += 1;
+                    fell += usize::from(battle.losses() > 0);
+                }
+            }
+        }
+    }
+    assert!(checked > 100 && fell > 0, "{checked} {fell}");
+}
+
+#[test]
+fn nobody_goes_forward_once_the_platoon_withdraws() {
+    let mut hunting = 0;
+    for seed in 0..80 {
+        let mut war = general(seed);
+        let withdrawing = |war: &War| {
+            let mut reports = war.dispatches().reports().iter();
+            reports.any(|report| report.written.claim == Claim::Withdrawing)
+        };
+        if !play_while(&mut war, |war| !withdrawing(war)) {
+            continue;
+        }
+        hunting += usize::from(war.battle().tanks().iter().any(Tank::runs));
+        for _ in 0..MINUTE {
+            war.step();
+            for man in war.battle().fighters() {
+                // Men further back than this are coming from Headquarters.
+                let on_the_way = matches!(man.role, Role::Finn(_)) && man.was.z < 84.0;
+                assert!(!on_the_way || man.spot.z >= man.was.z, "{seed}");
+            }
+        }
+    }
+    assert!(hunting > 5, "{hunting}");
 }

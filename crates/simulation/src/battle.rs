@@ -371,6 +371,9 @@ impl Battle {
     /// The whole platoon goes to the rear, its leader included.
     pub(crate) fn withdraw(&mut self) {
         self.down.fill(false);
+        for fighter in &mut self.fighters {
+            fighter.hunts = None;
+        }
         self.walk = Spot::new(0.0, 1.0);
         for (squad, task) in self.tasks.iter_mut().enumerate() {
             *task = Task::Hold(Spot::new((squad as f32 - 1.0) * 36.0, REAR));
@@ -393,6 +396,7 @@ impl Battle {
     pub(crate) fn send_runners(&mut self, report: usize, killed: &[bool], back_at: u64) {
         for killed in killed {
             let runner = self.next_runner();
+            self.fighters[runner].hunts = None;
             self.fighters[runner].errand = Some(Errand {
                 report,
                 killed: *killed,
@@ -754,7 +758,7 @@ impl Battle {
             self.last_fire_at = now;
         }
         let closeness = (1.0 - from.distance(to) / FURTHEST_SHOT).max(0.0);
-        if random.unit() < aim * closeness * self.exposed(&target) {
+        if random.chance(aim * closeness * self.exposed(&target)) {
             self.fighters[at].fallen = true;
         }
     }

@@ -241,12 +241,12 @@ impl Battle {
             to: bunker.spot,
             at: now,
         });
-        if random.unit() >= CANNON_AIM {
+        if !random.chance(CANNON_AIM) {
             return;
         }
         for fighter in &mut self.fighters {
             if fighter.is_here() && bunker.holds(fighter.spot) {
-                fighter.fallen |= random.unit() < DIES_WITH_THE_BUNKER;
+                fighter.fallen |= random.chance(DIES_WITH_THE_BUNKER);
             }
         }
         self.works.bunkers_mut()[index].destroyed = true;
@@ -291,7 +291,7 @@ impl Battle {
             to,
             at: now,
         });
-        if random.unit() < if placed { PLACED } else { THROWN } {
+        if random.chance(if placed { PLACED } else { THROWN }) {
             self.tanks[tank].state = TankState::Destroyed;
             self.tanks[tank].was = to;
         }
@@ -346,7 +346,10 @@ impl Battle {
                 soviet.role.is_soviet() && !soviet.fallen && soviet.spot.z > LINE - 45.0
             });
             self.down[squad] = self.tanks.iter().any(coming) && !infantry_close;
-            let hunted = |tank: usize| self.fighters.iter().any(|man| man.hunts == Some(tank));
+            let hunted = |tank: usize| {
+                let mut men = self.fighters.iter();
+                men.any(|man| man.hunts == Some(tank) && !man.fallen)
+            };
             let mut tanks = self.tanks.iter().enumerate();
             if tanks.any(|(index, tank)| {
                 tank.runs()
