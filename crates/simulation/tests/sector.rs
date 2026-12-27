@@ -495,6 +495,43 @@ fn a_unit_that_is_leaving_goes_where_the_newest_order_sends_it() {
 }
 
 #[test]
+fn a_unit_relieved_before_it_has_left_still_goes_where_it_was_sent() {
+    let (mut leaving, mut waiting) = (0, 0);
+    for seed in 0..300 {
+        let mut sector = Sector::new(seed);
+        order(&mut sector, 4, Task::TakeOver(0));
+        let nearly_there = |sector: &Sector| match sector.units()[4].place() {
+            Place::Marching { arrives_at, .. } => arrives_at <= sector.steps() + 10 * MINUTE,
+            _ => false,
+        };
+        if !play_until(&mut sector, nearly_there) {
+            continue;
+        }
+        order(&mut sector, 0, Task::TakeOver(3));
+        let mut before = sector.clone();
+        while sector.ending().is_none() && sector.units()[4].place() != Place::Line(0) {
+            before = sector.clone();
+            sector.step();
+        }
+        let unit = &before.units()[0];
+        let received = unit.dispatches().order(before.steps()).task == Task::TakeOver(3);
+        let obeys = unit.dispatches().answer() == Some(Answer::Obey) && !unit.disobeyed();
+        if sector.ending().is_some() || unit.place() != Place::Line(0) || !received || !obeys {
+            continue;
+        }
+        let place = sector.units()[0].place();
+        assert!(matches!(place, Place::Marching { to: 3, .. }), "{place:?}");
+        let mut reports = unit.dispatches().reports().iter();
+        if reports.any(|report| report.written.claim == Claim::Withdrawing) {
+            leaving += 1;
+        } else {
+            waiting += 1;
+        }
+    }
+    assert!(leaving > 5 && waiting > 5, "{leaving} {waiting}");
+}
+
+#[test]
 fn an_overtaken_order_does_not_hide_a_refusal() {
     let mut overtaken = 0;
     for seed in 0..100 {

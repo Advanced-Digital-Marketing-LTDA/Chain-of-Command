@@ -331,18 +331,28 @@ impl Unit {
     /// It is out of the line, and goes on to wherever it is going.
     pub(crate) fn is_out_of_the_line(&mut self, now: u64) {
         self.place = match self.leaves_for.take() {
-            Some(Destination::Stretch(to)) => Place::Marching {
+            // The dead go nowhere.
+            Some(Destination::Stretch(to)) if self.standing > 0 => Place::Marching {
                 to,
                 arrives_at: self.dispatches.arrives_after_a_march(now),
             },
-            Some(Destination::Reserve) | None => Place::Reserve,
+            _ => Place::Reserve,
         };
     }
 
-    /// A fresh unit has taken its place in the line.
-    pub(crate) fn is_relieved(&mut self) {
-        self.leaves_for = None;
-        self.place = Place::Reserve;
+    /// A fresh unit has taken its place in the line. If it was sent to another stretch, it goes there
+    /// even if it hadn't begun to leave.
+    pub(crate) fn is_relieved(&mut self, now: u64) {
+        let has_begun = self.is_leaving();
+        match (self.place, self.dispatches.order(now).task) {
+            (Place::Line(here), Task::TakeOver(to))
+                if to != here && !has_begun && !self.in_charge.refuses =>
+            {
+                self.leaves_for = Some(Destination::Stretch(to));
+            }
+            _ => {}
+        }
+        self.is_out_of_the_line(now);
     }
 
     pub(crate) fn takes_over(&mut self, stretch: usize) {

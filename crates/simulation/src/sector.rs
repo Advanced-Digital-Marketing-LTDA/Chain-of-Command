@@ -237,7 +237,7 @@ impl Sector {
                 continue;
             }
             if let Some(relieved) = self.who_holds(to) {
-                self.units[relieved].is_relieved();
+                self.units[relieved].is_relieved(now);
             }
             let unit = &mut self.units[index];
             unit.takes_over(to);
