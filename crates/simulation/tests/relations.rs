@@ -652,3 +652,27 @@ fn opposite_choices_lead_to_different_support_and_behaviour() {
         );
     }
 }
+
+#[test]
+fn a_demand_for_a_report_doesnt_undo_a_refusal() {
+    let mut checked = 0;
+    for seed in (0..40).filter(|seed| refuses(*seed, 0, 0)) {
+        let mut war = commanded(seed, trusted(0));
+        if order_arrives(&mut war, Task::SendReport) {
+            assert_eq!(war.dispatches().answer(), Some(Answer::Refuse));
+            checked += 1;
+        }
+    }
+    assert!(checked > 5, "{checked}");
+}
+
+#[test]
+fn officers_have_their_own_service_records() {
+    let record = |seed| {
+        let war = leader(seed);
+        assert_eq!(war.service_record(), war.relations().officer.service_record);
+        war.service_record() % 3
+    };
+    let records: Vec<u64> = (0..40).map(record).collect();
+    assert!((0..3).all(|line| records.contains(&line)));
+}
