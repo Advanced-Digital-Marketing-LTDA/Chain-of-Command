@@ -49,10 +49,10 @@ fn a_long_frame_does_not_jump_ahead() {
 #[test]
 fn saves_from_another_version_are_refused() {
     let save = Session::new(1, Post::PlatoonLeader).save();
-    let newer = save.replacen("\"version\":3", "\"version\":4", 1);
+    let newer = save.replacen("{\"version\":", "{\"version\":9", 1);
     let error = Session::load(&newer).unwrap_err();
-    assert!(matches!(error, SaveError::WrongVersion(4)));
-    assert!(error.to_string().contains("save version 4"));
+    assert!(matches!(error, SaveError::WrongVersion(94)));
+    assert!(error.to_string().contains("save version 94"));
 }
 
 #[test]

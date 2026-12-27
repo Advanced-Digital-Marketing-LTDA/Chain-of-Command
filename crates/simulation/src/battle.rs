@@ -258,6 +258,7 @@ impl Battle {
     }
 
     pub(crate) fn reserve_arrives(&mut self) {
+        assert_eq!(self.squads(), SQUADS, "there is only one reserve");
         self.tasks.push(Task::Hold(Spot::new(0.0, LINE + 4.0)));
         for man in 0..MEN_IN_THE_RESERVE {
             let spot = Spot::new(self.post_of(SQUADS, man).x, EDGE);

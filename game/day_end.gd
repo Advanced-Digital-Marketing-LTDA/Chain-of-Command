@@ -5,6 +5,7 @@ extends CanvasLayer
 signal another_day
 
 const WRONG := Color(1.0, 0.66, 0.5)
+const TALLEST_TABLE := 480.0
 const RESULTS: Dictionary[String, String] = {
 	"held": "The line held until dark",
 	"overrun": "The Soviets broke through",
@@ -51,6 +52,11 @@ func show_result(war: WarSession) -> void:
 				_stack.add_child(Ui.label("The platoon pulled back at %s, with %d men lost." % left))
 	else:
 		_stack.add_child(Ui.paragraph(LEADER_VERDICTS[war.answer_given()][ending], 820.0))
+	var reserve := war.reserve()
+	if reserve:
+		var sent := "The reserve squad was sent at %s and " % WarText.clock(reserve.sent_at)
+		var then := "arrived at %s." % WarText.clock(reserve.arrives_at) if reserve.has_arrived else "was still on its way."
+		_stack.add_child(Ui.label(sent + then))
 	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell." % [war.losses(), war.finns(), war.soviet_losses()]))
 	_add_reports(war.reports())
 	_stack.add_child(Ui.button("Play another day", another_day.emit))
@@ -76,4 +82,10 @@ func _add_reports(reports: Array[Dictionary]) -> void:
 		if report.has_arrived and read != written:
 			shown.add_theme_color_override("font_color", WRONG)
 		table.add_child(shown)
-	_stack.add_child(table)
+	var scroll := ScrollContainer.new()
+	scroll.add_child(table)
+	_stack.add_child(scroll)
+	# As wide as the table and its scroll bar, but never so tall that the button below leaves the screen.
+	var bar := scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	var needed := table.get_combined_minimum_size()
+	scroll.custom_minimum_size = Vector2(needed.x + bar, minf(needed.y, TALLEST_TABLE))

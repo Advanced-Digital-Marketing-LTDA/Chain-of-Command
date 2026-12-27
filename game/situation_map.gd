@@ -10,14 +10,17 @@ const INK := Color(0.12, 0.15, 0.2)
 
 ## The newest Report that has arrived. Empty before the first one.
 var _newest: Dictionary = {}
-var _reserve_sent := false
+var _withdrawn := false
+## What is known of the reserve. Empty until it is sent.
+var _reserve := ""
 
 
-func show_news(newest: Dictionary, reserve_sent: bool) -> void:
-	if newest == _newest and reserve_sent == _reserve_sent:
+func show_news(newest: Dictionary, withdrawn: bool, reserve: String) -> void:
+	if newest == _newest and withdrawn == _withdrawn and reserve == _reserve:
 		return
 	_newest = newest
-	_reserve_sent = reserve_sent
+	_withdrawn = withdrawn
+	_reserve = reserve
 	queue_redraw()
 
 
@@ -36,8 +39,7 @@ func _draw() -> void:
 
 	var line := size.y * 0.63
 	draw_dashed_line(Vector2(size.x * 0.12, line), Vector2(size.x * 0.88, line), FINNISH, 3.0, 12.0)
-	var withdrawn: bool = _newest.get("read_claim", "") == "withdrawing"
-	var platoon := Vector2(middle.x, size.y * 0.84 if withdrawn else line)
+	var platoon := Vector2(middle.x, size.y * 0.84 if _withdrawn else line)
 	draw_rect(Rect2(platoon - Vector2(38.0, 22.0), Vector2(76.0, 44.0)), FINNISH)
 	draw_line(platoon + Vector2(-38.0, -22.0), platoon + Vector2(38.0, 22.0), SNOW, 2.0, true)
 	draw_line(platoon + Vector2(-38.0, 22.0), platoon + Vector2(38.0, -22.0), SNOW, 2.0, true)
@@ -45,8 +47,7 @@ func _draw() -> void:
 	if _newest:
 		state = "%s, as written at %s" % [WarText.CLAIMS[_newest.read_claim], WarText.clock(_newest.written_at)]
 	_write(platoon + Vector2(-38.0, 50.0), state, INK)
-	if _reserve_sent:
-		_write(Vector2(24.0, size.y - 24.0), "Reserve squad sent", FINNISH)
+	_write(Vector2(24.0, size.y - 24.0), _reserve, FINNISH)
 
 
 func _write(at: Vector2, text: String, color: Color) -> void:

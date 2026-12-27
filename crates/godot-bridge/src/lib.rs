@@ -277,9 +277,20 @@ impl WarSession {
         self.session.command(Command::SendReserve);
     }
 
+    /// When the reserve was sent, when it can be expected, and when it arrives. Empty until it is sent.
     #[func]
-    fn reserve_sent(&self) -> bool {
-        self.session.war().dispatches().reserve_sent()
+    fn reserve(&self) -> VarDictionary {
+        let war = self.session.war();
+        let Some(reserve) = war.dispatches().reserve() else {
+            return VarDictionary::new();
+        };
+        vdict! {
+            "sent_at" => War::unix_time_at(reserve.sent_at),
+            "due_from" => War::unix_time_at(*reserve.due().start()),
+            "due_by" => War::unix_time_at(*reserve.due().end()),
+            "arrives_at" => War::unix_time_at(reserve.arrives_at),
+            "has_arrived" => reserve.arrives_at <= war.steps(),
+        }
     }
 
     /// How the day ended: held, overrun or given_up. Nothing while the fight goes on.
@@ -359,6 +370,7 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::Holding => "holding",
         Claim::NeedHelp => "need_help",
         Claim::Withdrawing => "withdrawing",
+        Claim::ReserveArrived => "reserve_arrived",
     }
 }
 

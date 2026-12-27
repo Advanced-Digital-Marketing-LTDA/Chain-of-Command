@@ -58,7 +58,8 @@ func begin(war: WarSession) -> void:
 func show_war() -> void:
 	var order := _war.last_order()
 	_order.text = "Last sent at %s: %s." % [WarText.clock(order.written_at), WarText.TASKS[order.task]]
-	_reserve.disabled = _war.reserve_sent()
+	var reserve := _war.reserve()
+	_reserve.disabled = not reserve.is_empty()
 	_reserve.text = "The reserve squad has been sent" if _reserve.disabled else "Send the reserve squad"
 	var arrived := _war.reports().filter(func(report: Dictionary) -> bool: return report.has_arrived)
 	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
@@ -66,10 +67,24 @@ func show_war() -> void:
 	for report: Dictionary in arrived:
 		if newest.is_empty() or report.written_at > newest.written_at:
 			newest = report
-	_map.show_news(newest, _reserve.disabled)
+	_map.show_news(newest, _has_withdrawn(arrived), _reserve_news(reserve, arrived))
 	if arrived.size() != _reports_shown:
 		_reports_shown = arrived.size()
 		_list(arrived)
+
+
+func _has_withdrawn(arrived: Array) -> bool:
+	return arrived.any(func(report: Dictionary) -> bool: return report.read_claim == "withdrawing")
+
+
+func _reserve_news(reserve: Dictionary, arrived: Array) -> String:
+	if reserve.is_empty():
+		return ""
+	for report: Dictionary in arrived:
+		if report.read_claim == "reserve_arrived":
+			return "Reserve squad arrived at %s" % WarText.clock(report.written_at)
+	var times := [reserve.sent_at, reserve.due_from, reserve.due_by].map(WarText.clock)
+	return "Reserve squad sent at %s, due between %s and %s" % times
 
 
 func _list(arrived: Array) -> void:

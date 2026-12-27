@@ -40,6 +40,7 @@ pub enum Claim {
     Holding,
     NeedHelp,
     Withdrawing,
+    ReserveArrived,
 }
 
 /// The contents of a Report.
@@ -58,13 +59,27 @@ pub struct Report {
     pub arrives_at: u64,
 }
 
+/// The reserve squad, once it has been sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reserve {
+    pub sent_at: u64,
+    pub arrives_at: u64,
+}
+
+impl Reserve {
+    /// When it can be expected, as far as the sender knows.
+    pub fn due(&self) -> RangeInclusive<u64> {
+        self.sent_at + RESERVE_TAKES.start()..=self.sent_at + RESERVE_TAKES.end()
+    }
+}
+
 /// Every Order, Report and request between the Branch General and the platoon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dispatches {
     orders: Vec<Order>,
     reports: Vec<Report>,
     pub(crate) answer: Option<Answer>,
-    reserve_arrives_at: Option<u64>,
+    reserve: Option<Reserve>,
 }
 
 impl Dispatches {
@@ -79,7 +94,7 @@ impl Dispatches {
             orders: vec![order],
             reports: Vec::new(),
             answer: None,
-            reserve_arrives_at: None,
+            reserve: None,
         }
     }
 
@@ -110,12 +125,13 @@ impl Dispatches {
         self.reports.iter().any(|report| report.arrives_at > now)
     }
 
-    pub fn reserve_sent(&self) -> bool {
-        self.reserve_arrives_at.is_some()
+    pub fn reserve(&self) -> Option<Reserve> {
+        self.reserve
     }
 
     pub(crate) fn reserve_arrives(&self, now: u64) -> bool {
-        self.reserve_arrives_at == Some(now)
+        self.reserve
+            .is_some_and(|reserve| reserve.arrives_at == now)
     }
 
     pub(crate) fn give(&mut self, task: Task, now: u64, random: &mut SeededRandom) {
@@ -138,14 +154,20 @@ impl Dispatches {
     }
 
     pub(crate) fn send_reserve(&mut self, now: u64, random: &mut SeededRandom) {
-        if !self.reserve_sent() {
-            self.reserve_arrives_at = Some(now + random.pick(RESERVE_TAKES));
+        if self.reserve.is_none() {
+            self.reserve = Some(Reserve {
+                sent_at: now,
+                arrives_at: now + random.pick(RESERVE_TAKES),
+            });
         }
     }
 
-    pub(crate) fn arriving(&self, now: u64) -> Option<Report> {
-        let mut reports = self.reports.iter();
-        reports.find(|report| report.arrives_at == now).copied()
+    pub(crate) fn arriving(&self, now: u64) -> Vec<Report> {
+        let reports = self.reports.iter();
+        reports
+            .filter(|report| report.arrives_at == now)
+            .copied()
+            .collect()
     }
 }
 
@@ -154,20 +176,22 @@ fn garble(written: News, random: &mut SeededRandom) -> News {
     if random.unit() >= GARBLED {
         return written;
     }
-    match random.pick(0..=2) {
-        0 => News {
-            losses: written.losses * 2 + 5,
-            ..written
-        },
-        1 => News {
+    match (random.pick(0..=2), written.claim) {
+        // Nobody lost can't be read as fewer.
+        (0, _) if written.losses > 0 => News {
             losses: written.losses / 3,
             ..written
         },
+        (1, Claim::Holding) => News {
+            claim: Claim::NeedHelp,
+            ..written
+        },
+        (1, Claim::NeedHelp | Claim::Withdrawing) => News {
+            claim: Claim::Holding,
+            ..written
+        },
         _ => News {
-            claim: match written.claim {
-                Claim::Holding => Claim::NeedHelp,
-                Claim::NeedHelp | Claim::Withdrawing => Claim::Holding,
-            },
+            losses: written.losses * 2 + 5,
             ..written
         },
     }

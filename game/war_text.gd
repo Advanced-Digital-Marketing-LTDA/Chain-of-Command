@@ -10,6 +10,7 @@ const CLAIMS: Dictionary[String, String] = {
 	"holding": "We are holding",
 	"need_help": "We need help",
 	"withdrawing": "We are pulling back",
+	"reserve_arrived": "The reserve is here",
 }
 
 
@@ -19,4 +20,4 @@ static func clock(unix_time: int) -> String:
 
 
 static func news(claim: String, losses: int) -> String:
-	return "%s. %d men lost." % [CLAIMS[claim], losses]
+	return "%s. %d %s lost." % [CLAIMS[claim], losses, "man" if losses == 1 else "men"]

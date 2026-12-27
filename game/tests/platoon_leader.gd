@@ -40,8 +40,21 @@ func play() -> void:
 	await frames(2)
 	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
+	await _fill_the_table_of_reports()
 	await press_button("Play another day")
 	check(game.war == null and reads("Choose your Post"), "another day can be played")
+
+
+## Adds 40 more Reports, and checks that everything still fits on the screen.
+func _fill_the_table_of_reports() -> void:
+	var day_end: DayEnd = game.get_node("DayEnd")
+	var many: Array[Dictionary] = []
+	for _report in 40:
+		many.append(game.war.reports()[0])
+	day_end._add_reports(many)
+	await frames(2)
+	var panel: Control = day_end.get_child(0)
+	check(root.get_visible_rect().encloses(panel.get_global_rect()), "many Reports still fit on the screen")
 
 
 func _right_click(at: Vector2) -> void:

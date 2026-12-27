@@ -89,11 +89,11 @@ fn the_staff_sends_help_when_it_reads_a_plea_unless_the_order_was_refused() {
             war.command(Command::Report(Claim::NeedHelp));
             let report = war.dispatches().reports()[0];
             for _ in 0..report.arrives_at {
-                assert!(!war.dispatches().reserve_sent());
+                assert!(war.dispatches().reserve().is_none());
                 assert!(!war.step().contains(&Alert::ReportArrived));
             }
             let expected = report.read.claim == Claim::NeedHelp && answer != Answer::Refuse;
-            assert_eq!(war.dispatches().reserve_sent(), expected);
+            assert_eq!(war.dispatches().reserve().is_some(), expected);
             if expected {
                 helped += 1;
                 assert!(play_until(&mut war, Alert::ReserveArrived));
@@ -142,6 +142,28 @@ fn some_reports_are_wrong_and_most_are_late() {
     assert!(wrong_claim > 0 && too_many > 0 && too_few > 0);
     assert!(
         (total / 5..=total * 3 / 5).contains(&wrong),
+        "{wrong} of {total}"
+    );
+}
+
+#[test]
+fn reports_without_losses_are_wrong_as_often_as_others() {
+    let (mut wrong, mut total) = (0, 0);
+    for seed in 0..300 {
+        let mut war = general(seed);
+        war.command(Command::GiveOrder(Task::Withdraw));
+        for _ in 0..war.dispatches().last_order().arrives_at {
+            war.step();
+        }
+        let report = war.dispatches().reports()[0];
+        if report.written.losses == 0 {
+            total += 1;
+            wrong += usize::from(report.read != report.written);
+        }
+    }
+    assert!(total >= 200, "{total}");
+    assert!(
+        (total * 34 / 100..=total * 46 / 100).contains(&wrong),
         "{wrong} of {total}"
     );
 }
@@ -223,6 +245,50 @@ fn a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve() {
         }
     }
     assert!(joined >= 5, "{joined}");
+}
+
+#[test]
+fn the_platoon_reports_when_the_reserve_arrives() {
+    let mut heard = 0;
+    for seed in 0..10 {
+        let mut war = general(seed);
+        for _ in 0..MINUTE {
+            war.step();
+        }
+        war.command(Command::SendReserve);
+        let reserve = war.dispatches().reserve().unwrap();
+        assert_eq!(reserve.sent_at, MINUTE);
+        assert_eq!(reserve.due(), 21 * MINUTE..=36 * MINUTE);
+        assert!(reserve.due().contains(&reserve.arrives_at));
+        play_out(&mut war);
+        let told: Vec<_> = war
+            .dispatches()
+            .reports()
+            .iter()
+            .filter(|report| report.written.claim == Claim::ReserveArrived)
+            .collect();
+        if war.steps() > reserve.arrives_at {
+            assert_eq!(told.len(), 1);
+            assert_eq!(told[0].written_at, reserve.arrives_at);
+            assert_eq!(told[0].read.claim, Claim::ReserveArrived);
+            heard += 1;
+        }
+    }
+    assert!(heard >= 5, "{heard}");
+}
+
+#[test]
+fn a_platoon_leader_sees_the_reserve_arrive_and_writes_their_own_reports() {
+    let mut seen = 0;
+    for seed in 0..10 {
+        let mut war = leader(seed);
+        war.command(Command::Report(Claim::NeedHelp));
+        if play_until(&mut war, Alert::ReserveArrived) && !war.battle().leader().fallen {
+            assert_eq!(war.dispatches().reports().len(), 1);
+            seen += 1;
+        }
+    }
+    assert!(seen > 0);
 }
 
 #[test]

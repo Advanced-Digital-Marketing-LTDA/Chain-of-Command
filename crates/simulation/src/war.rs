@@ -186,7 +186,7 @@ impl War {
     }
 
     fn deliver(&mut self, alerts: &mut Vec<Alert>) {
-        if let Some(report) = self.dispatches.arriving(self.steps) {
+        for report in self.dispatches.arriving(self.steps) {
             alerts.push(Alert::ReportArrived);
             // With the player at the front, the Staff decides. It won't back a refusal.
             let staff_helps = self.post == Post::PlatoonLeader
@@ -200,6 +200,9 @@ impl War {
             self.battle.reserve_arrives();
             if self.withdrawn {
                 self.battle.withdraw();
+            }
+            if self.leads_itself() {
+                self.report(Claim::ReserveArrived);
             }
             alerts.push(Alert::ReserveArrived);
         }
