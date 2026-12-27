@@ -25,6 +25,7 @@ impl SeededRandom {
         (self.next_u64() >> 40) as f32 / STEPS
     }
 
+    /// A number from `low` to `high`. Rounding can make it exactly `high`.
     pub fn between(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * self.unit()
     }
