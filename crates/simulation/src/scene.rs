@@ -323,8 +323,22 @@ impl Sector {
     }
 
     pub(crate) fn formation_of_soviets(&self, number: usize) -> Formation {
+        let fights_it = |which: &(usize, usize)| self.is_met_by(*which) == Some(number);
+        match self.every_platoon().find(fights_it) {
+            Some(which) => self.fighting(number, which),
+            None => self.waiting(number),
+        }
+    }
+
+    /// The Soviets who this platoon fights, unless the player leads it.
+    fn is_met_by(&self, which: (usize, usize)) -> Option<usize> {
+        let fight = self.platoon(which).fight.as_ref()?;
+        fight.scene().map(|_| fight.group)
+    }
+
+    fn waiting(&self, number: usize) -> Formation {
         let group = &self.soviets()[number];
-        let standing = Formation {
+        Formation {
             side: Side::Soviets,
             number,
             men: group.men,
@@ -342,19 +356,12 @@ impl Sector {
             shoots: false,
             lies_down: false,
             runs_back: false,
-        };
-        let fights_it = |which: &(usize, usize)| {
-            let fight = self.platoon(*which).fight.as_ref();
-            fight.is_some_and(|fight| fight.group == number && fight.scene().is_some())
-        };
-        match self.every_platoon().find(fights_it) {
-            Some(which) => self.fighting(standing, which),
-            None => standing,
         }
     }
 
     /// Soviets in a fight with this platoon.
-    fn fighting(&self, standing: Formation, which: (usize, usize)) -> Formation {
+    fn fighting(&self, number: usize, which: (usize, usize)) -> Formation {
+        let standing = self.waiting(number);
         let platoon = self.platoon(which);
         let fight = platoon.fight.as_ref().expect("they fight it");
         let scene = fight.scene().expect("the player doesn't lead it");
@@ -405,8 +412,11 @@ impl Sector {
     /// own fight.
     pub(crate) fn new_gaps(&self) -> Vec<Point> {
         let mut gaps = Vec::new();
-        for number in 0..self.soviets().len() {
-            let group = self.formation_of_soviets(number);
+        for which in self.every_platoon() {
+            let Some(number) = self.is_met_by(which) else {
+                continue;
+            };
+            let group = self.fighting(number, which);
             let Some(wire) = group.wire.filter(|_| !group.lies_down) else {
                 continue;
             };
