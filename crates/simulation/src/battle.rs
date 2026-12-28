@@ -1210,7 +1210,7 @@ mod tests {
 
     #[test]
     fn a_man_shoots_and_hides_as_well_as_his_skills_and_experience_allow() {
-        let mut man = Battle::new(&mut SeededRandom::new(1)).fighters[1].clone();
+        let mut man = Battle::new(&mut SeededRandom::new(1)).fighters[1];
         man.skills = Skills {
             shooting: 0.8,
             fieldcraft: 1.2,
@@ -1261,6 +1261,7 @@ mod tests {
         battle.new_day(men, nerves(), random);
         assert_eq!(battle.alive(), men);
         assert!(!battle.leader().flees);
+        assert_eq!(battle.leader().spot, Spot::new(0.0, LINE + 2.0));
     }
 
     #[test]

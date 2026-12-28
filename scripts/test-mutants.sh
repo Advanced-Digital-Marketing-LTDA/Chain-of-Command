@@ -2,7 +2,8 @@
 # Tests one part of the mutants on one machine.
 #
 # MUTANTS says which ones:
-#   changed  a random sample of those on the lines that a pull request changes, in under 5 minutes
+#   changed  a random sample of those on the lines that a pull request changes. It is a sample on
+#            purpose, so that a run never takes more than 5 minutes. The nightly run tests more.
 #   half     a random half of all of them, with every test
 #   all      every one, with every test
 # PART is the number of this part, from 0, and PARTS is how many there are.
@@ -25,7 +26,8 @@ case $MUTANTS in
         arguments+=(--jobs 1 --baseline skip --timeout 180)
         run=(timeout --signal INT "$seconds")
         export NEXTEST_PROFILE=mutants
-        echo "$count mutants on the changed lines."
+        tested=$((PARTS * sample < count ? PARTS * sample : count))
+        echo "$count mutants on the changed lines. At most $tested of them are tested in this run."
         ;;
     half)
         shards=$((PARTS * 2))
@@ -60,3 +62,7 @@ case $code in
     0 | 2 | 3 | 124) ;;
     *) exit "$code" ;;
 esac
+if [[ "$(jq '.caught + .missed + .timeout + .unviable' mutants.out/outcomes.json)" -eq 0 ]]; then
+    echo "This machine had no time to test even one mutant." >&2
+    exit 1
+fi

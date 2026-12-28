@@ -201,3 +201,35 @@ impl Front {
 fn usual_morale(relations: &Relations, sector: &Sector) -> Morale {
     Morale::usual(relations.trust, sector.supply())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
+        let mut front = Front::new(1);
+        front.is_met = true;
+        front.at = Point::from(crate::Terrain::HEADQUARTERS);
+        front.sector.let_go(PLATOON);
+        front.takes_up_a_line(Relations::new(1));
+        assert_eq!(front.platoon, PLATOON);
+        let platoon = front.sector.platoon(PLATOON);
+        assert!(platoon.by_hand && !front.is_met);
+        assert_eq!(platoon.at, front.sector.units()[1].post(2));
+        assert_eq!(front.at, platoon.at);
+        assert_eq!(front.war.battle().alive(), platoon.men());
+    }
+
+    #[test]
+    fn a_replacement_leads_another_platoon_once_the_own_one_is_lost() {
+        let mut front = Front::new(1);
+        let mut battle = front.war.battle().clone();
+        battle.fighters.truncate(ENOUGH_TO_LEAD - 1);
+        front.sector.goes_by_hand(PLATOON, &battle, None);
+        front.takes_up_a_line(Relations::new(1));
+        assert_ne!(front.platoon, PLATOON);
+        assert!(front.sector.platoon(front.platoon).by_hand);
+        assert!(!front.sector.platoon(PLATOON).by_hand);
+    }
+}

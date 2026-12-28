@@ -248,4 +248,23 @@ mod tests {
         assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_500, 1_700, 40)]), 1);
         assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_501, 1_700, 40)]), 2);
     }
+
+    #[test]
+    fn a_company_that_broke_gets_help_at_the_closer_of_summa_and_lahde() {
+        let [summa, lahde] = [Terrain::SUMMA_VILLAGE, Terrain::LAHDE];
+        let mut sent_to = Vec::new();
+        for unit in 0..Sector::new(1).units().len() {
+            let sector = &mut Sector::new(1);
+            let mut general = General::new(sector);
+            let at = middle(&sector.units()[unit].believed_at(0)).expect("it is there");
+            general.helps(sector, unit, Claim::BrokenThrough);
+            general.helps(sector, unit, Claim::BrokenThrough);
+            let is_near_summa = distance(at, summa) < distance(at, lahde);
+            let closer = if is_near_summa { summa } else { lahde };
+            assert!(general.helped.len() <= 1);
+            assert!(general.helped.iter().all(|(to, _)| *to == closer));
+            sent_to.extend(general.helped);
+        }
+        assert!([summa, lahde].iter().all(|it| sent_to.contains(&(*it, 0))));
+    }
 }
