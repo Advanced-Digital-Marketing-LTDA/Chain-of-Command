@@ -14,12 +14,42 @@ const REPAIR_TAKES: u64 = steps_in(5 * 60);
 /// A radio breaks by itself at some point in this time, so about one in four fails during the day.
 pub(crate) const RADIO_LASTS_UP_TO: u64 = steps_in(24 * 60 * 60);
 
+/// Chance that whatever kills a radio man breaks his radio too.
+pub(crate) const RADIO_IS_HIT_TOO: f32 = 0.5;
+
 /// What carries a message between the platoon and Headquarters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Carrier {
     Telephone,
     Radio,
     Runner,
+}
+
+/// What Headquarters has to send before a radio works again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RadioHelp {
+    Radio,
+    RadioMan,
+    Both,
+}
+
+impl RadioHelp {
+    pub(crate) fn for_the_lack_of(radio: bool, radio_man: bool) -> Option<Self> {
+        match (radio, radio_man) {
+            (true, true) => Some(Self::Both),
+            (true, false) => Some(Self::Radio),
+            (false, true) => Some(Self::RadioMan),
+            (false, false) => None,
+        }
+    }
+
+    pub fn brings_a_radio(self) -> bool {
+        self != Self::RadioMan
+    }
+
+    pub fn brings_a_man(self) -> bool {
+        self != Self::Radio
+    }
 }
 
 /// What a platoon finds where it is stationed.
@@ -75,11 +105,16 @@ impl Links {
         }
     }
 
-    /// Supplies bring another radio if this one is broken.
-    pub fn new_day(&mut self, now: u64, random: &mut SeededRandom) {
-        if now >= self.radio_breaks_at {
-            self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
-        }
+    pub fn gets_a_radio(&mut self, now: u64, random: &mut SeededRandom) {
+        self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
+    }
+
+    pub fn radio_is_hit(&mut self, now: u64) {
+        self.radio_breaks_at = self.radio_breaks_at.min(now);
+    }
+
+    pub fn radio_help(&self, now: u64, radio_man_stands: bool) -> Option<RadioHelp> {
+        RadioHelp::for_the_lack_of(now >= self.radio_breaks_at, !radio_man_stands)
     }
 
     pub fn radio_works(&self, now: u64, radio_man_stands: bool) -> bool {

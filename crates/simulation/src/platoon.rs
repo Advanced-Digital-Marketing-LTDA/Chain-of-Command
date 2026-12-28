@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{ATTACK, FINNISH_AIM, FURTHEST_SHOT, RELOAD, SOVIET_AIM};
+use crate::footing::Footing;
 use crate::morale::Morale;
 use crate::skill::Seasoning;
 use crate::soviets::advance;
@@ -9,7 +10,7 @@ use crate::terrain::{Mover, Point};
 use crate::unit_battle::{
     ATTACKERS_FIRE, LONE_TANK_DESTROYED, Odds, PLATOON_FIRE, TANK_FIRE, hits, metres, shots,
 };
-use crate::{Cover, Ground, Place, SeededRandom, Terrain, UnitBattle};
+use crate::{Cover, Place, SeededRandom, Terrain, UnitBattle};
 
 /// A platoon that attacks gives up at these losses, and Soviets who defend run at theirs.
 const ATTACK_BREAKS_AT: f32 = 0.4;
@@ -52,6 +53,9 @@ pub(crate) struct Attackers {
     pub tanks: usize,
     /// From 0 to 1.
     pub experience: f32,
+    /// What the ground does for the men and for the tanks.
+    pub on_foot: Footing,
+    pub in_tanks: Footing,
 }
 
 impl Attackers {
@@ -61,6 +65,8 @@ impl Attackers {
             men,
             tanks,
             experience: 0.0,
+            on_foot: Footing::EVEN,
+            in_tanks: Footing::EVEN,
         }
     }
 }
@@ -89,6 +95,7 @@ struct Assault {
     tanks: usize,
     finns_cover: f32,
     soviets_cover: f32,
+    tanks_cover: f32,
     odds: Odds,
 }
 
@@ -212,13 +219,15 @@ impl Platoon {
             return;
         }
         let finns = self.men;
+        let mut odds = self.odds_against(soviets);
+        odds.theirs *= soviets.on_foot.attack;
         let mut battle = UnitBattle::against(
             self.men,
             self.is_entrenched(),
-            cover(self.at),
+            Footing::of_infantry(self.at).hit,
             bunkers,
             soviets,
-            self.odds_against(soviets),
+            odds,
         );
         if barrage {
             battle.comes_under_a_barrage(random);
@@ -243,20 +252,27 @@ impl Platoon {
         before.saturating_sub(self.men) as f32 / before.max(1) as f32
     }
 
-    pub(crate) fn attacks(&mut self, group: usize, defenders: Attackers, at: Point) {
+    /// Attacks these Soviets, who first see it from this many metres.
+    pub(crate) fn attacks(
+        &mut self,
+        group: usize,
+        defenders: Attackers,
+        at: Point,
+        seen_from: f32,
+    ) {
+        let footing = Footing::of_infantry(self.at);
+        let mut odds = self.odds_against(defenders);
+        odds.ours *= footing.attack;
         let assault = Assault {
-            distance: self.at.distance(at).min(FURTHEST_SHOT),
+            distance: self.at.distance(at).min(seen_from),
             finns: self.men,
             started_with: self.men,
             soviets: defenders.men,
             tanks: defenders.tanks,
-            odds: self.odds_against(defenders),
-            finns_cover: cover(self.at),
-            soviets_cover: if Terrain::is_entrenched(at) {
-                Cover::Trench.chance_left()
-            } else {
-                cover(at)
-            },
+            odds,
+            finns_cover: footing.hit,
+            soviets_cover: defenders.on_foot.hit,
+            tanks_cover: defenders.in_tanks.hit,
         };
         self.fight = Some(Fight {
             group,
@@ -276,6 +292,11 @@ impl Platoon {
             Some(Kind::Attack(assault)) => assault.finns -= men,
             Some(Kind::ByHand { .. }) | None => {}
         }
+    }
+
+    /// Whether it stops infantry that wants to get past it.
+    pub(crate) fn holds_a_line(&self) -> bool {
+        self.men > 0 && !self.flees && !self.gets_away()
     }
 
     /// Everyone runs, this many metres to the rear.
@@ -298,6 +319,26 @@ impl Platoon {
         }
         self.men += std::mem::take(&mut self.away);
         self.way.is_empty() && std::mem::take(&mut self.flees)
+    }
+
+    /// Where its way ends.
+    pub(crate) fn goes_to(&self) -> Point {
+        self.way.first().copied().unwrap_or(self.at)
+    }
+
+    /// Whether it was thrown back, and is calm enough by now to go back to its post.
+    pub(crate) fn is_thrown_back(&self) -> bool {
+        let is_led = self.men > 0 && !self.flees && !self.by_hand;
+        self.is_beaten && is_led && self.way.is_empty() && self.morale.is_calm()
+    }
+
+    pub(crate) fn can_attack(&self) -> bool {
+        self.men > 0 && !self.is_beaten && !self.flees && !self.by_hand
+    }
+
+    /// Whether it is running away. Nobody on foot catches men on skis.
+    pub(crate) fn gets_away(&self) -> bool {
+        (self.flees || self.is_beaten) && self.is_on_the_way()
     }
 
     /// Breaks off as soon as it can.
@@ -427,24 +468,36 @@ impl Assault {
             return Some(Outcome::LetGo);
         }
         // They stop half the time to shoot.
+        let is_close = self.distance <= 0.0;
         self.distance -= metres(ATTACK) / 2.0;
         let closeness = 1.0 - self.distance.max(0.0) / FURTHEST_SHOT;
         let ours = FINNISH_AIM * PLATOON_FIRE * closeness * self.soviets_cover * self.odds.ours;
         let theirs = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.finns_cover * self.odds.theirs;
-        let fallen = hits(shots(self.finns, RELOAD) / 2.0, ours, random);
+        // Once they are there, nobody runs anymore.
+        let fire = if is_close { 1.0 } else { 0.5 };
+        let fallen = hits(shots(self.finns, RELOAD) * fire, ours, random);
         let tanks = GUN_AIM * TANK_FIRE * self.finns_cover;
         let lost = hits(shots(self.soviets, RELOAD), theirs, random)
             + hits(shots(self.tanks, GUN_RELOAD), tanks * closeness, random);
         self.soviets -= fallen.min(self.soviets);
         self.finns -= lost.min(self.finns);
         if self.distance < SEES_ALONE_WITHIN {
-            self.tanks -= hits(self.tanks as f32, LONE_TANK_DESTROYED, random);
+            self.tanks -= hits(
+                self.tanks as f32,
+                LONE_TANK_DESTROYED * self.tanks_cover,
+                random,
+            );
         }
         let lost = (self.started_with - self.finns) as f32;
         let fallen = (soviets_before - self.soviets) as f32;
+        let are_beaten = if soviets_before == 0 {
+            self.tanks == 0
+        } else {
+            fallen >= soviets_before as f32 * DEFENCE_BREAKS_AT
+        };
         if lost >= self.started_with as f32 * ATTACK_BREAKS_AT {
             Some(Outcome::LetGo)
-        } else if fallen >= soviets_before as f32 * DEFENCE_BREAKS_AT || self.distance <= 0.0 {
+        } else if are_beaten {
             Some(Outcome::Won)
         } else {
             None
@@ -452,17 +505,10 @@ impl Assault {
     }
 }
 
-fn cover(at: Point) -> f32 {
-    let cover = match Terrain::summa().ground(at) {
-        Ground::Woods | Ground::Village => Cover::Trees,
-        Ground::Open | Ground::Swamp | Ground::Ice | Ground::Road => Cover::None,
-    };
-    cover.chance_left()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Ground;
     use crate::battle::PLATOON;
 
     #[test]
@@ -507,5 +553,38 @@ mod tests {
     fn the_same_attack_costs_more_men_in_the_open() {
         let (open, woods) = (losses_on(Ground::Open), losses_on(Ground::Woods));
         assert!(2 * open > 3 * woods, "{open} {woods}");
+    }
+
+    #[test]
+    fn an_attack_that_is_seen_late_costs_fewer_men() {
+        let at = Point::from(Terrain::SUMMA_VILLAGE);
+        let losses = |seen_from: f32| -> usize {
+            let attack = |seed| {
+                let random = &mut SeededRandom::new(seed);
+                let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+                platoon.at.north += 110.0;
+                platoon.attacks(0, Attackers::new(30, 0), at, seen_from);
+                while platoon.fights_on(0, random).is_none() {}
+                PLATOON - platoon.men()
+            };
+            (0..200).map(attack).sum()
+        };
+        let (day, night) = (losses(110.0), losses(44.0));
+        assert!(night * 10 < day * 9, "{night} {day}");
+    }
+
+    #[test]
+    fn a_platoon_that_attacks_lone_tanks_has_to_destroy_them() {
+        let random = &mut SeededRandom::new(1);
+        let at = Point::from(Terrain::SUMMA_VILLAGE);
+        let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+        platoon.attacks(0, Attackers::new(0, 1), at, 0.0);
+        let outcome = loop {
+            if let Some(outcome) = platoon.fights_on(0, random) {
+                break outcome;
+            }
+        };
+        let (_, tanks) = platoon.fight.as_ref().unwrap().soviets_left();
+        assert_eq!(tanks == 0, outcome == Outcome::Won);
     }
 }

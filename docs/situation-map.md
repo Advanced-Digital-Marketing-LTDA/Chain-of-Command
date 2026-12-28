@@ -9,6 +9,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - Its size and distances are realistic to the battle. Lähde is [about 2 km northeast of Summa](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
 - It shows all 18 platoons and the reported enemies together.
 - Platoons are shown where they last reported, with the time. Those markers fade too, so a silent company may be gone.
+- Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. Platoons that were put in the wrong place by a Report stay together.
 - Roads are fast. Woods are slow but hide men. Tanks need roads or open ground. Runners take longer the farther they go, about 30 minutes to the front.
 
 ## Commanding
@@ -79,15 +80,39 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 2 uses
 
-- 1,500 Soviets and 50 tanks attack on the first day, besides those who guard their guns and supply road. The numbers fall and rise with what is left and what arrives.
+- 1,950 Soviets and 50 tanks attack on the first day, besides those who guard their guns and supply road. The numbers fall and rise with what is left and what arrives.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
-- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. About 300 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
+- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. About 450 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
 - Those are the numbers for a side that holds as much as on the first day. Every village, crossroads, road and supply point lost brings them down, and every one taken brings them up.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
 - A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
 
 ## What part 3 uses
+
+**Infantry, tanks and the line**
+
+- Infantry can't pass a line while Finns who aren't running or withdrawing are within 1 km of its way. It has to beat them first, or wait if they all fight others.
+- Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only enemy tanks and anti-tank guns will stop them, and neither is in the game yet.
+- Tanks alone can't take a Strategic Point. They drive back when it gets dark. Men who are within 25 m can destroy them.
+- A company that attacks stops 350 m from the enemy until its platoons are together. Whoever holds a place waits for the attack there. By night, the attackers are seen from 44 m instead of 110 m.
+- Nobody catches a platoon that runs, because it is on skis. A platoon that was thrown back returns to its post once it is calm.
+
+**Ground**
+
+The ground changes how well men and tanks fight, on both sides. Attack is how much of their fire counts when they attack. Defense is how hard they are to hit, compared with men in a swamp and tanks in the open.
+
+| | Infantry attack | Infantry defense | Tank attack | Tank defense |
+|---|---|---|---|---|
+| Open ground and ice | Normal | 40% less | Normal | Normal |
+| Woods | Normal | 1.7 times | 40% less | 33% less |
+| Swamp | 30% less | Normal | 40% less | Normal |
+| Village | 25% less | 2 times | 40% less | 33% less |
+| Hill, on top of the above | 20% less | 1.3 times | 30% less | 23% less |
+| Trench | As the ground | 3 times | As the ground | 1.7 times |
+
+A road counts as the ground beside it. The platoon that a player leads fights man by man, where each tree and trench counts by itself.
+
 
 **The Soviet commander**
 
@@ -119,6 +144,6 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 **Balance**
 
-- In 48 simulated battles, a Branch General who did nothing lost after four days on average. An AI one held for seven, counting those who still held after twelve days as twelve.
-- By the end of the first day, the one who did nothing had lost Summa or Lähde in 70 of 80 battles, and the AI one in 28 of 80.
-- A counterattack on the Soviet guns and supply road can still win, after a bombardment.
+- In 48 simulated battles, a Branch General who did nothing lost after five and a half days on average. An AI one held for nine, counting those who still held after twelve days as twelve.
+- By the end of the first day, the one who did nothing had lost Summa or Lähde in 67 of 80 battles, and the AI one in 16 of 80.
+- Two companies that attack the supply road by night take it from its 150 guards nearly every time, and lose about 50 of their 240 men. By day, when more Soviets are close, three companies took it in 11 of 60 battles.

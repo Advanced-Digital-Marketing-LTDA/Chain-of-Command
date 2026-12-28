@@ -6,8 +6,8 @@ mod sector;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
-    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, Relations, Report, Role, Seasoning,
-    Session, Side, Speed, Spot, Tank, TankState, Task, War, Works,
+    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
+    Seasoning, Session, Side, Speed, Spot, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -372,7 +372,8 @@ impl WarSession {
         answer.map(answer_name).unwrap_or_default().into()
     }
 
-    /// Sends a Report that says holding, need_help, withdrawing or need_engineers. The losses are
+    /// Sends a Report that says holding, need_help, withdrawing or need_engineers, or asks for what
+    /// `radio_needs` says. The losses are
     /// whatever the player likes. If it goes on foot, this many runners take it.
     #[func]
     fn report(&mut self, claim: GString, losses: i32, runners: i32) {
@@ -381,6 +382,9 @@ impl WarSession {
             Claim::NeedHelp,
             Claim::Withdrawing,
             Claim::NeedEngineers,
+            Claim::NeedRadio(RadioHelp::Radio),
+            Claim::NeedRadio(RadioHelp::RadioMan),
+            Claim::NeedRadio(RadioHelp::Both),
         ];
         let news = News {
             claim: by_name(&claim, &claims, claim_name),
@@ -467,6 +471,14 @@ impl WarSession {
     #[func]
     fn carrier(&self) -> GString {
         carrier_name(self.session.war().carrier()).into()
+    }
+
+    /// The Report that asks for what the radio needs to work again, or nothing if it works.
+    #[func]
+    fn radio_needs(&self) -> GString {
+        let help = self.session.war().radio_help();
+        let claim = help.map(|help| claim_name(Claim::NeedRadio(help)));
+        claim.unwrap_or_default().into()
     }
 
     #[func]
@@ -673,6 +685,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::WireCut => "wire_cut",
         Alert::WireRepaired => "wire_repaired",
         Alert::RadioLost => "radio_lost",
+        Alert::RadioManArrived => "radio_man_arrived",
         Alert::RadioRecovered => "radio_recovered",
         Alert::RunnerPresumedDead => "runner_presumed_dead",
         Alert::OrderArrived => "order_arrived",
@@ -725,6 +738,9 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::NeedHelp => "need_help",
         Claim::Withdrawing => "withdrawing",
         Claim::NeedEngineers => "need_engineers",
+        Claim::NeedRadio(RadioHelp::Radio) => "need_radio",
+        Claim::NeedRadio(RadioHelp::RadioMan) => "need_radio_man",
+        Claim::NeedRadio(RadioHelp::Both) => "need_radio_and_man",
         Claim::ReserveArrived => "reserve_arrived",
         Claim::InPosition => "in_position",
         Claim::BrokenThrough => "broken_through",

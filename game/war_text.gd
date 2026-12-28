@@ -33,6 +33,9 @@ const CLAIMS: Dictionary[String, String] = {
 	"need_help": "We need help",
 	"withdrawing": "We are pulling back",
 	"need_engineers": "The wire is cut. Send engineers",
+	"need_radio": "Our radio is broken. Send another",
+	"need_radio_man": "Our Radio Man is dead. Send another",
+	"need_radio_and_man": "We have lost our radio and our Radio Man. Send both",
 	"reserve_arrived": "The reserve is here",
 	"will_obey": "We will obey the Order",
 	"will_improvise": "We will do it our own way",
@@ -54,6 +57,9 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"need_help": "Needs help",
 	"withdrawing": "Pulling back",
 	"need_engineers": "Wire cut",
+	"need_radio": "Radio broken",
+	"need_radio_man": "Radio Man dead",
+	"need_radio_and_man": "Radio and man lost",
 	"in_position": "In position",
 	"broken_through": "Broken through",
 	"men_ran": "Men ran",
@@ -68,6 +74,12 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
+}
+## What the Branch General sends to get a radio working.
+const RADIO_HELP: Dictionary[String, String] = {
+	"need_radio": "Send a radio",
+	"need_radio_man": "Send a Radio Man",
+	"need_radio_and_man": "Send a radio and a man",
 }
 const CARRIERS: Dictionary[String, String] = {
 	"telephone": "telephone",
@@ -164,7 +176,8 @@ static func unit_news(claim: String, losses: int, enemies: Dictionary) -> String
 static func enemies_in_short(enemies: Dictionary) -> String:
 	if enemies.tanks == 0:
 		return men(enemies.men)
-	return "%s, %d %s" % [men(enemies.men), enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
+	var tanks := "%d %s" % [enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
+	return tanks if enemies.men == 0 else "%s, %s" % [men(enemies.men), tanks]
 
 
 ## A place in words, such as "0.8 km north of Summa".

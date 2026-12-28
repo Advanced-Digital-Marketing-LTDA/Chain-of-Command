@@ -2,11 +2,12 @@
 
 use godot::prelude::*;
 use simulation::{
-    Mission, Order, SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit, Victory,
+    Claim, Mission, Order, SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit,
+    Victory,
 };
 
 use crate::map::{place, vector};
-use crate::{WarSession, by_name, carrier_name, count, side_name, task_name, whole};
+use crate::{WarSession, by_name, carrier_name, claim_name, count, side_name, task_name, whole};
 
 #[godot_api(secondary)]
 impl WarSession {
@@ -24,6 +25,11 @@ impl WarSession {
                 "platoons" => &platoons.collect::<Array<Vector2i>>(),
                 "written_at" => self.time_at(known.written_at),
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
+                "radio_needs" => unit
+                    .dispatches()
+                    .asks_for_radio(sector.steps())
+                    .map(|help| claim_name(Claim::NeedRadio(help)))
+                    .unwrap_or_default(),
                 "engineers_sent" => unit.dispatches().engineers().is_some(),
                 "standing" => regard.standing,
                 "trust" => regard.trust,
@@ -159,6 +165,18 @@ impl WarSession {
     fn send_unit_engineers(&mut self, unit: i32) {
         let command = SectorCommand::SendEngineers(whole(unit));
         self.session.command_sector(command);
+    }
+
+    /// Sends this unit what its last Report asked for to get its radio working.
+    #[func]
+    fn send_unit_radio(&mut self, unit: i32) {
+        let unit = whole(unit);
+        let sector = self.session.sector();
+        let dispatches = sector.units()[unit].dispatches();
+        if let Some(help) = dispatches.asks_for_radio(sector.steps()) {
+            self.session
+                .command_sector(SectorCommand::SendRadio(unit, help));
+        }
     }
 
     #[func]

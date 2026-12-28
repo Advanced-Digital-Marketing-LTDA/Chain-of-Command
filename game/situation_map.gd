@@ -12,7 +12,8 @@ const INK := Color(0.12, 0.15, 0.2)
 const CHOSEN := Color(1.0, 0.76, 0.2)
 const FIRE := Color(0.75, 0.25, 0.0)
 const PLATOON := Vector2(26.0, 18.0)
-const ENEMY := 11.0
+## Military signs for the enemy: a crossed box is infantry, and one with an oval is tanks.
+const ENEMY := Vector2(24.0, 16.0)
 const POINT := 18.0
 ## A click this close to a platoon chooses its company.
 const CLOSE_ENOUGH := 26.0
@@ -231,12 +232,32 @@ func _draw_mission(mission: Dictionary) -> void:
 func _draw_enemies(enemies: Dictionary) -> void:
 	var left := _left_after(enemies.seen_at, ENEMY_FADES)
 	var at := spot(enemies.at)
-	var grown := ENEMY + minf(enemies.men / 40.0, 7.0)
-	var corners: PackedVector2Array = [at + Vector2(0.0, -grown), at + Vector2(grown, 0.0), at + Vector2(0.0, grown), at + Vector2(-grown, 0.0)]
-	draw_colored_polygon(corners, Color(SOVIET, left))
-	corners.append(corners[0])
-	draw_polyline(corners, Color(PAPER, left), 1.5, true)
-	_write_below(at + Vector2(0.0, grown + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
+	var signs: Array[Callable] = []
+	if enemies.men > 0:
+		signs.append(_draw_infantry)
+	if enemies.tanks > 0:
+		signs.append(_draw_tanks)
+	# Side by side, with the place in the middle.
+	var apart := ENEMY.x + 5.0
+	for index in signs.size():
+		var middle := at + Vector2((index - (signs.size() - 1) / 2.0) * apart, 0.0)
+		var box := Rect2(middle - ENEMY / 2.0, ENEMY)
+		draw_rect(box.grow(1.5), Color(PAPER, left))
+		draw_rect(box, Color(SOVIET, left))
+		signs[index].call(box, Color(PAPER, left))
+	_write_below(at + Vector2(0.0, ENEMY.y / 2.0 + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
+
+
+func _draw_infantry(box: Rect2, color: Color) -> void:
+	draw_line(box.position, box.end, color, 1.5, true)
+	draw_line(box.position + Vector2(box.size.x, 0.0), box.position + Vector2(0.0, box.size.y), color, 1.5, true)
+
+
+func _draw_tanks(box: Rect2, color: Color) -> void:
+	var oval: PackedVector2Array = []
+	for step in 25:
+		oval.append(box.get_center() + Vector2.from_angle(step * TAU / 24.0) * box.size * Vector2(0.36, 0.3))
+	draw_polyline(oval, color, 1.5, true)
 
 
 func _draw_unit(unit: int) -> void:

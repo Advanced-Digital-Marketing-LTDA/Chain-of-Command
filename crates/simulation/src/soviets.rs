@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commander::Aim;
 use crate::day::is_dark;
+use crate::footing::Footing;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
 use crate::terrain::{Mover, Point};
@@ -16,10 +17,12 @@ const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
 /// How long a beaten group rests before it can be sent out again, and the fewest men who can.
 const RESTS: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(30 * 60);
 const COMES_AGAIN: usize = 25;
+/// How much faster tanks are without their infantry.
+const FASTER_ALONE: f32 = 1.5;
 /// Trust in the Soviet officers.
 const TRUST: i32 = 50;
 
-/// Fifty men, some with tanks, who move and fight as one.
+/// Fifty men, some with tanks, who move and fight as one until the tanks go on alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub(crate) men: usize,
@@ -174,6 +177,8 @@ impl Group {
             men: self.men,
             tanks: self.tanks,
             experience: self.morale.experience(),
+            on_foot: Footing::of_infantry(self.at),
+            in_tanks: Footing::of_tanks(self.at),
         }
     }
 
@@ -192,6 +197,30 @@ impl Group {
     /// Whether there is anyone left to see.
     pub(crate) fn is_there(&self) -> bool {
         (self.men > 0 || self.tanks > 0) && self.doing != Doing::Gone
+    }
+
+    /// Whether these are tanks without any infantry.
+    pub(crate) fn is_only_tanks(&self) -> bool {
+        self.men == 0 && self.tanks > 0
+    }
+
+    /// Its tanks drive on to its target alone, if there is a way for them.
+    pub(crate) fn sends_its_tanks_on(&mut self) -> Option<Self> {
+        if self.tanks == 0 {
+            return None;
+        }
+        let target = self.aim.target.into();
+        let mut way = Terrain::summa().route(self.at, target, Mover::Tanks)?;
+        way.reverse();
+        Some(Self {
+            men: 0,
+            tanks: std::mem::take(&mut self.tanks),
+            way,
+            doing: Doing::Attacking,
+            has_a_barrage: false,
+            fights: false,
+            ..self.clone()
+        })
     }
 
     /// Whether it goes for any Finns it meets.
@@ -220,6 +249,8 @@ impl Group {
                     self.set_out(target);
                 }
             }
+            // Nobody is there to guard them at night.
+            Doing::Holding if self.is_only_tanks() && is_dark(now) => self.retreats(),
             // A fight can have drawn it away.
             Doing::Holding if self.way.is_empty() && self.at != target => {
                 self.set_out(target);
@@ -233,7 +264,12 @@ impl Group {
             }
             _ => {}
         }
-        self.at = advance(self.at, &mut self.way, Mover::Foot, seconds);
+        let faster = if self.is_only_tanks() {
+            FASTER_ALONE
+        } else {
+            1.0
+        };
+        self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
     }
 
     /// Goes straight at these Finns.

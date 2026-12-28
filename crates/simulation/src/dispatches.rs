@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::terrain::Point;
 use crate::war::steps_in;
-use crate::{Carrier, Place, SeededRandom};
+use crate::{Carrier, Place, RadioHelp, SeededRandom};
 
 /// How long the Staff takes to pass a message on, up or down.
 pub(crate) const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
@@ -72,6 +72,8 @@ pub enum Claim {
     NeedHelp,
     Withdrawing,
     NeedEngineers,
+    /// Its radio, its radio man or both are lost.
+    NeedRadio(RadioHelp),
     ReserveArrived,
     /// These are only for a company. It has reached the place it was sent to.
     InPosition,
@@ -127,6 +129,24 @@ pub struct Sighting {
     pub men: usize,
     pub tanks: usize,
     pub seen_at: u64,
+}
+
+impl Sighting {
+    /// Whether these are tanks without any infantry.
+    pub(crate) fn is_only_tanks(self) -> bool {
+        self.men == 0
+    }
+
+    /// Whether both could be the same enemies, seen within this many metres. Lone tanks are never
+    /// the same as infantry.
+    pub(crate) fn is_same_kind_near(self, other: Self, metres: f32) -> bool {
+        self.is_only_tanks() == other.is_only_tanks()
+            && Point::from(self.at).distance(other.at.into()) <= metres
+    }
+
+    pub(crate) fn is_stronger_than(self, other: Self) -> bool {
+        (self.men, self.tanks) > (other.men, other.tanks)
+    }
 }
 
 /// The contents of a Report.
@@ -273,6 +293,8 @@ pub struct Dispatches {
     pub(crate) answer: Option<Answer>,
     reserve: Option<Detachment>,
     engineers: Option<Detachment>,
+    /// The last radio or radio man sent.
+    radio: Option<(Detachment, RadioHelp)>,
     /// Everyone there is to lose. Headquarters never reads a higher number.
     men: usize,
 }
@@ -288,6 +310,7 @@ impl Dispatches {
             answer: None,
             reserve: None,
             engineers: None,
+            radio: None,
             men,
         }
     }
@@ -350,6 +373,29 @@ impl Dispatches {
 
     pub fn engineers(&self) -> Option<Detachment> {
         self.engineers
+    }
+
+    /// The last radio or radio man sent, whether they have arrived or not.
+    pub fn radio(&self) -> Option<(Detachment, RadioHelp)> {
+        self.radio
+    }
+
+    /// What a Report asked for to get the radio working, unless something was sent since then.
+    pub fn asks_for_radio(&self, now: u64) -> Option<RadioHelp> {
+        let arrived = self.reports.iter().filter(|report| report.has_arrived(now));
+        let asked = arrived.filter_map(|report| match report.read.claim {
+            Claim::NeedRadio(help) => Some((report.written_at, help)),
+            _ => None,
+        });
+        let (written_at, help) = asked.max_by_key(|(written_at, _)| *written_at)?;
+        let is_sent = |(sent, _): (Detachment, _)| sent.arrives_at >= written_at;
+        (!self.radio.is_some_and(is_sent)).then_some(help)
+    }
+
+    /// The radio or radio man who arrives now.
+    pub(crate) fn radio_arriving(&self, now: u64) -> Option<RadioHelp> {
+        let (sent, help) = self.radio?;
+        (sent.arrives_at == now).then_some(help)
     }
 
     /// Whether what was read in this Report can't be true if an earlier one was. The dead don't get
@@ -431,7 +477,9 @@ impl Dispatches {
         let orders = self.orders.iter();
         let orders = orders.flat_map(|order| [Some(order.leaves_at), order.arrives_at]);
         let reports = self.reports.iter().map(|report| Some(report.arrives_at));
-        let men = [self.reserve, self.engineers].map(|sent| sent.map(|sent| sent.arrives_at));
+        let radio = self.radio.map(|(sent, _)| sent);
+        let men = [self.reserve, self.engineers, radio];
+        let men = men.map(|sent| sent.map(|sent| sent.arrives_at));
         let events = orders.chain(reports).chain(men).flatten();
         events.filter(|at| *at > now).min().unwrap_or(u64::MAX)
     }
@@ -528,6 +576,13 @@ impl Dispatches {
             self.engineers = Some(Detachment::leaving(now, &mut self.random));
         }
     }
+
+    /// Only one is on the way at a time.
+    pub(crate) fn send_radio(&mut self, help: RadioHelp, now: u64) {
+        if self.radio.is_none_or(|(sent, _)| sent.arrives_at <= now) {
+            self.radio = Some((Detachment::leaving(now, &mut self.random), help));
+        }
+    }
 }
 
 /// What a Report says once something has gone wrong with it.
@@ -574,7 +629,8 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
 }
 
 fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
-    match random.pick(0..=2) {
+    // Without any men, there are only the tanks to get wrong.
+    match random.pick(0..=if sighting.is_only_tanks() { 1 } else { 2 }) {
         0 => Sighting {
             at: misplace(sighting.at, random),
             ..sighting

@@ -94,6 +94,9 @@ impl Front {
             self.sector
                 .reserve_joins(self.platoon, self.war.reserve_came());
         }
+        if alerts.contains(&Alert::RadioManArrived) {
+            self.sector.reserve_joins(self.platoon, 1);
+        }
         if self.war.ending().is_some() {
             self.tell_the_sector();
             // At midnight, a platoon that hasn't been broken through goes on where it is.

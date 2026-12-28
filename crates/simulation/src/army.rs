@@ -12,12 +12,12 @@ use crate::war::steps_in;
 use crate::{Place, SeededRandom};
 
 /// Soviets and tanks on the first day, besides those who guard their major points.
-const MEN_AT_FIRST: usize = 1_500;
+const MEN_AT_FIRST: usize = 1_950;
 const TANKS_AT_FIRST: usize = 50;
 /// The real attack was strongest in tanks on the second day.
 const MORE_TANKS_THE_FIRST_NIGHT: f32 = 11.0;
 /// Those who arrive each midnight, if the Soviets hold as much as on the first day.
-const MEN_A_NIGHT: f32 = 300.0;
+const MEN_A_NIGHT: f32 = 450.0;
 const TANKS_A_NIGHT: f32 = 6.0;
 /// Groups that guard each major point.
 const GUARDS: usize = 3;
@@ -448,12 +448,12 @@ mod tests {
     fn what_the_soviets_hold_decides_how_many_arrive() {
         let at_first = Holders::at_first();
         let [men, tanks] = arrivals(DAY, &at_first);
-        assert_range(men, (225, 375));
+        assert_range(men, (337, 562));
         assert_range(tanks, (12, 21));
         assert_range(arrivals(2 * DAY, &at_first)[1], (4, 7));
         // They bring 23, and those that the Soviets begin with bring 10.
         let [men, tanks] = arrivals(DAY, &all_held_by(Side::Soviets));
-        assert_range(men, (517, 862));
+        assert_range(men, (776, 1_293));
         assert_range(tanks, (29, 48));
         assert_eq!(arrivals(DAY, &all_held_by(Side::Finns)), [(0, 0); 2]);
     }
@@ -520,11 +520,11 @@ mod tests {
         for seed in 0..50 {
             let army = Army::new(&mut SeededRandom::new(seed));
             let detachments = detachments(&army);
-            assert_eq!(detachments.len(), 10);
+            assert_eq!(detachments.len(), 13);
             for (number, groups) in detachments.iter().enumerate() {
                 let window = match number {
-                    0..=3 => 440..=450,
-                    4..=6 => 510..=550,
+                    0..=4 => 440..=450,
+                    5..=8 => 510..=550,
                     _ => 590..=630,
                 };
                 let middle = groups[1];

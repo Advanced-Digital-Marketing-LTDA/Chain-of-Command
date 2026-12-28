@@ -6,11 +6,13 @@ How Orders travel down and Reports travel up, and what happens when someone diso
 
 A platoon uses the first Link that works where it is:
 
-1. **Telephone**, if the location has wires. Battle can cut them. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
-2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. If its Radio Man dies, another Radio Man can pick it up, if there is one.
+1. **Telephone**, where there is something to run a wire to: trenches, towns and supply points. Out in the field there is none. Battle can cut the wires. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
+2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. Half the time, whatever kills the Radio Man breaks the radio too. The platoon or company then asks Headquarters for a radio, a Radio Man or both, whichever it lacks, by telephone or Runner. They arrive 20 to 35 minutes after Headquarters sends them.
 3. **Runner**. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
 
-Every platoon starts with one Radio Man. Every location has its own wires and its own distance to Headquarters.
+All of this holds at every level of command. The Branch General's companies follow the same rules, worked out in the background.
+
+Every platoon and company starts with one Radio Man. Every location has its own wires and its own distance to Headquarters.
 
 | | Time |
 |---|---|

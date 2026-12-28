@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::PLATOON;
 use crate::dispatches::{Conditions, misplace};
 use crate::in_charge::InCharge;
-use crate::links::RADIO_LASTS_UP_TO;
+use crate::links::{RADIO_IS_HIT_TOO, RADIO_LASTS_UP_TO, RadioHelp};
 use crate::morale::Morale;
 use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
 use crate::platoon::Platoon;
@@ -28,6 +28,10 @@ const KEEPS_REPORTS_FOR: u64 = steps_in(6 * 60 * 60);
 const MISPLACED: f32 = 0.3;
 /// How much of what there is to learn a Patrol that comes back has learned.
 const A_PATROL_TEACHES: f32 = 0.15;
+/// A company that still has no radio asks for one again after this long.
+const ASKS_AGAIN_AFTER: u64 = steps_in(3 * 60 * 60);
+/// Platoons attack together once they are this close to each other, in metres.
+const TOGETHER: f32 = 500.0;
 
 /// What a company is doing about its last Order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +66,8 @@ pub struct Unit {
     whereabouts: Vec<Whereabouts>,
     radio_man_stands: bool,
     radio_breaks_at: u64,
+    /// What it last asked for to get the radio working, and when.
+    asked_for_radio: Option<(RadioHelp, u64)>,
     pub(crate) has_engineers: bool,
     /// How long its engineers have worked on a destroyed bunker.
     pub(crate) worked_on_a_bunker: u64,
@@ -119,6 +125,7 @@ impl Unit {
             whereabouts: vec![start],
             radio_man_stands: true,
             radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
+            asked_for_radio: None,
             has_engineers: false,
             worked_on_a_bunker: 0,
             men: MEN,
@@ -306,11 +313,33 @@ impl Unit {
         let fear = self.regard.fear;
         let steps = (steps as f32 * self.in_charge.leading()) as u64;
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
-            if !platoon.is_fighting() && platoon.rests(steps, usual, fear) {
+            if platoon.is_fighting() {
+                continue;
+            }
+            let comes_back = platoon.rests(steps, usual, fear);
+            let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
+            if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
                 platoon.sets_out(post);
             }
         }
+    }
+
+    /// One of its platoons is thrown back. If that was an attack, it stays there afterwards.
+    pub(crate) fn throws_back(&mut self, index: usize, metres: f32) {
+        self.platoons[index].runs(metres);
+        if self.stance == Stance::Attacking {
+            self.posts[index] = self.platoons[index].goes_to();
+        }
+    }
+
+    /// Whether all of its platoons that can attack are close enough to this one to do it together.
+    pub(crate) fn attacks_together(&self, index: usize) -> bool {
+        let from = self.platoons[index].at;
+        self.platoons.iter().all(|other| {
+            let is_up = other.way.is_empty() || other.at.distance(from) <= TOGETHER;
+            is_up || !other.can_attack()
+        })
     }
 
     /// What its men go back to in quiet hours.
@@ -420,12 +449,31 @@ impl Unit {
         self.men_join(1);
     }
 
-    /// Whoever brings new men brings a radio too, and shows one of them how it works.
-    pub(crate) fn gets_a_radio(&mut self, now: u64, random: &mut SeededRandom) {
-        self.radio_man_stands = true;
-        self.radio_breaks_at = self
-            .radio_breaks_at
-            .max(now + random.pick(1..=RADIO_LASTS_UP_TO));
+    /// A radio man isn't counted among its men, like the engineers.
+    fn gets_radio_help(&mut self, help: RadioHelp, now: u64, random: &mut SeededRandom) {
+        self.radio_man_stands |= help.brings_a_man();
+        if help.brings_a_radio() {
+            self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
+        }
+    }
+
+    /// What it has to ask for to get the radio working, once each time and again after a while.
+    pub(crate) fn asks_for_radio(&mut self, now: u64) -> Option<RadioHelp> {
+        let help = RadioHelp::for_the_lack_of(now >= self.radio_breaks_at, !self.radio_man_stands);
+        let Some(help) = help.filter(|_| self.standing() > 0) else {
+            self.asked_for_radio = None;
+            return None;
+        };
+        let is_known = |(asked, at)| asked == help && now < at + ASKS_AGAIN_AFTER;
+        if self.asked_for_radio.is_some_and(is_known) {
+            return None;
+        }
+        self.asked_for_radio = Some((help, now));
+        Some(help)
+    }
+
+    pub(crate) fn send_radio(&mut self, help: RadioHelp, now: u64) {
+        self.dispatches.send_radio(help, now);
     }
 
     /// Those who now lead it do what its commander refused to do.
@@ -455,11 +503,15 @@ impl Unit {
 
     /// The telephone its commander can use, if the wire holds.
     pub(crate) fn telephone(&self) -> Option<usize> {
-        const WITHIN: f32 = 500.0;
+        const WITHIN: f32 = 300.0;
         let from = self.command_post();
         let distance = |index: usize| from.distance(Terrain::TELEPHONES[index].into());
+        let reaches = |index: &usize| {
+            let telephone = Terrain::TELEPHONES[*index].into();
+            distance(*index) <= WITHIN || Terrain::are_in_the_same_trench(from, telephone)
+        };
         (0..Terrain::TELEPHONES.len())
-            .filter(|index| distance(*index) <= WITHIN)
+            .filter(reaches)
             .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
     }
 
@@ -559,6 +611,9 @@ impl Unit {
             .receive_replacement(now, self.regard, Officer::of_a_unit, random);
         let engineers = self.dispatches.engineers();
         self.has_engineers |= engineers.is_some_and(|sent| sent.arrives_at == now);
+        if let Some(help) = self.dispatches.radio_arriving(now) {
+            self.gets_radio_help(help, now, random);
+        }
         if !self.dispatches.orders_move(now) {
             return;
         }
@@ -705,8 +760,9 @@ impl Unit {
             self.is_expected = false;
             self.stance = Stance::Defending;
         }
-        let at_its_post =
-            |(it, post): (&Platoon, Point)| it.men == 0 || it.at == post || it.by_hand;
+        let at_its_post = |(it, post): (&Platoon, Point)| {
+            it.men == 0 || it.by_hand || (it.at == post && !it.is_beaten)
+        };
         arrives && self.standing() > 0 && self.platoons.iter().zip(self.posts).all(at_its_post)
     }
 
@@ -727,11 +783,18 @@ impl Unit {
         self.dispatches.wire_is_cut(now);
     }
 
+    fn radio_falls(&mut self, now: u64, random: &mut SeededRandom) {
+        if self.radio_man_stands && random.chance(RADIO_IS_HIT_TOO) {
+            self.radio_breaks_at = self.radio_breaks_at.min(now);
+        }
+        self.radio_man_stands = false;
+    }
+
     /// Its radio man can be among these fallen.
-    pub(crate) fn loses(&mut self, fallen: usize, random: &mut SeededRandom) {
+    pub(crate) fn loses(&mut self, fallen: usize, now: u64, random: &mut SeededRandom) {
         let before = self.standing() + fallen;
         if fallen > 0 && random.chance(fallen as f32 / before as f32) {
-            self.radio_man_stands = false;
+            self.radio_falls(now, random);
         }
     }
 }
@@ -759,9 +822,53 @@ fn misplace_together(
 }
 
 #[cfg(test)]
+impl Unit {
+    pub(crate) fn loses_radio(&mut self, help: RadioHelp, now: u64) {
+        self.radio_man_stands = !help.brings_a_man();
+        self.radio_breaks_at = if help.brings_a_radio() { now } else { u64::MAX };
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::Sector;
+
+    #[test]
+    fn telephones_are_only_in_trenches_towns_and_supply_points() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        for (east, north, has_one) in [
+            // Along the main trench, but far from where the wire ends.
+            (2_200.0, 2_270.0, true),
+            (3_300.0, 2_900.0, true),
+            (5_080.0, 5_700.0, true),
+            (2_200.0, 1_900.0, false),
+            (5_700.0, 1_300.0, false),
+        ] {
+            unit.platoons[1].at = Point { east, north };
+            assert_eq!(unit.telephone().is_some(), has_one, "{east} {north}");
+        }
+    }
+
+    #[test]
+    fn a_platoon_that_was_thrown_back_returns_once_it_is_calm() {
+        for (stance, returns) in [(Stance::Defending, true), (Stance::Attacking, false)] {
+            let mut unit = Sector::new(1).units()[1].clone();
+            unit.stance = stance;
+            let post = unit.platoons[1].at;
+            unit.throws_back(1, 800.0);
+            assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
+            while unit.platoons[1].is_on_the_way() {
+                unit.rests(1, 1.0);
+                unit.platoons[1].moves(60.0);
+            }
+            // The attack is over, and it defends where it is.
+            unit.stance = Stance::Defending;
+            unit.rests(1, 1.0);
+            assert!(!unit.platoons[1].is_beaten);
+            assert_eq!(unit.platoons[1].goes_to() == post, returns);
+        }
+    }
 
     #[test]
     fn a_misplaced_company_keeps_its_shape_and_stays_on_the_map() {

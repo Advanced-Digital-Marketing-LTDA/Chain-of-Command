@@ -115,6 +115,11 @@ func play() -> void:
 	await press_button("Start a new war")
 	await press_button("Branch General")
 	war = game.war
+	await fast_forward_until(func() -> bool: return war.units().any(_needs_a_radio))
+	var asks := war.units().find_custom(_needs_a_radio)
+	await press_key(KEY_1 + asks as Key)
+	await press_button(WarText.RADIO_HELP[war.units()[asks].radio_needs])
+	check(not _needs_a_radio(war.units()[asks]), "a company that asks for a radio gets what it needs")
 	await press_button("Surrender")
 	check(war.ending() == "" and reads("The Soviets win the battle if you surrender."), "the game asks before it gives up")
 	await press_button("Fight on")
@@ -156,3 +161,7 @@ func _is_from_a_patrol(report: Dictionary) -> bool:
 ## These don't slow time.
 func _is_news(report: Dictionary) -> bool:
 	return report.read_claim not in ["will_obey", "all_quiet"]
+
+
+func _needs_a_radio(unit: Dictionary) -> bool:
+	return unit.radio_needs != ""

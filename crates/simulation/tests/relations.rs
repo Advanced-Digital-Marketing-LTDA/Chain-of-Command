@@ -441,7 +441,8 @@ fn a_replacement_isnt_blamed_for_what_happened_before() {
         let new_lies = war.dispatches().reports()[written..]
             .iter()
             .any(|report| report.is_lie);
-        if war.battle().leader().fallen || new_lies || war.battle().holding() == 0 {
+        let is_over = war.ending().is_some() || war.battle().leader().fallen;
+        if is_over || new_lies || war.battle().holding() == 0 {
             continue;
         }
         war.command(Command::ExecuteLeader);

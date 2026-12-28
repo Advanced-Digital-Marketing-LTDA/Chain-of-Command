@@ -7,6 +7,7 @@ mod clock;
 mod commander;
 mod day;
 mod dispatches;
+mod footing;
 mod front;
 mod general;
 mod ground;
@@ -41,7 +42,7 @@ pub use dispatches::{
 pub use front::Front;
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
-pub use links::{Carrier, Location, wire};
+pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
 pub use patrol::Patrol;
 pub use platoon::Platoon;

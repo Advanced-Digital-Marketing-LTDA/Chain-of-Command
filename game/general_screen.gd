@@ -33,6 +33,7 @@ var _prompt: Label
 ## The buttons that need a place on the map, by task, and the guns.
 var _place_buttons: Dictionary[String, Button] = {}
 var _engineers: Button
+var _radio: Button
 var _punish: Array[Button] = []
 var _surrender: Button
 ## Asks once more before the battle is given up.
@@ -133,6 +134,8 @@ func _build_unit(side: VBoxContainer) -> void:
 	var support := HBoxContainer.new()
 	_engineers = Ui.button("", _send_engineers)
 	support.add_child(_engineers)
+	_radio = Ui.button("", _send_radio)
+	support.add_child(_radio)
 	_add_place_button(support, GUNS, "")
 	side.add_child(support)
 	_punish = [Ui.button("Remove commander", _remove_commander), Ui.button("Execute commander", _execute_commander)]
@@ -260,6 +263,9 @@ func _show_unit(units: Array[Dictionary]) -> void:
 		button.disabled = unit.awaits_a_replacement
 	_engineers.disabled = unit.engineers_sent
 	_engineers.text = "Engineers sent" if unit.engineers_sent else "Send engineers"
+	_radio.visible = unit.radio_needs != ""
+	if _radio.visible:
+		_radio.text = WarText.RADIO_HELP[unit.radio_needs]
 	_orders.text = _latest_orders(_war.unit_orders(_chosen))
 
 
@@ -318,6 +324,10 @@ func _pick(place: Vector2i) -> void:
 
 func _demand_report() -> void:
 	_war.demand_unit_report(_chosen)
+
+
+func _send_radio() -> void:
+	_war.send_unit_radio(_chosen)
 
 
 func _send_engineers() -> void:

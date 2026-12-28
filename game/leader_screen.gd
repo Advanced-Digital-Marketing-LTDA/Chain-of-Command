@@ -19,7 +19,7 @@ const MAP_REACHES := Vector2(1600.0, 1200.0)
 const MAP_SIZE := Vector2(800.0, 600.0)
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
-const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers"]
+const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
 const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open or close the map\nR  send a Report\nO  read the Order\nH  hide or show this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
@@ -225,6 +225,8 @@ func _show_report() -> void:
 	for claim in _report_buttons:
 		_report_buttons[claim].disabled = on_foot and _war.possible_runners() == 0
 	_report_buttons["need_engineers"].visible = not _war.wire_cuts().is_empty()
+	for claim: String in WarText.RADIO_HELP:
+		_report_buttons[claim].visible = claim == _war.radio_needs()
 
 
 func _help() -> String:

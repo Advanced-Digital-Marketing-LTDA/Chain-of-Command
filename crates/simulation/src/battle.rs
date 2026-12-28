@@ -418,12 +418,6 @@ impl Battle {
         if self.engineer_stands() {
             self.works.rebuild_a_bunker();
         }
-        if !self.radio_man_stands() {
-            let first = self.fighters.iter_mut().find(|man| man.can_run());
-            if let Some(first) = first {
-                first.radio_man = true;
-            }
-        }
     }
 
     /// Where new men are needed most.
@@ -616,6 +610,24 @@ impl Battle {
             self.fighters.push(finn);
         }
         MEN_IN_THE_RESERVE.saturating_sub(there)
+    }
+
+    /// Headquarters sends another radio man.
+    pub(crate) fn radio_man_arrives(&mut self, random: &mut SeededRandom) {
+        let squad = self.weakest_squad();
+        let spot = Spot::new(self.post_of(squad, MEN_IN_A_SQUAD / 2).x, EDGE);
+        let mut man = Fighter::new(Role::Finn(squad), spot, 0);
+        man.radio_man = true;
+        if let Some(nerves) = &self.nerves {
+            man.is_a_finn(nerves.usual, random);
+        }
+        self.fighters.push(man);
+    }
+
+    /// Whether one of the men who can work the radio hasn't fallen, even if he has run.
+    pub(crate) fn radio_man_is_alive(&self) -> bool {
+        let mut fighters = self.fighters.iter();
+        fighters.any(|fighter| fighter.radio_man && !fighter.fallen)
     }
 
     /// Sends one man for each of these out with a Report. Each says whether he will be killed.
@@ -816,6 +828,7 @@ impl Battle {
             men,
             tanks,
             experience,
+            ..
         } = self.wave;
         self.lost_before = self.losses();
         self.destroyed_before = self.wrecks();

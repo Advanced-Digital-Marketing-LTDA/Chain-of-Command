@@ -119,6 +119,7 @@ impl General {
             for report in sector.units()[unit].dispatches().arriving(now) {
                 match report.read.claim {
                     Claim::Spotted(seen) | Claim::PatrolSaw(seen) => self.shells(sector, seen),
+                    Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
                     Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
                     Claim::NeedHelp
                     | Claim::BrokenThrough

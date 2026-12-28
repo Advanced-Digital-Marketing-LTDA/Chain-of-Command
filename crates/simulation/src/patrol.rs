@@ -121,11 +121,11 @@ impl Patrol {
     pub(crate) fn sees(&mut self, enemies: Vec<Sighting>) {
         for new in enemies {
             let is_new = |old: &Sighting| {
-                Point::from(old.at).distance(new.at.into()) > SAME_ENEMIES || old.men > new.men
+                !old.is_same_kind_near(new, SAME_ENEMIES) || old.is_stronger_than(new)
             };
             self.seen.retain(is_new);
             let is_known = |old: &Sighting| {
-                Point::from(old.at).distance(new.at.into()) <= SAME_ENEMIES && old.men > new.men
+                old.is_same_kind_near(new, SAME_ENEMIES) && old.is_stronger_than(new)
             };
             if !self.seen.iter().any(is_known) {
                 self.seen.push(new);

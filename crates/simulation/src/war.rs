@@ -4,14 +4,15 @@ use crate::battle::{Event, MEN_IN_A_SQUAD, PLATOON};
 use crate::day::{DAY, is_dark};
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
-use crate::links::Links;
+use crate::links::{Links, RADIO_IS_HIT_TOO};
 use crate::morale::Morale;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
 use crate::shelling::Shelling;
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, News,
-    Officer, Order, Punishment, Relations, Report, SeededRandom, Spot, Temperament, Verdict,
+    Officer, Order, Punishment, RadioHelp, Relations, Report, SeededRandom, Spot, Temperament,
+    Verdict,
 };
 
 pub(crate) const HOUR: u64 = steps_in(60 * 60);
@@ -60,6 +61,8 @@ pub enum Command {
     GiveOrder(Task),
     SendReserve,
     SendEngineers,
+    /// Sends another radio, radio man or both.
+    SendRadio(RadioHelp),
     /// Has the Platoon Leader removed. A Replacement takes over once they arrive.
     RemoveLeader,
     /// Has the Platoon Leader executed, whatever they did.
@@ -122,7 +125,9 @@ pub enum Alert {
     WireCut,
     WireRepaired,
     RadioLost,
-    /// The reserve brought another radio man, who picked the radio up.
+    /// Headquarters sent him.
+    RadioManArrived,
+    /// The radio works again.
     RadioRecovered,
     RunnerPresumedDead,
     OrderArrived,
@@ -234,7 +239,7 @@ impl War {
         war.battle = Battle::in_the_sector(men, morale, nerves, &mut war.random);
         war.battle.leader_has_experience(leader_experience);
         war.shelling = Shelling::from(midnight, &mut war.random);
-        war.links.new_day(midnight, &mut war.random);
+        war.links.gets_a_radio(midnight, &mut war.random);
         war.begins_a_day();
         war
     }
@@ -259,7 +264,6 @@ impl War {
         if !is_the_same {
             self.battle.leader_has_experience(0.0);
         }
-        self.links.new_day(self.steps, &mut self.random);
         self.relations = relations;
         (self.verdict, self.ending) = (None, None);
         (self.withdrawn, self.caught_lying) = (false, false);
@@ -400,6 +404,7 @@ impl War {
             Command::GiveOrder(_)
             | Command::SendReserve
             | Command::SendEngineers
+            | Command::SendRadio(_)
             | Command::RemoveLeader
             | Command::ExecuteLeader => {}
         }
@@ -416,6 +421,7 @@ impl War {
                 self.dispatches.send_reserve(self.steps);
             }
             Command::SendEngineers => self.dispatches.send_engineers(self.steps),
+            Command::SendRadio(help) => self.dispatches.send_radio(help, self.steps),
             Command::RemoveLeader => self.punish_leader(Punishment::Removal),
             Command::ExecuteLeader => self.punish_leader(Punishment::Execution),
             _ => {}
@@ -522,6 +528,7 @@ impl War {
     fn fight(&mut self, shell: Option<Spot>, alerts: &mut Vec<Alert>) {
         let now = self.steps;
         let radio_worked = self.radio_works_at(now - 1);
+        let radio_man_stood = self.battle.radio_man_stands();
         let mut events = self.battle.step(now, &mut self.random);
         if let Some(spot) = shell {
             events.extend(self.battle.shell_lands(spot));
@@ -546,6 +553,10 @@ impl War {
                 Event::RunnerPresumedDead => alerts.push(Alert::RunnerPresumedDead),
             }
         }
+        let radio_man_fell = radio_man_stood && !self.battle.radio_man_is_alive();
+        if radio_man_fell && self.random.chance(RADIO_IS_HIT_TOO) {
+            self.links.radio_is_hit(now);
+        }
         if radio_worked && !self.radio_works_at(now) {
             alerts.push(Alert::RadioLost);
         }
@@ -556,6 +567,11 @@ impl War {
             self.lead(events.contains(&Event::AttackBeaten));
             if alerts.contains(&Alert::WireCut) && !self.battle.engineer_stands() {
                 self.report(self.as_they_write(Claim::NeedEngineers), 1);
+            }
+            if alerts.contains(&Alert::RadioLost)
+                && let Some(help) = self.radio_help()
+            {
+                self.report(self.as_they_write(Claim::NeedRadio(help)), 1);
             }
         }
     }
@@ -636,6 +652,7 @@ impl War {
         let false_claim = match news.claim {
             Claim::Holding => !self.battle.anyone_holds(),
             Claim::NeedEngineers => self.links.cut_at.is_none(),
+            Claim::NeedRadio(help) => self.radio_help() != Some(help),
             _ => false,
         };
         let is_lie = if self.leads_itself() {
@@ -745,6 +762,9 @@ impl War {
             Claim::NeedEngineers if self.relations.gets_engineers() => {
                 self.dispatches.send_engineers(now)
             }
+            Claim::NeedRadio(help) if self.relations.gets_engineers() => {
+                self.dispatches.send_radio(help, now);
+            }
             _ => {}
         }
     }
@@ -757,8 +777,8 @@ impl War {
             arrives_now(self.dispatches.reserve()),
             arrives_now(self.dispatches.engineers()),
         );
+        let had_radio = self.radio_works_at(self.steps);
         if reserve {
-            let had_radio = self.radio_works_at(self.steps);
             self.reserve_came = self.battle.reserve_arrives(&mut self.random);
             if self.withdrawn {
                 self.battle.withdraw();
@@ -767,9 +787,19 @@ impl War {
                 self.report(self.as_they_write(Claim::ReserveArrived), 1);
             }
             alerts.push(Alert::ReserveArrived);
-            if !had_radio && self.radio_works_at(self.steps) {
-                alerts.push(Alert::RadioRecovered);
+        }
+        if let Some(help) = self.dispatches.radio_arriving(self.steps) {
+            if help.brings_a_man() {
+                self.battle.radio_man_arrives(&mut self.random);
+                self.dispatches.men_join(1);
+                alerts.push(Alert::RadioManArrived);
             }
+            if help.brings_a_radio() {
+                self.links.gets_a_radio(self.steps, &mut self.random);
+            }
+        }
+        if !had_radio && self.radio_works_at(self.steps) {
+            alerts.push(Alert::RadioRecovered);
         }
         if engineers {
             self.battle.engineers_arrive();
@@ -968,6 +998,12 @@ impl War {
     pub fn carrier(&self) -> Carrier {
         self.links
             .carrier(self.steps, self.battle.radio_man_stands())
+    }
+
+    /// What it takes to get the radio working, if it doesn't.
+    pub fn radio_help(&self) -> Option<RadioHelp> {
+        self.links
+            .radio_help(self.steps, self.battle.radio_man_stands())
     }
 
     pub fn radio_works(&self) -> bool {

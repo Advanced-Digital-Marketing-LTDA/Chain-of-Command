@@ -8,6 +8,7 @@ use crate::battle::{
     NEAREST_START, PLATOON, REAR, RELOAD, SOVIET_AIM, SQUADS_OPEN_FIRE_WITHIN, WAVE_BREAKS_AT,
     WAVES,
 };
+use crate::footing::Footing;
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::platoon::Attackers;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
@@ -54,6 +55,8 @@ pub struct UnitBattle {
     left_outside: f32,
     /// How much better than usual each side hits the other.
     odds: Odds,
+    /// What the ground does for the tanks.
+    in_tanks: Footing,
     finns: usize,
     bunkers: usize,
     withdrew_at: Option<u64>,
@@ -113,6 +116,7 @@ impl UnitBattle {
             outside: 0,
             left_outside: Cover::Trees.chance_left(),
             odds: Odds::EVEN,
+            in_tanks: Footing::EVEN,
             finns: PLATOON,
             bunkers: 2,
             withdrew_at: None,
@@ -141,6 +145,7 @@ impl UnitBattle {
             outside,
             left_outside,
             odds,
+            in_tanks: attackers.in_tanks,
             finns: men,
             bunkers,
             withdrew_at: None,
@@ -376,7 +381,8 @@ impl UnitBattle {
     }
 
     fn fight_tanks(&mut self, attack: &mut Attack, down: bool, random: &mut SeededRandom) {
-        self.under_fire(shots(attack.tanks, GUN_RELOAD), GUN_AIM * TANK_FIRE, random);
+        let aim = GUN_AIM * TANK_FIRE * self.in_tanks.attack;
+        self.under_fire(shots(attack.tanks, GUN_RELOAD), aim, random);
         // Only the Platoon Leader is left to go after them.
         let nobody_hunts = self.withdrew_at.is_some() || self.standing() <= 1;
         if attack.tanks_at > LINE && !nobody_hunts {
@@ -385,6 +391,7 @@ impl UnitBattle {
             } else {
                 LONE_TANK_DESTROYED
             };
+            let chance = chance * self.in_tanks.hit;
             let destroyed = hits(attack.tanks as f32, chance, random);
             attack.tanks -= destroyed;
             self.tanks_destroyed += destroyed;
