@@ -60,7 +60,9 @@ func show_result(war: WarSession) -> void:
 		old.queue_free()
 	if war.winner():
 		_stack.add_child(Ui.label(WINNERS[war.winner()], &"TitleLabel"))
-		_stack.add_child(Ui.label(VICTORIES[war.victory()], &"QuietLabel"))
+		# Only the player can surrender for the Finns, and that is told below.
+		if war.victory() != "surrender" or war.winner() == "finns":
+			_stack.add_child(Ui.label(VICTORIES[war.victory()], &"QuietLabel"))
 	if war.is_general():
 		_show_sector(war)
 	else:
