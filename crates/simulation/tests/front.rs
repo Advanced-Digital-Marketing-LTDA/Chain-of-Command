@@ -86,7 +86,7 @@ fn the_battle_goes_on_the_next_day_until_a_side_wins() {
     for seed in 0..8 {
         let mut front = Front::new(seed);
         assert!(!front.next_day());
-        for day in 1..=15 {
+        for day in 1..=25 {
             play_out(&mut front);
             let evening = front.clone();
             if !front.next_day() {
@@ -111,7 +111,7 @@ fn the_battle_goes_on_the_next_day_until_a_side_wins() {
         }
     }
     assert!(
-        days > 10 && lost > 2 && stayed > 4,
+        days > 10 && lost > 6 && stayed > 4,
         "{days} {lost} {stayed}"
     );
 }
