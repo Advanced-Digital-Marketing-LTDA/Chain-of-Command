@@ -5,7 +5,7 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 ## The game
 
 - **War:** the Winter War, with a historical start and an open outcome. It can begin months early, so the Leader has time to prepare, and it can run longer than it really did.
-- **Posts:** Leader, Supreme Commander, Branch General, Platoon Leader, Squad Leader and Soldier. For now, the player keeps one Post per War. Later, they can [change level at any time](command-levels.md#changing-level).
+- **Posts:** Leader, Supreme Commander, Branch General, Platoon Leader, Squad Leader and Soldier. The player can [change Post at any time](command-levels.md#changing-level) in the same War, which step 11 of the [pilot plan](pilot-plan.md) builds.
 - **Orders:** the player can obey, improvise or refuse, and is judged by what they do. The result changes their Standing with their superior, and AI subordinates treat the player the same way.
 - **Staff:** the layers between Branch General and Platoon Leader are an unseen system that turns large Orders into small ones. The player can see where each Order came from.
 - **Information:** upper Posts see a Situation Map built from Reports that can be late, wrong, lies or lost. [Orders and Reports](orders-and-reports.md) has the full rules.
@@ -21,7 +21,8 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 ## The pilot
 
 - **Battle:** Summa, from 17 December 1939 until one side wins, playing as Finland. In person, about 30-40 Finns face 100-150 Soviets and a few tanks. The Branch General commands six companies on a map of the real ground.
-- **Playable Posts:** Platoon Leader and army Branch General.
+- **Playable Posts:** Platoon Leader, army Branch General and Supreme Commander, with switching between them at any time.
+- **Platoon Leader's map:** the platoon can move and fight anywhere in the Sector, and a small map shows where it is.
 - **Branch General controls:** defend, attack, withdraw, Patrols, artillery, Air Missions and Supply. [The Situation Map and the Sector](situation-map.md) has the rules.
 - **Done when:** Andrew, who is playtesting and debugging it, says it works.
 

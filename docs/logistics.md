@@ -1,6 +1,6 @@
 # Logistics
 
-Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). This is a plan. The pilot's Supply stays as step 10 of the [pilot plan](pilot-plan.md) describes it. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). This is a plan. The pilot's Supply stays as step 12 of the [pilot plan](pilot-plan.md) describes it. Terms are in the [glossary](../CONTEXT.md).
 
 ## Where Supply comes from
 
@@ -69,7 +69,7 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 
 ## When it is built
 
-- **Pilot, step 10:** trucks, depots, ammunition, food, fuel and winter equipment, on the Summa map.
+- **Pilot, step 12:** trucks, depots, ammunition, food, fuel and winter equipment, on the Summa map.
 - **With the higher levels:** trains, production, imports and the rest.
 
 ## Numbers from history

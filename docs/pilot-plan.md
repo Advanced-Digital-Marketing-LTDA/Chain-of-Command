@@ -107,27 +107,52 @@ It is built in three parts. Each ends with a build to play, and the next one sta
 3. **The Soviet commander:** it reacts to what its own men report. Patrols, surrender, [Skills](skill-and-experience.md), and company commanders with their own Standing, Trust and Fear are built here too.
    **Done when:** the Soviets attack in different places depending on what the player does, and a Patrol can find an attack before it comes.
 
-### 10. Air Missions and Supply
+### 10. The Platoon Leader on the wider map
+
+On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little area that isn't very fun". The platoon gets the whole map of the Sector to move on, in the same battle as everyone else.
+
+- **Where you are:** a small map in the corner shows the platoon's place in the Sector and the piece of ground on the screen.
+- **Moving:** the platoon can leave its line, maneuver, and take or attack Strategic Points anywhere in the Sector. Leaving a place without an Order counts as disobedience, as in [Orders and Reports](orders-and-reports.md).
+- **Orders to move:** the Branch General can send the platoon to another place, to take it, hold it or give it up.
+- **The ground** around the platoon comes from the Sector's map: its woods, roads, villages, trenches and hills. The rest of the battle stays in [simplified form](adr/0002-full-detail-only-near-the-player.md).
+
+**Done when:** the platoon can leave its trench, cross the map and take a Strategic Point, both on its own decision and by Order, and Andrew always knows where on the map it is.
+
+### 11. Changing command
+
+The player can switch between the Supreme Commander, the Branch General and the Platoon Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules.
+
+- **The battle carries on:** the clock, positions, losses and Orders stay as they are. The AI takes over the Post the player leaves.
+- **Any platoon:** the player can take over any platoon in the Sector, and one of them is always their own.
+- **The Supreme Commander** joins the pilot as a third playable Post.
+
+Andrew still has to decide, before this step starts:
+
+- What the Supreme Commander commands in the pilot, where the only front is the Sector. In the full game it is the whole border.
+
+**Done when:** the player can go from each of the three Posts to the others and back in one battle, and nothing in it is lost or restarted.
+
+### 12. Air Missions and Supply
 
 The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. This replaces the shells and men that simply arrive at midnight in step 9.
 
-**Done when:** a unit that loses Supply fights worse in both Posts, and every refused Air Mission gives a reason.
+**Done when:** a unit that loses Supply fights worse, whichever Post the player holds, and every refused Air Mission gives a reason.
 
-### 11. Death and Replacements
+### 13. Death and Replacements
 
 A killed Platoon Leader is followed by a Replacement with skills, Standing and Trust reset. Permanent death is the default, and free reloading is a choice at the start.
 
 **Done when:** losing a veteran hurts, and a Replacement can still win.
 
-### 12. Look and sound
+### 14. Look and sound
 
 Replace the plain shapes with CC0 low-poly models, and add snow, light, weather, sound and a short tutorial for each Post.
 
 **Done when:** every asset is listed with its source and CC0 license, and step 3's frame rate still holds.
 
-### 13. Playtest
+### 15. Playtest
 
-Andrew plays both Posts from start to finish. Bugs and balance problems are fixed as they are found.
+Andrew plays all three Posts from start to finish, and switches between them. Bugs and balance problems are fixed as they are found.
 
 **Done when:** Andrew says it works.
 
@@ -145,8 +170,8 @@ Both sides use the same list.
 
 ## Left out of the pilot
 
-The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance and the rest of the front.
+The other three Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance and the rest of the front.
 
 ## Time and cost
 
-The pilot is estimated at 90-110 hours of Andrew's time. That is 5-6 weeks at 20 hours a week, or about $200 on a $100/month Claude plan.
+Before steps 10 and 11 were added, the pilot was estimated at 90-110 hours of Andrew's time. That is 5-6 weeks at 20 hours a week, or about $200 on a $100/month Claude plan.
