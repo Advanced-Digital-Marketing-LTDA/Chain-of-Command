@@ -41,6 +41,6 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 ## What part 3 uses
 
 - Everyone starts within 20% of average in each Skill. The Finns are 10% better at fieldcraft.
-- An attack teaches a new man 12% of what there is to learn, and up to 42% if it costs many of his comrades. A Patrol teaches its company 15%, and a fight teaches an officer 15%.
+- An attack teaches a new man 12% of what there is to learn, and up to 42% if it costs many of his comrades. A lost attack teaches as much, to the player's own character too. A Patrol teaches its company 15%, and a fight teaches an officer 15%.
 - Shells teach a little too: half a percent for every one that lands close to a man in the player's platoon.
 - Someone is seasoned from 25% on and a veteran from 60%.

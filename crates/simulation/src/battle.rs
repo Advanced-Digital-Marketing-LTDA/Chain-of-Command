@@ -6,7 +6,7 @@ use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
-use crate::skill::{self, FINNS_ARE_BETTER_BY, Seasoning, Skills, grown};
+use crate::skill::{self, FINNS_ARE_BETTER_BY, Seasoning, Skills, an_attack_teaches, grown};
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::war::steps_in;
 use crate::{Battlefield, Cover, SeededRandom, Tank, TankState, War, Works, wire};
@@ -325,6 +325,20 @@ impl Battle {
         let leader = &mut self.fighters[0];
         leader.skills = Skills::AVERAGE;
         leader.morale = leader.morale.with_nerve(1.0).with_experience(experience);
+    }
+
+    /// A lost attack teaches the Platoon Leader as much as one that was beaten.
+    pub(crate) fn leader_learns_from_defeat(&mut self) {
+        if self.wave_fighting {
+            let losses = self.part_lost();
+            self.fighters[0].morale.learns(an_attack_teaches(losses));
+        }
+    }
+
+    /// The part of the platoon that this attack has cost.
+    fn part_lost(&self) -> f32 {
+        let lost = self.losses() - self.lost_before;
+        lost as f32 / (self.alive() + lost) as f32
     }
 
     /// How well the Platoon Leader leads, where 1 is someone new.
@@ -766,8 +780,7 @@ impl Battle {
         }
         self.feel(now, random, &mut events);
         if events.contains(&Event::AttackBeaten) {
-            let lost = self.losses() - self.lost_before;
-            self.everyone_wins(lost as f32 / (self.alive() + lost) as f32);
+            self.everyone_wins(self.part_lost());
         }
         let destroyed = self.wrecks();
         events.extend((self.destroyed_told..destroyed).map(|_| Event::TankDestroyed));

@@ -102,6 +102,7 @@ impl Front {
             // At midnight, a platoon that hasn't been broken through goes on where it is.
             if !self.sector.is_day_over() || self.war.battle().is_broken_through() {
                 self.sector.loses_by_hand(self.platoon);
+                self.war.loses_its_line();
             }
         } else if self.sector.winner().is_some() {
             self.war.is_over();
@@ -208,6 +209,8 @@ fn usual_morale(relations: &Relations, sector: &Sector) -> Morale {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platoon::Attackers;
+    use crate::war::HOUR;
 
     #[test]
     fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
@@ -234,5 +237,25 @@ mod tests {
         assert_ne!(front.platoon, PLATOON);
         assert!(front.sector.platoon(front.platoon).by_hand);
         assert!(!front.sector.platoon(PLATOON).by_hand);
+    }
+
+    #[test]
+    fn a_lost_attack_teaches_the_leader_too() {
+        let mut lost = 0;
+        for seed in 0..24 {
+            let mut front = Front::new(seed);
+            front.war.loses_its_line();
+            assert_eq!(front.war.leader_experience_tomorrow(), 0.0);
+            front.war.is_attacked_by(Attackers::new(80, 5), false);
+            while front.war.ending().is_none() && front.war.steps() < 2 * HOUR {
+                front.step();
+            }
+            let battle = front.war.battle();
+            if battle.is_broken_through() && !battle.leader().fallen {
+                lost += 1;
+                assert!(front.war.leader_experience_tomorrow() > 0.12);
+            }
+        }
+        assert!(lost > 2, "{lost}");
     }
 }

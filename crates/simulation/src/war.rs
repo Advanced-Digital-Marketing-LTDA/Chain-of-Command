@@ -303,6 +303,11 @@ impl War {
         fell || punishment >= Some(Punishment::Removal)
     }
 
+    /// The platoon has lost its line. The sector sees to what its men learn from that.
+    pub(crate) fn loses_its_line(&mut self) {
+        self.battle.leader_learns_from_defeat();
+    }
+
     /// What the player's character has been through by tomorrow, from 0 to 1. A Replacement starts from
     /// zero.
     pub(crate) fn leader_experience_tomorrow(&self) -> f32 {
