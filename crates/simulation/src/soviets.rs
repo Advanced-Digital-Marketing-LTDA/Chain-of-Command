@@ -201,11 +201,13 @@ impl Group {
         }
     }
 
-    /// It goes to defend a place once it hears that it should.
+    /// It goes to defend a place once it hears that it should, even if it has set out to attack by then.
+    /// Whoever fights goes when that is over.
     pub(crate) fn hears(&mut self, now: u64) {
-        if let Some((_, place)) = self.told.take_if(|(at, _)| now >= *at)
-            && self.is_free()
-        {
+        if self.fights || !self.is_there() {
+            return;
+        }
+        if let Some((_, place)) = self.told.take_if(|(at, _)| now >= *at) {
             self.defends(place);
         }
     }
@@ -387,4 +389,26 @@ pub(crate) fn advance(
         way.pop();
     }
     at
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_order_to_defend_reaches_a_group_that_attacks_and_waits_for_the_end_of_its_fight() {
+        let place = Terrain::LAHDE;
+        let mut group = Group::arriving(50, 0, Point::from(Terrain::SUMMA_VILLAGE));
+        group.doing = Doing::Attacking;
+        group.told = Some((10, place));
+        let before = group.clone();
+        group.hears(9);
+        assert_eq!(group, before);
+        group.fights = true;
+        group.hears(10);
+        assert_eq!(group.told, Some((10, place)));
+        group.fights = false;
+        group.hears(11);
+        assert_eq!((group.told, group.aim.target), (None, place));
+    }
 }
