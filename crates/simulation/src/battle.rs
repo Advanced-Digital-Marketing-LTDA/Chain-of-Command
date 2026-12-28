@@ -310,6 +310,12 @@ impl Battle {
         while battle.alive() > men {
             battle.loses_a_place();
         }
+        while battle.alive() < men {
+            let squad = battle.weakest_squad();
+            let spot = battle.post_of(squad, battle.strength(squad));
+            let morale = morale.of_one(random);
+            battle.man_joins(squad, spot, morale, random);
+        }
         battle
     }
 
@@ -405,7 +411,9 @@ impl Battle {
             self.loses_a_place();
         }
         while self.alive() < men {
-            self.man_joins(usual, random);
+            let squad = self.weakest_squad();
+            let spot = Spot::new(self.post_of(squad, MEN_IN_A_SQUAD / 2).x, EDGE);
+            self.man_joins(squad, spot, usual, random);
         }
         if self.engineer_stands() {
             self.works.rebuild_a_bunker();
@@ -418,11 +426,13 @@ impl Battle {
         }
     }
 
-    /// A new man goes to the weakest squad.
-    fn man_joins(&mut self, morale: Morale, random: &mut SeededRandom) {
+    /// Where new men are needed most.
+    fn weakest_squad(&self) -> usize {
         let weakest = (0..self.squads()).min_by_key(|squad| self.strength(*squad));
-        let squad = weakest.expect("there are squads");
-        let spot = Spot::new(self.post_of(squad, MEN_IN_A_SQUAD / 2).x, EDGE);
+        weakest.expect("there are squads")
+    }
+
+    fn man_joins(&mut self, squad: usize, spot: Spot, morale: Morale, random: &mut SeededRandom) {
         let mut man = Fighter::new(Role::Finn(squad), spot, 0);
         man.is_a_finn(morale, random);
         self.fighters.push(man);
@@ -1175,6 +1185,17 @@ impl Fighter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_platoon_takes_all_its_men_to_a_new_line() {
+        let random = &mut SeededRandom::new(1);
+        let usual = Morale::usual(50, 1.0);
+        for men in [8, 40, 52] {
+            let battle = Battle::in_the_sector(men, usual, Nerves::new(usual, 0), random);
+            assert_eq!(battle.alive(), men);
+            assert!(battle.fighters().iter().all(|man| man.spot.z < EDGE));
+        }
+    }
 
     #[test]
     fn soviets_who_fell_before_midnight_stay_dead_in_an_attack_that_goes_on() {

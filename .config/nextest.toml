@@ -1,3 +1,57 @@
 # One failure is enough to catch a mutation, so the first one stops every other test.
 [profile.default]
 fail-fast = { max-fail = 1, terminate = "immediate" }
+
+# Pull requests test a random sample of mutants with this profile. It leaves out the tests that take
+# more than 5 seconds, so that a mutant that survives takes less than a minute instead of four. The
+# nightly mutation tests run every test.
+[profile.mutants]
+# A test that takes this long runs forever, because of the mutation.
+slow-timeout = { period = "30s", terminate-after = 1 }
+default-filter = """
+not (
+    test(=a_battle_loaded_partway_through_ends_the_same_way) |
+    test(=a_destroyed_tank_stays_where_it_is_and_is_told_once) |
+    test(=a_general_out_of_favour_has_no_reserve_and_may_be_removed) |
+    test(=a_general_who_acts_holds_for_longer_than_one_who_does_nothing) |
+    test(=a_leader_whose_men_lose_the_line_loses_standing_but_is_no_offender) |
+    test(=a_loaded_war_carries_on_exactly_as_the_original) |
+    test(=a_platoon_leader_who_goes_after_men_who_run_brings_them_back) |
+    test(=a_report_on_foot_needs_a_runner) |
+    test(=a_runner_forgets_the_tank_he_was_after) |
+    test(=a_runner_leaves_the_line_and_comes_back_after_twice_the_trip) |
+    test(=a_runner_who_falls_on_the_battlefield_loses_the_message) |
+    test(=a_shell_can_kill_the_leader_which_is_told_once) |
+    test(=a_wrong_report_can_cause_a_wrong_decision) |
+    test(=afraid_leaders_hide_trouble) |
+    test(=an_order_waits_for_the_staff_and_then_goes_by_the_best_link) |
+    test(=both_methods_give_the_same_winner_and_losses) |
+    test(=every_kind_of_mistake_happens_where_it_should) |
+    test(=headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead) |
+    test(=holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men) |
+    test(=lies_cost_standing_and_bring_the_next_punishment) |
+    test(=low_standing_alone_can_lead_to_removal_but_not_execution) |
+    test(=men_see_less_far_at_night) |
+    test(=men_who_run_leave_the_line_and_do_not_fight) |
+    test(=nobody_goes_forward_once_the_platoon_withdraws) |
+    test(=one_lie_is_sometimes_forgiven) |
+    test(=opposite_choices_lead_to_different_support_and_behaviour) |
+    test(=others_take_over_when_the_hunters_fall) |
+    test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
+    test(=runners_die_more_often_in_danger_and_can_be_shaken_by_it) |
+    test(=running_spreads_from_men_to_squads_to_the_platoon) |
+    test(=separating_tanks_from_their_infantry_wins_battles) |
+    test(=temperament_shapes_what_a_leader_writes_and_when_they_leave) |
+    test(=the_battle_follows_its_rules) |
+    test(=the_battle_goes_on_the_next_day_until_a_side_wins) |
+    test(=the_finns_win_once_they_hold_the_soviet_guns_and_road) |
+    test(=the_guilty_can_be_executed_at_a_lower_price) |
+    test(=the_platoon_is_one_of_the_eighteen_on_the_map) |
+    test(=the_player_hears_when_a_link_is_lost_or_found) |
+    test(=the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up) |
+    test(=the_roll_call_counts_lies_and_ignored_demands) |
+    test(=trust_follows_the_losses) |
+    test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles) |
+    test(=what_the_platoon_kills_is_gone_from_the_whole_battle)
+)
+"""
