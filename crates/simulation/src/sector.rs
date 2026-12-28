@@ -263,10 +263,12 @@ impl Sector {
         }
         (self.verdict, self.ending) = (None, None);
         for unit in &mut self.units {
-            unit.new_day(self.steps, &mut self.random);
-            if is_removed {
-                unit.regard = Regard::of_strangers();
-            }
+            let regard = if is_removed {
+                Regard::of_strangers()
+            } else {
+                unit.regard_tomorrow()
+            };
+            unit.new_day(self.steps, regard, &mut self.random);
         }
         self.hear_the_commanders();
         self.receive_supplies();
@@ -1356,6 +1358,25 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nobody_lies_out_of_fear_of_a_general_who_is_gone() {
+        for (punishment, liars) in [(None, 6), (Some(Punishment::Removal), 0)] {
+            let mut sector = Sector::new(1);
+            for unit in &mut sector.units {
+                unit.regard.fear = 100;
+            }
+            sector.verdict = Some(Verdict {
+                standing: 0,
+                trust: 0,
+                punishment,
+            });
+            assert!(sector.next_day());
+            let units = sector.units.iter();
+            let afraid = units.filter(|unit| unit.in_charge.lies_about(Claim::MenRan, 1));
+            assert_eq!(afraid.count(), liars);
+        }
+    }
 
     #[test]
     fn whoever_has_enemies_in_front_and_on_the_way_back_is_cut_off() {

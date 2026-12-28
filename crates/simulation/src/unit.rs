@@ -71,7 +71,7 @@ pub struct Unit {
     day_began: u64,
     /// Its losses before this day.
     lost_before: usize,
-    in_charge: InCharge,
+    pub(crate) in_charge: InCharge,
     /// What its commander and the Branch General think of each other.
     pub(crate) regard: Regard,
     pub(crate) patrols: Vec<Patrol>,
@@ -248,9 +248,10 @@ impl Unit {
         })
     }
 
-    /// A new day begins. Platoons that were thrown back return to their company in the dark.
-    pub(crate) fn new_day(&mut self, now: u64, random: &mut SeededRandom) {
-        self.regard = self.regard_tomorrow();
+    /// A new day begins, with a commander who thinks this of the Branch General. Platoons
+    /// that were thrown back return to their company in the dark.
+    pub(crate) fn new_day(&mut self, now: u64, regard: Regard, random: &mut SeededRandom) {
+        self.regard = regard;
         self.hit_by_our_guns = 0;
         self.day_began = now;
         self.lost_before = self.losses();
@@ -744,7 +745,7 @@ mod tests {
         unit.platoons[2].by_hand = true;
         let everyone = unit.standing();
         unit.platoons[0].men_run(5);
-        unit.new_day(0, &mut SeededRandom::new(1));
+        unit.new_day(0, Regard::of_strangers(), &mut SeededRandom::new(1));
         let beaten: Vec<bool> = unit.platoons.iter().map(|it| it.is_beaten).collect();
         assert_eq!(beaten, [false, true, true]);
         let moves: Vec<bool> = unit.platoons.iter().map(Platoon::is_on_the_way).collect();
