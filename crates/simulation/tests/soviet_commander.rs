@@ -1,6 +1,6 @@
 use simulation::{
-    Alert, Answer, Claim, Ending, General, Place, Report, Sector, SectorCommand, Side,
-    StrategicPoint, Task, Terrain, Unit, UnitBattle, Victory, War,
+    Alert, Answer, Claim, Ending, General, Group, Place, Platoon, Report, Sector, SectorCommand,
+    Side, StrategicPoint, Task, Terrain, Unit, UnitBattle, Victory, War,
 };
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
@@ -278,26 +278,27 @@ fn a_general_who_surrenders_loses_at_once() {
 
 #[test]
 fn only_surrounded_men_surrender() {
-    let (mut finns, mut soviets, mut told) = (0, 0, 0);
+    let (mut finns, mut gave_up, mut told) = (0, 0, 0);
     for seed in 0..24 {
         let mut sector = Sector::new(seed);
         for _ in 0..4 {
             while sector.ending().is_none() {
                 let before: Vec<usize> = sector.units().iter().map(Unit::prisoners).collect();
-                let near = sector.clone();
+                let platoons: Vec<Vec<Place>> = sector
+                    .units()
+                    .iter()
+                    .map(|unit| unit.platoons().iter().map(Platoon::place).collect())
+                    .collect();
+                let soviets: Vec<Place> = sector.soviets().iter().map(Group::place).collect();
                 play(&mut sector, UnitBattle::PIECE);
                 for (index, unit) in sector.units().iter().enumerate() {
                     if unit.prisoners() == before[index] {
                         continue;
                     }
                     // Soviets were north of one of its platoons, close by.
-                    let mut platoons = near.units()[index].platoons().iter();
-                    assert!(platoons.any(|platoon| {
-                        let mut groups = near.soviets().iter();
-                        groups.any(|group| {
-                            group.place().north > platoon.place().north
-                                && metres(group.place(), platoon.place()) < 650.0
-                        })
+                    assert!(platoons[index].iter().any(|platoon| {
+                        let mut soviets = soviets.iter();
+                        soviets.any(|at| at.north > platoon.north && metres(*at, *platoon) < 650.0)
                     }));
                     told += usize::from(has_written(&sector, index, Claim::Surrendered));
                 }
@@ -305,7 +306,7 @@ fn only_surrounded_men_surrender() {
             assert!(sector.prisoners() <= sector.losses());
             assert!(sector.soviet_prisoners_today() <= sector.soviet_losses_today());
             finns += sector.prisoners_today();
-            soviets += sector.soviet_prisoners_today();
+            gave_up += sector.soviet_prisoners_today();
             if !sector.next_day() {
                 break;
             }
@@ -316,8 +317,8 @@ fn only_surrounded_men_surrender() {
         }
     }
     assert!(
-        finns > 50 && soviets > 20 && told > 3,
-        "{finns} {soviets} {told}"
+        finns > 50 && gave_up > 20 && told > 3,
+        "{finns} {gave_up} {told}"
     );
 }
 

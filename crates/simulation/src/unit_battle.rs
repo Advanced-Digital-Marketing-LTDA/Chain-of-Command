@@ -511,3 +511,21 @@ pub(crate) fn hits(tries: f32, chance: f32, random: &mut SeededRandom) -> usize 
         .filter(|_| random.chance(chance))
         .count()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_has_been_through_more_hits_more_and_is_hit_less() {
+        for (finns, soviets, ours, theirs) in [
+            (0.0, 0.0, 1.0, 1.0 / 1.1),
+            (1.0, 0.0, 1.5, 1.0 / 1.65),
+            (0.0, 1.0, 1.0 / 1.5, 1.5 / 1.1),
+            (1.0, 1.0, 1.0, 1.0 / 1.1),
+        ] {
+            let odds = Odds::between(finns, soviets);
+            assert!((odds.ours - ours).abs() < 1e-5 && (odds.theirs - theirs).abs() < 1e-5);
+        }
+    }
+}

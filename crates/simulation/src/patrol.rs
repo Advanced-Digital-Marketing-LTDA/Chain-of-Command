@@ -187,3 +187,128 @@ fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
     }
     seconds
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOME: Point = Point {
+        east: 5_400.0,
+        north: 2_400.0,
+    };
+    const THERE: Place = Place {
+        east: 5_400,
+        north: 1_300,
+    };
+
+    fn on_its_way() -> Patrol {
+        Patrol::new(HOME, THERE, 0)
+    }
+
+    /// Goes on by a minute at a time, and says when it has come this far.
+    fn goes_on_until(patrol: &mut Patrol, now: &mut u64, is_far: impl Fn(&Patrol) -> bool) {
+        while !is_far(patrol) {
+            assert!(!patrol.goes_on(*now, 60.0, HOME));
+            *now += steps_in(60);
+            assert!(*now < steps_in(6 * 60 * 60));
+        }
+    }
+
+    fn looks(patrol: &Patrol) -> bool {
+        matches!(patrol.doing, Doing::Looking { .. })
+    }
+
+    #[test]
+    fn it_goes_there_looks_around_for_ten_minutes_and_comes_back() {
+        let (mut patrol, mut now) = (on_its_way(), 0);
+        goes_on_until(&mut patrol, &mut now, looks);
+        assert_eq!(patrol.place(), THERE);
+        let there = now;
+        goes_on_until(&mut patrol, &mut now, |it| it.doing == Doing::ComingBack);
+        assert!((steps_in(10 * 60)..=steps_in(12 * 60)).contains(&(now - there)));
+        while !patrol.goes_on(now, 60.0, HOME) {
+            now += steps_in(60);
+        }
+        assert!(patrol.at().distance(HOME) <= 50.0);
+        assert!(now < patrol.overdue_at && patrol.overdue_at < 3 * now);
+    }
+
+    #[test]
+    fn it_stops_short_of_enemies_and_leaves_when_they_come_closer() {
+        let mut patrol = on_its_way();
+        patrol.keeps_away(250.1, 0, HOME);
+        assert_eq!(patrol, on_its_way());
+        patrol.keeps_away(250.0, 0, HOME);
+        assert!(looks(&patrol) && patrol.at() == HOME);
+        patrol.keeps_away(250.0, 0, HOME);
+        assert_eq!(patrol.doing, Doing::ComingBack);
+        patrol.keeps_away(10.0, 0, HOME);
+        assert_eq!(patrol.doing, Doing::ComingBack);
+    }
+
+    /// How many of 4,000 Patrols are caught in a minute, and how many of those are lost.
+    fn caught(nearest: f32, dark: bool, hides: f32) -> (usize, usize) {
+        let random = &mut SeededRandom::new(1);
+        let (mut caught, mut lost) = (0, 0);
+        for _ in 0..4_000 {
+            let mut patrol = on_its_way();
+            patrol.may_be_caught(nearest, dark, hides, HOME, random);
+            match patrol.men() {
+                MEN => assert_eq!(patrol.doing, Doing::OnTheWay),
+                0 => {
+                    caught += 1;
+                    lost += 1;
+                }
+                left => {
+                    caught += 1;
+                    assert_eq!((left, patrol.doing), (MEN / 2, Doing::ComingBack));
+                }
+            }
+        }
+        (caught, lost)
+    }
+
+    #[test]
+    fn only_enemies_close_by_catch_it() {
+        for (nearest, dark, hides) in [(300.0, false, 1.0), (220.0, true, 1.0), (200.0, false, 1.5)]
+        {
+            let (caught, lost) = caught(nearest, dark, hides);
+            assert!((1_080..1_320).contains(&caught), "{caught}");
+            assert!((caught * 2 / 5..caught * 3 / 5).contains(&lost), "{lost}");
+        }
+        for (nearest, dark, hides) in [(301.0, false, 1.0), (221.0, true, 1.0), (201.0, false, 1.5)]
+        {
+            assert_eq!(caught(nearest, dark, hides), (0, 0));
+        }
+    }
+
+    #[test]
+    fn its_company_gives_up_on_it_only_when_it_is_long_overdue() {
+        let mut patrol = on_its_way();
+        let overdue_at = patrol.overdue_at;
+        assert!(!patrol.is_missed(overdue_at));
+        patrol.men = 0;
+        assert!(!patrol.is_missed(overdue_at - 1) && patrol.is_missed(overdue_at));
+        let gone = patrol.clone();
+        assert!(!patrol.goes_on(0, 60.0, HOME));
+        assert_eq!(patrol, gone);
+    }
+
+    #[test]
+    fn it_remembers_the_most_it_has_seen_of_the_same_enemies() {
+        let seen = |east, men| Sighting {
+            at: Place { east, north: 1_000 },
+            men,
+            tanks: 0,
+            seen_at: 0,
+        };
+        let mut patrol = on_its_way();
+        patrol.sees(vec![seen(3_000, 50)]);
+        patrol.sees(vec![seen(3_500, 40)]);
+        assert_eq!(patrol.seen(), [seen(3_000, 50)]);
+        patrol.sees(vec![seen(3_500, 50)]);
+        assert_eq!(patrol.seen(), [seen(3_500, 50)]);
+        patrol.sees(vec![seen(4_001, 20)]);
+        assert_eq!(patrol.seen(), [seen(3_500, 50), seen(4_001, 20)]);
+    }
+}

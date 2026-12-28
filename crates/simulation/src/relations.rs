@@ -474,3 +474,167 @@ fn within(value: i32) -> i32 {
 fn share(part: i32, whole: i32) -> f32 {
     (part as f32 / whole as f32).clamp(0.0, 1.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUIET: DayOfAUnit = DayOfAUnit {
+        losses: 0.0,
+        was_shelled: false,
+        disobeyed: false,
+        lies: 0,
+    };
+
+    /// The Standing and Trust that a day leaves of 50 each.
+    fn after(day: DayOfAUnit) -> (i32, i32) {
+        let regard = Regard::new(50, 7).after_a_day(day);
+        assert_eq!(regard.fear, 7);
+        (regard.standing, regard.trust)
+    }
+
+    #[test]
+    fn a_day_changes_what_a_commander_and_the_general_think_of_each_other() {
+        assert_eq!(after(QUIET), (55, 60));
+        for (losses, trust) in [(0.24, 60), (0.25, 50), (0.5, 38), (0.75, 26)] {
+            assert_eq!(after(DayOfAUnit { losses, ..QUIET }), (55, trust));
+        }
+        let was_shelled = true;
+        assert_eq!(
+            after(DayOfAUnit {
+                was_shelled,
+                ..QUIET
+            }),
+            (55, 50)
+        );
+        for (disobeyed, lies, standing) in [
+            (true, 0, 35),
+            (false, 1, 42),
+            (false, 3, 26),
+            (false, 9, 26),
+            (true, 2, 19),
+        ] {
+            let day = DayOfAUnit {
+                disobeyed,
+                lies,
+                ..QUIET
+            };
+            assert_eq!(after(day), (standing, 60));
+        }
+    }
+
+    #[test]
+    fn standing_and_trust_stay_between_0_and_100() {
+        let mut regard = Regard::of_strangers();
+        for _ in 0..12 {
+            regard = regard.after_a_day(QUIET);
+        }
+        assert_eq!((regard.standing, regard.trust), (100, 100));
+        for _ in 0..12 {
+            regard = regard.after_a_day(DayOfAUnit {
+                losses: 1.0,
+                disobeyed: true,
+                ..QUIET
+            });
+        }
+        assert_eq!((regard.standing, regard.trust), (0, 0));
+    }
+
+    #[test]
+    fn a_punishment_frightens_and_an_unfair_one_costs_trust() {
+        for (punishment, guilty, trust, fear) in [
+            (Punishment::Removal, true, 50, 15),
+            (Punishment::Removal, false, 40, 15),
+            (Punishment::Execution, true, 45, 35),
+            (Punishment::Execution, false, 20, 35),
+        ] {
+            let mut regard = Regard::of_strangers();
+            regard.hears_of_a_punishment(punishment, guilty);
+            assert_eq!((regard.trust, regard.fear), (trust, fear));
+        }
+    }
+
+    #[test]
+    fn a_replacement_has_heard_of_the_general_but_is_unknown() {
+        let old = Regard {
+            standing: 12,
+            trust: 30,
+            fear: 40,
+        };
+        let new = Regard {
+            standing: 50,
+            ..old
+        };
+        assert_eq!(old.of_a_replacement(), new);
+    }
+
+    #[test]
+    fn distrust_makes_them_refuse_and_fear_makes_them_lie() {
+        let near = |is: f32, should_be: f32| assert!((is - should_be).abs() < 1e-5, "{is}");
+        for (trust, fear, refuses, lies) in [
+            (45, 0, 0.0, 0.0),
+            (15, 0, 0.5, 0.0),
+            (15, 25, 0.25, 5.0 / 60.0),
+            (0, 50, 0.0, 0.5),
+        ] {
+            let regard = Regard::new(trust, fear);
+            near(regard.refuses(), refuses);
+            near(regard.lies(), lies);
+        }
+    }
+
+    #[test]
+    fn everyone_together_thinks_what_they_think_on_average() {
+        let all = [(10, 0), (20, 5), (45, 5)].map(|(trust, fear)| Regard::new(trust, fear));
+        assert_eq!(Regard::of_all(all.into_iter()), (25, 3));
+    }
+
+    fn with_skills(leading: u8, judgement: u8, reporting: u8) -> Officer {
+        Officer {
+            skills: OfficerSkills {
+                leading,
+                judgement,
+                reporting,
+            },
+            ..Officer::any(&mut SeededRandom::new(1))
+        }
+    }
+
+    #[test]
+    fn an_officer_is_known_for_what_they_do_best() {
+        for (skills, strength) in [
+            ((110, 100, 90), Strength::Leading),
+            ((110, 90, 100), Strength::Leading),
+            ((90, 110, 100), Strength::Judgement),
+            ((100, 90, 110), Strength::Reporting),
+        ] {
+            let (leading, judgement, reporting) = skills;
+            let officer = with_skills(leading, judgement, reporting);
+            assert_eq!(officer.strength(), strength);
+        }
+    }
+
+    #[test]
+    fn every_fight_makes_an_officer_better_at_everything() {
+        let mut officer = with_skills(80, 100, 120);
+        let all = |it: &Officer| [it.leading(), it.judgement(), it.reporting()];
+        assert_eq!(all(&officer), [0.8, 1.0, 1.2]);
+        officer.fights = 1;
+        for (is, should_be) in all(&officer).into_iter().zip([0.86, 1.075, 1.29]) {
+            assert!((is - should_be).abs() < 1e-5);
+        }
+        officer.fights = 60;
+        assert!(officer.judgement() > 1.49 && officer.judgement() <= 1.5);
+    }
+
+    #[test]
+    fn commanders_differ_by_up_to_a_fifth() {
+        let random = &mut SeededRandom::new(1);
+        let all: Vec<Officer> = (0..500).map(|_| Officer::of_a_unit(random)).collect();
+        for of in [Officer::leading, Officer::judgement, Officer::reporting] {
+            let skills = || all.iter().map(of);
+            assert_eq!(skills().fold(f32::INFINITY, f32::min), 0.8);
+            assert_eq!(skills().fold(0.0, f32::max), 1.2);
+        }
+    }
+}

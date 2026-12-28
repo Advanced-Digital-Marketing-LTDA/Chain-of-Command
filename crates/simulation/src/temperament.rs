@@ -67,3 +67,36 @@ impl Temperament {
 fn steadied(own: f32, steady: f32, judgement: f32) -> f32 {
     own + (steady - own) * ((judgement - 1.0) * 2.0).clamp(0.0, 1.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fewest losses out of 40 men that are too many.
+    fn limit(is_too_much: impl Fn(usize) -> bool) -> usize {
+        (0..=40).find(|losses| is_too_much(*losses)).unwrap()
+    }
+
+    #[test]
+    fn good_judgement_brings_everyone_closer_to_a_steady_leader() {
+        for (temperament, judgement, gives_up, asks) in [
+            (Temperament::Cautious, 0.8, 16, 4),
+            (Temperament::Cautious, 1.0, 16, 4),
+            (Temperament::Cautious, 1.25, 20, 7),
+            (Temperament::Cautious, 1.8, 24, 10),
+            (Temperament::Steady, 1.0, 24, 10),
+            (Temperament::Steady, 1.5, 24, 10),
+            (Temperament::Stubborn, 1.0, 32, 20),
+            (Temperament::Stubborn, 1.25, 28, 15),
+            (Temperament::Stubborn, 1.5, 24, 10),
+        ] {
+            let gone = limit(|losses| temperament.gives_up_with(judgement, losses, 40));
+            let asked = limit(|losses| temperament.asks_for_help(judgement, losses, 40));
+            assert_eq!(
+                (gone, asked),
+                (gives_up, asks),
+                "{temperament:?} {judgement}"
+            );
+        }
+    }
+}

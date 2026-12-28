@@ -172,3 +172,74 @@ impl InCharge {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Place;
+
+    const SEEN: Sighting = Sighting {
+        at: Place {
+            east: 3_000,
+            north: 2_000,
+        },
+        men: 50,
+        tanks: 2,
+        seen_at: 7,
+    };
+
+    fn leader(afraid: bool) -> InCharge {
+        let random = &mut SeededRandom::new(1);
+        let officer = Officer {
+            temperament: Temperament::Steady,
+            ..Officer::of_a_unit(random)
+        };
+        InCharge {
+            afraid,
+            ..InCharge::new(officer, Regard::of_strangers(), random)
+        }
+    }
+
+    #[test]
+    fn the_afraid_hide_trouble_and_exaggerate_the_enemy() {
+        let more = Sighting { men: 150, ..SEEN };
+        for (claim, written) in [
+            (Claim::Surrendered, Claim::Holding),
+            (Claim::MenRan, Claim::Holding),
+            (Claim::BrokenThrough, Claim::Holding),
+            (Claim::AttackFailed, Claim::Holding),
+            (Claim::Spotted(SEEN), Claim::Spotted(more)),
+            (Claim::PatrolSaw(SEEN), Claim::PatrolSaw(more)),
+        ] {
+            for losses in [0, 9] {
+                let honest = News { claim, losses };
+                assert_eq!(leader(false).writes(claim, losses), honest);
+                assert!(!leader(false).lies_about(claim, losses));
+                let lie = News {
+                    claim: written,
+                    losses: losses / 3,
+                };
+                assert_eq!(leader(true).writes(claim, losses), lie);
+            }
+        }
+        for claim in [Claim::PatrolSawNobody, Claim::PatrolMissing, Claim::Holding] {
+            assert!(!leader(true).lies_about(claim, 0));
+            assert!(leader(true).lies_about(claim, 1));
+        }
+    }
+
+    #[test]
+    fn nobody_leads_well_or_badly_until_a_replacement_comes() {
+        let mut leader = leader(true);
+        let officer = leader.officer;
+        let all = |it: &InCharge| [it.leading(), it.judgement(), it.reporting()];
+        assert_eq!(
+            all(&leader),
+            [officer.leading(), officer.judgement(), officer.reporting()]
+        );
+        assert_ne!(all(&leader), [1.0; 3]);
+        leader.is_punished(5);
+        assert_eq!(all(&leader), [1.0; 3]);
+        assert!(!leader.lies_about(Claim::MenRan, 9));
+    }
+}
