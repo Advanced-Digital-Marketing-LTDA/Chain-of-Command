@@ -12,6 +12,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
+- [Planned work](docs/planned-work.md): everything that is still to come, in one place
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
 
