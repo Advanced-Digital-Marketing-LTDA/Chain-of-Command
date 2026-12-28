@@ -75,7 +75,7 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 
 ## Units under a Division General
 
-The rules above hold for the six companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
+The rules above hold for the nine companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
 
 - **Orders:** defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, or report now. The Staff turns each into Orders for the company's three platoons.
 - **Runners** take longer the farther they go, about 30 minutes to the front.

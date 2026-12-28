@@ -96,7 +96,7 @@ Build the simplified math for whole units and the test that compares it with ful
 
 ### 9. The Division General
 
-The player commands six companies of three platoons on a real map of the ground around Summa and Lähde. One of the 18 platoons is the one the Platoon Leader Post plays. The map shows only what has been reported, about the Finns and about the enemy. [The Situation Map and the Sector](situation-map.md) has the full rules.
+The player commands a regiment of nine companies with six platoons each on a real map of the ground around Summa and Lähde. One of the 54 platoons is the one the Platoon Leader Post plays. The map shows only what has been reported, about the Finns and about the enemy. [The Situation Map and the Sector](situation-map.md) has the full rules.
 
 It is built in three parts. Each ends with a build to play, and the next one starts only when Andrew says so.
 

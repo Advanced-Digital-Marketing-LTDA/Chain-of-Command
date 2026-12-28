@@ -72,7 +72,7 @@ func play() -> void:
 	game.play_at(1)
 	var before := war.squad_transforms(0)
 	await press_key(KEY_G)
-	await fast_forward_until(func() -> bool: return _have_gone(before) > 0, 1)
+	await fast_forward_until(func() -> bool: return _have_gone(before) >= 2, 1)
 	check(_have_gone(before) == 2, "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
 	check(not reads("What Headquarters has told you"), "the map stays closed")
