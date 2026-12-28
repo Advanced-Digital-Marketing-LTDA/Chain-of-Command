@@ -5,6 +5,11 @@ const QUIET := Vector2i(6500, 5300)
 const SUMMA := Vector2i(3300, 2650)
 
 
+func _init() -> void:
+	# The Finns still hold a major Strategic Point after the first day.
+	war_seed = 9
+
+
 func play() -> void:
 	await press_button("Branch General")
 	var war: WarSession = game.war
