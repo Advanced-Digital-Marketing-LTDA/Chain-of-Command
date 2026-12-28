@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{Event, Role};
 use crate::morale::{FEARS_TANKS_WITHIN, FEELS_SHELLS_WITHIN, Mood, Morale, SEES_WITHIN};
+use crate::skill::an_attack_teaches;
 use crate::{Battle, Fighter, SeededRandom, Spot, TankState, War};
 
 /// How close a Platoon Leader has to be to steady men, and to rally those who run, in metres.
@@ -242,8 +243,13 @@ impl Battle {
         for man in &mut self.fighters {
             if man.can_fight() {
                 man.morale.wins(losses);
-                man.morale.learns(veterans * VETERANS_TEACH);
+            } else if man.flees && !man.fallen {
+                // Whoever ran has been through it too, but isn't glad.
+                man.morale.learns(an_attack_teaches(losses));
+            } else {
+                continue;
             }
+            man.morale.learns(veterans * VETERANS_TEACH);
         }
     }
 }
@@ -401,5 +407,21 @@ mod tests {
         battle.everyone_wins(0.0);
         let left = battle.morale().unwrap().left();
         assert!((left - (70.0 + 10.0 * 26.0 / 39.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn those_who_ran_learn_as_much_as_those_who_stood() {
+        let mut battle = platoon(50, 1.0);
+        some_run(&mut battle, 0, 13);
+        let mut fallen = battle.fighters.iter_mut();
+        let fallen = fallen.find(|man| man.role == Role::Finn(1)).unwrap();
+        fallen.runs();
+        fallen.fallen = true;
+        let alive = battle.alive();
+        battle.everyone_wins(0.5);
+        let learned =
+            |man: &&Fighter| man.morale.experience() == battle.leader().morale.experience();
+        assert!(battle.leader().morale.experience() > 0.0);
+        assert_eq!(battle.fighters.iter().filter(learned).count(), alive);
     }
 }
