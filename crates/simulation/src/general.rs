@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::relations::COMMANDER_REMOVED_BELOW;
-use crate::tactics::{FinnishTactics, Mastery};
+use crate::tactics::FinnishTactics;
 use crate::terrain::{Mover, Point};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
@@ -65,16 +65,14 @@ pub struct General {
     /// Where help was sent, and when.
     helped: Vec<(Place, u64)>,
     random: SeededRandom,
-    mastery: Mastery,
     /// What they do well today.
     tactics: FinnishTactics,
 }
 
 impl General {
     pub fn new(sector: &mut Sector) -> Self {
-        let mut random = sector.chance_for_others();
+        let random = sector.chance_for_others();
         let mut general = Self {
-            mastery: Mastery::of_a_finn(&mut random),
             random,
             tactics: FinnishTactics::default(),
             sent_at: vec![None; sector.units().len()],
@@ -92,14 +90,7 @@ impl General {
 
     /// Gives each post to the nearest company that has none yet, at the start of a day.
     pub fn plan_the_day(&mut self, sector: &mut Sector) {
-        let now = sector.steps();
-        if now > 0 {
-            let told = sector.units().iter().map(|unit| unit.told_strength(now));
-            let (left, lost) = told.fold((0, 0), |(a, b), (men, lost)| (a + men, b + lost));
-            self.mastery
-                .learns(lost as f32 / (left + lost).max(1) as f32);
-        }
-        self.tactics = self.mastery.finnish_tactics(&mut self.random);
+        self.tactics = sector.general_mastery().finnish_tactics(&mut self.random);
         self.removes_commanders(sector);
         self.fills_the_posts(sector);
     }

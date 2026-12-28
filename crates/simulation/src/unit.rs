@@ -9,6 +9,7 @@ use crate::morale::Morale;
 use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
 use crate::platoon::Platoon;
 use crate::relations::DayOfAUnit;
+use crate::tactics::Mastery;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{
@@ -311,8 +312,8 @@ impl Unit {
 
     /// Its platoons calm down while they don't fight, and go back to their posts once they can be led
     /// again.
-    pub(crate) fn rests(&mut self, steps: u64, supply: f32) {
-        let usual = self.usual_morale(supply);
+    pub(crate) fn rests(&mut self, steps: u64, supply: f32, general: Mastery) {
+        let usual = self.usual_morale(supply, general);
         let fear = self.regard.fear;
         let steps = (steps as f32 * self.in_charge.leading()) as u64;
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
@@ -346,8 +347,8 @@ impl Unit {
     }
 
     /// What its men go back to in quiet hours.
-    pub(crate) fn usual_morale(&self, supply: f32) -> Morale {
-        Morale::usual(self.regard.trust, supply)
+    pub(crate) fn usual_morale(&self, supply: f32, general: Mastery) -> Morale {
+        Morale::usual(self.regard.trust, supply).led_by(general)
     }
 
     /// How few mistakes its commander makes in Reports, where 1 is average.
@@ -534,8 +535,8 @@ impl Unit {
         }
     }
 
-    pub(crate) fn give(&mut self, task: Task, now: u64) {
-        self.dispatches.give(task, now);
+    pub(crate) fn give(&mut self, task: Task, now: u64, general: Mastery) {
+        self.dispatches.give(task, now, general.slows_the_staff());
     }
 
     pub(crate) fn send_engineers(&mut self, now: u64) {
@@ -949,12 +950,12 @@ mod tests {
             unit.throws_back(1, 800.0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                unit.rests(1, 1.0);
+                unit.rests(1, 1.0, Mastery::FINNS_AT_SUMMA);
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
-            unit.rests(1, 1.0);
+            unit.rests(1, 1.0, Mastery::FINNS_AT_SUMMA);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
         }

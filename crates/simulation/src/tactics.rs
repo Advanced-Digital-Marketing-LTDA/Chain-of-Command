@@ -2,10 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::SeededRandom;
 
-/// What a day teaches a commander of all there is left to learn, and how much more it teaches one who
-/// loses everyone.
-const A_DAY_TEACHES: f32 = 0.03;
-const LOSSES_TEACH: f32 = 0.1;
+/// What a day of battle teaches a commander.
+const A_DAY_TEACHES: f32 = 0.01;
+/// How far the Morale under the best and the worst commander is apart.
+const INSPIRES: f32 = 10.0;
 
 /// How well a commander knows their trade, from 0 to 1. Each day they use every good tactic with this
 /// chance.
@@ -37,13 +37,29 @@ pub(crate) struct FinnishTactics {
 }
 
 impl Mastery {
-    /// The Red Army fought badly together in December 1939.
-    pub fn of_a_soviet(random: &mut SeededRandom) -> Self {
-        Self(random.between(0.1, 0.7))
+    /// Filipp Gorelenko, whose 50th Rifle Corps attacked Summa. He had fought in two wars and led a
+    /// division for two years, but a corps only since August 1939, and its tanks, guns and infantry
+    /// hardly worked together.
+    pub const SOVIETS_AT_SUMMA: Self = Self(0.4);
+    /// Selim Isakson, who held Summa with the 5th Division. He had led regiments and districts since
+    /// 1926 and taught other commanders, and his men knew the ground.
+    pub const FINNS_AT_SUMMA: Self = Self(0.7);
+    /// Whoever takes over from a general who was removed.
+    pub const OF_A_REPLACEMENT: Self = Self(0.4);
+    const AVERAGE: f32 = 0.5;
+
+    /// How much longer than usual the Staff needs to pass an Order on.
+    pub fn slows_the_staff(self) -> f32 {
+        1.0 + Self::AVERAGE - self.0
     }
 
-    pub fn of_a_finn(random: &mut SeededRandom) -> Self {
-        Self(random.between(0.4, 0.95))
+    /// How much more Morale than usual this commander gives to everyone below them.
+    pub fn inspires(self) -> f32 {
+        INSPIRES * (self.0 - Self::AVERAGE)
+    }
+
+    pub fn percent(self) -> u32 {
+        (100.0 * self.0).round() as u32
     }
 
     /// How far off their judgement is, where 1 is average.
@@ -51,9 +67,8 @@ impl Mastery {
         1.5 - self.0
     }
 
-    /// `lost` is the part of their men that the day cost, from 0 to 1.
-    pub fn learns(&mut self, lost: f32) {
-        self.0 += (1.0 - self.0) * (A_DAY_TEACHES + LOSSES_TEACH * lost);
+    pub fn learns_from_a_day(&mut self) {
+        self.0 = (self.0 + A_DAY_TEACHES).min(1.0);
     }
 
     pub fn soviet_tactics(self, random: &mut SeededRandom) -> SovietTactics {
@@ -106,17 +121,25 @@ mod tests {
     }
 
     #[test]
-    fn commanders_learn_from_every_day_and_more_from_losses() {
-        let after = |lost: f32| {
-            let mut mastery = Mastery(0.5);
-            mastery.learns(lost);
-            mastery.0
-        };
-        assert!((after(0.0) - 0.515).abs() < 1e-5);
-        assert!((after(1.0) - 0.565).abs() < 1e-5);
-        let mut master = Mastery(1.0);
-        master.learns(1.0);
+    fn commanders_learn_one_percent_a_day_until_they_know_it_all() {
+        let mut mastery = Mastery(0.25);
+        for _ in 0..5 {
+            mastery.learns_from_a_day();
+        }
+        assert_eq!(mastery.percent(), 30);
+        let mut master = Mastery(0.995);
+        master.learns_from_a_day();
         assert_eq!(master, Mastery(1.0));
-        assert!(Mastery(0.7).misjudges() < Mastery(0.2).misjudges());
+    }
+
+    #[test]
+    fn a_better_commander_has_a_faster_staff_steadier_men_and_better_judgement() {
+        let (poor, good) = (Mastery(0.25), Mastery(0.75));
+        assert_eq!(
+            (poor.slows_the_staff(), good.slows_the_staff()),
+            (1.25, 0.75)
+        );
+        assert_eq!((poor.inspires(), good.inspires()), (-2.5, 2.5));
+        assert_eq!((poor.misjudges(), good.misjudges()), (1.25, 0.75));
     }
 }

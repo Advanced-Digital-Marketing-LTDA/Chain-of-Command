@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::army::Army;
 use crate::battle::FURTHEST_SHOT;
-use crate::battle::PLATOON;
 use crate::commander::WRITES_EVERY;
 use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
@@ -10,9 +9,11 @@ use crate::ground::hit_by_shells;
 use crate::morale::Runs;
 use crate::patrol::SEES_FARTHER;
 use crate::platoon::{Attackers, Fight, Outcome, Platoon};
-use crate::points::{Holders, REPLACED_A_NIGHT, TAKEN_WITHIN};
+use crate::points::{Holders, TAKEN_WITHIN};
+use crate::replacements::Replacements;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::soviets::{Doing, Group};
+use crate::tactics::Mastery;
 use crate::tank::SEES_ALONE_WITHIN;
 use crate::terrain::Point;
 use crate::unit::{Lines, PLATOONS, Stance};
@@ -197,6 +198,9 @@ pub struct Sector {
     won: Option<(Side, Victory)>,
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
+    /// How well the Branch General knows their trade.
+    general: Mastery,
+    replacements: Replacements,
     /// Nothing happens before this step.
     quiet_until: u64,
 }
@@ -273,6 +277,8 @@ impl Sector {
             ending: None,
             won: None,
             nights_held: 0,
+            general: Mastery::FINNS_AT_SUMMA,
+            replacements: Replacements::default(),
             quiet_until: 0,
         }
     }
@@ -286,7 +292,9 @@ impl Sector {
         };
         self.relations = self.relations.after(verdict);
         let is_removed = verdict.punishment >= Some(Punishment::Removal);
+        self.general.learns_from_a_day();
         if is_removed {
+            self.general = Mastery::OF_A_REPLACEMENT;
             self.relations = self.relations.of_a_replacement();
         }
         (self.verdict, self.ending) = (None, None);
@@ -320,14 +328,11 @@ impl Sector {
         let supply = self.holders.supply(Side::Finns);
         let shells = (Guns::SHELLS_A_DAY as f32 * supply) as usize;
         self.guns.shells += shells;
+        let sent = self.replacements.tonight(self.losses_today(), supply);
         let mut men = 0;
         if self.relations.has_a_reserve() {
-            let left = self.units.iter().filter(|unit| unit.standing() > 0);
-            let missing = left.map(|unit| PLATOONS * PLATOON - unit.everyone());
-            let sent = missing.sum::<usize>() as f32 * REPLACED_A_NIGHT * supply;
-            men = (0..sent.ceil() as usize)
-                .take_while(|_| self.man_joins())
-                .count();
+            men = (0..sent).take_while(|_| self.man_joins()).count();
+            self.replacements.wait(sent - men);
         }
         self.arrived = Some(Arrivals { shells, men });
     }
@@ -360,7 +365,7 @@ impl Sector {
         let Some((unit, platoon)) = needy.min_by_key(men) else {
             return false;
         };
-        let usual = self.units[unit].usual_morale(self.supply());
+        let usual = self.units[unit].usual_morale(self.supply(), self.general);
         self.units[unit].man_joins(platoon, usual);
         true
     }
@@ -373,7 +378,7 @@ impl Sector {
             SectorCommand::RemoveCommander(unit) => self.punish(unit, Punishment::Removal),
             SectorCommand::ExecuteCommander(unit) => self.punish(unit, Punishment::Execution),
             _ if self.ending.is_some() => {}
-            SectorCommand::Order { unit, task } => self.units[unit].give(task, now),
+            SectorCommand::Order { unit, task } => self.units[unit].give(task, now, self.general),
             SectorCommand::Shell(at) => self.shell(at),
             SectorCommand::SendEngineers(unit) => self.units[unit].send_engineers(now),
             SectorCommand::SendRadio(unit, help) => self.units[unit].send_radio(help, now),
@@ -390,7 +395,8 @@ impl Sector {
             return;
         }
         self.guns.shells -= Mission::SHELLS;
-        let ready_at = self.steps + self.random.pick(crate::dispatches::STAFF_TAKES);
+        let takes = self.random.pick(crate::dispatches::STAFF_TAKES) as f32;
+        let ready_at = self.steps + (takes * self.general.slows_the_staff()) as u64;
         let last = self.guns.missions.last();
         let free_at = last.map_or(0, |mission| mission.begins_at + Mission::LASTS);
         self.guns.missions.push(Mission {
@@ -447,7 +453,7 @@ impl Sector {
             let supply = self.supply();
             self.army.rests(LOOKS_EVERY, &self.holders);
             for unit in &mut self.units {
-                unit.rests(LOOKS_EVERY, supply);
+                unit.rests(LOOKS_EVERY, supply, self.general);
             }
         }
         let arriving = self
@@ -477,6 +483,15 @@ impl Sector {
         if self.won.is_none() && self.nights_held >= CALLED_OFF_AFTER {
             self.won = Some((Side::Finns, Victory::CalledOff));
         }
+    }
+
+    pub(crate) fn general_mastery(&self) -> Mastery {
+        self.general
+    }
+
+    /// How well the Branch General knows their trade, in percent.
+    pub fn general_skill(&self) -> u32 {
+        self.general.percent()
     }
 
     /// How many midnights in a row the Finns have held all their major points.
@@ -1727,7 +1742,7 @@ mod tests {
     }
 
     #[test]
-    fn four_in_ten_missing_men_are_replaced_each_night_if_all_supply_points_are_held() {
+    fn a_quarter_of_a_days_losses_comes_back_that_night_if_all_supply_points_are_held() {
         let night = |lost: usize, taken: &[&str]| {
             let mut sector = Sector::new(1);
             sector.holders.change(|side, at, _| {
@@ -1742,10 +1757,10 @@ mod tests {
             (arrived.men, arrived.shells)
         };
         assert_eq!(night(0, &[]), (0, 1_200));
-        assert_eq!(night(1, &[]), (1, 1_200));
-        assert_eq!(night(30, &[]), (12, 1_200));
-        assert_eq!(night(30, &["Summa", "Hill 65.5"]), (12, 1_200));
-        assert_eq!(night(30, &["West supply point"]), (10, 960));
+        assert_eq!(night(3, &[]), (0, 1_200));
+        assert_eq!(night(40, &[]), (10, 1_200));
+        assert_eq!(night(40, &["Summa", "Hill 65.5"]), (10, 1_200));
+        assert_eq!(night(40, &["West supply point"]), (8, 960));
     }
 
     #[test]

@@ -28,7 +28,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - Minor Strategic Points help but don't decide the battle. Hills see farther, bunkers protect, and crossroads speed up movement and Supply.
 - A day runs from 00:00 to 23:59, and the next one starts exactly where it ended: positions, losses, damage and cut wires.
 - New shells and men arrive at midnight. How many depends on the share of its own supply points, supply roads and crossroads that a side still holds. Holding all of them brings everything, and losing two of four brings half. Those of the enemy bring nothing, but taking them cuts what the enemy gets.
-- Finnish losses are replaced fairly quickly.
+- All losses are replaced within four nights, a quarter each night, on both sides.
 - Shells kill as many as they did at the time, depending on how many fall on how much ground and on the cover there.
 - The rules are the same for both sides, and the AI commanders of both sides know and use them.
 - At night men see less far. It is the time for moving, repairs, Patrols and surprise attacks.
@@ -90,7 +90,7 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 - 1,800 Soviets and 50 tanks face 720 Finns, 2.5 men for each. That includes 300 who guard their guns and supply road.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
 - The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
-- Up to four in ten of the missing men are replaced each midnight, on both sides. Most of a loss is made up within four nights, and nobody ever has more men than on the first day.
+- Every day's losses come back over the next four midnights, a quarter each time, on both sides. Those whose supply points are lost don't come later. Nobody ever has more men than on the first day.
 - The Finns have five supply points: the Lähde road junction, the two other crossroads and the two supply points in the rear. The Soviets have three: their supply road, crossroads and supply point. Each one lost takes the same share of the men, shells and tanks that arrive.
 - The Soviet guns have shells for the same share of their attacks.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
@@ -152,11 +152,22 @@ Trunks and walls stop splinters, and shells sink into soft ground, says the same
 
 **Skill and tactics of the commanders**
 
-Each commander has a mastery from 0 to 100%. A Soviet one starts between 10% and 70%, and a Finnish one between 40% and 95%. Each day they use each good tactic with that chance, and the poor one otherwise. They learn from every day, and more from one that costs many men.
+Each general has a skill from 0 to 100%. Both start from an estimate based on who really commanded at Summa, and gain 1% per day. In the wider game it will be 1% per battle.
+
+- **Soviets, 40%:** [Filipp Gorelenko](https://en.wikipedia.org/wiki/Filipp_Gorelenko) led the 50th Rifle Corps. He had fought in the First World War and the Civil War and led a division for two years, but a corps only since August 1939.
+- **Finns, 70%:** [Selim Isakson](https://generals.dk/general/Isakson/Selim_Engelbert/Finland.html) led the 5th Division. He had led regiments and districts since 1926 and headed command courses at the Military Academy.
+
+The skill does three things on both sides:
+
+- An AI general uses each good tactic with that chance each day, and the poor one otherwise.
+- The Staff passes Orders on faster: at 70% it needs a fifth less time than an average one, and at 40% a tenth more.
+- Men have up to 5 more or less Morale.
+
+A player who is the Branch General makes their own decisions, and their skill changes the Staff and the Morale in the same way. Whoever replaces a general who was removed starts at 40%.
 
 | Good tactic | Without it |
 |---|---|
-| Soviets: tanks stay with their infantry. The men behind them are hit 35% less and hit 25% more. | Tanks drive on alone while their infantry is held up, and are hunted down. |
+| Soviets: tanks stay with their infantry. The men behind them are hit 40% less and hit 30% more. | Tanks drive on alone while their infantry is held up, and are hunted down. |
 | Soviets: everyone goes for the main target at once, and up to 150 men attack a platoon together. | They come in three waves, partly elsewhere, 50 men at a time. |
 | Soviets: the guns fire before every attack. | They fire only before the first attack of each group. |
 | Finns: a company stands behind the line in Summa and in Lähde. | Everyone looks to the front. |
@@ -164,7 +175,7 @@ Each commander has a mastery from 0 to 100%. A Soviet one starts between 10% and
 | Finns: supply points are guarded, and taken back. | Nobody looks after them. |
 | Finns: help comes from whoever can be there first. | Any company behind the line is sent. |
 
-A better Soviet commander also misjudges the number of Finns less. The player chooses their own tactics. When the player commands, only the Soviets draw theirs.
+A better Soviet commander also misjudges the number of Finns less.
 
 **The AI Branch General**
 
@@ -197,6 +208,6 @@ These are what a good one does.
 
 **Balance**
 
-- In 24 simulated battles, a Branch General who did nothing lost all of them, after 4.6 days on average. An AI one won 18 and lost 6, and most of the lost ones ended within five days.
-- By the end of the first day, the one who did nothing had lost Summa or Lähde in 21 of 24 battles, and the AI one in 3 of 24.
-- The Soviet commander makes the difference. In 16 battles each, the AI Branch General won 15 against a poor one with a mastery of 10%, and 8 against a good one with 70%.
+- The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men.
+- In 96 simulated battles, an AI Branch General won 73 and lost 21, and two were still going after 14 days. That is 18 of 24. The battles took about six days.
+- One who did nothing lost 24 of 24, after five days on average.

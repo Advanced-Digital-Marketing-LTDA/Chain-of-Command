@@ -262,6 +262,12 @@ impl WarSession {
         vdict! { "finns" => of(Side::Finns), "soviets" => of(Side::Soviets) }
     }
 
+    /// How well the Branch General knows their trade, in percent.
+    #[func]
+    fn general_skill(&self) -> i32 {
+        count(self.session.sector().general_skill() as usize)
+    }
+
     /// How many midnights in a row the Finns have held all their major points, and after how many the
     /// Soviets call the attack off.
     #[func]

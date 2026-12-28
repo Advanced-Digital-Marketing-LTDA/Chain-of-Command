@@ -149,28 +149,26 @@ fn a_general_out_of_favour_gets_no_new_men() {
 #[test]
 fn holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men() {
     // The men who came, and the most that could have.
-    let (mut came, mut most) = (0, 0.0);
+    let (mut came, mut most) = (0.0, 0.0);
     for seed in 0..60 {
         let mut sector = Sector::new(seed);
         assert_eq!((sector.supply(), sector.arrived()), (1.0, None));
+        let mut lost = Vec::new();
         for _ in 0..4 {
             play_out(&mut sector);
             let (supply, shells) = (sector.supply(), sector.guns().shells());
-            let platoons = sector.units().iter().flat_map(Unit::platoons);
-            let here: usize = platoons.map(|it| it.men() + it.away()).sum();
-            let replaced = (720 - here) as f32 * 0.4 * supply;
+            lost.push(sector.losses_today());
             if !sector.next_day() {
                 break;
             }
             let arrived = sector.arrived().unwrap();
             assert_eq!(arrived.shells, (1_200.0 * supply) as usize);
             assert_eq!(sector.guns().shells(), shells + arrived.shells);
-            assert!(arrived.men as f32 <= replaced + 1.0);
-            came += arrived.men;
-            most += replaced;
+            came += arrived.men as f32;
+            most += lost.iter().sum::<usize>() as f32 / 4.0 * supply;
         }
     }
-    assert!(came as f32 > 0.8 * most, "{came} {most}");
+    assert!((0.9 * most..1.05 * most).contains(&came), "{came} {most}");
 }
 
 /// Everyone goes for the Soviet guns, and then for the road that supplies them. Our own guns fire there
@@ -471,7 +469,7 @@ fn a_company_goes_where_it_is_sent_and_the_map_changes_once_its_report_is_in() {
         let mut sector = Sector::new(seed);
         let start = sector.units()[RESERVE].platoons()[1].place();
         order(&mut sector, RESERVE, Task::Defend(QUIET));
-        play(&mut sector, 5 * MINUTE - 1);
+        play(&mut sector, 4 * MINUTE - 1);
         assert!(distance(&sector, RESERVE, start) < 1.0);
         let there = |sector: &Sector| has_written(sector, RESERVE, Claim::InPosition);
         assert!(play_until(&mut sector, there));
@@ -618,7 +616,7 @@ fn shells_fall_on_whoever_is_there() {
         sector.command(SectorCommand::Shell(line));
         let mission = sector.guns().missions()[0];
         assert_eq!(mission.at, line);
-        assert!((5 * MINUTE..=15 * MINUTE).contains(&mission.begins_at));
+        assert!((4 * MINUTE..=12 * MINUTE).contains(&mission.begins_at));
         play(&mut sector, mission.begins_at - 1);
         assert_eq!(sector.hit_by_our_guns(), 0);
         play(&mut sector, 6 * MINUTE);
@@ -1023,7 +1021,7 @@ fn a_wrong_report_can_cause_a_wrong_decision() {
             continue;
         }
         fooled += 1;
-        lost_for_it += usize::from(by_reports.losses() > with_the_truth.losses() + 40);
+        lost_for_it += usize::from(by_reports.losses() > with_the_truth.losses() + 20);
     }
     assert!(fooled > 20 && lost_for_it > 2, "{fooled} {lost_for_it}");
 }

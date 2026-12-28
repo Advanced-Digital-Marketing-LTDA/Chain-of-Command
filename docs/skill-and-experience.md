@@ -23,9 +23,9 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 ## Commanders
 
-- The generals of both sides have a mastery of their trade. It decides how often they use good tactics instead of poor ones, and it grows with every day of battle.
+- The generals of both sides have a skill that starts from who really commanded. It grows by 1% per day in the pilot, and by 1% per battle in the wider game.
+- An AI general uses good tactics more often with it. For the player, both count: their decisions and their character's skill, which speeds up the Staff and steadies the men.
 - [The Situation Map and the Sector](situation-map.md) lists the tactics and their effects.
-- The Soviets start with less of it than the Finns, as in December 1939.
 - Platoon Leaders, squad leaders and soldiers get tactics of their own [later](pilot-plan.md#later-tactics-by-skill-on-the-ground).
 
 ## The player's own character

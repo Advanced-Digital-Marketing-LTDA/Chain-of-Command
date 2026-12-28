@@ -133,7 +133,9 @@ Andrew plays both Posts from start to finish. Bugs and balance problems are fixe
 
 ## Later: tactics by skill on the ground
 
-A future update of the pilot, with no step number yet. Generals already fight well or badly by their mastery. The same comes to everyone below them. The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
+**Plan only. Nothing here is built.** Platoons come first, together with the wider Platoon Leader map, and then squads and soldiers.
+
+Generals already fight well or badly by their skill. The same comes to everyone below them. The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
 
 - **Platoon:** a poor leader sends everyone straight ahead, or lets the tanks roll on without the men. A very good one pins the enemy from the front and goes around, separates tanks from infantry, and falls back before he is cut off.
 - **Squad:** a poor leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.

@@ -6,7 +6,7 @@ signal surrendered
 
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
-const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. An Order takes the Staff 5 to 15 minutes."
+const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. A higher skill gets your Orders out faster."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 const GUNS := "guns"
 ## What ends a Patrol, as far as Headquarters knows.
@@ -198,7 +198,7 @@ func show_war() -> void:
 	var came := _war.arrived()
 	if came:
 		_relations.text += "\nCame at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
-	_relations.text += "  " + WarText.nights(_war.nights_held())
+	_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
 	_relations.text += "\n" + WarText.supply(_war.supply_points())
 
 

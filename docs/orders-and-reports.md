@@ -21,7 +21,7 @@ A radio breaks by itself within four days. Every location has its own wires and 
 | | Time |
 |---|---|
 | Telephone or radio to Headquarters | At once |
-| The Staff passes a message on | 5-15 minutes |
+| The Staff passes a message on | 5-15 minutes. Orders to companies go faster under a skilled Branch General: 4-12 minutes at 70% |
 | Runner | Depends on the distance, 30 minutes at Summa |
 
 A Runner can be killed, and then the message is lost. The sender isn't told, but presumes him dead after twice the normal trip, which is an hour at Summa.

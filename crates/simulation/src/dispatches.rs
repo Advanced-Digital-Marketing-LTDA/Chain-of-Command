@@ -456,11 +456,13 @@ impl Dispatches {
         heard.chain(asked).max().unwrap_or(first)
     }
 
-    pub(crate) fn give(&mut self, task: Task, now: u64) {
+    /// `slows` is how much longer than usual the Staff takes.
+    pub(crate) fn give(&mut self, task: Task, now: u64, slows: f32) {
+        let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
         self.orders.push(Order {
             task,
             written_at: now,
-            leaves_at: now + self.random.pick(STAFF_TAKES),
+            leaves_at: now + takes as u64,
             carrier: None,
             arrives_at: None,
         });

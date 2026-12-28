@@ -4,6 +4,7 @@ use crate::SeededRandom;
 use crate::battle::MEN_IN_A_SQUAD;
 use crate::day::HOUR;
 use crate::skill::{an_attack_teaches, grown, learned};
+use crate::tactics::Mastery;
 
 const MOST: f32 = 100.0;
 /// Below this, men begin to run. The most Fear lowers it by this much.
@@ -86,6 +87,12 @@ impl Morale {
             experience: 0.0,
             nerve: 1.0,
         }
+    }
+
+    /// The same, under this commander.
+    pub fn led_by(self, commander: Mastery) -> Self {
+        let left = (self.left + commander.inspires()).clamp(0.0, 100.0);
+        Self { left, ..self }
     }
 
     /// The same, for people with this much nerve.

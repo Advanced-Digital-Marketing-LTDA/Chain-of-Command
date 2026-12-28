@@ -203,7 +203,7 @@ impl Front {
 
 /// What the player's men go back to in quiet hours. They trust the player more or less.
 fn usual_morale(relations: &Relations, sector: &Sector) -> Morale {
-    Morale::usual(relations.trust, sector.supply())
+    Morale::usual(relations.trust, sector.supply()).led_by(sector.general_mastery())
 }
 
 #[cfg(test)]

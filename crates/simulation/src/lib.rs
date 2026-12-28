@@ -20,6 +20,7 @@ mod platoon;
 mod points;
 mod random;
 mod relations;
+mod replacements;
 mod save;
 mod sector;
 mod session;

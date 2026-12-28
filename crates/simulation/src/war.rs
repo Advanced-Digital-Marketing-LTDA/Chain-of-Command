@@ -424,7 +424,7 @@ impl War {
             Command::GiveOrder(
                 Task::Defend(_) | Task::WithdrawTo(_) | Task::Attack(_) | Task::Patrol(_),
             ) => {}
-            Command::GiveOrder(task) => self.dispatches.give(task, self.steps),
+            Command::GiveOrder(task) => self.dispatches.give(task, self.steps, 1.0),
             Command::SendReserve if self.relations.has_a_reserve() => {
                 self.dispatches.send_reserve(self.steps);
             }
@@ -692,7 +692,7 @@ impl War {
         if self.post == Post::PlatoonLeader
             && self.steps - self.dispatches.last_contact(self.steps) >= self.patience()
         {
-            self.dispatches.give(Task::SendReport, self.steps);
+            self.dispatches.give(Task::SendReport, self.steps, 1.0);
         }
         if !self.dispatches.orders_move(self.steps) {
             return;
@@ -755,7 +755,7 @@ impl War {
         let told_to_leave =
             orders.any(|order| order.task == Task::Withdraw && !self.presumed_lost(order));
         if report.read.losses * 2 >= self.battle.finns() && !told_to_leave {
-            self.dispatches.give(Task::Withdraw, now);
+            self.dispatches.give(Task::Withdraw, now, 1.0);
         }
         if self.dispatches.heard_a_refusal(now) {
             return;

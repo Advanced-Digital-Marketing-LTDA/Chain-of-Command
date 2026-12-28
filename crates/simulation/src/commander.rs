@@ -409,7 +409,7 @@ mod tests {
     use super::*;
 
     fn new_commander() -> Commander {
-        Commander::new(Mastery::of_a_soviet(&mut SeededRandom::new(1)))
+        Commander::new(Mastery::SOVIETS_AT_SUMMA)
     }
 
     const NOW: u64 = 10 * HOUR;

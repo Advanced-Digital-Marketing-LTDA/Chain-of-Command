@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::battle::MEN_IN_A_WAVE;
 use crate::commander::{Aim, Commander, SCOUTS_LOOK_AT, Sender, Target, matters, targets};
 use crate::day::{DAY, HOUR};
-use crate::points::{Holders, REPLACED_A_NIGHT, Side, StrategicPoint};
+use crate::points::{Holders, Side, StrategicPoint};
+use crate::replacements::Replacements;
 use crate::soviets::{Doing, Group, Plan};
 use crate::tactics::{Mastery, SovietTactics};
 use crate::terrain::Point;
@@ -63,6 +64,9 @@ pub(crate) struct Army {
     tanks_behind: usize,
     /// Everyone and every tank that ever came.
     men_came: usize,
+    /// How many had fallen when the day began, and who comes for them.
+    lost_before: usize,
+    replacements: Replacements,
     tanks_came: usize,
     /// Men who have surrendered.
     pub prisoners: usize,
@@ -79,12 +83,14 @@ impl Army {
         let mut army = Self {
             men_came: groups.len() * MEN_IN_A_WAVE,
             groups,
-            commander: Commander::new(Mastery::of_a_soviet(random)),
+            commander: Commander::new(Mastery::SOVIETS_AT_SUMMA),
             tactics: SovietTactics::default(),
             waits: false,
             men_behind: 0,
             tanks_behind: 0,
             tanks_came: 0,
+            lost_before: 0,
+            replacements: Replacements::default(),
             prisoners: 0,
         };
         army.arrive(MEN - army.men_came, TANKS_AT_FIRST);
@@ -122,6 +128,7 @@ impl Army {
     /// anyone.
     pub fn rests(&mut self, steps: u64, holders: &Holders) {
         let usual = Group::usual_morale(holders.supply(Side::Soviets));
+        let usual = usual.led_by(self.commander.mastery);
         for group in self.groups.iter_mut().filter(|group| !group.fights) {
             group.morale.rests(steps, usual, 0);
         }
@@ -134,10 +141,11 @@ impl Army {
         if midnight == DAY {
             tanks += MORE_TANKS_THE_FIRST_NIGHT * supply;
         }
-        let missing = MEN - self.standing();
-        self.commander.mastery.learns(missing as f32 / MEN as f32);
-        let men = missing as f32 * REPLACED_A_NIGHT * supply;
-        self.arrive(men.ceil() as usize, tanks as usize);
+        self.commander.mastery.learns_from_a_day();
+        let losses = self.losses();
+        let lost = losses - std::mem::replace(&mut self.lost_before, losses);
+        let men = self.replacements.tonight(lost, supply);
+        self.arrive(men, tanks as usize);
         self.plan_the_day(midnight, holders, random);
     }
 
@@ -255,7 +263,9 @@ impl Army {
                 return;
             };
             sent += nearest.men.max(1);
-            nearest.told = Some((now + nearest.sender(now).takes(random), place));
+            let takes = nearest.sender(now).takes(random) as f32;
+            let slows = self.commander.mastery.slows_the_staff();
+            nearest.told = Some((now + (takes * slows) as u64, place));
         }
     }
 
@@ -470,7 +480,7 @@ mod tests {
         assert!(sent(&army) >= 2 * guards);
     }
 
-    /// The men and tanks that arrive on this night, after 500 men are lost.
+    /// The men and tanks that arrive on this night, after a day that cost 500 men.
     fn arrivals(midnight: u64, holders: &Holders) -> (usize, usize) {
         let random = &mut SeededRandom::new(1);
         let mut army = Army::new(random);
@@ -496,16 +506,16 @@ mod tests {
     #[test]
     fn what_the_soviets_hold_decides_how_many_arrive() {
         let at_first = Holders::at_first();
-        assert_eq!(arrivals(DAY, &at_first), (200, 17));
-        assert_eq!(arrivals(2 * DAY, &at_first), (200, 6));
+        assert_eq!(arrivals(DAY, &at_first), (125, 17));
+        assert_eq!(arrivals(2 * DAY, &at_first), (125, 6));
         // The points of the Finns bring the Soviets nothing.
-        assert_eq!(arrivals(DAY, &all_held_by(Side::Soviets)), (200, 17));
+        assert_eq!(arrivals(DAY, &all_held_by(Side::Soviets)), (125, 17));
         let mut without_the_road = Holders::at_first();
         let road = StrategicPoint::ALL.iter();
         let road = road.filter(|point| point.name == "Soviet supply road");
         let road: Point = road.map(|point| point.place).next().unwrap().into();
         without_the_road.change(|side, at, _| side == Side::Finns && at == road);
-        assert_eq!(arrivals(DAY, &without_the_road), (134, 11));
+        assert_eq!(arrivals(DAY, &without_the_road), (83, 11));
         assert_eq!(arrivals(DAY, &all_held_by(Side::Finns)), (0, 0));
     }
 

@@ -3,9 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::terrain::Point;
 use crate::{Ground, Place, Terrain};
 
-/// The part of the missing men who are replaced each midnight, on both sides, if they hold all of their
-/// supply points. After four nights most of them are.
-pub(crate) const REPLACED_A_NIGHT: f32 = 0.4;
 /// A point is taken once one side is this close to it and the other isn't, in metres.
 pub(crate) const TAKEN_WITHIN: f32 = 300.0;
 /// Whoever holds a crossroads moves this much faster on the roads this close to it.

@@ -41,8 +41,8 @@ pub struct Platoon {
 
 /// How much better than usual a platoon hits men who stay behind their tanks, and how much better they
 /// hit it.
-const AT_MEN_BEHIND_TANKS: f32 = 0.65;
-const MEN_BEHIND_TANKS_HIT: f32 = 1.25;
+const AT_MEN_BEHIND_TANKS: f32 = 0.6;
+const MEN_BEHIND_TANKS_HIT: f32 = 1.3;
 
 /// A fight between a platoon and one group of Soviets.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -602,8 +602,8 @@ mod tests {
             behind_tanks: true,
             ..soviets
         });
-        assert!((together.ours - 0.65 * alone.ours).abs() < 1e-5);
-        assert!((together.theirs - 1.25 * alone.theirs).abs() < 1e-5);
+        assert!((together.ours - 0.6 * alone.ours).abs() < 1e-5);
+        assert!((together.theirs - 1.3 * alone.theirs).abs() < 1e-5);
     }
 
     #[test]

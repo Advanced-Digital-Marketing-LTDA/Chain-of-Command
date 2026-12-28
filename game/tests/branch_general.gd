@@ -112,6 +112,7 @@ func play() -> void:
 	check(reads("Came at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
 	var held: Vector2i = war.supply_points().finns
 	check(reads("%d%% of your men and shells" % roundi(100.0 * held.x / held.y)), "the share of the supplies that gets through is shown")
+	check(reads("Your skill as a General: %d%%" % war.general_skill()), "the General's own skill is shown")
 	var nights: Vector2i = war.nights_held()
 	check(nights.y == 5 and reads("Nights held: %d of 5." % nights.x), "the nights that the Finns have held on are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
