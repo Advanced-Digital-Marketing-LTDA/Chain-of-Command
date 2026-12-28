@@ -184,7 +184,9 @@ impl Army {
     /// Sends the nearest groups that can go, until enough are there to drive this many Finns off.
     fn defend(&mut self, place: Place, finns: usize) {
         let there: Point = place.into();
-        let is_sent = |group: &&Group| group.is_there() && group.aim.target == place;
+        let is_sent = |group: &&Group| {
+            group.is_there() && !group.is_retreating() && group.aim.target == place
+        };
         let mut sent: usize = self
             .groups
             .iter()
@@ -396,6 +398,13 @@ mod tests {
         let before = army.clone();
         army.defend(place, guards);
         assert_eq!(army, before);
+        // Those who were beaten back don't.
+        let there = army.groups.iter_mut();
+        there
+            .filter(|group| !group.guards && group.aim.target == place)
+            .for_each(Group::retreats);
+        army.defend(place, guards);
+        assert!(sent(&army) >= 2 * guards);
     }
 
     /// The fewest and the most that arrive on this night, out of many.

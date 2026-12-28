@@ -8,7 +8,7 @@ use crate::morale::Runs;
 use crate::patrol::SEES_FARTHER;
 use crate::platoon::{Attackers, Fight, Outcome, Platoon};
 use crate::points::{Holders, TAKEN_WITHIN};
-use crate::skill::{FINNS_ARE_BETTER_BY, grown};
+use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::soviets::Group;
 use crate::terrain::Point;
 use crate::unit::{Lines, PLATOONS, Stance};
@@ -721,7 +721,6 @@ impl Sector {
                 if let Some(outcome) = outcome {
                     self.end_fight(unit, index, group, outcome);
                 } else if runs == Some(Runs::Everyone) || is_empty {
-                    self.army.groups[group].fights = false;
                     self.platoon_flees(unit, index);
                 }
             }
@@ -733,8 +732,7 @@ impl Sector {
         let platoon = &self.units[unit].platoons[index];
         let losses = platoon.lost_in_the_fight();
         let fight = platoon.fight.as_ref().expect("it was fighting");
-        let before = fight.soviets().men.max(1) as f32;
-        let their_losses = 1.0 - self.army.groups[group].men as f32 / before;
+        let their_losses = self.lost_by_the_soviets(fight);
         let gives_up = match outcome {
             Outcome::Won => self.is_group_cut_off(group),
             Outcome::Overrun => self.is_cut_off(platoon.at),
@@ -798,8 +796,34 @@ impl Sector {
         is_cut_off(at, -1.0, finns.map(|platoon| platoon.at))
     }
 
+    /// The part of the group that this fight has cost so far, from 0 to 1.
+    fn lost_by_the_soviets(&self, fight: &Fight) -> f32 {
+        let before = fight.soviets().men.max(1) as f32;
+        1.0 - self.army.groups[fight.group].men as f32 / before
+    }
+
+    /// A fight ends because the platoon breaks. Both sides learn from it as from any other.
+    fn learn_from_a_lost_fight(&mut self, unit: usize, index: usize) {
+        let platoon = &self.units[unit].platoons[index];
+        let Some(fight) = &platoon.fight else {
+            return;
+        };
+        let (losses, their_losses) = (platoon.lost_in_the_fight(), self.lost_by_the_soviets(fight));
+        let group = &mut self.army.groups[fight.group];
+        group.fights = false;
+        group.morale.learns(an_attack_teaches(their_losses));
+        let company = &mut self.units[unit];
+        let platoon = &mut company.platoons[index];
+        platoon.morale.learns(an_attack_teaches(losses));
+        platoon.fight = None;
+        if !company.is_fighting() {
+            company.has_fought();
+        }
+    }
+
     /// A platoon runs, or gives up if there is nowhere to run. Returns whether it gave up.
     fn runs_or_gives_up(&mut self, unit: usize, index: usize) -> bool {
+        self.learn_from_a_lost_fight(unit, index);
         let company = &self.units[unit];
         let gives_up = self.is_cut_off(company.platoons[index].at);
         let company = &mut self.units[unit];
@@ -825,9 +849,6 @@ impl Sector {
                 let platoon = &self.units[unit].platoons[other];
                 if platoon.men == 0 || platoon.flees || platoon.by_hand {
                     continue;
-                }
-                if let Some(fight) = &platoon.fight {
-                    self.army.groups[fight.group].fights = false;
                 }
                 gave_up |= self.runs_or_gives_up(unit, other);
             }
@@ -1182,8 +1203,10 @@ impl Sector {
     }
 
     /// A squad has joined the player's platoon.
-    pub(crate) fn reserve_joins(&mut self, (unit, _): (usize, usize), men: usize) {
-        self.units[unit].men_join(men);
+    pub(crate) fn reserve_joins(&mut self, (unit, index): (usize, usize), men: usize) {
+        let company = &mut self.units[unit];
+        company.men_join(men);
+        company.platoons[index].men += men;
     }
 
     /// Whether Soviets are this close to a place, in metres.
@@ -1386,6 +1409,45 @@ mod tests {
             assert_eq!(group.men == 0, gives_up);
             assert_eq!(group.is_retreating(), !gives_up);
         }
+    }
+
+    #[test]
+    fn a_fight_teaches_those_who_run_from_it() {
+        let mut sector = Sector::new(1);
+        let (men, officer) = (sector.units[0].fights(), sector.units[0].officer().fights);
+        for index in 0..2 {
+            let group = &mut sector.army.groups[index];
+            group.fights = true;
+            let (soviets, at) = (group.as_attackers(), group.at);
+            sector.units[0].platoons[index].attacks(index, soviets, at);
+        }
+        let fights = |sector: &Sector| {
+            let unit = &sector.units[0];
+            (unit.fights() - men, unit.officer().fights - officer)
+        };
+        sector.runs_or_gives_up(0, 0);
+        assert_eq!(fights(&sector), (0, 0));
+        sector.runs_or_gives_up(0, 1);
+        assert_eq!(fights(&sector), (1, 1));
+        for index in 0..2 {
+            let group = &sector.army.groups[index];
+            assert!(!group.fights && group.morale.experience() > 0.0);
+            assert!(sector.units[0].platoons[index].experience() > 0.0);
+        }
+        // Whoever runs without a fight learns nothing.
+        sector.runs_or_gives_up(0, 2);
+        assert_eq!(sector.units[0].platoons[2].experience(), 0.0);
+        assert_eq!(fights(&sector), (1, 1));
+    }
+
+    #[test]
+    fn a_reserve_is_part_of_the_platoon_at_once() {
+        let mut sector = Sector::new(1);
+        let (company, platoon) = (sector.units[1].men(), sector.platoon((1, 2)).men());
+        sector.reserve_joins((1, 2), 13);
+        assert_eq!(sector.platoon((1, 2)).men(), platoon + 13);
+        assert_eq!(sector.units[1].men(), company + 13);
+        assert_eq!(sector.units[1].standing(), sector.units[1].men());
     }
 
     #[test]
