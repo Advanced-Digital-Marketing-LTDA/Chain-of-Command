@@ -312,13 +312,13 @@ impl Battle {
         battle
     }
 
-    /// Takes the last man of the strongest squad off the list.
+    /// Takes the last man of the biggest squad off the list.
     fn loses_a_place(&mut self) {
-        let strongest = (0..self.squads()).max_by_key(|squad| self.strength(*squad));
-        let role = Role::Finn(strongest.expect("there are squads"));
+        let biggest = (0..self.squads()).max_by_key(|squad| self.men_in(*squad));
+        let role = Role::Finn(biggest.expect("there are squads"));
         let last = self.fighters.iter().rposition(|man| man.role == role);
         self.fighters
-            .remove(last.expect("the strongest squad has men"));
+            .remove(last.expect("the biggest squad has men"));
     }
 
     /// Finns of the platoon who haven't fallen, wherever they are.
@@ -396,8 +396,13 @@ impl Battle {
 
     /// Where new men are needed most.
     fn weakest_squad(&self) -> usize {
-        let weakest = (0..self.squads()).min_by_key(|squad| self.strength(*squad));
+        let weakest = (0..self.squads()).min_by_key(|squad| self.men_in(*squad));
         weakest.expect("there are squads")
+    }
+
+    /// Men of a squad who haven't fallen, even if they have run.
+    fn men_in(&self, squad: usize) -> usize {
+        self.count(|fighter| !fighter.fallen && fighter.role == Role::Finn(squad))
     }
 
     fn man_joins(&mut self, squad: usize, spot: Spot, morale: Morale) {
@@ -466,9 +471,10 @@ impl Battle {
 
     /// Whether any of the platoon who are here are left, even if they have run.
     pub(crate) fn anyone_left(&self) -> bool {
-        self.fighters
-            .iter()
-            .any(|fighter| (fighter.can_fight() || fighter.flees) && !fighter.role.is_soviet())
+        self.fighters.iter().any(|fighter| {
+            let runs = fighter.flees && !fighter.fallen;
+            (fighter.can_fight() || runs) && !fighter.role.is_soviet()
+        })
     }
 
     /// Runners who haven't come back and aren't presumed dead yet.
@@ -1117,6 +1123,33 @@ mod tests {
             assert_eq!(battle.alive(), men);
             assert!(battle.fighters().iter().all(|man| man.spot.z < EDGE));
         }
+    }
+
+    #[test]
+    fn a_new_leader_takes_the_place_of_a_man_who_ran() {
+        let random = &mut SeededRandom::new(1);
+        let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);
+        let mut battle = Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves(), random);
+        let last = Role::Finn(battle.squads() - 1);
+        for man in &mut battle.fighters {
+            man.fallen = man.role == Role::Leader || man.role == last;
+            man.runs();
+        }
+        let men = battle.alive();
+        battle.new_day(men, nerves());
+        assert_eq!(battle.alive(), men);
+        assert!(!battle.leader().flees);
+    }
+
+    #[test]
+    fn nobody_is_left_once_those_who_ran_have_fallen() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        battle.fighters.iter_mut().for_each(Fighter::runs);
+        assert!(battle.anyone_left());
+        for man in &mut battle.fighters {
+            man.fallen = true;
+        }
+        assert!(!battle.anyone_left());
     }
 
     #[test]
