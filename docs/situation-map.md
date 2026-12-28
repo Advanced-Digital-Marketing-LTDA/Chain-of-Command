@@ -188,7 +188,7 @@ These are what a good one does.
 
 **Patrols**
 
-- Ten men on skis go to a place, look around for 10 minutes and come back. A company sends one only if at least 15 men stay behind.
+- Ten men on skis go to a place, look around for 10 minutes and come back. A company sends one whenever at least 15 men stay behind, counted over all its platoons that can be led and are not fighting. Only the men it has now count, not its losses.
 - They see half as far again as men in the line and make half the mistakes. They keep 250 m away from enemies.
 - Soviets within 300 m by day and 220 m by night can catch them, with a chance of 30% each minute. Half the time nobody gets away then.
 - A Patrol sent out before dawn to the woods where the Soviets gather finds the attack about two hours before it comes. Men in the line see it about 20 minutes before.

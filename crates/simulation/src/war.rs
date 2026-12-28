@@ -671,7 +671,7 @@ impl War {
         };
         let killed = self
             .dispatches
-            .report(news, truth, is_lie, runners, conditions);
+            .report(news, truth, 0, is_lie, runners, conditions);
         let report = self.dispatches.reports().len() - 1;
         let back_at = self.steps + self.links.location.runner_overdue();
         self.battle.send_runners(report, &killed, back_at);

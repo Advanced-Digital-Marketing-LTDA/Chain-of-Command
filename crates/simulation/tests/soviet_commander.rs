@@ -245,13 +245,13 @@ fn a_patrol_that_is_caught_is_missed_only_later() {
 #[test]
 fn a_company_with_too_few_men_sends_no_patrol() {
     let mut sector = Sector::new(3);
-    for _ in 0..8 {
+    for _ in 0..12 {
         order(&mut sector, RESERVE, Task::Patrol(QUIET));
     }
     play(&mut sector, 16 * MINUTE);
-    // Each platoon of 40 can spare ten men twice.
+    // Its 120 men can spare ten until fewer than 25 are left.
     let unit = &sector.units()[RESERVE];
-    assert_eq!((unit.patrols().len(), unit.standing()), (6, 60));
+    assert_eq!((unit.patrols().len(), unit.standing()), (10, 20));
     let refused = written(&sector, RESERVE)
         .filter(|report| report.written.claim == Claim::NoMenForAPatrol)
         .count();

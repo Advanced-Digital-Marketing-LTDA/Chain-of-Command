@@ -176,6 +176,8 @@ pub struct Report {
     pub read: News,
     /// The losses the writer knew of.
     pub true_losses: usize,
+    /// Those of them that the last Roll Call had counted, which nobody gets wrong.
+    counted: usize,
     /// Whether the player wrote something they knew to be untrue. A Temperament that colours a Report
     /// isn't lying.
     pub is_lie: bool,
@@ -506,6 +508,7 @@ impl Dispatches {
         &mut self,
         written: News,
         true_losses: usize,
+        counted: usize,
         is_lie: bool,
         runners: usize,
         conditions: Conditions,
@@ -516,13 +519,14 @@ impl Dispatches {
             .collect();
         let mistake = conditions.mistake(&mut self.random);
         let read = match mistake {
-            Some(_) => garble(written, self.men, &mut self.random),
+            Some(_) => garble(written, counted, self.men, &mut self.random),
             None => written,
         };
         self.reports.push(Report {
             written,
             read,
             true_losses,
+            counted,
             is_lie,
             mistake,
             written_at: conditions.now,
@@ -549,7 +553,7 @@ impl Dispatches {
                 report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
             if on_the_line && report.mistake.is_none() {
                 report.mistake = Some(Mistake::CutWire);
-                report.read = garble(report.written, self.men, &mut self.random);
+                report.read = garble(report.written, report.counted, self.men, &mut self.random);
             }
         }
     }
@@ -587,8 +591,9 @@ impl Dispatches {
     }
 }
 
-/// What a Report says once something has gone wrong with it.
-fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
+/// What a Report says once something has gone wrong with it. Losses that were already counted stay
+/// right.
+fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) -> News {
     if written.claim.sighting().is_some() {
         let garbled = |sighting| garble_sighting(sighting, random);
         return News {
@@ -596,10 +601,11 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
             ..written
         };
     }
+    let (new, men) = (written.losses - counted, men - counted);
     match (random.pick(0..=2), written.claim) {
         // Nobody lost can't be read as fewer.
-        (0, _) if written.losses > 0 => News {
-            losses: written.losses / 3,
+        (0, _) if new > 0 => News {
+            losses: counted + new / 3,
             ..written
         },
         (1, Claim::Holding) => News {
@@ -619,12 +625,12 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
             ..written
         },
         // Nobody can lose more than everyone.
-        _ if written.losses >= men => News {
-            losses: written.losses / 3,
+        _ if new >= men => News {
+            losses: counted + new / 3,
             ..written
         },
         _ => News {
-            losses: (written.losses * 2 + 5).min(men),
+            losses: counted + (new * 2 + 5).min(men),
             ..written
         },
     }

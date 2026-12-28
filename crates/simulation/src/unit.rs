@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+
 use serde::{Deserialize, Serialize};
 
 use crate::battle::PLATOON;
@@ -364,19 +366,22 @@ impl Unit {
         }
     }
 
-    /// Sends ten men here from its strongest platoon that isn't fighting. Returns whether any platoon
-    /// can spare them.
+    /// Sends ten men here from its platoons that can be led and aren't fighting, the strongest first.
+    /// Returns whether they can spare them.
     fn sends_a_patrol(&mut self, to: Place, now: u64) -> bool {
-        let can_go = |it: &&mut Platoon| {
-            let enough = it.men >= MEN_IN_A_PATROL + LEAVES_BEHIND;
-            enough && !it.is_fighting() && !it.flees && !it.by_hand
-        };
-        let platoons = self.platoons.iter_mut().filter(can_go);
-        let Some(platoon) = platoons.max_by_key(|platoon| platoon.men) else {
+        let can_go = |it: &&mut Platoon| !it.is_fighting() && !it.flees && !it.by_hand;
+        let mut platoons: Vec<_> = self.platoons.iter_mut().filter(can_go).collect();
+        let men: usize = platoons.iter().map(|platoon| platoon.men).sum();
+        if men < MEN_IN_A_PATROL + LEAVES_BEHIND {
             return false;
-        };
-        platoon.men -= MEN_IN_A_PATROL;
-        self.patrols.push(Patrol::new(platoon.at, to, now));
+        }
+        platoons.sort_by_key(|platoon| Reverse(platoon.men));
+        let from = platoons[0].at;
+        for _ in 0..MEN_IN_A_PATROL {
+            let strongest = platoons.iter_mut().max_by_key(|platoon| platoon.men);
+            strongest.expect("someone can go").men -= 1;
+        }
+        self.patrols.push(Patrol::new(from, to, now));
         true
     }
 
@@ -628,12 +633,13 @@ impl Unit {
             return;
         }
         // Nobody knows yet what has become of a Patrol that is still out.
-        let losses = self.men - self.believed();
-        let mut news = self.in_charge.writes(claim, losses);
-        news.losses = news.losses.min(self.men);
-        let is_lie = self.in_charge.lies_about(claim, losses);
+        let counted = self.lost_before;
+        let new = (self.men - self.believed()).saturating_sub(counted);
+        let mut news = self.in_charge.writes(claim, new);
+        news.losses = (counted + news.losses).min(self.men);
+        let is_lie = self.in_charge.lies_about(claim, new);
         let conditions = self.conditions(lines);
-        let killed = self.dispatches.report(news, losses, is_lie, 1, conditions);
+        let killed = (self.dispatches).report(news, counted + new, counted, is_lie, 1, conditions);
         if killed.contains(&true) {
             let back_at = lines.now + self.location().runner_overdue();
             self.lost_runners.push(back_at);
@@ -1161,6 +1167,64 @@ mod tests {
         assert_eq!(unit.losses(), lost);
         assert_eq!(unit.told_strength(1), (MEN, 0));
         assert!(unit.lost_runners.is_empty());
+    }
+
+    #[test]
+    fn a_company_spares_a_patrol_by_the_men_it_has_now() {
+        let place = Place {
+            east: 3_300,
+            north: 1_700,
+        };
+        for (men, sent) in [
+            ([24, 24, 24], Some([21, 21, 20])),
+            ([9, 8, 8], Some([5, 5, 5])),
+            ([25, 0, 0], Some([15, 0, 0])),
+            ([8, 8, 8], None),
+        ] {
+            let mut unit = on_the_radio();
+            for (platoon, men) in unit.platoons.iter_mut().zip(men) {
+                platoon.men = men;
+            }
+            assert_eq!(unit.sends_a_patrol(place, 0), sent.is_some());
+            assert_eq!(unit.patrols.len(), usize::from(sent.is_some()));
+            let mut left: Vec<_> = unit.platoons.iter().map(Platoon::men).collect();
+            left.sort_by_key(|men| Reverse(*men));
+            assert_eq!(left, sent.unwrap_or(men));
+        }
+        // Men who run can't be sent, and neither can those who are fighting for the player.
+        let mut unit = on_the_radio();
+        unit.platoons[0].flees = true;
+        unit.platoons[1].by_hand = true;
+        unit.platoons[2].men = 24;
+        assert!(!unit.sends_a_patrol(place, 0));
+        unit.platoons[2].men = 25;
+        assert!(unit.sends_a_patrol(place, 0));
+        assert_eq!(unit.patrols[0].place(), unit.platoons[2].place());
+    }
+
+    #[test]
+    fn losses_that_were_replaced_are_never_reported_wrong() {
+        let mut random = SeededRandom::new(1);
+        for seed in 0..40 {
+            let mut unit = Sector::new(seed).units()[1].clone();
+            for platoon in &mut unit.platoons {
+                platoon.men -= 20;
+            }
+            unit.new_day(10, unit.regard, &mut random);
+            for man in 0..60 {
+                unit.man_joins(man % PLATOONS, Morale::usual(50, 1.0));
+            }
+            let lines = Lines {
+                now: 20,
+                cut_wires: &[None; Terrain::TELEPHONES.len()],
+            };
+            unit.report(Claim::Holding, lines, &mut random);
+            let report = unit.dispatches.reports()[0];
+            assert_eq!(report.true_losses, 60);
+            assert!((60..=70).contains(&report.read.losses), "{report:?}");
+            let (men, _) = unit.told_strength(u64::MAX);
+            assert!((MEN - 10..=MEN).contains(&men), "{men}");
+        }
     }
 
     #[test]
