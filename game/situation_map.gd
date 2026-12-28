@@ -155,6 +155,8 @@ func _draw() -> void:
 		_draw_unit(_chosen)
 	if _own.is_finite():
 		_draw_own()
+	for point in _points:
+		_name_point(point)
 	if picks_a_place:
 		_draw_target()
 
@@ -177,6 +179,17 @@ func _draw_point(point: Dictionary) -> void:
 	else:
 		draw_line(flag.position, flag.end, PAPER, 2.0)
 		draw_line(flag.position + Vector2(15.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
+
+
+## Unless the ground has its name already.
+func _name_point(point: Dictionary) -> void:
+	if _ground.has_name_at(point.at):
+		return
+	var at := spot(point.at)
+	if at.y + POINT + SMALL < size.y:
+		_write_below(at + Vector2(0.0, POINT + SMALL), point.name, INK)
+	else:
+		_write_above(at - Vector2(0.0, POINT), point.name, INK)
 
 
 func _get_tooltip(at: Vector2) -> String:

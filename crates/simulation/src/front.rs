@@ -96,7 +96,8 @@ impl Front {
         }
         if self.war.ending().is_some() {
             self.tell_the_sector();
-            if !self.sector.is_day_over() {
+            // At midnight, a platoon that hasn't been broken through goes on where it is.
+            if !self.sector.is_day_over() || self.war.battle().is_broken_through() {
                 self.sector.loses_by_hand(self.platoon);
             }
         } else if self.sector.winner().is_some() {

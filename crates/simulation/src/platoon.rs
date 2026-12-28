@@ -142,7 +142,8 @@ impl Platoon {
     }
 
     pub(crate) fn is_on_the_way(&self) -> bool {
-        !self.way.is_empty() && !self.is_fighting() && !self.by_hand
+        let someone_goes = self.everyone() > 0;
+        someone_goes && !self.way.is_empty() && !self.is_fighting() && !self.by_hand
     }
 
     /// Whether it stands in a prepared trench instead of on its way somewhere.
@@ -242,7 +243,7 @@ impl Platoon {
     /// whole platoon had run and can be led again.
     pub(crate) fn rests(&mut self, steps: u64, usual: Morale, fear: i32) -> bool {
         self.morale.rests(steps, usual, fear);
-        if !self.morale.is_calm() || self.men == 0 {
+        if !self.morale.is_calm() || self.everyone() == 0 {
             return false;
         }
         self.men += std::mem::take(&mut self.away);
@@ -402,4 +403,26 @@ fn cover(at: Point) -> f32 {
         Ground::Open | Ground::Swamp | Ground::Ice | Ground::Road => Cover::None,
     };
     cover.chance_left()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_platoon_whose_men_have_all_run_gathers_behind_once_they_are_calm() {
+        let post = Point::from(Terrain::SUMMA_VILLAGE);
+        let usual = Morale::usual(50, 1.0);
+        let mut platoon = Platoon::new(30, post, usual);
+        platoon.men_run(30);
+        platoon.flees = true;
+        platoon.runs(800.0);
+        assert_eq!((platoon.men(), platoon.away()), (0, 30));
+        while platoon.is_on_the_way() {
+            platoon.moves(60.0);
+        }
+        assert!(platoon.rests(1, usual, 0));
+        assert_eq!((platoon.men(), platoon.away()), (30, 0));
+        assert!((platoon.at.distance(post) - 800.0).abs() < 50.0);
+    }
 }

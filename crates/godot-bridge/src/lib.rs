@@ -43,7 +43,7 @@ impl WarSession {
         self.session.post() == Post::BranchGeneral
     }
 
-    /// Goes on to the next day, once this one is over. It can't once a side has won.
+    /// Goes on to the next day, once this one is over. Afterwards there may be a winner instead.
     #[func]
     fn next_day(&mut self) {
         self.session.next_day();

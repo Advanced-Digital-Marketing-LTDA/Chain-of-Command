@@ -27,13 +27,16 @@ impl Session {
         }
     }
 
-    /// Goes on to the next day of the War.
+    /// Goes on to the next day of the War. A Platoon Leader whose day ended early may learn that the
+    /// battle was won or lost before midnight, and then there is no next day.
     pub fn next_day(&mut self) {
+        assert_eq!(self.sector().winner(), None, "the battle goes on");
         let goes_on = match &mut self.played {
             Played::Platoon(front) => front.next_day(),
             Played::Sector(sector) => sector.next_day(),
         };
-        assert!(goes_on, "the day is over and nobody has won");
+        let is_won = self.sector().winner().is_some();
+        assert!(goes_on || is_won, "the day is over");
         self.clock = Clock::new(true);
     }
 

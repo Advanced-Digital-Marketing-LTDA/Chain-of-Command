@@ -230,6 +230,8 @@ pub struct Battle {
     wave: (usize, usize),
     /// Tanks destroyed before this wave came.
     destroyed_before: usize,
+    /// Soviets of this wave who fell on the days before.
+    fallen_before: usize,
     /// Wrecks from the days before.
     pub(crate) old_wrecks: usize,
     /// Whether the waves come from the sector instead of by themselves.
@@ -262,6 +264,7 @@ impl Battle {
             next_wave_at: random.pick(FIRST_WAVE),
             wave: (MEN_IN_A_WAVE, TANKS[0]),
             destroyed_before: 0,
+            fallen_before: 0,
             old_wrecks: 0,
             in_the_sector: false,
             wave_fighting: false,
@@ -343,7 +346,7 @@ impl Battle {
 
     fn fallen_in_this_wave(&self) -> usize {
         let wave = Role::Soviet(self.waves_sent - 1);
-        self.count(|fighter| fighter.fallen && fighter.role == wave)
+        self.fallen_before + self.count(|fighter| fighter.fallen && fighter.role == wave)
     }
 
     /// Everyone is back in the line at midnight. The fallen have been carried away, new men fill the
@@ -352,6 +355,9 @@ impl Battle {
         let usual = nerves.usual;
         self.nerves = Some(nerves);
         let leader_fell = self.leader().fallen;
+        if self.wave_fighting {
+            self.fallen_before = self.fallen_in_this_wave();
+        }
         self.fighters.retain(|fighter| !fighter.fallen);
         self.tanks.retain(|tank| tank.state != TankState::Gone);
         self.old_wrecks = self.wrecks();
@@ -692,7 +698,7 @@ impl Battle {
 
     /// How the fight has ended, once the Soviets are through or it is dark.
     pub(crate) fn ending(&self, dark: bool) -> Option<Ending> {
-        if self.past_the_line >= self.breakthrough {
+        if self.is_broken_through() {
             let left = !self.anyone_holds() && self.anyone_left();
             Some(if left {
                 Ending::GivenUp
@@ -708,6 +714,11 @@ impl Battle {
         } else {
             None
         }
+    }
+
+    /// Whether enough Soviets are past the line for the platoon to lose it.
+    pub(crate) fn is_broken_through(&self) -> bool {
+        self.past_the_line >= self.breakthrough
     }
 
     /// Finns who have taken part, fallen or not.
@@ -733,6 +744,7 @@ impl Battle {
         let role = Role::Soviet(self.waves_sent);
         let (men, tanks) = self.wave;
         self.destroyed_before = self.wrecks();
+        self.fallen_before = 0;
         for _ in 0..men {
             let x = random.between(-50.0, 50.0);
             let mut soviet = Fighter::new(
@@ -1079,6 +1091,31 @@ impl Fighter {
             let distance = self.spot.distance(goal);
             self.heading = self.spot.heading_to(goal);
             self.spot = self.spot.between(goal, (pace / distance).min(1.0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn soviets_who_fell_before_midnight_stay_dead_in_an_attack_that_goes_on() {
+        let random = &mut SeededRandom::new(1);
+        let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);
+        let mut battle = Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves(), random);
+        battle.will_be_attacked(0, 40, 0);
+        let mut now = 0;
+        while battle.wave_left().0 > 30 {
+            battle.step(now, random);
+            now += 1;
+        }
+        battle.new_day(40, nerves());
+        assert_eq!(battle.wave_left(), (30, 0));
+        for _ in 0..200 {
+            battle.step(now, random);
+            now += 1;
+            assert!(battle.wave_left().0 <= 30);
         }
     }
 }

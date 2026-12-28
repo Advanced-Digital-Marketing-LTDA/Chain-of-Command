@@ -439,7 +439,7 @@ impl Sector {
                 self.report(index, Claim::Withdrawing);
             }
             for platoon in &mut self.units[index].platoons {
-                if platoon.men > 0 && platoon.is_on_the_way() {
+                if platoon.is_on_the_way() {
                     platoon.moves(seconds * self.holders.haste(Side::Finns, platoon.at));
                 }
             }

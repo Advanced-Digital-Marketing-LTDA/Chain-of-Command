@@ -16,7 +16,7 @@ const TANKS_AT_FIRST: usize = 50;
 /// The real attack was strongest in tanks on the second day.
 const MORE_TANKS_THE_FIRST_NIGHT: f32 = 11.0;
 /// Those who arrive each midnight, if the Soviets hold as much as on the first day.
-const MEN_A_NIGHT: f32 = 130.0;
+const MEN_A_NIGHT: f32 = 200.0;
 const TANKS_A_NIGHT: f32 = 6.0;
 /// Groups that guard each major point.
 const GUARDS: usize = 3;

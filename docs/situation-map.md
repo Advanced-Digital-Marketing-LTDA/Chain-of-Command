@@ -81,9 +81,9 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - 1,500 Soviets and 50 tanks attack on the first day, besides those who guard their guns and supply road. The numbers fall and rise with what is left and what arrives.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
-- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. Up to 130 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
+- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. About 200 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
 - Those are the numbers for a side that holds as much as on the first day. Every village, crossroads, road and supply point lost brings them down, and every one taken brings them up.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
 - A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
-- In 16 simulated battles, a Branch General who did nothing lost on the second to fourth day, usually the third. An AI one lasted seven days in the middle case, and 3 of the 16 still held after four weeks.
+- In 40 simulated battles, a Branch General who did nothing lost on the fourth day in the middle case. None lasted longer than ten days. An AI one lasted until the sixth, and 2 of the 40 still held after four weeks.

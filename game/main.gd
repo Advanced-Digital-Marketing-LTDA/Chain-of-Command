@@ -100,7 +100,10 @@ func start_war(as_general: bool) -> void:
 
 func start_next_day() -> void:
 	war.next_day()
-	_begin()
+	if war.winner():
+		_day_end.show_result(war)
+	else:
+		_begin()
 
 
 func toggle_pause() -> void:

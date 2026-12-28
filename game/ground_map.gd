@@ -20,6 +20,8 @@ const HOUSE := Color(0.35, 0.25, 0.2)
 ## Metres between the marks for trees and reeds.
 const MARKS_APART := 190
 const NAME_HEIGHT := 17
+## How close a place is to a name on the ground that it needs none of its own, in metres.
+const NAMED_WITHIN := 300.0
 
 ## The part of the ground that is shown, in metres from its south-western corner.
 var shown: Rect2:
@@ -75,6 +77,11 @@ func name_boxes() -> Array[Rect2]:
 	for named: Dictionary in _terrain.names:
 		boxes.append(_name_box(named.name, spot(named.at)))
 	return boxes
+
+
+## Whether the ground has a name written next to this place, such as Lähde by its road junction.
+func has_name_at(place: Vector2) -> bool:
+	return _terrain.names.any(func(named: Dictionary) -> bool: return place.distance_to(named.at) < NAMED_WITHIN)
 
 
 ## A length on the ground, in metres, in pixels.
