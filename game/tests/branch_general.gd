@@ -103,6 +103,7 @@ func play() -> void:
 	check(reads("What the Roll Call found") and reads("You read"), "the day ends with what the units really did and wrote")
 	var panel: Control = game.get_node("DayEnd").get_child(0)
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "it all fits on the screen")
+	check(is_on_screen("On to 18 December"), "the choices are on the screen")
 	var fear: int = war.relations().fear
 	await press_button("Execute")
 	fear += 35

@@ -2,25 +2,10 @@
 
 Everything planned for the game that isn't finished, in one place. Each line links to the page with its rules. The [pilot plan](pilot-plan.md) has the steps of the pilot. Terms are in the [glossary](../CONTEXT.md).
 
-## Andrew's notes of 28 December 2026
-
-From playing the wider map. They belong to step 10 and are being built.
-
-- **Shells you can see:** shells of both sides fall on the ground the platoon stands on, with effects, and the General's map shows them too.
-- **Shells that kill:** how far from the burst a shell can kill follows historical values for the most common shell size. Soldiers of both sides who are hit are shown as dead.
-- **Historical troop numbers:** both sides get the number of men who really fought on this ground, which closes the gaps between platoons. They come in the units that were really there: regiments, battalions, companies and platoons. The General sees every platoon with the number of its company.
-- **Command by unit size:** a button on the General's map shows only regiments, battalions, companies or platoons. An Order to one of them moves everyone in it, so a whole mass of men can be sent to one place at once.
-- **A map that zooms:** the General's map zooms in to about 100 metres. Today's view stays the normal one. Unit signs show the exact place they stand for, so shells aimed at a sign land there.
-- **One trench line:** the trench runs on without cuts. Trees, swamps and hills stand where the map has them, one to one.
-- **A free camera:** the Platoon Leader's camera can move away from them, and squads can be sent to any place it shows.
-- **No invisible wall:** the Platoon Leader can walk to the real borders of the map. The ground loads as they go.
-- **False losses:** a company that has lost nobody no longer reports 2 men lost.
-
 ## The rest of the pilot
 
 | Step | What is left |
 | --- | --- |
-| [10. The Platoon Leader on the wider map](pilot-plan.md#10-the-platoon-leader-on-the-wider-map) | The notes above |
 | [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, [first person](first-person.md), binoculars, Runners you can see, every man real within 1 km, squad tactics by skill, squad leaders who answer for their squad, anti-tank guns, and taking over any platoon or squad. Nobody removes the Division General any more |
 | [12. Supply](pilot-plan.md#12-supply) | All of it |
 | [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |

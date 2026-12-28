@@ -10,7 +10,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - It shows all 54 platoons and the reported enemies together. Four buttons choose what the player sees as one and commands as one: the regiment, its battalions, its companies or its platoons.
 - The mouse wheel zooms from the whole Sector down to 100 m, and dragging with the right button moves the map. A flag stands with its foot exactly on its place. Close up, every tree and house is where the platoons find it.
 - Platoons are shown where they last reported, with the time. Those markers fade too, so a silent company may be gone.
-- Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. Platoons that were put in the wrong place by a Report stay together.
+- Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. A Report never gets the place wrong of platoons that are in a trench, in Summa, at Lähde or at a supply point. Out in the country it can, and those platoons stay together.
 - Roads are fast. Woods are slow but hide men. Tanks need roads or open ground. Runners take longer the farther they go, about 30 minutes to the front.
 
 ## Commanding

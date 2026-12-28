@@ -16,7 +16,7 @@ use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{
     Answer, Carrier, Claim, Dispatches, Location, Officer, Order, Patrol, Place, Regard,
-    SeededRandom, Task, Terrain,
+    SeededRandom, StrategicPoint, Task, Terrain,
 };
 
 pub const PLATOONS: usize = 6;
@@ -30,7 +30,7 @@ const FALLS_BACK: f32 = 1_000.0;
 const WRITES_AT_LEAST_EVERY: u64 = steps_in(60 * 60);
 /// At midnight, Reports older than this are put away.
 const KEEPS_REPORTS_FOR: u64 = steps_in(6 * 60 * 60);
-/// Chance that a Report with a mistake in it also puts the platoons in the wrong place.
+/// Chance that a Report with a mistake in it also puts platoons out in the country in the wrong place.
 const MISPLACED: f32 = 0.3;
 /// How much of what there is to learn a Patrol that comes back has learned.
 const A_PATROL_TEACHES: f32 = 0.15;
@@ -691,7 +691,7 @@ impl Unit {
         let reports = self.dispatches.reports();
         let is_wrong = reports[reports.len() - 1].mistake.is_some();
         if is_wrong && random.chance(MISPLACED) {
-            platoons = misplace_together(platoons, random);
+            platoons = misplace_in_the_country(platoons, random);
         }
         self.whereabouts.push(Whereabouts {
             written_at: lines.now,
@@ -974,7 +974,18 @@ fn trip(metres_to_headquarters: u32) -> u64 {
     way.trip()
 }
 
-/// Puts a whole company in another place, with its platoons as far apart as they are.
+/// Puts the platoons that aren't in a trench, a town or at a supply point in another place. Whoever is
+/// there knows where that is.
+fn misplace_in_the_country(
+    platoons: [Option<Place>; PLATOONS],
+    random: &mut SeededRandom,
+) -> [Option<Place>; PLATOONS] {
+    let outside = |at: &Place| !StrategicPoint::is_known_to_all((*at).into());
+    let wrong = misplace_together(platoons.map(|at| at.filter(outside)), random);
+    std::array::from_fn(|index| wrong[index].or(platoons[index]))
+}
+
+/// Puts these platoons in another place, as far apart as they are.
 fn misplace_together(
     platoons: [Option<Place>; PLATOONS],
     random: &mut SeededRandom,
@@ -1068,6 +1079,27 @@ mod tests {
             unit.rests(1, 1.0, Mastery::FINNS_AT_SUMMA);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
+        }
+    }
+
+    #[test]
+    fn platoons_in_trenches_towns_and_at_supply_points_are_never_misplaced() {
+        let at = |east, north| Some(Place { east, north });
+        let real = [
+            at(5_308, 2_392),
+            at(3_300, 2_800),
+            at(4_800, 4_200),
+            at(1_700, 5_700),
+            at(3_000, 3_000),
+            at(5_100, 5_000),
+        ];
+        let random = &mut SeededRandom::new(1);
+        for _ in 0..200 {
+            let told = misplace_in_the_country(real, random);
+            assert_eq!(told[..4], real[..4]);
+            for (told, real) in told[4..].iter().zip(&real[4..]) {
+                assert_ne!(told, real);
+            }
         }
     }
 

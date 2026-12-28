@@ -174,10 +174,11 @@ func _fill_the_table_of_reports() -> void:
 	}
 	for _report in 40:
 		many.append(report)
-	day_end._add_reports(many, DayEnd.TALLEST_TABLE)
+	day_end._add_reports(many)
 	await frames(2)
 	var panel: Control = day_end.get_child(0)
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "many Reports still fit on the screen")
+	check(is_on_screen("Start a new war"), "the choices stay on the screen")
 
 
 func _right_click(at: Vector2) -> void:

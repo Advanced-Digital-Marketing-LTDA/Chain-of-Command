@@ -112,6 +112,8 @@ It is built in three parts. Each ends with a build to play, and the next one sta
 
 ### 10. The Platoon Leader on the wider map
 
+**Built on 28 December 2026**, together with Andrew's notes from playing it: historical troop numbers, Orders to whole regiments, battalions, companies or platoons, one unbroken trench, a free camera, shells you can see, attacks that cut the wire and storm the trench, and exact positions for platoons in trenches, towns and at supply points. [The Situation Map and the Sector](situation-map.md) has the rules.
+
 On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little area that isn't very fun". The platoon gets the whole map of the Sector to move on, in the same battle as everyone else.
 
 - **Where you are:** a small map in the corner shows the platoon's place in the Sector and the piece of ground on the screen.

@@ -52,6 +52,14 @@ func offers(text: String) -> bool:
 	return false
 
 
+## Whether the whole button that reads this can be seen and clicked.
+func is_on_screen(text: String) -> bool:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == text and button.is_visible_in_tree():
+			return root.get_visible_rect().encloses(button.get_global_rect())
+	return false
+
+
 func reads(text: String) -> bool:
 	for label: Label in root.find_children("*", "Label", true, false):
 		if label.is_visible_in_tree() and text in label.text:
