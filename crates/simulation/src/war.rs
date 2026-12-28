@@ -489,8 +489,9 @@ impl War {
             }
             self.fight(landed.map(|shell| shell.spot), &mut alerts);
             self.deliver_orders(&mut alerts);
-            self.deliver_reports(&mut alerts);
+            // What a Report asks for can only be sent once what was sent before has arrived.
             self.receive_detachments(&mut alerts);
+            self.deliver_reports(&mut alerts);
             self.watch_the_line();
             self.ending = self.battle.ending(now >= self.day.ends);
             if self.has_left_for_good() {
@@ -1090,4 +1091,31 @@ pub(crate) fn unix_time(day: u32, steps: u64) -> i64 {
 /// How many steps a length of time in the War takes.
 pub(crate) const fn steps_in(seconds: u64) -> u64 {
     seconds * War::STEPS_PER_SECOND as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn help_with_the_radio_arrives_even_if_more_is_asked_for_at_that_moment() {
+        let mut war = War::new(1, Post::PlatoonLeader);
+        war.links.radio_is_hit(0);
+        war.dispatches.send_radio(RadioHelp::Radio, 0);
+        let (sent, _) = war.dispatches.radio().unwrap();
+        // One of these Reports is read on the step on which the radio arrives.
+        let claim = Claim::NeedRadio(RadioHelp::Radio);
+        let is_read_then = |report: &Report| report.arrives_at == sent.arrives_at;
+        war.steps = 1;
+        while !war.dispatches.reports().iter().any(is_read_then) {
+            war.steps = war.steps % sent.arrives_at + 1;
+            let conditions = war.conditions();
+            war.dispatches
+                .report(war.truly(claim), 0, 0, false, 1, conditions);
+        }
+        war.steps = sent.arrives_at - 1;
+        assert!(!war.radio_works());
+        war.step();
+        assert_eq!(war.radio_help(), None);
+    }
 }
