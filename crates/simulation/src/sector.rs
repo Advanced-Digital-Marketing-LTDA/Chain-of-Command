@@ -848,7 +848,9 @@ impl Sector {
 
     /// A side wins once the other has nobody left, or none of the major points that were its own.
     fn wins(&self) -> Option<Side> {
-        if self.standing() == 0 || self.holders.has_lost_everything(Side::Finns) {
+        // Finns who ran can still come back.
+        let has_finns = self.units.iter().any(|unit| unit.everyone() > 0);
+        if !has_finns || self.holders.has_lost_everything(Side::Finns) {
             Some(Side::Soviets)
         } else if self.army.standing() == 0 || self.holders.has_lost_everything(Side::Soviets) {
             Some(Side::Finns)
@@ -1115,4 +1117,73 @@ fn sees(from: Point, group: &Group, dark: bool) -> bool {
     let far = if dark { far * IN_THE_DARK } else { far };
     let distance = from.distance(group.at);
     distance <= far || (group.tanks > 0 && distance <= TANKS_HEARD)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finns_who_ran_are_not_wiped_out() {
+        let mut sector = Sector::new(1);
+        let platoons = |sector: &mut Sector, change: fn(&mut Platoon)| {
+            let units = sector.units.iter_mut();
+            units.flat_map(|unit| &mut unit.platoons).for_each(change);
+        };
+        platoons(&mut sector, |it| it.away += std::mem::take(&mut it.men));
+        assert_eq!(sector.wins(), None);
+        platoons(&mut sector, |it| it.away = 0);
+        assert_eq!(sector.wins(), Some(Side::Soviets));
+    }
+
+    #[test]
+    fn engineers_rebuild_a_bunker_in_three_hours_of_darkness() {
+        let mut sector = Sector::new(1);
+        let units = sector.units.iter().enumerate();
+        let mut entrenched = units.filter_map(|(index, unit)| {
+            let platoon = unit.platoons.iter().find(|platoon| platoon.is_entrenched());
+            platoon.map(|platoon| (index, platoon.at))
+        });
+        let (unit, at) = entrenched.next().expect("some are in the trenches");
+        sector.lost_bunkers = vec![(at, 2)];
+        let work = |sector: &mut Sector, pieces: u64| {
+            for _ in 0..pieces {
+                sector.rebuild_bunkers();
+            }
+            sector.lost_bunkers.clone()
+        };
+        let takes = 3 * HOUR / UnitBattle::PIECE;
+        assert_eq!(work(&mut sector, takes), [(at, 2)]);
+        sector.units[unit].has_engineers = true;
+        assert_eq!(work(&mut sector, takes - 1), [(at, 2)]);
+        assert_eq!(work(&mut sector, 1), [(at, 1)]);
+        sector.steps = 12 * HOUR;
+        assert_eq!(work(&mut sector, takes), [(at, 1)]);
+        sector.steps = 0;
+        assert_eq!(work(&mut sector, takes), []);
+    }
+
+    #[test]
+    fn soviets_are_faster_on_the_roads_of_a_crossroads_they_hold() {
+        let at = |east, north| Point { east, north };
+        // On the road, and in the woods far from any crossroads.
+        for (from, haste) in [(at(3_700.0, 700.0), 1.25), (at(600.0, 1_200.0), 1.0)] {
+            let mut sector = Sector::new(1);
+            let mut group = Group::arriving(50, 0, from);
+            group.follows(crate::soviets::Plan {
+                sets_out: 0,
+                gathers_at: at(from.east, 1_700.0),
+                crosses_at: at(from.east, 2_350.0),
+                target: Terrain::SUMMA_VILLAGE.into(),
+                by_night: false,
+            });
+            let mut alone = group.clone();
+            sector.army.groups = vec![group];
+            assert_eq!(sector.holders.haste(Side::Soviets, from), haste);
+            alone.go_on(0, 10.0 * haste, &mut sector.random.clone());
+            sector.move_the_soviets(10.0);
+            assert_ne!(sector.army.groups[0].at, from);
+            assert_eq!(sector.army.groups[0].at, alone.at);
+        }
+    }
 }

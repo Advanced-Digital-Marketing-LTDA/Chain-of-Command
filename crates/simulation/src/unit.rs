@@ -132,7 +132,7 @@ impl Unit {
     }
 
     /// Everyone who is left, even if they have run.
-    fn everyone(&self) -> usize {
+    pub(crate) fn everyone(&self) -> usize {
         self.platoons.iter().map(Platoon::everyone).sum()
     }
 
@@ -563,5 +563,48 @@ impl Unit {
         if fallen > 0 && random.chance(fallen as f32 / before as f32) {
             self.radio_man_stands = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Sector;
+
+    #[test]
+    fn beaten_platoons_go_back_to_their_posts_at_midnight() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        for platoon in &mut unit.platoons {
+            platoon.is_beaten = true;
+            platoon.at.north += 800.0;
+        }
+        unit.platoons[1].flees = true;
+        unit.platoons[2].by_hand = true;
+        let everyone = unit.standing();
+        unit.platoons[0].men_run(5);
+        unit.new_day(0, &Relations::new(1), &mut SeededRandom::new(1));
+        let beaten: Vec<bool> = unit.platoons.iter().map(|it| it.is_beaten).collect();
+        assert_eq!(beaten, [false, true, true]);
+        let moves: Vec<bool> = unit.platoons.iter().map(Platoon::is_on_the_way).collect();
+        assert_eq!(moves, [true, false, false]);
+        assert_eq!(unit.men_here, everyone);
+    }
+
+    #[test]
+    fn new_men_go_to_the_weakest_platoon_of_a_company_that_still_stands() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        assert_eq!(unit.weakest_platoon(), None);
+        unit.platoons[0].men = 30;
+        unit.platoons[2].men = 0;
+        assert_eq!(unit.weakest_platoon(), Some(2));
+        unit.platoons[2].away = 4;
+        let men = unit.men();
+        unit.man_joins(2, Morale::usual(50, 1.0));
+        assert_eq!((unit.platoons[2].men, unit.platoons[2].away), (1, 4));
+        assert_eq!(unit.men(), men + 1);
+        for platoon in &mut unit.platoons {
+            platoon.men = 0;
+        }
+        assert_eq!(unit.weakest_platoon(), None);
     }
 }

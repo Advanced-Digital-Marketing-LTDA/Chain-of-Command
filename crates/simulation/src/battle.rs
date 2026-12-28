@@ -1154,6 +1154,7 @@ mod tests {
         battle.new_day(men, nerves());
         assert_eq!(battle.alive(), men);
         assert!(!battle.leader().flees);
+        assert_eq!(battle.leader().spot, Spot::new(0.0, LINE + 2.0));
     }
 
     #[test]
