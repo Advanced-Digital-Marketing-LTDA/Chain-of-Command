@@ -843,6 +843,7 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::Spotted(_) => "spotted",
         Claim::PatrolSaw(_) => "patrol_saw",
         Claim::PatrolSawNobody => "patrol_saw_nobody",
+        Claim::PatrolRaided => "patrol_raided",
         Claim::PatrolMissing => "patrol_missing",
         Claim::NoMenForAPatrol => "no_men_for_a_patrol",
         Claim::RefusesAPatrol => "refuses_a_patrol",

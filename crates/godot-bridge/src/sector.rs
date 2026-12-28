@@ -268,6 +268,13 @@ impl WarSession {
         count(self.session.sector().general_skill() as usize)
     }
 
+    /// How well the leaders of the platoons know theirs, in percent: the Finns, then the Soviets.
+    #[func]
+    fn leaders_skill(&self) -> Vector2i {
+        let (finns, soviets) = self.session.sector().leaders_skill();
+        Vector2i::new(count(finns as usize), count(soviets as usize))
+    }
+
     /// How many midnights in a row the Finns have held all their major points, and after how many the
     /// Soviets call the attack off.
     #[func]

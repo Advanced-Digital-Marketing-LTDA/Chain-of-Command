@@ -93,6 +93,8 @@ pub enum Claim {
     PatrolSaw(Sighting),
     /// Its Patrol is back, and has seen nobody.
     PatrolSawNobody,
+    /// Its Patrol is back, and has raided Soviets who were resting.
+    PatrolRaided,
     /// Its Patrol should have been back long ago.
     PatrolMissing,
     /// It has too few men to send a Patrol.

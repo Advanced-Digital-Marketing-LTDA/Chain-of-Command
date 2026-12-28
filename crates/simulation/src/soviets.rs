@@ -8,6 +8,7 @@ use crate::footing::{Digging, Footing};
 use crate::links::GroupRadio;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
+use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
@@ -125,6 +126,10 @@ impl Group {
         self.way.clear();
     }
 
+    pub(crate) fn is_waiting(&self) -> bool {
+        matches!(self.doing, Doing::Waiting(_)) && self.is_there() && !self.fights && !self.guards
+    }
+
     /// Whether it can be sent out now.
     pub(crate) fn sets_out(&self, now: u64) -> bool {
         let waits = matches!(self.doing, Doing::Waiting(until) if now >= until);
@@ -178,6 +183,15 @@ impl Group {
         waits && self.is_there() && !self.fights && !self.guards
     }
 
+    /// Whether its men rest, so that a Patrol can surprise them at night.
+    pub(crate) fn rests(&self) -> bool {
+        let stays = matches!(
+            self.doing,
+            Doing::Waiting(_) | Doing::Gathering(_) | Doing::Holding
+        );
+        stays && !self.fights && self.men > 0
+    }
+
     /// Whether it has taken this place and stays there.
     pub(crate) fn holds(&self, place: Place) -> bool {
         self.doing == Doing::Holding && !self.fights && !self.guards && self.aim.target == place
@@ -220,6 +234,7 @@ impl Group {
             on_foot: self.footing(),
             in_tanks: Footing::of_tanks(self.at),
             behind_tanks: false,
+            drill: SovietDrill::default(),
         }
     }
 

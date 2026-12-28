@@ -52,6 +52,13 @@ const KEEPING_DOWN: f32 = 0.3;
 const FINDS_HIDDEN_WITHIN: f32 = 25.0;
 /// How much of the chance to be hit is left behind a tank, and how close to it that is.
 const BEHIND_A_TANK: f32 = 0.4;
+/// The same for an attacker who lies down to shoot while others run.
+const LIES_DOWN: f32 = 0.6;
+/// How much closer attackers start who follow their own shells.
+const BEHIND_THE_SHELLS: f32 = 25.0;
+/// Chance for each step that an attacker with charges this close to a bunker blows it up.
+const REACHES_A_BUNKER_WITHIN: f32 = 8.0;
+const BLOWS_UP_A_BUNKER: f32 = 0.01;
 const BEHIND: f32 = 10.0;
 pub(crate) const RELOAD: RangeInclusive<u64> = steps_in(3)..=steps_in(6);
 const LEADER_RELOAD: u64 = steps_in(2);
@@ -914,6 +921,7 @@ impl Battle {
             self.everyone_shoots(now, random);
             self.bunkers_shoot(now, random);
             self.tanks_shoot(now, random, &mut events);
+            self.blow_up_bunkers(random, &mut events);
             self.throw_charges(now, random);
             self.settle_wave(&mut events);
         }
@@ -982,8 +990,14 @@ impl Battle {
             men,
             tanks,
             experience,
+            drill,
             ..
         } = self.wave;
+        let ahead = if drill.follows_the_barrage {
+            BEHIND_THE_SHELLS
+        } else {
+            0.0
+        };
         self.lost_before = self.losses();
         self.destroyed_before = self.wrecks();
         self.fallen_before = 0;
@@ -996,7 +1010,7 @@ impl Battle {
                     (spot, spot)
                 }
                 None => (
-                    Spot::new(x, random.between(-EDGE, NEAREST_START)),
+                    Spot::new(x, random.between(-EDGE, NEAREST_START) + ahead),
                     Spot::new(x, EDGE),
                 ),
             };
@@ -1143,6 +1157,24 @@ impl Battle {
         }
     }
 
+    /// Attackers with charges go for the bunkers they reach.
+    fn blow_up_bunkers(&mut self, random: &mut SeededRandom, events: &mut Vec<Event>) {
+        if !self.wave.drill.blows_up_bunkers {
+            return;
+        }
+        for index in 0..self.works.bunkers().len() {
+            let bunker = self.works.bunkers()[index];
+            let close = self.count(|man| {
+                man.role.is_soviet()
+                    && !man.fallen
+                    && man.spot.distance(bunker.spot) <= REACHES_A_BUNKER_WITHIN
+            });
+            if !bunker.destroyed && (0..close).any(|_| random.chance(BLOWS_UP_A_BUNKER)) {
+                self.lose_a_bunker(index, random, events);
+            }
+        }
+    }
+
     /// Each bunker's machine gun fires to the front while someone in there can work it.
     fn bunkers_shoot(&mut self, now: u64, random: &mut SeededRandom) {
         for index in 0..self.works.bunkers().len() {
@@ -1206,13 +1238,13 @@ impl Battle {
             self.last_fire_at = now;
         }
         let closeness = (1.0 - from.distance(to) / FURTHEST_SHOT).max(0.0);
-        if random.chance(aim * closeness * self.exposed(&target)) {
+        if random.chance(aim * closeness * self.exposed(&target, now)) {
             self.fighters[at].fallen = true;
         }
     }
 
     /// How much of the chance to be hit someone's cover leaves.
-    fn exposed(&self, target: &Fighter) -> f32 {
+    fn exposed(&self, target: &Fighter, now: u64) -> f32 {
         let behind_a_tank = |tank: &Tank| {
             tank.state == TankState::Attacking
                 && tank.spot.z > target.spot.z
@@ -1229,6 +1261,8 @@ impl Battle {
             KEEPING_DOWN
         } else if target.role.is_soviet() && self.tanks.iter().any(behind_a_tank) {
             BEHIND_A_TANK
+        } else if self.wave.drill.rushes && target.stops_to_shoot(now) {
+            LIES_DOWN
         } else {
             1.0
         };

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::day::{DAY, is_dark};
 use crate::relations::COMMANDER_REMOVED_BELOW;
 use crate::tactics::FinnishTactics;
 use crate::terrain::{Mover, Point};
@@ -33,6 +34,11 @@ const BEHIND_THE_LINE: usize = 2;
 const NEEDED: usize = 4;
 /// Enemies this close to where supplies come through threaten them.
 const THREATENS_WITHIN: f32 = 800.0;
+/// Raids go for Soviets who were seen within this time, as many as this in a night, and only from
+/// companies this close.
+const SEEN_LATELY: u64 = steps_in(4 * 60 * 60);
+const RAIDS_A_NIGHT: usize = 3;
+const RAIDS_FROM: f32 = 2_500.0;
 /// Where a company stands each morning, from the most to the least important place.
 const POSTS: [Place; 6] = [
     Terrain::SUMMA_VILLAGE,
@@ -64,6 +70,11 @@ pub struct General {
     posts: Vec<Option<Place>>,
     /// Where help was sent, and when.
     helped: Vec<(Place, u64)>,
+    /// Posts that were lost today, and enemies who have been seen.
+    lost: Vec<Place>,
+    seen: Vec<Sighting>,
+    /// Whether this night's counterattacks and raids have been ordered.
+    has_struck_back: bool,
     random: SeededRandom,
     /// What they do well today.
     tactics: FinnishTactics,
@@ -78,6 +89,9 @@ impl General {
             sent_at: vec![None; sector.units().len()],
             posts: vec![None; sector.units().len()],
             helped: Vec::new(),
+            lost: Vec::new(),
+            seen: Vec::new(),
+            has_struck_back: false,
         };
         general.plan_the_day(sector);
         general
@@ -92,12 +106,16 @@ impl General {
             sent_at: vec![None; sector.units().len()],
             posts: vec![None; sector.units().len()],
             helped: Vec::new(),
+            lost: Vec::new(),
+            seen: Vec::new(),
+            has_struck_back: false,
         }
     }
 
     /// Takes over from the player during the day, and leaves every company where it was sent.
     pub fn takes_over(&mut self, sector: &Sector) {
         self.helped.clear();
+        self.lost.clear();
         let now = sector.steps();
         for (unit, company) in sector.units().iter().enumerate() {
             self.sent_at[unit] = None;
@@ -116,6 +134,9 @@ impl General {
     /// Gives each post to the nearest company that has none yet, at the start of a day.
     pub fn plan_the_day(&mut self, sector: &mut Sector) {
         self.tactics = sector.general_mastery().finnish_tactics(&mut self.random);
+        self.lost.clear();
+        self.seen.clear();
+        self.has_struck_back = false;
         self.removes_commanders(sector);
         self.fills_the_posts(sector);
     }
@@ -146,14 +167,23 @@ impl General {
         } else {
             &first[BEHIND_THE_LINE..]
         };
-        for &post in first.iter().chain(&lost_supplies).chain(last) {
+        let posts = first.iter().chain(&lost_supplies).chain(last);
+        let posts: Vec<Place> = posts.copied().take(free.len()).collect();
+        // Nobody leaves a post that someone else would have to go to.
+        let stays = |post: &Place| {
+            let there = |(_, at): &(usize, Place)| distance(*at, *post) <= AT_ITS_POST;
+            free.iter()
+                .position(there)
+                .map(|index| free.swap_remove(index))
+        };
+        let there: Vec<_> = posts.iter().map(stays).collect();
+        for (post, there) in posts.into_iter().zip(there) {
             let away = |(_, at): &(usize, Place)| distance(*at, post);
-            let nearest =
-                (0..free.len()).min_by(|a, b| away(&free[*a]).total_cmp(&away(&free[*b])));
-            let Some(nearest) = nearest else {
-                return;
-            };
-            let company = free.swap_remove(nearest);
+            let company = there.unwrap_or_else(|| {
+                let nearest =
+                    (0..free.len()).min_by(|a, b| away(&free[*a]).total_cmp(&away(&free[*b])));
+                free.swap_remove(nearest.expect("there are as many posts as companies"))
+            });
             self.posts[company.0] = Some(post);
             let is_lost = sector
                 .known_holders()
@@ -183,6 +213,7 @@ impl General {
                 match report.read.claim {
                     Claim::Spotted(seen) | Claim::PatrolSaw(seen) => {
                         self.shells(sector, seen);
+                        self.seen.push(seen);
                         self.guards_the_supplies(sector, seen);
                     }
                     Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
@@ -192,10 +223,75 @@ impl General {
                     | Claim::Withdrawing
                     | Claim::MenRan
                     | Claim::Surrendered => {
+                        let post = self.posts[unit].filter(|post| !self.lost.contains(post));
+                        if report.read.claim != Claim::NeedHelp {
+                            self.lost.extend(post);
+                        }
                         self.helps(sector, unit, report.read.claim);
                     }
                     _ => {}
                 }
+            }
+        }
+        self.acts_at_night(sector);
+    }
+
+    /// Once it is dark after a day of battle, what was lost is taken back and the enemy gets no rest.
+    fn acts_at_night(&mut self, sector: &mut Sector) {
+        let now = sector.steps();
+        if self.has_struck_back || !is_evening(now) {
+            return;
+        }
+        self.has_struck_back = true;
+        if self.tactics.strikes_back_at_night {
+            self.strikes_back(sector);
+        }
+        if self.tactics.raids_at_night {
+            self.raids(sector);
+        }
+    }
+
+    fn strikes_back(&mut self, sector: &mut Sector) {
+        let now = sector.steps();
+        for place in std::mem::take(&mut self.lost) {
+            let mut units = sector.units().iter();
+            let is_there = |at| distance(at, place) <= AT_ITS_POST;
+            if units.any(|unit| middle(&unit.believed_at(now)).is_some_and(is_there)) {
+                continue;
+            }
+            if let Some(unit) = self.nearest_to(sector, place, now) {
+                self.posts[unit] = Some(place);
+                self.send(sector, unit, Task::Attack(place));
+            }
+        }
+    }
+
+    /// Sends men on skis to those who were seen last, from the nearest company that has none out yet.
+    fn raids(&self, sector: &mut Sector) {
+        let now = sector.steps();
+        let mut sent = vec![false; sector.units().len()];
+        let mut raided: Vec<Place> = Vec::new();
+        let lately = |seen: &&Sighting| seen.men > 0 && now < seen.seen_at + SEEN_LATELY;
+        for seen in self.seen.iter().rev().filter(lately) {
+            if raided.len() == RAIDS_A_NIGHT {
+                return;
+            }
+            if raided.iter().any(|at| distance(*at, seen.at) < SAME_PLACE) {
+                continue;
+            }
+            let away = |unit: &usize| {
+                let (men, _) = sector.units()[*unit].told_strength(now);
+                let at = middle(&sector.units()[*unit].believed_at(now))?;
+                (men >= FIT_TO_HELP).then_some(distance(at, seen.at))
+            };
+            let free = (0..sent.len()).filter(|unit| !sent[*unit]);
+            let near = free.filter_map(|unit| Some((unit, away(&unit)?)));
+            let near = near.filter(|(_, away)| *away <= RAIDS_FROM);
+            if let Some((unit, _)) = near.min_by(|(_, a), (_, b)| a.total_cmp(b)) {
+                sent[unit] = true;
+                raided.push(seen.at);
+                let task = Task::Patrol(seen.at);
+                sector.command(SectorCommand::Order { unit, task });
             }
         }
     }
@@ -311,6 +407,11 @@ impl General {
     }
 }
 
+/// Whether a day of battle is over and it is dark.
+fn is_evening(now: u64) -> bool {
+    is_dark(now) && now % DAY > DAY / 2
+}
+
 fn middle(known: &Whereabouts) -> Option<Place> {
     let [first, middle, last] = known.platoons;
     middle.or(first).or(last)
@@ -329,6 +430,8 @@ mod tests {
         saves_shells: true,
         guards_supplies: true,
         sends_the_nearest: true,
+        strikes_back_at_night: true,
+        raids_at_night: true,
     };
 
     fn good_general(sector: &mut Sector) -> General {
@@ -476,5 +579,88 @@ mod tests {
             sent_to.extend(general.helped);
         }
         assert!([summa, lahde].iter().all(|it| sent_to.contains(&(*it, 0))));
+    }
+
+    #[test]
+    fn a_lost_post_is_attacked_by_whoever_is_free_unless_someone_is_there() {
+        let gone_to = |lost: Place| {
+            let sector = &mut Sector::new(1);
+            let mut general = good_general(sector);
+            general.sent_at.fill(None);
+            general.posts.fill(None);
+            general.lost = vec![lost];
+            general.strikes_back(sector);
+            assert!(general.lost.is_empty());
+            let sent = general.posts.iter().filter(|post| **post == Some(lost));
+            sent.count()
+        };
+        let nobody_there = Place {
+            east: 4_000,
+            north: 3_000,
+        };
+        assert_eq!(gone_to(nobody_there), 1);
+        // A company starts here.
+        assert_eq!(gone_to(POSTS[5]), 0);
+    }
+
+    #[test]
+    fn it_is_evening_once_the_day_of_battle_is_over() {
+        let hours = (0..24).filter(|hour| is_evening(hour * DAY / 24));
+        assert!(hours.eq(16..24));
+    }
+
+    #[test]
+    fn raids_go_to_different_camps_seen_lately_from_different_companies() {
+        let raids = |seen: &[(i32, usize, u64)]| {
+            let sector = &mut Sector::new(1);
+            let mut general = good_general(sector);
+            let camps = seen.iter().map(|(east, men, seen_at)| Sighting {
+                at: Place {
+                    east: *east,
+                    north: 1_700,
+                },
+                men: *men,
+                tanks: 1,
+                seen_at: *seen_at,
+            });
+            general.seen = camps.collect();
+            general.raids(sector);
+            let orders = sector.units().iter().map(|unit| {
+                let orders = unit.dispatches().orders().iter();
+                let patrols = orders.filter(|order| matches!(order.task, Task::Patrol(_)));
+                patrols.count()
+            });
+            let orders: Vec<_> = orders.collect();
+            assert!(orders.iter().all(|sent| *sent <= 1));
+            orders.iter().sum::<usize>()
+        };
+        assert_eq!(raids(&[(3_000, 50, 0)]), 1);
+        assert_eq!(raids(&[(3_000, 0, 0)]), 0);
+        assert_eq!(raids(&[(3_000, 50, 0), (3_599, 50, 0)]), 1);
+        assert_eq!(raids(&[(3_000, 50, 0), (3_600, 50, 0)]), 2);
+        let four = [
+            (1_000, 50, 0),
+            (3_000, 50, 0),
+            (4_500, 50, 0),
+            (6_000, 50, 0),
+        ];
+        assert_eq!(raids(&four), 3);
+    }
+
+    #[test]
+    fn a_company_at_one_of_the_posts_stays_there() {
+        let sector = &mut Sector::new(1);
+        let mut general = good_general(sector);
+        general.posts.fill(None);
+        general.fills_the_posts(sector);
+        for (unit, company) in sector.units().iter().enumerate() {
+            let at = middle(&company.believed_at(0)).expect("it is there");
+            if let Some(post) = POSTS
+                .iter()
+                .find(|post| distance(**post, at) <= AT_ITS_POST)
+            {
+                assert_eq!(general.posts[unit], Some(*post), "{unit}");
+            }
+        }
     }
 }

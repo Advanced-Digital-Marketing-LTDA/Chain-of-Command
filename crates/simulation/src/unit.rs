@@ -16,7 +16,7 @@ use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{
     Answer, Carrier, Claim, Dispatches, Location, Officer, Order, Patrol, Place, Regard,
-    SeededRandom, Sighting, Task, Terrain,
+    SeededRandom, Task, Terrain,
 };
 
 pub const PLATOONS: usize = 3;
@@ -395,12 +395,12 @@ impl Unit {
         Morale::of_all(standing.map(|platoon| platoon.morale)).map_or(0.0, Morale::experience)
     }
 
-    /// Its Patrols go on. Returns what those who are back have seen, if anyone has room for them.
+    /// Its Patrols go on. Returns those who are back, if anyone has room for them.
     pub(crate) fn patrols_go_on(
         &mut self,
         now: u64,
         seconds: impl Fn(Point) -> f32,
-    ) -> Vec<Vec<Sighting>> {
+    ) -> Vec<Patrol> {
         let company = self.command_post();
         let platoons = &mut self.platoons;
         let mut told = Vec::new();
@@ -422,7 +422,7 @@ impl Unit {
             platoon.men += patrol.men();
             let share = patrol.men() as f32 / platoon.men as f32;
             platoon.morale.learns(A_PATROL_TEACHES * share);
-            told.push(patrol.seen().to_vec());
+            told.push(patrol.clone());
             false
         });
         told

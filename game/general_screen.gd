@@ -10,7 +10,7 @@ const RULES := "Hold Summa and the Lähde road junction for five nights in a row
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 const GUNS := "guns"
 ## What ends a Patrol, as far as Headquarters knows.
-const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_missing", "no_men_for_a_patrol", "refuses_a_patrol"]
+const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_raided", "patrol_missing", "no_men_for_a_patrol", "refuses_a_patrol"]
 ## A Patrol whose Report never came leaves the map after this long, in seconds.
 const PATROL_SHOWN_FOR := 21600
 const PROMPTS: Dictionary[String, String] = {
@@ -199,6 +199,8 @@ func show_war() -> void:
 	if came:
 		_relations.text += "\nCame at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
 	_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
+	var leaders := _war.leaders_skill()
+	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
 	_relations.text += "\n" + WarText.supply(_war.supply_points())
 
 

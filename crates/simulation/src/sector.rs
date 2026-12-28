@@ -7,13 +7,13 @@ use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
 use crate::morale::Runs;
-use crate::patrol::SEES_FARTHER;
+use crate::patrol::{Patrol, SEES_FARTHER};
 use crate::platoon::{Attackers, Fight, Outcome, Platoon};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::soviets::{Doing, Group};
-use crate::tactics::Mastery;
+use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
 use crate::terrain::Point;
 use crate::unit::{Lines, PLATOONS, Stance};
@@ -210,6 +210,8 @@ pub struct Sector {
     nights_held: usize,
     /// How well the Branch General knows their trade.
     general: Mastery,
+    /// How well the Platoon Leaders know theirs.
+    leaders: Mastery,
     replacements: Replacements,
     /// Nothing happens before this step.
     quiet_until: u64,
@@ -288,6 +290,7 @@ impl Sector {
             won: None,
             nights_held: 0,
             general: Mastery::FINNS_AT_SUMMA,
+            leaders: Mastery::FINNISH_PLATOONS,
             replacements: Replacements::default(),
             quiet_until: 0,
         }
@@ -303,6 +306,7 @@ impl Sector {
         self.relations = self.relations.after(verdict);
         let is_removed = verdict.punishment >= Some(Punishment::Removal);
         self.general.learns_from_a_day();
+        self.leaders.learns_from_a_day();
         if is_removed {
             self.general = Mastery::OF_A_REPLACEMENT;
             self.relations = self.relations.of_a_replacement();
@@ -504,6 +508,11 @@ impl Sector {
         self.general.percent()
     }
 
+    /// The same for the leaders of the platoons on both sides, Finns first.
+    pub fn leaders_skill(&self) -> (u32, u32) {
+        (self.leaders.percent(), self.army.leaders.percent())
+    }
+
     /// How many midnights in a row the Finns have held all their major points.
     pub fn nights_held(&self) -> usize {
         self.nights_held
@@ -602,8 +611,8 @@ impl Sector {
                 self.report(index, Claim::InPosition);
             }
             let haste = |at| seconds * self.holders.haste(Side::Finns, at);
-            for seen in self.units[index].patrols_go_on(self.steps, haste) {
-                self.patrol_is_back(index, &seen);
+            for patrol in self.units[index].patrols_go_on(self.steps, haste) {
+                self.patrol_is_back(index, &patrol);
             }
             if self.units[index].misses_a_patrol(self.steps) {
                 self.report(index, Claim::PatrolMissing);
@@ -623,12 +632,15 @@ impl Sector {
         })
     }
 
-    fn patrol_is_back(&mut self, unit: usize, seen: &[Sighting]) {
-        for &enemies in seen {
+    fn patrol_is_back(&mut self, unit: usize, patrol: &Patrol) {
+        if patrol.has_raided() {
+            self.report(unit, Claim::PatrolRaided);
+        }
+        for &enemies in patrol.seen() {
             let estimate = self.estimate(enemies, self.units[unit].care() * FROM_CLOSE_BY);
             self.report(unit, Claim::PatrolSaw(estimate));
         }
-        if seen.is_empty() {
+        if patrol.seen().is_empty() {
             self.report(unit, Claim::PatrolSawNobody);
         }
     }
@@ -649,6 +661,18 @@ impl Sector {
                 let nearest = nearest.fold(f32::INFINITY, f32::min);
                 let patrol = &mut self.units[unit].patrols[index];
                 patrol.sees(seen.unwrap_or_default());
+                let groups = self.army.groups.iter_mut().filter(|group| group.rests());
+                let camp = groups.min_by(|a, b| {
+                    let away = |group: &Group| group.at.distance(from);
+                    away(a).total_cmp(&away(b))
+                });
+                if let Some(camp) = camp {
+                    let away = camp.at.distance(from);
+                    if let Some(fallen) = patrol.raids(away, dark, company, &mut self.random) {
+                        camp.has_left(camp.men - fallen.min(camp.men), camp.tanks);
+                        camp.morale.is_raided();
+                    }
+                }
                 patrol.keeps_away(nearest, self.steps, company);
                 patrol.may_be_caught(nearest, dark, hides, company, &mut self.random);
             }
@@ -812,7 +836,10 @@ impl Sector {
                     let group = &mut self.army.groups[target];
                     group.fights = true;
                     let (defenders, at) = (group.as_attackers(), group.at);
-                    self.units[unit].platoons[index].attacks(target, defenders, at, seen_from);
+                    let platoon = &mut self.units[unit].platoons[index];
+                    let experience = platoon.experience();
+                    let drill = self.leaders.finnish_drill(experience, &mut self.random);
+                    platoon.attacks(target, defenders, at, seen_from, drill);
                 }
             }
         }
@@ -828,15 +855,23 @@ impl Sector {
         let group = &mut self.army.groups[attacker];
         group.fights = true;
         let barrage = std::mem::take(&mut group.has_a_barrage);
+        let experience = group.morale.experience();
+        let does = (self.army.leaders).soviet_drill(experience, &mut self.random);
         let soviets = Attackers {
             behind_tanks: tactics.keeps_tanks_with_infantry && group.tanks > 0,
+            drill: SovietDrill {
+                follows_the_barrage: does.follows_the_barrage && barrage,
+                ..does
+            },
             ..group.as_attackers()
         };
         let bunkers = self.bunkers_for(&self.units[unit].platoons[index]);
         let company = &mut self.units[unit];
         let platoon = &mut company.platoons[index];
         let before = platoon.men;
-        platoon.is_attacked_by(attacker, soviets, bunkers, barrage, &mut self.random);
+        let experience = platoon.experience();
+        let drill = self.leaders.finnish_drill(experience, &mut self.random);
+        platoon.is_attacked_by(attacker, soviets, bunkers, barrage, drill, &mut self.random);
         let fallen = before - platoon.men;
         platoon.morale.loses(fallen, before);
         company.loses(index, (fallen, before), self.steps, &mut self.random);
@@ -917,6 +952,25 @@ impl Sector {
 
     fn end_fight(&mut self, unit: usize, index: usize, group: usize, outcome: Outcome) {
         self.quiet_until = 0;
+        let stance = self.units[unit].stance;
+        let platoon = &self.units[unit].platoons[index];
+        let fight = platoon.fight.as_ref().expect("it was fighting");
+        // Whoever fails to take its position back has lost it.
+        let outcome =
+            if outcome == Outcome::LetGo && fight.is_an_attack() && stance != Stance::Attacking {
+                Outcome::Overrun
+            } else {
+                outcome
+            };
+        if outcome == Outcome::Overrun
+            && stance != Stance::Withdrawing
+            && !self.is_cut_off(platoon.at)
+        {
+            let defenders = self.army.groups[group].as_attackers();
+            if self.units[unit].platoons[index].strikes_back(defenders) {
+                return;
+            }
+        }
         let platoon = &self.units[unit].platoons[index];
         let losses = platoon.lost_in_the_fight();
         let fight = platoon.fight.as_ref().expect("it was fighting");
@@ -1698,6 +1752,7 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
 
     #[test]
@@ -1732,7 +1787,13 @@ mod tests {
             let group = &mut sector.army.groups[index];
             group.fights = true;
             let (soviets, at) = (group.as_attackers(), group.at);
-            sector.units[0].platoons[index].attacks(index, soviets, at, FURTHEST_SHOT);
+            sector.units[0].platoons[index].attacks(
+                index,
+                soviets,
+                at,
+                FURTHEST_SHOT,
+                FinnishDrill::default(),
+            );
         }
         let fights = |sector: &Sector| {
             let unit = &sector.units[0];
@@ -1758,7 +1819,7 @@ mod tests {
         let mut sector = Sector::new(1);
         let group = &sector.army.groups[0];
         let (soviets, at) = (group.as_attackers(), group.at);
-        sector.units[0].platoons[0].attacks(0, soviets, at, FURTHEST_SHOT);
+        sector.units[0].platoons[0].attacks(0, soviets, at, FURTHEST_SHOT, FinnishDrill::default());
         sector.end_fight(0, 0, 0, Outcome::LetGo);
         let platoon = &sector.units[0].platoons[0];
         assert!(!platoon.is_fighting() && platoon.experience() > 0.0);

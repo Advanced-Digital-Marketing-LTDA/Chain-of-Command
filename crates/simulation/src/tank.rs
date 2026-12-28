@@ -277,9 +277,19 @@ impl Battle {
             to: bunker.spot,
             at: now,
         });
-        if !random.chance(CANNON_AIM) {
-            return;
+        if random.chance(CANNON_AIM) {
+            self.lose_a_bunker(index, random, events);
         }
+    }
+
+    /// A bunker is destroyed, and those inside may fall with it.
+    pub(crate) fn lose_a_bunker(
+        &mut self,
+        index: usize,
+        random: &mut SeededRandom,
+        events: &mut Vec<Event>,
+    ) {
+        let bunker = self.works.bunkers()[index];
         for fighter in &mut self.fighters {
             if fighter.is_here() && bunker.holds(fighter.spot) {
                 fighter.fallen |= random.chance(DIES_WITH_THE_BUNKER);

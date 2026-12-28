@@ -13,6 +13,7 @@ use crate::ground::{BARBED_WIRE, LINE, hit_by_shells};
 use crate::platoon::Attackers;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, grown};
+use crate::tactics::FinnishDrill;
 use crate::tank::{DRIVE, GUN_AIM, GUN_RELOAD, PAST_THE_LINE, SEES_ALONE_WITHIN, TANKS};
 use crate::war::{DARK, steps_in};
 use crate::{Cover, Ending, SeededRandom, Temperament};
@@ -42,6 +43,19 @@ const ESCORTED_TANK_DESTROYED: f32 = 0.017;
 const BUNKER_DESTROYED: f32 = 0.017;
 /// Chance that a man is lost between two attacks, as a Runner or to a stray shell.
 const LOST_BETWEEN_ATTACKS: f32 = 0.55;
+/// A platoon that holds its fire waits until the attackers are this close. Before that they hardly know
+/// where to shoot, and then its first shots come as a surprise for a few pieces of the battle.
+const HOLDS_FIRE_UNTIL: f32 = 50.0;
+const AT_NOBODY_SEEN: f32 = 0.3;
+const BY_SURPRISE: f32 = 1.5;
+const SURPRISES_FOR: u32 = 3;
+/// How far those who follow their own shells have come when the platoon looks up.
+const RIGHT_BEHIND_THE_SHELLS: f32 = -50.0;
+/// For how many pieces the platoon still keeps down then.
+const KEEPS_DOWN_FOR: u32 = 5;
+/// Chance for each piece that an assault group this close to the line blows up a bunker.
+const BUNKER_BLOWN_UP: f32 = 0.1;
+const ASSAULTS_WITHIN: f32 = 45.0;
 
 /// A battle that the player doesn't see, worked out for the platoon and each wave as a whole. It
 /// gives about the same results as a `Battle`, for a fraction of the work.
@@ -55,6 +69,8 @@ pub struct UnitBattle {
     outside_on: Footing,
     /// How much better than usual each side hits the other.
     odds: Odds,
+    /// What the platoon's leader does well.
+    drill: FinnishDrill,
     /// What the ground does for the tanks.
     in_tanks: Footing,
     finns: usize,
@@ -103,6 +119,12 @@ struct Attack {
     tanks: usize,
     tanks_at: f32,
     beaten: bool,
+    behind_tanks: bool,
+    blows_up_bunkers: bool,
+    /// For how many pieces more the platoon keeps down after the shells.
+    surprises_for: u32,
+    /// For how many pieces the platoon has shot at them.
+    shot_at_for: u32,
 }
 
 impl UnitBattle {
@@ -116,6 +138,7 @@ impl UnitBattle {
             outside: 0,
             outside_on: Footing::behind(Cover::Trees),
             odds: Odds::EVEN,
+            drill: FinnishDrill::default(),
             in_tanks: Footing::EVEN,
             finns: PLATOON,
             bunkers: 2,
@@ -137,7 +160,7 @@ impl UnitBattle {
         outside_on: Footing,
         bunkers: usize,
         attackers: Attackers,
-        odds: Odds,
+        (odds, drill): (Odds, FinnishDrill),
     ) -> Self {
         let (in_the_trench, outside) = if entrenched { (men, 0) } else { (0, men) };
         Self {
@@ -145,11 +168,12 @@ impl UnitBattle {
             outside,
             outside_on,
             odds,
+            drill,
             in_tanks: attackers.in_tanks,
             finns: men,
             bunkers,
             withdrew_at: None,
-            attack: Some(Attack::of(attackers.men, attackers.tanks)),
+            attack: Some(Attack::by(attackers)),
             waves_sent: WAVES,
             next_wave_at: u64::MAX,
             past_the_line: 0,
@@ -315,16 +339,29 @@ impl UnitBattle {
         let distance = (LINE + marched - attack.front).abs();
         let closeness = (1.0 - distance / FURTHEST_SHOT).max(0.0);
         let down = attack.keeps_the_platoon_down();
-        if !down && !marching {
+        let waits = self.drill.holds_fire
+            && self.withdrew_at.is_none()
+            && attack.shot_at_for == 0
+            && distance > HOLDS_FIRE_UNTIL;
+        let keeps_down = attack.surprises_for > 0;
+        attack.surprises_for = attack.surprises_for.saturating_sub(1);
+        if !down && !marching && !waits && !keeps_down {
             self.platoon_shoots(attack, closeness, random);
+            attack.shot_at_for += 1;
         }
         if !down && !attack.beaten {
             let shots = shots(attack.men, RELOAD) / 2.0;
-            let aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
+            let mut aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
+            if waits {
+                aim *= AT_NOBODY_SEEN;
+            }
             self.under_fire(shots, aim, random);
         }
         if attack.tanks_at > LINE - SEES_ALONE_WITHIN {
             self.fight_tanks(attack, down, random);
+        }
+        if attack.blows_up_bunkers && !attack.beaten && distance <= ASSAULTS_WITHIN {
+            self.lose_bunkers(1.0, BUNKER_BLOWN_UP, random);
         }
         if attack.fallen >= attack.breaks_at {
             attack.beaten = true;
@@ -340,6 +377,9 @@ impl UnitBattle {
         aim *= self.odds.ours;
         if attack.beaten {
             aim *= AT_THEIR_BACKS;
+        }
+        if self.drill.holds_fire && attack.shot_at_for < SURPRISES_FOR {
+            aim *= BY_SURPRISE;
         }
         // Someone has to work them.
         let machine_guns = self.bunkers.min(self.in_the_trench);
@@ -386,7 +426,9 @@ impl UnitBattle {
         // Only the Platoon Leader is left to go after them.
         let nobody_hunts = self.withdrew_at.is_some() || self.standing() <= 1;
         if attack.tanks_at > LINE && !nobody_hunts {
-            let chance = if attack.escorts_tanks() {
+            // Tanks that were let past have lost their infantry, unless it keeps right behind them.
+            let are_alone = self.drill.lets_tanks_pass && !attack.behind_tanks;
+            let chance = if attack.escorts_tanks() && !are_alone {
                 ESCORTED_TANK_DESTROYED
             } else {
                 LONE_TANK_DESTROYED
@@ -397,12 +439,16 @@ impl UnitBattle {
             self.tanks_destroyed += destroyed;
         }
         if !down {
-            let destroyed = hits(attack.tanks as f32, BUNKER_DESTROYED, random).min(self.bunkers);
-            self.bunkers -= destroyed;
-            if self.withdrew_at.is_none() {
-                // One of the men inside falls with it.
-                self.in_the_trench = self.in_the_trench.saturating_sub(destroyed);
-            }
+            self.lose_bunkers(attack.tanks as f32, BUNKER_DESTROYED, random);
+        }
+    }
+
+    fn lose_bunkers(&mut self, tries: f32, chance: f32, random: &mut SeededRandom) {
+        let destroyed = hits(tries, chance, random).min(self.bunkers);
+        self.bunkers -= destroyed;
+        if self.withdrew_at.is_none() {
+            // One of the men inside falls with it.
+            self.in_the_trench = self.in_the_trench.saturating_sub(destroyed);
         }
     }
 
@@ -426,7 +472,22 @@ impl Attack {
             tanks,
             tanks_at: -EDGE,
             beaten: false,
+            behind_tanks: false,
+            blows_up_bunkers: false,
+            surprises_for: 0,
+            shot_at_for: 0,
         }
+    }
+
+    fn by(attackers: Attackers) -> Self {
+        let mut attack = Self::of(attackers.men, attackers.tanks);
+        attack.behind_tanks = attackers.behind_tanks;
+        attack.blows_up_bunkers = attackers.drill.blows_up_bunkers;
+        if attackers.drill.follows_the_barrage {
+            attack.front = RIGHT_BEHIND_THE_SHELLS;
+            attack.surprises_for = KEEPS_DOWN_FOR;
+        }
+        attack
     }
 
     fn is_over(&self) -> bool {
