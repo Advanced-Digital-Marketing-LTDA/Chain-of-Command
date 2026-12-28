@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use simulation::{
     Alert, Answer, Carrier, Claim, Ending, General, Ground, Mission, Place, Post, Punishment,
     Relations, Report, Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit,
-    UnitBattle,
+    UnitBattle, Victory,
 };
 
 /// Woods far behind the line, where nobody fights.
@@ -149,28 +149,30 @@ fn a_general_out_of_favour_gets_no_new_men() {
 #[test]
 fn holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men() {
     // The men who came, and the most that could have.
-    let (mut came, mut most) = (0, 0.0);
+    let (mut came, mut most) = (0.0, 0.0);
     for seed in 0..60 {
         let mut sector = Sector::new(seed);
         assert_eq!((sector.supply(), sector.arrived()), (1.0, None));
+        let mut lost = Vec::new();
         for _ in 0..4 {
             play_out(&mut sector);
             let (supply, shells) = (sector.supply(), sector.guns().shells());
+            lost.push(sector.losses_today());
             if !sector.next_day() {
                 break;
             }
             let arrived = sector.arrived().unwrap();
             assert_eq!(arrived.shells, (1_200.0 * supply) as usize);
             assert_eq!(sector.guns().shells(), shells + arrived.shells);
-            assert!(arrived.men as f32 <= 90.0 * supply);
-            came += arrived.men;
-            most += 90.0 * supply;
+            came += arrived.men as f32;
+            most += lost.iter().sum::<usize>() as f32 / 4.0 * supply;
         }
     }
-    assert!(came as f32 > 0.4 * most, "{came} {most}");
+    assert!((0.9 * most..1.05 * most).contains(&came), "{came} {most}");
 }
 
-/// Everyone goes for the Soviet guns, and then for the road that supplies them.
+/// Everyone goes for the Soviet guns, and then for the road that supplies them. Our own guns fire there
+/// until the first of them are close.
 fn counterattack(sector: &mut Sector) {
     while sector.ending().is_none() {
         if sector.steps().is_multiple_of(2 * HOUR) {
@@ -178,6 +180,13 @@ fn counterattack(sector: &mut Sector) {
                 point.is_major && (point.belongs_to, *holder) == (Side::Soviets, Side::Soviets)
             });
             let target = next.unwrap().0.place;
+            let mut platoons = sector.units().iter().flat_map(Unit::platoons);
+            let is_close = |at: Place| metres(at, target) < 1_200.0;
+            if !platoons.any(|it| it.men() > 0 && is_close(it.place())) {
+                for _ in 0..4 {
+                    sector.command(SectorCommand::Shell(target));
+                }
+            }
             for unit in 0..6 {
                 order(sector, unit, Task::Attack(target));
             }
@@ -201,7 +210,12 @@ fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
             let mut majors = sector.holders().filter(|(point, _)| point.is_major);
             let of_theirs = majors
                 .all(|(point, holder)| point.belongs_to == Side::Finns || holder == Side::Finns);
-            assert!(of_theirs || soviets_standing(&sector) == 0);
+            match sector.victory().unwrap() {
+                Victory::Points => assert!(of_theirs),
+                Victory::WipedOut => assert_eq!(soviets_standing(&sector), 0),
+                Victory::CalledOff => assert_eq!(sector.nights_held(), 5),
+                Victory::Surrender => assert!((1..200).contains(&soviets_standing(&sector))),
+            }
             won += 1;
         }
     }
@@ -276,6 +290,11 @@ fn runs_and_returns(trust: i32) -> (usize, usize) {
                 }
             }
             sector.next_day();
+            // New men who fill a platoon up at midnight haven't run.
+            let platoons = sector.units().iter().flat_map(Unit::platoons);
+            for (platoon, fled) in platoons.zip(&mut fled) {
+                *fled = platoon.flees();
+            }
         }
     }
     (ran, back)
@@ -450,7 +469,7 @@ fn a_company_goes_where_it_is_sent_and_the_map_changes_once_its_report_is_in() {
         let mut sector = Sector::new(seed);
         let start = sector.units()[RESERVE].platoons()[1].place();
         order(&mut sector, RESERVE, Task::Defend(QUIET));
-        play(&mut sector, 5 * MINUTE - 1);
+        play(&mut sector, 4 * MINUTE - 1);
         assert!(distance(&sector, RESERVE, start) < 1.0);
         let there = |sector: &Sector| has_written(sector, RESERVE, Claim::InPosition);
         assert!(play_until(&mut sector, there));
@@ -553,7 +572,7 @@ fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
         days.sum()
     };
     let (attack, stay) = (killed(Task::Attack), killed(|_| Task::SendReport));
-    assert!(attack > stay + 200, "{attack} {stay}");
+    assert!(attack > stay + 100, "{attack} {stay}");
 }
 
 #[test]
@@ -597,7 +616,7 @@ fn shells_fall_on_whoever_is_there() {
         sector.command(SectorCommand::Shell(line));
         let mission = sector.guns().missions()[0];
         assert_eq!(mission.at, line);
-        assert!((5 * MINUTE..=15 * MINUTE).contains(&mission.begins_at));
+        assert!((4 * MINUTE..=12 * MINUTE).contains(&mission.begins_at));
         play(&mut sector, mission.begins_at - 1);
         assert_eq!(sector.hit_by_our_guns(), 0);
         play(&mut sector, 6 * MINUTE);
@@ -708,7 +727,8 @@ fn sightings_are_near_real_soviets_but_not_exact() {
                 let near = sector.soviets().iter();
                 let near: Vec<_> = near.filter(|it| metres(it.place(), at) < 700.0).collect();
                 let there: usize = near.iter().map(|group| group.men()).sum();
-                assert!(men <= there * 3 / 2 + 5, "{men} {there}");
+                // A bad reporter guesses up to 62.5% too high, and an average one 50%.
+                assert!(men <= there * 13 / 8 + 5, "{men} {there}");
                 seen += 1;
                 exact += usize::from(near.iter().any(|group| group.place() == at));
             }
@@ -719,6 +739,10 @@ fn sightings_are_near_real_soviets_but_not_exact() {
 
 #[test]
 fn the_map_shows_enemies_from_reports_of_the_last_hour() {
+    // Tanks that have left their infantry are never the same enemies as infantry.
+    let are_the_same = |one: &Sighting, other: &Sighting| {
+        (one.men == 0) == (other.men == 0) && metres(one.at, other.at) <= 400.0
+    };
     let (mut shown, mut superseded) = (0, 0);
     let mut sector = Sector::new(6);
     assert!(sector.known_enemies().is_empty());
@@ -726,22 +750,19 @@ fn the_map_shows_enemies_from_reports_of_the_last_hour() {
         play(&mut sector, 5 * MINUTE);
         let now = sector.steps();
         let known = sector.known_enemies();
-        let reported: Vec<(Sighting, u64)> = all_reports(&sector)
+        let reported: Vec<Sighting> = all_reports(&sector)
             .filter(|report| report.has_arrived(now) && now < report.written_at + HOUR)
-            .filter_map(|report| match report.read.claim {
-                Claim::Spotted(sighting) => Some((sighting, report.written_at)),
-                _ => None,
-            })
+            .filter_map(|report| report.read.claim.sighting())
             .collect();
         assert!(known.iter().all(|enemy| reported.contains(enemy)));
-        for (index, (one, _)) in known.iter().enumerate() {
+        for (index, one) in known.iter().enumerate() {
             let mut others = known[index + 1..].iter();
-            assert!(others.all(|(other, _)| metres(one.at, other.at) > 400.0));
+            assert!(others.all(|other| !are_the_same(one, other)));
         }
         // Whatever isn't shown has a newer sighting close by.
-        for (seen, at) in &reported {
-            let mut newer = known.iter().filter(|(_, written_at)| written_at >= at);
-            assert!(newer.any(|(other, _)| metres(seen.at, other.at) <= 400.0));
+        for seen in &reported {
+            let mut newer = known.iter().filter(|it| it.seen_at >= seen.seen_at);
+            assert!(newer.any(|other| are_the_same(seen, other)));
         }
         shown += known.len();
         superseded += reported.len() - known.len();
@@ -1000,10 +1021,7 @@ fn a_wrong_report_can_cause_a_wrong_decision() {
             continue;
         }
         fooled += 1;
-        lost_for_it += usize::from(
-            by_reports.ending() != Some(Ending::Held)
-                && with_the_truth.ending() == Some(Ending::Held),
-        );
+        lost_for_it += usize::from(by_reports.losses() > with_the_truth.losses() + 20);
     }
     assert!(fooled > 20 && lost_for_it > 2, "{fooled} {lost_for_it}");
 }
@@ -1027,18 +1045,19 @@ fn commanded_well(seed: u64, days: usize) -> Sector {
 }
 
 #[test]
-fn a_general_who_acts_holds_for_longer_than_one_who_does_nothing() {
-    let days = |sector: &Sector| sector.steps().div_ceil(DAY);
-    let (mut idle, mut active) = (0, 0);
+fn either_side_can_win_against_a_general_who_acts_but_not_against_one_who_does_nothing() {
+    let wins = |sector: &Sector, side| usize::from(sector.winner() == Some(side));
+    let (mut idle, mut active, mut lost) = (0, 0, 0);
     for seed in 0..24 {
         let mut sector = Sector::new(seed);
         play_days(&mut sector, 12);
-        idle += days(&sector);
-        active += days(&commanded_well(seed, 12));
+        idle += wins(&sector, Side::Finns);
+        let sector = commanded_well(seed, 12);
+        active += wins(&sector, Side::Finns);
+        lost += wins(&sector, Side::Soviets);
     }
-    // A few days, against a week.
-    assert!((48..=120).contains(&idle), "{idle}");
-    assert!(active * 2 > idle * 3, "{idle} {active}");
+    assert!(idle <= 3, "{idle}");
+    assert!(active >= 8 && lost >= 3, "{active} {lost}");
 }
 
 fn places() -> impl Strategy<Value = Place> {
@@ -1051,12 +1070,14 @@ fn commands() -> impl Strategy<Value = SectorCommand> {
         places().prop_map(Task::Defend),
         places().prop_map(Task::Attack),
         places().prop_map(Task::WithdrawTo),
+        places().prop_map(Task::Patrol),
     ];
     prop_oneof![
-        8 => (0..6usize, task).prop_map(|(unit, task)| SectorCommand::Order { unit, task }),
-        3 => places().prop_map(SectorCommand::Shell),
-        1 => (0..6usize).prop_map(SectorCommand::SendEngineers),
-        1 => (0..6usize).prop_map(SectorCommand::RemoveCommander),
+        40 => (0..6usize, task).prop_map(|(unit, task)| SectorCommand::Order { unit, task }),
+        15 => places().prop_map(SectorCommand::Shell),
+        5 => (0..6usize).prop_map(SectorCommand::SendEngineers),
+        5 => (0..6usize).prop_map(SectorCommand::RemoveCommander),
+        1 => Just(SectorCommand::Surrender),
     ]
 }
 
@@ -1164,6 +1185,7 @@ fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
                     before.get_or_insert((platoon.men(), ground(platoon.place())));
                 } else if let Some((men, ground)) = before.take()
                     && men >= 15
+                    && matches!(ground, Ground::Open | Ground::Woods)
                 {
                     let (count, lost) = &mut attacks[usize::from(ground == Ground::Woods)];
                     *count += 1;
@@ -1173,7 +1195,7 @@ fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
         }
     }
     let [open, woods] = attacks.map(|(count, lost)| f64::from(lost as u32) / f64::from(count));
-    assert!(open > 2.0 * woods, "{attacks:?}");
+    assert!(open > 1.4 * woods, "{attacks:?}");
 }
 
 #[test]

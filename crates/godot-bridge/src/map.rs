@@ -45,19 +45,21 @@ pub fn place(vector: Vector2i) -> Place {
     }
 }
 
-pub fn describe_enemies(seen: Sighting) -> VarDictionary {
-    vdict! {
-        "at" => vector(seen.at),
-        "men" => count(seen.men),
-        "tanks" => count(seen.tanks),
+impl WarSession {
+    pub fn describe_enemies(&self, seen: Sighting) -> VarDictionary {
+        vdict! {
+            "at" => vector(seen.at),
+            "men" => count(seen.men),
+            "tanks" => count(seen.tanks),
+            "seen_at" => self.time_at(seen.seen_at),
+        }
     }
-}
 
-/// The enemies that a Report is about, or nothing.
-pub fn enemies_in(claim: Claim) -> VarDictionary {
-    match claim {
-        Claim::Spotted(seen) => describe_enemies(seen),
-        _ => VarDictionary::new(),
+    /// The enemies that a Report is about, or nothing.
+    pub fn enemies_in(&self, claim: Claim) -> VarDictionary {
+        let seen = claim.sighting();
+        seen.map(|seen| self.describe_enemies(seen))
+            .unwrap_or_default()
     }
 }
 

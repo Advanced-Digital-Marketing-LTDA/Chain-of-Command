@@ -2,8 +2,12 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::commander::{Aim, Sender};
 use crate::day::is_dark;
+use crate::footing::{Digging, Footing};
+use crate::links::GroupRadio;
 use crate::morale::Morale;
+use crate::platoon::Attackers;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
@@ -11,12 +15,15 @@ use crate::{Ground, Place, SeededRandom, Terrain};
 
 /// How long a detachment gathers in the woods before it attacks.
 const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
-/// How long a beaten group rests before it comes again, and the fewest men who do.
-const RESTS: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(90 * 60);
+/// How long a beaten group rests before it can be sent out again, and the fewest men who can.
+const RESTS: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(30 * 60);
 const COMES_AGAIN: usize = 25;
+/// How much faster tanks are without their infantry.
+const FASTER_ALONE: f32 = 1.5;
 /// Trust in the Soviet officers.
 const TRUST: i32 = 50;
-/// Fifty men, some with tanks, who move and fight as one.
+
+/// Fifty men, some with tanks, who move and fight as one until the tanks go on alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub(crate) men: usize,
@@ -26,7 +33,11 @@ pub struct Group {
     way: Vec<Point>,
     pub(crate) gathers_at: Point,
     crosses_at: Point,
-    pub(crate) target: Point,
+    /// What its commander wants it to do.
+    pub(crate) aim: Aim,
+    /// Which groups it goes with, and its place among them.
+    pub(crate) detachment: usize,
+    pub(crate) beside: usize,
     pub(crate) doing: Doing,
     /// Whether the guns still have a barrage for its first attack.
     pub(crate) has_a_barrage: bool,
@@ -36,22 +47,24 @@ pub struct Group {
     pub(crate) by_night: bool,
     /// Whether it stays behind to guard its target.
     pub(crate) guards: bool,
+    pub(crate) radio: GroupRadio,
+    /// Where its commander wants it to go and defend, and when it hears of it.
+    pub(crate) told: Option<(u64, Place)>,
+    pub(crate) digging: Digging,
     pub(crate) morale: Morale,
 }
 
-/// Where a group goes, and when it sets out.
+/// Where a group goes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Plan {
-    pub sets_out: u64,
+    pub aim: Aim,
     pub gathers_at: Point,
     pub crosses_at: Point,
-    pub target: Point,
-    pub by_night: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Doing {
-    /// Waiting to set out for the place where it gathers.
+    /// Waiting for its commander to send it out, which doesn't happen before this.
     Waiting(u64),
     Gathering(u64),
     Attacking,
@@ -65,6 +78,7 @@ pub(crate) enum Doing {
 impl Group {
     /// Men who stay to guard this place.
     pub(crate) fn guarding(men: usize, place: Point) -> Self {
+        let aim = Aim::directly(place.into());
         Self {
             men,
             tanks: 0,
@@ -72,12 +86,17 @@ impl Group {
             way: Vec::new(),
             gathers_at: place,
             crosses_at: place,
-            target: place,
+            aim,
+            detachment: 0,
+            beside: 0,
             doing: Doing::Holding,
             has_a_barrage: false,
             fights: false,
             by_night: false,
             guards: true,
+            radio: GroupRadio::new(men),
+            told: None,
+            digging: Digging::DONE,
             morale: Self::usual_morale(1.0),
         }
     }
@@ -88,6 +107,7 @@ impl Group {
             tanks,
             doing: Doing::Waiting(u64::MAX),
             guards: false,
+            digging: Digging::default(),
             ..Self::guarding(men, at)
         }
     }
@@ -95,22 +115,52 @@ impl Group {
     pub(crate) fn follows(&mut self, plan: Plan) {
         self.gathers_at = plan.gathers_at;
         self.crosses_at = plan.crosses_at;
-        self.target = plan.target;
-        self.by_night = plan.by_night;
-        self.has_a_barrage = true;
-        self.doing = Doing::Waiting(plan.sets_out);
+        self.aim = plan.aim;
+    }
+
+    /// Stays where it is until its commander sends it out, at this time or later.
+    pub(crate) fn waits_until(&mut self, sets_out: u64, by_night: bool) {
+        self.by_night = by_night;
+        self.doing = Doing::Waiting(sets_out);
         self.way.clear();
+    }
+
+    /// Whether it can be sent out now.
+    pub(crate) fn sets_out(&self, now: u64) -> bool {
+        let waits = matches!(self.doing, Doing::Waiting(until) if now >= until);
+        waits && self.is_there() && !self.fights
+    }
+
+    /// Goes to the woods in front of the line.
+    pub(crate) fn goes_to_gather(&mut self, now: u64, random: &mut SeededRandom) {
+        self.doing = Doing::Gathering(now + random.pick(GATHERS));
+        self.set_out(self.gathers_at);
+    }
+
+    /// Goes straight to one of the Soviets' own places and stays there.
+    pub(crate) fn defends(&mut self, place: Place) {
+        self.aim = Aim::directly(place);
+        self.crosses_at = place.into();
+        self.doing = Doing::Attacking;
+        self.set_out(self.crosses_at);
     }
 
     /// Whether tanks can drive all the way.
     pub(crate) fn can_drive(&self, plan: &Plan) -> bool {
         let terrain = Terrain::summa();
         let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
-        drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.target)
+        drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.aim.target.into())
     }
 
     pub(crate) fn usual_morale(supply: f32) -> Morale {
         Morale::usual(TRUST, supply)
+    }
+
+    /// Others attack together with it.
+    pub(crate) fn is_joined_by(&mut self, men: usize, tanks: usize) {
+        self.men += men;
+        self.tanks += tanks;
+        self.radio.is_joined_by(men);
     }
 
     /// What a fight has left of it.
@@ -129,13 +179,48 @@ impl Group {
     }
 
     /// Whether it has taken this place and stays there.
-    pub(crate) fn holds(&self, place: Point) -> bool {
-        self.doing == Doing::Holding && !self.fights && !self.guards && self.target == place
+    pub(crate) fn holds(&self, place: Place) -> bool {
+        self.doing == Doing::Holding && !self.fights && !self.guards && self.aim.target == place
     }
 
     /// Whether everyone who is left has gone back to the Soviet base, or nobody is left.
     pub(crate) fn is_gone(&self) -> bool {
         !self.fights && !self.is_there()
+    }
+
+    pub(crate) fn footing(&self) -> Footing {
+        Footing::of_infantry(self.at, self.digging)
+    }
+
+    /// How it reaches its commander.
+    pub(crate) fn sender(&self, now: u64) -> Sender {
+        if self.radio.works(now) {
+            Sender::Radio
+        } else {
+            Sender::Runner(self.at.north)
+        }
+    }
+
+    /// It goes to defend a place once it hears that it should, even if it has set out to attack by then.
+    /// Whoever fights goes when that is over.
+    pub(crate) fn hears(&mut self, now: u64) {
+        if self.fights || !self.is_there() {
+            return;
+        }
+        if let Some((_, place)) = self.told.take_if(|(at, _)| now >= *at) {
+            self.defends(place);
+        }
+    }
+
+    pub(crate) fn as_attackers(&self) -> Attackers {
+        Attackers {
+            men: self.men,
+            tanks: self.tanks,
+            experience: self.morale.experience(),
+            on_foot: self.footing(),
+            in_tanks: Footing::of_tanks(self.at),
+            behind_tanks: false,
+        }
     }
 
     pub fn men(&self) -> usize {
@@ -155,6 +240,30 @@ impl Group {
         (self.men > 0 || self.tanks > 0) && self.doing != Doing::Gone
     }
 
+    /// Whether these are tanks without any infantry.
+    pub(crate) fn is_only_tanks(&self) -> bool {
+        self.men == 0 && self.tanks > 0
+    }
+
+    /// Its tanks drive on to its target alone, if there is a way for them.
+    pub(crate) fn sends_its_tanks_on(&mut self) -> Option<Self> {
+        if self.tanks == 0 {
+            return None;
+        }
+        let target = self.aim.target.into();
+        let mut way = Terrain::summa().route(self.at, target, Mover::Tanks)?;
+        way.reverse();
+        Some(Self {
+            men: 0,
+            tanks: std::mem::take(&mut self.tanks),
+            way,
+            doing: Doing::Attacking,
+            has_a_barrage: false,
+            fights: false,
+            ..self.clone()
+        })
+    }
+
     /// Whether it goes for any Finns it meets.
     pub(crate) fn attacks(&self) -> bool {
         matches!(self.doing, Doing::Attacking | Doing::Holding)
@@ -167,38 +276,41 @@ impl Group {
     /// Decides what to do next, and moves for this many seconds.
     pub(crate) fn go_on(&mut self, now: u64, seconds: f32, random: &mut SeededRandom) {
         let is_ready = self.morale.is_calm() && (self.by_night || !is_dark(now));
+        let target = self.aim.target.into();
         match self.doing {
-            Doing::Waiting(until) if now >= until => {
-                let there_until = now + random.pick(GATHERS);
-                self.doing = Doing::Gathering(there_until);
-                self.set_out(self.gathers_at);
-            }
             // Whoever arrives late still waits for a moment.
             Doing::Gathering(until) if now >= until && self.way.is_empty() && is_ready => {
                 self.doing = Doing::Attacking;
                 self.set_out(self.crosses_at);
             }
             Doing::Attacking if self.way.is_empty() => {
-                if self.at.distance(self.target) < 1.0 {
+                if self.at.distance(target) < 1.0 {
                     self.doing = Doing::Holding;
                 } else {
-                    self.set_out(self.target);
+                    self.set_out(target);
                 }
             }
+            // Nobody is there to guard them at night.
+            Doing::Holding if self.is_only_tanks() && is_dark(now) => self.retreats(),
             // A fight can have drawn it away.
-            Doing::Holding if self.way.is_empty() && self.at != self.target => {
-                self.set_out(self.target);
+            Doing::Holding if self.way.is_empty() && self.at != target => {
+                self.set_out(target);
             }
             Doing::Retreating if self.way.is_empty() => {
                 self.doing = if self.is_spent() {
                     Doing::Gone
                 } else {
-                    Doing::Gathering(now + random.pick(RESTS))
+                    Doing::Waiting(now + random.pick(RESTS))
                 };
             }
             _ => {}
         }
-        self.at = advance(self.at, &mut self.way, Mover::Foot, seconds);
+        let faster = if self.is_only_tanks() {
+            FASTER_ALONE
+        } else {
+            1.0
+        };
+        self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
     }
 
     /// Goes straight at these Finns.
@@ -214,15 +326,19 @@ impl Group {
         self.men < COMES_AGAIN
     }
 
-    /// Shells hit each of its men with this chance, and those who are left may run back.
-    pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) {
+    /// Shells hit each of its men with this chance. Returns whether those who are left break.
+    pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) -> bool {
         let fallen = hits(self.men as f32, chance, random);
         self.has_left(self.men - fallen, self.tanks);
         self.morale.is_shelled();
-        let runs = self.morale.breaks(0, random).is_some();
-        if !self.is_retreating() && (self.is_spent() || runs) {
-            self.retreats();
-        }
+        let breaks = self.morale.breaks(0, random).is_some();
+        !self.is_retreating() && (self.is_spent() || breaks)
+    }
+
+    /// Gives up to the Finns around it. Returns how many men that is.
+    pub(crate) fn surrenders(&mut self) -> usize {
+        self.tanks = 0;
+        std::mem::take(&mut self.men)
     }
 
     pub(crate) fn retreats(&mut self) {
@@ -273,4 +389,26 @@ pub(crate) fn advance(
         way.pop();
     }
     at
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_order_to_defend_reaches_a_group_that_attacks_and_waits_for_the_end_of_its_fight() {
+        let place = Terrain::LAHDE;
+        let mut group = Group::arriving(50, 0, Point::from(Terrain::SUMMA_VILLAGE));
+        group.doing = Doing::Attacking;
+        group.told = Some((10, place));
+        let before = group.clone();
+        group.hears(9);
+        assert_eq!(group, before);
+        group.fights = true;
+        group.hears(10);
+        assert_eq!(group.told, Some((10, place)));
+        group.fights = false;
+        group.hears(11);
+        assert_eq!((group.told, group.aim.target), (None, place));
+    }
 }

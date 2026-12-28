@@ -21,6 +21,13 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 - The first few fights teach the most. A veteran is about half again as good as a new man.
 - New men bring little, so a platoon that is filled up with them gets worse until they have fought. They learn faster next to veterans.
 
+## Commanders
+
+- The generals of both sides have a skill that starts from who really commanded. It grows by 1% per day in the pilot, and by 1% per battle in the wider game.
+- An AI general uses good tactics more often with it. For the player, both count: their decisions and their character's skill, which speeds up the Staff and steadies the men.
+- [The Situation Map and the Sector](situation-map.md) lists the tactics and their effects.
+- Platoon Leaders, squad leaders and soldiers get tactics of their own [later](pilot-plan.md#later-tactics-by-skill-on-the-ground).
+
 ## The player's own character
 
 - Their Skills and experience change what they do themselves: how well they shoot, how hard they are to see and hit, and their own nerve.
@@ -36,3 +43,11 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - Part 2 of the Branch General's sector has the experience that steadies Morale.
 - Part 3 has the Skills, together with the company commanders' own Standing, Trust and Fear.
+- The jobs' own Skills come later.
+
+## What part 3 uses
+
+- Everyone starts within 20% of average in each Skill. The Finns are 10% better at fieldcraft.
+- An attack teaches a new man 12% of what there is to learn, and up to 42% if it costs many of his comrades. A lost attack teaches as much, to the player's own character too. A Patrol teaches its company 15%, and a fight teaches an officer 15%.
+- Shells teach a little too: half a percent for every one that lands close to a man in the player's platoon.
+- Someone is seasoned from 25% on and a veteran from 60%.

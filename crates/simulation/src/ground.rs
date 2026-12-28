@@ -41,6 +41,10 @@ impl Bunker {
     }
 }
 
+/// How close a shell has to land to kill someone in the open, on average for the guns of the time.
+/// About 40 shells on 100 by 100 yards then kill one man in five, as British studies of the war found.
+const IN_THE_OPEN: f32 = 4.2;
+
 /// What someone stands in or behind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cover {
@@ -64,18 +68,24 @@ impl Cover {
     /// How close a shell has to land to kill.
     pub(crate) fn shell_kills_within(self) -> f32 {
         match self {
-            Self::None | Self::Trees => 5.0,
+            Self::None => IN_THE_OPEN,
+            Self::Trees => 3.8,
             Self::Trench => 1.2,
             Self::Bunker => 0.0,
         }
     }
 
-    /// The chance that at least one of these shells kills a man, if they fall anywhere in an area of
-    /// this many square metres.
-    pub(crate) fn hit_by(self, shells: f32, area: f32) -> f32 {
-        let deadly = std::f32::consts::PI * self.shell_kills_within().powi(2);
-        1.0 - (1.0 - deadly / area).powf(shells)
+    /// How much of the ground on which a shell kills in the open is left.
+    pub(crate) fn shells_left(self) -> f32 {
+        (self.shell_kills_within() / IN_THE_OPEN).powi(2)
     }
+}
+
+/// The chance that at least one of these shells kills a man, if they fall anywhere in an area of this
+/// many square metres. `left` is how much his cover leaves of the ground on which a shell kills.
+pub(crate) fn hit_by_shells(left: f32, shells: f32, area: f32) -> f32 {
+    let deadly = left * std::f32::consts::PI * IN_THE_OPEN.powi(2);
+    1.0 - (1.0 - deadly / area).powf(shells)
 }
 
 impl Works {

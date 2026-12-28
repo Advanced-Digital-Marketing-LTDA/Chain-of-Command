@@ -36,8 +36,6 @@ pub struct StrategicPoint {
     pub is_major: bool,
     /// Who holds it on the first day.
     pub belongs_to: Side,
-    /// Its part in the shells and men that reach whoever holds it.
-    brings: u32,
 }
 
 const fn point(
@@ -45,7 +43,6 @@ const fn point(
     (east, north): (i32, i32),
     feature: Feature,
     belongs_to: Side,
-    brings: u32,
 ) -> StrategicPoint {
     StrategicPoint {
         name,
@@ -53,7 +50,6 @@ const fn point(
         feature,
         is_major: false,
         belongs_to,
-        brings,
     }
 }
 
@@ -65,85 +61,77 @@ const fn major(point: StrategicPoint) -> StrategicPoint {
 }
 
 impl StrategicPoint {
+    /// Whether the men and supplies of the side it belongs to come through here.
+    pub fn brings_supplies(&self) -> bool {
+        matches!(
+            self.feature,
+            Feature::Supplies | Feature::Road | Feature::Crossroads
+        )
+    }
+
     pub const ALL: [Self; 13] = [
         major(point(
             "Summa",
             (3_300, 2_650),
             Feature::Village,
             Side::Finns,
-            2,
         )),
         major(point(
             "Lähde road junction",
             (4_700, 4_050),
             Feature::Crossroads,
             Side::Finns,
-            2,
         )),
         major(point(
             "Soviet guns",
             (2_600, 640),
             Feature::Guns,
             Side::Soviets,
-            2,
         )),
         major(point(
             "Soviet supply road",
             (5_880, 700),
             Feature::Road,
             Side::Soviets,
-            3,
         )),
-        point("Hill 65.5", (5_700, 2_400), Feature::Hill, Side::Finns, 0),
-        point("West hill", (2_300, 2_700), Feature::Hill, Side::Finns, 0),
+        point("Hill 65.5", (5_700, 2_400), Feature::Hill, Side::Finns),
+        point("West hill", (2_300, 2_700), Feature::Hill, Side::Finns),
         point(
             "Summa crossroads",
             (2_900, 3_600),
             Feature::Crossroads,
             Side::Finns,
-            2,
         ),
         point(
             "Rear crossroads",
             (2_300, 4_700),
             Feature::Crossroads,
             Side::Finns,
-            1,
         ),
         point(
             "West supply point",
             (1_700, 5_900),
             Feature::Supplies,
             Side::Finns,
-            3,
         ),
         point(
             "East supply point",
             (5_080, 5_900),
             Feature::Supplies,
             Side::Finns,
-            3,
         ),
-        point(
-            "Soviet hill",
-            (3_200, 1_100),
-            Feature::Hill,
-            Side::Soviets,
-            0,
-        ),
+        point("Soviet hill", (3_200, 1_100), Feature::Hill, Side::Soviets),
         point(
             "Soviet crossroads",
             (3_700, 700),
             Feature::Crossroads,
             Side::Soviets,
-            2,
         ),
         point(
             "Soviet supply point",
             (3_890, 60),
             Feature::Supplies,
             Side::Soviets,
-            3,
         ),
     ];
 }
@@ -189,6 +177,13 @@ impl Holders {
         majors.filter(|(_, holder)| *holder == side).count()
     }
 
+    /// Whether a side holds every major point that was its own.
+    pub fn holds_its_majors(&self, side: Side) -> bool {
+        self.each()
+            .filter(|(point, _)| point.is_major && point.belongs_to == side)
+            .all(|(_, holder)| holder == side)
+    }
+
     /// Whether a side has lost every major point that was its own.
     pub fn has_lost_everything(&self, side: Side) -> bool {
         self.each()
@@ -196,13 +191,21 @@ impl Holders {
             .all(|(_, holder)| holder != side)
     }
 
-    /// How much gets through to a side, where 1 is as much as on the first day.
+    /// How many of its own supply points, supply roads and crossroads a side still holds, and how many
+    /// it has. Those of the other side bring it nothing.
+    pub fn supply_points(&self, side: Side) -> (usize, usize) {
+        let own = self
+            .each()
+            .filter(|(point, _)| point.belongs_to == side && point.brings_supplies());
+        own.fold((0, 0), |(held, all), (_, holder)| {
+            (held + usize::from(holder == side), all + 1)
+        })
+    }
+
+    /// How much of its men and supplies gets through to a side, from 0 to 1.
     pub fn supply(&self, side: Side) -> f32 {
-        let holds = self.each().filter(|(_, holder)| *holder == side);
-        let now: u32 = holds.map(|(point, _)| point.brings).sum();
-        let first = StrategicPoint::ALL.iter();
-        let first = first.filter(|point| point.belongs_to == side);
-        now as f32 / first.map(|point| point.brings).sum::<u32>() as f32
+        let (held, all) = self.supply_points(side);
+        held as f32 / all as f32
     }
 
     /// How much faster than usual this side moves here.

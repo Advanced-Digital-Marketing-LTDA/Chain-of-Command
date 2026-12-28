@@ -19,7 +19,7 @@ const MAP_REACHES := Vector2(1600.0, 1200.0)
 const MAP_SIZE := Vector2(800.0, 600.0)
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
-const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers"]
+const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
 const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open or close the map\nR  send a Report\nO  read the Order\nH  hide or show this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
@@ -116,14 +116,17 @@ func show_war() -> void:
 	var lines: PackedStringArray = []
 	var strengths := _war.squad_strengths()
 	var moods := _war.squad_moods()
+	var seasonings := _war.squad_seasonings()
 	for squad in strengths.size():
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
 		var keeps_down := ", keeping down" if _war.is_down(squad) else ""
 		var hesitates := ", hesitating" if _war.hesitates(squad) else ""
-		var mood := ", " + moods[squad] if moods[squad] else ""
+		var mood := ", %s, %s" % [seasonings[squad], moods[squad]] if moods[squad] else ""
 		var ran := ", %s ran" % WarText.men(_war.men_running(squad)) if _war.men_running(squad) else ""
 		lines.append("%s%s: %s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, hesitates])
+	var you := _war.leader_state()
+	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var relations := _war.relations()
 	lines.append("Trust of your squads: %d of 100" % relations.trust)
 	lines.append("Standing with the Branch General: %d of 100" % relations.standing)
@@ -222,6 +225,8 @@ func _show_report() -> void:
 	for claim in _report_buttons:
 		_report_buttons[claim].disabled = on_foot and _war.possible_runners() == 0
 	_report_buttons["need_engineers"].visible = not _war.wire_cuts().is_empty()
+	for claim: String in WarText.RADIO_HELP:
+		_report_buttons[claim].visible = claim == _war.radio_needs()
 
 
 func _help() -> String:

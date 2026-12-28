@@ -5,6 +5,11 @@ const QUIET := Vector2i(6500, 5300)
 const SUMMA := Vector2i(3300, 2650)
 
 
+func _init() -> void:
+	# The Finns still hold a major Strategic Point after the first day.
+	war_seed = 9
+
+
 func play() -> void:
 	await press_button("Branch General")
 	var war: WarSession = game.war
@@ -25,6 +30,7 @@ func play() -> void:
 	check(reads("6th Company, ") and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
 	await press_button("Remove commander")
 	check(reads("A new commander is on the way") and reads("Fear: 15."), "removing a commander spreads Fear")
+	check(not reads("Fear of you:"), "nobody knows what the new commander thinks")
 
 	await press_key(KEY_5)
 	check(reads("5th Company, "), "a number chooses a company")
@@ -59,6 +65,16 @@ func play() -> void:
 	check(guns.missions.size() == 1 and guns.shells == 1050, "the guns are told to fire, with the shells they have")
 	await press_button("Send a Report")
 	check(reads("Send a Report: with the Staff."), "a demand for a Report waits for the Staff")
+	check(reads("Standing with you: 50.  Trust in you: 40.  Fear of you: 15.  Fights of the company: 0."), "each commander has their own Standing, Trust and Fear")
+	await press_key(KEY_6)
+	await press_key(KEY_P)
+	check(reads("Choose where ten men of the 6th Company"), "the game asks where a Patrol should go")
+	await click_map(QUIET)
+	order = war.unit_orders(5).back()
+	check(order.task == "patrol" and Vector2(order.to).distance_to(QUIET) < 10.0, "a Patrol is sent to the place that was clicked")
+	await fast_forward_until(func() -> bool: return _arrived().any(_is_from_a_patrol))
+	await frames(2)
+	check(reads("Our Patrol is back and saw nobody"), "the Patrol's Report is read")
 
 	await fast_forward_until(func() -> bool: return _arrived().any(_is_news))
 	check(war.speed() == 1, "a Report slows time")
@@ -94,8 +110,29 @@ func play() -> void:
 	check(reads("18 December 1939") and reads("00:00"), "it begins at midnight")
 	check(war.strategic_points() == points, "whoever held a Strategic Point still does")
 	check(reads("Came at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
+	var held: Vector2i = war.supply_points().finns
+	check(reads("%d%% of your men and shells" % roundi(100.0 * held.x / held.y)), "the share of the supplies that gets through is shown")
+	check(reads("Your skill as a General: %d%%" % war.general_skill()), "the General's own skill is shown")
+	var nights: Vector2i = war.nights_held()
+	check(nights.y == 5 and reads("Nights held: %d of 5." % nights.x), "the nights that the Finns have held on are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
+	await press_button("Start a new war")
+	await press_button("Branch General")
+	war = game.war
+	await fast_forward_until(func() -> bool: return war.units().any(_needs_a_radio))
+	var asks := war.units().find_custom(_needs_a_radio)
+	await press_key(KEY_1 + asks as Key)
+	await press_button(WarText.RADIO_HELP[war.units()[asks].radio_needs])
+	check(not _needs_a_radio(war.units()[asks]), "a company that asks for a radio gets what it needs")
+	await press_button("Surrender")
+	check(war.ending() == "" and reads("The Soviets win the battle if you surrender."), "the game asks before it gives up")
+	await press_button("Fight on")
+	check(war.ending() == "" and offers("Surrender"), "a General who thinks again fights on")
+	await press_button("Surrender")
+	await press_button("Give up the battle")
+	check(war.winner() == "soviets" and war.victory() == "surrender", "a surrender ends the battle at once")
+	check(reads("You have surrendered") and reads("The Soviets have won") and not offers("On to 18 December"), "there is no next day")
 
 
 ## Clicks the Situation Map where this place is drawn.
@@ -122,6 +159,14 @@ func _arrived() -> Array[Dictionary]:
 	return arrived
 
 
+func _is_from_a_patrol(report: Dictionary) -> bool:
+	return report.read_claim == "patrol_saw_nobody"
+
+
 ## These don't slow time.
 func _is_news(report: Dictionary) -> bool:
 	return report.read_claim not in ["will_obey", "all_quiet"]
+
+
+func _needs_a_radio(unit: Dictionary) -> bool:
+	return unit.radio_needs != ""

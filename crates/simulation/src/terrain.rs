@@ -70,6 +70,8 @@ const ROWS: usize = (Terrain::DEPTH / SQUARE) as usize;
 const BETWEEN_PLATOONS: f32 = 350.0;
 /// A company goes into prepared trenches if they are this close to where it was sent.
 const TRENCH_WITHIN: f32 = 200.0;
+/// Beside a road, in metres from it.
+const BESIDE_A_ROAD: f32 = 100.0;
 /// How far a platoon looks for trees or houses to stand among.
 const COVER_WITHIN: i32 = 200;
 
@@ -185,8 +187,11 @@ impl Terrain {
 
     /// Places with a telephone wire to Headquarters.
     pub const TELEPHONES: &[Place] = places![
+        // In the trenches.
         1_250 2_320, 3_100 2_310, 5_250 2_400, 6_050 2_350, 4_700 3_750,
-        2_900 3_900
+        2_900 3_900,
+        // Summa, Lähde, and the supply points in the west and east.
+        3_300 2_650, 4_700 4_050, 1_700 5_900, 5_080 5_900
     ];
 
     pub fn summa() -> &'static Self {
@@ -221,6 +226,21 @@ impl Terrain {
         self.grounds[square_at(point)]
     }
 
+    /// What kind of ground a fight here is fought over. Men and tanks leave a road for what is beside
+    /// it.
+    pub(crate) fn fought_over(&self, point: Point) -> Ground {
+        match self.ground(point) {
+            Ground::Road => {
+                let beside = Point {
+                    east: point.east - BESIDE_A_ROAD,
+                    ..point
+                };
+                self.ground(beside.within_the_map())
+            }
+            ground => ground,
+        }
+    }
+
     pub(crate) fn is_on_a_hill(point: Point) -> bool {
         let on = |(top, reach): &(Place, i32)| point.distance((*top).into()) <= *reach as f32;
         Self::HILLS.iter().any(on)
@@ -230,6 +250,23 @@ impl Terrain {
     pub(crate) fn is_entrenched(point: Point) -> bool {
         let near = |trench: &&[Place]| along(trench, point).1 <= 30.0;
         Self::TRENCHES.iter().any(near)
+    }
+
+    /// The closest place in a trench, if one is this near.
+    pub(crate) fn trench_near(point: Point, within: f32) -> Option<Point> {
+        let trenches = Self::TRENCHES
+            .iter()
+            .map(|trench| (along(trench, point), *trench));
+        let nearest = trenches.min_by(|a, b| a.0.1.total_cmp(&b.0.1));
+        nearest
+            .filter(|((_, distance), _)| *distance <= within)
+            .map(|((metres, _), trench)| walk_along(trench, metres))
+    }
+
+    pub(crate) fn are_in_the_same_trench(one: Point, other: Point) -> bool {
+        let within = |trench: &[Place], point| along(trench, point).1 <= 100.0;
+        let mut trenches = Self::TRENCHES.iter();
+        trenches.any(|trench| within(trench, one) && within(trench, other))
     }
 
     /// Where the Staff puts the three platoons of a company that is sent here: in a prepared trench

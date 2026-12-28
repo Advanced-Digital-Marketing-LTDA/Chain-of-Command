@@ -1,0 +1,314 @@
+use serde::{Deserialize, Serialize};
+
+use crate::soviets::advance;
+use crate::terrain::{Mover, Point};
+use crate::war::steps_in;
+use crate::{Place, SeededRandom, Sighting, Terrain};
+
+pub(crate) const MEN: usize = 10;
+/// Whoever sends a Patrol keeps at least this many men.
+pub(crate) const LEAVES_BEHIND: usize = 15;
+/// How long it looks around once it is there.
+const LOOKS_FOR: u64 = steps_in(10 * 60);
+/// It sees this much farther than men in the line, because it looks for enemies and moves for a
+/// better view.
+pub(crate) const SEES_FARTHER: f32 = 1.5;
+/// It goes no closer to enemies than this.
+const KEEPS_AWAY: f32 = 250.0;
+/// Soviets this close can catch it, by day and by night. The chance is for every minute.
+const CAUGHT_WITHIN: f32 = 300.0;
+const CAUGHT_WITHIN_AT_NIGHT: f32 = 220.0;
+const IS_CAUGHT: f32 = 0.3;
+/// Chance that nobody gets away then. Otherwise half of them do.
+const ALL_ARE_LOST: f32 = 0.5;
+/// Enemies this close together are the same ones, seen again.
+const SAME_ENEMIES: f32 = 500.0;
+
+/// A few men who leave their company, look around at a place and come back. Nobody hears from them
+/// before that.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Patrol {
+    men: usize,
+    at: Point,
+    /// The rest of the way, with the next point last.
+    way: Vec<Point>,
+    doing: Doing,
+    /// When their company gives them up.
+    overdue_at: u64,
+    /// What they have really seen.
+    seen: Vec<Sighting>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Doing {
+    OnTheWay,
+    Looking { until: u64 },
+    ComingBack,
+}
+
+impl Patrol {
+    pub(crate) fn new(from: Point, to: Place, now: u64) -> Self {
+        let to = to.into();
+        let way = Terrain::summa().route(from, to, Mover::Skis);
+        let mut way = way.expect("skiers can go anywhere");
+        // Nobody misses them before they have had twice the time it takes to go there and back.
+        let there = seconds_for(from, &way);
+        way.reverse();
+        Self {
+            men: MEN,
+            at: from,
+            way,
+            doing: Doing::OnTheWay,
+            overdue_at: now + LOOKS_FOR + 4 * steps_in(there as u64),
+            seen: Vec::new(),
+        }
+    }
+
+    /// Men who are left.
+    pub fn men(&self) -> usize {
+        self.men
+    }
+
+    pub fn place(&self) -> Place {
+        self.at.into()
+    }
+
+    pub(crate) fn at(&self) -> Point {
+        self.at
+    }
+
+    pub(crate) fn seen(&self) -> &[Sighting] {
+        &self.seen
+    }
+
+    /// Whether nobody is left, and their company has given up on them.
+    pub(crate) fn is_missed(&self, now: u64) -> bool {
+        self.men == 0 && now >= self.overdue_at
+    }
+
+    /// Goes on for this many seconds, back to where its company is now. Returns whether it is back.
+    pub(crate) fn goes_on(&mut self, now: u64, seconds: f32, company: Point) -> bool {
+        const BACK_WITHIN: f32 = 50.0;
+        if self.men == 0 {
+            return false;
+        }
+        self.at = advance(self.at, &mut self.way, Mover::Skis, seconds);
+        if !self.way.is_empty() {
+            return false;
+        }
+        match self.doing {
+            Doing::OnTheWay => {
+                self.doing = Doing::Looking {
+                    until: now + LOOKS_FOR,
+                };
+            }
+            Doing::Looking { until } if now >= until => self.turns_back(company),
+            Doing::Looking { .. } => {}
+            Doing::ComingBack if self.at.distance(company) <= BACK_WITHIN => return true,
+            Doing::ComingBack => self.turns_back(company),
+        }
+        false
+    }
+
+    fn turns_back(&mut self, company: Point) {
+        self.doing = Doing::ComingBack;
+        let way = Terrain::summa().route(self.at, company, Mover::Skis);
+        self.way = way.expect("skiers can go anywhere");
+        self.way.reverse();
+    }
+
+    /// Remembers these enemies. Newer news of the same ones takes the place of older.
+    pub(crate) fn sees(&mut self, enemies: Vec<Sighting>) {
+        for new in enemies {
+            let is_new = |old: &Sighting| {
+                !old.is_same_kind_near(new, SAME_ENEMIES) || old.is_stronger_than(new)
+            };
+            self.seen.retain(is_new);
+            let is_known = |old: &Sighting| {
+                old.is_same_kind_near(new, SAME_ENEMIES) && old.is_stronger_than(new)
+            };
+            if !self.seen.iter().any(is_known) {
+                self.seen.push(new);
+            }
+        }
+    }
+
+    /// Looks from here if enemies are this close, or gets away if they have come closer since.
+    pub(crate) fn keeps_away(&mut self, nearest: f32, now: u64, company: Point) {
+        if self.men == 0 || nearest > KEEPS_AWAY {
+            return;
+        }
+        match self.doing {
+            Doing::OnTheWay => {
+                self.way.clear();
+                self.doing = Doing::Looking {
+                    until: now + LOOKS_FOR,
+                };
+            }
+            Doing::Looking { .. } => self.turns_back(company),
+            Doing::ComingBack => {}
+        }
+    }
+
+    /// Soviets this close may catch it in this minute. The better it hides, the closer they have to be.
+    pub(crate) fn may_be_caught(
+        &mut self,
+        nearest: f32,
+        dark: bool,
+        hides: f32,
+        company: Point,
+        random: &mut SeededRandom,
+    ) {
+        let within = if dark {
+            CAUGHT_WITHIN_AT_NIGHT
+        } else {
+            CAUGHT_WITHIN
+        };
+        if self.men == 0 || nearest > within / hides || !random.chance(IS_CAUGHT) {
+            return;
+        }
+        self.men = if random.chance(ALL_ARE_LOST) {
+            0
+        } else {
+            self.men / 2
+        };
+        if self.men > 0 && self.doing != Doing::ComingBack {
+            self.turns_back(company);
+        }
+    }
+}
+
+fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
+    let mut seconds = 0.0;
+    for &to in way {
+        let pace = Terrain::summa().ground(from).pace(Mover::Skis);
+        seconds += from.distance(to) / pace.expect("skiers can go anywhere");
+        from = to;
+    }
+    seconds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOME: Point = Point {
+        east: 5_400.0,
+        north: 2_400.0,
+    };
+    const THERE: Place = Place {
+        east: 5_400,
+        north: 1_300,
+    };
+
+    fn on_its_way() -> Patrol {
+        Patrol::new(HOME, THERE, 0)
+    }
+
+    /// Goes on by a minute at a time, and says when it has come this far.
+    fn goes_on_until(patrol: &mut Patrol, now: &mut u64, is_far: impl Fn(&Patrol) -> bool) {
+        while !is_far(patrol) {
+            assert!(!patrol.goes_on(*now, 60.0, HOME));
+            *now += steps_in(60);
+            assert!(*now < steps_in(6 * 60 * 60));
+        }
+    }
+
+    fn looks(patrol: &Patrol) -> bool {
+        matches!(patrol.doing, Doing::Looking { .. })
+    }
+
+    #[test]
+    fn it_goes_there_looks_around_for_ten_minutes_and_comes_back() {
+        let (mut patrol, mut now) = (on_its_way(), 0);
+        goes_on_until(&mut patrol, &mut now, looks);
+        assert_eq!(patrol.place(), THERE);
+        let there = now;
+        goes_on_until(&mut patrol, &mut now, |it| it.doing == Doing::ComingBack);
+        assert!((steps_in(10 * 60)..=steps_in(12 * 60)).contains(&(now - there)));
+        while !patrol.goes_on(now, 60.0, HOME) {
+            now += steps_in(60);
+        }
+        assert!(patrol.at().distance(HOME) <= 50.0);
+        assert!(now < patrol.overdue_at && patrol.overdue_at < 3 * now);
+    }
+
+    #[test]
+    fn it_stops_short_of_enemies_and_leaves_when_they_come_closer() {
+        let mut patrol = on_its_way();
+        patrol.keeps_away(250.1, 0, HOME);
+        assert_eq!(patrol, on_its_way());
+        patrol.keeps_away(250.0, 0, HOME);
+        assert!(looks(&patrol) && patrol.at() == HOME);
+        patrol.keeps_away(250.0, 0, HOME);
+        assert_eq!(patrol.doing, Doing::ComingBack);
+        patrol.keeps_away(10.0, 0, HOME);
+        assert_eq!(patrol.doing, Doing::ComingBack);
+    }
+
+    /// How many of 4,000 Patrols are caught in a minute, and how many of those are lost.
+    fn caught(nearest: f32, dark: bool, hides: f32) -> (usize, usize) {
+        let random = &mut SeededRandom::new(1);
+        let (mut caught, mut lost) = (0, 0);
+        for _ in 0..4_000 {
+            let mut patrol = on_its_way();
+            patrol.may_be_caught(nearest, dark, hides, HOME, random);
+            match patrol.men() {
+                MEN => assert_eq!(patrol.doing, Doing::OnTheWay),
+                0 => {
+                    caught += 1;
+                    lost += 1;
+                }
+                left => {
+                    caught += 1;
+                    assert_eq!((left, patrol.doing), (MEN / 2, Doing::ComingBack));
+                }
+            }
+        }
+        (caught, lost)
+    }
+
+    #[test]
+    fn only_enemies_close_by_catch_it() {
+        for (nearest, dark, hides) in [(300.0, false, 1.0), (220.0, true, 1.0), (200.0, false, 1.5)]
+        {
+            let (caught, lost) = caught(nearest, dark, hides);
+            assert!((1_080..1_320).contains(&caught), "{caught}");
+            assert!((caught * 2 / 5..caught * 3 / 5).contains(&lost), "{lost}");
+        }
+        for (nearest, dark, hides) in [(301.0, false, 1.0), (221.0, true, 1.0), (201.0, false, 1.5)]
+        {
+            assert_eq!(caught(nearest, dark, hides), (0, 0));
+        }
+    }
+
+    #[test]
+    fn its_company_gives_up_on_it_only_when_it_is_long_overdue() {
+        let mut patrol = on_its_way();
+        let overdue_at = patrol.overdue_at;
+        assert!(!patrol.is_missed(overdue_at));
+        patrol.men = 0;
+        assert!(!patrol.is_missed(overdue_at - 1) && patrol.is_missed(overdue_at));
+        let gone = patrol.clone();
+        assert!(!patrol.goes_on(0, 60.0, HOME));
+        assert_eq!(patrol, gone);
+    }
+
+    #[test]
+    fn it_remembers_the_most_it_has_seen_of_the_same_enemies() {
+        let seen = |east, men| Sighting {
+            at: Place { east, north: 1_000 },
+            men,
+            tanks: 0,
+            seen_at: 0,
+        };
+        let mut patrol = on_its_way();
+        patrol.sees(vec![seen(3_000, 50)]);
+        patrol.sees(vec![seen(3_500, 40)]);
+        assert_eq!(patrol.seen(), [seen(3_000, 50)]);
+        patrol.sees(vec![seen(3_500, 50)]);
+        assert_eq!(patrol.seen(), [seen(3_500, 50)]);
+        patrol.sees(vec![seen(4_001, 20)]);
+        assert_eq!(patrol.seen(), [seen(3_500, 50), seen(4_001, 20)]);
+    }
+}

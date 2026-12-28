@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use crate::SeededRandom;
 use crate::battle::MEN_IN_A_SQUAD;
 use crate::day::HOUR;
+use crate::skill::{an_attack_teaches, grown, learned};
+use crate::tactics::Mastery;
 
 const MOST: f32 = 100.0;
 /// Below this, men begin to run. The most Fear lowers it by this much.
@@ -20,9 +22,10 @@ const TOOK_A_POINT: f32 = 8.0;
 const TOOK_A_MAJOR_POINT: f32 = 20.0;
 /// What an hour without a fight gives back. The most Fear halves it.
 const RESTS: f32 = 10.0;
-/// How much less Morale falls for the most experienced, and what each attack they survive adds.
-const EXPERIENCE_HELPS: f32 = 0.5;
-const LEARNS: f32 = 0.08;
+/// What five seconds under shells teach.
+const SHELLS_TEACH: f32 = 0.001;
+/// What a shell that lands close to a man teaches him.
+const A_SHELL_TEACHES: f32 = 0.005;
 
 /// In the platoon that the player leads, only those close by see it: a man who falls or runs, a shell
 /// that lands, and a tank, for every second.
@@ -56,6 +59,8 @@ pub(crate) struct Morale {
     left: f32,
     /// From 0 to 1.
     experience: f32,
+    /// The Skill that keeps it from falling, where 1 is average.
+    nerve: f32,
 }
 
 /// How a squad looks to its leader.
@@ -78,9 +83,30 @@ impl Morale {
     pub fn usual(trust: i32, supply: f32) -> Self {
         let trusting = 50.0 + 0.4 * trust as f32;
         Self {
-            left: trusting * (0.7 + 0.3 * supply.min(1.0)),
+            left: trusting * (0.7 + 0.3 * supply),
             experience: 0.0,
+            nerve: 1.0,
         }
+    }
+
+    /// The same, under this commander.
+    pub fn led_by(self, commander: Mastery) -> Self {
+        let left = (self.left + commander.inspires()).clamp(0.0, 100.0);
+        Self { left, ..self }
+    }
+
+    /// The same, for people with this much nerve.
+    pub fn with_nerve(self, nerve: f32) -> Self {
+        Self { nerve, ..self }
+    }
+
+    /// The same, for people who have been through this much, from 0 to 1.
+    pub fn with_experience(self, experience: f32) -> Self {
+        Self { experience, ..self }
+    }
+
+    pub fn experience(self) -> f32 {
+        self.experience
     }
 
     pub fn left(self) -> f32 {
@@ -88,7 +114,8 @@ impl Morale {
     }
 
     pub fn falls(&mut self, by: f32) {
-        self.left = (self.left - by * (1.0 - EXPERIENCE_HELPS * self.experience)).max(0.0);
+        let holds = self.nerve * grown(self.experience);
+        self.left = (self.left - by / holds).max(0.0);
     }
 
     pub fn rises(&mut self, by: f32) {
@@ -104,20 +131,23 @@ impl Morale {
 
     pub fn is_shelled(&mut self) {
         self.falls(EVERY_PIECE_UNDER_SHELLS);
+        self.learns(SHELLS_TEACH);
     }
 
-    pub fn is_overrun(&mut self) {
+    /// The attack cost this part of them, from 0 to 1.
+    pub fn is_overrun(&mut self, losses: f32) {
         self.falls(OVERRUN);
-        self.learns();
+        self.learns(an_attack_teaches(losses));
     }
 
     pub fn sees_others_run(&mut self) {
         self.falls(OTHERS_RUN);
     }
 
-    pub fn wins(&mut self) {
+    /// The attack cost this part of them, from 0 to 1.
+    pub fn wins(&mut self, losses: f32) {
         self.rises(WON);
-        self.learns();
+        self.learns(an_attack_teaches(losses));
     }
 
     pub fn takes_a_point(&mut self, is_major: bool) {
@@ -128,8 +158,9 @@ impl Morale {
         });
     }
 
-    fn learns(&mut self) {
-        self.experience = (self.experience + LEARNS).min(1.0);
+    /// They have been through something that teaches a new man this much.
+    pub fn learns(&mut self, teaches: f32) {
+        self.experience = learned(self.experience, teaches);
     }
 
     /// A man without experience joins this many others.
@@ -182,16 +213,18 @@ impl Morale {
             + A_SHELL * shells as f32
             + A_TANK * tanks as f32;
         self.falls(by);
+        self.learns(A_SHELL_TEACHES * shells as f32);
     }
 
-    /// A second next to a leader who stands.
-    pub fn is_steadied(&mut self, usual: Self) {
-        self.left = self.left.max((self.left + STEADIES).min(usual.left));
+    /// A second next to a leader who stands, and leads this well.
+    pub fn is_steadied(&mut self, usual: Self, leading: f32) {
+        let more = self.left + STEADIES * leading;
+        self.left = self.left.max(more.min(usual.left));
     }
 
-    /// A second next to a leader who has come after him.
-    pub fn is_rallied(&mut self) {
-        self.rises(RALLIES);
+    /// A second next to a leader who has come after him, and leads this well.
+    pub fn is_rallied(&mut self, leading: f32) {
+        self.rises(RALLIES * leading);
     }
 
     /// What a squad with this much of it looks like to its leader.
@@ -212,6 +245,7 @@ impl Morale {
         (!men.is_empty()).then(|| Self {
             left: mean(|man| man.left),
             experience: mean(|man| man.experience),
+            nerve: mean(|man| man.nerve),
         })
     }
 
@@ -221,6 +255,11 @@ impl Morale {
             left: (self.left + random.between(-DIFFER, DIFFER)).clamp(0.0, MOST),
             ..self
         }
+    }
+
+    /// How well someone aims with these nerves, from a half to 1.
+    pub fn steadiness(self) -> f32 {
+        0.5 + 0.5 * (self.left / STEADY_FROM).min(1.0)
     }
 
     /// Whether a man runs in this second.
@@ -244,6 +283,7 @@ mod tests {
         Morale {
             left,
             experience: 0.0,
+            nerve: 1.0,
         }
     }
 
@@ -266,12 +306,7 @@ mod tests {
 
     #[test]
     fn trust_and_supply_make_morale() {
-        for (trust, supply, left) in [
-            (0, 1.0, 50.0),
-            (100, 1.0, 90.0),
-            (100, 0.0, 63.0),
-            (0, 2.0, 50.0),
-        ] {
+        for (trust, supply, left) in [(0, 1.0, 50.0), (100, 1.0, 90.0), (100, 0.0, 63.0)] {
             assert_near(Morale::usual(trust, supply).left, left);
         }
     }
@@ -282,35 +317,56 @@ mod tests {
         assert_near(after(of, |it| it.loses(10, 40)), 45.0);
         assert_near(after(of, |it| it.loses(0, 0)), 70.0);
         assert_near(after(of, Morale::is_shelled), 69.7);
-        assert_near(after(of, Morale::is_overrun), 45.0);
+        assert_near(after(of, |it| it.is_overrun(0.5)), 45.0);
         assert_near(after(of, Morale::sees_others_run), 58.0);
         assert_near(after(of, |it| it.sees(1, 2, 3, 4)), 39.2);
-        assert_near(after(with(5.0), Morale::is_overrun), 0.0);
+        assert_near(after(with(5.0), |it| it.is_overrun(0.5)), 0.0);
     }
 
     #[test]
     fn each_success_lifts_them() {
         let of = with(70.0);
-        assert_near(after(of, Morale::wins), 80.0);
+        assert_near(after(of, |it| it.wins(0.5)), 80.0);
         assert_near(after(of, |it| it.takes_a_point(false)), 78.0);
         assert_near(after(of, |it| it.takes_a_point(true)), 90.0);
-        assert_near(after(of, Morale::is_rallied), 74.0);
-        assert_near(after(with(95.0), Morale::wins), 100.0);
+        assert_near(after(of, |it| it.is_rallied(1.0)), 74.0);
+        assert_near(after(of, |it| it.is_rallied(1.5)), 76.0);
+        assert_near(after(with(95.0), |it| it.wins(0.5)), 100.0);
     }
 
     #[test]
-    fn experience_halves_the_blows_at_most() {
-        let mut one_fight = with(50.0);
-        one_fight.wins();
-        assert_near(one_fight.experience, 0.08);
-        let mut many = with(50.0);
-        for _ in 0..20 {
-            many.wins();
+    fn hard_fights_teach_more_and_lost_ones_teach_too() {
+        for (losses, experience) in [(0.0, 0.12), (0.5, 0.27), (1.0, 0.42)] {
+            let (mut won, mut lost) = (with(50.0), with(50.0));
+            won.wins(losses);
+            lost.is_overrun(losses);
+            assert_near(won.experience, experience);
+            assert_near(lost.experience, experience);
         }
-        assert_near(many.experience, 1.0);
-        assert_near(after(many, Morale::sees_others_run), 94.0);
-        many.is_joined(3);
-        assert_near(many.experience, 0.75);
+        let mut shelled = with(50.0);
+        shelled.is_shelled();
+        assert!(shelled.experience > 0.0 && shelled.experience < 0.12);
+        let mut close_by = with(50.0);
+        close_by.sees(1, 1, 0, 1);
+        assert_eq!(close_by.experience, 0.0);
+        close_by.sees(0, 0, 4, 0);
+        assert!((close_by.experience - 0.02).abs() < 1e-5);
+    }
+
+    #[test]
+    fn experience_and_nerve_soften_the_blows() {
+        let mut veteran = with(100.0).with_experience(1.0);
+        assert_near(after(veteran, Morale::sees_others_run), 92.0);
+        assert_near(
+            after(with(100.0).with_nerve(1.2), Morale::sees_others_run),
+            90.0,
+        );
+        assert_near(
+            after(with(100.0).with_nerve(0.8), Morale::sees_others_run),
+            85.0,
+        );
+        veteran.is_joined(3);
+        assert_near(veteran.experience, 0.75);
     }
 
     #[test]
@@ -327,7 +383,11 @@ mod tests {
 
     #[test]
     fn a_leader_beside_them_steadies_them_up_to_what_is_usual() {
-        let steadied = |left| after(with(left), |it| it.is_steadied(with(70.0)));
+        let steadied = |left| after(with(left), |it| it.is_steadied(with(70.0), 1.0));
+        assert_near(
+            after(with(50.0), |it| it.is_steadied(with(70.0), 1.5)),
+            50.3,
+        );
         assert_near(steadied(50.0), 50.2);
         assert_near(steadied(69.9), 70.0);
         assert_near(steadied(90.0), 90.0);
@@ -393,7 +453,8 @@ mod tests {
 
     #[test]
     fn a_group_has_the_average_of_its_men() {
-        let men = [(20.0, 0.0), (50.0, 0.3)].map(|(left, experience)| Morale { left, experience });
+        let men = [(20.0, 0.0), (50.0, 0.3)]
+            .map(|(left, experience)| with(left).with_experience(experience));
         let of_all = Morale::of_all(men.into_iter()).expect("there are men");
         assert_near(of_all.left, 35.0);
         assert_near(of_all.experience, 0.15);

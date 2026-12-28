@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use common::*;
 use simulation::{
-    Alert, Carrier, Claim, Command, Location, Mistake, Post, Role, Spot, Task, War, wire,
+    Alert, Carrier, Claim, Command, Location, Mistake, Post, RadioHelp, Role, Spot, Task, War, wire,
 };
 
 /// Nothing but runners from the first minute, and only once the radio man is dead.
@@ -102,7 +102,7 @@ fn a_shell_near_the_wire_cuts_it() {
 #[test]
 fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
     let (mut with_its_man, mut by_itself, mut recovered) = (0, 0, 0);
-    for seed in 0..24 {
+    for seed in 0..72 {
         let mut war = general(seed);
         let mut worked = war.radio_works();
         assert!(worked);
@@ -134,7 +134,7 @@ fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
         }
     }
     assert!(with_its_man > 0 && recovered > 0);
-    // About one in four breaks in a day, but some days end early.
+    // About one in four would break in a whole day, but these are shorter.
     assert!((1..=12).contains(&by_itself), "{by_itself}");
 }
 
@@ -464,4 +464,51 @@ fn a_runner_forgets_the_tank_he_was_after() {
         chasing += usize::from(gone > 0);
     }
     assert!(chasing > 3, "{chasing}");
+}
+
+#[test]
+fn headquarters_sends_a_radio_a_radio_man_or_both() {
+    let mut sent = Vec::new();
+    for seed in 0..150 {
+        let mut war = leader(seed);
+        assert_eq!(war.radio_help(), None);
+        if !play_until(&mut war, Alert::RadioLost) || war.battle().leader().fallen {
+            continue;
+        }
+        let help = war.radio_help().unwrap();
+        assert_eq!(help.brings_a_man(), !war.battle().radio_man_stands());
+        let losses = war.battle().losses();
+        write(&mut war, Claim::NeedRadio(help), losses);
+        assert!(!last_report(&war).is_lie);
+        let helps =
+            |war: &War| war.radio_help() == Some(help) && war.dispatches().radio().is_none();
+        play_while(&mut war, helps);
+        // It breaks further while the Report is on its way.
+        let Some((trip, coming)) = war.dispatches().radio() else {
+            continue;
+        };
+        assert_eq!(coming, help);
+        assert!((20 * MINUTE..=35 * MINUTE).contains(&(trip.arrives_at - trip.sent_at)));
+        let on_the_way = |war: &War| war.steps() < trip.arrives_at - 1;
+        if !play_while(&mut war, on_the_way) || war.radio_help() != Some(help) {
+            continue;
+        }
+        let alerts = war.step();
+        assert_eq!(
+            alerts.contains(&Alert::RadioManArrived),
+            help.brings_a_man()
+        );
+        assert!(alerts.contains(&Alert::RadioRecovered) && war.radio_works());
+        if !sent.contains(&help) {
+            sent.push(help);
+        }
+    }
+    assert_eq!(sent.len(), 3, "{sent:?}");
+}
+
+#[test]
+fn a_leader_who_asks_for_a_radio_they_have_is_lying() {
+    let mut war = leader(1);
+    write(&mut war, Claim::NeedRadio(RadioHelp::Radio), 0);
+    assert!(last_report(&war).is_lie);
 }
