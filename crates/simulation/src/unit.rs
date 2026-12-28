@@ -11,7 +11,7 @@ use crate::relations::DayOfAUnit;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{
-    Answer, Carrier, Claim, Dispatches, Location, Officer, Order, Patrol, Place, Regard, Report,
+    Answer, Carrier, Claim, Dispatches, Location, Officer, Order, Patrol, Place, Regard,
     SeededRandom, Sighting, Task, Terrain,
 };
 
@@ -205,14 +205,22 @@ impl Unit {
 
     /// The lies it has written today.
     pub fn lies(&self) -> usize {
+        self.lies_since(self.day_began)
+    }
+
+    fn lies_since(&self, at: u64) -> usize {
         let reports = self.dispatches.reports().iter();
-        let today = reports.filter(|report| report.written_at >= self.day_began);
-        today.filter(|report| report.is_lie).count()
+        let since = reports.filter(|report| report.written_at >= at);
+        since.filter(|report| report.is_lie).count()
     }
 
     /// Whether it refused an Order today, or fell back without one.
     pub fn disobeyed(&self) -> bool {
-        self.disobeyed_at.is_some_and(|at| at >= self.day_began)
+        self.disobeyed_since(self.day_began)
+    }
+
+    fn disobeyed_since(&self, start: u64) -> bool {
+        self.disobeyed_at.is_some_and(|at| at >= start)
     }
 
     /// Where the newest Report that has arrived puts its platoons. Until one does, they are where
@@ -229,10 +237,7 @@ impl Unit {
     /// Whether its commander has lied or disobeyed since they took over.
     pub(crate) fn is_guilty(&self) -> bool {
         let since = self.in_charge.since;
-        let lied = |report: &Report| report.is_lie && report.written_at >= since;
-        self.officer().offended
-            || self.disobeyed_at.is_some_and(|at| at >= since)
-            || self.dispatches.reports().iter().any(lied)
+        self.officer().offended || self.disobeyed_since(since) || self.lies_since(since) > 0
     }
 
     /// What its commander will think after this day.
@@ -240,11 +245,13 @@ impl Unit {
         if self.everyone() == 0 {
             return self.regard;
         }
+        // Nobody answers for what the one before them did.
+        let since = self.day_began.max(self.in_charge.since);
         self.regard.after_a_day(DayOfAUnit {
             losses: self.losses_today() as f32 / (self.men - self.lost_before) as f32,
             was_shelled: self.hit_by_our_guns > 0,
-            disobeyed: self.disobeyed(),
-            lies: self.lies(),
+            disobeyed: self.disobeyed_since(since),
+            lies: self.lies_since(since),
         })
     }
 
@@ -751,6 +758,19 @@ mod tests {
         let moves: Vec<bool> = unit.platoons.iter().map(Platoon::is_on_the_way).collect();
         assert_eq!(moves, [true, false, false]);
         assert_eq!(unit.men_here, everyone);
+    }
+
+    #[test]
+    fn a_replacement_does_not_answer_for_the_one_before_them() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        let blameless = unit.regard_tomorrow().standing;
+        unit.disobeyed_at = Some(10);
+        assert!(unit.regard_tomorrow().standing < blameless);
+        unit.in_charge.since = 11;
+        assert_eq!(unit.regard_tomorrow().standing, blameless);
+        assert!(unit.disobeyed());
+        unit.disobeyed_at = Some(11);
+        assert!(unit.regard_tomorrow().standing < blameless);
     }
 
     #[test]
