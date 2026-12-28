@@ -25,7 +25,7 @@ The unseen layers of command between Division General and Platoon Leader that tu
 _Avoid_: Middle command, AI officers
 
 **Replacement**:
-The character a player is moved into at once after their own is killed. A Replacement starts with no Skills, Experience, Standing or Trust, as the price of dying.
+The nearest living character at the same level, whom a player becomes at once after their own is killed, removed or executed. A Replacement starts with no Skills, Experience, Standing or Trust.
 _Avoid_: Respawn, new life
 
 **Standing**:
@@ -33,7 +33,7 @@ How much a character's direct superior trusts them. Failed disobedience lowers i
 _Avoid_: Reputation, Morale, loyalty
 
 **Removal**:
-The dismissal of a character from their Post by a superior. The player continues as the successor, who starts from zero; Removal of the Leader means the government has fallen and the War is over.
+The dismissal of a character from their Post by a superior. The player continues as a Replacement; Removal of the Leader means the government has fallen and the War is over.
 _Avoid_: Firing, demotion, game over
 
 **Theater**:
@@ -77,7 +77,7 @@ The place that a platoon's Reports go to and its Orders come from. The Staff wor
 _Avoid_: HQ, base, command post
 
 **Runner**:
-A man from the platoon who carries an Order or a Report on foot. He can be killed on the way, and then the message is lost.
+A man who carries an Order or a Report on foot between Headquarters, a platoon and its squads. He can be killed on the way, and then the message is lost.
 _Avoid_: Messenger, courier
 
 **Confirmation**:

@@ -4,6 +4,8 @@ Decided 27 December 2026.
 
 The Battlefield the player is on simulates every soldier. All other fighting uses simplified math on whole units. Simulating every soldier everywhere would cost far more to run, and the player would see almost none of it.
 
+**Changed 28 December 2026:** the first-person view shows the neighbors too, so every soldier within about 1 km of the player is simulated, on both sides, as long as the game holds 60 frames per second.
+
 ## Consequences
 
 - The two methods must give similar results. Otherwise the Post a player picks would change who wins.

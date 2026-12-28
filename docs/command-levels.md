@@ -45,7 +45,7 @@ Every level has its own view of the map and its own list of units. In the end, e
 - **Squad Leader:** fights in first person and commands the squad.
 - **Soldier:** fights in first person. The player can become any soldier.
 
-Platoon Leaders and Squad Leaders carry binoculars.
+Platoon Leaders and Squad Leaders carry binoculars. [First person](first-person.md) has the rules for fighting in first person.
 
 Orders go down one level at a time, and Reports come back up. The unseen Staff fills the layers that nobody plays: regiments and battalions, between the Division General and the companies. It also places each company's platoons, as in the pilot.
 
@@ -95,7 +95,7 @@ The player can change the level they play at any time during a War. It stays the
 - The player can take over anyone on their side, at any level.
 - One character at each level is always the player's own.
 - Standing, Trust and skills belong to each character. Whoever takes over a character takes on theirs.
-- When the player's character dies, the player is in another character at once. That character starts with no Skills, experience, Standing or Trust. This is a punishment for dying, not realism.
+- When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism.
 - What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
 
 ## Real people

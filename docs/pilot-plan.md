@@ -124,7 +124,9 @@ The player can switch between the Division General, the Platoon Leader and the S
 
 - **The battle carries on:** the clock, positions, losses and Orders stay as they are. The AI takes over the Post the player leaves.
 - **Any platoon or squad:** the player can take over any of them in the Sector. One character at each level is always their own.
-- **Squad Leader:** a first-person shooter. The player fights with the squad, commands it and takes Orders from the Platoon Leader.
+- **Squad Leader:** a first-person shooter. The player fights with the squad, commands it and takes Orders from the Platoon Leader. [First person](first-person.md) has the rules for weapons, wounds, commands and shouting.
+- **Runners** can be seen running between Headquarters, platoons and squads.
+- **Every man is real** within about 1 km of the player, on both sides.
 - **Platoon Leader:** can switch between the view from above and first person.
 - **Binoculars** for Platoon Leaders and Squad Leaders.
 - **Time** can be sped up in first person too, and goes back to normal speed when something important happens.
@@ -133,19 +135,19 @@ The player can switch between the Division General, the Platoon Leader and the S
 
 ### 12. Supply
 
-Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. This replaces the shells and men that simply arrive at midnight in step 9. Air Missions come [after the pilot](command-levels.md#air-and-weather).
+Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. The Division General gives each regiment, battalion or company high, normal or low priority, and the trucks run by themselves. This replaces the shells and men that simply arrive at midnight in step 9. Air Missions come [after the pilot](command-levels.md#air-and-weather).
 
 **Done when:** a unit that loses Supply fights worse, whichever Post the player holds.
 
 ### 13. Death and Replacements
 
-A player whose character is killed is in another character at once, with no Skills, experience, Standing or Trust. Permanent death is the default, and free reloading is a choice at the start.
+A player whose character is killed, removed or executed is at once in the nearest living character at the same level, with no Skills, experience, Standing or Trust. Permanent death is the default, and free reloading is a choice at the start.
 
 **Done when:** losing a veteran hurts, and the next character can still win.
 
 ### 14. Look and sound
 
-Replace the plain shapes with CC0 low-poly models, and add snow, light, weather, sound and a short tutorial for each Post.
+Replace the plain shapes with CC0 low-poly models, and add snow, light and sound. The same models serve the view from above and first person. There is no tutorial, because Andrew is the only player for now.
 
 **Done when:** every asset is listed with its source and CC0 license, and step 3's frame rate still holds.
 

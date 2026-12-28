@@ -10,12 +10,11 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 - **Staff:** the layers between Division General and Platoon Leader are an unseen system that turns large Orders into small ones. The player can see where each Order came from.
 - **Information:** upper Posts see a Situation Map built from Reports that can be late, wrong, lies or lost. [Orders and Reports](orders-and-reports.md) has the full rules.
 - **Time:** one continuous clock with pause and fast-forward. It slows down by itself when something needs the player.
-- **Death:** the player is in another character at once, whose Skills, experience, Standing and Trust start at zero.
-- **Removal:** the player continues in the same Post, but Skills, Standing and Trust reset. Removal of the Leader ends the War.
+- **Death, Removal or Execution:** the player is at once in the nearest living character at the same level, whose Skills, experience, Standing and Trust start at zero. Removal of the Leader ends the War.
 - **Saves:** the player can save at any time. Death is permanent by default, and free reloading is an option at the start.
 - **Success:** the country's result and the results of the player's own Post both count. For Finland, better terms than history is a win.
 - **Real people:** all major figures are real people, from the Leader down to the generals. Everyone from Platoon Leader down is fictional.
-- **Look and controls:** low-poly 3D with strong snow, light and sound. The Platoon Leader plays from above or in first person. The Squad Leader and the Soldier play in first person.
+- **Look and controls:** low-poly 3D with strong snow, light and sound. The Platoon Leader plays from above or in first person. The Squad Leader and the Soldier play in [first person](first-person.md).
 - **Length:** 8-12 hours for a full War in the lower Posts, 4-6 in the upper ones.
 - **Technology:** Godot 4.8, a separate Rust simulation, GDScript for screens and input, and traditional game AI, on Windows and Linux.
 

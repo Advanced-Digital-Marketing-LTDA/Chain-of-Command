@@ -8,7 +8,7 @@ A platoon uses the first Link that works where it is:
 
 1. **Telephone**, where there is something to run a wire to: trenches, towns and supply points. Out in the field there is none. Battle can cut the wires. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
 2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. Half the time, whatever kills the Radio Man breaks the radio too. The platoon or company then asks Headquarters for a radio, a Radio Man or both, whichever it lacks, by telephone or Runner. Whoever asked by Runner asks again after 3 hours without help, because the Runner may never have got there. Help arrives 20 to 35 minutes after Headquarters sends it.
-3. **Runner**. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
+3. **Runner**. The player sees Runners cross the Battlefield, once step 11 of the [pilot plan](pilot-plan.md) is built. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
 
 All of this holds at every level of command. The Division General's companies follow the same rules, worked out in the background.
 
@@ -25,6 +25,8 @@ A radio breaks by itself within four days. Every location has its own wires and 
 | Runner | Depends on the distance, 30 minutes at Summa |
 
 A Runner can be killed, and then the message is lost. The sender isn't told, but presumes him dead after twice the normal trip, which is an hour at Summa.
+
+Between a platoon and its squads, Orders are [shouted or carried by a Runner](first-person.md#orders-to-a-squad).
 
 ## Orders
 
@@ -68,7 +70,7 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - A Division General can execute a Platoon Leader at any time. If the Platoon Leader had done nothing wrong, it also lowers Trust in every unit and the Division General's own Standing.
 - An AI Division General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
-- A player who is removed or executed continues as a Replacement.
+- A player who is removed or executed continues at once as a Replacement.
 - Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.
 
 ## Units under a Division General

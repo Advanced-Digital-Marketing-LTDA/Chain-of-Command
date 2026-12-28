@@ -8,6 +8,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
+- [First person](docs/first-person.md): the plan for fighting as a Squad Leader
 - [Logistics](docs/logistics.md): the plan for how Supply is made, moved and lost
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better

@@ -21,7 +21,7 @@ From playing the wider map. They belong to step 10 and are being built.
 | Step | What is left |
 | --- | --- |
 | [10. The Platoon Leader on the wider map](pilot-plan.md#10-the-platoon-leader-on-the-wider-map) | The notes above |
-| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, first person, binoculars, and taking over any platoon or squad |
+| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, [first person](first-person.md), binoculars, Runners you can see, every man real within 1 km, and taking over any platoon or squad |
 | [12. Supply](pilot-plan.md#12-supply) | All of it |
 | [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |
