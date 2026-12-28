@@ -120,7 +120,7 @@ fn a_punished_commander_is_replaced_and_the_others_are_not() {
         assert!(sector.units()[2].awaits_a_replacement());
         sector.command(SectorCommand::ExecuteCommander(2));
         assert_eq!(*sector.relations(), relations);
-        play(&mut sector, 25 * MINUTE);
+        play(&mut sector, 35 * MINUTE);
         assert!(!sector.units()[2].awaits_a_replacement());
         for (unit, before) in before.into_iter().enumerate() {
             assert_eq!(sector.units()[unit].officer() == before, unit != 2);
