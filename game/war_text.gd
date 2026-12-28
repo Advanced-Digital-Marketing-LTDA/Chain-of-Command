@@ -13,6 +13,7 @@ const UNIT_TASKS: Dictionary[String, String] = {
 	"defend": "Defend",
 	"attack": "Attack",
 	"withdraw_to": "Withdraw to",
+	"patrol": "Send a Patrol",
 	"send_report": "Send a Report",
 	"hold": "Hold",
 }
@@ -40,6 +41,10 @@ const CLAIMS: Dictionary[String, String] = {
 	"broken_through": "The Soviets have broken through us",
 	"men_ran": "Our men have run",
 	"attack_failed": "Our attack was beaten back",
+	"surrendered": "The Soviets surrounded some of our men, who have surrendered",
+	"patrol_saw_nobody": "Our Patrol is back and saw nobody",
+	"patrol_missing": "Our Patrol hasn't come back",
+	"no_men_for_a_patrol": "We have no men to spare for a Patrol",
 	"all_quiet": "Nothing new here",
 }
 ## The same, short enough for a table.
@@ -53,6 +58,11 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"men_ran": "Men ran",
 	"attack_failed": "Beaten back",
 	"all_quiet": "Nothing new",
+	"surrendered": "Men surrendered",
+	"patrol_saw": "Patrol saw enemies",
+	"patrol_saw_nobody": "Patrol saw nobody",
+	"patrol_missing": "Patrol missing",
+	"no_men_for_a_patrol": "No men for a Patrol",
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
@@ -68,6 +78,12 @@ const MISTAKES: Dictionary[String, String] = {
 	"bad_signal": "Bad radio signal",
 	"shaken_runner": "A shaken Runner",
 	"human_error": "Human error",
+}
+## What an officer does best.
+const STRENGTHS: Dictionary[String, String] = {
+	"leading": "Good at keeping men calm.",
+	"judgement": "Good at knowing when to hold and when to go.",
+	"reporting": "Good at counting and writing it down.",
 }
 ## Lines from a Platoon Leader's service record. They hint at a Temperament without naming it.
 const SERVICE_RECORDS: Dictionary[String, Array] = {
@@ -136,6 +152,8 @@ static func order(task: String) -> String:
 
 ## What a unit writes. The enemies are those it writes about, if there are any.
 static func unit_news(claim: String, losses: int, enemies: Dictionary) -> String:
+	if claim == "patrol_saw":
+		return "At %s our Patrol saw about %s %s. %s lost." % [clock(enemies.seen_at), enemies_in_short(enemies), where(enemies.at), men(losses)]
 	if enemies:
 		return "We see about %s %s. %s lost." % [enemies_in_short(enemies), where(enemies.at), men(losses)]
 	return news(claim, losses)

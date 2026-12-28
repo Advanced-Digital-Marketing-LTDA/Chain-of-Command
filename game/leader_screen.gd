@@ -116,14 +116,17 @@ func show_war() -> void:
 	var lines: PackedStringArray = []
 	var strengths := _war.squad_strengths()
 	var moods := _war.squad_moods()
+	var seasonings := _war.squad_seasonings()
 	for squad in strengths.size():
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
 		var keeps_down := ", keeping down" if _war.is_down(squad) else ""
 		var hesitates := ", hesitating" if _war.hesitates(squad) else ""
-		var mood := ", " + moods[squad] if moods[squad] else ""
+		var mood := ", %s, %s" % [seasonings[squad], moods[squad]] if moods[squad] else ""
 		var ran := ", %s ran" % WarText.men(_war.men_running(squad)) if _war.men_running(squad) else ""
 		lines.append("%s%s: %s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, hesitates])
+	var you := _war.leader_state()
+	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var relations := _war.relations()
 	lines.append("Trust of your squads: %d of 100" % relations.trust)
 	lines.append("Standing with the Branch General: %d of 100" % relations.standing)

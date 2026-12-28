@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::day::DAY;
+use crate::relations::COMMANDER_REMOVED_BELOW;
 use crate::terrain::Point;
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
@@ -75,6 +76,7 @@ impl General {
     /// lost has to be taken back.
     pub fn plan_the_day(&mut self, sector: &mut Sector) {
         let now = sector.steps();
+        self.removes_commanders(sector);
         let units = sector.units().iter();
         let mut free: Vec<(usize, Place)> = units
             .map(|unit| middle(&unit.believed_at(now)))
@@ -101,15 +103,28 @@ impl General {
         }
     }
 
+    /// Whoever has lost the general's confidence is replaced.
+    fn removes_commanders(&self, sector: &mut Sector) {
+        for unit in 0..sector.units().len() {
+            if sector.units()[unit].regard().standing < COMMANDER_REMOVED_BELOW {
+                sector.command(SectorCommand::RemoveCommander(unit));
+            }
+        }
+    }
+
     /// Acts on the Reports that arrive now.
     pub fn reads(&mut self, sector: &mut Sector) {
         let now = sector.steps();
         for unit in 0..sector.units().len() {
             for report in sector.units()[unit].dispatches().arriving(now) {
                 match report.read.claim {
-                    Claim::Spotted(seen) => self.shells(sector, seen),
+                    Claim::Spotted(seen) | Claim::PatrolSaw(seen) => self.shells(sector, seen),
                     Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
-                    Claim::NeedHelp | Claim::BrokenThrough | Claim::Withdrawing | Claim::MenRan => {
+                    Claim::NeedHelp
+                    | Claim::BrokenThrough
+                    | Claim::Withdrawing
+                    | Claim::MenRan
+                    | Claim::Surrendered => {
                         self.helps(sector, unit, report.read.claim);
                     }
                     _ => {}

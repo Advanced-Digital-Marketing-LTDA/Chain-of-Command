@@ -2,15 +2,16 @@
 
 use godot::prelude::*;
 use simulation::{
-    Mission, Order, SectorCommand, Side, Sighting, StrategicPoint, Task, Temperament, Unit,
+    Mission, Order, SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit, Victory,
 };
 
-use crate::map::{describe_enemies, place, vector};
+use crate::map::{place, vector};
 use crate::{WarSession, by_name, carrier_name, count, side_name, task_name, whole};
 
 #[godot_api(secondary)]
 impl WarSession {
-    /// Every company as the Branch General knows it. `platoons` are where its newest Report puts
+    /// Every company as the Branch General knows it, with what its commander and the Branch General
+    /// think of each other. `platoons` are where its newest Report puts
     /// those that are left, and `written_at` is when that was, or the start of the day.
     #[func]
     fn units(&self) -> Array<VarDictionary> {
@@ -18,11 +19,16 @@ impl WarSession {
         let describe = |unit: &Unit| {
             let known = unit.believed_at(sector.steps());
             let platoons = known.platoons.into_iter().flatten().map(vector);
+            let regard = unit.regard();
             vdict! {
                 "platoons" => &platoons.collect::<Array<Vector2i>>(),
                 "written_at" => self.time_at(known.written_at),
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
                 "engineers_sent" => unit.dispatches().engineers().is_some(),
+                "standing" => regard.standing,
+                "trust" => regard.trust,
+                "fear" => regard.fear,
+                "fights" => unit.fights(),
             }
         };
         sector.units().iter().map(describe).collect()
@@ -31,13 +37,8 @@ impl WarSession {
     /// The enemies that Reports of the last hour put on the map.
     #[func]
     fn known_enemies(&self) -> Array<VarDictionary> {
-        let describe = |(seen, written_at): (Sighting, u64)| {
-            let mut enemies = describe_enemies(seen);
-            enemies.set("written_at", self.time_at(written_at));
-            enemies
-        };
         let known = self.session.sector().known_enemies().into_iter();
-        known.map(describe).collect()
+        known.map(|seen| self.describe_enemies(seen)).collect()
     }
 
     /// How many Reports have arrived from all companies together.
@@ -69,7 +70,9 @@ impl WarSession {
                 "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
                 "is_overdue" => sector.presumed_lost(whole(unit), order),
             };
-            if let Task::Defend(to) | Task::Attack(to) | Task::WithdrawTo(to) = order.task {
+            if let Task::Defend(to) | Task::Attack(to) | Task::WithdrawTo(to) | Task::Patrol(to) =
+                order.task
+            {
                 described.set("to", vector(to));
             }
             described
@@ -89,6 +92,17 @@ impl WarSession {
         name.into()
     }
 
+    /// What this unit's commander does best: leading, judgement or reporting.
+    #[func]
+    fn unit_strength(&self, unit: i32) -> GString {
+        let name = match self.unit(unit).officer().strength() {
+            Strength::Leading => "leading",
+            Strength::Judgement => "judgement",
+            Strength::Reporting => "reporting",
+        };
+        name.into()
+    }
+
     /// Picks one of this many lines for the service record of this unit's commander.
     #[func]
     fn unit_service_record(&self, unit: i32, lines: i32) -> i32 {
@@ -97,11 +111,16 @@ impl WarSession {
         i32::try_from(record % lines).expect("it is less than lines")
     }
 
-    /// Orders this unit to defend, attack or withdraw_to a place.
+    /// Orders this unit to defend, attack or withdraw_to a place, or to send a patrol there.
     #[func]
     fn order_unit(&mut self, unit: i32, task: GString, to: Vector2i) {
         let to = place(to);
-        let tasks = [Task::Defend(to), Task::Attack(to), Task::WithdrawTo(to)];
+        let tasks = [
+            Task::Defend(to),
+            Task::Attack(to),
+            Task::WithdrawTo(to),
+            Task::Patrol(to),
+        ];
         self.give(unit, by_name(&task, &tasks, task_name));
     }
 
@@ -154,6 +173,24 @@ impl WarSession {
         self.session.command_sector(command);
     }
 
+    /// Gives up the battle, which ends the day at once.
+    #[func]
+    fn surrender(&mut self) {
+        self.session.command_sector(SectorCommand::Surrender);
+    }
+
+    /// How the winner has won: points, wiped_out or surrender. Nothing while the battle goes on.
+    #[func]
+    fn victory(&self) -> GString {
+        let name = match self.session.sector().victory() {
+            None => "",
+            Some(Victory::Points) => "points",
+            Some(Victory::WipedOut) => "wiped_out",
+            Some(Victory::Surrender) => "surrender",
+        };
+        name.into()
+    }
+
     /// The truth about each unit, or nothing until the day is over.
     #[func]
     fn unit_truths(&self) -> Array<VarDictionary> {
@@ -189,7 +226,8 @@ impl WarSession {
     }
 
     /// The truth about the whole sector, or nothing until the day is over: who holds each Strategic
-    /// Point, what fell today and in the whole battle, and the Finns who fell to their own guns.
+    /// Point, what fell today and in the whole battle, and the Finns who fell to their own guns. Those who
+    /// surrendered are counted as losses too.
     #[func]
     fn sector_truth(&self) -> VarDictionary {
         let sector = self.session.sector();
@@ -205,6 +243,8 @@ impl WarSession {
             "all_soviet_losses" => count(sector.soviet_losses()),
             "all_tanks_destroyed" => count(sector.tanks_destroyed()),
             "hit_by_our_guns" => count(sector.hit_by_our_guns()),
+            "prisoners" => count(sector.prisoners_today()),
+            "soviet_prisoners" => count(sector.soviet_prisoners_today()),
         }
     }
 }

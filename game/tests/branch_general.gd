@@ -25,6 +25,7 @@ func play() -> void:
 	check(reads("6th Company, ") and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
 	await press_button("Remove commander")
 	check(reads("A new commander is on the way") and reads("Fear: 15."), "removing a commander spreads Fear")
+	check(not reads("Fear of you:"), "nobody knows what the new commander thinks")
 
 	await press_key(KEY_5)
 	check(reads("5th Company, "), "a number chooses a company")
@@ -59,6 +60,16 @@ func play() -> void:
 	check(guns.missions.size() == 1 and guns.shells == 1050, "the guns are told to fire, with the shells they have")
 	await press_button("Send a Report")
 	check(reads("Send a Report: with the Staff."), "a demand for a Report waits for the Staff")
+	check(reads("Standing with you: 50.  Trust in you: 40.  Fear of you: 15.  Fights of the company: 0."), "each commander has their own Standing, Trust and Fear")
+	await press_key(KEY_6)
+	await press_key(KEY_P)
+	check(reads("Choose where ten men of the 6th Company"), "the game asks where a Patrol should go")
+	await click_map(QUIET)
+	order = war.unit_orders(5).back()
+	check(order.task == "patrol" and Vector2(order.to).distance_to(QUIET) < 10.0, "a Patrol is sent to the place that was clicked")
+	await fast_forward_until(func() -> bool: return _arrived().any(_is_from_a_patrol))
+	await frames(2)
+	check(reads("Our Patrol is back and saw nobody"), "the Patrol's Report is read")
 
 	await fast_forward_until(func() -> bool: return _arrived().any(_is_news))
 	check(war.speed() == 1, "a Report slows time")
@@ -96,6 +107,17 @@ func play() -> void:
 	check(reads("Came at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
+	await press_button("Start a new war")
+	await press_button("Branch General")
+	war = game.war
+	await press_button("Surrender")
+	check(war.ending() == "" and reads("The Soviets win the battle if you surrender."), "the game asks before it gives up")
+	await press_button("Fight on")
+	check(war.ending() == "" and offers("Surrender"), "a General who thinks again fights on")
+	await press_button("Surrender")
+	await press_button("Give up the battle")
+	check(war.winner() == "soviets" and war.victory() == "surrender", "a surrender ends the battle at once")
+	check(reads("You have surrendered") and reads("The Soviets have won") and not offers("On to 18 December"), "there is no next day")
 
 
 ## Clicks the Situation Map where this place is drawn.
@@ -120,6 +142,10 @@ func _arrived() -> Array[Dictionary]:
 	for unit in game.war.units().size():
 		arrived.append_array(game.war.unit_reports(unit).filter(func(report: Dictionary) -> bool: return report.has_arrived))
 	return arrived
+
+
+func _is_from_a_patrol(report: Dictionary) -> bool:
+	return report.read_claim == "patrol_saw_nobody"
 
 
 ## These don't slow time.

@@ -42,8 +42,8 @@ var picks_a_place := false:
 			grab_focus()
 		queue_redraw()
 
-## Each company with its platoons, when that was written, its losses, and where it was sent, if it
-## isn't there yet.
+## Each company with its platoons, when that was written, its losses, where it was sent, if it isn't
+## there yet, and the Order for its last Patrol until it reports.
 var _units: Array[Dictionary] = []
 ## Strategic Points, with who held them at the last midnight.
 var _points: Array[Dictionary] = []
@@ -229,14 +229,14 @@ func _draw_mission(mission: Dictionary) -> void:
 
 
 func _draw_enemies(enemies: Dictionary) -> void:
-	var left := _left_after(enemies.written_at, ENEMY_FADES)
+	var left := _left_after(enemies.seen_at, ENEMY_FADES)
 	var at := spot(enemies.at)
 	var grown := ENEMY + minf(enemies.men / 40.0, 7.0)
 	var corners: PackedVector2Array = [at + Vector2(0.0, -grown), at + Vector2(grown, 0.0), at + Vector2(0.0, grown), at + Vector2(-grown, 0.0)]
 	draw_colored_polygon(corners, Color(SOVIET, left))
 	corners.append(corners[0])
 	draw_polyline(corners, Color(PAPER, left), 1.5, true)
-	_write_below(at + Vector2(0.0, grown + 15.0), "%s, %s" % [WarText.clock(enemies.written_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
+	_write_below(at + Vector2(0.0, grown + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
 
 
 func _draw_unit(unit: int) -> void:
@@ -248,6 +248,11 @@ func _draw_unit(unit: int) -> void:
 	if "to" in known:
 		draw_dashed_line(middle, spot(known.to), FINNISH, 2.5, 9.0)
 		draw_arc(spot(known.to), 9.0, 0.0, TAU, 24, FINNISH, 2.5, true)
+	if "patrol" in known:
+		var goal := spot(known.patrol.to)
+		draw_dashed_line(middle, goal, FINNISH, 1.5, 3.0)
+		draw_arc(goal, 7.0, 0.0, TAU, 24, FINNISH, 1.5, true)
+		_write_below(goal + Vector2(0.0, 7.0 + SMALL), "Patrol of the %s, ordered %s" % [WarText.UNITS[unit], WarText.clock(known.patrol.written_at)], FINNISH)
 	var left := _left_after(known.written_at, UNIT_FADES)
 	var fill := PAPER.lerp(FINNISH, left)
 	var number := Color.BLACK if fill.srgb_to_linear().get_luminance() > LIGHT else Color.WHITE

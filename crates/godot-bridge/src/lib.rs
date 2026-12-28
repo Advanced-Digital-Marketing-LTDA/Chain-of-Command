@@ -3,12 +3,11 @@
 mod map;
 mod sector;
 
-use crate::map::enemies_in;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
-    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, Relations, Report, Role, Session,
-    Side, Speed, Spot, Tank, TankState, Task, War, Works,
+    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, Relations, Report, Role, Seasoning,
+    Session, Side, Speed, Spot, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -243,15 +242,31 @@ impl WarSession {
     #[func]
     fn squad_moods(&self) -> PackedStringArray {
         let battle = self.session.war().battle();
-        let name = |squad| match battle.mood(squad) {
-            None => "",
-            Some(Mood::Steady) => "steady",
-            Some(Mood::Shaken) => "shaken",
-            Some(Mood::Breaking) => "breaking",
-        };
+        let name = |squad| battle.mood(squad).map(mood_name).unwrap_or_default();
         (0..battle.squads())
             .map(|squad| GString::from(name(squad)))
             .collect()
+    }
+
+    /// How much each squad has been through: green, seasoned or veteran, or nothing if none of it is
+    /// left.
+    #[func]
+    fn squad_seasonings(&self) -> PackedStringArray {
+        let battle = self.session.war().battle();
+        let name = |squad| battle.seasoning(squad).map(seasoning_name);
+        (0..battle.squads())
+            .map(|squad| GString::from(name(squad).unwrap_or_default()))
+            .collect()
+    }
+
+    /// How the Platoon Leader's own nerves are, and how much they have been through.
+    #[func]
+    fn leader_state(&self) -> VarDictionary {
+        let battle = self.session.war().battle();
+        vdict! {
+            "mood" => mood_name(battle.leader_mood()),
+            "seasoning" => seasoning_name(battle.leader_seasoning()),
+        }
     }
 
     /// Men of a squad who have run.
@@ -609,8 +624,8 @@ impl WarSession {
                 "is_lie" => report.is_lie,
                 "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
                 "contradicts" => dispatches.contradicts_an_earlier(report, now),
-                "written_enemies" => &enemies_in(report.written.claim),
-                "read_enemies" => &enemies_in(report.read.claim),
+                "written_enemies" => &self.enemies_in(report.written.claim),
+                "read_enemies" => &self.enemies_in(report.read.claim),
             }
         };
         dispatches.reports().iter().map(describe).collect()
@@ -673,6 +688,22 @@ fn alert_name(alert: Alert) -> GString {
     name.into()
 }
 
+fn mood_name(mood: Mood) -> &'static str {
+    match mood {
+        Mood::Steady => "steady",
+        Mood::Shaken => "shaken",
+        Mood::Breaking => "breaking",
+    }
+}
+
+fn seasoning_name(seasoning: Seasoning) -> &'static str {
+    match seasoning {
+        Seasoning::Green => "green",
+        Seasoning::Seasoned => "seasoned",
+        Seasoning::Veteran => "veteran",
+    }
+}
+
 fn side_name(side: Side) -> &'static str {
     match side {
         Side::Finns => "finns",
@@ -698,9 +729,14 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::InPosition => "in_position",
         Claim::BrokenThrough => "broken_through",
         Claim::MenRan => "men_ran",
+        Claim::Surrendered => "surrendered",
         Claim::AttackFailed => "attack_failed",
         Claim::AllQuiet => "all_quiet",
         Claim::Spotted(_) => "spotted",
+        Claim::PatrolSaw(_) => "patrol_saw",
+        Claim::PatrolSawNobody => "patrol_saw_nobody",
+        Claim::PatrolMissing => "patrol_missing",
+        Claim::NoMenForAPatrol => "no_men_for_a_patrol",
         Claim::Received(Answer::Obey) => "will_obey",
         Claim::Received(Answer::Improvise) => "will_improvise",
         Claim::Received(Answer::Refuse) => "refuses",
@@ -717,6 +753,7 @@ fn task_name(task: Task) -> &'static str {
         Task::Defend(_) => "defend",
         Task::WithdrawTo(_) => "withdraw_to",
         Task::Attack(_) => "attack",
+        Task::Patrol(_) => "patrol",
     }
 }
 

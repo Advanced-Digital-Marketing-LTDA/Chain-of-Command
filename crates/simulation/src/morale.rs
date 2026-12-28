@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::SeededRandom;
 use crate::battle::MEN_IN_A_SQUAD;
 use crate::day::HOUR;
+use crate::skill::{an_attack_teaches, grown, learned};
 
 const MOST: f32 = 100.0;
 /// Below this, men begin to run. The most Fear lowers it by this much.
@@ -20,9 +21,8 @@ const TOOK_A_POINT: f32 = 8.0;
 const TOOK_A_MAJOR_POINT: f32 = 20.0;
 /// What an hour without a fight gives back. The most Fear halves it.
 const RESTS: f32 = 10.0;
-/// How much less Morale falls for the most experienced, and what each attack they survive adds.
-const EXPERIENCE_HELPS: f32 = 0.5;
-const LEARNS: f32 = 0.08;
+/// What five seconds under shells teach.
+const SHELLS_TEACH: f32 = 0.001;
 
 /// In the platoon that the player leads, only those close by see it: a man who falls or runs, a shell
 /// that lands, and a tank, for every second.
@@ -56,6 +56,8 @@ pub(crate) struct Morale {
     left: f32,
     /// From 0 to 1.
     experience: f32,
+    /// The Skill that keeps it from falling, where 1 is average.
+    nerve: f32,
 }
 
 /// How a squad looks to its leader.
@@ -80,7 +82,22 @@ impl Morale {
         Self {
             left: trusting * (0.7 + 0.3 * supply.min(1.0)),
             experience: 0.0,
+            nerve: 1.0,
         }
+    }
+
+    /// The same, for people with this much nerve.
+    pub fn with_nerve(self, nerve: f32) -> Self {
+        Self { nerve, ..self }
+    }
+
+    /// The same, for people who have been through this much, from 0 to 1.
+    pub fn with_experience(self, experience: f32) -> Self {
+        Self { experience, ..self }
+    }
+
+    pub fn experience(self) -> f32 {
+        self.experience
     }
 
     pub fn left(self) -> f32 {
@@ -88,7 +105,8 @@ impl Morale {
     }
 
     pub fn falls(&mut self, by: f32) {
-        self.left = (self.left - by * (1.0 - EXPERIENCE_HELPS * self.experience)).max(0.0);
+        let holds = self.nerve * grown(self.experience);
+        self.left = (self.left - by / holds).max(0.0);
     }
 
     pub fn rises(&mut self, by: f32) {
@@ -104,20 +122,23 @@ impl Morale {
 
     pub fn is_shelled(&mut self) {
         self.falls(EVERY_PIECE_UNDER_SHELLS);
+        self.learns(SHELLS_TEACH);
     }
 
-    pub fn is_overrun(&mut self) {
+    /// The attack cost this part of them, from 0 to 1.
+    pub fn is_overrun(&mut self, losses: f32) {
         self.falls(OVERRUN);
-        self.learns();
+        self.learns(an_attack_teaches(losses));
     }
 
     pub fn sees_others_run(&mut self) {
         self.falls(OTHERS_RUN);
     }
 
-    pub fn wins(&mut self) {
+    /// The attack cost this part of them, from 0 to 1.
+    pub fn wins(&mut self, losses: f32) {
         self.rises(WON);
-        self.learns();
+        self.learns(an_attack_teaches(losses));
     }
 
     pub fn takes_a_point(&mut self, is_major: bool) {
@@ -128,8 +149,9 @@ impl Morale {
         });
     }
 
-    fn learns(&mut self) {
-        self.experience = (self.experience + LEARNS).min(1.0);
+    /// They have been through something that teaches a new man this much.
+    pub fn learns(&mut self, teaches: f32) {
+        self.experience = learned(self.experience, teaches);
     }
 
     /// A man without experience joins this many others.
@@ -184,14 +206,15 @@ impl Morale {
         self.falls(by);
     }
 
-    /// A second next to a leader who stands.
-    pub fn is_steadied(&mut self, usual: Self) {
-        self.left = self.left.max((self.left + STEADIES).min(usual.left));
+    /// A second next to a leader who stands, and leads this well.
+    pub fn is_steadied(&mut self, usual: Self, leading: f32) {
+        let more = self.left + STEADIES * leading;
+        self.left = self.left.max(more.min(usual.left));
     }
 
-    /// A second next to a leader who has come after him.
-    pub fn is_rallied(&mut self) {
-        self.rises(RALLIES);
+    /// A second next to a leader who has come after him, and leads this well.
+    pub fn is_rallied(&mut self, leading: f32) {
+        self.rises(RALLIES * leading);
     }
 
     /// What a squad with this much of it looks like to its leader.
@@ -212,6 +235,7 @@ impl Morale {
         (!men.is_empty()).then(|| Self {
             left: mean(|man| man.left),
             experience: mean(|man| man.experience),
+            nerve: mean(|man| man.nerve),
         })
     }
 
@@ -221,6 +245,11 @@ impl Morale {
             left: (self.left + random.between(-DIFFER, DIFFER)).clamp(0.0, MOST),
             ..self
         }
+    }
+
+    /// How well someone aims with these nerves, from a half to 1.
+    pub fn steadiness(self) -> f32 {
+        0.5 + 0.5 * (self.left / STEADY_FROM).min(1.0)
     }
 
     /// Whether a man runs in this second.

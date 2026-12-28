@@ -7,6 +7,7 @@ use crate::in_charge::InCharge;
 use crate::links::Links;
 use crate::morale::Morale;
 use crate::nerves::Nerves;
+use crate::platoon::Attackers;
 use crate::shelling::Shelling;
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, News,
@@ -188,7 +189,7 @@ impl War {
         );
         let officer = Officer::any(&mut random);
         let relations = relations.unwrap_or(Relations::new(officer.service_record >> 32));
-        let in_charge = InCharge::new(officer, &relations, &mut random.clone());
+        let in_charge = InCharge::new(officer, relations.regard(), &mut random.clone());
         Self {
             post,
             steps: 0,
@@ -225,11 +226,13 @@ impl War {
         men: usize,
         (morale, usual): (Morale, Morale),
         relations: Relations,
+        leader_experience: f32,
     ) -> Self {
         let mut war = Self::with(Location::SUMMA, seed, Post::PlatoonLeader, Some(relations));
         war.steps = midnight;
         let nerves = Nerves::new(usual, relations.fear);
         war.battle = Battle::in_the_sector(men, morale, nerves, &mut war.random);
+        war.battle.leader_has_experience(leader_experience);
         war.shelling = Shelling::from(midnight, &mut war.random);
         war.links.new_day(midnight, &mut war.random);
         war.begins_a_day();
@@ -250,7 +253,12 @@ impl War {
 
     /// Goes on in the same place at midnight, with this many men.
     pub(crate) fn goes_on(&mut self, men: usize, usual: Morale, relations: Relations) {
-        self.battle.new_day(men, Nerves::new(usual, relations.fear));
+        let is_the_same = !self.is_followed_by_a_replacement();
+        self.battle
+            .new_day(men, Nerves::new(usual, relations.fear), &mut self.random);
+        if !is_the_same {
+            self.battle.leader_has_experience(0.0);
+        }
         self.links.new_day(self.steps, &mut self.random);
         self.relations = relations;
         (self.verdict, self.ending) = (None, None);
@@ -262,10 +270,10 @@ impl War {
     }
 
     /// Soviets from the sector come at the platoon, after a barrage if their guns still have one.
-    pub(crate) fn is_attacked_by(&mut self, men: usize, tanks: usize, barrage: bool) {
+    pub(crate) fn is_attacked_by(&mut self, attackers: Attackers, barrage: bool) {
         let wait = if barrage { BARRAGE_BEFORE } else { 0 };
         self.battle
-            .will_be_attacked(self.steps + 1 + wait, men, tanks);
+            .will_be_attacked(self.steps + 1 + wait, attackers);
     }
 
     /// The battle for the sector is over, and so is this day.
@@ -277,15 +285,28 @@ impl War {
     /// The Relations with which the player goes on tomorrow. Whoever fell or was punished with Removal
     /// or Execution is followed by a Replacement.
     pub(crate) fn relations_tomorrow(&self) -> Option<Relations> {
-        let verdict = self.verdict?;
-        let relations = self.relations.after(verdict);
-        let dismissed = verdict.punishment >= Some(Punishment::Removal);
-        let fell = self.post == Post::PlatoonLeader && self.battle.leader().fallen;
-        Some(if dismissed || fell {
+        let relations = self.relations.after(self.verdict?);
+        Some(if self.is_followed_by_a_replacement() {
             relations.of_a_replacement()
         } else {
             relations
         })
+    }
+
+    fn is_followed_by_a_replacement(&self) -> bool {
+        let punishment = self.verdict.and_then(|verdict| verdict.punishment);
+        let fell = self.post == Post::PlatoonLeader && self.battle.leader().fallen;
+        fell || punishment >= Some(Punishment::Removal)
+    }
+
+    /// What the player's character has been through by tomorrow, from 0 to 1. A Replacement starts from
+    /// zero.
+    pub(crate) fn leader_experience_tomorrow(&self) -> f32 {
+        if self.is_followed_by_a_replacement() {
+            0.0
+        } else {
+            self.battle.leader().morale.experience()
+        }
     }
 
     /// The next day of the same War, or nothing if this one isn't over. A player who
@@ -323,7 +344,7 @@ impl War {
             // when their squad is told to go somewhere else.
             self.hesitating
                 .retain(|(_, earlier)| !earlier.is_overtaken_by(instruction));
-            let longest = self.relations.hesitation();
+            let longest = self.battle.shortens(self.relations.hesitation());
             if longest > 0 {
                 let made_up_at = self.steps + steps_in(self.random.pick(1..=longest));
                 // A squad does what it was told in the order it was told.
@@ -387,7 +408,9 @@ impl War {
     fn command_as_general(&mut self, command: Command) {
         match command {
             // A platoon can't be sent elsewhere by itself.
-            Command::GiveOrder(Task::Defend(_) | Task::WithdrawTo(_) | Task::Attack(_)) => {}
+            Command::GiveOrder(
+                Task::Defend(_) | Task::WithdrawTo(_) | Task::Attack(_) | Task::Patrol(_),
+            ) => {}
             Command::GiveOrder(task) => self.dispatches.give(task, self.steps),
             Command::SendReserve if self.relations.has_a_reserve() => {
                 self.dispatches.send_reserve(self.steps);
@@ -441,8 +464,12 @@ impl War {
         }
         if self.ending.is_none() {
             self.squads_make_up_their_minds(&mut alerts);
-            self.in_charge
-                .receive_replacement(now, &self.relations, &mut self.random);
+            self.in_charge.receive_replacement(
+                now,
+                self.relations.regard(),
+                Officer::any,
+                &mut self.random,
+            );
             if now == 1 && self.leads_itself() && self.officer_refuses() {
                 self.answer_for_themselves();
             }
@@ -557,7 +584,8 @@ impl War {
             | Task::SendReport
             | Task::Defend(_)
             | Task::WithdrawTo(_)
-            | Task::Attack(_) => None,
+            | Task::Attack(_)
+            | Task::Patrol(_) => None,
         };
         if self.in_charge.leaves(self.steps, leaves_at, losses, finns) {
             self.withdrawn = true;
@@ -587,7 +615,7 @@ impl War {
 
     fn officer_refuses(&mut self) -> bool {
         self.in_charge
-            .is_against_it(&self.relations, &mut self.random)
+            .is_against_it(self.relations.regard(), &mut self.random)
     }
 
     /// The AI Platoon Leader says openly that they won't follow the Order.
@@ -631,6 +659,7 @@ impl War {
             trip: self.links.location.trip(),
             shelling: self.shelling.underway(),
             attack: self.battle.attack_underway(),
+            care: self.in_charge.reporting(),
         }
     }
 
@@ -730,7 +759,7 @@ impl War {
         );
         if reserve {
             let had_radio = self.radio_works_at(self.steps);
-            self.reserve_came = self.battle.reserve_arrives();
+            self.reserve_came = self.battle.reserve_arrives(&mut self.random);
             if self.withdrawn {
                 self.battle.withdraw();
             }
@@ -833,7 +862,8 @@ impl War {
             | Task::SendReport
             | Task::Defend(_)
             | Task::WithdrawTo(_)
-            | Task::Attack(_) => None,
+            | Task::Attack(_)
+            | Task::Patrol(_) => None,
         };
         let stayed_too_long = told_to_leave_at
             .map(|told| told + TIME_TO_LEAVE)
@@ -859,7 +889,8 @@ impl War {
             | Task::SendReport
             | Task::Defend(_)
             | Task::WithdrawTo(_)
-            | Task::Attack(_) => self.steps >= self.day.ends,
+            | Task::Attack(_)
+            | Task::Patrol(_) => self.steps >= self.day.ends,
         }
     }
 

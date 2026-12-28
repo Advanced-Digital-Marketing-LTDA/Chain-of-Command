@@ -9,7 +9,9 @@ use crate::battle::{
     WAVES,
 };
 use crate::ground::{BARBED_WIRE, LINE};
+use crate::platoon::Attackers;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
+use crate::skill::{FINNS_ARE_BETTER_BY, grown};
 use crate::tank::{DRIVE, GUN_AIM, GUN_RELOAD, PAST_THE_LINE, SEES_ALONE_WITHIN, TANKS};
 use crate::war::{DARK, steps_in};
 use crate::{Cover, Ending, SeededRandom, Temperament};
@@ -50,6 +52,8 @@ pub struct UnitBattle {
     outside: usize,
     /// How much of the chance to be hit is left outside the trench.
     left_outside: f32,
+    /// How much better than usual each side hits the other.
+    odds: Odds,
     finns: usize,
     bunkers: usize,
     withdrew_at: Option<u64>,
@@ -59,6 +63,29 @@ pub struct UnitBattle {
     past_the_line: usize,
     soviet_losses: usize,
     tanks_destroyed: usize,
+}
+
+/// How much better than usual each side hits the other, where 1 is as good as anyone new.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Odds {
+    pub ours: f32,
+    pub theirs: f32,
+}
+
+impl Odds {
+    const EVEN: Self = Self {
+        ours: 1.0,
+        theirs: 1.0,
+    };
+
+    /// Finns and Soviets with this much experience, from 0 to 1. It helps them to hit and to hide.
+    pub fn between(finns: f32, soviets: f32) -> Self {
+        let better = grown(finns) / grown(soviets);
+        Self {
+            ours: better,
+            theirs: 1.0 / (better * (1.0 + FINNS_ARE_BETTER_BY)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,6 +112,7 @@ impl UnitBattle {
             in_the_trench: PLATOON,
             outside: 0,
             left_outside: Cover::Trees.chance_left(),
+            odds: Odds::EVEN,
             finns: PLATOON,
             bunkers: 2,
             withdrew_at: None,
@@ -104,18 +132,19 @@ impl UnitBattle {
         entrenched: bool,
         left_outside: f32,
         bunkers: usize,
-        soviets: usize,
-        tanks: usize,
+        attackers: Attackers,
+        odds: Odds,
     ) -> Self {
         let (in_the_trench, outside) = if entrenched { (men, 0) } else { (0, men) };
         Self {
             in_the_trench,
             outside,
             left_outside,
+            odds,
             finns: men,
             bunkers,
             withdrew_at: None,
-            attack: Some(Attack::of(soviets, tanks)),
+            attack: Some(Attack::of(attackers.men, attackers.tanks)),
             waves_sent: WAVES,
             next_wave_at: u64::MAX,
             past_the_line: 0,
@@ -286,7 +315,8 @@ impl UnitBattle {
         }
         if !down && !attack.beaten {
             let shots = shots(attack.men, RELOAD) / 2.0;
-            self.under_fire(shots, SOVIET_AIM * ATTACKERS_FIRE * closeness, random);
+            let aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
+            self.under_fire(shots, aim, random);
         }
         if attack.tanks_at > LINE - SEES_ALONE_WITHIN {
             self.fight_tanks(attack, down, random);
@@ -302,6 +332,7 @@ impl UnitBattle {
         // The Platoon Leader has other things to do.
         let rifles = shots(self.standing().saturating_sub(1), RELOAD);
         let mut aim = FINNISH_AIM * PLATOON_FIRE * closeness * attack.cover().chance_left();
+        aim *= self.odds.ours;
         if attack.beaten {
             aim *= AT_THEIR_BACKS;
         }

@@ -2,8 +2,10 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::commander::Aim;
 use crate::day::is_dark;
 use crate::morale::Morale;
+use crate::platoon::Attackers;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
@@ -11,11 +13,12 @@ use crate::{Ground, Place, SeededRandom, Terrain};
 
 /// How long a detachment gathers in the woods before it attacks.
 const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
-/// How long a beaten group rests before it comes again, and the fewest men who do.
-const RESTS: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(90 * 60);
+/// How long a beaten group rests before it can be sent out again, and the fewest men who can.
+const RESTS: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(30 * 60);
 const COMES_AGAIN: usize = 25;
 /// Trust in the Soviet officers.
 const TRUST: i32 = 50;
+
 /// Fifty men, some with tanks, who move and fight as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
@@ -26,7 +29,11 @@ pub struct Group {
     way: Vec<Point>,
     gathers_at: Point,
     crosses_at: Point,
-    target: Point,
+    /// What its commander wants it to do.
+    pub(crate) aim: Aim,
+    /// Which groups it goes with, and its place among them.
+    pub(crate) detachment: usize,
+    pub(crate) beside: usize,
     doing: Doing,
     /// Whether the guns still have a barrage for its first attack.
     pub(crate) has_a_barrage: bool,
@@ -39,19 +46,17 @@ pub struct Group {
     pub(crate) morale: Morale,
 }
 
-/// Where a group goes, and when it sets out.
+/// Where a group goes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Plan {
-    pub sets_out: u64,
+    pub aim: Aim,
     pub gathers_at: Point,
     pub crosses_at: Point,
-    pub target: Point,
-    pub by_night: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 enum Doing {
-    /// Waiting to set out for the place where it gathers.
+    /// Waiting for its commander to send it out, which doesn't happen before this.
     Waiting(u64),
     Gathering(u64),
     Attacking,
@@ -65,6 +70,7 @@ enum Doing {
 impl Group {
     /// Men who stay to guard this place.
     pub(crate) fn guarding(men: usize, place: Point) -> Self {
+        let aim = Aim::directly(place.into());
         Self {
             men,
             tanks: 0,
@@ -72,7 +78,9 @@ impl Group {
             way: Vec::new(),
             gathers_at: place,
             crosses_at: place,
-            target: place,
+            aim,
+            detachment: 0,
+            beside: 0,
             doing: Doing::Holding,
             has_a_barrage: false,
             fights: false,
@@ -95,18 +103,41 @@ impl Group {
     pub(crate) fn follows(&mut self, plan: Plan) {
         self.gathers_at = plan.gathers_at;
         self.crosses_at = plan.crosses_at;
-        self.target = plan.target;
-        self.by_night = plan.by_night;
-        self.has_a_barrage = true;
-        self.doing = Doing::Waiting(plan.sets_out);
+        self.aim = plan.aim;
+    }
+
+    /// Stays where it is until its commander sends it out, at this time or later.
+    pub(crate) fn waits_until(&mut self, sets_out: u64, by_night: bool) {
+        self.by_night = by_night;
+        self.doing = Doing::Waiting(sets_out);
         self.way.clear();
+    }
+
+    /// Whether it can be sent out now.
+    pub(crate) fn sets_out(&self, now: u64) -> bool {
+        let waits = matches!(self.doing, Doing::Waiting(until) if now >= until);
+        waits && self.is_there() && !self.fights
+    }
+
+    /// Goes to the woods in front of the line.
+    pub(crate) fn goes_to_gather(&mut self, now: u64, random: &mut SeededRandom) {
+        self.doing = Doing::Gathering(now + random.pick(GATHERS));
+        self.set_out(self.gathers_at);
+    }
+
+    /// Goes straight to one of the Soviets' own places and stays there.
+    pub(crate) fn defends(&mut self, place: Place) {
+        self.aim = Aim::directly(place);
+        self.crosses_at = place.into();
+        self.doing = Doing::Attacking;
+        self.set_out(self.crosses_at);
     }
 
     /// Whether tanks can drive all the way.
     pub(crate) fn can_drive(&self, plan: &Plan) -> bool {
         let terrain = Terrain::summa();
         let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
-        drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.target)
+        drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.aim.target.into())
     }
 
     pub(crate) fn usual_morale(supply: f32) -> Morale {
@@ -129,13 +160,21 @@ impl Group {
     }
 
     /// Whether it has taken this place and stays there.
-    pub(crate) fn holds(&self, place: Point) -> bool {
-        self.doing == Doing::Holding && !self.fights && !self.guards && self.target == place
+    pub(crate) fn holds(&self, place: Place) -> bool {
+        self.doing == Doing::Holding && !self.fights && !self.guards && self.aim.target == place
     }
 
     /// Whether everyone who is left has gone back to the Soviet base, or nobody is left.
     pub(crate) fn is_gone(&self) -> bool {
         !self.fights && !self.is_there()
+    }
+
+    pub(crate) fn as_attackers(&self) -> Attackers {
+        Attackers {
+            men: self.men,
+            tanks: self.tanks,
+            experience: self.morale.experience(),
+        }
     }
 
     pub fn men(&self) -> usize {
@@ -167,33 +206,29 @@ impl Group {
     /// Decides what to do next, and moves for this many seconds.
     pub(crate) fn go_on(&mut self, now: u64, seconds: f32, random: &mut SeededRandom) {
         let is_ready = self.morale.is_calm() && (self.by_night || !is_dark(now));
+        let target = self.aim.target.into();
         match self.doing {
-            Doing::Waiting(until) if now >= until => {
-                let there_until = now + random.pick(GATHERS);
-                self.doing = Doing::Gathering(there_until);
-                self.set_out(self.gathers_at);
-            }
             // Whoever arrives late still waits for a moment.
             Doing::Gathering(until) if now >= until && self.way.is_empty() && is_ready => {
                 self.doing = Doing::Attacking;
                 self.set_out(self.crosses_at);
             }
             Doing::Attacking if self.way.is_empty() => {
-                if self.at.distance(self.target) < 1.0 {
+                if self.at.distance(target) < 1.0 {
                     self.doing = Doing::Holding;
                 } else {
-                    self.set_out(self.target);
+                    self.set_out(target);
                 }
             }
             // A fight can have drawn it away.
-            Doing::Holding if self.way.is_empty() && self.at != self.target => {
-                self.set_out(self.target);
+            Doing::Holding if self.way.is_empty() && self.at != target => {
+                self.set_out(target);
             }
             Doing::Retreating if self.way.is_empty() => {
                 self.doing = if self.is_spent() {
                     Doing::Gone
                 } else {
-                    Doing::Gathering(now + random.pick(RESTS))
+                    Doing::Waiting(now + random.pick(RESTS))
                 };
             }
             _ => {}
@@ -223,6 +258,12 @@ impl Group {
         if !self.is_retreating() && (self.is_spent() || runs) {
             self.retreats();
         }
+    }
+
+    /// Gives up to the Finns around it. Returns how many men that is.
+    pub(crate) fn surrenders(&mut self) -> usize {
+        self.tanks = 0;
+        std::mem::take(&mut self.men)
     }
 
     pub(crate) fn retreats(&mut self) {

@@ -49,7 +49,7 @@ impl Front {
         let relations = Relations::new(random.next_u64());
         let platoon = sector.platoon(PLATOON);
         let morale = (platoon.morale, usual_morale(&relations, &sector));
-        let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations);
+        let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations, 0.0);
         Self {
             random,
             war,
@@ -130,8 +130,8 @@ impl Front {
             return;
         }
         match attack {
-            Some((men, tanks, barrage)) if !self.is_met => {
-                self.war.is_attacked_by(men, tanks, barrage);
+            Some((attackers, barrage)) if !self.is_met => {
+                self.war.is_attacked_by(attackers, barrage);
                 self.is_met = true;
             }
             Some(_) => {
@@ -191,6 +191,7 @@ impl Front {
             men,
             morale,
             relations,
+            self.war.leader_experience_tomorrow(),
         );
         self.is_met = false;
     }

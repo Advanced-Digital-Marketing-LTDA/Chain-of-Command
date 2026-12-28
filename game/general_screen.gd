@@ -2,15 +2,22 @@ class_name GeneralScreen
 extends CanvasLayer
 ## What the Branch General knows and decides. It never shows the truth, only Reports.
 
+signal surrendered
+
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
 const RULES := "Hold Summa and the Lähde road junction, and take the Soviet guns and supply road to win. Ringed flags are the major points, and they show who held them at midnight. Everything else on the map comes from Reports, and fades as they get old. An Order takes the Staff 5 to 15 minutes."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 const GUNS := "guns"
+## What ends a Patrol, as far as Headquarters knows.
+const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_missing", "no_men_for_a_patrol", "refuses"]
+## A Patrol whose Report never came leaves the map after this long, in seconds.
+const PATROL_SHOWN_FOR := 21600
 const PROMPTS: Dictionary[String, String] = {
 	"defend": "Choose where the %s should defend. Click, or use the arrow keys and Enter. Esc cancels.",
 	"attack": "Choose where the %s should attack. Click, or use the arrow keys and Enter. Esc cancels.",
 	"withdraw_to": "Choose where the %s should withdraw to. Click, or use the arrow keys and Enter. Esc cancels.",
+	"patrol": "Choose where ten men of the %s should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
 	GUNS: "Choose where the guns should fire. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 
@@ -20,18 +27,24 @@ var _relations: Label
 var _choices: Array[Button] = []
 var _name: Label
 var _record: Label
+var _regard: Label
 var _orders: Label
 var _prompt: Label
 ## The buttons that need a place on the map, by task, and the guns.
 var _place_buttons: Dictionary[String, Button] = {}
 var _engineers: Button
 var _punish: Array[Button] = []
+var _surrender: Button
+## Asks once more before the battle is given up.
+var _sure: HBoxContainer
 var _reports: VBoxContainer
 var _reports_shown := -1
 ## Losses in the newest Report of each company.
 var _losses: Array[int] = []
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []
+## When each company last wrote about a Patrol, or refused to send one.
+var _patrolled_at: Array[float] = []
 var _chosen := 0
 ## The task whose place is picked next on the map, or nothing.
 var _picking := ""
@@ -61,6 +74,7 @@ func _ready() -> void:
 	_relations = Ui.paragraph("", 0.0)
 	left.add_child(_relations)
 	left.add_child(Ui.paragraph(RULES, 0.0, &"QuietLabel"))
+	_build_surrender(left)
 	columns.add_child(left)
 	var side := VBoxContainer.new()
 	side.custom_minimum_size.x = SIDE_WIDTH
@@ -74,6 +88,22 @@ func _ready() -> void:
 	_reports = VBoxContainer.new()
 	_reports.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_reports)
+
+
+func _build_surrender(left: VBoxContainer) -> void:
+	_surrender = Ui.button("Surrender", _ask_to_surrender.bind(true))
+	_surrender.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(_surrender)
+	_sure = HBoxContainer.new()
+	_sure.add_child(Ui.label("The Soviets win the battle if you surrender."))
+	_sure.add_child(Ui.button("Give up the battle", surrendered.emit))
+	_sure.add_child(Ui.button("Fight on", _ask_to_surrender.bind(false)))
+	left.add_child(_sure)
+
+
+func _ask_to_surrender(asks: bool) -> void:
+	_surrender.visible = not asks
+	_sure.visible = asks
 
 
 func _build_unit(side: VBoxContainer) -> void:
@@ -90,11 +120,16 @@ func _build_unit(side: VBoxContainer) -> void:
 	side.add_child(_name)
 	_record = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
 	side.add_child(_record)
+	_regard = Ui.paragraph("", SIDE_WIDTH)
+	side.add_child(_regard)
 	var tasks := HBoxContainer.new()
 	for task in PLACE_TASKS:
 		_add_place_button(tasks, task, WarText.UNIT_TASKS[task])
-	tasks.add_child(Ui.button(WarText.UNIT_TASKS["send_report"], _demand_report))
 	side.add_child(tasks)
+	var news := HBoxContainer.new()
+	_add_place_button(news, "patrol", WarText.UNIT_TASKS["patrol"])
+	news.add_child(Ui.button(WarText.UNIT_TASKS["send_report"], _demand_report))
+	side.add_child(news)
 	var support := HBoxContainer.new()
 	_engineers = Ui.button("", _send_engineers)
 	support.add_child(_engineers)
@@ -124,6 +159,7 @@ func begin(war: WarSession) -> void:
 	_reports_shown = -1
 	_chosen = 0
 	pick_a_place_for("")
+	_ask_to_surrender(false)
 
 
 ## Chooses the company that the next Orders go to.
@@ -163,28 +199,37 @@ func _read_reports(units: int) -> void:
 	var arrived: Array[Dictionary] = []
 	_losses.clear()
 	_refused_at.clear()
+	_patrolled_at.clear()
 	for unit in units:
 		var newest := {"written_at": -INF, "read_losses": 0}
 		var refused_at := -INF
+		var patrolled_at := -INF
 		for report in _war.unit_reports(unit):
 			if report.has_arrived:
 				report.unit = unit
 				arrived.append(report)
 				if report.read_claim == "refuses":
 					refused_at = maxf(refused_at, report.written_at)
+				if report.read_claim in PATROL_NEWS:
+					patrolled_at = maxf(patrolled_at, report.written_at)
 				if report.written_at > newest.written_at:
 					newest = report
 		_losses.append(newest.read_losses)
 		_refused_at.append(refused_at)
+		_patrolled_at.append(patrolled_at)
 	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
 	_list(arrived)
 
 
 ## What the map shows of a company, with the way to where it was sent until it reports from there
-## or refuses.
+## or refuses, and to where its Patrol goes until Headquarters hears of it.
 func _mark(unit: int, known: Dictionary) -> Dictionary:
 	var mark := {"platoons": known.platoons, "written_at": known.written_at, "losses": _losses[unit]}
-	var orders := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
+	var with_a_place := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
+	var orders := with_a_place.filter(func(order: Dictionary) -> bool: return order.task != "patrol")
+	var patrols := with_a_place.filter(func(order: Dictionary) -> bool: return order.task == "patrol")
+	if patrols and patrols.back().written_at > maxf(_patrolled_at[unit], _war.unix_time() - PATROL_SHOWN_FOR):
+		mark.patrol = {"to": patrols.back().to, "written_at": patrols.back().written_at}
 	if orders and orders.back().written_at > _refused_at[unit] and not _is_near(known.platoons, orders.back().to):
 		mark.to = orders.back().to
 	return mark
@@ -206,7 +251,9 @@ func _show_unit(units: Array[Dictionary]) -> void:
 		where = WarText.where(platoons[platoons.size() / 2])
 	_name.text = "%s, %s" % [WarText.UNITS[_chosen], where]
 	var records: Array = WarText.SERVICE_RECORDS[_war.unit_temperament(_chosen)]
-	_record.text = "Its commander: " + records[_war.unit_service_record(_chosen, records.size())]
+	_record.text = "Its commander: %s %s" % [records[_war.unit_service_record(_chosen, records.size())], WarText.STRENGTHS[_war.unit_strength(_chosen)]]
+	_regard.text = "Standing with you: %d.  Trust in you: %d.  Fear of you: %d.  Fights of the company: %d." % [unit.standing, unit.trust, unit.fear, unit.fights]
+	_regard.visible = not unit.awaits_a_replacement
 	if unit.awaits_a_replacement:
 		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
 	for button in _punish:

@@ -1,0 +1,469 @@
+use std::ops::RangeInclusive;
+
+use serde::{Deserialize, Serialize};
+
+use crate::day::{DAY, HOUR};
+use crate::points::{Holders, Side, StrategicPoint};
+use crate::terrain::Point;
+use crate::war::steps_in;
+use crate::{Place, SeededRandom, Terrain};
+
+/// Soviets write about the Finns they see this often. It takes this long to reach their commander,
+/// and some of it never does.
+pub(crate) const WRITES_EVERY: u64 = steps_in(10 * 60);
+const REPORT_TAKES: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(40 * 60);
+const REPORT_IS_LOST: f32 = 0.1;
+/// When scouts look at the front each day, and the chance that those who look at a part of it come
+/// back.
+pub(crate) const SCOUTS_LOOK_AT: u64 = 5 * HOUR;
+const SCOUTS_COME_BACK: f32 = 0.4;
+/// The front is thought of in parts this wide, from the river to the swamp.
+const PARTS: usize = 11;
+const FIRST_PART: f32 = 1_250.0;
+const PART: f32 = 500.0;
+const FRONT_LINE: f32 = 2_350.0;
+/// Finns this close to a place are counted as being there.
+const NEAR: f32 = 350.0;
+/// How many Finns are expected where nobody has looked for a day.
+const EXPECTED: f32 = 60.0;
+/// An attack that was beaten back counts like this many more Finns there, for a day.
+const BEATEN_BACK: f32 = 10.0;
+/// How much the commander's judgement can be off, in men, and how much weaker another part has to be
+/// before a detachment that already has a plan is sent there.
+const MISJUDGES: f32 = 40.0;
+const WORTH_A_NEW_PLAN: f32 = 45.0;
+/// Every kilometre to the side counts like this many more Finns.
+const EVERY_KILOMETRE: f32 = 10.0;
+const EVERY_KILOMETRE_OF_DETOUR: f32 = 15.0;
+/// They attack only with this many men for every Finn they expect, and never with fewer than this.
+const MEN_FOR_EACH_FINN: f32 = 1.5;
+const FEWEST_TO_ATTACK: usize = 150;
+/// They don't wait for more men for longer than this many days in a row.
+const WAITS_FOR: u32 = 2;
+/// This many Finns close to one of their own major points have to be driven off. The news of them is
+/// old after this long.
+const A_THREAT: usize = 20;
+const THREATENS_FOR: u64 = 2 * HOUR;
+
+/// The Soviet commander of the sector. They know only what their own men report, and decide where to
+/// attack, when to wait for more men, and what to defend.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Commander {
+    /// What they believe about each part of the front, and then about each of their own major points.
+    known: Vec<Option<Known>>,
+    on_the_way: Vec<News>,
+    /// Days in a row on which they have waited for more men.
+    waited: u32,
+}
+
+/// The Finns that someone saw near a place, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Known {
+    finns: usize,
+    written_at: u64,
+    /// When an attack there was last beaten back.
+    beaten_at: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct News {
+    arrives_at: u64,
+    place: usize,
+    written_at: u64,
+    /// Nothing if an attack was beaten back there.
+    finns: Option<usize>,
+}
+
+/// Where the Soviets try to get to, and between which parts of the front they cross it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Target {
+    pub place: Place,
+    crossings: RangeInclusive<usize>,
+}
+
+/// Where a detachment crosses the front on the way to its target.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Aim {
+    pub target: Place,
+    pub crosses_at: Point,
+}
+
+fn own_points() -> impl Iterator<Item = &'static StrategicPoint> {
+    let all = StrategicPoint::ALL.iter();
+    all.filter(|point| point.is_major && point.belongs_to == Side::Soviets)
+}
+
+fn middle_of(part: usize) -> Point {
+    Point {
+        east: FIRST_PART + part as f32 * PART,
+        north: FRONT_LINE,
+    }
+}
+
+fn is_near(finns: Point, place: Point) -> bool {
+    finns.distance(place) <= NEAR
+}
+
+/// Everywhere that the commander wants to know about.
+fn places() -> impl Iterator<Item = Point> {
+    let own = own_points().map(|point| point.place.into());
+    (0..PARTS).map(middle_of).chain(own)
+}
+
+impl Commander {
+    pub fn new() -> Self {
+        Self {
+            known: vec![None; places().count()],
+            on_the_way: Vec::new(),
+            waited: 0,
+        }
+    }
+
+    /// Before dawn, scouts go up to each part of the front and count. Not all of them come back.
+    pub fn scouts_report(&mut self, now: u64, finns: &[(Point, usize)], random: &mut SeededRandom) {
+        for part in 0..PARTS {
+            if random.chance(SCOUTS_COME_BACK) {
+                self.counts(now, part, middle_of(part), finns, random);
+            }
+        }
+    }
+
+    /// Men write how many Finns they see near each place that they can see. `seen` holds where the Finns
+    /// are whom they see, and how many are there.
+    pub fn is_told(
+        &mut self,
+        now: u64,
+        seen: &[(Point, usize)],
+        can_see: impl Fn(Point) -> bool,
+        random: &mut SeededRandom,
+    ) {
+        for (place, at) in places().enumerate() {
+            if can_see(at) || seen.iter().any(|(finns, _)| is_near(*finns, at)) {
+                self.counts(now, place, at, seen, random);
+            }
+        }
+    }
+
+    fn counts(
+        &mut self,
+        now: u64,
+        place: usize,
+        at: Point,
+        finns: &[(Point, usize)],
+        random: &mut SeededRandom,
+    ) {
+        let near = finns.iter().filter(|(finns, _)| is_near(*finns, at));
+        let men: usize = near.map(|(_, men)| men).sum();
+        let guess = (men as f32 * random.between(0.7, 1.4)) as usize;
+        self.write(now, place, Some(guess), random);
+    }
+
+    /// An attack on the Finns here was beaten back.
+    pub fn is_beaten_back(&mut self, now: u64, at: Point, random: &mut SeededRandom) {
+        let away = |part: &usize| (middle_of(*part).east - at.east).abs();
+        let nearest = (0..PARTS).min_by(|a, b| away(a).total_cmp(&away(b)));
+        self.write(now, nearest.expect("there is a front"), None, random);
+    }
+
+    fn write(&mut self, now: u64, place: usize, finns: Option<usize>, random: &mut SeededRandom) {
+        let arrives_at = now + random.pick(REPORT_TAKES);
+        if !random.chance(REPORT_IS_LOST) {
+            self.on_the_way.push(News {
+                arrives_at,
+                place,
+                written_at: now,
+                finns,
+            });
+        }
+    }
+
+    /// Reads what has arrived by now.
+    pub fn reads(&mut self, now: u64) {
+        for news in self.on_the_way.extract_if(.., |it| it.arrives_at <= now) {
+            let known = &mut self.known[news.place];
+            let before = known.unwrap_or(Known {
+                finns: EXPECTED as usize,
+                written_at: 0,
+                beaten_at: None,
+            });
+            *known = Some(match news.finns {
+                None => Known {
+                    beaten_at: Some(news.written_at),
+                    ..before
+                },
+                Some(finns) if news.written_at >= before.written_at => Known {
+                    finns,
+                    written_at: news.written_at,
+                    ..before
+                },
+                Some(_) => before,
+            });
+        }
+    }
+
+    /// How hard they think it is to get through this part of the front.
+    fn resistance(&self, part: usize, now: u64) -> f32 {
+        let Some(known) = self.known[part] else {
+            return EXPECTED;
+        };
+        let finns = if known.written_at + DAY > now {
+            known.finns as f32
+        } else {
+            EXPECTED
+        };
+        let was_beaten = known.beaten_at.is_some_and(|at| at + DAY > now);
+        finns + if was_beaten { BEATEN_BACK } else { 0.0 }
+    }
+
+    /// Where they would send men from here who go for this target, and how hard they think it is.
+    fn weakest(
+        &self,
+        target: &Target,
+        from: Option<Point>,
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> (Aim, f32) {
+        let mut weakest = None;
+        for part in target.crossings.clone() {
+            let crosses_at = middle_of(part);
+            let aside = from.map_or(0.0, |from| (from.east - crosses_at.east).abs() / 1_000.0);
+            let detour = (crosses_at.east - target.place.east as f32).abs() / 1_000.0;
+            let hard = self.resistance(part, now)
+                + aside * EVERY_KILOMETRE
+                + detour * EVERY_KILOMETRE_OF_DETOUR
+                + random.between(0.0, MISJUDGES);
+            if weakest.is_none_or(|(_, least)| hard < least) {
+                let aim = Aim {
+                    target: target.place,
+                    crosses_at,
+                };
+                weakest = Some((aim, hard));
+            }
+        }
+        // Whatever isn't behind the front is gone for directly.
+        weakest.unwrap_or((Aim::directly(target.place), 0.0))
+    }
+
+    /// The target that looks easiest from everything they have been told.
+    pub fn picks<'a>(
+        &self,
+        targets: &'a [Target],
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> &'a Target {
+        let mut ranked: Vec<_> = targets
+            .iter()
+            .map(|target| (target, self.weakest(target, None, now, random).1))
+            .collect();
+        ranked.sort_by(|(_, a), (_, b)| a.total_cmp(b));
+        ranked[0].0
+    }
+
+    pub fn aims(
+        &self,
+        target: &Target,
+        from: Option<Point>,
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> Aim {
+        self.weakest(target, from, now, random).0
+    }
+
+    /// Another aim for men who are about to set out from here, if one looks much easier by now.
+    pub fn thinks_again(
+        &self,
+        aim: Aim,
+        targets: &[Target],
+        from: Point,
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> Option<Aim> {
+        let still_wanted = targets.iter().any(|target| target.place == aim.target);
+        let part = (0..PARTS).find(|part| middle_of(*part).east == aim.crosses_at.east);
+        let hard = part.map_or(0.0, |part| self.resistance(part, now));
+        let easiest = targets
+            .iter()
+            .map(|target| self.weakest(target, Some(from), now, random))
+            .min_by(|(_, a), (_, b)| a.total_cmp(b));
+        easiest
+            .filter(|(_, easy)| !still_wanted || easy + WORTH_A_NEW_PLAN < hard)
+            .map(|(aim, _)| aim)
+    }
+
+    /// Whether they wait today because they have too few men for an attack.
+    pub fn waits(&mut self, men: usize, targets: &[Target], now: u64) -> bool {
+        let parts = targets.iter().flat_map(|target| target.crossings.clone());
+        let least = parts.map(|part| self.resistance(part, now));
+        let needed = least.fold(f32::INFINITY, f32::min) * MEN_FOR_EACH_FINN;
+        let too_few = men < FEWEST_TO_ATTACK || needed.is_finite() && (men as f32) < needed;
+        if too_few && self.waited < WAITS_FOR {
+            self.waited += 1;
+            true
+        } else {
+            self.waited = 0;
+            false
+        }
+    }
+
+    /// One of their own major points with Finns close to it, and how many those are.
+    pub fn threatened(&self, now: u64) -> Option<(Place, usize)> {
+        let known = own_points().zip(&self.known[PARTS..]);
+        let threats = known.filter_map(|(point, known)| {
+            let known = known.filter(|it| it.written_at + THREATENS_FOR > now)?;
+            (known.finns >= A_THREAT).then_some((point.place, known.finns))
+        });
+        threats.max_by_key(|(_, finns)| *finns)
+    }
+}
+
+impl Aim {
+    pub fn directly(target: Place) -> Self {
+        Self {
+            target,
+            crosses_at: target.into(),
+        }
+    }
+}
+
+/// The major points that the Finns hold.
+pub(crate) fn targets(holders: &Holders) -> Vec<Target> {
+    let wanted = holders
+        .each()
+        .filter(|(point, holder)| point.is_major && *holder == Side::Finns);
+    let target = |(point, _): (&StrategicPoint, Side)| Target {
+        place: point.place,
+        crossings: match point.place {
+            Terrain::SUMMA_VILLAGE => 0..=5,
+            Terrain::LAHDE => 8..=10,
+            // Behind their own front.
+            _ => RangeInclusive::new(1, 0),
+        },
+    };
+    wanted.map(target).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: u64 = 10 * HOUR;
+
+    fn told(places: &[(usize, usize)]) -> Commander {
+        let mut commander = Commander::new();
+        for &(place, finns) in places {
+            commander.known[place] = Some(Known {
+                finns,
+                written_at: NOW,
+                beaten_at: None,
+            });
+        }
+        commander
+    }
+
+    fn all_targets() -> Vec<Target> {
+        targets(&Holders::at_first())
+    }
+
+    #[test]
+    fn they_know_nothing_before_a_report_arrives() {
+        let random = &mut SeededRandom::new(1);
+        let mut commander = Commander::new();
+        let at = middle_of(3);
+        for _ in 0..5 {
+            commander.is_told(NOW, &[(at, 100)], |_| false, random);
+        }
+        commander.reads(NOW + steps_in(10 * 60) - 1);
+        assert_eq!(commander, {
+            let on_the_way = commander.on_the_way.clone();
+            Commander {
+                on_the_way,
+                ..Commander::new()
+            }
+        });
+        commander.reads(NOW + steps_in(40 * 60));
+        assert!((70..=140).contains(&commander.known[3].unwrap().finns));
+        assert!(commander.on_the_way.is_empty() && commander.known[2].is_none());
+    }
+
+    #[test]
+    fn an_older_report_that_arrives_later_changes_nothing() {
+        let mut commander = told(&[(3, 100)]);
+        commander.on_the_way.push(News {
+            arrives_at: NOW + 1,
+            place: 3,
+            written_at: NOW - 1,
+            finns: Some(5),
+        });
+        commander.reads(NOW + 1);
+        assert_eq!(commander.known[3].unwrap().finns, 100);
+    }
+
+    #[test]
+    fn they_go_where_the_fewest_finns_are_reported() {
+        let random = &mut SeededRandom::new(2);
+        let mut everywhere: Vec<_> = (0..PARTS).map(|part| (part, 120)).collect();
+        for weak in [1, 4, 9] {
+            everywhere[weak].1 = 0;
+            let commander = told(&everywhere);
+            let targets = all_targets();
+            let target = commander.picks(&targets, NOW, random);
+            let aim = commander.aims(target, None, NOW, random);
+            assert_eq!(aim.crosses_at.east, middle_of(weak).east);
+            everywhere[weak].1 = 120;
+        }
+    }
+
+    #[test]
+    fn a_plan_changes_only_for_a_much_weaker_part() {
+        let random = &mut SeededRandom::new(3);
+        let targets = &all_targets()[..1];
+        let aim = Aim {
+            target: Terrain::SUMMA_VILLAGE,
+            crosses_at: middle_of(2),
+        };
+        let mut finns: Vec<_> = (0..PARTS).map(|part| (part, 140)).collect();
+        let again = |finns: &[(usize, usize)], random: &mut SeededRandom| {
+            told(finns).thinks_again(aim, targets, aim.crosses_at, NOW, random)
+        };
+        assert_eq!(again(&finns, random), None);
+        finns[3].1 = 10;
+        assert_eq!(
+            again(&finns, random).unwrap().crosses_at.east,
+            middle_of(3).east
+        );
+    }
+
+    #[test]
+    fn a_part_where_they_were_beaten_back_looks_harder_for_a_day() {
+        let random = &mut SeededRandom::new(4);
+        let mut commander = told(&[(3, 40)]);
+        while commander.on_the_way.is_empty() {
+            commander.is_beaten_back(NOW, middle_of(3), random);
+        }
+        commander.reads(NOW + HOUR);
+        assert_eq!(commander.resistance(3, NOW + HOUR), 50.0);
+        assert_eq!(commander.resistance(3, NOW + DAY), EXPECTED);
+    }
+
+    #[test]
+    fn they_wait_for_more_men_but_not_forever() {
+        let targets = all_targets();
+        let mut commander = Commander::new();
+        assert!(!commander.waits(150, &targets, NOW));
+        assert!(commander.waits(149, &targets, NOW));
+        assert!(commander.waits(149, &targets, NOW));
+        assert!(!commander.waits(149, &targets, NOW));
+        let full: Vec<_> = (0..PARTS).map(|part| (part, 200)).collect();
+        assert!(told(&full).waits(299, &targets, NOW));
+        assert!(!told(&full).waits(300, &targets, NOW));
+    }
+
+    #[test]
+    fn finns_close_to_their_guns_are_a_threat_for_a_while() {
+        let guns = own_points().next().unwrap().place;
+        assert_eq!(told(&[(PARTS, 19)]).threatened(NOW), None);
+        let commander = told(&[(PARTS, 40), (PARTS + 1, 30)]);
+        assert_eq!(commander.threatened(NOW), Some((guns, 40)));
+        assert_eq!(commander.threatened(NOW + THREATENS_FOR), None);
+    }
+}

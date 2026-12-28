@@ -35,6 +35,15 @@ pub enum Task {
     WithdrawTo(Place),
     /// Drive the enemy from here and hold it.
     Attack(Place),
+    /// Send a few men here to look for the enemy. Everyone else goes on with the Order before it.
+    Patrol(Place),
+}
+
+impl Task {
+    /// Whether it leaves the Order before it as it is.
+    pub(crate) fn is_on_the_side(self) -> bool {
+        matches!(self, Self::SendReport | Self::Patrol(_))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,22 +79,52 @@ pub enum Claim {
     BrokenThrough,
     /// Its men have run, against their Orders.
     MenRan,
+    /// One of its platoons was surrounded and has surrendered.
+    Surrendered,
     /// Its attack was beaten back.
     AttackFailed,
     /// Nothing has happened since its last Report.
     AllQuiet,
     /// It has seen enemies.
     Spotted(Sighting),
+    /// Its Patrol is back, and has seen enemies.
+    PatrolSaw(Sighting),
+    /// Its Patrol is back, and has seen nobody.
+    PatrolSawNobody,
+    /// Its Patrol should have been back long ago.
+    PatrolMissing,
+    /// It has too few men to send a Patrol.
+    NoMenForAPatrol,
     /// A Confirmation: the Order has been received, and this is the answer.
     Received(Answer),
 }
 
-/// Enemies that someone has seen: where, and about how many.
+impl Claim {
+    /// The enemies it is about, if any.
+    pub fn sighting(self) -> Option<Sighting> {
+        match self {
+            Self::Spotted(sighting) | Self::PatrolSaw(sighting) => Some(sighting),
+            _ => None,
+        }
+    }
+
+    /// The same claim with other enemies, if it is about any.
+    pub(crate) fn with_sighting(self, change: impl FnOnce(Sighting) -> Sighting) -> Self {
+        match self {
+            Self::Spotted(sighting) => Self::Spotted(change(sighting)),
+            Self::PatrolSaw(sighting) => Self::PatrolSaw(change(sighting)),
+            _ => self,
+        }
+    }
+}
+
+/// Enemies that someone has seen: where, about how many, and when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sighting {
     pub at: Place,
     pub men: usize,
     pub tanks: usize,
+    pub seen_at: u64,
 }
 
 /// The contents of a Report.
@@ -180,6 +219,8 @@ pub(crate) struct Conditions {
     pub trip: u64,
     pub shelling: bool,
     pub attack: bool,
+    /// How few mistakes the writer makes, where 1 is average.
+    pub care: f32,
 }
 
 impl Conditions {
@@ -202,7 +243,7 @@ impl Conditions {
     fn mistake(&self, random: &mut SeededRandom) -> Option<Mistake> {
         let danger = self.shelling || self.attack;
         let risks = [
-            (self.attack, PANIC, Mistake::Panic),
+            (self.attack, PANIC / self.care, Mistake::Panic),
             (
                 self.carrier == Carrier::Radio,
                 BAD_SIGNAL,
@@ -213,7 +254,7 @@ impl Conditions {
                 SHAKEN_RUNNER,
                 Mistake::ShakenRunner,
             ),
-            (true, HUMAN_ERROR, Mistake::HumanError),
+            (true, HUMAN_ERROR / self.care, Mistake::HumanError),
         ];
         let mut met = risks.into_iter().filter(|(applies, ..)| *applies);
         met.find(|(_, chance, _)| random.chance(*chance))
@@ -264,7 +305,7 @@ impl Dispatches {
         let mut newest_first = self.orders.iter().rev();
         *newest_first
             .find(|order| {
-                order.task != Task::SendReport && order.arrives_at.is_some_and(|at| at <= now)
+                !order.task.is_on_the_side() && order.arrives_at.is_some_and(|at| at <= now)
             })
             .expect("the first Order arrives at once")
     }
@@ -489,9 +530,10 @@ impl Dispatches {
 
 /// What a Report says once something has gone wrong with it.
 fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
-    if let Claim::Spotted(sighting) = written.claim {
+    if written.claim.sighting().is_some() {
+        let garbled = |sighting| garble_sighting(sighting, random);
         return News {
-            claim: Claim::Spotted(garble_sighting(sighting, random)),
+            claim: written.claim.with_sighting(garbled),
             ..written
         };
     }
@@ -511,7 +553,8 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
             | Claim::Withdrawing
             | Claim::BrokenThrough
             | Claim::AttackFailed
-            | Claim::MenRan,
+            | Claim::MenRan
+            | Claim::Surrendered,
         ) => News {
             claim: Claim::Holding,
             ..written

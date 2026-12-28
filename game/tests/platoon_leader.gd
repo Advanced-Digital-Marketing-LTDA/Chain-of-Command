@@ -3,7 +3,7 @@ extends "res://tests/playtest.gd"
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 1
+	war_seed = 11
 
 
 func play() -> void:
@@ -40,7 +40,7 @@ func play() -> void:
 	check((game.get_node("Battlefield/Tanks") as MultiMeshInstance3D).multimesh.instance_count == war.tank_transforms(false).size(), "the tanks are drawn")
 	await press_key(KEY_C)
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
-	check(reads(", steady"), "the list says how the squads feel")
+	check(reads("men, green, steady") and reads("You: green, "), "the list says how the squads feel and what they have been through")
 	check(reads("keeping down"), "the list says who keeps down")
 	await press_key(KEY_5)
 	await press_key(KEY_C)

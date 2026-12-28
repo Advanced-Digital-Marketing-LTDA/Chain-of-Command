@@ -7,6 +7,8 @@ use crate::{Battle, Fighter, SeededRandom, Spot, TankState, War};
 /// How close a Platoon Leader has to be to steady men, and to rally those who run, in metres.
 const STEADIES_WITHIN: f32 = 12.0;
 const RALLIES_WITHIN: f32 = 8.0;
+/// How much more an attack teaches a new man among veterans.
+const VETERANS_TEACH: f32 = 0.1;
 
 /// What makes the platoon's men stay or run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -41,6 +43,8 @@ struct Around<'a> {
     fallen: Vec<Spot>,
     /// Where the Platoon Leader is, unless they fell.
     leader: Option<Spot>,
+    /// How well they lead, where 1 is someone new.
+    leading: f32,
     nerves: &'a Nerves,
 }
 
@@ -48,18 +52,14 @@ impl Around<'_> {
     /// Changes a man's Morale. Returns whether he starts to run.
     fn makes_run(&self, man: &mut Fighter, random: &mut SeededRandom) -> bool {
         let nerves = self.nerves;
-        self.is_seen_by(man);
-        if !self.in_danger {
-            let second = u64::from(War::STEPS_PER_SECOND);
-            man.morale.rests(second, nerves.usual, nerves.fear);
-        }
+        self.changes(man);
         if self.leader_is_within(STEADIES_WITHIN, man) {
-            man.morale.is_steadied(nerves.usual);
+            man.morale.is_steadied(nerves.usual, self.leading);
         }
         if man.flees {
             let is_rallied = self.leader_is_within(RALLIES_WITHIN, man);
             if is_rallied {
-                man.morale.is_rallied();
+                man.morale.is_rallied(self.leading);
             }
             let comes_back = !self.in_danger || is_rallied;
             man.flees = !(comes_back && man.morale.is_calm());
@@ -70,6 +70,15 @@ impl Around<'_> {
             man.runs();
         }
         runs
+    }
+
+    fn changes(&self, man: &mut Fighter) {
+        self.is_seen_by(man);
+        if !self.in_danger {
+            let second = u64::from(War::STEPS_PER_SECOND);
+            let (usual, fear) = (self.nerves.usual, self.nerves.fear);
+            man.morale.rests(second, usual, fear);
+        }
     }
 
     fn is_seen_by(&self, man: &mut Fighter) {
@@ -92,7 +101,7 @@ impl Around<'_> {
     }
 }
 
-/// Morale, man by man. The Platoon Leader does what the player says, so theirs isn't here.
+/// Morale, man by man. The Platoon Leader never runs by themselves, but aims worse with theirs gone.
 impl Battle {
     /// Everyone looks around once a second: those who see too much run, and it spreads.
     pub(crate) fn feel(&mut self, now: u64, random: &mut SeededRandom, events: &mut Vec<Event>) {
@@ -113,8 +122,10 @@ impl Battle {
             tanks: attacking.map(|tank| tank.spot).collect(),
             fallen: self.newly_fallen(),
             leader: (!self.leader().fallen).then_some(self.leader().spot),
+            leading: self.leading(),
             nerves: &nerves,
         };
+        around.changes(&mut self.fighters[0]);
         let men = self
             .fighters
             .iter_mut()
@@ -211,10 +222,27 @@ impl Battle {
         Morale::of_all(men.map(|man| man.morale))
     }
 
-    pub(crate) fn everyone_wins(&mut self) {
+    /// The Platoon Leader's own nerves.
+    pub fn leader_mood(&self) -> Mood {
+        let mood = self.leader().morale.mood(0);
+        if self.nerves.is_some() {
+            mood
+        } else {
+            Mood::Steady
+        }
+    }
+
+    /// The attack cost this part of the platoon. New men learn more from it next to veterans.
+    pub(crate) fn everyone_wins(&mut self, losses: f32) {
+        // Without nerves nobody learns either.
+        if self.nerves.is_none() {
+            return;
+        }
+        let veterans = self.morale().map_or(0.0, Morale::experience);
         for man in &mut self.fighters {
             if man.can_fight() {
-                man.morale.wins();
+                man.morale.wins(losses);
+                man.morale.learns(veterans * VETERANS_TEACH);
             }
         }
     }
