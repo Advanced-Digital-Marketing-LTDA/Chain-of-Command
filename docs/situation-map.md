@@ -50,8 +50,10 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
 - It is the same battle, with the same days, and an AI Branch General in command.
-- For now, the platoon fights in its own part of the map. From step 10 of the [pilot plan](pilot-plan.md) on, it can go anywhere in the Sector, on its own decision or by Order.
-- The player's map shows only the area around the platoon: its own men, neighbors where the player was last told they are, and enemies seen or reported. Step 10 widens it to the whole Sector.
+- The platoon can go anywhere in the Sector, on its own decision or by Order. The ground around it is that of the map: woods, roads, villages, trenches and hills.
+- The small map in the corner shows where the platoon is. M opens the whole Sector, and a click there makes the platoon march to that place.
+- The map shows its own men, neighbors where the player was last told they are, and enemies seen or reported.
+- Tab, or the button at the top, switches between the Branch General and the Platoon Leader at any time. The battle carries on, and the AI leads the Post that was left. It starts from the Orders that the player gave.
 
 ## Numbers from history
 
@@ -159,7 +161,7 @@ Each general has a skill from 0 to 100%. Both start from an estimate based on wh
 
 The skill does three things on both sides:
 
-- An AI general uses each good tactic with that chance each day, and the poor one otherwise.
+- An AI general uses each good tactic with that chance each day, and the poor one otherwise. All of them were really used at Summa or elsewhere in the Winter War.
 - The Staff passes Orders on faster: at 70% it needs a fifth less time than an average one, and at 40% a tenth more.
 - Men have up to 5 more or less Morale.
 
@@ -170,10 +172,32 @@ A player who is the Branch General makes their own decisions, and their skill ch
 | Soviets: tanks stay with their infantry. The men behind them are hit 40% less and hit 30% more. | Tanks drive on alone while their infantry is held up, and are hunted down. |
 | Soviets: everyone goes for the main target at once, and up to 150 men attack a platoon together. | They come in three waves, partly elsewhere, 50 men at a time. |
 | Soviets: the guns fire before every attack. | They fire only before the first attack of each group. |
+| Soviets: one detachment and the guns attack somewhere else first, and the main attack comes an hour later. In December 1939 they [did this at Taipale](https://en.wikipedia.org/wiki/Battle_of_Summa) to draw the reserves away. | The main attack begins at first light. |
+| Soviets: beaten groups are made up to 50 men before they attack again. In February 1940 they [renewed attacks up to five times a day with fresh units](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/). | Whoever is left goes again. |
 | Finns: a company stands behind the line in Summa and in Lähde. | Everyone looks to the front. |
 | Finns: shells are saved for 40 men or more outside a trench. | They are fired at 15 men, and at trenches. |
 | Finns: supply points are guarded, and taken back. | Nobody looks after them. |
 | Finns: help comes from whoever can be there first. | Any company behind the line is sent. |
+| Finns: a post that was lost by day is attacked as soon as it is dark, when the tanks have gone. | It is lost until midnight. |
+| Finns: up to three groups on skis [raid the camps of the Soviets at night](https://lonesentry.com/articles/ttt08/finnish-tactics.html). | The Soviets rest. |
+
+**Skill and tactics of the platoons**
+
+The leaders of the platoons and groups have a skill too. The Finns start at 60%, because their reservists had trained in these woods. The Soviets start at 30%, because many officers were new to their command after the purges and were told to keep to the plan. Both gain 1% per day, and up to 30% more with the experience of their men. In each fight, a leader uses each good tactic with that chance.
+
+| Good tactic | What it does |
+|---|---|
+| Finns: hold fire until the enemy is within 50 m. | Until then they are hit 70% less. For 15 seconds after that they hit half as much again. |
+| Finns: let the tanks pass and shoot at the men behind them, as [on 19 December 1939](https://en.wikipedia.org/wiki/Battle_of_Summa). | Tanks give their infantry much less cover, and those without infantry close behind are hunted down. |
+| Finns: some keep the enemy down while others go around on skis. | A platoon that attacks is hit 30% less. |
+| Finns: go straight back in when thrown out of a position. | A platoon with at least 15 men left attacks once from 40 m. |
+| Soviets: lie down and run in turns. | They are hit 30% less. |
+| Soviets: come on right behind their own shells. | They start 25 m closer, and the Finns keep down for 25 seconds. |
+| Soviets: assault groups carry charges for the bunkers, as in February 1940. | Bunkers can fall without a tank. |
+
+The Soviets use theirs against the player's platoon as well. What the player's platoon does is up to the player.
+
+At night a Patrol that comes within 250 m of resting Soviets raids them once, whoever sent it. About three or four of them fall, the others lose Morale, and one of the ten men on average doesn't come back.
 
 A better Soviet commander also misjudges the number of Finns less.
 
@@ -209,5 +233,5 @@ These are what a good one does.
 **Balance**
 
 - The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men.
-- In 96 simulated battles, an AI Branch General won 75 and lost 21, which is about 19 of 24. The battles took about six days.
+- In 96 simulated battles, an AI Branch General won 71 and lost 25, which is about 18 of 24. The battles took about six days.
 - One who did nothing lost 24 of 24, after five days on average.

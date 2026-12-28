@@ -120,6 +120,8 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 ### 11. Changing command
 
+**Built together with step 10:** switching between the Branch General and the Platoon Leader, with a button or the Tab key.
+
 The player can switch between the Supreme Commander, the Branch General and the Platoon Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules.
 
 - **The battle carries on:** the clock, positions, losses and Orders stay as they are. The AI takes over the Post the player leaves.
@@ -158,11 +160,10 @@ Andrew plays all three Posts from start to finish, and switches between them. Bu
 
 ## Later: tactics by skill on the ground
 
-**Plan only. Nothing here is built.** Platoons come first, together with the wider Platoon Leader map, and then squads and soldiers.
+**Plan only for squads and soldiers.** Generals and platoons are built. [The Situation Map and the Sector](situation-map.md) lists their tactics.
 
-Generals already fight well or badly by their skill. The same comes to everyone below them. The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
+The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
 
-- **Platoon:** a poor leader sends everyone straight ahead, or lets the tanks roll on without the men. A very good one pins the enemy from the front and goes around, separates tanks from infantry, and falls back before he is cut off.
 - **Squad:** a poor leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
 - **Soldier:** a poor one fires too early and stays in the open. A very good one waits for a sure shot, changes his place after firing and goes for a tank from its blind side.
 

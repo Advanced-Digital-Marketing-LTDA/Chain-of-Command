@@ -262,7 +262,7 @@ fn a_company_with_too_few_men_sends_no_patrol() {
 #[test]
 fn a_commander_who_refuses_a_patrol_still_does_the_rest() {
     let (mut refused, mut sent) = (0, 0);
-    for seed in 0..12 {
+    for seed in 0..30 {
         let mut relations = *Sector::new(seed).relations();
         relations.trust = 0;
         let mut sector = Sector::on(seed, relations);
