@@ -8,23 +8,25 @@ A platoon uses the first Link that works where it is:
 
 1. **Telephone**, where there is something to run a wire to: trenches, towns and supply points. Out in the field there is none. Battle can cut the wires. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
 2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. Half the time, whatever kills the Radio Man breaks the radio too. The platoon or company then asks Headquarters for a radio, a Radio Man or both, whichever it lacks, by telephone or Runner. Whoever asked by Runner asks again after 3 hours without help, because the Runner may never have got there. Help arrives 20 to 35 minutes after Headquarters sends it.
-3. **Runner**. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
+3. **Runner**. The player sees Runners cross the Battlefield, once step 11 of the [pilot plan](pilot-plan.md) is built. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
 
-All of this holds at every level of command. The Branch General's companies follow the same rules, worked out in the background.
+All of this holds at every level of command. The Division General's companies follow the same rules, worked out in the background.
 
 Every platoon starts with one Radio Man. A company uses the one in the platoon that its commander is with, so he is in danger only when that platoon loses men. When he falls, the nearest one from another platoon walks over and takes the radio. The company asks for a new one only when it has none left.
 
-A company's Runner takes as long as the way to Headquarters is, at 2 metres a second. He dies on the way 15% of the time, or 40% while the company fights. His message is lost then, and he counts as lost once he should have been back. The Branch General sees how messages reach each company, how long a Runner takes, and how many men the company has left by its last Report.
+A company's Runner takes as long as the way to Headquarters is, at 2 metres a second. He dies on the way 15% of the time, or 40% while the company fights. His message is lost then, and he counts as lost once he should have been back. The Division General sees how messages reach each company, how long a Runner takes, and how many men the company has left by its last Report.
 
 A radio breaks by itself within four days. Every location has its own wires and its own distance to Headquarters.
 
 | | Time |
 |---|---|
 | Telephone or radio to Headquarters | At once |
-| The Staff passes a message on | 5-15 minutes. Orders to companies go faster under a skilled Branch General: 4-12 minutes at 70% |
+| The Staff passes a message on | 5-15 minutes. Orders to companies go faster under a skilled Division General: 4-12 minutes at 70% |
 | Runner | Depends on the distance, 30 minutes at Summa |
 
 A Runner can be killed, and then the message is lost. The sender isn't told, but presumes him dead after twice the normal trip, which is an hour at Summa.
+
+Between a platoon and its squads, Orders are [shouted or carried by a Runner](first-person.md#orders-to-a-squad).
 
 ## Orders
 
@@ -47,8 +49,8 @@ What a Platoon Leader does counts, not what they promised.
 ## Reports
 
 - **Wrong by accident:** a panicked writer, a wire cut in the middle of a call, a bad radio signal, a Runner under shelling, or plain human error at random.
-- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help: an AI Branch General sends the reserve to a platoon that asks for help and reports enough losses: 5 for a platoon with high Standing, 8 normally, 12 with low Standing. It sends no more help once it catches a lie or hears a refusal.
-- **Demanded:** the Branch General can demand a Report, which takes time both ways. After an hour of silence they may assume the worst. An AI Branch General demands a Report after 90 minutes of silence.
+- **Wrong on purpose:** the player can lie at any time, about losses too. AI Platoon Leaders lie only under high Fear. A lie can win help: an AI Division General sends the reserve to a platoon that asks for help and reports enough losses: 5 for a platoon with high Standing, 8 normally, 12 with low Standing. It sends no more help once it catches a lie or hears a refusal.
+- **Demanded:** the Division General can demand a Report, which takes time both ways. After an hour of silence they may assume the worst. An AI Division General demands a Report after 90 minutes of silence.
 - **The truth:** the Roll Call after the battle always exposes lies, hidden disobedience, and a demand that the platoon could have answered but didn't. A later message that contradicts a lie can expose it sooner. The player sees the full truth only at the end of a battle.
 
 ## Temperament
@@ -64,14 +66,14 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 ## Fear and punishment
 
 - Removals and Executions raise Fear. High Fear means fewer refusals and more lies.
-- Fear never falls during a battle. It fades in small steps over months. A new Branch General starts with none.
-- A Branch General can execute a Platoon Leader at any time. If the Platoon Leader had done nothing wrong, it also lowers Trust in every unit and the Branch General's own Standing.
-- An AI Branch General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
+- Fear never falls during a battle. It fades in small steps over months. A new Division General starts with none.
+- A Division General can execute a Platoon Leader at any time. If the Platoon Leader had done nothing wrong, it also lowers Trust in every unit and the Division General's own Standing.
+- An AI Division General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
-- A player who is removed or executed continues as a Replacement.
+- A player who is removed or executed continues at once as a Replacement.
 - Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.
 
-## Units under a Branch General
+## Units under a Division General
 
 The rules above hold for the six companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
 

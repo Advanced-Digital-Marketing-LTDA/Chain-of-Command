@@ -1,0 +1,26 @@
+# The Leader
+
+Andrew's decisions of 28 December 2026 for phase 4. This is a plan, and nothing here is built. [The command levels](command-levels.md) says when each level comes. Terms are in the [glossary](../CONTEXT.md).
+
+## When it starts
+
+In the Winter War, the Leader starts on the day the War starts. Delaying or preventing a war comes with later, larger Wars, such as keeping Germany and the Soviet Union from fighting each other.
+
+## The economy
+
+- Factories make the goods that the front uses, and imports add to them. [Logistics](logistics.md) has the goods.
+- Every man who is drafted is one worker less.
+- Men and equipment can now run out. New units have to be raised and equipped.
+- The Leader doesn't build single factories in the Winter War. Larger Wars have that, as in Hearts of Iron 4.
+
+## Diplomacy
+
+- It can bring weapons and volunteers from other countries, and make peace.
+- Every deal costs something, such as land.
+
+## Losing power
+
+- Public support falls with losses, lost cities and hunger.
+- At zero, the Leader is replaced and the War goes on. In a dictatorship they are assassinated. In a democracy an election brings in someone else.
+- The Leader can also step down at any time.
+- The player goes on as the successor, from zero, as after any [death or Removal](command-levels.md#changing-level).

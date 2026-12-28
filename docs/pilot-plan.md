@@ -10,7 +10,7 @@ The first Soviet attack on Summa ran from [16 to 22 December 1939](https://en.wi
 
 - **Tanks and infantry came apart.** On 19 December the Finns let tanks roll past their trenches, then stopped the infantry behind them. The player can win the same way.
 - **The Finns lacked effective anti-tank weapons.** Tanks are dealt with up close or left behind the line.
-- **Finnish aircraft were too few to support ground troops.** Finland had [114 combat aircraft fit for duty](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War) at the outbreak. Most Air Missions are refused, and an accepted one matters.
+- **Finnish aircraft were too few to support ground troops.** Finland had [114 combat aircraft fit for duty](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War) at the outbreak. So the pilot leaves the air force out, and it comes [after the pilot](command-levels.md#air-and-weather).
 
 The platoon and its strongpoint are fictional. The ground, dates and pressure are Summa's.
 
@@ -48,7 +48,7 @@ Put 40 Finns, 150 Soviets and 5 tanks on a snowy, wooded Battlefield, all moving
 
 ### 4. The loop, in rough form
 
-The player moves, shoots and directs squads as Platoon Leader, using plain shapes for art. One Order arrives, such as "hold until dark". The player obeys, improvises or refuses, and a Report goes up. A bare Branch General screen shows that Report arriving late or wrong.
+The player moves, shoots and directs squads as Platoon Leader, using plain shapes for art. One Order arrives, such as "hold until dark". The player obeys, improvises or refuses, and a Report goes up. A bare Division General screen shows that Report arriving late or wrong.
 
 **Done when:** Andrew has played both sides of the loop and says whether it is worth building further. **This is the first point to stop or change the design.**
 
@@ -77,7 +77,7 @@ Failed disobedience lowers Standing and successful improvisation can raise it. L
 
 - **From day to day,** Standing, Trust and Fear carry over. Step 9 has the rules for how the battle itself goes on.
 - **Standing, Trust and Fear** go from 0 to 100. Standing and Trust start at 50, and Fear at 0.
-- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Branch General it depends on whether the line held. Below 35 they lose reserves, and below 25 they may be removed.
+- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Division General it depends on whether the line held. Below 35 they lose reserves, and below 25 they may be removed.
 - **Trust** changes with the losses. Below 40, squads hesitate. Below 30, they refuse some commands. Below 45, an AI Platoon Leader refuses some Orders.
 - **Fear** above 20 makes AI Platoon Leaders lie. From 50 on, none of them refuses.
 
@@ -94,7 +94,7 @@ Build the simplified math for whole units and the test that compares it with ful
 
 **Done when:** over many seeds, both methods pick the same winner within 5 percentage points, and average losses are within 10%.
 
-### 9. The Branch General
+### 9. The Division General
 
 The player commands six companies of three platoons on a real map of the ground around Summa and Lähde. One of the 18 platoons is the one the Platoon Leader Post plays. The map shows only what has been reported, about the Finns and about the enemy. [The Situation Map and the Sector](situation-map.md) has the full rules.
 
@@ -113,46 +113,51 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 - **Where you are:** a small map in the corner shows the platoon's place in the Sector and the piece of ground on the screen.
 - **Moving:** the platoon can leave its line, maneuver, and take or attack Strategic Points anywhere in the Sector. Leaving a place without an Order counts as disobedience, as in [Orders and Reports](orders-and-reports.md).
-- **Orders to move:** the Branch General can send the platoon to another place, to take it, hold it or give it up.
+- **Orders to move:** the Division General can send the platoon to another place, to take it, hold it or give it up.
 - **The ground** around the platoon comes from the Sector's map: its woods, roads, villages, trenches and hills. The rest of the battle stays in [simplified form](adr/0002-full-detail-only-near-the-player.md).
 
 **Done when:** the platoon can leave its trench, cross the map and take a Strategic Point, both on its own decision and by Order, and Andrew always knows where on the map it is.
 
-### 11. Changing command
+### 11. Changing command and first person
 
-The player can switch between the Supreme Commander, the Branch General and the Platoon Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules.
+The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 
 - **The battle carries on:** the clock, positions, losses and Orders stay as they are. The AI takes over the Post the player leaves.
-- **Any platoon:** the player can take over any platoon in the Sector, and one of them is always their own.
-- **The Supreme Commander** joins the pilot as a third playable Post.
+- **Any platoon or squad:** the player can take over any of them in the Sector. One character at each level is always their own.
+- **Squad Leader:** a first-person shooter. The player fights with the squad, commands it and takes Orders from the Platoon Leader. [First person](first-person.md) has the rules for weapons, wounds, commands and shouting.
+- **Runners** can be seen running between Headquarters, platoons and squads.
+- **Every man is real** within about 1 km of the player, on both sides.
+- **Squad tactics by skill:** a poor squad leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
+- **Squad leaders answer for their squad.** They have their own Standing and share the blame when its men run.
+- **Anti-tank guns:** the Finns get two for each regiment, because they had [only two Bofors guns per regiment](https://media.wfyi.org/fireandice/history/molotov_cocktail_pt2.htm) in early December 1939. A few stood [near Lähde](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940. Charges stay the main weapon against tanks. On 18 December, [artillery knocked out 10 tanks and men at close range 15](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
+- **Nobody removes the Division General** in the pilot. The game still does that below a Standing of 25, and it has to change.
+- **Platoon Leader:** can switch between the view from above and first person.
+- **Binoculars** for Platoon Leaders and Squad Leaders.
+- **Time** can be sped up in first person too, and goes back to normal speed when something important happens.
 
-Andrew still has to decide, before this step starts:
+**Done when:** the player can go from each of the three Posts to the others and back in one battle, fight it in first person, and nothing in it is lost or restarted.
 
-- What the Supreme Commander commands in the pilot, where the only front is the Sector. In the full game it is the whole border.
+### 12. Supply
 
-**Done when:** the player can go from each of the three Posts to the others and back in one battle, and nothing in it is lost or restarted.
+Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. The Division General gives each regiment, battalion or company high, normal or low priority, and the trucks run by themselves. This replaces the shells and men that simply arrive at midnight in step 9. Air Missions come [after the pilot](command-levels.md#air-and-weather).
 
-### 12. Air Missions and Supply
-
-The Branch General requests strikes and interceptions, and the AI air force accepts or refuses. Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. This replaces the shells and men that simply arrive at midnight in step 9.
-
-**Done when:** a unit that loses Supply fights worse, whichever Post the player holds, and every refused Air Mission gives a reason.
+**Done when:** a unit that loses Supply fights worse, whichever Post the player holds.
 
 ### 13. Death and Replacements
 
-A killed Platoon Leader is followed by a Replacement with skills, Standing and Trust reset. Permanent death is the default, and free reloading is a choice at the start.
+A player whose character is killed, removed or executed is at once in the nearest living character at the same level, with no Skills, experience, Standing or Trust. Permanent death is the default, and free reloading is a choice at the start.
 
-**Done when:** losing a veteran hurts, and a Replacement can still win.
+**Done when:** losing a veteran hurts, and the next character can still win.
 
 ### 14. Look and sound
 
-Replace the plain shapes with CC0 low-poly models, and add snow, light, weather, sound and a short tutorial for each Post.
+Replace the plain shapes with CC0 low-poly models, and add snow, light and sound. The same models serve the view from above and first person. There is no tutorial, because Andrew is the only player for now.
 
 **Done when:** every asset is listed with its source and CC0 license, and step 3's frame rate still holds.
 
 ### 15. Playtest
 
-Andrew plays all three Posts from start to finish, and switches between them. Bugs and balance problems are fixed as they are found.
+Andrew plays the Division General, the Platoon Leader and the Squad Leader from start to finish, and switches between them. Bugs and balance problems are fixed as they are found.
 
 **Done when:** Andrew says it works.
 
@@ -170,8 +175,8 @@ Both sides use the same list.
 
 ## Left out of the pilot
 
-The other three Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance and the rest of the front.
+The other five Posts, Air Missions, weather, the economy, named AI officers, a playable air force, aerial reconnaissance and the rest of the front.
 
 ## Time and cost
 
-Before steps 10 and 11 were added, the pilot was estimated at 90-110 hours of Andrew's time. That is 5-6 weeks at 20 hours a week, or about $200 on a $100/month Claude plan.
+Before step 10 and the Squad Leader were added, the pilot was estimated at 90-110 hours of Andrew's time. That is 5-6 weeks at 20 hours a week, or about $200 on a $100/month Claude plan.

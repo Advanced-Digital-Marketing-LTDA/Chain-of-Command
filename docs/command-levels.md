@@ -1,6 +1,6 @@
 # The command levels
 
-Andrew's plan of 27 December 2026 for how each level of the chain of command should play. Nothing here is built because of this page, and the [pilot plan](pilot-plan.md) says what the pilot has. Terms are in the [glossary](../CONTEXT.md).
+Andrew's plan of 27 and 28 December 2026 for how each level of the chain of command should play. Nothing here is built because of this page, and the [pilot plan](pilot-plan.md) says what the pilot has. Terms are in the [glossary](../CONTEXT.md).
 
 ## The eight levels
 
@@ -11,9 +11,32 @@ Andrew's plan of 27 December 2026 for how each level of the chain of command sho
 | 3. Army General | One large sector of the war | A map and Reports |
 | 4. Corps General | One part of that sector | A map and Reports |
 | 5. Division General | One area inside that part | A map and Reports, as in the pilot |
-| 6. Platoon Leader | A platoon | Men of War: real-time strategy with direct control |
+| 6. Platoon Leader | A platoon | Men of War: real-time strategy from above, or first person |
 | 7. Squad Leader | A squad | Arma: a first-person shooter with a squad to command |
 | 8. Soldier | Themselves | Arma: a first-person shooter |
+
+## When each level comes
+
+| Phase | Levels | With them |
+| --- | --- | --- |
+| 1. The pilot | Division General, Platoon Leader, Squad Leader | Only Summa |
+| 2. After the pilot | Soldier first, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
+| 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today |
+| 4. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
+| 5. Larger Wars | All eight | Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
+
+The player's side in the Winter War is always Finland.
+
+In phases 1 and 2, regiments and battalions are only a way for the Division General to select many companies at once.
+
+## What each level sees
+
+Every level has its own view of the map and its own list of units. In the end, each one plays in a way of its own.
+
+- **Supreme Commander:** the Army Generals.
+- **Army General:** the Corps Generals.
+- **Corps General:** the Division Generals.
+- **Division General:** everything below: regiments, battalions, companies and platoons.
 
 ## What each level does
 
@@ -21,10 +44,12 @@ Andrew's plan of 27 December 2026 for how each level of the chain of command sho
 - **Supreme Commander:** makes the high-level strategic decisions, commands the troops and gives Army Generals their objectives.
 - **Army General:** splits the sector and its divisions between the Corps Generals and gives each of them objectives. In the German invasion of the Soviet Union, this is the general of the north, center or south.
 - **Corps General:** decides where the corps' divisions go and which objectives they take, then sends the Orders.
-- **Division General:** commands the companies in one area from a Situation Map. This is what the pilot's Branch General does now.
-- **Platoon Leader:** directs squads in real time, and can take direct control.
+- **Division General:** commands the regiments, battalions, companies and platoons in one area from a Situation Map. The game still calls this level Branch General.
+- **Platoon Leader:** directs squads in real time from above, and can switch to first person and back.
 - **Squad Leader:** fights in first person and commands the squad.
-- **Soldier:** fights in first person under a Squad Leader.
+- **Soldier:** fights in first person. The player can become any Finnish soldier.
+
+Platoon Leaders and Squad Leaders carry binoculars. [First person](first-person.md) has the rules for fighting in first person.
 
 Orders go down one level at a time, and Reports come back up. The unseen Staff fills the layers that nobody plays: regiments and battalions, between the Division General and the companies. It also places each company's platoons, as in the pilot.
 
@@ -51,8 +76,16 @@ Logistics has to be modeled very well, at every level. [Logistics](logistics.md)
 
 ## Air force and navy
 
-- **Air force:** for now it has no generals of its own. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md).
+- **Air force:** comes in phase 2. It has no generals of its own at first. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md). [Air and weather](#air-and-weather) has the rules.
 - **Navy:** not in the game yet, so it has no generals either.
+
+## Air and weather
+
+These come in phase 2. [The whole front](whole-front.md#aircraft) has the rules.
+
+## Time
+
+The clock can be sped up at every level, in first person too. Everyone then runs and shoots faster. When something important happens, it goes back to normal speed.
 
 ## Changing level
 
@@ -61,6 +94,7 @@ The player can change the level they play at any time during a War. It stays the
 - The player can take over anyone on their side, at any level.
 - One character at each level is always the player's own.
 - Standing, Trust and skills belong to each character. Whoever takes over a character takes on theirs.
+- When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. For a general, that is the successor in the same Post. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism.
 - What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
 
 ## Real people
@@ -90,8 +124,8 @@ The first-person levels stay basic: simple models and few textures, well below a
 
 ## What this changes in the current design
 
-- **Six Posts become eight.** Branch General splits into Army General, Corps General and Division General. The glossary and the game keep "Branch General" until this is built.
-- **Squad Leader and Soldier become first person.** The [game design](design.md) has isometric 3D for every Post that fights in person. The Platoon Leader keeps the view from above.
-- **The player is no longer tied to one Post per War.** The pilot builds this in step 11, for the Supreme Commander, the Branch General and the Platoon Leader.
+- **Six Posts become eight.** Branch General splits into Army General, Corps General and Division General. The game says "Branch General" until its texts are changed.
+- **Squad Leader and Soldier become first person.** The [game design](design.md) had isometric 3D for every Post that fights in person. The Platoon Leader has both views.
+- **The player is no longer tied to one Post per War.** The pilot builds this for the Division General, the Platoon Leader and the Squad Leader.
 - **Battles have to change detail while they run.** [Only the player's Battlefield simulates every soldier](adr/0002-full-detail-only-near-the-player.md), so a battle the player joins has to go from whole units to single soldiers, and back when they leave.
-- **The generals become real people.** The pilot's Branch General has no name yet.
+- **The generals become real people.** The pilot's Division General has no name yet.
