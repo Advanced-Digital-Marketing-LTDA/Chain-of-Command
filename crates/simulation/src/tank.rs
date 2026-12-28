@@ -2,10 +2,12 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::battle::{Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, pace};
+use crate::battle::{
+    BLINDLY, Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, Weapon, pace,
+};
 use crate::ground::LINE;
 use crate::war::steps_in;
-use crate::{SeededRandom, Spot};
+use crate::{SeededRandom, Site, Spot};
 
 /// Tanks in each of the attacks.
 pub(crate) const TANKS: [usize; 3] = [1, 2, 2];
@@ -30,10 +32,20 @@ pub(crate) const SEES_ALONE_WITHIN: f32 = 25.0;
 const FINDS_HIDDEN_WITHIN: f32 = 10.0;
 /// Nor can it aim at anyone this close.
 const BLIND_WITHIN: f32 = 6.0;
-pub(crate) const GUN_AIM: f32 = 0.4;
+pub(crate) const GUN_AIM: f32 = 0.13;
 pub(crate) const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
 const CANNON_AIM: f32 = 0.2;
 const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
+/// Its shells fall this far from the man they are aimed at, at most.
+const CANNON_MISSES_BY: f32 = 7.0;
+/// How far a 45 mm shell throws its splinters, compared with one of 76 mm.
+const SMALL_SHELL: f32 = 0.6;
+/// Every so many tanks one is a T-28 of the heavy brigade.
+const MEDIUM: f32 = 0.3;
+/// The machine guns in the hull of a T-28 aim worse, and only reach this far to each side of straight
+/// ahead, in radians.
+const HULL_GUN_AIM: f32 = 0.07;
+const HULL_GUN_TURNS: f32 = 0.9;
 /// Chance that someone inside falls with their bunker.
 const DIES_WITH_THE_BUNKER: f32 = 0.5;
 
@@ -55,8 +67,24 @@ pub struct Tank {
     pub heading: f32,
     pub state: TankState,
     goal: Spot,
+    /// Whether it stands where it is and waits for the Finns.
+    stays: bool,
+    pub model: Model,
+    /// Where its turret points, in the same way as its heading.
+    pub turret: f32,
     gun_ready_at: u64,
+    hull_gun_ready_at: u64,
     cannon_ready_at: u64,
+}
+
+/// The tanks that came to Summa in December 1939. Both have a cannon with a machine gun beside it in the
+/// turret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Model {
+    /// A light tank with a 45 mm gun.
+    T26,
+    /// A medium tank with a 76 mm gun, and two more machine guns in small turrets on its hull.
+    T28,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,14 +107,65 @@ impl Tank {
             heading: std::f32::consts::PI,
             state: TankState::Attacking,
             goal: Spot::new(x, PAST_THE_LINE),
+            stays: false,
+            model: Model::T26,
+            turret: std::f32::consts::PI,
             gun_ready_at: now,
+            hull_gun_ready_at: now,
             cannon_ready_at: now,
         }
+    }
+
+    /// One that stands here until its side is beaten.
+    pub(crate) fn that_stays(spot: Spot, now: u64) -> Self {
+        Self {
+            spot,
+            was: spot,
+            stays: true,
+            ..Self::new(spot.x, now)
+        }
+    }
+
+    /// Goes on from the same place on another piece of ground.
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        self.was = from.moved(self.was, to);
+        self.spot = from.moved(self.spot, to);
+        self.goal = from.moved(self.goal, to);
+        self.heading += from.turn() - to.turn();
+        self.turret += from.turn() - to.turn();
+    }
+
+    /// Drives on out of the platoon's sight.
+    pub(crate) fn leaves(&mut self) {
+        if self.runs() {
+            self.state = TankState::Gone;
+        }
+    }
+
+    /// One that stood still drives at the platoon.
+    pub(crate) fn sets_off(&mut self) {
+        self.stays = false;
+    }
+
+    pub(crate) fn is_any_model(self, random: &mut SeededRandom) -> Self {
+        let model = if random.chance(MEDIUM) {
+            Model::T28
+        } else {
+            Model::T26
+        };
+        Self { model, ..self }
+    }
+
+    /// Whether the machine guns in its hull can be turned on someone there.
+    fn hull_guns_reach(&self, spot: Spot) -> bool {
+        let turn = self.spot.heading_to(spot) - self.heading;
+        self.model == Model::T28 && turn.cos() >= HULL_GUN_TURNS.cos()
     }
 
     pub(crate) fn turn_back(&mut self) {
         if self.state == TankState::Attacking {
             self.state = TankState::Returning;
+            self.stays = false;
             self.goal = Spot::new(self.spot.x, -EDGE);
         }
     }
@@ -136,10 +215,12 @@ impl Battle {
         for index in 0..self.tanks.len() {
             let mut tank = self.tanks[index];
             tank.was = tank.spot;
-            if tank.runs() && !(engaged && self.waits_for_infantry(&tank)) {
+            if tank.runs() && !tank.stays && !(engaged && self.waits_for_infantry(&tank)) {
                 let distance = tank.spot.distance(tank.goal);
                 if distance > 0.0 {
-                    tank.heading = tank.spot.heading_to(tank.goal);
+                    let ahead = tank.spot.heading_to(tank.goal);
+                    tank.turret += ahead - tank.heading;
+                    tank.heading = ahead;
                     tank.spot = tank.spot.between(tank.goal, (DRIVE / distance).min(1.0));
                     self.works.flatten(tank.spot);
                 } else if tank.state == TankState::Returning {
@@ -160,7 +241,9 @@ impl Battle {
         let behind = |soviet: &Fighter| {
             soviet.role.is_soviet() && !soviet.fallen && soviet.spot.z < tank.spot.z - LEAD
         };
+        // It rolls over the barbed wire first, because the men need the gap.
         tank.state == TankState::Attacking
+            && !self.works.needs_a_gap(tank.spot)
             && (SUPPORTS_FROM..LINE).contains(&tank.spot.z)
             && self.fighters.iter().any(behind)
     }
@@ -176,18 +259,73 @@ impl Battle {
             if !tank.runs() {
                 continue;
             }
-            if tank.gun_ready_at <= now
-                && let Some(target) = self.seen_from(&tank)
-            {
-                self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
-                self.shoot(tank.spot, target, GUN_AIM, now, random);
+            let seen = self.seen_from(&tank).map(|target| (target, 1.0));
+            let target = seen.or_else(|| Some((self.hidden_from(&tank)?, BLINDLY)));
+            if let Some((target, sees)) = target {
+                let spot = self.fighters[target].spot;
+                if tank.gun_ready_at <= now {
+                    self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
+                    self.tanks[index].turret = tank.spot.heading_to(spot);
+                    self.fire_a_burst(tank.spot, target, GUN_AIM * sees, now, random);
+                }
+                if tank.hull_gun_ready_at <= now && tank.hull_guns_reach(spot) {
+                    self.tanks[index].hull_gun_ready_at = now + random.pick(GUN_RELOAD);
+                    self.fire_a_burst(tank.spot, target, HULL_GUN_AIM * sees, now, random);
+                }
             }
-            if tank.cannon_ready_at <= now
-                && let Some(bunker) = self.bunker_ahead_of(&tank, now)
-            {
-                self.tanks[index].cannon_ready_at = now + random.pick(CANNON_RELOAD);
-                self.shell_bunker(tank.spot, bunker, now, random, events);
+            if tank.cannon_ready_at > now {
+                continue;
             }
+            let bunker = self.bunker_ahead_of(&tank, now);
+            let at = match (bunker, target) {
+                (Some(bunker), _) => self.works.bunkers()[bunker].spot,
+                (None, Some((target, _))) => self.fighters[target].spot,
+                (None, None) => continue,
+            };
+            self.tanks[index].cannon_ready_at = now + random.pick(CANNON_RELOAD);
+            self.tanks[index].turret = tank.spot.heading_to(at);
+            match bunker {
+                Some(bunker) => self.shell_bunker(tank.spot, bunker, now, random, events),
+                None => self.shell_men(&tank, at, now, random),
+            }
+        }
+    }
+
+    /// The nearest man in the trench, whom the crew can't see. It shoots at the trench all the same.
+    fn hidden_from(&self, tank: &Tank) -> Option<usize> {
+        if self.works.are_missing() || self.is_alone(tank) {
+            return None;
+        }
+        let in_reach = BLIND_WITHIN..=SEES_WITHIN;
+        self.nearest_of(tank.spot, |man| {
+            man.holds() && in_reach.contains(&man.spot.distance(tank.spot))
+        })
+    }
+
+    /// A shell from its cannon lands close to where it was aimed. Like any other shell, it hits whoever
+    /// is there, also its own side.
+    fn shell_men(&mut self, tank: &Tank, at: Spot, now: u64, random: &mut SeededRandom) {
+        let mut off = || random.between(-CANNON_MISSES_BY, CANNON_MISSES_BY);
+        let to = Spot::new(at.x + off(), at.z + off());
+        self.shots.push(Shot {
+            from: tank.spot,
+            to,
+            weapon: Weapon::Cannon,
+            at: now,
+        });
+        let throws = match tank.model {
+            Model::T26 => SMALL_SHELL,
+            Model::T28 => 1.0,
+        };
+        for index in 0..self.fighters.len() {
+            let man = &self.fighters[index];
+            if man.fallen || !man.is_here() {
+                continue;
+            }
+            let cover = self.works.cover_at(man.spot);
+            let on_his_feet = man.spot != man.was;
+            let chance = cover.hit_by_a_shell(man.spot.distance(to) / throws, on_his_feet);
+            self.fighters[index].fallen = chance > 0.0 && random.chance(chance);
         }
     }
 
@@ -246,11 +384,22 @@ impl Battle {
         self.shots.push(Shot {
             from,
             to: bunker.spot,
+            weapon: Weapon::Cannon,
             at: now,
         });
-        if !random.chance(CANNON_AIM) {
-            return;
+        if random.chance(CANNON_AIM) {
+            self.lose_a_bunker(index, random, events);
         }
+    }
+
+    /// A bunker is destroyed, and those inside may fall with it.
+    pub(crate) fn lose_a_bunker(
+        &mut self,
+        index: usize,
+        random: &mut SeededRandom,
+        events: &mut Vec<Event>,
+    ) {
+        let bunker = self.works.bunkers()[index];
         for fighter in &mut self.fighters {
             if fighter.is_here() && bunker.holds(fighter.spot) {
                 fighter.fallen |= random.chance(DIES_WITH_THE_BUNKER);
@@ -296,6 +445,7 @@ impl Battle {
         self.shots.push(Shot {
             from: fighter.spot,
             to,
+            weapon: Weapon::Charge,
             at: now,
         });
         if random.chance(if placed { PLACED } else { THROWN }) {
@@ -388,5 +538,110 @@ impl Battle {
             }
         }
         (men > 0).then(|| Spot::new(x / men as f32, z / men as f32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::morale::Morale;
+    use crate::nerves::Nerves;
+    use crate::platoon::Attackers;
+
+    /// A strongpoint whose men keep down, and one tank of this model that stands here for five minutes.
+    /// Returns the battle with every shot of the tank.
+    fn shoots_from(model: Model, spot: Spot, seed: u64) -> (Battle, Vec<Shot>) {
+        let random = &mut SeededRandom::new(seed);
+        let usual = Morale::usual(50, 1.0);
+        let mut battle = Battle::in_the_sector(40, usual, Nerves::new(usual, 0), random);
+        (0..battle.squads()).for_each(|squad| battle.keep_down(squad, true));
+        battle.will_meet(0, Attackers::new(10, 1), Spot::new(0.0, spot.z - 5.0));
+        battle.step(0, random);
+        (battle.tanks[0].spot, battle.tanks[0].model) = (spot, model);
+        let mut shots = Vec::new();
+        for now in 1..steps_in(300) {
+            battle
+                .fighters
+                .retain(|man| !man.fallen || !man.role.is_soviet());
+            battle.tanks_shoot(now, random, &mut Vec::new());
+            shots.extend(
+                battle
+                    .shots
+                    .iter()
+                    .filter(|shot| shot.at == now && shot.from == spot),
+            );
+        }
+        (battle, shots)
+    }
+
+    #[test]
+    fn a_tank_fires_all_its_guns_at_a_trench_in_which_it_sees_nobody() {
+        for (model, bursts) in [(Model::T26, 120..190), (Model::T28, 260..360)] {
+            let (battle, shots) = shoots_from(model, Spot::new(0.0, -30.0), 1);
+            let of = |weapon| shots.iter().filter(|shot| shot.weapon == weapon).count();
+            assert!(
+                bursts.contains(&of(Weapon::MachineGun)),
+                "{model:?} {}",
+                of(Weapon::MachineGun)
+            );
+            assert!(
+                (22..40).contains(&of(Weapon::Cannon)),
+                "{}",
+                of(Weapon::Cannon)
+            );
+            let last = shots.last().expect("it shoots").to;
+            let turret = battle.tanks[0].turret;
+            assert!((turret - battle.tanks[0].spot.heading_to(last)).cos() > 0.9);
+        }
+    }
+
+    #[test]
+    fn the_guns_in_a_hull_only_reach_ahead() {
+        let mut tank = Tank::new(0.0, 0);
+        (tank.spot, tank.model) = (Spot::new(0.0, 0.0), Model::T28);
+        for (x, z, reaches) in [
+            (0.0, 9.0, true),
+            (9.0, 9.0, true),
+            (9.0, 1.0, false),
+            (0.0, -9.0, false),
+        ] {
+            assert_eq!(tank.hull_guns_reach(Spot::new(x, z)), reaches, "{x} {z}");
+        }
+        tank.model = Model::T26;
+        assert!(!tank.hull_guns_reach(Spot::new(0.0, 9.0)));
+    }
+
+    #[test]
+    fn a_shell_from_a_tank_hits_its_own_side_too() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = Battle::new(random);
+        let tank = Tank::new(0.0, 0);
+        for man in &mut battle.fighters {
+            man.role = Role::Soviet(0);
+        }
+        for _ in 0..200 {
+            battle.shell_men(&tank, Spot::new(0.0, LINE), 0, random);
+        }
+        assert!(battle.soviet_losses() > 0);
+    }
+
+    #[test]
+    fn the_bigger_shell_kills_more() {
+        let kills = |model| {
+            let mut fallen = 0;
+            for seed in 0..60 {
+                let random = &mut SeededRandom::new(seed);
+                let mut battle = Battle::new(random);
+                let mut tank = Tank::new(0.0, 0);
+                tank.model = model;
+                for _ in 0..10 {
+                    battle.shell_men(&tank, Spot::new(0.0, LINE), 0, random);
+                }
+                fallen += battle.losses();
+            }
+            fallen
+        };
+        let (small, big) = (kills(Model::T26), kills(Model::T28));
+        assert!(small > 20 && big * 2 > small * 3, "{small} {big}");
     }
 }

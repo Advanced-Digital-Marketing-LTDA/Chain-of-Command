@@ -4,17 +4,18 @@ extends CanvasLayer
 
 signal next_day
 signal new_war
+signal switched
 
 const WRONG := Color(1.0, 0.66, 0.5)
-const TALLEST_TABLE := 400.0
-const TALLEST_SECTOR_TABLE := 210.0
+## How much of the screen stays free around the panel.
+const MARGIN := 16.0
 ## How wide the words of a Report get before they wrap.
 const WIDEST_WORDS := 420.0
 const WIDTH := 980.0
 const RESULTS: Dictionary[String, String] = {
-	"held": "The line held",
-	"overrun": "The Soviets broke through",
-	"given_up": "The line was left empty",
+	"held": "The platoon held",
+	"overrun": "The platoon is lost",
+	"given_up": "The platoon wasn't where it was needed",
 }
 const SECTOR_RESULTS: Dictionary[String, String] = {
 	"held": "The sector held",
@@ -30,7 +31,7 @@ const VICTORIES: Dictionary[String, String] = {
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
 	"obeyed": "The platoon did what the Order said",
-	"men_ran": "Your men ran from the line, against the Order",
+	"men_ran": "Your men ran, against the Order",
 	"improvised": "The platoon did it its own way, as it had said it would",
 	"refused_openly": "The platoon refused the Order, and said so",
 	"disobeyed_in_secret": "The platoon disobeyed the Order, and told nobody",
@@ -48,16 +49,36 @@ const PUNISHMENTS: Dictionary[String, String] = {
 const SERVED := ", and the reason for it was served."
 const NOT_SERVED := ", and the reason for it was not served."
 
-var _stack: VBoxContainer
+## Everything but the choices scrolls, so that those never leave the screen.
+var _scroll := ScrollContainer.new()
+var _stack := VBoxContainer.new()
+var _choices := HBoxContainer.new()
 
 
 func _ready() -> void:
-	_stack = Ui.panel(self, Control.PRESET_CENTER)
+	var panel := Ui.panel(self, Control.PRESET_CENTER)
+	panel.add_child(_scroll)
+	panel.add_child(_choices)
+	_scroll.add_child(_stack)
+	_stack.minimum_size_changed.connect(_fit)
+	get_viewport().size_changed.connect(_fit)
+
+
+## Makes the panel as big as what is in it, but never bigger than the screen.
+func _fit() -> void:
+	var panel: PanelContainer = get_child(0)
+	var frame := panel.get_theme_stylebox("panel").get_minimum_size()
+	var gap := (_choices.get_parent() as VBoxContainer).get_theme_constant("separation")
+	var room := get_viewport().get_visible_rect().size - frame - Vector2.ONE * 2.0 * MARGIN
+	room.y -= _choices.get_combined_minimum_size().y + gap
+	var needed := _stack.get_combined_minimum_size()
+	needed.x += _scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	_scroll.custom_minimum_size = needed.min(room)
 
 
 func show_result(war: WarSession) -> void:
-	for old in _stack.get_children():
-		_stack.remove_child(old)
+	for old in _stack.get_children() + _choices.get_children():
+		old.get_parent().remove_child(old)
 		old.queue_free()
 	if war.winner():
 		_stack.add_child(Ui.label(WINNERS[war.winner()], &"TitleLabel"))
@@ -68,18 +89,19 @@ func show_result(war: WarSession) -> void:
 		_show_sector(war)
 	else:
 		_show_platoon(war)
-	var buttons := HBoxContainer.new()
 	if not war.winner():
-		buttons.add_child(Ui.button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())), next_day.emit))
-	buttons.add_child(Ui.button("Start a new war", new_war.emit))
-	_stack.add_child(buttons)
+		_choices.add_child(Ui.button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())), next_day.emit))
+	if war.can_switch():
+		_choices.add_child(Ui.button("Go on as the General", switched.emit))
+	_choices.add_child(Ui.button("Start a new war", new_war.emit))
+	_fit()
 	show()
 
 
 func _show_platoon(war: WarSession) -> void:
 	_stack.add_child(Ui.label(RESULTS[war.ending()], &"TitleLabel"))
 	var order := war.order()
-	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order.task)], WIDTH))
+	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order)], WIDTH))
 	var roll_call := war.roll_call()
 	_stack.add_child(Ui.paragraph(DEEDS[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
 	if roll_call.lies > 0:
@@ -92,7 +114,7 @@ func _show_platoon(war: WarSession) -> void:
 		var then := "arrived at %s." % WarText.clock(reserve.arrives_at) if reserve.has_arrived else "was still on its way."
 		_stack.add_child(Ui.label(sent + then))
 	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [war.losses(), war.finns(), war.soviet_losses(), war.tanks_destroyed()]))
-	_add_reports(war.reports(), TALLEST_TABLE)
+	_add_reports(war.reports())
 	_add_relations_of_a_leader(war)
 
 
@@ -117,7 +139,7 @@ func _show_sector(war: WarSession) -> void:
 	reports = reports.filter(func(report: Dictionary) -> bool: return report.is_lie or report.is_lost or report.mistake != "")
 	_stack.add_child(Ui.label("Reports that were wrong or never came: %d of %d." % [reports.size(), sent]))
 	if reports:
-		_add_reports(reports, TALLEST_SECTOR_TABLE)
+		_add_reports(reports)
 	var relations := war.relations()
 	var verdict := war.verdict()
 	_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the commanders: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
@@ -205,7 +227,7 @@ func _changed(from: int, by: int) -> String:
 
 
 ## Several units need a column for their names.
-func _add_reports(reports: Array[Dictionary], tallest: float) -> void:
+func _add_reports(reports: Array[Dictionary]) -> void:
 	if reports.is_empty():
 		_stack.add_child(Ui.label("No Report was sent.", &"QuietLabel"))
 		return
@@ -231,13 +253,7 @@ func _add_reports(reports: Array[Dictionary], tallest: float) -> void:
 			shown.add_theme_color_override("font_color", WRONG)
 		table.add_child(shown)
 		table.add_child(Ui.label(_trouble(report)))
-	var scroll := ScrollContainer.new()
-	scroll.add_child(table)
-	_stack.add_child(scroll)
-	# As wide as the table and its scroll bar, but never so tall that the button below leaves the screen.
-	var bar := scroll.get_v_scroll_bar().get_combined_minimum_size().x
-	var needed := table.get_combined_minimum_size()
-	scroll.custom_minimum_size = Vector2(needed.x + bar, minf(needed.y, tallest))
+	_stack.add_child(table)
 
 
 func _arrival(report: Dictionary) -> String:

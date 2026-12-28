@@ -1,7 +1,7 @@
 //! The drawn map, in metres from its south-western corner.
 
 use godot::prelude::*;
-use simulation::{Area, Claim, Ground, Place, Sighting, Terrain};
+use simulation::{Area, Claim, Ground, Place, Point, Sighting, Terrain};
 
 use crate::{WarSession, count};
 
@@ -22,15 +22,32 @@ impl WarSession {
         let name = |(name, at): &(&str, Place)| {
             vdict! { "name" => *name, "at" => vector(*at) }
         };
+        let corners = |piece: &[Point; 4]| {
+            let corner = |at: &Point| Vector2::new(at.east, at.north);
+            piece.iter().map(corner).collect::<PackedVector2Array>()
+        };
         vdict! {
-            "size" => Vector2i::new(Terrain::WIDTH, Terrain::DEPTH),
             "areas" => &Terrain::AREAS.iter().map(area).collect::<Array<_>>(),
             "roads" => &lines(Terrain::ROADS),
             "rivers" => &lines(Terrain::RIVERS),
             "trenches" => &lines(Terrain::TRENCHES),
             "hills" => &Terrain::HILLS.iter().map(hill).collect::<Array<_>>(),
+            "cleared" => &Terrain::cleared().iter().map(corners).collect::<Array<_>>(),
             "names" => &Terrain::NAMES.iter().map(name).collect::<Array<_>>(),
         }
+    }
+}
+
+#[godot_api(secondary)]
+impl WarSession {
+    /// The kind of ground at a place on the map, exactly as it is drawn.
+    #[func]
+    fn ground_at(at: Vector2) -> GString {
+        ground_name(Terrain::exactly(Point {
+            east: at.x,
+            north: at.y,
+        }))
+        .into()
     }
 }
 

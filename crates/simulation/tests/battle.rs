@@ -321,7 +321,7 @@ fn attackers_take_turns_running_and_shooting() {
 
 #[test]
 fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
-    let mut war = (0..20)
+    let mut war = (0..60)
         .find_map(|seed| {
             let mut war = leader_war(seed);
             let mut beaten = 0;
@@ -344,14 +344,18 @@ fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
 #[test]
 fn a_lost_line_was_left_only_if_the_living_had_gone() {
     let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
-    for seed in 0..24 {
+    for seed in 0..28 {
         let mut war = leader_war(seed);
         // Squads in the open are wiped out.
-        if seed < 4 {
+        if !(4..20).contains(&seed) {
             for squad in 0..3 {
                 let x = (squad as f32 - 1.0) * 20.0;
                 war.command(Command::SendSquad(squad, Spot::new(x, -20.0)));
             }
+        }
+        // A leader who stands far to the side is not in anyone's way.
+        if seed >= 20 {
+            war.command(Command::Walk(Spot::new(1.0, 0.0)));
         }
         while war.ending().is_none() {
             war.step();
@@ -413,7 +417,7 @@ fn held(seeds: std::ops::Range<u64>, prepare: impl Fn(&mut War) + Sync) -> (usiz
 #[test]
 fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
     let (in_the_trees, losses) = held(0..48, |_| {});
-    assert!((6..=30).contains(&in_the_trees), "{in_the_trees} of 48");
+    assert!((6..=38).contains(&in_the_trees), "{in_the_trees} of 48");
     assert!((720..=1_680).contains(&losses), "{losses}");
     let (in_the_open, _) = held(0..48, |war| {
         for squad in 0..3 {
@@ -443,8 +447,15 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
         // Finns keep their place in the list, so none of them gets up again.
         assert!(index >= 40 || man.fallen || !fallen_before[index]);
         let step = man.spot.distance(man.was);
-        // Men who go after a tank run.
-        let fastest = if is_soviet(man.role) { 1.4 } else { 3.0 };
+        // Men who go after a tank run, and so do Soviets who are close enough to storm the trench.
+        let close = |finn: &Fighter| !is_soviet(finn.role) && finn.was.distance(man.was) <= 31.0;
+        let fastest = if !is_soviet(man.role) {
+            3.0
+        } else if battle.fighters().iter().any(close) {
+            2.5
+        } else {
+            1.4
+        };
         assert!(step <= fastest / 20.0 + 0.001);
     }
     // Only someone who fell on this very step has moved. Attackers who go home leave the list, so

@@ -27,6 +27,11 @@ func show_time(unix_time: int) -> void:
 	_environment.background_color = NIGHT_SKY.lerp(DAY_SKY, day)
 
 
+## Shadows reach this far from the camera, in metres.
+func cast_shadows_up_to(metres: float) -> void:
+	_light.directional_shadow_max_distance = metres
+
+
 ## 1 in daylight and 0 at night.
 static func daylight_at(hour: float) -> float:
 	var dawn := smoothstep(SUNRISE - TWILIGHT, SUNRISE, hour)

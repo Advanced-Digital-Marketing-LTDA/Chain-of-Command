@@ -69,6 +69,18 @@ impl StrategicPoint {
         )
     }
 
+    /// Whether nobody can mistake this for another place: a prepared trench, a town or a supply point.
+    pub(crate) fn is_known_to_all(at: Point) -> bool {
+        let supplies = Self::ALL
+            .iter()
+            .filter(|point| point.feature == Feature::Supplies);
+        let mut towns = [Terrain::SUMMA_VILLAGE, Terrain::LAHDE]
+            .into_iter()
+            .chain(supplies.map(|point| point.place));
+        Terrain::is_entrenched(at)
+            || towns.any(|town| Point::from(town).distance(at) <= TAKEN_WITHIN)
+    }
+
     pub const ALL: [Self; 13] = [
         major(point(
             "Summa",

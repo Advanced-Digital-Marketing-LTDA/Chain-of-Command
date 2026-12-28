@@ -62,10 +62,13 @@ Andrew played both sides of step 4 and called the loop a core part of the game. 
 
 Add trenches, bunkers, barbed wire, cover, artillery fire, tanks, close-range anti-tank attacks, and AI for both sides.
 
-- **Cover:** a trench protects better than trees, and a bunker better still. Each of the two bunkers has a machine gun, and tank cannons destroy bunkers that have fired.
-- **Barbed wire** slows infantry down. Tanks flatten it, and infantry nearby uses the gap.
+- **Cover:** a trench protects better than trees, and a bunker better still. Each of the two bunkers has a machine gun that fires bursts and sweeps whoever stands close together, and tank cannons destroy bunkers that have fired.
+- **Squads** have one automatic weapon each, a light machine gun or a [Suomi submachine gun in its place](https://en.wikipedia.org/wiki/Suomi_KP/-31), which fires bursts at enemies within 50 m.
+- **Barbed wire** stops infantry until there is a gap. Six men cut two gaps in about 20 seconds, while the others lie down and shoot at the trench. Shells tear the wire, and tanks flatten it. The platoon closes the gaps at midnight.
+- **The assault:** once through the wire, attackers run for the trench and fight there hand to hand, where men in the trench have the better place and win three times out of five. Before that they shoot at the trench even if they see nobody in it, but hit half as often.
 - **Artillery** shells the line before every attack.
 - **Tanks** come with each of the three attacks: one, then two, then two. While the platoon shoots, they wait for their infantry. If it keeps down, they drive past the line and are soon on their own.
+- **Tanks fire** a cannon and the machine gun beside it. Most are the [T-26](https://en.wikipedia.org/wiki/T-26) with a 45 mm gun. Three in ten are the [T-28](https://en.wikipedia.org/wiki/T-28_(medium_tank)) with a 76 mm gun and two more machine guns in small turrets on the hull, which only reach ahead.
 - **A lone tank** sees little. Men can get close and destroy it with a Charge. Rifles and machine guns can't harm it.
 - **The AI** fights both sides. Without the player, squads keep down when tanks come ahead of the infantry, and go after lone tanks.
 
@@ -96,7 +99,7 @@ Build the simplified math for whole units and the test that compares it with ful
 
 ### 9. The Division General
 
-The player commands six companies of three platoons on a real map of the ground around Summa and Lähde. One of the 18 platoons is the one the Platoon Leader Post plays. The map shows only what has been reported, about the Finns and about the enemy. [The Situation Map and the Sector](situation-map.md) has the full rules.
+The player commands a regiment of nine companies with six platoons each on a real map of the ground around Summa and Lähde. One of the 54 platoons is the one the Platoon Leader Post plays. The map shows only what has been reported, about the Finns and about the enemy. [The Situation Map and the Sector](situation-map.md) has the full rules.
 
 It is built in three parts. Each ends with a build to play, and the next one starts only when Andrew says so.
 
@@ -109,6 +112,8 @@ It is built in three parts. Each ends with a build to play, and the next one sta
 
 ### 10. The Platoon Leader on the wider map
 
+**Built on 28 December 2026**, together with Andrew's notes from playing it: historical troop numbers, Orders to whole regiments, battalions, companies or platoons, one unbroken trench, a free camera, shells you can see, attacks that cut the wire and storm the trench, and exact positions for platoons in trenches, towns and at supply points. [The Situation Map and the Sector](situation-map.md) has the rules.
+
 On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little area that isn't very fun". The platoon gets the whole map of the Sector to move on, in the same battle as everyone else.
 
 - **Where you are:** a small map in the corner shows the platoon's place in the Sector and the piece of ground on the screen.
@@ -119,6 +124,8 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 **Done when:** the platoon can leave its trench, cross the map and take a Strategic Point, both on its own decision and by Order, and Andrew always knows where on the map it is.
 
 ### 11. Changing command and first person
+
+**Built together with step 10:** switching between the Division General and the Platoon Leader, with a button or the Tab key.
 
 The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 
@@ -163,11 +170,10 @@ Andrew plays the Division General, the Platoon Leader and the Squad Leader from 
 
 ## Later: tactics by skill on the ground
 
-**Plan only. Nothing here is built.** Platoons come first, together with the wider Platoon Leader map, and then squads and soldiers.
+**Plan only for squads and soldiers.** Generals and platoons are built. [The Situation Map and the Sector](situation-map.md) lists their tactics.
 
-Generals already fight well or badly by their skill. The same comes to everyone below them. The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
+The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
 
-- **Platoon:** a poor leader sends everyone straight ahead, or lets the tanks roll on without the men. A very good one pins the enemy from the front and goes around, separates tanks from infantry, and falls back before he is cut off.
 - **Squad:** a poor leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
 - **Soldier:** a poor one fires too early and stays in the open. A very good one waits for a sure shot, changes his place after firing and goes for a tank from its blind side.
 

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::soviets::advance;
 use crate::terrain::{Mover, Point};
+use crate::unit_battle::hits;
 use crate::war::steps_in;
 use crate::{Place, SeededRandom, Sighting, Terrain};
 
@@ -21,6 +22,11 @@ const CAUGHT_WITHIN_AT_NIGHT: f32 = 220.0;
 const IS_CAUGHT: f32 = 0.3;
 /// Chance that nobody gets away then. Otherwise half of them do.
 const ALL_ARE_LOST: f32 = 0.5;
+/// At night it raids Soviets who rest this close to it. These are the chances for each of its men to hit
+/// someone, and to fall.
+const RAIDS_WITHIN: f32 = 250.0;
+const A_RAIDER_HITS: f32 = 0.35;
+const A_RAIDER_FALLS: f32 = 0.1;
 /// Enemies this close together are the same ones, seen again.
 const SAME_ENEMIES: f32 = 500.0;
 
@@ -37,6 +43,7 @@ pub struct Patrol {
     overdue_at: u64,
     /// What they have really seen.
     seen: Vec<Sighting>,
+    has_raided: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +68,7 @@ impl Patrol {
             doing: Doing::OnTheWay,
             overdue_at: now + LOOKS_FOR + 4 * steps_in(there as u64),
             seen: Vec::new(),
+            has_raided: false,
         }
     }
 
@@ -79,6 +87,30 @@ impl Patrol {
 
     pub(crate) fn seen(&self) -> &[Sighting] {
         &self.seen
+    }
+
+    pub(crate) fn has_raided(&self) -> bool {
+        self.has_raided
+    }
+
+    /// Goes for Soviets who rest this close by, if it is dark and it hasn't done so before. Returns how
+    /// many of them fall. Some of its own men may too.
+    pub(crate) fn raids(
+        &mut self,
+        nearest: f32,
+        dark: bool,
+        company: Point,
+        random: &mut SeededRandom,
+    ) -> Option<usize> {
+        let can = self.men > 0 && !self.has_raided && self.doing != Doing::ComingBack;
+        if !dark || !can || nearest > RAIDS_WITHIN {
+            return None;
+        }
+        self.has_raided = true;
+        let fallen = hits(self.men as f32, A_RAIDER_HITS, random);
+        self.men -= hits(self.men as f32, A_RAIDER_FALLS, random);
+        self.turns_back(company);
+        Some(fallen)
     }
 
     /// Whether nobody is left, and their company has given up on them.
@@ -178,7 +210,8 @@ impl Patrol {
     }
 }
 
-fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
+/// How long men on skis need for this way.
+pub(crate) fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
     let mut seconds = 0.0;
     for &to in way {
         let pace = Terrain::summa().ground(from).pace(Mover::Skis);
@@ -310,5 +343,28 @@ mod tests {
         assert_eq!(patrol.seen(), [seen(3_500, 50)]);
         patrol.sees(vec![seen(4_001, 20)]);
         assert_eq!(patrol.seen(), [seen(3_500, 50), seen(4_001, 20)]);
+    }
+
+    #[test]
+    fn a_patrol_raids_a_camp_close_by_once_and_only_in_the_dark() {
+        let random = &mut SeededRandom::new(1);
+        let company = Point::from(Terrain::SUMMA_VILLAGE);
+        let to = Place {
+            east: 3_000,
+            north: 1_800,
+        };
+        let mut fallen = [0, 0];
+        for _ in 0..500 {
+            let mut patrol = Patrol::new(company, to, 0);
+            assert_eq!(patrol.raids(250.0, false, company, random), None);
+            assert_eq!(patrol.raids(251.0, true, company, random), None);
+            assert!(!patrol.has_raided());
+            fallen[0] += patrol.raids(250.0, true, company, random).unwrap();
+            fallen[1] += MEN - patrol.men();
+            assert!(patrol.has_raided() && patrol.doing == Doing::ComingBack);
+            assert_eq!(patrol.raids(100.0, true, company, random), None);
+        }
+        assert!((1_600..1_900).contains(&fallen[0]), "{fallen:?}");
+        assert!((430..570).contains(&fallen[1]), "{fallen:?}");
     }
 }

@@ -6,11 +6,15 @@ signal surrendered
 
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
-const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. A higher skill gets your Orders out faster."
+const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. A higher skill gets your Orders out faster. The mouse wheel zooms the map, and dragging with the right button moves it."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
+## What the player chooses and gives Orders to, from the biggest to the smallest.
+enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
+const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"]
+const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
 const GUNS := "guns"
 ## What ends a Patrol, as far as Headquarters knows.
-const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_missing", "no_men_for_a_patrol", "refuses_a_patrol"]
+const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_raided", "patrol_missing", "no_men_for_a_patrol", "refuses_a_patrol"]
 ## A Patrol whose Report never came leaves the map after this long, in seconds.
 const PATROL_SHOWN_FOR := 21600
 const PROMPTS: Dictionary[String, String] = {
@@ -24,6 +28,8 @@ const PROMPTS: Dictionary[String, String] = {
 var _war: WarSession
 var _map: SituationMap
 var _relations: Label
+var _levels: Array[Button] = []
+var _level := Level.COMPANY
 var _choices: Array[Button] = []
 var _name: Label
 var _record: Label
@@ -41,12 +47,17 @@ var _surrender: Button
 var _sure: HBoxContainer
 var _reports: VBoxContainer
 var _reports_shown := -1
-## Losses in the newest Report of each company.
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []
 ## When each company last wrote about a Patrol, or refused to send one.
 var _patrolled_at: Array[float] = []
 var _chosen := 0
+## The chosen platoon of that company.
+var _platoon := 0
+## The company and the platoon that each mark on the map stands for.
+var _marked: Array[Vector2i] = []
+## The buttons that only a single company is for.
+var _for_a_company: Array[Control] = []
 ## The task whose place is picked next on the map, or nothing.
 var _picking := ""
 
@@ -66,7 +77,7 @@ func _ready() -> void:
 
 	_map = SituationMap.new()
 	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map.unit_pressed.connect(choose)
+	_map.mark_pressed.connect(_choose_mark)
 	_map.place_pressed.connect(_pick)
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := VBoxContainer.new()
@@ -108,10 +119,17 @@ func _ask_to_surrender(asks: bool) -> void:
 
 
 func _build_unit(side: VBoxContainer) -> void:
+	var levels := HBoxContainer.new()
+	for level in LEVELS.size():
+		var button := Ui.button(LEVELS[level], show_level.bind(level))
+		button.toggle_mode = true
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_levels.append(button)
+		levels.add_child(button)
+	side.add_child(levels)
 	var choices := HBoxContainer.new()
-	for unit in WarText.UNITS.size():
-		var choice := Ui.button("%d" % (unit + 1), choose.bind(unit))
-		choice.accessibility_name = WarText.UNITS[unit]
+	for number in WarText.UNITS.size():
+		var choice := Ui.button("%d" % (number + 1), choose.bind(number))
 		choice.toggle_mode = true
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_choices.append(choice)
@@ -133,6 +151,7 @@ func _build_unit(side: VBoxContainer) -> void:
 	_add_place_button(news, "patrol", WarText.UNIT_TASKS["patrol"])
 	news.add_child(Ui.button(WarText.UNIT_TASKS["send_report"], _demand_report))
 	side.add_child(news)
+	_for_a_company.append(_place_buttons["patrol"])
 	var support := HBoxContainer.new()
 	_engineers = Ui.button("", _send_engineers)
 	support.add_child(_engineers)
@@ -145,6 +164,7 @@ func _build_unit(side: VBoxContainer) -> void:
 	for button in _punish:
 		punish.add_child(button)
 	side.add_child(punish)
+	_for_a_company.append_array([_record, _regard, _engineers, _radio, punish])
 	_prompt = Ui.paragraph("", SIDE_WIDTH)
 	_prompt.add_theme_color_override("font_color", SituationMap.CHOSEN)
 	side.add_child(_prompt)
@@ -163,14 +183,59 @@ func begin(war: WarSession) -> void:
 	_war = war
 	_reports_shown = -1
 	_chosen = 0
-	pick_a_place_for("")
+	show_level(Level.COMPANY)
 	_ask_to_surrender(false)
 
 
-## Chooses the company that the next Orders go to.
-func choose(unit: int) -> void:
-	if unit < _war.units().size():
-		_chosen = unit
+## Chooses among regiments, battalions, companies or platoons from now on.
+func show_level(level: Level) -> void:
+	_level = level
+	pick_a_place_for("")
+
+
+## Chooses the battalion, the company or the platoon that the next Orders go to, by its number.
+func choose(number: int) -> void:
+	match _level:
+		Level.BATTALION when number < WarText.BATTALIONS.size():
+			_chosen = number * WarSession.battalion_size()
+		Level.COMPANY:
+			_chosen = number
+		Level.PLATOON when number in _platoons_left():
+			_platoon = number
+	if _picking not in [GUNS, ""]:
+		pick_a_place_for("")
+
+
+func _choose_mark(mark: int) -> void:
+	_chosen = _marked[mark].x
+	_platoon = _marked[mark].y
+
+
+func _platoons_left() -> PackedInt32Array:
+	return _war.units()[_chosen].platoon_numbers
+
+
+## The companies that belong to whatever is chosen.
+func _companies() -> Array:
+	var size := WarSession.battalion_size()
+	match _level:
+		Level.REGIMENT:
+			return range(WarText.UNITS.size())
+		Level.BATTALION:
+			return range(_chosen / size * size, (_chosen / size + 1) * size)
+	return [_chosen]
+
+
+## What the Orders go to, in words.
+func _name_of_the_chosen() -> String:
+	match _level:
+		Level.REGIMENT:
+			return WarText.REGIMENT
+		Level.BATTALION:
+			return WarText.BATTALIONS[_chosen / WarSession.battalion_size()]
+		Level.PLATOON:
+			return "%s of the %s" % [WarText.PLATOONS[_platoon], WarText.UNITS[_chosen]]
+	return WarText.UNITS[_chosen]
 
 
 ## Waits for a place on the map. Nothing, or the same task again, stops waiting.
@@ -186,11 +251,8 @@ func show_war() -> void:
 	if arrived != _reports_shown:
 		_reports_shown = arrived
 		_read_reports(units.size())
-	var marks: Array[Dictionary] = []
-	for unit in units.size():
-		marks.append(_mark(unit, units[unit]))
 	var guns := _war.guns()
-	_map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), guns, _chosen, _war.unix_time())
+	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
 	_show_unit(units)
 	_show_guns(guns)
 	var relations := _war.relations()
@@ -199,6 +261,8 @@ func show_war() -> void:
 	if came:
 		_relations.text += "\nCame at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
 	_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
+	var leaders := _war.leaders_skill()
+	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
 	_relations.text += "\n" + WarText.supply(_war.supply_points())
 
 
@@ -223,31 +287,99 @@ func _read_reports(units: int) -> void:
 	_list(arrived)
 
 
-## What the map shows of a company, with the way to where it was sent until it reports from there
-## or refuses, and to where its Patrol goes until Headquarters hears of it.
-func _mark(unit: int, known: Dictionary) -> Dictionary:
-	var mark := {"platoons": known.platoons, "written_at": known.written_at, "men": known.men, "losses": known.losses}
+## What the map shows at this level.
+func _marks(units: Array[Dictionary]) -> Array[Dictionary]:
+	var companies: Array[Dictionary] = []
+	for unit in units.size():
+		companies.append(_company(unit, units[unit]))
+	_marked.clear()
+	var marks: Array[Dictionary] = []
+	match _level:
+		Level.REGIMENT:
+			marks.append(_together(companies, WarText.REGIMENT, WarText.REGIMENT_NUMBER))
+			_marked.append(Vector2i(_chosen, _platoon))
+		Level.BATTALION:
+			var size := WarSession.battalion_size()
+			for battalion in WarText.BATTALIONS.size():
+				var its := companies.slice(battalion * size, (battalion + 1) * size)
+				marks.append(_together(its, WarText.BATTALIONS[battalion], WarText.ROMAN[battalion]))
+				_marked.append(Vector2i(battalion * size, 0))
+		Level.COMPANY:
+			marks = companies
+			for unit in units.size():
+				_marked.append(Vector2i(unit, 0))
+		Level.PLATOON:
+			for unit in units.size():
+				for index: int in units[unit].platoons.size():
+					var number: int = units[unit].platoon_numbers[index]
+					marks.append(_one_platoon(companies[unit], index, number))
+					_marked.append(Vector2i(unit, number))
+	for mark in marks.size():
+		var is_its_platoon := _level != Level.PLATOON or _marked[mark].y == _platoon
+		marks[mark].chosen = _marked[mark].x in _companies() and is_its_platoon
+		marks[mark].size = LEVEL_SIGNS[_level]
+	return marks
+
+
+## A company with the way to where it was sent until it reports from there or refuses, and to where its
+## Patrol goes until Headquarters hears of it.
+func _company(unit: int, known: Dictionary) -> Dictionary:
+	var mark := SituationMap.company(unit, known)
+	mark.merge({"men": known.men, "losses": known.losses, "ways": []})
 	var with_a_place := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
-	var orders := with_a_place.filter(func(order: Dictionary) -> bool: return order.task != "patrol")
+	var orders := with_a_place.filter(func(order: Dictionary) -> bool: return order.task in PLACE_TASKS)
 	var patrols := with_a_place.filter(func(order: Dictionary) -> bool: return order.task == "patrol")
 	if patrols and patrols.back().written_at > maxf(_patrolled_at[unit], _war.unix_time() - PATROL_SHOWN_FOR):
 		mark.patrol = {"to": patrols.back().to, "written_at": patrols.back().written_at}
-	if orders and orders.back().written_at > _refused_at[unit] and not _is_near(known.platoons, orders.back().to):
-		mark.to = orders.back().to
+	if orders and orders.back().written_at > _refused_at[unit] and known.platoons and not _is_near(known.platoons, orders.back().to):
+		mark.ways.append([known.platoons[known.platoons.size() / 2], orders.back().to])
 	return mark
 
 
-func _is_near(platoons: Array[Vector2i], place: Vector2i) -> bool:
+## Several companies as one, as old as the oldest news of them.
+func _together(companies: Array[Dictionary], its_name: String, label: String) -> Dictionary:
+	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at}
+	for company in companies:
+		all.men += company.men
+		all.losses += company.losses
+		for part: String in ["platoons", "labels", "ways"]:
+			all[part].append_array(company[part])
+		all.written_at = mini(all.written_at, company.written_at)
+	return all
+
+
+## One platoon, with the way to where it was sent by itself, until its company goes somewhere else.
+func _one_platoon(company: Dictionary, index: int, number: int) -> Dictionary:
+	var at: Vector2i = company.platoons[index]
+	var unit := int(company.label) - 1
+	var mark := {
+		"name": "%s of the %s" % [WarText.PLATOONS[number], company.name], "label": company.labels[index],
+		"platoons": [at] as Array[Vector2i], "labels": [company.labels[index]] as Array[String], "written_at": company.written_at, "ways": [],
+	}
+	for order in _war.unit_orders(unit):
+		if order.task in PLACE_TASKS:
+			mark.ways.clear()
+		elif order.get("platoon", -1) == number and not _is_near([at], order.to):
+			mark.ways = [[at, order.to]]
+	return mark
+
+
+func _is_near(platoons: Array, place: Vector2i) -> bool:
 	const NEAR := 450.0
 	return platoons.any(func(platoon: Vector2i) -> bool: return Vector2(platoon).distance_to(place) < NEAR)
 
 
 func _show_unit(units: Array[Dictionary]) -> void:
+	_show_choices()
 	var unit := units[_chosen]
-	for index in _choices.size():
-		_choices[index].visible = index < units.size()
-		_choices[index].set_pressed_no_signal(index == _chosen)
+	for control in _for_a_company:
+		control.visible = _level == Level.COMPANY
+	_place_buttons["withdraw_to"].visible = _level != Level.PLATOON
+	_place_buttons["defend"].text = WarText.UNIT_TASKS["send_platoon" if _level == Level.PLATOON else "defend"]
 	var platoons: Array[Vector2i] = unit.platoons
+	if _level != Level.COMPANY:
+		_show_more_or_less(units)
+		return
 	var where := "nobody left"
 	if platoons:
 		where = WarText.where(platoons[platoons.size() / 2])
@@ -266,7 +398,52 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	_radio.visible = unit.radio_needs != ""
 	if _radio.visible:
 		_radio.text = WarText.RADIO_HELP[unit.radio_needs]
-	_orders.text = _latest_orders(_war.unit_orders(_chosen))
+	_orders.text = _latest_orders(_since_dawn(_chosen))
+
+
+## The regiment, a battalion or a single platoon.
+func _show_more_or_less(units: Array[Dictionary]) -> void:
+	_name.text = _name_of_the_chosen()
+	if _level == Level.PLATOON:
+		var index := _platoons_left().find(_platoon)
+		var place := WarText.where(units[_chosen].platoons[index]) if index >= 0 else "nobody left"
+		_strength.text = "It is %s. Its company passes your Order on, and the other platoons stay." % place
+		_orders.text = _latest_orders(_war.unit_orders(_chosen).filter(func(order: Dictionary) -> bool: return order.get("platoon", -1) == _platoon))
+		return
+	var men := 0
+	var losses := 0
+	var lines: PackedStringArray = []
+	for company: int in _companies():
+		men += units[company].men
+		losses += units[company].losses
+		var orders := _latest_orders(_since_dawn(company)).get_slice("\n", 0)
+		lines.append("%s: %s. %s" % [WarText.UNITS[company], WarText.men(units[company].men), orders])
+	_strength.text = "%s left, %d lost. One Order goes to all of its companies, and they line up side by side with a third of them behind." % [WarText.men(men), losses]
+	_orders.text = "\n".join(lines)
+
+
+## The buttons of this level and the numbers there are to choose from.
+func _show_choices() -> void:
+	for level in _levels.size():
+		_levels[level].set_pressed_no_signal(level == _level)
+	var names: Array[String] = []
+	var pressed := _chosen
+	match _level:
+		Level.BATTALION:
+			names = WarText.BATTALIONS
+			pressed = _chosen / WarSession.battalion_size()
+		Level.COMPANY:
+			names = WarText.UNITS
+		Level.PLATOON:
+			names = WarText.PLATOONS
+			pressed = _platoon
+	for number in _choices.size():
+		var choice := _choices[number]
+		choice.visible = number < names.size()
+		choice.set_pressed_no_signal(number == pressed)
+		if choice.visible:
+			choice.accessibility_name = names[number]
+			choice.disabled = _level == Level.PLATOON and number not in _platoons_left()
 
 
 func _show_guns(guns: Dictionary) -> void:
@@ -280,13 +457,18 @@ func _show_guns(guns: Dictionary) -> void:
 	_prompt.visible = _picking != ""
 	if _picking:
 		var prompt := PROMPTS[_picking]
-		_prompt.text = prompt if _picking == GUNS else prompt % WarText.UNITS[_chosen]
+		_prompt.text = prompt if _picking == GUNS else prompt % _name_of_the_chosen()
 
 
 ## The last two Orders, newest first, and how far each has come.
+## The Orders for a company without the one that its day began with.
+func _since_dawn(unit: int) -> Array[Dictionary]:
+	return _war.unit_orders(unit).slice(1)
+
+
 func _latest_orders(orders: Array[Dictionary]) -> String:
 	var lines: PackedStringArray = []
-	for index in range(orders.size() - 1, maxi(orders.size() - 3, 0), -1):
+	for index in range(orders.size() - 1, maxi(orders.size() - 3, -1), -1):
 		var order := orders[index]
 		var progress := "with the Staff"
 		if order.is_overdue:
@@ -320,12 +502,25 @@ func _pick(place: Vector2i) -> void:
 	if _picking == GUNS:
 		_war.shell(place)
 	else:
-		_war.order_unit(_chosen, _picking, place)
+		_order(_picking, place)
 	pick_a_place_for("")
 
 
+func _order(task: String, place: Vector2i) -> void:
+	match _level:
+		Level.REGIMENT:
+			_war.order_regiment(task, place)
+		Level.BATTALION:
+			_war.order_battalion(_chosen / WarSession.battalion_size(), task, place)
+		Level.COMPANY:
+			_war.order_unit(_chosen, task, place)
+		Level.PLATOON:
+			_war.order_platoon(_chosen, _platoon, task == "attack", place)
+
+
 func _demand_report() -> void:
-	_war.demand_unit_report(_chosen)
+	for company: int in _companies():
+		_war.demand_unit_report(company)
 
 
 func _send_radio() -> void:

@@ -7,8 +7,16 @@ const TASKS: Dictionary[String, String] = {
 	"hold": "Hold the tree line until another Order comes",
 	"withdraw": "Withdraw from the tree line now",
 	"send_report": "Send a Report at once",
+	"defend": "Hold the ground %s",
+	"attack": "Attack the Soviets %s and take that ground",
+	"withdraw_to": "Pull back to the ground %s and hold it",
 }
-const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company"]
+const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company", "7th Company", "8th Company", "9th Company"]
+const BATTALIONS: Array[String] = ["1st Battalion", "2nd Battalion", "3rd Battalion"]
+const PLATOONS: Array[String] = ["1st Platoon", "2nd Platoon", "3rd Platoon", "4th Platoon", "5th Platoon", "6th Platoon"]
+const REGIMENT := "Infantry Regiment 15"
+const REGIMENT_NUMBER := "15"
+const ROMAN: Array[String] = ["I", "II", "III"]
 const UNIT_TASKS: Dictionary[String, String] = {
 	"defend": "Defend",
 	"attack": "Attack",
@@ -16,6 +24,8 @@ const UNIT_TASKS: Dictionary[String, String] = {
 	"patrol": "Send a Patrol",
 	"send_report": "Send a Report",
 	"hold": "Hold",
+	"send_platoon": "Send to",
+	"platoon_attacks": "Attack",
 }
 const DIRECTIONS: Array[String] = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
 ## Whoever is this close to a place is at it.
@@ -27,6 +37,9 @@ const REASONS: Dictionary[String, String] = {
 	"hold": "so the companies beside you aren't cut off",
 	"withdraw": "so your men can fight tomorrow",
 	"send_report": "so Headquarters knows where you stand",
+	"defend": "so your company's line has no gap",
+	"attack": "so your company can throw the Soviets back",
+	"withdraw_to": "so your company isn't cut off",
 }
 const CLAIMS: Dictionary[String, String] = {
 	"holding": "We are holding",
@@ -46,6 +59,7 @@ const CLAIMS: Dictionary[String, String] = {
 	"attack_failed": "Our attack was beaten back",
 	"surrendered": "The Soviets surrounded some of our men, who have surrendered",
 	"patrol_saw_nobody": "Our Patrol is back and saw nobody",
+	"patrol_raided": "Our Patrol is back and raided a Soviet camp",
 	"patrol_missing": "Our Patrol hasn't come back",
 	"no_men_for_a_patrol": "We have no men to spare for a Patrol",
 	"refuses_a_patrol": "We refuse to send a Patrol",
@@ -68,6 +82,7 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"surrendered": "Men surrendered",
 	"patrol_saw": "Patrol saw enemies",
 	"patrol_saw_nobody": "Patrol saw nobody",
+	"patrol_raided": "Patrol raided a camp",
 	"patrol_missing": "Patrol missing",
 	"no_men_for_a_patrol": "No men for a Patrol",
 	"refuses_a_patrol": "Refuses a Patrol",
@@ -166,8 +181,12 @@ static func news(claim: String, losses: int) -> String:
 	return "%s. %s lost." % [CLAIMS[claim], men(losses)]
 
 
-static func order(task: String) -> String:
-	return "%s, %s." % [TASKS[task], REASONS[task]]
+## An Order to a platoon, as `WarSession.order()` describes it.
+static func order(given: Dictionary) -> String:
+	var task: String = TASKS[given.task]
+	if "%s" in task:
+		task %= where(given.to)
+	return "%s, %s." % [task, REASONS[given.task]]
 
 
 ## What a unit writes. The enemies are those it writes about, if there are any.
@@ -220,5 +239,8 @@ static func where(place: Vector2i) -> String:
 	var from_there := Vector2(place - nearest.at)
 	if from_there.length() <= AT_WITHIN:
 		return "at %s" % nearest.name
-	var direction := DIRECTIONS[posmod(roundi(from_there.angle() / (PI / 4.0)), DIRECTIONS.size())]
-	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction, nearest.name]
+	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction(from_there), nearest.name]
+
+
+static func direction(way: Vector2) -> String:
+	return DIRECTIONS[posmod(roundi(way.angle() / (PI / 4.0)), DIRECTIONS.size())]

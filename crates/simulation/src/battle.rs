@@ -2,14 +2,14 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ground::LINE;
+use crate::ground::{BARBED_WIRE, LINE};
 use crate::morale::Morale;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
 use crate::skill::{self, FINNS_ARE_BETTER_BY, Seasoning, Skills, an_attack_teaches, grown};
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::war::steps_in;
-use crate::{Battlefield, Cover, SeededRandom, Tank, TankState, War, Works, wire};
+use crate::{Battlefield, Cover, SeededRandom, Site, Tank, TankState, War, Works, wire};
 
 const SQUADS: usize = 3;
 pub(crate) const MEN_IN_A_SQUAD: usize = 13;
@@ -36,6 +36,8 @@ pub(crate) const FIELD_EDGE: f32 = Battlefield::FIELD_WIDTH / 2.0;
 /// Anyone further back than this has left the line.
 pub(crate) const BEHIND_THE_LINE: f32 = LINE + 15.0;
 pub(crate) const REAR: f32 = 85.0;
+/// A squad follows once its leader is this far from where it was told to stay, in metres.
+const LEAVES_BEHIND: f32 = 300.0;
 pub(crate) const EDGE: f32 = Battlefield::SIDE / 2.0 - 3.0;
 
 pub(crate) const FURTHEST_SHOT: f32 = 110.0;
@@ -52,22 +54,59 @@ const KEEPING_DOWN: f32 = 0.3;
 const FINDS_HIDDEN_WITHIN: f32 = 25.0;
 /// How much of the chance to be hit is left behind a tank, and how close to it that is.
 const BEHIND_A_TANK: f32 = 0.4;
+/// The same for an attacker who lies down to shoot while others run.
+pub(crate) const LIES_DOWN: f32 = 0.6;
+/// How much closer attackers start who follow their own shells.
+const BEHIND_THE_SHELLS: f32 = 25.0;
+/// Chance for each step that an attacker with charges this close to a bunker blows it up.
+const REACHES_A_BUNKER_WITHIN: f32 = 8.0;
+const BLOWS_UP_A_BUNKER: f32 = 0.01;
 const BEHIND: f32 = 10.0;
 pub(crate) const RELOAD: RangeInclusive<u64> = steps_in(3)..=steps_in(6);
 const LEADER_RELOAD: u64 = steps_in(2);
-const SHOT_SHOWS: u64 = 4;
+/// One man in each squad has a light machine gun, or a Suomi submachine gun in its place. It fires
+/// bursts at enemies this close, and another man takes it when he falls.
+const AUTOMATIC_WITHIN: f32 = 50.0;
+/// How often men in a trench win hand to hand against men as good as they are.
+const TRENCH_WINS: f32 = 0.6;
+/// Rounds in a burst from a machine gun. Each one is aimed at someone this close to the target, and hits
+/// this much less often than a rifle.
+const BURST: usize = 6;
+const SWEPT: f32 = 4.0;
+const SPRAYED: f32 = 0.25;
 /// Attackers take turns running and shooting, each for this long.
 const BOUND: u64 = steps_in(6);
 /// Where in that pattern an attacker can start, so that they don't all stop together.
 const RHYTHMS: RangeInclusive<u64> = 0..=2 * BOUND - 1;
 /// How much of their pace attackers keep in barbed wire.
 const TANGLED: f32 = 0.25;
+/// Attackers cut the barbed wire here, by x, with this many men in each place.
+pub(crate) const CUTS_AT: [f32; 2] = [-25.0, 25.0];
+pub(crate) const CUTTERS: usize = 3;
+/// They don't cut it where there is a gap this close already.
+const CLOSE_TO_A_GAP: f32 = 15.0;
+/// How far in front of the barbed wire someone stands who cuts it.
+const IN_FRONT_OF_IT: f32 = 1.0;
+/// The others lie down between here and this much further back until there is a gap, and shoot.
+pub(crate) const COVERS_FROM: f32 = -4.0;
+const COVERS_DEPTH: u64 = 12;
+/// From here on they make for the gap.
+const SEES_THE_GAP_FROM: f32 = -25.0;
+/// How well attackers aim at a trench in which they can't see anyone.
+pub(crate) const BLINDLY: f32 = 0.5;
+/// Attackers who are past the barbed wire go for any Finn this close.
+const STORMS_WITHIN: f32 = 30.0;
+/// Two enemies this close fight hand to hand, and each step has this chance to end it for one.
+const HAND_TO_HAND: f32 = 2.5;
+const ONE_FALLS: f32 = 0.02;
 /// Charges against tanks that each man carries.
 const CHARGES: u32 = 1;
 const LEADER_CHARGES: u32 = 3;
 
 pub(crate) const MARCH: f32 = pace(1.6);
 pub(crate) const ATTACK: f32 = pace(1.4);
+/// The last metres to the trench.
+pub(crate) const STORM: f32 = pace(2.5);
 const LEADER_RUN: f32 = pace(3.5);
 const HUNT: f32 = pace(3.0);
 const FLEES: f32 = pace(3.0);
@@ -144,6 +183,8 @@ pub struct Fighter {
     /// Sets when an attacker runs and when they shoot.
     rhythm: u64,
     pub radio_man: bool,
+    /// Where an attacker cuts the barbed wire, by x.
+    cuts: Option<f32>,
     errand: Option<Errand>,
     /// Charges they still carry against tanks.
     pub charges: u32,
@@ -174,7 +215,37 @@ struct Errand {
 pub struct Shot {
     pub from: Spot,
     pub to: Spot,
+    pub weapon: Weapon,
     pub(crate) at: u64,
+}
+
+impl Shot {
+    /// How many steps ago it was fired.
+    pub fn age(&self, now: u64) -> u64 {
+        now - self.at
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Weapon {
+    Rifle,
+    /// A burst from a bunker or a tank.
+    MachineGun,
+    Cannon,
+    /// Thrown at a tank.
+    Charge,
+}
+
+impl Weapon {
+    /// For how many steps a shot can be seen.
+    pub fn shows_for(self) -> u64 {
+        match self {
+            Self::Rifle => 4,
+            Self::Charge => 10,
+            Self::MachineGun => 14,
+            Self::Cannon => 20,
+        }
+    }
 }
 
 /// What a squad has been told to do.
@@ -241,6 +312,10 @@ pub struct Battle {
     pub(crate) old_wrecks: usize,
     /// Whether the waves come from the sector instead of by themselves.
     in_the_sector: bool,
+    /// Where the Soviets of this wave wait for the platoon, if they don't come to it.
+    they_stay_at: Option<Spot>,
+    /// How far men get on skis in one step here, while the platoon is on its way over the country.
+    pub(crate) on_the_way: Option<f32>,
     wave_fighting: bool,
     past_the_line: usize,
     /// The line is lost once this many are past it.
@@ -273,6 +348,8 @@ impl Battle {
             fallen_before: 0,
             old_wrecks: 0,
             in_the_sector: false,
+            they_stay_at: None,
+            on_the_way: None,
             wave_fighting: false,
             past_the_line: 0,
             breakthrough: BREAKTHROUGH,
@@ -369,12 +446,109 @@ impl Battle {
     pub(crate) fn will_be_attacked(&mut self, at: u64, attackers: Attackers) {
         self.next_wave_at = at;
         self.wave = attackers;
+        self.they_stay_at = None;
         self.past_the_line = 0;
         self.breakthrough = (attackers.men * BREAKTHROUGH).div_ceil(MEN_IN_A_WAVE);
     }
 
+    /// The platoon goes for Soviets who stay where they are.
+    pub(crate) fn will_meet(&mut self, at: u64, soviets: Attackers, there: Spot) {
+        self.will_be_attacked(at, soviets);
+        self.they_stay_at = Some(there);
+    }
+
+    /// The Soviets have gone on or been left behind, and the platoon is alone again.
+    pub(crate) fn is_left_alone(&mut self) {
+        self.fighters
+            .retain(|fighter| fighter.fallen || !fighter.role.is_soviet());
+        self.tanks.iter_mut().for_each(Tank::leaves);
+        if self.next_wave_at != u64::MAX {
+            // They never got here.
+            self.waves_sent += 1;
+            (self.fallen_before, self.destroyed_before) = (0, self.wrecks());
+        }
+        self.wave_fighting = false;
+        self.next_wave_at = u64::MAX;
+        self.past_the_line = 0;
+    }
+
+    /// Whether the Platoon Leader has left the ground that is fought over, on any side, with most of the
+    /// men.
+    pub(crate) fn has_got_away(&self) -> bool {
+        const FAR: f32 = 60.0;
+        let is_ours = |man: &Fighter| matches!(man.role, Role::Leader | Role::Finn(_));
+        let is_far = |spot: Spot| spot.x.abs() > FAR || spot.z.abs() > FAR;
+        let away = self.count(|man| is_ours(man) && !man.fallen && is_far(man.spot));
+        let leader = self.leader().spot;
+        self.is_attacked() && leader.x.abs().max(leader.z.abs()) >= EDGE && away * 2 >= self.alive()
+    }
+
+    /// Everyone who can be led stays within the map.
+    pub(crate) fn stays_within(&mut self, nearest: impl Fn(Spot) -> Spot) {
+        for man in &mut self.fighters {
+            if matches!(man.role, Role::Leader | Role::Finn(_)) {
+                man.spot = nearest(man.spot);
+            }
+        }
+    }
+
+    /// Only a battle outside the sector has an end to its ground.
+    fn on_the_ground(&self, spot: Spot) -> Spot {
+        if self.in_the_sector {
+            spot
+        } else {
+            spot.on_the_battlefield()
+        }
+    }
+
+    /// Where the platoon is: the middle of everyone who is left.
+    pub(crate) fn middle(&self) -> Spot {
+        let men = self.fighters.iter();
+        let men = men.filter(|man| {
+            matches!(man.role, Role::Leader | Role::Finn(_)) && !man.fallen && man.is_here()
+        });
+        let (mut x, mut z, mut count) = (0.0, 0.0, 0);
+        for man in men {
+            x += man.spot.x;
+            z += man.spot.z;
+            count += 1;
+        }
+        let count = count.max(1) as f32;
+        Spot::new(x / count, z / count)
+    }
+
+    /// Goes on in the same place, measured from another piece of ground. Whoever would be too far
+    /// off comes along, and squads whose post is too far off follow their leader.
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        let turn = from.turn() - to.turn();
+        for man in &mut self.fighters {
+            man.was = from.moved(man.was, to);
+            man.spot = from.moved(man.spot, to);
+            man.goal = from.moved(man.goal, to);
+            man.heading += turn;
+        }
+        for tank in &mut self.tanks {
+            tank.is_measured_from(from, to);
+        }
+        let leader = self.leader().spot;
+        for task in &mut self.tasks {
+            if let Task::Hold(spot) = task {
+                let there = from.moved(*spot, to);
+                *task = if there.distance(leader) <= LEAVES_BEHIND {
+                    Task::Hold(there)
+                } else {
+                    Task::Follow
+                };
+            }
+        }
+        self.shots.clear();
+        let (here, there) = (Spot::new(0.0, 0.0), self.walk);
+        let (here, there) = (from.moved(here, to), from.moved(there, to));
+        self.walk = Spot::new(there.x - here.x, there.z - here.z);
+    }
+
     /// Whether an attack is on its way or underway.
-    pub(crate) fn is_attacked(&self) -> bool {
+    pub fn is_attacked(&self) -> bool {
         self.wave_fighting || self.next_wave_at != u64::MAX
     }
 
@@ -431,6 +605,63 @@ impl Battle {
         }
         if self.engineer_stands() {
             self.works.rebuild_a_bunker();
+        }
+        if !self.wave_fighting {
+            self.works.mend_the_wire();
+        }
+    }
+
+    /// The player leads the platoon again, which has gone on without them. Whoever it has lost
+    /// meanwhile has fallen, and new men have come.
+    pub(crate) fn is_led_again(
+        &mut self,
+        men: usize,
+        morale: Morale,
+        nerves: Nerves,
+        random: &mut SeededRandom,
+    ) {
+        self.is_left_alone();
+        while self.alive() > men {
+            let biggest = (0..self.squads()).max_by_key(|squad| self.men_in(*squad));
+            let role = Role::Finn(biggest.expect("there are squads"));
+            let stands = |man: &&mut Fighter| man.role == role && !man.fallen;
+            let last = self.fighters.iter_mut().rfind(stands);
+            last.expect("the biggest squad has men").fallen = true;
+        }
+        for man in &mut self.fighters {
+            if matches!(man.role, Role::Finn(_)) && !man.fallen {
+                man.morale = morale.of_one(random);
+            }
+        }
+        while self.alive() < men {
+            let squad = self.weakest_squad();
+            let spot = self.post_of(squad, self.strength(squad));
+            self.man_joins(squad, spot, morale.of_one(random), random);
+        }
+        self.nerves = Some(nerves);
+    }
+
+    /// Everyone goes to their first post on this piece of ground, and nobody follows or hunts any more.
+    pub(crate) fn forms_up(&mut self) {
+        self.walk = Spot::new(0.0, 0.0);
+        let centre = (self.squads() - 1) as f32 / 2.0;
+        for (squad, task) in self.tasks.iter_mut().enumerate() {
+            *task = Task::Hold(Spot::new((squad as f32 - centre) * 36.0, LINE));
+        }
+        let mut men_seen = vec![0; self.squads()];
+        for index in 0..self.fighters.len() {
+            let man = &self.fighters[index];
+            let to = match man.role {
+                Role::Leader => Spot::new(0.0, LINE + 2.0),
+                Role::Finn(squad) if !man.fallen && man.errand.is_none() => {
+                    men_seen[squad] += 1;
+                    self.post_of(squad, men_seen[squad] - 1)
+                }
+                _ => continue,
+            };
+            let man = &mut self.fighters[index];
+            (man.spot, man.was, man.goal) = (to, to, to);
+            (man.flees, man.hunts, man.heading) = (false, None, 0.0);
         }
     }
 
@@ -562,8 +793,9 @@ impl Battle {
     }
 
     pub(crate) fn send(&mut self, squad: usize, spot: Spot) {
+        let spot = self.on_the_ground(spot);
         if let Some(task) = self.tasks.get_mut(squad) {
-            *task = Task::Hold(spot.on_the_battlefield());
+            *task = Task::Hold(spot);
             self.end_hunts(squad);
         }
     }
@@ -739,20 +971,27 @@ impl Battle {
             None => self.shots.push(Shot {
                 from: leader.spot,
                 to: aim,
+                weapon: Weapon::Rifle,
                 at: now,
             }),
         }
     }
 
-    /// Everyone standing close to where a shell lands falls.
-    pub(crate) fn shell_lands(&mut self, spot: Spot) -> Option<Event> {
+    /// Whoever is close to where a shell lands may be hit, above all if he is on his feet.
+    pub(crate) fn shell_lands(&mut self, spot: Spot, random: &mut SeededRandom) -> Option<Event> {
         let leader_stood = !self.leader().fallen;
+        self.works.shell_lands(spot);
         if let Some(nerves) = &mut self.nerves {
             nerves.shell_lands(spot);
         }
         for fighter in &mut self.fighters {
-            let kills_within = self.works.cover_at(fighter.spot).shell_kills_within();
-            fighter.fallen |= fighter.is_here() && fighter.spot.distance(spot) <= kills_within;
+            if fighter.fallen || !fighter.is_here() {
+                continue;
+            }
+            let on_his_feet = fighter.spot != fighter.was;
+            let cover = self.works.cover_at(fighter.spot);
+            let chance = cover.hit_by_a_shell(fighter.spot.distance(spot), on_his_feet);
+            fighter.fallen = chance > 0.0 && random.chance(chance);
         }
         (leader_stood && self.leader().fallen).then_some(Event::LeaderFell)
     }
@@ -761,20 +1000,24 @@ impl Battle {
         let mut events = Vec::new();
         let leader_stood = !self.leader().fallen;
         self.shots
-            .retain(|shot| now.saturating_sub(shot.at) < SHOT_SHOWS);
+            .retain(|shot| now.saturating_sub(shot.at) < shot.weapon.shows_for());
         if now == self.next_wave_at {
             self.send_wave(now, random);
             events.push(Event::AttackBegan);
         }
         let leader_was_quiet = now >= self.leader().ready_at + STAYS_ENGAGED;
         self.leader_down = leader_was_quiet && self.down.iter().all(|down| *down);
+        self.answer_the_trench(now);
         self.drive_tanks(now, random);
+        self.cut_the_wire();
         self.move_everyone(now);
         self.check_runners(now, &mut events);
         if self.wave_fighting {
             self.everyone_shoots(now, random);
             self.bunkers_shoot(now, random);
             self.tanks_shoot(now, random, &mut events);
+            self.fight_hand_to_hand(now, random);
+            self.blow_up_bunkers(random, &mut events);
             self.throw_charges(now, random);
             self.settle_wave(&mut events);
         }
@@ -828,11 +1071,16 @@ impl Battle {
             Task::Hold(spot) => spot,
             Task::Follow => {
                 let leader = self.fighters[0].spot;
-                Spot::new(leader.x, leader.z + 3.0)
+                // Without a trench, squads go one behind the other.
+                let row = if self.works.are_missing() { squad } else { 0 };
+                Spot::new(leader.x, leader.z + 3.0 + 4.0 * row as f32)
             }
         };
         // Every other man stands a little further back, so the line isn't ruler-straight.
-        Spot::new(centre.x + along, centre.z + (man % 2) as f32 * 1.5).on_the_battlefield()
+        self.on_the_ground(Spot::new(
+            centre.x + along,
+            centre.z + (man % 2) as f32 * 1.5,
+        ))
     }
 
     fn send_wave(&mut self, now: u64, random: &mut SeededRandom) {
@@ -841,26 +1089,43 @@ impl Battle {
             men,
             tanks,
             experience,
+            drill,
             ..
         } = self.wave;
+        let ahead = if drill.follows_the_barrage {
+            BEHIND_THE_SHELLS
+        } else {
+            0.0
+        };
         self.lost_before = self.losses();
         self.destroyed_before = self.wrecks();
         self.fallen_before = 0;
         for _ in 0..men {
             let x = random.between(-50.0, 50.0);
-            let mut soviet = Fighter::new(
-                role,
-                Spot::new(x, random.between(-EDGE, NEAREST_START)),
-                now,
-            );
-            soviet.goal = Spot::new(x, EDGE);
+            let (spot, goal) = match self.they_stay_at {
+                Some(there) => {
+                    let spot = Spot::new(there.x + x, there.z + random.between(-8.0, 8.0));
+                    let spot = spot.on_the_battlefield();
+                    (spot, spot)
+                }
+                None => (
+                    Spot::new(x, random.between(-EDGE, NEAREST_START) + ahead),
+                    Spot::new(x, EDGE),
+                ),
+            };
+            let mut soviet = Fighter::new(role, spot, now);
+            soviet.goal = goal;
             soviet.rhythm = random.pick(RHYTHMS);
             soviet.morale = soviet.morale.with_experience(experience);
             self.fighters.push(soviet);
         }
         for _ in 0..tanks {
             let x = random.between(-45.0, 45.0);
-            self.tanks.push(Tank::new(x, now));
+            let tank = match self.they_stay_at {
+                Some(there) => Tank::that_stays(Spot::new(there.x + x, there.z), now),
+                None => Tank::new(x, now),
+            };
+            self.tanks.push(tank.is_any_model(random));
         }
         self.waves_sent += 1;
         self.wave_fighting = true;
@@ -872,6 +1137,8 @@ impl Battle {
     }
 
     fn move_everyone(&mut self, now: u64) {
+        // Whoever follows can catch up.
+        let march = self.on_the_way.map_or(MARCH, |pace| pace * 1.2);
         let mut men_seen = vec![0; self.tasks.len()];
         for index in 0..self.fighters.len() {
             let fighter = &mut self.fighters[index];
@@ -887,7 +1154,8 @@ impl Battle {
                 Role::Leader => {
                     let walk = self.walk;
                     let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
-                    (ahead.on_the_battlefield(), LEADER_RUN)
+                    let pace = self.on_the_way.unwrap_or(LEADER_RUN);
+                    (self.on_the_ground(ahead), pace)
                 }
                 Role::Finn(squad) => {
                     let man = men_seen[squad];
@@ -901,7 +1169,7 @@ impl Battle {
                     match fighter.hunts {
                         _ if fighter.flees => (to_the_rear, FLEES),
                         Some(tank) => (self.beside(tank, fighter.spot), HUNT),
-                        None => (goal, MARCH),
+                        None => (goal, march),
                     }
                 }
                 Role::Engineer => (fighter.goal, MARCH),
@@ -914,17 +1182,145 @@ impl Battle {
         }
     }
 
-    /// Where an attacker goes next and how fast. Barbed wire holds them up unless they can follow a
-    /// tank through it.
+    /// Where an attacker goes next and how fast. They stop in front of barbed wire until there is a gap,
+    /// and go for the men in the trench once they are through.
     fn attackers_way(&self, soviet: &Fighter) -> (Spot, f32) {
-        let mut goal = soviet.goal;
-        if goal.z > 0.0
-            && let Some(gap) = self.works.gap_ahead(soviet.spot)
-        {
-            goal = Spot::new(gap, soviet.spot.z + (gap - soviet.spot.x).abs().max(2.0));
+        let (spot, goal) = (soviet.spot, soviet.goal);
+        if self.works.tangles(spot) {
+            (goal, ATTACK * TANGLED)
+        } else if !soviet.attacks() {
+            (goal, ATTACK)
+        } else if self.works.wire_is_ahead(spot) {
+            (self.way_through_the_wire(soviet), ATTACK)
+        } else {
+            let finn = self.nearest_of(spot, |man| man.holds());
+            let finn = finn.map(|index| self.fighters[index].spot);
+            match finn.filter(|finn| finn.distance(spot) <= STORMS_WITHIN) {
+                Some(finn) => (finn, STORM),
+                None => (goal, ATTACK),
+            }
         }
-        let tangled = self.works.tangles(soviet.spot);
-        (goal, if tangled { ATTACK * TANGLED } else { ATTACK })
+    }
+
+    fn way_through_the_wire(&self, soviet: &Fighter) -> Spot {
+        let spot = soviet.spot;
+        let in_front = BARBED_WIRE.start() - IN_FRONT_OF_IT;
+        if let Some(x) = soviet.cuts {
+            // They kneel side by side.
+            let beside = (soviet.rhythm % CUTTERS as u64) as f32 - 1.0;
+            return Spot::new(x + beside, in_front);
+        }
+        match self.works.nearest_gap(spot.x) {
+            Some(gap) if spot.z >= SEES_THE_GAP_FROM => {
+                let sideways = (gap - spot.x).abs();
+                if sideways < Works::GAP_WIDTH / 2.0 - 1.0 {
+                    Spot::new(spot.x, EDGE)
+                } else {
+                    Spot::new(gap, (spot.z + sideways).min(in_front.max(spot.z)))
+                }
+            }
+            Some(_) => soviet.goal,
+            None => Spot::new(spot.x, soviet.covers_from().max(spot.z)),
+        }
+    }
+
+    /// Soviets who stay where they are come at a strongpoint that fires at them.
+    fn answer_the_trench(&mut self, now: u64) {
+        let is_fired_on = self.wave_fighting && now < self.last_fire_at + STAYS_ENGAGED;
+        if !is_fired_on || self.works.are_missing() || self.they_stay_at.take().is_none() {
+            return;
+        }
+        for fighter in &mut self.fighters {
+            if fighter.role.is_soviet() {
+                fighter.goal = Spot::new(fighter.spot.x, EDGE);
+            }
+        }
+        self.tanks.iter_mut().for_each(Tank::sets_off);
+    }
+
+    /// A few of the attackers cut gaps in the barbed wire, and others take over from those who fall.
+    fn cut_the_wire(&mut self) {
+        for x in CUTS_AT {
+            let is_close = |gap: f32| (gap - x).abs() <= CLOSE_TO_A_GAP;
+            let there = Spot::new(x, BARBED_WIRE.start() - IN_FRONT_OF_IT);
+            if self.works.are_missing() || self.works.nearest_gap(x).is_some_and(is_close) {
+                for man in &mut self.fighters {
+                    man.cuts = man.cuts.filter(|at| *at != x);
+                }
+                continue;
+            }
+            let cuts = |man: &Fighter| man.attacks() && man.cuts == Some(x);
+            for _ in self.count(cuts)..CUTTERS {
+                let free = |man: &Fighter| {
+                    man.attacks() && man.cuts.is_none() && self.works.wire_is_ahead(man.spot)
+                };
+                let Some(next) = self.nearest_of(there, free) else {
+                    break;
+                };
+                self.fighters[next].cuts = Some(x);
+            }
+            let at_work = |man: &Fighter| cuts(man) && man.spot.distance(there) <= CUTTERS as f32;
+            for _ in 0..self.count(at_work) {
+                self.works.is_cut(x);
+            }
+        }
+    }
+
+    /// Men who meet in the trench or in front of it fight until one of them falls.
+    fn fight_hand_to_hand(&mut self, now: u64, random: &mut SeededRandom) {
+        for index in 0..self.fighters.len() {
+            let soviet = self.fighters[index];
+            if !soviet.role.is_soviet() || soviet.fallen {
+                continue;
+            }
+            let Some(other) = self.nearest_of(soviet.spot, Fighter::holds) else {
+                continue;
+            };
+            let finn = self.fighters[other];
+            if finn.spot.distance(soviet.spot) > HAND_TO_HAND || !random.chance(ONE_FALLS) {
+                continue;
+            }
+            let in_a_trench = matches!(
+                self.works.cover_at(finn.spot),
+                Cover::Trench | Cover::Bunker
+            );
+            let better_placed = if in_a_trench { TRENCH_WINS } else { 0.5 };
+            let ours = finn.shoots() * better_placed;
+            let theirs = soviet.shoots() * (1.0 - better_placed);
+            let finn_wins = random.chance(ours / (ours + theirs));
+            let (winner, loser) = if finn_wins {
+                (other, index)
+            } else {
+                (index, other)
+            };
+            self.shots.push(Shot {
+                from: self.fighters[winner].spot,
+                to: self.fighters[loser].spot,
+                weapon: Weapon::Rifle,
+                at: now,
+            });
+            self.fighters[loser].fallen = true;
+        }
+    }
+
+    /// Whoever of these is closest to a spot.
+    pub(crate) fn nearest_of(
+        &self,
+        spot: Spot,
+        wanted: impl Fn(&Fighter) -> bool,
+    ) -> Option<usize> {
+        let men = self.fighters.iter().enumerate();
+        men.filter(|(_, man)| wanted(man))
+            .min_by(|(_, a), (_, b)| a.spot.distance(spot).total_cmp(&b.spot.distance(spot)))
+            .map(|(index, _)| index)
+    }
+
+    /// Whether an attacker lies in front of the barbed wire, where others are cutting it.
+    pub fn lies_down(&self, fighter: &Fighter) -> bool {
+        fighter.attacks()
+            && fighter.spot == fighter.was
+            && fighter.spot.z >= COVERS_FROM - COVERS_DEPTH as f32
+            && self.works.wire_is_ahead(fighter.spot)
     }
 
     /// A spot close enough to a tank to use a charge, on this side of it.
@@ -951,7 +1347,7 @@ impl Battle {
                 }
                 fighter.errand = None;
             } else if !errand.gone {
-                errand.gone = fighter.spot.z == EDGE;
+                errand.gone = fighter.spot.z >= EDGE;
             } else if now >= errand.back_at && !fighter.fallen {
                 if errand.killed {
                     fighter.fallen = true;
@@ -972,12 +1368,27 @@ impl Battle {
             if !fighter.can_fight() || moving || busy || fighter.ready_at > now {
                 continue;
             }
-            let target = self
-                .nearest_enemy(fighter.role, fighter.spot)
-                .filter(|target| {
-                    self.fighters[*target].spot.distance(fighter.spot) < FURTHEST_SHOT
-                });
-            if let Some(target) = target {
+            let in_reach =
+                |target: &usize| self.fighters[*target].spot.distance(fighter.spot) < FURTHEST_SHOT;
+            let seen = self.nearest_enemy(fighter.role, fighter.spot);
+            let seen = seen.filter(in_reach).map(|target| (target, 1.0));
+            let target = seen.or_else(|| {
+                // They know where the trench is, and where shots have just come from.
+                let knows = !self.works.are_missing() || now < self.last_fire_at + STAYS_ENGAGED;
+                let shoots_blindly = fighter.role.is_soviet() && knows;
+                let hidden = self.nearest_of(fighter.spot, |man| shoots_blindly && man.holds());
+                hidden.filter(in_reach).map(|target| (target, BLINDLY))
+            });
+            if let Some((target, sees)) = target {
+                let there = self.fighters[target].spot;
+                if self.has_the_automatic(index) && there.distance(fighter.spot) <= AUTOMATIC_WITHIN
+                {
+                    self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
+                    self.fighters[index].heading = fighter.spot.heading_to(there);
+                    let aim = FINNISH_AIM * fighter.shoots();
+                    self.fire_a_burst(fighter.spot, target, aim, now, random);
+                    continue;
+                }
                 self.fighters[index].ready_at = now + random.pick(RELOAD);
                 self.fighters[index].heading = fighter.spot.heading_to(self.fighters[target].spot);
                 let aim = if fighter.role.is_soviet() {
@@ -985,7 +1396,41 @@ impl Battle {
                 } else {
                     FINNISH_AIM
                 };
-                self.shoot(fighter.spot, target, aim * fighter.shoots(), now, random);
+                self.shoot(
+                    fighter.spot,
+                    target,
+                    aim * sees * fighter.shoots(),
+                    now,
+                    random,
+                );
+            }
+        }
+    }
+
+    /// Whether he is the first man of his squad who can fight.
+    fn has_the_automatic(&self, index: usize) -> bool {
+        let man = &self.fighters[index];
+        let before_him = &self.fighters[..index];
+        matches!(man.role, Role::Finn(_))
+            && !before_him
+                .iter()
+                .any(|other| other.role == man.role && other.can_fight())
+    }
+
+    /// Attackers with charges go for the bunkers they reach.
+    fn blow_up_bunkers(&mut self, random: &mut SeededRandom, events: &mut Vec<Event>) {
+        if !self.wave.drill.blows_up_bunkers {
+            return;
+        }
+        for index in 0..self.works.bunkers().len() {
+            let bunker = self.works.bunkers()[index];
+            let close = self.count(|man| {
+                man.role.is_soviet()
+                    && !man.fallen
+                    && man.spot.distance(bunker.spot) <= REACHES_A_BUNKER_WITHIN
+            });
+            if !bunker.destroyed && (0..close).any(|_| random.chance(BLOWS_UP_A_BUNKER)) {
+                self.lose_a_bunker(index, random, events);
             }
         }
     }
@@ -1010,7 +1455,7 @@ impl Battle {
                 let firing = &mut self.works.bunkers_mut()[index];
                 firing.ready_at = now + random.pick(MACHINE_GUN_RELOAD);
                 firing.seen_until = now + STAYS_ENGAGED;
-                self.shoot(bunker.spot, target, FINNISH_AIM, now, random);
+                self.fire_a_burst(bunker.spot, target, FINNISH_AIM, now, random);
             }
         }
     }
@@ -1046,20 +1491,59 @@ impl Battle {
         now: u64,
         random: &mut SeededRandom,
     ) {
+        self.is_seen_firing(from, at, Weapon::Rifle, now);
+        self.may_hit(from, at, aim, now, random);
+    }
+
+    /// A machine gun sweeps the target and whoever is close to it.
+    pub(crate) fn fire_a_burst(
+        &mut self,
+        from: Spot,
+        at: usize,
+        aim: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
+        self.is_seen_firing(from, at, Weapon::MachineGun, now);
         let target = self.fighters[at];
-        let to = target.spot;
-        self.shots.push(Shot { from, to, at: now });
+        let swept = |man: &Fighter| {
+            man.is_here()
+                && man.role.is_soviet() == target.role.is_soviet()
+                && man.spot.distance(target.spot) <= SWEPT
+        };
+        let men = 0..self.fighters.len();
+        let swept: Vec<usize> = men.filter(|man| swept(&self.fighters[*man])).collect();
+        for _ in 0..BURST {
+            let man = swept[random.pick(0..=swept.len() as u64 - 1) as usize];
+            if !self.fighters[man].fallen {
+                self.may_hit(from, man, aim * SPRAYED, now, random);
+            }
+        }
+    }
+
+    fn is_seen_firing(&mut self, from: Spot, at: usize, weapon: Weapon, now: u64) {
+        let target = self.fighters[at];
+        self.shots.push(Shot {
+            from,
+            to: target.spot,
+            weapon,
+            at: now,
+        });
         if target.role.is_soviet() {
             self.last_fire_at = now;
         }
-        let closeness = (1.0 - from.distance(to) / FURTHEST_SHOT).max(0.0);
-        if random.chance(aim * closeness * self.exposed(&target)) {
+    }
+
+    fn may_hit(&mut self, from: Spot, at: usize, aim: f32, now: u64, random: &mut SeededRandom) {
+        let target = self.fighters[at];
+        let closeness = (1.0 - from.distance(target.spot) / FURTHEST_SHOT).max(0.0);
+        if random.chance(aim * closeness * self.exposed(&target, now)) {
             self.fighters[at].fallen = true;
         }
     }
 
     /// How much of the chance to be hit someone's cover leaves.
-    fn exposed(&self, target: &Fighter) -> f32 {
+    fn exposed(&self, target: &Fighter, now: u64) -> f32 {
         let behind_a_tank = |tank: &Tank| {
             tank.state == TankState::Attacking
                 && tank.spot.z > target.spot.z
@@ -1076,6 +1560,8 @@ impl Battle {
             KEEPING_DOWN
         } else if target.role.is_soviet() && self.tanks.iter().any(behind_a_tank) {
             BEHIND_A_TANK
+        } else if self.lies_down(target) || self.wave.drill.rushes && target.stops_to_shoot(now) {
+            LIES_DOWN
         } else {
             1.0
         };
@@ -1093,7 +1579,7 @@ impl Battle {
         };
         self.past_the_line += self.count(past);
         self.fighters.retain(|fighter| {
-            let home = fighter.role.is_soviet() && fighter.spot == fighter.goal;
+            let home = fighter.role.is_soviet() && fighter.spot.z <= -EDGE;
             fighter.fallen || !(home || past(fighter))
         });
         let infantry_left = self.count(|fighter| fighter.role.is_soviet() && !fighter.fallen) > 0;
@@ -1142,6 +1628,7 @@ impl Fighter {
             ready_at,
             rhythm: 0,
             radio_man: false,
+            cuts: None,
             errand: None,
             charges: charges_of(role),
             next_throw_at: 0,
@@ -1185,7 +1672,7 @@ impl Fighter {
         !self.fallen && !self.flees && self.errand.is_none() && self.role != Role::Engineer
     }
 
-    fn holds(&self) -> bool {
+    pub(crate) fn holds(&self) -> bool {
         self.can_fight() && !self.role.is_soviet() && self.spot.z < BEHIND_THE_LINE
     }
 
@@ -1198,10 +1685,21 @@ impl Fighter {
         self.was.between(self.spot, part_of_step)
     }
 
+    /// Whether this is a Soviet who comes at the platoon and hasn't been turned back.
+    fn attacks(&self) -> bool {
+        self.role.is_soviet() && !self.fallen && self.goal.z > 0.0
+    }
+
+    /// Where he lies down to shoot while others cut the barbed wire.
+    fn covers_from(&self) -> f32 {
+        COVERS_FROM - (self.rhythm % COVERS_DEPTH) as f32
+    }
+
+    /// Nobody stops who cuts the barbed wire or is past it.
     fn stops_to_shoot(&self, now: u64) -> bool {
-        let attacking = self.role.is_soviet() && self.goal.z > 0.0;
-        attacking
-            && self.spot.z > -FIELD_EDGE - 20.0
+        self.attacks()
+            && self.cuts.is_none()
+            && (-FIELD_EDGE - 20.0..*BARBED_WIRE.start()).contains(&self.spot.z)
             && ((now + self.rhythm) / BOUND).is_multiple_of(2)
     }
 
@@ -1318,6 +1816,156 @@ mod tests {
             battle.step(now, random);
             now += 1;
             assert!(battle.wave_left().0 <= 30);
+        }
+    }
+
+    /// A strongpoint whose men keep down while this many attack it.
+    fn attacked(men: usize, tanks: usize, random: &mut SeededRandom) -> Battle {
+        let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
+        let mut battle = Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves, random);
+        (0..battle.squads()).for_each(|squad| battle.keep_down(squad, true));
+        battle.will_be_attacked(0, Attackers::new(men, tanks));
+        battle
+    }
+
+    fn soviets(battle: &Battle) -> impl Iterator<Item = &Fighter> + Clone {
+        battle
+            .fighters
+            .iter()
+            .filter(|man| man.role.is_soviet() && !man.fallen)
+    }
+
+    /// Steps until this is so, and says which step it was then.
+    fn until(
+        battle: &mut Battle,
+        random: &mut SeededRandom,
+        done: impl Fn(&Battle) -> bool,
+    ) -> u64 {
+        for now in 0..steps_in(300) {
+            battle.step(now, random);
+            if done(battle) {
+                return now;
+            }
+        }
+        panic!("it never happens");
+    }
+
+    #[test]
+    fn a_few_men_cut_the_wire_while_the_others_lie_down_and_shoot() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(50, 0, random);
+        let mut blind = 0;
+        for now in 0..steps_in(300) {
+            battle.step(now, random);
+            if !battle.works.gaps().is_empty() {
+                break;
+            }
+            let cutters = |x| soviets(&battle).filter(|man| man.cuts == Some(x)).count();
+            assert_eq!(CUTS_AT.map(cutters), [CUTTERS; 2]);
+            assert!(soviets(&battle).all(|man| man.spot.z <= 5.0));
+            let others = soviets(&battle).filter(|man| man.cuts.is_none());
+            assert!(others.clone().all(|man| man.spot.z <= COVERS_FROM));
+            for man in others.filter(|man| battle.lies_down(man)) {
+                blind += battle
+                    .shots
+                    .iter()
+                    .filter(|shot| shot.at == now && shot.from == man.spot)
+                    .count();
+            }
+        }
+        assert!(blind > 5, "{blind}");
+        let mut gaps = battle.works.gaps().to_vec();
+        gaps.sort_by(f32::total_cmp);
+        assert!(gaps.iter().all(|gap| CUTS_AT.contains(gap)));
+    }
+
+    #[test]
+    fn others_take_over_from_wire_cutters_who_fall() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(50, 0, random);
+        battle.step(0, random);
+        for man in battle.fighters.iter_mut().filter(|man| man.cuts.is_some()) {
+            man.fallen = true;
+        }
+        until(&mut battle, random, |battle| battle.works.gaps().len() == 2);
+        let cutting = soviets(&battle).filter(|man| man.cuts.is_some());
+        assert!(cutting.count() <= CUTTERS);
+        battle.step(steps_in(300), random);
+        assert!(soviets(&battle).all(|man| man.cuts.is_none()));
+    }
+
+    #[test]
+    fn nobody_cuts_wire_next_to_a_gap_or_where_there_is_none() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(50, 0, random);
+        battle.works.flatten(Spot::new(-15.0, 7.0));
+        battle.works.flatten(Spot::new(45.0, 7.0));
+        battle.step(0, random);
+        assert!(soviets(&battle).all(|man| man.cuts != Some(-25.0)));
+        let right = soviets(&battle).filter(|man| man.cuts == Some(25.0));
+        assert_eq!(right.count(), CUTTERS);
+        let mut in_the_country = attacked(50, 0, random);
+        let line = crate::terrain::Point {
+            east: 3_000.0,
+            north: 2_300.0,
+        };
+        in_the_country.works = Works::on(Site::in_the_country(line, 0.0));
+        in_the_country.step(0, random);
+        assert!(soviets(&in_the_country).all(|man| man.cuts.is_none()));
+    }
+
+    #[test]
+    fn attackers_storm_the_trench_and_fight_there_hand_to_hand() {
+        let (mut finns, mut fallen) = (0, 0);
+        for seed in 0..6 {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(50, 0, random);
+            let in_the_trench = |battle: &Battle| {
+                let near = |man: &Fighter| {
+                    let enemy = battle.nearest_of(man.spot, Fighter::holds);
+                    enemy.is_some_and(|it| battle.fighters[it].spot.distance(man.spot) < 1.0)
+                };
+                soviets(battle).any(near)
+            };
+            let now = until(&mut battle, random, in_the_trench);
+            let (before, standing) = (battle.losses(), battle.soviet_losses());
+            for later in 1..=steps_in(30) {
+                battle.step(now + later, random);
+            }
+            finns += battle.losses() - before;
+            // Everyone keeps down, so only men who are fought hand to hand can hit anyone.
+            fallen += battle.soviet_losses() - standing;
+        }
+        assert!(finns > 30 && fallen > 30, "{finns} {fallen}");
+    }
+
+    #[test]
+    fn soviets_who_wait_near_a_strongpoint_come_at_it_once_it_fires() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(20, 1, random);
+        battle.will_meet(1_000, Attackers::new(20, 1), Spot::new(0.0, -40.0));
+        for now in 1_000..1_400 {
+            battle.step(now, random);
+        }
+        assert!(soviets(&battle).all(|man| man.spot.z < -30.0 && man.spot == man.was));
+        battle.last_fire_at = 1_400;
+        battle.step(1_400, random);
+        assert!(soviets(&battle).all(Fighter::attacks));
+        assert!(battle.tanks[0].spot.z > -40.0);
+    }
+
+    #[test]
+    fn a_platoon_mends_its_wire_at_midnight_unless_it_is_attacked() {
+        let random = &mut SeededRandom::new(1);
+        for (is_attacked, gaps) in [(true, 1), (false, 0)] {
+            let mut battle = attacked(50, 0, random);
+            if is_attacked {
+                battle.step(0, random);
+            }
+            battle.shell_lands(Spot::new(10.0, 7.0), random);
+            assert_eq!(battle.works.gaps(), [10.0]);
+            battle.new_day(40, Nerves::new(Morale::usual(50, 1.0), 0), random);
+            assert_eq!(battle.works.gaps().len(), gaps);
         }
     }
 }

@@ -5,6 +5,7 @@ signal pause_pressed
 signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
+signal switch_pressed
 
 const MESSAGE_SECONDS := 6.0
 const FRAME_RATE_SECONDS := 10
@@ -18,6 +19,7 @@ var _frame_rates: Array[int] = []
 var _frames := 0
 var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
+var _switch: Button
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
@@ -33,6 +35,10 @@ func _ready() -> void:
 	_pause.pressed.connect(pause_pressed.emit)
 	(%Save as Button).pressed.connect(save_pressed.emit)
 	(%Load as Button).pressed.connect(load_pressed.emit)
+	_switch = Ui.button("", switch_pressed.emit)
+	_switch.tooltip_text = "Tab"
+	_switch.hide()
+	(%Load as Button).add_sibling(_switch)
 	_message_timer.timeout.connect(_message_panel.hide)
 	_message_panel.hide()
 	for speed in WarSession.speeds():
@@ -65,6 +71,13 @@ func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 	_pause.set_pressed_no_signal(paused)
 	for button_speed in _speed_buttons:
 		_speed_buttons[button_speed].set_pressed_no_signal(button_speed == speed and not paused)
+
+
+## The button that takes over the other Post in the same battle.
+func offer_the_other_post(is_general: bool, can_switch: bool) -> void:
+	_switch.show()
+	_switch.text = "Switch to Platoon Leader" if is_general else "Switch to General"
+	_switch.disabled = not can_switch
 
 
 func announce(message: String) -> void:

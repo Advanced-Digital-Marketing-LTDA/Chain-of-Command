@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ground::LINE;
 use crate::war::steps_in;
-use crate::{Battlefield, SeededRandom, Spot};
+use crate::{Battlefield, SeededRandom, Site, Spot};
 
 const FIRST_BARRAGE: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
 const BETWEEN_BARRAGES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(6 * 60 * 60);
@@ -28,6 +28,22 @@ pub struct Crater {
     pub z: f32,
     pub radius: f32,
     made_at: u64,
+}
+
+impl Crater {
+    fn new(now: u64, spot: Spot, random: &mut SeededRandom) -> Self {
+        Self {
+            x: spot.x,
+            z: spot.z,
+            radius: random.between(1.0, 2.5),
+            made_at: now,
+        }
+    }
+
+    /// How many steps ago the shell landed.
+    pub fn age(&self, now: u64) -> u64 {
+        now - self.made_at
+    }
 }
 
 /// A shell that has just landed.
@@ -64,11 +80,7 @@ impl Shelling {
     }
 
     pub fn step(&mut self, now: u64, random: &mut SeededRandom) -> Option<Landed> {
-        // Shells land at least a second apart, so no two craters fill in on the same step.
-        let oldest = self.craters.first();
-        if oldest.is_some_and(|crater| now - crater.made_at == CRATER_LASTS) {
-            self.craters.remove(0);
-        }
+        self.old_craters_fill_in(now);
         if now < self.next_shell_at {
             return None;
         }
@@ -88,6 +100,35 @@ impl Shelling {
         };
         self.next_shell_at = now + random.pick(wait);
         Some(Landed { spot, begins })
+    }
+
+    /// Nobody shells a platoon on the move, because nobody knows where it is.
+    pub fn is_lost_from_sight(&mut self, now: u64, random: &mut SeededRandom) {
+        self.shells_left = 0;
+        self.on_the_line = false;
+        if self.next_shell_at <= now {
+            self.next_shell_at = now + random.pick(BETWEEN_BARRAGES);
+        }
+        self.old_craters_fill_in(now);
+    }
+
+    fn old_craters_fill_in(&mut self, now: u64) {
+        let is_old = |crater: &Crater| now >= crater.made_at + CRATER_LASTS;
+        let old = self.craters.iter().take_while(|it| is_old(it)).count();
+        self.craters.drain(..old);
+    }
+
+    /// A shell of the Finnish guns leaves a crater too.
+    pub fn is_joined_by(&mut self, now: u64, spot: Spot, random: &mut SeededRandom) {
+        self.craters.push(Crater::new(now, spot, random));
+    }
+
+    /// The craters stay where they are, measured from another piece of ground.
+    pub fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        for crater in &mut self.craters {
+            let spot = from.moved(Spot::new(crater.x, crater.z), to);
+            (crater.x, crater.z) = (spot.x, spot.z);
+        }
     }
 
     /// Starts a barrage on the platoon's line now, in place of any other. Returns whether none was
@@ -120,10 +161,9 @@ fn land_shell(now: u64, on_the_line: bool, random: &mut SeededRandom) -> Crater 
     } else {
         (-edge..edge, -edge..edge)
     };
-    Crater {
-        x: random.between(width.start, width.end),
-        z: random.between(depth.start, depth.end),
-        radius: random.between(1.0, 2.5),
-        made_at: now,
-    }
+    let spot = Spot::new(
+        random.between(width.start, width.end),
+        random.between(depth.start, depth.end),
+    );
+    Crater::new(now, spot, random)
 }

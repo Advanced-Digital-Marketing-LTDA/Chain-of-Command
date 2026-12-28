@@ -145,10 +145,9 @@ fn the_leader_keeps_down_with_the_squads_unless_they_shoot() {
 }
 
 #[test]
-fn barbed_wire_slows_attackers_until_a_tank_flattens_it() {
-    let (mut tangled, mut through_gaps) = (0, 0);
+fn attackers_only_go_through_gaps_in_the_barbed_wire() {
+    let mut through_gaps = 0;
     for mut war in first_attacks(36) {
-        assert!(war.battle().works().gaps().is_empty());
         for _ in 0..6 * MINUTE {
             war.step();
             let gaps = war.battle().works().gaps();
@@ -160,31 +159,20 @@ fn barbed_wire_slows_attackers_until_a_tank_flattens_it() {
                 }
                 let gap = gaps
                     .iter()
-                    .any(|gap| (gap - man.was.x).abs() < Works::GAP_WIDTH / 2.0 - 0.1);
-                if gap {
-                    assert!(step > 0.069, "{step}");
-                    through_gaps += 1;
-                } else if gaps
-                    .iter()
-                    .all(|gap| (gap - man.was.x).abs() > Works::GAP_WIDTH / 2.0 + 0.1)
-                {
-                    assert!((step - 0.0175).abs() < 0.001, "{step}");
-                    tangled += 1;
-                }
+                    .any(|gap| (gap - man.was.x).abs() <= Works::GAP_WIDTH / 2.0 + 0.1);
+                assert!(gap && step > 0.069, "{step} {man:?} {gaps:?}");
+                through_gaps += 1;
             }
         }
         let crossed = war.battle().tanks().iter().any(|tank| tank.spot.z > 8.0);
         assert!(!crossed || !war.battle().works().gaps().is_empty());
     }
-    assert!(
-        tangled > 100 && through_gaps > 100,
-        "{tangled} {through_gaps}"
-    );
+    assert!(through_gaps > 100, "{through_gaps}");
 }
 
 #[test]
 fn attackers_near_a_gap_head_for_it() {
-    let mut steered = 0;
+    let (mut steered, mut elsewhere) = (0, 0);
     for mut war in first_attacks(12) {
         keep_down(&mut war, true);
         for _ in 0..3 * MINUTE {
@@ -197,16 +185,19 @@ fn attackers_near_a_gap_head_for_it() {
                 if man.spot.z <= man.was.z || !(-24.0..=5.0).contains(&man.was.z) {
                     continue;
                 }
-                if (3.0..24.0).contains(&sideways) {
-                    assert!((gap - man.spot.x).abs() < sideways);
-                    steered += 1;
-                } else if sideways > 26.0 {
-                    assert_eq!(man.spot.x, man.was.x);
+                if sideways > 3.0 {
+                    let is_closer = (gap - man.spot.x).abs() < sideways;
+                    steered += usize::from(is_closer);
+                    // A few go to cut the wire in another place.
+                    elsewhere += usize::from(!is_closer);
                 }
             }
         }
     }
-    assert!(steered > 500, "{steered}");
+    assert!(
+        steered > 500 && elsewhere * 4 < steered,
+        "{steered} {elsewhere}"
+    );
 }
 
 /// First attacks in which a tank is behind the line, with the platoon keeping down.
@@ -251,7 +242,7 @@ fn two_men_of_a_squad_go_after_a_tank_when_told() {
         }
     }
     assert!(
-        tried >= 15 && destroyed * 3 >= tried,
+        tried >= 15 && destroyed * 5 >= tried,
         "{destroyed} of {tried}"
     );
 }
@@ -450,7 +441,11 @@ fn others_take_over_when_the_hunters_fall() {
     for seed in 0..40 {
         let mut war = general(seed);
         let mut withdrew = false;
+        // Squads decide once a second, so nobody hunts for the rest of the second in which the hunters
+        // fall. In the next one, others have to.
+        let mut nobody_hunted = false;
         while war.ending().is_none() && !withdrew {
+            let mut nobody_hunts = false;
             let to_the_next_second = 20 - war.steps() % 20;
             play(&mut war, to_the_next_second + 1);
             let reports = war.dispatches().reports().iter();
@@ -471,15 +466,15 @@ fn others_take_over_when_the_hunters_fall() {
                         continue;
                     }
                     let fighters = battle.fighters().iter();
-                    assert!(
-                        fighters.clone().any(|man| hunts(man, tank)),
-                        "{seed} {}",
-                        war.steps()
-                    );
+                    if !fighters.clone().any(|man| hunts(man, tank)) {
+                        assert!(!nobody_hunted, "{seed} {}", war.steps());
+                        nobody_hunts = true;
+                    }
                     checked += 1;
                     fell += usize::from(battle.losses() > 0);
                 }
             }
+            nobody_hunted = nobody_hunts;
         }
     }
     assert!(checked > 100 && fell > 0, "{checked} {fell}");

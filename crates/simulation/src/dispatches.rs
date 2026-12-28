@@ -37,12 +37,52 @@ pub enum Task {
     Attack(Place),
     /// Send a few men here to look for the enemy. Everyone else goes on with the Order before it.
     Patrol(Place),
+    /// Send this one platoon here. The others go on with the Order before it.
+    SendPlatoon {
+        platoon: usize,
+        to: Place,
+        /// Whether it goes for any enemies it meets.
+        attacks: bool,
+    },
 }
 
 impl Task {
     /// Whether it leaves the Order before it as it is.
     pub(crate) fn is_on_the_side(self) -> bool {
-        matches!(self, Self::SendReport | Self::Patrol(_))
+        matches!(
+            self,
+            Self::SendReport | Self::Patrol(_) | Self::SendPlatoon { .. }
+        )
+    }
+
+    /// Where it sends someone, if it does.
+    pub fn place(self) -> Option<Place> {
+        match self {
+            Self::Defend(place)
+            | Self::WithdrawTo(place)
+            | Self::Attack(place)
+            | Self::Patrol(place)
+            | Self::SendPlatoon { to: place, .. } => Some(place),
+            _ => None,
+        }
+    }
+
+    /// The same for another place.
+    pub(crate) fn elsewhere(self, to: Place) -> Self {
+        match self {
+            Self::Defend(_) => Self::Defend(to),
+            Self::WithdrawTo(_) => Self::WithdrawTo(to),
+            Self::Attack(_) => Self::Attack(to),
+            Self::Patrol(_) => Self::Patrol(to),
+            Self::SendPlatoon {
+                platoon, attacks, ..
+            } => Self::SendPlatoon {
+                platoon,
+                to,
+                attacks,
+            },
+            _ => self,
+        }
     }
 }
 
@@ -93,6 +133,8 @@ pub enum Claim {
     PatrolSaw(Sighting),
     /// Its Patrol is back, and has seen nobody.
     PatrolSawNobody,
+    /// Its Patrol is back, and has raided Soviets who were resting.
+    PatrolRaided,
     /// Its Patrol should have been back long ago.
     PatrolMissing,
     /// It has too few men to send a Patrol.
@@ -528,7 +570,8 @@ impl Dispatches {
             true_losses,
             counted,
             is_lie,
-            mistake,
+            // Without anything to get wrong, nobody notices one.
+            mistake: mistake.filter(|_| read != written),
             written_at: conditions.now,
             carrier: conditions.carrier,
             arrives_at: conditions.now + conditions.on_the_way() + self.random.pick(STAFF_TAKES),
@@ -552,8 +595,8 @@ impl Dispatches {
             let on_the_line =
                 report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
             if on_the_line && report.mistake.is_none() {
-                report.mistake = Some(Mistake::CutWire);
                 report.read = garble(report.written, report.counted, self.men, &mut self.random);
+                report.mistake = (report.read != report.written).then_some(Mistake::CutWire);
             }
         }
     }
@@ -624,6 +667,8 @@ fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) 
             claim: Claim::Holding,
             ..written
         },
+        // Where nobody fell, there is no number to get wrong.
+        _ if new == 0 => written,
         // Nobody can lose more than everyone.
         _ if new >= men => News {
             losses: counted + new / 3,

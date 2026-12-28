@@ -13,18 +13,21 @@ use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Place, SeededRandom};
 
-/// Two divisions, the 123rd and the 138th, came at the Finnish 5th Division here, so about 2.5 Soviets
-/// for every Finn. These are all of them, with those who guard their major points.
-const MEN: usize = 1_800;
+/// Two divisions, the 123rd and the 138th, came at the Finnish 5th Division here, with nine
+/// battalions of 778 men each. These are all of them, with those who guard their major points.
+const MEN: usize = 14_000;
+/// They attack in echelons, because the roads and the woods in front of the line hold no more than this
+/// many. The others wait south of the map until there is room.
+const FIRST_ECHELON: usize = 3_100;
 const TANKS_AT_FIRST: usize = 50;
 /// The real attack was strongest in tanks on the second day.
 const MORE_TANKS_THE_FIRST_NIGHT: f32 = 11.0;
 /// Those that arrive each midnight, if the Soviets hold all of their supply points.
 const TANKS_A_NIGHT: f32 = 6.0;
 /// Groups that guard each major point.
-const GUARDS: usize = 3;
+const GUARDS: usize = 6;
 /// With fewer men than this, the Soviets can neither attack nor defend, and give up.
-const GIVES_UP_BELOW: usize = 200;
+const GIVES_UP_BELOW: usize = 1_500;
 
 /// Groups that move together, in a detachment, go side by side, this far apart.
 const IN_A_DETACHMENT: usize = 3;
@@ -56,6 +59,8 @@ const MAIN_TARGET: f32 = 0.7;
 pub(crate) struct Army {
     pub groups: Vec<Group>,
     pub commander: Commander,
+    /// How well the leaders of the groups know their trade.
+    pub leaders: Mastery,
     /// What the commander does well today.
     pub tactics: SovietTactics,
     /// Whether nobody attacks today.
@@ -84,6 +89,7 @@ impl Army {
             men_came: groups.len() * MEN_IN_A_WAVE,
             groups,
             commander: Commander::new(Mastery::SOVIETS_AT_SUMMA),
+            leaders: Mastery::SOVIET_GROUPS,
             tactics: SovietTactics::default(),
             waits: false,
             men_behind: 0,
@@ -116,7 +122,11 @@ impl Army {
     }
 
     pub fn standing(&self) -> usize {
-        self.men_behind + self.groups.iter().map(Group::men).sum::<usize>()
+        self.men_behind + self.on_the_map()
+    }
+
+    fn on_the_map(&self) -> usize {
+        self.groups.iter().map(Group::men).sum()
     }
 
     /// Whether their commander has too few men left to attack or defend.
@@ -142,6 +152,7 @@ impl Army {
             tanks += MORE_TANKS_THE_FIRST_NIGHT * supply;
         }
         self.commander.mastery.learns_from_a_day();
+        self.leaders.learns_from_a_day();
         let losses = self.losses();
         let lost = losses - std::mem::replace(&mut self.lost_before, losses);
         let men = self.replacements.tonight(lost, supply);
@@ -193,7 +204,17 @@ impl Army {
         while let Some(&first) = ready.first() {
             let its_detachment = self.groups[first].detachment;
             let together = |index: &mut usize| self.groups[*index].detachment == its_detachment;
-            let detachment: Vec<usize> = ready.extract_if(.., together).collect();
+            let mut detachment: Vec<usize> = ready.extract_if(.., together).collect();
+            if self.tactics.renews_with_full_groups {
+                for &index in &detachment {
+                    self.makes_up(index);
+                }
+                detachment.retain(|index| self.groups[*index].is_there());
+                ready.retain(|index| self.groups[*index].is_there());
+                if detachment.is_empty() {
+                    continue;
+                }
+            }
             let from = self.groups[first].at;
             let aim = self.groups[first].aim;
             // Whoever is on the map without a radio goes on with the plan they have.
@@ -214,6 +235,33 @@ impl Army {
                 group.has_a_barrage |= self.tactics.prepares_every_attack && random.chance(supply);
                 group.goes_to_gather(now, random);
             }
+        }
+    }
+
+    /// Fills this group up to full strength with men from other weak groups that wait close by.
+    fn makes_up(&mut self, group: usize) {
+        for other in 0..self.groups.len() {
+            let Group { men, at, .. } = self.groups[group];
+            let needs = MEN_IN_A_WAVE.saturating_sub(men);
+            let gives = &mut self.groups[other];
+            let is_weak = gives.is_waiting() && (1..MEN_IN_A_WAVE).contains(&gives.men);
+            if needs == 0
+                || men == 0
+                || other == group
+                || !is_weak
+                || gives.at.distance(at) > ATTACKS_AS_ONE_WITHIN
+            {
+                continue;
+            }
+            let men = needs.min(gives.men);
+            gives.men -= men;
+            let tanks = if gives.men == 0 {
+                gives.doing = Doing::Gone;
+                std::mem::take(&mut gives.tanks)
+            } else {
+                0
+            };
+            self.groups[group].is_joined_by(men, tanks);
         }
     }
 
@@ -283,7 +331,9 @@ impl Army {
             .collect();
         free.extend(self.not_needed_where_they_are(&targets));
         let on_the_map: usize = free.iter().map(|index| self.groups[*index].men).sum();
-        let men = self.men_behind + on_the_map;
+        let room = FIRST_ECHELON.saturating_sub(self.on_the_map());
+        let new = room.min(self.men_behind);
+        let men = new + on_the_map;
         self.waits = self.commander.waits(men, &targets, midnight);
         if self.waits {
             for index in free {
@@ -292,7 +342,7 @@ impl Army {
             return;
         }
         let old = free.len();
-        free.extend(self.form_groups());
+        free.extend(self.form_groups(new));
         let detachments = free.len().div_ceil(IN_A_DETACHMENT);
         let (majors, supplies): (Vec<Target>, Vec<Target>) =
             targets.iter().cloned().partition(|target| target.is_major);
@@ -300,9 +350,12 @@ impl Army {
         let others: Vec<&Target> = majors.iter().filter(|target| *target != main).collect();
         let supply = holders.supply(Side::Soviets);
         let night = midnight > 0 && random.chance(ATTACKS_BY_NIGHT);
+        let feints = self.tactics.feints && !others.is_empty() && detachments > 2;
         for (number, groups) in free.chunks(IN_A_DETACHMENT).enumerate() {
             let raids = !supplies.is_empty() && random.chance(RAIDS);
+            let feint = feints && number + 1 == detachments;
             let target = match others.first() {
+                Some(other) if feint => other,
                 _ if raids => self.commander.picks(&supplies, midnight, random),
                 Some(other) if !self.tactics.masses && !random.chance(MAIN_TARGET) => other,
                 _ => main,
@@ -311,11 +364,13 @@ impl Army {
             let sets_out = if by_night {
                 random.pick(SETS_OUT_BY_NIGHT)
             } else {
-                let wave = if self.tactics.masses {
+                let wave = if feint || self.tactics.masses {
                     0
                 } else {
                     number * WAVES_SET_OUT.len() / detachments
                 };
+                // The others wait until the Finns have gone where the feint is.
+                let wave = if feints && !feint { wave.max(1) } else { wave };
                 random.pick(WAVES_SET_OUT[wave].clone())
             };
             let is_new = |beside| number * IN_A_DETACHMENT + beside >= old;
@@ -326,7 +381,7 @@ impl Army {
                 self.sends(*index, is_new(beside), &route, beside);
                 let group = &mut self.groups[*index];
                 // Their guns have shells for as many attacks as their supplies allow.
-                group.has_a_barrage = random.chance(supply);
+                group.has_a_barrage = random.chance(supply) || feint && supply > 0.0;
                 (group.detachment, group.beside) = (number, beside);
                 group.waits_until(midnight + sets_out, by_night);
             }
@@ -368,8 +423,8 @@ impl Army {
     }
 
     /// Turns those who wait behind into groups, which take the places of groups that are gone.
-    fn form_groups(&mut self) -> Vec<usize> {
-        let new = self.men_behind / MEN_IN_A_WAVE;
+    fn form_groups(&mut self, men: usize) -> Vec<usize> {
+        let new = men / MEN_IN_A_WAVE;
         self.men_behind -= new * MEN_IN_A_WAVE;
         let mut formed = Vec::new();
         for left in (1..=new).rev() {
@@ -484,7 +539,7 @@ mod tests {
     fn arrivals(midnight: u64, holders: &Holders) -> (usize, usize) {
         let random = &mut SeededRandom::new(1);
         let mut army = Army::new(random);
-        army.men_behind = 0;
+        (army.men_came, army.men_behind) = (army.men_came - army.men_behind, 0);
         let mut losses = 500 - army.losses();
         for group in &mut army.groups {
             let men = losses.min(group.men);
@@ -543,7 +598,8 @@ mod tests {
         let mut army = Army::new(&mut SeededRandom::new(1));
         army.groups.clear();
         (army.men_behind, army.tanks_behind) = (3 * MEN_IN_A_WAVE + 7, 8);
-        assert_eq!(army.form_groups(), [0, 1, 2]);
+        let men = army.men_behind;
+        assert_eq!(army.form_groups(men), [0, 1, 2]);
         let formed = army.groups.iter().map(|group| (group.men, group.tanks));
         assert!(formed.eq([3, 3, 2].map(|tanks| (MEN_IN_A_WAVE, tanks))));
         assert_eq!((army.men_behind, army.tanks_behind), (7, 0));
@@ -581,12 +637,19 @@ mod tests {
         for seed in 0..50 {
             let army = Army::new(&mut SeededRandom::new(seed));
             let detachments = detachments(&army);
-            assert_eq!(detachments.len(), 10);
+            let last = detachments.len() - 1;
+            assert!(last >= 6, "{last}");
             for (number, groups) in detachments.iter().enumerate() {
-                let window = match number {
-                    _ if army.tactics.masses => 440..=450,
-                    0..=3 => 440..=450,
-                    4..=6 => 510..=550,
+                let SovietTactics { feints, masses, .. } = army.tactics;
+                let wave = if masses || (feints && number == last) {
+                    0
+                } else {
+                    number * 3 / detachments.len()
+                };
+                let waits = usize::from(feints && number < last);
+                let window = match wave.max(waits) {
+                    0 => 440..=450,
+                    1 => 510..=550,
                     _ => 590..=630,
                 };
                 let middle = groups[1];
@@ -602,6 +665,51 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_feint_goes_somewhere_else_with_shells() {
+        let mut feints = 0;
+        for seed in 0..50 {
+            let army = Army::new(&mut SeededRandom::new(seed));
+            if !army.tactics.feints || !army.tactics.masses {
+                continue;
+            }
+            let detachments = detachments(&army);
+            let (feint, main) = detachments.split_last().unwrap();
+            let target = feint[0].aim.target;
+            assert!(feint.iter().all(|group| group.has_a_barrage));
+            let same = main.iter().filter(|it| it[0].aim.target == target);
+            assert_eq!(same.count(), 0);
+            feints += 1;
+        }
+        assert!(feints > 2, "{feints}");
+    }
+
+    #[test]
+    fn weak_groups_close_by_are_made_up_to_one_full_group() {
+        let mut army = Army::new(&mut SeededRandom::new(1));
+        army.groups.clear();
+        let here = Point {
+            east: 3_000.0,
+            north: 1_700.0,
+        };
+        let far = Point {
+            north: here.north - 501.0,
+            ..here
+        };
+        for (men, at) in [(30, here), (15, here), (30, here), (30, far), (50, here)] {
+            army.groups.push(Group::arriving(men, 1, at));
+        }
+        army.makes_up(0);
+        let left = army.groups.iter().map(|group| (group.men, group.tanks));
+        assert!(left.eq([(50, 2), (0, 0), (25, 1), (30, 1), (50, 1)]));
+        assert!(army.groups[1].is_gone());
+        // Those who fight or guard a place aren't taken from.
+        army.groups[0].men = 30;
+        army.groups[2].fights = true;
+        army.makes_up(0);
+        assert_eq!(army.groups[0].men, 30);
     }
 
     #[test]

@@ -17,8 +17,22 @@ const CONTOUR := Color(0.62, 0.45, 0.3)
 const TRENCH := Color(0.08, 0.22, 0.5)
 const INK := Color(0.12, 0.15, 0.2)
 const HOUSE := Color(0.35, 0.25, 0.2)
-## Metres between the marks for trees and reeds.
+## Metres between the marks for trees and reeds on the whole map, and the pixels they need at least.
 const MARKS_APART := 190
+const MARKS_NEED := 26.0
+## From here on every tree is drawn where it stands, in pixels for a metre.
+const SHOWS_TREES := 1.0
+## The trees of the ground are asked for in squares this wide, in metres.
+const SQUARE := 100
+## How wide roads, rivers and trenches are, in metres.
+const ROAD_WIDTH := 6.0
+const RIVER_WIDTH := 10.0
+const TRENCH_WIDTH := 4.0
+const HOUSE_SIZE := Vector2(8.0, 6.0)
+## The closest look, in metres from west to east.
+const CLOSEST := 100.0
+## Lengths for the scale, in metres.
+const LENGTHS: Array[int] = [1000, 500, 200, 100, 50, 20, 10]
 const NAME_HEIGHT := 17
 ## How close a place is to a name on the ground that it needs none of its own, in metres.
 const NAMED_WITHIN := 300.0
@@ -30,6 +44,7 @@ var shown: Rect2:
 		queue_redraw()
 
 var _terrain := WarSession.terrain()
+var _houses := WarSession.house_places()
 
 
 func _init() -> void:
@@ -40,20 +55,51 @@ func _init() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(spot(Vector2(0.0, metres().y)), metres() * _scale()), COLORS.woods)
 	for area: Dictionary in _terrain.areas:
-		draw_colored_polygon(_spots(area.corners), COLORS[area.ground])
-	_draw_marks()
+		if area.ground == "village":
+			draw_colored_polygon(_spots(area.corners), COLORS.village)
+	# Nothing hides anyone in front of a trench.
+	for corners: PackedVector2Array in _terrain.cleared:
+		draw_colored_polygon(_spots(corners), COLORS.open)
+	for area: Dictionary in _terrain.areas:
+		if area.ground != "village":
+			draw_colored_polygon(_spots(area.corners), COLORS[area.ground])
 	for hill: Dictionary in _terrain.hills:
 		for part: float in [1.0, 0.65, 0.3]:
 			draw_arc(spot(hill.top), hill.reach * part * _scale(), 0.0, TAU, 48, CONTOUR, 1.5, true)
 	for river: PackedVector2Array in _terrain.rivers:
-		draw_polyline(_spots(river), RIVER, 4.0, true)
+		draw_polyline(_spots(river), RIVER, maxf(4.0, pixels(RIVER_WIDTH)), true)
 	for road: PackedVector2Array in _terrain.roads:
-		draw_polyline(_spots(road), ROAD, 3.0, true)
+		draw_polyline(_spots(road), ROAD, maxf(3.0, pixels(ROAD_WIDTH)), true)
+	_draw_houses()
+	if _scale() < SHOWS_TREES:
+		_draw_marks()
+	else:
+		_draw_trees()
 	for trench: PackedVector2Array in _terrain.trenches:
 		_draw_trench(_spots(trench))
 	for named: Dictionary in _terrain.names:
-		_draw_name(named.name, spot(named.at))
+		if is_on_the_map(spot(named.at)):
+			_draw_name(named.name, spot(named.at))
 	_draw_scale()
+
+
+## Shows more or less of the ground, and keeps the place under this spot where it is.
+func zoom(by: float, at: Vector2) -> void:
+	var whole := metres()
+	var wide := clampf(shown.size.x * by, CLOSEST, whole.x)
+	var part := (at - _corner()) / (shown.size * _scale())
+	var fixed := shown.position + Vector2(part.x, 1.0 - part.y) * shown.size
+	var its_size := whole * wide / whole.x
+	_show(fixed - Vector2(part.x, 1.0 - part.y) * its_size, its_size)
+
+
+## Moves the ground by so many pixels.
+func drag(by: Vector2) -> void:
+	_show(shown.position + Vector2(-by.x, by.y) / _scale(), shown.size)
+
+
+func _show(corner: Vector2, its_size: Vector2) -> void:
+	shown = Rect2(corner.clamp(Vector2.ZERO, metres() - its_size), its_size)
 
 
 ## Where a place on the ground is on this control.
@@ -68,7 +114,13 @@ func place(at: Vector2) -> Vector2i:
 
 
 func is_on_the_map(at: Vector2) -> bool:
-	return Rect2(_corner(), shown.size * _scale()).has_point(at)
+	return Rect2(Vector2.ZERO, size).has_point(at) and Rect2(Vector2.ZERO, metres()).has_point(place(at))
+
+
+## The ground that fits on this control, which is wider or higher than `shown` when it isn't square.
+func _in_view() -> Rect2:
+	var view := Rect2(shown.position - Vector2(_corner().x, _corner().y) / _scale(), size / _scale())
+	return view.intersection(Rect2(Vector2.ZERO, metres()))
 
 
 ## Where the names of places are written.
@@ -91,7 +143,7 @@ func pixels(length: float) -> float:
 
 ## How far the map reaches east and north.
 func metres() -> Vector2:
-	return _terrain.size
+	return WarSession.map_size()
 
 
 func _scale() -> float:
@@ -109,41 +161,55 @@ func _spots(places: PackedVector2Array) -> PackedVector2Array:
 	return spots
 
 
-## The kind of ground here. Later areas lie on top of earlier ones.
-func _ground(at: Vector2) -> String:
-	var ground := "woods"
-	for area: Dictionary in _terrain.areas:
-		if Geometry2D.is_point_in_polygon(at, area.corners):
-			ground = area.ground
-	return ground
-
-
+## Signs for woods and swamps, closer together the closer one looks.
 func _draw_marks() -> void:
-	var moved := RandomNumberGenerator.new()
-	moved.seed = 1939
-	for east in range(MARKS_APART / 2, int(metres().x) - MARKS_APART / 2, MARKS_APART):
-		for north in range(MARKS_APART / 2, int(metres().y) - MARKS_APART / 2, MARKS_APART):
-			var at := Vector2(east + moved.randf_range(-40.0, 40.0), north + moved.randf_range(-40.0, 40.0))
+	var apart := MARKS_APART
+	while pixels(apart) > MARKS_NEED * 2.0:
+		apart /= 2
+	var view := _in_view()
+	var first := Vector2i((view.position / apart).floor())
+	var last := Vector2i((view.end / apart).ceil())
+	for column in range(first.x, last.x):
+		for row in range(first.y, last.y):
+			var moved := Vector2(hash(Vector2i(column, row)) % 41, hash(Vector2i(row, column + 9)) % 41) / 100.0
+			var at := (Vector2(column, row) + Vector2(0.3, 0.3) + moved) * apart
 			var here := spot(at)
-			match _ground(at):
+			match WarSession.ground_at(at):
 				"woods":
 					draw_colored_polygon([here + Vector2(0.0, -6.0), here + Vector2(4.0, 4.0), here + Vector2(-4.0, 4.0)], TREE)
 				"swamp":
 					draw_line(here - Vector2(6.0, 0.0), here + Vector2(6.0, 0.0), REED, 1.5)
 					draw_line(here, here - Vector2(0.0, 5.0), REED, 1.5)
-				"village":
-					draw_rect(Rect2(here - Vector2(4.0, 3.0), Vector2(8.0, 6.0)), HOUSE)
+
+
+## Every tree where the platoons find it.
+func _draw_trees() -> void:
+	var view := _in_view()
+	var first := Vector2i((view.position / SQUARE).floor()).max(Vector2i.ZERO)
+	var last := Vector2i((view.end / SQUARE).ceil()).min(Vector2i(metres()) / SQUARE)
+	for column in range(first.x, last.x):
+		for row in range(first.y, last.y):
+			for tree in WarSession.tree_places(Vector2i(column, row) * SQUARE, SQUARE):
+				if view.has_point(tree):
+					draw_circle(spot(tree), pixels(1.4), TREE)
+
+
+func _draw_houses() -> void:
+	for house in _houses:
+		var its_size := (HOUSE_SIZE * _scale()).max(Vector2(5.0, 4.0))
+		draw_rect(Rect2(spot(house) - its_size / 2.0, its_size), HOUSE)
 
 
 ## A line with teeth on the side that the Soviets come from.
 func _draw_trench(spots: PackedVector2Array) -> void:
-	draw_polyline(spots, TRENCH, 2.5, true)
+	var wide := maxf(2.5, pixels(TRENCH_WIDTH))
+	draw_polyline(spots, TRENCH, wide, true)
 	for index in spots.size() - 1:
 		var from := spots[index]
 		var along := from.direction_to(spots[index + 1])
 		var out := along.orthogonal() if along.orthogonal().y > 0.0 else -along.orthogonal()
 		for far in range(6, int(from.distance_to(spots[index + 1])), 12):
-			draw_line(from + along * far, from + along * far + out * 5.0, TRENCH, 2.0)
+			draw_line(from + along * far, from + along * far + out * (wide / 2.0 + 4.0), TRENCH, 2.0)
 
 
 func _draw_name(text: String, at: Vector2) -> void:
@@ -163,7 +229,11 @@ func _name_box(text: String, at: Vector2) -> Rect2:
 
 
 func _draw_scale() -> void:
-	var right := spot(Vector2(shown.end.x - 150.0, shown.position.y + 150.0))
-	var left := right - Vector2(pixels(1000.0), 0.0)
+	var length := LENGTHS[LENGTHS.find_custom(func(metres_long: int) -> bool: return metres_long <= shown.size.x / 4.0)]
+	var corner := (_corner() + shown.size * _scale()).max(size if shown.size.x < metres().x else Vector2.ZERO)
+	var right := corner - Vector2(20.0, 20.0)
+	var left := right - Vector2(pixels(length), 0.0)
 	draw_line(left, right, INK, 3.0)
-	draw_string(get_theme_default_font(), left - Vector2(0.0, 8.0), "1 km", HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x, 15, INK)
+	var text := "1 km" if length == 1000 else "%d m" % length
+	draw_string_outline(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, 5, COLORS.open)
+	draw_string(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, INK)

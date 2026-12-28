@@ -3,45 +3,62 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{
-    ATTACK, BEHIND_THE_LINE, BETWEEN_WAVES, BREAKTHROUGH, EDGE, FIELD_EDGE, FINNISH_AIM,
-    FIRST_WAVE, FURTHEST_SHOT, MACHINE_GUN_RELOAD, MARCH, MEN_IN_A_WAVE, MEN_IN_THE_RESERVE,
-    NEAREST_START, PLATOON, REAR, RELOAD, SOVIET_AIM, SQUADS_OPEN_FIRE_WITHIN, WAVE_BREAKS_AT,
-    WAVES,
+    ATTACK, BEHIND_THE_LINE, BETWEEN_WAVES, BREAKTHROUGH, COVERS_FROM, CUTTERS, EDGE, FIELD_EDGE,
+    FINNISH_AIM, FIRST_WAVE, FURTHEST_SHOT, LIES_DOWN, MACHINE_GUN_RELOAD, MARCH, MEN_IN_A_WAVE,
+    MEN_IN_THE_RESERVE, NEAREST_START, PLATOON, REAR, RELOAD, SOVIET_AIM, SQUADS_OPEN_FIRE_WITHIN,
+    STORM, WAVE_BREAKS_AT, WAVES,
 };
 use crate::footing::Footing;
-use crate::ground::{BARBED_WIRE, LINE, hit_by_shells};
+use crate::ground::{BARBED_WIRE, CUTTING_TAKES, LINE, hit_by_shells};
 use crate::platoon::Attackers;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, grown};
+use crate::tactics::FinnishDrill;
 use crate::tank::{DRIVE, GUN_AIM, GUN_RELOAD, PAST_THE_LINE, SEES_ALONE_WITHIN, TANKS};
 use crate::war::{DARK, steps_in};
 use crate::{Cover, Ending, SeededRandom, Temperament};
 
 /// How far the last attackers start behind the first.
 const DEPTH: f32 = EDGE + NEAREST_START;
-/// The whole wave is held up for as long as one man is in the barbed wire.
-const TANGLED: f32 = 0.7;
+/// For how many pieces a wave lies in front of the barbed wire while a few men cut it.
+const CUTS_THE_WIRE_FOR: u32 =
+    (CUTTING_TAKES as u64).div_ceil(CUTTERS as u64 * UnitBattle::PIECE) as u32;
 
 // Full detail knows where everyone stands. These make up for that. They were chosen so that both
 // methods agree over 4,000 days, and have to be chosen again if the rules of combat change.
 
 /// How much of the platoon's fire counts, because men aim at the same few attackers.
-pub(crate) const PLATOON_FIRE: f32 = 0.8;
+pub(crate) const PLATOON_FIRE: f32 = 0.95;
 /// How much of that is left against attackers who run back.
 const AT_THEIR_BACKS: f32 = 0.6;
 /// The attackers' fire counts for more, because the nearest of them are closest to the line.
 pub(crate) const ATTACKERS_FIRE: f32 = 1.33;
 /// How much of everyone's fire is left once the platoon has withdrawn into the trees.
 const AFTER_WITHDRAWING: f32 = 0.57;
-/// How much of a tank's fire counts, because it doesn't always see someone.
-pub(crate) const TANK_FIRE: f32 = 0.73;
+/// A tank's fire counts for more than one round of its machine gun, because it fires bursts and shells.
+pub(crate) const TANK_FIRE: f32 = 2.25;
 /// Chances for each piece of the battle: that a tank on its own is destroyed, that one with its
 /// infantry is, and that a tank destroys a bunker.
-pub(crate) const LONE_TANK_DESTROYED: f32 = 0.117;
+pub(crate) const LONE_TANK_DESTROYED: f32 = 0.124;
 const ESCORTED_TANK_DESTROYED: f32 = 0.017;
 const BUNKER_DESTROYED: f32 = 0.017;
 /// Chance that a man is lost between two attacks, as a Runner or to a stray shell.
 const LOST_BETWEEN_ATTACKS: f32 = 0.55;
+/// Chance for each piece that an attacker in the trench takes a man out there, and that he falls himself.
+const MEETS_SOMEONE: f32 = 0.03;
+/// A platoon that holds its fire waits until the attackers are this close. Before that they hardly know
+/// where to shoot, and then its first shots come as a surprise for a few pieces of the battle.
+const HOLDS_FIRE_UNTIL: f32 = 50.0;
+const AT_NOBODY_SEEN: f32 = 0.3;
+const BY_SURPRISE: f32 = 1.5;
+const SURPRISES_FOR: u32 = 3;
+/// How far those who follow their own shells have come when the platoon looks up.
+const RIGHT_BEHIND_THE_SHELLS: f32 = -50.0;
+/// For how many pieces the platoon still keeps down then.
+const KEEPS_DOWN_FOR: u32 = 5;
+/// Chance for each piece that an assault group this close to the line blows up a bunker.
+const BUNKER_BLOWN_UP: f32 = 0.1;
+const ASSAULTS_WITHIN: f32 = 45.0;
 
 /// A battle that the player doesn't see, worked out for the platoon and each wave as a whole. It
 /// gives about the same results as a `Battle`, for a fraction of the work.
@@ -55,6 +72,8 @@ pub struct UnitBattle {
     outside_on: Footing,
     /// How much better than usual each side hits the other.
     odds: Odds,
+    /// What the platoon's leader does well.
+    drill: FinnishDrill,
     /// What the ground does for the tanks.
     in_tanks: Footing,
     finns: usize,
@@ -91,6 +110,18 @@ impl Odds {
     }
 }
 
+/// A fight as it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Scene {
+    /// How far the first attackers are from the line, in metres. It is below 0 once they are past it.
+    pub distance: f32,
+    pub tanks_ahead: f32,
+    pub lies_down: bool,
+    pub runs_back: bool,
+    pub finns_shoot: bool,
+    pub soviets_shoot: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Attack {
     /// Attackers standing who aren't past the line.
@@ -103,6 +134,17 @@ struct Attack {
     tanks: usize,
     tanks_at: f32,
     beaten: bool,
+    behind_tanks: bool,
+    blows_up_bunkers: bool,
+    /// For how many pieces more there is barbed wire ahead that nobody has cut.
+    wire_holds_for: u32,
+    /// For how many pieces more the platoon keeps down after the shells.
+    surprises_for: u32,
+    /// For how many pieces the platoon has shot at them.
+    shot_at_for: u32,
+    /// Whether they shot during the last piece, and whether the platoon did.
+    shoots: bool,
+    is_shot_at: bool,
 }
 
 impl UnitBattle {
@@ -116,6 +158,7 @@ impl UnitBattle {
             outside: 0,
             outside_on: Footing::behind(Cover::Trees),
             odds: Odds::EVEN,
+            drill: FinnishDrill::default(),
             in_tanks: Footing::EVEN,
             finns: PLATOON,
             bunkers: 2,
@@ -137,7 +180,7 @@ impl UnitBattle {
         outside_on: Footing,
         bunkers: usize,
         attackers: Attackers,
-        odds: Odds,
+        (odds, drill): (Odds, FinnishDrill),
     ) -> Self {
         let (in_the_trench, outside) = if entrenched { (men, 0) } else { (0, men) };
         Self {
@@ -145,11 +188,12 @@ impl UnitBattle {
             outside,
             outside_on,
             odds,
+            drill,
             in_tanks: attackers.in_tanks,
             finns: men,
             bunkers,
             withdrew_at: None,
-            attack: Some(Attack::of(attackers.men, attackers.tanks)),
+            attack: Some(Attack::by(attackers, entrenched)),
             waves_sent: WAVES,
             next_wave_at: u64::MAX,
             past_the_line: 0,
@@ -160,6 +204,18 @@ impl UnitBattle {
 
     pub(crate) fn is_over(&self) -> bool {
         self.attack.is_none()
+    }
+
+    /// What someone who watches the fight sees of it.
+    pub(crate) fn scene(&self) -> Option<Scene> {
+        self.attack.as_ref().map(|attack| Scene {
+            distance: LINE - attack.front,
+            tanks_ahead: attack.tanks_at - attack.front,
+            lies_down: attack.lies_at_the_wire(),
+            runs_back: attack.beaten,
+            finns_shoot: attack.is_shot_at,
+            soviets_shoot: attack.shoots,
+        })
     }
 
     /// Whether so many of a wave of this size are past the platoon that it has to run.
@@ -307,6 +363,7 @@ impl UnitBattle {
 
     fn fight(&mut self, attack: &mut Attack, now: u64, random: &mut SeededRandom) {
         attack.moves();
+        (attack.shoots, attack.is_shot_at) = (false, false);
         if attack.is_over() {
             return;
         }
@@ -315,16 +372,36 @@ impl UnitBattle {
         let distance = (LINE + marched - attack.front).abs();
         let closeness = (1.0 - distance / FURTHEST_SHOT).max(0.0);
         let down = attack.keeps_the_platoon_down();
-        if !down && !marching {
+        let waits = self.drill.holds_fire
+            && self.withdrew_at.is_none()
+            && attack.shot_at_for == 0
+            && distance > HOLDS_FIRE_UNTIL;
+        let keeps_down = attack.surprises_for > 0;
+        attack.surprises_for = attack.surprises_for.saturating_sub(1);
+        if !down && !marching && !waits && !keeps_down {
             self.platoon_shoots(attack, closeness, random);
+            attack.is_shot_at = closeness > 0.0;
+            attack.shot_at_for += 1;
         }
         if !down && !attack.beaten {
-            let shots = shots(attack.men, RELOAD) / 2.0;
-            let aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
+            // Those who run don't shoot.
+            let part = if attack.lies_at_the_wire() { 1.0 } else { 0.5 };
+            let shots = shots(attack.men, RELOAD) * part;
+            attack.shoots = closeness > 0.0;
+            let mut aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
+            if waits {
+                aim *= AT_NOBODY_SEEN;
+            }
             self.under_fire(shots, aim, random);
         }
         if attack.tanks_at > LINE - SEES_ALONE_WITHIN {
             self.fight_tanks(attack, down, random);
+        }
+        if attack.blows_up_bunkers && !attack.beaten && distance <= ASSAULTS_WITHIN {
+            self.lose_bunkers(1.0, BUNKER_BLOWN_UP, random);
+        }
+        if !attack.beaten && self.withdrew_at.is_none() && attack.front > LINE {
+            self.fight_hand_to_hand(attack, random);
         }
         if attack.fallen >= attack.breaks_at {
             attack.beaten = true;
@@ -333,13 +410,33 @@ impl UnitBattle {
         }
     }
 
+    /// The first attackers are in the trench, and whoever meets one there fights until one of them falls.
+    fn fight_hand_to_hand(&mut self, attack: &mut Attack, random: &mut SeededRandom) {
+        let there = (attack.men as f32 * attack.part_past(LINE)).ceil();
+        let falls = |odds: f32, men: usize, random: &mut SeededRandom| {
+            hits(there, MEETS_SOMEONE * odds, random).min(men)
+        };
+        let fallen = falls(self.odds.ours, attack.men, random);
+        let lost = falls(self.odds.theirs, self.standing(), random);
+        attack.men -= fallen;
+        attack.fallen += fallen;
+        self.soviet_losses += fallen;
+        self.run_away(lost);
+    }
+
     fn platoon_shoots(&mut self, attack: &mut Attack, closeness: f32, random: &mut SeededRandom) {
         // The Platoon Leader has other things to do.
         let rifles = shots(self.standing().saturating_sub(1), RELOAD);
         let mut aim = FINNISH_AIM * PLATOON_FIRE * closeness * attack.cover().chance_left();
         aim *= self.odds.ours;
+        if attack.lies_at_the_wire() {
+            aim *= LIES_DOWN;
+        }
         if attack.beaten {
             aim *= AT_THEIR_BACKS;
+        }
+        if self.drill.holds_fire && attack.shot_at_for < SURPRISES_FOR {
+            aim *= BY_SURPRISE;
         }
         // Someone has to work them.
         let machine_guns = self.bunkers.min(self.in_the_trench);
@@ -386,7 +483,9 @@ impl UnitBattle {
         // Only the Platoon Leader is left to go after them.
         let nobody_hunts = self.withdrew_at.is_some() || self.standing() <= 1;
         if attack.tanks_at > LINE && !nobody_hunts {
-            let chance = if attack.escorts_tanks() {
+            // Tanks that were let past have lost their infantry, unless it keeps right behind them.
+            let are_alone = self.drill.lets_tanks_pass && !attack.behind_tanks;
+            let chance = if attack.escorts_tanks() && !are_alone {
                 ESCORTED_TANK_DESTROYED
             } else {
                 LONE_TANK_DESTROYED
@@ -397,12 +496,16 @@ impl UnitBattle {
             self.tanks_destroyed += destroyed;
         }
         if !down {
-            let destroyed = hits(attack.tanks as f32, BUNKER_DESTROYED, random).min(self.bunkers);
-            self.bunkers -= destroyed;
-            if self.withdrew_at.is_none() {
-                // One of the men inside falls with it.
-                self.in_the_trench = self.in_the_trench.saturating_sub(destroyed);
-            }
+            self.lose_bunkers(attack.tanks as f32, BUNKER_DESTROYED, random);
+        }
+    }
+
+    fn lose_bunkers(&mut self, tries: f32, chance: f32, random: &mut SeededRandom) {
+        let destroyed = hits(tries, chance, random).min(self.bunkers);
+        self.bunkers -= destroyed;
+        if self.withdrew_at.is_none() {
+            // One of the men inside falls with it.
+            self.in_the_trench = self.in_the_trench.saturating_sub(destroyed);
         }
     }
 
@@ -426,7 +529,28 @@ impl Attack {
             tanks,
             tanks_at: -EDGE,
             beaten: false,
+            behind_tanks: false,
+            blows_up_bunkers: false,
+            wire_holds_for: CUTS_THE_WIRE_FOR,
+            surprises_for: 0,
+            shot_at_for: 0,
+            shoots: false,
+            is_shot_at: false,
         }
+    }
+
+    fn by(attackers: Attackers, wire: bool) -> Self {
+        let mut attack = Self::of(attackers.men, attackers.tanks);
+        if !wire {
+            attack.wire_holds_for = 0;
+        }
+        attack.behind_tanks = attackers.behind_tanks;
+        attack.blows_up_bunkers = attackers.drill.blows_up_bunkers;
+        if attackers.drill.follows_the_barrage {
+            attack.front = RIGHT_BEHIND_THE_SHELLS;
+            attack.surprises_for = KEEPS_DOWN_FOR;
+        }
+        attack
     }
 
     fn is_over(&self) -> bool {
@@ -442,9 +566,21 @@ impl Attack {
             }
             return;
         }
-        // In range, they stop half the time to shoot.
-        let pace = if self.is_in_range() { run / 2.0 } else { run };
-        self.front = through_the_wire(self.front, pace);
+        // In range, they stop half the time to shoot, until they are past the wire.
+        let pace = if self.front > *BARBED_WIRE.end() {
+            metres(STORM)
+        } else if self.is_in_range() {
+            run / 2.0
+        } else {
+            run
+        };
+        self.front += pace;
+        if self.wire_holds_for > 0 && self.front >= COVERS_FROM {
+            self.front = COVERS_FROM;
+            // Tanks flatten it.
+            let is_flat = self.tanks > 0 && self.tanks_at > *BARBED_WIRE.end();
+            self.wire_holds_for = if is_flat { 0 } else { self.wire_holds_for - 1 };
+        }
         self.tanks_at = (self.tanks_at + metres(DRIVE)).min(PAST_THE_LINE);
     }
 
@@ -468,15 +604,23 @@ impl Attack {
             && self.front < LINE - SQUADS_OPEN_FIRE_WITHIN
     }
 
+    fn lies_at_the_wire(&self) -> bool {
+        !self.beaten && self.wire_holds_for > 0 && self.front >= COVERS_FROM
+    }
+
     fn escorts_tanks(&self) -> bool {
         self.men > 3 && self.front > LINE - 20.0
     }
 
+    /// How many of them have got this far, from 0 to 1.
+    fn part_past(&self, z: f32) -> f32 {
+        ((self.front - z) / DEPTH).clamp(0.0, 1.0)
+    }
+
     /// Takes out whoever got past the line in this piece, and says how many.
     fn gets_through(&mut self) -> usize {
-        let part = |front: f32| ((front - BEHIND_THE_LINE) / DEPTH).clamp(0.0, 1.0);
-        let before = part(self.front - metres(ATTACK) / 2.0);
-        let now = part(self.front);
+        let now = self.part_past(BEHIND_THE_LINE);
+        let before = self.part_past(BEHIND_THE_LINE + metres(ATTACK) / 2.0);
         if now <= before {
             return 0;
         }
@@ -485,16 +629,6 @@ impl Attack {
         self.men -= through;
         through
     }
-}
-
-/// Where someone gets to who would cover this distance without barbed wire in the way.
-fn through_the_wire(from: f32, distance: f32) -> f32 {
-    let (begins, ends) = (*BARBED_WIRE.start(), *BARBED_WIRE.end());
-    let free = distance.min((begins - from).max(0.0));
-    let left = distance - free;
-    let wire = (ends - (from + free)).clamp(0.0, ends - begins);
-    let tangled = (left * TANGLED).min(wire);
-    from + free + tangled + (left - tangled / TANGLED)
 }
 
 /// Metres covered at this pace in one piece of the battle.
@@ -534,5 +668,24 @@ mod tests {
             let odds = Odds::between(finns, soviets);
             assert!((odds.ours - ours).abs() < 1e-5 && (odds.theirs - theirs).abs() < 1e-5);
         }
+    }
+
+    /// How many pieces pass until the first attackers are in the trench.
+    fn arrives_after(entrenched: bool, tanks: usize) -> u32 {
+        let mut attack = Attack::by(Attackers::new(50, tanks), entrenched);
+        let mut pieces = 0;
+        while attack.front < LINE {
+            attack.moves();
+            pieces += 1;
+        }
+        pieces
+    }
+
+    #[test]
+    fn wire_holds_a_wave_until_it_is_cut_or_a_tank_has_flattened_it() {
+        let in_the_open = arrives_after(false, 0);
+        let held_for = arrives_after(true, 0) - in_the_open;
+        assert!((CUTS_THE_WIRE_FOR - 1..=CUTS_THE_WIRE_FOR).contains(&held_for));
+        assert!(arrives_after(true, 2) <= in_the_open + 1);
     }
 }

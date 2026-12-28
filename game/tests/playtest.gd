@@ -52,6 +52,14 @@ func offers(text: String) -> bool:
 	return false
 
 
+## Whether the whole button that reads this can be seen and clicked.
+func is_on_screen(text: String) -> bool:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == text and button.is_visible_in_tree():
+			return root.get_visible_rect().encloses(button.get_global_rect())
+	return false
+
+
 func reads(text: String) -> bool:
 	for label: Label in root.find_children("*", "Label", true, false):
 		if label.is_visible_in_tree() and text in label.text:
@@ -64,13 +72,14 @@ func frames(count: int) -> void:
 		await process_frame
 
 
-## Plays at the fastest speed until this holds, for at most a day.
-func fast_forward_until(done: Callable) -> void:
-	for _frame in 8000:
+## Plays at the fastest speed until this holds, for at most a day. A slower speed doesn't miss what is
+## over in a minute.
+func fast_forward_until(done: Callable, speed := 960) -> void:
+	for _frame in 60000:
 		if done.call():
 			return
-		if game.war.speed() != 960 or game.war.is_paused():
-			game.play_at(960)
+		if game.war.speed() != speed or game.war.is_paused():
+			game.play_at(speed)
 		await process_frame
 	check(false, "the wait is over within a day")
 

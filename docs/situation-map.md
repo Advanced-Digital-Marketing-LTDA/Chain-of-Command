@@ -5,20 +5,21 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 ## The map
 
 - It is a drawn military map seen from above, with woods, water, roads, hills and trenches. It shows what the Branch General has been told.
-- The ground is based on Summa, simplified, and the same in every War. The Platoon Leader's Battlefield is one piece of it.
+- The ground is based on Summa, simplified, and the same in every War. The ground that the Platoon Leader sees is the same one, tree for tree.
 - Its size and distances are realistic to the battle. Lähde is [about 2 km northeast of Summa](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
-- It shows all 18 platoons and the reported enemies together.
+- It shows all 54 platoons and the reported enemies together. Four buttons choose what the player sees as one and commands as one: the regiment, its battalions, its companies or its platoons.
+- The mouse wheel zooms from the whole Sector down to 100 m, and dragging with the right button moves the map. A flag stands with its foot exactly on its place. Close up, every tree and house is where the platoons find it.
 - Platoons are shown where they last reported, with the time. Those markers fade too, so a silent company may be gone.
-- Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. Platoons that were put in the wrong place by a Report stay together.
+- Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. A Report never gets the place wrong of platoons that are in a trench, in Summa, at Lähde or at a supply point. Out in the country it can, and those platoons stay together.
 - Roads are fast. Woods are slow but hide men. Tanks need roads or open ground. Runners take longer the farther they go, about 30 minutes to the front.
 
 ## Commanding
 
-- Orders go to the six companies. The Staff places their platoons.
+- Orders go to the whole regiment, a battalion, a company or a single platoon. Companies that are sent together line up side by side, with a third of them behind. The Staff places their platoons. Regiment and battalions have no commanders of their own yet: they are a way to choose many companies at once.
 - A company can be sent anywhere. Prepared trenches protect best. Elsewhere the men have only trees and snow for cover.
 - The Orders are: defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, and report now. Lost trenches can be retaken.
 - The guns can fire anywhere on the map, with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.
-- The six company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 18 platoon leaders stay under them.
+- The nine company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 54 platoon leaders stay under them.
 - The numbers of men and shells follow what the battle really had, and they are never changed to make a side win. How well commanders fight decides that, so either side can win.
 
 ## Winning, losing and days
@@ -50,8 +51,13 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
 - It is the same battle, with the same days, and an AI Branch General in command.
-- For now, the platoon fights in its own part of the map. From step 10 of the [pilot plan](pilot-plan.md) on, it can go anywhere in the Sector, on its own decision or by Order.
-- The player's map shows only the area around the platoon: its own men, neighbors where the player was last told they are, and enemies seen or reported. Step 10 widens it to the whole Sector.
+- The platoon can go anywhere in the Sector, on its own decision or by Order. The ground is that of the map, one to one: woods, swamps, ice, roads, rivers, villages, hills and one unbroken trench. It loads as the player goes, up to the edge of the map.
+- The camera is free. The arrow keys or a drag with the middle button move it, the wheel zooms, and V brings it back. Squads go somewhere only when a right click sends them.
+- The platoons next to the player's, the Soviets they fight and the dead of both sides are drawn too. Whoever a shell or a bullet killed stays where he fell until midnight.
+- Shells of the Finnish guns burst where they land, and kill men of both sides.
+- The small map in the corner shows where the platoon is. M opens the whole Sector, and a click there makes the platoon march to that place.
+- The map shows its own men, neighbors where the player was last told they are, and enemies seen or reported.
+- Tab, or the button at the top, switches between the Branch General and the Platoon Leader at any time. The battle carries on, and the AI leads the Post that was left. It starts from the Orders that the player gave.
 
 ## Numbers from history
 
@@ -79,7 +85,11 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 1 uses
 
-- The map is 7 by 6 km. Four companies start in the main trenches and two in the support line.
+- The map is 7 by 6 km. Six companies start in the main trenches and three in the support line, at Summa and at Lähde.
+- The Finns are [Infantry Regiment 15](http://maximietteita.blogspot.com/2016/11/battle-of-summa-finnish-5-divisioona.html) of the 5th Division, which held Summa: three battalions of three rifle companies. Which company stood where isn't in the sources, so that is an estimate.
+- A Finnish [rifle company had four rifle platoons](https://finlandatwar.com/order-of-battle-finnish-infantry-regiment). Here it has six platoons of 40 men, which stand for its machine guns and mortars too.
+- The Soviets are the 123rd and 138th Rifle Divisions. Each had nine rifle battalions of [778 men](https://pikabu.ru/story/shtatyi_strelkovyikh_podrazdeleniy_rkka_5494728).
+- The most common Finnish field gun was the [76 K/02](https://jaegerplatoon.net/ARTILLERY3.htm). Its shell hit half of the standing men [on 450 square metres](https://arsenal-info.ru/b/book/1036139503/51), 30 m wide and 15 m deep.
 - A detachment has up to 150 men and 4 tanks. It gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
 - A mission of the guns is 150 shells within 100 m of a place. Shells can also send gathering Soviets back to start over.
 - A company that sees the enemies within 400 m of that place, and has a telephone or a working radio, moves the shells onto them. It never brings them within 250 m of Finns.
@@ -87,11 +97,12 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 2 uses
 
-- 1,800 Soviets and 50 tanks face 720 Finns, 2.5 men for each. That includes 300 who guard their guns and supply road.
+- 14,000 Soviets and 50 tanks face 2,160 Finns. Up to 3,100 Soviets are on the map at once, because the roads and woods hold no more. The others wait south of it and come forward at midnight as room is made. 600 guard the guns and the supply road.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
 - The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
 - Every day's losses come back over the next four midnights, a quarter each time, on both sides. Those whose supply points are lost don't come later. Nobody ever has more men than on the first day.
 - The Finns have five supply points: the Lähde road junction, the two other crossroads and the two supply points in the rear. The Soviets have three: their supply road, crossroads and supply point. Each one lost takes the same share of the men, shells and tanks that arrive.
+- The Soviets give up when fewer than 1,500 are left.
 - The Soviet guns have shells for the same share of their attacks.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
@@ -103,6 +114,8 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - Infantry can't pass a line while Finns who aren't running or withdrawing are within 1 km of its way. It has to beat them first, or wait if they all fight others.
 - Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only enemy tanks and anti-tank guns will stop them, and neither is in the game yet.
+- The Platoon Leader sees the fights of other platoons as they go on: who shoots, how far the attackers have come, where they cut the wire and go through it, and who runs back.
+- Soviets who wait near a strongpoint attack it once it fires at them.
 - Tanks alone can't take a Strategic Point. They drive back when it gets dark. Men who are within 25 m can destroy them.
 - A company that attacks stops 350 m from the enemy until its platoons are together. Whoever holds a place waits for the attack there. By night, the attackers are seen from 44 m instead of 110 m.
 - Nobody catches a platoon that runs, because it is on skis. A platoon that was thrown back returns to its post once it is calm.
@@ -129,7 +142,7 @@ A road counts as the ground beside it. The platoon that a player leads fights ma
 
 **Shells**
 
-Both sides use the same rule. It follows [British studies of the war](https://britishartillery.co.uk/wt_of_fire.htm), in which 40 shells of a 25-pounder on 100 by 100 yards hit 20% of the men in the open and 2% of those in weapon pits. A mission is about that dense.
+Both sides use the same rule. It follows [British studies of the war](https://britishartillery.co.uk/wt_of_fire.htm), in which 40 shells of a 25-pounder on 100 by 100 yards hit 20% of the men in the open and 2% of those in weapon pits. A mission is about that dense. On the player's ground, each shell lands by itself: a man on his feet 9.5 m away is hit about four times in ten, and one who lies down 4 m away just as often.
 
 | Where the men are | Killed by a mission of 150 shells |
 |---|---|
@@ -159,7 +172,7 @@ Each general has a skill from 0 to 100%. Both start from an estimate based on wh
 
 The skill does three things on both sides:
 
-- An AI general uses each good tactic with that chance each day, and the poor one otherwise.
+- An AI general uses each good tactic with that chance each day, and the poor one otherwise. All of them were really used at Summa or elsewhere in the Winter War.
 - The Staff passes Orders on faster: at 70% it needs a fifth less time than an average one, and at 40% a tenth more.
 - Men have up to 5 more or less Morale.
 
@@ -170,10 +183,32 @@ A player who is the Branch General makes their own decisions, and their skill ch
 | Soviets: tanks stay with their infantry. The men behind them are hit 40% less and hit 30% more. | Tanks drive on alone while their infantry is held up, and are hunted down. |
 | Soviets: everyone goes for the main target at once, and up to 150 men attack a platoon together. | They come in three waves, partly elsewhere, 50 men at a time. |
 | Soviets: the guns fire before every attack. | They fire only before the first attack of each group. |
+| Soviets: one detachment and the guns attack somewhere else first, and the main attack comes an hour later. In December 1939 they [did this at Taipale](https://en.wikipedia.org/wiki/Battle_of_Summa) to draw the reserves away. | The main attack begins at first light. |
+| Soviets: beaten groups are made up to 50 men before they attack again. In February 1940 they [renewed attacks up to five times a day with fresh units](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/). | Whoever is left goes again. |
 | Finns: a company stands behind the line in Summa and in Lähde. | Everyone looks to the front. |
 | Finns: shells are saved for 40 men or more outside a trench. | They are fired at 15 men, and at trenches. |
 | Finns: supply points are guarded, and taken back. | Nobody looks after them. |
 | Finns: help comes from whoever can be there first. | Any company behind the line is sent. |
+| Finns: a post that was lost by day is attacked as soon as it is dark, when the tanks have gone. | It is lost until midnight. |
+| Finns: up to three groups on skis [raid the camps of the Soviets at night](https://lonesentry.com/articles/ttt08/finnish-tactics.html). | The Soviets rest. |
+
+**Skill and tactics of the platoons**
+
+The leaders of the platoons and groups have a skill too. The Finns start at 60%, because their reservists had trained in these woods. The Soviets start at 30%, because many officers were new to their command after the purges and were told to keep to the plan. Both gain 1% per day, and up to 30% more with the experience of their men. In each fight, a leader uses each good tactic with that chance.
+
+| Good tactic | What it does |
+|---|---|
+| Finns: hold fire until the enemy is within 50 m. | Until then they are hit 70% less. For 15 seconds after that they hit half as much again. |
+| Finns: let the tanks pass and shoot at the men behind them, as [on 19 December 1939](https://en.wikipedia.org/wiki/Battle_of_Summa). | Tanks give their infantry much less cover, and those without infantry close behind are hunted down. |
+| Finns: some keep the enemy down while others go around on skis. | A platoon that attacks is hit 30% less. |
+| Finns: go straight back in when thrown out of a position. | A platoon with at least 15 men left attacks once from 40 m. |
+| Soviets: lie down and run in turns. | They are hit 30% less. |
+| Soviets: come on right behind their own shells. | They start 25 m closer, and the Finns keep down for 25 seconds. |
+| Soviets: assault groups carry charges for the bunkers, as in February 1940. | Bunkers can fall without a tank. |
+
+The Soviets use theirs against the player's platoon as well. What the player's platoon does is up to the player.
+
+At night a Patrol that comes within 250 m of resting Soviets raids them once, whoever sent it. About three or four of them fall, the others lose Morale, and one of the ten men on average doesn't come back.
 
 A better Soviet commander also misjudges the number of Finns less.
 
@@ -203,11 +238,11 @@ These are what a good one does.
 **Commanders**
 
 - Each company commander starts with a Standing and Trust of 50 and no Fear. A day in which they obeyed and told the truth raises their Standing. Lies and disobedience lower it.
-- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it, and so do shells from their own guns. Every punishment raises the Fear of all six.
+- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it, and so do shells from their own guns. Every punishment raises the Fear of all nine.
 - An AI Branch General removes a commander whose Standing falls below 25.
 
 **Balance**
 
 - The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men.
-- In 96 simulated battles, an AI Branch General won 75 and lost 21, which is about 19 of 24. The battles took about six days.
-- One who did nothing lost 24 of 24, after five days on average.
+- In 96 simulated battles, an AI Branch General won 76, lost 19 and was still fighting after 15 days in one, which is about 19 of 24. The battles took about six days.
+- One who does nothing loses at least 21 of 24.

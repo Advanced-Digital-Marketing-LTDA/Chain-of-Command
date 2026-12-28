@@ -199,6 +199,14 @@ impl Links {
         }
     }
 
+    /// The platoon has gone this far from Headquarters. The only wire is the one it left.
+    pub fn go_elsewhere(&mut self, metres_to_headquarters: u32) {
+        self.location = Location {
+            has_wires: false,
+            metres_to_headquarters,
+        };
+    }
+
     pub fn carrier(&self, now: u64, radio_man_stands: bool) -> Carrier {
         if self.location.has_wires && self.cut_at.is_none() {
             Carrier::Telephone

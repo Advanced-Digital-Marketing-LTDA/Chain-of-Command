@@ -2,15 +2,15 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::session::Played;
+use crate::Front;
 
 /// Raise this whenever a change to the War makes older saves unreadable.
-const VERSION: u32 = 16;
+const VERSION: u32 = 20;
 
 #[derive(Serialize)]
 struct SaveRef<'a> {
     version: u32,
-    war: &'a Played,
+    war: &'a Front,
 }
 
 #[derive(Deserialize)]
@@ -20,7 +20,7 @@ struct Header {
 
 #[derive(Deserialize)]
 struct Save {
-    war: Played,
+    war: Front,
 }
 
 #[derive(Debug)]
@@ -49,12 +49,12 @@ impl From<serde_json::Error> for SaveError {
     }
 }
 
-pub(crate) fn write(war: &Played) -> String {
+pub(crate) fn write(war: &Front) -> String {
     let version = VERSION;
     serde_json::to_string(&SaveRef { version, war }).expect("a War holds only plain values")
 }
 
-pub(crate) fn read(text: &str) -> Result<Played, SaveError> {
+pub(crate) fn read(text: &str) -> Result<Front, SaveError> {
     let header: Header = serde_json::from_str(text)?;
     if header.version != VERSION {
         return Err(SaveError::WrongVersion(header.version));

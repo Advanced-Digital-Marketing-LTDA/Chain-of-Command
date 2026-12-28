@@ -18,6 +18,8 @@ const EVERY_PIECE_UNDER_SHELLS: f32 = 0.3;
 const OVERRUN: f32 = 25.0;
 const OTHERS_RUN: f32 = 12.0;
 const WON: f32 = 10.0;
+/// Nobody sleeps after a raid.
+const RAIDED: f32 = 15.0;
 const TOOK_A_POINT: f32 = 8.0;
 const TOOK_A_MAJOR_POINT: f32 = 20.0;
 /// What an hour without a fight gives back. The most Fear halves it.
@@ -138,6 +140,10 @@ impl Morale {
     pub fn is_overrun(&mut self, losses: f32) {
         self.falls(OVERRUN);
         self.learns(an_attack_teaches(losses));
+    }
+
+    pub fn is_raided(&mut self) {
+        self.falls(RAIDED);
     }
 
     pub fn sees_others_run(&mut self) {

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## What the Platoon Leader reads and decides: the Order, their squads and their Reports.
 
 signal answered
+signal marched(to: Vector2i)
 
 const ANSWERS: Dictionary[String, String] = {
 	"obey": "Obey",
@@ -14,13 +15,17 @@ const MEANINGS: Dictionary[String, String] = {
 	"improvise": "Improvise: you will serve the reason for it in your own way.",
 	"refuse": "Refuse: you say so openly. Headquarters will send no help.",
 }
-## How far the map reaches from the platoon to each side, in metres.
-const MAP_REACHES := Vector2(1600.0, 1200.0)
-const MAP_SIZE := Vector2(800.0, 600.0)
+const MAP_SIZE := Vector2(980.0, 690.0)
+## How far the small map reaches from the platoon to each side, in metres, and how far the platoon goes
+## before it moves on.
+const SMALL_MAP_REACHES := Vector2(700.0, 700.0)
+const SMALL_MAP_MOVES := 60.0
+const BELOW_THE_BAR := 72.0
+const SMALL_MAP_SIZE := Vector2(260.0, 260.0)
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
-const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open or close the map\nR  send a Report\nO  read the Order\nH  hide or show this list"
+const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad there\nArrow keys, or drag with the middle button  look around\nMouse wheel  zoom\nV  camera back to you\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open the map, and click it to march there\nR  send a Report\nO  read the Order\nTab  switch to the General\nH  hide or show this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
@@ -40,6 +45,10 @@ var _squads: Label
 var _keys: VBoxContainer
 var _link: Label
 var _map: SituationMap
+## Always there, with north at the top.
+var _small_map: SituationMap
+var _small_map_shows := Vector2.INF
+var _here: Label
 
 
 func _ready() -> void:
@@ -60,7 +69,7 @@ func begin(war: WarSession) -> void:
 	chosen_squads = [0, 1, 2, 3]
 	close_report()
 	_map_panel().hide()
-	_map.show_only_around(war.platoon_place(), MAP_REACHES)
+	_small_map_shows = Vector2.INF
 	if war.answer_given().is_empty():
 		open_order()
 	else:
@@ -71,12 +80,17 @@ func waits_for_an_answer() -> bool:
 	return visible and _panel(_order).visible
 
 
+## Whether the arrow keys move the target on the map instead of the camera.
+func uses_the_arrow_keys() -> bool:
+	return visible and _map_panel().visible
+
+
 func open_order() -> void:
 	close_report()
 	_map_panel().hide()
 	var order := _war.order()
 	_order_written.text = "Order from the Branch General, written at %s" % WarText.clock(order.written_at)
-	_order_text.text = WarText.order(order.task)
+	_order_text.text = WarText.order(order)
 	var generals: Array = WarText.GENERALS[_war.relations().harshness]
 	_general.text = "What people say about the Branch General: " + generals[_war.service_record(generals.size())]
 	_panel(_order).show()
@@ -102,6 +116,7 @@ func show_or_hide_keys() -> void:
 func show_or_hide_map() -> void:
 	close_report()
 	_map_panel().visible = not _map_panel().visible and not waits_for_an_answer()
+	_map.picks_a_place = _map_panel().visible
 
 
 ## Chooses one squad, or all of them with -1.
@@ -144,20 +159,55 @@ func show_war() -> void:
 func _build_map() -> void:
 	var stack := Ui.panel(self, Control.PRESET_CENTER)
 	stack.add_child(Ui.label("What Headquarters has told you", &"TitleLabel"))
+	stack.add_child(Ui.label("Click a place to march there with your whole platoon. The mouse wheel zooms, and dragging with the right button moves the map.", &"QuietLabel"))
 	_map = SituationMap.new()
 	_map.custom_minimum_size = MAP_SIZE
+	_map.place_pressed.connect(_march)
 	stack.add_child(_map)
 	_map_panel().hide()
+	var small := Ui.panel(self, Control.PRESET_TOP_RIGHT)
+	_panel(small).offset_top = BELOW_THE_BAR
+	_small_map = SituationMap.new()
+	_small_map.is_small = true
+	_small_map.custom_minimum_size = SMALL_MAP_SIZE
+	small.add_child(_small_map)
+	_here = Ui.label("", &"QuietLabel")
+	small.add_child(_here)
+
+
+func _march(to: Vector2i) -> void:
+	_map_panel().hide()
+	marched.emit(to)
 
 
 ## Neighbors and enemies as Headquarters knows them.
 func _show_map() -> void:
-	if not _map_panel().visible:
-		return
+	var place := Vector2(_war.leader_place())
+	if place.distance_to(_small_map_shows) > SMALL_MAP_MOVES:
+		_small_map_shows = place
+		_small_map.show_only_around(place, SMALL_MAP_REACHES)
+	_here.text = _whereabouts()
+	_panel(_small_map.get_parent()).visible = not _map_panel().visible
 	var marks: Array[Dictionary] = []
-	for unit in _war.units():
-		marks.append({"platoons": unit.platoons, "written_at": unit.written_at})
-	_map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), _war.guns(), -1, _war.unix_time())
+	var units := _war.units()
+	for unit in units.size():
+		marks.append(SituationMap.company(unit, units[unit]))
+	for map: SituationMap in [_map, _small_map]:
+		if map.is_visible_in_tree():
+			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
+			map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), _war.guns(), _war.unix_time())
+
+
+## Where the platoon is in words, and how far it still has to go.
+func _whereabouts() -> String:
+	var here := Vector2(_war.leader_place())
+	var lines: PackedStringArray = ["You are %s." % WarText.where(_war.leader_place())]
+	var far := here.distance_to(_war.ordered_to())
+	if far > SituationMap.ORDERED_WITHIN:
+		lines.append("Your Order: %.1f km %s." % [far / 1000.0, WarText.direction(Vector2(_war.ordered_to()) - here)])
+	for to in _war.marches_to():
+		lines.append("On the march, %.1f km to go." % (here.distance_to(to) / 1000.0))
+	return "\n".join(lines)
 
 
 func _build_order() -> void:

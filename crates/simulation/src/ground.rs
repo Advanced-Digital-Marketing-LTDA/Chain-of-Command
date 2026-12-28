@@ -2,7 +2,8 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Battlefield, Spot};
+use crate::war::steps_in;
+use crate::{Battlefield, Site, Spot};
 
 /// Where the platoon's line runs, just inside its trees.
 pub(crate) const LINE: f32 = Battlefield::FIELD_WIDTH / 2.0 + 3.0;
@@ -12,8 +13,12 @@ const TRENCH: RangeInclusive<f32> = LINE - 1.0..=LINE + 2.5;
 const WORKS_END: f32 = 58.0;
 /// The barbed wire crosses the open field here.
 pub(crate) const BARBED_WIRE: RangeInclusive<f32> = 6.0..=8.0;
-/// A tank flattens the barbed wire this far to each side.
+/// Barbed wire is open this far to each side of where a tank, a shell or wire cutters went through.
 const FLATTENED: f32 = 2.5;
+/// A shell tears the barbed wire if it lands this close to it.
+const TORN_WITHIN: f32 = 2.0;
+/// How long one man would need to cut a gap.
+pub(crate) const CUTTING_TAKES: u32 = steps_in(60) as u32;
 const BUNKERS: [Spot; 2] = [Spot::new(-36.0, LINE - 0.5), Spot::new(36.0, LINE - 0.5)];
 const INSIDE_A_BUNKER: f32 = 2.5;
 
@@ -21,8 +26,12 @@ const INSIDE_A_BUNKER: f32 = 2.5;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Works {
     bunkers: Vec<Bunker>,
-    /// Where tanks have flattened the barbed wire, by x.
+    /// Where the barbed wire is open, by x.
     gaps: Vec<f32>,
+    /// Where men are cutting it, by x, and for how many steps of one man they have.
+    cuts: Vec<(f32, u32)>,
+    /// The ground, if this is somewhere on the map of the sector.
+    site: Option<Site>,
 }
 
 /// A log bunker with a machine gun, which fires while someone inside can work it.
@@ -41,9 +50,15 @@ impl Bunker {
     }
 }
 
-/// How close a shell has to land to kill someone in the open, on average for the guns of the time.
-/// About 40 shells on 100 by 100 yards then kill one man in five, as British studies of the war found.
+/// A shell hits as many men in the open as if it hit everyone this close, on average for the guns of the
+/// time. About 40 shells on 100 by 100 yards then hit one man in five, as British studies of the war
+/// found. By then most of them were lying down.
 const IN_THE_OPEN: f32 = 4.2;
+/// The same for men on their feet. A shell of a 76 mm gun, the most common on both sides, hit half of
+/// those on 450 square metres.
+const ON_THEIR_FEET: f32 = 9.5;
+/// Beyond so many times that distance, nobody is hit.
+const REACHES: f32 = 3.0;
 
 /// What someone stands in or behind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,8 +80,8 @@ impl Cover {
         }
     }
 
-    /// How close a shell has to land to kill.
-    pub(crate) fn shell_kills_within(self) -> f32 {
+    /// A shell hits as many men behind this as if it hit everyone this close.
+    fn shell_reaches(self) -> f32 {
         match self {
             Self::None => IN_THE_OPEN,
             Self::Trees => 3.8,
@@ -77,7 +92,23 @@ impl Cover {
 
     /// How much of the ground on which a shell kills in the open is left.
     pub(crate) fn shells_left(self) -> f32 {
-        (self.shell_kills_within() / IN_THE_OPEN).powi(2)
+        (self.shell_reaches() / IN_THE_OPEN).powi(2)
+    }
+
+    /// The chance that a shell hits a man who is this far from where it lands. Splinters spread out, so
+    /// it falls with the distance.
+    pub(crate) fn hit_by_a_shell(self, metres: f32, on_his_feet: bool) -> f32 {
+        let is_low = matches!(self, Self::Trench | Self::Bunker);
+        let reach = if on_his_feet && !is_low {
+            ON_THEIR_FEET * self.shells_left().sqrt()
+        } else {
+            self.shell_reaches()
+        };
+        if metres < reach * REACHES {
+            (-(metres / reach).powi(2)).exp()
+        } else {
+            0.0
+        }
     }
 }
 
@@ -99,7 +130,26 @@ impl Works {
         Self {
             bunkers: BUNKERS.map(bunker).to_vec(),
             gaps: Vec::new(),
+            cuts: Vec::new(),
+            site: None,
         }
+    }
+
+    /// What was built here: a platoon's part of a trench, or nothing but the ground itself.
+    pub(crate) fn on(site: Site) -> Self {
+        let mut works = Self::new();
+        if !site.is_built {
+            works.bunkers.clear();
+        }
+        Self {
+            site: Some(site),
+            ..works
+        }
+    }
+
+    /// Whether the platoon is somewhere that nothing was built.
+    pub fn are_missing(&self) -> bool {
+        self.site.is_some_and(|site| !site.is_built)
     }
 
     pub fn bunkers(&self) -> &[Bunker] {
@@ -149,6 +199,14 @@ impl Works {
     pub fn cover_at(&self, spot: Spot) -> Cover {
         if self.bunkers.iter().any(|bunker| bunker.holds(spot)) {
             Cover::Bunker
+        } else if let Some(site) = &self.site {
+            if site.is_in_a_trench(spot) {
+                Cover::Trench
+            } else if site.has_cover(spot) {
+                Cover::Trees
+            } else {
+                Cover::None
+            }
         } else if spot.x.abs() <= WORKS_END && TRENCH.contains(&spot.z) {
             Cover::Trench
         } else if spot.among_trees() {
@@ -160,12 +218,24 @@ impl Works {
 
     /// Whether barbed wire slows down someone on foot here.
     pub(crate) fn tangles(&self, spot: Spot) -> bool {
-        spot.x.abs() <= WORKS_END
+        !self.are_missing()
+            && spot.x.abs() <= WORKS_END
             && BARBED_WIRE.contains(&spot.z)
-            && !self
-                .gaps
-                .iter()
-                .any(|gap| (gap - spot.x).abs() <= FLATTENED)
+            && !self.is_open_at(spot.x)
+    }
+
+    fn is_open_at(&self, x: f32) -> bool {
+        self.gaps.iter().any(|gap| (gap - x).abs() <= FLATTENED)
+    }
+
+    /// Whether someone here who goes for the trench has the barbed wire in front of them.
+    pub(crate) fn wire_is_ahead(&self, spot: Spot) -> bool {
+        !self.are_missing() && spot.x.abs() <= WORKS_END && spot.z <= *BARBED_WIRE.end()
+    }
+
+    /// Whether nobody has opened the barbed wire straight ahead of someone here yet.
+    pub(crate) fn needs_a_gap(&self, spot: Spot) -> bool {
+        self.wire_is_ahead(spot) && !self.is_open_at(spot.x)
     }
 
     /// A tank drives over this spot.
@@ -175,13 +245,133 @@ impl Works {
         }
     }
 
-    /// The gap that an attacker here can use, if one is close and still ahead of them.
-    pub(crate) fn gap_ahead(&self, spot: Spot) -> Option<f32> {
-        const WORTH_A_DETOUR: f32 = 25.0;
-        let distance = |gap: &f32| (gap - spot.x).abs();
-        let ahead = (-25.0..=*BARBED_WIRE.end()).contains(&spot.z);
-        let gaps = self.gaps.iter().copied().filter(|_| ahead);
-        gaps.filter(|gap| distance(gap) <= WORTH_A_DETOUR)
-            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+    /// Someone has opened the barbed wire here, if there is any.
+    pub(crate) fn opens_at(&mut self, x: f32) {
+        self.flatten(Spot::new(x, *BARBED_WIRE.start()));
+    }
+
+    /// A shell that lands here tears any barbed wire close by.
+    pub(crate) fn shell_lands(&mut self, spot: Spot) {
+        let within = BARBED_WIRE.start() - TORN_WITHIN..=BARBED_WIRE.end() + TORN_WITHIN;
+        if within.contains(&spot.z) {
+            self.opens_at(spot.x);
+        }
+    }
+
+    /// One man cuts the barbed wire here for one step.
+    pub(crate) fn is_cut(&mut self, x: f32) {
+        let begun = self.cuts.iter().position(|(at, _)| *at == x);
+        let cut = begun.unwrap_or_else(|| {
+            self.cuts.push((x, 0));
+            self.cuts.len() - 1
+        });
+        self.cuts[cut].1 += 1;
+        if self.cuts[cut].1 >= CUTTING_TAKES {
+            self.cuts.remove(cut);
+            self.opens_at(x);
+        }
+    }
+
+    /// The platoon closes every gap in its barbed wire.
+    pub(crate) fn mend_the_wire(&mut self) {
+        self.gaps.clear();
+        self.cuts.clear();
+    }
+
+    /// Where the gap in the barbed wire is that is closest to someone here, by x.
+    pub(crate) fn nearest_gap(&self, x: f32) -> Option<f32> {
+        let distance = |gap: &f32| (gap - x).abs();
+        let gaps = self.gaps.iter().copied();
+        gaps.min_by(|a, b| distance(a).total_cmp(&distance(b)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Square metres on which a shell hits everyone, if they stand evenly around it.
+    fn deadly(cover: Cover, on_his_feet: bool, within: f32) -> f32 {
+        let step = 0.05;
+        let rings = (0..(within / step) as usize).map(|ring| (ring as f32 + 0.5) * step);
+        let around = |metres| 2.0 * std::f32::consts::PI * metres * step;
+        rings
+            .map(|metres| cover.hit_by_a_shell(metres, on_his_feet) * around(metres))
+            .sum()
+    }
+
+    /// Splinters of a 76 mm shell hit half of the targets on 450 square metres.
+    #[test]
+    fn a_shell_hits_half_of_the_men_who_stand_close_to_it() {
+        let within = (450.0 / std::f32::consts::PI).sqrt();
+        let half = deadly(Cover::None, true, within) / 450.0;
+        assert!((0.47..0.53).contains(&half), "{half}");
+    }
+
+    #[test]
+    fn one_shell_hits_as_many_as_the_simplified_battle_says() {
+        for cover in [Cover::None, Cover::Trees, Cover::Trench] {
+            let one = hit_by_shells(cover.shells_left(), 1.0, 10_000.0) * 10_000.0;
+            let man_by_man = deadly(cover, false, 60.0);
+            assert!((man_by_man / one - 1.0).abs() < 0.02, "{man_by_man} {one}");
+        }
+    }
+
+    #[test]
+    fn a_shell_hits_fewer_men_further_away_and_behind_cover() {
+        for on_his_feet in [true, false] {
+            let chances = |cover: Cover| {
+                [0.5, 1.0, 3.0, 8.0, 40.0].map(|metres| cover.hit_by_a_shell(metres, on_his_feet))
+            };
+            let open = chances(Cover::None);
+            assert!(open.is_sorted_by(|near, far| near > far));
+            assert_eq!(open[4], 0.0);
+            for (more, fewer) in [
+                (Cover::None, Cover::Trees),
+                (Cover::Trees, Cover::Trench),
+                (Cover::Trench, Cover::Bunker),
+            ] {
+                assert!(
+                    chances(more)[..2]
+                        .iter()
+                        .zip(chances(fewer))
+                        .all(|(a, b)| *a > b)
+                );
+            }
+        }
+        assert_eq!(Cover::Bunker.hit_by_a_shell(0.0, false), 0.0);
+        let trench = |on_his_feet| Cover::Trench.hit_by_a_shell(1.0, on_his_feet);
+        assert_eq!(trench(true), trench(false));
+    }
+
+    #[test]
+    fn shells_close_to_the_wire_tear_it() {
+        for (z, tears) in [(3.9, false), (4.1, true), (9.9, true), (10.1, false)] {
+            let mut works = Works::new();
+            works.shell_lands(Spot::new(20.0, z));
+            assert_eq!(works.gaps().len(), usize::from(tears), "{z}");
+            assert_eq!(works.needs_a_gap(Spot::new(20.0, 0.0)), !tears);
+        }
+        let mut works = Works::new();
+        works.shell_lands(Spot::new(WORKS_END + 1.0, 7.0));
+        assert!(works.gaps().is_empty());
+        assert!(!works.needs_a_gap(Spot::new(WORKS_END + 1.0, 0.0)));
+    }
+
+    #[test]
+    fn a_gap_takes_one_man_a_minute_to_cut() {
+        let mut works = Works::new();
+        for _ in 1..CUTTING_TAKES {
+            works.is_cut(-25.0);
+            works.is_cut(25.0);
+        }
+        assert!(works.gaps().is_empty());
+        works.is_cut(25.0);
+        assert_eq!(works.gaps(), [25.0]);
+        works.is_cut(-25.0);
+        assert_eq!(works.nearest_gap(-1.0), Some(-25.0));
+        assert_eq!(works.nearest_gap(1.0), Some(25.0));
+        works.mend_the_wire();
+        assert_eq!((works.nearest_gap(0.0), works.cuts.len()), (None, 0));
     }
 }
