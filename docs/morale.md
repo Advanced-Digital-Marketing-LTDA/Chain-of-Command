@@ -26,7 +26,7 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - A company's commander isn't guilty of disobedience if their men ran without them.
 - A Platoon Leader loses Standing if the line is lost because their men ran.
-- Squad leaders will share the blame once the game has them.
+- Squad leaders will share the blame once step 11 of the [pilot plan](pilot-plan.md) is built.
 
 ## What the player sees
 

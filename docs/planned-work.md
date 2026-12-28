@@ -21,7 +21,7 @@ From playing the wider map. They belong to step 10 and are being built.
 | Step | What is left |
 | --- | --- |
 | [10. The Platoon Leader on the wider map](pilot-plan.md#10-the-platoon-leader-on-the-wider-map) | The notes above |
-| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, [first person](first-person.md), binoculars, Runners you can see, every man real within 1 km, and taking over any platoon or squad |
+| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, [first person](first-person.md), binoculars, Runners you can see, every man real within 1 km, squad tactics by skill, squad leaders who answer for their squad, anti-tank guns, and taking over any platoon or squad. Nobody removes the Division General any more |
 | [12. Supply](pilot-plan.md#12-supply) | All of it |
 | [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |
@@ -35,26 +35,27 @@ The game's texts also change from "Branch General" to "Division General".
 
 **Phase 2**
 
-- **Soldier:** a first-person shooter as any soldier the player picks. This comes first.
+- **Soldier:** a first-person shooter as any Finnish soldier the player picks, with [tactics by skill](pilot-plan.md#later-tactics-by-skill-on-the-ground) for the AI ones. This comes first.
 - **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
-- **The whole front** on the strategic map.
-- **Air force, weather and daylight:** [Air and weather](command-levels.md#air-and-weather) has the rules.
+- **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
+- **Air force, anti-aircraft guns, weather and daylight:** [The whole front](whole-front.md#aircraft) has the rules.
+- **Aerial reconnaissance** for the generals.
+- **Skills for jobs:** [radio men, engineers and machine gunners](skill-and-experience.md#skills) get better by doing their job.
+- **Tanks that fight tanks.**
 - **Logistics beyond trucks:** [trains, railheads, repair crews, raids and captured stocks](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
 
 **Phase 3**
 
-- **Leader:** war aims, diplomacy and appointments first, and the full economy with production and imports last.
 - **Commanders of regiments, battalions and companies** who are simulated one by one, in place of the unseen Staff.
+
+**Phase 4**
+
+- **Leader:** war aims, diplomacy and appointments first, and the full economy with production and imports last. Peace talks, and men and equipment that can run out, come with it.
 - **The months before the war,** and a longer war.
 
-**Not in a phase yet**
+**After that**
 
-- **Squad leaders with their own responsibility:** they answer for their squad and [share the blame](morale.md#who-is-blamed) when its men run.
-- **Skills for jobs:** [radio men, engineers and machine gunners](skill-and-experience.md#skills) get better by doing their job.
-- **Tactics by skill for squads and soldiers:** see [the pilot plan](pilot-plan.md#later-tactics-by-skill-on-the-ground).
-- **Anti-tank guns, and tanks that fight tanks:** the only things that [stop tanks from driving past](situation-map.md#what-part-3-uses).
-- **Aerial reconnaissance** for the generals.
 - **The Soviet side, a playable air force and the navy.**
 - **A second Theater.**
 - **Co-op** on one side, then **versus**.

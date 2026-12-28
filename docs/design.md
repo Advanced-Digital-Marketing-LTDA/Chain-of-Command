@@ -31,7 +31,8 @@ The [pilot plan](pilot-plan.md) breaks this into steps.
 ## Later, in order
 
 1. **Phase 2:** the Soldier, then the Corps General, the Army General and the Supreme Commander, with the whole front, the air force, weather and daylight
-2. **Phase 3:** the Leader with the full economy, and commanders of regiments, battalions and companies who are simulated one by one
-3. The Soviet side, a playable air force and named AI officers
-4. Co-op, then versus
-5. New Theaters and the navy
+2. **Phase 3:** commanders of regiments, battalions and companies who are simulated one by one
+3. **Phase 4:** the Leader with the full economy and peace talks
+4. The Soviet side, a playable air force and named AI officers
+5. Co-op, then versus
+6. New Theaters and the navy

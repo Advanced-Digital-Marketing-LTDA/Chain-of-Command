@@ -20,10 +20,13 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | Phase | Levels | With them |
 | --- | --- | --- |
 | 1. The pilot | Division General, Platoon Leader, Squad Leader | Only Summa |
-| 2. After the pilot | Soldier first, then Corps General, Army General and Supreme Commander | The whole front, the air force, weather and daylight |
-| 3. Last | Leader | Commanders of regiments, battalions and companies who are simulated one by one |
+| 2. After the pilot | Soldier first, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
+| 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one |
+| 4. Last | Leader | The economy, peace talks, and men and equipment that can run out |
 
-In phase 1, regiments and battalions are only a way for the Division General to select many companies at once.
+The player's side is always Finland for now.
+
+In phases 1 and 2, regiments and battalions are only a way for the Division General to select many companies at once.
 
 ## What each level sees
 
@@ -43,7 +46,7 @@ Every level has its own view of the map and its own list of units. In the end, e
 - **Division General:** commands the regiments, battalions, companies and platoons in one area from a Situation Map. The game still calls this level Branch General.
 - **Platoon Leader:** directs squads in real time from above, and can switch to first person and back.
 - **Squad Leader:** fights in first person and commands the squad.
-- **Soldier:** fights in first person. The player can become any soldier.
+- **Soldier:** fights in first person. The player can become any Finnish soldier.
 
 Platoon Leaders and Squad Leaders carry binoculars. [First person](first-person.md) has the rules for fighting in first person.
 
@@ -77,12 +80,7 @@ Logistics has to be modeled very well, at every level. [Logistics](logistics.md)
 
 ## Air and weather
 
-These come in phase 2.
-
-- How many flights there are depends on what each side could really fly at the time.
-- Weather, daylight and the general's Standing decide which requests are accepted. Every refusal gives a reason.
-- The weather changes during the War. Daylight follows the time of year and the place on the front.
-- From above and in first person, the player sees aircraft fly by and drop bombs.
+These come in phase 2. [The whole front](whole-front.md#aircraft) has the rules.
 
 ## Time
 
@@ -95,7 +93,7 @@ The player can change the level they play at any time during a War. It stays the
 - The player can take over anyone on their side, at any level.
 - One character at each level is always the player's own.
 - Standing, Trust and skills belong to each character. Whoever takes over a character takes on theirs.
-- When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism.
+- When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. For a general, that is the successor in the same Post. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism.
 - What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
 
 ## Real people

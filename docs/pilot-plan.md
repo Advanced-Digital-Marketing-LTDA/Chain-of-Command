@@ -127,6 +127,10 @@ The player can switch between the Division General, the Platoon Leader and the S
 - **Squad Leader:** a first-person shooter. The player fights with the squad, commands it and takes Orders from the Platoon Leader. [First person](first-person.md) has the rules for weapons, wounds, commands and shouting.
 - **Runners** can be seen running between Headquarters, platoons and squads.
 - **Every man is real** within about 1 km of the player, on both sides.
+- **Squad tactics by skill:** a poor squad leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
+- **Squad leaders answer for their squad.** They have their own Standing and share the blame when its men run.
+- **Anti-tank guns:** the Finns get two for each regiment, because they had [only two Bofors guns per regiment](https://media.wfyi.org/fireandice/history/molotov_cocktail_pt2.htm) in early December 1939. A few stood [near Lähde](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940. Charges stay the main weapon against tanks. On 18 December, [artillery knocked out 10 tanks and men at close range 15](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
+- **Nobody removes the Division General** in the pilot. The game still does that below a Standing of 25, and it has to change.
 - **Platoon Leader:** can switch between the view from above and first person.
 - **Binoculars** for Platoon Leaders and Squad Leaders.
 - **Time** can be sped up in first person too, and goes back to normal speed when something important happens.
