@@ -55,7 +55,7 @@ The vast majority of this is calculated in the background and reported to the pl
 | Leader | Production and imports |
 | Supreme Commander | How Supply is split between sectors |
 | Army General and Corps General | Routes and depots |
-| Division General | Which companies get it first |
+| Division General | High, normal or low priority for each regiment, battalion or company |
 | Platoon Leader and Squad Leader | What to ask for, and how to share out what they have |
 | Soldier | What they carry themselves |
 
@@ -70,7 +70,7 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 ## When it is built
 
 - **Pilot, step 12:** trucks, depots, ammunition, food, fuel and winter equipment, on the Summa map.
-- **With the higher levels:** trains, production, imports and the rest.
+- **After the pilot, with the higher levels:** trains, production, imports and the rest.
 
 ## Numbers from history
 

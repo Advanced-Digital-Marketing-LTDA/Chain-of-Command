@@ -18,7 +18,8 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - Men run to the rear, whatever their Orders are. They surrender only when they are surrounded, with enemies in front of them and behind them.
 - It spreads. One man runs first. When half a squad has run, the squad runs. When most squads have run, the platoon runs, and when two of the three platoons in a company have run, so does the company.
-- A Platoon Leader can run over to them and rally them. A Branch General can't, and reads about it only if the company's commander reports it.
+- A Platoon Leader can run over to them and rally them. A Division General can't, and reads about it only if the company's commander reports it.
+- Once the [Soldier](whole-front.md#the-soldier) is in the game, a man who runs alone while his squad holds can be shot by his own squad. When the whole squad runs, nobody shoots.
 - After a few quiet hours, men who ran go back to their posts by themselves.
 - High Fear makes men run later, but then more of them run at once, and they take longer to come back.
 
@@ -26,9 +27,9 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - A company's commander isn't guilty of disobedience if their men ran without them.
 - A Platoon Leader loses Standing if the line is lost because their men ran.
-- Squad leaders will share the blame once the game has them.
+- Squad leaders will share the blame once step 11 of the [pilot plan](pilot-plan.md) is built.
 
 ## What the player sees
 
 - A Platoon Leader sees a word for each squad: steady, shaken or breaking.
-- A Branch General sees only what the Reports say.
+- A Division General sees only what the Reports say.
