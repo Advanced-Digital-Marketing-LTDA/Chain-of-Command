@@ -19,6 +19,13 @@ const RESULTS: Dictionary[String, String] = {
 const SECTOR_RESULTS: Dictionary[String, String] = {
 	"held": "The sector held",
 	"overrun": "The Soviets have taken a major Strategic Point",
+	"given_up": "You have surrendered",
+}
+const VICTORIES: Dictionary[String, String] = {
+	"points": "The other side has lost every major Strategic Point of its own.",
+	"wiped_out": "The other side has nobody left.",
+	"surrender": "The other side has surrendered.",
+	"called_off": "Five nights of attacks gained nothing, so the Soviets call the attack off.",
 }
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
@@ -54,6 +61,9 @@ func show_result(war: WarSession) -> void:
 		old.queue_free()
 	if war.winner():
 		_stack.add_child(Ui.label(WINNERS[war.winner()], &"TitleLabel"))
+		# Only the player can surrender for the Finns, and that is told below.
+		if war.victory() != "surrender" or war.winner() == "finns":
+			_stack.add_child(Ui.label(VICTORIES[war.victory()], &"QuietLabel"))
 	if war.is_general():
 		_show_sector(war)
 	else:
@@ -90,8 +100,10 @@ func _show_sector(war: WarSession) -> void:
 	_stack.add_child(Ui.label(SECTOR_RESULTS[war.ending()], &"TitleLabel"))
 	var truth := war.sector_truth()
 	_stack.add_child(Ui.paragraph(_changed_hands(truth.points), WIDTH))
-	_stack.add_child(Ui.label("Today %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [truth.losses, truth.soviet_losses, truth.tanks_destroyed]))
-	_stack.add_child(Ui.label("In the whole battle %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [truth.all_losses, truth.all_soviet_losses, truth.all_tanks_destroyed], &"QuietLabel"))
+	_stack.add_child(Ui.label("Today the Finns lost %d men and the Soviets %d. Soviet tanks destroyed: %d." % [truth.losses, truth.soviet_losses, truth.tanks_destroyed]))
+	_stack.add_child(Ui.label("In the whole battle the Finns lost %d men and the Soviets %d. Soviet tanks destroyed: %d." % [truth.all_losses, truth.all_soviet_losses, truth.all_tanks_destroyed], &"QuietLabel"))
+	if truth.prisoners + truth.soviet_prisoners > 0:
+		_stack.add_child(Ui.label("Among them, %d Finns and %d Soviets surrendered today." % [truth.prisoners, truth.soviet_prisoners]))
 	if truth.hit_by_our_guns > 0:
 		_stack.add_child(Ui.label("Finns killed by your own guns: %d." % truth.hit_by_our_guns))
 	_add_units(war)

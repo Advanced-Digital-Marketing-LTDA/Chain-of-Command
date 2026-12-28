@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::terrain::Point;
 use crate::war::steps_in;
-use crate::{Carrier, Place, SeededRandom};
+use crate::{Carrier, Place, RadioHelp, SeededRandom};
 
 /// How long the Staff takes to pass a message on, up or down.
 pub(crate) const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
@@ -35,6 +35,15 @@ pub enum Task {
     WithdrawTo(Place),
     /// Drive the enemy from here and hold it.
     Attack(Place),
+    /// Send a few men here to look for the enemy. Everyone else goes on with the Order before it.
+    Patrol(Place),
+}
+
+impl Task {
+    /// Whether it leaves the Order before it as it is.
+    pub(crate) fn is_on_the_side(self) -> bool {
+        matches!(self, Self::SendReport | Self::Patrol(_))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +72,8 @@ pub enum Claim {
     NeedHelp,
     Withdrawing,
     NeedEngineers,
+    /// Its radio, its radio man or both are lost.
+    NeedRadio(RadioHelp),
     ReserveArrived,
     /// These are only for a company. It has reached the place it was sent to.
     InPosition,
@@ -70,22 +81,72 @@ pub enum Claim {
     BrokenThrough,
     /// Its men have run, against their Orders.
     MenRan,
+    /// One of its platoons was surrounded and has surrendered.
+    Surrendered,
     /// Its attack was beaten back.
     AttackFailed,
     /// Nothing has happened since its last Report.
     AllQuiet,
     /// It has seen enemies.
     Spotted(Sighting),
+    /// Its Patrol is back, and has seen enemies.
+    PatrolSaw(Sighting),
+    /// Its Patrol is back, and has seen nobody.
+    PatrolSawNobody,
+    /// Its Patrol should have been back long ago.
+    PatrolMissing,
+    /// It has too few men to send a Patrol.
+    NoMenForAPatrol,
+    /// It refuses to send a Patrol, and still does everything else it was told.
+    RefusesAPatrol,
     /// A Confirmation: the Order has been received, and this is the answer.
     Received(Answer),
 }
 
-/// Enemies that someone has seen: where, and about how many.
+impl Claim {
+    /// The enemies it is about, if any.
+    pub fn sighting(self) -> Option<Sighting> {
+        match self {
+            Self::Spotted(sighting) | Self::PatrolSaw(sighting) => Some(sighting),
+            _ => None,
+        }
+    }
+
+    /// The same claim with other enemies, if it is about any.
+    pub(crate) fn with_sighting(self, change: impl FnOnce(Sighting) -> Sighting) -> Self {
+        match self {
+            Self::Spotted(sighting) => Self::Spotted(change(sighting)),
+            Self::PatrolSaw(sighting) => Self::PatrolSaw(change(sighting)),
+            _ => self,
+        }
+    }
+}
+
+/// Enemies that someone has seen: where, about how many, and when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sighting {
     pub at: Place,
     pub men: usize,
     pub tanks: usize,
+    pub seen_at: u64,
+}
+
+impl Sighting {
+    /// Whether these are tanks without any infantry.
+    pub(crate) fn is_only_tanks(self) -> bool {
+        self.men == 0
+    }
+
+    /// Whether both could be the same enemies, seen within this many metres. Lone tanks are never
+    /// the same as infantry.
+    pub(crate) fn is_same_kind_near(self, other: Self, metres: f32) -> bool {
+        self.is_only_tanks() == other.is_only_tanks()
+            && Point::from(self.at).distance(other.at.into()) <= metres
+    }
+
+    pub(crate) fn is_stronger_than(self, other: Self) -> bool {
+        (self.men, self.tanks) > (other.men, other.tanks)
+    }
 }
 
 /// The contents of a Report.
@@ -115,6 +176,8 @@ pub struct Report {
     pub read: News,
     /// The losses the writer knew of.
     pub true_losses: usize,
+    /// Those of them that the last Roll Call had counted, which nobody gets wrong.
+    counted: usize,
     /// Whether the player wrote something they knew to be untrue. A Temperament that colours a Report
     /// isn't lying.
     pub is_lie: bool,
@@ -180,6 +243,8 @@ pub(crate) struct Conditions {
     pub trip: u64,
     pub shelling: bool,
     pub attack: bool,
+    /// How few mistakes the writer makes, where 1 is average.
+    pub care: f32,
 }
 
 impl Conditions {
@@ -202,7 +267,7 @@ impl Conditions {
     fn mistake(&self, random: &mut SeededRandom) -> Option<Mistake> {
         let danger = self.shelling || self.attack;
         let risks = [
-            (self.attack, PANIC, Mistake::Panic),
+            (self.attack, PANIC / self.care, Mistake::Panic),
             (
                 self.carrier == Carrier::Radio,
                 BAD_SIGNAL,
@@ -213,7 +278,7 @@ impl Conditions {
                 SHAKEN_RUNNER,
                 Mistake::ShakenRunner,
             ),
-            (true, HUMAN_ERROR, Mistake::HumanError),
+            (true, HUMAN_ERROR / self.care, Mistake::HumanError),
         ];
         let mut met = risks.into_iter().filter(|(applies, ..)| *applies);
         met.find(|(_, chance, _)| random.chance(*chance))
@@ -230,6 +295,8 @@ pub struct Dispatches {
     pub(crate) answer: Option<Answer>,
     reserve: Option<Detachment>,
     engineers: Option<Detachment>,
+    /// The last radio or radio man sent.
+    radio: Option<(Detachment, RadioHelp)>,
     /// Everyone there is to lose. Headquarters never reads a higher number.
     men: usize,
 }
@@ -245,6 +312,7 @@ impl Dispatches {
             answer: None,
             reserve: None,
             engineers: None,
+            radio: None,
             men,
         }
     }
@@ -264,7 +332,7 @@ impl Dispatches {
         let mut newest_first = self.orders.iter().rev();
         *newest_first
             .find(|order| {
-                order.task != Task::SendReport && order.arrives_at.is_some_and(|at| at <= now)
+                !order.task.is_on_the_side() && order.arrives_at.is_some_and(|at| at <= now)
             })
             .expect("the first Order arrives at once")
     }
@@ -307,6 +375,29 @@ impl Dispatches {
 
     pub fn engineers(&self) -> Option<Detachment> {
         self.engineers
+    }
+
+    /// The last radio or radio man sent, whether they have arrived or not.
+    pub fn radio(&self) -> Option<(Detachment, RadioHelp)> {
+        self.radio
+    }
+
+    /// What a Report asked for to get the radio working, unless something was sent since then.
+    pub fn asks_for_radio(&self, now: u64) -> Option<RadioHelp> {
+        let arrived = self.reports.iter().filter(|report| report.has_arrived(now));
+        let asked = arrived.filter_map(|report| match report.read.claim {
+            Claim::NeedRadio(help) => Some((report.written_at, help)),
+            _ => None,
+        });
+        let (written_at, help) = asked.max_by_key(|(written_at, _)| *written_at)?;
+        let is_sent = |(sent, _): (Detachment, _)| sent.arrives_at >= written_at;
+        (!self.radio.is_some_and(is_sent)).then_some(help)
+    }
+
+    /// The radio or radio man who arrives now.
+    pub(crate) fn radio_arriving(&self, now: u64) -> Option<RadioHelp> {
+        let (sent, help) = self.radio?;
+        (sent.arrives_at == now).then_some(help)
     }
 
     /// Whether what was read in this Report can't be true if an earlier one was. The dead don't get
@@ -367,11 +458,13 @@ impl Dispatches {
         heard.chain(asked).max().unwrap_or(first)
     }
 
-    pub(crate) fn give(&mut self, task: Task, now: u64) {
+    /// `slows` is how much longer than usual the Staff takes.
+    pub(crate) fn give(&mut self, task: Task, now: u64, slows: f32) {
+        let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
         self.orders.push(Order {
             task,
             written_at: now,
-            leaves_at: now + self.random.pick(STAFF_TAKES),
+            leaves_at: now + takes as u64,
             carrier: None,
             arrives_at: None,
         });
@@ -388,7 +481,9 @@ impl Dispatches {
         let orders = self.orders.iter();
         let orders = orders.flat_map(|order| [Some(order.leaves_at), order.arrives_at]);
         let reports = self.reports.iter().map(|report| Some(report.arrives_at));
-        let men = [self.reserve, self.engineers].map(|sent| sent.map(|sent| sent.arrives_at));
+        let radio = self.radio.map(|(sent, _)| sent);
+        let men = [self.reserve, self.engineers, radio];
+        let men = men.map(|sent| sent.map(|sent| sent.arrives_at));
         let events = orders.chain(reports).chain(men).flatten();
         events.filter(|at| *at > now).min().unwrap_or(u64::MAX)
     }
@@ -413,6 +508,7 @@ impl Dispatches {
         &mut self,
         written: News,
         true_losses: usize,
+        counted: usize,
         is_lie: bool,
         runners: usize,
         conditions: Conditions,
@@ -423,13 +519,14 @@ impl Dispatches {
             .collect();
         let mistake = conditions.mistake(&mut self.random);
         let read = match mistake {
-            Some(_) => garble(written, self.men, &mut self.random),
+            Some(_) => garble(written, counted, self.men, &mut self.random),
             None => written,
         };
         self.reports.push(Report {
             written,
             read,
             true_losses,
+            counted,
             is_lie,
             mistake,
             written_at: conditions.now,
@@ -456,7 +553,7 @@ impl Dispatches {
                 report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
             if on_the_line && report.mistake.is_none() {
                 report.mistake = Some(Mistake::CutWire);
-                report.read = garble(report.written, self.men, &mut self.random);
+                report.read = garble(report.written, report.counted, self.men, &mut self.random);
             }
         }
     }
@@ -485,20 +582,30 @@ impl Dispatches {
             self.engineers = Some(Detachment::leaving(now, &mut self.random));
         }
     }
+
+    /// Only one is on the way at a time.
+    pub(crate) fn send_radio(&mut self, help: RadioHelp, now: u64) {
+        if self.radio.is_none_or(|(sent, _)| sent.arrives_at <= now) {
+            self.radio = Some((Detachment::leaving(now, &mut self.random), help));
+        }
+    }
 }
 
-/// What a Report says once something has gone wrong with it.
-fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
-    if let Claim::Spotted(sighting) = written.claim {
+/// What a Report says once something has gone wrong with it. Losses that were already counted stay
+/// right.
+fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) -> News {
+    if written.claim.sighting().is_some() {
+        let garbled = |sighting| garble_sighting(sighting, random);
         return News {
-            claim: Claim::Spotted(garble_sighting(sighting, random)),
+            claim: written.claim.with_sighting(garbled),
             ..written
         };
     }
+    let (new, men) = (written.losses - counted, men - counted);
     match (random.pick(0..=2), written.claim) {
         // Nobody lost can't be read as fewer.
-        (0, _) if written.losses > 0 => News {
-            losses: written.losses / 3,
+        (0, _) if new > 0 => News {
+            losses: counted + new / 3,
             ..written
         },
         (1, Claim::Holding) => News {
@@ -511,25 +618,27 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
             | Claim::Withdrawing
             | Claim::BrokenThrough
             | Claim::AttackFailed
-            | Claim::MenRan,
+            | Claim::MenRan
+            | Claim::Surrendered,
         ) => News {
             claim: Claim::Holding,
             ..written
         },
         // Nobody can lose more than everyone.
-        _ if written.losses >= men => News {
-            losses: written.losses / 3,
+        _ if new >= men => News {
+            losses: counted + new / 3,
             ..written
         },
         _ => News {
-            losses: (written.losses * 2 + 5).min(men),
+            losses: counted + (new * 2 + 5).min(men),
             ..written
         },
     }
 }
 
 fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
-    match random.pick(0..=2) {
+    // Without any men, there are only the tanks to get wrong.
+    match random.pick(0..=if sighting.is_only_tanks() { 1 } else { 2 }) {
         0 => Sighting {
             at: misplace(sighting.at, random),
             ..sighting

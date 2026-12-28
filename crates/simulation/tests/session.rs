@@ -67,35 +67,6 @@ fn a_long_frame_does_not_jump_ahead() {
     assert_eq!(Clock::LONGEST_FRAME, 0.25);
 }
 
-/// A day of a Platoon Leader who does nothing.
-fn play_the_day(session: &mut Session) {
-    session.clock.set_paused(false);
-    while session.war().ending().is_none() {
-        session.clock.set_speed(Speed::Fastest);
-        session.advance(0.25);
-    }
-}
-
-#[test]
-fn a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over() {
-    // The first seed is quick to get there.
-    for seed in 14..60 {
-        let mut session = Session::new(seed, Post::PlatoonLeader);
-        for _ in 0..5 {
-            play_the_day(&mut session);
-            if session.sector().winner().is_some() {
-                break;
-            }
-            session.next_day();
-            if session.sector().winner().is_some() {
-                assert!(session.war().ending().is_some());
-                return;
-            }
-        }
-    }
-    panic!("no battle ended after the platoon's day");
-}
-
 #[test]
 fn saves_from_another_version_are_refused() {
     let save = Session::new(1, Post::PlatoonLeader).save();

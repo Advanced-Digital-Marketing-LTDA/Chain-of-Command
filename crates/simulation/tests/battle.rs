@@ -344,7 +344,7 @@ fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
 #[test]
 fn a_lost_line_was_left_only_if_the_living_had_gone() {
     let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
-    for seed in 0..12 {
+    for seed in 0..24 {
         let mut war = leader_war(seed);
         // Squads in the open are wiped out.
         if seed < 4 {

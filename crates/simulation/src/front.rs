@@ -30,7 +30,7 @@ const ENOUGH_TO_LEAD: usize = 8;
 pub struct Front {
     random: SeededRandom,
     war: War,
-    sector: Sector,
+    pub(crate) sector: Sector,
     general: General,
     /// The platoon's company, and which of its platoons it is.
     platoon: (usize, usize),
@@ -49,7 +49,7 @@ impl Front {
         let relations = Relations::new(random.next_u64());
         let platoon = sector.platoon(PLATOON);
         let morale = (platoon.morale, usual_morale(&relations, &sector));
-        let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations);
+        let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations, 0.0);
         Self {
             random,
             war,
@@ -94,11 +94,15 @@ impl Front {
             self.sector
                 .reserve_joins(self.platoon, self.war.reserve_came());
         }
+        if alerts.contains(&Alert::RadioManArrived) {
+            self.sector.reserve_joins(self.platoon, 1);
+        }
         if self.war.ending().is_some() {
             self.tell_the_sector();
             // At midnight, a platoon that hasn't been broken through goes on where it is.
             if !self.sector.is_day_over() || self.war.battle().is_broken_through() {
                 self.sector.loses_by_hand(self.platoon);
+                self.war.loses_its_line();
             }
         } else if self.sector.winner().is_some() {
             self.war.is_over();
@@ -130,8 +134,8 @@ impl Front {
             return;
         }
         match attack {
-            Some((men, tanks, barrage)) if !self.is_met => {
-                self.war.is_attacked_by(men, tanks, barrage);
+            Some((attackers, barrage)) if !self.is_met => {
+                self.war.is_attacked_by(attackers, barrage);
                 self.is_met = true;
             }
             Some(_) => {
@@ -191,6 +195,7 @@ impl Front {
             men,
             morale,
             relations,
+            self.war.leader_experience_tomorrow(),
         );
         self.is_met = false;
     }
@@ -198,12 +203,14 @@ impl Front {
 
 /// What the player's men go back to in quiet hours. They trust the player more or less.
 fn usual_morale(relations: &Relations, sector: &Sector) -> Morale {
-    Morale::usual(relations.trust, sector.supply())
+    Morale::usual(relations.trust, sector.supply()).led_by(sector.general_mastery())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platoon::Attackers;
+    use crate::war::HOUR;
 
     #[test]
     fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
@@ -230,5 +237,25 @@ mod tests {
         assert_ne!(front.platoon, PLATOON);
         assert!(front.sector.platoon(front.platoon).by_hand);
         assert!(!front.sector.platoon(PLATOON).by_hand);
+    }
+
+    #[test]
+    fn a_lost_attack_teaches_the_leader_too() {
+        let mut lost = 0;
+        for seed in 0..24 {
+            let mut front = Front::new(seed);
+            front.war.loses_its_line();
+            assert_eq!(front.war.leader_experience_tomorrow(), 0.0);
+            front.war.is_attacked_by(Attackers::new(80, 5), false);
+            while front.war.ending().is_none() && front.war.steps() < 2 * HOUR {
+                front.step();
+            }
+            let battle = front.war.battle();
+            if battle.is_broken_through() && !battle.leader().fallen {
+                lost += 1;
+                assert!(front.war.leader_experience_tomorrow() > 0.12);
+            }
+        }
+        assert!(lost > 2, "{lost}");
     }
 }

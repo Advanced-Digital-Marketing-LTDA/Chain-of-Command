@@ -93,7 +93,7 @@ A Report of enemies seen, with a place, a rough number and a time. Any of the th
 _Avoid_: Contact, spot, marker
 
 **Patrol**:
-A few men sent out from a Unit to find the enemy.
+About ten men sent out from a Unit to find the enemy. Their Report comes only when they are back.
 _Avoid_: Scouts, recon
 
 **Trust**:
@@ -113,11 +113,11 @@ The lasting trait of an AI Platoon Leader or a Unit's commander that shapes what
 _Avoid_: Character, personality, class
 
 **Link**:
-The instant connection between a platoon and its Headquarters, by telephone where the location has working wires, or else by radio. Without one, messages go by Runner.
+The instant connection between a platoon and its Headquarters, by telephone in trenches, towns and supply points with working wires, or else by radio. Without one, messages go by Runner.
 _Avoid_: Line, comms, signal
 
 **Radio Man**:
-The man in a platoon who carries and works its radio.
+The man in a platoon or company who carries and works its radio. Headquarters sends another when he dies.
 _Avoid_: Operator, signaller
 
 **Engineer**:

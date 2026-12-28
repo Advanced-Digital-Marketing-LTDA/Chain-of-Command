@@ -13,6 +13,7 @@ const UNIT_TASKS: Dictionary[String, String] = {
 	"defend": "Defend",
 	"attack": "Attack",
 	"withdraw_to": "Withdraw to",
+	"patrol": "Send a Patrol",
 	"send_report": "Send a Report",
 	"hold": "Hold",
 }
@@ -32,6 +33,9 @@ const CLAIMS: Dictionary[String, String] = {
 	"need_help": "We need help",
 	"withdrawing": "We are pulling back",
 	"need_engineers": "The wire is cut. Send engineers",
+	"need_radio": "Our radio is broken. Send another",
+	"need_radio_man": "We have no Radio Man. Send one",
+	"need_radio_and_man": "We have no radio and no Radio Man. Send both",
 	"reserve_arrived": "The reserve is here",
 	"will_obey": "We will obey the Order",
 	"will_improvise": "We will do it our own way",
@@ -40,6 +44,11 @@ const CLAIMS: Dictionary[String, String] = {
 	"broken_through": "The Soviets have broken through us",
 	"men_ran": "Our men have run",
 	"attack_failed": "Our attack was beaten back",
+	"surrendered": "The Soviets surrounded some of our men, who have surrendered",
+	"patrol_saw_nobody": "Our Patrol is back and saw nobody",
+	"patrol_missing": "Our Patrol hasn't come back",
+	"no_men_for_a_patrol": "We have no men to spare for a Patrol",
+	"refuses_a_patrol": "We refuse to send a Patrol",
 	"all_quiet": "Nothing new here",
 }
 ## The same, short enough for a table.
@@ -48,14 +57,35 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"need_help": "Needs help",
 	"withdrawing": "Pulling back",
 	"need_engineers": "Wire cut",
+	"need_radio": "Radio broken",
+	"need_radio_man": "No Radio Man",
+	"need_radio_and_man": "No radio and no man",
 	"in_position": "In position",
 	"broken_through": "Broken through",
 	"men_ran": "Men ran",
 	"attack_failed": "Beaten back",
 	"all_quiet": "Nothing new",
+	"surrendered": "Men surrendered",
+	"patrol_saw": "Patrol saw enemies",
+	"patrol_saw_nobody": "Patrol saw nobody",
+	"patrol_missing": "Patrol missing",
+	"no_men_for_a_patrol": "No men for a Patrol",
+	"refuses_a_patrol": "Refuses a Patrol",
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
+}
+## The same while they are on their way.
+const RADIO_HELP_COMES: Dictionary[String, String] = {
+	"need_radio": "A radio is",
+	"need_radio_man": "A Radio Man is",
+	"need_radio_and_man": "A radio and a Radio Man are",
+}
+## What the Branch General sends to get a radio working.
+const RADIO_HELP: Dictionary[String, String] = {
+	"need_radio": "Send a radio",
+	"need_radio_man": "Send a Radio Man",
+	"need_radio_and_man": "Send a radio and a man",
 }
 const CARRIERS: Dictionary[String, String] = {
 	"telephone": "telephone",
@@ -68,6 +98,12 @@ const MISTAKES: Dictionary[String, String] = {
 	"bad_signal": "Bad radio signal",
 	"shaken_runner": "A shaken Runner",
 	"human_error": "Human error",
+}
+## What an officer does best.
+const STRENGTHS: Dictionary[String, String] = {
+	"leading": "Good at keeping men calm.",
+	"judgement": "Good at knowing when to hold and when to go.",
+	"reporting": "Good at counting and writing it down.",
 }
 ## Lines from a Platoon Leader's service record. They hint at a Temperament without naming it.
 const SERVICE_RECORDS: Dictionary[String, Array] = {
@@ -136,15 +172,43 @@ static func order(task: String) -> String:
 
 ## What a unit writes. The enemies are those it writes about, if there are any.
 static func unit_news(claim: String, losses: int, enemies: Dictionary) -> String:
+	if claim == "patrol_saw":
+		return "At %s our Patrol saw about %s %s. %s lost." % [clock(enemies.seen_at), enemies_in_short(enemies), where(enemies.at), men(losses)]
 	if enemies:
 		return "We see about %s %s. %s lost." % [enemies_in_short(enemies), where(enemies.at), men(losses)]
 	return news(claim, losses)
 
 
+## How much of their men and supplies reaches both sides, from the points each held at midnight.
+static func supply(points: Dictionary) -> String:
+	var held: Vector2i = points.finns
+	var theirs: Vector2i = points.soviets
+	return "You hold %d of %d supply points and get %d%% of your men and shells. The Soviets hold %d of %d and get %d%%." % [
+		held.x, held.y, roundi(100.0 * held.x / held.y), theirs.x, theirs.y, roundi(100.0 * theirs.x / theirs.y),
+	]
+
+
+## How close the Soviets are to calling the attack off.
+static func nights(held: Vector2i) -> String:
+	return "Nights held: %d of %d." % [held.x, held.y]
+
+
+## What is left of a unit, how messages reach it, and the radio on its way there.
+static func strength(unit: Dictionary) -> String:
+	var way := "Messages go by %s" % CARRIERS[unit.carrier]
+	if unit.carrier == "runner":
+		way += ", %d minutes each way" % unit.runner_minutes
+	var told := "%s left, %d lost.  %s." % [men(unit.men), unit.losses, way]
+	if unit.radio_coming:
+		told += "  %s on the way, there by %s." % [RADIO_HELP_COMES[unit.radio_coming], clock(unit.radio_due)]
+	return told
+
+
 static func enemies_in_short(enemies: Dictionary) -> String:
 	if enemies.tanks == 0:
 		return men(enemies.men)
-	return "%s, %d %s" % [men(enemies.men), enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
+	var tanks := "%d %s" % [enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
+	return tanks if enemies.men == 0 else "%s, %s" % [men(enemies.men), tanks]
 
 
 ## A place in words, such as "0.8 km north of Summa".

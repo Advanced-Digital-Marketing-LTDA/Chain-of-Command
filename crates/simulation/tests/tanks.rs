@@ -147,7 +147,7 @@ fn the_leader_keeps_down_with_the_squads_unless_they_shoot() {
 #[test]
 fn barbed_wire_slows_attackers_until_a_tank_flattens_it() {
     let (mut tangled, mut through_gaps) = (0, 0);
-    for mut war in first_attacks(12) {
+    for mut war in first_attacks(36) {
         assert!(war.battle().works().gaps().is_empty());
         for _ in 0..6 * MINUTE {
             war.step();

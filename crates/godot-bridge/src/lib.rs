@@ -3,12 +3,11 @@
 mod map;
 mod sector;
 
-use crate::map::enemies_in;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
-    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, Relations, Report, Role, Session,
-    Side, Speed, Spot, Tank, TankState, Task, War, Works,
+    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
+    Seasoning, Session, Side, Speed, Spot, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -243,15 +242,31 @@ impl WarSession {
     #[func]
     fn squad_moods(&self) -> PackedStringArray {
         let battle = self.session.war().battle();
-        let name = |squad| match battle.mood(squad) {
-            None => "",
-            Some(Mood::Steady) => "steady",
-            Some(Mood::Shaken) => "shaken",
-            Some(Mood::Breaking) => "breaking",
-        };
+        let name = |squad| battle.mood(squad).map(mood_name).unwrap_or_default();
         (0..battle.squads())
             .map(|squad| GString::from(name(squad)))
             .collect()
+    }
+
+    /// How much each squad has been through: green, seasoned or veteran, or nothing if none of it is
+    /// left.
+    #[func]
+    fn squad_seasonings(&self) -> PackedStringArray {
+        let battle = self.session.war().battle();
+        let name = |squad| battle.seasoning(squad).map(seasoning_name);
+        (0..battle.squads())
+            .map(|squad| GString::from(name(squad).unwrap_or_default()))
+            .collect()
+    }
+
+    /// How the Platoon Leader's own nerves are, and how much they have been through.
+    #[func]
+    fn leader_state(&self) -> VarDictionary {
+        let battle = self.session.war().battle();
+        vdict! {
+            "mood" => mood_name(battle.leader_mood()),
+            "seasoning" => seasoning_name(battle.leader_seasoning()),
+        }
     }
 
     /// Men of a squad who have run.
@@ -357,7 +372,8 @@ impl WarSession {
         answer.map(answer_name).unwrap_or_default().into()
     }
 
-    /// Sends a Report that says holding, need_help, withdrawing or need_engineers. The losses are
+    /// Sends a Report that says holding, need_help, withdrawing or need_engineers, or asks for what
+    /// `radio_needs` says. The losses are
     /// whatever the player likes. If it goes on foot, this many runners take it.
     #[func]
     fn report(&mut self, claim: GString, losses: i32, runners: i32) {
@@ -366,6 +382,9 @@ impl WarSession {
             Claim::NeedHelp,
             Claim::Withdrawing,
             Claim::NeedEngineers,
+            Claim::NeedRadio(RadioHelp::Radio),
+            Claim::NeedRadio(RadioHelp::RadioMan),
+            Claim::NeedRadio(RadioHelp::Both),
         ];
         let news = News {
             claim: by_name(&claim, &claims, claim_name),
@@ -454,6 +473,14 @@ impl WarSession {
         carrier_name(self.session.war().carrier()).into()
     }
 
+    /// The Report that asks for what the radio needs to work again, or nothing if it works.
+    #[func]
+    fn radio_needs(&self) -> GString {
+        let help = self.session.war().radio_help();
+        let claim = help.map(|help| claim_name(Claim::NeedRadio(help)));
+        claim.unwrap_or_default().into()
+    }
+
     #[func]
     fn radio_works(&self) -> bool {
         self.session.war().radio_works()
@@ -462,8 +489,7 @@ impl WarSession {
     /// Minutes a runner takes to reach Headquarters.
     #[func]
     fn runner_minutes(&self) -> i32 {
-        let steps = self.session.war().location().trip();
-        i32::try_from(steps / u64::from(War::STEPS_PER_SECOND) / 60).expect("a trip takes hours")
+        minutes(self.session.war().location().trip())
     }
 
     #[func]
@@ -609,8 +635,8 @@ impl WarSession {
                 "is_lie" => report.is_lie,
                 "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
                 "contradicts" => dispatches.contradicts_an_earlier(report, now),
-                "written_enemies" => &enemies_in(report.written.claim),
-                "read_enemies" => &enemies_in(report.read.claim),
+                "written_enemies" => &self.enemies_in(report.written.claim),
+                "read_enemies" => &self.enemies_in(report.read.claim),
             }
         };
         dispatches.reports().iter().map(describe).collect()
@@ -658,6 +684,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::WireCut => "wire_cut",
         Alert::WireRepaired => "wire_repaired",
         Alert::RadioLost => "radio_lost",
+        Alert::RadioManArrived => "radio_man_arrived",
         Alert::RadioRecovered => "radio_recovered",
         Alert::RunnerPresumedDead => "runner_presumed_dead",
         Alert::OrderArrived => "order_arrived",
@@ -671,6 +698,22 @@ fn alert_name(alert: Alert) -> GString {
         Alert::BattleOver => "battle_over",
     };
     name.into()
+}
+
+fn mood_name(mood: Mood) -> &'static str {
+    match mood {
+        Mood::Steady => "steady",
+        Mood::Shaken => "shaken",
+        Mood::Breaking => "breaking",
+    }
+}
+
+fn seasoning_name(seasoning: Seasoning) -> &'static str {
+    match seasoning {
+        Seasoning::Green => "green",
+        Seasoning::Seasoned => "seasoned",
+        Seasoning::Veteran => "veteran",
+    }
 }
 
 fn side_name(side: Side) -> &'static str {
@@ -694,13 +737,22 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::NeedHelp => "need_help",
         Claim::Withdrawing => "withdrawing",
         Claim::NeedEngineers => "need_engineers",
+        Claim::NeedRadio(RadioHelp::Radio) => "need_radio",
+        Claim::NeedRadio(RadioHelp::RadioMan) => "need_radio_man",
+        Claim::NeedRadio(RadioHelp::Both) => "need_radio_and_man",
         Claim::ReserveArrived => "reserve_arrived",
         Claim::InPosition => "in_position",
         Claim::BrokenThrough => "broken_through",
         Claim::MenRan => "men_ran",
+        Claim::Surrendered => "surrendered",
         Claim::AttackFailed => "attack_failed",
         Claim::AllQuiet => "all_quiet",
         Claim::Spotted(_) => "spotted",
+        Claim::PatrolSaw(_) => "patrol_saw",
+        Claim::PatrolSawNobody => "patrol_saw_nobody",
+        Claim::PatrolMissing => "patrol_missing",
+        Claim::NoMenForAPatrol => "no_men_for_a_patrol",
+        Claim::RefusesAPatrol => "refuses_a_patrol",
         Claim::Received(Answer::Obey) => "will_obey",
         Claim::Received(Answer::Improvise) => "will_improvise",
         Claim::Received(Answer::Refuse) => "refuses",
@@ -717,7 +769,12 @@ fn task_name(task: Task) -> &'static str {
         Task::Defend(_) => "defend",
         Task::WithdrawTo(_) => "withdraw_to",
         Task::Attack(_) => "attack",
+        Task::Patrol(_) => "patrol",
     }
+}
+
+fn minutes(steps: u64) -> i32 {
+    i32::try_from(steps / u64::from(War::STEPS_PER_SECOND) / 60).expect("a trip takes hours")
 }
 
 fn carrier_name(carrier: Carrier) -> &'static str {

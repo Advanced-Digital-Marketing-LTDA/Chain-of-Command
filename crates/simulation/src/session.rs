@@ -115,3 +115,33 @@ impl Session {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over() {
+        // The platoon is overrun long before midnight, and then the battle is lost without it.
+        let is_lost_early = |seed: &u64| {
+            let mut front = Front::new(*seed);
+            while front.war().ending().is_none() {
+                front.step();
+            }
+            !front.sector().is_day_over()
+        };
+        let seed = (0..20).find(is_lost_early).expect("some are overrun");
+        let mut session = Session::new(seed, Post::PlatoonLeader);
+        let Played::Platoon(front) = &mut session.played else {
+            panic!("it is a platoon's");
+        };
+        while front.war().ending().is_none() {
+            front.step();
+        }
+        front.sector.everyone_falls();
+        assert_eq!(session.sector().winner(), None);
+        session.next_day();
+        assert_eq!(session.sector().winner(), Some(crate::Side::Soviets));
+        assert!(session.war().ending().is_some());
+    }
+}

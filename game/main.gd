@@ -10,8 +10,9 @@ const ALERTS: Dictionary[String, String] = {
 	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
 	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",
 	"wire_repaired": "The telephone works again.",
-	"radio_lost": "The radio is lost.",
-	"radio_recovered": "The reserve's radio man has picked up the radio. It works again.",
+	"radio_lost": "The radio is lost. You can ask for another in a Report.",
+	"radio_man_arrived": "Another Radio Man has arrived.",
+	"radio_recovered": "The radio works again.",
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press R.",
@@ -59,6 +60,7 @@ func _ready() -> void:
 	_day_end.new_war.connect(_choose_post)
 	_day_end.next_day.connect(start_next_day)
 	_leader.answered.connect(_on_answered)
+	_general.surrendered.connect(_surrender)
 	if war == null:
 		_choose_post()
 	else:
@@ -104,6 +106,12 @@ func start_next_day() -> void:
 		_day_end.show_result(war)
 	else:
 		_begin()
+
+
+func _surrender() -> void:
+	war.surrender()
+	war.set_paused(true)
+	_day_end.show_result(war)
 
 
 func toggle_pause() -> void:
@@ -197,6 +205,8 @@ func _press_as_general(key: Key) -> void:
 			_general.pick_a_place_for("attack")
 		KEY_W:
 			_general.pick_a_place_for("withdraw_to")
+		KEY_P:
+			_general.pick_a_place_for("patrol")
 		KEY_G:
 			_general.pick_a_place_for(GeneralScreen.GUNS)
 		KEY_ESCAPE:

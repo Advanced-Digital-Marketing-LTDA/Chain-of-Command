@@ -16,7 +16,7 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 ## When it breaks
 
-- Men run to the rear, whatever their Orders are. They surrender only when they are surrounded, which comes with the Soviet commander.
+- Men run to the rear, whatever their Orders are. They surrender only when they are surrounded, with enemies in front of them and behind them.
 - It spreads. One man runs first. When half a squad has run, the squad runs. When most squads have run, the platoon runs, and when two of the three platoons in a company have run, so does the company.
 - A Platoon Leader can run over to them and rally them. A Branch General can't, and reads about it only if the company's commander reports it.
 - After a few quiet hours, men who ran go back to their posts by themselves.
