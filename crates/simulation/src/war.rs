@@ -409,6 +409,11 @@ impl War {
         self.battle.stays_within(nearest);
     }
 
+    /// Soviets who fight another platoon have opened the barbed wire here.
+    pub(crate) fn others_open_the_wire(&mut self, x: f32) {
+        self.battle.works.opens_at(x);
+    }
+
     /// Its wire and the way to Headquarters are those of its first strongpoint, or it is this far away.
     pub(crate) fn is_away_from_its_wire(&mut self, metres_to_headquarters: Option<u32>) {
         match metres_to_headquarters {

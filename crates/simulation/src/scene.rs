@@ -3,10 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Side;
+use crate::battle::{CUTS_AT, FURTHEST_SHOT};
+use crate::ground::{BARBED_WIRE, LINE};
 use crate::sector::Sector;
 use crate::site::{SOUTH, Site};
 use crate::terrain::{Point, Terrain};
+use crate::war::steps_in;
+use crate::{Model, Side, Weapon};
 
 /// In a trench, men stand this far apart.
 const APART_IN_A_TRENCH: f32 = 2.8;
@@ -17,6 +20,23 @@ const BETWEEN_ROWS: f32 = 7.0;
 /// Tanks drive this far ahead of the men who follow them.
 const TANKS_AHEAD: f32 = 14.0;
 const BETWEEN_TANKS: f32 = 16.0;
+/// Whoever goes through the barbed wire keeps to a gap from this many metres before it to as many behind.
+const FILES_THROUGH: f32 = 14.0;
+/// How wide they still are there, compared with before.
+const IN_THE_GAP: f32 = 0.15;
+/// How far to each side of the middle of a strongpoint its bunkers are.
+const BUNKERS_AT: f32 = 36.0;
+/// Attackers who still come nearer have closed up to the front of the platoon by this distance.
+const CLOSES_UP_FROM: f32 = 100.0;
+/// How far above the ground men and tanks fire, in metres.
+const MUZZLE: f32 = 0.9;
+const MUZZLE_OF_A_TANK: f32 = 1.9;
+/// How often each weapon fires while a fight goes on, in steps. Men who run and shoot in turns fire half
+/// as often.
+const RIFLE: u64 = steps_in(9) / 2;
+const MACHINE_GUN: u64 = steps_in(3) / 2;
+const TANK_GUN: u64 = steps_in(2);
+const CANNON: u64 = steps_in(11);
 /// Snow covers those who fell first once there are more than this.
 const DEAD_SHOWN: usize = 600;
 
@@ -33,26 +53,125 @@ pub struct Formation {
     /// Where it looks, as a bearing in radians to the right of north.
     pub faces: f32,
     pub in_a_trench: bool,
+    /// How far ahead of the first men its tanks are.
+    pub tanks_ahead: f32,
+    /// The barbed wire that they go through, if there is any.
+    pub wire: Option<Wire>,
+    /// Its bunkers with a machine gun, if it defends them.
+    pub bunkers: usize,
+    /// Which one of the other side it fights.
+    pub fights: Option<usize>,
+    pub shoots: bool,
+    /// Whether they lie in front of the wire while a few men cut it.
+    pub lies_down: bool,
+    pub runs_back: bool,
+}
+
+/// Barbed wire in front of a trench, measured from the first of the men who come at it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wire {
+    /// How far ahead it is.
+    pub ahead: f32,
+    /// How far to the right the middle between its two gaps is.
+    pub right: f32,
+}
+
+/// Someone shoots at someone else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeenShot {
+    pub from: Point,
+    pub to: Point,
+    /// How far above the ground it was fired.
+    pub above: f32,
+    pub weapon: Weapon,
+    /// How many steps ago.
+    pub age: u64,
 }
 
 impl Formation {
-    /// Where each of its men is, if its middle is here. Whoever is left keeps his place when others
-    /// fall.
-    pub fn men_around(&self, middle: Point) -> impl Iterator<Item = Point> {
-        let of = Self {
-            at: middle,
-            ..*self
-        };
-        (0..self.men).map(move |man| of.place_of(man))
+    /// Where each of its men is. Whoever is left keeps his place when others fall.
+    pub fn men_in_it(&self) -> impl Iterator<Item = Point> {
+        (0..self.men).map(|man| self.place_of(man))
     }
 
-    pub fn tanks_around(&self, middle: Point) -> impl Iterator<Item = Point> {
-        let of = Self {
-            at: middle,
-            ..*self
+    pub fn tanks_in_it(&self) -> impl Iterator<Item = Point> {
+        (0..self.tanks).map(|tank| self.place_of_tank(tank))
+    }
+
+    /// Where it is on its way to `next`, when this part of it is over.
+    pub fn on_the_way_to(&self, next: &Self, part: f32) -> Self {
+        let between = |from: f32, to: f32| from + (to - from) * part;
+        let wire = self.wire.zip(next.wire).map(|(from, to)| Wire {
+            ahead: between(from.ahead, to.ahead),
+            right: between(from.right, to.right),
+        });
+        Self {
+            at: self.at.towards(next.at, part),
+            tanks_ahead: between(self.tanks_ahead, next.tanks_ahead),
+            wire,
+            ..*next
+        }
+    }
+
+    /// The shots that can be seen now, of a fight that goes on.
+    pub fn shots_at(&self, enemy: &Self, now: u64) -> impl Iterator<Item = SeenShot> {
+        let men = if self.shoots { self.men } else { 0 };
+        let bunkers = if self.shoots { self.bunkers } else { 0 };
+        let tanks = if self.runs_back { 0 } else { self.tanks };
+        let every = if self.side == Side::Finns || self.lies_down {
+            RIFLE
+        } else {
+            2 * RIFLE
         };
-        (0..self.tanks)
-            .map(move |tank| of.beside(from_the_middle(tank) * BETWEEN_TANKS, TANKS_AHEAD))
+        let rifles =
+            (0..men).map(move |man| ((self.place_of(man), MUZZLE), Weapon::Rifle, every, man));
+        let machine_guns = (0..bunkers).map(move |bunker| {
+            let from = self.beside([-BUNKERS_AT, BUNKERS_AT][bunker % 2], 0.0);
+            (
+                (from, MUZZLE),
+                Weapon::MachineGun,
+                MACHINE_GUN,
+                100 + bunker,
+            )
+        });
+        let of_tanks = (0..tanks).flat_map(move |tank| {
+            let from = (self.place_of_tank(tank), MUZZLE_OF_A_TANK);
+            [
+                (from, Weapon::MachineGun, TANK_GUN, 200 + tank),
+                (from, Weapon::Cannon, CANNON, 300 + tank),
+            ]
+        });
+        let all = rifles.chain(machine_guns).chain(of_tanks);
+        all.filter_map(move |((from, above), weapon, every, who)| {
+            // Everyone has his own time to shoot.
+            let clock = now + mixed(self.number, who) % every;
+            let age = clock % every;
+            if enemy.men == 0 || age >= weapon.shows_for() {
+                return None;
+            }
+            let target = mixed(who, (clock / every) as usize) as usize % enemy.men;
+            let to = enemy.place_of(target);
+            (from.distance(to) <= FURTHEST_SHOT).then_some(SeenShot {
+                from,
+                to,
+                above,
+                weapon,
+                age,
+            })
+        })
+    }
+
+    /// Every third tank is a T-28.
+    pub fn model_of(&self, tank: usize) -> Model {
+        if (self.number + tank).is_multiple_of(3) {
+            Model::T28
+        } else {
+            Model::T26
+        }
+    }
+
+    fn place_of_tank(&self, tank: usize) -> Point {
+        self.beside(from_the_middle(tank) * BETWEEN_TANKS, self.tanks_ahead)
     }
 
     fn place_of(&self, man: usize) -> Point {
@@ -61,9 +180,25 @@ impl Formation {
         } else {
             let row = (man / IN_A_ROW) as f32;
             // Nobody walks right behind anyone else.
-            let aside = from_the_middle(man % IN_A_ROW) + (row % 2.0) / 2.0;
-            self.beside(aside * APART, -row * BETWEEN_ROWS)
+            let aside = (from_the_middle(man % IN_A_ROW) + (row % 2.0) / 2.0) * APART;
+            let behind = row * BETWEEN_ROWS;
+            self.beside(self.through_a_gap(aside, behind), -behind)
         }
+    }
+
+    /// How far to the side someone is, who comes together with others where they go through the wire.
+    fn through_a_gap(&self, aside: f32, behind: f32) -> f32 {
+        let Some(wire) = self.wire.filter(|_| !self.lies_down) else {
+            return aside;
+        };
+        let gap = wire.right
+            + if aside < wire.right {
+                CUTS_AT[0]
+            } else {
+                CUTS_AT[1]
+            };
+        let open = ((wire.ahead + behind).abs() / FILES_THROUGH).clamp(IN_THE_GAP, 1.0);
+        gap + (aside - gap) * open
     }
 
     /// So many metres to the right of its middle and ahead of it.
@@ -80,6 +215,12 @@ impl Formation {
 fn from_the_middle(index: usize) -> f32 {
     let far = index.div_ceil(2) as f32;
     if index % 2 == 1 { far } else { -far }
+}
+
+/// Any number that is always the same for these two.
+fn mixed(one: usize, other: usize) -> u64 {
+    let mixed = (one as u64 * 7_919 + other as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    mixed >> 40
 }
 
 /// Someone who fell today.
@@ -123,7 +264,7 @@ impl Sector {
             None if in_a_trench => Terrain::trench_faces(platoon.at),
             None => SOUTH,
         };
-        Formation {
+        let standing = Formation {
             side: Side::Finns,
             number: unit * crate::PLATOONS + index,
             men: platoon.men,
@@ -131,12 +272,59 @@ impl Sector {
             at: platoon.at,
             faces,
             in_a_trench,
+            tanks_ahead: 0.0,
+            wire: None,
+            bunkers: 0,
+            fights: None,
+            shoots: false,
+            lies_down: false,
+            runs_back: false,
+        };
+        let Some(fight) = &platoon.fight else {
+            return standing;
+        };
+        let Some(scene) = fight.scene() else {
+            return standing;
+        };
+        let fighting = Formation {
+            fights: Some(fight.group),
+            shoots: scene.finns_shoot,
+            bunkers: fight.bunkers(),
+            faces: self.looks_at_its_enemy((unit, index)),
+            ..standing
+        };
+        if fight.is_an_attack() {
+            let soviets = self.soviets()[fight.group].at;
+            Formation {
+                at: soviets.towards(
+                    platoon.at,
+                    scene.distance / platoon.at.distance(soviets).max(1.0),
+                ),
+                in_a_trench: false,
+                ..fighting
+            }
+        } else {
+            fighting
+        }
+    }
+
+    /// Where a platoon that fights looks. From a trench it is straight ahead, unless they come from the
+    /// side.
+    fn looks_at_its_enemy(&self, which: (usize, usize)) -> f32 {
+        let platoon = self.platoon(which);
+        let fight = platoon.fight.as_ref().expect("it fights");
+        let there = Site::bearing(platoon.at, self.soviets()[fight.group].at);
+        let ahead = Terrain::trench_faces(platoon.at);
+        if platoon.is_entrenched() && (there - ahead).cos() > 0.5 {
+            ahead
+        } else {
+            there
         }
     }
 
     pub(crate) fn formation_of_soviets(&self, number: usize) -> Formation {
         let group = &self.soviets()[number];
-        Formation {
+        let standing = Formation {
             side: Side::Soviets,
             number,
             men: group.men,
@@ -147,22 +335,97 @@ impl Sector {
                 .goes_to()
                 .map_or(0.0, |next| Site::bearing(group.at, next)),
             in_a_trench: false,
+            tanks_ahead: TANKS_AHEAD,
+            wire: None,
+            bunkers: 0,
+            fights: None,
+            shoots: false,
+            lies_down: false,
+            runs_back: false,
+        };
+        let fights_it = |which: &(usize, usize)| {
+            let fight = self.platoon(*which).fight.as_ref();
+            fight.is_some_and(|fight| fight.group == number && fight.scene().is_some())
+        };
+        match self.every_platoon().find(fights_it) {
+            Some(which) => self.fighting(standing, which),
+            None => standing,
         }
+    }
+
+    /// Soviets in a fight with this platoon.
+    fn fighting(&self, standing: Formation, which: (usize, usize)) -> Formation {
+        let platoon = self.platoon(which);
+        let fight = platoon.fight.as_ref().expect("they fight it");
+        let scene = fight.scene().expect("the player doesn't lead it");
+        let faces = Site::bearing(standing.at, platoon.at);
+        let fighting = Formation {
+            fights: Some(which.0 * crate::PLATOONS + which.1),
+            shoots: scene.soviets_shoot,
+            faces,
+            ..standing
+        };
+        if fight.is_an_attack() {
+            return fighting;
+        }
+        // They come straight at its line, and close up to its middle on the way.
+        let looks = self.looks_at_its_enemy(which);
+        let line = Formation {
+            at: platoon.at,
+            faces: looks,
+            ..standing
+        };
+        let (sin, cos) = looks.sin_cos();
+        let to_the_right = (standing.at.east - platoon.at.east) * cos
+            - (standing.at.north - platoon.at.north) * sin;
+        let still_aside = to_the_right * (scene.distance / CLOSES_UP_FROM).clamp(0.0, 1.0);
+        let from_the_line = LINE - (BARBED_WIRE.start() + BARBED_WIRE.end()) / 2.0;
+        // They look the other way, so what is on the platoon's right is on their left.
+        let wire = Wire {
+            ahead: scene.distance - from_the_line,
+            right: still_aside,
+        };
+        Formation {
+            at: line.beside(still_aside, scene.distance),
+            faces: looks + std::f32::consts::PI,
+            tanks_ahead: scene.tanks_ahead,
+            wire: platoon.is_entrenched().then_some(wire),
+            lies_down: scene.lies_down,
+            runs_back: scene.runs_back,
+            ..fighting
+        }
+    }
+
+    fn every_platoon(&self) -> impl Iterator<Item = (usize, usize)> {
+        let units = self.units().iter().enumerate();
+        units.flat_map(|(unit, it)| (0..it.platoons().len()).map(move |index| (unit, index)))
+    }
+
+    /// Where Soviets have just gone through the barbed wire in front of a trench, out of the player's
+    /// own fight.
+    pub(crate) fn new_gaps(&self) -> Vec<Point> {
+        let mut gaps = Vec::new();
+        for number in 0..self.soviets().len() {
+            let group = self.formation_of_soviets(number);
+            let Some(wire) = group.wire.filter(|_| !group.lies_down) else {
+                continue;
+            };
+            if wire.ahead <= FILES_THROUGH / 2.0 && !group.runs_back {
+                gaps.extend(CUTS_AT.map(|aside| group.beside(wire.right + aside, wire.ahead)));
+            }
+        }
+        gaps
     }
 
     /// Every platoon but the one that the player leads, and the Soviets that any Finn can see, except
     /// those who fight the player.
     pub(crate) fn in_sight(&self) -> Vec<Formation> {
-        let everyone = || {
-            let units = self.units().iter().enumerate();
-            units.flat_map(|(unit, it)| (0..it.platoons().len()).map(move |index| (unit, index)))
-        };
-        let finns = everyone().filter(|which| {
+        let finns = self.every_platoon().filter(|which| {
             let platoon = self.platoon(*which);
             platoon.men > 0 && !platoon.by_hand
         });
         let mut all: Vec<_> = finns.map(|which| self.formation_of(which)).collect();
-        let by_hand = everyone().map(|which| self.platoon(which));
+        let by_hand = self.every_platoon().map(|which| self.platoon(which));
         let by_hand = by_hand.filter(|platoon| platoon.by_hand);
         let met = by_hand.filter_map(|platoon| platoon.fight.as_ref().map(|fight| fight.group));
         let met: Vec<usize> = met.collect();
@@ -189,13 +452,20 @@ mod tests {
         },
         faces: SOUTH,
         in_a_trench: false,
+        tanks_ahead: TANKS_AHEAD,
+        wire: None,
+        bunkers: 2,
+        fights: None,
+        shoots: true,
+        lies_down: false,
+        runs_back: false,
     };
 
     #[test]
     fn men_keep_their_places_when_others_fall_right_where_they_stood() {
-        let before: Vec<Point> = PLATOON.men_around(PLATOON.at).collect();
+        let before: Vec<Point> = PLATOON.men_in_it().collect();
         let left = Formation { men: 33, ..PLATOON };
-        assert!(left.men_around(left.at).eq(before[..33].iter().copied()));
+        assert!(left.men_in_it().eq(before[..33].iter().copied()));
         let mut dead = TheDead::default();
         dead.fell(&left, 7);
         let places: Vec<Point> = dead.all().iter().map(|it| it.at).collect();
@@ -215,16 +485,136 @@ mod tests {
                 in_a_trench,
                 ..PLATOON
             };
-            let men: Vec<Point> = platoon.men_around(platoon.at).collect();
+            let men: Vec<Point> = platoon.men_in_it().collect();
             for (index, man) in men.iter().enumerate() {
                 assert!(man.distance(platoon.at) < 70.0);
                 assert!(men[..index].iter().all(|other| other.distance(*man) > 2.5));
                 // Along a trench that faces south, they all stand in it.
                 assert!(!in_a_trench || (man.north - platoon.at.north).abs() < 0.01);
             }
-            for tank in platoon.tanks_around(platoon.at) {
+            for tank in platoon.tanks_in_it() {
                 assert!((tank.north - (platoon.at.north - TANKS_AHEAD)).abs() < 0.01);
             }
         }
+    }
+
+    #[test]
+    fn men_only_go_through_the_wire_where_it_is_open() {
+        for ahead in [-20.0, -7.0, 0.0, 7.0, 20.0] {
+            let wire = Wire { ahead, right: 9.0 };
+            let group = Formation {
+                wire: Some(wire),
+                ..PLATOON
+            };
+            let from_the_wire = |man: &Point| (group.at.north - ahead) - man.north;
+            for man in group.men_in_it() {
+                if from_the_wire(&man).abs() < 1.0 {
+                    // Looking south, west is on the right.
+                    let right = group.at.east - man.east - wire.right;
+                    assert!(
+                        CUTS_AT.iter().any(|gap| (gap - right).abs() < 5.0),
+                        "{right}"
+                    );
+                }
+            }
+            let lying = Formation {
+                lies_down: true,
+                ..group
+            };
+            assert!(lying.men_in_it().eq(PLATOON.men_in_it()));
+        }
+    }
+
+    #[test]
+    fn everyone_who_fights_is_seen_shooting_as_often_as_he_does() {
+        let enemy = Formation {
+            side: Side::Soviets,
+            at: Point {
+                east: 1_000.0,
+                north: 1_950.0,
+            },
+            faces: 0.0,
+            bunkers: 0,
+            ..PLATOON
+        };
+        let began = |one: &Formation, other: &Formation, weapon| {
+            let shots = (0..9_000).flat_map(|now| one.shots_at(other, now).collect::<Vec<_>>());
+            shots
+                .filter(|shot| shot.weapon == weapon && shot.age == 0)
+                .count() as u64
+        };
+        let finns = Formation {
+            tanks: 0,
+            ..PLATOON
+        };
+        assert_eq!(began(&finns, &enemy, Weapon::Rifle), 40 * 9_000 / RIFLE);
+        let bursts = began(&finns, &enemy, Weapon::MachineGun);
+        assert_eq!(bursts, 2 * 9_000 / MACHINE_GUN);
+        assert_eq!(began(&enemy, &finns, Weapon::Rifle), 20 * 9_000 / RIFLE);
+        let shells = began(&enemy, &finns, Weapon::Cannon);
+        assert!((80..=82).contains(&shells), "{shells}");
+        let lying = Formation {
+            lies_down: true,
+            ..enemy
+        };
+        assert_eq!(began(&lying, &finns, Weapon::Rifle), 40 * 9_000 / RIFLE);
+        let quiet = Formation {
+            shoots: false,
+            ..finns
+        };
+        let far = Formation {
+            at: Point {
+                east: 1_000.0,
+                north: 1_700.0,
+            },
+            ..enemy
+        };
+        for (one, other) in [
+            (quiet, enemy),
+            (finns, far),
+            (enemy, Formation { men: 0, ..finns }),
+        ] {
+            assert_eq!(
+                (0..500)
+                    .flat_map(|now| one.shots_at(&other, now).collect::<Vec<_>>())
+                    .count(),
+                0
+            );
+        }
+    }
+
+    #[test]
+    fn soviets_come_at_a_trench_step_by_step_and_open_its_wire() {
+        let mut sector = Sector::new(3);
+        let (mut lay, mut opened, mut inside) = (0, 0, 0);
+        for _ in 0..12 * 60 * 60 / 5 {
+            for _ in 0..crate::UnitBattle::PIECE {
+                sector.step();
+            }
+            opened += sector.new_gaps().len();
+            for it in sector.in_sight() {
+                let (Some(wire), Some(platoon)) = (it.wire, it.fights) else {
+                    continue;
+                };
+                let platoon =
+                    sector.formation_of((platoon / crate::PLATOONS, platoon % crate::PLATOONS));
+                assert_eq!(platoon.fights, Some(it.number));
+                // The line that they fight for is some twenty metres behind the wire.
+                let from_the_line = it.at.distance(platoon.at);
+                assert!(from_the_line >= (wire.ahead + 20.0).abs() - 0.5);
+                if it.lies_down {
+                    assert!((wire.ahead - 11.0).abs() < 0.01 && it.shoots, "{wire:?}");
+                    lay += 1;
+                }
+                inside += usize::from(wire.ahead < -20.0);
+            }
+            if sector.is_day_over() || (lay > 3 && opened > 3 && inside > 0) {
+                break;
+            }
+        }
+        assert!(
+            lay > 3 && opened > 3 && inside > 0,
+            "{lay} {opened} {inside}"
+        );
     }
 }

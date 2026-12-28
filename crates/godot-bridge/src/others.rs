@@ -1,10 +1,10 @@
 //! Everyone the Platoon Leader can see beyond their own fight: other platoons, Soviets and the dead.
 
 use godot::prelude::*;
-use simulation::{Dead, Formation, Front, Point, Side, UnitBattle};
+use simulation::{Dead, Formation, Front, Model, Side, TankState, UnitBattle, War, Weapon};
 
 use crate::land::{drawn, facing};
-use crate::{WarSession, buffer, by_name, side_name};
+use crate::{WarSession, buffer, by_name, on_the_ground, side_name};
 
 /// Whoever is further than this from where they were a moment ago is someone else.
 const SAME_WITHIN: f32 = 150.0;
@@ -29,14 +29,13 @@ impl Others {
         }
     }
 
-    /// Everyone with where the middle of them is now. `part` is how much of the time until the next move
-    /// is over.
-    fn now(&self, part: f32) -> impl Iterator<Item = (&Formation, Point)> {
+    /// Everyone where they are now. `part` is how much of the time until the next move is over.
+    fn now(&self, part: f32) -> impl Iterator<Item = Formation> {
         self.are.iter().map(move |now| {
             let same = |it: &&Formation| (it.side, it.number) == (now.side, now.number);
-            let was = self.were.iter().find(same).map(|it| it.at);
-            let was = was.filter(|was| was.distance(now.at) < SAME_WITHIN);
-            (now, was.map_or(now.at, |was| was.towards(now.at, part)))
+            let was = self.were.iter().find(same);
+            let was = was.filter(|was| was.at.distance(now.at) < SAME_WITHIN);
+            was.map_or(*now, |was| was.on_the_way_to(now, part))
         })
     }
 }
@@ -48,21 +47,103 @@ impl WarSession {
     #[func]
     fn other_men(&self, side: GString, around: Vector2, within: f32) -> PackedFloat32Array {
         let side = by_name(&side, &[Side::Finns, Side::Soviets], side_name);
-        let near = self.near(around, within).filter(|(it, _)| it.side == side);
-        buffer(near.flat_map(|(it, middle)| {
-            let above = if it.in_a_trench { IN_A_TRENCH } else { 0.0 };
-            it.men_around(middle)
-                .map(move |man| Transform3D::new(facing(it.faces), drawn(man, above)))
-        }))
+        let near = self.near(around, within).filter(|it| it.side == side);
+        let men = near.flat_map(|it| {
+            let (basis, above) = if it.lies_down {
+                (prone(facing(it.faces)), LIES_AT)
+            } else if it.runs_back {
+                (facing(it.faces + std::f32::consts::PI), 0.0)
+            } else {
+                let above = if it.in_a_trench { IN_A_TRENCH } else { 0.0 };
+                (facing(it.faces), above)
+            };
+            let men: Vec<_> = it.men_in_it().collect();
+            men.into_iter()
+                .map(move |man| Transform3D::new(basis, drawn(man, above)))
+        });
+        buffer(men)
     }
 
+    /// The hulls or the turrets of all T-26 or T-28 tanks, or what is left of them.
     #[func]
-    fn other_tanks(&self, around: Vector2, within: f32) -> PackedFloat32Array {
-        let near = self.near(around, within);
-        buffer(near.flat_map(|(it, middle)| {
-            it.tanks_around(middle)
-                .map(move |tank| Transform3D::new(facing(it.faces), drawn(tank, 0.0)))
-        }))
+    fn tank_parts(
+        &self,
+        medium: bool,
+        turret: bool,
+        destroyed: bool,
+        around: Vector2,
+        within: f32,
+    ) -> PackedFloat32Array {
+        let model = if medium { Model::T28 } else { Model::T26 };
+        let mut parts = Vec::new();
+        for tank in self.session.war().battle().tanks() {
+            let shown = if destroyed {
+                tank.state == TankState::Destroyed
+            } else {
+                tank.runs()
+            };
+            if shown && tank.model == model {
+                let heading = if turret { tank.turret } else { tank.heading };
+                let at = self.drawn(tank.drawn_at(self.session.part_of_step()));
+                let basis = Basis::from_axis_angle(Vector3::UP, self.turned(heading));
+                parts.push(Transform3D::new(basis, on_the_ground(at, 0.0)));
+            }
+        }
+        if !destroyed {
+            for it in self.near(around, within) {
+                let tanks = it.tanks_in_it().enumerate();
+                let tanks = tanks.filter(|(tank, _)| it.model_of(*tank) == model);
+                parts.extend(
+                    tanks.map(|(_, at)| Transform3D::new(facing(it.faces), drawn(at, 0.0))),
+                );
+            }
+        }
+        buffer(parts.into_iter())
+    }
+
+    /// Every shot that can be seen now, eight numbers each: from where, to where, how many seconds ago,
+    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon and 3 for a charge.
+    #[func]
+    fn gunfire(&self, around: Vector2, within: f32) -> PackedFloat32Array {
+        let part = self.session.part_of_step();
+        let row = |from: Vector3, to: Vector3, weapon: Weapon, age: u64| {
+            let age = (age as f32 + part) / War::STEPS_PER_SECOND as f32;
+            [
+                from.x,
+                from.y,
+                from.z,
+                to.x,
+                to.y,
+                to.z,
+                age,
+                weapon as u8 as f32,
+            ]
+        };
+        let war = self.session.war();
+        let battle = war.battle();
+        let own = battle.shots().iter().map(|shot| {
+            let of_a_tank = battle
+                .tanks()
+                .iter()
+                .any(|tank| tank.spot.distance(shot.from) < 1.0);
+            let above = if of_a_tank { 1.9 } else { 0.9 };
+            let from = on_the_ground(self.drawn(shot.from), above);
+            let to = on_the_ground(self.drawn(shot.to), 0.6);
+            row(from, to, shot.weapon, shot.age(war.steps()))
+        });
+        let mut all: Vec<f32> = own.flatten().collect();
+        let others: Vec<Formation> = self.near(around, within).collect();
+        let now = self.session.sector().steps();
+        for one in &others {
+            let fights = |it: &&Formation| it.side != one.side && one.fights == Some(it.number);
+            if let Some(enemy) = others.iter().find(fights) {
+                all.extend(one.shots_at(enemy, now).flat_map(|shot| {
+                    let (from, to) = (drawn(shot.from, shot.above), drawn(shot.to, 0.6));
+                    row(from, to, shot.weapon, shot.age)
+                }));
+            }
+        }
+        all.into_iter().collect()
     }
 
     /// Those of one side who fell today, lying on their backs.
@@ -87,12 +168,17 @@ pub fn lying(facing: Basis) -> Basis {
     facing * Basis::from_axis_angle(Vector3::RIGHT, std::f32::consts::FRAC_PI_2)
 }
 
+/// On his front, with his head towards the enemy.
+pub fn prone(facing: Basis) -> Basis {
+    facing * Basis::from_axis_angle(Vector3::RIGHT, -std::f32::consts::FRAC_PI_2)
+}
+
 impl WarSession {
-    fn near(&self, around: Vector2, within: f32) -> impl Iterator<Item = (&Formation, Point)> {
+    fn near(&self, around: Vector2, within: f32) -> impl Iterator<Item = Formation> {
         let around = crate::land::point_under(around.x, around.y);
         let steps = self.session.sector().steps() % UnitBattle::PIECE;
         let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
         let all = self.others.now(part);
-        all.filter(move |(_, middle)| middle.distance(around) <= within)
+        all.filter(move |it| it.at.distance(around) <= within)
     }
 }

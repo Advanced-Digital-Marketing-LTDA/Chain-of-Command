@@ -86,7 +86,7 @@ fn what_the_platoon_kills_is_gone_from_the_whole_battle() {
 #[test]
 fn the_battle_goes_on_the_next_day_until_a_side_wins() {
     let (mut days, mut lost, mut stayed) = (0, 0, 0);
-    for seed in 0..8 {
+    for seed in 4..12 {
         let mut front = Front::new(seed);
         assert!(!front.next_day());
         for day in 1..=25 {

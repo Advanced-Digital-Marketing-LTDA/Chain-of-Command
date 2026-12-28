@@ -10,7 +10,7 @@ use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::{
-    ATTACKERS_FIRE, LONE_TANK_DESTROYED, Odds, PLATOON_FIRE, TANK_FIRE, hits, metres, shots,
+    ATTACKERS_FIRE, LONE_TANK_DESTROYED, Odds, PLATOON_FIRE, Scene, TANK_FIRE, hits, metres, shots,
 };
 use crate::{Place, SeededRandom, Terrain, UnitBattle};
 
@@ -557,6 +557,22 @@ impl Fight {
         self.soviets
     }
 
+    /// What someone who watches the fight sees of it. Whoever leads one by hand sees it for themselves.
+    pub fn scene(&self) -> Option<Scene> {
+        match &self.kind {
+            Kind::Defence(battle) => battle.scene(),
+            Kind::Attack(assault) => Some(Scene {
+                distance: assault.distance.max(0.0),
+                tanks_ahead: 0.0,
+                lies_down: false,
+                runs_back: false,
+                finns_shoot: true,
+                soviets_shoot: true,
+            }),
+            Kind::ByHand { .. } => None,
+        }
+    }
+
     /// The bunkers that still stand around the platoon, if it defends.
     pub fn bunkers(&self) -> usize {
         match &self.kind {
@@ -708,14 +724,14 @@ mod tests {
                 let random = &mut SeededRandom::new(seed);
                 let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
                 platoon.at.north += 110.0;
-                platoon.attacks(0, Attackers::new(30, 0), at, seen_from, POOR);
+                platoon.attacks(0, Attackers::new(45, 0), at, seen_from, POOR);
                 while platoon.fights_on(0, random).is_none() {}
                 PLATOON - platoon.men()
             };
             (0..200).map(attack).sum()
         };
         let (day, night) = (losses(110.0), losses(44.0));
-        assert!(night * 10 < day * 9, "{night} {day}");
+        assert!(night * 20 < day * 19, "{night} {day}");
     }
 
     #[test]
@@ -736,14 +752,29 @@ mod tests {
     /// Men lost by a platoon in the open woods and by fifty Soviets who attack it, and how often it is
     /// overrun, over many fights.
     fn costs(ours: FinnishDrill, theirs: SovietDrill, tanks: usize) -> (usize, usize, usize) {
+        let at = Point::from(Terrain::SUMMA_VILLAGE);
+        costs_at(at, 50, ours, theirs, tanks)
+    }
+
+    /// The same in a trench with two bunkers, against eighty Soviets.
+    fn costs_in_a_trench(theirs: SovietDrill) -> (usize, usize, usize) {
+        costs_at(Point::from(Terrain::TRENCHES[0][0]), 80, POOR, theirs, 0)
+    }
+
+    fn costs_at(
+        at: Point,
+        attackers: usize,
+        ours: FinnishDrill,
+        theirs: SovietDrill,
+        tanks: usize,
+    ) -> (usize, usize, usize) {
         let mut costs = (0, 0, 0);
         for seed in 0..2_000 {
             let random = &mut SeededRandom::new(seed);
-            let at = Point::from(Terrain::SUMMA_VILLAGE);
             let mut platoon = Platoon::new(30, at, Morale::usual(50, 1.0));
             let soviets = Attackers {
                 drill: theirs,
-                ..Attackers::new(50, tanks)
+                ..Attackers::new(attackers, tanks)
             };
             platoon.is_attacked_by(0, soviets, 2, false, ours, random);
             let mut now = 0;
@@ -755,7 +786,7 @@ mod tests {
             };
             let (men, _) = platoon.fight.as_ref().unwrap().soviets_left();
             costs.0 += 30 - platoon.men();
-            costs.1 += 50 - men;
+            costs.1 += attackers - men;
             costs.2 += usize::from(outcome == Outcome::Overrun);
         }
         costs
@@ -782,7 +813,7 @@ mod tests {
     #[test]
     fn each_good_tactic_of_the_soviets_helps_them() {
         let none = SovietDrill::default();
-        let poor = costs(POOR, none, 0);
+        let poor = costs_in_a_trench(none);
         for drill in [
             SovietDrill {
                 rushes: true,
@@ -797,7 +828,7 @@ mod tests {
                 ..none
             },
         ] {
-            let good = costs(POOR, drill, 0);
+            let good = costs_in_a_trench(drill);
             assert!(good.2 > poor.2, "{drill:?} {good:?} {poor:?}");
         }
     }

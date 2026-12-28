@@ -4,7 +4,6 @@ extends Node3D
 ## are as it moves on.
 
 const CHOSEN := Color(1.0, 0.75, 0.2)
-const SHOT := Color(1.0, 0.55, 0.15)
 const WIRE := Color(0.12, 0.1, 0.1)
 const CUT := Color(0.9, 0.1, 0.1)
 const BLOOD := Color(0.42, 0.06, 0.06)
@@ -27,7 +26,9 @@ var _cuts := MultiMeshInstance3D.new()
 var _bursts := ShellBursts.new()
 var _other_finns := MultiMeshInstance3D.new()
 var _other_soviets := MultiMeshInstance3D.new()
-var _other_tanks := MultiMeshInstance3D.new()
+var _gunfire := Gunfire.new()
+## The hulls and turrets of the tanks that run and of the wrecks, by what `TankMesh.build` needs.
+var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
 var _other_dead_finns := MultiMeshInstance3D.new()
 var _other_dead_soviets := MultiMeshInstance3D.new()
 var _blood := MultiMeshInstance3D.new()
@@ -47,27 +48,28 @@ var _gaps_drawn: Dictionary = {}
 @onready var _leader: MultiMeshInstance3D = $Leader
 @onready var _fallen_finns: MultiMeshInstance3D = $FallenFinns
 @onready var _fallen_soviets: MultiMeshInstance3D = $FallenSoviets
-@onready var _tanks: MultiMeshInstance3D = $Tanks
-@onready var _wrecks: MultiMeshInstance3D = $Wrecks
+@onready var _tank_parts: Node3D = $Tanks
 @onready var _bunkers: MultiMeshInstance3D = $Bunkers
 @onready var _ruins: MultiMeshInstance3D = $Ruins
 @onready var _chosen: MultiMeshInstance3D = $Chosen
-@onready var _shots: MeshInstance3D = $Shots
 
 
 func _ready() -> void:
 	_craters.multimesh = _many(CraterMesh.build())
 	var finn := ManMesh.build(ManMesh.SNOWSUIT, ManMesh.SNOWSUIT)
 	var soviet := ManMesh.build(ManMesh.GREATCOAT, ManMesh.HELMET)
-	var tank := TankMesh.build()
 	for finns: MultiMeshInstance3D in [_finns, _fallen_finns, _other_finns, _other_dead_finns]:
 		finns.multimesh = _many(finn)
 	for soviets: MultiMeshInstance3D in [_soviets, _fallen_soviets, _other_soviets, _other_dead_soviets]:
 		soviets.multimesh = _many(soviet)
 	_leader.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.LEADER_HAT))
-	_tanks.multimesh = _many(tank)
-	_other_tanks.multimesh = _many(tank)
-	_wrecks.multimesh = _many(TankMesh.build_wreck())
+	for medium: bool in [false, true]:
+		for turret: bool in [false, true]:
+			for wreck: bool in [false, true]:
+				var part := MultiMeshInstance3D.new()
+				part.multimesh = _many(TankMesh.build(medium, turret, wreck))
+				_tanks[[medium, turret, wreck]] = part
+				_tank_parts.add_child(part)
 	_bunkers.multimesh = _many(WorksMesh.build_bunker())
 	_ruins.multimesh = _many(WorksMesh.build_ruin())
 	_chosen.multimesh = _many(_ring(CHOSEN, 0.75))
@@ -75,10 +77,8 @@ func _ready() -> void:
 	_blood.multimesh = _many(_stain())
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
-	for shown: Node3D in [_wire, _cuts, _bursts, _other_finns, _other_soviets, _other_tanks, _other_dead_finns, _other_dead_soviets, _blood]:
+	for shown: Node3D in [_wire, _cuts, _bursts, _other_finns, _other_soviets, _gunfire, _other_dead_finns, _other_dead_soviets, _blood]:
 		add_child(shown)
-	_shots.mesh = ImmediateMesh.new()
-	_shots.material_override = _glowing(SHOT)
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * SNOW_REACHES
 	_ground.mesh = ground
@@ -126,8 +126,8 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2) ->
 	_draw_lines(_wire, war.wire(), 0.6)
 	_place(_craters.multimesh, war.crater_transforms())
 	_bursts.show_bursts(war.bursts())
-	_place(_tanks.multimesh, war.tank_transforms(false))
-	_place(_wrecks.multimesh, war.tank_transforms(true))
+	for part in _tanks:
+		_fill(_tanks[part].multimesh, war.tank_parts(part[0], part[1], part[2], around, PEOPLE_WITHIN))
 	_place(_bunkers.multimesh, war.bunker_transforms(false))
 	_place(_ruins.multimesh, war.bunker_transforms(true))
 	var finns := war.fighter_transforms("finns", false)
@@ -143,7 +143,6 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2) ->
 	_place(_fallen_soviets.multimesh, fallen_soviets)
 	_fill(_other_finns.multimesh, war.other_men("finns", around, PEOPLE_WITHIN))
 	_fill(_other_soviets.multimesh, war.other_men("soviets", around, PEOPLE_WITHIN))
-	_fill(_other_tanks.multimesh, war.other_tanks(around, PEOPLE_WITHIN))
 	_fill(_other_dead_finns.multimesh, war.other_dead("finns", around, PEOPLE_WITHIN))
 	_fill(_other_dead_soviets.multimesh, war.other_dead("soviets", around, PEOPLE_WITHIN))
 	_stain_the_snow([_fallen_finns, _fallen_soviets, _other_dead_finns, _other_dead_soviets])
@@ -152,7 +151,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2) ->
 		for man in war.squad_transforms(squad):
 			chosen.append(Transform3D(Basis.IDENTITY, _on_the_ground(man.origin, 0.1)))
 	_place(_chosen.multimesh, chosen)
-	_draw_lines(_shots, war.shots(), 1.2)
+	_gunfire.show_shots(war.gunfire(around, PEOPLE_WITHIN), get_viewport().get_camera_3d().size)
 	var cuts: Array[Transform3D] = []
 	for cut in war.wire_cuts():
 		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))

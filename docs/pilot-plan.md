@@ -62,10 +62,13 @@ Andrew played both sides of step 4 and called the loop a core part of the game. 
 
 Add trenches, bunkers, barbed wire, cover, artillery fire, tanks, close-range anti-tank attacks, and AI for both sides.
 
-- **Cover:** a trench protects better than trees, and a bunker better still. Each of the two bunkers has a machine gun, and tank cannons destroy bunkers that have fired.
-- **Barbed wire** slows infantry down. Tanks flatten it, and infantry nearby uses the gap.
+- **Cover:** a trench protects better than trees, and a bunker better still. Each of the two bunkers has a machine gun that fires bursts and sweeps whoever stands close together, and tank cannons destroy bunkers that have fired.
+- **Squads** have one automatic weapon each, a light machine gun or a [Suomi submachine gun in its place](https://en.wikipedia.org/wiki/Suomi_KP/-31), which fires bursts at enemies within 50 m.
+- **Barbed wire** stops infantry until there is a gap. Six men cut two gaps in about 20 seconds, while the others lie down and shoot at the trench. Shells tear the wire, and tanks flatten it. The platoon closes the gaps at midnight.
+- **The assault:** once through the wire, attackers run for the trench and fight there hand to hand, where men in the trench have the better place and win three times out of five. Before that they shoot at the trench even if they see nobody in it, but hit half as often.
 - **Artillery** shells the line before every attack.
 - **Tanks** come with each of the three attacks: one, then two, then two. While the platoon shoots, they wait for their infantry. If it keeps down, they drive past the line and are soon on their own.
+- **Tanks fire** a cannon and the machine gun beside it. Most are the [T-26](https://en.wikipedia.org/wiki/T-26) with a 45 mm gun. Three in ten are the [T-28](https://en.wikipedia.org/wiki/T-28_(medium_tank)) with a 76 mm gun and two more machine guns in small turrets on the hull, which only reach ahead.
 - **A lone tank** sees little. Men can get close and destroy it with a Charge. Rifles and machine guns can't harm it.
 - **The AI** fights both sides. Without the player, squads keep down when tanks come ahead of the infantry, and go after lone tanks.
 

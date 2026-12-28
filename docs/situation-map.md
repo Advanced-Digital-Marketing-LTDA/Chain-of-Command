@@ -114,6 +114,8 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - Infantry can't pass a line while Finns who aren't running or withdrawing are within 1 km of its way. It has to beat them first, or wait if they all fight others.
 - Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only enemy tanks and anti-tank guns will stop them, and neither is in the game yet.
+- The Platoon Leader sees the fights of other platoons as they go on: who shoots, how far the attackers have come, where they cut the wire and go through it, and who runs back.
+- Soviets who wait near a strongpoint attack it once it fires at them.
 - Tanks alone can't take a Strategic Point. They drive back when it gets dark. Men who are within 25 m can destroy them.
 - A company that attacks stops 350 m from the enemy until its platoons are together. Whoever holds a place waits for the attack there. By night, the attackers are seen from 44 m instead of 110 m.
 - Nobody catches a platoon that runs, because it is on skis. A platoon that was thrown back returns to its post once it is calm.

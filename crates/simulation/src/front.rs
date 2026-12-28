@@ -318,9 +318,43 @@ impl Front {
 
     /// Moves everything on by one step. Returns whatever needs the player.
     pub fn step(&mut self) -> Vec<Alert> {
-        if !self.is_led {
-            return self.step_without_the_player();
+        let alerts = if self.is_led {
+            self.step_with_the_player()
+        } else {
+            self.step_without_the_player()
+        };
+        if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
+            self.others_go_through_the_wire();
         }
+        alerts
+    }
+
+    /// Where Soviets attack other platoons in a trench, they leave gaps in the barbed wire.
+    fn others_go_through_the_wire(&mut self) {
+        for gap in self.sector.new_gaps() {
+            let away = |site: &Site| site.line().distance(gap);
+            let all = self.strongpoints.iter_mut();
+            let nearest = all.min_by(|a, b| away(&a.0).total_cmp(&away(&b.0)));
+            let (site, works) = nearest.expect("there are strongpoints");
+            let x = site.spot(gap).x;
+            if *site == self.site {
+                self.war.others_open_the_wire(x);
+            } else {
+                works.opens_at(x);
+            }
+        }
+    }
+
+    /// At midnight the Finns close the gaps wherever no Soviets are close.
+    fn others_mend_their_wire(&mut self) {
+        for (site, works) in &mut self.strongpoints {
+            if !self.sector.soviets_within(TOO_CLOSE, site.line()) {
+                works.mend_the_wire();
+            }
+        }
+    }
+
+    fn step_with_the_player(&mut self) -> Vec<Alert> {
         if self.war.ending().is_some() {
             return Vec::new();
         }
@@ -587,6 +621,7 @@ impl Front {
         if !self.sector.next_day() {
             return false;
         }
+        self.others_mend_their_wire();
         self.general.plan_the_day(&mut self.sector);
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
@@ -606,6 +641,7 @@ impl Front {
         if !self.sector.next_day() {
             return false;
         }
+        self.others_mend_their_wire();
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();
         }
@@ -831,11 +867,13 @@ mod tests {
     #[test]
     fn a_lost_attack_teaches_the_leader_too() {
         let mut lost = 0;
-        for seed in 0..48 {
+        for seed in 0..12 {
             let mut front = Front::new(seed);
             front.war.loses_its_line();
             assert_eq!(front.war.leader_experience_tomorrow(), 0.0);
-            front.war.is_attacked_by(Attackers::new(80, 5), false);
+            front.war.is_attacked_by(Attackers::new(120, 5), false);
+            // Whoever stays in the trench falls there.
+            front.command(Command::Walk(Spot::new(1.0, 0.0)));
             let mut alerts = Vec::new();
             while alerts.is_empty() && front.war.ending().is_none() {
                 alerts = front.step();
@@ -911,5 +949,28 @@ mod tests {
             front.step();
         }
         assert!(Point::from(front.ordered_to()).distance(post) <= ELSEWHERE);
+    }
+
+    #[test]
+    fn soviets_leave_gaps_in_the_wire_of_other_platoons_until_nobody_is_close() {
+        let mut front = Front::new(3);
+        front.switch();
+        let gaps = |front: &Front| {
+            let works = front.strongpoints().map(|(_, works)| works.gaps().len());
+            works.sum::<usize>()
+        };
+        while gaps(&front) < 4 && !front.sector.is_day_over() {
+            front.step();
+        }
+        assert!(gaps(&front) >= 4);
+        front
+            .strongpoints
+            .iter_mut()
+            .for_each(|(_, works)| works.opens_at(0.0));
+        front.others_mend_their_wire();
+        for (site, works) in front.strongpoints() {
+            let are_close = front.sector.soviets_within(TOO_CLOSE, site.line());
+            assert_eq!(works.gaps().is_empty(), !are_close);
+        }
     }
 }

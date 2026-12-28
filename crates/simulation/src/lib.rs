@@ -38,7 +38,7 @@ mod unit;
 mod unit_battle;
 mod war;
 
-pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot};
+pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
 pub use battlefield::{Battlefield, Tree};
 pub use clock::{Clock, Speed};
 pub use dispatches::{
@@ -55,7 +55,7 @@ pub use points::{Feature, Side, StrategicPoint};
 pub use random::SeededRandom;
 pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength, Verdict};
 pub use save::SaveError;
-pub use scene::{Dead, Formation};
+pub use scene::{Dead, Formation, SeenShot, Wire};
 pub use sector::{
     Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
 };
@@ -64,7 +64,7 @@ pub use shelling::Crater;
 pub use site::Site;
 pub use skill::Seasoning;
 pub use soviets::Group;
-pub use tank::{Tank, TankState};
+pub use tank::{Model, Tank, TankState};
 pub use temperament::Temperament;
 pub use terrain::{Area, Ground, Place, Point, Strongpoint, Terrain};
 pub use unit::{PLATOONS, Unit, Whereabouts};

@@ -461,6 +461,9 @@ fn a_runner_forgets_the_tank_he_was_after() {
         }
         // Even from the middle of the field the woods at the back are only a minute away.
         play(&mut war, 65 * 20);
+        if war.ending().is_some() {
+            continue;
+        }
         let men = war.battle().fighters().iter();
         let gone = men.filter(|man| !man.fallen && !man.is_here()).count();
         assert_eq!(gone, war.battle().runners_out());

@@ -82,7 +82,7 @@ static func build_house() -> ArrayMesh:
 	return LowPoly.finish(surface)
 
 
-## Rows of posts where a platoon's part of a trench is, left out where tanks have flattened them.
+## Rows of posts where a platoon's part of a trench is, left out where there are gaps in the wire.
 static func build_posts(part: Transform3D, width: float, gaps: PackedFloat32Array) -> ArrayMesh:
 	var surface := LowPoly.begin()
 	for at in posts(width, gaps):

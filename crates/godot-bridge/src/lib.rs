@@ -5,7 +5,7 @@ mod map;
 mod others;
 mod sector;
 
-use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying};
+use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending, Fighter,
@@ -236,8 +236,8 @@ impl WarSession {
         Works::barbed_wire().map(vector).into_iter().collect()
     }
 
-    /// How far along the barbed wire of a strongpoint tanks have flattened it, as x. The keys are the
-    /// strongpoints where they have, in the order of `strongpoints()`.
+    /// How far along the barbed wire of a strongpoint there are gaps, as x. The keys are the
+    /// strongpoints that have any, in the order of `strongpoints()`.
     #[func]
     fn gaps(&self) -> VarDictionary {
         let mut gaps = VarDictionary::new();
@@ -355,16 +355,6 @@ impl WarSession {
     fn leader_charges(&self) -> i32 {
         let charges = self.session.war().battle().leader().charges;
         i32::try_from(charges).expect("nobody carries that many")
-    }
-
-    /// The start and end of every shot in the air, one after the other.
-    #[func]
-    fn shots(&self) -> PackedVector2Array {
-        let shots = self.session.war().battle().shots();
-        shots
-            .iter()
-            .flat_map(|shot| [self.drawn(shot.from), self.drawn(shot.to)])
-            .collect()
     }
 
     #[func]
@@ -748,6 +738,9 @@ impl WarSession {
             height = LIES_AT;
         } else if battle.keeps_down(fighter) {
             facing = facing * Basis::from_scale(Vector3::new(1.0, 0.6, 1.0));
+        } else if battle.lies_down(fighter) {
+            facing = prone(facing);
+            height = LIES_AT;
         }
         let place = self.drawn(place);
         Transform3D::new(facing, on_the_ground(place, height))
