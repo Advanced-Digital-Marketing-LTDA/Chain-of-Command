@@ -265,14 +265,14 @@ impl Front {
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();
         }
-        let (unit, index) = self.platoon;
         let platoon = self.sector.platoon(self.platoon);
         let (at, men, morale) = (platoon.at, platoon.everyone(), platoon.morale);
         self.sector.take_by_hand(self.platoon, at);
         let usual = usual_morale(self.war.relations(), &self.sector);
         self.war.is_led_again(men, morale, usual);
         self.at = at;
-        self.post = self.sector.units()[unit].post(index);
+        // Its company passes on where it wants the platoon now, if that has changed.
+        self.post = self.belongs_at();
         let ground = self.ground_at(at);
         self.goes_to(ground);
         self.war.forms_up();
@@ -464,6 +464,8 @@ impl Front {
 
     /// The platoon stays where it is, and the ground around it becomes this one.
     fn goes_to(&mut self, to: Site) {
+        // It may be the same strongpoint, which stays as damaged as it is.
+        self.leaves_works(self.war.battle().works().clone());
         let works = if to.is_built {
             let mut all = self.strongpoints.iter();
             let its_works = all.find(|(site, _)| *site == to).map(|(_, works)| works);
@@ -471,8 +473,7 @@ impl Front {
         } else {
             Works::none_at(to)
         };
-        let left = self.war.is_measured_from(&self.site, &to, works);
-        self.leaves_works(left);
+        self.war.is_measured_from(&self.site, &to, works);
         self.site = to;
         let metres = to.line().distance(Terrain::HEADQUARTERS.into()) as u32;
         let is_home = to.is_built && to.line().distance(self.home) < 1.0;
@@ -676,5 +677,69 @@ mod tests {
             }
         }
         assert!(lost > 2, "{lost}");
+    }
+
+    #[test]
+    fn whoever_the_platoon_has_killed_stays_dead_when_its_leader_leaves_a_fight() {
+        let mut fights = 0;
+        for seed in 0..6 {
+            let mut front = Front::new(seed);
+            while front.war.ending().is_none() {
+                front.step();
+                let fight = front.sector.platoon(PLATOON).fight.as_ref();
+                let Some(fight) = fight.filter(|_| front.is_met && front.can_switch()) else {
+                    continue;
+                };
+                let known = fight.soviets_left().0;
+                let left = front.war.battle().wave_left().0;
+                if left < known {
+                    let lost = front.sector.soviet_losses();
+                    front.switch();
+                    assert!(
+                        front.sector.soviet_losses() >= lost + known - left,
+                        "{seed}"
+                    );
+                    fights += 1;
+                    break;
+                }
+            }
+        }
+        assert!(fights > 2, "{fights}");
+    }
+
+    #[test]
+    fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back() {
+        let mut front = Front::new(1);
+        let mut damaged = Works::new();
+        damaged.bunkers_mut()[0].destroyed = true;
+        let site = front.site;
+        front.war.is_measured_from(&site, &site, damaged.clone());
+        front.switch();
+        front.switch();
+        assert_eq!(front.war.battle().works(), &damaged);
+    }
+
+    #[test]
+    fn a_leader_who_comes_back_is_sent_where_the_company_went_meanwhile() {
+        let mut front = Front::new(5);
+        front.step();
+        front.switch();
+        let to = Place {
+            east: 2_900,
+            north: 3_600,
+        };
+        let task = Task::Defend(to);
+        front.command_sector(SectorCommand::Order { unit: 1, task });
+        for _ in 0..steps_in(4 * 60 * 60) {
+            front.step();
+        }
+        front.switch();
+        let company = &front.sector.units()[PLATOON.0];
+        let post = company.post(PLATOON.1);
+        assert!(post.distance(front.home) > ELSEWHERE);
+        for _ in 0..steps_in(60 * 60) {
+            front.step();
+        }
+        assert!(Point::from(front.ordered_to()).distance(post) <= ELSEWHERE);
     }
 }

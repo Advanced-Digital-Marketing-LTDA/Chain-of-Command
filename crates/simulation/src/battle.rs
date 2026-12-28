@@ -1037,6 +1037,8 @@ impl Battle {
     }
 
     fn move_everyone(&mut self, now: u64) {
+        // Whoever follows can catch up.
+        let march = self.on_the_way.map_or(MARCH, |pace| pace * 1.2);
         let mut men_seen = vec![0; self.tasks.len()];
         for index in 0..self.fighters.len() {
             let fighter = &mut self.fighters[index];
@@ -1067,8 +1069,7 @@ impl Battle {
                     match fighter.hunts {
                         _ if fighter.flees => (to_the_rear, FLEES),
                         Some(tank) => (self.beside(tank, fighter.spot), HUNT),
-                        // Whoever follows can catch up.
-                        None => (goal, self.on_the_way.map_or(MARCH, |pace| pace * 1.2)),
+                        None => (goal, march),
                     }
                 }
                 Role::Engineer => (fighter.goal, MARCH),

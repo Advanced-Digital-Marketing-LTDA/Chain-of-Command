@@ -381,11 +381,10 @@ impl War {
     }
 
     /// The platoon goes on from the same place on another piece of ground, with other works around it.
-    /// Returns those it leaves.
-    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site, works: Works) -> Works {
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site, works: Works) {
         self.battle.is_measured_from(from, to);
         self.shelling.is_measured_from(from, to);
-        std::mem::replace(&mut self.battle.works, works)
+        self.battle.works = works;
     }
 
     /// Its wire and the way to Headquarters are those of its first strongpoint, or it is this far away.

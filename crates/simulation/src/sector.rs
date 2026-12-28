@@ -1474,7 +1474,10 @@ impl Sector {
         let platoon = &mut self.units[unit].platoons[index];
         // Whoever fights it finds it again at once.
         if let Some(fight) = platoon.fight.take() {
-            self.army.groups[fight.group].fights = false;
+            let (men, tanks) = fight.soviets_left();
+            let group = &mut self.army.groups[fight.group];
+            group.has_left(men, tanks);
+            group.fights = false;
         }
         (platoon.by_hand, platoon.is_out_of_sight) = (false, false);
         platoon.sets_out(post);
