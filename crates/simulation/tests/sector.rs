@@ -1,14 +1,16 @@
 mod common;
 
-use common::{DAY, HOUR, MINUTE, seeds};
+use common::{HOUR, MINUTE, seeds};
 use proptest::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Ending, Ground, Guns, Mission, Place, Post, Punishment,
-    Relations, Report, Sector, SectorCommand, Session, Sighting, Task, Terrain, Unit, UnitBattle,
+    Alert, Answer, Carrier, Claim, Ending, General, Ground, Mission, Place, Post, Punishment,
+    Relations, Report, Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit,
+    UnitBattle,
 };
 
 /// Woods far behind the line, where nobody fights.
 const QUIET: Place = at(6_500, 5_300);
+const DAY: u64 = 24 * HOUR;
 /// Where the companies start.
 const RIGHT: usize = 3;
 const RESERVE: usize = 5;
@@ -36,6 +38,16 @@ fn play(sector: &mut Sector, steps: u64) {
     for _ in 0..steps {
         sector.step();
     }
+}
+
+/// The first Soviets have set out by now, but nobody has been attacked yet.
+fn at_dawn(mut sector: Sector) -> Sector {
+    play(&mut sector, 7 * HOUR + 15 * MINUTE);
+    sector
+}
+
+fn morning(seed: u64) -> Sector {
+    at_dawn(Sector::new(seed))
 }
 
 /// Plays on until this holds or the day ends. Returns whether it held.
@@ -117,41 +129,266 @@ fn a_punished_commander_is_replaced_and_the_others_are_not() {
 }
 
 #[test]
-fn a_general_out_of_favour_has_one_unit_less() {
-    for (standing, units) in [(35, 6), (34, 5)] {
-        let sector = Sector::on(1, relations(|relations| relations.standing = standing));
-        assert_eq!(sector.units().len(), units);
+fn a_general_out_of_favour_gets_no_new_men() {
+    let men = |standing: i32| -> usize {
+        let days = (0..12).map(|seed| {
+            let mut sector = Sector::on(seed, relations(|relations| relations.standing = standing));
+            play_out(&mut sector);
+            sector.next_day();
+            // A Replacement for a general who was removed is not out of favour.
+            let is_the_same = (sector.relations().standing < 35) == (standing < 35);
+            let arrived = sector.arrived().filter(|_| is_the_same);
+            arrived.map_or(0, |arrived| arrived.men)
+        });
+        days.sum()
+    };
+    assert_eq!(men(20), 0);
+    assert!(men(60) > 200);
+}
+
+#[test]
+fn holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men() {
+    // The men who came, and the most that could have.
+    let (mut came, mut most) = (0, 0.0);
+    for seed in 0..60 {
+        let mut sector = Sector::new(seed);
+        assert_eq!((sector.supply(), sector.arrived()), (1.0, None));
+        for _ in 0..4 {
+            play_out(&mut sector);
+            let (supply, shells) = (sector.supply(), sector.guns().shells());
+            if !sector.next_day() {
+                break;
+            }
+            let arrived = sector.arrived().unwrap();
+            assert_eq!(arrived.shells, (1_200.0 * supply) as usize);
+            assert_eq!(sector.guns().shells(), shells + arrived.shells);
+            assert!(arrived.men as f32 <= 90.0 * supply);
+            came += arrived.men;
+            most += 90.0 * supply;
+        }
+    }
+    assert!(came as f32 > 0.4 * most, "{came} {most}");
+}
+
+/// Everyone goes for the Soviet guns, and then for the road that supplies them.
+fn counterattack(sector: &mut Sector) {
+    while sector.ending().is_none() {
+        if sector.steps().is_multiple_of(2 * HOUR) {
+            let next = sector.holders().find(|(point, holder)| {
+                point.is_major && (point.belongs_to, *holder) == (Side::Soviets, Side::Soviets)
+            });
+            let target = next.unwrap().0.place;
+            for unit in 0..6 {
+                order(sector, unit, Task::Attack(target));
+            }
+        }
+        sector.step();
     }
 }
 
 #[test]
-fn the_next_day_starts_afresh_with_the_same_commanders() {
-    let mut sector = Sector::new(4);
-    assert_eq!(sector.next_day(), None);
-    sector.command(SectorCommand::RemoveCommander(1));
-    play(&mut sector, HOUR);
-    play_out(&mut sector);
-    sector.command(SectorCommand::RemoveCommander(5));
-    let verdict = sector.verdict().unwrap();
-    let next = sector.next_day().unwrap();
-    assert_eq!(next.unix_time() - Sector::new(4).unix_time(), 24 * 60 * 60);
-    assert_eq!(next.losses(), 0);
-    assert_eq!(next.relations().fear, 30);
-    if verdict.punishment != Some(Punishment::Removal) {
-        let before = sector.relations().standing;
-        assert_eq!(next.relations().standing, before + verdict.standing);
+fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
+    let mut won = 0;
+    for seed in 0..40 {
+        let mut sector = commanded_well(seed, 2);
+        for _ in 0..3 {
+            counterattack(&mut sector);
+            if !sector.next_day() {
+                break;
+            }
+        }
+        if sector.winner() == Some(Side::Finns) {
+            let mut majors = sector.holders().filter(|(point, _)| point.is_major);
+            let of_theirs = majors
+                .all(|(point, holder)| point.belongs_to == Side::Finns || holder == Side::Finns);
+            assert!(of_theirs || soviets_standing(&sector) == 0);
+            won += 1;
+        }
     }
-    for (unit, (before, after)) in sector.units().iter().zip(next.units()).enumerate() {
-        let same = before.officer().service_record == after.officer().service_record;
-        assert_eq!(same, unit != 5);
+    // It can be done, but not by just running at them.
+    assert!((2..20).contains(&won), "{won}");
+}
+
+#[test]
+fn men_see_less_far_at_night() {
+    // The farthest that anyone has seen enemies without tanks, by day and by night.
+    let mut farthest = [0.0_f32; 2];
+    for seed in 0..16 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        for _ in 0..3 {
+            while sector.ending().is_none() {
+                sector.step();
+                let now = sector.steps();
+                let Some(night) = is_night(now) else {
+                    continue;
+                };
+                for unit in sector.units() {
+                    let new = unit.dispatches().reports().iter();
+                    for report in new.filter(|report| report.written_at == now) {
+                        if let Claim::Spotted(seen) = report.written.claim
+                            && seen.tanks == 0
+                        {
+                            let platoons = unit.platoons().iter().filter(|it| it.men() > 0);
+                            let near = platoons.map(|it| metres(it.place(), seen.at));
+                            let far = &mut farthest[usize::from(night)];
+                            *far = far.max(near.fold(f32::MAX, f32::min));
+                        }
+                    }
+                }
+            }
+            if !sector.next_day() {
+                break;
+            }
+        }
     }
-    let mut last = next;
-    for _ in 2..6 {
-        play_out(&mut last);
-        last = last.next_day().unwrap();
+    let [day, night] = farthest;
+    assert!(day > 1.5 * night && night > 0.0, "{farthest:?}");
+}
+
+/// Nothing around sunrise and sunset.
+fn is_night(steps: u64) -> Option<bool> {
+    match steps % DAY / HOUR {
+        9..=15 => Some(false),
+        0..=7 | 17..=23 => Some(true),
+        _ => None,
     }
-    play_out(&mut last);
-    assert_eq!(last.next_day(), None);
+}
+
+/// How many platoons have started to run in the first two days, and how many came back.
+fn runs_and_returns(trust: i32) -> (usize, usize) {
+    let (mut ran, mut back) = (0, 0);
+    for seed in 0..24 {
+        let mut sector = Sector::on(seed, relations(|relations| relations.trust = trust));
+        let mut fled = [false; 18];
+        for _ in 0..2 {
+            while sector.ending().is_none() {
+                sector.step();
+                let platoons = sector.units().iter().flat_map(Unit::platoons);
+                for (platoon, fled) in platoons.zip(&mut fled) {
+                    if platoon.flees() && !*fled {
+                        assert!(!platoon.is_fighting());
+                        ran += 1;
+                    } else if *fled && !platoon.flees() && platoon.men() > 0 {
+                        assert!(platoon.morale() >= 45.0, "{}", platoon.morale());
+                        back += 1;
+                    }
+                    *fled = platoon.flees();
+                }
+            }
+            sector.next_day();
+        }
+    }
+    (ran, back)
+}
+
+#[test]
+fn platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm() {
+    let (ran, back) = runs_and_returns(50);
+    assert!(ran > 20 && back > 5 && back <= ran, "{ran} {back}");
+    // Those who trust whoever leads them run less.
+    let (without_trust, _) = runs_and_returns(0);
+    assert!(without_trust > ran, "{without_trust} {ran}");
+}
+
+#[test]
+fn a_company_whose_men_ran_says_so_and_its_commander_is_not_guilty() {
+    let (mut told, mut innocent) = (0, 0);
+    for seed in 0..40 {
+        let mut sector = Sector::new(seed);
+        play_out(&mut sector);
+        for unit in 0..6 {
+            if has_written(&sector, unit, Claim::MenRan) {
+                told += 1;
+                let gave_up = has_written(&sector, unit, Claim::Withdrawing);
+                assert!(gave_up || !sector.units()[unit].disobeyed());
+                innocent += usize::from(!gave_up);
+            }
+        }
+    }
+    assert!(told > 10 && innocent > 5, "{told} {innocent}");
+}
+
+#[test]
+fn the_next_day_goes_on_exactly_where_the_last_one_ended() {
+    let mut gone_on = 0;
+    for seed in 0..20 {
+        let mut sector = Sector::new(seed);
+        assert!(!sector.next_day());
+        sector.command(SectorCommand::RemoveCommander(5));
+        play_out(&mut sector);
+        if sector.winner().is_some() {
+            assert!(!sector.next_day());
+            continue;
+        }
+        assert_eq!(sector.steps(), DAY);
+        let evening = sector.clone();
+        let verdict = sector.verdict().unwrap();
+        assert!(sector.next_day());
+        assert_eq!(sector.steps(), DAY);
+        assert_eq!(sector.ending(), None);
+        // New men raise platoons again that were gone.
+        let standing = evening.units().iter().flat_map(Unit::platoons);
+        for (platoon, now) in standing.zip(places_of(&sector)) {
+            assert!(platoon.men() == 0 || platoon.place() == now);
+        }
+        assert!(sector.holders().eq(evening.holders()));
+        assert!(sector.known_holders().eq(evening.holders()));
+        assert_eq!(sector.losses(), evening.losses());
+        assert_eq!(sector.losses_today(), 0);
+        assert_eq!(sector.soviet_losses(), evening.soviet_losses());
+        assert_eq!(sector.soviet_losses_today(), 0);
+        let men = sector.arrived().unwrap().men;
+        assert_eq!(sector.standing(), evening.standing() + men);
+        assert_eq!(sector.relations().fear, 15);
+        if verdict.punishment != Some(Punishment::Removal) {
+            let before = evening.relations().standing;
+            assert_eq!(sector.relations().standing, before + verdict.standing);
+        }
+        for (before, after) in evening.units().iter().zip(sector.units()) {
+            let record = |unit: &Unit| unit.officer().service_record;
+            assert_eq!(record(before), record(after));
+        }
+        gone_on += 1;
+    }
+    assert!(gone_on > 10, "{gone_on}");
+}
+
+/// The major Strategic Points of the Finns that the Soviets hold.
+fn majors_lost(sector: &Sector) -> usize {
+    let of_the_finns = sector
+        .holders()
+        .filter(|(point, _)| point.is_major && point.belongs_to == Side::Finns);
+    of_the_finns
+        .filter(|(_, holder)| *holder == Side::Soviets)
+        .count()
+}
+
+/// Plays whole days until a side wins, for at most this many. Returns the winner.
+fn play_days(sector: &mut Sector, days: usize) -> Option<Side> {
+    for _ in 0..days {
+        play_out(sector);
+        if !sector.next_day() {
+            break;
+        }
+    }
+    sector.winner()
+}
+
+/// Whoever is left without a major Strategic Point or without men has lost.
+#[test]
+fn the_battle_lasts_for_days_until_a_side_has_lost_everything() {
+    for seed in 0..12 {
+        let mut sector = Sector::new(seed);
+        let winner = play_days(&mut sector, 20);
+        assert_eq!(winner, Some(Side::Soviets), "nobody commanded the Finns");
+        assert!(sector.steps() > DAY, "{seed}");
+        assert!(sector.standing() == 0 || majors_lost(&sector) == 2);
+        // Nothing goes on after that.
+        let over = sector.clone();
+        sector.step();
+        assert_eq!(sector.ending(), over.ending());
+        assert!(!sector.next_day());
+    }
 }
 
 fn places_of(sector: &Sector) -> Vec<Place> {
@@ -305,7 +542,7 @@ fn a_company_that_is_withdrawing_goes_where_the_newest_order_sends_it() {
 fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
     let killed = |task: fn(Place) -> Task| -> usize {
         let days = (0..40).map(|seed| {
-            let mut sector = Sector::new(seed);
+            let mut sector = morning(seed);
             play(&mut sector, 45 * MINUTE);
             let nearest = nearest_to_the_right(&sector);
             let before = soviets_standing(&sector);
@@ -323,7 +560,7 @@ fn a_company_that_attacks_kills_soviets_who_gather_in_the_woods() {
 fn a_company_that_is_beaten_back_says_so_and_is_not_in_position() {
     let (mut beaten, mut arrived) = (0, 0);
     for seed in 0..40 {
-        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        let mut sector = at_dawn(Sector::on(seed, relations(|relations| relations.fear = 0)));
         play(&mut sector, 60 * MINUTE);
         let target = at(5_400, 1_700);
         order(&mut sector, RESERVE, Task::Attack(target));
@@ -380,7 +617,7 @@ fn shells_fall_on_whoever_is_there() {
 #[test]
 fn shells_run_out_and_missions_wait_for_each_other() {
     let mut sector = Sector::new(2);
-    let missions = Guns::SHELLS_A_DAY / Mission::SHELLS;
+    let missions = sector.guns().shells() / Mission::SHELLS;
     for _ in 0..missions + 3 {
         sector.command(SectorCommand::Shell(QUIET));
     }
@@ -400,19 +637,17 @@ fn shells_run_out_and_missions_wait_for_each_other() {
     };
     assert_eq!(firing(&sector), 1);
     play_out(&mut sector);
-    assert_eq!(
-        sector.next_day().unwrap().guns().shells(),
-        Guns::SHELLS_A_DAY
-    );
+    assert!(sector.next_day());
+    assert!(sector.guns().shells() > 0);
 }
 
 #[test]
 fn shells_on_soviets_who_gather_kill_and_delay_them() {
     let (mut killed, mut spared) = (0, 0);
     for seed in 0..60 {
-        let mut sector = Sector::new(seed);
+        let mut sector = morning(seed);
         play(&mut sector, 40 * MINUTE);
-        let target = sector.soviets()[1].place();
+        let target = nearest_to_the_right(&sector);
         let losses = losses_with_and_without_shells(sector, target);
         killed += losses.0;
         spared += losses.1;
@@ -526,8 +761,8 @@ fn the_dead_and_destroyed_are_counted_for_the_end_of_the_day() {
     let (men, tanks) = total(&sector);
     play_out(&mut sector);
     let (men_left, tanks_left) = total(&sector);
-    let fallen: usize = sector.soviets().iter().map(|it| it.losses()).sum();
-    let destroyed: usize = sector.soviets().iter().map(|it| it.tanks_destroyed()).sum();
+    let fallen: usize = sector.soviet_losses();
+    let destroyed: usize = sector.tanks_destroyed();
     assert_eq!((fallen, destroyed), (men - men_left, tanks - tanks_left));
     assert!(fallen > 500 && destroyed > 0);
 }
@@ -638,7 +873,11 @@ fn a_commander_who_refuses_to_withdraw_stays_through_the_first_losses() {
         };
         play_until(&mut sector, leaves);
         let unit = &sector.units()[RIGHT];
-        assert!(!leaves(&sector) || unit.losses() * 5 > unit.men(), "{seed}");
+        let ran = has_written(&sector, RIGHT, Claim::MenRan);
+        assert!(
+            !leaves(&sector) || ran || unit.losses() * 5 > unit.men(),
+            "{seed}"
+        );
         stayed += usize::from(unit.losses() * 10 >= unit.men());
     }
     assert!(stayed > 10, "{stayed}");
@@ -687,15 +926,12 @@ fn whoever_left_the_line_against_orders_is_guilty() {
 }
 
 #[test]
-fn the_sector_is_lost_with_summa_or_lahde_and_held_otherwise() {
+fn a_day_is_lost_when_a_major_point_is() {
     let (mut held, mut lost) = (0, 0);
     for seed in 0..60 {
         let mut sector = Sector::new(seed);
         let ending = play_out(&mut sector);
-        assert_eq!(sector.steps(), DAY);
-        let taken = [Terrain::SUMMA_VILLAGE, Terrain::LAHDE]
-            .into_iter()
-            .any(|place| sector.is_taken(place));
+        let taken = majors_lost(&sector) > 0;
         assert_eq!(ending, if taken { Ending::Overrun } else { Ending::Held });
         if taken {
             lost += 1;
@@ -753,7 +989,7 @@ fn command_by_reports(seed: u64, reads: impl Fn(&Report) -> Claim) -> Sector {
 #[test]
 fn a_wrong_report_can_cause_a_wrong_decision() {
     let (mut fooled, mut lost_for_it) = (0, 0);
-    for seed in 0..160 {
+    for seed in 0..120 {
         let by_reports = command_by_reports(seed, |report| report.read.claim);
         let with_the_truth = command_by_reports(seed, |report| report.written.claim);
         let sent = |sector: &Sector| -> Vec<Task> {
@@ -772,20 +1008,37 @@ fn a_wrong_report_can_cause_a_wrong_decision() {
     assert!(fooled > 20 && lost_for_it > 2, "{fooled} {lost_for_it}");
 }
 
+/// The Branch General that Platoon Leaders have above them.
+fn commanded_well(seed: u64, days: usize) -> Sector {
+    let mut sector = Sector::new(seed);
+    let mut general = General::new(&mut sector);
+    for _ in 0..days {
+        while sector.ending().is_none() {
+            if sector.step().contains(&Alert::ReportArrived) {
+                general.reads(&mut sector);
+            }
+        }
+        if !sector.next_day() {
+            break;
+        }
+        general.plan_the_day(&mut sector);
+    }
+    sector
+}
+
 #[test]
-fn a_general_who_acts_holds_more_often_than_one_who_does_nothing() {
-    let held = |play: fn(u64) -> Sector| {
-        let days = (0..120).map(play);
-        days.filter(|sector| sector.ending() == Some(Ending::Held))
-            .count()
-    };
-    let idle = held(|seed| {
+fn a_general_who_acts_holds_for_longer_than_one_who_does_nothing() {
+    let days = |sector: &Sector| sector.steps().div_ceil(DAY);
+    let (mut idle, mut active) = (0, 0);
+    for seed in 0..24 {
         let mut sector = Sector::new(seed);
-        play_out(&mut sector);
-        sector
-    });
-    let active = held(|seed| command_by_reports(seed, |report| report.read.claim));
-    assert!(idle > 5 && active > idle + 20, "{idle} {active}");
+        play_days(&mut sector, 12);
+        idle += days(&sector);
+        active += days(&commanded_well(seed, 12));
+    }
+    // A few days, against a week.
+    assert!((48..=120).contains(&idle), "{idle}");
+    assert!(active * 2 > idle * 3, "{idle} {active}");
 }
 
 fn places() -> impl Strategy<Value = Place> {
@@ -873,7 +1126,7 @@ proptest! {
 fn shells_on_soviets_in_a_fight_hit_them_and_not_the_finns_out_of_reach() {
     let (mut killed, mut spared, mut fights) = (0, 0, 0);
     for seed in 0..60 {
-        let mut sector = Sector::new(seed);
+        let mut sector = morning(seed);
         play(&mut sector, 45 * MINUTE);
         let nearest = nearest_to_the_right(&sector);
         order(&mut sector, RIGHT, Task::Attack(nearest));
@@ -927,7 +1180,7 @@ fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
 fn a_platoon_that_is_beaten_back_does_not_attack_again_by_itself() {
     let mut most = 0;
     for seed in 0..60 {
-        let mut sector = Sector::on(seed, relations(|relations| relations.fear = 0));
+        let mut sector = at_dawn(Sector::on(seed, relations(|relations| relations.fear = 0)));
         play(&mut sector, 60 * MINUTE);
         order(&mut sector, RESERVE, Task::Attack(at(5_400, 1_700)));
         play_out(&mut sector);

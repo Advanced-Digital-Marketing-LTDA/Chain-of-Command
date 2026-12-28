@@ -8,8 +8,6 @@ use crate::{Ending, SeededRandom};
 pub(crate) const MOST: i32 = 100;
 /// The Standing and Trust that everyone starts with, Replacements included.
 const START: i32 = 50;
-/// The first attack on Summa lasted from 17 to 22 December.
-const DAYS: u32 = 6;
 
 /// Below this much Trust, squads hesitate.
 const HESITATES_BELOW: i32 = 40;
@@ -116,10 +114,6 @@ impl Relations {
         }
     }
 
-    pub fn is_last_day(&self) -> bool {
-        self.day + 1 >= DAYS
-    }
-
     /// The losses an AI Branch General wants to read before sending the reserve. None are enough
     /// for someone who is being punished.
     pub fn losses_worth_a_reserve(&self) -> Option<usize> {
@@ -189,6 +183,7 @@ impl Relations {
         let deed = match roll_call.deed {
             Deed::Obeyed if served => 6,
             Deed::Obeyed => -6,
+            Deed::MenRan => -10,
             Deed::Improvised if served => 14,
             Deed::Improvised => -16,
             Deed::RefusedOpenly => -12,
@@ -267,7 +262,7 @@ impl RollCall {
 
     pub(crate) fn disobeyed(&self) -> bool {
         match self.deed {
-            Deed::Obeyed => false,
+            Deed::Obeyed | Deed::MenRan => false,
             Deed::Improvised => !self.reason_served,
             Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
         }

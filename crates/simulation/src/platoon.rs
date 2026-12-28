@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{ATTACK, FINNISH_AIM, FURTHEST_SHOT, RELOAD, SOVIET_AIM};
+use crate::morale::Morale;
 use crate::soviets::advance;
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
@@ -23,6 +24,14 @@ pub struct Platoon {
     pub(crate) fight: Option<Fight>,
     /// Whether it ran from a fight. It attacks nobody until its company goes somewhere else.
     pub(crate) is_beaten: bool,
+    pub(crate) morale: Morale,
+    /// Whether it has run, and follows no Orders until it is calm again.
+    pub(crate) flees: bool,
+    /// Men who ran by themselves. They come back once the platoon is calm.
+    pub(crate) away: usize,
+    /// Whether the player leads it. It is fought for man by man somewhere else, stays where it is, and
+    /// this only knows the result.
+    pub(crate) by_hand: bool,
 }
 
 /// A fight between a platoon and one group of Soviets.
@@ -41,6 +50,12 @@ enum Kind {
     Defence(UnitBattle),
     /// The platoon attacks.
     Attack(Assault),
+    /// The Soviets attack the player's platoon. These are the men and tanks they have left.
+    ByHand {
+        men: usize,
+        tanks: usize,
+        barrage: bool,
+    },
 }
 
 /// A platoon closing in on Soviets who stay where they are.
@@ -65,19 +80,43 @@ pub(crate) enum Outcome {
 }
 
 impl Platoon {
-    pub(crate) fn new(men: usize, at: Point) -> Self {
+    pub(crate) fn new(men: usize, at: Point, morale: Morale) -> Self {
         Self {
             men,
             at,
             way: Vec::new(),
             fight: None,
             is_beaten: false,
+            morale,
+            flees: false,
+            away: 0,
+            by_hand: false,
         }
     }
 
     /// Finns standing.
     pub fn men(&self) -> usize {
         self.men
+    }
+
+    /// From 0 to 100.
+    pub fn morale(&self) -> f32 {
+        self.morale.left()
+    }
+
+    /// Whether it has run against its Orders.
+    pub fn flees(&self) -> bool {
+        self.flees
+    }
+
+    /// Men who ran by themselves.
+    pub fn away(&self) -> usize {
+        self.away
+    }
+
+    /// Finns who are alive, here or not.
+    pub(crate) fn everyone(&self) -> usize {
+        self.men + self.away
     }
 
     pub fn place(&self) -> Place {
@@ -102,6 +141,11 @@ impl Platoon {
         self.at = advance(self.at, &mut self.way, Mover::Skis, seconds);
     }
 
+    pub(crate) fn is_on_the_way(&self) -> bool {
+        let someone_goes = self.everyone() > 0;
+        someone_goes && !self.way.is_empty() && !self.is_fighting() && !self.by_hand
+    }
+
     /// Whether it stands in a prepared trench instead of on its way somewhere.
     pub(crate) fn is_entrenched(&self) -> bool {
         self.way.is_empty() && Terrain::is_entrenched(self.at)
@@ -115,6 +159,20 @@ impl Platoon {
         barrage: bool,
         random: &mut SeededRandom,
     ) {
+        if self.by_hand {
+            let kind = Kind::ByHand {
+                men,
+                tanks,
+                barrage,
+            };
+            self.fight = Some(Fight {
+                group,
+                men,
+                tanks,
+                kind,
+            });
+            return;
+        }
         let mut battle = UnitBattle::against(
             self.men,
             self.is_entrenched(),
@@ -158,12 +216,47 @@ impl Platoon {
         });
     }
 
+    /// This many men run by themselves.
+    pub(crate) fn men_run(&mut self, men: usize) {
+        let men = men.min(self.men);
+        self.men -= men;
+        self.away += men;
+        match self.fight.as_mut().map(|fight| &mut fight.kind) {
+            Some(Kind::Defence(battle)) => battle.run_away(men),
+            Some(Kind::Attack(assault)) => assault.finns -= men,
+            Some(Kind::ByHand { .. }) | None => {}
+        }
+    }
+
+    /// Everyone runs, this many metres to the rear.
+    pub(crate) fn runs(&mut self, metres: f32) {
+        self.fight = None;
+        self.is_beaten = true;
+        let back = Point {
+            north: self.at.north + metres,
+            ..self.at
+        };
+        self.sets_out(back.within_the_map());
+    }
+
+    /// Without a fight, men calm down after a while, and those who ran come back. Returns whether the
+    /// whole platoon had run and can be led again.
+    pub(crate) fn rests(&mut self, steps: u64, usual: Morale, fear: i32) -> bool {
+        self.morale.rests(steps, usual, fear);
+        if !self.morale.is_calm() || self.everyone() == 0 {
+            return false;
+        }
+        self.men += std::mem::take(&mut self.away);
+        self.way.is_empty() && std::mem::take(&mut self.flees)
+    }
+
     /// Breaks off as soon as it can.
     pub(crate) fn breaks_off(&mut self, now: u64) {
         if let Some(fight) = &mut self.fight {
             match &mut fight.kind {
                 Kind::Defence(battle) => battle.withdraw(now),
                 Kind::Attack(assault) => assault.distance = FURTHEST_SHOT + 1.0,
+                Kind::ByHand { .. } => {}
             }
         }
     }
@@ -189,6 +282,7 @@ impl Platoon {
                 self.men = assault.finns;
                 outcome
             }
+            Kind::ByHand { .. } => None,
         }
     }
 
@@ -210,6 +304,7 @@ impl Platoon {
                 assault.finns -= hits(assault.finns as f32, chance, random);
                 self.men = assault.finns;
             }
+            Some(Kind::ByHand { .. }) => {}
             None => {
                 let cover = if self.is_entrenched() {
                     Cover::Trench
@@ -229,17 +324,32 @@ impl Platoon {
             Some(Kind::Attack(assault)) => {
                 assault.soviets -= hits(assault.soviets as f32, chance, random);
             }
-            None => {}
+            Some(Kind::ByHand { .. }) | None => {}
         }
     }
 }
 
 impl Fight {
+    /// Whether shells fall first, if the player fights it.
+    pub fn begins_by_hand(&self) -> Option<bool> {
+        match self.kind {
+            Kind::ByHand { barrage, .. } => Some(barrage),
+            Kind::Defence(_) | Kind::Attack(_) => None,
+        }
+    }
+
+    /// What the player's platoon has left of the Soviets so far.
+    pub fn goes_by_hand(&mut self, left: (usize, usize)) {
+        if let Kind::ByHand { men, tanks, .. } = &mut self.kind {
+            (*men, *tanks) = left;
+        }
+    }
+
     /// The bunkers that still stand around the platoon, if it defends.
     pub fn bunkers(&self) -> usize {
         match &self.kind {
             Kind::Defence(battle) => battle.bunkers(),
-            Kind::Attack(_) => 0,
+            Kind::Attack(_) | Kind::ByHand { .. } => 0,
         }
     }
 
@@ -251,6 +361,7 @@ impl Fight {
                 self.tanks - battle.tanks_destroyed(),
             ),
             Kind::Attack(assault) => (assault.soviets, assault.tanks),
+            Kind::ByHand { men, tanks, .. } => (*men, *tanks),
         }
     }
 }
@@ -292,4 +403,26 @@ fn cover(at: Point) -> f32 {
         Ground::Open | Ground::Swamp | Ground::Ice | Ground::Road => Cover::None,
     };
     cover.chance_left()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_platoon_whose_men_have_all_run_gathers_behind_once_they_are_calm() {
+        let post = Point::from(Terrain::SUMMA_VILLAGE);
+        let usual = Morale::usual(50, 1.0);
+        let mut platoon = Platoon::new(30, post, usual);
+        platoon.men_run(30);
+        platoon.flees = true;
+        platoon.runs(800.0);
+        assert_eq!((platoon.men(), platoon.away()), (0, 30));
+        while platoon.is_on_the_way() {
+            platoon.moves(60.0);
+        }
+        assert!(platoon.rests(1, usual, 0));
+        assert_eq!((platoon.men(), platoon.away()), (30, 0));
+        assert!((platoon.at.distance(post) - 800.0).abs() < 50.0);
+    }
 }

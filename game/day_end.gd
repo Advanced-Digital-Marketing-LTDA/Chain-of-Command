@@ -12,20 +12,25 @@ const TALLEST_SECTOR_TABLE := 210.0
 const WIDEST_WORDS := 420.0
 const WIDTH := 980.0
 const RESULTS: Dictionary[String, String] = {
-	"held": "The line held until dark",
+	"held": "The line held",
 	"overrun": "The Soviets broke through",
 	"given_up": "The line was left empty",
 }
 const SECTOR_RESULTS: Dictionary[String, String] = {
-	"held": "The sector held until dark",
-	"overrun": "The Soviets broke through the sector",
+	"held": "The sector held",
+	"overrun": "The Soviets have taken a major Strategic Point",
 }
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
 	"obeyed": "The platoon did what the Order said",
+	"men_ran": "Your men ran from the line, against the Order",
 	"improvised": "The platoon did it its own way, as it had said it would",
 	"refused_openly": "The platoon refused the Order, and said so",
 	"disobeyed_in_secret": "The platoon disobeyed the Order, and told nobody",
+}
+const WINNERS: Dictionary[String, String] = {
+	"finns": "The Finns have won the battle for Summa and Lähde",
+	"soviets": "The Soviets have won the battle for Summa and Lähde",
 }
 const PUNISHMENTS: Dictionary[String, String] = {
 	"warning": "The Branch General warns you in writing.",
@@ -47,15 +52,15 @@ func show_result(war: WarSession) -> void:
 	for old in _stack.get_children():
 		_stack.remove_child(old)
 		old.queue_free()
+	if war.winner():
+		_stack.add_child(Ui.label(WINNERS[war.winner()], &"TitleLabel"))
 	if war.is_general():
 		_show_sector(war)
 	else:
 		_show_platoon(war)
 	var buttons := HBoxContainer.new()
-	if war.is_last_day():
-		_stack.add_child(Ui.label("The first attack on Summa ends here."))
-	else:
-		buttons.add_child(Ui.button("On to %s" % WarText.date(war.unix_time() + 86400), next_day.emit))
+	if not war.winner():
+		buttons.add_child(Ui.button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())), next_day.emit))
 	buttons.add_child(Ui.button("Start a new war", new_war.emit))
 	_stack.add_child(buttons)
 	show()
@@ -83,13 +88,10 @@ func _show_platoon(war: WarSession) -> void:
 
 func _show_sector(war: WarSession) -> void:
 	_stack.add_child(Ui.label(SECTOR_RESULTS[war.ending()], &"TitleLabel"))
-	var fallen := 0
-	for unit in war.unit_truths():
-		fallen += unit.losses
 	var truth := war.sector_truth()
-	if truth.taken:
-		_stack.add_child(Ui.label("The Soviets hold %s." % " and ".join(truth.taken)))
-	_stack.add_child(Ui.label("%d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [fallen, truth.soviet_losses, truth.tanks_destroyed]))
+	_stack.add_child(Ui.paragraph(_changed_hands(truth.points), WIDTH))
+	_stack.add_child(Ui.label("Today %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [truth.losses, truth.soviet_losses, truth.tanks_destroyed]))
+	_stack.add_child(Ui.label("In the whole battle %d Finns and %d Soviets fell. Soviet tanks destroyed: %d." % [truth.all_losses, truth.all_soviet_losses, truth.all_tanks_destroyed], &"QuietLabel"))
 	if truth.hit_by_our_guns > 0:
 		_stack.add_child(Ui.label("Finns killed by your own guns: %d." % truth.hit_by_our_guns))
 	_add_units(war)
@@ -111,16 +113,31 @@ func _show_sector(war: WarSession) -> void:
 		_stack.add_child(Ui.label("The Supreme Commander has removed you. You carry on as your Replacement."))
 
 
+## The Strategic Points of each side that the other one holds.
+func _changed_hands(points: Array[Dictionary]) -> String:
+	var held := {"finns": 0, "soviets": 0}
+	var majors: Dictionary[String, PackedStringArray] = {"finns": [], "soviets": []}
+	for point in points:
+		held[point.held_by] += 1
+		if point.is_major:
+			majors[point.held_by].append(point.name)
+	var lines: PackedStringArray = []
+	for side: Array in [["The Finns", "finns"], ["The Soviets", "soviets"]]:
+		var its_majors := ", ".join(majors[side[1]]) if majors[side[1]] else "none"
+		lines.append("%s hold %d Strategic Points. Major ones: %s." % [side[0], held[side[1]], its_majors])
+	return "\n".join(lines)
+
+
 ## The truth about every unit, next to the last thing the Branch General read about it.
 func _add_units(war: WarSession) -> void:
-	var table := _table(["Unit", "Its commander", "Lost", "Last Report read", "What the Roll Call found", ""])
+	var table := _table(["Unit", "Its commander", "Today", "Last Report read", "What the Roll Call found", ""])
 	var truths := war.unit_truths()
 	var known := war.units()
 	for unit in truths.size():
 		var truth := truths[unit]
 		table.add_child(Ui.label(WarText.UNITS[unit]))
 		table.add_child(Ui.label(war.unit_temperament(unit).capitalize()))
-		table.add_child(Ui.label("%d of %d" % [truth.losses, known[unit].men]))
+		table.add_child(Ui.label("%d lost, %d left" % [truth.losses, truth.standing]))
 		table.add_child(Ui.label(_last_read(war.unit_reports(unit))))
 		table.add_child(Ui.label(_found(truth)))
 		if known[unit].awaits_a_replacement:

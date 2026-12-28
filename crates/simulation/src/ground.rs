@@ -96,6 +96,13 @@ impl Works {
         &self.bunkers
     }
 
+    /// Engineers rebuild one bunker in a night.
+    pub(crate) fn rebuild_a_bunker(&mut self) {
+        if let Some(bunker) = self.bunkers.iter_mut().find(|bunker| bunker.destroyed) {
+            bunker.destroyed = false;
+        }
+    }
+
     pub(crate) fn bunkers_mut(&mut self) -> &mut [Bunker] {
         &mut self.bunkers
     }

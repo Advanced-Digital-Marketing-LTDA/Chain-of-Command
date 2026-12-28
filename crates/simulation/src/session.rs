@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Alert, Clock, Command, Post, SaveError, Sector, SectorCommand, War, save};
+use crate::{Alert, Clock, Command, Front, Post, SaveError, Sector, SectorCommand, War, save};
 
 /// One War being played, and the clock that drives it.
 #[derive(Clone, Debug, PartialEq)]
@@ -12,7 +12,7 @@ pub struct Session {
 /// What the player commands, in as much detail as their Post sees.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Played {
-    Platoon(Box<War>),
+    Platoon(Box<Front>),
     Sector(Box<Sector>),
 }
 
@@ -21,19 +21,22 @@ impl Session {
         Self {
             clock: Clock::new(false),
             played: match post {
-                Post::PlatoonLeader => Played::Platoon(Box::new(War::new(seed, post))),
+                Post::PlatoonLeader => Played::Platoon(Box::new(Front::new(seed))),
                 Post::BranchGeneral => Played::Sector(Box::new(Sector::new(seed))),
             },
         }
     }
 
-    /// Goes on to the next day of the War.
+    /// Goes on to the next day of the War. A Platoon Leader whose day ended early may learn that the
+    /// battle was won or lost before midnight, and then there is no next day.
     pub fn next_day(&mut self) {
-        let next = match &self.played {
-            Played::Platoon(war) => war.next_day().map(Box::new).map(Played::Platoon),
-            Played::Sector(sector) => sector.next_day().map(Box::new).map(Played::Sector),
+        assert_eq!(self.sector().winner(), None, "the battle goes on");
+        let goes_on = match &mut self.played {
+            Played::Platoon(front) => front.next_day(),
+            Played::Sector(sector) => sector.next_day(),
         };
-        self.played = next.expect("the day is over and wasn't the last");
+        let is_won = self.sector().winner().is_some();
+        assert!(goes_on || is_won, "the day is over");
         self.clock = Clock::new(true);
     }
 
@@ -46,16 +49,21 @@ impl Session {
 
     /// The Platoon Leader's War. Panics if the player is the Branch General.
     pub fn war(&self) -> &War {
+        self.front().war()
+    }
+
+    /// The battle as the Platoon Leader plays it. Panics if the player is the Branch General.
+    pub fn front(&self) -> &Front {
         match &self.played {
-            Played::Platoon(war) => war,
+            Played::Platoon(front) => front,
             Played::Sector(_) => panic!("a Branch General commands a sector"),
         }
     }
 
-    /// The Branch General's sector. Panics if the player is a Platoon Leader.
+    /// The sector that the player commands, or that their platoon is part of.
     pub fn sector(&self) -> &Sector {
         match &self.played {
-            Played::Platoon(_) => panic!("a Platoon Leader commands a platoon"),
+            Played::Platoon(front) => front.sector(),
             Played::Sector(sector) => sector,
         }
     }
@@ -67,8 +75,8 @@ impl Session {
 
     /// Has the platoon do something. A Branch General has none to command.
     pub fn command(&mut self, command: Command) {
-        if let Played::Platoon(war) = &mut self.played {
-            war.command(command);
+        if let Played::Platoon(front) = &mut self.played {
+            front.command(command);
         }
     }
 
@@ -84,7 +92,7 @@ impl Session {
     pub fn advance(&mut self, real_seconds: f64) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
             let alerts = match &mut self.played {
-                Played::Platoon(war) => war.step(),
+                Played::Platoon(front) => front.step(),
                 Played::Sector(sector) => sector.step(),
             };
             if !alerts.is_empty() {

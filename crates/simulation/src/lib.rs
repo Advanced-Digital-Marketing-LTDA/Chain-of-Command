@@ -1,13 +1,20 @@
 //! Every rule of the War. This crate never references Godot.
 
+mod army;
 mod battle;
 mod battlefield;
 mod clock;
+mod day;
 mod dispatches;
+mod front;
+mod general;
 mod ground;
 mod in_charge;
 mod links;
+mod morale;
+mod nerves;
 mod platoon;
+mod points;
 mod random;
 mod relations;
 mod save;
@@ -28,13 +35,17 @@ pub use clock::{Clock, Speed};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
+pub use front::Front;
+pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use links::{Carrier, Location, wire};
+pub use morale::Mood;
 pub use platoon::Platoon;
+pub use points::{Feature, Side, StrategicPoint};
 pub use random::SeededRandom;
 pub use relations::{Harshness, Officer, Punishment, Relations, Verdict};
 pub use save::SaveError;
-pub use sector::{Guns, Mission, Sector, SectorCommand};
+pub use sector::{Arrivals, Guns, Mission, Sector, SectorCommand};
 pub use session::Session;
 pub use shelling::Crater;
 pub use soviets::Group;

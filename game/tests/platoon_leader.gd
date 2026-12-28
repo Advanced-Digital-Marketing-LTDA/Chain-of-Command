@@ -1,10 +1,15 @@
 extends "res://tests/playtest.gd"
 
 
+func _init() -> void:
+	# The Soviets attack the platoon with tanks on the first day.
+	war_seed = 1
+
+
 func play() -> void:
 	await press_button("Platoon Leader")
 	var war: WarSession = game.war
-	check(reads("Hold the tree line until dark, at 16:00, so the next line"), "the day starts with an Order and its reason")
+	check(reads("Hold the tree line until another Order comes, so the companies"), "the day starts with an Order and its reason")
 	await press_key(KEY_SPACE)
 	check(war.is_paused(), "time waits for an answer")
 	await press_button("Obey")
@@ -30,11 +35,12 @@ func play() -> void:
 
 	await fast_forward_until(func() -> bool: return reads(game.ALERTS["attack_began"]))
 	check(war.speed() == 1, "an attack slows time")
-	check(war.tank_transforms(false).size() == 1, "the first attack brings a tank")
+	check(war.unix_time() % 86400 != 0 and not war.tank_transforms(false).is_empty(), "Soviets from the sector attack with tanks")
 	await frames(2)
-	check((game.get_node("Battlefield/Tanks") as MultiMeshInstance3D).multimesh.instance_count == 1, "the tank is drawn")
+	check((game.get_node("Battlefield/Tanks") as MultiMeshInstance3D).multimesh.instance_count == war.tank_transforms(false).size(), "the tanks are drawn")
 	await press_key(KEY_C)
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
+	check(reads(", steady"), "the list says how the squads feel")
 	check(reads("keeping down"), "the list says who keeps down")
 	await press_key(KEY_5)
 	await press_key(KEY_C)
@@ -51,6 +57,11 @@ func play() -> void:
 		gone += int(before[man].origin.distance_to(now[man].origin) > 2.0)
 	check(gone == 2, "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
+	check(not reads("What Headquarters has told you"), "the map stays closed")
+	await press_key(KEY_M)
+	check(reads("What Headquarters has told you"), "M opens the map")
+	await press_key(KEY_M)
+	check(not reads("What Headquarters has told you"), "M closes it again")
 	await press_key(KEY_H)
 	check(not reads("WASD  run"), "H hides the keys")
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)

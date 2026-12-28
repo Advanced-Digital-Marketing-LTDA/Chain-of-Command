@@ -57,8 +57,16 @@ A marked place in the Sector that both sides want. Holding all the major ones wi
 _Avoid_: Objective, capture point, victory location
 
 **Morale**:
-How willing a man or a group is to keep fighting. When it breaks, they surrender.
+How willing a man or a group is to keep fighting. When it breaks, they run to the rear against their Orders, or surrender if they are surrounded.
 _Avoid_: Trust, Standing, Fear
+
+**Skill**:
+How good someone is at one thing, such as shooting, staying hidden or leading.
+_Avoid_: Experience, talent, level
+
+**Experience**:
+What a man or a group has lived through in fights. It makes their Skills grow.
+_Avoid_: Skill, XP
 
 **Report**:
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.

@@ -75,6 +75,13 @@ impl Links {
         }
     }
 
+    /// Supplies bring another radio if this one is broken.
+    pub fn new_day(&mut self, now: u64, random: &mut SeededRandom) {
+        if now >= self.radio_breaks_at {
+            self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
+        }
+    }
+
     pub fn radio_works(&self, now: u64, radio_man_stands: bool) -> bool {
         radio_man_stands && now < self.radio_breaks_at
     }

@@ -4,6 +4,7 @@ class_name WarText
 const TASKS: Dictionary[String, String] = {
 	"hold_until_dark": "Hold the tree line until dark, at 16:00",
 	"hold_until_noon": "Hold the tree line until noon, then withdraw",
+	"hold": "Hold the tree line until another Order comes",
 	"withdraw": "Withdraw from the tree line now",
 	"send_report": "Send a Report at once",
 }
@@ -13,7 +14,7 @@ const UNIT_TASKS: Dictionary[String, String] = {
 	"attack": "Attack",
 	"withdraw_to": "Withdraw to",
 	"send_report": "Send a Report",
-	"hold_until_dark": "Hold until dark",
+	"hold": "Hold",
 }
 const DIRECTIONS: Array[String] = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
 ## Whoever is this close to a place is at it.
@@ -22,6 +23,7 @@ static var _names: Array = WarSession.terrain().names
 const REASONS: Dictionary[String, String] = {
 	"hold_until_dark": "so the next line behind you can be finished",
 	"hold_until_noon": "so the guns behind you can get away",
+	"hold": "so the companies beside you aren't cut off",
 	"withdraw": "so your men can fight tomorrow",
 	"send_report": "so Headquarters knows where you stand",
 }
@@ -36,6 +38,7 @@ const CLAIMS: Dictionary[String, String] = {
 	"refuses": "We refuse the Order",
 	"in_position": "We are in position",
 	"broken_through": "The Soviets have broken through us",
+	"men_ran": "Our men have run",
 	"attack_failed": "Our attack was beaten back",
 	"all_quiet": "Nothing new here",
 }
@@ -47,6 +50,7 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"need_engineers": "Wire cut",
 	"in_position": "In position",
 	"broken_through": "Broken through",
+	"men_ran": "Men ran",
 	"attack_failed": "Beaten back",
 	"all_quiet": "Nothing new",
 	"spotted": "Saw enemies",
@@ -111,6 +115,11 @@ static func clock(unix_time: int) -> String:
 
 static func date(unix_time: int) -> String:
 	return "%d December" % Time.get_datetime_dict_from_unix_time(unix_time).day
+
+
+## The midnight that ends the day this time is part of. Midnight itself is the end of a day.
+static func next_midnight(unix_time: int) -> int:
+	return ceili(unix_time / 86400.0) * 86400
 
 
 static func men(number: int) -> String:

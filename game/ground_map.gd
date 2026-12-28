@@ -20,8 +20,21 @@ const HOUSE := Color(0.35, 0.25, 0.2)
 ## Metres between the marks for trees and reeds.
 const MARKS_APART := 190
 const NAME_HEIGHT := 17
+## How close a place is to a name on the ground that it needs none of its own, in metres.
+const NAMED_WITHIN := 300.0
+
+## The part of the ground that is shown, in metres from its south-western corner.
+var shown: Rect2:
+	set(part):
+		shown = part
+		queue_redraw()
 
 var _terrain := WarSession.terrain()
+
+
+func _init() -> void:
+	shown = Rect2(Vector2.ZERO, metres())
+	clip_contents = true
 
 
 func _draw() -> void:
@@ -45,17 +58,17 @@ func _draw() -> void:
 
 ## Where a place on the ground is on this control.
 func spot(at: Vector2) -> Vector2:
-	return _corner() + Vector2(at.x, metres().y - at.y) * _scale()
+	return _corner() + Vector2(at.x - shown.position.x, shown.end.y - at.y) * _scale()
 
 
 ## The place on the ground under a spot on this control.
 func place(at: Vector2) -> Vector2i:
 	var from_corner := (at - _corner()) / _scale()
-	return Vector2i(Vector2(from_corner.x, metres().y - from_corner.y).round())
+	return Vector2i(Vector2(shown.position.x + from_corner.x, shown.end.y - from_corner.y).round())
 
 
 func is_on_the_map(at: Vector2) -> bool:
-	return Rect2(_corner(), metres() * _scale()).has_point(at)
+	return Rect2(_corner(), shown.size * _scale()).has_point(at)
 
 
 ## Where the names of places are written.
@@ -64,6 +77,11 @@ func name_boxes() -> Array[Rect2]:
 	for named: Dictionary in _terrain.names:
 		boxes.append(_name_box(named.name, spot(named.at)))
 	return boxes
+
+
+## Whether the ground has a name written next to this place, such as Lähde by its road junction.
+func has_name_at(place: Vector2) -> bool:
+	return _terrain.names.any(func(named: Dictionary) -> bool: return place.distance_to(named.at) < NAMED_WITHIN)
 
 
 ## A length on the ground, in metres, in pixels.
@@ -77,11 +95,11 @@ func metres() -> Vector2:
 
 
 func _scale() -> float:
-	return minf(size.x / metres().x, size.y / metres().y)
+	return minf(size.x / shown.size.x, size.y / shown.size.y)
 
 
 func _corner() -> Vector2:
-	return (size - metres() * _scale()) / 2.0
+	return (size - shown.size * _scale()) / 2.0
 
 
 func _spots(places: PackedVector2Array) -> PackedVector2Array:
@@ -145,7 +163,7 @@ func _name_box(text: String, at: Vector2) -> Rect2:
 
 
 func _draw_scale() -> void:
-	var right := spot(Vector2(metres().x - 150.0, 150.0))
+	var right := spot(Vector2(shown.end.x - 150.0, shown.position.y + 150.0))
 	var left := right - Vector2(pixels(1000.0), 0.0)
 	draw_line(left, right, INK, 3.0)
 	draw_string(get_theme_default_font(), left - Vector2(0.0, 8.0), "1 km", HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x, 15, INK)

@@ -25,6 +25,8 @@ const HUMAN_ERROR: f32 = 0.1;
 pub enum Task {
     HoldUntilDark,
     HoldUntilNoon,
+    /// Hold the line until another Order comes.
+    Hold,
     Withdraw,
     SendReport,
     /// These three are only for a company. Take up positions here and hold them.
@@ -66,6 +68,8 @@ pub enum Claim {
     InPosition,
     /// The Soviets are past it.
     BrokenThrough,
+    /// Its men have run, against their Orders.
+    MenRan,
     /// Its attack was beaten back.
     AttackFailed,
     /// Nothing has happened since its last Report.
@@ -121,6 +125,19 @@ pub struct Report {
     pub arrives_at: u64,
     /// Runners who will get through, or one for a call.
     getting_through: usize,
+}
+
+impl Order {
+    /// One that whoever it is for has already received.
+    fn already_there(task: Task, now: u64) -> Self {
+        Self {
+            task,
+            written_at: now,
+            leaves_at: now,
+            carrier: Some(Carrier::Telephone),
+            arrives_at: Some(now),
+        }
+    }
 }
 
 impl Report {
@@ -220,13 +237,7 @@ pub struct Dispatches {
 impl Dispatches {
     /// The day starts with this Order already received.
     pub(crate) fn new(seed: u64, task: Task, men: usize) -> Self {
-        let order = Order {
-            task,
-            written_at: 0,
-            leaves_at: 0,
-            carrier: Some(Carrier::Telephone),
-            arrives_at: Some(0),
-        };
+        let order = Order::already_there(task, 0);
         Self {
             random: SeededRandom::new(seed),
             orders: vec![order],
@@ -236,6 +247,16 @@ impl Dispatches {
             engineers: None,
             men,
         }
+    }
+
+    /// A new day begins with this Order. Everything from the day before is settled.
+    pub(crate) fn begins_a_day(&mut self, task: Task, now: u64, men: usize) {
+        self.orders = vec![Order::already_there(task, now)];
+        self.reports.clear();
+        self.answer = None;
+        self.reserve = None;
+        self.engineers = None;
+        self.men = men;
     }
 
     /// The Order that counts: the last one written of those that have reached the platoon.
@@ -261,6 +282,23 @@ impl Dispatches {
     /// Every Report so far, including those on their way or lost.
     pub fn reports(&self) -> &[Report] {
         &self.reports
+    }
+
+    /// Puts away everything written before this, except the Order that counts. Returns which of the
+    /// Reports it kept.
+    pub(crate) fn puts_away(&mut self, before: u64, now: u64) -> Vec<bool> {
+        let counts = self.order(now);
+        self.orders
+            .retain(|order| order.written_at >= before || *order == counts);
+        let is_new = |report: &Report| report.written_at >= before;
+        let kept = self.reports.iter().map(is_new).collect();
+        self.reports.retain(is_new);
+        kept
+    }
+
+    /// More men have come, who can be lost too.
+    pub(crate) fn men_join(&mut self, men: usize) {
+        self.men += men;
     }
 
     pub fn reserve(&self) -> Option<Detachment> {
@@ -325,7 +363,8 @@ impl Dispatches {
             .iter()
             .filter(|order| order.task == Task::SendReport)
             .map(|order| order.written_at);
-        heard.chain(asked).max().unwrap_or(0)
+        let first = self.orders[0].written_at;
+        heard.chain(asked).max().unwrap_or(first)
     }
 
     pub(crate) fn give(&mut self, task: Task, now: u64) {
@@ -342,6 +381,16 @@ impl Dispatches {
     pub(crate) fn orders_move(&self, now: u64) -> bool {
         let mut orders = self.orders.iter();
         orders.any(|order| order.leaves_at == now || order.arrives_at == Some(now))
+    }
+
+    /// When the next message leaves or arrives, or the next men do.
+    pub(crate) fn next_event(&self, now: u64) -> u64 {
+        let orders = self.orders.iter();
+        let orders = orders.flat_map(|order| [Some(order.leaves_at), order.arrives_at]);
+        let reports = self.reports.iter().map(|report| Some(report.arrives_at));
+        let men = [self.reserve, self.engineers].map(|sent| sent.map(|sent| sent.arrives_at));
+        let events = orders.chain(reports).chain(men).flatten();
+        events.filter(|at| *at > now).min().unwrap_or(u64::MAX)
     }
 
     /// Sends off the Orders that the Staff has finished with. Returns those that arrive now.
@@ -456,12 +505,17 @@ fn garble(written: News, men: usize, random: &mut SeededRandom) -> News {
             claim: Claim::NeedHelp,
             ..written
         },
-        (1, Claim::NeedHelp | Claim::Withdrawing | Claim::BrokenThrough | Claim::AttackFailed) => {
-            News {
-                claim: Claim::Holding,
-                ..written
-            }
-        }
+        (
+            1,
+            Claim::NeedHelp
+            | Claim::Withdrawing
+            | Claim::BrokenThrough
+            | Claim::AttackFailed
+            | Claim::MenRan,
+        ) => News {
+            claim: Claim::Holding,
+            ..written
+        },
         // Nobody can lose more than everyone.
         _ if written.losses >= men => News {
             losses: written.losses / 3,

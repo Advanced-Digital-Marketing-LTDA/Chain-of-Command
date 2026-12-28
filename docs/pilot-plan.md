@@ -75,7 +75,7 @@ Add trenches, bunkers, barbed wire, cover, artillery fire, tanks, close-range an
 
 Failed disobedience lowers Standing and successful improvisation can raise it. Low Standing brings worse support, then Removal. Squads with low Trust hesitate or disobey. Fear, Execution and lies by AI Platoon Leaders follow [Orders and Reports](orders-and-reports.md#fear-and-punishment).
 
-- **Six days:** the War goes on from 17 to 22 December, until step 9 replaces this with a battle that goes on until one side wins. Every day starts with a full platoon, and Standing, Trust and Fear carry over.
+- **From day to day,** Standing, Trust and Fear carry over. Step 9 has the rules for how the battle itself goes on.
 - **Standing, Trust and Fear** go from 0 to 100. Standing and Trust start at 50, and Fear at 0.
 - **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Branch General it depends on whether the line held. Below 35 they lose reserves, and below 25 they may be removed.
 - **Trust** changes with the losses. Below 40, squads hesitate. Below 30, they refuse some commands. Below 45, an AI Platoon Leader refuses some Orders.
@@ -102,9 +102,9 @@ It is built in three parts. Each ends with a build to play, and the next one sta
 
 1. **The real map:** the ground, moving companies, Orders, the guns and Sightings of the enemy. A first version with four fixed parts of the front and blocks for companies is replaced.
    **Done when:** a battle can be played from the map, and a wrong Report can cause a wrong decision.
-2. **Whole days:** 24-hour days that follow on from each other, Strategic Points, night, and shells and men that arrive at midnight. Both Posts play the same battle, which ends only when one side wins.
+2. **Whole days:** 24-hour days that follow on from each other, Strategic Points, night, [Morale](morale.md), and shells and men that arrive at midnight. Both Posts play the same battle, which ends only when one side wins.
    **Done when:** a battle can be won or lost after several days, and holding more roads and supply points brings more shells and men.
-3. **The Soviet commander:** it reacts to what its own men report. Patrols, surrender, and company commanders with their own Standing, Trust, Fear and experience are built here too.
+3. **The Soviet commander:** it reacts to what its own men report. Patrols, surrender, [Skills](skill-and-experience.md), and company commanders with their own Standing, Trust and Fear are built here too.
    **Done when:** the Soviets attack in different places depending on what the player does, and a Patrol can find an attack before it comes.
 
 ### 10. Air Missions and Supply
@@ -133,7 +133,7 @@ Andrew plays both Posts from start to finish. Bugs and balance problems are fixe
 
 ## Left out of the pilot
 
-The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance, Morale and the rest of the front.
+The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance and the rest of the front.
 
 ## Time and cost
 

@@ -2,73 +2,55 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::battle::MEN_IN_A_WAVE;
+use crate::day::is_dark;
+use crate::morale::Morale;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
 use crate::{Ground, Place, SeededRandom, Terrain};
 
-/// Detachments that come one after the other in each of these waves, and when each wave sets out for
-/// the woods in front of the line.
-const DETACHMENTS_IN_A_WAVE: usize = 4;
-const WAVES_SET_OUT: [RangeInclusive<u64>; 3] = [
-    steps_in(0)..=steps_in(10 * 60),
-    steps_in(70 * 60)..=steps_in(110 * 60),
-    steps_in(150 * 60)..=steps_in(190 * 60),
-];
-/// Tanks with each group of a detachment, where tanks can go.
-const TANKS: [usize; 3] = [2, 1, 1];
-/// Chance that a detachment goes for the day's main target.
-const MAIN_TARGET: f32 = 0.7;
 /// How long a detachment gathers in the woods before it attacks.
 const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
 /// How long a beaten group rests before it comes again, and the fewest men who do.
 const RESTS: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(90 * 60);
 const COMES_AGAIN: usize = 25;
-/// Chance, every five seconds, that Soviets under our shells run back and start over.
-const SCATTERS: f32 = 0.03;
-/// Groups of a detachment go side by side, this far apart.
-const SIDE_BY_SIDE: f32 = 180.0;
-
-/// Where the Soviets try to get to, and where they cross the front on the way.
-struct Target {
-    place: Place,
-    crossings: RangeInclusive<u64>,
-}
-
-const TARGETS: [Target; 2] = [
-    Target {
-        place: Terrain::SUMMA_VILLAGE,
-        crossings: 1_100..=3_900,
-    },
-    Target {
-        place: Terrain::LAHDE,
-        crossings: 5_000..=6_500,
-    },
-];
-
+/// Trust in the Soviet officers.
+const TRUST: i32 = 50;
 /// Fifty men, some with tanks, who move and fight as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub(crate) men: usize,
     pub(crate) tanks: usize,
-    /// Tanks it came with.
-    came_with: usize,
     pub(crate) at: Point,
     /// The rest of the way, with the next point last.
     way: Vec<Point>,
-    gathers_at: Point,
+    pub(crate) gathers_at: Point,
     crosses_at: Point,
-    target: Point,
-    doing: Doing,
+    pub(crate) target: Point,
+    pub(crate) doing: Doing,
     /// Whether the guns still have a barrage for its first attack.
     pub(crate) has_a_barrage: bool,
     /// Whether it is in a fight.
     pub(crate) fights: bool,
+    /// Whether it attacks in the dark.
+    pub(crate) by_night: bool,
+    /// Whether it stays behind to guard its target.
+    pub(crate) guards: bool,
+    pub(crate) morale: Morale,
+}
+
+/// Where a group goes, and when it sets out.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Plan {
+    pub sets_out: u64,
+    pub gathers_at: Point,
+    pub crosses_at: Point,
+    pub target: Point,
+    pub by_night: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-enum Doing {
+pub(crate) enum Doing {
     /// Waiting to set out for the place where it gathers.
     Waiting(u64),
     Gathering(u64),
@@ -81,59 +63,79 @@ enum Doing {
 }
 
 impl Group {
-    pub(crate) fn all(random: &mut SeededRandom) -> Vec<Self> {
-        let any = |random: &mut SeededRandom| random.pick(0..=TARGETS.len() as u64 - 1) as usize;
-        let main = any(random);
-        let mut groups = Vec::new();
-        for sets_out in WAVES_SET_OUT {
-            for _ in 0..DETACHMENTS_IN_A_WAVE {
-                let is_main = random.chance(MAIN_TARGET);
-                let target = if is_main { main } else { 1 - main };
-                groups.extend(Self::detachment(&TARGETS[target], &sets_out, random));
-            }
+    /// Men who stay to guard this place.
+    pub(crate) fn guarding(men: usize, place: Point) -> Self {
+        Self {
+            men,
+            tanks: 0,
+            at: place,
+            way: Vec::new(),
+            gathers_at: place,
+            crosses_at: place,
+            target: place,
+            doing: Doing::Holding,
+            has_a_barrage: false,
+            fights: false,
+            by_night: false,
+            guards: true,
+            morale: Self::usual_morale(1.0),
         }
-        groups
     }
 
-    fn detachment(
-        target: &Target,
-        sets_out: &RangeInclusive<u64>,
-        random: &mut SeededRandom,
-    ) -> Vec<Self> {
-        let sets_out = random.pick(sets_out.clone());
-        let crossing = random.pick(target.crossings.clone()) as f32;
-        let gathers = random.between(1_600.0, 1_900.0);
-        let starts = random.between(200.0, 800.0);
-        let beside = |index: usize| (index as f32 - 1.0) * SIDE_BY_SIDE;
-        TANKS
-            .into_iter()
-            .enumerate()
-            .map(|(index, tanks)| {
-                let point = |north: f32| Point {
-                    east: crossing + beside(index),
-                    north,
-                };
-                let (at, gathers_at, crosses_at) = (point(starts), point(gathers), point(2_350.0));
-                let terrain = Terrain::summa();
-                let target = target.place.into();
-                let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
-                let can_drive = drives(at, crosses_at) && drives(crosses_at, target);
-                let tanks = if can_drive { tanks } else { 0 };
-                Self {
-                    men: MEN_IN_A_WAVE,
-                    tanks,
-                    came_with: tanks,
-                    at,
-                    way: Vec::new(),
-                    gathers_at,
-                    crosses_at,
-                    target,
-                    doing: Doing::Waiting(sets_out),
-                    has_a_barrage: true,
-                    fights: false,
-                }
-            })
-            .collect()
+    /// Men who have just arrived here, and wait for a plan.
+    pub(crate) fn arriving(men: usize, tanks: usize, at: Point) -> Self {
+        Self {
+            tanks,
+            doing: Doing::Waiting(u64::MAX),
+            guards: false,
+            ..Self::guarding(men, at)
+        }
+    }
+
+    pub(crate) fn follows(&mut self, plan: Plan) {
+        self.gathers_at = plan.gathers_at;
+        self.crosses_at = plan.crosses_at;
+        self.target = plan.target;
+        self.by_night = plan.by_night;
+        self.has_a_barrage = true;
+        self.doing = Doing::Waiting(plan.sets_out);
+        self.way.clear();
+    }
+
+    /// Whether tanks can drive all the way.
+    pub(crate) fn can_drive(&self, plan: &Plan) -> bool {
+        let terrain = Terrain::summa();
+        let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
+        drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.target)
+    }
+
+    pub(crate) fn usual_morale(supply: f32) -> Morale {
+        Morale::usual(TRUST, supply)
+    }
+
+    /// What a fight has left of it.
+    pub(crate) fn has_left(&mut self, men: usize, tanks: usize) {
+        self.morale.loses(self.men - men, self.men.max(1));
+        (self.men, self.tanks) = (men, tanks);
+    }
+
+    /// Whether it can be sent somewhere else.
+    pub(crate) fn is_free(&self) -> bool {
+        let waits = matches!(
+            self.doing,
+            Doing::Waiting(_) | Doing::Gathering(_) | Doing::Retreating
+        );
+        waits && self.is_there() && !self.fights && !self.guards
+    }
+
+    /// Whether it has taken this place and stays there.
+    pub(crate) fn holds(&self, place: Point) -> bool {
+        self.doing == Doing::Holding && !self.fights && !self.guards && self.target == place
+    }
+
+    /// Whether everyone who is left has gone back to the Soviet base, or nobody is left.
+    pub(crate) fn is_gone(&self) -> bool {
+        !self.fights && !self.is_there()
     }
 
     pub fn men(&self) -> usize {
@@ -142,14 +144,6 @@ impl Group {
 
     pub fn tanks(&self) -> usize {
         self.tanks
-    }
-
-    pub fn losses(&self) -> usize {
-        MEN_IN_A_WAVE - self.men
-    }
-
-    pub fn tanks_destroyed(&self) -> usize {
-        self.came_with - self.tanks
     }
 
     pub fn place(&self) -> Place {
@@ -172,6 +166,7 @@ impl Group {
 
     /// Decides what to do next, and moves for this many seconds.
     pub(crate) fn go_on(&mut self, now: u64, seconds: f32, random: &mut SeededRandom) {
+        let is_ready = self.morale.is_calm() && (self.by_night || !is_dark(now));
         match self.doing {
             Doing::Waiting(until) if now >= until => {
                 let there_until = now + random.pick(GATHERS);
@@ -179,7 +174,7 @@ impl Group {
                 self.set_out(self.gathers_at);
             }
             // Whoever arrives late still waits for a moment.
-            Doing::Gathering(until) if now >= until && self.way.is_empty() => {
+            Doing::Gathering(until) if now >= until && self.way.is_empty() && is_ready => {
                 self.doing = Doing::Attacking;
                 self.set_out(self.crosses_at);
             }
@@ -219,15 +214,19 @@ impl Group {
         self.men < COMES_AGAIN
     }
 
-    /// Shells hit each of its men with this chance, and can scatter those who are left.
+    /// Shells hit each of its men with this chance, and those who are left may run back.
     pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) {
-        self.men -= hits(self.men as f32, chance, random);
-        if !self.is_retreating() && (self.is_spent() || random.chance(SCATTERS)) {
+        let fallen = hits(self.men as f32, chance, random);
+        self.has_left(self.men - fallen, self.tanks);
+        self.morale.is_shelled();
+        let runs = self.morale.breaks(0, random).is_some();
+        if !self.is_retreating() && (self.is_spent() || runs) {
             self.retreats();
         }
     }
 
     pub(crate) fn retreats(&mut self) {
+        self.by_night = false;
         self.doing = Doing::Retreating;
         let to = if self.is_spent() {
             Point {

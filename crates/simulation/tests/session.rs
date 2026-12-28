@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use simulation::{Alert, Clock, Command, Post, SaveError, Session, Speed, Spot, War};
+use simulation::{Alert, Clock, Command, Front, Post, SaveError, Session, Speed, Spot};
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -20,18 +20,18 @@ fn play_to_first_alert(seed: u64) -> Session {
 }
 
 #[test]
-fn starts_at_ten_on_the_first_morning_and_runs_in_real_time() {
+fn starts_at_midnight_on_the_first_day_and_runs_in_real_time() {
     let mut session = Session::new(1, Post::PlatoonLeader);
-    assert_eq!(session.war().unix_time(), -948_031_200);
+    assert_eq!(session.war().unix_time(), -948_067_200);
     for _ in 0..40 {
         session.advance(0.25);
     }
-    assert_eq!(session.war().unix_time(), -948_031_190);
+    assert_eq!(session.war().unix_time(), -948_067_190);
 }
 
 #[test]
 fn each_speed_covers_its_share_of_time() {
-    for (speed, steps) in Speed::ALL.into_iter().zip([5, 50, 300, 1200]) {
+    for (speed, steps) in Speed::ALL.into_iter().zip([5, 50, 300, 1200, 4800]) {
         let mut session = Session::new(1, Post::PlatoonLeader);
         session.clock.set_speed(speed);
         session.advance(0.25);
@@ -67,6 +67,35 @@ fn a_long_frame_does_not_jump_ahead() {
     assert_eq!(Clock::LONGEST_FRAME, 0.25);
 }
 
+/// A day of a Platoon Leader who does nothing.
+fn play_the_day(session: &mut Session) {
+    session.clock.set_paused(false);
+    while session.war().ending().is_none() {
+        session.clock.set_speed(Speed::Fastest);
+        session.advance(0.25);
+    }
+}
+
+#[test]
+fn a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over() {
+    // The first seed is quick to get there.
+    for seed in 14..60 {
+        let mut session = Session::new(seed, Post::PlatoonLeader);
+        for _ in 0..5 {
+            play_the_day(&mut session);
+            if session.sector().winner().is_some() {
+                break;
+            }
+            session.next_day();
+            if session.sector().winner().is_some() {
+                assert!(session.war().ending().is_some());
+                return;
+            }
+        }
+    }
+    panic!("no battle ended after the platoon's day");
+}
+
 #[test]
 fn saves_from_another_version_are_refused() {
     let save = Session::new(1, Post::PlatoonLeader).save();
@@ -97,13 +126,13 @@ proptest! {
             let before = session.war().steps();
             session.advance(seconds);
             // A quarter of a second at the fastest speed, and one step carried over.
-            prop_assert!(session.war().steps() - before <= 1_201);
+            prop_assert!(session.war().steps() - before <= 4_801);
         }
-        let mut stepped = War::new(seed, Post::PlatoonLeader);
+        let mut stepped = Front::new(seed);
         for _ in 0..session.war().steps() {
             stepped.step();
         }
-        prop_assert_eq!(session.war(), &stepped);
+        prop_assert!(session.front() == &stepped);
     }
 
     #[test]
@@ -112,25 +141,25 @@ proptest! {
         frames_before in 0..750,
         after in 0u64..60_000,
     ) {
-        let mut original = War::new(seed, Post::PlatoonLeader);
+        let mut original = Front::new(seed);
         let mut session = Session::new(seed, Post::PlatoonLeader);
         session.clock.set_speed(Speed::Fastest);
         for _ in 0..frames_before {
             let before = session.war().steps();
             session.advance(FRAME);
-            prop_assert!(session.war().steps() - before <= 81);
+            prop_assert!(session.war().steps() - before <= 321);
             session.clock.set_speed(Speed::Fastest);
         }
         let loaded = Session::load(&session.save()).unwrap();
-        prop_assert_eq!(loaded.war(), session.war());
-        let mut resumed = loaded.war().clone();
+        prop_assert!(loaded.front() == session.front());
+        let mut resumed = loaded.front().clone();
         for _ in 0..after {
             resumed.step();
         }
-        for _ in 0..resumed.steps() {
+        for _ in 0..resumed.war().steps() {
             original.step();
         }
-        prop_assert_eq!(resumed, original);
+        prop_assert!(resumed == original);
     }
 
     #[test]
@@ -148,11 +177,11 @@ proptest! {
         let mut loaded = Session::load(&original.save()).unwrap();
         loaded.command(Command::CallSquad(0));
         original.command(Command::CallSquad(0));
-        let (mut original, mut loaded) = (original.war().clone(), loaded.war().clone());
+        let (mut original, mut loaded) = (original.front().clone(), loaded.front().clone());
         for _ in 0..50_000 {
             prop_assert_eq!(original.step(), loaded.step());
         }
-        prop_assert_eq!(original, loaded);
+        prop_assert!(original == loaded);
     }
 
     #[test]

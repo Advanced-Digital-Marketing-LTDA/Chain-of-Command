@@ -50,8 +50,13 @@ pub(crate) struct Shelling {
 
 impl Shelling {
     pub fn new(random: &mut SeededRandom) -> Self {
+        Self::from(0, random)
+    }
+
+    /// Quiet at first, from this step on.
+    pub fn from(now: u64, random: &mut SeededRandom) -> Self {
         Self {
-            next_shell_at: random.pick(FIRST_BARRAGE),
+            next_shell_at: now + random.pick(FIRST_BARRAGE),
             shells_left: 0,
             on_the_line: false,
             craters: Vec::new(),
