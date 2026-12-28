@@ -93,7 +93,7 @@ A Report of enemies seen, with a place, a rough number and a time. Any of the th
 _Avoid_: Contact, spot, marker
 
 **Patrol**:
-A few men sent out from a Unit to find the enemy.
+About ten men sent out from a Unit to find the enemy. Their Report comes only when they are back.
 _Avoid_: Scouts, recon
 
 **Trust**:

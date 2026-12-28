@@ -36,3 +36,10 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - Part 2 of the Branch General's sector has the experience that steadies Morale.
 - Part 3 has the Skills, together with the company commanders' own Standing, Trust and Fear.
+- The jobs' own Skills come later.
+
+## What part 3 uses
+
+- Everyone starts within 20% of average in each Skill. The Finns are 10% better at fieldcraft.
+- An attack teaches a new man 12% of what there is to learn, and up to 42% if it costs many of his comrades. A Patrol teaches its company 15%, and a fight teaches an officer 15%.
+- Someone is seasoned from 25% on and a veteran from 60%.

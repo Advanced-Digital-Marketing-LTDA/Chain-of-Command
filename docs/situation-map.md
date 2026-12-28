@@ -1,6 +1,6 @@
 # The Situation Map and the Sector
 
-Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. Parts 1 and 2 are built: the map, movement, Orders, guns, Sightings, whole days, Strategic Points, night, [Morale](morale.md), and the shells and men that arrive at midnight. Terms are in [CONTEXT.md](../CONTEXT.md).
+Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. All three parts are built: the map, movement, Orders, guns, Sightings, whole days, Strategic Points, night, [Morale](morale.md), the shells and men that arrive at midnight, the Soviet commander, Patrols, surrender and [Skills](skill-and-experience.md). Terms are in [CONTEXT.md](../CONTEXT.md).
 
 ## The map
 
@@ -81,9 +81,44 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - 1,500 Soviets and 50 tanks attack on the first day, besides those who guard their guns and supply road. The numbers fall and rise with what is left and what arrives.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
-- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. About 200 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
+- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. About 300 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
 - Those are the numbers for a side that holds as much as on the first day. Every village, crossroads, road and supply point lost brings them down, and every one taken brings them up.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
 - A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
-- In 40 simulated battles, a Branch General who did nothing lost on the fourth day in the middle case. None lasted longer than ten days. An AI one lasted until the sixth, and 2 of the 40 still held after four weeks.
+
+## What part 3 uses
+
+**The Soviet commander**
+
+- Soviet men write every 10 minutes about how many Finns they see. A message takes 10 to 40 minutes, and one in ten is lost. At 05:00 scouts look at every part of the front, and four in ten of them come back.
+- The commander thinks of the front in 11 parts of 500 m. They attack where they expect the fewest Finns, and count the way there and an attack that was beaten back the day before against a place.
+- They attack with at least 150 men and with 1.5 men for every Finn they expect. Otherwise they wait for more men, for up to two days in a row.
+- Finns close to the Soviet guns or supply road are driven off first.
+- The plan is made at midnight. A detachment that is about to set out goes elsewhere if newer Reports show a much weaker place.
+
+**Patrols**
+
+- Ten men on skis go to a place, look around for 10 minutes and come back. A company sends one only if at least 15 men stay behind.
+- They see half as far again as men in the line and make half the mistakes. They keep 250 m away from enemies.
+- Soviets within 300 m by day and 220 m by night can catch them, with a chance of 30% each minute. Half the time nobody gets away then.
+- A Patrol sent out before dawn to the woods where the Soviets gather finds the attack about two hours before it comes. Men in the line see it about 20 minutes before.
+- By day about a quarter of the Patrols that go that far are lost, and by night hardly any.
+
+**Surrender**
+
+- The Branch General can surrender at any time, and the battle ends at once.
+- The Soviets give up when fewer than 200 men are left.
+- A platoon that breaks or is overrun surrenders if enemies are within 600 m both in front of it and behind it. The same goes for Soviet groups.
+
+**Commanders**
+
+- Each company commander starts with a Standing and Trust of 50 and no Fear. A day in which they obeyed and told the truth raises their Standing. Lies and disobedience lower it.
+- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it, and so do shells from their own guns. Every punishment raises the Fear of all six.
+- An AI Branch General removes a commander whose Standing falls below 25.
+
+**Balance**
+
+- In 48 simulated battles, a Branch General who did nothing lost after four days on average. An AI one held for seven, counting those who still held after twelve days as twelve.
+- By the end of the first day, the one who did nothing had lost Summa or Lähde in 70 of 80 battles, and the AI one in 28 of 80.
+- A counterattack on the Soviet guns and supply road can still win, after a bombardment.
