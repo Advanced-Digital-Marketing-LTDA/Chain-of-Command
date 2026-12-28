@@ -396,11 +396,12 @@ fn play_days(sector: &mut Sector, days: usize) -> Option<Side> {
 /// Whoever is left without a major Strategic Point or without men has lost.
 #[test]
 fn the_battle_lasts_for_days_until_a_side_has_lost_everything() {
+    let mut steps = 0;
     for seed in 0..12 {
         let mut sector = Sector::new(seed);
         let winner = play_days(&mut sector, 20);
         assert_eq!(winner, Some(Side::Soviets), "nobody commanded the Finns");
-        assert!(sector.steps() > DAY, "{seed}");
+        steps += sector.steps();
         assert!(sector.standing() == 0 || majors_lost(&sector) == 2);
         // Nothing goes on after that.
         let over = sector.clone();
@@ -408,6 +409,7 @@ fn the_battle_lasts_for_days_until_a_side_has_lost_everything() {
         assert_eq!(sector.ending(), over.ending());
         assert!(!sector.next_day());
     }
+    assert!(steps > 12 * 2 * DAY, "{steps}");
 }
 
 fn places_of(sector: &Sector) -> Vec<Place> {
@@ -1181,15 +1183,17 @@ fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
             sector.step();
             let platoons = sector.units()[RESERVE].platoons();
             for (platoon, before) in platoons.iter().zip(&mut men_before) {
+                // Whoever ran is still alive.
+                let men = platoon.men() + platoon.away();
                 if platoon.is_fighting() {
-                    before.get_or_insert((platoon.men(), ground(platoon.place())));
-                } else if let Some((men, ground)) = before.take()
-                    && men >= 15
+                    before.get_or_insert((men, ground(platoon.place())));
+                } else if let Some((had, ground)) = before.take()
+                    && had >= 15
                     && matches!(ground, Ground::Open | Ground::Woods)
                 {
                     let (count, lost) = &mut attacks[usize::from(ground == Ground::Woods)];
                     *count += 1;
-                    *lost += men - platoon.men();
+                    *lost += had - men;
                 }
             }
         }

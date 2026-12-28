@@ -234,4 +234,4 @@ These are what a good one does.
 
 - The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men.
 - In 96 simulated battles, an AI Branch General won 71 and lost 25, which is about 18 of 24. The battles took about six days.
-- One who did nothing lost 24 of 24, after five days on average.
+- One who did nothing lost 24 of 24, after three days on average.
