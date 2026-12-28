@@ -46,6 +46,20 @@ const PUNISHMENTS: Dictionary[String, String] = {
 	"removal": "The Branch General has removed you.",
 	"execution": "The Branch General has you executed.",
 }
+## The same for the leader of a squad.
+const SQUAD_DEEDS: Dictionary[String, String] = {
+	"obeyed": "Your squad did what the Order said",
+	"men_ran": "Your men ran, against the Order",
+	"improvised": "Your squad did it its own way, as you had said it would",
+	"refused_openly": "You refused the Order, and said so",
+	"disobeyed_in_secret": "Your squad disobeyed the Order, and you told nobody",
+}
+const SQUAD_PUNISHMENTS: Dictionary[String, String] = {
+	"warning": "The Platoon Leader warns you.",
+	"worse_support": "The Platoon Leader punishes you with worse support: no more men.",
+	"removal": "The Platoon Leader has removed you.",
+	"execution": "The Platoon Leader has you executed.",
+}
 const SERVED := ", and the reason for it was served."
 const NOT_SERVED := ", and the reason for it was not served."
 
@@ -91,7 +105,7 @@ func show_result(war: WarSession) -> void:
 		_show_platoon(war)
 	if not war.winner():
 		_choices.add_child(Ui.button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())), next_day.emit))
-	if war.can_switch():
+	if war.can_take("general", war.own_platoon(), 0):
 		_choices.add_child(Ui.button("Go on as the General", switched.emit))
 	_choices.add_child(Ui.button("Start a new war", new_war.emit))
 	_fit()
@@ -101,9 +115,13 @@ func show_result(war: WarSession) -> void:
 func _show_platoon(war: WarSession) -> void:
 	_stack.add_child(Ui.label(RESULTS[war.ending()], &"TitleLabel"))
 	var order := war.order()
-	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order)], WIDTH))
+	var leads_a_squad := war.post() == "squad_leader"
+	var told := WarText.squad_order(order, war.player_place()) if leads_a_squad else WarText.order(order)
+	var whom := "you, given" if leads_a_squad else "the platoon, written"
+	_stack.add_child(Ui.paragraph("The last Order to reach %s at %s: %s" % [whom, WarText.clock(order.written_at), told], WIDTH))
 	var roll_call := war.roll_call()
-	_stack.add_child(Ui.paragraph(DEEDS[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
+	var deeds := SQUAD_DEEDS if leads_a_squad else DEEDS
+	_stack.add_child(Ui.paragraph(deeds[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
 	if roll_call.lies > 0:
 		_stack.add_child(Ui.label("The Roll Call exposed your lies. False Reports: %d." % roll_call.lies))
 	if roll_call.ignored_demands > 0:
@@ -210,15 +228,18 @@ func _punish(war: WarSession, punishment: Callable) -> void:
 
 ## What the day has done to what others think of the player.
 func _add_relations_of_a_leader(war: WarSession) -> void:
-	if war.leader_has_fallen():
+	if war.player_has_fallen():
 		_stack.add_child(Ui.label("You fell. You carry on as your Replacement."))
 		return
 	var relations := war.relations()
 	var verdict := war.verdict()
-	_stack.add_child(Ui.label("Standing with the Branch General: %s.  Trust of your squads: %s." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust)]))
+	var leads_a_squad := war.post() == "squad_leader"
+	var regard := "Standing with the Platoon Leader: %s.  Trust of your squad: %s." if leads_a_squad else "Standing with the Branch General: %s.  Trust of your squads: %s."
+	_stack.add_child(Ui.label(regard % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust)]))
 	if verdict.punishment:
 		var replaced: bool = verdict.punishment in ["removal", "execution"]
-		_stack.add_child(Ui.label(PUNISHMENTS[verdict.punishment] + (" You carry on as your Replacement." if replaced else "")))
+		var punishments := SQUAD_PUNISHMENTS if leads_a_squad else PUNISHMENTS
+		_stack.add_child(Ui.label(punishments[verdict.punishment] + (" You carry on as your Replacement." if replaced else "")))
 
 
 func _changed(from: int, by: int) -> String:

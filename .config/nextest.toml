@@ -12,7 +12,7 @@ default-filter = """
 not (
     test(=a_battle_loaded_partway_through_ends_the_same_way) |
     test(=a_destroyed_tank_stays_where_it_is_and_is_told_once) |
-    test(=a_general_out_of_favour_has_no_reserve_and_may_be_removed) |
+    test(=a_general_out_of_favour_has_no_reserve_but_stays) |
     test(=a_general_who_acts_holds_for_longer_than_one_who_does_nothing) |
     test(=a_leader_whose_men_lose_the_line_loses_standing_but_is_no_offender) |
     test(=a_loaded_war_carries_on_exactly_as_the_original) |
@@ -52,6 +52,7 @@ not (
     test(=the_roll_call_counts_lies_and_ignored_demands) |
     test(=trust_follows_the_losses) |
     test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles) |
-    test(=what_the_platoon_kills_is_gone_from_the_whole_battle)
+    test(=what_the_platoon_kills_is_gone_from_the_whole_battle) |
+    test(=whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today)
 )
 """

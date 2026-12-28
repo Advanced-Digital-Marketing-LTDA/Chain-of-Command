@@ -342,21 +342,12 @@ impl Sector {
             return false;
         };
         self.relations = self.relations.after(verdict);
-        let is_removed = verdict.punishment >= Some(Punishment::Removal);
         self.general.learns_from_a_day();
         self.leaders.learns_from_a_day();
-        if is_removed {
-            self.general = Mastery::OF_A_REPLACEMENT;
-            self.relations = self.relations.of_a_replacement();
-        }
         (self.verdict, self.ending) = (None, None);
         self.dead.are_buried();
         for unit in &mut self.units {
-            let regard = if is_removed {
-                Regard::of_strangers()
-            } else {
-                unit.regard_tomorrow()
-            };
+            let regard = unit.regard_tomorrow();
             unit.new_day(self.steps, regard, &mut self.random);
         }
         self.hear_the_commanders();
@@ -613,9 +604,7 @@ impl Sector {
         self.known_holders = self.holders;
         let lost_today = self.losses() - self.morning.losses;
         let losses = lost_today as f32 / self.morning.standing as f32;
-        let verdict = self
-            .relations
-            .judge_general(ending, losses, &mut self.random);
+        let verdict = Relations::judge_general(ending, losses);
         let (trust, _) = self.on_average(Unit::regard_tomorrow);
         self.verdict = Some(Verdict {
             trust: trust - self.relations.trust,
@@ -2022,25 +2011,6 @@ mod tests {
         assert_eq!(sector.platoon((1, 2)).men(), platoon + 13);
         assert_eq!(sector.units[1].men(), company + 13);
         assert_eq!(sector.units[1].standing(), sector.units[1].men());
-    }
-
-    #[test]
-    fn nobody_lies_out_of_fear_of_a_general_who_is_gone() {
-        for (punishment, liars) in [(None, 9), (Some(Punishment::Removal), 0)] {
-            let mut sector = Sector::new(1);
-            for unit in &mut sector.units {
-                unit.regard.fear = 100;
-            }
-            sector.verdict = Some(Verdict {
-                standing: 0,
-                trust: 0,
-                punishment,
-            });
-            assert!(sector.next_day());
-            let units = sector.units.iter();
-            let afraid = units.filter(|unit| unit.in_charge.lies_about(Claim::MenRan, 1));
-            assert_eq!(afraid.count(), liars);
-        }
     }
 
     #[test]

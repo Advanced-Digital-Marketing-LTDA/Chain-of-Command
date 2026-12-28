@@ -1,4 +1,6 @@
-use crate::{Alert, Clock, Command, Front, Post, SaveError, Sector, SectorCommand, War, save};
+use crate::{
+    Alert, Clock, Command, Front, Post, SaveError, Seat, Sector, SectorCommand, War, save,
+};
 
 /// One War being played, and the clock that drives it.
 #[derive(Clone, Debug, PartialEq)]
@@ -12,6 +14,7 @@ impl Session {
         Self {
             clock: Clock::new(false),
             front: Box::new(match post {
+                Post::SquadLeader => Front::of_a_squad_leader(seed),
                 Post::PlatoonLeader => Front::new(seed),
                 Post::BranchGeneral => Front::of_a_general(seed),
             }),
@@ -29,11 +32,13 @@ impl Session {
     }
 
     pub fn post(&self) -> Post {
-        if self.front.is_led() {
-            Post::PlatoonLeader
-        } else {
-            Post::BranchGeneral
-        }
+        self.front.post()
+    }
+
+    /// The player becomes someone else in the same battle, which waits until they are ready.
+    pub fn take(&mut self, seat: Seat) {
+        self.front.take(seat);
+        self.clock = Clock::new(true);
     }
 
     pub fn can_switch(&self) -> bool {

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{Event, Role};
 use crate::morale::{FEARS_TANKS_WITHIN, FEELS_SHELLS_WITHIN, Mood, Morale, SEES_WITHIN};
-use crate::skill::an_attack_teaches;
+use crate::skill::{an_attack_teaches, grown};
 use crate::{Battle, Fighter, SeededRandom, Spot, TankState, War};
 
 /// How close a Platoon Leader has to be to steady men, and to rally those who run, in metres.
@@ -46,6 +46,8 @@ struct Around<'a> {
     leader: Option<Spot>,
     /// How well they lead, where 1 is someone new.
     leading: f32,
+    /// The same for the player, if they lead a squad.
+    squad_leader: Option<(Role, Spot, f32)>,
     nerves: &'a Nerves,
 }
 
@@ -54,14 +56,15 @@ impl Around<'_> {
     fn makes_run(&self, man: &mut Fighter, random: &mut SeededRandom) -> bool {
         let nerves = self.nerves;
         self.changes(man);
-        if self.leader_is_within(STEADIES_WITHIN, man) {
-            man.morale.is_steadied(nerves.usual, self.leading);
+        if let Some(leading) = self.is_led_within(STEADIES_WITHIN, man) {
+            man.morale.is_steadied(nerves.usual, leading);
         }
         if man.flees {
-            let is_rallied = self.leader_is_within(RALLIES_WITHIN, man);
-            if is_rallied {
-                man.morale.is_rallied(self.leading);
+            let rallied = self.is_led_within(RALLIES_WITHIN, man);
+            if let Some(leading) = rallied {
+                man.morale.is_rallied(leading);
             }
+            let is_rallied = rallied.is_some();
             let comes_back = !self.in_danger || is_rallied;
             man.flees = !(comes_back && man.morale.is_calm());
             return false;
@@ -96,13 +99,19 @@ impl Around<'_> {
         );
     }
 
-    fn leader_is_within(&self, metres: f32, man: &Fighter) -> bool {
-        self.leader
-            .is_some_and(|leader| leader.distance(man.spot) <= metres)
+    /// How well the best of his leaders this close leads, if there is one.
+    fn is_led_within(&self, metres: f32, man: &Fighter) -> Option<f32> {
+        let platoon_leader = self.leader.map(|at| (at, self.leading));
+        let his = self.squad_leader.filter(|(role, ..)| *role == man.role);
+        let squad_leader = his.map(|(_, at, leading)| (at, leading));
+        let leaders = [platoon_leader, squad_leader].into_iter().flatten();
+        let close = leaders.filter(|(at, _)| at.distance(man.spot) <= metres);
+        close.map(|(_, leading)| leading).max_by(f32::total_cmp)
     }
 }
 
-/// Morale, man by man. The Platoon Leader never runs by themselves, but aims worse with theirs gone.
+/// Morale, man by man. The Platoon Leader and the player never run by themselves, but the
+/// player aims worse with theirs gone.
 impl Battle {
     /// Everyone looks around once a second: those who see too much run, and it spreads.
     pub(crate) fn feel(&mut self, now: u64, random: &mut SeededRandom, events: &mut Vec<Event>) {
@@ -124,13 +133,19 @@ impl Battle {
             fallen: self.newly_fallen(),
             leader: (!self.leader().fallen).then_some(self.leader().spot),
             leading: self.leading(),
+            squad_leader: Some(self.player())
+                .filter(|player| player.by_hand && !player.fallen)
+                .map(|it| (it.role, it.spot, grown(it.morale.experience()))),
             nerves: &nerves,
         };
         around.changes(&mut self.fighters[0]);
+        let by_hand = self.fighters.iter_mut().filter(|man| man.by_hand);
+        by_hand.for_each(|man| around.changes(man));
         let men = self
             .fighters
             .iter_mut()
-            .filter(|man| !man.fallen && man.is_here() && matches!(man.role, Role::Finn(_)));
+            .filter(|man| !man.fallen && man.is_here() && matches!(man.role, Role::Finn(_)))
+            .filter(|man| !man.by_hand);
         let mut gone = Vec::new();
         for man in men {
             if around.makes_run(man, random) {
@@ -175,7 +190,8 @@ impl Battle {
     }
 
     fn squad_runs(&mut self, squad: usize) {
-        let its_men = |man: &&mut Fighter| man.role == Role::Finn(squad) && man.can_fight();
+        let its_men =
+            |man: &&mut Fighter| man.role == Role::Finn(squad) && man.can_fight() && !man.by_hand;
         self.fighters
             .iter_mut()
             .filter(its_men)
@@ -223,9 +239,9 @@ impl Battle {
         Morale::of_all(men.map(|man| man.morale))
     }
 
-    /// The Platoon Leader's own nerves.
-    pub fn leader_mood(&self) -> Mood {
-        let mood = self.leader().morale.mood(0);
+    /// The player's own nerves.
+    pub fn player_mood(&self) -> Mood {
+        let mood = self.player().morale.mood(0);
         if self.nerves.is_some() {
             mood
         } else {

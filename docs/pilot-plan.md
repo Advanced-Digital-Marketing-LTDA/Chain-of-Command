@@ -125,7 +125,7 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 ### 11. Changing command and first person
 
-**Built together with step 10:** switching between the Division General and the Platoon Leader, with a button or the Tab key.
+**First part built on 28 December 2026:** switching between all three Posts, taking over any platoon or squad, and first person with a Finnish rifle, iron sights, binoculars, reloading and shooting by skill. The Platoon Leader has first person too. [First person](first-person.md#what-is-built) has the details, and [what is left](first-person.md#what-is-left).
 
 The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 

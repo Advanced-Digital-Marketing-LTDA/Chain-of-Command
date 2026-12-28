@@ -1,7 +1,7 @@
 //! Everyone the Platoon Leader can see beyond their own fight: other platoons, Soviets and the dead.
 
 use godot::prelude::*;
-use simulation::{Dead, Formation, Front, Model, Side, TankState, UnitBattle, War, Weapon};
+use simulation::{Dead, Formation, Front, Model, Shot, Side, TankState, UnitBattle, War, Weapon};
 
 use crate::land::{drawn, facing};
 use crate::{WarSession, buffer, by_name, on_the_ground, side_name};
@@ -102,9 +102,10 @@ impl WarSession {
     }
 
     /// Every shot that can be seen now, eight numbers each: from where, to where, how many seconds ago,
-    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon and 3 for a charge.
+    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon and 3 for a charge. The player's own rifle
+    /// is left out if they see through its sights.
     #[func]
-    fn gunfire(&self, around: Vector2, within: f32) -> PackedFloat32Array {
+    fn gunfire(&self, around: Vector2, within: f32, in_first_person: bool) -> PackedFloat32Array {
         let part = self.session.part_of_step();
         let row = |from: Vector3, to: Vector3, weapon: Weapon, age: u64| {
             let age = (age as f32 + part) / War::STEPS_PER_SECOND as f32;
@@ -121,14 +122,18 @@ impl WarSession {
         };
         let war = self.session.war();
         let battle = war.battle();
-        let own = battle.shots().iter().map(|shot| {
+        let at = battle.player().spot;
+        let is_seen = |shot: &&Shot| {
+            !(in_first_person && shot.weapon == Weapon::Rifle && shot.from.distance(at) < 0.5)
+        };
+        let own = battle.shots().iter().filter(is_seen).map(|shot| {
             let of_a_tank = battle
                 .tanks()
                 .iter()
                 .any(|tank| tank.spot.distance(shot.from) < 1.0);
             let above = if of_a_tank { 1.9 } else { 0.9 };
             let from = on_the_ground(self.drawn(shot.from), above);
-            let to = on_the_ground(self.drawn(shot.to), 0.6);
+            let to = on_the_ground(self.drawn(shot.to), shot.ends_above);
             row(from, to, shot.weapon, shot.age(war.steps()))
         });
         let mut all: Vec<f32> = own.flatten().collect();

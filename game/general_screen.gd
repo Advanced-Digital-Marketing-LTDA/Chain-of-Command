@@ -3,6 +3,8 @@ extends CanvasLayer
 ## What the Branch General knows and decides. It never shows the truth, only Reports.
 
 signal surrendered
+## The player wants to lead this platoon, or this squad of it, in person.
+signal taken(post: String, platoon: Vector2i, squad: int)
 
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
@@ -13,6 +15,8 @@ enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
 const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"]
 const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
 const GUNS := "guns"
+## Squads in a platoon that hasn't been sent any more.
+const SQUADS := 3
 ## What ends a Patrol, as far as Headquarters knows.
 const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_raided", "patrol_missing", "no_men_for_a_patrol", "refuses_a_patrol"]
 ## A Patrol whose Report never came leaves the map after this long, in seconds.
@@ -58,6 +62,9 @@ var _platoon := 0
 var _marked: Array[Vector2i] = []
 ## The buttons that only a single company is for.
 var _for_a_company: Array[Control] = []
+## The buttons that lead the chosen platoon, and then each of its squads.
+var _lead: Array[Button] = []
+var _leads: HBoxContainer
 ## The task whose place is picked next on the map, or nothing.
 var _picking := ""
 
@@ -165,6 +172,13 @@ func _build_unit(side: VBoxContainer) -> void:
 		punish.add_child(button)
 	side.add_child(punish)
 	_for_a_company.append_array([_record, _regard, _engineers, _radio, punish])
+	_leads = HBoxContainer.new()
+	_lead.append(Ui.button("Lead this platoon", _take.bind("platoon_leader", 0)))
+	for squad in SQUADS:
+		_lead.append(Ui.button("Squad %d" % (squad + 1), _take.bind("squad_leader", squad)))
+	for button in _lead:
+		_leads.add_child(button)
+	side.add_child(_leads)
 	_prompt = Ui.paragraph("", SIDE_WIDTH)
 	_prompt.add_theme_color_override("font_color", SituationMap.CHOSEN)
 	side.add_child(_prompt)
@@ -236,6 +250,10 @@ func _name_of_the_chosen() -> String:
 		Level.PLATOON:
 			return "%s of the %s" % [WarText.PLATOONS[_platoon], WarText.UNITS[_chosen]]
 	return WarText.UNITS[_chosen]
+
+
+func _take(post: String, squad: int) -> void:
+	taken.emit(post, Vector2i(_chosen, _platoon), squad)
 
 
 ## Waits for a place on the map. Nothing, or the same task again, stops waiting.
@@ -374,6 +392,10 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	var unit := units[_chosen]
 	for control in _for_a_company:
 		control.visible = _level == Level.COMPANY
+	_leads.visible = _level == Level.PLATOON
+	for index in _lead.size():
+		var post := "squad_leader" if index else "platoon_leader"
+		_lead[index].disabled = not _war.can_take(post, Vector2i(_chosen, _platoon), maxi(index - 1, 0))
 	_place_buttons["withdraw_to"].visible = _level != Level.PLATOON
 	_place_buttons["defend"].text = WarText.UNIT_TASKS["send_platoon" if _level == Level.PLATOON else "defend"]
 	var platoons: Array[Vector2i] = unit.platoons

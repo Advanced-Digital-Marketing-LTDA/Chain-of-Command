@@ -217,7 +217,7 @@ fn tanks_behind_the_line(wars: usize) -> impl Iterator<Item = War> {
 #[test]
 fn two_men_of_a_squad_go_after_a_tank_when_told() {
     let (mut destroyed, mut tried) = (0, 0);
-    for mut war in tanks_behind_the_line(24) {
+    for mut war in tanks_behind_the_line(60) {
         let carried = |war: &War| men_of(war, 1).iter().map(|man| man.charges).sum::<u32>();
         let before = carried(&war);
         for _ in 0..3 {

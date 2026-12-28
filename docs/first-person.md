@@ -1,8 +1,67 @@
 # First person
 
-Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon Leader in first person. This is a plan, and step 11 of the [pilot plan](pilot-plan.md) builds it. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon Leader in first person. Step 11 of the [pilot plan](pilot-plan.md) builds them. Terms are in the [glossary](../CONTEXT.md).
 
-## The squad
+## What is built
+
+**The rifle**
+
+- It looks like the [M/27 "Pystykorva"](https://www.jaegerplatoon.net/RIFLES2.htm), the most common rifle of the Finnish front-line infantry, with the two ears beside its front sight that gave it its name, Finnish for "spitz".
+- The right mouse button looks over its iron sights.
+- It is a bolt action rifle. The bolt takes 2 seconds, or 5 rounds fired take about 10 seconds. The magazine holds [5 rounds](https://en.wikipedia.org/wiki/Mosin%E2%80%93Nagant).
+- An empty magazine takes a clip of 5 rounds in 5 seconds. One that is partly full takes single rounds, 1.5 seconds each.
+- Every soldier with a rifle, on both sides, works the bolt and reloads in the same way. A Soviet manual expects [10 aimed rounds a minute](https://royallib.com/read/ministerstvo_oboroni_soyuza_ssr/nastavlenie_po_strelkovomu_delu_vintovka_obr_189130_g_i_karabini_obr_1938_g_i_obr_1944_g.html).
+
+**Who hits**
+
+- The player aims, and the character's skill decides how far the shot goes astray. Someone average is off by up to 0.8 metres at 100 metres on their feet, and by 40% less when they crouch.
+- Running makes it three times worse, and shooting without the sights four times.
+- A bullet hits whatever is in its way first: a man, a tank, a tree or the ground.
+- [Skill and experience](skill-and-experience.md#shooting) has the numbers for every soldier.
+
+**The squad**
+
+- The player can take over any of the 54 platoons and any squad in them.
+- The Platoon Leader's Orders are shouted or carried by a Runner. The Squad Leader answers, reports and can lie. Lies and a squad that leaves its line show up in the roll call at the end of the day.
+- Whoever falls can take over someone else at once, but not the same Post on that day.
+
+**The maps**
+
+- The Squad Leader's map shows where the rest of the platoon is: the Platoon Leader, the other squads and the own one.
+- The Platoon Leader's map shows where the rest of the company is, as last reported.
+- Both show the Order too. Enemies, flags, guns and other companies are only on the General's map.
+
+## What is left
+
+Runners you can see, wounds, weapons to pick up, grenades, caches in bunkers, a platoon of four squads, every man real within 1 km, and squad tactics by skill. [Bullet drop](#bullet-drop) comes later.
+
+## Bullet drop
+
+**Plan only.** Bullets fly straight and arrive at once in the game today. This is what replaces that.
+
+| | Finnish rifles (M/27, M/28-30) | Soviet Mosin-Nagant 1891/30 |
+| --- | --- | --- |
+| Bullet | [D166, 13.0 g](https://lapua.com/product/762-cal-d166-fmjbt-bullet-130-g-200-gr), used since 1936 | [Light ball L, 9.6 g](https://en.wikipedia.org/wiki/7.62%C3%9754mmR) |
+| Speed at the muzzle | [about 700 m/s](https://forum.cartridgecollectors.org/t/patruunan-jva-0221-7-62-kiv-d166-suorituskyky/30743) | [865 m/s](https://en.wikipedia.org/wiki/7.62%C3%9754mmR) |
+| Drag (G7 ballistic coefficient) | [0.224](https://lapua.com/product/762-cal-d166-fmjbt-bullet-130-g-200-gr) | 0.185 |
+
+How far a bullet falls below the line of the barrel, and how long it flies:
+
+| Distance | Finnish D166 | Soviet light ball |
+| --- | --- | --- |
+| 100 m | 11 cm, 0.15 s | 7 cm, 0.12 s |
+| 200 m | 46 cm, 0.32 s | 31 cm, 0.26 s |
+| 300 m | 1.1 m, 0.50 s | 75 cm, 0.41 s |
+| 400 m | 2.2 m, 0.71 s | 1.5 m, 0.59 s |
+| 500 m | 3.7 m, 0.95 s | 2.5 m, 0.79 s |
+
+The table is calculated for -20 °C at sea level with the G7 drag curve. The heavy Finnish bullet starts slower and falls more, but keeps its speed better.
+
+- **Flight:** a bullet moves through the air in every step, slows down and falls. It hits what is in its way then, so a running man has to be led.
+- **Sights:** the rear sight gets a range, which the player sets.
+- **Everyone:** the AI on both sides aims with the same bullets, and their skill includes judging the distance.
+
+## The real squad
 
 - **Squad Leader:** a corporal with the weapon a real one had. A Finnish one carried [a rifle](https://www.jaegerplatoon.net/FORMATIONS3.htm). A Soviet one had [a self-loading SVT rifle](https://www.opoccuu.com/shtaty-strelkovyh-podrazdelenij-rkka.htm) by the table of April 1941.
 - **Finnish platoon of 1939:** [a lieutenant, a sergeant, two messengers and four squads](https://www.jaegerplatoon.net/FORMATIONS3.htm). Two are rifle squads of 10 men with one submachine gun, and two are squads of 7 men with a light machine gun.
@@ -22,7 +81,7 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 
 ## Commanding the squad
 
-The player looks at a place and presses a key. The keys match the Platoon Leader's. The first commands are:
+The player looks at a place and presses a key. The keys match the Platoon Leader's. The commands are:
 
 - Go there
 - Attack
@@ -47,7 +106,7 @@ Runners are real men who run across the Battlefield: from Headquarters to the pl
 ## What is on the screen
 
 - Enemies are never marked.
-- The player has a compass, binoculars and a paper map that shows only what was reported.
+- The player has a compass, binoculars and a paper map of their own platoon or company.
 
 ## How far every man is real
 

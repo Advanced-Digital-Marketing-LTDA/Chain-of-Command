@@ -312,6 +312,7 @@ impl Battle {
             to,
             weapon: Weapon::Cannon,
             at: now,
+            ends_above: Shot::AT_THE_BELT,
         });
         let throws = match tank.model {
             Model::T26 => SMALL_SHELL,
@@ -386,6 +387,7 @@ impl Battle {
             to: bunker.spot,
             weapon: Weapon::Cannon,
             at: now,
+            ends_above: Shot::AT_THE_BELT,
         });
         if random.chance(CANNON_AIM) {
             self.lose_a_bunker(index, random, events);
@@ -409,11 +411,11 @@ impl Battle {
         events.push(Event::BunkerLost);
     }
 
-    /// Anyone close enough to a tank throws a charge at it. The Platoon Leader does it by hand.
+    /// Anyone close enough to a tank throws a charge at it. The Platoon Leader and the player do it by hand.
     pub(crate) fn throw_charges(&mut self, now: u64, random: &mut SeededRandom) {
         for tank in 0..self.tanks.len() {
             for man in 1..self.fighters.len() {
-                if self.can_throw(man, tank, now) {
+                if !self.fighters[man].by_hand && self.can_throw(man, tank, now) {
                     self.throw(man, tank, now, random);
                 }
             }
@@ -441,12 +443,13 @@ impl Battle {
         fighter.charges -= 1;
         fighter.next_throw_at = now + NEXT_THROW;
         fighter.heading = fighter.spot.heading_to(to);
-        let placed = fighter.hunts.is_some() || fighter.role == Role::Leader;
+        let placed = fighter.hunts.is_some() || fighter.role == Role::Leader || fighter.by_hand;
         self.shots.push(Shot {
             from: fighter.spot,
             to,
             weapon: Weapon::Charge,
             at: now,
+            ends_above: Shot::AT_THE_BELT,
         });
         if random.chance(if placed { PLACED } else { THROWN }) {
             self.tanks[tank].state = TankState::Destroyed;
@@ -499,7 +502,10 @@ impl Battle {
     /// Without the player, a squad keeps down while tanks come ahead of their infantry, and goes
     /// after a tank that is on its own.
     pub(crate) fn squads_decide(&mut self) {
-        for squad in 0..self.squads() {
+        for squad in (0..self.squads())
+            .filter(|squad| self.led != Some(*squad))
+            .collect::<Vec<_>>()
+        {
             let Some(middle) = self.middle_of(squad) else {
                 continue;
             };
@@ -509,6 +515,7 @@ impl Battle {
                     && !soviet.fallen
                     && soviet.spot.z > LINE - SQUADS_OPEN_FIRE_WITHIN
             });
+            self.holds_fire[squad] = false;
             self.down[squad] = self.tanks.iter().any(coming) && !infantry_close;
             let hunted = |tank: usize| {
                 let mut men = self.fighters.iter();
@@ -528,7 +535,7 @@ impl Battle {
     }
 
     /// The middle of a squad's men, if any are left.
-    fn middle_of(&self, squad: usize) -> Option<Spot> {
+    pub(crate) fn middle_of(&self, squad: usize) -> Option<Spot> {
         let (mut x, mut z, mut men) = (0.0, 0.0, 0);
         for fighter in &self.fighters {
             if fighter.role == Role::Finn(squad) && fighter.can_fight() {

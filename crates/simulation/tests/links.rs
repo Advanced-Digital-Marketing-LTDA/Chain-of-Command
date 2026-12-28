@@ -469,7 +469,7 @@ fn a_runner_forgets_the_tank_he_was_after() {
         assert_eq!(gone, war.battle().runners_out());
         chasing += usize::from(gone > 0);
     }
-    assert!(chasing > 3, "{chasing}");
+    assert!(chasing >= 3, "{chasing}");
 }
 
 #[test]

@@ -120,7 +120,9 @@ func show_ground(around: Vector2) -> void:
 		_load_piece(next)
 
 
-func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2) -> void:
+## Everyone who moves, for a camera that shows this many metres. In first person the player isn't there to
+## see, and neither are the rings around their squads.
+func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, shown: float, in_first_person: bool) -> void:
 	show_ground(around)
 	_show_barbed_wire(war.gaps(), around)
 	_draw_lines(_wire, war.wire(), 0.6)
@@ -134,6 +136,8 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2) ->
 	finns.append_array(war.fighter_transforms("engineers", false))
 	_place(_finns.multimesh, finns)
 	_place(_soviets.multimesh, war.fighter_transforms("soviets", false))
+	var is_the_leader := in_first_person and war.post() == "platoon_leader"
+	_leader.visible = not is_the_leader
 	_place(_leader.multimesh, war.fighter_transforms("leader", false))
 	var fallen_finns := war.fighter_transforms("finns", true)
 	fallen_finns.append_array(war.fighter_transforms("leader", true))
@@ -147,11 +151,11 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2) ->
 	_fill(_other_dead_soviets.multimesh, war.other_dead("soviets", around, PEOPLE_WITHIN))
 	_stain_the_snow([_fallen_finns, _fallen_soviets, _other_dead_finns, _other_dead_soviets])
 	var chosen: Array[Transform3D] = []
-	for squad in chosen_squads:
+	for squad: int in [] if in_first_person else chosen_squads:
 		for man in war.squad_transforms(squad):
 			chosen.append(Transform3D(Basis.IDENTITY, _on_the_ground(man.origin, 0.1)))
 	_place(_chosen.multimesh, chosen)
-	_gunfire.show_shots(war.gunfire(around, PEOPLE_WITHIN), get_viewport().get_camera_3d().size)
+	_gunfire.show_shots(war.gunfire(around, PEOPLE_WITHIN, in_first_person), shown)
 	var cuts: Array[Transform3D] = []
 	for cut in war.wire_cuts():
 		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))

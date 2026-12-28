@@ -148,6 +148,10 @@ impl Works {
     }
 
     /// Whether the platoon is somewhere that nothing was built.
+    pub(crate) fn site(&self) -> Option<&Site> {
+        self.site.as_ref()
+    }
+
     pub fn are_missing(&self) -> bool {
         self.site.is_some_and(|site| !site.is_built)
     }

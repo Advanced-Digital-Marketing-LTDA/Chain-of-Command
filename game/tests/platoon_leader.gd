@@ -19,15 +19,15 @@ func play() -> void:
 	check(war.reports()[0].written_claim == "will_obey", "the answer goes back as a Confirmation")
 	check(war.answer_given() == "obey" and not war.is_paused(), "answering starts the day")
 
-	var start := war.leader_spot()
+	var start := war.player_spot()
 	await press_key(KEY_W)
 	await frames(60)
 	await release_key(KEY_W)
-	var ran := war.leader_spot() - start
+	var ran := war.player_spot() - start
 	check(ran.x < -1.0 and absf(ran.x - ran.y) < 0.01, "W runs up the screen")
-	var stopped := war.leader_spot()
+	var stopped := war.player_spot()
 	await frames(30)
-	check(war.leader_spot().distance_to(stopped) < 0.2, "letting go stops")
+	check(war.player_spot().distance_to(stopped) < 0.2, "letting go stops")
 
 	var others := war.squad_transforms(0)
 	await press_key(KEY_3)
@@ -76,20 +76,20 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return _have_gone(before) >= 2, 1)
 	check(_have_gone(before) == 2, "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
-	check(not reads("What Headquarters has told you"), "the map stays closed")
+	check(not reads("Your company"), "the map stays closed")
 	await press_key(KEY_M)
-	check(reads("What Headquarters has told you"), "M opens the map")
+	check(reads("Your company"), "M opens the map")
 	check(reads("Click a place to march there"), "the map can be clicked")
 	await press_key(KEY_M)
-	check(not reads("What Headquarters has told you"), "M closes it again")
+	check(not reads("Your company"), "M closes it again")
 	await press_key(KEY_H)
 	check(not reads("WASD  run"), "H hides the keys")
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 
 	var lied := false
-	if not war.leader_has_fallen():
-		await press_key(KEY_R)
+	if not war.player_has_fallen():
+		await press_key(KEY_N)
 		for claim: String in ["We are holding", "We are pulling back", "We need help"]:
 			check(offers(claim), "a Report can say: " + claim)
 		check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
@@ -100,7 +100,7 @@ func play() -> void:
 		check(reads("Losses to write: %d.  The truth: %d." % [losses + 1, losses]), "the losses can be a lie")
 		var written := war.reports().size()
 		await press_button("We need help")
-		check(war.reports().size() == written + 1, "R sends a Report")
+		check(war.reports().size() == written + 1, "N sends a Report")
 		check(war.reports()[-1].written_losses == losses + 1 and war.reports()[-1].is_lie, "the lie is in it")
 		lied = true
 	await fast_forward_until(_over_or_ordered)
@@ -116,7 +116,7 @@ func play() -> void:
 	await _fill_the_table_of_reports()
 	var over := war.save()
 	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
-	if war.leader_has_fallen():
+	if war.player_has_fallen():
 		trust = 50
 	else:
 		check(reads("Trust of your squads: %d" % trust), "the day ends with what the squads think")
@@ -156,7 +156,7 @@ func _have_gone(before: Array[Transform3D]) -> int:
 
 
 func _has_a_tank_close() -> bool:
-	return game.war.tank_transforms(false).any(func(tank: Transform3D) -> bool: return Vector2(tank.origin.x, tank.origin.z).distance_to(game.war.leader_spot()) < 60.0)
+	return game.war.tank_transforms(false).any(func(tank: Transform3D) -> bool: return Vector2(tank.origin.x, tank.origin.z).distance_to(game.war.player_spot()) < 60.0)
 
 
 func _over_or_ordered() -> bool:

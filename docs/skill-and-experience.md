@@ -13,7 +13,19 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 - Soldiers have three: shooting, fieldcraft (staying hidden and using cover) and nerve (Morale falls more slowly).
 - Officers have three more: leading (keeps up their men's Morale), judgement (when to hold, fall back or ask for help) and reporting (fewer wrong numbers and places).
 - Later, jobs have their own. Radio men garble less, engineers repair faster and machine gunners hit more. They get better by doing the job.
-- The Finns start a little better in fieldcraft and nerve, because they know the woods and the cold. The Soviets shoot as well as they do.
+- The Finns start a little better in fieldcraft and nerve, because they know the woods and the cold. They also [shoot better](#shooting).
+
+## Shooting
+
+- **Every soldier has a skill** at shooting, on both sides. It decides how often they hit, for the player's character too.
+- **Finns** hit 20% more often than average, and **Soviets** 20% less often. That makes a Finn half again as good.
+- **Every day** makes each soldier 1% better, on top of what fights teach.
+
+The sources support the direction, and the 20% is the game's own number:
+
+- Finns were [better marksmen on average](https://content.e-bookshelf.de/media/reading/L-7703991-779c58a0ee.pdf).
+- The Soviet artillery chief Voronov noted [how thoroughly the Finns trained to shoot](https://www.americanrifleman.org/content/snipers-below-freezing-an-assessment-of-finnish-soviet-sniping-in-the-winter-war/).
+- The Red Army's own Order 113 of December 1938 complained that [its men were badly trained to shoot](https://en.topwar.ru/140772-odnim-mahom-vermaht-pobivahom-ili-rkka-v-1938-godu.html).
 
 ## Experience
 

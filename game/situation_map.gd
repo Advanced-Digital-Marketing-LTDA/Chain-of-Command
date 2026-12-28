@@ -15,6 +15,8 @@ const ORDERED := Color(0.75, 0.3, 0.0)
 ## The platoon is where it was ordered to be if it is this close, in metres.
 const ORDERED_WITHIN := 200.0
 const PLATOON := Vector2(26.0, 18.0)
+## The size of a squad, and three of them that of a platoon.
+const OWN_SIGN := "•"
 ## A platoon on the whole map. It grows to its full size as one looks closer, by its part of the front.
 const PLATOON_AT_LEAST := Vector2(11.0, 9.0)
 const FRONT := 110.0
@@ -71,6 +73,9 @@ var _own := Vector2.INF
 ## Where its Order wants it, and where it is marching to.
 var _ordered_to := Vector2.INF
 var _marches_to := Vector2.INF
+## What the player leads, in words, and how close it has to be to where its Order wants it.
+var own_name := "Your platoon"
+var ordered_within := ORDERED_WITHIN
 ## Whether it is too small for the times of Reports.
 var is_small := false
 ## Where there is text already.
@@ -113,6 +118,11 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 func show_only_around(at: Vector2, reach: Vector2) -> void:
 	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
+	queue_redraw()
+
+
+func show_everything() -> void:
+	_ground.shown = Rect2(Vector2.ZERO, _ground.metres())
 	queue_redraw()
 
 
@@ -194,9 +204,9 @@ func _mark_near(at: Vector2) -> int:
 	return nearest
 
 
-## A platoon is its own sign.
+## A platoon or a squad is its own sign.
 func _has_a_sign(mark: Dictionary) -> bool:
-	return mark.size != "•••"
+	return not mark.size.begins_with(OWN_SIGN)
 
 
 ## Where the sign of a mark is: above the middle of its platoons.
@@ -276,7 +286,7 @@ func _get_tooltip(at: Vector2) -> String:
 
 
 func _draw_own() -> void:
-	if _ordered_to.distance_to(_own) > ORDERED_WITHIN:
+	if _ordered_to.distance_to(_own) > ordered_within:
 		var to := spot(_ordered_to)
 		draw_dashed_line(spot(_own), to, ORDERED, 2.5, 9.0)
 		draw_arc(to, 11.0, 0.0, TAU, 32, ORDERED, 3.0, true)
@@ -288,7 +298,7 @@ func _draw_own() -> void:
 	draw_rect(box.grow(5.0), INK)
 	draw_rect(box.grow(3.0), CHOSEN)
 	draw_rect(box, FINNISH)
-	_write_above(spot(_own) - Vector2(0.0, PLATOON.y / 2.0 + 10.0), "Your platoon", INK)
+	_write_above(spot(_own) - Vector2(0.0, PLATOON.y / 2.0 + 10.0), own_name, INK)
 
 
 func _draw_target() -> void:

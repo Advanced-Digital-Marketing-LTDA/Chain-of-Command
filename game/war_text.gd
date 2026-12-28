@@ -10,6 +10,9 @@ const TASKS: Dictionary[String, String] = {
 	"defend": "Hold the ground %s",
 	"attack": "Attack the Soviets %s and take that ground",
 	"withdraw_to": "Pull back to the ground %s and hold it",
+	"squad_hold": "Hold the line %s",
+	"squad_withdraw": "Pull back to the place %s and hold it",
+	"squad_follow": "Follow me",
 }
 const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company", "7th Company", "8th Company", "9th Company"]
 const BATTALIONS: Array[String] = ["1st Battalion", "2nd Battalion", "3rd Battalion"]
@@ -40,6 +43,9 @@ const REASONS: Dictionary[String, String] = {
 	"defend": "so your company's line has no gap",
 	"attack": "so your company can throw the Soviets back",
 	"withdraw_to": "so your company isn't cut off",
+	"squad_hold": "so the platoon's line has no gap",
+	"squad_withdraw": "so your squad isn't cut off",
+	"squad_follow": "so the platoon stays together",
 }
 const CLAIMS: Dictionary[String, String] = {
 	"holding": "We are holding",
@@ -187,6 +193,20 @@ static func order(given: Dictionary) -> String:
 	if "%s" in task:
 		task %= where(given.to)
 	return "%s, %s." % [task, REASONS[given.task]]
+
+
+## An Order to the player's squad, with the way there from where they are.
+static func squad_order(given: Dictionary, from: Vector2i) -> String:
+	var task: String = TASKS[given.task]
+	if "to" in given:
+		task %= a_short_way(given.to - from)
+	return "%s, %s." % [task, REASONS[given.task]]
+
+
+## A few metres in words, such as "40 m north of you".
+static func a_short_way(way: Vector2i) -> String:
+	var metres := roundi(way.length() / 10.0) * 10
+	return "%d m %s of you" % [metres, direction(way)] if metres else "where you are"
 
 
 ## What a unit writes. The enemies are those it writes about, if there are any.

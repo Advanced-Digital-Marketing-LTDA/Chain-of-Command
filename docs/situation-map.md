@@ -52,12 +52,12 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
 - It is the same battle, with the same days, and an AI Branch General in command.
 - The platoon can go anywhere in the Sector, on its own decision or by Order. The ground is that of the map, one to one: woods, swamps, ice, roads, rivers, villages, hills and one unbroken trench. It loads as the player goes, up to the edge of the map.
-- The camera is free. The arrow keys or a drag with the middle button move it, the wheel zooms, and V brings it back. Squads go somewhere only when a right click sends them.
+- P switches between the view from above and [first person](first-person.md). From above, the camera is free. The arrow keys or a drag with the middle button move it, the wheel zooms, and V brings it back. Squads go somewhere only when the player sends them.
 - The platoons next to the player's, the Soviets they fight and the dead of both sides are drawn too. Whoever a shell or a bullet killed stays where he fell until midnight.
 - Shells of the Finnish guns burst where they land, and kill men of both sides.
-- The small map in the corner shows where the platoon is. M opens the whole Sector, and a click there makes the platoon march to that place.
-- The map shows its own men, neighbors where the player was last told they are, and enemies seen or reported.
-- Tab, or the button at the top, switches between the Branch General and the Platoon Leader at any time. The battle carries on, and the AI leads the Post that was left. It starts from the Orders that the player gave.
+- The small map in the corner shows where the platoon is. M opens the big map, and a click there makes the platoon march to that place.
+- Both maps show only where the rest of the company is, as last reported, and the Order. The Squad Leader's map shows only the rest of the platoon.
+- Tab, or a button at the top, switches between the Branch General, the Platoon Leader and the Squad Leader at any time. The General can also pick any platoon on the map and lead it, or one of its squads. The battle carries on, and the AI leads the Post that was left. It starts from the Orders that the player gave.
 
 ## Numbers from history
 

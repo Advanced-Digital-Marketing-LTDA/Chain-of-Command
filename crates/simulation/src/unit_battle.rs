@@ -3,10 +3,10 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{
-    ATTACK, BEHIND_THE_LINE, BETWEEN_WAVES, BREAKTHROUGH, COVERS_FROM, CUTTERS, EDGE, FIELD_EDGE,
-    FINNISH_AIM, FIRST_WAVE, FURTHEST_SHOT, LIES_DOWN, MACHINE_GUN_RELOAD, MARCH, MEN_IN_A_WAVE,
-    MEN_IN_THE_RESERVE, NEAREST_START, PLATOON, REAR, RELOAD, SOVIET_AIM, SQUADS_OPEN_FIRE_WITHIN,
-    STORM, WAVE_BREAKS_AT, WAVES,
+    AIMED, ATTACK, BEHIND_THE_LINE, BETWEEN_WAVES, BREAKTHROUGH, COVERS_FROM, CUTTERS, EDGE,
+    FIELD_EDGE, FINNISH_AIM, FIRST_WAVE, FURTHEST_SHOT, LIES_DOWN, MACHINE_GUN_RELOAD, MARCH,
+    MEN_IN_A_WAVE, MEN_IN_THE_RESERVE, NEAREST_START, PLATOON, REAR, RIFLE_TAKES, SOVIET_AIM,
+    SQUADS_OPEN_FIRE_WITHIN, STORM, WAVE_BREAKS_AT, WAVES,
 };
 use crate::footing::Footing;
 use crate::ground::{BARBED_WIRE, CUTTING_TAKES, LINE, hit_by_shells};
@@ -386,7 +386,7 @@ impl UnitBattle {
         if !down && !attack.beaten {
             // Those who run don't shoot.
             let part = if attack.lies_at_the_wire() { 1.0 } else { 0.5 };
-            let shots = shots(attack.men, RELOAD) * part;
+            let shots = rounds(attack.men) * part;
             attack.shoots = closeness > 0.0;
             let mut aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
             if waits {
@@ -426,7 +426,7 @@ impl UnitBattle {
 
     fn platoon_shoots(&mut self, attack: &mut Attack, closeness: f32, random: &mut SeededRandom) {
         // The Platoon Leader has other things to do.
-        let rifles = shots(self.standing().saturating_sub(1), RELOAD);
+        let rifles = rounds(self.standing().saturating_sub(1));
         let mut aim = FINNISH_AIM * PLATOON_FIRE * closeness * attack.cover().chance_left();
         aim *= self.odds.ours;
         if attack.lies_at_the_wire() {
@@ -634,6 +634,12 @@ impl Attack {
 /// Metres covered at this pace in one piece of the battle.
 pub(crate) fn metres(pace: f32) -> f32 {
     pace * UnitBattle::PIECE as f32
+}
+
+/// Rounds that this many rifles fire in one piece of a fight, each counting for as many as it hits more
+/// often.
+pub(crate) fn rounds(rifles: usize) -> f32 {
+    shots(rifles, RIFLE_TAKES) * AIMED
 }
 
 /// Shots that this many weapons fire in one piece of the battle.

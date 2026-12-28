@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://general_screen.gd" id="6"]
 [ext_resource type="Script" path="res://post_choice.gd" id="7"]
 [ext_resource type="Script" path="res://day_end.gd" id="8"]
+[ext_resource type="Script" path="res://first_person.gd" id="9"]
+[ext_resource type="Script" path="res://eye_level.gd" id="10"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -38,6 +40,9 @@ size = 60.0
 near = 1.0
 far = 400.0
 
+[node name="FirstPerson" type="Camera3D" parent="."]
+script = ExtResource("9")
+
 [node name="Battlefield" type="Node3D" parent="."]
 script = ExtResource("2")
 
@@ -67,6 +72,11 @@ material_override = SubResource("Snow_1")
 [node name="Ruins" type="MultiMeshInstance3D" parent="Battlefield"]
 
 [node name="Hud" parent="." instance=ExtResource("4")]
+
+[node name="EyeLevel" type="CanvasLayer" parent="."]
+layer = 0
+visible = false
+script = ExtResource("10")
 
 [node name="GeneralScreen" type="CanvasLayer" parent="."]
 layer = 0
