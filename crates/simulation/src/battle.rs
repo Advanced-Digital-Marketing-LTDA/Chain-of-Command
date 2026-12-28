@@ -1193,6 +1193,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_squad_is_as_seasoned_as_its_own_men() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        for man in &mut battle.fighters {
+            if man.role == Role::Finn(1) {
+                man.morale = man.morale.with_experience(1.0);
+            }
+        }
+        assert_eq!(battle.seasoning(0), Some(Seasoning::Green));
+        assert_eq!(battle.seasoning(1), Some(Seasoning::Veteran));
+        for man in &mut battle.fighters {
+            man.fallen = man.role == Role::Finn(1);
+        }
+        assert_eq!(battle.seasoning(1), None);
+    }
+
+    #[test]
+    fn a_man_shoots_and_hides_as_well_as_his_skills_and_experience_allow() {
+        let mut man = Battle::new(&mut SeededRandom::new(1)).fighters[1].clone();
+        man.skills = Skills {
+            shooting: 0.8,
+            fieldcraft: 1.2,
+        };
+        for (experience, shoots, hides) in [(0.0, 0.8, 1.2), (1.0, 1.2, 1.8)] {
+            man.morale = man.morale.with_experience(experience);
+            assert!((man.shoots() - shoots).abs() < 1e-5 && (man.hides() - hides).abs() < 1e-5);
+        }
+    }
+
+    #[test]
     fn a_platoon_takes_all_its_men_to_a_new_line() {
         let random = &mut SeededRandom::new(1);
         let usual = Morale::usual(50, 1.0);

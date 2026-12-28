@@ -211,7 +211,8 @@ fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
                 .all(|(point, holder)| point.belongs_to == Side::Finns || holder == Side::Finns);
             match sector.victory().unwrap() {
                 Victory::Points => assert!(of_theirs),
-                _ => assert!(soviets_standing(&sector) < 200),
+                Victory::WipedOut => assert_eq!(soviets_standing(&sector), 0),
+                Victory::Surrender => assert!((1..200).contains(&soviets_standing(&sector))),
             }
             won += 1;
         }
@@ -947,7 +948,7 @@ fn a_day_is_lost_when_a_major_point_is() {
             held += 1;
         }
     }
-    assert!(held > 2 && lost > 5, "{held} {lost}");
+    assert!(held > 5 && lost > 5, "{held} {lost}");
 }
 
 /// Shells reported enemies and sends the companies behind the line wherever a Report asks for help.
@@ -1183,7 +1184,7 @@ fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
         }
     }
     let [open, woods] = attacks.map(|(count, lost)| f64::from(lost as u32) / f64::from(count));
-    assert!(open > 1.25 * woods, "{attacks:?}");
+    assert!(open > 1.7 * woods, "{attacks:?}");
 }
 
 #[test]

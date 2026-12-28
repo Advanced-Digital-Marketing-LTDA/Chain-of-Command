@@ -463,6 +463,7 @@ fn cover(at: Point) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::battle::PLATOON;
 
     #[test]
     fn a_platoon_whose_men_have_all_run_gathers_behind_once_they_are_calm() {
@@ -479,5 +480,32 @@ mod tests {
         assert!(platoon.rests(1, usual, 0));
         assert_eq!((platoon.men(), platoon.away()), (30, 0));
         assert!((platoon.at.distance(post) - 800.0).abs() < 50.0);
+    }
+    /// What the same attacks cost platoons on this ground, away from the trenches.
+    fn losses_on(ground: Ground) -> usize {
+        let anywhere = (0..7_000).step_by(100).map(|east| Point {
+            east: east as f32,
+            north: 1_900.0,
+        });
+        let mut there = anywhere
+            .filter(|at| Terrain::summa().ground(*at) == ground && !Terrain::is_entrenched(*at));
+        let at = there.next().expect("there is some");
+        let attack = |seed| {
+            let random = &mut SeededRandom::new(seed);
+            let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+            platoon.is_attacked_by(0, Attackers::new(50, 0), 0, true, random);
+            let mut now = 0;
+            while platoon.fights_on(now, random).is_none() {
+                now += UnitBattle::PIECE;
+            }
+            PLATOON - platoon.men()
+        };
+        (0..400).map(attack).sum()
+    }
+
+    #[test]
+    fn the_same_attack_costs_more_men_in_the_open() {
+        let (open, woods) = (losses_on(Ground::Open), losses_on(Ground::Woods));
+        assert!(2 * open > 3 * woods, "{open} {woods}");
     }
 }
