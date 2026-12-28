@@ -371,6 +371,23 @@ fn the_ai_goes_on_with_whatever_post_the_player_leaves() {
 }
 
 #[test]
+fn a_fallen_leader_cannot_lead_the_platoon_again_that_day() {
+    let mut fell = 0;
+    for seed in 0..12 {
+        let mut front = Front::new(seed);
+        if !play_until(&mut front, |front| front.war().battle().leader().fallen) {
+            continue;
+        }
+        if front.war().ending().is_none() && front.can_switch() {
+            front.switch();
+            assert!(!front.can_switch());
+            fell += 1;
+        }
+    }
+    assert!(fell > 0);
+}
+
+#[test]
 fn a_general_plays_on_after_midnight_and_can_lead_the_platoon_on_the_next_day() {
     let mut front = Front::of_a_general(2);
     assert!(!front.is_led());

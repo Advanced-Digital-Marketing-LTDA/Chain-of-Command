@@ -255,7 +255,8 @@ impl Front {
     /// their platoon can't lead it before tomorrow.
     pub fn can_switch(&self) -> bool {
         let is_underway = !self.sector.is_day_over() && self.sector.winner().is_none();
-        is_underway && (self.is_led || self.war.ending().is_none())
+        let can_be_led = self.war.ending().is_none() && !self.war.battle().leader().fallen;
+        is_underway && (self.is_led || can_be_led)
     }
 
     /// The player takes over the other Post, and the AI the one they leave. Everything else goes on.

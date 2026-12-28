@@ -358,9 +358,11 @@ impl Unit {
     /// Whether all of its platoons that can attack are close enough to this one to do it together.
     pub(crate) fn attacks_together(&self, index: usize) -> bool {
         let from = self.platoons[index].at;
-        self.platoons[index].attacks_alone
+        self.platoons[index].attacks_alone.is_some()
             || self.platoons.iter().all(|other| {
-                let is_up = other.way.is_empty() || other.at.distance(from) <= TOGETHER;
+                let is_up = other.way.is_empty()
+                    || other.at.distance(from) <= TOGETHER
+                    || other.attacks_alone.is_some();
                 is_up || !other.can_attack()
             })
     }
@@ -790,7 +792,7 @@ impl Unit {
         let platoon = &mut self.platoons[index];
         if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
             platoon.is_beaten = false;
-            platoon.attacks_alone = attacks;
+            platoon.attacks_alone = Some(attacks);
             platoon.sets_out(self.posts[index]);
         }
         self.is_expected = true;
@@ -799,7 +801,8 @@ impl Unit {
 
     /// Whether this platoon goes for enemies on its way.
     pub(crate) fn attacks(&self, index: usize) -> bool {
-        self.stance == Stance::Attacking || self.platoons[index].attacks_alone
+        let alone = self.platoons[index].attacks_alone;
+        alone.unwrap_or(self.stance == Stance::Attacking)
     }
 
     /// When it next hears something, or Headquarters hears from it.
@@ -834,7 +837,7 @@ impl Unit {
         self.is_expected = true;
         self.men_here = self.believed();
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
-            platoon.attacks_alone = false;
+            platoon.attacks_alone = None;
             if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
                 platoon.sets_out(post);
@@ -905,7 +908,7 @@ impl Unit {
             self.is_expected = false;
             self.stance = Stance::Defending;
             for platoon in &mut self.platoons {
-                platoon.attacks_alone = false;
+                platoon.attacks_alone = None;
             }
         }
         let at_its_post = |(it, post): (&Platoon, Point)| {
@@ -1022,6 +1025,30 @@ mod tests {
             unit.platoons[2].at = Point { east, north };
             assert_eq!(unit.telephone().is_some(), has_one, "{east} {north}");
         }
+    }
+
+    #[test]
+    fn a_platoon_sent_by_itself_attacks_only_if_told_to() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        for (stance, together) in [(Stance::Attacking, true), (Stance::Defending, false)] {
+            unit.stance = stance;
+            for (alone, attacks) in [(None, together), (Some(true), true), (Some(false), false)] {
+                unit.platoons[1].attacks_alone = alone;
+                assert_eq!(unit.attacks(1), attacks);
+                assert_eq!(unit.attacks(0), together);
+            }
+        }
+    }
+
+    #[test]
+    fn the_others_do_not_wait_for_a_platoon_sent_somewhere_else() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        let far = unit.platoons[1].at;
+        unit.platoons[1].at.north -= 2.0 * TOGETHER;
+        unit.platoons[1].way = vec![far];
+        assert!(!unit.attacks_together(0));
+        unit.platoons[1].attacks_alone = Some(false);
+        assert!(unit.attacks_together(0));
     }
 
     #[test]
