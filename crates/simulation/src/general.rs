@@ -279,6 +279,7 @@ impl General {
     }
 
     /// Sends men on skis to those who were seen last, from the nearest company that has none out yet.
+    /// Only ten of its men go. The company stays at its post and can still be sent to help.
     fn raids(&self, sector: &mut Sector) {
         let now = sector.steps();
         let mut sent = vec![false; sector.units().len()];

@@ -450,7 +450,8 @@ fn others_take_over_when_the_hunters_fall() {
     for seed in 0..40 {
         let mut war = general(seed);
         let mut withdrew = false;
-        // The hunters can fall in the very second in which this looks.
+        // Squads decide once a second, so nobody hunts for the rest of the second in which the hunters
+        // fall. In the next one, others have to.
         let mut nobody_hunted = false;
         while war.ending().is_none() && !withdrew {
             let mut nobody_hunts = false;
