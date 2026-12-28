@@ -8,7 +8,8 @@ From playing the wider map. They belong to step 10 and are being built.
 
 - **Shells you can see:** shells of both sides fall on the ground the platoon stands on, with effects, and the General's map shows them too.
 - **Shells that kill:** how far from the burst a shell can kill follows historical values for the most common shell size. Soldiers of both sides who are hit are shown as dead.
-- **Historical troop numbers:** both sides get the number of men who really fought on this ground, which closes the gaps between platoons.
+- **Historical troop numbers:** both sides get the number of men who really fought on this ground, which closes the gaps between platoons. They come in the units that were really there: regiments, battalions, companies and platoons. The General sees every platoon with the number of its company.
+- **Command by unit size:** a button on the General's map shows only regiments, battalions, companies or platoons. An Order to one of them moves everyone in it, so a whole mass of men can be sent to one place at once.
 - **A map that zooms:** the General's map zooms in to about 100 metres. Today's view stays the normal one. Unit signs show the exact place they stand for, so shells aimed at a sign land there.
 - **One trench line:** the trench runs on without cuts. Trees, swamps and hills stand where the map has them, one to one.
 - **A free camera:** the Platoon Leader's camera can move away from them, and squads can be sent to any place it shows.
