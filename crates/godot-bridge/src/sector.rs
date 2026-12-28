@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    CALLED_OFF_AFTER, Claim, Mission, Order, SectorCommand, Side, StrategicPoint, Strength, Task,
-    Temperament, Unit, Victory,
+    BATTALION, CALLED_OFF_AFTER, Claim, Mission, Order, SectorCommand, Side, StrategicPoint,
+    Strength, Task, Temperament, Unit, Victory,
 };
 
 use crate::map::{place, vector};
@@ -15,7 +15,7 @@ use crate::{
 impl WarSession {
     /// Every company as the Branch General knows it, with what its commander and the Branch General
     /// think of each other. `platoons` are where its newest Report puts
-    /// those that are left, and `written_at` is when that was, or the start of the day.
+    /// those that are left, `platoon_numbers` says which ones those are, and `written_at` is when that was, or the start of the day.
     #[func]
     fn units(&self) -> Array<VarDictionary> {
         let sector = self.session.sector();
@@ -26,9 +26,13 @@ impl WarSession {
             let sent = unit.dispatches().radio();
             let coming = sent.filter(|(trip, _)| now <= *trip.due().end());
             let platoons = known.platoons.into_iter().flatten().map(vector);
+            let left = known.platoons.iter().enumerate();
+            let left = left.filter(|(_, at)| at.is_some());
+            let numbers: PackedInt32Array = left.map(|(index, _)| count(index)).collect();
             let regard = unit.regard();
             vdict! {
                 "platoons" => &platoons.collect::<Array<Vector2i>>(),
+                "platoon_numbers" => &numbers,
                 "written_at" => self.time_at(known.written_at),
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
                 "radio_needs" => unit
@@ -79,7 +83,7 @@ impl WarSession {
 
     /// Every Order to this unit so far, oldest first. The carrier is empty until it leaves
     /// Headquarters, and a runner should get there at `due`. One who doesn't come back in time is
-    /// overdue. `to` is there only if the Order names a place.
+    /// overdue. `to` is there only if the Order names a place, and `platoon` only if it is for one platoon.
     #[func]
     fn unit_orders(&self, unit: i32) -> Array<VarDictionary> {
         let sector = self.session.sector();
@@ -92,10 +96,11 @@ impl WarSession {
                 "due" => self.time_at(order.leaves_at + self.unit(unit).runner_takes()),
                 "is_overdue" => sector.presumed_lost(whole(unit), order),
             };
-            if let Task::Defend(to) | Task::Attack(to) | Task::WithdrawTo(to) | Task::Patrol(to) =
-                order.task
-            {
+            if let Some(to) = order.task.place() {
                 described.set("to", vector(to));
+            }
+            if let Task::SendPlatoon { platoon, .. } = order.task {
+                described.set("platoon", count(platoon));
             }
             described
         };
@@ -136,14 +141,41 @@ impl WarSession {
     /// Orders this unit to defend, attack or withdraw_to a place, or to send a patrol there.
     #[func]
     fn order_unit(&mut self, unit: i32, task: GString, to: Vector2i) {
-        let to = place(to);
-        let tasks = [
-            Task::Defend(to),
-            Task::Attack(to),
-            Task::WithdrawTo(to),
-            Task::Patrol(to),
-        ];
-        self.give(unit, by_name(&task, &tasks, task_name));
+        self.give(unit, task_with_a_place(&task, to));
+    }
+
+    /// Orders one platoon of a unit to go to a place, or to attack on its way there. The others stay.
+    #[func]
+    fn order_platoon(&mut self, unit: i32, platoon: i32, attacks: bool, to: Vector2i) {
+        let task = Task::SendPlatoon {
+            platoon: whole(platoon),
+            to: place(to),
+            attacks,
+        };
+        self.give(unit, task);
+    }
+
+    /// Orders a whole battalion to defend, attack or withdraw_to a place. Its companies line up there.
+    #[func]
+    fn order_battalion(&mut self, battalion: i32, task: GString, to: Vector2i) {
+        self.session.command_sector(SectorCommand::OrderBattalion {
+            battalion: whole(battalion),
+            task: task_with_a_place(&task, to),
+        });
+    }
+
+    /// The same for the whole regiment.
+    #[func]
+    fn order_regiment(&mut self, task: GString, to: Vector2i) {
+        let task = task_with_a_place(&task, to);
+        self.session
+            .command_sector(SectorCommand::OrderRegiment(task));
+    }
+
+    /// How many companies a battalion has. They come one after the other in `units()`.
+    #[func]
+    fn battalion_size() -> i32 {
+        count(BATTALION)
     }
 
     #[func]
@@ -314,6 +346,17 @@ impl WarSession {
             "soviet_prisoners" => count(sector.soviet_prisoners_today()),
         }
     }
+}
+
+fn task_with_a_place(task: &GString, to: Vector2i) -> Task {
+    let to = place(to);
+    let tasks = [
+        Task::Defend(to),
+        Task::Attack(to),
+        Task::WithdrawTo(to),
+        Task::Patrol(to),
+    ];
+    by_name(task, &tasks, task_name)
 }
 
 fn describe_point((point, held_by): (&'static StrategicPoint, Side)) -> VarDictionary {

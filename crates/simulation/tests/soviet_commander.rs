@@ -10,8 +10,8 @@ const BETWEEN: i32 = 4_500;
 /// The middle of the front that they cross on the way to Summa.
 const MIDDLE: i32 = 2_500;
 /// The company at the western end of the lake, and one behind the line.
-const RIGHT: usize = 3;
-const RESERVE: usize = 5;
+const RIGHT: usize = 7;
+const RESERVE: usize = 8;
 /// Woods in front of the right company, between the lines.
 const IN_FRONT: Place = at(5_400, 1_300);
 /// Woods far behind the line, where nobody fights.
@@ -168,7 +168,7 @@ fn a_patrol_leaves_its_company_looks_around_and_comes_back() {
             .patrols()
             .is_empty()));
         let unit = &sector.units()[RESERVE];
-        assert_eq!((unit.standing(), unit.losses()), (110, 0));
+        assert_eq!((unit.standing(), unit.losses()), (230, 0));
         assert_eq!(unit.patrols()[0].men(), 10);
         assert!(has_written(&sector, RESERVE, Claim::Received(Answer::Obey)));
         let mut closest = f32::MAX;
@@ -179,7 +179,7 @@ fn a_patrol_leaves_its_company_looks_around_and_comes_back() {
         }
         assert!(closest < 1.0, "{closest}");
         let unit = &sector.units()[RESERVE];
-        assert_eq!((unit.standing(), unit.losses()), (120, 0));
+        assert_eq!((unit.standing(), unit.losses()), (240, 0));
         assert!(has_written(&sector, RESERVE, Claim::PatrolSawNobody));
         // Everyone else has stayed where they were.
         for (before, after) in before.iter().zip(unit.platoons()) {
@@ -245,13 +245,13 @@ fn a_patrol_that_is_caught_is_missed_only_later() {
 #[test]
 fn a_company_with_too_few_men_sends_no_patrol() {
     let mut sector = Sector::new(3);
-    for _ in 0..12 {
+    for _ in 0..24 {
         order(&mut sector, RESERVE, Task::Patrol(QUIET));
     }
     play(&mut sector, 16 * MINUTE);
-    // Its 120 men can spare ten until fewer than 25 are left.
+    // Its 240 men can spare ten until fewer than 25 are left.
     let unit = &sector.units()[RESERVE];
-    assert_eq!((unit.patrols().len(), unit.standing()), (10, 20));
+    assert_eq!((unit.patrols().len(), unit.standing()), (22, 20));
     let refused = written(&sector, RESERVE)
         .filter(|report| report.written.claim == Claim::NoMenForAPatrol)
         .count();
@@ -351,7 +351,7 @@ fn each_commander_thinks_of_the_general_what_their_company_went_through() {
     let (mut shelled, mut spared, mut disobeyed) = (0, 0, 0);
     for seed in 0..24 {
         let mut sector = Sector::new(seed);
-        sector.command(SectorCommand::Shell(at(3_100, 2_310)));
+        sector.command(SectorCommand::Shell(at(3_610, 2_380)));
         play_out(&mut sector);
         let evening = sector.clone();
         let verdict = evening.verdict().unwrap();
@@ -375,10 +375,10 @@ fn each_commander_thinks_of_the_general_what_their_company_went_through() {
             sector.relations().trust,
             on_average(&evening, |unit| unit.regard().trust) + verdict.trust
         );
-        // The second company stands where the shells fell, and the fifth far behind it.
+        // The fifth company stands where the shells fell, and the third far behind it.
         let trust = |unit: usize| sector.units()[unit].regard().trust;
-        if evening.hit_by_our_guns() > 0 && evening.units()[4].losses_today() == 0 {
-            shelled += usize::from(trust(1) < trust(4));
+        if evening.hit_by_our_guns() > 0 && evening.units()[2].losses_today() == 0 {
+            shelled += usize::from(trust(4) < trust(2));
             spared += 1;
         }
     }

@@ -32,19 +32,19 @@ const ATTACKS_FROM: f32 = 110.0;
 /// Finns this close to a place are counted as being there.
 const NEAR: f32 = 350.0;
 /// How many Finns are expected where nobody has looked for a day.
-const EXPECTED: f32 = 60.0;
+const EXPECTED: f32 = 220.0;
 /// An attack that was beaten back counts like this many more Finns there, for a day.
-const BEATEN_BACK: f32 = 10.0;
+const BEATEN_BACK: f32 = 35.0;
 /// How much the commander's judgement can be off, in men, and how much weaker another part has to be
 /// before a detachment that already has a plan is sent there.
-const MISJUDGES: f32 = 40.0;
-const WORTH_A_NEW_PLAN: f32 = 45.0;
+const MISJUDGES: f32 = 150.0;
+const WORTH_A_NEW_PLAN: f32 = 165.0;
 /// Every kilometre to the side counts like this many more Finns.
-const EVERY_KILOMETRE: f32 = 10.0;
-const EVERY_KILOMETRE_OF_DETOUR: f32 = 15.0;
+const EVERY_KILOMETRE: f32 = 35.0;
+const EVERY_KILOMETRE_OF_DETOUR: f32 = 55.0;
 /// They attack only with this many men for every Finn they expect, and never with fewer than this.
 const MEN_FOR_EACH_FINN: f32 = 1.5;
-const FEWEST_TO_ATTACK: usize = 150;
+const FEWEST_TO_ATTACK: usize = 500;
 /// They don't wait for more men for longer than this many days in a row.
 const WAITS_FOR: u32 = 2;
 /// This many Finns close to one of their own major points have to be driven off. The news of them is
@@ -503,7 +503,7 @@ mod tests {
             target: Terrain::SUMMA_VILLAGE,
             crosses_at: middle_of(2),
         };
-        let mut finns: Vec<_> = (0..PARTS).map(|part| (part, 140)).collect();
+        let mut finns: Vec<_> = (0..PARTS).map(|part| (part, 400)).collect();
         let again = |finns: &[(usize, usize)], random: &mut SeededRandom| {
             told(finns).thinks_again(aim, targets, aim.crosses_at, NOW, random)
         };
@@ -576,14 +576,14 @@ mod tests {
     fn they_wait_for_more_men_but_not_forever() {
         let targets = all_targets();
         let mut commander = new_commander();
-        assert!(!commander.waits(150, &targets, NOW));
-        assert!(commander.waits(149, &targets, NOW));
-        assert!(commander.waits(149, &targets, NOW));
-        assert!(!commander.waits(149, &targets, NOW));
-        let full: Vec<_> = (0..PARTS).map(|part| (part, 200)).collect();
+        assert!(!commander.waits(FEWEST_TO_ATTACK, &targets, NOW));
+        assert!(commander.waits(FEWEST_TO_ATTACK - 1, &targets, NOW));
+        assert!(commander.waits(FEWEST_TO_ATTACK - 1, &targets, NOW));
+        assert!(!commander.waits(FEWEST_TO_ATTACK - 1, &targets, NOW));
+        let full: Vec<_> = (0..PARTS).map(|part| (part, 500)).collect();
         let parts = targets.iter().flat_map(|it| it.crossings.clone());
         let easiest = parts.map(ground_at).fold(f32::INFINITY, f32::min);
-        let needed = 300.0 * easiest;
+        let needed = 750.0 * easiest;
         assert!(told(&full).waits(needed as usize - 1, &targets, NOW));
         assert!(!told(&full).waits(needed as usize + 1, &targets, NOW));
     }

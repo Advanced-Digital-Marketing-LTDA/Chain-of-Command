@@ -169,6 +169,11 @@ impl Group {
     }
 
     /// What a fight has left of it.
+    /// The next point on its way, if it is on one.
+    pub(crate) fn goes_to(&self) -> Option<Point> {
+        self.way.last().copied()
+    }
+
     pub(crate) fn has_left(&mut self, men: usize, tanks: usize) {
         self.morale.loses(self.men - men, self.men.max(1));
         (self.men, self.tanks) = (men, tanks);

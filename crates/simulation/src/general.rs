@@ -22,7 +22,7 @@ const NEAR_THE_LINE: i32 = 1_400;
 /// A company stays where it was sent for this long, and one with fewer men than this isn't sent to
 /// help.
 const STAYS_FOR: u64 = steps_in(70 * 60);
-const FIT_TO_HELP: usize = 60;
+const FIT_TO_HELP: usize = 120;
 /// Help isn't sent twice to the same place within this time.
 const HELPS_AGAIN_AFTER: u64 = steps_in(60 * 60);
 const SAME_PLACE: f32 = 600.0;
@@ -31,7 +31,7 @@ const AT_ITS_POST: f32 = 300.0;
 /// The first posts are behind the line.
 const BEHIND_THE_LINE: usize = 2;
 /// The first posts are never left to help others.
-const NEEDED: usize = 4;
+const NEEDED: usize = 6;
 /// Enemies this close to where supplies come through threaten them.
 const THREATENS_WITHIN: f32 = 800.0;
 /// Raids go for Soviets who were seen within this time, as many as this in a night, and only from
@@ -40,24 +40,36 @@ const SEEN_LATELY: u64 = steps_in(4 * 60 * 60);
 const RAIDS_A_NIGHT: usize = 3;
 const RAIDS_FROM: f32 = 2_500.0;
 /// Where a company stands each morning, from the most to the least important place.
-const POSTS: [Place; 6] = [
+const POSTS: [Place; 9] = [
     Terrain::SUMMA_VILLAGE,
     Terrain::LAHDE,
     Place {
-        east: 3_100,
-        north: 2_310,
+        east: 3_610,
+        north: 2_380,
     },
     Place {
         east: 5_250,
         north: 2_400,
     },
     Place {
-        east: 6_050,
+        east: 2_855,
+        north: 2_277,
+    },
+    Place {
+        east: 6_000,
         north: 2_350,
     },
     Place {
-        east: 1_250,
-        north: 2_320,
+        east: 1_975,
+        north: 2_281,
+    },
+    Place {
+        east: 1_085,
+        north: 2_328,
+    },
+    Place {
+        east: 2_250,
+        north: 3_850,
     },
 ];
 
@@ -413,8 +425,7 @@ fn is_evening(now: u64) -> bool {
 }
 
 fn middle(known: &Whereabouts) -> Option<Place> {
-    let [first, middle, last] = known.platoons;
-    middle.or(first).or(last)
+    known.middle()
 }
 
 fn distance(a: Place, b: Place) -> f32 {

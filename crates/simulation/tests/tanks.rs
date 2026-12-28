@@ -450,7 +450,10 @@ fn others_take_over_when_the_hunters_fall() {
     for seed in 0..40 {
         let mut war = general(seed);
         let mut withdrew = false;
+        // The hunters can fall in the very second in which this looks.
+        let mut nobody_hunted = false;
         while war.ending().is_none() && !withdrew {
+            let mut nobody_hunts = false;
             let to_the_next_second = 20 - war.steps() % 20;
             play(&mut war, to_the_next_second + 1);
             let reports = war.dispatches().reports().iter();
@@ -471,15 +474,15 @@ fn others_take_over_when_the_hunters_fall() {
                         continue;
                     }
                     let fighters = battle.fighters().iter();
-                    assert!(
-                        fighters.clone().any(|man| hunts(man, tank)),
-                        "{seed} {}",
-                        war.steps()
-                    );
+                    if !fighters.clone().any(|man| hunts(man, tank)) {
+                        assert!(!nobody_hunted, "{seed} {}", war.steps());
+                        nobody_hunts = true;
+                    }
                     checked += 1;
                     fell += usize::from(battle.losses() > 0);
                 }
             }
+            nobody_hunted = nobody_hunts;
         }
     }
     assert!(checked > 100 && fell > 0, "{checked} {fell}");

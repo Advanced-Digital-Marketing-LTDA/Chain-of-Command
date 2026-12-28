@@ -1,13 +1,16 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod land;
 mod map;
+mod others;
 mod sector;
 
+use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying};
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Bunker, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
-    Fighter, Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
-    Seasoning, Session, Side, Speed, Spot, Tank, TankState, Task, War, Works,
+    Alert, Answer, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending, Fighter,
+    Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
+    Seasoning, Session, Side, Site, Speed, Spot, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -20,6 +23,7 @@ unsafe impl ExtensionLibrary for ChainOfCommand {}
 #[class(no_init, base = RefCounted)]
 struct WarSession {
     session: Session,
+    others: Others,
 }
 
 #[godot_api]
@@ -34,6 +38,7 @@ impl WarSession {
         };
         Gd::from_object(Self {
             session: Session::new(seed.cast_unsigned(), post),
+            others: Others::default(),
         })
     }
 
@@ -71,6 +76,7 @@ impl WarSession {
     #[func]
     fn advance(&mut self, real_seconds: f64) -> PackedStringArray {
         let alerts = self.session.advance(real_seconds);
+        self.others.follow(self.session.front());
         alerts.into_iter().map(alert_name).collect()
     }
 
@@ -125,7 +131,7 @@ impl WarSession {
     fn load(&mut self, text: GString) -> GString {
         match Session::load(&text.to_string()) {
             Ok(session) => {
-                self.session = session;
+                (self.session, self.others) = (session, Others::default());
                 GString::new()
             }
             Err(error) => GString::from(&error.to_string()),
@@ -149,25 +155,6 @@ impl WarSession {
     #[func]
     fn along_the_line(&self) -> Vector2 {
         self.drawn(Spot::new(1.0, 0.0)) - self.ground_middle()
-    }
-
-    /// Where the trench, the barbed wire and the telephone wire of the closest strongpoint are measured
-    /// from, or nothing if there is none.
-    #[func]
-    fn strongpoint(&self) -> PackedVector2Array {
-        let site = self.session.front().strongpoint().map(|(site, _)| site);
-        let middle = site.map(|site| vector(site.drawn(Spot::new(0.0, 0.0))));
-        middle.into_iter().collect()
-    }
-
-    /// One transform per tree around the platoon, for a mesh one metre tall that stands on the origin.
-    #[func]
-    fn tree_transforms(&self) -> Array<Transform3D> {
-        let trees = self.session.front().trees();
-        trees
-            .iter()
-            .map(|tree| standing_at(tree.x, tree.z, tree.height))
-            .collect()
     }
 
     /// One transform per fighter of a kind, for a life-size mesh that faces -z. The kinds are
@@ -218,7 +205,7 @@ impl WarSession {
         let transform = |tank: &Tank| {
             let place = self.drawn(tank.drawn_at(self.session.part_of_step()));
             let facing = Basis::from_axis_angle(Vector3::UP, self.turned(tank.heading));
-            Transform3D::new(facing, Vector3::new(place.x, 0.0, place.y))
+            Transform3D::new(facing, on_the_ground(place, 0.0))
         };
         tanks.filter(wanted).map(transform).collect()
     }
@@ -231,38 +218,36 @@ impl WarSession {
     /// One transform per bunker, for a life-size mesh.
     #[func]
     fn bunker_transforms(&self, destroyed: bool) -> Array<Transform3D> {
-        let Some((site, works)) = self.session.front().strongpoint() else {
-            return Array::new();
+        let bunkers = self.session.front().bunkers().into_iter();
+        let transform = |(site, spot, _): (&Site, Spot, bool)| {
+            let place = site.drawn(spot);
+            let facing = Basis::from_axis_angle(Vector3::UP, site.turn());
+            Transform3D::new(facing, on_the_ground(vector(place), 0.0))
         };
-        let transform = |bunker: &Bunker| {
-            let place = site.drawn(bunker.spot);
-            standing_at(place.x, place.z, 1.0)
-        };
-        let bunkers = works.bunkers().iter();
         bunkers
-            .filter(|bunker| bunker.destroyed == destroyed)
+            .filter(|(_, _, stands)| *stands != destroyed)
             .map(transform)
             .collect()
     }
 
-    /// Two opposite corners of the trench, from the middle of its strongpoint.
-    #[func]
-    fn trench() -> PackedVector2Array {
-        Works::trench().map(vector).into_iter().collect()
-    }
-
-    /// Two opposite corners of the barbed wire, from the middle of its strongpoint.
+    /// Two opposite corners of the barbed wire, from the middle of the ground of a strongpoint.
     #[func]
     fn barbed_wire() -> PackedVector2Array {
         Works::barbed_wire().map(vector).into_iter().collect()
     }
 
-    /// How far along the barbed wire of the closest strongpoint tanks have flattened it, as x.
+    /// How far along the barbed wire of a strongpoint tanks have flattened it, as x. The keys are the
+    /// strongpoints where they have, in the order of `strongpoints()`.
     #[func]
-    fn gaps(&self) -> PackedFloat32Array {
-        let works = self.session.front().strongpoint().map(|(_, works)| works);
-        let gaps = works.into_iter().flat_map(Works::gaps);
-        gaps.copied().collect()
+    fn gaps(&self) -> VarDictionary {
+        let mut gaps = VarDictionary::new();
+        for (index, (_, works)) in self.session.front().strongpoints().enumerate() {
+            if !works.gaps().is_empty() {
+                let its: PackedFloat32Array = works.gaps().iter().copied().collect();
+                gaps.set(count(index), &its);
+            }
+        }
+        gaps
     }
 
     #[func]
@@ -583,7 +568,10 @@ impl WarSession {
     #[func]
     fn wire(&self) -> PackedVector2Array {
         if self.session.war().location().has_wires {
-            simulation::wire().map(vector).into_iter().collect()
+            simulation::wire()
+                .map(|end| self.drawn(end))
+                .into_iter()
+                .collect()
         } else {
             PackedVector2Array::new()
         }
@@ -596,7 +584,7 @@ impl WarSession {
             .war()
             .wire_cut_at()
             .into_iter()
-            .map(vector)
+            .map(|cut| self.drawn(cut))
             .collect()
     }
 
@@ -672,6 +660,20 @@ impl WarSession {
             })
             .collect()
     }
+
+    /// The shells that landed a moment ago, with how many seconds ago as w.
+    #[func]
+    fn bursts(&self) -> PackedVector4Array {
+        const SEEN_FOR: f32 = 6.0;
+        let war = self.session.war();
+        let part = self.session.part_of_step();
+        let bursts = war.craters().iter().map(|crater| {
+            let steps = crater.age(war.steps()) as f32 + part;
+            let at = on_the_ground(self.drawn(Spot::new(crater.x, crater.z)), 0.0);
+            Vector4::new(at.x, at.y, at.z, steps / War::STEPS_PER_SECOND as f32)
+        });
+        bursts.filter(|burst| burst.w < SEEN_FOR).collect()
+    }
 }
 
 impl WarSession {
@@ -740,15 +742,15 @@ impl WarSession {
             battle.works().cover_at(place),
             Cover::Trench | Cover::Bunker
         );
-        let mut height = if dug_in { -0.5 } else { 0.0 };
+        let mut height = if dug_in { IN_A_TRENCH } else { 0.0 };
         if fighter.fallen {
-            facing = facing * Basis::from_axis_angle(Vector3::RIGHT, std::f32::consts::FRAC_PI_2);
-            height = 0.2;
+            facing = lying(facing);
+            height = LIES_AT;
         } else if battle.keeps_down(fighter) {
             facing = facing * Basis::from_scale(Vector3::new(1.0, 0.6, 1.0));
         }
         let place = self.drawn(place);
-        Transform3D::new(facing, Vector3::new(place.x, height, place.y))
+        Transform3D::new(facing, on_the_ground(place, height))
     }
 
     /// Where a spot around the platoon is drawn.
@@ -764,6 +766,7 @@ impl WarSession {
 fn alert_name(alert: Alert) -> GString {
     let name = match alert {
         Alert::ShellingBegan => "shelling_began",
+        Alert::OurGunsFire => "our_guns_fire",
         Alert::AttackBegan => "attack_began",
         Alert::AttackBeaten => "attack_over",
         Alert::Overrun => "overrun",
@@ -864,6 +867,8 @@ fn task_name(task: Task) -> &'static str {
         Task::WithdrawTo(_) => "withdraw_to",
         Task::Attack(_) => "attack",
         Task::Patrol(_) => "patrol",
+        Task::SendPlatoon { attacks: true, .. } => "platoon_attacks",
+        Task::SendPlatoon { .. } => "send_platoon",
     }
 }
 
@@ -913,5 +918,25 @@ fn vector(spot: Spot) -> Vector2 {
 
 fn standing_at(x: f32, z: f32, scale: f32) -> Transform3D {
     let size = Basis::from_scale(Vector3::splat(scale));
-    Transform3D::new(size, Vector3::new(x, 0.0, z))
+    Transform3D::new(size, on_the_ground(Vector2::new(x, z), 0.0))
+}
+
+/// Something drawn at this x and z, this far above the ground.
+fn on_the_ground(at: Vector2, above: f32) -> Vector3 {
+    land::drawn(land::point_under(at.x, at.y), above)
+}
+
+/// Transforms as the buffer of a MultiMesh, which takes them all at once.
+fn buffer(transforms: impl Iterator<Item = Transform3D>) -> PackedFloat32Array {
+    let row = |row: Vector3, origin: f32| [row.x, row.y, row.z, origin];
+    let numbers = transforms.flat_map(|it| {
+        let [x, y, z] = it.basis.rows;
+        let rows = [
+            row(x, it.origin.x),
+            row(y, it.origin.y),
+            row(z, it.origin.z),
+        ];
+        rows.into_iter().flatten()
+    });
+    numbers.collect()
 }

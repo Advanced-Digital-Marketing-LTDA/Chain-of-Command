@@ -86,7 +86,7 @@ The first-person levels stay basic: simple models and few textures, well below a
 | Division General | A division | [5th Division](https://en.wikipedia.org/wiki/5th_Division_(Winter_War)), on the Mannerheim Line |
 
 - The full order, from large to small, is army group, army, corps, division, regiment, battalion, company, platoon, squad.
-- The pilot's six companies are far fewer than a division. A full Division General would command more of them, over a wider area.
+- The pilot's nine companies are one regiment, a third of a division. A full Division General would command more of them, over a wider area.
 
 ## What this changes in the current design
 

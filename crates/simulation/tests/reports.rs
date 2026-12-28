@@ -69,7 +69,8 @@ fn every_kind_of_mistake_happens_where_it_should() {
             }
             let report = last_report(&war);
             check_mistake(&report);
-            if !attack && report.carrier == Carrier::Telephone {
+            // There is nothing to mishear about losses when there are none.
+            if !attack && losses > 0 && report.carrier == Carrier::Telephone {
                 quiet_calls += 1;
                 human_errors += usize::from(report.mistake.is_some());
                 assert!(matches!(report.mistake, None | Some(Mistake::HumanError)));
@@ -265,8 +266,12 @@ fn an_honest_writer_is_not_blamed_for_a_misread_report() {
     let mut misread = 0;
     for seed in 0..200 {
         let mut war = leader(seed);
+        while war.battle().losses() == 0 && war.ending().is_none() {
+            war.step();
+        }
         for _ in 0..2 {
-            write(&mut war, Claim::Holding, 0);
+            let losses = war.battle().losses();
+            write(&mut war, Claim::Holding, losses);
             play(&mut war, 5 * MINUTE);
         }
         let mut alerts = Vec::new();
@@ -278,7 +283,9 @@ fn an_honest_writer_is_not_blamed_for_a_misread_report() {
         for _ in 0..20 * MINUTE {
             alerts.extend(war.step());
         }
-        let second = war.dispatches().reports()[1];
+        let Some(&second) = war.dispatches().reports().get(1) else {
+            continue;
+        };
         if honest
             && war
                 .dispatches()
@@ -373,6 +380,8 @@ fn a_platoon_on_its_own_asks_for_engineers_when_the_wire_is_cut() {
 /// What each Temperament writes about these losses.
 fn written(temperament: Temperament, losses: usize) -> usize {
     match temperament {
+        // Nobody writes about losses when there are none.
+        _ if losses == 0 => 0,
         Temperament::Cautious => losses + losses / 2 + 2,
         Temperament::Steady => losses,
         Temperament::Stubborn => losses / 2,

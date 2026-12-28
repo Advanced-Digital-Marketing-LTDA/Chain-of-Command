@@ -107,6 +107,9 @@ pub struct War {
     /// How many men the reserve brought today.
     reserve_came: usize,
     leader_fell_at: Option<u64>,
+    /// Where a shell of the Finnish guns lands on this step.
+    our_shell: Option<Spot>,
+    hit_by_our_guns: usize,
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
     ending: Option<Ending>,
@@ -135,6 +138,8 @@ struct Day {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Alert {
     ShellingBegan,
+    /// The Finnish guns fire close to the platoon.
+    OurGunsFire,
     AttackBegan,
     AttackBeaten,
     /// The Soviets have broken through and gone on, and the platoon is behind them.
@@ -250,6 +255,8 @@ impl War {
             led_since: 0,
             reserve_came: 0,
             leader_fell_at: None,
+            our_shell: None,
+            hit_by_our_guns: 0,
             caught_lying: false,
             ending: None,
         }
@@ -325,6 +332,16 @@ impl War {
         self.battle.will_meet(self.steps + 1, soviets, there);
     }
 
+    /// A shell of the Finnish guns lands here on the next step.
+    pub(crate) fn our_shell_lands(&mut self, spot: Spot) {
+        self.our_shell = Some(spot);
+    }
+
+    /// How many of the platoon the Finnish guns have hit since this was last asked.
+    pub(crate) fn hit_by_our_guns(&mut self) -> usize {
+        std::mem::take(&mut self.hit_by_our_guns)
+    }
+
     /// How the platoon parted from the Soviets on this step, if it did.
     pub(crate) fn parted(&mut self) -> Option<Parted> {
         self.parted.take()
@@ -385,6 +402,11 @@ impl War {
         self.battle.is_measured_from(from, to);
         self.shelling.is_measured_from(from, to);
         self.battle.works = works;
+    }
+
+    /// Nobody whom the player can lead leaves the map.
+    pub(crate) fn stays_within(&mut self, nearest: impl Fn(Spot) -> Spot) {
+        self.battle.stays_within(nearest);
     }
 
     /// Its wire and the way to Headquarters are those of its first strongpoint, or it is this far away.
@@ -540,7 +562,11 @@ impl War {
         match command {
             // A platoon can't be sent elsewhere by itself.
             Command::GiveOrder(
-                Task::Defend(_) | Task::WithdrawTo(_) | Task::Attack(_) | Task::Patrol(_),
+                Task::Defend(_)
+                | Task::WithdrawTo(_)
+                | Task::Attack(_)
+                | Task::Patrol(_)
+                | Task::SendPlatoon { .. },
             ) => {}
             Command::GiveOrder(task) => self.dispatches.give(task, self.steps, 1.0),
             Command::SendReserve if self.relations.has_a_reserve() => {
@@ -698,8 +724,17 @@ impl War {
         let radio_worked = self.radio_works_at(now - 1);
         let radio_man_stood = self.battle.radio_man_stands();
         let mut events = self.battle.step(now, &mut self.random);
-        if let Some(spot) = shell {
-            events.extend(self.battle.shell_lands(spot));
+        let ours = self.our_shell.take();
+        if let Some(spot) = ours {
+            self.shelling.is_joined_by(now, spot, &mut self.random);
+        }
+        for (spot, is_ours) in [(shell, false), (ours, true)] {
+            let Some(spot) = spot else { continue };
+            let before = self.battle.alive();
+            events.extend(self.battle.shell_lands(spot, &mut self.random));
+            if is_ours {
+                self.hit_by_our_guns += before - self.battle.alive();
+            }
             if self.links.shell_lands(spot) {
                 self.dispatches.wire_is_cut(now);
                 alerts.push(Alert::WireCut);
@@ -769,7 +804,8 @@ impl War {
             | Task::Defend(_)
             | Task::WithdrawTo(_)
             | Task::Attack(_)
-            | Task::Patrol(_) => None,
+            | Task::Patrol(_)
+            | Task::SendPlatoon { .. } => None,
         };
         if self.in_charge.leaves(self.steps, leaves_at, losses, finns) {
             self.withdrawn = true;
@@ -1075,7 +1111,8 @@ impl War {
             | Task::Defend(_)
             | Task::WithdrawTo(_)
             | Task::Attack(_)
-            | Task::Patrol(_) => None,
+            | Task::Patrol(_)
+            | Task::SendPlatoon { .. } => None,
         };
         let stayed_too_long = told_to_leave_at
             .map(|told| told + TIME_TO_LEAVE)
@@ -1102,7 +1139,8 @@ impl War {
             | Task::Defend(_)
             | Task::WithdrawTo(_)
             | Task::Attack(_)
-            | Task::Patrol(_) => self.steps >= self.day.ends && self.is_at_its_post,
+            | Task::Patrol(_)
+            | Task::SendPlatoon { .. } => self.steps >= self.day.ends && self.is_at_its_post,
         }
     }
 

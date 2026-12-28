@@ -2,7 +2,7 @@ class_name SituationMap
 extends Control
 ## A map of the sector, or of a part of it. It shows only what the Reports say.
 
-signal unit_pressed(unit: int)
+signal mark_pressed(mark: int)
 signal place_pressed(place: Vector2i)
 
 const FINNISH := Color(0.08, 0.22, 0.5)
@@ -15,10 +15,16 @@ const ORDERED := Color(0.75, 0.3, 0.0)
 ## The platoon is where it was ordered to be if it is this close, in metres.
 const ORDERED_WITHIN := 200.0
 const PLATOON := Vector2(26.0, 18.0)
+## A platoon on the whole map. It grows to its full size as one looks closer, by its part of the front.
+const PLATOON_AT_LEAST := Vector2(11.0, 9.0)
+const FRONT := 110.0
+## The sign of a company, battalion or regiment stands this far above its platoons.
+const SIGN := Vector2(34.0, 20.0)
+const SIGN_ABOVE := 24.0
 ## Military signs for the enemy: a crossed box is infantry, and one with an oval is tanks.
 const ENEMY := Vector2(24.0, 16.0)
 const POINT := 18.0
-## A click this close to a platoon chooses its company.
+## A click this close to a platoon or a sign chooses it.
 const CLOSE_ENOUGH := 26.0
 const SMALL := 14
 ## How long it takes a mark to fade as far as it does, in seconds, and how much is left of it then.
@@ -35,6 +41,7 @@ const ARROWS: Dictionary[Key, Vector2] = {
 	KEY_LEFT: Vector2(-STEP, 0.0),
 	KEY_RIGHT: Vector2(STEP, 0.0),
 }
+const ZOOM_STEP := 1.25
 
 ## Whether the next click picks a place instead of a company. The arrow keys and Enter pick one too.
 var picks_a_place := false:
@@ -46,14 +53,15 @@ var picks_a_place := false:
 			grab_focus()
 		queue_redraw()
 
-## Each company with its platoons, when that was written, its losses, where it was sent, if it isn't
-## there yet, and the Order for its last Patrol until it reports.
-var _units: Array[Dictionary] = []
+## Whatever the player chooses among: a regiment, battalions, companies or platoons. Each has a `name`,
+## the short `label` and `size` of its sign, its platoons and when that was written. It can have its men
+## and losses, whether it is `chosen`, the `ways` its companies were sent and aren't at the end of yet,
+## and the Order for a Patrol until it reports.
+var _marks: Array[Dictionary] = []
 ## Strategic Points, with who held them at the last midnight.
 var _points: Array[Dictionary] = []
 var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
-var _chosen := -1
 var _now := 0
 var _ground: GroundMap
 ## The place that Enter picks.
@@ -70,6 +78,7 @@ var _written: Array[Rect2] = []
 
 
 func _init() -> void:
+	clip_contents = true
 	_ground = GroundMap.new()
 	_target = _ground.metres() / 2.0
 	_ground.show_behind_parent = true
@@ -89,24 +98,32 @@ func show_platoon(at: Vector2, ordered_to: Vector2, marches_to: Array[Vector2i])
 	queue_redraw()
 
 
+## The mark of a company, as `WarSession.units()` describes it.
+static func company(unit: int, known: Dictionary) -> Dictionary:
+	var labels: Array[String] = []
+	for platoon: int in known.platoon_numbers:
+		labels.append("%d/%d" % [unit + 1, platoon + 1])
+	return {
+		"name": WarText.UNITS[unit], "label": str(unit + 1), "size": "I", "labels": labels,
+		"platoons": known.platoons, "written_at": known.written_at,
+	}
+
+
 ## Shows only the ground this close to a place, in metres.
 func show_only_around(at: Vector2, reach: Vector2) -> void:
 	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
-	clip_contents = true
 	queue_redraw()
 
 
-## A chosen company of -1 chooses none.
-func show_sector(units: Array[Dictionary], enemies: Array[Dictionary], points: Array[Dictionary], guns: Dictionary, chosen: int, now: int) -> void:
+func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: Array[Dictionary], guns: Dictionary, now: int) -> void:
 	# Marks fade too slowly to draw them more than once a minute.
-	if units == _units and enemies == _enemies and points == _points and guns == _guns and chosen == _chosen and now / 60 == _now / 60:
+	if marks == _marks and enemies == _enemies and points == _points and guns == _guns and now / 60 == _now / 60:
 		return
-	_units = units
+	_marks = marks
 	_enemies = enemies
 	_points = points
 	_guns = guns
-	_chosen = chosen
 	_now = now
 	queue_redraw()
 
@@ -121,17 +138,31 @@ func _gui_input(event: InputEvent) -> void:
 	if key and key.pressed and picks_a_place:
 		_press(key.keycode)
 		return
+	var drag := event as InputEventMouseMotion
+	if drag and drag.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+		_ground.drag(drag.relative)
+		queue_redraw()
+		return
 	var click := event as InputEventMouseButton
-	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
+	if click == null or not click.pressed or not _ground.is_on_the_map(click.position):
 		return
-	if not _ground.is_on_the_map(click.position):
-		return
-	if picks_a_place:
-		place_pressed.emit(_ground.place(click.position))
-		return
-	var unit := _unit_near(click.position)
-	if unit >= 0:
-		unit_pressed.emit(unit)
+	match click.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			_zoom(1.0 / ZOOM_STEP, click.position)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom(ZOOM_STEP, click.position)
+		MOUSE_BUTTON_LEFT when picks_a_place:
+			place_pressed.emit(_ground.place(click.position))
+		MOUSE_BUTTON_LEFT:
+			var mark := _mark_near(click.position)
+			if mark >= 0:
+				mark_pressed.emit(mark)
+
+
+func _zoom(by: float, at: Vector2) -> void:
+	_ground.zoom(by, at)
+	queue_redraw()
+	accept_event()
 
 
 func _press(key: Key) -> void:
@@ -145,17 +176,35 @@ func _press(key: Key) -> void:
 	accept_event()
 
 
-## The company with the platoon closest to this spot, or -1 if none is close enough.
-func _unit_near(at: Vector2) -> int:
+## The mark whose sign or platoon is closest to this spot, or -1 if none is close enough.
+func _mark_near(at: Vector2) -> int:
 	var nearest := -1
 	var closest := CLOSE_ENOUGH
-	for unit in _units.size():
-		for platoon: Vector2i in _units[unit].platoons:
-			var distance := spot(platoon).distance_to(at)
-			if distance < closest:
-				nearest = unit
-				closest = distance
+	for index in _marks.size():
+		var mark := _marks[index]
+		var spots: Array[Vector2] = []
+		for platoon: Vector2i in mark.platoons:
+			spots.append(spot(platoon))
+		if _has_a_sign(mark) and spots:
+			spots.append(_sign_of(mark))
+		for its in spots:
+			if its.distance_to(at) < closest:
+				nearest = index
+				closest = its.distance_to(at)
 	return nearest
+
+
+## A platoon is its own sign.
+func _has_a_sign(mark: Dictionary) -> bool:
+	return mark.size != "•••"
+
+
+## Where the sign of a mark is: above the middle of its platoons.
+func _sign_of(mark: Dictionary) -> Vector2:
+	var middle := Vector2.ZERO
+	for platoon: Vector2i in mark.platoons:
+		middle += spot(platoon)
+	return middle / mark.platoons.size() - Vector2(0.0, SIGN_ABOVE)
 
 
 func _draw() -> void:
@@ -166,12 +215,11 @@ func _draw() -> void:
 		_draw_mission(mission)
 	for enemies in _enemies:
 		_draw_enemies(enemies)
-	for unit in _units.size():
-		if unit != _chosen:
-			_draw_unit(unit)
-	# On top, where nothing hides it.
-	if _chosen >= 0:
-		_draw_unit(_chosen)
+	# Whatever is chosen comes on top, where nothing hides it.
+	for chosen: bool in [false, true]:
+		for mark in _marks:
+			if mark.get("chosen", false) == chosen and mark.platoons:
+				_draw_mark(mark)
 	if _own.is_finite():
 		_draw_own()
 	for point in _points:
@@ -188,16 +236,17 @@ func _draw_point(point: Dictionary) -> void:
 	if point.is_major:
 		draw_circle(at, POINT, Color(PAPER, 0.8))
 		draw_arc(at, POINT, 0.0, TAU, 40, color, 3.5, true)
-	var foot := at + Vector2(-6.0, 10.0)
-	var flag := Rect2(at + Vector2(-6.0, -10.0), Vector2(15.0, 11.0))
-	draw_line(foot, flag.position, INK, 2.0)
+	# The pole stands right on the place.
+	var flag := Rect2(at + Vector2(0.0, -15.0), Vector2(14.0, 11.0))
+	draw_line(at, flag.position, INK, 2.0)
+	draw_circle(at, 2.5, INK)
 	draw_rect(flag, color)
 	if point.held_by == "finns":
-		draw_line(flag.position + Vector2(0.0, 5.5), flag.position + Vector2(15.0, 5.5), PAPER, 2.5)
+		draw_line(flag.position + Vector2(0.0, 5.5), flag.position + Vector2(14.0, 5.5), PAPER, 2.5)
 		draw_line(flag.position + Vector2(5.0, 0.0), flag.position + Vector2(5.0, 11.0), PAPER, 2.5)
 	else:
 		draw_line(flag.position, flag.end, PAPER, 2.0)
-		draw_line(flag.position + Vector2(15.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
+		draw_line(flag.position + Vector2(14.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
 
 
 ## Unless the ground has its name already.
@@ -217,7 +266,13 @@ func _get_tooltip(at: Vector2) -> String:
 			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
 			var holder := "The Finns" if point.held_by == "finns" else "The Soviets"
 			return "%s, %s. %s held it at midnight." % [point.name, kind, holder]
-	return ""
+	var near := _mark_near(at)
+	if near < 0:
+		return ""
+	var mark := _marks[near]
+	if "men" not in mark:
+		return mark.name
+	return "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
 
 
 func _draw_own() -> void:
@@ -286,36 +341,61 @@ func _draw_tanks(box: Rect2, color: Color) -> void:
 	draw_polyline(oval, color, 1.5, true)
 
 
-func _draw_unit(unit: int) -> void:
-	var known := _units[unit]
-	var platoons: Array[Vector2i] = known.platoons
-	if platoons.is_empty():
-		return
-	var middle := spot(platoons[platoons.size() / 2])
-	if "to" in known:
-		draw_dashed_line(middle, spot(known.to), FINNISH, 2.5, 9.0)
-		draw_arc(spot(known.to), 9.0, 0.0, TAU, 24, FINNISH, 2.5, true)
-	if "patrol" in known:
-		var goal := spot(known.patrol.to)
-		draw_dashed_line(middle, goal, FINNISH, 1.5, 3.0)
+func _draw_mark(mark: Dictionary) -> void:
+	for way: Array in mark.get("ways", []):
+		draw_dashed_line(spot(way[0]), spot(way[1]), FINNISH, 2.5, 9.0)
+		draw_arc(spot(way[1]), 9.0, 0.0, TAU, 24, FINNISH, 2.5, true)
+	if "patrol" in mark:
+		var goal := spot(mark.patrol.to)
+		draw_dashed_line(spot(mark.platoons[mark.platoons.size() / 2]), goal, FINNISH, 1.5, 3.0)
 		draw_arc(goal, 7.0, 0.0, TAU, 24, FINNISH, 1.5, true)
-		_write_below(goal + Vector2(0.0, 7.0 + SMALL), "Patrol of the %s, ordered %s" % [WarText.UNITS[unit], WarText.clock(known.patrol.written_at)], FINNISH)
-	var left := _left_after(known.written_at, UNIT_FADES)
-	var fill := PAPER.lerp(FINNISH, left)
-	var number := Color.BLACK if fill.srgb_to_linear().get_luminance() > LIGHT else Color.WHITE
-	for platoon in platoons:
-		var box := Rect2(spot(platoon) - PLATOON / 2.0, PLATOON)
-		if unit == _chosen:
-			draw_rect(box.grow(5.0), INK)
-			draw_rect(box.grow(3.0), CHOSEN)
+		_write_below(goal + Vector2(0.0, 7.0 + SMALL), "Patrol of the %s, ordered %s" % [mark.name, WarText.clock(mark.patrol.written_at)], FINNISH)
+	var fill := PAPER.lerp(FINNISH, _left_after(mark.written_at, UNIT_FADES))
+	var is_chosen: bool = mark.get("chosen", false)
+	var its_size := (Vector2.ONE * _ground.pixels(FRONT)).clamp(PLATOON_AT_LEAST, PLATOON)
+	for index: int in mark.platoons.size():
+		var box := Rect2(spot(mark.platoons[index]) - its_size / 2.0, its_size)
+		if is_chosen:
+			draw_rect(box.grow(3.5), INK)
+			draw_rect(box.grow(2.0), CHOSEN)
+		else:
+			draw_rect(box.grow(1.0), PAPER)
 		draw_rect(box, fill)
-		draw_string(get_theme_default_font(), box.position + Vector2(0.0, 14.0), str(unit + 1), HORIZONTAL_ALIGNMENT_CENTER, PLATOON.x, SMALL, number)
-	if is_small:
+		if its_size == PLATOON:
+			_write_in(box, mark.labels[index], fill)
+	if _has_a_sign(mark):
+		_draw_sign(mark, fill)
+
+
+## A box with a line to its platoons, and the bars of its size on top.
+func _draw_sign(mark: Dictionary, fill: Color) -> void:
+	var at := _sign_of(mark)
+	var box := Rect2(at - SIGN / 2.0, SIGN)
+	draw_line(at, at + Vector2(0.0, SIGN_ABOVE), INK, 1.5)
+	if mark.get("chosen", false):
+		draw_rect(box.grow(5.0), INK)
+		draw_rect(box.grow(3.0), CHOSEN)
+	else:
+		draw_rect(box.grow(1.5), PAPER)
+	draw_rect(box, fill)
+	_write_in(box, mark.label, fill)
+	var bars: int = mark.size.length()
+	for bar in bars:
+		var foot := box.position + Vector2(SIGN.x / 2.0 + (bar - (bars - 1) / 2.0) * 5.0, -2.0)
+		draw_line(foot, foot - Vector2(0.0, 7.0), PAPER, 5.0)
+		draw_line(foot, foot - Vector2(0.0, 6.0), INK, 2.5)
+	_written.append(box)
+	# On the whole map there is room for only a few of these.
+	var has_room: bool = mark.get("chosen", false) or _ground.pixels(FRONT) >= PLATOON.x
+	if is_small or "men" not in mark or not has_room:
 		return
-	var told := WarText.clock(known.written_at)
-	if "losses" in known:
-		told += ", %d men, %d lost" % [known.men, known.losses]
-	_write_above(middle - Vector2(0.0, PLATOON.y / 2.0 + 10.0), told, INK)
+	_write_above(box.position + Vector2(SIGN.x / 2.0, -10.0), "%s, %d men, %d lost" % [WarText.clock(mark.written_at), mark.men, mark.losses], INK)
+
+
+func _write_in(box: Rect2, text: String, fill: Color) -> void:
+	var color := Color.BLACK if fill.srgb_to_linear().get_luminance() > LIGHT else Color.WHITE
+	var line := box.get_center().y + SMALL * 0.36
+	draw_string(get_theme_default_font(), Vector2(box.position.x, line), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, SMALL - 1, color)
 
 
 ## How strong a mark still is.

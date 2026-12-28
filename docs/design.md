@@ -20,7 +20,7 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 
 ## The pilot
 
-- **Battle:** Summa, from 17 December 1939 until one side wins, playing as Finland. In person, about 30-40 Finns face 100-150 Soviets and a few tanks. The Branch General commands six companies on a map of the real ground.
+- **Battle:** Summa, from 17 December 1939 until one side wins, playing as Finland. In person, about 30-40 Finns face 100-150 Soviets and a few tanks. The Branch General commands a regiment of nine companies on a map of the real ground.
 - **Playable Posts:** Platoon Leader, army Branch General and Supreme Commander, with switching between them at any time.
 - **Platoon Leader's map:** the platoon can move and fight anywhere in the Sector, and a small map shows where it is.
 - **Branch General controls:** defend, attack, withdraw, Patrols, artillery, Air Missions and Supply. [The Situation Map and the Sector](situation-map.md) has the rules.

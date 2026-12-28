@@ -19,7 +19,9 @@ use crate::{
     SeededRandom, Task, Terrain,
 };
 
-pub const PLATOONS: usize = 3;
+pub const PLATOONS: usize = 6;
+/// The middle platoon comes first, and those at the ends last.
+const FROM_THE_MIDDLE: [usize; PLATOONS] = [2, 3, 1, 4, 0, 5];
 /// Everyone in a company on the first day.
 const MEN: usize = PLATOONS * PLATOON;
 /// How far a company that gives up goes back by itself, in metres.
@@ -33,7 +35,7 @@ const MISPLACED: f32 = 0.3;
 /// How much of what there is to learn a Patrol that comes back has learned.
 const A_PATROL_TEACHES: f32 = 0.15;
 /// Platoons attack together once they are this close to each other, in metres.
-const TOGETHER: f32 = 500.0;
+const TOGETHER: f32 = 700.0;
 
 /// What a company is doing about its last Order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,7 +54,17 @@ pub struct Whereabouts {
     pub platoons: [Option<Place>; PLATOONS],
 }
 
-/// A company of three platoons, which the Branch General commands as one.
+impl Whereabouts {
+    /// Where the platoon closest to the middle of the company is.
+    pub fn middle(&self) -> Option<Place> {
+        FROM_THE_MIDDLE
+            .into_iter()
+            .find_map(|index| self.platoons[index])
+    }
+}
+
+/// A rifle company of four platoons with the two machine gun platoons that fight beside it, which the
+/// Branch General commands as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Unit {
     pub(crate) platoons: Vec<Platoon>,
@@ -60,7 +72,7 @@ pub struct Unit {
     /// Where the Staff has put its platoons.
     posts: [Point; PLATOONS],
     /// Men it had when it took up those positions.
-    men_here: usize,
+    pub(crate) men_here: usize,
     /// An Order to withdraw that its commander hasn't acted on yet.
     withdraws_to: Option<(Place, u64)>,
     dispatches: Dispatches,
@@ -338,7 +350,7 @@ impl Unit {
             return;
         }
         self.platoons[index].runs(metres);
-        if self.stance == Stance::Attacking {
+        if self.attacks(index) {
             self.posts[index] = self.platoons[index].goes_to();
         }
     }
@@ -346,10 +358,11 @@ impl Unit {
     /// Whether all of its platoons that can attack are close enough to this one to do it together.
     pub(crate) fn attacks_together(&self, index: usize) -> bool {
         let from = self.platoons[index].at;
-        self.platoons.iter().all(|other| {
-            let is_up = other.way.is_empty() || other.at.distance(from) <= TOGETHER;
-            is_up || !other.can_attack()
-        })
+        self.platoons[index].attacks_alone
+            || self.platoons.iter().all(|other| {
+                let is_up = other.way.is_empty() || other.at.distance(from) <= TOGETHER;
+                is_up || !other.can_attack()
+            })
     }
 
     /// What its men go back to in quiet hours.
@@ -574,8 +587,10 @@ impl Unit {
     }
 
     fn leading_among(&self, stands: impl Fn(usize) -> bool) -> usize {
-        let mut platoons = [1, 0, 2].into_iter();
-        platoons.find(|index| stands(*index)).unwrap_or(1)
+        let mut platoons = FROM_THE_MIDDLE.into_iter();
+        platoons
+            .find(|index| stands(*index))
+            .unwrap_or(FROM_THE_MIDDLE[0])
     }
 
     /// The telephone its commander can use, if the wire holds.
@@ -583,9 +598,11 @@ impl Unit {
         const WITHIN: f32 = 300.0;
         let from = self.command_post();
         let distance = |index: usize| from.distance(Terrain::TELEPHONES[index].into());
+        let trench = Terrain::trench_at(from);
         let reaches = |index: &usize| {
-            let telephone = Terrain::TELEPHONES[*index].into();
-            distance(*index) <= WITHIN || Terrain::are_in_the_same_trench(from, telephone)
+            let is_along_the_trench =
+                trench.is_some() && trench == Terrain::trench_of_telephone(*index);
+            distance(*index) <= WITHIN || is_along_the_trench
         };
         (0..Terrain::TELEPHONES.len())
             .filter(reaches)
@@ -713,6 +730,15 @@ impl Unit {
                 self.hears_of_a_patrol(to, lines, random);
                 continue;
             }
+            if let Task::SendPlatoon {
+                platoon,
+                to,
+                attacks,
+            } = order.task
+            {
+                self.hears_about_one_platoon(platoon, to, attacks, lines, random);
+                continue;
+            }
             // An old Order that was overtaken by a newer one changes nothing, and isn't confirmed.
             if self.dispatches.order(now) != order {
                 continue;
@@ -746,6 +772,36 @@ impl Unit {
         }
     }
 
+    /// The same goes for whoever refuses to send one platoon somewhere else.
+    fn hears_about_one_platoon(
+        &mut self,
+        index: usize,
+        to: Place,
+        attacks: bool,
+        lines: Lines,
+        random: &mut SeededRandom,
+    ) {
+        if self.in_charge.is_against_it(self.regard, random) {
+            self.disobeyed_at = Some(lines.now);
+            self.report(Claim::Received(Answer::Refuse), lines, random);
+            return;
+        }
+        self.posts[index] = Terrain::summa().position(to);
+        let platoon = &mut self.platoons[index];
+        if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
+            platoon.is_beaten = false;
+            platoon.attacks_alone = attacks;
+            platoon.sets_out(self.posts[index]);
+        }
+        self.is_expected = true;
+        self.report(Claim::Received(Answer::Obey), lines, random);
+    }
+
+    /// Whether this platoon goes for enemies on its way.
+    pub(crate) fn attacks(&self, index: usize) -> bool {
+        self.stance == Stance::Attacking || self.platoons[index].attacks_alone
+    }
+
     /// When it next hears something, or Headquarters hears from it.
     pub(crate) fn next_event(&self, now: u64) -> u64 {
         let messages = self.dispatches.next_event(now);
@@ -767,6 +823,7 @@ impl Unit {
             | Task::Hold
             | Task::Withdraw
             | Task::Patrol(_)
+            | Task::SendPlatoon { .. }
             | Task::SendReport => {}
         }
     }
@@ -777,6 +834,7 @@ impl Unit {
         self.is_expected = true;
         self.men_here = self.believed();
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+            platoon.attacks_alone = false;
             if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
                 platoon.sets_out(post);
@@ -788,7 +846,7 @@ impl Unit {
     pub(crate) fn breaks(&mut self) -> bool {
         let flee = |platoon: &&Platoon| platoon.flees || platoon.men == 0;
         let calm = PLATOONS - self.platoons.iter().filter(flee).count();
-        calm == 1
+        (1..=PLATOONS / 3).contains(&calm)
             && self
                 .platoons
                 .iter()
@@ -846,6 +904,9 @@ impl Unit {
         if arrives {
             self.is_expected = false;
             self.stance = Stance::Defending;
+            for platoon in &mut self.platoons {
+                platoon.attacks_alone = false;
+            }
         }
         let at_its_post = |(it, post): (&Platoon, Point)| {
             it.men == 0 || it.by_hand || (it.at == post && !it.is_beaten)
@@ -952,13 +1013,13 @@ mod tests {
         let mut unit = Sector::new(1).units()[1].clone();
         for (east, north, has_one) in [
             // Along the main trench, but far from where the wire ends.
-            (2_200.0, 2_270.0, true),
+            (2_300.0, 2_270.0, true),
             (3_300.0, 2_900.0, true),
             (5_080.0, 5_700.0, true),
             (2_200.0, 1_900.0, false),
             (5_700.0, 1_300.0, false),
         ] {
-            unit.platoons[1].at = Point { east, north };
+            unit.platoons[2].at = Point { east, north };
             assert_eq!(unit.telephone().is_some(), has_one, "{east} {north}");
         }
     }
@@ -1011,8 +1072,11 @@ mod tests {
                 north: 3_000,
             }),
             None,
+            None,
+            None,
+            None,
         ];
-        let [None, Some(at), None] = misplace_together(gone, random) else {
+        let [None, Some(at), None, None, None, None] = misplace_together(gone, random) else {
             panic!("only the second is left");
         };
         assert!(
@@ -1036,9 +1100,9 @@ mod tests {
         unit.platoons[0].men_run(5);
         unit.new_day(0, Regard::of_strangers(), &mut SeededRandom::new(1));
         let beaten: Vec<bool> = unit.platoons.iter().map(|it| it.is_beaten).collect();
-        assert_eq!(beaten, [false, true, true]);
+        assert_eq!(beaten, [false, true, true, false, false, false]);
         let moves: Vec<bool> = unit.platoons.iter().map(Platoon::is_on_the_way).collect();
-        assert_eq!(moves, [true, false, false]);
+        assert_eq!(moves, [true, false, false, true, true, true]);
         assert_eq!(unit.men_here, everyone);
     }
 
@@ -1119,12 +1183,15 @@ mod tests {
         };
         let mut unit = on_the_radio();
         unit.platoons[0].by_hand = true;
+        for platoon in &mut unit.platoons[3..] {
+            platoon.radio_man = false;
+        }
         let mut now = 1_000;
         for _ in 0..2 {
-            unit.platoons[1].radio_man = false;
+            unit.platoons[2].radio_man = false;
             assert_eq!(carrier(&unit, now), Carrier::Runner);
             // The player's own radio man stays with the player.
-            let can_come = unit.platoons[2].radio_man;
+            let can_come = unit.platoons[1].radio_man;
             let asks = unit.asks_for_radio(lines(now));
             assert_eq!(asks, (!can_come).then_some(RadioHelp::RadioMan));
             if can_come {
@@ -1132,7 +1199,7 @@ mod tests {
                 let there = now + 150 * 20;
                 assert_eq!(carrier(&unit, there - 1), Carrier::Runner);
                 assert_eq!(carrier(&unit, there), Carrier::Radio);
-                assert!(!unit.platoons[2].radio_man);
+                assert!(!unit.platoons[1].radio_man);
                 now = there + 1;
             }
         }
@@ -1145,16 +1212,16 @@ mod tests {
         for seed in 0..200 {
             let random = &mut SeededRandom::new(seed);
             let mut unit = on_the_radio();
-            unit.loses(1, (0, 40), 5, random);
-            assert!(unit.platoons[1].radio_man);
+            unit.loses(2, (0, 40), 5, random);
+            assert!(unit.platoons[2].radio_man);
             unit.loses(0, (40, 40), 5, random);
-            assert!(!unit.platoons[0].radio_man && unit.platoons[1].radio_man);
+            assert!(!unit.platoons[0].radio_man && unit.platoons[2].radio_man);
             // The radio isn't with that platoon.
             assert_eq!(carrier(&unit, 5), Carrier::Radio);
-            unit.loses(1, (10, 40), 5, random);
-            lost += usize::from(!unit.platoons[1].radio_man);
+            unit.loses(2, (10, 40), 5, random);
+            lost += usize::from(!unit.platoons[2].radio_man);
             hit += usize::from(unit.radio_breaks_at == 5);
-            assert!(unit.platoons[1].radio_man || carrier(&unit, 5) == Carrier::Runner);
+            assert!(unit.platoons[2].radio_man || carrier(&unit, 5) == Carrier::Runner);
         }
         assert!((35..=65).contains(&lost), "{lost}");
         assert!((15..=35).contains(&hit), "{hit}");
@@ -1189,24 +1256,29 @@ mod tests {
             east: 3_300,
             north: 1_700,
         };
+        let three_platoons = || {
+            let mut unit = on_the_radio();
+            unit.platoons.iter_mut().for_each(|platoon| platoon.men = 0);
+            unit
+        };
         for (men, sent) in [
             ([24, 24, 24], Some([21, 21, 20])),
             ([9, 8, 8], Some([5, 5, 5])),
             ([25, 0, 0], Some([15, 0, 0])),
             ([8, 8, 8], None),
         ] {
-            let mut unit = on_the_radio();
+            let mut unit = three_platoons();
             for (platoon, men) in unit.platoons.iter_mut().zip(men) {
                 platoon.men = men;
             }
             assert_eq!(unit.sends_a_patrol(place, 0), sent.is_some());
             assert_eq!(unit.patrols.len(), usize::from(sent.is_some()));
-            let mut left: Vec<_> = unit.platoons.iter().map(Platoon::men).collect();
+            let mut left: Vec<_> = unit.platoons[..3].iter().map(Platoon::men).collect();
             left.sort_by_key(|men| Reverse(*men));
             assert_eq!(left, sent.unwrap_or(men));
         }
         // Men who run can't be sent, and neither can those who are fighting for the player.
-        let mut unit = on_the_radio();
+        let mut unit = three_platoons();
         unit.platoons[0].flees = true;
         unit.platoons[1].by_hand = true;
         unit.platoons[2].men = 24;
@@ -1225,7 +1297,7 @@ mod tests {
                 platoon.men -= 20;
             }
             unit.new_day(10, unit.regard, &mut random);
-            for man in 0..60 {
+            for man in 0..20 * PLATOONS {
                 unit.man_joins(man % PLATOONS, Morale::usual(50, 1.0));
             }
             let lines = Lines {
@@ -1234,10 +1306,13 @@ mod tests {
             };
             unit.report(Claim::Holding, lines, &mut random);
             let report = unit.dispatches.reports()[0];
-            assert_eq!(report.true_losses, 60);
-            assert!((60..=70).contains(&report.read.losses), "{report:?}");
+            assert_eq!(report.true_losses, 20 * PLATOONS);
+            assert!(
+                (20 * PLATOONS..=140).contains(&report.read.losses),
+                "{report:?}"
+            );
             let (men, _) = unit.told_strength(u64::MAX);
-            assert!((MEN - 10..=MEN).contains(&men), "{men}");
+            assert!((MEN - 20..=MEN).contains(&men), "{men}");
         }
     }
 

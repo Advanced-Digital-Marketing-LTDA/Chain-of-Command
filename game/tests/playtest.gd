@@ -64,13 +64,14 @@ func frames(count: int) -> void:
 		await process_frame
 
 
-## Plays at the fastest speed until this holds, for at most a day.
-func fast_forward_until(done: Callable) -> void:
-	for _frame in 8000:
+## Plays at the fastest speed until this holds, for at most a day. A slower speed doesn't miss what is
+## over in a minute.
+func fast_forward_until(done: Callable, speed := 960) -> void:
+	for _frame in 60000:
 		if done.call():
 			return
-		if game.war.speed() != 960 or game.war.is_paused():
-			game.play_at(960)
+		if game.war.speed() != speed or game.war.is_paused():
+			game.play_at(speed)
 		await process_frame
 	check(false, "the wait is over within a day")
 

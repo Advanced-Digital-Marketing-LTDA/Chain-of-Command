@@ -4,14 +4,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::ground::LINE;
 use crate::terrain::Point;
-use crate::{Ground, SeededRandom, Spot, Terrain, Tree, Works};
+use crate::{Ground, Spot, Strongpoint, Terrain};
 
-/// Half the side of the ground that was cleared and built on around a strongpoint, in metres.
-const AROUND: f32 = 100.0;
-/// Trees grow at most one to a square this wide.
-const CELL: f32 = 4.0;
-const CELL_MARGIN: f32 = 0.5;
-const TREE_CHANCE: f32 = 0.45;
+/// How far a trench reaches to either side of the line that the map shows, in metres.
+const HALF_A_TRENCH: f32 = 2.5;
 
 /// The piece of ground that a platoon fights on, and which way it faces. Spots in a `Battle` are
 /// measured from its middle, with the enemy towards -z.
@@ -40,11 +36,11 @@ impl Site {
         }
     }
 
-    /// A strongpoint whose trench runs through here. All of them face south, where the Soviets are.
+    /// A strongpoint whose trench runs through here. It faces wherever the trench does.
     pub(crate) fn strongpoint(line: Point) -> Self {
         Self {
             is_built: true,
-            ..Self::in_the_country(line, SOUTH)
+            ..Self::in_the_country(line, Terrain::trench_faces(line))
         }
     }
 
@@ -113,64 +109,20 @@ impl Site {
 
     /// Whether men can hide among trees or houses at a spot.
     pub(crate) fn has_cover(&self, spot: Spot) -> bool {
-        let ground = Terrain::summa().ground(self.point(spot).within_the_map());
+        let ground = Terrain::exactly(self.point(spot).within_the_map());
         matches!(ground, Ground::Woods | Ground::Village)
     }
 
-    fn reaches(&self, point: Point) -> bool {
-        let spot = self.spot(point);
-        spot.x.abs() <= AROUND && spot.z.abs() <= AROUND
+    /// Whether a spot is in a trench.
+    pub(crate) fn is_in_a_trench(&self, spot: Spot) -> bool {
+        Terrain::from_a_trench(self.point(spot)) <= HALF_A_TRENCH
     }
 }
 
-/// The trees within so many metres of a point, as they are drawn. The same ones always grow in the same
-/// place.
-pub(crate) fn trees_around(
-    middle: Point,
-    metres: f32,
-    strongpoints: &[Site],
-    seed: u64,
-) -> Vec<Tree> {
-    let cells = |around: f32| {
-        let first = ((around - metres) / CELL).floor() as i64;
-        first..=((around + metres) / CELL).floor() as i64
-    };
-    let near: Vec<&Site> = strongpoints
-        .iter()
-        .filter(|site| site.middle.distance(middle) <= metres * 1.5 + AROUND * 1.5)
-        .collect();
-    let mut trees = Vec::new();
-    for column in cells(middle.east) {
-        for row in cells(middle.north) {
-            let cell = (column * 100_003 + row).cast_unsigned();
-            let mut random = SeededRandom::new(seed ^ cell.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-            let mut within =
-                |cell: i64| cell as f32 * CELL + random.between(CELL_MARGIN, CELL - CELL_MARGIN);
-            let point = Point {
-                east: within(column),
-                north: within(row),
-            };
-            let heights = crate::Battlefield::TREE_HEIGHTS;
-            let height = random.between(*heights.start(), *heights.end());
-            if random.chance(TREE_CHANCE) && grows_at(point, &near) {
-                trees.push(Tree {
-                    x: -point.east,
-                    z: point.north,
-                    height,
-                });
-            }
-        }
-    }
-    trees
-}
-
-fn grows_at(point: Point, strongpoints: &[&Site]) -> bool {
-    match strongpoints.iter().find(|site| site.reaches(point)) {
-        Some(site) => {
-            let spot = site.spot(point);
-            spot.among_trees() && !Works::cleared(spot.x, spot.z)
-        }
-        None => point.within_the_map() == point && Terrain::summa().ground(point) == Ground::Woods,
+impl Strongpoint {
+    /// The ground that its platoon fights on.
+    pub fn ground(&self) -> Site {
+        Site::strongpoint(self.at)
     }
 }
 
@@ -223,33 +175,5 @@ mod tests {
         assert!((site.turn() - PI / 2.0).abs() < 1e-5);
         let ahead = site.way(Spot::new(-1.0, 0.0));
         assert!(ahead.x.abs() < 1e-2 && (ahead.z + 1.0).abs() < 1e-2);
-    }
-
-    #[test]
-    fn the_same_trees_grow_wherever_one_looks_from() {
-        let strongpoint = [Site::strongpoint(HERE)];
-        let there = Point {
-            east: HERE.east + 60.0,
-            ..HERE
-        };
-        let (one, other) = [HERE, there]
-            .map(|from| trees_around(from, 150.0, &strongpoint, 7))
-            .into();
-        let both = |tree: &&Tree| {
-            let near = |from: Point| {
-                (tree.x + from.east).abs() < 140.0 && (tree.z - from.north).abs() < 140.0
-            };
-            near(HERE) && near(there)
-        };
-        let shared: Vec<_> = one.iter().filter(both).collect();
-        assert!(shared.len() > 100 && shared.len() == other.iter().filter(both).count());
-        assert!(shared.iter().all(|tree| other.contains(tree)));
-        // Nothing grows in the trench or on the open field in front of it.
-        let site = strongpoint[0];
-        for tree in &one {
-            let spot = site.under(Spot::new(tree.x, tree.z));
-            let inside = spot.x.abs() < 58.0 && spot.z.abs() < 100.0;
-            assert!(!inside || spot.among_trees() && !Works::cleared(spot.x, spot.z));
-        }
     }
 }

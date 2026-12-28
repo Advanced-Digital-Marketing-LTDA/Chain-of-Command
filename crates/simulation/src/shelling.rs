@@ -30,6 +30,22 @@ pub struct Crater {
     made_at: u64,
 }
 
+impl Crater {
+    fn new(now: u64, spot: Spot, random: &mut SeededRandom) -> Self {
+        Self {
+            x: spot.x,
+            z: spot.z,
+            radius: random.between(1.0, 2.5),
+            made_at: now,
+        }
+    }
+
+    /// How many steps ago the shell landed.
+    pub fn age(&self, now: u64) -> u64 {
+        now - self.made_at
+    }
+}
+
 /// A shell that has just landed.
 pub(crate) struct Landed {
     pub spot: Spot,
@@ -64,11 +80,7 @@ impl Shelling {
     }
 
     pub fn step(&mut self, now: u64, random: &mut SeededRandom) -> Option<Landed> {
-        // Shells land at least a second apart, so no two craters fill in on the same step.
-        let oldest = self.craters.first();
-        if oldest.is_some_and(|crater| now - crater.made_at == CRATER_LASTS) {
-            self.craters.remove(0);
-        }
+        self.old_craters_fill_in(now);
         if now < self.next_shell_at {
             return None;
         }
@@ -97,8 +109,18 @@ impl Shelling {
         if self.next_shell_at <= now {
             self.next_shell_at = now + random.pick(BETWEEN_BARRAGES);
         }
-        self.craters
-            .retain(|crater| now < crater.made_at + CRATER_LASTS);
+        self.old_craters_fill_in(now);
+    }
+
+    fn old_craters_fill_in(&mut self, now: u64) {
+        let is_old = |crater: &Crater| now >= crater.made_at + CRATER_LASTS;
+        let old = self.craters.iter().take_while(|it| is_old(it)).count();
+        self.craters.drain(..old);
+    }
+
+    /// A shell of the Finnish guns leaves a crater too.
+    pub fn is_joined_by(&mut self, now: u64, spot: Spot, random: &mut SeededRandom) {
+        self.craters.push(Crater::new(now, spot, random));
     }
 
     /// The craters stay where they are, measured from another piece of ground.
@@ -139,10 +161,9 @@ fn land_shell(now: u64, on_the_line: bool, random: &mut SeededRandom) -> Crater 
     } else {
         (-edge..edge, -edge..edge)
     };
-    Crater {
-        x: random.between(width.start, width.end),
-        z: random.between(depth.start, depth.end),
-        radius: random.between(1.0, 2.5),
-        made_at: now,
-    }
+    let spot = Spot::new(
+        random.between(width.start, width.end),
+        random.between(depth.start, depth.end),
+    );
+    Crater::new(now, spot, random)
 }

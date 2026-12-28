@@ -5,20 +5,21 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 ## The map
 
 - It is a drawn military map seen from above, with woods, water, roads, hills and trenches. It shows what the Branch General has been told.
-- The ground is based on Summa, simplified, and the same in every War. The Platoon Leader's Battlefield is one piece of it.
+- The ground is based on Summa, simplified, and the same in every War. The ground that the Platoon Leader sees is the same one, tree for tree.
 - Its size and distances are realistic to the battle. Lähde is [about 2 km northeast of Summa](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
-- It shows all 18 platoons and the reported enemies together.
+- It shows all 54 platoons and the reported enemies together. Four buttons choose what the player sees as one and commands as one: the regiment, its battalions, its companies or its platoons.
+- The mouse wheel zooms from the whole Sector down to 100 m, and dragging with the right button moves the map. A flag stands with its foot exactly on its place. Close up, every tree and house is where the platoons find it.
 - Platoons are shown where they last reported, with the time. Those markers fade too, so a silent company may be gone.
 - Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. Platoons that were put in the wrong place by a Report stay together.
 - Roads are fast. Woods are slow but hide men. Tanks need roads or open ground. Runners take longer the farther they go, about 30 minutes to the front.
 
 ## Commanding
 
-- Orders go to the six companies. The Staff places their platoons.
+- Orders go to the whole regiment, a battalion, a company or a single platoon. Companies that are sent together line up side by side, with a third of them behind. The Staff places their platoons. Regiment and battalions have no commanders of their own yet: they are a way to choose many companies at once.
 - A company can be sent anywhere. Prepared trenches protect best. Elsewhere the men have only trees and snow for cover.
 - The Orders are: defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, and report now. Lost trenches can be retaken.
 - The guns can fire anywhere on the map, with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.
-- The six company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 18 platoon leaders stay under them.
+- The nine company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 54 platoon leaders stay under them.
 - The numbers of men and shells follow what the battle really had, and they are never changed to make a side win. How well commanders fight decides that, so either side can win.
 
 ## Winning, losing and days
@@ -50,7 +51,10 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
 - It is the same battle, with the same days, and an AI Branch General in command.
-- The platoon can go anywhere in the Sector, on its own decision or by Order. The ground around it is that of the map: woods, roads, villages, trenches and hills.
+- The platoon can go anywhere in the Sector, on its own decision or by Order. The ground is that of the map, one to one: woods, swamps, ice, roads, rivers, villages, hills and one unbroken trench. It loads as the player goes, up to the edge of the map.
+- The camera is free. The arrow keys or a drag with the middle button move it, the wheel zooms, and V brings it back. Squads go somewhere only when a right click sends them.
+- The platoons next to the player's, the Soviets they fight and the dead of both sides are drawn too. Whoever a shell or a bullet killed stays where he fell until midnight.
+- Shells of the Finnish guns burst where they land, and kill men of both sides.
 - The small map in the corner shows where the platoon is. M opens the whole Sector, and a click there makes the platoon march to that place.
 - The map shows its own men, neighbors where the player was last told they are, and enemies seen or reported.
 - Tab, or the button at the top, switches between the Branch General and the Platoon Leader at any time. The battle carries on, and the AI leads the Post that was left. It starts from the Orders that the player gave.
@@ -81,7 +85,11 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 1 uses
 
-- The map is 7 by 6 km. Four companies start in the main trenches and two in the support line.
+- The map is 7 by 6 km. Six companies start in the main trenches and three in the support line, at Summa and at Lähde.
+- The Finns are [Infantry Regiment 15](http://maximietteita.blogspot.com/2016/11/battle-of-summa-finnish-5-divisioona.html) of the 5th Division, which held Summa: three battalions of three rifle companies. Which company stood where isn't in the sources, so that is an estimate.
+- A Finnish [rifle company had four rifle platoons](https://finlandatwar.com/order-of-battle-finnish-infantry-regiment). Here it has six platoons of 40 men, which stand for its machine guns and mortars too.
+- The Soviets are the 123rd and 138th Rifle Divisions. Each had nine rifle battalions of [778 men](https://pikabu.ru/story/shtatyi_strelkovyikh_podrazdeleniy_rkka_5494728).
+- The most common Finnish field gun was the [76 K/02](https://jaegerplatoon.net/ARTILLERY3.htm). Its shell hit half of the standing men [on 450 square metres](https://arsenal-info.ru/b/book/1036139503/51), 30 m wide and 15 m deep.
 - A detachment has up to 150 men and 4 tanks. It gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
 - A mission of the guns is 150 shells within 100 m of a place. Shells can also send gathering Soviets back to start over.
 - A company that sees the enemies within 400 m of that place, and has a telephone or a working radio, moves the shells onto them. It never brings them within 250 m of Finns.
@@ -89,11 +97,12 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 2 uses
 
-- 1,800 Soviets and 50 tanks face 720 Finns, 2.5 men for each. That includes 300 who guard their guns and supply road.
+- 14,000 Soviets and 50 tanks face 2,160 Finns. Up to 3,100 Soviets are on the map at once, because the roads and woods hold no more. The others wait south of it and come forward at midnight as room is made. 600 guard the guns and the supply road.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
 - The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
 - Every day's losses come back over the next four midnights, a quarter each time, on both sides. Those whose supply points are lost don't come later. Nobody ever has more men than on the first day.
 - The Finns have five supply points: the Lähde road junction, the two other crossroads and the two supply points in the rear. The Soviets have three: their supply road, crossroads and supply point. Each one lost takes the same share of the men, shells and tanks that arrive.
+- The Soviets give up when fewer than 1,500 are left.
 - The Soviet guns have shells for the same share of their attacks.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
@@ -131,7 +140,7 @@ A road counts as the ground beside it. The platoon that a player leads fights ma
 
 **Shells**
 
-Both sides use the same rule. It follows [British studies of the war](https://britishartillery.co.uk/wt_of_fire.htm), in which 40 shells of a 25-pounder on 100 by 100 yards hit 20% of the men in the open and 2% of those in weapon pits. A mission is about that dense.
+Both sides use the same rule. It follows [British studies of the war](https://britishartillery.co.uk/wt_of_fire.htm), in which 40 shells of a 25-pounder on 100 by 100 yards hit 20% of the men in the open and 2% of those in weapon pits. A mission is about that dense. On the player's ground, each shell lands by itself: a man on his feet 9.5 m away is hit about four times in ten, and one who lies down 4 m away just as often.
 
 | Where the men are | Killed by a mission of 150 shells |
 |---|---|
@@ -227,11 +236,11 @@ These are what a good one does.
 **Commanders**
 
 - Each company commander starts with a Standing and Trust of 50 and no Fear. A day in which they obeyed and told the truth raises their Standing. Lies and disobedience lower it.
-- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it, and so do shells from their own guns. Every punishment raises the Fear of all six.
+- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it, and so do shells from their own guns. Every punishment raises the Fear of all nine.
 - An AI Branch General removes a commander whose Standing falls below 25.
 
 **Balance**
 
 - The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men.
-- In 96 simulated battles, an AI Branch General won 71 and lost 25, which is about 18 of 24. The battles took about six days.
-- One who did nothing lost 24 of 24, after three days on average.
+- In 96 simulated battles, an AI Branch General won 76, lost 19 and was still fighting after 15 days in one, which is about 19 of 24. The battles took about six days.
+- One who does nothing loses at least 21 of 24.

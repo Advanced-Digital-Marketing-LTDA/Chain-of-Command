@@ -25,7 +25,7 @@ const SMALL_MAP_SIZE := Vector2(260.0, 260.0)
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
-const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open the map, and click it to march there\nR  send a Report\nO  read the Order\nTab  switch to the General\nH  hide or show this list"
+const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad there\nArrow keys, or drag with the middle button  look around\nMouse wheel  zoom\nV  camera back to you\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open the map, and click it to march there\nR  send a Report\nO  read the Order\nTab  switch to the General\nH  hide or show this list"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
@@ -78,6 +78,11 @@ func begin(war: WarSession) -> void:
 
 func waits_for_an_answer() -> bool:
 	return visible and _panel(_order).visible
+
+
+## Whether the arrow keys move the target on the map instead of the camera.
+func uses_the_arrow_keys() -> bool:
+	return visible and _map_panel().visible
 
 
 func open_order() -> void:
@@ -154,7 +159,7 @@ func show_war() -> void:
 func _build_map() -> void:
 	var stack := Ui.panel(self, Control.PRESET_CENTER)
 	stack.add_child(Ui.label("What Headquarters has told you", &"TitleLabel"))
-	stack.add_child(Ui.label("Click a place to march there with your whole platoon.", &"QuietLabel"))
+	stack.add_child(Ui.label("Click a place to march there with your whole platoon. The mouse wheel zooms, and dragging with the right button moves the map.", &"QuietLabel"))
 	_map = SituationMap.new()
 	_map.custom_minimum_size = MAP_SIZE
 	_map.place_pressed.connect(_march)
@@ -184,12 +189,13 @@ func _show_map() -> void:
 	_here.text = _whereabouts()
 	_panel(_small_map.get_parent()).visible = not _map_panel().visible
 	var marks: Array[Dictionary] = []
-	for unit in _war.units():
-		marks.append({"platoons": unit.platoons, "written_at": unit.written_at})
+	var units := _war.units()
+	for unit in units.size():
+		marks.append(SituationMap.company(unit, units[unit]))
 	for map: SituationMap in [_map, _small_map]:
 		if map.is_visible_in_tree():
 			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
-			map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), _war.guns(), -1, _war.unix_time())
+			map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), _war.guns(), _war.unix_time())
 
 
 ## Where the platoon is in words, and how far it still has to go.

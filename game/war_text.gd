@@ -11,7 +11,12 @@ const TASKS: Dictionary[String, String] = {
 	"attack": "Attack the Soviets %s and take that ground",
 	"withdraw_to": "Pull back to the ground %s and hold it",
 }
-const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company"]
+const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company", "7th Company", "8th Company", "9th Company"]
+const BATTALIONS: Array[String] = ["1st Battalion", "2nd Battalion", "3rd Battalion"]
+const PLATOONS: Array[String] = ["1st Platoon", "2nd Platoon", "3rd Platoon", "4th Platoon", "5th Platoon", "6th Platoon"]
+const REGIMENT := "Infantry Regiment 15"
+const REGIMENT_NUMBER := "15"
+const ROMAN: Array[String] = ["I", "II", "III"]
 const UNIT_TASKS: Dictionary[String, String] = {
 	"defend": "Defend",
 	"attack": "Attack",
@@ -19,6 +24,8 @@ const UNIT_TASKS: Dictionary[String, String] = {
 	"patrol": "Send a Patrol",
 	"send_report": "Send a Report",
 	"hold": "Hold",
+	"send_platoon": "Send to",
+	"platoon_attacks": "Attack",
 }
 const DIRECTIONS: Array[String] = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
 ## Whoever is this close to a place is at it.

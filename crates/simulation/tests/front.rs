@@ -47,7 +47,7 @@ fn towards(from: Spot, to: Spot) -> Command {
 }
 
 #[test]
-fn the_platoon_is_one_of_the_eighteen_on_the_map() {
+fn the_platoon_is_one_of_the_fifty_four_on_the_map() {
     let mut fought = 0;
     for seed in 0..12 {
         let mut front = Front::new(seed);
@@ -223,7 +223,7 @@ fn a_platoon_marches_across_the_map_with_everyone_and_nobody_jumps() {
         "{seconds} for {way}"
     );
     // The platoon in the sector is where the men are.
-    let platoon = &front.sector().units()[1].platoons()[2];
+    let platoon = &front.sector().units()[4].platoons()[0];
     assert_eq!(platoon.place(), front.place());
 }
 
@@ -326,7 +326,11 @@ proptest! {
             front.switch();
             prop_assert_eq!(front.is_led(), !was_led);
             prop_assert_eq!((front.sector().steps(), front.war().steps()), (steps, steps));
-            prop_assert_eq!(everyone(&front), before);
+            for (now, before) in everyone(&front).into_iter().zip(before) {
+                prop_assert_eq!(now.1, before.1);
+                // Whoever has just left a trench isn't in the middle of it any more.
+                prop_assert!(distance(now.0, before.0) < 30.0);
+            }
             prop_assert_eq!(front.war().dispatches(), &reports);
             prop_assert!(front.war().battle().losses() >= losses);
             prop_assert_eq!(front.war().relations(), &relations);
@@ -345,7 +349,7 @@ fn the_ai_goes_on_with_whatever_post_the_player_leaves() {
         north: 3_600,
     };
     front.command_sector(SectorCommand::Order {
-        unit: 1,
+        unit: 4,
         task: Task::Defend(to),
     });
     let start = front.place();
@@ -359,7 +363,7 @@ fn the_ai_goes_on_with_whatever_post_the_player_leaves() {
     // The player's commands no longer reach the sector, but do reach the platoon.
     let before = front.clone();
     front.command_sector(SectorCommand::Order {
-        unit: 1,
+        unit: 4,
         task: Task::Defend(start),
     });
     assert!(front == before);
@@ -377,7 +381,7 @@ fn a_general_plays_on_after_midnight_and_can_lead_the_platoon_on_the_next_day() 
     assert!(front.next_day());
     front.switch();
     assert_eq!(front.war().ending(), None);
-    let men = front.sector().units()[1].platoons()[2].men();
+    let men = front.sector().units()[4].platoons()[0].men();
     let alive = front.war().battle().finns() - front.war().battle().losses();
     assert_eq!(alive, men);
 }

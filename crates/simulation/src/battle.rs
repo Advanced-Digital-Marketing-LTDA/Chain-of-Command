@@ -36,6 +36,8 @@ pub(crate) const FIELD_EDGE: f32 = Battlefield::FIELD_WIDTH / 2.0;
 /// Anyone further back than this has left the line.
 pub(crate) const BEHIND_THE_LINE: f32 = LINE + 15.0;
 pub(crate) const REAR: f32 = 85.0;
+/// A squad follows once its leader is this far from where it was told to stay, in metres.
+const LEAVES_BEHIND: f32 = 300.0;
 pub(crate) const EDGE: f32 = Battlefield::SIDE / 2.0 - 3.0;
 
 pub(crate) const FURTHEST_SHOT: f32 = 110.0;
@@ -408,12 +410,33 @@ impl Battle {
         self.past_the_line = 0;
     }
 
-    /// Whether the Platoon Leader has gone as far back as they can, with most of the men.
+    /// Whether the Platoon Leader has left the ground that is fought over, on any side, with most of the
+    /// men.
     pub(crate) fn has_got_away(&self) -> bool {
-        const FAR_BACK: f32 = 60.0;
+        const FAR: f32 = 60.0;
         let is_ours = |man: &Fighter| matches!(man.role, Role::Leader | Role::Finn(_));
-        let back = self.count(|man| is_ours(man) && !man.fallen && man.spot.z > FAR_BACK);
-        self.is_attacked() && self.leader().spot.z >= EDGE && back * 2 >= self.alive()
+        let is_far = |spot: Spot| spot.x.abs() > FAR || spot.z.abs() > FAR;
+        let away = self.count(|man| is_ours(man) && !man.fallen && is_far(man.spot));
+        let leader = self.leader().spot;
+        self.is_attacked() && leader.x.abs().max(leader.z.abs()) >= EDGE && away * 2 >= self.alive()
+    }
+
+    /// Everyone who can be led stays within the map.
+    pub(crate) fn stays_within(&mut self, nearest: impl Fn(Spot) -> Spot) {
+        for man in &mut self.fighters {
+            if matches!(man.role, Role::Leader | Role::Finn(_)) {
+                man.spot = nearest(man.spot);
+            }
+        }
+    }
+
+    /// Only a battle outside the sector has an end to its ground.
+    fn on_the_ground(&self, spot: Spot) -> Spot {
+        if self.in_the_sector {
+            spot
+        } else {
+            spot.on_the_battlefield()
+        }
     }
 
     /// Where the platoon is: the middle of everyone who is left.
@@ -441,18 +464,15 @@ impl Battle {
             man.spot = from.moved(man.spot, to);
             man.goal = from.moved(man.goal, to);
             man.heading += turn;
-            if !man.fallen && man.is_here() {
-                man.was = man.was.on_the_battlefield();
-                man.spot = man.spot.on_the_battlefield();
-            }
         }
         for tank in &mut self.tanks {
             tank.is_measured_from(from, to);
         }
+        let leader = self.leader().spot;
         for task in &mut self.tasks {
             if let Task::Hold(spot) = task {
                 let there = from.moved(*spot, to);
-                *task = if there == there.on_the_battlefield() {
+                *task = if there.distance(leader) <= LEAVES_BEHIND {
                     Task::Hold(there)
                 } else {
                     Task::Follow
@@ -708,8 +728,9 @@ impl Battle {
     }
 
     pub(crate) fn send(&mut self, squad: usize, spot: Spot) {
+        let spot = self.on_the_ground(spot);
         if let Some(task) = self.tasks.get_mut(squad) {
-            *task = Task::Hold(spot.on_the_battlefield());
+            *task = Task::Hold(spot);
             self.end_hunts(squad);
         }
     }
@@ -890,15 +911,20 @@ impl Battle {
         }
     }
 
-    /// Everyone standing close to where a shell lands falls.
-    pub(crate) fn shell_lands(&mut self, spot: Spot) -> Option<Event> {
+    /// Whoever is close to where a shell lands may be hit, above all if he is on his feet.
+    pub(crate) fn shell_lands(&mut self, spot: Spot, random: &mut SeededRandom) -> Option<Event> {
         let leader_stood = !self.leader().fallen;
         if let Some(nerves) = &mut self.nerves {
             nerves.shell_lands(spot);
         }
         for fighter in &mut self.fighters {
-            let kills_within = self.works.cover_at(fighter.spot).shell_kills_within();
-            fighter.fallen |= fighter.is_here() && fighter.spot.distance(spot) <= kills_within;
+            if fighter.fallen || !fighter.is_here() {
+                continue;
+            }
+            let on_his_feet = fighter.spot != fighter.was;
+            let cover = self.works.cover_at(fighter.spot);
+            let chance = cover.hit_by_a_shell(fighter.spot.distance(spot), on_his_feet);
+            fighter.fallen = chance > 0.0 && random.chance(chance);
         }
         (leader_stood && self.leader().fallen).then_some(Event::LeaderFell)
     }
@@ -981,7 +1007,10 @@ impl Battle {
             }
         };
         // Every other man stands a little further back, so the line isn't ruler-straight.
-        Spot::new(centre.x + along, centre.z + (man % 2) as f32 * 1.5).on_the_battlefield()
+        self.on_the_ground(Spot::new(
+            centre.x + along,
+            centre.z + (man % 2) as f32 * 1.5,
+        ))
     }
 
     fn send_wave(&mut self, now: u64, random: &mut SeededRandom) {
@@ -1055,7 +1084,7 @@ impl Battle {
                     let walk = self.walk;
                     let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
                     let pace = self.on_the_way.unwrap_or(LEADER_RUN);
-                    (ahead.on_the_battlefield(), pace)
+                    (self.on_the_ground(ahead), pace)
                 }
                 Role::Finn(squad) => {
                     let man = men_seen[squad];
@@ -1119,7 +1148,7 @@ impl Battle {
                 }
                 fighter.errand = None;
             } else if !errand.gone {
-                errand.gone = fighter.spot.z == EDGE;
+                errand.gone = fighter.spot.z >= EDGE;
             } else if now >= errand.back_at && !fighter.fallen {
                 if errand.killed {
                     fighter.fallen = true;

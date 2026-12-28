@@ -1,6 +1,9 @@
 extends "res://tests/playtest.gd"
 
 
+var _last_seen: Array[Transform3D] = []
+
+
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
 	war_seed = 4
@@ -33,6 +36,23 @@ func play() -> void:
 	check(war.squad_transforms(0) == others, "squads that aren't chosen stay")
 	check(war.squad_transforms(2)[0].origin.distance_to(others[0].origin) > 1.0, "right click moves the chosen squad")
 
+	await fast_forward_until(_stands_still, 60)
+	game.play_at(1)
+	var sent := war.squad_transforms(2)
+	var watched: Vector2 = game._looks_at
+	var zoomed: float = game._camera.size
+	await press_key(KEY_UP)
+	await frames(30)
+	await release_key(KEY_UP)
+	check(game._looks_at.distance_to(watched) > 5.0, "the arrow keys move the camera")
+	await _scroll(MOUSE_BUTTON_WHEEL_DOWN)
+	check(game._camera.size > zoomed, "the wheel zooms out")
+	await frames(30)
+	check(war.squad_transforms(2) == sent, "nobody goes anywhere because the player looks there")
+	await press_key(KEY_V)
+	await frames(2)
+	check(game._looks_at.distance_to(watched) < 5.0, "V brings the camera back")
+
 	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
 	check(war.unix_time() % 86400 != 0 and not war.tank_transforms(false).is_empty(), "Soviets from the sector attack with tanks")
@@ -48,14 +68,12 @@ func play() -> void:
 	await press_key(KEY_C)
 	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
+	await fast_forward_until(_has_a_tank_close, 10)
+	game.play_at(1)
 	var before := war.squad_transforms(0)
 	await press_key(KEY_G)
-	await frames(60)
-	var gone := 0
-	var now := war.squad_transforms(0)
-	for man in mini(before.size(), now.size()):
-		gone += int(before[man].origin.distance_to(now[man].origin) > 2.0)
-	check(gone == 2, "G sends two men after the tank")
+	await fast_forward_until(func() -> bool: return _have_gone(before) > 0, 1)
+	check(_have_gone(before) == 2, "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
 	check(not reads("What Headquarters has told you"), "the map stays closed")
 	await press_key(KEY_M)
@@ -79,9 +97,9 @@ func play() -> void:
 		await press_button("More")
 		await press_button("Fewer")
 		check(reads("Losses to write: %d.  The truth: %d." % [losses + 1, losses]), "the losses can be a lie")
-		var sent := war.reports().size()
+		var written := war.reports().size()
 		await press_button("We need help")
-		check(war.reports().size() == sent + 1, "R sends a Report")
+		check(war.reports().size() == written + 1, "R sends a Report")
 		check(war.reports()[-1].written_losses == losses + 1 and war.reports()[-1].is_lie, "the lie is in it")
 		lied = true
 	await fast_forward_until(_over_or_ordered)
@@ -123,6 +141,23 @@ func _is_attacked() -> bool:
 	return reads(game.ALERTS["attack_began"])
 
 
+## Whether the third squad has got to where it was sent.
+func _stands_still() -> bool:
+	var before := _last_seen
+	_last_seen = game.war.squad_transforms(2)
+	return before == _last_seen
+
+
+## How many men of the first squad have left their places.
+func _have_gone(before: Array[Transform3D]) -> int:
+	var now: Array[Transform3D] = game.war.squad_transforms(0)
+	return range(mini(before.size(), now.size())).filter(func(man: int) -> bool: return before[man].origin.distance_to(now[man].origin) > 1.0).size()
+
+
+func _has_a_tank_close() -> bool:
+	return game.war.tank_transforms(false).any(func(tank: Transform3D) -> bool: return Vector2(tank.origin.x, tank.origin.z).distance_to(game.war.leader_spot()) < 60.0)
+
+
 func _over_or_ordered() -> bool:
 	return game.war.ending() != "" or game.war.answer_given() == ""
 
@@ -150,6 +185,16 @@ func _right_click(at: Vector2) -> void:
 	event.button_index = MOUSE_BUTTON_RIGHT
 	event.position = at
 	event.global_position = at
+	event.pressed = true
+	Input.parse_input_event(event)
+	await frames(2)
+
+
+func _scroll(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.position = Vector2(800.0, 300.0)
+	event.global_position = event.position
 	event.pressed = true
 	Input.parse_input_event(event)
 	await frames(2)

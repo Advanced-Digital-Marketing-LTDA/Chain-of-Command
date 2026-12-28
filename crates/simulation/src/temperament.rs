@@ -56,6 +56,8 @@ impl Temperament {
     /// The losses they put in a Report.
     pub(crate) fn writes(self, losses: usize) -> usize {
         match self {
+            // Nobody writes about the dead of a day without any.
+            _ if losses == 0 => 0,
             Self::Cautious => losses + losses / 2 + 2,
             Self::Steady => losses,
             Self::Stubborn => losses / 2,
@@ -75,6 +77,15 @@ mod tests {
     /// The fewest losses out of 40 men that are too many.
     fn limit(is_too_much: impl Fn(usize) -> bool) -> usize {
         (0..=40).find(|losses| is_too_much(*losses)).unwrap()
+    }
+
+    #[test]
+    fn nobody_writes_about_losses_where_there_were_none() {
+        for temperament in Temperament::ALL {
+            assert_eq!(temperament.writes(0), 0);
+        }
+        assert_eq!(Temperament::Cautious.writes(10), 17);
+        assert_eq!(Temperament::Stubborn.writes(10), 5);
     }
 
     #[test]

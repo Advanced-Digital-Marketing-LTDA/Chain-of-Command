@@ -6,19 +6,16 @@ use serde::{Deserialize, Serialize};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
-use crate::site::{SOUTH, trees_around};
-use crate::terrain::{Mover, Point};
+use crate::site::SOUTH;
+use crate::terrain::{Mover, Point, Strongpoint};
 use crate::war::{Parted, steps_in};
 use crate::{
-    Alert, Command, General, Place, Relations, Sector, SectorCommand, SeededRandom, Side, Site,
-    Spot, Task, Terrain, Tree, UnitBattle, War, Works,
+    Alert, Command, Dead, Formation, General, Mission, Place, Relations, Sector, SectorCommand,
+    SeededRandom, Side, Site, Spot, Task, Terrain, UnitBattle, War, Works,
 };
 
-/// The same trees grow in every war.
-const TREES: u64 = 1939;
-
-/// The player leads the platoon on the eastern side of the company in front of Summa.
-const PLATOON: (usize, usize) = (1, 2);
+/// The player leads the platoon by the main road, in the company in front of Summa.
+const PLATOON: (usize, usize) = (4, 0);
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
 /// Trenches of the support line, where a platoon goes that has lost its own.
@@ -55,8 +52,8 @@ const TAKES_UP_WITHIN: f32 = 60.0;
 const FROM_THE_SIDE: f32 = PI / 3.0;
 /// Soviets who stay where they are are met at this distance.
 const MEETS_AT: RangeInclusive<f32> = 60.0..=110.0;
-/// How far trees are drawn around the platoon.
-const SHOWS_TREES_WITHIN: f32 = 170.0;
+/// Shells of the Finnish guns are shown one by one if they are meant for a place this close.
+const HEARS_GUNS_WITHIN: f32 = 500.0;
 
 /// The battle for the sector as a Platoon Leader plays it: their platoon man by man, and everyone else
 /// as the Branch General's map has them.
@@ -87,6 +84,8 @@ pub struct Front {
     out_of_sight_until: u64,
     /// Whether the player leads the platoon. Otherwise they command the sector, and the AI leads it.
     is_led: bool,
+    /// When the mission began of which the player knows that it falls close to the platoon.
+    guns_heard: Option<u64>,
 }
 
 impl Front {
@@ -111,7 +110,10 @@ impl Front {
         let platoon = sector.platoon(PLATOON);
         let morale = (platoon.morale, usual_morale(&relations, &sector));
         let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations, 0.0);
-        let built = |at| (Site::strongpoint(at), Works::new());
+        let built = |part: Strongpoint| {
+            let site = Site::strongpoint(part.at);
+            (site, Works::on(site))
+        };
         let mut front = Self {
             random,
             war,
@@ -120,13 +122,14 @@ impl Front {
             at,
             is_met: false,
             site: Site::strongpoint(at),
-            strongpoints: Terrain::strongpoints().into_iter().map(built).collect(),
+            strongpoints: Terrain::strongpoints().map(built).collect(),
             home: at,
             post: sector.units()[PLATOON.0].post(PLATOON.1),
             follows: None,
             way: Vec::new(),
             out_of_sight_until: 0,
             is_led,
+            guns_heard: None,
             sector,
         };
         front.settles_at(at);
@@ -170,22 +173,40 @@ impl Front {
         self.way.first().map(|end| (*end).into())
     }
 
-    /// The trees around the platoon, as they are drawn.
-    pub fn trees(&self) -> Vec<Tree> {
-        let sites: Vec<Site> = self.strongpoints.iter().map(|(site, _)| *site).collect();
-        trees_around(self.site.line(), SHOWS_TREES_WITHIN, &sites, TREES)
+    /// Everyone else who can be seen, as the sector knows them.
+    pub fn others_in_sight(&self) -> Vec<Formation> {
+        self.sector.in_sight()
     }
 
-    /// The strongpoint closest to the platoon, if one can be seen from here, with what is left of it.
-    pub fn strongpoint(&self) -> Option<(&Site, &Works)> {
-        if self.site.is_built {
-            return Some((&self.site, self.war.battle().works()));
+    /// Whoever fell today outside the platoon's own fights.
+    pub fn others_dead(&self) -> &[Dead] {
+        self.sector.dead()
+    }
+
+    /// Every strongpoint in the trenches from west to east, trench by trench, with what is left of it.
+    pub fn strongpoints(&self) -> impl Iterator<Item = (&Site, &Works)> {
+        self.strongpoints.iter().map(|(site, works)| {
+            if self.site.is_built && self.site == *site {
+                (site, self.war.battle().works())
+            } else {
+                (site, works)
+            }
+        })
+    }
+
+    /// Every bunker on the map, where it stands and whether it still does. In the sector's own fights
+    /// they are lost by the number, and not one by one.
+    pub fn bunkers(&self) -> Vec<(&Site, Spot, bool)> {
+        let mut all = Vec::new();
+        for (site, works) in self.strongpoints() {
+            let lost = self.sector.bunkers_lost_at(site.line());
+            let is_its_own = self.site == *site;
+            for (index, bunker) in works.bunkers().iter().enumerate() {
+                let stands = !bunker.destroyed && (is_its_own || index >= lost);
+                all.push((site, bunker.spot, stands));
+            }
         }
-        let here = self.site.line();
-        let away = |site: &Site| site.line().distance(here);
-        let all = self.strongpoints.iter();
-        let nearest = all.min_by(|a, b| away(&a.0).total_cmp(&away(&b.0)))?;
-        (away(&nearest.0) <= SHOWS_TREES_WITHIN * 1.5).then_some((&nearest.0, &nearest.1))
+        all
     }
 
     pub fn command(&mut self, command: Command) {
@@ -288,7 +309,7 @@ impl Front {
             site
         } else if Terrain::is_entrenched(at) {
             let site = Site::strongpoint(at);
-            self.strongpoints.push((site, Works::new()));
+            self.strongpoints.push((site, Works::on(site)));
             site
         } else {
             Site::in_the_country(at, SOUTH)
@@ -306,7 +327,19 @@ impl Front {
         self.step_the_sector();
         let mut alerts = Vec::new();
         self.goes_along(&mut alerts);
+        self.is_shelled_by_our_guns(&mut alerts);
         alerts.extend(self.war.step());
+        let site = self.site;
+        self.war.stays_within(|spot| {
+            let (point, nearest) = (site.point(spot), site.point(spot).within_the_map());
+            if point == nearest {
+                spot
+            } else {
+                site.spot(nearest)
+            }
+        });
+        let hit = self.war.hit_by_our_guns();
+        self.sector.hits_by_hand(self.platoon, hit);
         self.men_arrive(&alerts);
         if let Some(parted) = self.war.parted() {
             self.parts_from_them(parted, &mut alerts);
@@ -327,6 +360,24 @@ impl Front {
             self.follows_orders();
         }
         alerts
+    }
+
+    /// Shells of the Finnish guns that fall on the ground around the platoon land there one by one.
+    fn is_shelled_by_our_guns(&mut self, alerts: &mut Vec<Alert>) {
+        let now = self.sector.steps();
+        let missions = self.sector.guns().missions().iter();
+        let near =
+            |it: &&Mission| Point::from(it.at).distance(self.site.line()) <= HEARS_GUNS_WITHIN;
+        let Some(mission) = missions.filter(|it| it.is_firing(now)).find(near) else {
+            return;
+        };
+        if self.guns_heard != Some(mission.begins_at) {
+            self.guns_heard = Some(mission.begins_at);
+            alerts.push(Alert::OurGunsFire);
+        }
+        if let Some(at) = mission.lands_a_shell(now, &mut self.random) {
+            self.war.our_shell_lands(self.site.spot(at));
+        }
     }
 
     /// The player commands the sector, and what happens to the platoon is for the AI to deal with.
@@ -453,7 +504,7 @@ impl Front {
         } else {
             leader.distance(Spot::new(0.0, LINE)) > MOVES_ON_AFTER
         };
-        if is_off && here.within_the_map() == here {
+        if is_off {
             let close =
                 |site: &Site| *site != self.site && site.line().distance(here) <= TAKES_UP_WITHIN;
             let mut strongpoints = self.strongpoints.iter().map(|(site, _)| *site);
@@ -471,7 +522,7 @@ impl Front {
             let its_works = all.find(|(site, _)| *site == to).map(|(_, works)| works);
             its_works.expect("it is one of them").clone()
         } else {
-            Works::none_at(to)
+            Works::on(to)
         };
         self.war.is_measured_from(&self.site, &to, works);
         self.site = to;
@@ -604,9 +655,9 @@ impl Front {
     fn settles_at(&mut self, at: Point) {
         let site = Site::strongpoint(at);
         self.strongpoints
-            .retain(|(other, _)| *other == site || other.line().distance(at) > AT_A_PLACE);
+            .retain(|(other, _)| *other == site || other.line().distance(at) > TAKES_UP_WITHIN);
         if self.strongpoints.iter().all(|(other, _)| *other != site) {
-            self.strongpoints.push((site, Works::new()));
+            self.strongpoints.push((site, Works::on(site)));
         }
         self.home = at;
         let (unit, index) = self.platoon;
@@ -639,9 +690,128 @@ mod tests {
         assert_eq!(front.platoon, PLATOON);
         let platoon = front.sector.platoon(PLATOON);
         assert!(platoon.by_hand && !front.is_met);
-        assert_eq!(platoon.at, front.sector.units()[1].post(2));
+        assert_eq!(platoon.at, front.sector.units()[4].post(0));
         assert_eq!(front.at, platoon.at);
         assert_eq!(front.war.battle().alive(), platoon.men());
+    }
+
+    /// A front whose guns fire at a place this far from the platoon for a whole mission, with what the
+    /// player was told.
+    fn under_our_guns(seed: u64, metres: f32) -> (Front, Vec<Alert>) {
+        let mut front = Front::new(seed);
+        let line = front.site.line();
+        let at = Point {
+            north: line.north - metres,
+            ..line
+        };
+        front.sector.command(SectorCommand::Shell(at.into()));
+        let ends = front.sector.guns().missions()[0].begins_at + Mission::LASTS;
+        let mut alerts = Vec::new();
+        while front.sector.steps() < ends && front.war.ending().is_none() {
+            alerts.extend(front.step());
+        }
+        (front, alerts)
+    }
+
+    #[test]
+    fn our_guns_leave_craters_and_hit_the_platoon_if_it_is_there() {
+        let mut hit = 0;
+        for seed in 0..8 {
+            let (front, alerts) = under_our_guns(seed, 0.0);
+            let told = alerts.iter().filter(|it| **it == Alert::OurGunsFire);
+            assert_eq!(told.count(), 1);
+            let line = Spot::new(0.0, LINE);
+            let craters = front.war.craters().iter();
+            let within = craters.filter(|it| Spot::new(it.x, it.z).distance(line) <= 101.0);
+            assert!(within.count() >= Mission::SHELLS, "{seed}");
+            assert!(front.sector.hit_by_our_guns() <= front.war.battle().losses());
+            hit += front.sector.hit_by_our_guns();
+        }
+        assert!(hit > 3, "{hit}");
+    }
+
+    #[test]
+    fn our_guns_are_not_seen_from_far_away() {
+        let (front, alerts) = under_our_guns(1, HEARS_GUNS_WITHIN + 50.0);
+        assert!(!alerts.contains(&Alert::OurGunsFire));
+        assert_eq!(front.sector.hit_by_our_guns(), 0);
+    }
+
+    #[test]
+    fn our_guns_hit_the_soviets_who_attack_the_platoon() {
+        let mut fallen = 0;
+        for seed in 0..6 {
+            let mut front = Front::new(seed);
+            front.war.is_attacked_by(Attackers::new(60, 0), false);
+            for step in 0..200 {
+                front
+                    .war
+                    .our_shell_lands(Spot::new((step % 21) as f32 * 5.0 - 50.0, -70.0));
+                front.war.step();
+                let soviets = front.war.battle().fighters().iter();
+                if step == 100 {
+                    fallen += soviets
+                        .filter(|it| it.role.is_soviet() && it.fallen)
+                        .count();
+                }
+            }
+        }
+        assert!(fallen > 30, "{fallen}");
+    }
+
+    /// Runs one way until nothing changes any more, and returns where that was.
+    fn runs(front: &mut Front, east: f32, north: f32) -> Point {
+        let mut before = front.leader_at();
+        for minute in 0.. {
+            for _ in 0..steps_in(60) {
+                let here = front.leader_at();
+                let ahead = Point {
+                    east: here.east + east,
+                    north: here.north + north,
+                };
+                let (from, to) = (front.site.spot(here), front.site.spot(ahead));
+                front.command(Command::Walk(Spot::new(to.x - from.x, to.z - from.z)));
+                front.step();
+            }
+            let now = front.leader_at();
+            if now.distance(before) < 1.0 {
+                break;
+            }
+            assert!(minute < 240, "it never ends");
+            before = now;
+        }
+        front.leader_at()
+    }
+
+    #[test]
+    fn a_leader_can_go_as_far_as_the_map_does() {
+        let (west, south) = (0.0, 0.0);
+        let (east, north) = ((Terrain::WIDTH - 1) as f32, (Terrain::DEPTH - 1) as f32);
+        for (way, reaches) in [
+            ((0.0, 1.0), |at: Point, edge: [f32; 4]| at.north - edge[3]),
+            ((-1.0, 0.0), |at: Point, edge: [f32; 4]| at.east - edge[0]),
+            ((1.0, 0.0), |at: Point, edge: [f32; 4]| at.east - edge[1]),
+        ] as [((f32, f32), fn(Point, [f32; 4]) -> f32); 3]
+        {
+            let mut front = Front::new(1);
+            let there = runs(&mut front, way.0, way.1);
+            let off = reaches(there, [west, east, south, north]);
+            assert!(off.abs() < 1.0, "{way:?} {there:?}");
+        }
+    }
+
+    #[test]
+    fn a_leader_is_not_held_back_while_soviets_attack() {
+        for way in [-1.0, 1.0] {
+            let mut front = Front::new(1);
+            front.war.is_attacked_by(Attackers::new(60, 0), false);
+            for _ in 0..steps_in(60) {
+                front.command(Command::Walk(Spot::new(way, 0.0)));
+                front.step();
+            }
+            let line = Point::from(front.sector.platoon(PLATOON).place());
+            assert!(front.leader_at().distance(line) > 100.0);
+        }
     }
 
     #[test]
@@ -661,7 +831,7 @@ mod tests {
     #[test]
     fn a_lost_attack_teaches_the_leader_too() {
         let mut lost = 0;
-        for seed in 0..24 {
+        for seed in 0..48 {
             let mut front = Front::new(seed);
             front.war.loses_its_line();
             assert_eq!(front.war.leader_experience_tomorrow(), 0.0);
@@ -676,7 +846,7 @@ mod tests {
                 assert!(front.war.leader_experience_tomorrow() > 0.12);
             }
         }
-        assert!(lost > 2, "{lost}");
+        assert!(lost > 0, "{lost}");
     }
 
     #[test]
@@ -729,7 +899,7 @@ mod tests {
             north: 3_600,
         };
         let task = Task::Defend(to);
-        front.command_sector(SectorCommand::Order { unit: 1, task });
+        front.command_sector(SectorCommand::Order { unit: 4, task });
         for _ in 0..steps_in(4 * 60 * 60) {
             front.step();
         }

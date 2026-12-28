@@ -141,7 +141,7 @@ fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
 #[test]
 fn the_player_hears_when_a_link_is_lost_or_found() {
     let (mut lost, mut found) = (0, 0);
-    for seed in 0..16 {
+    for seed in 0..40 {
         let mut war = leader(seed);
         write(&mut war, Claim::NeedHelp, 12);
         while war.ending().is_none() {
@@ -394,6 +394,9 @@ fn a_call_is_cut_off_with_the_wire() {
             let mut war = leader(seed);
             play(&mut war, cut - before);
             let losses = war.battle().losses();
+            if losses == 0 {
+                continue;
+            }
             write(&mut war, Claim::Holding, losses);
             let sent = last_report(&war);
             play(&mut war, before);
