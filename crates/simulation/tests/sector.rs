@@ -720,6 +720,7 @@ fn sightings_are_near_real_soviets_but_not_exact() {
                 let near = sector.soviets().iter();
                 let near: Vec<_> = near.filter(|it| metres(it.place(), at) < 700.0).collect();
                 let there: usize = near.iter().map(|group| group.men()).sum();
+                // A bad reporter guesses up to 62.5% too high, and an average one 50%.
                 assert!(men <= there * 13 / 8 + 5, "{men} {there}");
                 seen += 1;
                 exact += usize::from(near.iter().any(|group| group.place() == at));

@@ -249,15 +249,13 @@ impl Group {
         self.men < COMES_AGAIN
     }
 
-    /// Shells hit each of its men with this chance, and those who are left may run back.
-    pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) {
+    /// Shells hit each of its men with this chance. Returns whether those who are left break.
+    pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) -> bool {
         let fallen = hits(self.men as f32, chance, random);
         self.has_left(self.men - fallen, self.tanks);
         self.morale.is_shelled();
-        let runs = self.morale.breaks(0, random).is_some();
-        if !self.is_retreating() && (self.is_spent() || runs) {
-            self.retreats();
-        }
+        let breaks = self.morale.breaks(0, random).is_some();
+        !self.is_retreating() && (self.is_spent() || breaks)
     }
 
     /// Gives up to the Finns around it. Returns how many men that is.

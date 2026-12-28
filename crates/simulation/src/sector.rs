@@ -873,9 +873,14 @@ impl Sector {
             unit.hit_by_our_guns += fallen;
             self.guns.finns_hit += fallen;
         }
-        for group in &mut self.army.groups {
-            if !group.fights && within(group.at) {
-                group.is_shelled(chance, &mut self.random);
+        for index in 0..self.army.groups.len() {
+            let group = &mut self.army.groups[index];
+            if !group.fights && within(group.at) && group.is_shelled(chance, &mut self.random) {
+                if self.is_group_cut_off(index) {
+                    self.army.prisoners += self.army.groups[index].surrenders();
+                } else {
+                    self.army.groups[index].retreats();
+                }
             }
         }
     }
@@ -1358,6 +1363,30 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn soviets_who_break_under_shells_give_up_if_they_are_surrounded() {
+        for (behind, gives_up) in [(-300.0, true), (300.0, false)] {
+            let mut sector = Sector::new(1);
+            let at = sector.army.groups[0].at;
+            // Too few for another attack, so the first shells break them.
+            sector.army.groups[0].men = 5;
+            sector.guns.missions = vec![Mission {
+                at: Place::from(at),
+                begins_at: sector.steps,
+            }];
+            let platoons = &mut sector.units[0].platoons;
+            for (platoon, north) in platoons.iter_mut().zip([300.0, behind]) {
+                platoon.at.east = at.east;
+                platoon.at.north = at.north + north;
+            }
+            sector.fire_the_guns();
+            let group = &sector.army.groups[0];
+            assert_eq!(sector.army.prisoners > 0, gives_up);
+            assert_eq!(group.men == 0, gives_up);
+            assert_eq!(group.is_retreating(), !gives_up);
+        }
+    }
 
     #[test]
     fn nobody_lies_out_of_fear_of_a_general_who_is_gone() {
