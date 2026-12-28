@@ -10,6 +10,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
 - [First person](docs/first-person.md): the plan for fighting as a Squad Leader
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
+- [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): the plan for how Supply is made, moved and lost
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better

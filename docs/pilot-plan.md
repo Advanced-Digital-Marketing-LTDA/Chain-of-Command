@@ -175,7 +175,7 @@ Both sides use the same list.
 
 ## Left out of the pilot
 
-The other five Posts, Air Missions, weather, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance and the rest of the front.
+The other five Posts, Air Missions, weather, the economy, named AI officers, a playable air force, aerial reconnaissance and the rest of the front.
 
 ## Time and cost
 

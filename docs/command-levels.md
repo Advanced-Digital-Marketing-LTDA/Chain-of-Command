@@ -21,10 +21,11 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | --- | --- | --- |
 | 1. The pilot | Division General, Platoon Leader, Squad Leader | Only Summa |
 | 2. After the pilot | Soldier first, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
-| 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one |
-| 4. Last | Leader | The economy, peace talks, and men and equipment that can run out |
+| 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today |
+| 4. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
+| 5. Larger Wars | All eight | Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
 
-The player's side is always Finland for now.
+The player's side in the Winter War is always Finland.
 
 In phases 1 and 2, regiments and battalions are only a way for the Division General to select many companies at once.
 

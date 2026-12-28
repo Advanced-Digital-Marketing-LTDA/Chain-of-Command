@@ -51,12 +51,16 @@ The game's texts also change from "Branch General" to "Division General".
 
 **Phase 4**
 
-- **Leader:** war aims, diplomacy and appointments first, and the full economy with production and imports last. Peace talks, and men and equipment that can run out, come with it.
-- **The months before the war,** and a longer war.
+- **[Leader](leader.md):** production, imports, diplomacy, peace talks and public support. Men and equipment can run out.
 
-**After that**
+**Phase 5**
 
-- **The Soviet side, a playable air force and the navy.**
-- **A second Theater.**
-- **Co-op** on one side, then **versus**.
-- **The final name**, and a release on Steam for Windows and Linux.
+- **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
+- **After that,** all of Europe, then Asia and the rest of the world.
+- **A playable air force and the navy,** where a Theater needs them.
+
+**No date**
+
+- **The final name.**
+- **Release:** Andrew handles it.
+- **Multiplayer** waits until Andrew brings it up again.

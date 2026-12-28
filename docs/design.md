@@ -4,13 +4,13 @@ Capitalized terms are defined in the [glossary](../CONTEXT.md).
 
 ## The game
 
-- **War:** the Winter War, with a historical start and an open outcome. It can begin months early, so the Leader has time to prepare, and it can run longer than it really did.
+- **War:** the Winter War, with a historical start and an open outcome. It can run longer than it really did.
 - **Posts:** Leader, Supreme Commander, Army General, Corps General, Division General, Platoon Leader, Squad Leader and Soldier. The player can [change Post at any time](command-levels.md#changing-level) in the same War.
 - **Orders:** the player can obey, improvise or refuse, and is judged by what they do. The result changes their Standing with their superior, and AI subordinates treat the player the same way.
 - **Staff:** the layers between Division General and Platoon Leader are an unseen system that turns large Orders into small ones. The player can see where each Order came from.
 - **Information:** upper Posts see a Situation Map built from Reports that can be late, wrong, lies or lost. [Orders and Reports](orders-and-reports.md) has the full rules.
 - **Time:** one continuous clock with pause and fast-forward. It slows down by itself when something needs the player.
-- **Death, Removal or Execution:** the player is at once in the nearest living character at the same level, whose Skills, experience, Standing and Trust start at zero. Removal of the Leader ends the War.
+- **Death, Removal or Execution:** the player is at once in the nearest living character at the same level, whose Skills, experience, Standing and Trust start at zero. A Leader who loses all support is [replaced](leader.md#losing-power), and the War goes on.
 - **Saves:** the player can save at any time. Death is permanent by default, and free reloading is an option at the start.
 - **Success:** the country's result and the results of the player's own Post both count. For Finland, better terms than history is a win.
 - **Real people:** all major figures are real people, from the Leader down to the generals. Everyone from Platoon Leader down is fictional.
@@ -33,6 +33,7 @@ The [pilot plan](pilot-plan.md) breaks this into steps.
 1. **Phase 2:** the Soldier, then the Corps General, the Army General and the Supreme Commander, with the whole front, the air force, weather and daylight
 2. **Phase 3:** commanders of regiments, battalions and companies who are simulated one by one
 3. **Phase 4:** the Leader with the full economy and peace talks
-4. The Soviet side, a playable air force and named AI officers
-5. Co-op, then versus
-6. New Theaters and the navy
+4. **Phase 5:** Germany's invasion of the Soviet Union in 1941, with several fronts and a deeper economy
+5. All of Europe, then Asia and the rest of the world, with the navy where a Theater needs it
+
+The Soviet side of the Winter War won't be playable. Multiplayer waits until Andrew brings it up again.

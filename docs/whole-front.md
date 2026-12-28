@@ -9,7 +9,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 
 ## The Soldier
 
-- The player can become any Finnish soldier. Soviets aren't playable for a long time.
+- The player can become any Finnish soldier. Soviets aren't playable in the Winter War.
 - They can ignore their Squad Leader and do what they want, but disobeying Orders lowers their Standing.
 - If they run away from the enemy against Orders, their own squad shoots at them. So does anyone else who is close enough to see it, and nobody else.
 
@@ -26,7 +26,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 - It starts as it really did, with the men and equipment each side had. New divisions and supplies arrive when they really did.
 - Everything else is up to the commanders. The Soviets want to take Helsinki. In the real war their 7th Army was to take [Viipuri first, then Helsinki](https://en.wikipedia.org/wiki/Winter_War).
 - Lost men and equipment trickle back, as in the pilot. A country can only run out of them once [the Leader](command-levels.md#when-each-level-comes) is in the game.
-- There are no peace talks until then either.
+- There are no peace talks until then either. The Soviets win by taking Helsinki. Finland wins when the Soviets have too few men left to attack.
 
 ## Aircraft
 
