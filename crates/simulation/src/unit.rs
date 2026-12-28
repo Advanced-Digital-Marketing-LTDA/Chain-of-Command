@@ -475,7 +475,9 @@ impl Unit {
         let has_a_man = self.platoons[self.leading_platoon()].radio_man;
         let missing = RadioHelp::for_the_lack_of(lines.now >= self.radio_breaks_at, !has_a_man);
         let carrier = self.carrier(lines);
-        missing.filter(|_| self.radio_request.is_due(missing, carrier, lines.now))
+        // Whoever lacks nothing any more forgets what they asked for.
+        let is_due = self.radio_request.is_due(missing, carrier, lines.now);
+        missing.filter(|_| is_due)
     }
 
     /// The nearest radio man of another platoon takes over if its commander has none.
@@ -1069,6 +1071,24 @@ mod tests {
             now,
             cut_wires: &[None; Terrain::TELEPHONES.len()],
         })
+    }
+
+    #[test]
+    fn a_company_whose_new_radio_breaks_too_asks_for_another() {
+        let mut unit = on_the_radio();
+        let lines = Lines {
+            now: 0,
+            cut_wires: &[],
+        };
+        let mut asks_once_it_breaks = || {
+            unit.radio_breaks_at = 0;
+            let asks = [(); 2].map(|()| unit.asks_for_radio(lines));
+            unit.radio_breaks_at = u64::MAX;
+            assert_eq!(unit.asks_for_radio(lines), None);
+            asks
+        };
+        assert_eq!(asks_once_it_breaks(), [Some(RadioHelp::Radio), None]);
+        assert_eq!(asks_once_it_breaks(), [Some(RadioHelp::Radio), None]);
     }
 
     #[test]
