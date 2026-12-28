@@ -1,6 +1,6 @@
 # The command levels
 
-Andrew's plan of 27 December 2026 for how each level of the chain of command should play. Nothing here is built because of this page, and the pilot stays as the [pilot plan](pilot-plan.md) describes it. Terms are in the [glossary](../CONTEXT.md).
+Andrew's plan of 27 December 2026 for how each level of the chain of command should play. Nothing here is built because of this page, and the [pilot plan](pilot-plan.md) says what the pilot has. Terms are in the [glossary](../CONTEXT.md).
 
 ## The eight levels
 
@@ -92,6 +92,6 @@ The first-person levels stay basic: simple models and few textures, well below a
 
 - **Six Posts become eight.** Branch General splits into Army General, Corps General and Division General. The glossary and the game keep "Branch General" until this is built.
 - **Squad Leader and Soldier become first person.** The [game design](design.md) has isometric 3D for every Post that fights in person. The Platoon Leader keeps the view from above.
-- **The player is no longer tied to one Post per War.** The glossary keeps that rule until changing level is built.
+- **The player is no longer tied to one Post per War.** The pilot builds this in step 11, for the Supreme Commander, the Branch General and the Platoon Leader.
 - **Battles have to change detail while they run.** [Only the player's Battlefield simulates every soldier](adr/0002-full-detail-only-near-the-player.md), so a battle the player joins has to go from whole units to single soldiers, and back when they leave.
 - **The generals become real people.** The pilot's Branch General has no name yet.
