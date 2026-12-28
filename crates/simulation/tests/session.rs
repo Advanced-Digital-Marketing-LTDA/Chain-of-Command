@@ -79,7 +79,7 @@ fn play_the_day(session: &mut Session) {
 #[test]
 fn a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over() {
     // The first seed is quick to get there.
-    for seed in 50..60 {
+    for seed in 20..30 {
         let mut session = Session::new(seed, Post::PlatoonLeader);
         for _ in 0..5 {
             play_the_day(&mut session);

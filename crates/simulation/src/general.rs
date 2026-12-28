@@ -210,3 +210,42 @@ fn middle(known: &Whereabouts) -> Option<Place> {
 fn distance(a: Place, b: Place) -> f32 {
     Point::from(a).distance(b.into())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn missions_after(seen: &[(i32, i32, usize)]) -> usize {
+        let sector = &mut Sector::new(1);
+        let general = General::new(sector);
+        for (east, north, men) in seen.iter().copied() {
+            let at = Place { east, north };
+            general.shells(
+                sector,
+                Sighting {
+                    at,
+                    men,
+                    tanks: 0,
+                    seen_at: 0,
+                },
+            );
+        }
+        sector.guns().missions().len()
+    }
+
+    #[test]
+    fn only_a_crowd_near_the_line_and_away_from_finns_is_shelled() {
+        assert_eq!(missions_after(&[(3_300, 1_700, 40)]), 1);
+        assert_eq!(missions_after(&[(3_300, 1_700, 39)]), 0);
+        assert_eq!(missions_after(&[(3_300, 1_401, 40)]), 1);
+        assert_eq!(missions_after(&[(3_300, 1_400, 40)]), 0);
+        let Place { east, north } = Terrain::SUMMA_VILLAGE;
+        assert_eq!(missions_after(&[(east, north, 40)]), 0);
+    }
+
+    #[test]
+    fn the_same_place_is_not_shelled_twice() {
+        assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_500, 1_700, 40)]), 1);
+        assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_501, 1_700, 40)]), 2);
+    }
+}
