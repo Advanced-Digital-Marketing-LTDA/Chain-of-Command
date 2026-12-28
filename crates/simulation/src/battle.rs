@@ -1126,6 +1126,21 @@ mod tests {
     }
 
     #[test]
+    fn new_men_come_up_from_behind_and_have_the_usual_morale() {
+        let random = &mut SeededRandom::new(1);
+        let usual = Morale::usual(50, 1.0);
+        let nerves = || Nerves::new(usual, 0);
+        let mut battle = Battle::in_the_sector(40, Morale::usual(0, 0.0), nerves(), random);
+        battle.new_day(45, nerves());
+        assert_eq!(battle.alive(), 45);
+        let new = &battle.fighters()[40..];
+        assert!(
+            new.iter()
+                .all(|man| man.spot.z == EDGE && man.morale == usual)
+        );
+    }
+
+    #[test]
     fn a_new_leader_takes_the_place_of_a_man_who_ran() {
         let random = &mut SeededRandom::new(1);
         let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);

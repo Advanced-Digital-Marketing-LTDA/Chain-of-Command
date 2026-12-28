@@ -233,3 +233,178 @@ impl Morale {
 fn share(fear: i32) -> f32 {
     fear as f32 / MOST
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DRAWS: usize = 40_000;
+
+    fn with(left: f32) -> Morale {
+        Morale {
+            left,
+            experience: 0.0,
+        }
+    }
+
+    fn after(mut morale: Morale, change: impl Fn(&mut Morale)) -> f32 {
+        change(&mut morale);
+        morale.left
+    }
+
+    #[track_caller]
+    fn assert_near(is: f32, should_be: f32) {
+        assert!((is - should_be).abs() < 0.01, "{is} is not {should_be}");
+    }
+
+    /// How often something happens, which may be off by a sixth.
+    #[track_caller]
+    fn assert_happens(times: usize, share: f32) {
+        let is = times as f32 / DRAWS as f32;
+        assert!((is / share - 1.0).abs() < 0.17, "{is} is not {share}");
+    }
+
+    #[test]
+    fn trust_and_supply_make_morale() {
+        for (trust, supply, left) in [
+            (0, 1.0, 50.0),
+            (100, 1.0, 90.0),
+            (100, 0.0, 63.0),
+            (0, 2.0, 50.0),
+        ] {
+            assert_near(Morale::usual(trust, supply).left, left);
+        }
+    }
+
+    #[test]
+    fn each_blow_costs_its_part() {
+        let of = with(70.0);
+        assert_near(after(of, |it| it.loses(10, 40)), 45.0);
+        assert_near(after(of, |it| it.loses(0, 0)), 70.0);
+        assert_near(after(of, Morale::is_shelled), 69.7);
+        assert_near(after(of, Morale::is_overrun), 45.0);
+        assert_near(after(of, Morale::sees_others_run), 58.0);
+        assert_near(after(of, |it| it.sees(1, 2, 3, 4)), 39.2);
+        assert_near(after(with(5.0), Morale::is_overrun), 0.0);
+    }
+
+    #[test]
+    fn each_success_lifts_them() {
+        let of = with(70.0);
+        assert_near(after(of, Morale::wins), 80.0);
+        assert_near(after(of, |it| it.takes_a_point(false)), 78.0);
+        assert_near(after(of, |it| it.takes_a_point(true)), 90.0);
+        assert_near(after(of, Morale::is_rallied), 74.0);
+        assert_near(after(with(95.0), Morale::wins), 100.0);
+    }
+
+    #[test]
+    fn experience_halves_the_blows_at_most() {
+        let mut one_fight = with(50.0);
+        one_fight.wins();
+        assert_near(one_fight.experience, 0.08);
+        let mut many = with(50.0);
+        for _ in 0..20 {
+            many.wins();
+        }
+        assert_near(many.experience, 1.0);
+        assert_near(after(many, Morale::sees_others_run), 94.0);
+        many.is_joined(3);
+        assert_near(many.experience, 0.75);
+    }
+
+    #[test]
+    fn rest_brings_back_what_is_usual() {
+        let usual = with(70.0);
+        let rested =
+            |left, hours, fear| after(with(left), |it| it.rests(hours * HOUR, usual, fear));
+        assert_near(rested(20.0, 2, 0), 40.0);
+        assert_near(rested(20.0, 2, 100), 30.0);
+        assert_near(rested(65.0, 2, 0), 70.0);
+        assert_near(rested(90.0, 2, 0), 88.0);
+        assert_near(rested(71.0, 2, 0), 70.0);
+    }
+
+    #[test]
+    fn a_leader_beside_them_steadies_them_up_to_what_is_usual() {
+        let steadied = |left| after(with(left), |it| it.is_steadied(with(70.0)));
+        assert_near(steadied(50.0), 50.2);
+        assert_near(steadied(69.9), 70.0);
+        assert_near(steadied(90.0), 90.0);
+    }
+
+    #[test]
+    fn fear_holds_them_for_longer() {
+        for (left, fear, fright) in [
+            (40.0, 0, 0.0),
+            (20.0, 0, 0.5),
+            (0.0, 0, 1.0),
+            (25.0, 100, 0.0),
+            (20.0, 100, 0.2),
+        ] {
+            assert_near(with(left).fright(fear), fright);
+        }
+        assert!(with(45.0).is_calm() && !with(44.0).is_calm());
+    }
+
+    #[test]
+    fn a_squad_looks_shaken_before_it_breaks() {
+        for (left, fear, mood) in [
+            (39.0, 0, Mood::Breaking),
+            (39.0, 100, Mood::Shaken),
+            (40.0, 0, Mood::Shaken),
+            (54.0, 0, Mood::Shaken),
+            (55.0, 0, Mood::Steady),
+        ] {
+            assert_eq!(with(left).mood(fear), mood);
+        }
+    }
+
+    #[test]
+    fn more_run_at_once_the_more_they_are_afraid() {
+        let random = &mut SeededRandom::new(1);
+        for (left, fear, platoon, squad, man) in [
+            (0.0, 0, 0.02, 0.0294, 0.1141),
+            (20.0, 0, 0.01, 0.01485, 0.0585),
+            (0.0, 100, 0.06, 0.0846, 0.1033),
+        ] {
+            let ran: Vec<Runs> = (0..DRAWS)
+                .filter_map(|_| with(left).breaks(fear, random))
+                .collect();
+            let times = |who| ran.iter().filter(|runs| **runs == who).count();
+            assert_happens(times(Runs::Everyone), platoon);
+            assert_happens(times(Runs::Men(MEN_IN_A_SQUAD)), squad);
+            assert_happens(times(Runs::Men(1)), man);
+        }
+        for _ in 0..DRAWS {
+            assert_eq!(with(40.0).breaks(0, random), None);
+        }
+    }
+
+    #[test]
+    fn a_frightened_man_runs_sooner() {
+        let random = &mut SeededRandom::new(1);
+        for (left, share) in [(0.0, 0.02), (20.0, 0.01)] {
+            let runs = (0..DRAWS).filter(|_| with(left).a_man_runs(0, random));
+            assert_happens(runs.count(), share);
+        }
+        assert!((0..DRAWS).all(|_| !with(40.0).a_man_runs(0, random)));
+    }
+
+    #[test]
+    fn a_group_has_the_average_of_its_men() {
+        let men = [(20.0, 0.0), (50.0, 0.3)].map(|(left, experience)| Morale { left, experience });
+        let of_all = Morale::of_all(men.into_iter()).expect("there are men");
+        assert_near(of_all.left, 35.0);
+        assert_near(of_all.experience, 0.15);
+        assert_eq!(Morale::of_all(std::iter::empty()), None);
+    }
+
+    #[test]
+    fn men_differ_by_up_to_ten() {
+        let random = &mut SeededRandom::new(1);
+        let men: Vec<f32> = (0..1_000).map(|_| with(50.0).of_one(random).left).collect();
+        assert!(men.iter().all(|left| (40.0..=60.0).contains(left)));
+        assert!(men.iter().any(|left| *left < 41.0) && men.iter().any(|left| *left > 59.0));
+    }
+}

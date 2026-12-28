@@ -12,4 +12,6 @@ exclude_re = [
     "replace < with <= in Battle::everyone_shoots",
     "replace > with >= in Battle::settle_wave",
     "replace > with >= in Fighter::stops_to_shoot",
+    # Morale that is exactly as usual stays so either way.
+    "replace < with <= in Morale::rests",
 ]

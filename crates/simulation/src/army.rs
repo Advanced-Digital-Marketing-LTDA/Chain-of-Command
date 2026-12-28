@@ -285,3 +285,201 @@ fn targets(holders: &Holders) -> Vec<Target> {
     };
     wanted.map(target).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::day::DAY;
+    use crate::soviets::Doing;
+
+    /// The fewest and the most that arrive on this night, out of many.
+    fn arrivals(midnight: u64, holders: &Holders) -> [(usize, usize); 2] {
+        let random = &mut SeededRandom::new(1);
+        let army = Army::new(random);
+        let nights: Vec<(usize, usize)> = (0..200)
+            .map(|_| {
+                let mut later = army.clone();
+                later.new_day(midnight, holders, random);
+                assert_eq!((later.losses(), later.tanks_destroyed()), (0, 0));
+                (
+                    later.men_came - army.men_came,
+                    later.tanks_came - army.tanks_came,
+                )
+            })
+            .collect();
+        let range = |of: fn(&(usize, usize)) -> usize| {
+            let each = || nights.iter().map(of);
+            (each().min().unwrap(), each().max().unwrap())
+        };
+        [range(|night| night.0), range(|night| night.1)]
+    }
+
+    fn assert_range((least, most): (usize, usize), should_be: (usize, usize)) {
+        let slack = 1 + should_be.1 / 25;
+        assert!(
+            least >= should_be.0 && least <= should_be.0 + slack,
+            "{least}"
+        );
+        assert!(most <= should_be.1 && most + slack >= should_be.1, "{most}");
+    }
+
+    fn all_held_by(side: Side) -> Holders {
+        let mut holders = Holders::at_first();
+        holders.change(|near, _, _| near == side);
+        holders
+    }
+
+    #[test]
+    fn what_the_soviets_hold_decides_how_many_arrive() {
+        let at_first = Holders::at_first();
+        let [men, tanks] = arrivals(DAY, &at_first);
+        assert_range(men, (150, 250));
+        assert_range(tanks, (12, 21));
+        assert_range(arrivals(2 * DAY, &at_first)[1], (4, 7));
+        // They bring 23, and those that the Soviets begin with bring 10.
+        let [men, tanks] = arrivals(DAY, &all_held_by(Side::Soviets));
+        assert_range(men, (345, 575));
+        assert_range(tanks, (29, 48));
+        assert_eq!(arrivals(DAY, &all_held_by(Side::Finns)), [(0, 0); 2]);
+    }
+
+    #[test]
+    fn a_detachment_stays_where_it_won_and_the_others_go_on() {
+        let mut army = Army::new(&mut SeededRandom::new(1));
+        army.groups.clear();
+        let mut holders = Holders::at_first();
+        let summa: Point = Terrain::SUMMA_VILLAGE.into();
+        holders.change(|side, at, _| side == Side::Soviets && at == summa);
+        let hill = StrategicPoint::ALL.iter().find(|point| !point.is_major);
+        let hill: Point = hill.expect("some points are minor").place.into();
+        for place in [summa, Terrain::LAHDE.into(), hill] {
+            for _ in 0..5 {
+                let mut group = Group::guarding(MEN_IN_A_WAVE, place);
+                group.guards = false;
+                army.groups.push(group);
+            }
+        }
+        assert_eq!(army.not_needed_where_they_are(&targets(&holders)), [3, 4]);
+    }
+
+    #[test]
+    fn those_who_wait_behind_share_their_tanks_evenly() {
+        let mut army = Army::new(&mut SeededRandom::new(1));
+        army.groups.clear();
+        (army.men_behind, army.tanks_behind) = (3 * MEN_IN_A_WAVE + 7, 8);
+        assert_eq!(army.form_groups(), [0, 1, 2]);
+        let formed = army.groups.iter().map(|group| (group.men, group.tanks));
+        assert!(formed.eq([3, 3, 2].map(|tanks| (MEN_IN_A_WAVE, tanks))));
+        assert_eq!((army.men_behind, army.tanks_behind), (7, 0));
+    }
+
+    #[test]
+    fn losses_are_those_who_came_and_are_gone() {
+        let mut army = Army::new(&mut SeededRandom::new(1));
+        let attacker = army.groups.iter().position(|group| group.tanks > 0);
+        let group = &mut army.groups[attacker.expect("some bring tanks")];
+        let tanks = group.tanks;
+        group.has_left(MEN_IN_A_WAVE - 10, tanks - 1);
+        assert_eq!((army.losses(), army.tanks_destroyed()), (10, 1));
+    }
+
+    /// The attackers, by detachment.
+    fn detachments(army: &Army) -> Vec<Vec<&Group>> {
+        let attackers: Vec<&Group> = army.groups.iter().filter(|group| !group.guards).collect();
+        attackers
+            .chunks(IN_A_DETACHMENT)
+            .map(<[_]>::to_vec)
+            .collect()
+    }
+
+    /// In minutes after midnight.
+    fn sets_out(group: &Group, midnight: u64) -> u64 {
+        let Doing::Waiting(until) = group.doing else {
+            panic!("it has not set out yet");
+        };
+        (until - midnight) * 60 / HOUR
+    }
+
+    #[test]
+    fn three_waves_of_detachments_set_out_side_by_side() {
+        for seed in 0..50 {
+            let army = Army::new(&mut SeededRandom::new(seed));
+            let detachments = detachments(&army);
+            assert_eq!(detachments.len(), 10);
+            for (number, groups) in detachments.iter().enumerate() {
+                let window = match number {
+                    0..=3 => 440..=450,
+                    4..=6 => 510..=550,
+                    _ => 590..=630,
+                };
+                let middle = groups[1];
+                assert!(window.contains(&sets_out(middle, 0)));
+                assert!((1_100.0..=6_500.0).contains(&middle.gathers_at.east));
+                for (group, beside) in groups.iter().zip([-180.0, 0.0, 180.0]) {
+                    assert_eq!(group.doing, middle.doing);
+                    assert_eq!(group.gathers_at.east, middle.gathers_at.east + beside);
+                    assert_eq!(group.gathers_at.north, middle.gathers_at.north);
+                    assert_eq!(group.at.east, group.gathers_at.east);
+                    assert!((200.0..=800.0).contains(&group.at.north));
+                    assert!(!group.by_night);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_later_day_moves_old_groups_on_and_may_begin_with_an_attack_by_night() {
+        let random = &mut SeededRandom::new(1);
+        let mut nights = 0;
+        for _ in 0..400 {
+            let mut army = Army::new(random);
+            let old = army.groups.clone();
+            army.new_day(DAY, &Holders::at_first(), random);
+            assert!(
+                old.iter()
+                    .zip(&army.groups)
+                    .all(|(was, is)| was.at == is.at)
+            );
+            assert!(army.groups.len() > old.len());
+            for group in &army.groups[old.len()..] {
+                assert!((200.0..=800.0).contains(&group.at.north));
+            }
+            let detachments = detachments(&army);
+            assert!(
+                detachments[1..]
+                    .iter()
+                    .flatten()
+                    .all(|group| !group.by_night)
+            );
+            if detachments[0][0].by_night {
+                nights += 1;
+                assert!((60..=180).contains(&sets_out(detachments[0][0], DAY)));
+            }
+        }
+        assert!((110..=170).contains(&nights), "{nights} of 400");
+    }
+
+    #[test]
+    fn whoever_went_back_waits_behind_again() {
+        let mut army = Army::new(&mut SeededRandom::new(1));
+        let (men, tanks) = (army.men_behind, army.tanks_behind);
+        let group = &mut army.groups[0];
+        (group.men, group.tanks, group.doing) = (10, 2, Doing::Gone);
+        army.go_home();
+        assert_eq!((army.men_behind, army.tanks_behind), (men + 10, tanks + 2));
+        assert!(!army.groups[0].is_there());
+    }
+
+    #[test]
+    fn only_groups_that_do_not_fight_calm_down() {
+        let mut army = Army::new(&mut SeededRandom::new(1));
+        army.groups[0].fights = true;
+        for group in &mut army.groups {
+            group.morale.falls(40.0);
+        }
+        let before = army.groups[0].morale.left();
+        army.rests(HOUR, &Holders::at_first());
+        assert_eq!(army.groups[0].morale.left(), before);
+        assert!((army.groups[1].morale.left() - before - 10.0).abs() < 0.01);
+    }
+}

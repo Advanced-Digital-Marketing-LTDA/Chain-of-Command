@@ -24,16 +24,16 @@ pub struct Group {
     pub(crate) at: Point,
     /// The rest of the way, with the next point last.
     way: Vec<Point>,
-    gathers_at: Point,
+    pub(crate) gathers_at: Point,
     crosses_at: Point,
-    target: Point,
-    doing: Doing,
+    pub(crate) target: Point,
+    pub(crate) doing: Doing,
     /// Whether the guns still have a barrage for its first attack.
     pub(crate) has_a_barrage: bool,
     /// Whether it is in a fight.
     pub(crate) fights: bool,
     /// Whether it attacks in the dark.
-    by_night: bool,
+    pub(crate) by_night: bool,
     /// Whether it stays behind to guard its target.
     pub(crate) guards: bool,
     pub(crate) morale: Morale,
@@ -50,7 +50,7 @@ pub(crate) struct Plan {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-enum Doing {
+pub(crate) enum Doing {
     /// Waiting to set out for the place where it gathers.
     Waiting(u64),
     Gathering(u64),
