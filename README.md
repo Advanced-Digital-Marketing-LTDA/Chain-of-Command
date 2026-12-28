@@ -1,4 +1,4 @@
-# Chain of Command
+# Absolute Command
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 

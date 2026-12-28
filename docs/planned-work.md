@@ -27,7 +27,7 @@ From playing the wider map. They belong to step 10 and are being built.
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |
 | [15. Playtest](pilot-plan.md#15-playtest) | All of it |
 
-The game's texts also change from "Branch General" to "Division General".
+The game's texts also change from "Branch General" to "Division General", and its title and file names from "Chain of Command" to "Absolute Command".
 
 ## After the pilot
 
@@ -61,6 +61,6 @@ The game's texts also change from "Branch General" to "Division General".
 
 **No date**
 
-- **The final name.**
+- **The name:** Andrew chose Absolute Command on 28 December 2026. Steam and the trademark registers still have to be checked before release.
 - **Release:** Andrew handles it.
 - **Multiplayer** waits until Andrew brings it up again.

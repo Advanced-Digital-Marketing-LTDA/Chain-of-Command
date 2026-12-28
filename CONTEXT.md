@@ -1,4 +1,4 @@
-# Chain of Command
+# Absolute Command
 
 A historical war game in which one war between two countries can be played from any of eight positions, from country leader to individual soldier.
 
