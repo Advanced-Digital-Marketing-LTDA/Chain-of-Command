@@ -533,7 +533,7 @@ impl Unit {
         let reports = self.dispatches.reports();
         let is_wrong = reports[reports.len() - 1].mistake.is_some();
         if is_wrong && random.chance(MISPLACED) {
-            platoons = platoons.map(|at| at.map(|at| misplace(at, random)));
+            platoons = misplace_together(platoons, random);
         }
         self.whereabouts.push(Whereabouts {
             written_at: lines.now,
@@ -736,10 +736,72 @@ impl Unit {
     }
 }
 
+/// Puts a whole company in another place, with its platoons as far apart as they are.
+fn misplace_together(
+    platoons: [Option<Place>; PLATOONS],
+    random: &mut SeededRandom,
+) -> [Option<Place>; PLATOONS] {
+    let Some(first) = platoons.into_iter().flatten().next() else {
+        return platoons;
+    };
+    let to = misplace(first, random);
+    let mut shift = (to.east - first.east, to.north - first.north);
+    let shifted = |at: Place, (east, north): (i32, i32)| Place {
+        east: at.east + east,
+        north: at.north + north,
+    };
+    // Everyone stops once one of them is at the edge of the map.
+    for at in platoons.into_iter().flatten() {
+        let inside: Place = Point::from(shifted(at, shift)).within_the_map().into();
+        shift = (inside.east - at.east, inside.north - at.north);
+    }
+    platoons.map(|at| at.map(|at| shifted(at, shift)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Sector;
+
+    #[test]
+    fn a_misplaced_company_keeps_its_shape_and_stays_on_the_map() {
+        let apart = |[a, b]: [Place; 2]| (b.east - a.east, b.north - a.north);
+        let random = &mut SeededRandom::new(1);
+        for unit in Sector::new(1).units() {
+            let real: [Place; PLATOONS] = std::array::from_fn(|it| unit.platoons[it].place());
+            for _ in 0..200 {
+                let wrong = misplace_together(real.map(Some), random).map(Option::unwrap);
+                assert_ne!(wrong, real);
+                for pair in [[0, 1], [1, 2]] {
+                    assert_eq!(
+                        apart(pair.map(|it| wrong[it])),
+                        apart(pair.map(|it| real[it]))
+                    );
+                }
+                for at in wrong {
+                    let at = Point::from(at);
+                    assert_eq!(at.within_the_map(), at);
+                }
+            }
+        }
+        let gone = [
+            None,
+            Some(Place {
+                east: 3_000,
+                north: 3_000,
+            }),
+            None,
+        ];
+        let [None, Some(at), None] = misplace_together(gone, random) else {
+            panic!("only the second is left");
+        };
+        assert!(
+            Point::from(at).distance(Point {
+                east: 3_000.0,
+                north: 3_000.0
+            }) > 490.0
+        );
+    }
 
     #[test]
     fn beaten_platoons_go_back_to_their_posts_at_midnight() {
