@@ -46,8 +46,8 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 
 - Only the player's platoon is simulated man by man. All other platoons are calculated with the simplified battle from step 8.
 - It is the same battle, with the same days, and an AI Branch General in command.
-- The platoon fights in its own part of the map and can't be ordered to another one in the pilot.
-- The player's map shows only the area around the platoon: its own men, neighbors where the player was last told they are, and enemies seen or reported.
+- For now, the platoon fights in its own part of the map. From step 10 of the [pilot plan](pilot-plan.md) on, it can go anywhere in the Sector, on its own decision or by Order.
+- The player's map shows only the area around the platoon: its own men, neighbors where the player was last told they are, and enemies seen or reported. Step 10 widens it to the whole Sector.
 
 ## Numbers from history
 
@@ -60,7 +60,7 @@ Older sources may be used for historical facts only.
 ## Later
 
 - Aerial reconnaissance.
-- Supply trucks that drive the roads and can be attacked come in step 10. Until then, the roads and supply points a side holds decide what arrives at midnight.
+- Supply trucks that drive the roads and can be attacked come in step 12. Until then, the roads and supply points a side holds decide what arrives at midnight.
 
 ## Built in three parts
 

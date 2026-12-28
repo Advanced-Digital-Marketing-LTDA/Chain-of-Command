@@ -5,7 +5,7 @@ A historical war game in which one war between two countries can be played from 
 ## Language
 
 **Post**:
-One of the six positions in the chain of command that a player can hold. A player holds the same Post for the whole War.
+One of the six positions in the chain of command that a player can hold. The player can move from one to another at any time in the same War.
 _Avoid_: Level, role, rank, class
 
 **War**:
