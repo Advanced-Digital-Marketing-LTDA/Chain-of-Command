@@ -588,7 +588,7 @@ impl Unit {
     fn hears_of_a_patrol(&mut self, to: Place, lines: Lines, random: &mut SeededRandom) {
         if self.in_charge.is_against_it(self.regard, random) {
             self.disobeyed_at = Some(lines.now);
-            self.report(Claim::Received(Answer::Refuse), lines, random);
+            self.report(Claim::RefusesAPatrol, lines, random);
         } else if self.sends_a_patrol(to, lines.now) {
             self.report(Claim::Received(Answer::Obey), lines, random);
         } else {

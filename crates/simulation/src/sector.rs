@@ -1338,6 +1338,22 @@ fn is_cut_off(at: Point, back: f32, enemies: impl Iterator<Item = Point>) -> boo
 }
 
 #[cfg(test)]
+impl Sector {
+    /// Leaves the Finns with nobody, which ends the battle in the next step.
+    pub(crate) fn everyone_falls(&mut self) {
+        for unit in &mut self.units {
+            unit.patrols.clear();
+            for platoon in &mut unit.platoons {
+                (platoon.men, platoon.away, platoon.fight) = (0, 0, None);
+            }
+        }
+        for group in &mut self.army.groups {
+            group.fights = false;
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

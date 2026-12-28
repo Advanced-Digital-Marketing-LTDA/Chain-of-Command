@@ -287,7 +287,12 @@ func _write_below(at: Vector2, text: String, color: Color) -> void:
 func _write(at: Vector2, text: String, color: Color, away: float) -> void:
 	var font := get_theme_default_font()
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
-	var box := Rect2(at - Vector2(wide / 2.0, SMALL), Vector2(wide, SMALL))
+	var corner := at - Vector2(wide / 2.0, SMALL)
+	corner.x = clampf(corner.x, 0.0, size.x - wide)
+	if corner.y + SMALL > size.y:
+		corner.y = size.y - SMALL
+		away = -SMALL
+	var box := Rect2(corner, Vector2(wide, SMALL))
 	while _written.any(box.intersects):
 		box.position.y += away
 	_written.append(box)

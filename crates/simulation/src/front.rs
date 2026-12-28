@@ -30,7 +30,7 @@ const ENOUGH_TO_LEAD: usize = 8;
 pub struct Front {
     random: SeededRandom,
     war: War,
-    sector: Sector,
+    pub(crate) sector: Sector,
     general: General,
     /// The platoon's company, and which of its platoons it is.
     platoon: (usize, usize),

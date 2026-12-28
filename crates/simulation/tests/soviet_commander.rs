@@ -260,6 +260,26 @@ fn a_company_with_too_few_men_sends_no_patrol() {
 }
 
 #[test]
+fn a_commander_who_refuses_a_patrol_still_does_the_rest() {
+    let (mut refused, mut sent) = (0, 0);
+    for seed in 0..12 {
+        let mut relations = *Sector::new(seed).relations();
+        relations.trust = 0;
+        let mut sector = Sector::on(seed, relations);
+        order(&mut sector, RESERVE, Task::Patrol(QUIET));
+        play(&mut sector, 16 * MINUTE);
+        let wrote = |claim| written(&sector, RESERVE).any(|it| it.written.claim == claim);
+        let unit = &sector.units()[RESERVE];
+        assert!(!wrote(Claim::Received(Answer::Refuse)));
+        assert_eq!(wrote(Claim::RefusesAPatrol), unit.patrols().is_empty());
+        assert_eq!(unit.disobeyed(), unit.patrols().is_empty());
+        refused += usize::from(unit.patrols().is_empty());
+        sent += unit.patrols().len();
+    }
+    assert!(refused > 3 && sent > 0, "{refused} {sent}");
+}
+
+#[test]
 fn a_general_who_surrenders_loses_at_once() {
     let mut sector = Sector::new(4);
     play(&mut sector, HOUR);

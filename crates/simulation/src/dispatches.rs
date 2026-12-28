@@ -95,6 +95,8 @@ pub enum Claim {
     PatrolMissing,
     /// It has too few men to send a Patrol.
     NoMenForAPatrol,
+    /// It refuses to send a Patrol, and still does everything else it was told.
+    RefusesAPatrol,
     /// A Confirmation: the Order has been received, and this is the answer.
     Received(Answer),
 }

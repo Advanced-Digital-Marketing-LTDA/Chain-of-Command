@@ -45,6 +45,7 @@ const CLAIMS: Dictionary[String, String] = {
 	"patrol_saw_nobody": "Our Patrol is back and saw nobody",
 	"patrol_missing": "Our Patrol hasn't come back",
 	"no_men_for_a_patrol": "We have no men to spare for a Patrol",
+	"refuses_a_patrol": "We refuse to send a Patrol",
 	"all_quiet": "Nothing new here",
 }
 ## The same, short enough for a table.
@@ -63,6 +64,7 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"patrol_saw_nobody": "Patrol saw nobody",
 	"patrol_missing": "Patrol missing",
 	"no_men_for_a_patrol": "No men for a Patrol",
+	"refuses_a_patrol": "Refuses a Patrol",
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",

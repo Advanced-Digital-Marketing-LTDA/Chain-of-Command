@@ -188,7 +188,7 @@ impl Commander {
             });
             *known = Some(match news.finns {
                 None => Known {
-                    beaten_at: Some(news.written_at),
+                    beaten_at: before.beaten_at.max(Some(news.written_at)),
                     ..before
                 },
                 Some(finns) if news.written_at >= before.written_at => Known {
@@ -396,6 +396,16 @@ mod tests {
         });
         commander.reads(NOW + 1);
         assert_eq!(commander.known[3].unwrap().finns, 100);
+        for (arrives_at, written_at) in [(NOW + 2, NOW), (NOW + 3, NOW - 1)] {
+            commander.on_the_way.push(News {
+                arrives_at,
+                place: 3,
+                written_at,
+                finns: None,
+            });
+            commander.reads(arrives_at);
+            assert_eq!(commander.known[3].unwrap().beaten_at, Some(NOW));
+        }
     }
 
     #[test]

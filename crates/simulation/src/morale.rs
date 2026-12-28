@@ -23,6 +23,8 @@ const TOOK_A_MAJOR_POINT: f32 = 20.0;
 const RESTS: f32 = 10.0;
 /// What five seconds under shells teach.
 const SHELLS_TEACH: f32 = 0.001;
+/// What a shell that lands close to a man teaches him.
+const A_SHELL_TEACHES: f32 = 0.005;
 
 /// In the platoon that the player leads, only those close by see it: a man who falls or runs, a shell
 /// that lands, and a tank, for every second.
@@ -204,6 +206,7 @@ impl Morale {
             + A_SHELL * shells as f32
             + A_TANK * tanks as f32;
         self.falls(by);
+        self.learns(A_SHELL_TEACHES * shells as f32);
     }
 
     /// A second next to a leader who stands, and leads this well.
@@ -341,6 +344,11 @@ mod tests {
         let mut shelled = with(50.0);
         shelled.is_shelled();
         assert!(shelled.experience > 0.0 && shelled.experience < 0.12);
+        let mut close_by = with(50.0);
+        close_by.sees(1, 1, 0, 1);
+        assert_eq!(close_by.experience, 0.0);
+        close_by.sees(0, 0, 4, 0);
+        assert!((close_by.experience - 0.02).abs() < 1e-5);
     }
 
     #[test]
