@@ -8,4 +8,4 @@ The Battlefield the player is on simulates every soldier. All other fighting use
 
 - The two methods must give similar results. Otherwise the Post a player picks would change who wins.
 - A property test runs the same fights through both methods across many random seeds and compares wins and losses. Any change to combat rules has to pass it.
-- When the player is Branch General, every fight uses the simplified math, including the platoon's.
+- When the player is Division General, every fight uses the simplified math, including the platoon's.

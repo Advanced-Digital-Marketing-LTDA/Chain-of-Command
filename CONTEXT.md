@@ -1,11 +1,11 @@
 # Chain of Command
 
-A historical war game in which one war between two countries can be played from any of six positions, from country leader to individual soldier.
+A historical war game in which one war between two countries can be played from any of eight positions, from country leader to individual soldier.
 
 ## Language
 
 **Post**:
-One of the six positions in the chain of command that a player can hold. The player can move from one to another at any time in the same War.
+One of the eight positions in the chain of command that a player can hold. The player can move from one to another at any time in the same War.
 _Avoid_: Level, role, rank, class
 
 **War**:
@@ -21,11 +21,11 @@ An instruction passed from a Post to one below it in the chain of command. It na
 _Avoid_: Mission, quest, objective
 
 **Staff**:
-The unseen layers of command between Branch General and Platoon Leader that turn large Orders into small ones.
+The unseen layers of command between Division General and Platoon Leader that turn large Orders into small ones.
 _Avoid_: Middle command, AI officers
 
 **Replacement**:
-The new character a player takes over in the same Post after their character is killed. A Replacement inherits none of the previous character's experience, stats or benefits.
+The character a player is moved into at once after their own is killed. A Replacement starts with no Skills, Experience, Standing or Trust, as the price of dying.
 _Avoid_: Respawn, new life
 
 **Standing**:
@@ -45,11 +45,11 @@ A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
 **Sector**:
-The part of the front that a Branch General commands in the pilot: the ground around Summa and Lähde, six Units and their artillery.
+The part of the front that a Division General commands in the pilot: the ground around Summa and Lähde, its Units and their artillery.
 _Avoid_: Zone, region, area
 
 **Unit**:
-A company of three platoons that a Branch General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
+A company of three platoons that a Division General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
 _Avoid_: Group, army, squad
 
 **Strategic Point**:
@@ -105,7 +105,7 @@ How much the characters below someone in the chain of command expect to be punis
 _Avoid_: Harshness, reputation, Trust
 
 **Execution**:
-The killing of a Platoon Leader or a Unit's commander on a Branch General's command, for any reason the Branch General chooses. Executing someone who did nothing wrong costs the Branch General both Trust and Standing.
+The killing of a Platoon Leader or a Unit's commander on a Division General's command, for any reason the Division General chooses. Executing someone who did nothing wrong costs the Division General both Trust and Standing.
 _Avoid_: Removal, punishment
 
 **Temperament**:
@@ -141,7 +141,7 @@ The count of a platoon's men after a battle. It always exposes a false Report ab
 _Avoid_: Debrief, summary
 
 **Air Mission**:
-A sortie that an army Branch General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.
+A sortie that a Division General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.
 _Avoid_: Airstrike ability, air support power
 
 **Supply**:
@@ -158,9 +158,17 @@ _Avoid_: President, player nation
 The Post that commands all of a country's armed forces, under the Leader.
 _Avoid_: Commander, commander-in-chief
 
-**Branch General**:
-The Post that commands within one branch of the armed forces, under the Supreme Commander.
-_Avoid_: General, branch head
+**Army General**:
+The Post that commands one large sector of the War through Corps Generals, under the Supreme Commander.
+_Avoid_: Branch General, field marshal
+
+**Corps General**:
+The Post that commands one part of an Army General's sector through Division Generals.
+_Avoid_: Branch General, corps leader
+
+**Division General**:
+The Post that commands the regiments, battalions, companies and platoons in one area, under a Corps General.
+_Avoid_: Branch General, division commander, General
 
 **Platoon Leader**:
 The Post that commands a platoon.

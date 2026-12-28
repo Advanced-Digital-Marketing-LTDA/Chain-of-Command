@@ -70,7 +70,7 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 ## When it is built
 
 - **Pilot, step 12:** trucks, depots, ammunition, food, fuel and winter equipment, on the Summa map.
-- **With the higher levels:** trains, production, imports and the rest.
+- **After the pilot, with the higher levels:** trains, production, imports and the rest.
 
 ## Numbers from history
 

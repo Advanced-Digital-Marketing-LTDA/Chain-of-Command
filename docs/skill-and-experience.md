@@ -37,11 +37,11 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 ## What the player sees
 
 - A Platoon Leader sees a word for each squad: green, seasoned or veteran.
-- A Branch General sees the officers' service records, and how many fights a company has been through.
+- A Division General sees the officers' service records, and how many fights a company has been through.
 
 ## When it comes
 
-- Part 2 of the Branch General's sector has the experience that steadies Morale.
+- Part 2 of the Division General's sector has the experience that steadies Morale.
 - Part 3 has the Skills, together with the company commanders' own Standing, Trust and Fear.
 - The jobs' own Skills come later.
 

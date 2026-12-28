@@ -21,45 +21,41 @@ From playing the wider map. They belong to step 10 and are being built.
 | Step | What is left |
 | --- | --- |
 | [10. The Platoon Leader on the wider map](pilot-plan.md#10-the-platoon-leader-on-the-wider-map) | The notes above |
-| [11. Changing command](pilot-plan.md#11-changing-command) | The Supreme Commander, and taking over any platoon |
-| [12. Air Missions and Supply](pilot-plan.md#12-air-missions-and-supply) | All of it |
+| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, first person, binoculars, and taking over any platoon or squad |
+| [12. Supply](pilot-plan.md#12-supply) | All of it |
 | [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |
 | [15. Playtest](pilot-plan.md#15-playtest) | All of it |
 
+The game's texts also change from "Branch General" to "Division General".
+
 ## After the pilot
 
-**Posts**
+[The command levels](command-levels.md#when-each-level-comes) has the phases.
 
-- **Supreme Commander:** controls the overall map of the War, with several generals below. [The command levels](command-levels.md) has the plan for all eight levels.
-- **Army General and Corps General:** each commands a smaller part of the same map, from a map and Reports.
-- **Squad Leader:** a first-person shooter with a squad to command.
-- **Soldier:** a first-person shooter under a Squad Leader.
-- **Leader:** war aims, diplomacy and appointments first, and the full economy last.
-- **The Soviet side, the air force and the navy:** the navy comes last, with a Theater that needs it.
+**Phase 2**
 
-**People**
+- **Soldier:** a first-person shooter as any soldier the player picks. This comes first.
+- **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
+- **The whole front** on the strategic map.
+- **Air force, weather and daylight:** [Air and weather](command-levels.md#air-and-weather) has the rules.
+- **Logistics beyond trucks:** [trains, railheads, repair crews, raids and captured stocks](logistics.md).
+- **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
 
-- **Real generals:** everyone from the Leader down to the Division Generals is a [real person](command-levels.md#real-people).
+**Phase 3**
+
+- **Leader:** war aims, diplomacy and appointments first, and the full economy with production and imports last.
+- **Commanders of regiments, battalions and companies** who are simulated one by one, in place of the unseen Staff.
+- **The months before the war,** and a longer war.
+
+**Not in a phase yet**
+
 - **Squad leaders with their own responsibility:** they answer for their squad and [share the blame](morale.md#who-is-blamed) when its men run.
 - **Skills for jobs:** [radio men, engineers and machine gunners](skill-and-experience.md#skills) get better by doing their job.
 - **Tactics by skill for squads and soldiers:** see [the pilot plan](pilot-plan.md#later-tactics-by-skill-on-the-ground).
-- **Named AI officers** in place of the unseen Staff.
-
-**The War**
-
-- **The whole front** on the strategic map, with the months before the war and a longer war.
-- **Logistics beyond trucks:** [trains, railheads, production, imports, repair crews, raids and captured stocks](logistics.md).
 - **Anti-tank guns, and tanks that fight tanks:** the only things that [stop tanks from driving past](situation-map.md#what-part-3-uses).
 - **Aerial reconnaissance** for the generals.
+- **The Soviet side, a playable air force and the navy.**
 - **A second Theater.**
-
-**Playing together and release**
-
 - **Co-op** on one side, then **versus**.
 - **The final name**, and a release on Steam for Windows and Linux.
-
-## Still open
-
-- Which generals the Supreme Commander commands. Andrew described several Corps Generals. [The command levels](command-levels.md) puts an Army General above two of them, and only IV Corps directly under the Supreme Commander.
-- What the Supreme Commander commands in the pilot, where the only front is the Sector.
