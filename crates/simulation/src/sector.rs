@@ -759,7 +759,7 @@ impl Sector {
         match outcome {
             Outcome::Won => platoon.morale.wins(losses),
             Outcome::Overrun => platoon.morale.is_overrun(losses),
-            Outcome::LetGo => {}
+            Outcome::LetGo => platoon.morale.learns(an_attack_teaches(losses)),
         }
         let is_beaten_back = outcome == Outcome::LetGo && is_attacking;
         if outcome == Outcome::Overrun && gives_up {
@@ -1438,6 +1438,18 @@ mod tests {
         sector.runs_or_gives_up(0, 2);
         assert_eq!(sector.units[0].platoons[2].experience(), 0.0);
         assert_eq!(fights(&sector), (1, 1));
+    }
+
+    #[test]
+    fn those_who_break_off_a_fight_learn_from_it_too() {
+        let mut sector = Sector::new(1);
+        let group = &sector.army.groups[0];
+        let (soviets, at) = (group.as_attackers(), group.at);
+        sector.units[0].platoons[0].attacks(0, soviets, at);
+        sector.end_fight(0, 0, 0, Outcome::LetGo);
+        let platoon = &sector.units[0].platoons[0];
+        assert!(!platoon.is_fighting() && platoon.experience() > 0.0);
+        assert_eq!(sector.units[0].platoons[1].experience(), 0.0);
     }
 
     #[test]
