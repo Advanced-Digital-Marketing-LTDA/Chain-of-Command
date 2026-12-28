@@ -1,8 +1,12 @@
 name: Mutation tests
 
-# A pull request tests only the lines it changes. Full tests, started by hand, test the whole simulation.
 on:
   workflow_call:
+    inputs:
+      mutants:
+        description: "Which mutants to test: changed, half or all"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -13,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5]
+        part: ${{ fromJSON(inputs.mutants == 'changed' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,26 +30,16 @@ jobs:
           fallback: none
       - name: Test the mutants
         env:
-          PART: ${{ matrix.part }}/6
-        run: |
-          changed=()
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff HEAD^1 HEAD > "$RUNNER_TEMP/changes.diff"
-            changed=(--in-diff "$RUNNER_TEMP/changes.diff")
-          fi
-          code=0
-          cargo mutants --package simulation --jobs 2 --shard "$PART" "${changed[@]}" || code=$?
-          # 2 means some mutants survived and 3 that some ran out of time. The score judges both.
-          case $code in
-            0 | 2 | 3) ;;
-            *) exit "$code" ;;
-          esac
+          MUTANTS: ${{ inputs.mutants }}
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
+        run: ./scripts/test-mutants.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants-${{ matrix.part }}
           path: mutants.out
           # A small pull request leaves some parts with no mutants.
-          if-no-files-found: ${{ github.event_name == 'pull_request' && 'ignore' || 'error' }}
+          if-no-files-found: ${{ inputs.mutants == 'changed' && 'ignore' || 'error' }}
 
   score:
     needs: part

@@ -44,6 +44,8 @@ jobs:
     needs: changed-code
     if: needs.changed-code.outputs.simulation == 'true'
     uses: ./.github/workflows/mutation-tests.yml
+    with:
+      mutants: changed
 
   builds:
     runs-on: ubuntu-24.04

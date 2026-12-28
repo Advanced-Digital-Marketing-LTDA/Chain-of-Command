@@ -22,3 +22,5 @@ jobs:
 
   mutation-tests:
     uses: ./.github/workflows/mutation-tests.yml
+    with:
+      mutants: all
