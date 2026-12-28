@@ -302,7 +302,8 @@ impl Battle {
         })
     }
 
-    /// A shell from its cannon lands close to where it was aimed.
+    /// A shell from its cannon lands close to where it was aimed. Like any other shell, it hits whoever
+    /// is there, also its own side.
     fn shell_men(&mut self, tank: &Tank, at: Spot, now: u64, random: &mut SeededRandom) {
         let mut off = || random.between(-CANNON_MISSES_BY, CANNON_MISSES_BY);
         let to = Spot::new(at.x + off(), at.z + off());
@@ -608,6 +609,20 @@ mod tests {
         }
         tank.model = Model::T26;
         assert!(!tank.hull_guns_reach(Spot::new(0.0, 9.0)));
+    }
+
+    #[test]
+    fn a_shell_from_a_tank_hits_its_own_side_too() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = Battle::new(random);
+        let tank = Tank::new(0.0, 0);
+        for man in &mut battle.fighters {
+            man.role = Role::Soviet(0);
+        }
+        for _ in 0..200 {
+            battle.shell_men(&tank, Spot::new(0.0, LINE), 0, random);
+        }
+        assert!(battle.soviet_losses() > 0);
     }
 
     #[test]
