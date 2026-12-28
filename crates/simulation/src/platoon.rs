@@ -35,6 +35,8 @@ pub struct Platoon {
     /// Whether the player leads it. It is fought for man by man somewhere else, stays where it is, and
     /// this only knows the result.
     pub(crate) by_hand: bool,
+    /// Whether it has just got away from the Soviets, who have lost sight of it.
+    pub(crate) is_out_of_sight: bool,
     pub(crate) radio_man: bool,
     pub(crate) digging: Digging,
 }
@@ -93,6 +95,8 @@ enum Kind {
         men: usize,
         tanks: usize,
         barrage: bool,
+        /// Whether they stay where they are, and the platoon comes to them.
+        they_stay: bool,
     },
 }
 
@@ -131,6 +135,7 @@ impl Platoon {
             flees: false,
             away: 0,
             by_hand: false,
+            is_out_of_sight: false,
             radio_man: men > 0,
             digging: Digging::DONE,
         }
@@ -241,6 +246,7 @@ impl Platoon {
                 men: soviets.men,
                 tanks: soviets.tanks,
                 barrage,
+                they_stay: false,
             };
             self.fight = Some(Fight {
                 group,
@@ -378,7 +384,7 @@ impl Platoon {
 
     /// Whether it is running away. Nobody on foot catches men on skis.
     pub(crate) fn gets_away(&self) -> bool {
-        (self.flees || self.is_beaten) && self.is_on_the_way()
+        self.is_out_of_sight || (self.flees || self.is_beaten) && self.is_on_the_way()
     }
 
     /// Breaks off as soon as it can.
@@ -441,6 +447,21 @@ impl Platoon {
         before - self.men
     }
 
+    /// The player's platoon has come upon Soviets who stay where they are.
+    pub(crate) fn meets_by_hand(&mut self, group: usize, soviets: Attackers) {
+        self.fight = Some(Fight {
+            group,
+            finns: self.men,
+            soviets,
+            kind: Kind::ByHand {
+                men: soviets.men,
+                tanks: soviets.tanks,
+                barrage: false,
+                they_stay: true,
+            },
+        });
+    }
+
     /// Shells hit each of the Soviets who fight it with this chance.
     pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {
@@ -458,10 +479,12 @@ impl Fight {
         matches!(self.kind, Kind::Attack(_))
     }
 
-    /// Whether shells fall first, if the player fights it.
-    pub fn begins_by_hand(&self) -> Option<bool> {
+    /// Whether shells fall first and whether the Soviets wait for the platoon, if the player fights it.
+    pub fn begins_by_hand(&self) -> Option<(bool, bool)> {
         match self.kind {
-            Kind::ByHand { barrage, .. } => Some(barrage),
+            Kind::ByHand {
+                barrage, they_stay, ..
+            } => Some((barrage, they_stay)),
             Kind::Defence(_) | Kind::Attack(_) => None,
         }
     }

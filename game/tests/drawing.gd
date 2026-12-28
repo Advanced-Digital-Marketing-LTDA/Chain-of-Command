@@ -33,13 +33,18 @@ func _run() -> void:
 	_check(WorksMesh.strands(corners, [0.0]).size() < WorksMesh.strands(corners, []).size(), "and fewer strands")
 
 	game.save_war()
-	var saved_trees := _trees_drawn()
-	game.war = WarSession.start(8, false)
-	_battlefield.show_ground(game.war)
-	_check(_trees_drawn() != saved_trees, "another war has other trees")
+	var trees_here := _trees_drawn()
+	game.war.march(Vector2i(3300, 3300))
+	for _step in 2000:
+		game.war.set_speed(60)
+		game.war.advance(0.25)
+	_check(Vector2(game.war.leader_place()).distance_to(Vector2(3300, 3300)) < 10.0, "the platoon marches to a place")
+	_battlefield.show_moving(game.war, [] as Array[int])
+	_check(_trees_drawn() == game.war.tree_transforms().size() and _trees_drawn() != trees_here, "the trees around it are drawn")
+	_check(not (_battlefield._strongpoint as Node3D).visible, "the trench is out of sight")
 	game.load_war()
 	DirAccess.remove_absolute(SAVE)
-	_check(_trees_drawn() == saved_trees, "loading brings back the saved war's trees")
+	_check(_trees_drawn() == trees_here, "loading brings back the ground of the saved war")
 
 	if not _failed:
 		print("PASSED")

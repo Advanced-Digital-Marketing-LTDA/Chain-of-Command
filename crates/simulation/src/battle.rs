@@ -9,7 +9,7 @@ use crate::platoon::Attackers;
 use crate::skill::{self, FINNS_ARE_BETTER_BY, Seasoning, Skills, an_attack_teaches, grown};
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::war::steps_in;
-use crate::{Battlefield, Cover, SeededRandom, Tank, TankState, War, Works, wire};
+use crate::{Battlefield, Cover, SeededRandom, Site, Tank, TankState, War, Works, wire};
 
 const SQUADS: usize = 3;
 pub(crate) const MEN_IN_A_SQUAD: usize = 13;
@@ -241,6 +241,10 @@ pub struct Battle {
     pub(crate) old_wrecks: usize,
     /// Whether the waves come from the sector instead of by themselves.
     in_the_sector: bool,
+    /// Where the Soviets of this wave wait for the platoon, if they don't come to it.
+    they_stay_at: Option<Spot>,
+    /// How far men get on skis in one step here, while the platoon is on its way over the country.
+    pub(crate) on_the_way: Option<f32>,
     wave_fighting: bool,
     past_the_line: usize,
     /// The line is lost once this many are past it.
@@ -273,6 +277,8 @@ impl Battle {
             fallen_before: 0,
             old_wrecks: 0,
             in_the_sector: false,
+            they_stay_at: None,
+            on_the_way: None,
             wave_fighting: false,
             past_the_line: 0,
             breakthrough: BREAKTHROUGH,
@@ -369,12 +375,91 @@ impl Battle {
     pub(crate) fn will_be_attacked(&mut self, at: u64, attackers: Attackers) {
         self.next_wave_at = at;
         self.wave = attackers;
+        self.they_stay_at = None;
         self.past_the_line = 0;
         self.breakthrough = (attackers.men * BREAKTHROUGH).div_ceil(MEN_IN_A_WAVE);
     }
 
+    /// The platoon goes for Soviets who stay where they are.
+    pub(crate) fn will_meet(&mut self, at: u64, soviets: Attackers, there: Spot) {
+        self.will_be_attacked(at, soviets);
+        self.they_stay_at = Some(there);
+    }
+
+    /// The Soviets have gone on or been left behind, and the platoon is alone again.
+    pub(crate) fn is_left_alone(&mut self) {
+        self.fighters
+            .retain(|fighter| fighter.fallen || !fighter.role.is_soviet());
+        self.tanks.iter_mut().for_each(Tank::leaves);
+        if self.next_wave_at != u64::MAX {
+            // They never got here.
+            self.waves_sent += 1;
+            (self.fallen_before, self.destroyed_before) = (0, self.wrecks());
+        }
+        self.wave_fighting = false;
+        self.next_wave_at = u64::MAX;
+        self.past_the_line = 0;
+    }
+
+    /// Whether the Platoon Leader has gone as far back as they can, with most of the men.
+    pub(crate) fn has_got_away(&self) -> bool {
+        const FAR_BACK: f32 = 60.0;
+        let is_ours = |man: &Fighter| matches!(man.role, Role::Leader | Role::Finn(_));
+        let back = self.count(|man| is_ours(man) && !man.fallen && man.spot.z > FAR_BACK);
+        self.is_attacked() && self.leader().spot.z >= EDGE && back * 2 >= self.alive()
+    }
+
+    /// Where the platoon is: the middle of everyone who is left.
+    pub(crate) fn middle(&self) -> Spot {
+        let men = self.fighters.iter();
+        let men = men.filter(|man| {
+            matches!(man.role, Role::Leader | Role::Finn(_)) && !man.fallen && man.is_here()
+        });
+        let (mut x, mut z, mut count) = (0.0, 0.0, 0);
+        for man in men {
+            x += man.spot.x;
+            z += man.spot.z;
+            count += 1;
+        }
+        let count = count.max(1) as f32;
+        Spot::new(x / count, z / count)
+    }
+
+    /// Goes on in the same place, measured from another piece of ground. Whoever would be too far
+    /// off comes along, and squads whose post is too far off follow their leader.
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        let turn = from.turn() - to.turn();
+        for man in &mut self.fighters {
+            man.was = from.moved(man.was, to);
+            man.spot = from.moved(man.spot, to);
+            man.goal = from.moved(man.goal, to);
+            man.heading += turn;
+            if !man.fallen && man.is_here() {
+                man.was = man.was.on_the_battlefield();
+                man.spot = man.spot.on_the_battlefield();
+            }
+        }
+        for tank in &mut self.tanks {
+            tank.is_measured_from(from, to);
+        }
+        for task in &mut self.tasks {
+            if let Task::Hold(spot) = task {
+                let there = from.moved(*spot, to);
+                *task = if there == there.on_the_battlefield() {
+                    Task::Hold(there)
+                } else {
+                    Task::Follow
+                };
+            }
+        }
+        self.shots.clear();
+        let (here, there) = (Spot::new(0.0, 0.0), self.walk);
+        let (here, there) = (from.moved(here, to), from.moved(there, to));
+        self.walk = Spot::new(there.x - here.x, there.z - here.z);
+    }
+
     /// Whether an attack is on its way or underway.
-    pub(crate) fn is_attacked(&self) -> bool {
+    pub fn is_attacked(&self) -> bool {
         self.wave_fighting || self.next_wave_at != u64::MAX
     }
 
@@ -431,6 +516,60 @@ impl Battle {
         }
         if self.engineer_stands() {
             self.works.rebuild_a_bunker();
+        }
+    }
+
+    /// The player leads the platoon again, which has gone on without them. Whoever it has lost
+    /// meanwhile has fallen, and new men have come.
+    pub(crate) fn is_led_again(
+        &mut self,
+        men: usize,
+        morale: Morale,
+        nerves: Nerves,
+        random: &mut SeededRandom,
+    ) {
+        self.is_left_alone();
+        while self.alive() > men {
+            let biggest = (0..self.squads()).max_by_key(|squad| self.men_in(*squad));
+            let role = Role::Finn(biggest.expect("there are squads"));
+            let stands = |man: &&mut Fighter| man.role == role && !man.fallen;
+            let last = self.fighters.iter_mut().rfind(stands);
+            last.expect("the biggest squad has men").fallen = true;
+        }
+        for man in &mut self.fighters {
+            if matches!(man.role, Role::Finn(_)) && !man.fallen {
+                man.morale = morale.of_one(random);
+            }
+        }
+        while self.alive() < men {
+            let squad = self.weakest_squad();
+            let spot = self.post_of(squad, self.strength(squad));
+            self.man_joins(squad, spot, morale.of_one(random), random);
+        }
+        self.nerves = Some(nerves);
+    }
+
+    /// Everyone goes to their first post on this piece of ground, and nobody follows or hunts any more.
+    pub(crate) fn forms_up(&mut self) {
+        self.walk = Spot::new(0.0, 0.0);
+        let centre = (self.squads() - 1) as f32 / 2.0;
+        for (squad, task) in self.tasks.iter_mut().enumerate() {
+            *task = Task::Hold(Spot::new((squad as f32 - centre) * 36.0, LINE));
+        }
+        let mut men_seen = vec![0; self.squads()];
+        for index in 0..self.fighters.len() {
+            let man = &self.fighters[index];
+            let to = match man.role {
+                Role::Leader => Spot::new(0.0, LINE + 2.0),
+                Role::Finn(squad) if !man.fallen && man.errand.is_none() => {
+                    men_seen[squad] += 1;
+                    self.post_of(squad, men_seen[squad] - 1)
+                }
+                _ => continue,
+            };
+            let man = &mut self.fighters[index];
+            (man.spot, man.was, man.goal) = (to, to, to);
+            (man.flees, man.hunts, man.heading) = (false, None, 0.0);
         }
     }
 
@@ -828,7 +967,9 @@ impl Battle {
             Task::Hold(spot) => spot,
             Task::Follow => {
                 let leader = self.fighters[0].spot;
-                Spot::new(leader.x, leader.z + 3.0)
+                // Without a trench, squads go one behind the other.
+                let row = if self.works.are_missing() { squad } else { 0 };
+                Spot::new(leader.x, leader.z + 3.0 + 4.0 * row as f32)
             }
         };
         // Every other man stands a little further back, so the line isn't ruler-straight.
@@ -848,19 +989,29 @@ impl Battle {
         self.fallen_before = 0;
         for _ in 0..men {
             let x = random.between(-50.0, 50.0);
-            let mut soviet = Fighter::new(
-                role,
-                Spot::new(x, random.between(-EDGE, NEAREST_START)),
-                now,
-            );
-            soviet.goal = Spot::new(x, EDGE);
+            let (spot, goal) = match self.they_stay_at {
+                Some(there) => {
+                    let spot = Spot::new(there.x + x, there.z + random.between(-8.0, 8.0));
+                    let spot = spot.on_the_battlefield();
+                    (spot, spot)
+                }
+                None => (
+                    Spot::new(x, random.between(-EDGE, NEAREST_START)),
+                    Spot::new(x, EDGE),
+                ),
+            };
+            let mut soviet = Fighter::new(role, spot, now);
+            soviet.goal = goal;
             soviet.rhythm = random.pick(RHYTHMS);
             soviet.morale = soviet.morale.with_experience(experience);
             self.fighters.push(soviet);
         }
         for _ in 0..tanks {
             let x = random.between(-45.0, 45.0);
-            self.tanks.push(Tank::new(x, now));
+            self.tanks.push(match self.they_stay_at {
+                Some(there) => Tank::that_stays(Spot::new(there.x + x, there.z), now),
+                None => Tank::new(x, now),
+            });
         }
         self.waves_sent += 1;
         self.wave_fighting = true;
@@ -887,7 +1038,8 @@ impl Battle {
                 Role::Leader => {
                     let walk = self.walk;
                     let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
-                    (ahead.on_the_battlefield(), LEADER_RUN)
+                    let pace = self.on_the_way.unwrap_or(LEADER_RUN);
+                    (ahead.on_the_battlefield(), pace)
                 }
                 Role::Finn(squad) => {
                     let man = men_seen[squad];
@@ -901,7 +1053,8 @@ impl Battle {
                     match fighter.hunts {
                         _ if fighter.flees => (to_the_rear, FLEES),
                         Some(tank) => (self.beside(tank, fighter.spot), HUNT),
-                        None => (goal, MARCH),
+                        // Whoever follows can catch up.
+                        None => (goal, self.on_the_way.map_or(MARCH, |pace| pace * 1.2)),
                     }
                 }
                 Role::Engineer => (fighter.goal, MARCH),
@@ -1093,7 +1246,7 @@ impl Battle {
         };
         self.past_the_line += self.count(past);
         self.fighters.retain(|fighter| {
-            let home = fighter.role.is_soviet() && fighter.spot == fighter.goal;
+            let home = fighter.role.is_soviet() && fighter.spot.z <= -EDGE;
             fighter.fallen || !(home || past(fighter))
         });
         let infantry_left = self.count(|fighter| fighter.role.is_soviet() && !fighter.fallen) > 0;

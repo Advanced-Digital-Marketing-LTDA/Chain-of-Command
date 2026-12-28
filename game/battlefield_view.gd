@@ -8,14 +8,22 @@ const SHOT := Color(1.0, 0.55, 0.15)
 const WIRE := Color(0.12, 0.1, 0.1)
 const CUT := Color(0.9, 0.1, 0.1)
 
+## The snow reaches this far around the platoon, in metres. It is darker than the edge of the screen.
+const SNOW_REACHES := 700.0
+
 var _spruce := SpruceMesh.build()
+## Whatever stays where the closest strongpoint is.
+var _strongpoint := Node3D.new()
 var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
 var _trench := MeshInstance3D.new()
 var _posts := MeshInstance3D.new()
 var _strands := MeshInstance3D.new()
-## Gaps in the barbed wire as it is drawn now.
+## Gaps in the barbed wire, the strongpoint and the middle of the ground as they are drawn now.
 var _gaps_drawn: PackedFloat32Array = []
+var _strongpoint_drawn: PackedVector2Array = []
+var _middle_drawn := Vector2.INF
+var _wire_drawn := false
 
 @onready var _ground: MeshInstance3D = $Ground
 @onready var _trees: Node3D = $Trees
@@ -49,31 +57,48 @@ func _ready() -> void:
 	_chosen.multimesh = _many(_ring(CHOSEN, 0.75))
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
-	add_child(_wire)
+	var land := MeshInstance3D.new()
+	land.mesh = LandMesh.build()
+	land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(land)
+	add_child(_strongpoint)
+	_strongpoint.add_child(_wire)
 	_trench.mesh = WorksMesh.build_trench(WarSession.trench())
-	add_child(_trench)
-	add_child(_posts)
+	_strongpoint.add_child(_trench)
+	_strongpoint.add_child(_posts)
 	_strands.mesh = ImmediateMesh.new()
 	_strands.material_override = _glowing(WIRE)
-	add_child(_strands)
+	_strongpoint.add_child(_strands)
 	_cuts.multimesh = _many(_ring(CUT, 3.0))
-	add_child(_cuts)
+	_strongpoint.add_child(_cuts)
 	_shots.mesh = ImmediateMesh.new()
 	_shots.material_override = _glowing(SHOT)
 
 
-func show_ground(war: WarSession) -> void:
 	var ground := PlaneMesh.new()
-	ground.size = Vector2.ONE * WarSession.battlefield_side()
+	ground.size = Vector2.ONE * SNOW_REACHES
 	_ground.mesh = ground
+
+
+func show_ground(war: WarSession) -> void:
+	_middle_drawn = war.ground_middle()
+	_ground.position = Vector3(_middle_drawn.x, -0.1, _middle_drawn.y)
 	_plant(war.tree_transforms())
+	_strongpoint_drawn = war.strongpoint()
+	_strongpoint.visible = not _strongpoint_drawn.is_empty()
+	for middle in _strongpoint_drawn:
+		_strongpoint.position = Vector3(middle.x, 0.0, middle.y)
+	_wire_drawn = not war.wire().is_empty()
 	_draw_lines(_wire, war.wire(), 0.6)
 	_draw_barbed_wire(war.gaps())
 
 
 func show_moving(war: WarSession, chosen_squads: Array[int]) -> void:
 	_place(_craters.multimesh, war.crater_transforms())
-	if war.gaps() != _gaps_drawn:
+	var has_moved := war.ground_middle() != _middle_drawn or war.strongpoint() != _strongpoint_drawn
+	if has_moved or war.wire().is_empty() == _wire_drawn:
+		show_ground(war)
+	elif war.gaps() != _gaps_drawn:
 		_draw_barbed_wire(war.gaps())
 	_place(_tanks.multimesh, war.tank_transforms(false))
 	_place(_wrecks.multimesh, war.tank_transforms(true))

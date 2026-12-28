@@ -7,6 +7,9 @@ const TASKS: Dictionary[String, String] = {
 	"hold": "Hold the tree line until another Order comes",
 	"withdraw": "Withdraw from the tree line now",
 	"send_report": "Send a Report at once",
+	"defend": "Hold the ground %s",
+	"attack": "Attack the Soviets %s and take that ground",
+	"withdraw_to": "Pull back to the ground %s and hold it",
 }
 const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company"]
 const UNIT_TASKS: Dictionary[String, String] = {
@@ -27,6 +30,9 @@ const REASONS: Dictionary[String, String] = {
 	"hold": "so the companies beside you aren't cut off",
 	"withdraw": "so your men can fight tomorrow",
 	"send_report": "so Headquarters knows where you stand",
+	"defend": "so your company's line has no gap",
+	"attack": "so your company can throw the Soviets back",
+	"withdraw_to": "so your company isn't cut off",
 }
 const CLAIMS: Dictionary[String, String] = {
 	"holding": "We are holding",
@@ -166,8 +172,12 @@ static func news(claim: String, losses: int) -> String:
 	return "%s. %s lost." % [CLAIMS[claim], men(losses)]
 
 
-static func order(task: String) -> String:
-	return "%s, %s." % [TASKS[task], REASONS[task]]
+## An Order to a platoon, as `WarSession.order()` describes it.
+static func order(given: Dictionary) -> String:
+	var task: String = TASKS[given.task]
+	if "%s" in task:
+		task %= where(given.to)
+	return "%s, %s." % [task, REASONS[given.task]]
 
 
 ## What a unit writes. The enemies are those it writes about, if there are any.
@@ -220,5 +230,8 @@ static func where(place: Vector2i) -> String:
 	var from_there := Vector2(place - nearest.at)
 	if from_there.length() <= AT_WITHIN:
 		return "at %s" % nearest.name
-	var direction := DIRECTIONS[posmod(roundi(from_there.angle() / (PI / 4.0)), DIRECTIONS.size())]
-	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction, nearest.name]
+	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction(from_there), nearest.name]
+
+
+static func direction(way: Vector2) -> String:
+	return DIRECTIONS[posmod(roundi(way.angle() / (PI / 4.0)), DIRECTIONS.size())]

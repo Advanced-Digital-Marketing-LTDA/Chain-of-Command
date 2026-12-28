@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, pace};
 use crate::ground::LINE;
 use crate::war::steps_in;
-use crate::{SeededRandom, Spot};
+use crate::{SeededRandom, Site, Spot};
 
 /// Tanks in each of the attacks.
 pub(crate) const TANKS: [usize; 3] = [1, 2, 2];
@@ -55,6 +55,8 @@ pub struct Tank {
     pub heading: f32,
     pub state: TankState,
     goal: Spot,
+    /// Whether it stands where it is and waits for the Finns.
+    stays: bool,
     gun_ready_at: u64,
     cannon_ready_at: u64,
 }
@@ -79,14 +81,41 @@ impl Tank {
             heading: std::f32::consts::PI,
             state: TankState::Attacking,
             goal: Spot::new(x, PAST_THE_LINE),
+            stays: false,
             gun_ready_at: now,
             cannon_ready_at: now,
+        }
+    }
+
+    /// One that stands here until its side is beaten.
+    pub(crate) fn that_stays(spot: Spot, now: u64) -> Self {
+        Self {
+            spot,
+            was: spot,
+            stays: true,
+            ..Self::new(spot.x, now)
+        }
+    }
+
+    /// Goes on from the same place on another piece of ground.
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        self.was = from.moved(self.was, to);
+        self.spot = from.moved(self.spot, to);
+        self.goal = from.moved(self.goal, to);
+        self.heading += from.turn() - to.turn();
+    }
+
+    /// Drives on out of the platoon's sight.
+    pub(crate) fn leaves(&mut self) {
+        if self.runs() {
+            self.state = TankState::Gone;
         }
     }
 
     pub(crate) fn turn_back(&mut self) {
         if self.state == TankState::Attacking {
             self.state = TankState::Returning;
+            self.stays = false;
             self.goal = Spot::new(self.spot.x, -EDGE);
         }
     }
@@ -136,7 +165,7 @@ impl Battle {
         for index in 0..self.tanks.len() {
             let mut tank = self.tanks[index];
             tank.was = tank.spot;
-            if tank.runs() && !(engaged && self.waits_for_infantry(&tank)) {
+            if tank.runs() && !tank.stays && !(engaged && self.waits_for_infantry(&tank)) {
                 let distance = tank.spot.distance(tank.goal);
                 if distance > 0.0 {
                     tank.heading = tank.spot.heading_to(tank.goal);

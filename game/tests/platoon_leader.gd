@@ -3,7 +3,7 @@ extends "res://tests/playtest.gd"
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 2
+	war_seed = 4
 
 
 func play() -> void:
@@ -33,7 +33,7 @@ func play() -> void:
 	check(war.squad_transforms(0) == others, "squads that aren't chosen stay")
 	check(war.squad_transforms(2)[0].origin.distance_to(others[0].origin) > 1.0, "right click moves the chosen squad")
 
-	await fast_forward_until(func() -> bool: return reads(game.ALERTS["attack_began"]))
+	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
 	check(war.unix_time() % 86400 != 0 and not war.tank_transforms(false).is_empty(), "Soviets from the sector attack with tanks")
 	await frames(2)
@@ -60,6 +60,7 @@ func play() -> void:
 	check(not reads("What Headquarters has told you"), "the map stays closed")
 	await press_key(KEY_M)
 	check(reads("What Headquarters has told you"), "M opens the map")
+	check(reads("Click a place to march there"), "the map can be clicked")
 	await press_key(KEY_M)
 	check(not reads("What Headquarters has told you"), "M closes it again")
 	await press_key(KEY_H)
@@ -112,6 +113,14 @@ func play() -> void:
 	game._begin()
 	await press_button("Start a new war")
 	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+
+
+## Follows its Orders until then.
+func _is_attacked() -> bool:
+	if game.get_node("LeaderScreen").waits_for_an_answer():
+		press_button("Obey")
+		game.war.march(game.war.ordered_to())
+	return reads(game.ALERTS["attack_began"])
 
 
 func _over_or_ordered() -> bool:

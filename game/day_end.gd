@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal next_day
 signal new_war
+signal switched
 
 const WRONG := Color(1.0, 0.66, 0.5)
 const TALLEST_TABLE := 400.0
@@ -12,9 +13,9 @@ const TALLEST_SECTOR_TABLE := 210.0
 const WIDEST_WORDS := 420.0
 const WIDTH := 980.0
 const RESULTS: Dictionary[String, String] = {
-	"held": "The line held",
-	"overrun": "The Soviets broke through",
-	"given_up": "The line was left empty",
+	"held": "The platoon held",
+	"overrun": "The platoon is lost",
+	"given_up": "The platoon wasn't where it was needed",
 }
 const SECTOR_RESULTS: Dictionary[String, String] = {
 	"held": "The sector held",
@@ -30,7 +31,7 @@ const VICTORIES: Dictionary[String, String] = {
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
 	"obeyed": "The platoon did what the Order said",
-	"men_ran": "Your men ran from the line, against the Order",
+	"men_ran": "Your men ran, against the Order",
 	"improvised": "The platoon did it its own way, as it had said it would",
 	"refused_openly": "The platoon refused the Order, and said so",
 	"disobeyed_in_secret": "The platoon disobeyed the Order, and told nobody",
@@ -71,6 +72,8 @@ func show_result(war: WarSession) -> void:
 	var buttons := HBoxContainer.new()
 	if not war.winner():
 		buttons.add_child(Ui.button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())), next_day.emit))
+	if war.can_switch():
+		buttons.add_child(Ui.button("Go on as the General", switched.emit))
 	buttons.add_child(Ui.button("Start a new war", new_war.emit))
 	_stack.add_child(buttons)
 	show()
@@ -79,7 +82,7 @@ func show_result(war: WarSession) -> void:
 func _show_platoon(war: WarSession) -> void:
 	_stack.add_child(Ui.label(RESULTS[war.ending()], &"TitleLabel"))
 	var order := war.order()
-	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order.task)], WIDTH))
+	_stack.add_child(Ui.paragraph("The last Order to reach the platoon, written at %s: %s" % [WarText.clock(order.written_at), WarText.order(order)], WIDTH))
 	var roll_call := war.roll_call()
 	_stack.add_child(Ui.paragraph(DEEDS[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
 	if roll_call.lies > 0:

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ground::LINE;
 use crate::war::steps_in;
-use crate::{Battlefield, SeededRandom, Spot};
+use crate::{Battlefield, SeededRandom, Site, Spot};
 
 const FIRST_BARRAGE: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
 const BETWEEN_BARRAGES: RangeInclusive<u64> = steps_in(60 * 60)..=steps_in(6 * 60 * 60);
@@ -88,6 +88,25 @@ impl Shelling {
         };
         self.next_shell_at = now + random.pick(wait);
         Some(Landed { spot, begins })
+    }
+
+    /// Nobody shells a platoon on the move, because nobody knows where it is.
+    pub fn is_lost_from_sight(&mut self, now: u64, random: &mut SeededRandom) {
+        self.shells_left = 0;
+        self.on_the_line = false;
+        if self.next_shell_at <= now {
+            self.next_shell_at = now + random.pick(BETWEEN_BARRAGES);
+        }
+        self.craters
+            .retain(|crater| now < crater.made_at + CRATER_LASTS);
+    }
+
+    /// The craters stay where they are, measured from another piece of ground.
+    pub fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        for crater in &mut self.craters {
+            let spot = from.moved(Spot::new(crater.x, crater.z), to);
+            (crater.x, crater.z) = (spot.x, spot.z);
+        }
     }
 
     /// Starts a barrage on the platoon's line now, in place of any other. Returns whether none was

@@ -10,6 +10,6 @@ func _ready() -> void:
 	stack.add_child(Ui.label("Summa, 17 December 1939", &"TitleLabel"))
 	stack.add_child(Ui.paragraph("The Soviet attack on the Finnish line begins today and lasts six days. Choose your Post.", 560.0))
 	stack.add_child(Ui.button("Platoon Leader", chosen.emit.bind(false)))
-	stack.add_child(Ui.paragraph("Lead 40 men at the tree line. Obey the Order you were given, improvise, or refuse.", 560.0, &"QuietLabel"))
+	stack.add_child(Ui.paragraph("Lead 40 men, from the tree line to anywhere on the map. Obey the Order you were given, improvise, or refuse. You can switch to the General and back at any time.", 560.0, &"QuietLabel"))
 	stack.add_child(Ui.button("Branch General", chosen.emit.bind(true)))
 	stack.add_child(Ui.paragraph("Command the sector around that platoon from the map: six companies, their reserves and the guns. You see only Reports, which can be late, wrong or lost.", 560.0, &"QuietLabel"))

@@ -178,7 +178,8 @@ impl Patrol {
     }
 }
 
-fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
+/// How long men on skis need for this way.
+pub(crate) fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
     let mut seconds = 0.0;
     for &to in way {
         let pace = Terrain::summa().ground(from).pace(Mover::Skis);

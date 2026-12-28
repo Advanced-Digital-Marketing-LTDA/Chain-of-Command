@@ -85,6 +85,16 @@ const REBUILD_TAKES: u64 = 3 * HOUR;
 const CORRECTED_WITHIN: f32 = 400.0;
 const TOO_CLOSE_TO_CORRECT: f32 = 250.0;
 
+/// Soviets that the player's platoon fights.
+pub(crate) struct Encounter {
+    pub soviets: Attackers,
+    pub at: Point,
+    /// Whether shells fall first.
+    pub barrage: bool,
+    /// Whether they wait where they are, and the platoon has come to them.
+    pub they_stay: bool,
+}
+
 /// What is in the way of Soviet infantry.
 enum Meets {
     Nobody,
@@ -737,7 +747,8 @@ impl Sector {
                 .platoons
                 .iter()
                 .filter(|platoon| platoon.men > 0 && !platoon.is_fighting() && !platoon.gets_away())
-                .filter(move |platoon| !(attacks && platoon.can_attack()));
+                .filter(move |platoon| !(attacks && platoon.can_attack()))
+                .filter(move |platoon| !(stays && platoon.by_hand && !platoon.is_entrenched()));
             free.map(|platoon| platoon.at)
                 .filter(move |at| at.distance(from) <= within)
         });
@@ -766,6 +777,24 @@ impl Sector {
                             near(&self.army.groups[*a]).total_cmp(&near(&self.army.groups[*b]))
                         })
                 };
+                if platoon.by_hand {
+                    // Whoever holds a place only leaves it for Finns who hold one too.
+                    let attacks: fn(&Group) -> bool = if platoon.is_entrenched() {
+                        |it| it.attacks() && it.men > 0
+                    } else {
+                        |it| it.doing == Doing::Attacking && it.men > 0
+                    };
+                    let stays = |it: &Group| it.men > 0 && !it.is_retreating();
+                    if let Some(attacker) = nearest(FURTHEST_SHOT, attacks) {
+                        self.defend(unit, index, attacker);
+                    } else if let Some(group) = nearest(FURTHEST_SHOT, stays) {
+                        let group_met = &mut self.army.groups[group];
+                        group_met.fights = true;
+                        let soviets = group_met.as_attackers();
+                        self.units[unit].platoons[index].meets_by_hand(group, soviets);
+                    }
+                    continue;
+                }
                 let goes_at_them = company.stance == Stance::Attacking && platoon.can_attack();
                 // Whoever holds a place lets an attack come.
                 let comes: fn(&Group) -> bool = if goes_at_them {
@@ -1362,11 +1391,16 @@ impl Sector {
         &self.units[unit].platoons[index]
     }
 
-    /// Who attacks the player's platoon, if anyone does, and whether shells fall first.
-    pub(crate) fn new_attack(&self, platoon: (usize, usize)) -> Option<(Attackers, bool)> {
+    /// Whom the player's platoon fights, if anyone.
+    pub(crate) fn new_fight(&self, platoon: (usize, usize)) -> Option<Encounter> {
         let fight = self.platoon(platoon).fight.as_ref()?;
-        let barrage = fight.begins_by_hand()?;
-        Some((fight.soviets(), barrage))
+        let (barrage, they_stay) = fight.begins_by_hand()?;
+        Some(Encounter {
+            soviets: fight.soviets(),
+            at: self.army.groups[fight.group].at,
+            barrage,
+            they_stay,
+        })
     }
 
     /// Whether it is midnight, or a side has won.
@@ -1377,6 +1411,19 @@ impl Sector {
     /// The company's commander leads this platoon again.
     pub(crate) fn let_go(&mut self, (unit, index): (usize, usize)) {
         self.units[unit].platoons[index].by_hand = false;
+    }
+
+    /// The player leaves this platoon to its company, which goes on with it from where it is and has it
+    /// where it wants it.
+    pub(crate) fn takes_over(&mut self, (unit, index): (usize, usize)) {
+        let post = self.units[unit].post(index);
+        let platoon = &mut self.units[unit].platoons[index];
+        // Whoever fights it finds it again at once.
+        if let Some(fight) = platoon.fight.take() {
+            self.army.groups[fight.group].fights = false;
+        }
+        (platoon.by_hand, platoon.is_out_of_sight) = (false, false);
+        platoon.sets_out(post);
     }
 
     /// The platoon with the most men.
@@ -1403,10 +1450,11 @@ impl Sector {
     pub(crate) fn goes_by_hand(
         &mut self,
         (unit, index): (usize, usize),
-        battle: &Battle,
+        (battle, at): (&Battle, Point),
         soviets: Option<(usize, usize)>,
     ) {
         let platoon = &mut self.units[unit].platoons[index];
+        platoon.at = at;
         platoon.men = battle.alive();
         platoon.radio_man = battle.radio_man_stands();
         if let Some(morale) = battle.morale() {
@@ -1425,6 +1473,29 @@ impl Sector {
             self.army.groups[group].has_left(men, tanks);
             self.end_fight(unit, index, group, Outcome::Won);
         }
+    }
+
+    /// The Soviets have gone past the player's platoon, or it has got away from them. Returns whether
+    /// anyone is left to lead.
+    pub(crate) fn parts_by_hand(&mut self, platoon: (usize, usize), is_overrun: bool) -> bool {
+        let (unit, index) = platoon;
+        if let Some(fight) = &self.platoon(platoon).fight {
+            let group = fight.group;
+            let (men, tanks) = fight.soviets_left();
+            self.army.groups[group].has_left(men, tanks);
+            let outcome = if is_overrun {
+                Outcome::Overrun
+            } else {
+                Outcome::LetGo
+            };
+            self.end_fight(unit, index, group, outcome);
+        }
+        self.platoon(platoon).men() > 0
+    }
+
+    /// The Soviets lose sight of the player's platoon, or find it again.
+    pub(crate) fn hides_by_hand(&mut self, (unit, index): (usize, usize), is_out_of_sight: bool) {
+        self.units[unit].platoons[index].is_out_of_sight = is_out_of_sight;
     }
 
     /// The player's platoon has lost its line, and those who are left go on without them.

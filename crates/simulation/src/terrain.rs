@@ -263,6 +263,16 @@ impl Terrain {
             .map(|((metres, _), trench)| walk_along(trench, metres))
     }
 
+    /// Where the strongpoints of all trenches are.
+    pub(crate) fn strongpoints() -> Vec<Point> {
+        let in_a_trench = |trench: &&'static [Place]| {
+            let trench: &'static [Place] = trench;
+            let count = (length(trench) / BETWEEN_PLATOONS) as usize;
+            (0..count).map(move |place| walk_along(trench, (place as f32 + 0.5) * BETWEEN_PLATOONS))
+        };
+        Self::TRENCHES.iter().flat_map(in_a_trench).collect()
+    }
+
     pub(crate) fn are_in_the_same_trench(one: Point, other: Point) -> bool {
         let within = |trench: &[Place], point| along(trench, point).1 <= 100.0;
         let mut trenches = Self::TRENCHES.iter();

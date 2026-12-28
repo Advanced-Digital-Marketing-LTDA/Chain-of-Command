@@ -4,6 +4,10 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"attack_over": "The attack is over. Press R to send a Report.",
+	"overrun": "The Soviets have broken through you and gone on. Get your men somewhere safe, or strike them from behind.",
+	"got_away": "You have got away from the Soviets, and they have lost sight of you.",
+	"soviets_ahead": "Soviets ahead! They are holding their ground.",
+	"place_reached": "You have arrived.",
 	"tank_destroyed": "A Soviet tank has been destroyed.",
 	"bunker_lost": "A tank has destroyed one of your bunkers.",
 	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
@@ -41,6 +45,9 @@ const SCREEN_TO_GROUND := -PI / 4.0
 ## Nothing until the player has chosen a Post.
 var war: WarSession
 
+## How far the camera looks ahead now, as x and z.
+var _ahead := Vector2(0.0, -LOOK_AHEAD)
+
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
 @onready var _daylight: Daylight = $Daylight
@@ -56,10 +63,13 @@ func _ready() -> void:
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
+	_hud.switch_pressed.connect(switch_post)
 	_post_choice.chosen.connect(start_war)
 	_day_end.new_war.connect(_choose_post)
 	_day_end.next_day.connect(start_next_day)
+	_day_end.switched.connect(switch_post)
 	_leader.answered.connect(_on_answered)
+	_leader.marched.connect(_on_marched)
 	_general.surrendered.connect(_surrender)
 	if war == null:
 		_choose_post()
@@ -106,6 +116,15 @@ func start_next_day() -> void:
 		_day_end.show_result(war)
 	else:
 		_begin()
+
+
+## Takes over the other Post in the same battle.
+func switch_post() -> void:
+	if war == null or not war.can_switch():
+		return
+	war.switch_post()
+	_begin()
+	_hud.announce("You are the Branch General now. The AI leads your platoon." if war.is_general() else "You lead your platoon now. The AI commands the sector.")
 
 
 func _surrender() -> void:
@@ -166,6 +185,8 @@ func _press(key: Key) -> void:
 			save_war()
 		KEY_F9:
 			load_war()
+		KEY_TAB:
+			switch_post()
 	if war.is_general():
 		_press_as_general(key)
 		return
@@ -250,6 +271,14 @@ func _on_answered() -> void:
 	war.set_paused(false)
 
 
+func _on_marched(to: Vector2i) -> void:
+	if war.is_fighting():
+		_hud.announce("You can't march off in the middle of a fight. Run back with WASD to get away.")
+		return
+	war.march(to)
+	_hud.announce("The whole platoon is on its way %s. Press WASD to stop." % WarText.where(to))
+
+
 ## Time stands still while the Order waits for an answer, and once the day is over.
 func _can_play() -> bool:
 	return war != null and not war.ending() and not _leader.waits_for_an_answer()
@@ -281,7 +310,7 @@ func _present_chosen_squads() -> Array[int]:
 func _spot_for(squad: int, target: Vector2) -> Vector2:
 	var squads := _present_chosen_squads()
 	var place := squads.find(squad) - (squads.size() - 1) / 2.0
-	return target + Vector2(place * 36.0, 0.0)
+	return target + war.along_the_line() * place * 36.0
 
 
 func _under_mouse() -> Vector2:
@@ -296,10 +325,12 @@ func _show_war() -> void:
 	var time := war.unix_time()
 	_daylight.show_time(time)
 	_hud.show_clock(time, war.speed(), war.is_paused())
+	_hud.offer_the_other_post(war.is_general(), war.can_switch())
 	if war.is_general():
 		_general.show_war()
 		return
 	_leader.show_war()
 	_battlefield.show_moving(war, _present_chosen_squads())
 	var leader := war.leader_spot()
-	_camera.position = CAMERA_OFFSET + Vector3(leader.x, 0.0, leader.y - LOOK_AHEAD)
+	_ahead = _ahead.lerp(war.along_the_line().rotated(-PI / 2.0) * LOOK_AHEAD, 0.1)
+	_camera.position = CAMERA_OFFSET + Vector3(leader.x + _ahead.x, 0.0, leader.y + _ahead.y)

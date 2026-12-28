@@ -83,6 +83,31 @@ impl General {
         general
     }
 
+    /// Someone who only watches while the player commands.
+    pub fn who_waits(sector: &Sector) -> Self {
+        let mut random = sector.chance_for_others();
+        Self {
+            tactics: sector.general_mastery().finnish_tactics(&mut random),
+            random,
+            sent_at: vec![None; sector.units().len()],
+            posts: vec![None; sector.units().len()],
+            helped: Vec::new(),
+        }
+    }
+
+    /// Takes over from the player during the day, and leaves every company where it was sent.
+    pub fn takes_over(&mut self, sector: &Sector) {
+        self.helped.clear();
+        let now = sector.steps();
+        for (unit, company) in sector.units().iter().enumerate() {
+            self.sent_at[unit] = None;
+            let at = middle(&company.believed_at(now));
+            let mut posts = POSTS.into_iter();
+            self.posts[unit] =
+                at.and_then(|at| posts.find(|post| distance(*post, at) <= SAME_PLACE));
+        }
+    }
+
     fn send(&mut self, sector: &mut Sector, unit: usize, task: Task) {
         self.sent_at[unit] = Some(sector.steps());
         sector.command(SectorCommand::Order { unit, task });

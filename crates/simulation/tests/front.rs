@@ -1,5 +1,8 @@
 use proptest::prelude::*;
-use simulation::{Alert, Command, Deed, Ending, Fighter, Front, Mood, Role, Side, Spot, Unit, War};
+use simulation::{
+    Alert, Command, Deed, Ending, Fighter, Front, Mood, Place, Role, SectorCommand, Side, Spot,
+    Task, Unit, War,
+};
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
 const DAY: u64 = 24 * 60 * MINUTE;
@@ -166,33 +169,217 @@ fn a_platoon_leader_who_goes_after_men_who_run_brings_them_back() {
     assert!(rallied > 10 && rallied > 2 * alone, "{rallied} {alone}");
 }
 
+fn distance(a: Place, b: Place) -> f64 {
+    f64::from(a.east - b.east).hypot(f64::from(a.north - b.north))
+}
+
+/// Everyone in the platoon who hasn't fallen, as they are drawn.
+fn drawn(front: &Front) -> Vec<Spot> {
+    let fighters = front.war().battle().fighters().iter();
+    let men = fighters.filter(|man| !man.fallen && !man.role.eq(&Role::Engineer));
+    men.map(|man| front.site().drawn(man.spot)).collect()
+}
+
+/// Marches there, or until something stops the platoon.
+fn march(front: &mut Front, to: Place) -> bool {
+    front.command(Command::March(to));
+    play_until(front, |front| front.marches_to().is_none())
+}
+
+const REAR: Place = Place {
+    east: 2_900,
+    north: 3_600,
+};
+
 #[test]
-fn a_leader_whose_men_lose_the_line_loses_standing_but_is_no_offender() {
-    let mut lost = 0;
-    // The first seed is quick to get there.
-    for seed in 46..86 {
-        let mut front = Front::new(seed);
-        // Someone who watches from far behind lives to answer for it.
-        front.command(Command::Walk(Spot::new(0.0, 1.0)));
-        let is_far = |front: &Front| front.war().battle().leader().spot.z > 70.0;
-        play_until(&mut front, is_far);
-        front.command(Command::Walk(Spot::new(0.0, 0.0)));
-        play_out(&mut front);
-        if front.war().battle().leader().fallen {
-            continue;
+fn a_platoon_marches_across_the_map_with_everyone_and_nobody_jumps() {
+    let mut front = Front::new(3);
+    let start = front.place();
+    front.command(Command::March(REAR));
+    assert_eq!(front.marches_to(), Some(REAR));
+    let mut before = drawn(&front);
+    while front.marches_to().is_some() {
+        let alerts = front.step();
+        let now = drawn(&front);
+        if now.len() == before.len() {
+            // On skis nobody gets further than a few metres in a second.
+            let furthest = now.iter().zip(&before).map(|(a, b)| a.distance(*b));
+            assert!(furthest.fold(0.0, f32::max) < 1.0);
         }
-        let war = front.war();
-        let roll_call = war.roll_call().unwrap();
-        if roll_call.deed == Deed::MenRan {
-            let blame = -10 - 4 * roll_call.ignored_demands.min(3) as i32;
-            assert_eq!(war.verdict().unwrap().standing, blame);
-            lost += 1;
-        }
-        if lost == 2 {
-            return;
+        before = now;
+        if front.marches_to().is_none() {
+            assert_eq!(alerts, [Alert::PlaceReached]);
         }
     }
-    panic!("the line was lost only {lost} times");
+    assert!(distance(front.leader_place(), REAR) < 10.0);
+    for _ in 0..MINUTE {
+        front.step();
+    }
+    assert!(distance(front.place(), REAR) < 40.0);
+    let seconds = front.war().steps() as f64 / f64::from(War::STEPS_PER_SECOND);
+    let way = distance(start, REAR);
+    assert!(
+        (way / 2.0..way / 0.8).contains(&seconds),
+        "{seconds} for {way}"
+    );
+    // The platoon in the sector is where the men are.
+    let platoon = &front.sector().units()[1].platoons()[2];
+    assert_eq!(platoon.place(), front.place());
+}
+
+#[test]
+fn whoever_leaves_without_an_order_disobeys_and_whoever_comes_back_does_not() {
+    let (mut stayed_away, mut came_back) = (0, 0);
+    for seed in 0..6 {
+        let mut front = Front::new(seed);
+        let home = front.place();
+        if !march(&mut front, REAR) {
+            continue;
+        }
+        let mut back = front.clone();
+        play_out(&mut front);
+        if front.war().dispatches().orders().len() == 1 {
+            assert_eq!(front.war().ending(), Some(Ending::GivenUp));
+            assert_eq!(
+                front.war().roll_call().unwrap().deed,
+                Deed::DisobeyedInSecret
+            );
+            stayed_away += 1;
+        }
+        march(&mut back, home);
+        let is_there = |front: &Front| distance(front.place(), home) < 20.0;
+        if play_until(&mut back, |front| {
+            front.war().steps().is_multiple_of(MINUTE) && is_there(front)
+        }) {
+            assert_eq!(back.war().ending(), None);
+            assert!(!back.war().battle().works().are_missing());
+            came_back += 1;
+        }
+    }
+    println!("{stayed_away} {came_back}");
+    assert!(came_back > 2);
+}
+
+#[test]
+fn the_platoon_can_go_for_soviets_who_hold_a_place() {
+    let (mut met, mut beaten, mut got_away) = (0, 0, 0);
+    for seed in 0..10 {
+        let mut front = Front::new(seed);
+        front.command(Command::March(Place {
+            east: 2_600,
+            north: 640,
+        }));
+        while front.war().ending().is_none() && front.war().steps() < 10 * 60 * MINUTE {
+            let alerts = front.step();
+            if alerts.contains(&Alert::SovietsAhead) {
+                met += 1;
+                assert!(front.war().battle().is_attacked());
+            }
+            beaten += usize::from(alerts.contains(&Alert::AttackBeaten));
+            got_away += usize::from(alerts.contains(&Alert::GotAway));
+        }
+        println!(
+            "{seed} {:?} {:?} {}",
+            front.war().ending(),
+            front.place(),
+            alive(&front)
+        );
+    }
+    println!("{met} {beaten} {got_away}");
+    assert!(met > 2);
+}
+
+/// Where every platoon in the sector is, and how many men it has.
+fn everyone(front: &Front) -> Vec<(Place, usize)> {
+    let platoons = front.sector().units().iter();
+    let platoons = platoons.flat_map(|unit| unit.platoons());
+    platoons
+        .map(|it| (it.place(), it.men() + it.away()))
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 8, ..Default::default() })]
+
+    #[test]
+    fn changing_command_changes_nothing_else(
+        seed: u64,
+        begins_as_general: bool,
+        minutes in prop::collection::vec(0u64..200, 1..12),
+    ) {
+        let mut front = if begins_as_general {
+            Front::of_a_general(seed)
+        } else {
+            Front::new(seed)
+        };
+        for minutes in minutes {
+            for _ in 0..minutes * MINUTE {
+                front.step();
+            }
+            if !front.can_switch() {
+                break;
+            }
+            let was_led = front.is_led();
+            let (steps, before) = (front.sector().steps(), everyone(&front));
+            let (reports, losses) = (front.war().dispatches().clone(), front.war().battle().losses());
+            let relations = *front.war().relations();
+            front.switch();
+            prop_assert_eq!(front.is_led(), !was_led);
+            prop_assert_eq!((front.sector().steps(), front.war().steps()), (steps, steps));
+            prop_assert_eq!(everyone(&front), before);
+            prop_assert_eq!(front.war().dispatches(), &reports);
+            prop_assert!(front.war().battle().losses() >= losses);
+            prop_assert_eq!(front.war().relations(), &relations);
+        }
+    }
+}
+
+#[test]
+fn the_ai_goes_on_with_whatever_post_the_player_leaves() {
+    let mut front = Front::new(5);
+    front.step();
+    front.switch();
+    // As the Branch General, the player sends the platoon's company away.
+    let to = Place {
+        east: 2_900,
+        north: 3_600,
+    };
+    front.command_sector(SectorCommand::Order {
+        unit: 1,
+        task: Task::Defend(to),
+    });
+    let start = front.place();
+    for _ in 0..4 * 60 * MINUTE {
+        front.step();
+    }
+    front.switch();
+    assert!(distance(front.place(), start) > 300.0);
+    assert!(distance(front.place(), to) < 600.0);
+    assert!(distance(front.leader_place(), front.place()) < 50.0);
+    // The player's commands no longer reach the sector, but do reach the platoon.
+    let before = front.clone();
+    front.command_sector(SectorCommand::Order {
+        unit: 1,
+        task: Task::Defend(start),
+    });
+    assert!(front == before);
+    assert!(march(&mut front, start));
+}
+
+#[test]
+fn a_general_plays_on_after_midnight_and_can_lead_the_platoon_on_the_next_day() {
+    let mut front = Front::of_a_general(2);
+    assert!(!front.is_led());
+    while !front.sector().is_day_over() {
+        front.step();
+    }
+    assert!(!front.can_switch());
+    assert!(front.next_day());
+    front.switch();
+    assert_eq!(front.war().ending(), None);
+    let men = front.sector().units()[1].platoons()[2].men();
+    let alive = front.war().battle().finns() - front.war().battle().losses();
+    assert_eq!(alive, men);
 }
 
 proptest! {

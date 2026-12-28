@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Battlefield, Spot};
+use crate::{Battlefield, Site, Spot};
 
 /// Where the platoon's line runs, just inside its trees.
 pub(crate) const LINE: f32 = Battlefield::FIELD_WIDTH / 2.0 + 3.0;
@@ -23,6 +23,8 @@ pub struct Works {
     bunkers: Vec<Bunker>,
     /// Where tanks have flattened the barbed wire, by x.
     gaps: Vec<f32>,
+    /// The ground, if the platoon is somewhere without any works.
+    country: Option<Site>,
 }
 
 /// A log bunker with a machine gun, which fires while someone inside can work it.
@@ -99,7 +101,22 @@ impl Works {
         Self {
             bunkers: BUNKERS.map(bunker).to_vec(),
             gaps: Vec::new(),
+            country: None,
         }
+    }
+
+    /// Nothing but the ground itself.
+    pub(crate) fn none_at(site: Site) -> Self {
+        Self {
+            bunkers: Vec::new(),
+            gaps: Vec::new(),
+            country: Some(site),
+        }
+    }
+
+    /// Whether the platoon is somewhere that nothing was built.
+    pub fn are_missing(&self) -> bool {
+        self.country.is_some()
     }
 
     pub fn bunkers(&self) -> &[Bunker] {
@@ -147,7 +164,13 @@ impl Works {
     pub const GAP_WIDTH: f32 = 2.0 * FLATTENED;
 
     pub fn cover_at(&self, spot: Spot) -> Cover {
-        if self.bunkers.iter().any(|bunker| bunker.holds(spot)) {
+        if let Some(site) = &self.country {
+            if site.has_cover(spot) {
+                Cover::Trees
+            } else {
+                Cover::None
+            }
+        } else if self.bunkers.iter().any(|bunker| bunker.holds(spot)) {
             Cover::Bunker
         } else if spot.x.abs() <= WORKS_END && TRENCH.contains(&spot.z) {
             Cover::Trench
@@ -160,7 +183,8 @@ impl Works {
 
     /// Whether barbed wire slows down someone on foot here.
     pub(crate) fn tangles(&self, spot: Spot) -> bool {
-        spot.x.abs() <= WORKS_END
+        self.country.is_none()
+            && spot.x.abs() <= WORKS_END
             && BARBED_WIRE.contains(&spot.z)
             && !self
                 .gaps

@@ -11,6 +11,9 @@ const PAPER := Color(0.97, 0.97, 0.94)
 const INK := Color(0.12, 0.15, 0.2)
 const CHOSEN := Color(1.0, 0.76, 0.2)
 const FIRE := Color(0.75, 0.25, 0.0)
+const ORDERED := Color(0.75, 0.3, 0.0)
+## The platoon is where it was ordered to be if it is this close, in metres.
+const ORDERED_WITHIN := 200.0
 const PLATOON := Vector2(26.0, 18.0)
 ## Military signs for the enemy: a crossed box is infantry, and one with an oval is tanks.
 const ENEMY := Vector2(24.0, 16.0)
@@ -57,6 +60,11 @@ var _ground: GroundMap
 var _target: Vector2
 ## Where the player's own platoon is, if they lead one.
 var _own := Vector2.INF
+## Where its Order wants it, and where it is marching to.
+var _ordered_to := Vector2.INF
+var _marches_to := Vector2.INF
+## Whether it is too small for the times of Reports.
+var is_small := false
 ## Where there is text already.
 var _written: Array[Rect2] = []
 
@@ -70,9 +78,19 @@ func _init() -> void:
 	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 
 
-## Shows only the ground this close to a place, in metres, and marks the player's platoon there.
-func show_only_around(at: Vector2, reach: Vector2) -> void:
+## Marks the player's platoon, where its Order wants it and where it is marching to, if it is.
+func show_platoon(at: Vector2, ordered_to: Vector2, marches_to: Array[Vector2i]) -> void:
+	var goal := Vector2(marches_to[0]) if marches_to else Vector2.INF
+	if at == _own and ordered_to == _ordered_to and goal == _marches_to:
+		return
 	_own = at
+	_ordered_to = ordered_to
+	_marches_to = goal
+	queue_redraw()
+
+
+## Shows only the ground this close to a place, in metres.
+func show_only_around(at: Vector2, reach: Vector2) -> void:
 	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
 	clip_contents = true
@@ -203,6 +221,14 @@ func _get_tooltip(at: Vector2) -> String:
 
 
 func _draw_own() -> void:
+	if _ordered_to.distance_to(_own) > ORDERED_WITHIN:
+		var to := spot(_ordered_to)
+		draw_dashed_line(spot(_own), to, ORDERED, 2.5, 9.0)
+		draw_arc(to, 11.0, 0.0, TAU, 32, ORDERED, 3.0, true)
+		_write_below(to + Vector2(0.0, 11.0 + SMALL), "Your Order", ORDERED)
+	if _marches_to.is_finite():
+		draw_dashed_line(spot(_own), spot(_marches_to), INK, 2.0, 5.0)
+		draw_circle(spot(_marches_to), 4.0, INK)
 	var box := Rect2(spot(_own) - PLATOON / 2.0, PLATOON)
 	draw_rect(box.grow(5.0), INK)
 	draw_rect(box.grow(3.0), CHOSEN)
@@ -284,6 +310,8 @@ func _draw_unit(unit: int) -> void:
 			draw_rect(box.grow(3.0), CHOSEN)
 		draw_rect(box, fill)
 		draw_string(get_theme_default_font(), box.position + Vector2(0.0, 14.0), str(unit + 1), HORIZONTAL_ALIGNMENT_CENTER, PLATOON.x, SMALL, number)
+	if is_small:
+		return
 	var told := WarText.clock(known.written_at)
 	if "losses" in known:
 		told += ", %d men, %d lost" % [known.men, known.losses]
@@ -306,6 +334,8 @@ func _write_below(at: Vector2, text: String, color: Color) -> void:
 ## Centered on this spot, or as far from it as it takes to stay clear of other text. A light edge
 ## keeps it readable on any ground.
 func _write(at: Vector2, text: String, color: Color, away: float) -> void:
+	if not Rect2(Vector2.ZERO, size).has_point(at):
+		return
 	var font := get_theme_default_font()
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
 	var corner := at - Vector2(wide / 2.0, SMALL)

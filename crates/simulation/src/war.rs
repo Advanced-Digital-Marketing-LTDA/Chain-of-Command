@@ -11,8 +11,8 @@ use crate::platoon::Attackers;
 use crate::shelling::Shelling;
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, News,
-    Officer, Order, Punishment, RadioHelp, Relations, Report, SeededRandom, Spot, Temperament,
-    Verdict,
+    Officer, Order, Place, Punishment, RadioHelp, Relations, Report, SeededRandom, Site, Spot,
+    Temperament, Verdict, Works,
 };
 
 pub(crate) const HOUR: u64 = steps_in(60 * 60);
@@ -51,6 +51,8 @@ pub enum Command {
     KeepDown(usize, bool),
     /// Sends two men of this squad after the nearest tank.
     HuntTank(usize),
+    /// Takes the whole platoon to a place on the map, by the fastest way there.
+    March(Place),
     /// Answers the Order that counts, which also confirms it.
     Answer(Answer),
     /// Writes whatever the player likes, true or not. If it goes on foot, this many runners take it.
@@ -95,12 +97,28 @@ pub struct War {
     left_line: Option<(u64, Task)>,
     /// Whether they left it because the men ran.
     men_ran: bool,
+    /// Whether the platoon is where its Order wants it, and when it has to be there at the latest.
+    is_at_its_post: bool,
+    due_at: u64,
+    /// How the platoon parted from the Soviets it fought on this step, unless it beat them.
+    parted: Option<Parted>,
+    /// When the player last took the platoon over from the AI. What it did before isn't their fault.
+    led_since: u64,
     /// How many men the reserve brought today.
     reserve_came: usize,
     leader_fell_at: Option<u64>,
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
     ending: Option<Ending>,
+}
+
+/// How a platoon in the sector parts from Soviets it hasn't beaten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Parted {
+    /// They broke through its line and went on.
+    Overrun,
+    /// It got away from them.
+    GotAway,
 }
 
 /// When a day begins and ends, in steps.
@@ -119,6 +137,14 @@ pub enum Alert {
     ShellingBegan,
     AttackBegan,
     AttackBeaten,
+    /// The Soviets have broken through and gone on, and the platoon is behind them.
+    Overrun,
+    /// The platoon has got away from the Soviets.
+    GotAway,
+    /// It has come upon Soviets who stay where they are.
+    SovietsAhead,
+    /// It is where the player sent it.
+    PlaceReached,
     TankDestroyed,
     BunkerLost,
     ReserveArrived,
@@ -218,6 +244,10 @@ impl War {
             withdrawn: false,
             left_line: None,
             men_ran: false,
+            is_at_its_post: true,
+            due_at: 0,
+            parted: None,
+            led_since: 0,
             reserve_came: 0,
             leader_fell_at: None,
             caught_lying: false,
@@ -242,11 +272,11 @@ impl War {
         war.battle.leader_has_experience(leader_experience);
         war.shelling = Shelling::from(midnight, &mut war.random);
         war.links.gets_a_radio(midnight, &mut war.random);
-        war.begins_a_day();
+        war.begins_a_day(Task::Hold);
         war
     }
 
-    fn begins_a_day(&mut self) {
+    fn begins_a_day(&mut self, task: Task) {
         let now = self.steps;
         self.day = Day {
             begins: now,
@@ -255,7 +285,7 @@ impl War {
         };
         // Someone can be lost who comes with the reserve.
         let men = self.battle.finns() + MEN_IN_A_SQUAD;
-        self.dispatches.begins_a_day(Task::Hold, now, men);
+        self.dispatches.begins_a_day(task, now, men);
         self.radio_request = RadioRequest::default();
     }
 
@@ -273,7 +303,14 @@ impl War {
         (self.left_line, self.leader_fell_at) = (None, None);
         self.hesitating.clear();
         self.in_charge.refuses = false;
-        self.begins_a_day();
+        // Whoever was sent somewhere else still belongs there.
+        let task = match self.dispatches.order(self.steps).task {
+            Task::Attack(place) | Task::Defend(place) | Task::WithdrawTo(place) => {
+                Task::Defend(place)
+            }
+            _ => Task::Hold,
+        };
+        self.begins_a_day(task);
     }
 
     /// Soviets from the sector come at the platoon, after a barrage if their guns still have one.
@@ -281,6 +318,87 @@ impl War {
         let wait = if barrage { BARRAGE_BEFORE } else { 0 };
         self.battle
             .will_be_attacked(self.steps + 1 + wait, attackers);
+    }
+
+    /// The platoon goes for Soviets from the sector who stay where they are.
+    pub(crate) fn comes_upon(&mut self, soviets: Attackers, there: Spot) {
+        self.battle.will_meet(self.steps + 1, soviets, there);
+    }
+
+    /// How the platoon parted from the Soviets on this step, if it did.
+    pub(crate) fn parted(&mut self) -> Option<Parted> {
+        self.parted.take()
+    }
+
+    /// The AI leads the platoon in the player's place. Orders, Reports and whoever is on the way still
+    /// arrive.
+    pub(crate) fn goes_on_without_the_player(&mut self) -> Vec<Alert> {
+        self.steps += 1;
+        let mut alerts = Vec::new();
+        self.shelling
+            .is_lost_from_sight(self.steps, &mut self.random);
+        if self.ending.is_none() {
+            self.orders_arrive(&mut alerts);
+            self.receive_detachments(&mut alerts);
+            self.deliver_reports(&mut alerts);
+        }
+        alerts
+    }
+
+    /// The player leads the platoon again, with this many men and this Morale now and usually.
+    pub(crate) fn is_led_again(&mut self, men: usize, morale: Morale, usual: Morale) {
+        let nerves = Nerves::new(usual, self.relations.fear);
+        self.battle
+            .is_led_again(men, morale, nerves, &mut self.random);
+        self.led_since = self.steps;
+        self.left_line = None;
+        self.men_ran = false;
+        self.hesitating.clear();
+    }
+
+    pub(crate) fn forms_up(&mut self) {
+        self.battle.forms_up();
+    }
+
+    /// Nobody is left of the platoon but its leader's name.
+    pub(crate) fn is_wiped_out(&mut self) {
+        self.ends(Ending::Overrun);
+    }
+
+    /// The company commander sends the platoon somewhere else.
+    pub(crate) fn is_sent(&mut self, task: Task, staff: f32) {
+        self.dispatches.give(task, self.steps, staff);
+    }
+
+    /// The platoon has this long to get where its newest Order sends it.
+    pub(crate) fn has_time_until(&mut self, due_at: u64) {
+        self.due_at = due_at;
+        self.left_line = None;
+    }
+
+    pub(crate) fn is_at_its_post(&mut self, is_there: bool) {
+        self.is_at_its_post = is_there;
+    }
+
+    /// The platoon goes on from the same place on another piece of ground, with other works around it.
+    /// Returns those it leaves.
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site, works: Works) -> Works {
+        self.battle.is_measured_from(from, to);
+        self.shelling.is_measured_from(from, to);
+        std::mem::replace(&mut self.battle.works, works)
+    }
+
+    /// Its wire and the way to Headquarters are those of its first strongpoint, or it is this far away.
+    pub(crate) fn is_away_from_its_wire(&mut self, metres_to_headquarters: Option<u32>) {
+        match metres_to_headquarters {
+            Some(metres) => self.links.go_elsewhere(metres),
+            None => self.links.location = Location::SUMMA,
+        }
+    }
+
+    /// How far men get in one step while the platoon is on its way, or nothing while it isn't.
+    pub(crate) fn is_on_the_way(&mut self, pace: Option<f32>) {
+        self.battle.on_the_way = pace;
     }
 
     /// The battle for the sector is over, and so is this day.
@@ -409,7 +527,8 @@ impl War {
                 }
             }
             Command::Report { news, runners } => self.report(news, runners),
-            Command::GiveOrder(_)
+            Command::March(_)
+            | Command::GiveOrder(_)
             | Command::SendReserve
             | Command::SendEngineers
             | Command::SendRadio(_)
@@ -472,7 +591,12 @@ impl War {
         if self.ending.is_none() && attack_ahead && self.shelling.prepare_attack(now) {
             alerts.push(Alert::ShellingBegan);
         }
-        let landed = self.shelling.step(now, &mut self.random);
+        let landed = if self.battle.works.are_missing() && !self.battle.is_attacked() {
+            self.shelling.is_lost_from_sight(now, &mut self.random);
+            None
+        } else {
+            self.shelling.step(now, &mut self.random)
+        };
         if landed.as_ref().is_some_and(|shell| shell.begins) {
             alerts.push(Alert::ShellingBegan);
         }
@@ -493,7 +617,13 @@ impl War {
             self.receive_detachments(&mut alerts);
             self.deliver_reports(&mut alerts);
             self.watch_the_line();
+            if self.day.in_the_sector {
+                self.parts_from_the_soviets(&mut alerts);
+            }
             self.ending = self.battle.ending(now >= self.day.ends);
+            if self.day.in_the_sector && self.ending == Some(Ending::Held) && !self.is_at_its_post {
+                self.ending = Some(Ending::GivenUp);
+            }
             if self.has_left_for_good() {
                 self.ending = Some(Ending::GivenUp);
             }
@@ -518,10 +648,40 @@ impl War {
         self.verdict = Some(self.judge_the_player(ending));
     }
 
-    /// In the sector, a platoon that has been away from its line for a while doesn't get it back.
+    /// In the sector, a platoon that has lost its line goes on somewhere else, as long as someone leads
+    /// it.
+    fn parts_from_the_soviets(&mut self, alerts: &mut Vec<Alert>) {
+        if self.battle.leader().fallen {
+            return;
+        }
+        let parted = if self.battle.has_got_away() {
+            Parted::GotAway
+        } else if self.battle.is_broken_through() {
+            if self.battle.anyone_holds() {
+                Parted::Overrun
+            } else {
+                Parted::GotAway
+            }
+        } else {
+            return;
+        };
+        self.battle.leader_learns_from_defeat();
+        self.battle.is_left_alone();
+        self.parted = Some(parted);
+        alerts.push(match parted {
+            Parted::Overrun => Alert::Overrun,
+            Parted::GotAway => Alert::GotAway,
+        });
+    }
+
+    /// In the sector, a platoon without a leader that has been away from its line for a while doesn't
+    /// get it back.
     fn has_left_for_good(&self) -> bool {
         let left = self.left_line.map(|(at, _)| at);
-        self.day.in_the_sector && left.is_some_and(|at| self.steps >= at + COMES_BACK_WITHIN)
+        let is_led = !self.battle.leader().fallen;
+        self.day.in_the_sector
+            && !is_led
+            && left.is_some_and(|at| self.steps >= at + COMES_BACK_WITHIN)
     }
 
     /// How long Headquarters waits for a Report before it demands one.
@@ -659,7 +819,7 @@ impl War {
         }
         let truth = self.battle.losses();
         let false_claim = match news.claim {
-            Claim::Holding => !self.battle.anyone_holds(),
+            Claim::Holding => !self.battle.anyone_holds() || !self.is_at_its_post,
             Claim::NeedEngineers => self.links.cut_at.is_none(),
             Claim::NeedRadio(help) => self.radio_help() != Some(help),
             _ => false,
@@ -691,10 +851,15 @@ impl War {
 
     fn deliver_orders(&mut self, alerts: &mut Vec<Alert>) {
         if self.post == Post::PlatoonLeader
-            && self.steps - self.dispatches.last_contact(self.steps) >= self.patience()
+            && self.steps - self.dispatches.last_contact(self.steps).max(self.led_since)
+                >= self.patience()
         {
             self.dispatches.give(Task::SendReport, self.steps, 1.0);
         }
+        self.orders_arrive(alerts);
+    }
+
+    fn orders_arrive(&mut self, alerts: &mut Vec<Alert>) {
         if !self.dispatches.orders_move(self.steps) {
             return;
         }
@@ -818,8 +983,10 @@ impl War {
 
     /// Notes when the platoon leaves the line, and forgets it if anyone goes back.
     fn watch_the_line(&mut self) {
-        if self.battle.anyone_holds() {
+        if self.battle.anyone_holds() && self.is_at_its_post {
             self.left_line = None;
+        } else if self.steps < self.due_at {
+            // It is still on the way.
         } else if self.left_line.is_none() && self.battle.anyone_left() {
             self.left_line = Some((self.steps, self.dispatches.order(self.steps).task));
             self.men_ran = self.battle.has_run();
@@ -881,7 +1048,14 @@ impl War {
     fn deed(&self) -> Deed {
         let order = self.dispatches.order(self.steps);
         let left_too_early = match self.left_line {
-            Some((at, Task::HoldUntilDark | Task::Hold)) => Some(at),
+            Some((
+                at,
+                Task::HoldUntilDark
+                | Task::Hold
+                | Task::Defend(_)
+                | Task::Attack(_)
+                | Task::WithdrawTo(_),
+            )) => Some(at),
             Some((at, Task::HoldUntilNoon)) if at < NOON => Some(at),
             _ => None,
         };
@@ -929,7 +1103,7 @@ impl War {
             | Task::Defend(_)
             | Task::WithdrawTo(_)
             | Task::Attack(_)
-            | Task::Patrol(_) => self.steps >= self.day.ends,
+            | Task::Patrol(_) => self.steps >= self.day.ends && self.is_at_its_post,
         }
     }
 
@@ -943,7 +1117,8 @@ impl War {
             let answered = reports
                 .iter()
                 .any(|report| in_time.contains(&report.written_at));
-            *in_time.end() <= self.steps && was_there && !answered
+            let was_led = *asked >= self.led_since;
+            *in_time.end() <= self.steps && was_there && was_led && !answered
         };
         let orders = self.dispatches.orders().iter();
         orders

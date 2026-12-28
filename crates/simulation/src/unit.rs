@@ -333,6 +333,10 @@ impl Unit {
 
     /// One of its platoons is thrown back. If that was an attack, it stays there afterwards.
     pub(crate) fn throws_back(&mut self, index: usize, metres: f32) {
+        if self.platoons[index].by_hand {
+            // The player decides where theirs goes.
+            return;
+        }
         self.platoons[index].runs(metres);
         if self.stance == Stance::Attacking {
             self.posts[index] = self.platoons[index].goes_to();
@@ -429,6 +433,16 @@ impl Unit {
         let before = self.patrols.len();
         self.patrols.retain(|patrol| !patrol.is_missed(now));
         self.patrols.len() < before
+    }
+
+    /// What this platoon has been told to do, and where.
+    pub(crate) fn task_of(&self, platoon: usize) -> Task {
+        let post = self.posts[platoon].into();
+        match self.stance {
+            Stance::Defending => Task::Defend(post),
+            Stance::Attacking => Task::Attack(post),
+            Stance::Withdrawing => Task::WithdrawTo(post),
+        }
     }
 
     /// Where the Staff wants this platoon.
