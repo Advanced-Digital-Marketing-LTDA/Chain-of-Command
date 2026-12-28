@@ -3,7 +3,7 @@ extends "res://tests/playtest.gd"
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 7
+	war_seed = 2
 
 
 func play() -> void:

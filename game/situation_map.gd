@@ -286,7 +286,7 @@ func _draw_unit(unit: int) -> void:
 		draw_string(get_theme_default_font(), box.position + Vector2(0.0, 14.0), str(unit + 1), HORIZONTAL_ALIGNMENT_CENTER, PLATOON.x, SMALL, number)
 	var told := WarText.clock(known.written_at)
 	if "losses" in known:
-		told += ", %d lost" % known.losses
+		told += ", %d men, %d lost" % [known.men, known.losses]
 	_write_above(middle - Vector2(0.0, PLATOON.y / 2.0 + 10.0), told, INK)
 
 

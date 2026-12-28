@@ -4,7 +4,7 @@ use crate::battle::{Event, MEN_IN_A_SQUAD, PLATOON};
 use crate::day::{DAY, is_dark};
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
-use crate::links::{Links, RADIO_IS_HIT_TOO};
+use crate::links::{Links, RADIO_IS_HIT_TOO, RadioRequest};
 use crate::morale::Morale;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
@@ -79,6 +79,7 @@ pub struct War {
     random: SeededRandom,
     battlefield: Battlefield,
     shelling: Shelling,
+    radio_request: RadioRequest,
     battle: Battle,
     links: Links,
     dispatches: Dispatches,
@@ -206,6 +207,7 @@ impl War {
             random,
             battlefield,
             shelling,
+            radio_request: RadioRequest::default(),
             battle,
             links,
             dispatches,
@@ -254,6 +256,7 @@ impl War {
         // Someone can be lost who comes with the reserve.
         let men = self.battle.finns() + MEN_IN_A_SQUAD;
         self.dispatches.begins_a_day(Task::Hold, now, men);
+        self.radio_request = RadioRequest::default();
     }
 
     /// Goes on in the same place at midnight, with this many men.
@@ -573,9 +576,9 @@ impl War {
             if alerts.contains(&Alert::WireCut) && !self.battle.engineer_stands() {
                 self.report(self.as_they_write(Claim::NeedEngineers), 1);
             }
-            if alerts.contains(&Alert::RadioLost)
-                && let Some(help) = self.radio_help()
-            {
+            let missing = self.radio_help();
+            let is_due = self.radio_request.is_due(missing, self.carrier(), now);
+            if is_due && let Some(help) = missing {
                 self.report(self.as_they_write(Claim::NeedRadio(help)), 1);
             }
         }

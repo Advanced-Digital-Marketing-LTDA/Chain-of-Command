@@ -34,8 +34,8 @@ const CLAIMS: Dictionary[String, String] = {
 	"withdrawing": "We are pulling back",
 	"need_engineers": "The wire is cut. Send engineers",
 	"need_radio": "Our radio is broken. Send another",
-	"need_radio_man": "Our Radio Man is dead. Send another",
-	"need_radio_and_man": "We have lost our radio and our Radio Man. Send both",
+	"need_radio_man": "We have no Radio Man. Send one",
+	"need_radio_and_man": "We have no radio and no Radio Man. Send both",
 	"reserve_arrived": "The reserve is here",
 	"will_obey": "We will obey the Order",
 	"will_improvise": "We will do it our own way",
@@ -58,8 +58,8 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"withdrawing": "Pulling back",
 	"need_engineers": "Wire cut",
 	"need_radio": "Radio broken",
-	"need_radio_man": "Radio Man dead",
-	"need_radio_and_man": "Radio and man lost",
+	"need_radio_man": "No Radio Man",
+	"need_radio_and_man": "No radio and no man",
 	"in_position": "In position",
 	"broken_through": "Broken through",
 	"men_ran": "Men ran",
@@ -74,6 +74,12 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
+}
+## The same while they are on their way.
+const RADIO_HELP_COMES: Dictionary[String, String] = {
+	"need_radio": "A radio is",
+	"need_radio_man": "A Radio Man is",
+	"need_radio_and_man": "A radio and a Radio Man are",
 }
 ## What the Branch General sends to get a radio working.
 const RADIO_HELP: Dictionary[String, String] = {
@@ -171,6 +177,31 @@ static func unit_news(claim: String, losses: int, enemies: Dictionary) -> String
 	if enemies:
 		return "We see about %s %s. %s lost." % [enemies_in_short(enemies), where(enemies.at), men(losses)]
 	return news(claim, losses)
+
+
+## How much of their men and supplies reaches both sides, from the points each held at midnight.
+static func supply(points: Dictionary) -> String:
+	var held: Vector2i = points.finns
+	var theirs: Vector2i = points.soviets
+	return "You hold %d of %d supply points and get %d%% of your men and shells. The Soviets hold %d of %d and get %d%%." % [
+		held.x, held.y, roundi(100.0 * held.x / held.y), theirs.x, theirs.y, roundi(100.0 * theirs.x / theirs.y),
+	]
+
+
+## How close the Soviets are to calling the attack off.
+static func nights(held: Vector2i) -> String:
+	return "Nights held: %d of %d." % [held.x, held.y]
+
+
+## What is left of a unit, how messages reach it, and the radio on its way there.
+static func strength(unit: Dictionary) -> String:
+	var way := "Messages go by %s" % CARRIERS[unit.carrier]
+	if unit.carrier == "runner":
+		way += ", %d minutes each way" % unit.runner_minutes
+	var told := "%s left, %d lost.  %s." % [men(unit.men), unit.losses, way]
+	if unit.radio_coming:
+		told += "  %s on the way, there by %s." % [RADIO_HELP_COMES[unit.radio_coming], clock(unit.radio_due)]
+	return told
 
 
 static func enemies_in_short(enemies: Dictionary) -> String:

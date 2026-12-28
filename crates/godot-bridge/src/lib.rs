@@ -489,8 +489,7 @@ impl WarSession {
     /// Minutes a runner takes to reach Headquarters.
     #[func]
     fn runner_minutes(&self) -> i32 {
-        let steps = self.session.war().location().trip();
-        i32::try_from(steps / u64::from(War::STEPS_PER_SECOND) / 60).expect("a trip takes hours")
+        minutes(self.session.war().location().trip())
     }
 
     #[func]
@@ -772,6 +771,10 @@ fn task_name(task: Task) -> &'static str {
         Task::Attack(_) => "attack",
         Task::Patrol(_) => "patrol",
     }
+}
+
+fn minutes(steps: u64) -> i32 {
+    i32::try_from(steps / u64::from(War::STEPS_PER_SECOND) / 60).expect("a trip takes hours")
 }
 
 fn carrier_name(carrier: Carrier) -> &'static str {

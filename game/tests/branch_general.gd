@@ -110,6 +110,10 @@ func play() -> void:
 	check(reads("18 December 1939") and reads("00:00"), "it begins at midnight")
 	check(war.strategic_points() == points, "whoever held a Strategic Point still does")
 	check(reads("Came at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
+	var held: Vector2i = war.supply_points().finns
+	check(reads("%d%% of your men and shells" % roundi(100.0 * held.x / held.y)), "the share of the supplies that gets through is shown")
+	var nights: Vector2i = war.nights_held()
+	check(nights.y == 5 and reads("Nights held: %d of 5." % nights.x), "the nights that the Finns have held on are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
 	await press_button("Start a new war")

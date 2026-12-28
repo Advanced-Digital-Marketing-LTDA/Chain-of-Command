@@ -102,7 +102,7 @@ fn a_shell_near_the_wire_cuts_it() {
 #[test]
 fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
     let (mut with_its_man, mut by_itself, mut recovered) = (0, 0, 0);
-    for seed in 0..24 {
+    for seed in 0..72 {
         let mut war = general(seed);
         let mut worked = war.radio_works();
         assert!(worked);
@@ -134,7 +134,7 @@ fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
         }
     }
     assert!(with_its_man > 0 && recovered > 0);
-    // About one in four breaks in a day, but some days end early.
+    // About one in four would break in a whole day, but these are shorter.
     assert!((1..=12).contains(&by_itself), "{by_itself}");
 }
 
@@ -469,7 +469,7 @@ fn a_runner_forgets_the_tank_he_was_after() {
 #[test]
 fn headquarters_sends_a_radio_a_radio_man_or_both() {
     let mut sent = Vec::new();
-    for seed in 0..60 {
+    for seed in 0..150 {
         let mut war = leader(seed);
         assert_eq!(war.radio_help(), None);
         if !play_until(&mut war, Alert::RadioLost) || war.battle().leader().fallen {

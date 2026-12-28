@@ -82,7 +82,7 @@ impl Morale {
     pub fn usual(trust: i32, supply: f32) -> Self {
         let trusting = 50.0 + 0.4 * trust as f32;
         Self {
-            left: trusting * (0.7 + 0.3 * supply.min(1.0)),
+            left: trusting * (0.7 + 0.3 * supply),
             experience: 0.0,
             nerve: 1.0,
         }
@@ -299,12 +299,7 @@ mod tests {
 
     #[test]
     fn trust_and_supply_make_morale() {
-        for (trust, supply, left) in [
-            (0, 1.0, 50.0),
-            (100, 1.0, 90.0),
-            (100, 0.0, 63.0),
-            (0, 2.0, 50.0),
-        ] {
+        for (trust, supply, left) in [(0, 1.0, 50.0), (100, 1.0, 90.0), (100, 0.0, 63.0)] {
             assert_near(Morale::usual(trust, supply).left, left);
         }
     }

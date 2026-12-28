@@ -131,6 +131,16 @@ Andrew plays both Posts from start to finish. Bugs and balance problems are fixe
 
 **Done when:** Andrew says it works.
 
+## Later: tactics by skill on the ground
+
+A future update of the pilot, with no step number yet. Generals already fight well or badly by their mastery. The same comes to everyone below them. The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
+
+- **Platoon:** a poor leader sends everyone straight ahead, or lets the tanks roll on without the men. A very good one pins the enemy from the front and goes around, separates tanks from infantry, and falls back before he is cut off.
+- **Squad:** a poor leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
+- **Soldier:** a poor one fires too early and stays in the open. A very good one waits for a sure shot, changes his place after firing and goes for a tank from its blind side.
+
+Both sides use the same list.
+
 ## Left out of the pilot
 
 The other four Posts, the Soviet side, the economy, named AI officers, a playable air force, multiplayer, aerial reconnaissance and the rest of the front.

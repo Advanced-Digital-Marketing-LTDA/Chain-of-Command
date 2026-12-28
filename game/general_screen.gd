@@ -6,7 +6,7 @@ signal surrendered
 
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
-const RULES := "Hold Summa and the Lähde road junction, and take the Soviet guns and supply road to win. Ringed flags are the major points, and they show who held them at midnight. Everything else on the map comes from Reports, and fades as they get old. An Order takes the Staff 5 to 15 minutes."
+const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. An Order takes the Staff 5 to 15 minutes."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 const GUNS := "guns"
 ## What ends a Patrol, as far as Headquarters knows.
@@ -34,6 +34,7 @@ var _prompt: Label
 var _place_buttons: Dictionary[String, Button] = {}
 var _engineers: Button
 var _radio: Button
+var _strength: Label
 var _punish: Array[Button] = []
 var _surrender: Button
 ## Asks once more before the battle is given up.
@@ -41,7 +42,6 @@ var _sure: HBoxContainer
 var _reports: VBoxContainer
 var _reports_shown := -1
 ## Losses in the newest Report of each company.
-var _losses: Array[int] = []
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []
 ## When each company last wrote about a Patrol, or refused to send one.
@@ -121,6 +121,8 @@ func _build_unit(side: VBoxContainer) -> void:
 	side.add_child(_name)
 	_record = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
 	side.add_child(_record)
+	_strength = Ui.paragraph("", SIDE_WIDTH)
+	side.add_child(_strength)
 	_regard = Ui.paragraph("", SIDE_WIDTH)
 	side.add_child(_regard)
 	var tasks := HBoxContainer.new()
@@ -196,15 +198,15 @@ func show_war() -> void:
 	var came := _war.arrived()
 	if came:
 		_relations.text += "\nCame at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
+	_relations.text += "  " + WarText.nights(_war.nights_held())
+	_relations.text += "\n" + WarText.supply(_war.supply_points())
 
 
 func _read_reports(units: int) -> void:
 	var arrived: Array[Dictionary] = []
-	_losses.clear()
 	_refused_at.clear()
 	_patrolled_at.clear()
 	for unit in units:
-		var newest := {"written_at": -INF, "read_losses": 0}
 		var refused_at := -INF
 		var patrolled_at := -INF
 		for report in _war.unit_reports(unit):
@@ -215,9 +217,6 @@ func _read_reports(units: int) -> void:
 					refused_at = maxf(refused_at, report.written_at)
 				if report.read_claim in PATROL_NEWS:
 					patrolled_at = maxf(patrolled_at, report.written_at)
-				if report.written_at > newest.written_at:
-					newest = report
-		_losses.append(newest.read_losses)
 		_refused_at.append(refused_at)
 		_patrolled_at.append(patrolled_at)
 	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
@@ -227,7 +226,7 @@ func _read_reports(units: int) -> void:
 ## What the map shows of a company, with the way to where it was sent until it reports from there
 ## or refuses, and to where its Patrol goes until Headquarters hears of it.
 func _mark(unit: int, known: Dictionary) -> Dictionary:
-	var mark := {"platoons": known.platoons, "written_at": known.written_at, "losses": _losses[unit]}
+	var mark := {"platoons": known.platoons, "written_at": known.written_at, "men": known.men, "losses": known.losses}
 	var with_a_place := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
 	var orders := with_a_place.filter(func(order: Dictionary) -> bool: return order.task != "patrol")
 	var patrols := with_a_place.filter(func(order: Dictionary) -> bool: return order.task == "patrol")
@@ -256,6 +255,7 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	var records: Array = WarText.SERVICE_RECORDS[_war.unit_temperament(_chosen)]
 	_record.text = "Its commander: %s %s" % [records[_war.unit_service_record(_chosen, records.size())], WarText.STRENGTHS[_war.unit_strength(_chosen)]]
 	_regard.text = "Standing with you: %d.  Trust in you: %d.  Fear of you: %d.  Fights of the company: %d." % [unit.standing, unit.trust, unit.fear, unit.fights]
+	_strength.text = WarText.strength(unit)
 	_regard.visible = not unit.awaits_a_replacement
 	if unit.awaits_a_replacement:
 		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
@@ -293,6 +293,8 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 			progress = "Runner never came back"
 		elif order.carrier:
 			progress = "by %s at %s" % [WarText.CARRIERS[order.carrier], WarText.clock(order.leaves_at)]
+			if order.carrier == "runner":
+				progress += ", due %s" % WarText.clock(order.due)
 		var task := WarText.UNIT_TASKS[order.task]
 		if "to" in order:
 			task += ", %s" % WarText.where(order.to)

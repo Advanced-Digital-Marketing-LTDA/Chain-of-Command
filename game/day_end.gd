@@ -25,6 +25,7 @@ const VICTORIES: Dictionary[String, String] = {
 	"points": "The other side has lost every major Strategic Point of its own.",
 	"wiped_out": "The other side has nobody left.",
 	"surrender": "The other side has surrendered.",
+	"called_off": "Five nights of attacks gained nothing, so the Soviets call the attack off.",
 }
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {

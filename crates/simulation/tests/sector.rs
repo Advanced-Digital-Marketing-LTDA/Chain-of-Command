@@ -156,18 +156,21 @@ fn holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men() {
         for _ in 0..4 {
             play_out(&mut sector);
             let (supply, shells) = (sector.supply(), sector.guns().shells());
+            let platoons = sector.units().iter().flat_map(Unit::platoons);
+            let here: usize = platoons.map(|it| it.men() + it.away()).sum();
+            let replaced = (720 - here) as f32 * 0.4 * supply;
             if !sector.next_day() {
                 break;
             }
             let arrived = sector.arrived().unwrap();
             assert_eq!(arrived.shells, (1_200.0 * supply) as usize);
             assert_eq!(sector.guns().shells(), shells + arrived.shells);
-            assert!(arrived.men as f32 <= 90.0 * supply);
+            assert!(arrived.men as f32 <= replaced + 1.0);
             came += arrived.men;
-            most += 90.0 * supply;
+            most += replaced;
         }
     }
-    assert!(came as f32 > 0.4 * most, "{came} {most}");
+    assert!(came as f32 > 0.8 * most, "{came} {most}");
 }
 
 /// Everyone goes for the Soviet guns, and then for the road that supplies them. Our own guns fire there
@@ -212,6 +215,7 @@ fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
             match sector.victory().unwrap() {
                 Victory::Points => assert!(of_theirs),
                 Victory::WipedOut => assert_eq!(soviets_standing(&sector), 0),
+                Victory::CalledOff => assert_eq!(sector.nights_held(), 5),
                 Victory::Surrender => assert!((1..200).contains(&soviets_standing(&sector))),
             }
             won += 1;
@@ -288,6 +292,11 @@ fn runs_and_returns(trust: i32) -> (usize, usize) {
                 }
             }
             sector.next_day();
+            // New men who fill a platoon up at midnight haven't run.
+            let platoons = sector.units().iter().flat_map(Unit::platoons);
+            for (platoon, fled) in platoons.zip(&mut fled) {
+                *fled = platoon.flees();
+            }
         }
     }
     (ran, back)
@@ -1038,18 +1047,19 @@ fn commanded_well(seed: u64, days: usize) -> Sector {
 }
 
 #[test]
-fn a_general_who_acts_holds_for_longer_than_one_who_does_nothing() {
-    let days = |sector: &Sector| sector.steps().div_ceil(DAY);
-    let (mut idle, mut active) = (0, 0);
+fn either_side_can_win_against_a_general_who_acts_but_not_against_one_who_does_nothing() {
+    let wins = |sector: &Sector, side| usize::from(sector.winner() == Some(side));
+    let (mut idle, mut active, mut lost) = (0, 0, 0);
     for seed in 0..24 {
         let mut sector = Sector::new(seed);
         play_days(&mut sector, 12);
-        idle += days(&sector);
-        active += days(&commanded_well(seed, 12));
+        idle += wins(&sector, Side::Finns);
+        let sector = commanded_well(seed, 12);
+        active += wins(&sector, Side::Finns);
+        lost += wins(&sector, Side::Soviets);
     }
-    // A few days, against a week.
-    assert!((48..=144).contains(&idle), "{idle}");
-    assert!(active * 2 > idle * 3, "{idle} {active}");
+    assert!(idle <= 3, "{idle}");
+    assert!(active >= 8 && lost >= 3, "{active} {lost}");
 }
 
 fn places() -> impl Strategy<Value = Place> {

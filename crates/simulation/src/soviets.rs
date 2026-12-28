@@ -2,9 +2,10 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::commander::Aim;
+use crate::commander::{Aim, Sender};
 use crate::day::is_dark;
-use crate::footing::Footing;
+use crate::footing::{Digging, Footing};
+use crate::links::GroupRadio;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
 use crate::terrain::{Mover, Point};
@@ -46,6 +47,10 @@ pub struct Group {
     pub(crate) by_night: bool,
     /// Whether it stays behind to guard its target.
     pub(crate) guards: bool,
+    pub(crate) radio: GroupRadio,
+    /// Where its commander wants it to go and defend, and when it hears of it.
+    pub(crate) told: Option<(u64, Place)>,
+    pub(crate) digging: Digging,
     pub(crate) morale: Morale,
 }
 
@@ -89,6 +94,9 @@ impl Group {
             fights: false,
             by_night: false,
             guards: true,
+            radio: GroupRadio::new(men),
+            told: None,
+            digging: Digging::DONE,
             morale: Self::usual_morale(1.0),
         }
     }
@@ -99,6 +107,7 @@ impl Group {
             tanks,
             doing: Doing::Waiting(u64::MAX),
             guards: false,
+            digging: Digging::default(),
             ..Self::guarding(men, at)
         }
     }
@@ -147,6 +156,13 @@ impl Group {
         Morale::usual(TRUST, supply)
     }
 
+    /// Others attack together with it.
+    pub(crate) fn is_joined_by(&mut self, men: usize, tanks: usize) {
+        self.men += men;
+        self.tanks += tanks;
+        self.radio.is_joined_by(men);
+    }
+
     /// What a fight has left of it.
     pub(crate) fn has_left(&mut self, men: usize, tanks: usize) {
         self.morale.loses(self.men - men, self.men.max(1));
@@ -172,13 +188,36 @@ impl Group {
         !self.fights && !self.is_there()
     }
 
+    pub(crate) fn footing(&self) -> Footing {
+        Footing::of_infantry(self.at, self.digging)
+    }
+
+    /// How it reaches its commander.
+    pub(crate) fn sender(&self, now: u64) -> Sender {
+        if self.radio.works(now) {
+            Sender::Radio
+        } else {
+            Sender::Runner(self.at.north)
+        }
+    }
+
+    /// It goes to defend a place once it hears that it should.
+    pub(crate) fn hears(&mut self, now: u64) {
+        if let Some((_, place)) = self.told.take_if(|(at, _)| now >= *at)
+            && self.is_free()
+        {
+            self.defends(place);
+        }
+    }
+
     pub(crate) fn as_attackers(&self) -> Attackers {
         Attackers {
             men: self.men,
             tanks: self.tanks,
             experience: self.morale.experience(),
-            on_foot: Footing::of_infantry(self.at),
+            on_foot: self.footing(),
             in_tanks: Footing::of_tanks(self.at),
+            behind_tanks: false,
         }
     }
 

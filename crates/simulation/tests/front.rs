@@ -111,7 +111,7 @@ fn the_battle_goes_on_the_next_day_until_a_side_wins() {
         }
     }
     assert!(
-        days > 10 && lost > 6 && stayed > 4,
+        days > 10 && (1..8).contains(&lost) && stayed > 4,
         "{days} {lost} {stayed}"
     );
 }

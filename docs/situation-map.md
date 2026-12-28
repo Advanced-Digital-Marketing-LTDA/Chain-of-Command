@@ -19,15 +19,18 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - The Orders are: defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, and report now. Lost trenches can be retaken.
 - The guns can fire anywhere on the map, with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.
 - The six company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 18 platoon leaders stay under them.
-- The numbers of men and shells follow what the battle really had.
+- The numbers of men and shells follow what the battle really had, and they are never changed to make a side win. How well commanders fight decides that, so either side can win.
 
 ## Winning, losing and days
 
-- The battle starts on 17 December 1939, the first big attack, and goes on until one side wins. It is over when a side surrenders, is wiped out, or has lost all major strategic points.
+- The battle starts on 17 December 1939, the first big attack, and goes on until one side wins. It is over when a side surrenders, is wiped out, or has lost all major strategic points. The Soviets also call the attack off after five midnights in a row on which the Finns hold Summa and Lähde.
 - Major Strategic Points are Summa village and the Lähde road junction for the Finns, and the guns and the supply road for the Soviets.
 - Minor Strategic Points help but don't decide the battle. Hills see farther, bunkers protect, and crossroads speed up movement and Supply.
 - A day runs from 00:00 to 23:59, and the next one starts exactly where it ended: positions, losses, damage and cut wires.
-- New shells arrive at midnight, and a few new men on some nights. How many depends on the roads, supply points and other places that a side holds.
+- New shells and men arrive at midnight. How many depends on the share of its own supply points, supply roads and crossroads that a side still holds. Holding all of them brings everything, and losing two of four brings half. Those of the enemy bring nothing, but taking them cuts what the enemy gets.
+- Finnish losses are replaced fairly quickly.
+- Shells kill as many as they did at the time, depending on how many fall on how much ground and on the cover there.
+- The rules are the same for both sides, and the AI commanders of both sides know and use them.
 - At night men see less far. It is the time for moving, repairs, Patrols and surprise attacks.
 - Time always passes at the same pace, and the player speeds it up to get through a day. Reports and other key events slow it down again.
 - A Branch General who does nothing loses within a few days. Good command holds for weeks, and beating the Soviets is hard.
@@ -56,12 +59,15 @@ Older sources may be used for historical facts only.
 
 - One Finnish battalion at Lähde had [about 400 men fit to fight](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940.
 - The Soviets attacked with [50 tanks on 17 December and 86 on 18 December](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
+- Finnish replacements came from field replacement battalions behind the front. The 1st Company of Infantry Regiment 34 lost eight men on 14 December 1939 and [got 14 on the 18th](https://jatkosota80.fi/blog/2022/12/06/edvin-kallio-talvisota/). In February it got 54 on the 25th and 10 more on the 28th.
+- The Soviets had [about 1.9 men for every Finn on the Isthmus](https://en.wikipedia.org/wiki/Winter_War), 250,000 against 130,000. At Summa two of their divisions attacked where one Finnish division stood.
+- Their tanks and infantry hardly worked together. [Tanks broke through on 17 December and were left without infantry](https://www.tankarchives.com/2015/03/nkvd-on-tank-use-in-winter-war-part-1.html), and [20 stranded tanks were destroyed](https://en.wikipedia.org/wiki/Winter_War). By February 1940 [they had learned to attack together](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/).
 - The Finnish 3rd Division fired [about 3,300 shells on its best day at Summa](https://yle.fi/a/3-5516723), in early February 1940.
 
 ## Later
 
 - Aerial reconnaissance.
-- Supply trucks that drive the roads and can be attacked come in step 10. Until then, the roads and supply points a side holds decide what arrives at midnight.
+- Supply trucks that drive the roads and can be attacked come in step 10. Until then, the share of its own roads and supply points a side holds decides what arrives at midnight.
 
 ## Built in three parts
 
@@ -75,15 +81,18 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - The map is 7 by 6 km. Four companies start in the main trenches and two in the support line.
 - A detachment has up to 150 men and 4 tanks. It gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
-- A mission of the guns is 150 shells within 200 m of a place. Shells can also send gathering Soviets back to start over.
+- A mission of the guns is 150 shells within 100 m of a place. Shells can also send gathering Soviets back to start over.
+- A company that sees the enemies within 400 m of that place, and has a telephone or a working radio, moves the shells onto them. It never brings them within 250 m of Finns.
 - A company sees 500 m into woods and 800 m over open ground, and half as far again from a hill. It hears tanks from 700 m.
 
 ## What part 2 uses
 
-- 1,950 Soviets and 50 tanks attack on the first day, besides those who guard their guns and supply road. The numbers fall and rise with what is left and what arrives.
+- 1,800 Soviets and 50 tanks face 720 Finns, 2.5 men for each. That includes 300 who guard their guns and supply road.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
-- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. On three nights of four, 45 to 90 men come too. About 450 Soviets and 6 tanks arrive each midnight, and 11 more tanks on the first.
-- Those are the numbers for a side that holds as much as on the first day. Every village, crossroads, road and supply point lost brings them down, and every one taken brings them up.
+- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
+- Up to four in ten of the missing men are replaced each midnight, on both sides. Most of a loss is made up within four nights, and nobody ever has more men than on the first day.
+- The Finns have five supply points: the Lähde road junction, the two other crossroads and the two supply points in the rear. The Soviets have three: their supply road, crossroads and supply point. Each one lost takes the same share of the men, shells and tanks that arrive.
+- The Soviet guns have shells for the same share of their attacks.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
 - A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
@@ -111,16 +120,60 @@ The ground changes how well men and tanks fight, on both sides. Attack is how mu
 | Hill, on top of the above | 20% less | 1.3 times | 30% less | 23% less |
 | Trench | As the ground | 3 times | As the ground | 1.7 times |
 
+| Dug in, outside a trench | As the ground | 1.7 times, at most as good as a trench | As the ground | As the ground |
+
+Infantry of both sides digs in after two hours in one place, and loses that when it moves or attacks.
+
 A road counts as the ground beside it. The platoon that a player leads fights man by man, where each tree and trench counts by itself.
 
 
+**Shells**
+
+Both sides use the same rule. It follows [British studies of the war](https://britishartillery.co.uk/wt_of_fire.htm), in which 40 shells of a 25-pounder on 100 by 100 yards hit 20% of the men in the open and 2% of those in weapon pits. A mission is about that dense.
+
+| Where the men are | Killed by a mission of 150 shells |
+|---|---|
+| Open ground and ice | 23% |
+| Woods | 20% |
+| Swamp | 15% |
+| Village | 10% |
+| Trench, or dug in anywhere | 2% |
+
+Trunks and walls stop splinters, and shells sink into soft ground, says the same study. How much each of those helps isn't in it, so the numbers for woods, swamp and village are estimates.
+
 **The Soviet commander**
 
-- Soviet men write every 10 minutes about how many Finns they see. A message takes 10 to 40 minutes, and one in ten is lost. At 05:00 scouts look at every part of the front, and four in ten of them come back.
-- The commander thinks of the front in 11 parts of 500 m. They attack where they expect the fewest Finns, and count the way there and an attack that was beaten back the day before against a place.
+- Soviet men write every 10 minutes about how many Finns they see. By radio it takes 5 to 15 minutes. A group whose radio broke or whose radio man fell sends a runner, who takes longer the farther he goes, and one in ten is lost. Orders to defend a place take as long. A runner also asks for what is missing. At 05:00 scouts look at every part of the front, and four in ten of them come back.
+- The commander thinks of the front in 11 parts of 500 m. They attack where they expect the fewest Finns, and count the way there, the ground and an attack that was beaten back the day before against a place.
+- One in ten detachments goes for a Finnish supply point or crossroads. Of the others, seven in ten go for the day's main target and the rest for the other major point.
 - They attack with at least 150 men and with 1.5 men for every Finn they expect. Otherwise they wait for more men, for up to two days in a row.
-- Finns close to the Soviet guns or supply road are driven off first.
+- Finns close to the Soviet guns, supply road, crossroads or supply point are driven off first.
 - The plan is made at midnight. A detachment that is about to set out goes elsewhere if newer Reports show a much weaker place.
+
+**Skill and tactics of the commanders**
+
+Each commander has a mastery from 0 to 100%. A Soviet one starts between 10% and 70%, and a Finnish one between 40% and 95%. Each day they use each good tactic with that chance, and the poor one otherwise. They learn from every day, and more from one that costs many men.
+
+| Good tactic | Without it |
+|---|---|
+| Soviets: tanks stay with their infantry. The men behind them are hit 35% less and hit 25% more. | Tanks drive on alone while their infantry is held up, and are hunted down. |
+| Soviets: everyone goes for the main target at once, and up to 150 men attack a platoon together. | They come in three waves, partly elsewhere, 50 men at a time. |
+| Soviets: the guns fire before every attack. | They fire only before the first attack of each group. |
+| Finns: a company stands behind the line in Summa and in Lähde. | Everyone looks to the front. |
+| Finns: shells are saved for 40 men or more outside a trench. | They are fired at 15 men, and at trenches. |
+| Finns: supply points are guarded, and taken back. | Nobody looks after them. |
+| Finns: help comes from whoever can be there first. | Any company behind the line is sent. |
+
+A better Soviet commander also misjudges the number of Finns less. The player chooses their own tactics. When the player commands, only the Soviets draw theirs.
+
+**The AI Branch General**
+
+These are what a good one does.
+
+
+- They send a company to take back a lost supply point or crossroads, and one to guard it when enemies come within 800 m.
+- They choose the helper who can be there first, counting the time a runner needs to reach a company without telephone or radio.
+- They save shells when the enemy is in a trench.
 
 **Patrols**
 
@@ -144,6 +197,6 @@ A road counts as the ground beside it. The platoon that a player leads fights ma
 
 **Balance**
 
-- In 48 simulated battles, a Branch General who did nothing lost after five and a half days on average. An AI one held for nine, counting those who still held after twelve days as twelve.
-- By the end of the first day, the one who did nothing had lost Summa or Lähde in 67 of 80 battles, and the AI one in 16 of 80.
-- Two companies that attack the supply road by night take it from its 150 guards nearly every time, and lose about 50 of their 240 men. By day, when more Soviets are close, three companies took it in 11 of 60 battles.
+- In 24 simulated battles, a Branch General who did nothing lost all of them, after 4.6 days on average. An AI one won 18 and lost 6, and most of the lost ones ended within five days.
+- By the end of the first day, the one who did nothing had lost Summa or Lähde in 21 of 24 battles, and the AI one in 3 of 24.
+- The Soviet commander makes the difference. In 16 battles each, the AI Branch General won 15 against a poor one with a mastery of 10%, and 8 against a good one with 70%.

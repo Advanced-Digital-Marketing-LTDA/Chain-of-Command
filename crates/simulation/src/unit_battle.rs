@@ -9,7 +9,7 @@ use crate::battle::{
     WAVES,
 };
 use crate::footing::Footing;
-use crate::ground::{BARBED_WIRE, LINE};
+use crate::ground::{BARBED_WIRE, LINE, hit_by_shells};
 use crate::platoon::Attackers;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, grown};
@@ -51,8 +51,8 @@ pub struct UnitBattle {
     in_the_trench: usize,
     /// Men standing outside it, such as the reserve among the trees behind it.
     outside: usize,
-    /// How much of the chance to be hit is left outside the trench.
-    left_outside: f32,
+    /// What the ground outside the trench does for whoever is there.
+    outside_on: Footing,
     /// How much better than usual each side hits the other.
     odds: Odds,
     /// What the ground does for the tanks.
@@ -114,7 +114,7 @@ impl UnitBattle {
         Self {
             in_the_trench: PLATOON,
             outside: 0,
-            left_outside: Cover::Trees.chance_left(),
+            outside_on: Footing::behind(Cover::Trees),
             odds: Odds::EVEN,
             in_tanks: Footing::EVEN,
             finns: PLATOON,
@@ -130,11 +130,11 @@ impl UnitBattle {
     }
 
     /// A platoon that this many Soviets attack where it stands: in a trench with its bunkers, or
-    /// outside. `left_outside` is how much of the chance to be hit the ground there leaves.
+    /// outside on this ground.
     pub(crate) fn against(
         men: usize,
         entrenched: bool,
-        left_outside: f32,
+        outside_on: Footing,
         bunkers: usize,
         attackers: Attackers,
         odds: Odds,
@@ -143,7 +143,7 @@ impl UnitBattle {
         Self {
             in_the_trench,
             outside,
-            left_outside,
+            outside_on,
             odds,
             in_tanks: attackers.in_tanks,
             finns: men,
@@ -182,11 +182,11 @@ impl UnitBattle {
         }
     }
 
-    /// Shells that kill anyone in the open so close by, out of an area in square metres.
+    /// Shells that fall anywhere in an area of this many square metres around it.
     pub(crate) fn shell_the_platoon(&mut self, shells: f32, area: f32, random: &mut SeededRandom) {
-        let mut falls = |men, cover: Cover| hits(men as f32, cover.hit_by(shells, area), random);
-        self.in_the_trench -= falls(self.in_the_trench, Cover::Trench);
-        self.outside -= falls(self.outside, Cover::None);
+        let mut falls = |men, left| hits(men as f32, hit_by_shells(left, shells, area), random);
+        self.in_the_trench -= falls(self.in_the_trench, Cover::Trench.shells_left());
+        self.outside -= falls(self.outside, self.outside_on.shells);
     }
 
     pub(crate) fn bunkers(&self) -> usize {
@@ -364,11 +364,11 @@ impl UnitBattle {
             let target = random.unit() * self.standing() as f32;
             let in_the_trench = target < self.in_the_trench as f32;
             let left = if self.withdrew_at.is_some() {
-                self.left_outside * AFTER_WITHDRAWING
+                self.outside_on.hit * AFTER_WITHDRAWING
             } else if in_the_trench {
                 Cover::Trench.chance_left()
             } else {
-                self.left_outside
+                self.outside_on.hit
             };
             if self.standing() > 0 && random.chance(aim * left) {
                 if in_the_trench {

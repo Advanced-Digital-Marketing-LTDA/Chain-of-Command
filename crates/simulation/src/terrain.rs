@@ -252,6 +252,17 @@ impl Terrain {
         Self::TRENCHES.iter().any(near)
     }
 
+    /// The closest place in a trench, if one is this near.
+    pub(crate) fn trench_near(point: Point, within: f32) -> Option<Point> {
+        let trenches = Self::TRENCHES
+            .iter()
+            .map(|trench| (along(trench, point), *trench));
+        let nearest = trenches.min_by(|a, b| a.0.1.total_cmp(&b.0.1));
+        nearest
+            .filter(|((_, distance), _)| *distance <= within)
+            .map(|((metres, _), trench)| walk_along(trench, metres))
+    }
+
     pub(crate) fn are_in_the_same_trench(one: Point, other: Point) -> bool {
         let within = |trench: &[Place], point| along(trench, point).1 <= 100.0;
         let mut trenches = Self::TRENCHES.iter();

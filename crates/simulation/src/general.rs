@@ -1,14 +1,19 @@
 use serde::{Deserialize, Serialize};
 
-use crate::day::DAY;
 use crate::relations::COMMANDER_REMOVED_BELOW;
-use crate::terrain::Point;
+use crate::tactics::{FinnishTactics, Mastery};
+use crate::terrain::{Mover, Point};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
-use crate::{Claim, Mission, Place, Sector, SectorCommand, Side, Sighting, Task, Terrain};
+use crate::{
+    Carrier, Claim, Ground, Mission, Place, Sector, SectorCommand, SeededRandom, Side, Sighting,
+    StrategicPoint, Task, Terrain, War,
+};
 
 /// Fewer enemies than this are not worth shells.
 const WORTH_SHELLS: usize = 40;
+/// Whoever doesn't save shells fires them at this many.
+const WASTED_ON: usize = 15;
 /// Shells never fall this close to where the general thinks that Finns are.
 const TOO_CLOSE: f32 = 350.0;
 /// Enemies this close to the line are worth shells.
@@ -22,6 +27,12 @@ const HELPS_AGAIN_AFTER: u64 = steps_in(60 * 60);
 const SAME_PLACE: f32 = 600.0;
 /// A company this close to its post is there.
 const AT_ITS_POST: f32 = 300.0;
+/// The first posts are behind the line.
+const BEHIND_THE_LINE: usize = 2;
+/// The first posts are never left to help others.
+const NEEDED: usize = 4;
+/// Enemies this close to where supplies come through threaten them.
+const THREATENS_WITHIN: f32 = 800.0;
 /// Where a company stands each morning, from the most to the least important place.
 const POSTS: [Place; 6] = [
     Terrain::SUMMA_VILLAGE,
@@ -53,12 +64,19 @@ pub struct General {
     posts: Vec<Option<Place>>,
     /// Where help was sent, and when.
     helped: Vec<(Place, u64)>,
+    random: SeededRandom,
+    mastery: Mastery,
+    /// What they do well today.
+    tactics: FinnishTactics,
 }
 
 impl General {
-    /// They begin by putting one of the companies behind the line in Summa.
     pub fn new(sector: &mut Sector) -> Self {
+        let mut random = sector.chance_for_others();
         let mut general = Self {
+            mastery: Mastery::of_a_finn(&mut random),
+            random,
+            tactics: FinnishTactics::default(),
             sent_at: vec![None; sector.units().len()],
             posts: vec![None; sector.units().len()],
             helped: Vec::new(),
@@ -72,18 +90,47 @@ impl General {
         sector.command(SectorCommand::Order { unit, task });
     }
 
-    /// Gives each post to the nearest company that has none yet, at the start of a day. What was
-    /// lost has to be taken back.
+    /// Gives each post to the nearest company that has none yet, at the start of a day.
     pub fn plan_the_day(&mut self, sector: &mut Sector) {
         let now = sector.steps();
+        if now > 0 {
+            let told = sector.units().iter().map(|unit| unit.told_strength(now));
+            let (left, lost) = told.fold((0, 0), |(a, b), (men, lost)| (a + men, b + lost));
+            self.mastery
+                .learns(lost as f32 / (left + lost).max(1) as f32);
+        }
+        self.tactics = self.mastery.finnish_tactics(&mut self.random);
         self.removes_commanders(sector);
+        self.fills_the_posts(sector);
+    }
+
+    /// What was lost has to be taken back.
+    fn fills_the_posts(&mut self, sector: &mut Sector) {
+        let now = sector.steps();
         let units = sector.units().iter();
         let mut free: Vec<(usize, Place)> = units
             .map(|unit| middle(&unit.believed_at(now)))
             .enumerate()
             .filter_map(|(unit, at)| Some((unit, at?)))
             .collect();
-        for post in POSTS {
+        let lost_supplies: Vec<Place> = sector
+            .known_holders()
+            .filter(|(point, holder)| {
+                let is_ours = point.belongs_to == Side::Finns && point.brings_supplies();
+                let goes = self.tactics.guards_supplies;
+                goes && is_ours && *holder == Side::Soviets && !POSTS.contains(&point.place)
+            })
+            .map(|(point, _)| point.place)
+            .collect();
+        // Men and shells come through these, so they matter more than the ends of the line.
+        let (first, last) = POSTS.split_at(NEEDED);
+        // Whoever only thinks of the front leaves the companies behind it where they are.
+        let first = if self.tactics.defends_in_depth {
+            first
+        } else {
+            &first[BEHIND_THE_LINE..]
+        };
+        for &post in first.iter().chain(&lost_supplies).chain(last) {
             let away = |(_, at): &(usize, Place)| distance(*at, post);
             let nearest =
                 (0..free.len()).min_by(|a, b| away(&free[*a]).total_cmp(&away(&free[*b])));
@@ -118,7 +165,10 @@ impl General {
         for unit in 0..sector.units().len() {
             for report in sector.units()[unit].dispatches().arriving(now) {
                 match report.read.claim {
-                    Claim::Spotted(seen) | Claim::PatrolSaw(seen) => self.shells(sector, seen),
+                    Claim::Spotted(seen) | Claim::PatrolSaw(seen) => {
+                        self.shells(sector, seen);
+                        self.guards_the_supplies(sector, seen);
+                    }
                     Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
                     Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
                     Claim::NeedHelp
@@ -141,8 +191,29 @@ impl General {
         let is_safe = finns.all(|at| distance(at, seen.at) > TOO_CLOSE);
         let mut missions = sector.guns().missions().iter();
         let is_new = missions.all(|it| distance(it.at, seen.at) > Mission::REACH as f32);
-        if seen.men >= WORTH_SHELLS && seen.at.north > NEAR_THE_LINE && is_safe && is_new {
+        // Shells do little to men in a trench.
+        let is_exposed = !Terrain::is_entrenched(seen.at.into());
+        let is_worth_it = if self.tactics.saves_shells {
+            seen.men >= WORTH_SHELLS && is_exposed
+        } else {
+            seen.men >= WASTED_ON
+        };
+        if is_worth_it && seen.at.north > NEAR_THE_LINE && is_safe && is_new {
             sector.command(SectorCommand::Shell(seen.at));
+        }
+    }
+
+    /// Sends a company to where supplies come through, if enemies are close to it.
+    fn guards_the_supplies(&mut self, sector: &mut Sector, seen: Sighting) {
+        if !self.tactics.guards_supplies {
+            return;
+        }
+        let ours = StrategicPoint::ALL.iter();
+        let ours = ours.filter(|it| it.belongs_to == Side::Finns && it.brings_supplies());
+        let away = |point: &&StrategicPoint| distance(point.place, seen.at);
+        let nearest = ours.min_by(|a, b| away(a).total_cmp(&away(b)));
+        if let Some(point) = nearest.filter(|it| away(it) <= THREATENS_WITHIN) {
+            self.sends_help(sector, point.place, None);
         }
     }
 
@@ -162,6 +233,12 @@ impl General {
                 lahde
             }
         };
+        self.sends_help(sector, to, Some(unit));
+    }
+
+    /// Sends whoever can be there first, unless that is the company that asked for it.
+    fn sends_help(&mut self, sector: &mut Sector, to: Place, asked: Option<usize>) {
+        let now = sector.steps();
         self.helped
             .retain(|(_, sent_at)| now < sent_at + HELPS_AGAIN_AFTER);
         let mut helped = self.helped.iter();
@@ -171,35 +248,50 @@ impl General {
         let Some(helper) = self.nearest_to(sector, to, now) else {
             return;
         };
-        if helper != unit {
+        if Some(helper) != asked {
             self.helped.push((to, now));
             self.send(sector, helper, Task::Defend(to));
         }
     }
 
-    /// The closest company behind the line that is strong enough and hasn't just been sent
-    /// somewhere, as far as Reports say.
+    /// A company behind the line that is strong enough and hasn't just been sent somewhere, as far as
+    /// Reports say. A good general takes the one that can be there first. One
+    /// that only a runner can reach sets out later.
     fn nearest_to(&self, sector: &Sector, place: Place, now: u64) -> Option<usize> {
         let can_go = |unit: &usize| {
             let rested = self.sent_at[*unit].is_none_or(|at| now > at + STAYS_FOR);
             rested && self.can_help(sector, *unit)
         };
         let from = |unit: usize| middle(&sector.units()[unit].believed_at(now));
+        let skis = Ground::Woods
+            .pace(Mover::Skis)
+            .expect("skiers can go anywhere");
+        let hears_late = |unit: usize| match sector.carrier(unit) {
+            Carrier::Runner => sector.units()[unit].runner_takes(),
+            Carrier::Telephone | Carrier::Radio => 0,
+        };
         (0..sector.units().len())
             .filter(can_go)
-            .filter_map(|unit| Some((unit, distance(from(unit)?, place))))
+            .filter_map(|unit| {
+                let walks = distance(from(unit)?, place) / skis;
+                if !self.tactics.sends_the_nearest {
+                    return Some((unit, 0.0));
+                }
+                Some((
+                    unit,
+                    walks + hears_late(unit) as f32 / War::STEPS_PER_SECOND as f32,
+                ))
+            })
             .min_by(|(_, a), (_, b)| a.total_cmp(b))
             .map(|(unit, _)| unit)
     }
 
     fn can_help(&self, sector: &Sector, unit: usize) -> bool {
         let now = sector.steps();
-        let is_needed = self.posts[unit].is_some_and(|post| POSTS[..4].contains(&post));
+        let is_needed = self.posts[unit].is_some_and(|post| POSTS[..NEEDED].contains(&post));
         let unit = &sector.units()[unit];
-        let reports = unit.dispatches().reports().iter();
-        let today = reports.filter(|it| it.has_arrived(now) && it.written_at + DAY > now);
-        let lost = today.map(|report| report.read.losses);
-        !is_needed && unit.men() - lost.max().unwrap_or(0).min(unit.men()) >= FIT_TO_HELP
+        let (men, _) = unit.told_strength(now);
+        !is_needed && men >= FIT_TO_HELP
     }
 }
 
@@ -216,9 +308,28 @@ fn distance(a: Place, b: Place) -> f32 {
 mod tests {
     use super::*;
 
+    const GOOD: FinnishTactics = FinnishTactics {
+        defends_in_depth: true,
+        saves_shells: true,
+        guards_supplies: true,
+        sends_the_nearest: true,
+    };
+
+    fn good_general(sector: &mut Sector) -> General {
+        General {
+            tactics: GOOD,
+            ..General::new(sector)
+        }
+    }
+
     fn missions_after(seen: &[(i32, i32, usize)]) -> usize {
+        missions_with(GOOD, seen)
+    }
+
+    fn missions_with(tactics: FinnishTactics, seen: &[(i32, i32, usize)]) -> usize {
         let sector = &mut Sector::new(1);
-        let general = General::new(sector);
+        let mut general = good_general(sector);
+        general.tactics = tactics;
         for (east, north, men) in seen.iter().copied() {
             let at = Place { east, north };
             general.shells(
@@ -245,9 +356,91 @@ mod tests {
     }
 
     #[test]
+    fn a_poor_general_wastes_shells_on_a_few_men() {
+        let poor = FinnishTactics {
+            saves_shells: false,
+            ..GOOD
+        };
+        assert_eq!(missions_with(poor, &[(3_300, 1_700, 15)]), 1);
+        assert_eq!(missions_with(poor, &[(3_300, 1_700, 14)]), 0);
+    }
+
+    #[test]
+    fn a_poor_general_leaves_the_supplies_and_the_places_behind_the_line_alone() {
+        let plans = |tactics: FinnishTactics, lost: Option<Place>| {
+            let sector = &mut Sector::new(1);
+            let mut general = good_general(sector);
+            general.tactics = tactics;
+            general.sent_at.fill(None);
+            general.posts.fill(None);
+            if let Some(place) = lost {
+                let at = Point::from(place);
+                sector.tell_who_holds(at, Side::Soviets);
+            }
+            general.fills_the_posts(sector);
+            general.posts
+        };
+        let supplies = StrategicPoint::ALL.iter();
+        let mut supplies = supplies.filter(|it| it.belongs_to == Side::Finns);
+        let place = supplies.rfind(|it| it.brings_supplies()).unwrap().place;
+        assert!(plans(GOOD, Some(place)).contains(&Some(place)));
+        let ignores = FinnishTactics {
+            guards_supplies: false,
+            ..GOOD
+        };
+        assert!(!plans(ignores, Some(place)).contains(&Some(place)));
+        let shallow = FinnishTactics {
+            defends_in_depth: false,
+            ..GOOD
+        };
+        assert!(plans(GOOD, None).contains(&Some(Terrain::SUMMA_VILLAGE)));
+        assert!(!plans(shallow, None).contains(&Some(Terrain::SUMMA_VILLAGE)));
+    }
+
+    #[test]
+    fn soviets_in_a_trench_are_not_worth_shells() {
+        let trench = Terrain::TRENCHES.iter().flat_map(|trench| trench.iter());
+        let far = |place: &&Place| {
+            let sector = Sector::new(1);
+            let mut platoons = sector.units().iter().flat_map(|unit| unit.platoons());
+            platoons.all(|it| distance(it.place(), **place) > 2.0 * TOO_CLOSE)
+        };
+        let empty = trench.into_iter().find(far).expect("some of it is empty");
+        assert_eq!(missions_after(&[(empty.east, empty.north, 200)]), 0);
+        assert_eq!(missions_after(&[(empty.east, empty.north - 100, 200)]), 1);
+    }
+
+    #[test]
+    fn help_goes_to_supplies_that_enemies_come_close_to() {
+        let supplies = StrategicPoint::ALL.iter();
+        let mut supplies = supplies.filter(|it| it.belongs_to == Side::Finns);
+        let place = supplies.rfind(|it| it.brings_supplies()).unwrap().place;
+        let helped = |off: i32| {
+            let sector = &mut Sector::new(1);
+            let mut general = good_general(sector);
+            let at = Place {
+                north: place.north - off,
+                ..place
+            };
+            let seen = Sighting {
+                at,
+                men: 50,
+                tanks: 0,
+                seen_at: 0,
+            };
+            // Whoever was just sent to a post stays there for a while.
+            general.sent_at.fill(None);
+            general.guards_the_supplies(sector, seen);
+            general.helped
+        };
+        assert_eq!(helped(800), [(place, 0)]);
+        assert_eq!(helped(801), []);
+    }
+
+    #[test]
     fn the_same_place_is_not_shelled_twice() {
-        assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_500, 1_700, 40)]), 1);
-        assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_501, 1_700, 40)]), 2);
+        assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_400, 1_700, 40)]), 1);
+        assert_eq!(missions_after(&[(3_300, 1_700, 40), (3_401, 1_700, 40)]), 2);
     }
 
     #[test]
@@ -256,7 +449,7 @@ mod tests {
         let mut sent_to = Vec::new();
         for unit in 0..Sector::new(1).units().len() {
             let sector = &mut Sector::new(1);
-            let mut general = General::new(sector);
+            let mut general = good_general(sector);
             let at = middle(&sector.units()[unit].believed_at(0)).expect("it is there");
             general.helps(sector, unit, Claim::BrokenThrough);
             general.helps(sector, unit, Claim::BrokenThrough);

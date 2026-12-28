@@ -2,12 +2,14 @@
 
 use godot::prelude::*;
 use simulation::{
-    Claim, Mission, Order, SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit,
-    Victory,
+    CALLED_OFF_AFTER, Claim, Mission, Order, SectorCommand, Side, StrategicPoint, Strength, Task,
+    Temperament, Unit, Victory,
 };
 
 use crate::map::{place, vector};
-use crate::{WarSession, by_name, carrier_name, claim_name, count, side_name, task_name, whole};
+use crate::{
+    WarSession, by_name, carrier_name, claim_name, count, minutes, side_name, task_name, whole,
+};
 
 #[godot_api(secondary)]
 impl WarSession {
@@ -17,8 +19,12 @@ impl WarSession {
     #[func]
     fn units(&self) -> Array<VarDictionary> {
         let sector = self.session.sector();
-        let describe = |unit: &Unit| {
-            let known = unit.believed_at(sector.steps());
+        let now = sector.steps();
+        let describe = |(index, unit): (usize, &Unit)| {
+            let known = unit.believed_at(now);
+            let (men, losses) = unit.told_strength(now);
+            let sent = unit.dispatches().radio();
+            let coming = sent.filter(|(trip, _)| now <= *trip.due().end());
             let platoons = known.platoons.into_iter().flatten().map(vector);
             let regard = unit.regard();
             vdict! {
@@ -27,9 +33,17 @@ impl WarSession {
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
                 "radio_needs" => unit
                     .dispatches()
-                    .asks_for_radio(sector.steps())
+                    .asks_for_radio(now)
                     .map(|help| claim_name(Claim::NeedRadio(help)))
                     .unwrap_or_default(),
+                "radio_coming" => coming
+                    .map(|(_, help)| claim_name(Claim::NeedRadio(help)))
+                    .unwrap_or_default(),
+                "radio_due" => coming.map_or(0, |(trip, _)| self.time_at(*trip.due().end())),
+                "men" => count(men),
+                "losses" => count(losses),
+                "carrier" => carrier_name(sector.carrier(index)),
+                "runner_minutes" => minutes(unit.runner_takes()),
                 "engineers_sent" => unit.dispatches().engineers().is_some(),
                 "standing" => regard.standing,
                 "trust" => regard.trust,
@@ -37,7 +51,8 @@ impl WarSession {
                 "fights" => unit.fights(),
             }
         };
-        sector.units().iter().map(describe).collect()
+        let units = sector.units().iter().enumerate();
+        units.map(describe).collect()
     }
 
     /// The enemies that Reports of the last hour put on the map.
@@ -63,8 +78,8 @@ impl WarSession {
     }
 
     /// Every Order to this unit so far, oldest first. The carrier is empty until it leaves
-    /// Headquarters. A runner who doesn't come back in time is overdue. `to` is there only if the
-    /// Order names a place.
+    /// Headquarters, and a runner should get there at `due`. One who doesn't come back in time is
+    /// overdue. `to` is there only if the Order names a place.
     #[func]
     fn unit_orders(&self, unit: i32) -> Array<VarDictionary> {
         let sector = self.session.sector();
@@ -74,6 +89,7 @@ impl WarSession {
                 "written_at" => self.time_at(order.written_at),
                 "leaves_at" => self.time_at(order.leaves_at),
                 "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
+                "due" => self.time_at(order.leaves_at + self.unit(unit).runner_takes()),
                 "is_overdue" => sector.presumed_lost(whole(unit), order),
             };
             if let Task::Defend(to) | Task::Attack(to) | Task::WithdrawTo(to) | Task::Patrol(to) =
@@ -205,6 +221,7 @@ impl WarSession {
             Some(Victory::Points) => "points",
             Some(Victory::WipedOut) => "wiped_out",
             Some(Victory::Surrender) => "surrender",
+            Some(Victory::CalledOff) => "called_off",
         };
         name.into()
     }
@@ -232,6 +249,25 @@ impl WarSession {
     fn strategic_points(&self) -> Array<VarDictionary> {
         let points = self.session.sector().known_holders();
         points.map(describe_point).collect()
+    }
+
+    /// How many of its own supply points, supply roads and crossroads each side still held at the last
+    /// midnight, and how many it has.
+    #[func]
+    fn supply_points(&self) -> VarDictionary {
+        let of = |side| {
+            let (held, all) = self.session.sector().known_supply_points(side);
+            Vector2i::new(count(held), count(all))
+        };
+        vdict! { "finns" => of(Side::Finns), "soviets" => of(Side::Soviets) }
+    }
+
+    /// How many midnights in a row the Finns have held all their major points, and after how many the
+    /// Soviets call the attack off.
+    #[func]
+    fn nights_held(&self) -> Vector2i {
+        let held = self.session.sector().nights_held();
+        Vector2i::new(count(held), count(CALLED_OFF_AFTER))
     }
 
     /// The shells and men that reached the Finns at the last midnight. Empty on the first day.

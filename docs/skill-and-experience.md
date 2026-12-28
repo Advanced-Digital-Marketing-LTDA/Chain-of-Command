@@ -21,6 +21,13 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 - The first few fights teach the most. A veteran is about half again as good as a new man.
 - New men bring little, so a platoon that is filled up with them gets worse until they have fought. They learn faster next to veterans.
 
+## Commanders
+
+- The generals of both sides have a mastery of their trade. It decides how often they use good tactics instead of poor ones, and it grows with every day of battle.
+- [The Situation Map and the Sector](situation-map.md) lists the tactics and their effects.
+- The Soviets start with less of it than the Finns, as in December 1939.
+- Platoon Leaders, squad leaders and soldiers get tactics of their own [later](pilot-plan.md#later-tactics-by-skill-on-the-ground).
+
 ## The player's own character
 
 - Their Skills and experience change what they do themselves: how well they shoot, how hard they are to see and hit, and their own nerve.
