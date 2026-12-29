@@ -198,7 +198,7 @@ fn counterattack(sector: &mut Sector) {
 #[test]
 fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
     let mut won = 0;
-    for seed in 0..40 {
+    for seed in 0..80 {
         let mut sector = commanded_well(seed, 2);
         for _ in 0..3 {
             counterattack(&mut sector);
@@ -457,7 +457,7 @@ fn the_day_starts_with_nine_companies_where_headquarters_thinks_they_are() {
     let sector = Sector::new(1);
     assert_eq!(sector.units().len(), 9);
     for unit in sector.units() {
-        assert_eq!((unit.men(), unit.standing()), (240, 240));
+        assert_eq!((unit.men(), unit.standing()), (228, 228));
         let real = unit.platoons().iter().map(|it| Some(it.place()));
         let believed = unit.believed_at(0);
         assert_eq!(believed.written_at, 0);
@@ -1122,7 +1122,7 @@ proptest! {
             losses = sector.losses();
         }
         for report in all_reports(&sector) {
-            prop_assert!(report.written.losses <= 240 && report.read.losses <= 240);
+            prop_assert!(report.written.losses <= 228 && report.read.losses <= 228);
         }
         prop_assert!(sector.steps() <= DAY && sector.verdict().is_some());
     }

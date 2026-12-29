@@ -16,7 +16,7 @@ const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"
 const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
 const GUNS := "guns"
 ## Squads in a platoon that hasn't been sent any more.
-const SQUADS := 3
+const SQUADS := 4
 ## What ends a Patrol, as far as Headquarters knows.
 const PATROL_NEWS: Array[String] = ["patrol_saw", "patrol_saw_nobody", "patrol_raided", "patrol_missing", "no_men_for_a_patrol", "refuses_a_patrol"]
 ## A Patrol whose Report never came leaves the map after this long, in seconds.

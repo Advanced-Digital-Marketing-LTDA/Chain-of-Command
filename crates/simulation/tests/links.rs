@@ -102,7 +102,7 @@ fn a_shell_near_the_wire_cuts_it() {
 #[test]
 fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
     let (mut with_its_man, mut by_itself, mut recovered) = (0, 0, 0);
-    for seed in 0..72 {
+    for seed in 0..144 {
         let mut war = general(seed);
         let mut worked = war.radio_works();
         assert!(worked);

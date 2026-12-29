@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::SeededRandom;
-use crate::battle::MEN_IN_A_SQUAD;
+use crate::battle::A_SQUAD;
 use crate::day::HOUR;
 use crate::skill::{an_attack_teaches, grown, learned};
 use crate::tactics::Mastery;
@@ -207,7 +207,7 @@ impl Morale {
         } else if random.chance(A_PLATOON_RUNS * fright * together) {
             Some(Runs::Everyone)
         } else if random.chance(A_SQUAD_RUNS * fright * together) {
-            Some(Runs::Men(MEN_IN_A_SQUAD))
+            Some(Runs::Men(A_SQUAD))
         } else {
             random.chance(A_MAN_RUNS * fright).then_some(Runs::Men(1))
         }
@@ -439,7 +439,7 @@ mod tests {
                 .collect();
             let times = |who| ran.iter().filter(|runs| **runs == who).count();
             assert_happens(times(Runs::Everyone), platoon);
-            assert_happens(times(Runs::Men(MEN_IN_A_SQUAD)), squad);
+            assert_happens(times(Runs::Men(A_SQUAD)), squad);
             assert_happens(times(Runs::Men(1)), man);
         }
         for _ in 0..DRAWS {

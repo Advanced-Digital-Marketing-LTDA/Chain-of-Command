@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::battle::SQUADS;
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
@@ -391,7 +392,7 @@ impl Front {
         };
         let battle = self.war.battle();
         if self.platoon != platoon {
-            let is_known = squad.is_none_or(|squad| squad < Self::SQUADS);
+            let is_known = squad.is_none_or(|squad| squad < SQUADS);
             return is_known && everyone(platoon).is_some_and(|men| men >= ENOUGH_TO_LEAD);
         }
         self.war.ending().is_none()
@@ -592,9 +593,6 @@ impl Front {
             Site::in_the_country(at, SOUTH)
         }
     }
-
-    /// Squads in a platoon before a reserve has come.
-    const SQUADS: usize = 3;
 
     /// Moves everything on by one step. Returns whatever needs the player.
     pub fn step(&mut self) -> Vec<Alert> {

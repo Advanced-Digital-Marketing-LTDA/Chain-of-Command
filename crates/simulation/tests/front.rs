@@ -56,7 +56,7 @@ fn the_platoon_is_one_of_the_fifty_four_on_the_map() {
             let here = platoons.filter(|it| it.place() == front.place());
             here.map(|it| it.men()).collect::<Vec<_>>()
         };
-        assert_eq!(platoons(&front), [40]);
+        assert_eq!(platoons(&front), [38]);
         while front.war().ending().is_none() {
             let steps = front.sector().steps();
             assert_eq!(front.war().steps(), steps);

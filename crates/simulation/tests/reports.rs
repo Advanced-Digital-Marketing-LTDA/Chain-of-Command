@@ -11,8 +11,8 @@ fn check_mistake(report: &Report) {
     let (written, read) = (report.written, report.read);
     assert_eq!(report.mistake.is_some(), read != written);
     if read.losses > written.losses {
-        // A platoon of 40 and a reserve squad of 13 can't lose more than that.
-        assert_eq!(read.losses, (written.losses * 2 + 5).min(53));
+        // A platoon of 38 and a reserve squad of 12 can't lose more than that.
+        assert_eq!(read.losses, (written.losses * 2 + 5).min(50));
     } else if read.losses < written.losses {
         assert_eq!(read.losses, written.losses / 3);
     }
@@ -174,7 +174,7 @@ fn false_losses_and_false_claims_are_lies() {
         assert_eq!(last_report(&war).is_lie, lie, "{claim:?} {losses}");
     }
     war.command(Command::Walk(simulation::Spot::new(0.0, 1.0)));
-    for squad in 0..3 {
+    for squad in 0..4 {
         war.command(Command::SendSquad(squad, simulation::Spot::new(0.0, 95.0)));
     }
     play(&mut war, MINUTE);
@@ -332,7 +332,7 @@ fn a_platoon_leader_sees_the_reserve_arrive_and_writes_their_own_reports() {
         write(&mut war, Claim::NeedHelp, 10);
         if play_until(&mut war, Alert::ReserveArrived) && !war.battle().leader().fallen {
             assert_eq!(war.dispatches().reports().len(), 1);
-            assert_eq!((war.battle().squads(), war.battle().strength(3)), (4, 12));
+            assert_eq!((war.battle().squads(), war.battle().strength(4)), (5, 12));
             seen += 1;
         }
     }

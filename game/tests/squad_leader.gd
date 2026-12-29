@@ -97,7 +97,7 @@ func play() -> void:
 	await press_key(KEY_M)
 	var map: SituationMap = game.get_node("LeaderScreen")._map
 	check(_shows_everyone(map), "the map is wide enough for the whole platoon")
-	check(reads("Your platoon") and map._marks.size() == 3, "the map shows the Platoon Leader and the two other squads")
+	check(reads("Your platoon") and map._marks.size() == 4, "the map shows the Platoon Leader and the three other squads")
 	check(map._enemies == war.enemies_known_here() and map._points.is_empty(), "and the enemies whom the platoon saw, but no Strategic Points")
 	await press_key(KEY_M)
 
@@ -133,11 +133,11 @@ func play() -> void:
 	await press_button("General")
 	await press_key(KEY_F4)
 	await press_key(KEY_2)
-	await press_button("Squad 3")
-	check(war.post() == "squad_leader" and war.own_squad() == 2 and war.own_platoon().y == 1, "the General can lead any squad in person")
+	await press_button("Squad 4")
+	check(war.post() == "squad_leader" and war.own_squad() == 3 and war.own_platoon().y == 1, "the General can lead any squad in person")
 	var saved := war.save()
 	war.load(saved)
-	check(war.save() == saved and war.own_squad() == 2, "it can be saved")
+	check(war.save() == saved and war.own_squad() == 3, "it can be saved")
 
 	await fast_forward_until(func() -> bool: return _fell_or_over() or not war.enemies_known_here().is_empty())
 	check(not _fell_or_over(), "the platoon sees Soviets")

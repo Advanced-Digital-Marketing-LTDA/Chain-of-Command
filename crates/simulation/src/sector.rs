@@ -2267,13 +2267,15 @@ mod tests {
                 };
                 side == Side::Soviets && StrategicPoint::ALL.iter().any(is_taken)
             });
-            sector.units[2].platoons[1].men -= lost;
+            for platoon in &mut sector.units[2].platoons[..2] {
+                platoon.men -= lost / 2;
+            }
             sector.receive_supplies();
             let arrived = sector.arrived().unwrap();
             (arrived.men, arrived.shells)
         };
         assert_eq!(night(0, &[]), (0, 1_200));
-        assert_eq!(night(3, &[]), (0, 1_200));
+        assert_eq!(night(2, &[]), (0, 1_200));
         assert_eq!(night(40, &[]), (10, 1_200));
         assert_eq!(night(40, &["Summa", "Hill 65.5"]), (10, 1_200));
         assert_eq!(night(40, &["West supply point"]), (8, 960));

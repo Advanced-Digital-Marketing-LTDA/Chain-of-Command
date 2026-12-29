@@ -75,7 +75,10 @@ impl Battle {
     /// The Platoon Leader sends a man to the player's squad. Returns whether there is anyone to send.
     pub(crate) fn sends_to_the_squad(&mut self, order: usize) -> bool {
         let free = |man: &Fighter| man.can_run() && man.role.squad() != self.led;
-        let runner = self.nearest_of(self.leader().spot, free);
+        let runner = |man: &Fighter| free(man) && man.role == Role::PlatoonRunner;
+        let from = self.leader().spot;
+        let runner = self.nearest_of(from, runner);
+        let runner = runner.or_else(|| self.nearest_of(from, free));
         self.sets_out(runner, Message::ToTheSquad(order))
     }
 
@@ -241,13 +244,12 @@ mod tests {
     #[test]
     fn whoever_brings_an_order_takes_a_report_back() {
         let mut battle = led(100.0);
-        let strength = |battle: &Battle| [0, 1, 2].map(|squad| battle.strength(squad));
+        let strength = |battle: &Battle| [0, 1, 2, 3].map(|squad| battle.strength(squad));
         let before = strength(&battle);
         assert!(battle.sends_to_the_squad(0));
         let away = runner(&battle).unwrap().spot.distance(battle.player().spot);
         let role = runner(&battle).unwrap().role;
-        assert_ne!(role, Role::Finn(SQUAD));
-        assert_eq!(strength(&battle).iter().sum::<usize>(), 38);
+        assert_eq!(role, Role::PlatoonRunner);
         let (at, events) = until_news(&mut battle, 1);
         assert_eq!(events, [Event::Delivered(Message::ToTheSquad(0))]);
         // All but the last three metres, at 3.5 metres a second.
@@ -292,7 +294,8 @@ mod tests {
     fn nobody_is_sent_if_nobody_can_go() {
         let mut battle = led(100.0);
         for man in &mut battle.fighters {
-            man.fallen = man.role == Role::Finn(0) || man.role == Role::Finn(2);
+            let squad = man.role.squad();
+            man.fallen = man.role == Role::PlatoonRunner || squad.is_some_and(|its| its != SQUAD);
         }
         assert!(!battle.sends_to_the_squad(0));
         assert!(battle.sends_to_the_platoon(0));

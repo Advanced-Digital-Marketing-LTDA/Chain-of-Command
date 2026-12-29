@@ -22,14 +22,35 @@ use crate::{
     Battlefield, Cover, Formation, Hit, SeededRandom, Site, Tank, TankState, War, Works, wire,
 };
 
-const SQUADS: usize = 3;
-pub(crate) const MEN_IN_A_SQUAD: usize = 13;
-/// The Platoon Leader and their squads.
-pub(crate) const PLATOON: usize = 1 + SQUADS * MEN_IN_A_SQUAD;
+/// Men in each squad: seven around a light machine gun, or ten with a submachine gun.
+const SQUAD_SIZES: [usize; 4] = [7, 10, 7, 10];
+/// Squads in a platoon before a reserve has come.
+pub(crate) const SQUADS: usize = SQUAD_SIZES.len();
+const IN_THE_SQUADS: usize = {
+    let [first, second, third, fourth] = SQUAD_SIZES;
+    first + second + third + fourth
+};
+/// Men in a squad on average.
+pub(crate) const A_SQUAD: usize = IN_THE_SQUADS.div_ceil(SQUADS);
+const RUNNERS: usize = 2;
+/// The Platoon Leader, the sergeant, the runners and the squads.
+pub(crate) const PLATOON: usize = 2 + RUNNERS + IN_THE_SQUADS;
+/// With no more men than this in any squad, the sergeant and the runners have to fight in one.
+const NEEDS_EVERYONE: usize = 3;
+/// How far the middles of two squads are apart, in metres.
+const BETWEEN_SQUADS: f32 = 27.0;
+/// The player isn't told again to hold a place this close to the one they know, in metres.
+const SAME_PLACE: f32 = 10.0;
+/// Where the sergeant and the runners stand, to the right of the Platoon Leader.
+const SERGEANT: f32 = -2.0;
+const FIRST_RUNNER: f32 = 2.0;
+const NEXT_RUNNER: f32 = 1.5;
 pub(crate) const MEN_IN_THE_RESERVE: usize = 12;
 const ENGINEERS: usize = 2;
 /// Carries the radio, in the middle of his squad.
-const RADIO_MAN: usize = MEN_IN_A_SQUAD / 2;
+const RADIO_MAN: usize = 5;
+/// The squad he belongs to at first.
+const HAS_THE_RADIO: usize = 1;
 pub(crate) const MEN_IN_A_WAVE: usize = 50;
 /// How wide and deep a Soviet squad is that bunches up, in metres.
 const BUNCH: f32 = 8.0;
@@ -182,6 +203,10 @@ pub enum Role {
     Leader,
     /// A Finn in this squad, counted from 0. The reserve is the last squad.
     Finn(usize),
+    /// Stays with the Platoon Leader, and takes their place if they fall.
+    Sergeant,
+    /// Stays with the Platoon Leader, and carries Orders and Reports.
+    PlatoonRunner,
     /// Sent from Headquarters to repair the wire. He doesn't fight.
     Engineer,
     /// Brings an Order from Headquarters. He doesn't fight either.
@@ -195,11 +220,20 @@ impl Role {
         matches!(self, Self::Soviet(_))
     }
 
+    pub(crate) fn is_in_the_platoon(self) -> bool {
+        self == Self::Leader || self.is_led()
+    }
+
+    /// Whether the Platoon Leader commands him.
+    pub(crate) fn is_led(self) -> bool {
+        matches!(self, Self::Finn(_) | Self::Sergeant | Self::PlatoonRunner)
+    }
+
     /// The Finnish squad this one belongs to.
     pub(crate) fn squad(self) -> Option<usize> {
         match self {
             Self::Finn(squad) => Some(squad),
-            Self::Leader | Self::Engineer | Self::Runner | Self::Soviet(_) => None,
+            _ => None,
         }
     }
 }
@@ -425,7 +459,7 @@ pub struct Battle {
 impl Battle {
     pub(crate) fn new(random: &mut SeededRandom) -> Self {
         let tasks: Vec<Task> = (0..SQUADS)
-            .map(|squad| Task::Hold(Spot::new((squad as f32 - 1.0) * 36.0, LINE)))
+            .map(|squad| Task::Hold(Spot::new(along_the_line(squad, SQUADS), LINE)))
             .collect();
         let mut battle = Self {
             fighters: vec![Fighter::new(Role::Leader, Spot::new(0.0, LINE + 2.0), 0)],
@@ -463,15 +497,18 @@ impl Battle {
             crossfire: Crossfire::default(),
         };
         for squad in 0..SQUADS {
-            for man in 0..MEN_IN_A_SQUAD {
+            for man in 0..size_of(squad) {
                 let spot = battle.post_of(squad, man);
-                battle
-                    .fighters
-                    .push(Fighter::new(Role::Finn(squad), spot, 0));
+                let mut finn = Fighter::new(Role::Finn(squad), spot, 0);
+                finn.radio_man = (squad, man) == (HAS_THE_RADIO, RADIO_MAN);
+                battle.fighters.push(finn);
             }
         }
-        let radio_man = 1 + MEN_IN_A_SQUAD + RADIO_MAN;
-        battle.fighters[radio_man].radio_man = true;
+        let with_the_leader = [Role::Sergeant].into_iter();
+        for role in with_the_leader.chain([Role::PlatoonRunner; RUNNERS]) {
+            let spot = battle.next_post_of(role);
+            battle.fighters.push(Fighter::new(role, spot, 0));
+        }
         battle.is_equipped();
         battle
     }
@@ -495,10 +532,10 @@ impl Battle {
             battle.loses_a_place();
         }
         while battle.alive() < men {
-            let squad = battle.weakest_squad();
-            let spot = battle.post_of(squad, battle.strength(squad));
+            let role = battle.is_missing();
+            let spot = battle.next_post_of(role);
             let morale = morale.of_one(random);
-            battle.man_joins(squad, spot, morale, random);
+            battle.man_joins(role, spot, morale, random);
         }
         battle.is_equipped();
         battle
@@ -536,19 +573,72 @@ impl Battle {
         (hesitation as f32 / self.leading()).round() as u64
     }
 
-    /// Takes the last man of the biggest squad off the list.
     fn loses_a_place(&mut self) {
-        let biggest = (0..self.squads()).max_by_key(|squad| self.men_in(*squad));
-        let role = Role::Finn(biggest.expect("there are squads"));
-        let mut men = self.fighters.iter();
-        let last = men.rposition(|man| man.role == role && !man.by_hand);
-        self.fighters
-            .remove(last.expect("the biggest squad has men"));
+        let goes = self.is_spared();
+        self.fighters.remove(goes);
+    }
+
+    /// The first to go if there are fewer men: the last of the squad with the most for its size, or
+    /// someone with the Platoon Leader if the squads need everyone.
+    fn is_spared(&self) -> usize {
+        let last = |role: Role| {
+            let is_left = |man: &Fighter| man.role == role && !man.fallen && !man.by_hand;
+            self.fighters.iter().rposition(is_left)
+        };
+        let squads = 0..self.squads();
+        let with_the_leader = if squads.clone().all(|it| self.men_in(it) <= NEEDS_EVERYONE) {
+            last(Role::PlatoonRunner).or_else(|| last(Role::Sergeant))
+        } else {
+            None
+        };
+        let strongest = squads.max_by(|a, b| self.part_of(*a).total_cmp(&self.part_of(*b)));
+        let strongest = Role::Finn(strongest.expect("there are squads"));
+        with_the_leader
+            .or_else(|| last(strongest))
+            .expect("the strongest squad has men")
+    }
+
+    /// Where a new man is needed most.
+    fn is_missing(&self) -> Role {
+        let weakest = self.weakest_squad();
+        let there = |role: Role| self.count(|man| man.role == role && !man.fallen);
+        if self.men_in(weakest) < NEEDS_EVERYONE {
+            Role::Finn(weakest)
+        } else if there(Role::Sergeant) == 0 {
+            Role::Sergeant
+        } else if there(Role::PlatoonRunner) < RUNNERS {
+            Role::PlatoonRunner
+        } else {
+            Role::Finn(weakest)
+        }
+    }
+
+    /// Where the next man in this role belongs.
+    fn next_post_of(&self, role: Role) -> Spot {
+        match role {
+            Role::Finn(squad) => self.post_of(squad, self.strength(squad)),
+            _ => self.beside_the_leader(role, self.count(|man| man.role == role && !man.fallen)),
+        }
+    }
+
+    /// Where the sergeant stands, or this runner, counted from 0.
+    /// Once the Platoon Leader has fallen, they stay with a squad.
+    fn beside_the_leader(&self, role: Role, man: usize) -> Spot {
+        let leader = if self.leader().fallen {
+            self.middle_post_of(Role::Finn(HAS_THE_RADIO))
+        } else {
+            self.leader().spot
+        };
+        let aside = match role {
+            Role::Sergeant => SERGEANT,
+            _ => FIRST_RUNNER + NEXT_RUNNER * man as f32,
+        };
+        self.on_the_ground(Spot::new(leader.x + aside, leader.z))
     }
 
     /// Finns of the platoon who haven't fallen, wherever they are.
     pub(crate) fn alive(&self) -> usize {
-        self.count(|man| matches!(man.role, Role::Leader | Role::Finn(_)) && !man.fallen)
+        self.count(|man| man.role.is_in_the_platoon() && !man.fallen)
     }
 
     /// Soviets from the sector attack at this time.
@@ -585,7 +675,7 @@ impl Battle {
     /// men.
     pub(crate) fn has_got_away(&self) -> bool {
         const FAR: f32 = 60.0;
-        let is_ours = |man: &Fighter| matches!(man.role, Role::Leader | Role::Finn(_));
+        let is_ours = |man: &Fighter| man.role.is_in_the_platoon();
         let is_far = |spot: Spot| spot.x.abs() > FAR || spot.z.abs() > FAR;
         let away = self.count(|man| is_ours(man) && !man.fallen && is_far(man.spot));
         let leader = self.leader().spot;
@@ -595,7 +685,7 @@ impl Battle {
     /// Everyone who can be led stays within the map.
     pub(crate) fn stays_within(&mut self, nearest: impl Fn(Spot) -> Spot) {
         for man in &mut self.fighters {
-            if matches!(man.role, Role::Leader | Role::Finn(_)) {
+            if man.role.is_in_the_platoon() {
                 man.spot = nearest(man.spot);
             }
         }
@@ -613,9 +703,7 @@ impl Battle {
     /// Where the platoon is: the middle of everyone who is left.
     pub(crate) fn middle(&self) -> Spot {
         let men = self.fighters.iter();
-        let men = men.filter(|man| {
-            matches!(man.role, Role::Leader | Role::Finn(_)) && !man.fallen && man.is_here()
-        });
+        let men = men.filter(|man| man.role.is_in_the_platoon() && !man.fallen && man.is_here());
         let (mut x, mut z, mut count) = (0.0, 0.0, 0);
         for man in men {
             x += man.spot.x;
@@ -753,9 +841,9 @@ impl Battle {
             self.loses_a_place();
         }
         while self.alive() < men {
-            let squad = self.weakest_squad();
-            let spot = Spot::new(self.post_of(squad, MEN_IN_A_SQUAD / 2).x, EDGE);
-            self.man_joins(squad, spot, usual, random);
+            let role = self.is_missing();
+            let spot = Spot::new(self.middle_post_of(role).x, EDGE);
+            self.man_joins(role, spot, usual, random);
         }
         self.is_equipped();
         if self.engineer_stands() {
@@ -777,21 +865,18 @@ impl Battle {
     ) {
         self.is_left_alone();
         while self.alive() > men {
-            let biggest = (0..self.squads()).max_by_key(|squad| self.men_in(*squad));
-            let role = Role::Finn(biggest.expect("there are squads"));
-            let stands = |man: &&mut Fighter| man.role == role && !man.fallen;
-            let last = self.fighters.iter_mut().rfind(stands);
-            last.expect("the biggest squad has men").fallen = true;
+            let falls = self.is_spared();
+            self.fighters[falls].fallen = true;
         }
         for man in &mut self.fighters {
-            if matches!(man.role, Role::Finn(_)) && !man.fallen {
+            if man.role.is_led() && !man.fallen {
                 man.morale = morale.of_one(random);
             }
         }
         while self.alive() < men {
-            let squad = self.weakest_squad();
-            let spot = self.post_of(squad, self.strength(squad));
-            self.man_joins(squad, spot, morale.of_one(random), random);
+            let role = self.is_missing();
+            let spot = self.next_post_of(role);
+            self.man_joins(role, spot, morale.of_one(random), random);
         }
         self.is_equipped();
         self.nerves = Some(nerves);
@@ -800,12 +885,9 @@ impl Battle {
     /// The Platoon Leader stops here and sends every squad to its first post on this piece of ground.
     pub(crate) fn takes_up_the_line(&mut self) {
         self.walk = Spot::new(0.0, 0.0);
-        let centre = (self.squads() - 1) as f32 / 2.0;
         for squad in 0..self.squads() {
-            self.wants(
-                squad,
-                Task::Hold(Spot::new((squad as f32 - centre) * 36.0, LINE)),
-            );
+            let x = along_the_line(squad, self.squads());
+            self.wants(squad, Task::Hold(Spot::new(x, LINE)));
         }
     }
 
@@ -816,7 +898,7 @@ impl Battle {
             return;
         }
         let is_the_same = match (self.wanted.place(), task.place()) {
-            (Some(before), Some(now)) => before.distance(now) <= 1.0,
+            (Some(before), Some(now)) => before.distance(now) <= SAME_PLACE,
             (before, now) => before == now,
         };
         if !is_the_same {
@@ -915,15 +997,18 @@ impl Battle {
         self.walk_by_hand = Spot::new(0.0, 0.0);
     }
 
-    /// The nearest man takes the place of a Platoon Leader who has fallen. Returns whether there was one.
+    /// The sergeant takes the place of a Platoon Leader who has fallen, or else the nearest man. Returns whether there was one.
     pub(crate) fn a_sergeant_takes_over(&mut self) -> bool {
         let leader = self.leader().spot;
-        let free = |man: &Fighter| {
-            matches!(man.role, Role::Finn(_)) && man.can_fight() && !man.by_hand && !man.radio_man
-        };
+        let free =
+            |man: &Fighter| man.role.is_led() && man.can_fight() && !man.by_hand && !man.radio_man;
         let from_another = |man: &Fighter| free(man) && man.role.squad() != self.led;
-        let next = self.nearest_of(leader, from_another);
-        let Some(next) = next.or_else(|| self.nearest_of(leader, free)) else {
+        let sergeant = |man: &Fighter| free(man) && man.role == Role::Sergeant;
+        let next = self
+            .nearest_of(leader, sergeant)
+            .or_else(|| self.nearest_of(leader, from_another))
+            .or_else(|| self.nearest_of(leader, free));
+        let Some(next) = next else {
             return false;
         };
         let role = self.fighters[next].role;
@@ -935,21 +1020,25 @@ impl Battle {
         true
     }
 
-    /// Up to three men join this squad from the strongest one, if that has many more. Returns how many.
+    /// Up to three men join this squad from the one with the most left, if that has more to spare. Returns how many.
     pub(crate) fn is_helped(&mut self, squad: usize) -> usize {
         const HELPERS: usize = 3;
+        let part = |men: usize, squad: usize| men as f32 / size_of(squad) as f32;
+        let left = |squad: &usize| part(self.strength(*squad), *squad);
         let others = (0..self.squads()).filter(|other| *other != squad);
-        let Some(strongest) = others.max_by_key(|other| self.strength(*other)) else {
+        let Some(strongest) = others.max_by(|a, b| left(a).total_cmp(&left(b))) else {
             return 0;
         };
-        let spare = self
-            .strength(strongest)
-            .saturating_sub(self.strength(squad) + 1);
+        // It keeps at least as large a part of its men as the squad then has.
+        let (has, needs) = (self.strength(strongest), self.strength(squad));
+        let spare = (1..=HELPERS.min(has))
+            .take_while(|men| part(has - men, strongest) >= part(needs + men, squad))
+            .count();
         let role = Role::Finn(strongest);
         let men = self.fighters.iter_mut().rev();
         let men = men.filter(|man| man.role == role && man.can_run() && man.hunts.is_none());
         let mut came = 0;
-        for man in men.take(HELPERS.min(spare / 2)) {
+        for man in men.take(spare) {
             man.role = Role::Finn(squad);
             came += 1;
         }
@@ -960,6 +1049,7 @@ impl Battle {
     pub(crate) fn forms_up(&mut self) {
         self.takes_up_the_line();
         let mut men_seen = vec![0; self.squads()];
+        let mut runners = 0;
         for index in 0..self.fighters.len() {
             let man = &self.fighters[index];
             let to = match man.role {
@@ -967,6 +1057,11 @@ impl Battle {
                 Role::Finn(squad) if !man.fallen && man.errand.is_none() => {
                     men_seen[squad] += 1;
                     self.post_of(squad, men_seen[squad] - 1)
+                }
+                role if role.is_led() && !man.fallen && man.errand.is_none() => {
+                    let spot = self.beside_the_leader(role, runners);
+                    runners += usize::from(role == Role::PlatoonRunner);
+                    spot
                 }
                 _ => continue,
             };
@@ -978,8 +1073,14 @@ impl Battle {
 
     /// Where new men are needed most.
     fn weakest_squad(&self) -> usize {
-        let weakest = (0..self.squads()).min_by_key(|squad| self.men_in(*squad));
+        let squads = 0..self.squads();
+        let weakest = squads.min_by(|a, b| self.part_of(*a).total_cmp(&self.part_of(*b)));
         weakest.expect("there are squads")
+    }
+
+    /// The part of a squad that is left.
+    fn part_of(&self, squad: usize) -> f32 {
+        self.men_in(squad) as f32 / size_of(squad) as f32
     }
 
     /// Men of a squad who haven't fallen, even if they have run.
@@ -987,8 +1088,8 @@ impl Battle {
         self.count(|fighter| !fighter.fallen && fighter.role == Role::Finn(squad))
     }
 
-    fn man_joins(&mut self, squad: usize, spot: Spot, morale: Morale, random: &mut SeededRandom) {
-        let mut man = Fighter::new(Role::Finn(squad), spot, 0);
+    fn man_joins(&mut self, role: Role, spot: Spot, morale: Morale, random: &mut SeededRandom) {
+        let mut man = Fighter::new(role, spot, 0);
         man.is_a_finn(morale, random);
         self.fighters.push(man);
     }
@@ -1047,6 +1148,10 @@ impl Battle {
             Role::Finn(squad) => {
                 self.down[squad] && self.runs_at(fighter).is_none() && !fighter.flees
             }
+            Role::Sergeant | Role::PlatoonRunner => {
+                let is_quiet = self.leader_down || self.down.iter().all(|down| *down);
+                is_quiet && !fighter.flees
+            }
             Role::Engineer | Role::Runner | Role::Soviet(_) => false,
         }
     }
@@ -1067,6 +1172,11 @@ impl Battle {
     /// Men in a squad who can still fight.
     pub fn strength(&self, squad: usize) -> usize {
         self.count(|fighter| fighter.can_fight() && fighter.role == Role::Finn(squad))
+    }
+
+    /// How many of these can still fight: sergeants or runners.
+    pub fn with_the_leader(&self, role: Role) -> usize {
+        self.count(|fighter| fighter.can_fight() && fighter.role == role)
     }
 
     /// Finns who have fallen.
@@ -1247,7 +1357,7 @@ impl Battle {
             }
             self.wants(
                 squad,
-                Task::Hold(Spot::new((squad as f32 - 1.0) * 36.0, REAR)),
+                Task::Hold(Spot::new(along_the_line(squad, SQUADS), REAR)),
             );
         }
         self.walk = Spot::new(0.0, 1.0);
@@ -1278,7 +1388,7 @@ impl Battle {
     /// Headquarters sends another radio man.
     pub(crate) fn radio_man_arrives(&mut self, random: &mut SeededRandom) {
         let squad = self.weakest_squad();
-        let spot = Spot::new(self.post_of(squad, MEN_IN_A_SQUAD / 2).x, EDGE);
+        let spot = Spot::new(self.middle_post_of(Role::Finn(squad)).x, EDGE);
         let mut man = Fighter::new(Role::Finn(squad), spot, 0);
         man.radio_man = true;
         if let Some(nerves) = &self.nerves {
@@ -1307,13 +1417,13 @@ impl Battle {
         }
     }
 
-    /// The last man of the strongest squad.
+    /// A runner, or else the last man of the strongest squad.
     fn next_runner(&self) -> usize {
         let runners = (0..self.fighters.len()).filter(|index| self.fighters[*index].can_run());
         runners
             .max_by_key(|index| match self.fighters[*index].role {
                 Role::Finn(squad) => self.strength(squad),
-                _ => 0,
+                _ => usize::MAX,
             })
             .expect("there is someone to send")
     }
@@ -1534,10 +1644,18 @@ impl Battle {
         self.count(Fighter::is_of_the_platoon)
     }
 
+    /// Where the middle of a squad belongs, or whoever else has this role.
+    fn middle_post_of(&self, role: Role) -> Spot {
+        match role {
+            Role::Finn(squad) => self.post_of(squad, size_of(squad) / 2),
+            _ => self.next_post_of(role),
+        }
+    }
+
     /// Where a man of a squad belongs right now. A squad spreads out in a line along the front.
     fn post_of(&self, squad: usize, man: usize) -> Spot {
         let apart = self.drill_of(squad).metres_apart();
-        let along = (man as f32 - (MEN_IN_A_SQUAD / 2) as f32) * apart;
+        let along = (man as f32 - (size_of(squad) - 1) as f32 / 2.0) * apart;
         let centre = match self.tasks[squad] {
             Task::Hold(spot) | Task::Attack(spot) => spot,
             Task::Follow => {
@@ -1644,6 +1762,7 @@ impl Battle {
         // Whoever follows can catch up.
         let march = self.on_the_way.map_or(MARCH, |pace| pace * 1.2);
         let mut men_seen = vec![0; self.tasks.len()];
+        let mut runners = 0;
         for index in 0..self.fighters.len() {
             let fighter = &mut self.fighters[index];
             fighter.was = fighter.spot;
@@ -1691,6 +1810,16 @@ impl Battle {
                         None if self.covers_the_others(&fighter, man, now) => (fighter.spot, march),
                         None if matches!(self.tasks[squad], Task::Attack(_)) => (goal, HUNT),
                         None => (goal, march),
+                    }
+                }
+                Role::Sergeant | Role::PlatoonRunner => {
+                    let beside = self.beside_the_leader(fighter.role, runners);
+                    runners += usize::from(fighter.role == Role::PlatoonRunner);
+                    match fighter.delivery {
+                        _ if fighter.flees => (Spot::new(fighter.spot.x, REAR), FLEES),
+                        _ if fighter.errand.is_some() => (Spot::new(fighter.spot.x, EDGE), march),
+                        Some(delivery) => (self.runners_way(&fighter, delivery), RUN),
+                        None => (beside, march.max(HUNT)),
                     }
                 }
                 Role::Engineer => (fighter.goal, MARCH),
@@ -1803,9 +1932,8 @@ impl Battle {
             }
             let cuts = |man: &Fighter| man.attacks() && man.cuts == Some(x);
             for _ in self.count(cuts)..CUTTERS {
-                let free = |man: &Fighter| {
-                    man.attacks() && man.cuts.is_none() && self.works.wire_is_ahead(man.spot)
-                };
+                let free =
+                    |man: &Fighter| man.attacks() && man.cuts.is_none() && man.spot.z <= there.z;
                 let Some(next) = self.nearest_of(there, free) else {
                     break;
                 };
@@ -1971,8 +2099,11 @@ impl Battle {
 
     /// Whether his squad only shoots once it is told to.
     fn waits_to_fire(&self, fighter: &Fighter) -> bool {
-        let squad = fighter.role.squad();
-        squad.is_some_and(|squad| self.holds_fire[squad])
+        match fighter.role {
+            Role::Finn(squad) => self.holds_fire[squad],
+            Role::Sergeant | Role::PlatoonRunner => self.holds_fire.iter().all(|holds| *holds),
+            _ => false,
+        }
     }
 
     /// Attackers with charges go for the bunkers they reach.
@@ -1998,7 +2129,7 @@ impl Battle {
         for index in 0..self.works.bunkers().len() {
             let bunker = self.works.bunkers()[index];
             let crew = |man: &Fighter| {
-                matches!(man.role, Role::Finn(_))
+                man.role.is_led()
                     && man.can_fight()
                     && !self.keeps_down(man)
                     && !self.waits_to_fire(man)
@@ -2189,11 +2320,22 @@ impl Battle {
     }
 }
 
+/// How many men a squad has when nobody is missing. The reserve is the last one.
+pub(crate) fn size_of(squad: usize) -> usize {
+    let size = SQUAD_SIZES.get(squad).copied();
+    size.unwrap_or(MEN_IN_THE_RESERVE)
+}
+
+/// Where the middle of a squad stands on the line, with this many side by side.
+pub(crate) fn along_the_line(squad: usize, squads: usize) -> f32 {
+    (squad as f32 - (squads - 1) as f32 / 2.0) * BETWEEN_SQUADS
+}
+
 /// What someone starts a day with.
 fn charges_of(role: Role) -> u32 {
     match role {
         Role::Leader => LEADER_CHARGES,
-        Role::Finn(_) => CHARGES,
+        Role::Finn(_) | Role::Sergeant | Role::PlatoonRunner => CHARGES,
         Role::Engineer | Role::Runner | Role::Soviet(_) => 0,
     }
 }
@@ -2303,7 +2445,9 @@ impl Fighter {
     /// Nobody sends a man who limps.
     pub(crate) fn can_run(&self) -> bool {
         let is_free = self.can_fight() && !self.radio_man && !self.by_hand;
-        is_free && matches!(self.role, Role::Finn(_)) && self.wounds.pace_left() >= 1.0
+        is_free
+            && matches!(self.role, Role::Finn(_) | Role::PlatoonRunner)
+            && self.wounds.pace_left() >= 1.0
     }
 
     /// Where they are this far into the next step.
@@ -2383,11 +2527,210 @@ mod tests {
         }
     }
 
+    fn men_of(battle: &Battle, role: Role) -> Vec<&Fighter> {
+        let its = |man: &&Fighter| man.role == role && !man.fallen;
+        battle.fighters.iter().filter(its).collect()
+    }
+
+    /// How many of each squad there are, then sergeants and runners.
+    fn everyone(battle: &Battle) -> Vec<usize> {
+        let squads = (0..battle.squads()).map(Role::Finn);
+        let roles = squads.chain([Role::Sergeant, Role::PlatoonRunner]);
+        roles.map(|role| men_of(battle, role).len()).collect()
+    }
+
+    #[test]
+    fn a_platoon_has_the_men_and_weapons_of_1939() {
+        let battle = Battle::new(&mut SeededRandom::new(1));
+        assert_eq!(everyone(&battle), [7, 10, 7, 10, 1, 2]);
+        assert_eq!((battle.alive(), PLATOON), (38, 38));
+        let gun = |squad| {
+            let men = men_of(&battle, Role::Finn(squad));
+            let mut arms = men.iter().map(|man| man.kit.arm);
+            arms.find(|arm| arm.is_automatic())
+        };
+        let (light, submachine) = (Some(Arm::LahtiSaloranta), Some(Arm::Suomi));
+        assert_eq!(
+            [0, 1, 2, 3].map(gun),
+            [light, submachine, light, submachine]
+        );
+        assert_eq!(battle.count(|man| man.radio_man), 1);
+    }
+
+    #[test]
+    fn squads_stand_side_by_side_across_the_line() {
+        let battle = Battle::new(&mut SeededRandom::new(1));
+        let ends = |squad| {
+            let men = men_of(&battle, Role::Finn(squad));
+            let along = || men.iter().map(|man| man.spot.x);
+            let left = along().fold(f32::INFINITY, f32::min);
+            (left, along().fold(f32::NEG_INFINITY, f32::max))
+        };
+        for squad in 0..3 {
+            assert!(ends(squad).1 + 3.0 < ends(squad + 1).0);
+        }
+        // All of them are in the trench.
+        let ends = battle.fighters.iter().filter(|man| man.spot.x.abs() > 40.0);
+        assert!(ends.clone().count() > 5);
+        assert!(
+            ends.clone()
+                .all(|man| battle.works.cover_at(man.spot) != Cover::None)
+        );
+    }
+
+    #[test]
+    fn losses_and_new_men_are_shared_out_by_the_size_of_a_squad() {
+        let random = &mut SeededRandom::new(1);
+        let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);
+        let mut battle = Battle::in_the_sector(21, Morale::usual(50, 1.0), nerves(), random);
+        assert_eq!(everyone(&battle), [4, 5, 3, 5, 1, 2]);
+        battle.new_day(PLATOON, nerves(), random);
+        assert_eq!(everyone(&battle), [7, 10, 7, 10, 1, 2]);
+        // With so few left, the runners and the sergeant fight in a squad.
+        battle.new_day(10, nerves(), random);
+        assert_eq!(everyone(&battle)[4..], [0, 0]);
+        battle.new_day(PLATOON, nerves(), random);
+        assert_eq!(everyone(&battle), [7, 10, 7, 10, 1, 2]);
+        battle.reserve_arrives(random);
+        assert_eq!(everyone(&battle), [7, 10, 7, 10, 12, 1, 2]);
+    }
+
+    #[test]
+    fn the_sergeant_takes_over_and_another_comes_at_midnight() {
+        let random = &mut SeededRandom::new(1);
+        let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);
+        let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(50, 1.0), nerves(), random);
+        let sergeant = men_of(&battle, Role::Sergeant)[0].skills;
+        // Someone else is nearer.
+        battle.fighters[1].spot = battle.leader().spot;
+        battle.fighters[0].fallen = true;
+        assert!(battle.a_sergeant_takes_over());
+        assert_eq!(battle.leader().skills, sergeant);
+        assert_eq!(everyone(&battle), [7, 10, 7, 10, 0, 2]);
+        // The next time it is the nearest man.
+        battle.fighters[1].spot = battle.leader().spot;
+        battle.fighters[0].fallen = true;
+        assert!(battle.a_sergeant_takes_over());
+        assert_eq!(everyone(&battle), [6, 10, 7, 10, 0, 2]);
+        battle.new_day(PLATOON, nerves(), random);
+        assert_eq!(everyone(&battle), [7, 10, 7, 10, 1, 2]);
+    }
+
+    #[test]
+    fn runners_and_the_sergeant_stay_with_the_platoon_leader() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = Battle::new(random);
+        battle.next_wave_at = u64::MAX;
+        battle.leader_walks(Spot::new(-1.0, 0.0));
+        for now in 0..400 {
+            battle.step(now, random);
+        }
+        let leader = battle.leader().spot;
+        assert!(leader.x < -40.0);
+        battle.leader_walks(Spot::new(0.0, 0.0));
+        for now in 400..600 {
+            battle.step(now, random);
+        }
+        for role in [Role::Sergeant, Role::PlatoonRunner] {
+            let men = men_of(&battle, role);
+            assert!(men.iter().all(|man| man.spot.distance(leader) < 5.0));
+        }
+        let [one, other] = men_of(&battle, Role::PlatoonRunner)[..] else {
+            panic!("there are two runners");
+        };
+        assert!(one.spot.distance(other.spot) > 1.0);
+    }
+
+    #[test]
+    fn they_leave_with_the_squads_if_the_platoon_leader_has_fallen() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = Battle::new(random);
+        battle.next_wave_at = u64::MAX;
+        battle.fighters[0].fallen = true;
+        battle.withdraw();
+        for now in 0..2_400 {
+            battle.step(now, random);
+        }
+        assert_eq!((battle.holding(), battle.alive()), (0, PLATOON - 1));
+    }
+
+    #[test]
+    fn nobody_turns_back_from_a_gap_to_cut_the_wire_elsewhere() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        battle.works.flatten(Spot::new(-42.0, 6.5));
+        for z in [6.5, 4.0] {
+            let mut soviet = Fighter::new(Role::Soviet(0), Spot::new(-42.0, z), 0);
+            soviet.goal = Spot::new(-42.0, EDGE);
+            battle.fighters.push(soviet);
+        }
+        battle.cut_the_wire();
+        let cuts: Vec<bool> = battle.fighters[PLATOON..]
+            .iter()
+            .map(|man| man.cuts.is_some())
+            .collect();
+        assert_eq!(cuts, [false, true]);
+    }
+
+    #[test]
+    fn a_squad_that_has_lost_men_is_helped_and_a_small_one_is_not() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        assert_eq!([0, 1].map(|squad| battle.is_helped(squad)), [0, 0]);
+        for men in &mut battle.fighters[1..6] {
+            men.fallen = true;
+        }
+        // Two of seven are left. With a third man, the other would have a smaller part left.
+        assert_eq!(battle.is_helped(0), 2);
+        assert_eq!(everyone(&battle), [4, 10, 7, 8, 1, 2]);
+    }
+
+    #[test]
+    fn the_player_hears_nothing_new_when_their_place_moves_by_a_few_metres() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        battle.is_led_in_person(3, None);
+        let place = battle.wanted.place().unwrap();
+        for (metres, is_new) in [(9.0, false), (11.0, true)] {
+            battle.wants(3, Task::Hold(Spot::new(place.x, place.z + metres)));
+            assert_eq!(battle.wants_something_else(), is_new);
+        }
+    }
+
+    #[test]
+    fn those_with_the_platoon_leader_keep_down_and_hold_fire_once_every_squad_does() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        let quiet = |battle: &Battle| {
+            let sergeant = men_of(battle, Role::Sergeant)[0];
+            (battle.keeps_down(sergeant), battle.waits_to_fire(sergeant))
+        };
+        for squad in 0..SQUADS {
+            assert_eq!(quiet(&battle), (false, false));
+            battle.down[squad] = true;
+            battle.holds_fire[squad] = true;
+        }
+        assert_eq!(quiet(&battle), (true, true));
+        battle.down[0] = false;
+        assert_eq!(quiet(&battle), (false, true));
+        battle.leader_down = true;
+        assert!(quiet(&battle).0);
+    }
+
+    #[test]
+    fn a_runner_goes_to_headquarters_before_any_man_of_a_squad() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        battle.send_runners(0, &[false; 3], 1_000);
+        let sent = battle.fighters.iter().filter(|man| man.errand.is_some());
+        let sent: Vec<Role> = sent.map(|man| man.role).collect();
+        assert_eq!(
+            sent.iter().filter(|it| **it == Role::PlatoonRunner).count(),
+            2
+        );
+        assert!(!sent.contains(&Role::Sergeant));
+    }
+
     #[test]
     fn a_platoon_takes_all_its_men_to_a_new_line() {
         let random = &mut SeededRandom::new(1);
         let usual = Morale::usual(50, 1.0);
-        for men in [8, 40, 52] {
+        for men in [2, 8, PLATOON, 52] {
             let battle = Battle::in_the_sector(men, usual, Nerves::new(usual, 0), random);
             assert_eq!(battle.alive(), men);
             assert!(battle.fighters().iter().all(|man| man.spot.z < EDGE));

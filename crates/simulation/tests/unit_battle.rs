@@ -175,7 +175,7 @@ fn an_early_withdrawal_saves_men() {
 fn the_reserve_adds_twelve_men() {
     let mut random = SeededRandom::new(1);
     let mut battle = UnitBattle::new(&mut random);
-    assert_eq!((battle.finns(), battle.losses()), (40, 0));
+    assert_eq!((battle.finns(), battle.losses()), (38, 0));
     battle.reserve_arrives();
     assert_eq!((battle.finns(), battle.losses()), (52, 0));
 }
