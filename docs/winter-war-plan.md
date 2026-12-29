@@ -153,7 +153,7 @@ Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole fro
 Task: COC-89.
 
 - **Ladoga Karelia,** where IV Corps fought the 8th Army, and **the north,** where the 9th and 14th Armies attacked.
-- There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles.
+- There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles. The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.
 - **Southern Finland from Viipuri to Helsinki,** because the Soviets win by taking Helsinki.
 
 **Done when:** in AI Wars on the whole border the Soviets sometimes take Helsinki and are sometimes held, and a surrounded Soviet division can hold out, break out or surrender.
@@ -193,6 +193,6 @@ These are proposals too: Viipuri as the goal until step 11, Summa as a separate 
 
 - Commanders of regiments, battalions and companies who are simulated one by one: phase 3.
 - The Leader, production, imports and peace talks: phase 4.
-- [Stealth, special missions, air command and captured supplies](phase-5.md): phase 5.
+- [Stealth, special missions, air command, captured supplies and motti tactics](phase-5.md): phase 5.
 - [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects): after phase 4.
 - A playable Soviet side.
