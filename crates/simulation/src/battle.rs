@@ -2838,7 +2838,7 @@ mod tests {
         let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(0, 0.0), nerves(), random);
         battle.new_day(45, nerves(), random);
         assert_eq!(battle.alive(), 45);
-        let new = &battle.fighters()[40..];
+        let new = &battle.fighters()[PLATOON..];
         assert!(
             new.iter()
                 .all(|man| man.spot.z == EDGE && man.morale.left() == usual.left())
@@ -2884,7 +2884,7 @@ mod tests {
             battle.step(now, random);
             now += 1;
         }
-        battle.new_day(40, nerves(), random);
+        battle.new_day(PLATOON, nerves(), random);
         assert_eq!(battle.wave_left(), (30, 0));
         for _ in 0..200 {
             battle.step(now, random);
