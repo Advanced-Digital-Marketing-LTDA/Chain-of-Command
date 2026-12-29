@@ -13,6 +13,7 @@ const MARKS_APART := 15
 ## Below the messages.
 const BELOW_THE_BAR := 130.0
 const SMALL := 15
+const NOTES_WIDTH := 640.0
 ## How long each line of the crosshair is, in pixels.
 const LINE := 9.0
 const BINOCULARS := "
@@ -50,7 +51,7 @@ func _ready() -> void:
 	_rifle = Ui.label("", &"TitleLabel")
 	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(_rifle)
-	_notes = Ui.label("")
+	_notes = Ui.paragraph("", NOTES_WIDTH)
 	_notes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(_notes)
 	_paused = Ui.label("Paused. Space goes on, and H lists the keys.")
