@@ -148,10 +148,18 @@ impl Tank {
 
     /// It stands or drives here with a group that isn't in a fight.
     pub(crate) fn goes_with_its_men(&mut self, spot: Spot) {
-        if spot.distance(self.spot) > 0.1 {
-            self.heading = self.spot.heading_to(spot);
+        self.goal = spot;
+    }
+
+    /// One more step towards its place in its group, which moves once in so many steps.
+    pub(crate) fn keeps_up(&mut self, steps: f32) {
+        self.was = self.spot;
+        let away = self.spot.distance(self.goal);
+        if away > 0.1 {
+            let gets = (away / steps).clamp(DRIVE / 2.0, 2.0 * DRIVE);
+            self.heading = self.spot.heading_to(self.goal);
+            self.spot = self.spot.between(self.goal, (gets / away).min(1.0));
         }
-        (self.was, self.spot) = (spot, spot);
     }
 
     /// Drives on out of the platoon's sight.
@@ -159,6 +167,14 @@ impl Tank {
         if self.runs() {
             self.state = TankState::Gone;
         }
+    }
+
+    /// It may have been somewhere before the fight began.
+    pub(crate) fn from(mut self, here: Option<&Spot>) -> Self {
+        if let Some(here) = here {
+            (self.spot, self.was, self.goal.x) = (*here, *here, here.x);
+        }
+        self
     }
 
     /// One that stood still drives at the platoon.
@@ -271,6 +287,9 @@ impl Battle {
                     self.works.flatten(tank.spot);
                 } else if tank.state == TankState::Returning {
                     tank.state = TankState::Gone;
+                    if self.in_the_sector {
+                        self.departed.tanks.push(tank.spot);
+                    }
                 } else {
                     // Behind the line it drives about without a plan.
                     tank.goal = Spot::new(

@@ -9,7 +9,7 @@ mod record;
 mod sector;
 mod supplies;
 
-use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
+use crate::others::{IN_A_TRENCH, LIES_AT, lying, prone};
 use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
@@ -29,7 +29,6 @@ unsafe impl ExtensionLibrary for ChainOfCommand {}
 #[class(no_init, base = RefCounted)]
 struct WarSession {
     session: Session,
-    others: Others,
     trucks: Trucks,
 }
 
@@ -47,7 +46,6 @@ impl WarSession {
             } else {
                 session
             },
-            others: Others::default(),
             trucks: Trucks::default(),
         })
     }
@@ -87,7 +85,6 @@ impl WarSession {
     #[func]
     fn advance(&mut self, real_seconds: f64) -> PackedStringArray {
         let alerts = self.session.advance(real_seconds);
-        self.others.follow(self.session.front());
         self.trucks.follow(self.session.sector());
         alerts.into_iter().map(alert_name).collect()
     }
@@ -143,7 +140,7 @@ impl WarSession {
     fn load(&mut self, text: GString) -> GString {
         match Session::load(&text.to_string()) {
             Ok(session) => {
-                (self.session, self.others) = (session, Others::default());
+                self.session = session;
                 self.trucks = Trucks::default();
                 GString::new()
             }

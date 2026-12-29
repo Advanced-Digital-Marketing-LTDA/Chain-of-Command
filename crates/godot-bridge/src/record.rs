@@ -9,9 +9,11 @@ use crate::WarSession;
 const LOOKS: f32 = 1500.0;
 
 fn sides(battle: &Battle) -> String {
-    let soviets = battle.fighters().iter();
-    let soviets = soviets.filter(|man| man.role.is_soviet() && !man.fallen && man.is_here());
-    let (finns, soviets) = (battle.finns(), soviets.count());
+    let here = battle.fighters().iter();
+    let here = here.filter(|man| !man.fallen && man.is_here());
+    let all = here.clone().count();
+    let soviets = here.filter(|man| man.role.is_soviet()).count();
+    let finns = all - soviets;
     let shots = battle.shots().len();
     format!("{finns} Finns against {soviets} Soviets, {shots} shots in the air")
 }
@@ -48,7 +50,8 @@ impl WarSession {
             let away = crate::vector(site.drawn(Spot::new(0.0, 0.0))).distance_to(around);
             lines.push(format!("man by man {away:.0} m away: {}", sides(near)));
         }
-        let near = front.others_in_sight().into_iter().filter_map(|it| {
+        let near = self.others_with_strides().into_iter().filter_map(|it| {
+            let it = it.formation;
             let there = crate::land::drawn(it.at, 0.0);
             let away = Vector2::new(there.x, there.z).distance_to(around);
             (away <= LOOKS && it.side == Side::Soviets).then_some((away, it))

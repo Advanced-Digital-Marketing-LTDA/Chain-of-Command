@@ -8,6 +8,7 @@ use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
+use crate::ranks::{Rank, left_in};
 use crate::site::SOUTH;
 use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
@@ -94,10 +95,10 @@ pub struct Front {
     pub(crate) sector: Sector,
     general: General,
     /// The platoon's company, and which of its platoons it is.
-    platoon: (usize, usize),
+    pub(crate) platoon: (usize, usize),
     at: Point,
-    /// Whether the platoon fights the group that it met in the sector.
-    is_met: bool,
+    /// The group that the platoon has met in the sector and fights.
+    pub(crate) met: Option<usize>,
     /// The ground that the platoon is on.
     pub(crate) site: Site,
     /// Every strongpoint of the sector, as the platoon left it.
@@ -126,6 +127,8 @@ pub struct Front {
     pub(crate) neighbours: Vec<Neighbour>,
     /// Everyone else close by, who can fight anyone they see.
     pub(crate) bands: Vec<Band>,
+    /// Everyone near the player who is in none of these.
+    pub(crate) ranks: Vec<Rank>,
 }
 
 impl Front {
@@ -173,7 +176,7 @@ impl Front {
             general,
             platoon: PLATOON,
             at,
-            is_met: false,
+            met: None,
             site: Site::strongpoint(at),
             strongpoints: Terrain::strongpoints().map(built).collect(),
             home: at,
@@ -189,6 +192,7 @@ impl Front {
             close_by: CloseBy::default(),
             neighbours: Vec::new(),
             bands: Vec::new(),
+            ranks: Vec::new(),
             sector,
         };
         front.starts_with_what_there_is();
@@ -301,7 +305,7 @@ impl Front {
         self.player_sees_strangers();
         let hit = self.war.shoots(aim, others);
         self.player_shots_arrive();
-        self.others_lose(hit)
+        self.hits(hit)
     }
 
     /// The same for a player who looks over their rifle.
@@ -309,11 +313,11 @@ impl Front {
         self.player_sees_strangers();
         let hit = self.war.fires(look, others);
         self.player_shots_arrive();
-        self.others_lose(hit)
+        self.hits(hit)
     }
 
-    fn others_lose(&mut self, hit: Option<Hit>) -> Option<Hit> {
-        hit.inspect(|hit| self.sector.is_shot(*hit))
+    fn hits(&mut self, hit: Option<Hit>) -> Option<Hit> {
+        hit.inspect(|hit| self.others_lose(*hit))
     }
 
     pub fn command(&mut self, command: Command) {
@@ -531,6 +535,7 @@ impl Front {
             }
         };
         self.is_lined_up = false;
+        self.war.battle.departed = Default::default();
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -597,11 +602,15 @@ impl Front {
     }
 
     fn leaves_the_platoon(&mut self) {
+        let (unit, index) = self.platoon;
+        let group = self.met.filter(|_| !self.awaits_a_wave());
+        let left = left_in(self.war.battle(), &self.site);
+        self.leave_the_fight(group, unit * crate::PLATOONS + index, left);
         if self.war.ending().is_none() {
             self.tell_the_sector();
             self.sector.takes_over(self.platoon);
         }
-        self.is_met = false;
+        self.met = None;
         self.way.clear();
         self.war.is_led_by_the_player();
         self.war.is_on_the_way(None);
@@ -660,7 +669,7 @@ impl Front {
         self.goes_to(ground);
         self.war.forms_up();
         self.way.clear();
-        self.is_met = false;
+        self.met = None;
         self.out_of_sight_until = 0;
     }
 
@@ -724,9 +733,13 @@ impl Front {
         self.neighbours_tell_the_sector();
         // A fight that begins now counts only those who are still there.
         self.bands_lose_their_fallen();
+        self.counts_who_waits();
         self.step_the_sector();
         let is_time_to_look = self.sector.steps().is_multiple_of(UnitBattle::PIECE);
         if is_time_to_look {
+            self.leaves_old_neighbours();
+            self.keeps_the_bands();
+            self.ranks_go_on();
             self.looks_for_bands();
         }
         self.neighbours_go_on();
@@ -744,8 +757,13 @@ impl Front {
         }
         self.far_shells_arrive();
         self.player_sees_strangers();
+        self.wave_sets_out();
         alerts.extend(self.war.step());
         self.player_shots_arrive();
+        let departed = std::mem::take(&mut self.war.battle.departed);
+        if let Some(group) = self.met {
+            self.departed_walk_on(group, departed, self.site);
+        }
         if let Some(gun) = self.war.battle().works().tank_gun {
             self.sector.tank_gun_goes_by_hand(line, gun);
         }
@@ -882,7 +900,7 @@ impl Front {
         } else {
             self.site.point(battle.middle()).within_the_map()
         };
-        let soviets = self.is_met.then(|| battle.wave_left());
+        let soviets = self.met.map(|_| battle.wave_left());
         self.sector
             .goes_by_hand(self.platoon, (battle, self.at), soviets);
         let is_out_of_sight = self.sector.steps() < self.out_of_sight_until;
@@ -908,9 +926,8 @@ impl Front {
             return;
         }
         match encounter {
-            Some(met) if !self.is_met => {
+            Some(met) if self.met.is_none() => {
                 self.faces(met.at);
-                self.band_joins_the_fight(met.group, met.barrage);
                 let fire = self.sector.fire_of(self.platoon);
                 self.war.battle.soviets_come_with(fire.theirs);
                 if met.they_stay {
@@ -921,13 +938,13 @@ impl Front {
                 } else {
                     self.war.is_attacked_by(met.soviets, met.barrage);
                 }
-                self.is_met = true;
+                self.met = Some(met.group);
             }
             Some(_) => {
                 self.sector.wins_by_hand(self.platoon);
-                self.is_met = false;
+                self.met = None;
             }
-            None => self.is_met = false,
+            None => self.met = None,
         }
     }
 
@@ -955,7 +972,7 @@ impl Front {
         self.out_of_sight_until = self.sector.steps() + LOSE_SIGHT_FOR;
         self.tell_the_sector();
         let is_overrun = parted == Parted::Overrun;
-        self.is_met = false;
+        self.met = None;
         if !self.sector.parts_by_hand(self.platoon, is_overrun) {
             // Surrounded, they gave up.
             self.war.is_wiped_out();
@@ -1132,6 +1149,7 @@ impl Front {
             return false;
         };
         self.leaves_the_neighbours();
+        self.ranks.clear();
         self.remembers_the_player();
         let squad = self.squad_tomorrow();
         while !self.sector.is_day_over() {
@@ -1233,7 +1251,7 @@ impl Front {
             self.war.leader_tomorrow(),
         );
         self.starts_with_what_there_is();
-        self.is_met = false;
+        self.met = None;
         self.settles_at(self.at);
     }
 
@@ -1276,13 +1294,13 @@ mod tests {
     #[test]
     fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
         let mut front = Front::new(1);
-        front.is_met = true;
+        front.met = Some(0);
         front.at = Point::from(crate::Terrain::HEADQUARTERS);
         front.sector.let_go(PLATOON);
         front.takes_up_a_line(Relations::new(1));
         assert_eq!(front.platoon, PLATOON);
         let platoon = front.sector.platoon(PLATOON);
-        assert!(platoon.by_hand && !front.is_met);
+        assert!(platoon.by_hand && front.met.is_none());
         assert_eq!(platoon.at, front.sector.units()[4].post(0));
         assert_eq!(front.at, platoon.at);
         assert_eq!(front.war.battle().alive(), platoon.men());
@@ -1549,7 +1567,8 @@ mod tests {
             while front.war.ending().is_none() {
                 front.step();
                 let fight = front.sector.platoon(PLATOON).fight.as_ref();
-                let Some(fight) = fight.filter(|_| front.is_met && front.can_switch()) else {
+                let Some(fight) = fight.filter(|_| front.met.is_some() && front.can_switch())
+                else {
                     continue;
                 };
                 let known = fight.soviets_left().0;

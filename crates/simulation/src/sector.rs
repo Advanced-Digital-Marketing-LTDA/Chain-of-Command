@@ -574,6 +574,7 @@ impl Sector {
             return Vec::new();
         }
         self.steps += 1;
+        self.dead.go_on();
         let now = self.steps;
         if now < self.quiet_until {
             return Vec::new();
@@ -1117,6 +1118,11 @@ impl Sector {
         group.tanks -= lost.min(group.tanks);
     }
 
+    /// Whoever fell in his place in the ranks was still on his way there.
+    pub(crate) fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) {
+        self.dead.fell_there(who, place, there);
+    }
+
     pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
         if fallen > 0 {
             let left = self.formation_of_soviets(group);
@@ -1211,7 +1217,9 @@ impl Sector {
         } else {
             outcome
         };
+        // The player decides that for themselves.
         if outcome == Outcome::Overrun
+            && !platoon.by_hand
             && stance != Stance::Withdrawing
             && !self.is_cut_off(platoon.at)
         {
@@ -1802,6 +1810,11 @@ impl Sector {
         fight.is_watched(platoon.men)
     }
 
+    pub(crate) fn whom_it_fights(&self, which: (usize, usize)) -> usize {
+        let fight = self.platoon(which).fight.as_ref();
+        fight.expect("it fights").group
+    }
+
     pub(crate) fn is_watched(&self, which: (usize, usize)) -> bool {
         self.platoon(which).is_watched()
     }
@@ -1960,6 +1973,17 @@ impl Sector {
         }
         if let (Some(fight), Some(left)) = (&mut platoon.fight, soviets) {
             fight.goes_by_hand(left);
+        }
+    }
+
+    /// So many are left of those who will attack the player's platoon.
+    pub(crate) fn expects_by_hand(
+        &mut self,
+        (unit, index): (usize, usize),
+        soviets: (usize, usize),
+    ) {
+        if let Some(fight) = &mut self.units[unit].platoons[index].fight {
+            fight.goes_by_hand(soviets);
         }
     }
 

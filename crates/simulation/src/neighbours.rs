@@ -12,12 +12,13 @@ use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
 use crate::nerves::Nerves;
 use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
+use crate::ranks::left_in;
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
 use crate::terrain::Point;
 use crate::unit_battle::ATTACKS_START_AT;
 use crate::war::steps_in;
 use crate::wounds::Part;
-use crate::{Front, SeededRandom, Site, Spot, UnitBattle, War, Works};
+use crate::{Front, SeededRandom, Side, Site, Spot, UnitBattle, War, Works};
 
 /// Fights begin to be real this close to the player, and stop being it this far away, in metres.
 const REAL_WITHIN: f32 = 1_000.0;
@@ -162,6 +163,8 @@ impl Bounds {
 pub struct Neighbour {
     /// The company of its platoon, and which one that is.
     platoon: (usize, usize),
+    /// Whom it fights.
+    group: usize,
     site: Site,
     battle: Battle,
     attacks: bool,
@@ -361,8 +364,19 @@ impl Neighbour {
         &self.battle
     }
 
+    pub(crate) fn battle_mut(&mut self) -> &mut Battle {
+        &mut self.battle
+    }
+
+    /// Both sides of it, by their numbers in the sector.
+    pub(crate) fn who(&self) -> [(Side, usize); 2] {
+        let (unit, index) = self.platoon;
+        let platoon = unit * crate::PLATOONS + index;
+        [(Side::Soviets, self.group), (Side::Finns, platoon)]
+    }
+
     fn begins(
-        (platoon, site): ((usize, usize), Site),
+        (platoon, group, site): ((usize, usize), usize, Site),
         works: Works,
         (mut battle, underway): (Battle, Underway),
         now: u64,
@@ -388,6 +402,7 @@ impl Neighbour {
         battle.has_gone_on(underway.left, closer);
         Self {
             platoon,
+            group,
             site,
             battle,
             attacks,
@@ -475,13 +490,12 @@ impl Front {
         &self.neighbours
     }
 
-    fn player_at(&self) -> Point {
+    pub(crate) fn player_at(&self) -> Point {
         self.site().point(self.war().battle().player().spot)
     }
 
-    /// Fights that have come close to the player are fought man by man from now on, and those that are
-    /// over or far away aren't anymore.
-    pub(crate) fn looks_for_neighbours(&mut self) {
+    /// Fights that are over or far away aren't fought man by man anymore.
+    pub(crate) fn leaves_old_neighbours(&mut self) {
         let here = self.player_at();
         for index in (0..self.neighbours.len()).rev() {
             let it = &self.neighbours[index];
@@ -496,6 +510,11 @@ impl Front {
                 its.battle.withdraw();
             }
         }
+    }
+
+    /// Fights that have come close are fought man by man from now on.
+    pub(crate) fn looks_for_neighbours(&mut self) {
+        let here = self.player_at();
         for platoon in self.sector.fights_within(REAL_WITHIN, here) {
             self.neighbour_begins(platoon);
         }
@@ -503,6 +522,7 @@ impl Front {
 
     fn neighbour_begins(&mut self, platoon: (usize, usize)) {
         let (line, faces) = self.sector.where_it_fights(platoon);
+        let group = self.sector.whom_it_fights(platoon);
         let underway = self.sector.watches(platoon);
         let site = if underway.attacks {
             Site::in_the_country(line, faces)
@@ -521,19 +541,29 @@ impl Front {
         battle.has_only(self.sector.fire_of(platoon));
         battle.rations = self.sector.rounds_for(platoon);
         let now = self.sector.steps();
-        let new = Neighbour::begins(
-            (platoon, site),
+        let mut new = Neighbour::begins(
+            (platoon, group, site),
             works,
             (battle, underway),
             now,
             &mut self.random,
         );
+        for who in new.who() {
+            if let Some((men, tanks)) = self.takes_from_the_ranks(who) {
+                let spots = |all: Vec<Point>| all.into_iter().map(|at| site.spot(at));
+                let (men, tanks): (Vec<_>, Vec<_>) = (spots(men).collect(), spots(tanks).collect());
+                new.battle.begins_from(who.0, (&men, &tanks));
+            }
+        }
         self.neighbours.push(new);
     }
 
     /// What is left of it stays where it is.
     fn neighbour_is_over(&mut self, index: usize) {
         let its = self.neighbours.remove(index);
+        let (unit, platoon) = its.platoon;
+        let number = unit * crate::PLATOONS + platoon;
+        self.leave_the_fight(Some(its.group), number, left_in(&its.battle, &its.site));
         let fallen = its.battle.fighters().iter().filter(|man| man.fallen);
         let fallen = fallen.map(|man| (man.role.is_soviet(), its.site.point(man.spot)));
         self.sector.lie_where_they_fell(fallen);
@@ -574,9 +604,12 @@ impl Front {
                 it.battle.works.tank_gun = self.sector.tank_gun_at(it.site.line());
             }
             it.step(now, &mut self.random);
+            let departed = std::mem::take(&mut it.battle.departed);
+            let (group, site) = (it.group, it.site);
             if let Some(gun) = it.battle.works().tank_gun {
                 self.sector.tank_gun_goes_by_hand(it.site.line(), gun);
             }
+            self.departed_walk_on(group, departed, site);
             self.shots_arrive(Fight::Neighbour(index));
         }
     }
@@ -741,7 +774,7 @@ mod tests {
     use crate::site::SOUTH;
     use crate::tactics::FinnishDrill;
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
-    use crate::{Platoon, Seat, Side, Terrain};
+    use crate::{Platoon, Seat, Terrain};
 
     const IN_THE_WOODS: Point = Point {
         east: 3_000.0,
@@ -792,7 +825,7 @@ mod tests {
         let underway = platoon.fight.as_mut().unwrap().is_watched(men);
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
-        let its = ((0, 0), site);
+        let its = ((0, 0), 0, site);
         let mut it =
             Neighbour::begins(its, Works::on(site), (battle, underway), begins + 1, random);
         for now in begins + 2.. {
@@ -1036,7 +1069,7 @@ mod tests {
             left: (45, 0),
             ..underway
         };
-        let its = ((0, 0), site);
+        let its = ((0, 0), 0, site);
         let it = Neighbour::begins(its, Works::on(site), (battle, underway), 1, &mut random);
         assert_eq!(it.battle.wave_left(), (45, 0));
         let soviets = it
@@ -1201,7 +1234,7 @@ mod tests {
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, &mut random);
         let site = Site::in_the_country(platoon.at, SOUTH);
-        let its = ((0, 0), site);
+        let its = ((0, 0), 0, site);
         let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), NOON, &mut random);
         let there = it.goes_for();
         let first = |it: &Neighbour| {
