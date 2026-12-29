@@ -314,7 +314,7 @@ mod tests {
     use crate::war::steps_in;
     use crate::{Role, Seat};
 
-    const NOON: u64 = steps_in(12 * 60 * 60);
+    use crate::day::NOON;
     const NIGHT: u64 = steps_in(60 * 60);
     const HERE: Spot = Spot { x: 0.0, z: 0.0 };
 

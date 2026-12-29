@@ -421,7 +421,8 @@ impl Battle {
         }
         let in_reach = BLIND_WITHIN..=SEES_WITHIN;
         self.nearest_of(tank.spot, |man| {
-            man.holds() && in_reach.contains(&man.spot.distance(tank.spot))
+            let away = man.spot.distance(tank.spot);
+            man.holds() && in_reach.contains(&away) && away <= self.is_seen_within(man)
         })
     }
 
@@ -451,7 +452,7 @@ impl Battle {
             let sees_within = if self.keeps_down(finn) {
                 FINDS_HIDDEN_WITHIN
             } else {
-                furthest
+                furthest.min(self.is_seen_within(finn))
             };
             let closest = nearest.is_none_or(|(_, other)| distance < other);
             if closest && (BLIND_WITHIN..=sees_within).contains(&distance) {
@@ -683,6 +684,7 @@ impl Battle {
 mod tests {
     use super::*;
     use crate::Command;
+    use crate::day::NOON;
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
@@ -694,11 +696,11 @@ mod tests {
         let usual = Morale::usual(50, 1.0);
         let mut battle = Battle::in_the_sector(40, usual, Nerves::new(usual, 0), random);
         (0..battle.squads()).for_each(|squad| battle.keep_down(squad, true));
-        battle.will_meet(0, Attackers::new(10, 1), Spot::new(0.0, spot.z - 5.0));
-        battle.step(0, random);
+        battle.will_meet(NOON, Attackers::new(10, 1), Spot::new(0.0, spot.z - 5.0));
+        battle.step(NOON, random);
         (battle.tanks[0].spot, battle.tanks[0].model) = (spot, model);
         let mut shots = Vec::new();
-        for now in 1..steps_in(300) {
+        for now in NOON + 1..NOON + steps_in(300) {
             battle
                 .fighters
                 .retain(|man| !man.fallen || !man.role.is_soviet());

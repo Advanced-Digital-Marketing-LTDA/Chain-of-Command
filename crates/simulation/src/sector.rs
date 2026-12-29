@@ -964,9 +964,17 @@ impl Sector {
                         |it| it.doing == Doing::Attacking && it.men > 0
                     };
                     let stays = |it: &Group| it.men > 0 && !it.is_retreating();
+                    // Those who shoot already are met from further off, unless the platoon has a trench.
+                    let comes_out: fn(&Group) -> bool = if platoon.is_entrenched() {
+                        |_| false
+                    } else {
+                        |it| it.men > 0 && it.is_busy && !it.is_retreating()
+                    };
                     if let Some(attacker) = nearest(FURTHEST_SHOT, attacks) {
                         self.defend(unit, index, attacker);
-                    } else if let Some(group) = nearest(FURTHEST_SHOT, stays) {
+                    } else if let Some(group) =
+                        nearest(FURTHEST_SHOT, stays).or_else(|| nearest(FIGHTS_WITHIN, comes_out))
+                    {
                         let group_met = &mut self.army.groups[group];
                         group_met.fights = true;
                         let soviets = group_met.as_attackers();

@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::arms::{Arm, Kit};
+use crate::day::is_dark;
 use crate::grenades::FUSE;
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::morale::Morale;
@@ -10,6 +11,7 @@ use crate::neighbours::Crossfire;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
 use crate::runners::{Delivery, Message, RUN};
+use crate::sector::IN_THE_DARK;
 use crate::skill::{
     self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, LEAST_NERVE, PlayerSkills,
     SOVIETS_SHOOT, Seasoning, Skills, an_attack_teaches, grown,
@@ -79,6 +81,8 @@ const LEAVES_BEHIND: f32 = 300.0;
 pub(crate) const EDGE: f32 = Battlefield::SIDE / 2.0 - 3.0;
 
 pub(crate) const FURTHEST_SHOT: f32 = 110.0;
+/// How long others know at night where a shot has flashed.
+pub(crate) const FLASHES: u64 = steps_in(3);
 /// Chance to hit someone in the open at no distance, for someone new on either side who shoots as well as
 /// most of them do.
 pub(crate) const FINNISH_AIM: f32 = 0.11;
@@ -260,6 +264,8 @@ pub struct Fighter {
     pub heading: f32,
     pub(crate) goal: Spot,
     pub(crate) ready_at: u64,
+    /// Until when others see at night where he has just fired.
+    pub(crate) flashes_until: u64,
     pub kit: Kit,
     pub wounds: Wounds,
     /// From 1 down to 0 for someone who can't run any more.
@@ -454,6 +460,8 @@ pub struct Battle {
     pub(crate) old_wrecks: usize,
     /// Whether the waves come from the sector instead of by themselves.
     in_the_sector: bool,
+    /// Which step it is while it is dark.
+    dark: Option<u64>,
     /// Where the Soviets of this wave wait for the platoon, if they don't come to it.
     they_stay_at: Option<Spot>,
     /// How far men get on skis in one step here, while the platoon is on its way over the country.
@@ -475,6 +483,7 @@ pub struct Battle {
     pub(crate) crossfire: Crossfire,
     /// Where the men of the next wave already are, if they were close before it began.
     pub(crate) comes_from: Vec<Spot>,
+    pub(crate) tanks_come_from: Vec<Spot>,
 }
 
 impl Battle {
@@ -508,6 +517,7 @@ impl Battle {
             fallen_before: 0,
             old_wrecks: 0,
             in_the_sector: false,
+            dark: None,
             they_stay_at: None,
             on_the_way: None,
             wave_fighting: false,
@@ -520,6 +530,7 @@ impl Battle {
             soviets_bring: 1.0,
             crossfire: Crossfire::default(),
             comes_from: Vec::new(),
+            tanks_come_from: Vec::new(),
         };
         for squad in 0..SQUADS {
             for man in 0..size_of(squad) {
@@ -1362,6 +1373,21 @@ impl Battle {
         man.wounds.bandaged_at = None;
         let left = man.rounds_left(now);
         man.ready_at = now + man.kit.fires(left, aims);
+        man.flashes_until = now + FLASHES;
+    }
+
+    /// From now on it is dark or not.
+    pub(crate) fn sees_the_clock(&mut self, now: u64) {
+        self.dark = is_dark(now).then_some(now);
+    }
+
+    /// How far off this man can be seen, if nothing hides him. At night that is no further than the player can
+    /// see, unless he has just fired.
+    pub(crate) fn is_seen_within(&self, man: &Fighter) -> f32 {
+        match self.dark {
+            Some(now) if man.flashes_until <= now => FURTHEST_SHOT * IN_THE_DARK,
+            _ => f32::INFINITY,
+        }
     }
 
     /// How many steps are left until the player's rifle can fire.
@@ -1679,6 +1705,9 @@ impl Battle {
     pub(crate) fn step(&mut self, now: u64, random: &mut SeededRandom) -> Vec<Event> {
         let mut events = Vec::new();
         let stood = self.leaders_stand();
+        if self.in_the_sector {
+            self.sees_the_clock(now);
+        }
         self.is_hit_from_other_fights(random);
         self.is_struck(random, &mut events);
         self.shots_fade(now);
@@ -1814,6 +1843,7 @@ impl Battle {
         let sections = men.div_ceil(MEN_IN_A_SECTION).max(1);
         let front = 100.0 / sections as f32;
         let comes_from = std::mem::take(&mut self.comes_from);
+        let tanks_come_from = std::mem::take(&mut self.tanks_come_from);
         let (mut led, mut corner) = (Leads::WELL, Spot::new(0.0, 0.0));
         for man in 0..men {
             let section = man / MEN_IN_A_SECTION;
@@ -1858,10 +1888,14 @@ impl Battle {
             soviet.kit.is_down_to(self.soviets_bring);
             self.fighters.push(soviet);
         }
-        for _ in 0..tanks {
+        for tank in 0..tanks {
             let x = random.between(-45.0, 45.0);
             let tank = match self.they_stay_at {
-                Some(there) => Tank::that_stays(Spot::new(there.x + x, there.z), now),
+                Some(there) => {
+                    let there = Spot::new(there.x + x, there.z);
+                    let here = tanks_come_from.get(tank).copied();
+                    Tank::that_stays(here.unwrap_or(there), now)
+                }
                 None => Tank::new(x, now),
             };
             self.tanks
@@ -2214,7 +2248,10 @@ impl Battle {
                 // They know where the trench is, and where shots have just come from.
                 let knows = !self.works.are_missing() || now < self.last_fire_at + STAYS_ENGAGED;
                 let shoots_blindly = fighter.role.is_soviet() && knows;
-                let hidden = self.nearest_of(fighter.spot, |man| shoots_blindly && man.holds());
+                let hidden = self.nearest_of(fighter.spot, |man| {
+                    let away = man.spot.distance(fighter.spot);
+                    shoots_blindly && man.holds() && away <= self.is_seen_within(man)
+                });
                 hidden.filter(in_reach).map(|target| (target, BLINDLY))
             });
             if let Some((target, sees)) = target {
@@ -2226,6 +2263,7 @@ impl Battle {
                         continue;
                     }
                     self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
+                    self.fighters[index].flashes_until = now + FLASHES;
                     self.fighters[index].heading = fighter.spot.heading_to(there);
                     let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
                     self.fire_a_burst(fighter.spot, target, aim, now, random);
@@ -2340,6 +2378,7 @@ impl Battle {
                 && other.is_here()
                 && in_reach(other.spot)
                 && other.role.is_soviet() != role.is_soviet()
+                && other.spot.distance(spot) <= self.is_seen_within(other)
                 && (!self.keeps_down(other) || other.spot.distance(spot) <= FINDS_HIDDEN_WITHIN)
         });
         enemies
@@ -2515,6 +2554,7 @@ impl Fighter {
             heading: 0.0,
             goal: spot,
             ready_at,
+            flashes_until: 0,
             kit: Kit::with(if role.is_soviet() {
                 Arm::Mosin
             } else {
