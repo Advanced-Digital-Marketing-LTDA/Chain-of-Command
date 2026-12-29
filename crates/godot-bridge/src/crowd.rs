@@ -27,6 +27,9 @@ const STANDS: f32 = 0.15;
 /// How far around a dead man the snow is red, in metres, at least and at most.
 const BLEEDS: [f32; 2] = [0.35, 0.65];
 
+/// Nobody is further from the middle of his fight or his platoon than this, in metres.
+const SPREADS: f32 = 250.0;
+
 /// One man, ready to be drawn.
 struct Man {
     at: Transform3D,
@@ -141,7 +144,9 @@ impl WarSession {
 }
 
 impl WarSession {
+    /// Everyone this close by, and some who are further off.
     fn men(&self, kind: &str, around: Vector2, within: f32) -> Vec<Man> {
+        let within = within + SPREADS;
         let side = match kind {
             "finn" => Some(Side::Finns),
             "soviet" => Some(Side::Soviets),

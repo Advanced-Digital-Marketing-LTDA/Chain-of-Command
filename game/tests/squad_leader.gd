@@ -186,6 +186,10 @@ func _shoot_at_an_attack_on_others() -> void:
 		war.advance(0.05)
 		if men.is_empty() or war.seconds_until_ready() > 0.0:
 			continue
+		var beside := Vector2(men[0].x, men[0].z)
+		if not range(8).all(func(turn: int) -> bool: return _is_everyone_drawn_once(war, beside + Vector2(60.0, 0.0).rotated(turn * PI / 4.0))):
+			check(false, "men of another fight are drawn once, however close they are")
+			return
 		men = _places(war.other_men("soviets", at, SEEN_WITHIN))
 		var dead := _fallen_soviets(war, at, SEEN_WITHIN)
 		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
@@ -197,6 +201,16 @@ func _shoot_at_an_attack_on_others() -> void:
 			check(left.size() == men.size() - 1 and left.all(func(man: Vector3) -> bool: return man in men), "a Soviet who attacks another platoon falls, and only he is gone")
 			return
 	check(false, "a Soviet who attacks another platoon can be shot")
+
+
+## Those close by and those further off are asked for apart.
+func _is_everyone_drawn_once(war: WarSession, at: Vector2) -> bool:
+	for kind: String in ["finn", "soviet"]:
+		var everyone := war.people(kind, at, 0.0, 600.0).size()
+		for close: float in [70.0, 100.0, 140.0, 200.0, 300.0]:
+			if war.people(kind, at, 0.0, close).size() + war.people(kind, at, close, 600.0).size() != everyone:
+				return false
+	return true
 
 
 func _fallen_soviets(war: WarSession, at: Vector2, within: float) -> int:
