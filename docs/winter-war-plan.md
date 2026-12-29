@@ -40,7 +40,7 @@ So the whole war is up to about 61 times the pilot. This is what that means, mea
 
 ## Steps
 
-Each step ends with a build to play and starts only when Andrew says so. The tasks are on the board.
+Each step ends with something Andrew can check, a build to play in every step but the second, and starts only when Andrew says so. The tasks are on the board.
 
 ### 1. The Soldier
 
