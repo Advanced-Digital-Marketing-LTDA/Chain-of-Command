@@ -6,7 +6,7 @@ Everything planned for the game that isn't finished, in one place. Each line lin
 
 | Step | What is left |
 | --- | --- |
-| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | Runners you can see, [wounds, weapons to pick up, grenades and caches](first-person.md#weapons), a platoon of four squads, every man real within 1 km, squad tactics by skill, squad leaders who answer for their squad, and anti-tank guns. |
+| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | [A platoon of four squads](first-person.md#the-real-squad) |
 | [12. Supply](pilot-plan.md#12-supply) | All of it |
 | [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |

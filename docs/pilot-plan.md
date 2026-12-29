@@ -125,7 +125,7 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 ### 11. Changing command and first person
 
-**First part built on 28 December 2026:** switching between all three Posts, taking over any platoon or squad, and first person with a Finnish rifle, iron sights, binoculars, reloading and shooting by skill. The Platoon Leader has first person too. [First person](first-person.md#what-is-built) has the details, and [what is left](first-person.md#what-is-left).
+**Built on 28 and 29 December 2026**, but for a platoon of four squads. [First person](first-person.md#what-is-built) has the details.
 
 The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 
@@ -134,9 +134,9 @@ The player can switch between the Division General, the Platoon Leader and the S
 - **Squad Leader:** a first-person shooter. The player fights with the squad, commands it and takes Orders from the Platoon Leader. [First person](first-person.md) has the rules for weapons, wounds, commands and shouting.
 - **Runners** can be seen running between Headquarters, platoons and squads.
 - **Every man is real** within about 1 km of the player, on both sides.
-- **Squad tactics by skill:** a poor squad leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
-- **Squad leaders answer for their squad.** They have their own Standing and share the blame when its men run.
-- **Anti-tank guns:** the Finns get two for each regiment, because they had [only two Bofors guns per regiment](https://media.wfyi.org/fireandice/history/molotov_cocktail_pt2.htm) in early December 1939. A few stood [near Lähde](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940. Charges stay the main weapon against tanks. On 18 December, [artillery knocked out 10 tanks and men at close range 15](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
+- **Squad tactics by skill:** a poor squad leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands. [Skill and experience](skill-and-experience.md#squad-leaders) has the numbers.
+- **Squad leaders answer for their squad.** They have their own Standing and share [the blame](morale.md#who-is-blamed) when its men run.
+- **Anti-tank guns:** the Finns get two for each regiment, because they had [only two Bofors guns per regiment](https://media.wfyi.org/fireandice/history/molotov_cocktail_pt2.htm) in early December 1939. A few stood [near Lähde](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940. Charges stay the main weapon against tanks. [The Situation Map and the Sector](situation-map.md) has the numbers. On 18 December, [artillery knocked out 10 tanks and men at close range 15](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
 - **Nobody removes the Division General** in the pilot.
 - **Platoon Leader:** can switch between the view from above and first person.
 - **Binoculars** for Platoon Leaders and Squad Leaders.
@@ -170,7 +170,7 @@ Andrew plays the Division General, the Platoon Leader and the Squad Leader from 
 
 ## Later: tactics by skill on the ground
 
-**Plan only for squads and soldiers.** Generals and platoons are built. [The Situation Map and the Sector](situation-map.md) lists their tactics.
+**Plan only for soldiers.** Generals, platoons and [squads](skill-and-experience.md#squad-leaders) are built. [The Situation Map and the Sector](situation-map.md) lists the tactics of the first two.
 
 The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
 

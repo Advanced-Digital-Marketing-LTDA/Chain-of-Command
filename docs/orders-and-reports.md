@@ -8,7 +8,7 @@ A platoon uses the first Link that works where it is:
 
 1. **Telephone**, where there is something to run a wire to: trenches, towns and supply points. Out in the field there is none. Battle can cut the wires. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wires under fire.
 2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. Half the time, whatever kills the Radio Man breaks the radio too. The platoon or company then asks Headquarters for a radio, a Radio Man or both, whichever it lacks, by telephone or Runner. Whoever asked by Runner asks again after 3 hours without help, because the Runner may never have got there. Help arrives 20 to 35 minutes after Headquarters sends it.
-3. **Runner**. The player sees Runners cross the Battlefield, once step 11 of the [pilot plan](pilot-plan.md) is built. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
+3. **Runner**. The player [sees Runners](first-person.md#runners-you-can-see) cross the Battlefield. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
 
 All of this holds at every level of command. The Division General's companies follow the same rules, worked out in the background.
 

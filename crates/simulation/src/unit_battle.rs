@@ -32,7 +32,7 @@ pub(crate) const PLATOON_FIRE: f32 = 0.95;
 /// How much of that is left against attackers who run back.
 const AT_THEIR_BACKS: f32 = 0.8;
 /// The attackers' fire counts for more, because the nearest of them are closest to the line.
-pub(crate) const ATTACKERS_FIRE: f32 = 1.33;
+pub(crate) const ATTACKERS_FIRE: f32 = 1.29;
 /// How much of everyone's fire is left once the platoon has withdrawn into the trees.
 const AFTER_WITHDRAWING: f32 = 0.57;
 /// A tank's fire counts for more than one round of its machine gun, because it fires bursts and shells.

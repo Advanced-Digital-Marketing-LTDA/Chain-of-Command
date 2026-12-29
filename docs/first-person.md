@@ -17,7 +17,7 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 - The player aims, and the character's skill decides how far the shot goes astray. Someone average is off by up to 0.8 metres at 100 metres on their feet, and by 40% less when they crouch.
 - Running makes it three times worse, and shooting without the sights four times.
 - A bullet hits whatever is in its way first: a man, a tank, a tree or the ground.
-- Soviets who attack other platoons can be shot too, in first person and from above. Each one falls where he stood and is missing from that attack. They don't shoot back at the player yet.
+- Soviets who attack other platoons can be shot too, in first person and from above. They [shoot back](#how-far-every-man-is-real).
 - [Skill and experience](skill-and-experience.md#shooting) has the numbers for every soldier.
 
 **The squad**
@@ -36,7 +36,7 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 
 ## What is left
 
-Runners you can see, wounds, weapons to pick up, grenades, caches in bunkers, a platoon of four squads, every man real within 1 km, so that Soviets who attack others also shoot at the player and the squad shoots at them, and squad tactics by skill. [Bullet drop](#bullet-drop) comes later.
+A platoon of four squads: it has three today. [Bullet drop](#bullet-drop) comes later.
 
 ## Bullet drop
 
@@ -72,15 +72,25 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 
 ## Weapons
 
-- The player can pick up any weapon from the dead of both sides.
-- Charges for tanks can be picked up too.
-- A bunker on the line has a small cache of weapons and ammunition to choose from.
+- The player can pick up any weapon from the dead of both sides, and their rounds, grenades and charges with it. It takes 3 seconds, and they leave their own weapon there. **Y** takes the weapon too, and **U** only the rest.
+- Each side has its own: the Finns the M/27, the [Suomi M/31](https://en.wikipedia.org/wiki/Suomi_KP/-31) and the [M/26 light machine gun](https://en.wikipedia.org/wiki/Lahti-Saloranta_M/26). The Soviets have the Mosin-Nagant, the [DP-27](https://en.wikipedia.org/wiki/DP27), and a quarter of their squad leaders the [SVT-38](https://en.wikipedia.org/wiki/SVT-40).
+- Someone with a rifle carries 55 rounds besides the 5 in it, about [one Finnish ration](https://www.oocities.org/finnmilpge/fmp_tuliannokset.html). An automatic weapon has 160 to 180 more.
+- The AI doesn't run out of rounds. That comes with [supply](pilot-plan.md#12-supply).
+- A bunker on the line has a cache: a Suomi with its magazines, two grenades and two charges against tanks. It is gone when the bunker is destroyed.
+- When a machine gunner falls, the nearest man of his squad within 6 metres takes over the gun.
+
+**Grenades**
+
+- Squad Leaders have two. **J** throws one: the higher the player looks, the farther it flies, up to 37 metres.
+- It bursts after 5 seconds and hits friend and foe, hardly anyone beyond 10 metres. [Finnish stick grenades](https://www.jaegerplatoon.net/GRENADES2.htm) are the model.
+- AI squad leaders throw theirs at enemies between 10 and 30 metres away, but not where their own men are.
 
 ## Wounds
 
-- A hit to the head or chest usually kills.
-- Other hits slow someone down or spoil their aim until they are bandaged.
-- Health doesn't come back by itself.
+- A hit to the head or chest kills 85% of the time. Otherwise it counts as one to the arm.
+- A hit to the leg halves their pace, and one to the arm spoils their aim, until they are bandaged. **Z** puts on a bandage. That takes 10 seconds of standing still.
+- Health doesn't come back by itself. A third hit is too many for anyone.
+- The same goes for every man on both sides. The AI puts on a bandage once no enemy is within 60 metres.
 
 ## Commanding the squad
 
@@ -106,6 +116,10 @@ The distances are worked out from a [table of voice levels](https://engineeringt
 
 Runners are real men who run across the Battlefield: from Headquarters to the platoons, from a platoon to its squads, and back. The player sees them come and go, and sees when one is killed.
 
+- One from Headquarters comes into sight 60 metres behind the Platoon Leader. Farther back, his way is [calculated](orders-and-reports.md).
+- One who has brought an Order waits 30 seconds for a Report to take back.
+- One who is killed never hands over his message. The Platoon Leader sends another a minute later.
+
 ## What is on the screen
 
 - Enemies are never marked.
@@ -113,7 +127,13 @@ Runners are real men who run across the Battlefield: from Headquarters to the pl
 
 ## How far every man is real
 
-Within about 1 km of the player, every soldier of both sides fights as a single man, as long as the game holds 60 frames per second. Farther away, battles are [calculated](adr/0002-full-detail-only-near-the-player.md).
+Within 1 km of the player, every soldier of both sides fights as a single man. Farther away, battles are [calculated](adr/0002-full-detail-only-near-the-player.md).
+
+- A fight becomes real when it is within 1,000 metres of the player, and stays real until it is 1,200 metres away.
+- Men shoot from one fight into the next when they see an enemy there. So Soviets who attack others shoot at the player, and the squad shoots at them.
+- Tanks fire only at the platoon they attack, and charges work only against the tanks of the player's own fight.
+- A Finnish platoon that attacks shoots from 55 metres first. It goes in once fewer than 0.45 Soviets are left for each of its men, or after 5 minutes.
+- An attack that gets nowhere in 30 minutes is called off.
 
 ## Look
 

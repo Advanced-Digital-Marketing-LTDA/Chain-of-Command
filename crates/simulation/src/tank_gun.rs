@@ -16,14 +16,14 @@ use crate::{Platoon, SeededRandom, Spot, Terrain};
 const RELOAD: u64 = steps_in(5);
 /// Chance that a round stops a light tank right in front of the gun. It falls to nothing at the furthest
 /// distance, in metres.
-const STOPS: f32 = 0.35;
+const STOPS: f32 = 0.15;
 const FURTHEST: f32 = 800.0;
 /// How much of that is left against a T-28, with armor twice as thick.
 const AGAINST_A_MEDIUM_TANK: f32 = 0.6;
 /// The same for tanks that the sector doesn't tell apart. Three of ten are medium ones.
 const AGAINST_ANY_TANK: f32 = 0.7 + 0.3 * AGAINST_A_MEDIUM_TANK;
-/// The crew waits for tanks to come this close. That is as far as it sees by day.
-const FIRES_WITHIN: f32 = 500.0;
+/// The crew waits for tanks to come this close, because its fire gives it away.
+const FIRES_WITHIN: f32 = 300.0;
 /// Someone this close to the gun can work it.
 const CREWED_WITHIN: f32 = 6.0;
 /// Tanks this close shoot back, and each of them has this chance to hit while the gun fires once.
@@ -248,7 +248,7 @@ mod tests {
     }
 
     fn stopped(model: Model, spot: Spot) -> usize {
-        let duels = (0..200).map(|seed| duel(model, spot, seed).1);
+        let duels = (0..1_000).map(|seed| duel(model, spot, seed).1);
         // Only the first round counts here.
         duels.filter(|fired| *fired == Some(1)).count()
     }
@@ -258,11 +258,11 @@ mod tests {
         let near = Spot::new(7.0, LINE - 20.0);
         let far = Spot::new(7.0, LINE - 420.0);
         let light = stopped(Model::T26, near);
-        assert!((55..85).contains(&light), "{light}");
+        assert!((115..180).contains(&light), "{light}");
         let medium = stopped(Model::T28, near);
-        assert!(medium > 25 && medium + 12 < light, "{medium}");
+        assert!(medium > 60 && medium + 25 < light, "{medium}");
         let distant = stopped(Model::T26, far);
-        assert!(distant > 15 && distant + 15 < light, "{distant}");
+        assert!(distant > 40 && distant + 30 < light, "{distant}");
         assert_eq!(
             (stops_at(0.0), stops_at(FURTHEST), stops_at(900.0)),
             (STOPS, 0.0, 0.0)
@@ -371,11 +371,11 @@ mod tests {
         let (near, fired) = stopped(12, 40, 100.0);
         assert!((4..20).contains(&near) && fired == 40, "{near} {fired}");
         assert_eq!(
-            (stopped(12, 40, 499.0).1, stopped(12, 40, 501.0).1),
+            (stopped(12, 40, 299.0).1, stopped(12, 40, 301.0).1),
             (40, 0)
         );
         // It sees less at night, and needs a platoon.
-        assert_eq!((stopped(0, 40, 199.0).1, stopped(0, 40, 201.0).1), (40, 0));
+        assert_eq!((stopped(0, 40, 119.0).1, stopped(0, 40, 121.0).1), (40, 0));
         assert_eq!(stopped(12, 0, 100.0).1, 0);
     }
 

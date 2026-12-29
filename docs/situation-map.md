@@ -113,7 +113,9 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 **Infantry, tanks and the line**
 
 - Infantry can't pass a line while Finns who aren't running or withdrawing are within 1 km of its way. It has to beat them first, or wait if they all fight others.
-- Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only enemy tanks and anti-tank guns will stop them, and neither is in the game yet.
+- Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only anti-tank guns stop them on the way, and later enemy tanks, which aren't in the game yet.
+- The Finns have two anti-tank guns, in the strongpoints of the main line by the two main roads. A crew waits until tanks are within 500 m and fires [twelve rounds](https://www.jaegerplatoon.net/AT_GUNS1.htm) a minute while someone is there to work the gun.
+- A round stops a light tank 35% of the time right in front of the gun, and never at 800 m. A T-28 is stopped 40% less often. Tanks within 400 m shoot back. A gun that is hit or taken isn't replaced.
 - The Platoon Leader sees the fights of other platoons as they go on: who shoots, how far the attackers have come, where they cut the wire and go through it, and who runs back.
 - Soviets who wait near a strongpoint attack it once it fires at them.
 - Tanks alone can't take a Strategic Point. They drive back when it gets dark. Men who are within 25 m can destroy them.

@@ -38,7 +38,16 @@ The sources support the direction, and the 20% is the game's own number:
 - The generals of both sides have a skill that starts from who really commanded. It grows by 1% per day in the pilot, and by 1% per battle in the wider game.
 - An AI general uses good tactics more often with it. For the player, both count: their decisions and their character's skill, which speeds up the Staff and steadies the men.
 - [The Situation Map and the Sector](situation-map.md) lists the tactics and their effects.
-- Platoon Leaders, squad leaders and soldiers get tactics of their own [later](pilot-plan.md#later-tactics-by-skill-on-the-ground).
+- Soldiers get tactics of their own [later](pilot-plan.md#later-tactics-by-skill-on-the-ground).
+
+### Squad leaders
+
+- Each does three things right or wrong: he keeps his men spread out, lets half of them fire while the others move, and picks a good place for the machine gun.
+- A trained Finnish one does each of them right 60% of the time and a Soviet one 30%. Experience adds up to 30%, and his Standing with his men up to 20%.
+- Men stand 2.6 metres apart in a squad that is led well, and 1.3 metres in one that isn't.
+- Whoever runs while the other half fires is hit 25% less often.
+- A machine gun in a good place reaches 80 metres with its bursts, and 50 metres from any other.
+- The next man takes over when a leader falls. He knows half as much.
 
 ## The player's own character
 

@@ -71,6 +71,8 @@ const LOOKS_EVERY: u64 = steps_in(60);
 const FROM_CLOSE_BY: f32 = 2.0;
 /// Whoever has enemies this close in front of them and behind them is cut off.
 const CUT_OFF_WITHIN: f32 = 600.0;
+/// Whoever is closer than this has stormed the place, and isn't behind it.
+const ON_THE_SPOT: f32 = 50.0;
 /// Enemies this close together are seen as one body.
 const TOGETHER: f32 = 500.0;
 /// A company doesn't write again about enemies this close to those it wrote about this recently,
@@ -2034,7 +2036,7 @@ fn is_cut_off(at: Point, back: f32, enemies: impl Iterator<Item = Point>) -> boo
         let to_the_rear = (enemy.north - at.north) * back;
         if distance <= CUT_OFF_WITHIN {
             // Within 60 degrees of the way back.
-            behind |= to_the_rear > distance / 2.0;
+            behind |= to_the_rear > distance / 2.0 && distance > ON_THE_SPOT;
             in_front |= to_the_rear <= 0.0;
         }
     }
@@ -2243,6 +2245,9 @@ mod tests {
         // Too far away to matter.
         assert!(!is_cut_off(1.0, &[front, at(1_000.0, 1_601.0)]));
         assert!(!is_cut_off(1.0, &[at(1_000.0, 399.0), rear]));
+        // Whoever has just stormed the place is on it, not behind it.
+        assert!(!is_cut_off(1.0, &[front, at(1_000.0, 1_049.0)]));
+        assert!(is_cut_off(1.0, &[front, at(1_000.0, 1_051.0)]));
     }
 
     #[test]
