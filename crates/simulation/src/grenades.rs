@@ -1,6 +1,7 @@
 //! Hand grenades, which squad leaders of both sides carry.
 
 use crate::battle::{Battle, Shot, Spot, Weapon};
+use crate::heavy_fire::Blow;
 use crate::war::steps_in;
 use crate::{Fighter, Look, SeededRandom};
 
@@ -10,9 +11,12 @@ pub(crate) const FUSE: u64 = steps_in(5);
 const FURTHEST: f32 = 37.0;
 const THROWN_AT: f32 = 19.0;
 const GRAVITY: f32 = 9.81;
-/// How far its splinters fly compared with those of a 76 mm shell. They harm hardly anyone beyond 10
-/// metres.
-const SPLINTERS: f32 = 0.35;
+/// It hits as many men as if it hit everyone this close, in metres. Trees are no help so close to it, and
+/// hardly anyone beyond 10 metres is harmed.
+const REACHES: f32 = 5.0;
+/// How much of that is left if it bursts in a trench or someone is in one. Trenches bend every few metres, so
+/// their walls stop most splinters.
+const PAST_A_WALL: f32 = 0.2;
 /// The AI throws it when an enemy is no further off than this, and not at its own feet.
 const THROWS_WITHIN: f32 = 30.0;
 const TOO_CLOSE: f32 = 10.0;
@@ -67,10 +71,13 @@ impl Battle {
             if index == player || man.kit.grenades == 0 || !is_free {
                 continue;
             }
-            let Some(enemy) = self.nearest_enemy(man.role, man.spot) else {
-                continue;
+            let own = self.nearest_enemy(man.role, man.spot);
+            let stranger = self.stranger_before(&man, own).map(|(at, _)| at);
+            let there = match (stranger, own) {
+                (Some(stranger), _) => self.crossfire.strangers[stranger].spot,
+                (None, Some(enemy)) => self.fighters[enemy].spot,
+                (None, None) => continue,
             };
-            let there = self.fighters[enemy].spot;
             let metres = there.distance(man.spot);
             let is_safe = !self.has_friends_at(&man, there);
             let in_reach = (TOO_CLOSE..=THROWS_WITHIN).contains(&metres);
@@ -93,7 +100,11 @@ impl Battle {
                 && other.role.is_soviet() == man.role.is_soviet()
                 && other.spot.distance(there) < TOO_CLOSE
         };
-        self.count(is_friend) > 0
+        let mut strangers = self.crossfire.strangers.iter();
+        let is_friend_elsewhere = strangers.any(|other| {
+            other.is_soviet == man.role.is_soviet() && other.spot.distance(there) < TOO_CLOSE
+        });
+        self.count(is_friend) > 0 || is_friend_elsewhere
     }
 
     /// A grenade hits whoever is close when its fuse has burned down, on either side.
@@ -106,7 +117,30 @@ impl Battle {
             .map(|shot| shot.to)
             .collect();
         for at in bursts {
-            self.splinters_fly(at, SPLINTERS, random);
+            self.grenade_bursts(at, random);
+            self.crossfire.heavy.push((None, Blow::Grenade(at)));
+        }
+    }
+
+    pub(crate) fn grenade_bursts(&mut self, at: Spot, random: &mut SeededRandom) {
+        let is_dug_in = |spot: Spot| self.works.cover_at(spot).is_dug_in();
+        let lands_in_a_trench = is_dug_in(at);
+        let walls: Vec<bool> = self
+            .fighters
+            .iter()
+            .map(|man| is_dug_in(man.spot))
+            .collect();
+        for (man, is_dug_in) in self.fighters.iter_mut().zip(walls) {
+            if man.fallen || !man.is_here() {
+                continue;
+            }
+            let reach = if is_dug_in || lands_in_a_trench {
+                REACHES * PAST_A_WALL
+            } else {
+                REACHES
+            };
+            let chance = (-(man.spot.distance(at) / reach).powi(2)).exp();
+            man.may_fall(chance, random);
         }
     }
 

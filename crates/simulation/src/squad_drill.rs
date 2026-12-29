@@ -117,6 +117,15 @@ impl Leads {
         Self::any(SOVIET_SQUAD_LEADERS, random)
     }
 
+    /// The same for a man who may lead his squad.
+    pub fn of_a_soviet_who_leads(leads: bool, random: &mut SeededRandom) -> Self {
+        let mut its = Self::of_a_soviet(random);
+        if leads {
+            its.is_made_leader(true);
+        }
+        its
+    }
+
     /// He has been made a squad leader, and trained as one of his side is.
     pub fn is_made_leader(&mut self, is_soviet: bool) {
         let trained = if is_soviet {

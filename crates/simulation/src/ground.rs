@@ -78,6 +78,10 @@ pub enum Cover {
 }
 
 impl Cover {
+    pub(crate) fn is_dug_in(self) -> bool {
+        matches!(self, Self::Trench | Self::Bunker)
+    }
+
     /// How much of the chance to be hit by a bullet is left.
     pub(crate) fn chance_left(self) -> f32 {
         match self {

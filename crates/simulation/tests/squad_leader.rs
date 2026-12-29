@@ -281,21 +281,27 @@ fn a_squad_leader_goes_on_the_next_day_and_a_saved_one_exactly_so() {
     let mut session = Session::new(5, Post::SquadLeader);
     assert_eq!(session.post(), Post::SquadLeader);
     while session.war().ending().is_none() {
+        // The War waits each time a fallen player is someone else.
+        session.clock.set_paused(false);
         session.advance(10.0);
     }
     let verdict = session.war().verdict().unwrap();
     let before = session.war().player_relations().standing;
-    session.next_day();
+    let is_someone_else = session.next_day();
     assert_eq!(session.post(), Post::SquadLeader);
     let after = session.war().player_relations().standing;
-    if !session.war().battle().player().fallen && verdict.standing != 0 {
+    if !is_someone_else && verdict.standing != 0 {
         assert!(after == (before + verdict.standing).clamp(0, 100) || after == 50);
     }
     let mut loaded = Session::load(&session.save()).unwrap();
+    let morning = session.war().steps();
     for _ in 0..200 {
-        session.advance(1.0);
-        loaded.advance(1.0);
+        for war in [&mut session, &mut loaded] {
+            war.clock.set_paused(false);
+            war.advance(1.0);
+        }
     }
+    assert!(session.war().steps() > morning);
     assert_eq!(session.front(), loaded.front());
 }
 

@@ -99,13 +99,31 @@ fn tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire() {
 #[test]
 fn squads_that_keep_down_hold_their_fire() {
     let mut quiet = 0;
-    for mut war in first_attacks(12) {
+    for mut war in first_attacks(24) {
         keep_down(&mut war, true);
         assert!((0..war.battle().squads()).all(|squad| war.battle().is_down(squad)));
         let before = war.battle().soviet_losses();
-        play(&mut war, MINUTE);
+        // Whoever comes closer than this has found them, and they defend themselves.
+        let mut are_found = false;
+        for _ in 0..MINUTE {
+            war.step();
+            let men = war.battle().fighters();
+            let standing = |man: &&Fighter| !man.fallen;
+            let ours = men
+                .iter()
+                .filter(standing)
+                .filter(|man| !man.role.is_soviet());
+            let theirs = men
+                .iter()
+                .filter(standing)
+                .filter(|man| man.role.is_soviet());
+            are_found |= theirs.clone().any(|soviet| {
+                let mut ours = ours.clone();
+                ours.any(|man| man.spot.distance(soviet.spot) <= 25.0)
+            });
+        }
         // A shell can kill the leader, and then the squads decide for themselves.
-        if war.battle().leader().fallen {
+        if war.battle().leader().fallen || are_found {
             continue;
         }
         quiet += 1;
