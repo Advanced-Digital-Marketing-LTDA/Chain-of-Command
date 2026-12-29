@@ -49,7 +49,7 @@ The part of the front that a Division General commands in the pilot: the ground 
 _Avoid_: Zone, region, area
 
 **Unit**:
-A company of three platoons that a Division General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
+A company of six platoons that a Division General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
 _Avoid_: Group, army, squad
 
 **Strategic Point**:

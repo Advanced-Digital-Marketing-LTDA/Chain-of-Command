@@ -20,7 +20,7 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | Phase | Levels | With them |
 | --- | --- | --- |
 | 1. The pilot | Division General, Platoon Leader, Squad Leader | Only Summa |
-| 2. After the pilot | Soldier first, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
+| 2. After the pilot | Soldier, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
 | 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today |
 | 4. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
 | 5. Larger Wars | All eight | [Stealth, special missions, air command and their consequences](phase-5.md), Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
@@ -62,7 +62,7 @@ Each level gets a smaller piece of the same map, and commands only the units one
 | Supreme Commander | The whole border, [1,340 km](https://en.wikipedia.org/wiki/Winter_War) | The Army of the Isthmus, and IV Corps directly |
 | Army General | The Karelian Isthmus | [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus) |
 | Corps General | II Corps: [the right half of the Isthmus front](https://en.wikipedia.org/wiki/Winter_War), with Summa and Viipuri | [Its divisions](https://en.wikipedia.org/wiki/II_Corps_(Winter_War)), among them the 4th and 5th |
-| Division General | 5th Division: [the line between Lake Muolaanjärvi and Kuolemajärvi](https://en.wikipedia.org/wiki/5th_Division_(Winter_War)) | Its companies. The pilot has six, on a map of 7 by 6 km |
+| Division General | 5th Division: [the line between Lake Muolaanjärvi and Kuolemajärvi](https://en.wikipedia.org/wiki/5th_Division_(Winter_War)) | Its companies. The pilot has nine, one of its three regiments, on a map of 7 by 6 km |
 | Platoon Leader | One trench and its strongpoint | Four squads and a reserve |
 | Squad Leader | The ground the squad can see | One squad |
 

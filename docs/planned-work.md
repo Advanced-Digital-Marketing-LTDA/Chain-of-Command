@@ -15,9 +15,9 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 [The command levels](command-levels.md#when-each-level-comes) has the phases.
 
-**Phase 2**
+**Phase 2**, in the steps of [The full Winter War](winter-war-plan.md)
 
-- **Soldier:** a first-person shooter as any Finnish soldier the player picks, with [tactics by skill](pilot-plan.md#later-tactics-by-skill-on-the-ground) for the AI ones. This comes first.
+- **Soldier:** a first-person shooter as any Finnish soldier the player picks, with [tactics by skill](pilot-plan.md#later-tactics-by-skill-on-the-ground) for the AI ones.
 - **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
 - **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
 - **Air force, anti-aircraft guns, weather and daylight:** [The whole front](whole-front.md#aircraft) has the rules.
