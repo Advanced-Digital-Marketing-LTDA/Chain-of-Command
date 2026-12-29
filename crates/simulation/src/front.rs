@@ -1274,7 +1274,7 @@ mod tests {
     #[test]
     fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back() {
         let mut front = Front::new(1);
-        let mut damaged = Works::new();
+        let mut damaged = front.war.battle().works().clone();
         damaged.bunkers_mut()[0].destroyed = true;
         let site = front.site;
         front.war.is_measured_from(&site, &site, damaged.clone());

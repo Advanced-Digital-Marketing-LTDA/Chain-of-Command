@@ -308,6 +308,7 @@ mod tests {
             let (mut battle, _) = duel(Model::T26, spot, 0);
             battle.tanks[0].state = TankState::Attacking;
             battle.fighters.retain(|man| man.role == Role::Leader);
+            battle.works.tank_gun.as_mut().unwrap().fires(MINUTE);
             let mut events = Vec::new();
             let random = &mut SeededRandom::new(seed);
             for now in MINUTE..MINUTE + STAYS_ENGAGED {
