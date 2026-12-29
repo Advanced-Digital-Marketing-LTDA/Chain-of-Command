@@ -664,6 +664,24 @@ mod tests {
     }
 
     #[test]
+    fn a_squad_that_trusts_its_leader_carries_out_a_command_at_once() {
+        let mut relations = *war().relations();
+        relations.trust = 100;
+        let mut war = War::on(1, Post::PlatoonLeader, relations);
+        let command = Command::CallSquad(0);
+        war.command(command);
+        assert!(!war.hesitates(0));
+        let (_, event) = last(&war);
+        assert_eq!(
+            (event.who, event.what),
+            (war.trace.squad(0), What::CarriesOut(command))
+        );
+        let told = war.trace.get(event.causes[0]);
+        assert_eq!(told.what, What::Commands(command));
+        assert!(told.by_the_player);
+    }
+
+    #[test]
     fn a_squad_that_hesitates_answers_the_command_it_was_given() {
         let commands = [Command::CallSquad(0), Command::KeepDown(0, true)];
         let (mut follows, mut refuses) = (0, 0);

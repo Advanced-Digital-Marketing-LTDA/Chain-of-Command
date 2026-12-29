@@ -508,6 +508,14 @@ impl Sector {
         }
         let old: Moves = before.iter().map(|(moves, to, _)| (*moves, *to)).collect();
         self.soviets_change(&old, &[plan]);
+        for (group, (was, _)) in old.into_iter().enumerate() {
+            // Those who go on waiting set out by the new plan.
+            let its = &self.army.groups[group];
+            if its.is_there() && was == Move::Waits && its.moves().0 == was {
+                self.trace
+                    .is_also_because(Thing::Post(Who::Soviets(group)), plan);
+            }
+        }
     }
 
     fn group_is_there_because(&mut self, group: usize, id: EventId) {
@@ -1253,6 +1261,28 @@ mod tests {
         let before = sector.soviets_do();
         sector.soviets_change(&before, &[]);
         assert_eq!(sector.trace.all().last().unwrap().0, moved, "only once");
+    }
+
+    #[test]
+    fn soviets_who_go_on_waiting_set_out_by_the_new_plan() {
+        let mut sector = sector();
+        let waits = |sector: &Sector, group: usize| {
+            let its = &sector.army.groups[group];
+            its.is_there() && its.moves().0 == Move::Waits
+        };
+        let mut groups = 0..sector.army.groups.len();
+        let group = groups.find(|it| waits(&sector, *it)).expect("some wait");
+        let post = Thing::Post(Who::Soviets(group));
+        let first = sector.trace.why(post);
+        let before = sector.soviets_before_a_plan();
+        sector.soviets_have_a_plan(&before);
+        let plan = sector.trace.why(Thing::Plan)[0];
+        assert_eq!(sector.trace.why(post), [first[0], plan]);
+        let moving = (0..sector.army.groups.len()).filter(|it| !waits(&sector, *it));
+        for group in moving {
+            let post = Thing::Post(Who::Soviets(group));
+            assert!(!sector.trace.why(post).contains(&plan));
+        }
     }
 
     #[test]

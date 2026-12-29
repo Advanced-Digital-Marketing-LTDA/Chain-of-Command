@@ -723,6 +723,7 @@ impl War {
                 self.hesitating.push((made_up_at.max(after), command, told));
                 return;
             }
+            self.has_made_up_its_mind(command, told, false);
         }
         self.carry_out(command);
     }
