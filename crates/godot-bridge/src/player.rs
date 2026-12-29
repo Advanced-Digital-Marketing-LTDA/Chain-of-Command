@@ -1,7 +1,7 @@
 //! Who the player is, what they do in first person and what they hear as the leader of a squad.
 
 use godot::prelude::*;
-use simulation::{Command, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War};
+use simulation::{Command, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War, Weapon};
 
 use crate::{
     WarSession, claim_name, count, land, map, mood_name, on_the_ground, seasoning_name, spot, whole,
@@ -100,7 +100,7 @@ impl WarSession {
     }
 
     /// Fires where the player looks, from their eyes. Returns where the bullet struck, or nothing if the
-    /// rifle wasn't ready.
+    /// rifle wasn't ready or the player threw a charge instead.
     #[func]
     fn fire(&mut self, heading: f32, pitch: f32, sights: bool) -> PackedVector3Array {
         let heading = heading - self.session.front().site().turn();
@@ -114,7 +114,9 @@ impl WarSession {
         let war = self.session.war();
         let player = war.battle().player();
         let mut shots = war.battle().shots().iter().rev();
-        let shot = shots.find(|shot| shot.from == player.spot && shot.age(war.steps()) == 0);
+        let shot = shots.find(|shot| {
+            shot.weapon == Weapon::Rifle && shot.from == player.spot && shot.age(war.steps()) == 0
+        });
         let struck = shot.filter(|_| was_ready);
         let place = |shot: &simulation::Shot| on_the_ground(self.drawn(shot.to), shot.ends_above);
         struck.map(place).into_iter().collect()
