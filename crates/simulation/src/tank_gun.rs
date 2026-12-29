@@ -330,6 +330,7 @@ impl Sector {
             from,
             to,
             bursts: None,
+            fired: shot,
         });
         if self.random.chance(stops_at(away) * AGAINST_ANY_TANK) {
             self.loses_a_tank(target);

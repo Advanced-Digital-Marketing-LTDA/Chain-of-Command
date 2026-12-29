@@ -277,6 +277,8 @@ pub(crate) enum Thing {
     GunsFired,
     /// The last shells that this side's guns got.
     GunsSupplied(Who),
+    /// Shells that have hit them where men fight one by one, until those losses are counted.
+    Shelled(Who),
     /// The last shells from the tanks of a group.
     TanksShell(usize),
     Depots,
@@ -537,6 +539,7 @@ impl Trace {
             Thing::Post(who),
             Thing::Order(who),
             Thing::Fight(who),
+            Thing::Shelled(who),
             Thing::Nerves(who),
             Thing::Goods(who),
             Thing::Comfort(who),

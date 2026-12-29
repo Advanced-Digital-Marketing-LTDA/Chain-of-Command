@@ -472,9 +472,21 @@ impl WarSession {
     /// One event: when it began and ended, in words, what led to it and what came of it.
     #[func]
     fn event(&self, number: i32) -> VarDictionary {
+        let mut told = self.event_and_causes(number);
         let trace = self.session.sector().trace();
         let found = trace.numbered(crate::whole(number));
-        let (id, event) = found.expect("GDScript only asks for events that there are");
+        let (id, _) = found.expect("GDScript only asks for events that there are");
+        let effects: PackedInt32Array = trace.effects(id).map(self::number).collect();
+        told.set("effects", &effects);
+        told
+    }
+
+    /// The same without what came of it, which takes long to find for every event.
+    #[func]
+    fn event_and_causes(&self, number: i32) -> VarDictionary {
+        let trace = self.session.sector().trace();
+        let found = trace.numbered(crate::whole(number));
+        let (_, event) = found.expect("GDScript only asks for events that there are");
         let Happening {
             at,
             until,
@@ -483,8 +495,7 @@ impl WarSession {
             ref causes,
             by_the_player,
         } = *event;
-        let numbers =
-            |ids: Vec<EventId>| -> PackedInt32Array { ids.into_iter().map(self::number).collect() };
+        let causes: PackedInt32Array = causes.iter().copied().map(self::number).collect();
         let mut told = vdict! {
             "began" => self.time_at(at),
             "ended" => self.time_at(until),
@@ -492,8 +503,7 @@ impl WarSession {
             "level" => level(who),
             "what" => words(what),
             "by_the_player" => by_the_player,
-            "causes" => &numbers(causes.clone()),
-            "effects" => &numbers(trace.effects(id).collect()),
+            "causes" => &causes,
         };
         if let Some(place) = place(what) {
             told.set("place", map::vector(place));

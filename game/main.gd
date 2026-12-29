@@ -89,8 +89,10 @@ const LOOK_AHEAD := 16.0
 const SCREEN_TO_GROUND := -PI / 4.0
 
 @export var save_path := "user://war.json"
-## Where the play log goes. The game that people download writes it next to itself.
+## Where the play log goes. The game that people download writes it next to itself. Every game overwrites it.
 @export var log_path := ""
+## Where everything that has happened and why goes, so that it can be sent to someone. It is overwritten too.
+@export var history_path := ""
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -128,6 +130,7 @@ func _notification(what: int) -> void:
 		return
 	if war != null and not war.reloads():
 		_save_over_this_war()
+	_write_the_history()
 	if _log.path:
 		print("The play log is in ", _log.path)
 	_log.close()
@@ -161,8 +164,9 @@ func _ready() -> void:
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
 	if OS.has_feature("template"):
-		var now := Time.get_datetime_string_from_system().replace(":", "-")
-		log_path = OS.get_executable_path().get_base_dir().path_join("play-log-%s.txt" % now)
+		var here := OS.get_executable_path().get_base_dir()
+		log_path = here.path_join("play-log.txt")
+		history_path = here.path_join("history.txt")
 	if war == null:
 		_choose_post()
 	else:
@@ -248,6 +252,7 @@ func start_war(post: String, reloads: bool) -> void:
 
 
 func start_next_day() -> void:
+	_write_the_history()
 	var is_someone_else := war.next_day()
 	if war.winner():
 		_day_end.show_result(war)
@@ -348,11 +353,20 @@ func show_causes() -> void:
 func save_war() -> void:
 	if war == null:
 		return
+	_write_the_history()
 	var error := SaveFile.write(save_path, war.save())
 	if error == OK:
 		_hud.announce("War saved.")
 	else:
 		_hud.announce("The war wasn't saved: %s." % error_string(error))
+
+
+func _write_the_history() -> void:
+	if war == null or history_path.is_empty():
+		return
+	var error := SaveFile.write(history_path, WarText.history(war))
+	if error != OK:
+		push_error("The history wasn't written: %s." % error_string(error))
 
 
 func load_war() -> void:

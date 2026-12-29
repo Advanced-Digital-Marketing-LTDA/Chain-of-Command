@@ -12,6 +12,7 @@ use crate::neighbours::{Fight, Harm};
 use crate::nerves::Nerves;
 use crate::squad_drill::Leads;
 use crate::tank::Tank;
+use crate::trace::{self, Thing};
 use crate::war::steps_in;
 use crate::{
     Fighter, Formation, Front, PLATOONS, Role, SeededRandom, Side, Site, Spot, UnitBattle,
@@ -126,6 +127,14 @@ impl Band {
             (man.spot, man.was) = (man.goal, man.goal);
         }
         band
+    }
+
+    /// Who they are for whoever asks what caused something.
+    pub(crate) fn who(&self) -> trace::Who {
+        match self.who {
+            Who::Soviets(group) => trace::Who::Soviets(group),
+            Who::Finns(unit, platoon) => trace::Who::Platoon(unit, platoon),
+        }
     }
 
     /// The first who is really there.
@@ -475,6 +484,8 @@ impl Front {
         for index in 0..self.bands.len() {
             let who = self.bands[index].who;
             let first = self.bands[index].first();
+            let shells = Thing::Shelled(self.bands[index].who());
+            let shells = self.sector.trace.is_over(shells);
             for man in (first..self.bands[index].battle.fighters.len()).rev() {
                 let band = &mut self.bands[index];
                 if !band.battle.fighters[man].fallen {
@@ -486,11 +497,13 @@ impl Front {
                 let at = band.site.point(band.battle.fighters.remove(man).spot);
                 match who {
                     Who::Soviets(group) => {
-                        let because = self.sector.finns_there(at);
+                        let mut because = self.sector.finns_there(at);
+                        because.extend(&shells);
                         self.sector.soviet_falls(group, man - first, at, &because);
                     }
                     Who::Finns(unit, platoon) => {
-                        let because = self.sector.soviets_there(at);
+                        let mut because = self.sector.soviets_there(at);
+                        because.extend(&shells);
                         self.sector.finn_falls((unit, platoon), at, &because);
                     }
                 }

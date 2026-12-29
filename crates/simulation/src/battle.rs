@@ -679,6 +679,11 @@ impl Battle {
         self.count(|man| man.role.is_in_the_platoon() && !man.fallen)
     }
 
+    /// How many of both sides have not fallen.
+    pub(crate) fn standing(&self) -> usize {
+        self.count(|man| !man.fallen)
+    }
+
     /// Soviets from the sector attack at this time.
     pub(crate) fn will_be_attacked(&mut self, at: u64, attackers: Attackers) {
         self.next_wave_at = at;

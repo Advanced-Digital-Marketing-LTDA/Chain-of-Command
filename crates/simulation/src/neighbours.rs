@@ -14,6 +14,7 @@ use crate::nerves::Nerves;
 use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
 use crate::terrain::Point;
+use crate::trace::{Thing, Who};
 use crate::unit_battle::ATTACKS_START_AT;
 use crate::war::steps_in;
 use crate::wounds::Part;
@@ -707,8 +708,24 @@ impl Front {
             self.war.battle.is_seen_shelling(from, to, now);
             let Some(throws) = shell.bursts else { continue };
             for there in self.all_fights() {
-                let at = self.fight(there).1.spot(shell.to);
+                let (battle, its, _) = self.fight(there);
+                let at = its.spot(shell.to);
+                // The player's fight sees only in its next step whom the shell hits.
+                let is_close = battle.splinters_reach(at, throws);
+                let before = battle.standing();
                 self.strikes(there, Blow::Bursts(at, throws));
+                let falls = self.fight(there).0.standing() < before;
+                let (whom, is_hit) = match there {
+                    Fight::OfThePlayer => (Thing::UnderFire, is_close),
+                    Fight::Neighbour(index) => {
+                        let (unit, platoon) = self.neighbours[index].platoon;
+                        (Thing::Shelled(Who::Platoon(unit, platoon)), falls)
+                    }
+                    Fight::Band(index) => (Thing::Shelled(self.bands[index].who()), falls),
+                };
+                if is_hit {
+                    self.sector.trace.is_also_because(whom, shell.fired);
+                }
             }
         }
     }

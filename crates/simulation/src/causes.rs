@@ -152,8 +152,13 @@ impl Sector {
     /// Whatever has changed in this platoon happened because of this.
     pub(crate) fn platoon_fares(&mut self, which: Which, because: &[EventId]) -> Option<EventId> {
         let shape = of_platoon(self.platoon(which));
-        let because = because.iter().copied();
-        self.trace.fares(self.steps, who(which), shape, because)
+        let shells = self.trace.why(Thing::Shelled(who(which)));
+        let because = because.iter().copied().chain(shells);
+        let changed = self.trace.fares(self.steps, who(which), shape, because);
+        if changed.is_some() {
+            self.trace.is_over(Thing::Shelled(who(which)));
+        }
+        changed
     }
 
     /// The same for a company, except for the platoon that is fought man by man, which sees to itself.

@@ -1050,7 +1050,7 @@ impl War {
                 alerts.push(Alert::WireCut);
             }
         }
-        let is_shelled = shell.is_some() || ours.is_some();
+        let is_shelled = self.trace.has(Thing::UnderFire);
         let is_a_second = now.is_multiple_of(u64::from(Self::STEPS_PER_SECOND));
         if is_shelled || !events.is_empty() || is_a_second {
             self.squads_fare(&[]);

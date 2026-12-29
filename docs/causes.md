@@ -6,6 +6,8 @@ Everything that happens in the War remembers what led to it. Any result can be f
 
 F6 or the Causes button shows everything that has happened, newest first, from any Post. Time stands still meanwhile. The buttons at the top choose whose events and which kind are listed. A click on an event shows what led to it and what came of it, three steps each way, and every one of those can be clicked in turn.
 
+The game also writes all of it to `history.txt` next to itself, whenever the war is saved, a day ends or the game is closed. It is always the same file, so it never piles up, and it is there to be sent to whoever checks the game.
+
 It is a tool for checking the game. It shows the truth, not what the player's Post knows. The numbers are those that the battle uses.
 
 An example from a battle: Soviet tanks shell a platoon of the 5th Company, it loses men and Morale, and at midnight the company's commander trusts the Branch General less. The shelling goes back to the plan of the Soviet commander on the first morning.

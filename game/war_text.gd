@@ -349,6 +349,20 @@ static func event(told: Dictionary) -> String:
 	return "%s, %s  %s: %s" % [date(told.began), when, who, what]
 
 
+## Everything that has happened in a war, a line for each event, such as
+## "#214  1 December, 16:23  5th Company: gets supplies  because of #198".
+static func history(war: WarSession) -> String:
+	var lines := PackedStringArray()
+	for number in war.event_count():
+		var told := war.event_and_causes(number)
+		var line := "#%d  %s" % [number, event(told)]
+		var causes: PackedInt32Array = told.causes
+		if causes:
+			line += "  because of " + ", ".join(Array(causes).map(func(cause: int) -> String: return "#%d" % cause))
+		lines.append(line)
+	return "\n".join(lines) + "\n"
+
+
 ## A place in words, such as "0.8 km north of Summa".
 static func where(place: Vector2i) -> String:
 	var nearest: Dictionary = _names[0]
