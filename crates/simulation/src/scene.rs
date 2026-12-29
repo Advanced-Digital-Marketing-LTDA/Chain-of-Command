@@ -314,17 +314,30 @@ impl TheDead {
     /// anyone has fallen there.
     pub fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) -> bool {
         let mut fell = self.in_the_ranks.iter();
-        let Some((_, _, at)) = fell.find(|it| (it.0, it.1) == (who, place)) else {
-            return false;
-        };
-        let body = Dead {
-            side: who.0,
-            at: *at,
-        };
+        let fell = fell.position(|it| (it.0, it.1) == (who, place));
+        fell.is_some_and(|index| {
+            self.lies(index, there);
+            true
+        })
+    }
+
+    /// Someone on his way to another group is needed there no more, because as many have fallen in it just
+    /// now. He is the one of them who lies closest.
+    pub fn fell_on_his_way(&mut self, side: Side, there: Point) {
+        let all = self.in_the_ranks.iter().enumerate();
+        let its = all.filter(|(_, it)| it.0.0 == side);
+        let away = its.map(|(index, it)| (index, it.2.distance(there)));
+        if let Some((index, _)) = away.min_by(|a, b| a.1.total_cmp(&b.1)) {
+            self.lies(index, there);
+        }
+    }
+
+    fn lies(&mut self, index: usize, there: Point) {
+        let ((side, _), _, at) = self.in_the_ranks.swap_remove(index);
+        let body = Dead { side, at };
         if let Some(dead) = self.all.iter_mut().rfind(|it| **it == body) {
             dead.at = there;
         }
-        true
     }
 
     /// The sector goes on.

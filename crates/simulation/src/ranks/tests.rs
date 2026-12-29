@@ -1,0 +1,357 @@
+use super::*;
+use crate::day::NOON;
+use crate::soviets::Doing;
+use crate::war::steps_in;
+use crate::{Answer, Command, Seat};
+
+const PIECE: u64 = UnitBattle::PIECE;
+
+/// The leader of a squad with only one group of so many Soviets, who wait this far south of the platoon.
+fn with_soviets(metres: f32, men: usize) -> Front {
+    let mut front = Front::of_a_squad_leader(1).without_soviets_at(NOON);
+    let at = front.site.line();
+    let group = &mut front.sector.army.groups[0];
+    (group.men, group.doing, group.guards) = (men, Doing::Waiting(u64::MAX), false);
+    group.at = Point {
+        north: at.north - metres,
+        ..at
+    };
+    front.ranks_go_on();
+    front
+}
+
+/// The same with 20 of them, and 10 more in another group next to them.
+fn with_two_groups() -> Front {
+    let mut front = with_soviets(350.0, 20);
+    let at = front.sector.army.groups[0].at;
+    let other = &mut front.sector.army.groups[1];
+    (other.men, other.doing) = (10, Doing::Waiting(u64::MAX));
+    other.at = Point {
+        east: at.east + 90.0,
+        ..at
+    };
+    front.ranks_go_on();
+    front
+}
+
+/// 30 of them who are on their way to another place.
+fn on_their_way() -> Front {
+    let mut front = with_soviets(350.0, 30);
+    front.sector.army.groups[0].at.east += 50.0;
+    front.ranks_go_on();
+    front.sector.steps += PIECE;
+    front
+}
+
+fn are_all_among(some: &[Point], all: &[Point]) -> bool {
+    let is_there = |it: &Point| all.iter().any(|other| other.distance(*it) < 0.1);
+    some.iter().all(is_there)
+}
+
+fn places(front: &Front, part: f32) -> Vec<Point> {
+    let all = front.others(part);
+    let soviets = all.iter().filter(|it| it.formation.side == Side::Soviets);
+    soviets.flat_map(|it| it.formation.men_in_it()).collect()
+}
+
+fn sum_of_ways(before: &[Point], after: &[Point]) -> f32 {
+    let ways = before.iter().zip(after).map(|(a, b)| a.distance(*b));
+    ways.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_group_that_is_moved_far_goes_there_at_a_run() {
+    let mut front = with_soviets(350.0, 30);
+    front.sector.army.groups[0].at.east += 50.0;
+    let before = places(&front, 0.0);
+    assert_eq!(before.len(), 30);
+    front.ranks_go_on();
+    assert!(sum_of_ways(&before, &places(&front, 0.0)) < 0.1);
+    // Halfway through a piece they have gone half of what they can run.
+    front.sector.steps += PIECE / 2;
+    let half = places(&front, 0.0);
+    assert!((sum_of_ways(&before, &half) - 10.0).abs() < 0.1);
+    assert!((sum_of_ways(&half, &places(&front, 1.0)) - 0.2).abs() < 0.01);
+    let stride = &front.others(0.0)[0].strides[0];
+    assert!((stride.0 - 4.0).abs() < 0.01, "{stride:?}");
+    assert!((stride.1 - std::f32::consts::FRAC_PI_2).abs() < 0.01);
+    for _ in 0..4 {
+        front.sector.steps += PIECE;
+        front.ranks_go_on();
+    }
+    let there: Vec<Point> = front.sector.formation_of_soviets(0).men_in_it().collect();
+    front.sector.steps += PIECE;
+    assert!(sum_of_ways(&there, &places(&front, 0.0)) < 0.1);
+    assert!(front.others(0.0)[0].strides[0].0 < 0.01);
+}
+
+#[test]
+fn whoever_joins_another_group_walks_over_to_it() {
+    let mut front = with_two_groups();
+    let before = places(&front, 0.0);
+    front.sector.army.groups[0].men = 30;
+    front.sector.army.groups[1].men = 0;
+    front.ranks_go_on();
+    let after = places(&front, 0.0);
+    assert_eq!((before.len(), after.len()), (30, 30));
+    assert_eq!(front.others(0.0).len(), front.ranks.len());
+    assert!(are_all_among(&after, &before));
+}
+
+#[test]
+fn whoever_falls_while_he_joins_another_group_lies_where_he_was() {
+    for (joins, falls) in [(10, 2), (4, 0)] {
+        let mut front = with_two_groups();
+        let before = places(&front, 0.0);
+        front.sector.army.groups[1].men = 10 - joins;
+        front.sector.army.groups[0].men = 20 + joins - falls;
+        front.sector.soviets_fall(0, falls);
+        front.ranks_go_on();
+        let mut after = places(&front, 0.0);
+        after.extend(front.others_dead().iter().map(|it| it.at));
+        assert_eq!((before.len(), after.len()), (30, 30));
+        assert!(are_all_among(&before, &after));
+    }
+}
+
+#[test]
+fn a_man_who_falls_on_his_way_lies_where_he_was() {
+    let mut front = on_their_way();
+    let last = places(&front, 0.0)[29];
+    front.sector.army.groups[0].men = 29;
+    front.sector.soviets_fall(0, 1);
+    assert!(front.others_dead()[0].at.distance(last) > 20.0);
+    front.ranks_go_on();
+    assert_eq!(places(&front, 0.0).len(), 29);
+    assert!(front.others_dead()[0].at.distance(last) < 0.1);
+}
+
+#[test]
+fn a_whole_group_that_falls_lies_where_it_was_and_nobody_joins_another() {
+    let mut front = on_their_way();
+    let last = places(&front, 0.0);
+    front.sector.army.groups[0].men = 0;
+    front.sector.soviets_fall(0, 30);
+    front.ranks_go_on();
+    assert!(places(&front, 0.0).is_empty());
+    let dead: Vec<Point> = front.others_dead().iter().map(|it| it.at).collect();
+    assert_eq!(dead.len(), 30);
+    assert!(sum_of_ways(&last, &dead) < 0.1);
+}
+
+#[test]
+fn whoever_falls_as_a_fight_begins_lies_where_he_was() {
+    let mut front = with_soviets(100.0, 50);
+    let soviets = front.sector.soviets()[0].as_attackers();
+    let battle = &mut front.war.battle;
+    battle.will_be_attacked(NOON, soviets);
+    battle.step(NOON, &mut front.random);
+    let its = battle.fighters.iter_mut();
+    let first = its.into_iter().find(|man| man.role.is_soviet());
+    first.expect("they attack").fallen = true;
+    let was: Vec<Spot> = (0..50).map(|man| Spot::new(man as f32, -90.0)).collect();
+    battle.begins_from(Side::Soviets, (&was, &[]));
+    let men = battle.fighters.iter().filter(|man| man.role.is_soviet());
+    assert!(men.map(|man| man.spot).eq(was));
+}
+
+#[test]
+fn a_platoon_that_the_player_takes_over_begins_where_it_is_and_is_there_once() {
+    let mut front = with_soviets(350.0, 30);
+    let is_near = |it: &&Rank| it.formation.side == Side::Finns && it.men.len() > 20;
+    let near = front.ranks.iter().find(is_near).expect("others are near");
+    let (_, number) = near.who();
+    let mut men = near.clone().places(front.sector.steps()).0;
+    for man in &mut men {
+        man.north -= 30.0;
+    }
+    front.takes_from_the_ranks((Side::Finns, number));
+    front.go_back_to_the_ranks((Side::Finns, number), (men.clone(), Vec::new()));
+    front.take(Seat::Platoon(number / PLATOONS, number % PLATOONS));
+    let leader = front.site.point(front.war.battle().leader().spot);
+    assert!(leader.distance(men[0]) < 0.1);
+    let is_drawn = |front: &Front, number: usize| {
+        let all = front.others(0.0);
+        let mut finns = all.iter().filter(|it| it.formation.side == Side::Finns);
+        finns.any(|it| it.formation.number == number)
+    };
+    assert!(!is_drawn(&front, number));
+    // Leading the whole sector for a while changes nothing about that.
+    let platoon = front.seat();
+    front.take(Seat::BranchGeneral);
+    assert!(front.others(0.0).is_empty());
+    front.take(platoon);
+    assert!(!is_drawn(&front, number) && !front.others(0.0).is_empty());
+}
+
+#[test]
+fn whoever_the_player_hits_is_gone_from_the_ranks() {
+    let mut front = with_soviets(350.0, 30);
+    let group = &front.others(0.0)[0].formation;
+    let hit = group.hit(4);
+    front.others_lose(hit);
+    assert_eq!(
+        (places(&front, 0.0).len(), front.sector.soviets()[0].men),
+        (29, 29)
+    );
+    assert!(
+        places(&front, 0.0)
+            .iter()
+            .all(|it| it.distance(hit.at) > 1.0)
+    );
+    front.ranks_go_on();
+    assert_eq!(places(&front, 0.0).len(), 29);
+}
+
+#[test]
+fn soviets_behind_a_barrage_come_closer_in_time_and_nobody_jumps() {
+    let mut front = with_soviets(200.0, 50);
+    front.looks_for_bands();
+    front.met = Some(0);
+    let soviets = front.sector.soviets()[0].as_attackers();
+    front.war.is_attacked_by(soviets, true);
+    let away = |front: &Front| {
+        let at = front.formation((Side::Soviets, 0)).at;
+        front.site.line().distance(at)
+    };
+    assert!((away(&front) - 200.0).abs() < 0.1 && front.awaits_a_wave());
+    front
+        .war
+        .goes_on_at(front.war.battle().next_wave_at() - steps_in(30));
+    let close = away(&front);
+    assert!((70.0..120.0).contains(&close), "{close}");
+    // Two of them fall before they set out.
+    front.bands[0].battle_mut().fighters[1].fallen = true;
+    front.bands[0].battle_mut().fighters[2].fallen = true;
+    let band = &front.bands[0];
+    let men = band.battle().fighters()[3..].iter();
+    let before: Vec<Point> = men.map(|man| band.site().point(man.spot)).collect();
+    front.bands_lose_their_fallen();
+    front.war.goes_on_at(front.war.battle().next_wave_at() - 1);
+    front.wave_sets_out();
+    assert!(front.bands.is_empty());
+    front.war.step();
+    assert!(!front.awaits_a_wave());
+    let men = front.war.battle().fighters().iter();
+    let men = men.filter(|man| man.role.is_soviet());
+    let after: Vec<Point> = men.map(|man| front.site.point(man.spot)).collect();
+    assert_eq!(after.len(), 48);
+    assert!(sum_of_ways(&before, &after) < 1.0);
+}
+
+/// Two men and two tanks have left the fight against the platoon. One of each goes home from 90 metres
+/// away, and the other has got past it.
+fn with_departed() -> Front {
+    let mut front = with_soviets(100.0, 50);
+    front.met = Some(0);
+    let soviets = front.sector.soviets()[0].as_attackers();
+    front.war.is_attacked_by(soviets, false);
+    front.wave_sets_out();
+    front.war.step();
+    assert!(places(&front, 0.0).is_empty());
+    let gone = vec![
+        (Spot::new(3.0, -90.0), true),
+        (Spot::new(-3.0, 50.0), false),
+    ];
+    let departed = Departed {
+        men: gone.clone(),
+        tanks: gone,
+    };
+    front.departed_walk_on(0, departed, front.site);
+    front
+}
+
+fn of_the_soviets(front: &Front) -> Formation {
+    let mut all = front.others(0.0).into_iter().map(|it| it.formation);
+    all.find(|it| it.side == Side::Soviets)
+        .expect("they are there")
+}
+
+#[test]
+fn soviets_who_have_left_a_fight_go_on() {
+    let mut front = with_departed();
+    for _ in 0..2 {
+        front.sector.steps += PIECE;
+        front.ranks_go_on();
+    }
+    let its = of_the_soviets(&front);
+    let men: Vec<Point> = its.men_in_it().collect();
+    let tanks: Vec<Point> = its.tanks_in_it().collect();
+    for (all, pace) in [(men, ATTACK), (tanks, DRIVE)] {
+        let went = 2.0 * pace * PIECE as f32;
+        let there = [-90.0 - went, 50.0 + went];
+        for (at, z) in all.into_iter().zip(there) {
+            assert!((front.site.spot(at).z - z).abs() < 0.1, "{at:?} {z}");
+        }
+    }
+}
+
+#[test]
+fn soviets_who_have_left_a_fight_can_still_be_hit() {
+    let mut front = with_departed();
+    let left = front.war.battle().wave_left().0;
+    let hit = of_the_soviets(&front).hit(0);
+    front.others_lose(hit);
+    assert_eq!(front.war.battle().wave_left().0, left - 1);
+    assert_eq!(places(&front, 0.0).len(), 1);
+    assert_eq!(front.others_dead().len(), 1);
+    // The sector counts them once the fight is over.
+    assert_eq!(front.sector.soviets()[0].men, 50);
+}
+
+/// Everyone near the player who still stands, wherever the game keeps him, and everyone who fell.
+fn soviets_near(front: &Front) -> (Vec<Point>, Vec<Point>) {
+    let mut alive = places(front, 0.0);
+    let mut fallen: Vec<Point> = front.others_dead().iter().map(|it| it.at).collect();
+    let bands = front.bands().iter().map(|it| (it.battle(), it.site()));
+    let fights = front.neighbours().iter().map(|it| (it.battle(), it.site()));
+    let own = (front.war().battle(), front.site());
+    for (battle, site) in fights.chain(bands).chain([own]) {
+        alive.extend(left_in(battle, site)[0].0.clone());
+        let men = battle.fighters().iter().filter(|man| man.fallen);
+        fallen.extend(men.map(|man| site.point(man.spot)));
+    }
+    (alive, fallen)
+}
+
+#[test]
+fn no_soviet_near_the_player_ever_vanishes_or_jumps() {
+    const FURTHEST: f32 = 5.0;
+    let follows = |seed: u64| {
+        let mut front = Front::of_a_general(seed);
+        while front.sector.steps() < steps_in((8 * 60 + 15) * 60) {
+            front.step();
+        }
+        front.take(Seat::Squad(4, 0, 1));
+        front.command(Command::Answer(Answer::Obey));
+        let (mut before, _) = soviets_near(&front);
+        let mut fought = 0;
+        for _ in 0..18 * 60 {
+            for _ in 0..steps_in(1) {
+                front.step();
+            }
+            if front.war().ending().is_some() {
+                break;
+            }
+            let here = front.player_at();
+            let (alive, fallen) = soviets_near(&front);
+            for man in before.iter().filter(|it| it.distance(here) < 300.0) {
+                let mut all = alive.iter().chain(&fallen);
+                assert!(
+                    all.any(|it| it.distance(*man) < FURTHEST),
+                    "{seed} {}: {man:?} vanished {:.0} m away",
+                    front.sector.steps(),
+                    man.distance(here)
+                );
+            }
+            fought += usize::from(front.war().battle().is_attacked());
+            before = alive;
+        }
+        fought
+    };
+    let fought = std::thread::scope(|scope| {
+        let all = [467_873_116, 21].map(|seed| scope.spawn(move || follows(seed)));
+        all.map(|it| it.join().expect("nobody vanished"))
+    });
+    assert!(fought.iter().all(|seconds| *seconds > 60), "{fought:?}");
+}

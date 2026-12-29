@@ -1302,6 +1302,11 @@ impl Sector {
         self.dead.fell_there(who, place, there)
     }
 
+    /// The same for someone who was joining another group.
+    pub(crate) fn fell_on_his_way(&mut self, side: Side, there: Point) {
+        self.dead.fell_on_his_way(side, there);
+    }
+
     pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
         if fallen > 0 {
             let left = self.formation_of_soviets(group);
