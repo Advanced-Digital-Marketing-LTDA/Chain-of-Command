@@ -68,7 +68,6 @@ impl War {
             }
             self.squad_runs_or_comes_back(number, &why);
         }
-        self.trace.is_over(Thing::UnderFire);
     }
 
     fn squad_runs_or_comes_back(&mut self, number: usize, why: &[EventId]) {
@@ -448,6 +447,20 @@ mod tests {
         assert!(matches!(event.what, What::Fares { from, men: -1, .. } if from.men == men));
         assert_eq!(event.causes, [fight, shell]);
         assert_eq!(war.trace.why(Thing::Blows), [id]);
+    }
+
+    #[test]
+    fn a_shell_that_kills_the_leader_is_why_they_fell() {
+        let mut war = war();
+        let shells = cause(&mut war, Thing::SovietShells);
+        war.step();
+        while !war.battle.leader().fallen {
+            let spot = war.battle.leader().spot;
+            war.fight(Some(spot), &mut Vec::new());
+        }
+        let fell = events(&war, |it| it == What::LeaderFalls);
+        assert_eq!(fell.len(), 1);
+        assert_eq!(war.trace.get(fell[0]).causes, [shells]);
         assert!(!war.trace.has(Thing::UnderFire), "the shell is history now");
     }
 

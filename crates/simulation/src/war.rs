@@ -1025,7 +1025,7 @@ impl War {
     }
 
     /// One step of the battle, and of what it does to the links with Headquarters.
-    fn fight(&mut self, shell: Option<Spot>, alerts: &mut Vec<Alert>) {
+    pub(crate) fn fight(&mut self, shell: Option<Spot>, alerts: &mut Vec<Alert>) {
         let now = self.steps;
         let radio_worked = self.radio_works_at(now - 1);
         let radio_man_stood = self.battle.radio_man_stands();
@@ -1048,7 +1048,9 @@ impl War {
                 alerts.push(Alert::WireCut);
             }
         }
-        if !events.is_empty() || now.is_multiple_of(u64::from(Self::STEPS_PER_SECOND)) {
+        let is_shelled = shell.is_some() || ours.is_some();
+        let is_a_second = now.is_multiple_of(u64::from(Self::STEPS_PER_SECOND));
+        if is_shelled || !events.is_empty() || is_a_second {
             self.squads_fare(&[]);
         }
         let platoon = self.trace.platoon();
@@ -1120,6 +1122,7 @@ impl War {
             self.radio_changes(false);
             alerts.push(Alert::RadioLost);
         }
+        self.trace.is_over(Thing::UnderFire);
         if self.battle.engineers_work(self.links.cut_at) && self.links.repair() {
             self.wire_changes(false);
             alerts.push(Alert::WireRepaired);

@@ -534,6 +534,7 @@ impl Trace {
         self.comfort.remove(&who);
         for thing in [
             Thing::Post(who),
+            Thing::Order(who),
             Thing::Fight(who),
             Thing::Nerves(who),
             Thing::Goods(who),

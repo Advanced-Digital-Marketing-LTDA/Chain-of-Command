@@ -555,11 +555,17 @@ impl Sector {
         because: &[EventId],
     ) {
         let (moves, to) = self.army.groups[group].moves();
-        if moves == before.0 {
+        let order = Thing::Order(Who::Soviets(group));
+        let has_heard = self.trace.has(order) && self.army.groups[group].told.is_none();
+        if moves == before.0 && !has_heard {
             return;
         }
         let post = Thing::Post(Who::Soviets(group));
-        let why = self.trace.why(post).into_iter();
+        let mut why = self.trace.why(post);
+        if has_heard {
+            why.extend(self.trace.is_over(order));
+        }
+        let why = why.into_iter();
         let why = why.chain(because.iter().copied());
         let id = self.happens(Who::Soviets(group), What::Moves(moves, to), why);
         self.trace.is_because(post, [id]);
@@ -1213,6 +1219,35 @@ mod tests {
             let close = sector.trace.why(Thing::Close);
             assert_eq!(close.contains(&post), is_close);
         }
+    }
+
+    #[test]
+    fn soviets_who_hear_an_order_go_because_of_it() {
+        let mut sector = sector();
+        let group = (0..sector.army.groups.len()).find(|it| sector.army.groups[*it].is_there());
+        let group = group.expect("some have come");
+        let us = Who::Soviets(group);
+        let place = StrategicPoint::ALL[0].place;
+        let told = sector.soviets_told();
+        sector.army.groups[group].told = Some((10, place));
+        sector.soviets_are_told(&told);
+        let (sent, event) = sector.trace.all().last().unwrap();
+        assert_eq!(event.what, What::Sends(group, place));
+
+        let before = sector.soviets_do();
+        sector.army.groups[group].hears(9);
+        sector.soviets_change(&before, &[]);
+        assert_eq!(sector.trace.effects(sent).count(), 0, "it is on its way");
+        sector.army.groups[group].hears(10);
+        sector.soviets_change(&before, &[]);
+        let (moved, event) = sector.trace.all().last().unwrap();
+        assert!(matches!(event.what, What::Moves(_, to) if to == place));
+        assert_eq!(event.who, us);
+        assert!(event.causes.contains(&sent));
+        assert_eq!(sector.trace.why(Thing::Post(us)), [moved]);
+        let before = sector.soviets_do();
+        sector.soviets_change(&before, &[]);
+        assert_eq!(sector.trace.all().last().unwrap().0, moved, "only once");
     }
 
     #[test]
