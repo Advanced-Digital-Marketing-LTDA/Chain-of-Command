@@ -3,7 +3,9 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::SQUADS;
+use crate::bearings::Bearings;
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
@@ -14,6 +16,7 @@ use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
+use crate::whole_front::WholeFront;
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
     Priority, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task,
@@ -82,6 +85,8 @@ pub struct Front {
     pub(crate) war: War,
     pub(crate) sector: Sector,
     general: General,
+    /// The Sectors beside this one, if the whole front is played.
+    others: Option<WholeFront>,
     /// The platoon's company, and which of its platoons it is.
     pub(crate) platoon: (usize, usize),
     at: Point,
@@ -121,32 +126,77 @@ pub struct Front {
 
 impl Front {
     pub fn new(seed: u64) -> Self {
+        Self::on(Land::summa(), seed)
+    }
+
+    fn on(land: Land, seed: u64) -> Self {
         let mut random = SeededRandom::new(seed);
-        let mut sector = Sector::new(random.next_u64());
+        let mut sector = Sector::at(land, random.next_u64());
         let general = General::new(&mut sector);
-        let (unit, index) = sector.land.finns.player;
+        let (unit, index) = land.finns.player;
         sector.take_by_hand((unit, index), sector.platoon((unit, index)).at);
         Self::with(random, sector, general, Seat::Platoon(unit, index))
     }
 
     /// The same battle for a player who begins as the leader of a squad.
     pub fn of_a_squad_leader(seed: u64) -> Self {
-        let mut front = Self::new(seed);
-        let (unit, index) = front.platoon;
-        front.take(Seat::Squad(unit, index, 1));
-        front
+        Self::at_a_post(seed, Post::SquadLeader)
     }
 
     /// The same battle for a player who begins as the Branch General.
     pub fn of_a_general(seed: u64) -> Self {
-        let sector = Sector::new(seed);
-        let general = General::who_waits(&sector);
-        Self::with(
-            SeededRandom::new(seed),
-            sector,
-            general,
-            Seat::BranchGeneral,
-        )
+        Self::at_a_post(seed, Post::BranchGeneral)
+    }
+
+    /// The same battle for a player who begins at this Post.
+    pub fn at_a_post(seed: u64, post: Post) -> Self {
+        Self::at_a_post_on(Land::summa(), seed, post)
+    }
+
+    fn at_a_post_on(land: Land, seed: u64, post: Post) -> Self {
+        match post {
+            Post::PlatoonLeader => Self::on(land, seed),
+            Post::SquadLeader => {
+                let mut front = Self::on(land, seed);
+                let (unit, index) = front.platoon;
+                front.take(Seat::Squad(unit, index, 1));
+                front
+            }
+            Post::BranchGeneral => {
+                let sector = Sector::at(land, seed);
+                let general = General::who_waits(&sector);
+                let random = SeededRandom::new(seed);
+                Self::with(random, sector, general, Seat::BranchGeneral)
+            }
+        }
+    }
+
+    /// The player's battle is one of many that go on side by side, at this place in their line.
+    pub fn of_many(seed: u64, post: Post, line: &[Bearings], own: usize) -> Self {
+        let others = WholeFront::new(seed, line, Some(own));
+        let mut front = Self::at_a_post_on(others.land(own), seed, post);
+        front.others = Some(others);
+        front.others_go_along();
+        front
+    }
+
+    /// Every other Sector, if the whole front is played.
+    pub fn other_sectors(&self) -> Option<&WholeFront> {
+        self.others.as_ref()
+    }
+
+    /// The history of a whole front would grow without end, so only its last day is kept.
+    fn forgets_what_is_long_over(&mut self) {
+        if self.others.is_some() {
+            self.sector.forgets_all_but_the_last_day();
+        }
+    }
+
+    /// The rest of the front gets as far as the player's Sector has.
+    pub(crate) fn others_go_along(&mut self) {
+        if let Some(others) = &mut self.others {
+            others.go_along(&mut self.sector);
+        }
     }
 
     fn with(mut random: SeededRandom, sector: Sector, general: General, seat: Seat) -> Self {
@@ -174,6 +224,7 @@ impl Front {
             random,
             war,
             general,
+            others: None,
             platoon: player,
             at,
             met: None,
@@ -871,6 +922,7 @@ impl Front {
             return Vec::new();
         }
         let alerts = self.sector.step();
+        self.others_go_along();
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
@@ -932,6 +984,7 @@ impl Front {
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }
+        self.others_go_along();
     }
 
     /// The sector knows where the platoon is, and how many are left on both sides.
@@ -1210,6 +1263,7 @@ impl Front {
             return false;
         }
         self.others_mend_their_wire();
+        self.forgets_what_is_long_over();
         self.general.plan_the_day(&mut self.sector);
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
@@ -1263,6 +1317,7 @@ impl Front {
             return false;
         }
         self.others_mend_their_wire();
+        self.forgets_what_is_long_over();
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();
         }

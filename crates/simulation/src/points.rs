@@ -169,7 +169,7 @@ impl Holders {
                 && holder == side
                 && at.distance(point.place.into()) <= HASTENS_WITHIN
         };
-        if self.each().any(helps) && is_on_a_road() {
+        if is_on_a_road() && self.each().any(helps) {
             HASTE
         } else {
             1.0

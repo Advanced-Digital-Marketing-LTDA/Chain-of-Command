@@ -183,6 +183,12 @@ impl Sector {
     /// Tanks that don't fight anyone yet shell the nearest platoon that does, because its fire gives it
     /// away.
     pub(crate) fn tanks_fire_from_afar(&mut self) {
+        let all = self.every_platoon();
+        let fighting: Vec<(usize, usize)> =
+            all.filter(|it| self.platoon(*it).is_fighting()).collect();
+        if fighting.is_empty() {
+            return;
+        }
         let sight = sight(self.steps());
         for group in 0..self.army.groups.len() {
             let its = &self.army.groups[group];
@@ -191,7 +197,7 @@ impl Sector {
                 continue;
             }
             let (from, tanks) = (its.at, its.tanks);
-            let Some(target) = self.nearest_that_fights(from, sight) else {
+            let Some(target) = self.nearest_that_fights(&fighting, from, sight) else {
                 continue;
             };
             let away = self.platoon(target).at.distance(from);
@@ -202,9 +208,15 @@ impl Sector {
         }
     }
 
-    fn nearest_that_fights(&self, from: Point, within: f32) -> Option<(usize, usize)> {
+    /// Some of these platoons may have stopped fighting in the meantime.
+    fn nearest_that_fights(
+        &self,
+        fighting: &[(usize, usize)],
+        from: Point,
+        within: f32,
+    ) -> Option<(usize, usize)> {
         let away = |which: &(usize, usize)| self.platoon(*which).at.distance(from);
-        let all = self.every_platoon().filter(|which| {
+        let all = fighting.iter().copied().filter(|which| {
             let platoon = self.platoon(*which);
             let is_seen = platoon.fight.is_some() && !platoon.flees;
             platoon.men > 0 && is_seen && away(which) <= within

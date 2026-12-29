@@ -55,11 +55,11 @@ pub(crate) struct Army {
     men_behind: usize,
     tanks_behind: usize,
     /// Everyone and every tank that ever came.
-    men_came: usize,
+    pub(crate) men_came: usize,
     /// How many had fallen when the day began, and who comes for them.
     lost_before: usize,
     replacements: Replacements,
-    tanks_came: usize,
+    pub(crate) tanks_came: usize,
     /// Men who have surrendered.
     pub prisoners: usize,
 }

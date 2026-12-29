@@ -1,4 +1,3 @@
-use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +39,10 @@ pub(crate) enum Mover {
     Foot,
     Tanks,
     Trucks,
+}
+
+impl Mover {
+    const ALL: [Self; 4] = [Self::Skis, Self::Foot, Self::Tanks, Self::Trucks];
 }
 
 /// An area of one kind of ground, with straight sides.
@@ -91,6 +94,8 @@ struct Squares {
 struct Known {
     squares: Squares,
     grounds: Vec<Ground>,
+    /// How long it takes from each square to those around it, for each mover.
+    steps: [Vec<[u32; 8]>; Mover::ALL.len()],
     roads: Vec<Vec<Point>>,
     rivers: Vec<Vec<Point>>,
     trenches: Vec<Vec<Point>>,
@@ -104,6 +109,8 @@ struct Known {
 
 /// Side of the squares that the ground is worked out in.
 const SQUARE: i32 = 100;
+/// Instead of how long it takes to a square that a mover can't go to.
+const NO_WAY: u32 = u32::MAX;
 /// How far a Sector knows the ground of its neighbours, in metres.
 pub(crate) const KNOWS_BEYOND: i32 = 2_000;
 /// Neighbouring platoons stand this far apart.
@@ -123,6 +130,38 @@ const HALF_A_RIVER: f32 = 5.0;
 const HILLS_RISE: f32 = 15.0;
 /// How far a platoon looks for trees or houses to stand among.
 const COVER_WITHIN: i32 = 200;
+
+/// The smallest rectangle around some points.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Around {
+    from: Point,
+    to: Point,
+}
+
+impl Around {
+    /// Nothing if there are no points.
+    pub fn all(points: impl IntoIterator<Item = Point>) -> Option<Self> {
+        points.into_iter().fold(None, |around, at| {
+            let Self { from, to } = around.unwrap_or(Self { from: at, to: at });
+            Some(Self {
+                from: Point {
+                    east: from.east.min(at.east),
+                    north: from.north.min(at.north),
+                },
+                to: Point {
+                    east: to.east.max(at.east),
+                    north: to.north.max(at.north),
+                },
+            })
+        })
+    }
+
+    /// Whether any of the points could be this close.
+    pub fn is_within(self, metres: f32, at: Point) -> bool {
+        (self.from.east - metres..=self.to.east + metres).contains(&at.east)
+            && (self.from.north - metres..=self.to.north + metres).contains(&at.north)
+    }
+}
 
 /// A platoon's part of a trench.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -206,6 +245,11 @@ impl Terrain {
         known.neighbours = neighbours;
         self.known = known;
         self.known.grounds = self.squares();
+        self.known.steps = Mover::ALL.map(|mover| {
+            let known = &self.known;
+            let steps = |square| known.squares.steps(square, mover, &known.grounds);
+            (0..known.grounds.len()).map(steps).collect()
+        });
         self.known.trenches_with_telephones = self
             .telephones
             .iter()
@@ -532,30 +576,35 @@ impl Terrain {
         mover: Mover,
         is_avoided: impl Fn(Point) -> bool,
     ) -> Option<Vec<Point>> {
-        let (start, goal) = (
-            self.known.squares.square_at(from),
-            self.known.squares.square_at(to),
-        );
-        let mut cost = vec![u32::MAX; self.known.grounds.len()];
-        let mut before = vec![start; self.known.grounds.len()];
-        let mut open = BinaryHeap::from([(Reverse(0), start)]);
+        let squares = self.known.squares;
+        let (start, goal) = (squares.square_at(from), squares.square_at(to));
+        let steps = &self.known.steps[mover as usize];
+        let beside = squares.beside();
+        let mut cost = vec![u32::MAX; steps.len()];
+        let mut before = vec![start; steps.len()];
+        // The shortest first. One number for how long it takes and for the square is quicker to compare
+        // than two.
+        let first = |takes: u32, square: usize| u64::from(!takes) << 32 | square as u64;
+        let mut open = BinaryHeap::from([first(0, start)]);
         cost[start] = 0;
-        while let Some((Reverse(so_far), square)) = open.pop() {
+        while let Some(next) = open.pop() {
+            let (so_far, square) = (!((next >> 32) as u32), (next & 0xffff_ffff) as usize);
             if square == goal {
                 break;
             }
             if so_far > cost[square] {
                 continue;
             }
-            for (next, metres) in self.known.squares.around(square) {
-                let Some(pace) = self.known.grounds[next].pace(mover) else {
+            for (beside, takes) in beside.iter().zip(steps[square]) {
+                if takes == NO_WAY {
                     continue;
-                };
-                let there = so_far + (metres / pace * 10.0) as u32;
-                if there < cost[next] && !is_avoided(self.known.squares.middle_of(next)) {
+                }
+                let next = square.wrapping_add_signed(*beside);
+                let there = so_far + takes;
+                if there < cost[next] && !is_avoided(squares.middle_of(next)) {
                     cost[next] = there;
                     before[next] = square;
-                    open.push((Reverse(there), next));
+                    open.push(first(there, next));
                 }
             }
         }
@@ -594,11 +643,14 @@ impl Ground {
         }
     }
 
+    /// How far away men can be seen where nothing hides them, in metres.
+    pub(crate) const SEEN_FROM_AFAR: f32 = 800.0;
+
     /// From how far away men who stand here can be seen, in metres.
     pub(crate) fn seen_from(self) -> f32 {
         match self {
             Self::Woods | Self::Village => 500.0,
-            Self::Open | Self::Swamp | Self::Ice | Self::Road => 800.0,
+            Self::Open | Self::Swamp | Self::Ice | Self::Road => Self::SEEN_FROM_AFAR,
         }
     }
 }
@@ -623,6 +675,10 @@ impl Point {
     pub fn distance(self, other: Self) -> f32 {
         // This is asked all day long, and `hypot` is many times slower.
         ((self.east - other.east).powi(2) + (self.north - other.north).powi(2)).sqrt()
+    }
+
+    pub(crate) fn is_within(self, metres: f32, other: Self) -> bool {
+        self.distance(other) <= metres
     }
 
     /// This far of the way to another point, from 0 to 1.
@@ -716,25 +772,37 @@ impl Squares {
         }
     }
 
-    /// The squares around this one, and how far their middles are.
-    fn around(&self, square: usize) -> impl Iterator<Item = (usize, f32)> + use<> {
-        let width = self.columns;
-        let (column, row) = (square % width, square / width);
-        let columns = column.saturating_sub(1)..=(column + 1).min(width - 1);
-        let rows = row.saturating_sub(1)..=(row + 1).min(self.rows - 1);
-        let around = rows.flat_map(move |row| columns.clone().map(move |column| (column, row)));
-        around
-            .filter(move |next| *next != (column, row))
-            .map(move |(next, up)| {
-                let diagonal = next != column && up != row;
-                let metres = SQUARE as f32
-                    * if diagonal {
-                        std::f32::consts::SQRT_2
-                    } else {
-                        1.0
-                    };
-                (up * width + next, metres)
-            })
+    /// How far the squares around one are from it in a row of all of them.
+    fn beside(self) -> [isize; 8] {
+        let row = self.columns as isize;
+        [-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1]
+    }
+
+    /// How long it takes from this square to each of those around it, in tenths of a second.
+    fn steps(self, square: usize, mover: Mover, grounds: &[Ground]) -> [u32; 8] {
+        let (column, row) = (
+            (square % self.columns) as isize,
+            (square / self.columns) as isize,
+        );
+        let around = (-1..=1).flat_map(|up| (-1..=1).map(move |right| (right, up)));
+        let mut steps = around.filter(|step| *step != (0, 0)).map(|(right, up)| {
+            let there = (column + right, row + up);
+            let is_known = (0..self.columns as isize).contains(&there.0)
+                && (0..self.rows as isize).contains(&there.1);
+            let ground =
+                is_known.then(|| grounds[there.1 as usize * self.columns + there.0 as usize]);
+            let Some(pace) = ground.and_then(|ground| ground.pace(mover)) else {
+                return NO_WAY;
+            };
+            let metres = SQUARE as f32
+                * if right != 0 && up != 0 {
+                    std::f32::consts::SQRT_2
+                } else {
+                    1.0
+                };
+            (metres / pace * 10.0) as u32
+        });
+        std::array::from_fn(|_| steps.next().expect("there are eight"))
     }
 }
 

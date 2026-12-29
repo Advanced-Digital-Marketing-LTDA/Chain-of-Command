@@ -3,7 +3,8 @@
 //!
 //! The trace only watches. Nothing in the War may depend on it.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +13,38 @@ use crate::{
     Claim, Command, Ending, Good, Place, Priority, Punishment, RadioHelp, Side, SquadTask, Task,
     Victory,
 };
+
+/// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
+/// that nobody outside can choose, so a quick way to mix them is enough.
+type Map<K, V> = HashMap<K, V, BuildHasherDefault<Quick>>;
+
+#[derive(Clone, Default)]
+struct Quick(u64);
+
+impl Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_u64(u64::from(*byte));
+        }
+    }
+
+    fn write_u64(&mut self, number: u64) {
+        const MIXES: u64 = 0x9e37_79b9_7f4a_7c15;
+        self.0 = (self.0.rotate_left(23) ^ number).wrapping_mul(MIXES);
+    }
+
+    fn write_usize(&mut self, number: usize) {
+        self.write_u64(number as u64);
+    }
+
+    fn write_isize(&mut self, number: isize) {
+        self.write_u64(number as u64);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+}
 
 /// The number of something that has happened, counted from the start of the War.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -24,7 +57,7 @@ impl EventId {
 }
 
 /// Whom something has happened to, or who has done it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Who {
     /// The Branch General and their Staff.
     General,
@@ -195,6 +228,13 @@ pub enum What {
     Joins(usize),
     /// Its tanks go on without their infantry.
     TanksGoOnFrom(usize),
+    /// It goes over to the Sector with this number.
+    GoesOver(usize),
+    /// It comes from the Sector with this number, where this event was the last of it.
+    ComesOver {
+        from: usize,
+        because: EventId,
+    },
     /// The commander sends a group to defend a place.
     Sends(usize, Place),
     Moves(Move, Place),
@@ -215,7 +255,7 @@ pub struct Happening {
 }
 
 /// Something about the War that has its reasons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Thing {
     Day,
     /// Why someone is where they are and does what they do.
@@ -302,22 +342,27 @@ enum Acting {
 /// Everything that has happened so far.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Trace {
+    /// So many events are forgotten, and these came after them.
+    forgotten: u32,
     events: Vec<Happening>,
     #[serde(with = "pairs")]
-    reasons: BTreeMap<Thing, Vec<EventId>>,
+    reasons: Map<Thing, Vec<EventId>>,
     #[serde(with = "pairs")]
-    shapes: BTreeMap<Who, Shape>,
+    shapes: Map<Who, Shape>,
     /// What still goes on for someone, until something comes of it.
     #[serde(with = "pairs")]
-    open: BTreeMap<Who, Vec<EventId>>,
+    open: Map<Who, Vec<EventId>>,
     acting: Acting,
     /// How well fed and warm everyone was when it last changed, in percent, unless they had everything.
     #[serde(with = "pairs")]
-    comfort: BTreeMap<Who, u32>,
+    comfort: Map<Who, u32>,
     /// The platoon that is fought man by man, and whether its squads are known.
     by_hand: (usize, usize),
     knows_the_squads: bool,
 }
+
+/// The events of a trace that has put them away.
+pub(crate) struct History(Vec<Happening>);
 
 /// Of the reasons for one thing, only this many of the newest count.
 const REASONS: usize = 12;
@@ -367,33 +412,63 @@ impl What {
 }
 
 impl Trace {
-    /// Everything that has happened, oldest first.
+    /// Everything that has happened and isn't forgotten, oldest first.
     pub fn all(&self) -> impl DoubleEndedIterator<Item = (EventId, &Happening)> {
         let numbered = self.events.iter().enumerate();
-        numbered.map(|(number, it)| (EventId(number as u32), it))
+        numbered.map(|(number, it)| (EventId(self.forgotten + number as u32), it))
     }
 
+    /// How much has ever happened.
     pub fn len(&self) -> usize {
-        self.events.len()
+        self.forgotten as usize + self.events.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.events.is_empty()
+        self.len() == 0
     }
 
-    /// The event with this number, if there is one.
+    /// The event with this number, if there is one that isn't forgotten.
     pub fn numbered(&self, number: usize) -> Option<(EventId, &Happening)> {
-        let event = self.events.get(number)?;
-        Some((EventId(number as u32), event))
+        let id = EventId(u32::try_from(number).ok()?);
+        Some((id, self.known(id)?))
     }
 
+    /// This event, unless it is forgotten.
+    pub fn known(&self, id: EventId) -> Option<&Happening> {
+        self.events.get(id.0.checked_sub(self.forgotten)? as usize)
+    }
+
+    /// An event that is surely not forgotten.
     pub fn get(&self, id: EventId) -> &Happening {
-        &self.events[id.0 as usize]
+        self.known(id).expect("it isn't forgotten")
+    }
+
+    fn get_mut(&mut self, id: EventId) -> &mut Happening {
+        &mut self.events[(id.0 - self.forgotten) as usize]
+    }
+
+    /// Forgets everything that was over before this step. Whatever it led to still knows its number.
+    pub(crate) fn forgets_before(&mut self, step: u64) {
+        let old = self.events.iter().take_while(|it| it.until < step).count();
+        self.events.drain(..old);
+        self.forgotten += old as u32;
+    }
+
+    /// Forgets every event until they are given back.
+    pub(crate) fn puts_away(&mut self) -> History {
+        let history = History(std::mem::take(&mut self.events));
+        self.forgotten += history.0.len() as u32;
+        history
+    }
+
+    pub(crate) fn takes_back(&mut self, history: History) {
+        self.forgotten -= history.0.len() as u32;
+        self.events = history.0;
     }
 
     /// Everything that this led to directly, oldest first.
     pub fn effects(&self, id: EventId) -> impl Iterator<Item = EventId> {
-        let later = self.all().skip(id.0 as usize + 1);
+        let later = self.all().skip_while(move |(later, _)| *later <= id);
         later
             .filter(move |(_, it)| it.causes.contains(&id))
             .map(|(id, _)| id)
@@ -412,13 +487,13 @@ impl Trace {
         causes.dedup();
         let open = self.open.get(&who).into_iter().flatten().copied();
         let goes_on = open.rev().find_map(|open| {
-            let before = self.get(open);
+            let before = self.known(open)?;
             let is_the_same = before.causes == causes && at <= before.until + GOES_ON_WITHIN;
             let more = before.what.goes_on(what).filter(|_| is_the_same)?;
             Some((open, more))
         });
         if let Some((open, more)) = goes_on {
-            let before = &mut self.events[open.0 as usize];
+            let before = self.get_mut(open);
             (before.what, before.until) = (more, at);
             return open;
         }
@@ -428,7 +503,7 @@ impl Trace {
                 open.retain(|open| !causes.contains(open));
             }
         }
-        let id = EventId(self.events.len() as u32);
+        let id = EventId(self.len() as u32);
         if what.lasts() {
             let open = self.open.entry(who).or_default();
             open.push(id);
@@ -461,7 +536,7 @@ impl Trace {
             Acting::AsThePlayer => (Vec::new(), true),
         };
         let id = self.happens(at, who, what, because.into_iter().chain(also));
-        self.events[id.0 as usize].by_the_player = is_the_player;
+        self.get_mut(id).by_the_player = is_the_player;
         id
     }
 
@@ -479,6 +554,13 @@ impl Trace {
         self.acting = Acting::ByThemselves;
     }
 
+    /// Whether nothing worth noting has changed about someone who is like this now.
+    pub(crate) fn is_like(&self, who: Who, to: Shape) -> bool {
+        let from = self.shapes.get(&who).copied().unwrap_or_default();
+        (from.men, from.tanks) == (to.men, to.tanks)
+            && ((from.morale - to.morale).abs() < WORTH_NOTING || to.men == 0)
+    }
+
     /// Someone is like this now. Whatever has changed since the last time happened for these reasons.
     pub(crate) fn fares(
         &mut self,
@@ -487,12 +569,10 @@ impl Trace {
         to: Shape,
         because: impl IntoIterator<Item = EventId>,
     ) -> Option<EventId> {
-        let from = self.shapes.get(&who).copied().unwrap_or_default();
-        let is_the_same = (from.men, from.tanks) == (to.men, to.tanks)
-            && ((from.morale - to.morale).abs() < WORTH_NOTING || to.men == 0);
-        if is_the_same {
+        if self.is_like(who, to) {
             return None;
         }
+        let from = self.shapes.get(&who).copied().unwrap_or_default();
         self.shapes.insert(who, to);
         let what = What::Fares {
             from,
@@ -513,8 +593,11 @@ impl Trace {
     /// Whoever feels as well as before it all began has got over it.
     fn shakes(&mut self, who: Who, id: EventId, morale: f32) {
         let nerves = Thing::Nerves(who);
-        let first = self.why(nerves).first().map(|first| self.get(*first).what);
-        let felt = match first {
+        let first = self
+            .why(nerves)
+            .first()
+            .and_then(|first| self.known(*first));
+        let felt = match first.map(|first| first.what) {
             Some(What::Fares { from, .. }) => from.morale,
             _ => 0.0,
         };
@@ -626,25 +709,30 @@ impl Trace {
 
 /// Saves a map as pairs, because its keys aren't text.
 mod pairs {
-    use std::collections::BTreeMap;
+    use std::hash::Hash;
 
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub fn serialize<K: Serialize, V: Serialize, S: Serializer>(
-        map: &BTreeMap<K, V>,
+    use super::Map;
+
+    /// In the order of the keys, so that the same War is always saved in the same words.
+    pub fn serialize<K: Serialize + Ord, V: Serialize, S: Serializer>(
+        map: &Map<K, V>,
         to: S,
     ) -> Result<S::Ok, S::Error> {
-        to.collect_seq(map)
+        let mut pairs: Vec<(&K, &V)> = map.iter().collect();
+        pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+        to.collect_seq(pairs)
     }
 
     pub fn deserialize<
         'de,
-        K: Deserialize<'de> + Ord,
+        K: Deserialize<'de> + Eq + Hash,
         V: Deserialize<'de>,
         D: Deserializer<'de>,
     >(
         from: D,
-    ) -> Result<BTreeMap<K, V>, D::Error> {
+    ) -> Result<Map<K, V>, D::Error> {
         Ok(Vec::<(K, V)>::deserialize(from)?.into_iter().collect())
     }
 }

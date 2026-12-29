@@ -1,15 +1,31 @@
+use serde::{Deserialize, Serialize};
+
 use crate::terrain::Point;
 
 /// Where the ground of a neighbour lies, seen from a Sector: the place of its south-western corner, and
 /// by how many degrees its north is turned to the right.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Bearings {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bearings {
     pub east: i32,
     pub north: i32,
     pub turned: i32,
 }
 
 impl Bearings {
+    /// The same Sector, seen from one that lies at `from` on the same map.
+    pub fn seen_from(self, from: Self) -> Self {
+        let corner = Point {
+            east: self.east as f32,
+            north: self.north as f32,
+        };
+        let Point { east, north } = from.there(corner);
+        Self {
+            east: east.round() as i32,
+            north: north.round() as i32,
+            turned: (self.turned - from.turned).rem_euclid(360),
+        }
+    }
+
     fn sin_cos(self) -> (f32, f32) {
         match self.turned.rem_euclid(360) {
             // Exact, so that nothing drifts between Sectors that face the same way.

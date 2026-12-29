@@ -1,6 +1,7 @@
 //! What the sector writes into its trace. None of this changes anything in the battle.
 
 use crate::convoys::LostTruck;
+use crate::day::DAY;
 use crate::morale::Morale;
 use crate::platoon::Platoon;
 use crate::sector::Sector;
@@ -78,6 +79,10 @@ impl Sector {
         &self.trace
     }
 
+    pub(crate) fn forgets_all_but_the_last_day(&mut self) {
+        self.trace.forgets_before(self.steps.saturating_sub(DAY));
+    }
+
     pub(crate) fn happens(
         &mut self,
         who: Who,
@@ -146,6 +151,9 @@ impl Sector {
     /// Whatever has changed in this platoon happened because of this.
     pub(crate) fn platoon_fares(&mut self, which: Which, because: &[EventId]) -> Option<EventId> {
         let shape = of_platoon(self.platoon(which));
+        if self.trace.is_like(who(which), shape) {
+            return None;
+        }
         let shells = self.trace.why(Thing::Shelled(who(which)));
         let because = because.iter().copied().chain(shells);
         let changed = self.trace.fares(self.steps, who(which), shape, because);
@@ -512,6 +520,15 @@ impl Sector {
         }
     }
 
+    /// The newest group has come from somewhere else.
+    pub(crate) fn someone_new_is_there(&mut self, what: What) {
+        let new = self.army.groups.len() - 1;
+        let because = self.trace.why(Thing::Plan);
+        let id = self.happens(Who::Soviets(new), what, because);
+        self.group_is_there_because(new, id);
+        self.group_fares(new, &[id]);
+    }
+
     fn group_is_there_because(&mut self, group: usize, id: EventId) {
         for thing in [Thing::Post, Thing::Goods, Thing::Comfort] {
             self.trace.is_because(thing(Who::Soviets(group)), [id]);
@@ -563,7 +580,7 @@ impl Sector {
     ) {
         let (moves, to) = self.army.groups[group].moves();
         let order = Thing::Order(Who::Soviets(group));
-        let has_heard = self.trace.has(order) && self.army.groups[group].told.is_none();
+        let has_heard = self.army.groups[group].told.is_none() && self.trace.has(order);
         if moves == before.0 && !has_heard {
             return;
         }
@@ -648,7 +665,10 @@ impl Sector {
     pub(crate) fn guns_fire(&mut self, mission: Mission) -> EventId {
         let shells = Thing::Shells(mission.begins_at);
         let why = self.trace.why(shells);
-        let is_firing = |id: &EventId| matches!(self.trace.get(*id).what, What::GunsFire(_));
+        let is_firing = |id: &EventId| {
+            let event = self.trace.known(*id);
+            event.is_some_and(|event| matches!(event.what, What::GunsFire(_)))
+        };
         let called: Vec<EventId> = why.into_iter().filter(|id| !is_firing(id)).collect();
         let what = What::GunsFire(mission.at);
         let mut because = self.trace.why(Thing::GunsSupplied(Who::General));

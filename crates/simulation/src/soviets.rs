@@ -13,7 +13,7 @@ use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
-use crate::{Ground, Land, Place, SeededRandom};
+use crate::{Ground, Land, Place, SeededRandom, Terrain};
 
 /// How long a detachment gathers in the woods before it attacks.
 const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
@@ -161,6 +161,21 @@ impl Group {
         self.crosses_at = place.into();
         self.doing = Doing::Attacking;
         self.set_out(self.crosses_at);
+    }
+
+    /// The same group on the map of a neighbour, where it has no plan yet. `there` finds its places on it.
+    pub(crate) fn on_the_map_of(&self, land: Land, there: impl Fn(Point) -> Point) -> Self {
+        let at = there(self.at);
+        Self {
+            land,
+            at,
+            way: Vec::new(),
+            gathers_at: Terrain::inside(there(self.gathers_at)),
+            crosses_at: at,
+            aim: Aim::directly(at.into()),
+            told: None,
+            ..self.clone()
+        }
     }
 
     /// Whether tanks can drive all the way.
@@ -318,12 +333,32 @@ impl Group {
     }
 
     /// Decides what to do next, and moves for this many seconds.
+    fn is_ready(&self, now: u64) -> bool {
+        self.morale.is_calm() && (self.by_night || !is_dark(now))
+    }
+
+    /// Whether it is where it wants to be for now.
+    pub(crate) fn stays(&self) -> bool {
+        self.way.is_empty()
+    }
+
+    /// Whether nothing would come of going on now.
+    pub(crate) fn has_to_wait(&self, now: u64) -> bool {
+        let waits = match self.doing {
+            Doing::Waiting(_) | Doing::Gone => true,
+            Doing::Gathering(until) => now < until,
+            _ => false,
+        };
+        waits && self.way.is_empty()
+    }
+
     pub(crate) fn go_on(&mut self, now: u64, seconds: f32, random: &mut SeededRandom) {
-        let is_ready = self.morale.is_calm() && (self.by_night || !is_dark(now));
         let target = self.aim.target.into();
         match self.doing {
             // Whoever arrives late still waits for a moment.
-            Doing::Gathering(until) if now >= until && self.way.is_empty() && is_ready => {
+            Doing::Gathering(until)
+                if now >= until && self.way.is_empty() && self.is_ready(now) =>
+            {
                 self.doing = Doing::Attacking;
                 self.set_out(self.crosses_at);
             }

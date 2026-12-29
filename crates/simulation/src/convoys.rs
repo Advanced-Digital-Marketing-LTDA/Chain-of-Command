@@ -761,6 +761,8 @@ impl Sector {
 
     /// The Staff loads every truck that waits for whoever needs it most.
     fn sends_trucks(&mut self, side: Side) {
+        // Whoever has nothing to send from a depot now has nothing for the next truck there either.
+        let mut has_nothing = vec![false; self.convoys.depots.len()];
         for truck in 0..self.convoys.trucks.len() {
             let trucks = &self.convoys.trucks;
             let from = trucks[truck].depot;
@@ -768,13 +770,18 @@ impl Sector {
             let has_room = trucks.iter().filter(loads).count() < LOADED_AT_A_TIME;
             let waits = trucks[truck].side == side && trucks[truck].doing == Doing::Waiting;
             let is_held = self.holders.holder_at(self.convoys.depots[from].at) == side;
-            if waits && has_room && is_held {
-                self.sends_truck(truck, side);
+            if waits && has_room && is_held && !has_nothing[from] {
+                if self.sends_truck(truck, side) {
+                    has_nothing.fill(false);
+                } else {
+                    has_nothing[from] = true;
+                }
             }
         }
     }
 
-    fn sends_truck(&mut self, truck: usize, side: Side) {
+    /// Returns whether there was anything to send.
+    fn sends_truck(&mut self, truck: usize, side: Side) -> bool {
         let depot = self.convoys.depots[self.convoys.trucks[truck].depot];
         let mut needs = self.needs_of(side);
         for need in &mut needs {
@@ -828,8 +835,9 @@ impl Sector {
             let (men, for_whom) = (truck.men, truck.is_for());
             let id = self.truck_is_loaded(side, for_whom, men);
             self.convoys.trucks[number].event = Some(id);
-            return;
+            return true;
         }
+        false
     }
 
     /// What everyone on a side lacks, as far as their Staff knows.
@@ -883,14 +891,20 @@ impl Sector {
     /// Groups close to each other share a truck. Those who guard a place can wait.
     fn needs_of_the_soviets(&self) -> Vec<Need> {
         let all = self.army.groups.iter().enumerate();
-        let all: Vec<_> = all.filter(|(_, group)| group.is_there()).collect();
-        let needs = all.iter().map(|(index, group)| {
+        let all = all.filter(|(_, group)| group.is_there());
+        let all: Vec<_> = all
+            .map(|(index, group)| {
+                let keeps = Goods::kept_by(group.men, group.tanks);
+                (index, group, keeps.beyond(group.stores.goods), keeps)
+            })
+            .collect();
+        let needs = all.iter().map(|(index, group, ..)| {
             let (mut wants, mut kept) = (Goods::default(), Goods::default());
-            let near = |other: &crate::Group| other.at.distance(group.at) <= UNLOADS_WITHIN;
-            for (_, other) in all.iter().filter(|(_, other)| near(other)) {
-                let keeps = Goods::kept_by(other.men, other.tanks);
-                wants += keeps.beyond(other.stores.goods);
-                kept += keeps;
+            for (_, other, lacks, keeps) in &all {
+                if other.at.is_within(UNLOADS_WITHIN, group.at) {
+                    wants += *lacks;
+                    kept += *keeps;
+                }
             }
             Need {
                 to: To::Unit(*index),

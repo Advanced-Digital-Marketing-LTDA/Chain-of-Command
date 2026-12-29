@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::army::Army;
 use crate::battle::FURTHEST_SHOT;
+use crate::border::Beyond;
 use crate::causes::who;
 use crate::commander::WRITES_EVERY;
 use crate::convoys::Convoys;
@@ -22,7 +23,7 @@ use crate::soviets::{Doing, Group};
 use crate::supply::Rations;
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
-use crate::terrain::Point;
+use crate::terrain::{Around, Point};
 use crate::trace::{EventId, FightResult, Thing, Trace, What, Who};
 use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
@@ -52,6 +53,7 @@ const HOLDS_THE_LINE_WITHIN: f32 = 1_000.0;
 const RUNS: f32 = 800.0;
 /// Someone on a hill sees this much farther.
 const FROM_A_HILL: f32 = 1.5;
+const SEEN_AT_MOST: f32 = crate::Ground::SEEN_FROM_AFAR * FROM_A_HILL;
 /// How much of that is left in the dark.
 pub(crate) const IN_THE_DARK: f32 = 0.4;
 /// Tanks are heard from this far away, day and night.
@@ -260,6 +262,8 @@ pub struct Sector {
     /// New men who have got off a truck and wait to join the player's platoon.
     join_by_hand: usize,
     dead: TheDead,
+    /// Everyone near the border on the ground of its neighbours.
+    pub(crate) beyond: Beyond,
     /// Nothing happens before this step.
     quiet_until: u64,
     /// What has happened, and why.
@@ -353,6 +357,7 @@ impl Sector {
             leaders: land.finns.leaders_skill,
             replacements: Replacements::default(),
             dead: TheDead::default(),
+            beyond: Beyond::default(),
             quiet_until: 0,
             trace: Trace::default(),
         };
@@ -762,7 +767,8 @@ impl Sector {
         if now.is_multiple_of(WRITES_EVERY) {
             let platoons = self.units.iter().flat_map(Unit::platoons);
             let standing = platoons.filter(|platoon| platoon.men > 0);
-            let finns: Vec<_> = standing.map(|it| (it.at, it.men)).collect();
+            let finns = standing.map(|it| (it.at, it.men));
+            let finns: Vec<_> = finns.chain(self.beyond.finns.iter().copied()).collect();
             let dark = is_dark(now);
             let land = self.land;
             let sees = |from, at| can_see(land, from, at, dark, 1.0);
@@ -904,10 +910,11 @@ impl Sector {
             for index in 0..self.units[unit].patrols.len() {
                 let patrol = &self.units[unit].patrols[index];
                 let from = patrol.at();
-                let mut there = self.army.groups.iter().filter(|group| group.is_there());
+                let there = self.army.groups.iter().chain(&self.beyond.soviets);
+                let there = there.filter(|group| group.is_there());
                 let seen = (patrol.men() > 0)
                     .then(|| self.bodies(|group| sees(from, group, dark, SEES_FARTHER)));
-                let nearest = there.by_ref().map(|group| group.at.distance(from));
+                let nearest = there.map(|group| group.at.distance(from));
                 let nearest = nearest.fold(f32::INFINITY, f32::min);
                 let patrol = &mut self.units[unit].patrols[index];
                 patrol.sees(seen.unwrap_or_default());
@@ -938,13 +945,17 @@ impl Sector {
     }
 
     fn move_the_soviets(&mut self, seconds: f32) {
+        let finns = self.around_the_finns();
         for index in 0..self.army.groups.len() {
             let group = &self.army.groups[index];
             if !group.is_there() || group.fights {
                 continue;
             }
+            // Guards far behind the front have nobody to meet.
+            let is_close = finns.is_some_and(|it| it.is_within(FIGHTS_WITHIN, group.at));
             // Tanks drive past any infantry.
-            let meets = if group.attacks() && !group.is_only_tanks() {
+            let may_meet = group.doing == Doing::Attacking || is_close;
+            let meets = if may_meet && group.attacks() && !group.is_only_tanks() {
                 self.meets(index)
             } else {
                 Meets::Nobody
@@ -953,9 +964,9 @@ impl Sector {
             let (was_at, before) = (group.at, group.moves());
             let there = self.army.groups.len();
             let group = &mut self.army.groups[index];
-            let seconds = seconds * self.holders.haste(Side::Soviets, was_at);
+            let haste = |at| self.holders.haste(Side::Soviets, at);
             match meets {
-                Meets::Finns(at) => group.close_in(at, seconds),
+                Meets::Finns(at) => group.close_in(at, seconds * haste(was_at)),
                 Meets::ALineThatFights if self.army.tactics.keeps_tanks_with_infantry => {}
                 Meets::ALineThatFights => {
                     let tanks = group.sends_its_tanks_on();
@@ -963,7 +974,10 @@ impl Sector {
                 }
                 // Its men have their hands full where they are.
                 Meets::Nobody if group.is_busy => {}
-                Meets::Nobody => group.go_on(self.steps, seconds, &mut self.random),
+                Meets::Nobody if group.has_to_wait(self.steps) => {}
+                Meets::Nobody => {
+                    group.go_on(self.steps, seconds * haste(was_at), &mut self.random);
+                }
             }
             let group = &mut self.army.groups[index];
             group.digging.goes_on(group.at == was_at, UnitBattle::PIECE);
@@ -972,6 +986,12 @@ impl Sector {
             }
             self.group_changes(index, before, &[]);
         }
+    }
+
+    /// The part of the map that Finnish platoons are on, if there are any.
+    fn around_the_finns(&self) -> Option<Around> {
+        let platoons = self.units.iter().flat_map(Unit::platoons);
+        Around::all(platoons.filter(|it| it.men > 0).map(|it| it.at))
     }
 
     /// Lone tanks see little, so whoever they drive over can get close and destroy them.
@@ -1010,9 +1030,9 @@ impl Sector {
         let units = self.units.iter();
         let units = units.filter(|unit| unit.stance != Stance::Withdrawing);
         let line = units.flat_map(Unit::platoons).filter(|platoon| {
-            platoon.holds_a_line()
-                && platoon.at.north <= from.north + FURTHEST_SHOT
+            platoon.at.north <= from.north + FURTHEST_SHOT
                 && platoon.at.distance(from) <= HOLDS_THE_LINE_WITHIN
+                && platoon.holds_a_line()
         });
         let line: Vec<&Platoon> = line.collect();
         let free = line.iter().filter(|platoon| !platoon.is_fighting());
@@ -1043,21 +1063,35 @@ impl Sector {
                 .platoons
                 .iter()
                 .enumerate()
+                .filter(move |(_, platoon)| platoon.at.is_within(within, from))
                 .filter(move |(index, platoon)| !(attacks(*index) && platoon.can_attack()))
                 .map(|(_, platoon)| platoon)
                 .filter(|platoon| platoon.men > 0 && !platoon.is_fighting() && !platoon.gets_away())
                 .filter(move |platoon| !(stays && platoon.by_hand && !platoon.is_entrenched()));
             free.map(|platoon| platoon.at)
-                .filter(move |at| at.distance(from) <= within)
         });
         near.min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
     }
 
     fn begin_fights(&mut self) {
+        let groups = self.army.groups.iter();
+        let free = groups.filter(|group| group.is_there() && !group.fights);
+        let finns = self.around_the_finns();
+        let is_close = |at: &Point| finns.is_some_and(|it| it.is_within(FIGHTS_WITHIN, *at));
+        let free: Vec<Point> = free.map(|group| group.at).filter(is_close).collect();
+        if free.is_empty() {
+            return;
+        }
         for unit in 0..self.units.len() {
             for index in 0..PLATOONS {
                 let company = &self.units[unit];
                 let platoon = &company.platoons[index];
+                if !free
+                    .iter()
+                    .any(|at| platoon.at.is_within(FIGHTS_WITHIN, *at))
+                {
+                    continue;
+                }
                 if platoon.men == 0 || platoon.is_fighting() || platoon.gets_away() {
                     continue;
                 }
@@ -1283,7 +1317,9 @@ impl Sector {
     pub(crate) fn any_finn_sees(&self, at: Point) -> bool {
         let dark = is_dark(self.steps);
         let mut platoons = self.units.iter().flat_map(Unit::platoons);
-        platoons.any(|it| it.men > 0 && can_see(self.land, it.at, at, dark, 1.0))
+        let sees = |from| can_see(self.land, from, at, dark, 1.0);
+        platoons.any(|it| it.men > 0 && sees(it.at))
+            || self.beyond.finns.iter().any(|(finns, _)| sees(*finns))
     }
 
     pub(crate) fn bunkers_lost_at(&self, line: Point) -> usize {
@@ -1490,7 +1526,7 @@ impl Sector {
 
     /// Finns here with Soviets between them and their rear.
     fn is_cut_off(&self, at: Point) -> bool {
-        let groups = self.army.groups.iter();
+        let groups = self.army.groups.iter().chain(&self.beyond.soviets);
         let soviets = groups.filter(|it| it.is_there() && !it.is_retreating() && it.men > 0);
         is_cut_off(at, 1.0, soviets.map(|group| group.at))
     }
@@ -1499,7 +1535,8 @@ impl Sector {
         let platoons = self.units.iter().flat_map(Unit::platoons);
         let finns = platoons.filter(|platoon| platoon.men > 0 && !platoon.flees);
         let at = self.army.groups[group].at;
-        is_cut_off(at, -1.0, finns.map(|platoon| platoon.at))
+        let beyond = self.beyond.finns.iter().map(|(at, _)| *at);
+        is_cut_off(at, -1.0, finns.map(|platoon| platoon.at).chain(beyond))
     }
 
     /// The part of the group that this fight has cost so far, from 0 to 1.
@@ -1601,7 +1638,9 @@ impl Sector {
             .collect();
         let is_safe = |at: Point| {
             let mut finns = everyone().filter(|it| it.men > 0);
+            let mut beyond = self.beyond.finns.iter();
             finns.all(|it| it.at.distance(at) > TOO_CLOSE_TO_CORRECT)
+                && beyond.all(|(finns, _)| finns.distance(at) > TOO_CLOSE_TO_CORRECT)
         };
         let targets = self.army.groups.iter().filter(|group| {
             group.men > 0
@@ -1783,10 +1822,13 @@ impl Sector {
     fn engineers_go_back(&mut self) {
         for index in 0..self.units.len() {
             let unit = &mut self.units[index];
+            if !unit.has_engineers {
+                continue;
+            }
             let is_cut = |telephone: usize| self.cut_wires[telephone].is_some();
             let has_work = unit.telephone().is_some_and(is_cut)
                 || lost_bunker_of(unit, &self.lost_bunkers).is_some();
-            if unit.has_engineers && !has_work {
+            if !has_work {
                 unit.engineers_go_back();
                 let company = Who::Company(index);
                 let mut why = self.trace.is_over(Thing::Engineers(company));
@@ -1799,13 +1841,15 @@ impl Sector {
     /// Whoever takes a point is glad of it.
     fn take_points(&mut self) {
         let before = self.holders.clone();
-        let (units, groups) = (&self.units, &self.army.groups);
+        let (units, beyond) = (&self.units, &self.beyond);
+        let groups = || self.army.groups.iter().chain(&beyond.soviets);
         self.holders.change(|side, at, within| match side {
             Side::Finns => {
                 let mut platoons = units.iter().flat_map(Unit::platoons);
                 platoons.any(|platoon| platoon.men > 0 && platoon.at.distance(at) <= within)
+                    || beyond.finns.iter().any(|(it, _)| it.distance(at) <= within)
             }
-            Side::Soviets => groups.iter().any(|group| {
+            Side::Soviets => groups().any(|group| {
                 group.men > 0 && !group.is_retreating() && group.at.distance(at) <= within
             }),
         });
@@ -1909,7 +1953,7 @@ impl Sector {
     /// The bodies of enemies whom someone sees.
     fn bodies(&self, is_seen: impl Fn(&Group) -> bool) -> Vec<Sighting> {
         let mut bodies: Vec<Sighting> = Vec::new();
-        let groups = self.army.groups.iter();
+        let groups = self.army.groups.iter().chain(&self.beyond.soviets);
         for group in groups.filter(|group| group.is_there() && is_seen(group)) {
             let near = |body: &&mut Sighting| {
                 body.is_only_tanks() == group.is_only_tanks()
@@ -2507,19 +2551,18 @@ fn is_known(seen: Sighting, before: Sighting) -> bool {
 
 /// Whether someone here can see this group. Whoever goes out to look sees this much farther.
 fn sees(from: Point, group: &Group, dark: bool, farther: f32) -> bool {
-    let hears_tanks = group.tanks > 0 && from.distance(group.at) <= TANKS_HEARD;
-    hears_tanks || can_see(group.land, from, group.at, dark, farther)
+    let away = from.distance(group.at);
+    // Most are much too far away.
+    away <= (SEEN_AT_MOST * farther).max(TANKS_HEARD)
+        && (group.tanks > 0 && away <= TANKS_HEARD
+            || can_see(group.land, from, group.at, dark, farther))
 }
 
 fn can_see(land: Land, from: Point, at: Point, dark: bool, farther: f32) -> bool {
+    let away = from.distance(at);
+    let within = |far: f32| away <= if dark { far * IN_THE_DARK } else { far };
     let far = land.ground.ground(at).seen_from() * farther;
-    let far = if land.ground.is_on_a_hill(from) {
-        far * FROM_A_HILL
-    } else {
-        far
-    };
-    let far = if dark { far * IN_THE_DARK } else { far };
-    from.distance(at) <= far
+    within(far) || within(far * FROM_A_HILL) && land.ground.is_on_a_hill(from)
 }
 
 /// Whether there are enemies close behind someone and others close in front of them. `back` is 1 if
