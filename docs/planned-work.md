@@ -44,6 +44,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **No date**
 
+- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more.
 - **The name:** Andrew chose Absolute Command on 28 December 2026. Steam and the trademark registers still have to be checked before release.
 - **Release:** Andrew handles it.
 - **Multiplayer** waits until Andrew brings it up again.

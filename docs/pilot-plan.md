@@ -183,6 +183,20 @@ The AI knows a list of tactics for its level, good and poor, and its skill and e
 
 Both sides use the same list.
 
+## Later: better graphics and battle effects
+
+**Plan only, with no date.** Andrew chose this on 29 December 2026. It comes after the pilot and builds on [step 14](#14-look-and-sound).
+
+- **Models:** soldiers, textures and animations at the level of [Easy Red 2](https://store.steampowered.com/app/1324780/).
+- **Battle effects:** explosions, smoke, muzzle flashes, tracers, and nights lit by flares.
+- **Speed:** the game stays at 60 frames per second or more all the time. Lights and smoke in big barrages are limited to keep it there.
+
+The first part is a test scene on Andrew's machine: a night barrage with as many soldiers as the largest battle. It shows how many lights and how much smoke the game can draw, and how long the rest of the work takes.
+
+Near photo-real graphics are not planned.
+
+**Done when:** the largest battle, at night and under a barrage, never drops below 60 frames per second on Andrew's machine, and Andrew likes how it looks.
+
 ## Left out of the pilot
 
 The other five Posts, Air Missions, weather, the economy, named AI officers, a playable air force, aerial reconnaissance and the rest of the front.
