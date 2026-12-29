@@ -1201,6 +1201,17 @@ impl Battle {
         self.fighters.push(man);
     }
 
+    /// Whoever is here and still stands.
+    pub fn men_left(&self) -> impl Iterator<Item = &Fighter> {
+        let men = self.fighters.iter();
+        men.filter(|man| !man.fallen && man.is_here())
+    }
+
+    /// The tanks that still run.
+    pub fn tanks_left(&self) -> impl Iterator<Item = &Tank> {
+        self.tanks.iter().filter(|tank| tank.runs())
+    }
+
     pub fn fighters(&self) -> &[Fighter] {
         &self.fighters
     }

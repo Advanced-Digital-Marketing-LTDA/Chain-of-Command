@@ -10,7 +10,7 @@ use crate::battle::{
 use crate::morale::Morale;
 use crate::neighbours::{Fight, Harm};
 use crate::nerves::Nerves;
-use crate::ranks::Places;
+use crate::ranks::{Places, left_in};
 use crate::squad_drill::Leads;
 use crate::tank::Tank;
 use crate::war::steps_in;
@@ -381,31 +381,27 @@ impl Front {
 
     /// Whoever comes close to the player's men is real from now on.
     pub(crate) fn looks_for_bands(&mut self) {
-        for group in 0..self.sector.soviets().len() {
-            let who = Who::Soviets(group);
+        let groups = (0..self.sector.soviets().len()).map(Who::Soviets);
+        let platoons = self.sector.every_platoon();
+        let platoons = platoons.map(|(unit, index)| Who::Finns(unit, index));
+        for who in groups.chain(platoons).collect::<Vec<_>>() {
             if self.bands.iter().any(|band| band.who == who) {
                 continue;
             }
             let Some(formation) = self.free_formation(who, REAL_WITHIN) else {
                 continue;
             };
-            let morale = self.sector.soviets()[group].morale;
-            let mut new = Band::of_soviets(group, &formation, morale, &mut self.random);
-            new.begins_from(self.takes_from_the_ranks(new.name()));
-            self.bands.push(new);
-        }
-        let platoons: Vec<_> = self.sector.every_platoon().collect();
-        for (unit, index) in platoons {
-            let who = Who::Finns(unit, index);
-            if self.bands.iter().any(|band| band.who == who) {
-                continue;
-            }
-            let Some(formation) = self.free_formation(who, REAL_WITHIN) else {
-                continue;
+            let mut new = match who {
+                Who::Soviets(group) => {
+                    let morale = self.sector.soviets()[group].morale;
+                    Band::of_soviets(group, &formation, morale, &mut self.random)
+                }
+                Who::Finns(unit, index) => {
+                    let company = &self.sector.units()[unit];
+                    let nerves = Nerves::new(company.platoons()[index].morale, company.regard.fear);
+                    Band::of_finns((unit, index), &formation, nerves, &mut self.random)
+                }
             };
-            let company = &self.sector.units()[unit];
-            let nerves = Nerves::new(company.platoons()[index].morale, company.regard.fear);
-            let mut new = Band::of_finns((unit, index), &formation, nerves, &mut self.random);
             new.begins_from(self.takes_from_the_ranks(new.name()));
             self.bands.push(new);
         }
@@ -564,11 +560,12 @@ impl Front {
         if let Who::Soviets(group) = band.who {
             self.sector.is_busy(group, false);
         }
-        let men = band.battle.fighters[band.first()..].iter();
-        let men = men.map(|man| band.site.point(man.spot)).collect();
-        let tanks = band.battle.tanks.iter();
-        let tanks = tanks.map(|tank| band.site.point(tank.spot)).collect();
-        self.go_back_to_the_ranks(band.name(), (men, tanks));
+        let [soviets, finns] = left_in(&band.battle, &band.site);
+        let its = match band.who {
+            Who::Soviets(_) => soviets,
+            Who::Finns(..) => finns,
+        };
+        self.go_back_to_the_ranks(band.name(), its);
     }
 }
 
