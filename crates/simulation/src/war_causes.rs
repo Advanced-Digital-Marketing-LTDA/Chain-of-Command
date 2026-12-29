@@ -664,6 +664,40 @@ mod tests {
     }
 
     #[test]
+    fn a_squad_that_hesitates_answers_the_command_it_was_given() {
+        let commands = [Command::CallSquad(0), Command::KeepDown(0, true)];
+        let (mut follows, mut refuses) = (0, 0);
+        for seed in 0..40 {
+            let mut relations = *war().relations();
+            relations.trust = 10;
+            let mut war = War::on(seed, Post::PlatoonLeader, relations);
+            let told = commands.map(|command| {
+                war.command(command);
+                last(&war).0
+            });
+            while war.hesitates(0) {
+                war.step();
+            }
+            let answers = |command: usize| {
+                let effects = war.trace.effects(told[command]);
+                let squad = effects.filter(|id| war.trace.get(*id).who == war.trace.squad(0));
+                squad.map(|id| war.trace.get(id).what).collect::<Vec<_>>()
+            };
+            for (number, command) in commands.into_iter().enumerate() {
+                match answers(number)[..] {
+                    [What::Disobeys] => refuses += 1,
+                    [what] => {
+                        assert_eq!(what, What::CarriesOut(command));
+                        follows += 1;
+                    }
+                    ref others => panic!("{others:?}"),
+                }
+            }
+        }
+        assert!(follows > 3 && refuses > 3, "{follows} {refuses}");
+    }
+
+    #[test]
     fn a_player_who_falls_is_why_the_next_one_takes_over() {
         let mut front = crate::Front::new(1);
         let (unit, index) = front.platoon();

@@ -284,8 +284,6 @@ pub(crate) enum Thing {
     CutOff(usize),
     /// What the Soviet commander goes by.
     Plan,
-    /// What the player has last told a squad.
-    Command(Who),
     /// Why a squad runs.
     Running(Who),
 }

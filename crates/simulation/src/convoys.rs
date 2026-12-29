@@ -658,7 +658,7 @@ impl Sector {
 
     fn is_unloaded(&mut self, truck: &mut Truck) {
         let before = truck.goods;
-        let for_whom = truck.is_for();
+        let mut for_whom = vec![truck.is_for()];
         match (truck.to, truck.side) {
             (To::Guns, Side::Finns) => {
                 let shells = truck.goods[Good::Shells] / A_SHELL_WEIGHS;
@@ -683,15 +683,22 @@ impl Sector {
             }
             (To::Unit(_), Side::Soviets) => {
                 let near = |at: Point| at.distance(truck.at) <= UNLOADS_WITHIN;
-                let groups = self.army.groups.iter_mut();
-                for group in groups.filter(|it| it.is_there() && near(it.at)) {
+                for_whom.clear();
+                let groups = self.army.groups.iter_mut().enumerate();
+                for (number, group) in groups.filter(|(_, it)| it.is_there() && near(it.at)) {
                     let (men, tanks) = (group.men, group.tanks);
+                    let left = truck.goods;
                     group.stores.takes_from(&mut truck.goods, men, tanks);
+                    if truck.goods != left {
+                        for_whom.push(Some(Who::Soviets(number)));
+                    }
                 }
             }
         }
         truck.brought = before.beyond(truck.goods);
-        self.truck_is_unloaded(truck.side, for_whom, truck.men_brought, truck.event);
+        for whom in for_whom {
+            self.truck_is_unloaded(truck.side, whom, truck.men_brought, truck.event);
+        }
     }
 
     /// Every minute: trucks set out, and enemies close to them may stop them.
@@ -968,6 +975,7 @@ fn takes_metres(mut from: Point, way: &[Point]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trace::What;
     use crate::{Claim, Group, SectorCommand};
 
     const RIGHT: usize = 7;
@@ -1384,6 +1392,13 @@ mod tests {
             near == [true; 2] && !far || near == [false; 2] && far,
             "{men:?} {tanks:?} {others:?}"
         );
+        let is_noted = [0, 1, 2].map(|group| {
+            let is_supplied = (Who::Soviets(group), What::IsSupplied { men: 0 });
+            let mut events = sector.trace.all();
+            events.any(|(_, it)| (it.who, it.what) == is_supplied)
+        });
+        assert_eq!(is_noted, [men, tanks, others].map(|it| it.weight() > 0.0));
+        assert!(is_noted.contains(&true));
         assert_eq!((men[Good::Fuel], tanks[Good::Ammunition]), (0.0, 0.0));
     }
 

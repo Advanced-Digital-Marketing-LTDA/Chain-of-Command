@@ -113,8 +113,9 @@ pub struct War {
     relations: Relations,
     /// The player as the leader of a squad, while they are one.
     squad_post: Option<SquadPost>,
-    /// Commands that squads hesitate to follow, and when each of them makes up its mind.
-    hesitating: Vec<(u64, Command)>,
+    /// Commands that squads hesitate to follow, when each of them makes up its mind, and the
+    /// event in which it was told.
+    hesitating: Vec<(u64, Command, EventId)>,
     /// The AI Platoon Leader.
     in_charge: InCharge,
     pub(crate) verdict: Option<Verdict>,
@@ -660,7 +661,7 @@ impl War {
             let trust = self.battle.judges(squad, judgement);
             let before = self.relations;
             self.relations.squads_hear_of_it(trust);
-            let id = self.is_commanded(squad, command);
+            let id = self.is_commanded(command);
             self.trust_changes(&before, &[id]);
         }
         self.tells(command);
@@ -709,17 +710,17 @@ impl War {
     /// The player does something, or tells a squad to.
     fn tells(&mut self, command: Command) {
         if let Some(instruction) = command.for_a_squad() {
-            self.is_commanded(instruction.0, command);
+            let told = self.is_commanded(command);
             // Only the last thing a squad was told about something counts, and hunters come along
             // when their squad is told to go somewhere else.
             self.hesitating
-                .retain(|(_, earlier)| !earlier.is_overtaken_by(instruction));
+                .retain(|(_, earlier, _)| !earlier.is_overtaken_by(instruction));
             let longest = self.battle.shortens(self.player_relations().hesitation());
             if longest > 0 {
                 let made_up_at = self.steps + steps_in(self.random.pick(1..=longest));
                 // A squad does what it was told in the order it was told.
                 let after = self.squad_is_ready_at(instruction.0);
-                self.hesitating.push((made_up_at.max(after), command));
+                self.hesitating.push((made_up_at.max(after), command, told));
                 return;
             }
         }
@@ -727,13 +728,10 @@ impl War {
     }
 
     /// The player tells a squad something.
-    fn is_commanded(&mut self, squad: usize, command: Command) -> EventId {
+    fn is_commanded(&mut self, command: Command) -> EventId {
         let who = self.trace.platoon();
-        let what = What::Commands(command);
-        let id = self.trace.decides(self.steps, who, what, []);
-        let its = Thing::Command(self.trace.squad(squad));
-        self.trace.is_because(its, [id]);
-        id
+        self.trace
+            .decides(self.steps, who, What::Commands(command), [])
     }
 
     /// The player shoots at the Soviet nearest to where they aim, or throws a charge at a tank there.
@@ -758,21 +756,20 @@ impl War {
     /// When this squad has made up its mind about everything it was told so far.
     fn squad_is_ready_at(&self, squad: usize) -> u64 {
         let waiting = self.hesitating.iter();
-        let its = waiting.filter(|(_, command)| command.is_for(squad));
-        its.map(|(at, _)| *at).max().unwrap_or(self.steps)
+        let its = waiting.filter(|(_, command, _)| command.is_for(squad));
+        its.map(|(at, ..)| *at).max().unwrap_or(self.steps)
     }
 
     /// Squads that have made up their minds do what they were told, or don't.
     fn squads_make_up_their_minds(&mut self, alerts: &mut Vec<Alert>) {
         let now = self.steps;
-        let ready: Vec<Command> = self
+        let ready: Vec<_> = self
             .hesitating
-            .extract_if(.., |(at, _)| *at <= now)
-            .map(|(_, command)| command)
+            .extract_if(.., |(at, ..)| *at <= now)
             .collect();
-        for command in ready {
+        for (_, command, told) in ready {
             let disobeys = self.random.chance(self.player_relations().squad_disobeys());
-            self.has_made_up_its_mind(command, disobeys);
+            self.has_made_up_its_mind(command, told, disobeys);
             if disobeys {
                 alerts.push(Alert::SquadDisobeyed);
             } else {
@@ -781,13 +778,13 @@ impl War {
         }
     }
 
-    fn has_made_up_its_mind(&mut self, command: Command, disobeys: bool) {
+    fn has_made_up_its_mind(&mut self, command: Command, told: EventId, disobeys: bool) {
         let Some((squad, _)) = command.for_a_squad() else {
             return;
         };
         let squad = self.trace.squad(squad);
         let trust = Thing::Regard(self.trace.platoon());
-        let because = self.trace.why_all([Thing::Command(squad), trust]);
+        let because = self.trace.why(trust).into_iter().chain([told]);
         let what = if disobeys {
             What::Disobeys
         } else {
@@ -1528,7 +1525,7 @@ impl War {
     /// Whether this squad is still making up its mind about a command.
     pub fn hesitates(&self, squad: usize) -> bool {
         let mut waiting = self.hesitating.iter();
-        waiting.any(|(_, command)| command.is_for(squad))
+        waiting.any(|(_, command, _)| command.is_for(squad))
     }
 
     fn deed(&self) -> Deed {
