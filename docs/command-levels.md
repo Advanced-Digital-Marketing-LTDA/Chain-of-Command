@@ -97,6 +97,19 @@ The player can change the level they play at any time during a War. It stays the
 - When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. For a general, that is the successor in the same Post. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism.
 - What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
 
+## Automation
+
+Andrew's decision of 29 December 2026, for phase 2. A button decides whether the generals above the divisions keep planning on their own. A player in a low Post can then keep the plan as it is, so that no AI general spoils it.
+
+- **Whom it covers:** the Corps Generals, Army Generals and Supreme Commander on the player's side. The enemy's generals always plan.
+- **On,** as every War starts: they plan and change their plans as the War goes.
+- **Off:** what is already planned still happens, such as an attack or a move to a new part of the line. After that they change nothing.
+- **When:** the player can switch it at any time, from any level.
+- **By hand:** a player who takes over one of these generals can still change the plan. With the button off, it then stays as the player left it.
+- **Always automated:** Division Generals, Platoon Leaders and Squad Leaders whom the player isn't playing. They go on fighting for the last objectives they were given.
+
+The Leader has [switches of their own](leader.md#automation) in phase 4.
+
 ## Real people
 
 All major figures are real people: the Leader, the Supreme Commander, the Army Generals, the Corps Generals and the Division Generals. For Finland in the Winter War, that includes:

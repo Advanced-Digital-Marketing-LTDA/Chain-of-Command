@@ -106,16 +106,17 @@ The Karelian Isthmus from the border to Viipuri, one to one, made by a program f
 
 ### 6. The war on the Isthmus
 
-The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58.
+The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58, COC-93.
 
 - **Finland:** the Army of the Isthmus, with [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus). I Corps forms on 25 February 1940.
 - **Soviet Union:** the [7th Army](https://en.wikipedia.org/wiki/7th_Army_(Soviet_Union)), later joined by the 13th Army.
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
 - **Retreat:** the war begins with a fighting withdrawal from the border to the main line, which the pilot doesn't have.
 - **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
+- **Automation:** [a button](command-levels.md#automation) keeps the plans of the Corps Generals, Army Generals and Supreme Commander on the player's side as they are. Divisions and everyone below always run themselves.
 - **Until step 11,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).
 
-**Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it.
+**Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it. With automation off, a planned attack still goes ahead and no general above the division changes a plan.
 
 ### 7. Weather and daylight
 
@@ -128,7 +129,8 @@ Temperature, clouds, wind, snow, fog, ice and the length of the day, as in [The 
 Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55.
 
 - What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 4.
-- Repair crews, raids on supply roads and captured stocks work for both sides.
+- Repair crews and raids on supply roads work for both sides. [Captured supplies](phase-5.md#captured-supplies) come in phase 5.
+- Every load is counted from the day it comes into the War until it is used, destroyed or lost, and the count adds up over the whole map.
 
 **Done when:** cutting a railway is felt at the front days later, in every division that depended on it, and the Supply Report explains why.
 
@@ -154,7 +156,7 @@ Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole fro
 Task: COC-89.
 
 - **Ladoga Karelia,** where IV Corps fought the 8th Army, and **the north,** where the 9th and 14th Armies attacked.
-- There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles.
+- There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles. The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.
 - **Southern Finland from Viipuri to Helsinki,** because the Soviets win by taking Helsinki.
 
 **Done when:** in AI Wars on the whole border the Soviets sometimes take Helsinki and are sometimes held, and a surrounded Soviet division can hold out, break out or surrender.
@@ -194,6 +196,6 @@ These are proposals too: Viipuri as the goal until step 11, Summa as a separate 
 
 - Commanders of regiments, battalions and companies who are simulated one by one: phase 3.
 - The Leader, production, imports and peace talks: phase 4.
-- [Stealth, special missions and air command](phase-5.md): phase 5.
+- [Stealth, special missions, air command, captured supplies and motti tactics](phase-5.md): phase 5.
 - [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects): after phase 4.
 - A playable Soviet side.

@@ -19,12 +19,13 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 - **Soldier:** a first-person shooter as any Finnish soldier the player picks, with [tactics by skill](pilot-plan.md#later-tactics-by-skill-on-the-ground) for the AI ones.
 - **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
+- **[Automation](command-levels.md#automation):** a button that keeps the plans of the higher generals as they are.
 - **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
 - **Air force, anti-aircraft guns, weather and daylight:** [The whole front](whole-front.md#aircraft) has the rules.
 - **Aerial reconnaissance** for the generals.
 - **Skills for jobs:** [radio men, engineers and machine gunners](skill-and-experience.md#skills) get better by doing their job.
 - **Tanks that fight tanks.**
-- **Logistics beyond trucks:** [trains, railheads, repair crews, raids and captured stocks](logistics.md).
+- **Logistics beyond trucks:** [trains, railheads, repair crews and raids](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
 - **[Bullet drop](first-person.md#bullet-drop):** bullets that fly, slow down and fall, for the Finnish rifles and the Soviet Mosin-Nagant.
 
@@ -34,7 +35,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **Phase 4**
 
-- **[Leader](leader.md):** production, imports, diplomacy, peace talks and public support. Men and equipment can run out.
+- **[Leader](leader.md):** production, imports, diplomacy, peace talks and public support. Men and equipment can run out. [Trade and production can be automated](leader.md#automation), war and peace never.
 
 **After phase 4, once all eight command levels work**
 
@@ -46,6 +47,8 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **[Special missions](phase-5.md#special-missions):** commanders send small teams behind the lines, as each side really did.
 - **[Air command](phase-5.md#air-command):** strategic targets for the Supreme Commander, and tactical ones for the generals below.
 - **[Consequences on all eight levels](phase-5.md#consequences-on-all-eight-levels):** one system of Modifiers carries every success and loss up and down the chain of command.
+- **[Captured supplies](phase-5.md#captured-supplies):** whoever overruns a depot, strong point, town or convoy takes what is really left there.
+- **[Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics):** columns stuck on forest roads are blocked, cut into pieces, starved and finished one by one.
 - **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
 - **After that,** all of Europe, then Asia and the rest of the world.
 - **A playable air force and the navy,** where a Theater needs them.

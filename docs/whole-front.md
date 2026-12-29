@@ -19,6 +19,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 - **Army General:** splits the front between corps, and picks where the main effort goes.
 - **Supreme Commander:** splits men, Supply and aircraft between armies, and decides on big retreats. In later, larger Wars they manage several fronts.
 - AI generals follow the same rules as company commanders today: they obey, refuse and lie. Their skill and Temperament follow the real person.
+- The player can [turn off the planning](command-levels.md#automation) of the generals above the divisions.
 - Any general up to the Supreme Commander can be removed. The successor in the same Post starts from zero. Nobody can remove the Supreme Commander until the Leader is in the game.
 
 ## The course of the War
