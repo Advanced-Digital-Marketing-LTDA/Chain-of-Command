@@ -1,6 +1,6 @@
 # The whole front
 
-Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a plan, and nothing here is built. [The command levels](command-levels.md) says when each level comes. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a plan, and nothing here is built. [The full Winter War](winter-war-plan.md) puts it into steps. [The command levels](command-levels.md) says when each level comes. Terms are in the [glossary](../CONTEXT.md).
 
 ## The map
 

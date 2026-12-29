@@ -235,7 +235,7 @@ These are what a good one does.
 **Surrender**
 
 - The Branch General can surrender at any time, and the battle ends at once.
-- The Soviets give up when fewer than 200 men are left.
+- The Soviets give up when fewer than 1,500 men are left.
 - A platoon that breaks or is overrun surrenders if enemies are within 600 m both in front of it and behind it. The same goes for Soviet groups.
 
 **Commanders**

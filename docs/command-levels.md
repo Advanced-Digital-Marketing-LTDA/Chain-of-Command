@@ -62,7 +62,7 @@ Each level gets a smaller piece of the same map, and commands only the units one
 | Supreme Commander | The whole border, [1,340 km](https://en.wikipedia.org/wiki/Winter_War) | The Army of the Isthmus, and IV Corps directly |
 | Army General | The Karelian Isthmus | [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus) |
 | Corps General | II Corps: [the right half of the Isthmus front](https://en.wikipedia.org/wiki/Winter_War), with Summa and Viipuri | [Its divisions](https://en.wikipedia.org/wiki/II_Corps_(Winter_War)), among them the 4th and 5th |
-| Division General | 5th Division: [the line between Lake Muolaanjärvi and Kuolemajärvi](https://en.wikipedia.org/wiki/5th_Division_(Winter_War)) | Its companies. The pilot has six, on a map of 7 by 6 km |
+| Division General | 5th Division: [the line between Lake Muolaanjärvi and Kuolemajärvi](https://en.wikipedia.org/wiki/5th_Division_(Winter_War)) | Its companies. The pilot has nine, one of its three regiments, on a map of 7 by 6 km |
 | Platoon Leader | One trench and its strongpoint | Four squads and a reserve |
 | Squad Leader | The ground the squad can see | One squad |
 
