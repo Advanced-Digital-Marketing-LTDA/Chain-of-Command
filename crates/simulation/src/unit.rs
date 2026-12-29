@@ -237,6 +237,10 @@ impl Unit {
         &self.dispatches
     }
 
+    pub(crate) fn dispatches_mut(&mut self) -> &mut Dispatches {
+        &mut self.dispatches
+    }
+
     /// Its commander, as Headquarters knows them.
     pub fn officer(&self) -> Officer {
         self.in_charge.officer
@@ -609,7 +613,7 @@ impl Unit {
         }
     }
 
-    fn radio_works(&self, now: u64) -> bool {
+    pub(crate) fn radio_works(&self, now: u64) -> bool {
         let man = self.platoons[self.leading_platoon()].has_a_radio_man();
         man && now >= self.radio_man_comes_at && now < self.radio_breaks_at
     }

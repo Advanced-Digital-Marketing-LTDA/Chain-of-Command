@@ -332,6 +332,23 @@ static func enemies_in_short(enemies: Dictionary) -> String:
 	return tanks if enemies.men == 0 else "%s, %s" % [men(enemies.men), tanks]
 
 
+## An event as `WarSession.event()` describes it, such as "16:23  5th Company: gets supplies".
+static func event(told: Dictionary) -> String:
+	var what: String = told.what
+	if "place" in told:
+		what = what.replace("{place}", where(told.place))
+	if "claim" in told:
+		var claim: String = told.claim
+		what = what.replace("{claim}", CLAIMS[claim] if claim in CLAIMS else SHORT_CLAIMS[claim])
+	if "good" in told:
+		what = what.replace("{good}", GOODS[told.good])
+	var when := clock(told.began)
+	if clock(told.ended) != when:
+		when += " to " + clock(told.ended)
+	var who: String = told.who + " (you)" if told.by_the_player else told.who
+	return "%s, %s  %s: %s" % [date(told.began), when, who, what]
+
+
 ## A place in words, such as "0.8 km north of Summa".
 static func where(place: Vector2i) -> String:
 	var nearest: Dictionary = _names[0]

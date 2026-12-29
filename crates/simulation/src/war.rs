@@ -13,6 +13,7 @@ use crate::shelling::Shelling;
 use crate::skill::Skills;
 use crate::squad::{SquadNews, SquadPost};
 use crate::supply::Rations;
+use crate::trace::{EventId, Thing, Trace, What, Who};
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Formation, Hit,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
@@ -116,7 +117,7 @@ pub struct War {
     hesitating: Vec<(u64, Command)>,
     /// The AI Platoon Leader.
     in_charge: InCharge,
-    verdict: Option<Verdict>,
+    pub(crate) verdict: Option<Verdict>,
     /// Whether the platoon has left the line without the player leading it.
     withdrawn: bool,
     /// When the platoon last left the line, and the Order that counted then.
@@ -143,6 +144,9 @@ pub struct War {
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
     ending: Option<Ending>,
+    /// What has happened, and why. In the sector, it is there only while the platoon does something.
+    #[serde(skip)]
+    pub(crate) trace: Trace,
 }
 
 /// How a platoon in the sector parts from Soviets it hasn't beaten.
@@ -304,6 +308,7 @@ impl War {
             hit_by_our_guns: 0,
             caught_lying: false,
             ending: None,
+            trace: Trace::default(),
         }
     }
 
@@ -502,6 +507,8 @@ impl War {
     /// The company commander sends the platoon somewhere else.
     pub(crate) fn is_sent(&mut self, task: Task, staff: f32) {
         self.dispatches.give(task, self.steps, staff);
+        let because = self.trace.why(Thing::Post(self.trace.platoon()));
+        self.order_is_given(self.trace.company(), because);
     }
 
     /// The platoon has this long to get where its newest Order sends it.
@@ -631,11 +638,13 @@ impl War {
         if self.ending.is_some() && !punishes {
             return;
         }
+        self.trace.acts_as_the_player();
         match self.post {
             Post::PlatoonLeader => self.command_as_leader(command),
             Post::SquadLeader => self.command_as_squad_leader(command),
             Post::BranchGeneral => self.command_as_general(command),
         }
+        self.trace.has_acted();
     }
 
     fn command_as_leader(&mut self, command: Command) {
@@ -644,7 +653,10 @@ impl War {
         }
         if let Command::Judge(squad, judgement) = command {
             let trust = self.battle.judges(squad, judgement);
+            let before = self.relations;
             self.relations.squads_hear_of_it(trust);
+            let id = self.is_commanded(squad, command);
+            self.trust_changes(&before, &[id]);
         }
         self.tells(command);
     }
@@ -661,6 +673,7 @@ impl War {
         }
         let now = self.steps;
         let noisy = self.shelling.underway();
+        let before = self.squad_mail();
         let post = self.squad_post.as_mut().expect("the player leads a squad");
         match command {
             Command::Answer(answer) => {
@@ -670,7 +683,10 @@ impl War {
                     self.battle.passes_on(task.as_task());
                 }
             }
-            Command::Report { news, .. } => post.reports_up(news, &mut self.battle, now, noisy),
+            Command::Report { news, .. } => {
+                post.reports_up(news, &mut self.battle, now, noisy);
+                self.squad_has_mail(&before);
+            }
             _ => self.tells(command),
         }
     }
@@ -688,6 +704,7 @@ impl War {
     /// The player does something, or tells a squad to.
     fn tells(&mut self, command: Command) {
         if let Some(instruction) = command.for_a_squad() {
+            self.is_commanded(instruction.0, command);
             // Only the last thing a squad was told about something counts, and hunters come along
             // when their squad is told to go somewhere else.
             self.hesitating
@@ -702,6 +719,16 @@ impl War {
             }
         }
         self.carry_out(command);
+    }
+
+    /// The player tells a squad something.
+    fn is_commanded(&mut self, squad: usize, command: Command) -> EventId {
+        let who = self.trace.platoon();
+        let what = What::Commands(command);
+        let id = self.trace.decides(self.steps, who, what, []);
+        let its = Thing::Command(self.trace.squad(squad));
+        self.trace.is_because(its, [id]);
+        id
     }
 
     /// The player shoots at the Soviet nearest to where they aim, or throws a charge at a tank there.
@@ -739,12 +766,29 @@ impl War {
             .map(|(_, command)| command)
             .collect();
         for command in ready {
-            if self.random.chance(self.player_relations().squad_disobeys()) {
+            let disobeys = self.random.chance(self.player_relations().squad_disobeys());
+            self.has_made_up_its_mind(command, disobeys);
+            if disobeys {
                 alerts.push(Alert::SquadDisobeyed);
             } else {
                 self.carry_out(command);
             }
         }
+    }
+
+    fn has_made_up_its_mind(&mut self, command: Command, disobeys: bool) {
+        let Some((squad, _)) = command.for_a_squad() else {
+            return;
+        };
+        let squad = self.trace.squad(squad);
+        let trust = Thing::Regard(self.trace.platoon());
+        let because = self.trace.why_all([Thing::Command(squad), trust]);
+        let what = if disobeys {
+            What::Disobeys
+        } else {
+            What::CarriesOut(command)
+        };
+        self.trace.happens(self.steps, squad, what, because);
     }
 
     fn carry_out(&mut self, command: Command) {
@@ -840,6 +884,7 @@ impl War {
         let attack_ahead = self.battle.next_wave_at() == now + BARRAGE_BEFORE;
         if self.ending.is_none() && attack_ahead && self.shelling.prepare_attack(now) {
             alerts.push(Alert::ShellingBegan);
+            self.soviet_guns_fire();
         }
         let landed = if self.battle.works.are_missing() && !self.battle.is_attacked() {
             self.shelling.is_lost_from_sight(now, &mut self.random);
@@ -849,6 +894,7 @@ impl War {
         };
         if landed.as_ref().is_some_and(|shell| shell.begins) {
             alerts.push(Alert::ShellingBegan);
+            self.soviet_guns_fire();
         }
         if self.ending.is_none() {
             self.squads_make_up_their_minds(&mut alerts);
@@ -899,6 +945,7 @@ impl War {
 
     /// Orders go down to the player's squad, and its Reports go up.
     fn squad_hears(&mut self, alerts: &mut Vec<Alert>) {
+        let before = self.squad_mail();
         let Some(post) = &mut self.squad_post else {
             return;
         };
@@ -911,10 +958,15 @@ impl War {
                 self.shelling.underway(),
             );
         }
-        for news in post.step(&mut self.battle, now, self.shelling.underway()) {
+        let news = post.step(&mut self.battle, now, self.shelling.underway());
+        self.squad_has_mail(&before);
+        for news in news {
             alerts.push(match news {
                 SquadNews::OrderArrived => Alert::OrderArrived,
-                SquadNews::HelpArrived => Alert::HelpArrived,
+                SquadNews::HelpArrived => {
+                    self.squad_is_helped();
+                    Alert::HelpArrived
+                }
             });
         }
     }
@@ -922,7 +974,9 @@ impl War {
     fn ends(&mut self, ending: Ending) {
         self.ending = Some(ending);
         self.battle.count_the_missing();
-        self.verdict = Some(self.judge_the_player(ending));
+        let verdict = self.judge_the_player(ending);
+        self.verdict = Some(verdict);
+        self.player_is_judged();
     }
 
     /// In the sector, a platoon that has lost its line goes on somewhere else, as long as someone leads
@@ -984,36 +1038,63 @@ impl War {
             let Some(spot) = spot else { continue };
             let before = self.battle.alive();
             events.extend(self.battle.shell_lands(spot, &mut self.random));
+            self.shell_has_landed(is_ours);
             if is_ours {
                 self.hit_by_our_guns += before - self.battle.alive();
             }
             if self.links.shell_lands(spot) {
                 self.dispatches.wire_is_cut(now);
+                self.wire_changes(true);
                 alerts.push(Alert::WireCut);
             }
         }
+        if !events.is_empty() || now.is_multiple_of(u64::from(Self::STEPS_PER_SECOND)) {
+            self.squads_fare(&[]);
+        }
+        let platoon = self.trace.platoon();
         for event in &events {
             match event {
                 Event::AttackBegan => alerts.push(Alert::AttackBegan),
                 Event::AttackBeaten => alerts.push(Alert::AttackBeaten),
                 Event::LeaderFell if self.squad_post.is_some() => {
+                    let fell = self.is_hit(platoon, What::LeaderFalls);
+                    let before = self.relations;
                     self.a_sergeant_takes_over();
+                    let id = self.happens(platoon, What::SergeantTakesOver, [fell]);
+                    self.trust_changes(&before, &[id]);
                     alerts.push(Alert::PlatoonLeaderFell);
                 }
                 Event::LeaderFell => {
+                    self.player_falls(platoon);
                     self.leader_fell_at = Some(now);
                     alerts.push(Alert::LeaderFell);
                 }
                 Event::SquadLeaderFell => {
+                    let led = self.battle.led.map_or(platoon, |led| self.trace.squad(led));
+                    self.player_falls(led);
                     // The Platoon Leader tells the squad what to do from now on.
                     self.battle.passes_on(self.battle.wanted);
                     alerts.push(Alert::LeaderFell);
                 }
-                Event::RunnerFell(report) => self.dispatches.runner_fell(*report),
+                Event::RunnerFell(report) => {
+                    self.dispatches.runner_fell(*report);
+                    self.report_may_be_lost(*report);
+                }
                 Event::TankDestroyed => alerts.push(Alert::TankDestroyed),
-                Event::BunkerLost => alerts.push(Alert::BunkerLost),
-                Event::TankGunLost => alerts.push(Alert::TankGunLost),
-                Event::MenRan => alerts.push(Alert::MenRan),
+                Event::BunkerLost => {
+                    self.is_hit(platoon, What::BunkerIsLost);
+                    alerts.push(Alert::BunkerLost);
+                }
+                Event::TankGunLost => {
+                    self.is_hit(platoon, What::TankGunIsLost);
+                    alerts.push(Alert::TankGunLost);
+                }
+                Event::MenRan => {
+                    let squads = 0..self.battle.squads();
+                    let men = squads.map(|squad| self.battle.men_running(squad)).sum();
+                    self.is_hit(platoon, What::MenRun(men));
+                    alerts.push(Alert::MenRan);
+                }
                 Event::SquadRan => alerts.push(Alert::SquadRan),
                 Event::Delivered(Message::FromHeadquarters(written_at)) => {
                     self.dispatches.are_brought(*written_at, now);
@@ -1023,6 +1104,7 @@ impl War {
                     post.is_brought(*message, now);
                 }
                 Event::MessageLost(message) => {
+                    self.squad_message_is_lost(*message);
                     if let Some(post) = &mut self.squad_post {
                         post.is_lost(*message, now);
                     }
@@ -1035,21 +1117,26 @@ impl War {
             self.links.radio_is_hit(now);
         }
         if radio_worked && !self.radio_works_at(now) {
+            self.radio_changes(false);
             alerts.push(Alert::RadioLost);
         }
         if self.battle.engineers_work(self.links.cut_at) && self.links.repair() {
+            self.wire_changes(false);
             alerts.push(Alert::WireRepaired);
         }
         if self.leads_itself() {
             self.lead(events.contains(&Event::AttackBeaten));
             if alerts.contains(&Alert::WireCut) && !self.battle.engineer_stands() {
+                self.asks_for(Claim::NeedEngineers);
                 self.report(self.as_they_write(Claim::NeedEngineers), 1);
             }
             let missing = self.radio_help();
             let is_due = self.radio_request.is_due(missing, self.carrier(), now);
             if is_due && let Some(help) = missing {
+                self.asks_for(Claim::NeedRadio(help));
                 self.report(self.as_they_write(Claim::NeedRadio(help)), 1);
             }
+            self.trace.has_acted();
         }
     }
 
@@ -1090,10 +1177,22 @@ impl War {
         if !is_safe && self.in_charge.leaves(self.steps, leaves_at, losses, finns) {
             self.withdrawn = true;
             self.battle.withdraw();
+            self.goes_back(leaves_at.is_some());
             self.report(self.as_they_write(Claim::Withdrawing), 1);
         } else if attack_beaten {
+            self.asks_for(Claim::Holding);
             self.report(self.as_they_write(self.claim_after_an_attack()), 1);
         }
+    }
+
+    /// The AI Platoon Leader has the platoon go back.
+    fn goes_back(&mut self, is_ordered: bool) {
+        let platoon = self.trace.platoon();
+        let why = [Thing::Order(platoon), Thing::Fight(platoon), Thing::Blows];
+        let because = self.trace.why_all(why);
+        let what = What::Withdraws { is_ordered };
+        let id = self.trace.happens(self.steps, platoon, what, because);
+        self.trace.acts_on([id]);
     }
 
     fn claim_after_an_attack(&self) -> Claim {
@@ -1123,6 +1222,13 @@ impl War {
     fn answer_for_themselves(&mut self) {
         self.in_charge.refuses = true;
         self.dispatches.answer = Some(Answer::Refuse);
+        let platoon = self.trace.platoon();
+        let because = [Thing::Order(platoon), Thing::Regard(platoon)];
+        let because = self.trace.why_all(because);
+        let task = self.dispatches.order(self.steps).task;
+        let what = What::Refuses(task);
+        let id = self.trace.happens(self.steps, platoon, what, because);
+        self.trace.acts_on([id]);
         self.report(self.as_they_write(Claim::Received(Answer::Refuse)), 1);
     }
 
@@ -1150,6 +1256,7 @@ impl War {
         let killed = self
             .dispatches
             .report(news, truth, 0, is_lie, runners, conditions);
+        self.has_written();
         let report = self.dispatches.reports().len() - 1;
         let back_at = self.steps + self.links.location.runner_overdue();
         self.battle.send_runners(report, &killed, back_at);
@@ -1172,6 +1279,10 @@ impl War {
                 >= self.patience()
         {
             self.dispatches.give(Task::SendReport, self.steps, 1.0);
+            let platoon = self.trace.platoon();
+            let silence = [Thing::Wrote(platoon), Thing::Told(platoon), Thing::Day];
+            let because = self.trace.why_all(silence);
+            self.order_is_given(Who::General, because);
         }
         self.orders_arrive(alerts);
     }
@@ -1180,9 +1291,14 @@ impl War {
         if !self.dispatches.orders_move(self.steps) {
             return;
         }
-        for order in self.dispatches.move_orders(self.conditions()) {
+        let arriving = self.dispatches.move_orders(self.conditions());
+        let arrived = self.orders_have_moved();
+        for (mut order, id) in arriving.into_iter().zip(arrived) {
+            order.event = Some(id);
+            self.trace.acts_on([id]);
             self.receive(order, alerts);
         }
+        self.trace.has_acted();
     }
 
     fn receive(&mut self, order: Order, alerts: &mut Vec<Alert>) {
@@ -1215,12 +1331,18 @@ impl War {
     }
 
     fn deliver_reports(&mut self, alerts: &mut Vec<Alert>) {
-        for report in self.dispatches.arriving(self.steps) {
+        for number in 0..self.dispatches.reports().len() {
+            let report = self.dispatches.reports()[number];
+            if report.arrives_at != self.steps || report.is_lost() {
+                continue;
+            }
+            self.report_has_arrived(number);
             alerts.push(Alert::ReportArrived);
             if self.post != Post::BranchGeneral {
                 self.headquarters_reads(&report, alerts);
             }
         }
+        self.trace.has_acted();
     }
 
     /// With the player at the front, Headquarters decides by itself. It believes what it reads until
@@ -1229,6 +1351,11 @@ impl War {
         let now = self.steps;
         if !self.caught_lying && self.dispatches.exposes_a_lie(report, now) {
             self.caught_lying = true;
+            let platoon = self.trace.platoon();
+            let told = self.trace.why(Thing::Told(platoon));
+            let what = What::CatchesALie(platoon);
+            let id = self.trace.happens(now, Who::General, what, told);
+            self.trace.is_because(Thing::Caught, [id]);
             alerts.push(Alert::CaughtLying);
         }
         if self.caught_lying {
@@ -1239,7 +1366,10 @@ impl War {
             orders.any(|order| order.task == Task::Withdraw && !self.presumed_lost(order));
         if report.read.losses * 2 >= self.battle.finns() && !told_to_leave {
             self.dispatches.give(Task::Withdraw, now, 1.0);
+            let told = self.trace.why(Thing::Told(self.trace.platoon()));
+            self.order_is_given(Who::General, told);
         }
+        let platoon = self.trace.platoon();
         if self.dispatches.heard_a_refusal(now) {
             return;
         }
@@ -1247,14 +1377,24 @@ impl War {
             Claim::NeedHelp => {
                 let enough = self.relations.losses_worth_a_reserve();
                 if enough.is_some_and(|enough| report.read.losses >= enough) {
+                    if self.dispatches.reserve().is_none() {
+                        self.help_is_sent(Thing::Reserve, What::SendsTheReserve(platoon));
+                    }
                     self.dispatches.send_reserve(now);
                 }
             }
             Claim::NeedEngineers if self.relations.gets_support() => {
-                self.dispatches.send_engineers(now)
+                if self.dispatches.engineers().is_none() {
+                    self.help_is_sent(Thing::Engineers, What::SendsEngineers(platoon));
+                }
+                self.dispatches.send_engineers(now);
             }
             Claim::NeedSupplies if self.relations.gets_support() => self.gets_supplies = true,
             Claim::NeedRadio(help) if self.relations.gets_support() => {
+                let sent = self.dispatches.radio();
+                if sent.is_none_or(|(sent, _)| sent.arrives_at <= now) {
+                    self.help_is_sent(Thing::Radio, What::SendsRadio(platoon, help));
+                }
                 self.dispatches.send_radio(help, now);
             }
             _ => {}
@@ -1272,12 +1412,18 @@ impl War {
         let had_radio = self.radio_works_at(self.steps);
         if reserve {
             self.reserve_came = self.battle.reserve_arrives(&mut self.random);
+            let men = self.reserve_came;
+            let id = self.help_is_there(Thing::Reserve, What::IsSupplied { men });
+            self.squads_fare(&[id]);
+            self.trace.is_also_because(Thing::Blows, id);
+            self.trace.acts_on([id]);
             if self.withdrawn {
                 self.battle.withdraw();
             }
             if self.leads_itself() {
                 self.report(self.as_they_write(Claim::ReserveArrived), 1);
             }
+            self.trace.has_acted();
             alerts.push(Alert::ReserveArrived);
         }
         if let Some(help) = self.dispatches.radio_arriving(self.steps) {
@@ -1291,10 +1437,12 @@ impl War {
             }
         }
         if !had_radio && self.radio_works_at(self.steps) {
+            self.radio_changes(true);
             alerts.push(Alert::RadioRecovered);
         }
         if engineers {
             self.battle.engineers_arrive();
+            self.help_is_there(Thing::Engineers, What::EngineersArrive);
             alerts.push(Alert::EngineersArrived);
         }
     }
@@ -1503,11 +1651,22 @@ impl War {
     pub(crate) fn new_men_arrive(&mut self, men: usize) {
         self.battle.new_men_arrive(men, &mut self.random);
         self.dispatches.men_join(men);
+        let id = self.help_is_there(Thing::NewMen, What::IsSupplied { men });
+        self.squads_fare(&[id]);
+        self.trace.is_also_because(Thing::Blows, id);
     }
 
     /// How many men the reserve brought when it last came.
     pub(crate) fn reserve_came(&self) -> usize {
         self.reserve_came
+    }
+
+    pub(crate) fn dispatches_mut(&mut self) -> &mut Dispatches {
+        &mut self.dispatches
+    }
+
+    pub(crate) fn squad_post_mut(&mut self) -> &mut SquadPost {
+        self.squad_post.as_mut().expect("the player leads a squad")
     }
 
     pub fn battle(&self) -> &Battle {

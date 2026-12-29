@@ -8,6 +8,7 @@ use crate::points::{Holders, TAKEN_WITHIN};
 use crate::soviets::advance;
 use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Priority, RUNS_SHORT_BELOW};
 use crate::terrain::{Mover, Point};
+use crate::trace::{EventId, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
 use crate::{
@@ -111,7 +112,12 @@ pub struct Truck {
     /// When the Staff gives it up.
     due_back: u64,
     is_lost: bool,
+    /// Why it is on its way.
+    event: Option<EventId>,
 }
+
+/// A truck that was lost: whose it was, whom it was for, and why it was on its way.
+pub(crate) type LostTruck = (Side, Option<Who>, Option<EventId>);
 
 impl Truck {
     fn waiting(depot: usize, side: Side, at: Point) -> Self {
@@ -130,6 +136,7 @@ impl Truck {
             arrives_at: 0,
             due_back: 0,
             is_lost: false,
+            event: None,
         }
     }
 
@@ -159,6 +166,15 @@ impl Truck {
     pub fn goes_to(&self) -> Option<Point> {
         let moves = matches!(self.doing, Doing::Driving | Doing::Returning);
         self.way.last().copied().filter(|_| moves)
+    }
+
+    /// Whom it is for, or nobody if it is for the guns.
+    fn is_for(&self) -> Option<Who> {
+        match (self.to, self.side) {
+            (To::Guns, _) => None,
+            (To::Unit(unit), Side::Finns) => Some(Who::Company(unit)),
+            (To::Unit(group), Side::Soviets) => Some(Who::Soviets(group)),
+        }
     }
 
     /// Whether it is on its way to someone.
@@ -360,16 +376,22 @@ impl Convoys {
     }
 
     /// Shells land around a place.
-    pub fn are_shelled(&mut self, within: impl Fn(Point) -> bool, random: &mut SeededRandom) {
+    pub fn are_shelled(
+        &mut self,
+        within: impl Fn(Point) -> bool,
+        random: &mut SeededRandom,
+    ) -> Vec<LostTruck> {
         for truck in &mut self.trucks {
             if within(truck.at) && random.chance(IS_SHELLED) {
                 truck.is_lost = true;
             }
         }
-        self.miss_those_lost();
+        self.miss_those_lost()
     }
 
-    fn miss_those_lost(&mut self) {
+    fn miss_those_lost(&mut self) -> Vec<LostTruck> {
+        let lost = self.trucks.iter().filter(|truck| truck.is_lost);
+        let lost = lost.map(|it| (it.side, it.is_for(), it.event)).collect();
         let losses = &mut self.losses;
         self.trucks.retain(|truck| {
             if truck.is_lost && truck.side == Side::Finns {
@@ -381,6 +403,7 @@ impl Convoys {
             }
             !truck.is_lost
         });
+        lost
     }
 
     /// What is on its way to them already.
@@ -444,6 +467,7 @@ impl Sector {
             if self.holders.holder_at(depot.at) == depot.side {
                 continue;
             }
+            let had_any = depot.goods.weight() > 0.0 || depot.men > 0;
             depot.goods = Goods::default();
             let (at, side) = (depot.at, depot.side);
             let men = std::mem::take(&mut depot.men);
@@ -455,8 +479,11 @@ impl Sector {
                 let is_near = truck.at.distance(at) <= TAKEN_WITHIN;
                 truck.is_lost |= truck.side == side && is_there && is_near;
             }
+            let lost = self.convoys.miss_those_lost();
+            if had_any || !lost.is_empty() {
+                self.depot_is_lost(side, at, lost);
+            }
         }
-        self.convoys.miss_those_lost();
     }
 
     /// One piece of the battle for every truck.
@@ -631,6 +658,7 @@ impl Sector {
 
     fn is_unloaded(&mut self, truck: &mut Truck) {
         let before = truck.goods;
+        let for_whom = truck.is_for();
         match (truck.to, truck.side) {
             (To::Guns, Side::Finns) => {
                 let shells = truck.goods[Good::Shells] / A_SHELL_WEIGHS;
@@ -663,6 +691,7 @@ impl Sector {
             }
         }
         truck.brought = before.beyond(truck.goods);
+        self.truck_is_unloaded(truck.side, for_whom, truck.men_brought, truck.event);
     }
 
     /// Every minute: trucks set out, and enemies close to them may stop them.
@@ -697,7 +726,20 @@ impl Sector {
                 truck.is_lost = true;
             }
         }
-        self.convoys.miss_those_lost();
+        self.trucks_are_stopped();
+    }
+
+    fn trucks_are_stopped(&mut self) {
+        let trucks = self.convoys.trucks.iter().filter(|truck| truck.is_lost);
+        let places: Vec<(Side, Point)> = trucks.map(|truck| (truck.side, truck.at)).collect();
+        let lost = self.convoys.miss_those_lost();
+        for (lost, (side, at)) in lost.into_iter().zip(places) {
+            let because = match side {
+                Side::Finns => self.soviets_there(at),
+                Side::Soviets => self.finns_there(at),
+            };
+            self.trucks_are_lost(vec![lost], &because);
+        }
     }
 
     /// The Staff loads every truck that waits for whoever needs it most.
@@ -735,6 +777,7 @@ impl Sector {
             let way = self.way_for_a_truck(side, depot.at, need.at);
             if let (To::Unit(unit), Side::Finns) = (need.to, side) {
                 self.convoys.cut_off[unit] = way.is_none();
+                self.is_cut_off_from_supply(unit, way.is_none());
             }
             let Some(way) = way else {
                 continue;
@@ -751,7 +794,8 @@ impl Sector {
             depot.goods[Good::Fuel] -= burns;
             depot.men -= men;
             let now = self.steps;
-            let truck = &mut self.convoys.trucks[truck];
+            let number = truck;
+            let truck = &mut self.convoys.trucks[number];
             *truck = Truck {
                 way,
                 to: need.to,
@@ -764,6 +808,9 @@ impl Sector {
                 due_back: now + 3 * (LOADS_FOR + takes),
                 ..truck.clone()
             };
+            let (men, for_whom) = (truck.men, truck.is_for());
+            let id = self.truck_is_loaded(side, for_whom, men);
+            self.convoys.trucks[number].event = Some(id);
             return;
         }
     }

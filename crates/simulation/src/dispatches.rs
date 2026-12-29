@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::terrain::Point;
+use crate::trace::EventId;
 use crate::war::steps_in;
 use crate::{Carrier, Place, RadioHelp, SeededRandom};
 
@@ -96,6 +97,8 @@ pub struct Order {
     pub carrier: Option<Carrier>,
     /// When it reaches the platoon. Nothing before it leaves, or if its runner was killed.
     pub arrives_at: Option<u64>,
+    /// The last thing in the trace that has happened to it.
+    pub(crate) event: Option<EventId>,
 }
 
 /// What the Platoon Leader tells their superior about an Order.
@@ -232,6 +235,8 @@ pub struct Report {
     pub arrives_at: u64,
     /// Runners who will get through, or one for a call.
     getting_through: usize,
+    /// The last thing in the trace that has happened to it.
+    pub(crate) event: Option<EventId>,
 }
 
 impl Order {
@@ -243,6 +248,7 @@ impl Order {
             leaves_at: now,
             carrier: Some(Carrier::Telephone),
             arrives_at: Some(now),
+            event: None,
         }
     }
 }
@@ -386,6 +392,20 @@ impl Dispatches {
         &self.orders
     }
 
+    /// This has happened to one of the Orders.
+    pub(crate) fn order_is(&mut self, number: usize, event: EventId) {
+        self.orders[number].event = Some(event);
+    }
+
+    pub(crate) fn newest_order_is(&mut self, event: EventId) {
+        self.order_is(self.orders.len() - 1, event);
+    }
+
+    /// This has happened to one of the Reports.
+    pub(crate) fn report_is(&mut self, number: usize, event: EventId) {
+        self.reports[number].event = Some(event);
+    }
+
     /// The answer to the Order that counts.
     pub fn answer(&self) -> Option<Answer> {
         self.answer
@@ -511,6 +531,7 @@ impl Dispatches {
             leaves_at: now + takes as u64,
             carrier: None,
             arrives_at: None,
+            event: None,
         });
     }
 
@@ -606,6 +627,7 @@ impl Dispatches {
             } else {
                 1
             },
+            event: None,
         });
         killed
     }

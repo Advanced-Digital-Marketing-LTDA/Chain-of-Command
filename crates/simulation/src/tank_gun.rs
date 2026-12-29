@@ -4,13 +4,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Event, Fighter};
+use crate::causes::who;
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, FarShell, Hard, sight, takes_longer};
 use crate::neighbours::Fight;
 use crate::sector::{PART_OF_A_TRENCH, Sector};
 use crate::tank::{Model, STAYS_ENGAGED};
 use crate::terrain::Point;
-use crate::unit::Unit;
+use crate::trace::{What, Who};
 use crate::war::steps_in;
 use crate::{Place, SeededRandom, Spot, Terrain};
 
@@ -282,15 +283,21 @@ impl Sector {
             if gun.lost {
                 continue;
             }
-            let platoons = self.units.iter().flat_map(Unit::platoons);
-            let mut crews = platoons.filter(|platoon| {
+            let crew = self.every_platoon().find(|which| {
+                let platoon = self.platoon(*which);
                 platoon.men > 0 && !platoon.flees && platoon.at.distance(at) < PART_OF_A_TRENCH
             });
-            let Some(crew) = crews.next() else {
+            let Some(crew) = crew else {
                 self.tank_guns[index].1.lost = self.soviets_within(TAKEN_WITHIN, at);
+                if self.tank_guns[index].1.lost {
+                    let nearest = self.nearest_group(at).expect("they are close");
+                    let because = self.soviets_there(at);
+                    self.happens(Who::Soviets(nearest), What::TankGunIsLost, because);
+                }
                 continue;
             };
-            let is_busy = crew.fight.is_some() && (crew.by_hand || crew.is_watched());
+            let platoon = self.platoon(crew);
+            let is_busy = platoon.fight.is_some() && (platoon.by_hand || platoon.is_watched());
             if is_busy || !gun.can_fire(now) {
                 continue;
             }
@@ -298,10 +305,10 @@ impl Sector {
                 Some(target) if gun.armor_piercing > 0 => {
                     self.tank_guns[index].1.armor_piercing -= 1;
                     self.tank_guns[index].1.fires(now);
-                    self.duels(index, target);
+                    self.duels(index, target, crew);
                 }
                 None if gun.high_explosive > 0
-                    && self.gun_shells_infantry(at, (MISSES_BY, THROWS)) =>
+                    && self.gun_shells_infantry(at, (MISSES_BY, THROWS), crew) =>
                 {
                     self.tank_guns[index].1.high_explosive -= 1;
                     self.tank_guns[index].1.fires(now);
@@ -312,7 +319,8 @@ impl Sector {
     }
 
     /// The gun fires at this group's tanks once, and they shoot back.
-    fn duels(&mut self, gun: usize, target: usize) {
+    fn duels(&mut self, gun: usize, target: usize, crew: (usize, usize)) {
+        let shot = self.tank_gun_shoots(crew, target);
         let from = self.tank_guns[gun].0;
         let group = &self.army.groups[target];
         let (to, away) = (group.at, group.at.distance(from));
@@ -325,8 +333,12 @@ impl Sector {
         });
         if self.random.chance(stops_at(away) * AGAINST_ANY_TANK) {
             self.loses_a_tank(target);
+            self.group_fares(target, &[shot]);
         }
         self.tank_guns[gun].1.lost = self.random.chance(answer.min(1.0));
+        if self.tank_guns[gun].1.lost {
+            self.happens(who(crew), What::TankGunIsLost, [shot]);
+        }
     }
 
     /// The nearest Soviets with tanks this close, except in fights that are fought man by man.

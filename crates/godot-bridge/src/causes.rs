@@ -1,0 +1,507 @@
+//! What has happened in the War and what caused it, in plain words. This is the truth, not what the
+//! player's Post knows.
+
+use godot::prelude::*;
+use simulation::{
+    Claim, Command, Ending, EventId, FightResult, Happening, Judgement, Move, Place, Priority,
+    Punishment, RadioHelp, Side, SquadTask, Task, Victory, What, Who,
+};
+
+use crate::{WarSession, claim_name, map, supplies};
+
+fn ordinal(index: usize) -> String {
+    let number = index + 1;
+    let ending = match number {
+        1 => "st",
+        2 => "nd",
+        3 => "rd",
+        _ => "th",
+    };
+    format!("{number}{ending}")
+}
+
+fn name(who: Who) -> String {
+    match who {
+        Who::General => "The Branch General".into(),
+        Who::Company(unit) => format!("{} Company", ordinal(unit)),
+        Who::Platoon(unit, platoon) => {
+            format!(
+                "{} Platoon of the {} Company",
+                ordinal(platoon),
+                ordinal(unit)
+            )
+        }
+        Who::Squad(unit, platoon, squad) => {
+            let platoon = name(Who::Platoon(unit, platoon));
+            format!("{} Squad, {platoon}", ordinal(squad))
+        }
+        Who::SovietCommander => "The Soviet commander".into(),
+        Who::Soviets(group) => format!("Soviet group {}", group + 1),
+    }
+}
+
+/// The level of command, by the name that GDScript uses.
+fn level(who: Who) -> &'static str {
+    match who {
+        Who::General => "general",
+        Who::Company(_) => "companies",
+        Who::Platoon(..) => "platoons",
+        Who::Squad(..) => "squads",
+        Who::SovietCommander | Who::Soviets(_) => "soviets",
+    }
+}
+
+/// What it is about, by the name that GDScript uses.
+fn matter(what: What) -> &'static str {
+    match what {
+        What::Orders(..)
+        | What::CallsShells(_)
+        | What::SendsEngineers(_)
+        | What::SendsRadio(..)
+        | What::SendsTheReserve(_)
+        | What::Prioritises(..)
+        | What::Punishes(..)
+        | What::TakesOver
+        | What::SergeantTakesOver
+        | What::TellsSquad(_)
+        | What::Commands(_)
+        | What::CarriesOut(_)
+        | What::Refuses(_)
+        | What::Obeys(_)
+        | What::Disobeys
+        | What::Withdraws { .. }
+        | What::SendsAPatrol(_)
+        | What::Plans
+        | What::Sends(..)
+        | What::Moves(..) => "commands",
+        What::OrderGoesByRunner(_)
+        | What::OrderArrives(_)
+        | What::OrderIsLost(_)
+        | What::SquadOrderArrives(_)
+        | What::SquadOrderIsLost(_)
+        | What::Writes { .. }
+        | What::ReportArrives(..)
+        | What::ReportIsLost(_)
+        | What::CatchesALie(_)
+        | What::WireIsCut
+        | What::WireIsMended
+        | What::RadioIsLost
+        | What::RadioWorks
+        | What::EngineersArrive => "messages",
+        What::IsAttacked { .. }
+        | What::Attacks(_)
+        | What::FightEnds(_)
+        | What::PatrolRaids(_)
+        | What::PatrolIsCaught(_)
+        | What::GunsFire(_)
+        | What::TankGunFires
+        | What::TankGunIsLost
+        | What::TanksShell(_)
+        | What::SovietGunsFire
+        | What::ShootsAt(_)
+        | What::BunkerIsLost
+        | What::BunkerIsRebuilt
+        | What::TakesPoint(..) => "fights",
+        What::Fares { .. }
+        | What::MenRun(_)
+        | What::Runs
+        | What::Surrenders(_)
+        | What::LeaderFalls
+        | What::ReplacementArrives
+        | What::Trusts(..)
+        | What::Fears(..)
+        | What::Stands(..)
+        | What::Arrives
+        | What::Joins(_)
+        | What::TanksGoOnFrom(_) => "fates",
+        What::DepotsAreFilled { .. }
+        | What::TruckIsLoaded { .. }
+        | What::TruckIsLost(_)
+        | What::NoWayThrough
+        | What::IsSupplied { .. }
+        | What::GunsAreSupplied(_)
+        | What::RunsShort(_)
+        | What::HasEnough(_)
+        | What::Comfort(..)
+        | What::DepotIsLost(..) => "supply",
+        What::Begins | What::DayBegins | What::DayEnds(_) | What::Wins(..) => "days",
+    }
+}
+
+fn men(number: usize) -> String {
+    format!("{number} {}", if number == 1 { "man" } else { "men" })
+}
+
+fn tanks(number: usize) -> String {
+    format!("{number} {}", if number == 1 { "tank" } else { "tanks" })
+}
+
+fn side(side: Side) -> &'static str {
+    match side {
+        Side::Finns => "Finnish",
+        Side::Soviets => "Soviet",
+    }
+}
+
+fn radio(help: RadioHelp) -> &'static str {
+    match help {
+        RadioHelp::Radio => "a radio",
+        RadioHelp::RadioMan => "a Radio Man",
+        RadioHelp::Both => "a radio and a Radio Man",
+    }
+}
+
+/// An Order, as something that someone is told to do.
+fn order(task: Task) -> String {
+    match task {
+        Task::HoldUntilDark => "hold until dark".into(),
+        Task::HoldUntilNoon => "hold until noon".into(),
+        Task::Hold => "hold the line".into(),
+        Task::Withdraw => "withdraw".into(),
+        Task::SendReport => "send a Report".into(),
+        Task::Defend(_) => "defend the ground {place}".into(),
+        Task::WithdrawTo(_) => "go back to the ground {place}".into(),
+        Task::Attack(_) => "attack the Soviets {place}".into(),
+        Task::Patrol(_) => "send a Patrol to look {place}".into(),
+        Task::SendPlatoon {
+            platoon, attacks, ..
+        } => {
+            let does = if attacks {
+                "to attack"
+            } else {
+                "to the ground"
+            };
+            format!("send the {} Platoon {does} {{place}}", ordinal(platoon))
+        }
+    }
+}
+
+fn squad_order(task: SquadTask) -> &'static str {
+    match task {
+        SquadTask::Hold(_) => "hold its place in the line",
+        SquadTask::Withdraw(_) => "pull back",
+        SquadTask::Follow => "follow the Platoon Leader",
+    }
+}
+
+fn command(command: Command) -> String {
+    let (squad, does) = match command {
+        Command::SendSquad(squad, _) => (squad, "go somewhere else"),
+        Command::AttackWith(squad, _) => (squad, "attack"),
+        Command::CallSquad(squad) => (squad, "come back"),
+        Command::KeepDown(squad, true) => (squad, "keep down"),
+        Command::KeepDown(squad, false) => (squad, "shoot again"),
+        Command::HoldFire(squad, true) => (squad, "hold its fire"),
+        Command::HoldFire(squad, false) => (squad, "open fire"),
+        Command::HuntTank(squad) => (squad, "hunt a tank"),
+        Command::Judge(squad, judgement) => {
+            let does = match judgement {
+                Judgement::Praise => "praises",
+                Judgement::Blame => "blames",
+            };
+            return format!("{does} the leader of the {} Squad", ordinal(squad));
+        }
+        other => unreachable!("nobody tells a squad to {other:?}"),
+    };
+    format!("tells the {} Squad to {does}", ordinal(squad))
+}
+
+/// Whatever goes up or down, such as "Morale 40 to 35".
+fn changes(what: &str, from: impl std::fmt::Display, to: impl std::fmt::Display) -> String {
+    format!("{what} {from} to {to}")
+}
+
+fn fares(what: What) -> String {
+    let What::Fares {
+        from,
+        men: more_men,
+        tanks: more_tanks,
+        morale,
+    } = what
+    else {
+        unreachable!("only this is about how someone fares")
+    };
+    let mut parts = Vec::new();
+    let number = |number: i32| number.unsigned_abs() as usize;
+    match more_men {
+        ..0 => parts.push(format!("loses {}", men(number(more_men)))),
+        0 => {}
+        1.. => parts.push(format!("gets {}", men(number(more_men)))),
+    }
+    match more_tanks {
+        ..0 => parts.push(format!("loses {}", tanks(number(more_tanks)))),
+        0 => {}
+        1.. => parts.push(format!("gets {}", tanks(number(more_tanks)))),
+    }
+    if more_men != 0 {
+        let before = from.men as i32;
+        parts.push(changes("men", before, before + more_men));
+    }
+    if morale != 0.0 {
+        let (before, now) = (from.morale, from.morale + morale);
+        parts.push(format!("Morale {before:.1} to {:.1}", now.max(0.0)));
+    }
+    parts.join(", ")
+}
+
+/// What has happened, with `{place}` for where, and the claim or the like that GDScript has words for.
+fn words(what: What) -> String {
+    match what {
+        What::Begins => "the battle begins".into(),
+        What::DayBegins => "a new day begins".into(),
+        What::DayEnds(ending) => match ending {
+            Ending::Held => "the day ends, and the line is held",
+            Ending::Overrun => "the day ends, and the line is overrun",
+            Ending::GivenUp => "the day ends, and the line is given up",
+        }
+        .into(),
+        What::Wins(winner, victory) => {
+            let because = match victory {
+                Victory::Points => "the other has lost every major point",
+                Victory::WipedOut => "the other has nobody left",
+                Victory::Surrender => "the other has given up",
+                Victory::CalledOff => "the attack is called off",
+            };
+            format!(
+                "the {} side wins the battle, because {because}",
+                side(winner)
+            )
+        }
+        What::Orders(whom, task) => format!("orders the {} to {}", name(whom), order(task)),
+        What::CallsShells(_) => "calls for shells on the Soviets {place}".into(),
+        What::SendsEngineers(whom) => format!("sends engineers to the {}", name(whom)),
+        What::SendsRadio(whom, help) => format!("sends {} to the {}", radio(help), name(whom)),
+        What::SendsTheReserve(whom) => format!("sends more men to the {}", name(whom)),
+        What::Prioritises(unit, priority) => {
+            let when = match priority {
+                Priority::High => "first",
+                Priority::Normal => "as usual",
+                Priority::Low => "last",
+            };
+            format!("has the {} supplied {when}", name(Who::Company(unit)))
+        }
+        What::Punishes(whom, punishment) => {
+            let does = match punishment {
+                Punishment::Warning => "warns",
+                Punishment::WorseSupport => "sends less help to",
+                Punishment::Removal => "removes",
+                Punishment::Execution => "executes",
+            };
+            format!("{does} the leader of the {}", name(whom))
+        }
+        What::TakesOver => "the player leads it from now on".into(),
+        What::SergeantTakesOver => "a sergeant leads it from now on".into(),
+        What::TellsSquad(task) => format!("the squad is told to {}", squad_order(task)),
+        What::Commands(it) => command(it),
+        What::CarriesOut(it) => format!("does it: the Platoon Leader {}", command(it)),
+        What::OrderGoesByRunner(task) => format!("a Runner takes the Order to {}", order(task)),
+        What::OrderArrives(task) => format!("gets the Order to {}", order(task)),
+        What::OrderIsLost(task) => format!("the Order to {} is lost", order(task)),
+        What::SquadOrderArrives(task) => format!("gets the Order to {}", squad_order(task)),
+        What::SquadOrderIsLost(task) => format!("the Order to {} is lost", squad_order(task)),
+        What::Refuses(task) => format!("refuses to {}", order(task)),
+        What::Obeys(task) => format!("now obeys the Order to {}", order(task)),
+        What::Writes {
+            losses,
+            is_lie,
+            is_mistaken,
+            ..
+        } => {
+            let truth = match (is_lie, is_mistaken) {
+                (true, _) => ", which is a lie",
+                (false, true) => ", and it is read wrong",
+                (false, false) => "",
+            };
+            format!("writes \"{{claim}}, {} lost\"{truth}", men(losses))
+        }
+        What::ReportArrives(from, _) => {
+            format!("reads the Report \"{{claim}}\" from the {}", name(from))
+        }
+        What::ReportIsLost(_) => "the Report \"{claim}\" is lost".into(),
+        What::CatchesALie(whom) => format!("catches the {} in a lie", name(whom)),
+        What::Fares { .. } => fares(what),
+        What::IsAttacked { by, barrage } => {
+            let after = if barrage { " after a barrage" } else { "" };
+            format!("is attacked by {}{after}", name(Who::Soviets(by)))
+        }
+        What::Attacks(group) => format!("attacks {}", name(Who::Soviets(group))),
+        What::FightEnds(result) => match result {
+            FightResult::Won => "wins its fight",
+            FightResult::Overrun => "is overrun",
+            FightResult::BrokeOff => "breaks off its fight",
+            FightResult::StrikesBack => "is overrun and strikes back at once",
+        }
+        .into(),
+        What::MenRun(number) => format!("{} run", men(number)),
+        What::Runs => "everyone runs".into(),
+        What::Surrenders(number) => format!("{} surrender", men(number)),
+        What::Withdraws { is_ordered: true } => "goes back, as ordered".into(),
+        What::Withdraws { is_ordered: false } => "goes back without an Order".into(),
+        What::Disobeys => "won't do what it was told".into(),
+        What::LeaderFalls => "its leader falls".into(),
+        What::SendsAPatrol(_) => "sends a Patrol to look {place}".into(),
+        What::PatrolRaids(group) => format!("its Patrol raids {}", name(Who::Soviets(group))),
+        What::PatrolIsCaught(lost) => format!("its Patrol is caught and loses {}", men(lost)),
+        What::GunsFire(_) => "the Finnish guns fire at the ground {place}".into(),
+        What::TankGunFires => "its anti-tank gun fires".into(),
+        What::TankGunIsLost => "the anti-tank gun is lost".into(),
+        What::TanksShell(whom) => format!("its tanks shell the {}", name(whom)),
+        What::SovietGunsFire => "the Soviet guns fire".into(),
+        What::ShootsAt(group) => format!("shoots at {}", name(Who::Soviets(group))),
+        What::BunkerIsLost => "loses a bunker".into(),
+        What::BunkerIsRebuilt => "a bunker is repaired".into(),
+        What::WireIsCut => "its telephone wire is cut".into(),
+        What::WireIsMended => "its telephone works again".into(),
+        What::RadioIsLost => "its radio is lost".into(),
+        What::RadioWorks => "its radio works again".into(),
+        What::EngineersArrive => "engineers arrive".into(),
+        What::ReplacementArrives => "a new commander arrives".into(),
+        What::Trusts(from, to) => changes("Trust in its leader", from, to),
+        What::Stands(from, to) => changes("Standing of its leader", from, to),
+        What::Fears(from, to) => changes("Fear of its leader", from, to),
+        What::DepotsAreFilled { shells, men: more } => {
+            format!("the depots get {shells} shells and {}", men(more))
+        }
+        What::TruckIsLoaded {
+            side: whose,
+            to,
+            men: more,
+        } => {
+            let to = to.map_or("the guns".into(), |to| match to {
+                Who::Soviets(_) => name(to),
+                _ => format!("the {}", name(to)),
+            });
+            let with = if more == 0 {
+                String::new()
+            } else {
+                format!(" with {}", men(more))
+            };
+            format!("a {} truck leaves for {to}{with}", side(whose))
+        }
+        What::TruckIsLost(whose) => format!("a {} truck is lost", side(whose)),
+        What::NoWayThrough => "no truck can reach it".into(),
+        What::IsSupplied { men: 0 } => "gets supplies".into(),
+        What::IsSupplied { men: more } => format!("gets supplies and {}", men(more)),
+        What::GunsAreSupplied(whose) => format!("the {} guns get shells", side(whose)),
+        What::RunsShort(_) => "runs short of {good}".into(),
+        What::HasEnough(_) => "has enough {good} again".into(),
+        What::Comfort(from, to) => {
+            changes("food and warmth,", format!("{from}%"), format!("{to}%"))
+        }
+        What::TakesPoint(whose, _) => {
+            format!("takes the ground {{place}} for the {} side", side(whose))
+        }
+        What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
+        What::Plans => "makes a plan for the day".into(),
+        What::Arrives => "arrives".into(),
+        What::Joins(group) => format!("goes on as part of {}", name(Who::Soviets(group))),
+        What::TanksGoOnFrom(group) => format!("goes on without {}", name(Who::Soviets(group))),
+        What::Sends(group, _) => format!(
+            "sends {} to the ground {{place}}",
+            name(Who::Soviets(group))
+        ),
+        What::Moves(does, _) => match does {
+            Move::Waits => "waits {place}",
+            Move::Gathers => "gathers {place}",
+            Move::Attacks => "sets out to attack {place}",
+            Move::Holds => "holds the ground {place}",
+            Move::Retreats => "goes back to the ground {place}",
+            Move::Leaves => "leaves the battle",
+        }
+        .into(),
+    }
+}
+
+fn place(what: What) -> Option<Place> {
+    match what {
+        What::Orders(_, task)
+        | What::OrderGoesByRunner(task)
+        | What::OrderArrives(task)
+        | What::OrderIsLost(task)
+        | What::Refuses(task)
+        | What::Obeys(task) => task.place(),
+        What::CallsShells(place)
+        | What::SendsAPatrol(place)
+        | What::GunsFire(place)
+        | What::TakesPoint(_, place)
+        | What::DepotIsLost(_, place)
+        | What::Sends(_, place)
+        | What::Moves(_, place) => Some(place),
+        _ => None,
+    }
+}
+
+fn claim(what: What) -> Option<Claim> {
+    match what {
+        What::Writes { claim, .. } | What::ReportArrives(_, claim) | What::ReportIsLost(claim) => {
+            Some(claim)
+        }
+        _ => None,
+    }
+}
+
+fn number(id: EventId) -> i32 {
+    i32::try_from(id.number()).expect("a War has fewer events than that")
+}
+
+#[godot_api(secondary)]
+impl WarSession {
+    /// The newest events before this one, newest first, and at most so many. `level` is general,
+    /// companies, platoons, squads or soviets, and `matter` commands, messages, fights, fates or supply.
+    /// Empty means all of them.
+    #[func]
+    fn events(&self, level: GString, matter: GString, before: i32, count: i32) -> PackedInt32Array {
+        let (level, matter) = (level.to_string(), matter.to_string());
+        let trace = self.session.sector().trace();
+        let events = trace.all().rev().filter(|(id, event)| {
+            number(*id) < before
+                && (level.is_empty() || self::level(event.who) == level)
+                && (matter.is_empty() || self::matter(event.what) == matter)
+        });
+        let newest = events.take(crate::whole(count));
+        newest.map(|(id, _)| number(id)).collect()
+    }
+
+    #[func]
+    fn event_count(&self) -> i32 {
+        crate::count(self.session.sector().trace().len())
+    }
+
+    /// One event: when it began and ended, in words, what led to it and what came of it.
+    #[func]
+    fn event(&self, number: i32) -> VarDictionary {
+        let trace = self.session.sector().trace();
+        let found = trace.numbered(crate::whole(number));
+        let (id, event) = found.expect("GDScript only asks for events that there are");
+        let Happening {
+            at,
+            until,
+            who,
+            what,
+            ref causes,
+            by_the_player,
+        } = *event;
+        let numbers =
+            |ids: Vec<EventId>| -> PackedInt32Array { ids.into_iter().map(self::number).collect() };
+        let mut told = vdict! {
+            "began" => self.time_at(at),
+            "ended" => self.time_at(until),
+            "who" => name(who),
+            "level" => level(who),
+            "what" => words(what),
+            "by_the_player" => by_the_player,
+            "causes" => &numbers(causes.clone()),
+            "effects" => &numbers(trace.effects(id).collect()),
+        };
+        if let Some(place) = place(what) {
+            told.set("place", map::vector(place));
+        }
+        if let Some(claim) = claim(what) {
+            told.set("claim", claim_name(claim));
+        }
+        if let What::RunsShort(good) | What::HasEnough(good) = what {
+            told.set("good", supplies::good_name(good));
+        }
+        told
+    }
+}

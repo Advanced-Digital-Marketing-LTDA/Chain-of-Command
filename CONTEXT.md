@@ -72,6 +72,10 @@ _Avoid_: Skill, XP
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
 _Avoid_: Intel, update, notification
 
+**Trace**:
+Everything that has happened in a War, each with what caused it. It holds the truth, unlike Reports.
+_Avoid_: Log, history, event list
+
 **Headquarters**:
 The place that a platoon's Reports go to and its Orders come from. The Staff works there, and its distance decides how long a Runner takes.
 _Avoid_: HQ, base, command post

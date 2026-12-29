@@ -5,6 +5,7 @@ signal pause_pressed
 signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
+signal causes_pressed
 signal post_pressed(post: String)
 signal announced(message: String)
 
@@ -42,6 +43,9 @@ func _ready() -> void:
 	(%Save as Button).pressed.connect(save_pressed.emit)
 	(%Load as Button).pressed.connect(load_pressed.emit)
 	(%Sound as Button).toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
+	var causes := Ui.button("Causes", causes_pressed.emit)
+	causes.tooltip_text = "What has happened, and why. Key F6."
+	(%Sound as Button).add_sibling(causes)
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))

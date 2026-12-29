@@ -190,7 +190,10 @@ impl Sector {
             let away = self.platoon(target).at.distance(from);
             let fires = shells_in_a_piece() / takes_longer(away);
             let shells = (0..tanks).filter(|_| self.random.chance(fires)).count();
-            self.is_shelled_by_tanks(target, from, shells);
+            if shells > 0 {
+                self.tanks_shell(group, target);
+            }
+            self.is_shelled_by_tanks(target, from, shells, group);
         }
     }
 
@@ -204,7 +207,13 @@ impl Sector {
         all.min_by(|a, b| away(a).total_cmp(&away(b)))
     }
 
-    fn is_shelled_by_tanks(&mut self, which: (usize, usize), from: Point, shells: usize) {
+    fn is_shelled_by_tanks(
+        &mut self,
+        which: (usize, usize),
+        from: Point,
+        shells: usize,
+        group: usize,
+    ) {
         let (unit, index) = which;
         let platoon = &self.units[unit].platoons[index];
         if platoon.by_hand || platoon.is_watched() {
@@ -229,6 +238,8 @@ impl Sector {
         platoon.morale.is_shelled();
         company.loses(index, (killed, before), now, &mut self.random);
         self.falls(which, killed);
+        let because = self.shells_of_tanks(which, group);
+        self.platoon_fares(which, &because);
     }
 
     /// Any place where a shell from there can fall that is meant for this platoon.
@@ -246,6 +257,7 @@ impl Sector {
         &mut self,
         from: Point,
         (misses_by, throws): (f32, f32),
+        crew: (usize, usize),
     ) -> bool {
         let sight = sight(self.steps());
         let away = |group: &usize| self.army.groups[*group].at.distance(from);
@@ -268,19 +280,23 @@ impl Sector {
             to,
             bursts: None,
         });
-        if group.fights {
+        let fires = self.tank_gun_shoots(crew, target);
+        if self.army.groups[target].fights {
             let platoons = self.units.iter_mut().flat_map(|unit| &mut unit.platoons);
             let mut platoons = platoons.filter(|it| it.men > 0);
             let its = platoons.find(|it| it.fight.as_ref().is_some_and(|it| it.group == target));
             if let Some(platoon) = its {
                 platoon.shell_its_enemies(chance, &mut self.random);
             }
+            self.is_shelled_in_its_fight(target, fires);
             return true;
         }
+        let group = &mut self.army.groups[target];
         let before = group.men;
         let has_had_enough = group.is_shelled(chance, &mut self.random);
         let fallen = before - group.men;
         self.soviets_fall(target, fallen);
+        self.group_fares(target, &[fires]);
         if has_had_enough {
             self.goes_back_or_gives_up(target);
         }
@@ -544,7 +560,7 @@ mod tests {
                 None => sector.army.groups[1].men,
             };
             for _ in 0..200 {
-                assert!(left(&sector) == 0 || sector.gun_shells_infantry(from, (5.0, 1.0)));
+                assert!(left(&sector) == 0 || sector.gun_shells_infantry(from, (5.0, 1.0), (0, 0)));
             }
             assert!(left(&sector) < 50, "{fights}");
             assert_eq!(sector.army.groups[0].men, 100);
@@ -552,7 +568,7 @@ mod tests {
         let mut sector = sector(true, 1_500.0);
         sector.units[1].platoons[2].by_hand = true;
         let from = sector.tank_guns[0].0;
-        assert!(!sector.gun_shells_infantry(from, (5.0, 1.0)));
+        assert!(!sector.gun_shells_infantry(from, (5.0, 1.0), (0, 0)));
     }
 
     #[test]

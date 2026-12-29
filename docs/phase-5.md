@@ -124,7 +124,7 @@ One system carries every success and loss up and down the chain of command, whet
 
 ### Rules
 
-- Every effect names its cause. The player can ask why a number is what it is, and gets the list that their level could know about.
+- Every effect names its cause, in the [trace of causes and effects](causes.md). The player can ask why a number is what it is, and gets the list that their level could know about.
 - News travels by Reports, so a commander may feel an effect before they know the cause.
 - Two effects on the same thing add up, within a limit, so that no single trick wins the War.
 - Everyone uses the same system: both sides, the player and the AI.

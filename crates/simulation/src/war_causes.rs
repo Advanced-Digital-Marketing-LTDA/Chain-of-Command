@@ -1,0 +1,658 @@
+//! What the platoon that is fought man by man writes into the trace. None of this changes anything in the
+//! battle.
+
+use crate::dispatches::Order;
+use crate::morale::Morale;
+use crate::runners::Message;
+use crate::trace::{EventId, Shape, Thing, What, Who};
+use crate::{Battle, Carrier, Claim, Relations, Role, SquadTask, War};
+
+/// Something that a squad was told and what it told, before a step.
+pub(crate) struct SquadMail {
+    orders: usize,
+    reports: usize,
+}
+
+/// How a squad is now, with those of its men who run.
+fn squad(battle: &Battle, squad: usize) -> Shape {
+    let men = battle.fighters.iter();
+    let men = men.filter(|man| man.role == Role::Finn(squad) && !man.fallen);
+    let morale = Morale::of_all(men.clone().map(|man| man.morale));
+    Shape {
+        men: men.count(),
+        tanks: 0,
+        morale: morale.map_or(0.0, Morale::left),
+    }
+}
+
+impl War {
+    pub(crate) fn happens(
+        &mut self,
+        who: Who,
+        what: What,
+        because: impl IntoIterator<Item = EventId>,
+    ) -> EventId {
+        self.trace.happens(self.steps(), who, what, because)
+    }
+
+    /// Why the platoon is under fire now.
+    fn under_fire(&self) -> Vec<EventId> {
+        let platoon = self.trace.platoon();
+        self.trace
+            .why_all([Thing::Fight(platoon), Thing::UnderFire, Thing::Close])
+    }
+
+    /// Whatever has changed in the squads happened because of this, or of whoever attacks them.
+    pub(crate) fn squads_fare(&mut self, because: &[EventId]) {
+        let (company, platoon) = (self.trace.company(), self.trace.platoon());
+        let mut why = because.to_vec();
+        if why.is_empty() {
+            why = self.under_fire();
+        }
+        if why.is_empty() {
+            let rests = [Thing::Comfort(company), Thing::Regard(platoon)];
+            why = self.trace.why_all(rests.into_iter().chain([Thing::Day]));
+        }
+        let knows_them = self.trace.knows_the_squads();
+        for number in 0..self.battle.squads() {
+            let (who, shape) = (self.trace.squad(number), squad(&self.battle, number));
+            if !knows_them {
+                self.trace.knows(who, shape);
+                self.trace.is_over(Thing::Nerves(who));
+                self.trace.is_over(Thing::Running(who));
+                continue;
+            }
+            let because = why.iter().copied();
+            if let Some(id) = self.trace.fares(self.steps(), who, shape, because) {
+                self.trace.is_also_because(Thing::Blows, id);
+            }
+            self.squad_runs_or_comes_back(number, &why);
+        }
+        self.trace.is_over(Thing::UnderFire);
+    }
+
+    fn squad_runs_or_comes_back(&mut self, number: usize, why: &[EventId]) {
+        let who = self.trace.squad(number);
+        let running = Thing::Running(who);
+        if self.battle.is_running(number) == self.trace.has(running) {
+            return;
+        }
+        if self.trace.has(running) {
+            self.trace.is_over(running);
+            return;
+        }
+        let shaken = [Thing::Nerves(who), Thing::Regard(self.trace.platoon())];
+        let mut because = self.trace.why_all(shaken);
+        because.extend_from_slice(why);
+        let id = self.happens(who, What::Runs, because);
+        self.trace.is_because(running, [id]);
+        self.trace.is_also_because(Thing::Blows, id);
+    }
+
+    pub(crate) fn player_falls(&mut self, who: Who) {
+        let id = self.is_hit(who, What::LeaderFalls);
+        self.trace.is_because(Thing::PlayerFell, [id]);
+    }
+
+    /// What the day has done to the player's Standing, and how they are punished.
+    pub(crate) fn player_is_judged(&mut self) {
+        let platoon = self.trace.platoon();
+        let (who, superior) = match self.battle.led {
+            Some(led) => (self.trace.squad(led), platoon),
+            None => (platoon, Who::General),
+        };
+        let Some(verdict) = self.player_verdict() else {
+            return;
+        };
+        let day = [Thing::Wrote(who), Thing::Caught, Thing::Blows, Thing::Day];
+        let mut because = self.trace.why_all(day);
+        self.trace.is_over(Thing::Caught);
+        let relations = *self.player_relations();
+        let (before, now) = (relations.standing, relations.after(verdict).standing);
+        if before != now {
+            let id = self.happens(who, What::Stands(before, now), because.iter().copied());
+            because = vec![id];
+        }
+        if let Some(punishment) = verdict.punishment {
+            self.happens(superior, What::Punishes(who, punishment), because);
+        }
+    }
+
+    /// Something happens to the platoon in this fight.
+    pub(crate) fn is_hit(&mut self, who: Who, what: What) -> EventId {
+        let because = self.under_fire();
+        self.happens(who, what, because)
+    }
+
+    /// The Soviet guns begin to shell the platoon.
+    pub(crate) fn soviet_guns_fire(&mut self) {
+        let because = [
+            Thing::Plan,
+            Thing::GunsSupplied(Who::SovietCommander),
+            Thing::Fight(self.trace.platoon()),
+        ];
+        let because = self.trace.why_all(because);
+        let id = self.happens(Who::SovietCommander, What::SovietGunsFire, because);
+        self.trace.is_because(Thing::SovietShells, [id]);
+    }
+
+    /// A shell has landed among the men.
+    pub(crate) fn shell_has_landed(&mut self, is_ours: bool) {
+        let shells = if is_ours {
+            Thing::GunsFired
+        } else {
+            Thing::SovietShells
+        };
+        for id in self.trace.why(shells) {
+            self.trace.is_also_because(Thing::UnderFire, id);
+        }
+    }
+
+    pub(crate) fn wire_changes(&mut self, is_cut: bool) {
+        let platoon = self.trace.platoon();
+        if is_cut {
+            let id = self.is_hit(platoon, What::WireIsCut);
+            self.trace.is_because(Thing::OwnWire, [id]);
+        } else {
+            let mut because = self.trace.is_over(Thing::OwnWire);
+            because.extend(self.trace.why(Thing::Engineers(platoon)));
+            self.happens(platoon, What::WireIsMended, because);
+        }
+    }
+
+    pub(crate) fn radio_changes(&mut self, works: bool) {
+        let platoon = self.trace.platoon();
+        let lost = Thing::RadioLost(platoon);
+        if works {
+            let mut because = self.trace.is_over(lost);
+            because.extend(self.trace.why(Thing::Radio(platoon)));
+            self.happens(platoon, What::RadioWorks, because);
+        } else {
+            let mut because = self.under_fire();
+            because.extend(self.trace.why_all([Thing::Radio(platoon), Thing::Day]));
+            let id = self.happens(platoon, What::RadioIsLost, because);
+            self.trace.is_because(lost, [id]);
+        }
+    }
+
+    /// Why only a runner can take a message.
+    fn links_are_down(&self) -> Vec<EventId> {
+        let radio = Thing::RadioLost(self.trace.platoon());
+        self.trace.why_all([Thing::OwnWire, radio])
+    }
+
+    /// Someone has decided that the platoon gets this Order.
+    pub(crate) fn order_is_given(&mut self, from: Who, because: Vec<EventId>) {
+        let platoon = self.trace.platoon();
+        let task = self
+            .dispatches()
+            .orders()
+            .last()
+            .expect("it was given")
+            .task;
+        let id = self.happens(from, What::Orders(platoon, task), because);
+        self.dispatches_mut().newest_order_is(id);
+    }
+
+    /// The Orders that leave Headquarters in this step, or don't get through. Returns those that have
+    /// arrived, as the trace knows them.
+    pub(crate) fn orders_have_moved(&mut self) -> Vec<EventId> {
+        let now = self.steps();
+        let platoon = self.trace.platoon();
+        let mut arrived = Vec::new();
+        for number in 0..self.dispatches().orders().len() {
+            let order: Order = self.dispatches().orders()[number];
+            let mut because = Vec::from_iter(order.event);
+            if order.leaves_at == now && order.carrier == Some(Carrier::Runner) {
+                because.extend(self.links_are_down());
+                let id = self.happens(platoon, What::OrderGoesByRunner(order.task), because);
+                self.dispatches_mut().order_is(number, id);
+                because = vec![id];
+            }
+            if order.leaves_at == now && order.arrives_at.is_none() {
+                self.happens(platoon, What::OrderIsLost(order.task), because);
+            } else if order.arrives_at == Some(now) {
+                let id = self.happens(platoon, What::OrderArrives(order.task), because);
+                self.dispatches_mut().order_is(number, id);
+                if self.dispatches().order(now).event == Some(id) {
+                    self.trace.is_because(Thing::Order(platoon), [id]);
+                }
+                arrived.push(id);
+            }
+        }
+        arrived
+    }
+
+    /// The newest Report is on its way.
+    pub(crate) fn has_written(&mut self) {
+        let platoon = self.trace.platoon();
+        let number = self.dispatches().reports().len() - 1;
+        let report = self.dispatches().reports()[number];
+        let mut also = Vec::new();
+        if report.is_lie {
+            also.extend(self.trace.why(Thing::Regard(platoon)));
+        }
+        if report.carrier == Carrier::Runner {
+            also.extend(self.links_are_down());
+        }
+        let what = What::Writes {
+            claim: report.written.claim,
+            losses: report.written.losses,
+            is_lie: report.is_lie,
+            is_mistaken: report.mistake.is_some(),
+        };
+        let now = self.steps();
+        let id = self.trace.decides(now, platoon, what, also);
+        self.dispatches_mut().report_is(number, id);
+        self.trace.is_because(Thing::Wrote(platoon), [id]);
+        self.report_may_be_lost(number);
+    }
+
+    pub(crate) fn report_may_be_lost(&mut self, number: usize) {
+        let report = self.dispatches().reports()[number];
+        if report.is_lost() {
+            let what = What::ReportIsLost(report.written.claim);
+            let because = self.under_fire().into_iter().chain(report.event);
+            self.happens(self.trace.platoon(), what, because);
+        }
+    }
+
+    /// Headquarters reads what arrives now, and acts on it.
+    pub(crate) fn report_has_arrived(&mut self, number: usize) {
+        let platoon = self.trace.platoon();
+        let report = self.dispatches().reports()[number];
+        let what = What::ReportArrives(platoon, report.read.claim);
+        let id = self.happens(Who::General, what, report.event);
+        self.dispatches_mut().report_is(number, id);
+        self.trace.is_because(Thing::Told(platoon), [id]);
+        self.trace.acts_on([id]);
+    }
+
+    /// Headquarters sends help, or doesn't have to because some is on its way.
+    pub(crate) fn help_is_sent(&mut self, thing: fn(Who) -> Thing, what: What) {
+        let platoon = self.trace.platoon();
+        let id = self.trace.decides(self.steps(), Who::General, what, []);
+        self.trace.is_because(thing(platoon), [id]);
+    }
+
+    /// Help has arrived.
+    pub(crate) fn help_is_there(&mut self, thing: fn(Who) -> Thing, what: What) -> EventId {
+        let platoon = self.trace.platoon();
+        let because = self.trace.why(thing(platoon));
+        let id = self.happens(platoon, what, because);
+        self.trace.is_because(thing(platoon), [id]);
+        id
+    }
+
+    /// The player's men think differently of them because of this.
+    pub(crate) fn trust_changes(&mut self, before: &Relations, because: &[EventId]) {
+        let platoon = self.trace.platoon();
+        let now = *self.relations();
+        let changes = [
+            (before.trust != now.trust).then_some(What::Trusts(before.trust, now.trust)),
+            (before.fear != now.fear).then_some(What::Fears(before.fear, now.fear)),
+        ];
+        for what in changes.into_iter().flatten() {
+            let id = self.happens(platoon, what, because.iter().copied());
+            self.trace.is_also_because(Thing::Regard(platoon), id);
+        }
+    }
+
+    /// The player's squad has this many Orders and Reports.
+    pub(crate) fn squad_mail(&self) -> SquadMail {
+        let post = self.squad_post();
+        SquadMail {
+            orders: post.map_or(0, |post| post.orders().len()),
+            reports: post.map_or(0, |post| post.reports().len()),
+        }
+    }
+
+    /// Whatever has been said between the player's squad and its Platoon Leader since then.
+    pub(crate) fn squad_has_mail(&mut self, before: &SquadMail) {
+        let (Some(post), Some(led)) = (self.squad_post(), self.battle.led) else {
+            return;
+        };
+        let now = self.steps();
+        let (platoon, squad) = (self.trace.platoon(), self.trace.squad(led));
+        let (orders, reports) = (post.orders().to_vec(), post.reports().to_vec());
+        for (number, order) in orders.iter().enumerate() {
+            if number >= before.orders {
+                let because = self.trace.why_all([
+                    Thing::Order(platoon),
+                    Thing::Post(platoon),
+                    Thing::Fight(platoon),
+                ]);
+                let id = self.happens(platoon, What::TellsSquad(order.task), because);
+                self.squad_post_mut().order_is(number, id);
+            } else if order.arrives_at == Some(now) && number > 0 {
+                self.squad_is_told(squad, order.task, order.event);
+            }
+        }
+        for (number, report) in reports.iter().enumerate() {
+            if number >= before.reports {
+                let what = What::Writes {
+                    claim: report.news.claim,
+                    losses: report.news.losses,
+                    is_lie: report.is_lie,
+                    is_mistaken: false,
+                };
+                let id = self.trace.decides(now, squad, what, []);
+                self.squad_post_mut().report_is(number, id);
+            } else if report.arrives_at == Some(now) {
+                let what = What::ReportArrives(squad, report.news.claim);
+                let id = self.happens(platoon, what, report.event);
+                self.trace.is_because(Thing::Told(squad), [id]);
+            }
+        }
+    }
+
+    /// A Runner between the player's squad and its Platoon Leader has fallen or run away.
+    pub(crate) fn squad_message_is_lost(&mut self, message: Message) {
+        let (Some(post), Some(led)) = (self.squad_post(), self.battle.led) else {
+            return;
+        };
+        let squad = self.trace.squad(led);
+        let (who, what, event) = match message {
+            Message::ToTheSquad(order) => {
+                let order = &post.orders()[order];
+                let what = What::SquadOrderIsLost(order.task);
+                (self.trace.platoon(), what, order.event)
+            }
+            Message::ToThePlatoon(report) => {
+                let report = &post.reports()[report];
+                (squad, What::ReportIsLost(report.news.claim), report.event)
+            }
+            Message::FromHeadquarters(_) => return,
+        };
+        let because = self.under_fire().into_iter().chain(event);
+        self.happens(who, what, because);
+    }
+
+    fn squad_is_told(&mut self, squad: Who, task: SquadTask, because: Option<EventId>) {
+        let id = self.happens(squad, What::SquadOrderArrives(task), because);
+        self.trace.is_because(Thing::Order(squad), [id]);
+    }
+
+    /// The player's squad gets more men from the others.
+    pub(crate) fn squad_is_helped(&mut self) {
+        if let Some(led) = self.battle.led {
+            let squad = self.trace.squad(led);
+            let because = self.trace.why(Thing::Told(squad));
+            let platoon = self.trace.platoon();
+            let id = self.happens(platoon, What::SendsTheReserve(squad), because);
+            self.squads_fare(&[id]);
+        }
+    }
+
+    /// The first claim that isn't true, or a refusal: whoever leads the platoon acts for this reason.
+    pub(crate) fn leader_acts_on(&mut self, things: &[Thing]) {
+        let because = self.trace.why_all(things.iter().copied());
+        self.trace.acts_on(because);
+    }
+
+    pub(crate) fn asks_for(&mut self, claim: Claim) {
+        let platoon = self.trace.platoon();
+        match claim {
+            Claim::NeedEngineers => self.leader_acts_on(&[Thing::OwnWire]),
+            Claim::NeedRadio(_) => self.leader_acts_on(&[Thing::RadioLost(platoon)]),
+            _ => self.leader_acts_on(&[Thing::Fight(platoon), Thing::Blows]),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
+
+    const US: Who = Who::Platoon(0, 0);
+
+    fn war() -> War {
+        War::new(1, Post::PlatoonLeader)
+    }
+
+    fn last(war: &War) -> (EventId, crate::Happening) {
+        let (id, event) = war.trace.all().last().expect("something has happened");
+        (id, event.clone())
+    }
+
+    fn events(war: &War, wanted: impl Fn(What) -> bool) -> Vec<EventId> {
+        let all = war.trace.all().filter(|(_, it)| wanted(it.what));
+        all.map(|(id, _)| id).collect()
+    }
+
+    /// A cause that can be told from every other.
+    fn cause(war: &mut War, thing: Thing) -> EventId {
+        let id = war.happens(Who::SovietCommander, What::Plans, []);
+        war.trace.is_because(thing, [id]);
+        id
+    }
+
+    #[test]
+    fn a_squad_that_loses_men_does_so_because_of_the_fight() {
+        let mut war = war();
+        war.squads_fare(&[]);
+        let known = war.trace.len();
+        war.squads_fare(&[]);
+        assert_eq!((known, war.trace.len()), (0, 0), "nothing has changed");
+        let fight = cause(&mut war, Thing::Fight(US));
+        let shell = cause(&mut war, Thing::SovietShells);
+        war.shell_has_landed(false);
+        let men = war.battle.strength(1);
+        let his = Role::Finn(1);
+        let mut fighters = war.battle.fighters.iter_mut();
+        fighters.find(|man| man.role == his).unwrap().fallen = true;
+        war.squads_fare(&[]);
+        let (id, event) = last(&war);
+        assert_eq!(event.who, Who::Squad(0, 0, 1));
+        assert!(matches!(event.what, What::Fares { from, men: -1, .. } if from.men == men));
+        assert_eq!(event.causes, [fight, shell]);
+        assert_eq!(war.trace.why(Thing::Blows), [id]);
+        assert!(!war.trace.has(Thing::UnderFire), "the shell is history now");
+    }
+
+    #[test]
+    fn our_own_shells_are_told_from_theirs() {
+        for is_ours in [true, false] {
+            let mut war = war();
+            let ours = cause(&mut war, Thing::GunsFired);
+            let theirs = cause(&mut war, Thing::SovietShells);
+            war.shell_has_landed(is_ours);
+            let landed = if is_ours { ours } else { theirs };
+            assert_eq!(war.trace.why(Thing::UnderFire), [landed]);
+        }
+    }
+
+    #[test]
+    fn a_squad_runs_once_and_is_calm_again_before_it_runs_again() {
+        let mut war = war();
+        war.squads_fare(&[]);
+        let squad = Who::Squad(0, 0, 0);
+        let nerves = cause(&mut war, Thing::Nerves(squad));
+        let flee = |war: &mut War, flees| {
+            for man in &mut war.battle.fighters {
+                if man.role == Role::Finn(0) {
+                    man.flees = flees;
+                }
+            }
+            war.squads_fare(&[]);
+            events(war, |it| it == What::Runs).len()
+        };
+        assert_eq!(flee(&mut war, false), 0);
+        assert_eq!(flee(&mut war, true), 1);
+        let ran = events(&war, |it| it == What::Runs)[0];
+        assert!(war.trace.get(ran).causes.contains(&nerves));
+        assert_eq!(war.trace.get(ran).who, squad);
+        assert_eq!(flee(&mut war, true), 1);
+        assert_eq!(flee(&mut war, false), 1);
+        assert_eq!(flee(&mut war, true), 2);
+    }
+
+    #[test]
+    fn a_wire_and_a_radio_are_lost_and_found_for_a_reason() {
+        let mut war = war();
+        let fight = cause(&mut war, Thing::Fight(US));
+        war.wire_changes(true);
+        let (cut, event) = last(&war);
+        assert_eq!((event.what, event.causes), (What::WireIsCut, vec![fight]));
+        war.radio_changes(false);
+        let (lost, event) = last(&war);
+        assert_eq!((event.what, event.causes), (What::RadioIsLost, vec![fight]));
+        assert_eq!(war.links_are_down(), [cut, lost]);
+
+        war.help_is_sent(Thing::Engineers, What::SendsEngineers(US));
+        let sent = last(&war).0;
+        let here = war.help_is_there(Thing::Engineers, What::EngineersArrive);
+        assert_eq!(war.trace.get(here).causes, [sent]);
+        war.wire_changes(false);
+        assert_eq!(last(&war).1.causes, [cut, here]);
+        war.radio_changes(true);
+        assert_eq!(last(&war).1.causes, [lost]);
+        assert!(war.links_are_down().is_empty());
+    }
+
+    #[test]
+    fn a_report_belongs_to_whoever_wrote_it() {
+        let mut war = war();
+        let trust = cause(&mut war, Thing::Regard(US));
+        let news = News {
+            claim: Claim::NeedHelp,
+            losses: 30,
+        };
+        war.command(Command::Report { news, runners: 1 });
+        let report = *war.dispatches().reports().last().unwrap();
+        let written = war.trace.get(report.event.unwrap()).clone();
+        assert!(written.by_the_player && report.is_lie);
+        assert_eq!(written.causes, [trust], "nobody lies without a reason");
+        assert!(matches!(
+            written.what,
+            What::Writes {
+                claim: Claim::NeedHelp,
+                losses: 30,
+                is_lie: true,
+                ..
+            }
+        ));
+        assert_eq!(
+            war.trace.why(Thing::Wrote(US)),
+            Vec::from_iter(report.event)
+        );
+
+        let number = war.dispatches().reports().len() - 1;
+        war.report_has_arrived(number);
+        let (read, event) = last(&war);
+        assert_eq!(event.who, Who::General);
+        assert_eq!(event.causes, Vec::from_iter(report.event));
+        war.help_is_sent(Thing::Reserve, What::SendsTheReserve(US));
+        assert_eq!(last(&war).1.causes, [read]);
+        assert!(!last(&war).1.by_the_player);
+    }
+
+    #[test]
+    fn an_order_is_followed_from_the_company_until_it_arrives() {
+        let mut war = war();
+        let moved = cause(&mut war, Thing::Post(US));
+        war.is_sent(Task::Hold, 1.0);
+        let (given, event) = last(&war);
+        assert_eq!(event.what, What::Orders(US, Task::Hold));
+        assert_eq!((event.who, event.causes), (Who::Company(0), vec![moved]));
+        let order = *war.dispatches().orders().last().unwrap();
+        assert_eq!(order.event, Some(given));
+        while events(&war, |it| it == What::OrderArrives(Task::Hold)).is_empty() {
+            assert!(war.ending().is_none(), "it gets there");
+            war.step();
+        }
+        let arrived = events(&war, |it| it == What::OrderArrives(Task::Hold))[0];
+        assert_eq!(war.trace.get(arrived).causes, [given]);
+        assert_eq!(war.trace.why(Thing::Order(US)), [arrived]);
+    }
+
+    #[test]
+    fn trust_and_standing_change_because_of_the_day() {
+        let mut war = war();
+        let day = cause(&mut war, Thing::Day);
+        let before = *war.relations();
+        war.trust_changes(&before, &[day]);
+        assert_eq!(last(&war).0, day, "nothing has changed");
+        war.trust_changes(
+            &Relations {
+                trust: before.trust + 5,
+                fear: before.fear + 7,
+                ..before
+            },
+            &[day],
+        );
+        let told: Vec<What> = war.trace.all().skip(1).map(|(_, it)| it.what).collect();
+        let changed = [
+            What::Trusts(before.trust + 5, before.trust),
+            What::Fears(before.fear + 7, before.fear),
+        ];
+        assert_eq!(told, changed);
+        assert_eq!(war.trace.why(Thing::Regard(US)).len(), 2);
+
+        war.verdict = Some(Verdict {
+            standing: -10,
+            trust: 0,
+            punishment: Some(Punishment::Warning),
+        });
+        war.player_is_judged();
+        let (_, punished) = last(&war);
+        assert_eq!(punished.who, Who::General);
+        assert_eq!(punished.what, What::Punishes(US, Punishment::Warning));
+        let stands = war.trace.get(punished.causes[0]);
+        let was = before.standing;
+        assert_eq!((stands.who, stands.what), (US, What::Stands(was, was - 10)));
+        assert_eq!(stands.causes, [day]);
+
+        let known = war.trace.len();
+        war.verdict = Some(Verdict::NOTHING);
+        war.player_is_judged();
+        assert_eq!(war.trace.len(), known);
+    }
+
+    #[test]
+    fn whoever_asks_for_help_acts_on_what_is_missing() {
+        let help = RadioHelp::Radio;
+        for (claim, thing) in [
+            (Claim::NeedEngineers, Thing::OwnWire),
+            (Claim::NeedRadio(help), Thing::RadioLost(US)),
+            (Claim::Holding, Thing::Fight(US)),
+        ] {
+            let mut war = war();
+            let mut why = Vec::new();
+            for each in [Thing::OwnWire, Thing::RadioLost(US), Thing::Fight(US)] {
+                let id = cause(&mut war, each);
+                if each == thing {
+                    why.push(id);
+                }
+            }
+            war.asks_for(claim);
+            let id = war.trace.decides(0, US, What::Disobeys, []);
+            assert_eq!(war.trace.get(id).causes, why);
+        }
+    }
+
+    #[test]
+    fn a_player_who_falls_is_why_the_next_one_takes_over() {
+        let mut front = crate::Front::new(1);
+        let (unit, index) = front.platoon();
+        front.war.battle.fighters[0].fallen = true;
+        front.war.trace = std::mem::take(&mut front.sector.trace);
+        front.war.player_falls(Who::Platoon(unit, index));
+        let fell = last(&front.war).0;
+        front.sector.trace = std::mem::take(&mut front.war.trace);
+        assert!(front.replaces_the_fallen());
+        let trace = front.sector().trace();
+        let taken = trace
+            .effects(fell)
+            .find(|id| trace.get(*id).what == What::TakesOver);
+        assert!(!trace.get(taken.unwrap()).by_the_player);
+
+        front.switch();
+        let trace = front.sector().trace();
+        let (_, event) = trace.all().last().unwrap();
+        assert_eq!((event.who, event.what), (Who::General, What::TakesOver));
+        assert!(event.by_the_player && event.causes.is_empty());
+        assert!(front.war.trace.is_empty(), "the sector keeps the trace");
+    }
+}

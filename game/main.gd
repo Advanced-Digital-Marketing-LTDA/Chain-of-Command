@@ -108,6 +108,7 @@ var _holds_the_mouse := false
 var _snow := FallingSnow.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
+var _causes := CausesScreen.new()
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
@@ -142,12 +143,14 @@ func _ready() -> void:
 	_sounds.lost.connect(_hud.announce.bind("The sound output is gone. Save, then start the game again to hear it."))
 	add_child(_snow)
 	add_child(_sounds)
+	add_child(_causes)
 	_eyes.sounded.connect(_sounds.play_own)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
+	_hud.causes_pressed.connect(show_causes)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_war)
 	_day_end.new_war.connect(_choose_post)
@@ -169,7 +172,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if war == null:
 		return
-	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open())
+	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible)
 	if _in_first_person():
 		_lead_in_person()
 	elif not war.is_general():
@@ -336,6 +339,12 @@ func play_at(speed: int) -> void:
 		war.set_paused(false)
 
 
+## Everything that has happened, and why. Time stands still meanwhile.
+func show_causes() -> void:
+	if war != null:
+		_causes.open(war)
+
+
 func save_war() -> void:
 	if war == null:
 		return
@@ -370,7 +379,13 @@ func load_war() -> void:
 
 func _press(key: Key) -> void:
 	_log.tell("Pressed " + OS.get_keycode_string(key))
+	if _causes.visible:
+		if key in [KEY_F6, KEY_ESCAPE]:
+			_causes.close()
+		return
 	match key:
+		KEY_F6:
+			show_causes()
 		KEY_SPACE:
 			toggle_pause()
 		KEY_EQUAL, KEY_KP_ADD:

@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
 
+use crate::causes::at;
 use crate::day::{DAY, is_dark};
 use crate::relations::COMMANDER_REMOVED_BELOW;
 use crate::tactics::FinnishTactics;
 use crate::terrain::{Mover, Point};
+use crate::trace::Thing;
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
@@ -149,11 +151,13 @@ impl General {
         self.lost.clear();
         self.seen.clear();
         self.has_struck_back = false;
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
         for unit in 0..sector.units().len() {
             sector.command(SectorCommand::Prioritise(unit, Priority::Normal));
         }
         self.removes_commanders(sector);
         self.fills_the_posts(sector);
+        sector.trace.has_acted();
     }
 
     /// What was lost has to be taken back.
@@ -225,6 +229,7 @@ impl General {
         let now = sector.steps();
         for unit in 0..sector.units().len() {
             for report in sector.units()[unit].dispatches().arriving(now) {
+                sector.trace.acts_on(report.event);
                 match report.read.claim {
                     Claim::Spotted(seen) | Claim::PatrolSaw(seen) => {
                         self.shells(sector, seen);
@@ -243,6 +248,9 @@ impl General {
                     | Claim::Surrendered => {
                         let post = self.posts[unit].filter(|post| !self.lost.contains(post));
                         if report.read.claim != Claim::NeedHelp {
+                            if let Some(post) = post {
+                                sector.trace.is_because(at(post), report.event);
+                            }
                             self.lost.extend(post);
                         }
                         self.helps(sector, unit, report.read.claim);
@@ -252,6 +260,7 @@ impl General {
             }
         }
         self.acts_at_night(sector);
+        sector.trace.has_acted();
     }
 
     /// Once it is dark after a day of battle, what was lost is taken back and the enemy gets no rest.
@@ -278,6 +287,7 @@ impl General {
                 continue;
             }
             if let Some(unit) = self.nearest_to(sector, place, now) {
+                sector.trace.acts_on(sector.trace.why(at(place)));
                 self.posts[unit] = Some(place);
                 self.send(sector, unit, Task::Attack(place));
             }
@@ -310,6 +320,7 @@ impl General {
                 sent[unit] = true;
                 raided.push(seen.at);
                 let task = Task::Patrol(seen.at);
+                sector.trace.acts_on(sector.trace.why(at(seen.at)));
                 sector.command(SectorCommand::Order { unit, task });
             }
         }

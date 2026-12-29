@@ -1,5 +1,6 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod causes;
 mod crowd;
 mod land;
 mod map;

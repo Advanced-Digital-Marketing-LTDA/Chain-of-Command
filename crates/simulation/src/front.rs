@@ -11,6 +11,7 @@ use crate::patrol::seconds_for;
 use crate::site::SOUTH;
 use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
+use crate::trace::{Thing, What, Who};
 use crate::war::{Parted, steps_in};
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
@@ -313,7 +314,13 @@ impl Front {
     }
 
     fn others_lose(&mut self, hit: Option<Hit>) -> Option<Hit> {
-        hit.inspect(|hit| self.sector.is_shot(*hit))
+        hit.inspect(|hit| {
+            let who = Who::Platoon(self.platoon.0, self.platoon.1);
+            self.sector.trace.acts_as_the_player();
+            let shot = self.sector.decides(who, What::ShootsAt(hit.number));
+            self.sector.trace.has_acted();
+            self.sector.is_shot(*hit, &[shot]);
+        })
     }
 
     pub fn command(&mut self, command: Command) {
@@ -327,8 +334,16 @@ impl Front {
                 self.way.clear();
                 self.war.command(command);
             }
-            _ => self.war.command(command),
+            _ => self.with_the_trace(|war| war.command(command)),
         }
+    }
+
+    /// The platoon does something that belongs into the trace, which the sector keeps.
+    fn with_the_trace<T>(&mut self, does: impl FnOnce(&mut War) -> T) -> T {
+        std::mem::swap(&mut self.sector.trace, &mut self.war.trace);
+        let result = does(&mut self.war);
+        std::mem::swap(&mut self.sector.trace, &mut self.war.trace);
+        result
     }
 
     fn marches(&mut self, to: Point) {
@@ -341,7 +356,7 @@ impl Front {
         self.way = way.expect("skiers can go anywhere");
         self.way.reverse();
         for squad in 0..self.war.battle().squads() {
-            self.war.command(Command::CallSquad(squad));
+            self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
         }
     }
 
@@ -376,7 +391,9 @@ impl Front {
 
     pub fn command_sector(&mut self, command: SectorCommand) {
         if !self.is_led() {
+            self.sector.trace.acts_as_the_player();
             self.sector.command(command);
+            self.sector.trace.has_acted();
         }
     }
 
@@ -505,9 +522,11 @@ impl Front {
         let was_led = self.is_led();
         self.leaves_the_neighbours();
         self.remembers_the_player();
+        self.sector.trace.is_over(Thing::PlayerTookOver);
         let (Seat::Platoon(unit, index) | Seat::Squad(unit, index, _)) = seat else {
             self.leaves_the_platoon();
             self.seat = seat;
+            self.sector.player_takes_over(Who::General);
             return;
         };
         let is_the_same = self.platoon == (unit, index);
@@ -531,6 +550,17 @@ impl Front {
             }
         };
         self.is_lined_up = false;
+        let (unit, index) = self.platoon;
+        match self.seat {
+            Seat::Squad(_, _, squad) => {
+                self.sector
+                    .player_takes_over(Who::Squad(unit, index, squad));
+            }
+            _ if was_led && is_the_same => {
+                self.sector.player_takes_over(Who::Platoon(unit, index));
+            }
+            _ => {}
+        }
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -739,7 +769,8 @@ impl Front {
         }
         self.far_shells_arrive();
         self.player_sees_strangers();
-        alerts.extend(self.war.step());
+        self.sector.soviets_are_close_to(self.platoon);
+        alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
         if let Some(gun) = self.war.battle().works().tank_gun {
             self.sector.tank_gun_goes_by_hand(line, gun);
@@ -767,7 +798,7 @@ impl Front {
                 self.war.loses_its_line();
             }
         } else if self.sector.winner().is_some() {
-            self.war.is_over();
+            self.with_the_trace(War::is_over);
             alerts.push(Alert::BattleOver);
         } else if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.tell_the_sector();
@@ -809,7 +840,7 @@ impl Front {
             return Vec::new();
         }
         let alerts = self.sector.step();
-        let news = self.war.goes_on_without_the_player();
+        let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
     }
@@ -830,7 +861,11 @@ impl Front {
         self.counts_the_rounds();
         if self.war.asked_for_supplies() {
             let first = SectorCommand::Prioritise(self.platoon.0, Priority::High);
+            let platoon = Who::Platoon(self.platoon.0, self.platoon.1);
+            let told = self.sector.trace.why(Thing::Told(platoon));
+            self.sector.trace.acts_on(told);
             self.sector.command(first);
+            self.sector.trace.has_acted();
         }
         let is_quiet = !self.war.battle().is_attacked();
         if !is_quiet || !self.sector.steps().is_multiple_of(FILLS_POCKETS_EVERY) {
@@ -839,7 +874,7 @@ impl Front {
         self.war.battle.fill_their_pockets();
         let men = self.sector.men_join_by_hand();
         if men > 0 {
-            self.war.new_men_arrive(men);
+            self.with_the_trace(|war| war.new_men_arrive(men));
             self.sector.reserve_joins(self.platoon, men);
             alerts.push(Alert::NewMenArrived);
         }
@@ -953,7 +988,7 @@ impl Front {
         self.is_met = false;
         if !self.sector.parts_by_hand(self.platoon, is_overrun) {
             // Surrounded, they gave up.
-            self.war.is_wiped_out();
+            self.with_the_trace(War::is_wiped_out);
             alerts.push(Alert::BattleOver);
         }
     }
@@ -1099,7 +1134,8 @@ impl Front {
         let post = company.post(index);
         if post.distance(self.post) > ELSEWHERE {
             self.post = post;
-            self.war.is_sent(company.task_of(index), PASSED_ON);
+            let task = company.task_of(index);
+            self.with_the_trace(|war| war.is_sent(task, PASSED_ON));
         }
         let now = self.war.steps();
         let written_at = self.war.dispatches().order(now).written_at;
@@ -1143,7 +1179,7 @@ impl Front {
             let men = self.sector.platoon(self.platoon).men();
             let usual = usual_morale(&relations, &self.sector, self.platoon.0);
             self.counts_the_rounds();
-            self.war.goes_on(men, usual, relations);
+            self.platoon_goes_on(men, usual, relations);
         } else {
             self.takes_up_a_line(relations);
         }
@@ -1197,10 +1233,21 @@ impl Front {
         let men = self.sector.platoon(self.platoon).everyone();
         let usual = usual_morale(&relations, &self.sector, self.platoon.0);
         self.counts_the_rounds();
-        self.war.goes_on(men, usual, relations);
+        self.platoon_goes_on(men, usual, relations);
         self.follows = None;
         self.fell_today.clear();
         true
+    }
+
+    /// The same platoon on a new day, with what the last one has done to its trust.
+    fn platoon_goes_on(&mut self, men: usize, usual: Morale, relations: Relations) {
+        let before = *self.war.relations();
+        self.war.goes_on(men, usual, relations);
+        self.with_the_trace(|war| {
+            let night = war.trace.why(Thing::Day);
+            war.trust_changes(&before, &night);
+            war.trace.squads_are_new();
+        });
     }
 
     fn takes_up_a_line(&mut self, relations: Relations) {
