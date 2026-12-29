@@ -176,6 +176,21 @@ func _look_for_soviets_in_the_dark() -> void:
 	var everyone := war.people("soviet", at, 0.0, 600.0).size() / Men.ROW
 	check(seen.call(2000.0) == everyone, "every Soviet is drawn whom a Finn sees")
 	check(seen.call(0.0) < everyone and seen.call(0.0) <= seen.call(Daylight.SEES_BY_NIGHT), "but not those who come unseen")
+	var near_ones_agree := true
+	for place: Vector3 in _places_of(war.people("soviet", at, 0.0, 1500.0)):
+		var around := Vector2(place.x, place.z)
+		var alone := war.soviets_seen(around, 0.0, 1.0, 400.0)
+		var among_all := war.soviets_seen(around, 0.0, 1000.0, 400.0)
+		var close_by := _places_of(among_all).filter(func(it: Vector3) -> bool: return Vector2(it.x, it.z).distance_to(around) < 1.0)
+		near_ones_agree = near_ones_agree and _places_of(alone).size() == close_by.size()
+	check(near_ones_agree, "a Soviet stays in sight however closely the player looks at him")
+
+
+func _places_of(buffer: PackedFloat32Array) -> Array[Vector3]:
+	var places: Array[Vector3] = []
+	for row in range(0, buffer.size(), Men.ROW):
+		places.append(Vector3(buffer[row + 3], buffer[row + 7], buffer[row + 11]))
+	return places
 
 
 func _shots_heard(sounds: Sounds) -> int:

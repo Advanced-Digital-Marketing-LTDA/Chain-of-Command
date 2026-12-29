@@ -103,7 +103,7 @@ impl WarSession {
     #[func]
     fn soviets_seen(&self, around: Vector2, from: f32, to: f32, sight: f32) -> PackedFloat32Array {
         let finns = ["finn", "leader", "runner", "player"].iter();
-        let finns = finns.flat_map(|kind| self.men(kind, around, to));
+        let finns = finns.flat_map(|kind| self.men(kind, around, to + sight));
         let eyes: Vec<Vector3> = finns
             .filter(|man| !man.is_dead())
             .map(|man| man.at.origin)

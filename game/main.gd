@@ -9,6 +9,7 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
+	"soviets_close": "Soviets are close by. Time is back to normal speed.",
 	"attack_over": "The attack is over. Press N to send a Report.",
 	"overrun": "The Soviets have broken through you and gone on. Get your men somewhere safe, or strike them from behind.",
 	"got_away": "You have got away from the Soviets, and they have lost sight of you.",
@@ -88,6 +89,8 @@ const LOOK_AHEAD := 16.0
 const SCREEN_TO_GROUND := -PI / 4.0
 
 @export var save_path := "user://war.json"
+## Where the play log goes. The game that people download writes it next to itself.
+@export var log_path := ""
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -104,6 +107,7 @@ var _squad := FIRST_SQUAD
 var _holds_the_mouse := false
 var _snow := FallingSnow.new()
 var _sounds := Sounds.new()
+var _log := PlayLog.new()
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
@@ -123,6 +127,9 @@ func _notification(what: int) -> void:
 		return
 	if war != null and not war.reloads():
 		_save_over_this_war()
+	if _log.path:
+		print("The play log is in ", _log.path)
+	_log.close()
 	# The engine takes a moment to let go of what was playing.
 	set_process(false)
 	_sounds.fall_silent()
@@ -136,6 +143,7 @@ func _ready() -> void:
 	add_child(_snow)
 	add_child(_sounds)
 	_eyes.sounded.connect(_sounds.play_own)
+	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
@@ -149,6 +157,9 @@ func _ready() -> void:
 	_leader.marched.connect(_on_marched)
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
+	if OS.has_feature("template"):
+		var now := Time.get_datetime_string_from_system().replace(":", "-")
+		log_path = OS.get_executable_path().get_base_dir().path_join("play-log-%s.txt" % now)
 	if war == null:
 		_choose_post()
 	else:
@@ -177,7 +188,15 @@ func _process(delta: float) -> void:
 		if alert == "battle_over":
 			war.set_paused(true)
 			_day_end.show_result(war)
+	_log.follow(war, delta, _sounds)
 	_show_war(delta)
+
+
+## What the player is told, and how things stand at that moment.
+func _note(message: String) -> void:
+	_log.tell("Told: " + message)
+	if war != null:
+		_log.look(war, _sounds)
 
 
 ## In first person the mouse belongs to the player's eyes and rifle, whatever is under it.
@@ -216,11 +235,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func start_war(post: String, reloads: bool) -> void:
-	war = WarSession.start(randi(), post, reloads)
+	var chance := randi()
+	war = WarSession.start(chance, post, reloads)
 	_squad = FIRST_SQUAD
 	_leads_in_person = false
 	war.set_paused(true)
 	_begin()
+	_log.tell("A new war from the number %d" % chance)
 
 
 func start_next_day() -> void:
@@ -348,6 +369,7 @@ func load_war() -> void:
 
 
 func _press(key: Key) -> void:
+	_log.tell("Pressed " + OS.get_keycode_string(key))
 	match key:
 		KEY_SPACE:
 			toggle_pause()
@@ -532,6 +554,10 @@ func _choose_post() -> void:
 
 
 func _begin() -> void:
+	if log_path and not _log.path:
+		var error := _log.open(log_path)
+		if error != OK:
+			_hud.announce("The play log can't be written: %s." % error_string(error))
 	_post_choice.hide()
 	_day_end.hide()
 	_leader.visible = not war.is_general()

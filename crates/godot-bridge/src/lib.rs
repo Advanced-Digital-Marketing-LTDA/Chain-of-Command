@@ -5,6 +5,7 @@ mod land;
 mod map;
 mod others;
 mod player;
+mod record;
 mod sector;
 mod supplies;
 
@@ -851,6 +852,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::ShellingBegan => "shelling_began",
         Alert::OurGunsFire => "our_guns_fire",
         Alert::AttackBegan => "attack_began",
+        Alert::SovietsClose => "soviets_close",
         Alert::AttackBeaten => "attack_over",
         Alert::Overrun => "overrun",
         Alert::GotAway => "got_away",

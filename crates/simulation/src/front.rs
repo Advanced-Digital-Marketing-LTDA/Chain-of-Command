@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::battle::SQUADS;
+use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
@@ -120,6 +121,7 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
+    close_by: CloseBy,
     /// Fights close by, where everyone is real too.
     pub(crate) neighbours: Vec<Neighbour>,
 }
@@ -182,6 +184,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
+            close_by: CloseBy::default(),
             neighbours: Vec::new(),
             sector,
         };
@@ -762,6 +765,7 @@ impl Front {
         } else if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.tell_the_sector();
             self.is_supplied(&mut alerts);
+            self.notices_soviets(&mut alerts);
             self.meets_soviets(&mut alerts);
             self.follows_orders();
             if self.post() == Post::SquadLeader {
@@ -871,6 +875,17 @@ impl Front {
             .goes_by_hand(self.platoon, (battle, self.at), soviets);
         let is_out_of_sight = self.sector.steps() < self.out_of_sight_until;
         self.sector.hides_by_hand(self.platoon, is_out_of_sight);
+    }
+
+    /// The player learns of Soviets close by, whoever they fight.
+    fn notices_soviets(&mut self, alerts: &mut Vec<Alert>) {
+        let player = self.site.point(self.war.battle().player().spot);
+        let groups = self.sector.soviets_seen_within(CLOSE_BY, player);
+        let is_news = self.close_by.are(&groups, self.sector.steps());
+        // An attack on the platoon itself has its own alert.
+        if is_news && !self.war.battle().is_attacked() {
+            alerts.push(Alert::SovietsClose);
+        }
     }
 
     /// Whoever attacks the platoon in the sector comes at it here, and whoever it has come upon waits

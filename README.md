@@ -29,6 +29,8 @@ The pilot is being built one step at a time. So far you can play the battle for 
 | F5 | Save |
 | F9 | Load, but not an earlier save of a war in which death is permanent |
 
+The game writes a play log next to itself, `play-log-<date and time>.txt`: what the player was told and pressed, what went on around them, the frame rate, the sound output and every error.
+
 As the Platoon Leader, from above or in first person, and as the Squad Leader:
 
 | Key | Does |

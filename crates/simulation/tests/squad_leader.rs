@@ -3,8 +3,8 @@
 mod common;
 
 use simulation::{
-    Alert, Answer, Claim, Command, Front, Look, News, Post, Role, Seat, SectorCommand, Session,
-    Spot, SquadTask, War,
+    Alert, Answer, Claim, Command, Front, Look, News, Place, Post, Role, Seat, SectorCommand,
+    Session, Side, Spot, SquadTask, War,
 };
 
 const SECOND: usize = War::STEPS_PER_SECOND as usize;
@@ -329,4 +329,41 @@ fn whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today() {
         }
     }
     assert!(fell > 2 && taken > 0, "{fell} {taken}");
+}
+
+/// How far the nearest Soviets outside the player's own fight are, in metres.
+fn nearest_soviets(front: &Front) -> f32 {
+    let player = front.player_place();
+    let others = front.others_in_sight().into_iter();
+    let soviets = others.filter(|it| it.side == Side::Soviets);
+    let away = soviets.map(|it| {
+        let there = Place::from(it.at);
+        ((there.east - player.east) as f32).hypot((there.north - player.north) as f32)
+    });
+    away.fold(f32::INFINITY, f32::min)
+}
+
+#[test]
+fn soviets_who_come_close_are_news_to_a_squad_leader_but_not_to_the_general() {
+    let mut told = 0;
+    for seed in 1..4 {
+        let mut front = Front::of_a_squad_leader(seed);
+        front.command(Command::Answer(Answer::Obey));
+        let mut knows = false;
+        for step in 0..9 * 60 * MINUTE {
+            let alerts = front.step();
+            let is_told = alerts.contains(&Alert::SovietsClose);
+            told += usize::from(is_told);
+            let is_attacked = front.war().battle().is_attacked();
+            assert!(!(is_told && is_attacked));
+            knows |= is_told || is_attacked;
+            if step % MINUTE == 0 && !front.war().battle().player().fallen {
+                assert!(knows || nearest_soviets(&front) > 310.0, "{seed} {step}");
+            }
+        }
+    }
+    assert!(told > 2, "{told}");
+    let mut general = Front::of_a_general(1);
+    let alerts = play(&mut general, 9 * 60 * MINUTE);
+    assert!(!alerts.contains(&Alert::SovietsClose));
 }

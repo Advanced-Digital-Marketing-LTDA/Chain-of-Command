@@ -1,0 +1,89 @@
+class_name PlayLog
+extends Logger
+## Writes down what happens while someone plays, and every error, line by line. What was written stays there
+## if the game crashes.
+
+## In seconds of real time.
+const LOOKS_EVERY := 10.0
+
+var path := ""
+
+var _file: FileAccess
+## Errors can come from other threads.
+var _lock := Mutex.new()
+var _times: Dictionary[String, int] = {}
+var _next_look := 0.0
+var _was := ""
+
+
+## Starts a new file. Nothing is written before that.
+func open(at: String) -> Error:
+	_file = FileAccess.open(at, FileAccess.WRITE)
+	if _file == null:
+		return FileAccess.get_open_error()
+	path = at
+	OS.add_logger(self)
+	tell("%s, %s, %s, Godot %s" % [OS.get_distribution_name(), OS.get_processor_name(), RenderingServer.get_video_adapter_name(), Engine.get_version_info().string])
+	return OK
+
+
+func close() -> void:
+	if _file == null:
+		return
+	tell("The game was closed.")
+	OS.remove_logger(self)
+	_lock.lock()
+	_file.close()
+	_file = null
+	_lock.unlock()
+
+
+func tell(what: String) -> void:
+	_lock.lock()
+	if _file != null:
+		_file.store_line("%s  %s" % [Time.get_time_string_from_system(), what])
+		_file.flush()
+	_lock.unlock()
+
+
+## Notes how the player goes through the war, and every few seconds what it looks like around them.
+func follow(war: WarSession, delta: float, sounds: Sounds) -> void:
+	if _file == null:
+		return
+	var now := "%s, %s" % [war.post(), "paused" if war.is_paused() else "%d×" % war.speed()]
+	if now != _was:
+		_was = now
+		tell("[%s] %s" % [_clock(war), now])
+	_next_look -= delta
+	if _next_look <= 0.0 and not war.is_paused():
+		look(war, sounds)
+
+
+func look(war: WarSession, sounds: Sounds) -> void:
+	if _file == null:
+		return
+	_next_look = LOOKS_EVERY
+	tell("[%s] %d fps, sound to %s %.1f s ago, heard so far %s" % [_clock(war), Engine.get_frames_per_second(), AudioServer.output_device, AudioServer.get_time_since_last_mix(), sounds.heard])
+	for line in war.in_words():
+		tell("    " + line)
+
+
+func _clock(war: WarSession) -> String:
+	var time := Time.get_datetime_dict_from_unix_time(war.unix_time())
+	return "%d December %02d:%02d:%02d" % [time.day, time.hour, time.minute, time.second]
+
+
+## The same error is written the 1st, 2nd, 4th, 8th time and so on, because some come with every frame.
+func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, script_backtraces: Array[ScriptBacktrace]) -> void:
+	var kind := "WARNING" if error_type == ERROR_TYPE_WARNING else "ERROR"
+	var what := "%s: %s %s (%s, %s:%d)" % [kind, code, rationale, function, file, line]
+	_lock.lock()
+	var times: int = _times.get(what, 0) + 1
+	_times[what] = times
+	_lock.unlock()
+	if times & (times - 1) != 0:
+		return
+	tell("%s, time %d" % [what, times])
+	for trace in script_backtraces:
+		if not trace.is_empty():
+			tell(trace.format(4))
