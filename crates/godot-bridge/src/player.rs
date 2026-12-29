@@ -56,7 +56,7 @@ impl WarSession {
 
     /// Where the player is, as x and z.
     #[func]
-    fn player_spot(&self) -> Vector2 {
+    pub fn player_spot(&self) -> Vector2 {
         let player = self.session.war().battle().player();
         self.drawn(player.drawn_at(self.session.part_of_step()))
     }

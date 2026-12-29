@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Battle, Dead, Formation, Front, Hit, Model, Session, Shot, Side, Site, Spot, TankState,
-    UnitBattle, War, Weapon,
+    Battle, Formation, Front, Hit, Model, Session, Shot, Side, Site, Spot, TankState, UnitBattle,
+    War, Weapon,
 };
 
 use crate::land::{drawn, facing};
@@ -40,13 +40,17 @@ impl Others {
         }
     }
 
-    /// Everyone where they are now. `part` is how much of the time until the next move is over.
-    fn now(&self, part: f32) -> impl Iterator<Item = Formation> {
+    /// Everyone where they are now, and how far they get until the next move. `part` is how much of the
+    /// time until then is over.
+    fn now(&self, part: f32) -> impl Iterator<Item = (Formation, f32)> {
         self.are.iter().map(move |now| {
             let same = |it: &&Formation| (it.side, it.number) == (now.side, now.number);
             let was = self.were.iter().find(same);
             let was = was.filter(|was| was.at.distance(now.at) < SAME_WITHIN);
-            was.map_or_else(|| now.clone(), |was| was.on_the_way_to(now, part))
+            was.map_or_else(
+                || (now.clone(), 0.0),
+                |was| (was.on_the_way_to(now, part), was.at.distance(now.at)),
+            )
         })
     }
 }
@@ -177,27 +181,6 @@ impl WarSession {
         }
         all.into_iter().collect()
     }
-
-    /// Those of one side who fell today, lying on their backs.
-    #[func]
-    fn other_dead(&self, side: GString, around: Vector2, within: f32) -> PackedFloat32Array {
-        let side = by_name(&side, &[Side::Finns, Side::Soviets], side_name);
-        let real = self.real_ones_near(around, within).flat_map(|it| {
-            let men = it.0.fighters().iter();
-            let men = men.filter(|man| man.fallen && man.is_here());
-            let men = men.filter(|man| man.role.is_soviet() == (side == Side::Soviets));
-            men.map(move |man| self.transform_in(it, man))
-        });
-        let around = crate::land::point_under(around.x, around.y);
-        let near = |it: &&Dead| it.side == side && it.at.distance(around) <= within;
-        let dead = self.session.front().others_dead().iter().filter(near);
-        let dead = dead.map(|it| {
-            // Each one lies his own way.
-            let turn = it.at.east * 7.0 + it.at.north * 3.0;
-            Transform3D::new(lying(facing(turn)), drawn(it.at, LIES_AT))
-        });
-        buffer(dead.chain(real))
-    }
 }
 
 /// How high the middle of someone lies who has fallen.
@@ -220,7 +203,7 @@ impl WarSession {
     }
 
     /// The fights this close by, and everyone else who is real.
-    fn real_ones_near(
+    pub fn real_ones_near(
         &self,
         around: Vector2,
         within: f32,
@@ -234,6 +217,11 @@ impl WarSession {
     }
 
     fn others_now(&self) -> impl Iterator<Item = Formation> {
+        self.others_with_steps().map(|(it, _)| it)
+    }
+
+    /// Everyone else, and how far each group gets until the sector moves it again.
+    pub fn others_with_steps(&self) -> impl Iterator<Item = (Formation, f32)> {
         let steps = self.session.sector().steps() % UnitBattle::PIECE;
         let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
         self.others.now(part)

@@ -19,8 +19,8 @@ const COLORS: Array[Color] = [
 ]
 
 
-## The piece with this south-western corner on the map.
-static func build(corner: Vector2i) -> ArrayMesh:
+## The piece with this south-western corner on the map. `drifts` are the slopes of the snow on it.
+static func build(corner: Vector2i, drifts: Texture2D) -> ArrayMesh:
 	var count := SIDE / APART + 1
 	var heights := WarSession.ground_heights(corner, APART, count)
 	var surface := SurfaceTool.new()
@@ -36,15 +36,15 @@ static func build(corner: Vector2i) -> ArrayMesh:
 			for index: int in [here, here + count, here + 1, here + 1, here + count, here + count + 1]:
 				surface.add_index(index)
 	surface.generate_normals()
-	surface.set_material(_material(corner))
+	surface.set_material(_material(corner, drifts))
 	return surface.commit()
 
 
-static func _material(corner: Vector2i) -> StandardMaterial3D:
+static func _material(corner: Vector2i, drifts: Texture2D) -> ShaderMaterial:
 	var pixels := WarSession.ground_picture(corner, SIDE, PackedColorArray(COLORS))
 	var picture := Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGB8, pixels)
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = ImageTexture.create_from_image(picture)
-	material.texture_repeat = false
-	material.roughness = 1.0
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://snow.gdshader")
+	material.set_shader_parameter("ground", ImageTexture.create_from_image(picture))
+	material.set_shader_parameter("drifts", drifts)
 	return material

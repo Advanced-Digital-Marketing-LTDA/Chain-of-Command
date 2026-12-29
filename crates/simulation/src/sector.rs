@@ -2036,6 +2036,14 @@ impl Sector {
         groups.any(|group| group.is_there() && group.at.distance(of) <= metres)
     }
 
+    /// The groups of Soviets this close to a place whom any Finn sees.
+    pub(crate) fn soviets_seen_within(&self, metres: f32, of: Point) -> Vec<usize> {
+        let groups = self.army.groups.iter().enumerate();
+        let near = groups.filter(|(_, it)| it.is_there() && it.at.distance(of) <= metres);
+        let seen = near.filter(|(_, it)| self.any_finn_sees(it.at));
+        seen.map(|(number, _)| number).collect()
+    }
+
     pub fn steps(&self) -> u64 {
         self.steps
     }

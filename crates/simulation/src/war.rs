@@ -171,6 +171,8 @@ pub enum Alert {
     /// The Finnish guns fire close to the platoon.
     OurGunsFire,
     AttackBegan,
+    /// Other Soviets have come close to the player.
+    SovietsClose,
     AttackBeaten,
     /// The Soviets have broken through and gone on, and the platoon is behind them.
     Overrun,

@@ -1,0 +1,273 @@
+//! Everyone as they are drawn: where each man is, in which pose, and how fast he moves.
+
+use godot::prelude::*;
+use simulation::{Battle, Cover, Fighter, Formation, Role, Side, Site, UnitBattle, War};
+
+use crate::land::{drawn, facing, point_under};
+use crate::others::IN_A_TRENCH;
+use crate::{WarSession, buffer, on_the_ground, rows, vector};
+
+/// The poses in the order that art/men.py gives them.
+#[derive(Clone, Copy)]
+enum Pose {
+    Ready,
+    Aims,
+    InTrench,
+    Crouches,
+    Prone,
+    /// The first of `WAYS_TO_LIE`.
+    Dead,
+}
+
+const WAYS_TO_LIE: u32 = 4;
+/// Whoever stands or lies in a trench does so this far above the ground, on its floor.
+const FLOOR: f32 = 0.05;
+/// Metres a second below which nobody lifts his feet.
+const STANDS: f32 = 0.15;
+/// How far around a dead man the snow is red, in metres, at least and at most.
+const BLEEDS: [f32; 2] = [0.35, 0.65];
+
+/// Nobody is further from the middle of his fight or his platoon than this, in metres.
+const SPREADS: f32 = 250.0;
+
+/// One man, ready to be drawn.
+struct Man {
+    at: Transform3D,
+    pose: f32,
+    /// In metres a second.
+    speed: f32,
+    /// From 0 to 1, always the same for him and different for the next one.
+    who: f32,
+}
+
+impl Man {
+    fn is_dead(&self) -> bool {
+        self.pose >= Pose::Dead as u8 as f32
+    }
+
+    fn is_within(&self, around: Vector2, [nearest, furthest]: [f32; 2]) -> bool {
+        let away = Vector2::new(self.at.origin.x, self.at.origin.z).distance_to(around);
+        (nearest..furthest).contains(&away)
+    }
+
+    /// Someone who lies where he fell, his own way.
+    fn dead(place: Vector3, turned: f32, who: f32) -> Self {
+        let way = (who * 97.0).fract() * WAYS_TO_LIE as f32;
+        Self {
+            at: Transform3D::new(Basis::from_axis_angle(Vector3::UP, turned), place),
+            pose: Pose::Dead as u8 as f32 + way.floor(),
+            speed: 0.0,
+            who,
+        }
+    }
+}
+
+/// A number from 0 to 1 for this one and that one.
+fn who(one: usize, other: usize) -> f32 {
+    ((one * 31 + other) as f32 * 0.618_034).fract()
+}
+
+/// The rows of a MultiMesh with custom data: where he is, the pose, the speed and his own number.
+fn numbers(men: impl Iterator<Item = Man>) -> PackedFloat32Array {
+    let numbers = men.flat_map(|man| {
+        let place = rows(man.at).into_iter().flatten();
+        place.chain([man.pose, man.speed, man.who, 0.0])
+    });
+    numbers.collect()
+}
+
+fn kind_of(fighter: &Fighter) -> &'static str {
+    match fighter.role {
+        _ if fighter.by_hand => "player",
+        Role::Leader => "leader",
+        _ if fighter.is_a_runner() => "runner",
+        Role::Finn(_) | Role::Sergeant | Role::PlatoonRunner | Role::Engineer => "finn",
+        Role::Runner => "runner",
+        Role::Soviet(_) => "soviet",
+    }
+}
+
+#[godot_api(secondary)]
+impl WarSession {
+    /// All men of one kind, dead or alive, whose distance from a drawn x and z is from the first up to the
+    /// second one: "finn", "soviet", "runner" or "leader". They are the buffer of a MultiMesh with custom
+    /// data: the pose, the speed and a number that is different for everyone.
+    #[func]
+    fn people(&self, kind: GString, around: Vector2, from: f32, to: f32) -> PackedFloat32Array {
+        let men = self.men(&kind.to_string(), around, to).into_iter();
+        let men = men.filter(|man| man.is_within(around, [from, to]));
+        numbers(men)
+    }
+
+    /// The same for the Soviets, without the living whom no Finn sees. This is how far a Finn sees, in metres.
+    #[func]
+    fn soviets_seen(&self, around: Vector2, from: f32, to: f32, sight: f32) -> PackedFloat32Array {
+        let finns = ["finn", "leader", "runner", "player"].iter();
+        let finns = finns.flat_map(|kind| self.men(kind, around, to + sight));
+        let eyes: Vec<Vector3> = finns
+            .filter(|man| !man.is_dead())
+            .map(|man| man.at.origin)
+            .collect();
+        let soviets = self.men("soviet", around, to).into_iter();
+        let soviets = soviets.filter(|man| {
+            let at = man.at.origin;
+            let is_seen = man.is_dead() || eyes.iter().any(|eye| eye.distance_to(at) <= sight);
+            is_seen && man.is_within(around, [from, to])
+        });
+        numbers(soviets)
+    }
+
+    /// Where the snow is red around the dead, for a flat mesh one metre in radius. It is the buffer of a
+    /// MultiMesh.
+    #[func]
+    fn blood(&self, around: Vector2, within: f32) -> PackedFloat32Array {
+        let kinds = ["finn", "soviet", "runner", "leader"];
+        let men = kinds.iter().flat_map(|kind| self.men(kind, around, within));
+        let dead = men.filter(|man| man.is_dead() && man.is_within(around, [0.0, within]));
+        buffer(dead.map(|man| {
+            let size = BLEEDS[0] + (BLEEDS[1] - BLEEDS[0]) * (man.who * 13.0).fract();
+            let turned = Basis::from_axis_angle(Vector3::UP, man.who * 50.0);
+            Transform3D::new(
+                turned * Basis::from_scale(Vector3::new(size, 1.0, size)),
+                man.at.origin,
+            )
+        }))
+    }
+
+    /// How long the war of this day has gone on, in seconds, from 0 again after each hour.
+    #[func]
+    fn seconds(&self) -> f64 {
+        let hour = u64::from(War::STEPS_PER_SECOND) * 3600;
+        let steps = (self.session.war().steps() % hour) as f64;
+        (steps + f64::from(self.session.part_of_step())) / f64::from(War::STEPS_PER_SECOND)
+    }
+}
+
+impl WarSession {
+    /// Everyone this close by, and some who are further off.
+    fn men(&self, kind: &str, around: Vector2, within: f32) -> Vec<Man> {
+        let within = within + SPREADS;
+        let side = match kind {
+            "finn" => Some(Side::Finns),
+            "soviet" => Some(Side::Soviets),
+            _ => None,
+        };
+        let own = (self.session.war().battle(), self.session.front().site());
+        let close_by = self.real_ones_near(around, within);
+        let fights = std::iter::once(own).chain(close_by);
+        let mut men = Vec::new();
+        for (fight, (battle, site)) in fights.enumerate() {
+            let fighters = battle.fighters().iter().enumerate();
+            let wanted = fighters.filter(|(_, man)| {
+                // In the other fights nobody is told apart from his platoon.
+                let its_kind = match kind_of(man) {
+                    "soviet" => "soviet",
+                    _ if fight > 0 => "finn",
+                    own => own,
+                };
+                its_kind == kind && man.is_here()
+            });
+            men.extend(wanted.map(|(index, man)| self.fighter(battle, site, index, man)));
+        }
+        if let Some(side) = side {
+            let near = self.near_with_speed(around, within);
+            let near = near.filter(|(it, _)| it.side == side);
+            men.extend(near.flat_map(|(it, speed)| in_formation(&it, speed)));
+            let dead = self.session.front().others_dead().iter().enumerate();
+            let dead = dead.filter(|(_, it)| it.side == side);
+            men.extend(dead.map(|(index, it)| {
+                let turned = it.at.east * 7.0 + it.at.north * 3.0;
+                Man::dead(drawn(it.at, 0.0), turned, who(index, 5))
+            }));
+        }
+        men
+    }
+
+    fn fighter(&self, battle: &Battle, site: &Site, index: usize, fighter: &Fighter) -> Man {
+        let place = fighter.drawn_at(self.session.part_of_step());
+        let on_the_map = vector(site.drawn(place));
+        let turned = fighter.heading + site.turn();
+        let dug_in = matches!(
+            battle.works().cover_at(place),
+            Cover::Trench | Cover::Bunker
+        );
+        let floor = if dug_in { FLOOR } else { 0.0 };
+        if fighter.fallen {
+            return Man::dead(on_the_ground(on_the_map, floor), turned, who(index, 3));
+        }
+        let speed = fighter.was.distance(fighter.spot) * War::STEPS_PER_SECOND as f32;
+        let moves = speed > STANDS;
+        let (pose, above) = if battle.lies_down(fighter) {
+            (Pose::Prone, floor)
+        } else if moves && dug_in {
+            (Pose::Ready, IN_A_TRENCH)
+        } else if battle.keeps_down(fighter) && !moves {
+            (Pose::Crouches, floor)
+        } else if dug_in {
+            (Pose::InTrench, floor)
+        } else if battle
+            .shots()
+            .iter()
+            .any(|shot| shot.from.distance(fighter.spot) < 0.5)
+        {
+            (Pose::Aims, 0.0)
+        } else {
+            (Pose::Ready, 0.0)
+        };
+        Man {
+            at: Transform3D::new(
+                Basis::from_axis_angle(Vector3::UP, turned),
+                on_the_ground(on_the_map, above),
+            ),
+            pose: pose as u8 as f32,
+            speed,
+            who: who(index, 3),
+        }
+    }
+
+    /// The formations this close by, and how fast each of them moves.
+    fn near_with_speed(
+        &self,
+        around: Vector2,
+        within: f32,
+    ) -> impl Iterator<Item = (Formation, f32)> {
+        let around = point_under(around.x, around.y);
+        // Its last men are far behind the first ones.
+        let within = within + 100.0;
+        let seconds = UnitBattle::PIECE as f32 / War::STEPS_PER_SECOND as f32;
+        let all = self.others_with_steps();
+        let near = all.filter(move |(it, _)| it.at.distance(around) <= within);
+        near.map(move |(it, moved)| (it, moved / seconds))
+    }
+}
+
+fn in_formation(formation: &Formation, speed: f32) -> Vec<Man> {
+    let moves = speed > STANDS;
+    let bearing = if formation.runs_back {
+        formation.faces + std::f32::consts::PI
+    } else {
+        formation.faces
+    };
+    let (pose, above) = if formation.lies_down {
+        (Pose::Prone, 0.0)
+    } else if formation.in_a_trench {
+        (Pose::InTrench, FLOOR)
+    } else if formation.shoots && !moves {
+        (Pose::Aims, 0.0)
+    } else {
+        (Pose::Ready, 0.0)
+    };
+    let speed = if formation.lies_down || formation.in_a_trench {
+        0.0
+    } else {
+        speed
+    };
+    let men = formation.men_in_it().enumerate();
+    men.map(|(index, man)| Man {
+        at: Transform3D::new(facing(bearing), drawn(man, above)),
+        pose: pose as u8 as f32,
+        speed,
+        who: who(formation.number, index),
+    })
+    .collect()
+}

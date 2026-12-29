@@ -3,7 +3,7 @@ extends SceneTree
 ## check held. Headless Godot doesn't keep the positions of what it draws, so this counts them.
 
 const SAVE := "user://test-drawing.json"
-const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 37, "Soviets": 0, "Ruins": 0}
+const PEOPLE: Dictionary[String, int] = {"leader": 1, "soviet": 0}
 const AWAY := Vector2(-3300.0, 3300.0)
 
 var _battlefield: Node3D
@@ -22,16 +22,27 @@ func _run() -> void:
 	_battlefield = game.get_node("Battlefield")
 	await process_frame
 
-	for crowd in CROWDS:
-		var copies := (_battlefield.get_node(crowd) as MultiMeshInstance3D).multimesh
-		_check(copies.instance_count == CROWDS[crowd], "%s: %d are drawn" % [crowd, CROWDS[crowd]])
+	for kind in PEOPLE:
+		_check(_battlefield._people[kind].count() == PEOPLE[kind], "%s: %d are drawn" % [kind, PEOPLE[kind]])
+	var here_now: Vector2 = game.war.player_spot()
+	var own := func(from: float, to: float) -> int:
+		return (game.war.people("finn", here_now, from, to).size() + game.war.people("runner", here_now, from, to).size()) / Men.ROW
+	_check(own.call(0.0, 150.0) >= 37, "the whole platoon is drawn")
+	_check(own.call(0.0, 40.0) + own.call(40.0, 150.0) == own.call(0.0, 150.0), "and everyone once, close by or far off")
+	_check((_battlefield.get_node("Ruins") as MultiMeshInstance3D).multimesh.instance_count == 0, "no bunker is a ruin yet")
 	var bunkers := (_battlefield.get_node("Bunkers") as MultiMeshInstance3D).multimesh
 	_check(bunkers.instance_count == 2 * WarSession.strongpoints().size(), "every strongpoint of the map has its two bunkers")
 	_check(_battlefield._tank_guns.multimesh.instance_count == 2, "the regiment has two anti-tank guns")
 	for corner: Vector2i in _battlefield._pieces:
-		var trees: MultiMesh = _battlefield._pieces[corner].get_child(0).multimesh
-		if trees.instance_count != WarSession.tree_places(corner, LandMesh.SIDE).size():
+		if _trees_on(_battlefield._pieces[corner]) != WarSession.tree_places(corner, LandMesh.SIDE).size():
 			_check(false, "the ground has the trees of the map at %s" % corner)
+
+	var light: Daylight = game.get_node("Daylight")
+	light.show_time(12 * 3600)
+	_check(light.sight() == Daylight.SEES_BY_DAY, "men see far at noon")
+	for hour: float in [0.0, 8.25, 16.0, 23.0]:
+		light.show_time(int(hour * 3600))
+		_check(is_equal_approx(light.sight(), Daylight.SEES_BY_NIGHT), "and only as far as the AI at %.2f" % hour)
 
 	var width := WarSession.strongpoint_widths()[0]
 	var whole := WorksMesh.posts(width, []).size()
@@ -60,6 +71,16 @@ func _run() -> void:
 	DirAccess.remove_absolute(SAVE)
 	_check(game.war.leader_place() == loaded, "loading brings back where it was")
 
+	var sounds := Sounds.new()
+	sounds._hear_shots(PackedFloat32Array([0.0, 0.0, 90.0, 0.0, 0.0, 200.0, 0.02, 0.0]), 0.0200000003)
+	_check(sounds._under_way.is_empty(), "a shot that was heard at the last moment isn't heard again")
+	var told := [0]
+	sounds.lost.connect(func() -> void: told[0] += 1)
+	for silent_for: float in [0.1, 4.0, 5.0]:
+		sounds._notice_silence(silent_for)
+	_check(told[0] == 1, "the player is told once when the sound output is gone")
+	sounds.free()
+
 	if not _failed:
 		print("PASSED")
 	quit(1 if _failed else 0)
@@ -68,8 +89,13 @@ func _run() -> void:
 func _trees_drawn() -> int:
 	var count := 0
 	for piece: MeshInstance3D in _battlefield._pieces.values():
-		count += (piece.get_child(0) as MultiMeshInstance3D).multimesh.instance_count
+		count += _trees_on(piece)
 	return count
+
+
+## Spruces and pines, without the simpler ones that stand in for them far away.
+func _trees_on(piece: MeshInstance3D) -> int:
+	return piece.get_child(0).multimesh.instance_count + piece.get_child(2).multimesh.instance_count
 
 
 func _check(held: bool, what: String) -> void:

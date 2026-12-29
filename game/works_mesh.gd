@@ -1,29 +1,41 @@
 class_name WorksMesh
-## What was dug and built: the trenches, the barbed wire, the bunkers and the houses of the villages.
+## What was dug and built along the lines of the map: the trenches and the barbed wire.
 
-const EARTH := Color(0.3, 0.25, 0.21)
-const DUG := Color(0.2, 0.16, 0.13)
-const SNOW := Color(0.86, 0.9, 0.96)
-const LOG := Color(0.33, 0.23, 0.15)
-const DARK := Color(0.07, 0.06, 0.06)
-const STEEL := Color(0.3, 0.34, 0.3)
+const EARTH := Color(0.27, 0.22, 0.18)
+const DUG := Color(0.17, 0.14, 0.12)
+const SNOW := Color(0.86, 0.89, 0.94)
+const LOG := Color(0.32, 0.23, 0.15)
+const DARK_LOG := Color(0.21, 0.15, 0.1)
 const POSTS_APART := 3.0
 ## A trench from its front to its rear: how far each edge is from the middle, how high it is, and the
 ## color of the ground up to the next one.
 const TRENCH: Array[Array] = [
-	[3.6, 0.0, SNOW], [2.9, 0.5, SNOW], [2.1, 0.5, EARTH], [1.8, 0.05, DUG],
-	[-1.8, 0.05, EARTH], [-2.1, 0.5, SNOW], [-2.9, 0.5, SNOW], [-3.6, 0.0, SNOW],
+	[4.0, -0.05, SNOW], [3.1, 0.42, SNOW], [2.6, 0.54, SNOW], [2.12, 0.5, EARTH],
+	[2.0, 0.46, LOG], [1.97, 0.32, DARK_LOG], [1.93, 0.29, LOG], [1.9, 0.16, DARK_LOG], [1.86, 0.13, LOG], [1.82, 0.03, DUG],
+	[-1.82, 0.03, LOG], [-1.86, 0.13, DARK_LOG], [-1.9, 0.16, LOG], [-1.93, 0.29, DARK_LOG], [-1.97, 0.32, LOG], [-2.0, 0.46, EARTH],
+	[-2.12, 0.5, SNOW], [-2.6, 0.54, SNOW], [-3.1, 0.42, SNOW], [-4.0, -0.05, SNOW],
 ]
+## How far the snow on its edges lies higher or lower than that, in metres.
+const HEAPED := 0.07
 ## A trench follows the ground in steps this long, in metres.
-const STEP := 10.0
+const STEP := 5.0
+const STEPS_IN_A_PIECE := 24
 
 
-## One trench without a break, from corner to corner as the map shows it.
-static func build_trench(corners: PackedVector2Array) -> ArrayMesh:
-	var surface := LowPoly.begin()
+## One trench without a break, from corner to corner as the map shows it. It is in pieces, so that those out
+## of sight aren't drawn.
+static func build_trench(corners: PackedVector2Array) -> Array[ArrayMesh]:
+	var pieces: Array[ArrayMesh] = []
 	var middles := _steps(corners)
-	var before := _across(middles, 0)
-	for index in range(1, middles.size()):
+	for first in range(0, middles.size() - 1, STEPS_IN_A_PIECE):
+		pieces.append(_piece(middles, first, mini(first + STEPS_IN_A_PIECE, middles.size() - 1)))
+	return pieces
+
+
+static func _piece(middles: PackedVector2Array, first: int, last: int) -> ArrayMesh:
+	var surface := LowPoly.begin()
+	var before := _across(middles, first)
+	for index in range(first + 1, last + 1):
 		var after := _across(middles, index)
 		for edge in TRENCH.size() - 1:
 			surface.set_color(TRENCH[edge][2])
@@ -53,46 +65,10 @@ static func _across(middles: PackedVector2Array, index: int) -> PackedVector3Arr
 	var edges: PackedVector3Array = []
 	for edge in TRENCH:
 		var at: Vector2 = middles[index] + ahead * edge[0]
-		var drawn := Vector2(-at.x, at.y)
-		edges.append(Vector3(drawn.x, WarSession.ground_height(drawn) + edge[1], drawn.y))
+		var place := Vector2(-at.x, at.y)
+		var heaped := sin(at.x * 0.9 + at.y * 1.7) * HEAPED if absf(edge[0]) > 2.5 else 0.0
+		edges.append(Vector3(place.x, WarSession.ground_height(place) + edge[1] + heaped, place.y))
 	return edges
-
-
-## Low, long and covered in snow, with a dark slit to shoot from. It faces -z.
-static func build_bunker() -> ArrayMesh:
-	var surface := LowPoly.begin()
-	LowPoly.add_box(surface, Vector3(0.0, 0.7, 0.0), Vector3(4.6, 1.4, 3.6), LOG)
-	LowPoly.add_box(surface, Vector3(0.0, 1.55, 0.0), Vector3(5.2, 0.4, 4.2), SNOW)
-	LowPoly.add_box(surface, Vector3(0.0, 0.95, -1.8), Vector3(2.6, 0.35, 0.1), DARK)
-	return LowPoly.finish(surface)
-
-
-## A Bofors gun with its shield, wheels and split trail, 2.5 metres long.
-static func build_tank_gun() -> ArrayMesh:
-	var surface := LowPoly.begin()
-	LowPoly.add_box(surface, Vector3(0.0, 1.0, -0.7), Vector3(0.09, 0.09, 1.7), STEEL)
-	LowPoly.add_box(surface, Vector3(0.0, 1.0, 0.2), Vector3(0.2, 0.22, 0.5), DARK)
-	for side: float in [-1.0, 1.0]:
-		LowPoly.add_box(surface, Vector3(0.35 * side, 0.95, -0.15), Vector3(0.5, 0.75, 0.05), STEEL)
-		LowPoly.add_box(surface, Vector3(0.62 * side, 0.6, 0.0), Vector3(0.1, 0.65, 0.65), DARK)
-		LowPoly.add_box(surface, Vector3(0.3 * side, 0.55, 0.95), Vector3(0.09, 0.09, 1.7), STEEL)
-	return LowPoly.finish(surface)
-
-
-static func build_ruin() -> ArrayMesh:
-	var surface := LowPoly.begin()
-	LowPoly.add_box(surface, Vector3(0.0, 0.2, 0.0), Vector3(4.6, 0.4, 3.6), DARK)
-	for side: float in [-1.0, 1.0]:
-		LowPoly.add_box(surface, Vector3(2.0 * side, 0.5, 0.4 * side), Vector3(0.5, 1.0, 3.0), LOG)
-		LowPoly.add_box(surface, Vector3(0.7 * side, 0.5, 0.9 * side), Vector3(0.35, 0.35, 3.4), LOG)
-	return LowPoly.finish(surface)
-
-
-static func build_house() -> ArrayMesh:
-	var surface := LowPoly.begin()
-	LowPoly.add_box(surface, Vector3(0.0, 1.5, 0.0), Vector3(7.0, 3.0, 5.0), LOG)
-	LowPoly.add_box(surface, Vector3(0.0, 3.3, 0.0), Vector3(8.0, 0.6, 6.0), SNOW)
-	return LowPoly.finish(surface)
 
 
 ## Rows of posts where a platoon's part of a trench is, left out where there are gaps in the wire.

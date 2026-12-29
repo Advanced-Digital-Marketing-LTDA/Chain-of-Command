@@ -14,6 +14,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
+- [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [Planned work](docs/planned-work.md): everything that is still to come, in one place
 - [Glossary](CONTEXT.md): what each game term means
@@ -27,6 +28,8 @@ The pilot is being built one step at a time. So far you can play the battle for 
 | `-`, `=` | Slow down or speed up time, from 1× to 960× |
 | F5 | Save |
 | F9 | Load, but not an earlier save of a war in which death is permanent |
+
+The game writes a play log next to itself, `play-log-<date and time>.txt`: what the player was told and pressed, what went on around them, the frame rate, the sound output and every error.
 
 As the Platoon Leader, from above or in first person, and as the Squad Leader:
 
