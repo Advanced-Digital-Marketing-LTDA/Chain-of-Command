@@ -38,7 +38,9 @@ fn running(front: &Front) -> impl Iterator<Item = &Fighter> {
 
 fn alive(front: &Front) -> usize {
     let fighters = front.war().battle().fighters().iter();
-    let ours = fighters.filter(|man| matches!(man.role, Role::Leader | Role::Finn(_)));
+    let comes_from_elsewhere =
+        |role| matches!(role, Role::Soviet(_) | Role::Engineer | Role::Runner);
+    let ours = fighters.filter(|man| !comes_from_elsewhere(man.role));
     ours.filter(|man| !man.fallen).count()
 }
 
