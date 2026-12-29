@@ -138,6 +138,15 @@ Within 1 km of the player, every soldier of both sides fights as a single man. F
 - A Finnish platoon that attacks shoots from 55 metres first. It goes in once fewer than 0.45 Soviets are left for each of its men, or after 5 minutes.
 - An attack that gets nowhere in 30 minutes is called off.
 
-## Look
+## Look and sound
 
-Both views use one set of simple low-poly models. The dead stay on the ground, with a little blood and no gore.
+Both views use one set of simple low-poly models. The dead stay on the ground, with a little blood and no gore. Men and trees far away have fewer corners, so that the battle runs at 60 frames a second.
+
+- Snow falls, the low winter sun throws long shadows, and shells throw up earth and smoke.
+- Shots and shells sound from where they are, and later the farther off they are: sound travels 320 metres a second. From far away only the deep notes and the echo are left.
+- A bullet that passes within 4 metres is heard.
+- The fight can be heard at normal speed only.
+- An Order to the Platoon Leader and a Report to the Branch General ring the field telephone, unless a shell has cut the wire.
+- The **Sound** button at the top turns all sound on or off.
+
+[Models and sounds](assets.md) lists every one of them, with its source and license.

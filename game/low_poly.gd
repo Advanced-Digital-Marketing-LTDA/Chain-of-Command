@@ -9,15 +9,6 @@ static func begin() -> SurfaceTool:
 	return surface
 
 
-## A cone standing around the Y axis. It becomes a bowl if the top is below the bottom.
-static func add_cone(surface: SurfaceTool, sides: int, bottom: float, top: float, radius: float, color: Color) -> void:
-	surface.set_color(color)
-	for side in sides:
-		surface.add_vertex(rim(side, sides, bottom, radius))
-		surface.add_vertex(Vector3(0.0, top, 0.0))
-		surface.add_vertex(rim(side + 1, sides, bottom, radius))
-
-
 static func add_box(surface: SurfaceTool, center: Vector3, size: Vector3, color: Color) -> void:
 	surface.set_color(color)
 	for axis in 3:
@@ -30,11 +21,6 @@ static func add_box(surface: SurfaceTool, center: Vector3, size: Vector3, color:
 			along[(axis + 2) % 3] = 1.0
 			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 				surface.add_vertex(center + (out + across * corner.x + along * corner.y) * size / 2.0)
-
-
-static func rim(side: int, sides: int, height: float, radius: float) -> Vector3:
-	var angle := TAU * side / sides
-	return Vector3(cos(angle) * radius, height, -sin(angle) * radius)
 
 
 static func finish(surface: SurfaceTool) -> ArrayMesh:

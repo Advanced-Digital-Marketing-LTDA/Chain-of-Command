@@ -55,6 +55,13 @@ const FIRST_SQUAD := 1
 ## metres.
 const SHADOWS_IN_PERSON := 130.0
 const SHOWN_IN_PERSON := 12.0
+## From above, the player hears from this high over the ground, as part of what the camera shows.
+const HEARS_FROM := 0.35
+## What headquarters or the front has to say, by Post. It comes over the telephone.
+const RINGS: Dictionary[String, String] = {
+	"general": "report_arrived",
+	"platoon_leader": "order_arrived",
+}
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -98,6 +105,8 @@ var _leads_in_person := false
 var _squad := FIRST_SQUAD
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
+var _snow := FallingSnow.new()
+var _sounds := Sounds.new()
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
@@ -118,6 +127,9 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
+	add_child(_snow)
+	add_child(_sounds)
+	_eyes.sounded.connect(_sounds.play_own)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
@@ -151,6 +163,8 @@ func _process(delta: float) -> void:
 			_start_over("You have fallen.")
 			continue
 		_hud.announce(ALERTS[alert])
+		if alert == RINGS.get(war.post()) and war.wire_cuts().is_empty():
+			_sounds.play_own("telephone")
 		if alert == "order_arrived":
 			war.set_paused(true)
 			_leader.open_order()
@@ -495,12 +509,14 @@ func _choose_the_view() -> void:
 		_camera.make_current()
 	_daylight.show_haze(in_person)
 	_eye_level.visible = in_person
+	_snow.visible = in_person
 	# They would hide the rifle.
 	_leader.show_keys(not in_person)
 
 
 func _choose_post() -> void:
 	_hold_the_mouse(false)
+	_sounds.fall_silent()
 	war = null
 	_eye_level.hide()
 	_day_end.hide()
@@ -522,6 +538,7 @@ func _begin() -> void:
 		_follows = true
 		_leader.begin(war)
 	_choose_the_view()
+	_sounds.begin(war)
 	_show_war(0.0)
 	if war.ending():
 		_day_end.show_result(war)
@@ -625,6 +642,7 @@ func _zoom(by: float) -> void:
 func _show_war(delta: float) -> void:
 	var time := war.unix_time()
 	_daylight.show_time(time)
+	_battlefield.light_up(_daylight.on_everything())
 	_hud.show_clock(time, war.speed(), war.is_paused())
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
@@ -637,17 +655,25 @@ func _show_war(delta: float) -> void:
 		_eye_level.show_war(war, _eyes, _leader.squads_from())
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
+		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused())
+		_sounds.listen(_eyes.global_transform)
+		_sounds.hear(war, _battlefield, delta)
 		return
 	_ahead = _ahead.lerp(war.along_the_line().rotated(-PI / 2.0) * LOOK_AHEAD, 0.1)
 	if _follows:
 		_looks_at = war.player_spot() + _ahead
 	_battlefield.show_moving(war, _present_chosen_squads(), _looks_at, _camera.size, false)
 	_aim_the_camera()
+	_sounds.listen(Transform3D(_camera.basis, _on_the_ground(_looks_at) + Vector3.UP * _camera.size * HEARS_FROM))
+	_sounds.hear(war, _battlefield, delta)
 
 
 func _aim_the_camera() -> void:
 	var away := CAMERA_AWAY + _camera.size * AWAY_FOR_A_METRE
-	var ground := Vector3(_looks_at.x, WarSession.ground_height(_looks_at), _looks_at.y)
-	_camera.position = ground + CAMERA_SIDE * away
+	_camera.position = _on_the_ground(_looks_at) + CAMERA_SIDE * away
 	_camera.far = away * 2.5
 	_daylight.cast_shadows_up_to(away + _camera.size * 1.5)
+
+
+func _on_the_ground(spot: Vector2) -> Vector3:
+	return Vector3(spot.x, WarSession.ground_height(spot), spot.y)

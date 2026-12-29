@@ -6,7 +6,6 @@ extends Node3D
 const CHOSEN := Color(1.0, 0.75, 0.2)
 const WIRE := Color(0.12, 0.1, 0.1)
 const CUT := Color(0.9, 0.1, 0.1)
-const BLOOD := Color(0.42, 0.06, 0.06)
 
 ## Pieces of ground this close to where the camera looks are there at once, in metres. Those up to
 ## `LOADS_WITHIN` come one by one, and go again beyond `KEEPS_WITHIN`.
@@ -19,21 +18,31 @@ const PEOPLE_WITHIN := 600.0
 const WIRE_WITHIN := 560.0
 ## Snow beyond the pieces that are loaded.
 const SNOW_REACHES := 2400.0
+## Trees this close to someone's eyes have all their branches. From above, all of them do.
+const BRANCHES_WITHIN := 130.0
+const FROM_ABOVE := 2000.0
+## Numbers for each copy in a buffer.
+const PLACE := 12
+const KINDS: Array[String] = ["finn", "soviet", "runner", "leader"]
 
-var _spruce := SpruceMesh.build()
+## The nearby and the distant model of each kind of tree, spruces first.
+var _tree_models: Array[Mesh] = [Models.mesh("spruce"), Models.mesh("spruce_far"), Models.mesh("pine"), Models.mesh("pine_far")]
+var _drifts := NoiseShapes.texture(512, 7.0, true)
+var _branches_within := BRANCHES_WITHIN
 var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
 var _bursts := ShellBursts.new()
-var _other_finns := MultiMeshInstance3D.new()
-var _other_soviets := MultiMeshInstance3D.new()
 var _gunfire := Gunfire.new()
-var _runners := MultiMeshInstance3D.new()
+var _people: Dictionary[String, Men] = {}
 var _tank_guns := MultiMeshInstance3D.new()
 var _trucks: Dictionary[String, MultiMeshInstance3D] = {"finns": MultiMeshInstance3D.new(), "soviets": MultiMeshInstance3D.new()}
-## The hulls and turrets of the tanks that run and of the wrecks, by what `TankMesh.build` needs.
+## Where the engines run that can be heard, by what they drive.
+var engines: Dictionary[String, PackedVector3Array] = {"tank": PackedVector3Array(), "truck": PackedVector3Array()}
+## What was fired and what has burst, as the war gave it last.
+var gunfire := PackedFloat32Array()
+var bursts := PackedVector4Array()
+## The hulls and turrets of the tanks that run and of the wrecks: whether it is a T-28, a turret and a wreck.
 var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
-var _other_dead_finns := MultiMeshInstance3D.new()
-var _other_dead_soviets := MultiMeshInstance3D.new()
 var _blood := MultiMeshInstance3D.new()
 ## The pieces of ground that are loaded, by their south-western corners on the map.
 var _pieces: Dictionary[Vector2i, MeshInstance3D] = {}
@@ -46,11 +55,6 @@ var _gaps_drawn: Dictionary = {}
 @onready var _ground: MeshInstance3D = $Ground
 @onready var _trees: Node3D = $Trees
 @onready var _craters: MultiMeshInstance3D = $Craters
-@onready var _finns: MultiMeshInstance3D = $Finns
-@onready var _soviets: MultiMeshInstance3D = $Soviets
-@onready var _leader: MultiMeshInstance3D = $Leader
-@onready var _fallen_finns: MultiMeshInstance3D = $FallenFinns
-@onready var _fallen_soviets: MultiMeshInstance3D = $FallenSoviets
 @onready var _tank_parts: Node3D = $Tanks
 @onready var _bunkers: MultiMeshInstance3D = $Bunkers
 @onready var _ruins: MultiMeshInstance3D = $Ruins
@@ -58,46 +62,53 @@ var _gaps_drawn: Dictionary = {}
 
 
 func _ready() -> void:
-	_craters.multimesh = _many(CraterMesh.build())
-	var finn := ManMesh.build(ManMesh.SNOWSUIT, ManMesh.SNOWSUIT)
-	var soviet := ManMesh.build(ManMesh.GREATCOAT, ManMesh.HELMET)
-	for finns: MultiMeshInstance3D in [_finns, _fallen_finns, _other_finns, _other_dead_finns]:
-		finns.multimesh = _many(finn)
-	for soviets: MultiMeshInstance3D in [_soviets, _fallen_soviets, _other_soviets, _other_dead_soviets]:
-		soviets.multimesh = _many(soviet)
-	_tank_guns.multimesh = _many(WorksMesh.build_tank_gun())
+	_craters.multimesh = _many(Models.mesh("crater"))
+	for kind in KINDS:
+		_people[kind] = Men.new(kind)
+		add_child(_people[kind])
+	_tank_guns.multimesh = _many(Models.mesh("tank_gun"))
 	for side in _trucks:
-		_trucks[side].multimesh = _many(TruckMesh.build(side == "finns"))
+		_trucks[side].multimesh = _many(Models.mesh("truck_white" if side == "finns" else "truck_green"))
 		add_child(_trucks[side])
-	_runners.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.SNOWSUIT, true))
-	_leader.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.LEADER_HAT))
 	for medium: bool in [false, true]:
 		for turret: bool in [false, true]:
 			for wreck: bool in [false, true]:
+				var model := "%s_%s%s" % ["t28" if medium else "t26", "turret" if turret else "hull", "_wreck" if wreck else ""]
 				var part := MultiMeshInstance3D.new()
-				part.multimesh = _many(TankMesh.build(medium, turret, wreck))
+				part.multimesh = _many(Models.mesh(model))
 				_tanks[[medium, turret, wreck]] = part
 				_tank_parts.add_child(part)
-	_bunkers.multimesh = _many(WorksMesh.build_bunker())
-	_ruins.multimesh = _many(WorksMesh.build_ruin())
+	_bunkers.multimesh = _many(Models.mesh("bunker"))
+	_ruins.multimesh = _many(Models.mesh("ruin"))
 	_chosen.multimesh = _many(_ring(CHOSEN, 0.75))
 	_cuts.multimesh = _many(_ring(CUT, 3.0))
-	_blood.multimesh = _many(_stain())
+	_blood.multimesh = _many(Models.mesh("blood"))
+	_blood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
-	for shown: Node3D in [_wire, _cuts, _bursts, _other_finns, _other_soviets, _gunfire, _runners, _tank_guns, _other_dead_finns, _other_dead_soviets, _blood]:
+	for shown: Node3D in [_wire, _cuts, _bursts, _gunfire, _tank_guns, _blood]:
 		add_child(shown)
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * SNOW_REACHES
 	_ground.mesh = ground
 	for corners: PackedVector2Array in WarSession.terrain().trenches:
-		var trench := MeshInstance3D.new()
-		trench.mesh = WorksMesh.build_trench(corners)
-		add_child(trench)
-	var houses := MultiMeshInstance3D.new()
-	houses.multimesh = _many(WorksMesh.build_house())
-	_place(houses.multimesh, WarSession.house_transforms())
-	add_child(houses)
+		for piece in WorksMesh.build_trench(corners):
+			var trench := MeshInstance3D.new()
+			trench.mesh = piece
+			add_child(trench)
+	var house := Models.mesh("house")
+	# Each one by itself, so that those out of sight aren't drawn.
+	for place in WarSession.house_transforms():
+		var one := MeshInstance3D.new()
+		one.mesh = house
+		one.transform = place
+		add_child(one)
+
+
+## How light smoke is at this time of the day.
+func light_up(light: Color) -> void:
+	_bursts.light_up(light)
+	_gunfire.light_up(light)
 
 
 ## Loads the ground around a place that the camera looks at, by its x and z.
@@ -131,44 +142,39 @@ func show_ground(around: Vector2) -> void:
 ## Everyone who moves, for a camera that shows this many metres. In first person the player isn't there to
 ## see, and neither are the rings around their squads.
 func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, shown: float, in_first_person: bool) -> void:
+	_show_branches(BRANCHES_WITHIN if in_first_person else FROM_ABOVE)
 	show_ground(around)
 	_show_barbed_wire(war.gaps(), around)
 	_draw_lines(_wire, war.wire(), 0.6)
 	_place(_craters.multimesh, war.crater_transforms())
-	_bursts.show_bursts(war.bursts())
+	bursts = war.bursts()
+	_bursts.show_bursts(bursts)
+	for engine in engines:
+		engines[engine].clear()
 	for part in _tanks:
-		_fill(_tanks[part].multimesh, war.tank_parts(part[0], part[1], part[2], around, PEOPLE_WITHIN))
+		var tanks := war.tank_parts(part[0], part[1], part[2], around, PEOPLE_WITHIN)
+		_fill(_tanks[part].multimesh, tanks)
+		if not part[1] and not part[2]:
+			engines["tank"].append_array(_places(tanks))
 	for side in _trucks:
-		_fill(_trucks[side].multimesh, war.trucks(side, around, PEOPLE_WITHIN))
+		var trucks := war.trucks(side, around, PEOPLE_WITHIN)
+		_fill(_trucks[side].multimesh, trucks)
+		engines["truck"].append_array(_places(trucks))
 	_place(_bunkers.multimesh, war.bunker_transforms(false))
 	_place(_ruins.multimesh, war.bunker_transforms(true))
 	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
-	var finns := war.fighter_transforms("finns", false)
-	finns.append_array(war.fighter_transforms("engineers", false))
-	_place(_finns.multimesh, finns)
-	_place(_runners.multimesh, war.fighter_transforms("runners", false))
-	_place(_soviets.multimesh, war.fighter_transforms("soviets", false))
-	var is_the_leader := in_first_person and war.post() == "platoon_leader"
-	_leader.visible = not is_the_leader
-	_place(_leader.multimesh, war.fighter_transforms("leader", false))
-	var fallen_finns := war.fighter_transforms("finns", true)
-	fallen_finns.append_array(war.fighter_transforms("leader", true))
-	for kind: String in ["engineers", "runners"]:
-		fallen_finns.append_array(war.fighter_transforms(kind, true))
-	_place(_fallen_finns.multimesh, fallen_finns)
-	var fallen_soviets := war.fighter_transforms("soviets", true)
-	_place(_fallen_soviets.multimesh, fallen_soviets)
-	_fill(_other_finns.multimesh, war.other_men("finns", around, PEOPLE_WITHIN))
-	_fill(_other_soviets.multimesh, war.other_men("soviets", around, PEOPLE_WITHIN))
-	_fill(_other_dead_finns.multimesh, war.other_dead("finns", around, PEOPLE_WITHIN))
-	_fill(_other_dead_soviets.multimesh, war.other_dead("soviets", around, PEOPLE_WITHIN))
-	_stain_the_snow([_fallen_finns, _fallen_soviets, _other_dead_finns, _other_dead_soviets])
+	var close := maxf(Men.DETAILED_WITHIN, minf(shown, 2.0 * Men.DETAILED_WITHIN))
+	for kind in KINDS:
+		_people[kind].show_men(war.people(kind, around, 0.0, close), war.people(kind, around, close, PEOPLE_WITHIN), war.seconds())
+	_people["leader"].visible = not (in_first_person and war.post() == "platoon_leader")
+	_fill(_blood.multimesh, war.blood(around, PEOPLE_WITHIN))
 	var chosen: Array[Transform3D] = []
 	for squad: int in [] if in_first_person else chosen_squads:
 		for man in war.squad_transforms(squad):
 			chosen.append(Transform3D(Basis.IDENTITY, _on_the_ground(man.origin, 0.1)))
 	_place(_chosen.multimesh, chosen)
-	_gunfire.show_shots(war.gunfire(around, PEOPLE_WITHIN, in_first_person), shown)
+	gunfire = war.gunfire(around, PEOPLE_WITHIN, in_first_person)
+	_gunfire.show_shots(gunfire, shown)
 	var cuts: Array[Transform3D] = []
 	for cut in war.wire_cuts():
 		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))
@@ -182,14 +188,37 @@ func _from_piece(corner: Vector2i, here: Vector2) -> float:
 
 func _load_piece(corner: Vector2i) -> void:
 	var piece := MeshInstance3D.new()
-	piece.mesh = LandMesh.build(corner)
+	piece.mesh = LandMesh.build(corner, _drifts)
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var trees := MultiMeshInstance3D.new()
-	trees.multimesh = _many(_spruce)
-	_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE))
-	piece.add_child(trees)
+	for index in _tree_models.size():
+		var trees := MultiMeshInstance3D.new()
+		trees.multimesh = _many(_tree_models[index])
+		_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE, index >= 2))
+		_limit(trees, _is_distant(index))
+		piece.add_child(trees)
 	_pieces[corner] = piece
 	_trees.add_child(piece)
+
+
+func _is_distant(tree_model: int) -> bool:
+	return tree_model % 2 == 1
+
+
+## Every tree is there twice, and only one of them is drawn, by how far off it is.
+func _limit(trees: MultiMeshInstance3D, is_distant: bool) -> void:
+	if is_distant:
+		trees.visibility_range_begin = _branches_within
+	else:
+		trees.visibility_range_end = _branches_within
+
+
+func _show_branches(within: float) -> void:
+	if within == _branches_within:
+		return
+	_branches_within = within
+	for piece: MeshInstance3D in _pieces.values():
+		for index in _tree_models.size():
+			_limit(piece.get_child(index) as MultiMeshInstance3D, _is_distant(index))
 
 
 ## Builds the barbed wire of the strongpoints that come close, and again where tanks have driven over it.
@@ -238,30 +267,6 @@ func _on_the_ground(at: Vector3, above: float) -> Vector3:
 	return Vector3(at.x, WarSession.ground_height(Vector2(at.x, at.z)) + above, at.z)
 
 
-## Whoever has fallen lies in red snow, so that white on white is seen too.
-func _stain_the_snow(fallen: Array[MultiMeshInstance3D]) -> void:
-	var stains: Array[Transform3D] = []
-	for some in fallen:
-		for index in some.multimesh.instance_count:
-			var at := some.multimesh.get_instance_transform(index).origin
-			stains.append(Transform3D(Basis.IDENTITY, at - Vector3(0.0, 0.14, 0.0)))
-	_place(_blood.multimesh, stains)
-
-
-func _stain() -> CylinderMesh:
-	var stain := CylinderMesh.new()
-	stain.top_radius = 1.1
-	stain.bottom_radius = 1.1
-	stain.height = 0.04
-	stain.radial_segments = 9
-	stain.rings = 0
-	var material := StandardMaterial3D.new()
-	material.albedo_color = BLOOD
-	material.roughness = 1.0
-	stain.material = material
-	return stain
-
-
 func _ring(color: Color, radius: float) -> TorusMesh:
 	var ring := TorusMesh.new()
 	ring.inner_radius = radius * 0.8
@@ -293,8 +298,16 @@ func _place(copies: MultiMesh, transforms: Array[Transform3D]) -> void:
 		copies.set_instance_transform(index, transforms[index])
 
 
-## The same with all of them at once, twelve numbers each.
+## The same with all of them at once.
 func _fill(copies: MultiMesh, buffer: PackedFloat32Array) -> void:
-	copies.instance_count = buffer.size() / 12
+	copies.instance_count = buffer.size() / PLACE
 	if not buffer.is_empty():
 		copies.buffer = buffer
+
+
+## Where the copies in this buffer are.
+func _places(buffer: PackedFloat32Array) -> PackedVector3Array:
+	var places := PackedVector3Array()
+	for row in range(0, buffer.size(), PLACE):
+		places.append(Vector3(buffer[row + 3], buffer[row + 7], buffer[row + 11]))
+	return places

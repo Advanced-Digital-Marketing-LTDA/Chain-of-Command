@@ -162,7 +162,9 @@ A player whose character is killed, removed or executed is at once in the neares
 
 ### 14. Look and sound
 
-Replace the plain shapes with CC0 low-poly models, and add snow, light and sound. The same models serve the view from above and first person. There is no tutorial, because Andrew is the only player for now.
+**Built on 29 December 2026.** [Models and sounds](assets.md) lists every asset, and [First person](first-person.md#look-and-sound) says how it looks and sounds.
+
+CC0 low-poly models replace the plain shapes, with snow, light and sound. The same models serve the view from above and first person. There is no tutorial, because Andrew is the only player for now.
 
 **Done when:** every asset is listed with its source and CC0 license, and step 3's frame rate still holds.
 

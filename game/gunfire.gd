@@ -3,8 +3,9 @@ extends Node3D
 ## Muzzle flashes, tracers and the shells of tanks where they burst.
 
 const FIRE := Color(1.0, 0.45, 0.08)
-const FLASH := Color(1.0, 0.8, 0.35)
-const SMOKE := Color(0.36, 0.35, 0.36)
+const FLASH := Color(1.0, 0.72, 0.32)
+const SMOKE := Color(0.42, 0.42, 0.44)
+const POWDER := Color(0.75, 0.77, 0.8)
 const IRON := Color(0.2, 0.22, 0.18)
 ## As the war counts them.
 const MACHINE_GUN := 1
@@ -23,6 +24,9 @@ const ROW := 8
 const FLIES_FOR := 0.16
 const FLASH_LASTS := 0.07
 const BURSTS_FOR := 0.16
+const SMOKE_LASTS := 2.6
+## The breath of smoke in front of a muzzle.
+const POWDER_LASTS := 0.7
 const ROUNDS := 6
 const BETWEEN_ROUNDS := 0.09
 ## How long a tracer is, as part of its way.
@@ -31,47 +35,48 @@ const TRACER := 0.3
 const WIDE := 0.002
 
 var _tracers := MultiMeshInstance3D.new()
-var _flashes := MultiMeshInstance3D.new()
-var _smoke := MultiMeshInstance3D.new()
+var _puffs := Puffs.new()
 var _grenades := MultiMeshInstance3D.new()
 
 
 func _init() -> void:
 	var tracer := BoxMesh.new()
 	tracer.material = _of(FIRE, BaseMaterial3D.SHADING_MODE_UNSHADED)
-	var flash := _ball(FLASH, BaseMaterial3D.SHADING_MODE_UNSHADED)
-	var puff := _ball(SMOKE, BaseMaterial3D.SHADING_MODE_PER_PIXEL)
-	var meshes: Array[Mesh] = [tracer, flash, puff, _ball(IRON, BaseMaterial3D.SHADING_MODE_PER_PIXEL)]
-	var all: Array[MultiMeshInstance3D] = [_tracers, _flashes, _smoke, _grenades]
+	var meshes: Array[Mesh] = [tracer, _ball(IRON)]
+	var all: Array[MultiMeshInstance3D] = [_tracers, _grenades]
 	for index in all.size():
 		all[index].multimesh = MultiMesh.new()
 		all[index].multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		all[index].multimesh.mesh = meshes[index]
 		all[index].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(all[index])
+	add_child(_puffs)
+
+
+func light_up(light: Color) -> void:
+	_puffs.light_up(light)
 
 
 ## Draws the shots as `WarSession.gunfire` gives them, for a camera that shows this many metres.
 func show_shots(shots: PackedFloat32Array, shown: float) -> void:
 	var tracers: Array[Transform3D] = []
-	var flashes: Array[Transform3D] = []
-	var smoke: Array[Transform3D] = []
 	var grenades: Array[Transform3D] = []
 	var wide := shown * WIDE
+	_puffs.clear()
 	for row in range(0, shots.size(), ROW):
 		var from := Vector3(shots[row], shots[row + 1], shots[row + 2])
 		var to := Vector3(shots[row + 3], shots[row + 4], shots[row + 5])
 		var age := shots[row + 6]
 		var weapon := int(shots[row + 7])
 		if weapon == CHARGE:
-			_burst(to, age, 1.4, flashes, smoke)
+			_burst(to, age, 1.4)
 			continue
 		if weapon == GRENADE:
 			if age < FUSE:
 				var part := minf(age / THROWN_FOR, 1.0)
 				var high := 4.0 * THROWN_UP * from.distance_to(to) * part * (1.0 - part)
 				grenades.append(_sized(from.lerp(to, part) + Vector3.UP * high, maxf(wide, GRENADE_SIZE)))
-			_burst(to, age - FUSE, 1.2, flashes, smoke)
+			_burst(to, age - FUSE, 1.2)
 			continue
 		var is_cannon := weapon == CANNON
 		var size := maxf(wide * 3.0, 1.3 if is_cannon else 0.3)
@@ -82,25 +87,35 @@ func show_shots(shots: PackedFloat32Array, shown: float) -> void:
 			# A burst sweeps from side to side.
 			var aside := (to - from).cross(Vector3.UP).normalized() * sin(shot * 2.4 + from.x) * 1.6
 			var end := to + aside if weapon == MACHINE_GUN else to
+			var muzzle := from + (end - from).normalized() * (3.0 if is_cannon else 0.8)
+			var who := from.x * 0.7 + shot * 0.31
 			if since < FLASH_LASTS * (2.0 if is_cannon else 1.0):
-				flashes.append(_sized(from + (end - from).normalized() * (3.0 if is_cannon else 0.8), size))
+				_puffs.add(muzzle, Vector2.ONE * size, FLASH, who, 1.0)
+			if since < POWDER_LASTS and (shot == 0 or shot == ROUNDS - 1):
+				var part := since / POWDER_LASTS
+				var powder := Color(POWDER, (0.5 if is_cannon else 0.28) * (1.0 - part))
+				_puffs.add(muzzle + Vector3(part * 0.5, part * 0.5, 0.0), Vector2.ONE * size * (0.8 + 2.2 * part), powder, who)
 			if since < FLIES_FOR:
 				tracers.append(_tracer(from, end, since / FLIES_FOR, maxf(wide, 0.2 if is_cannon else 0.05)))
 		if is_cannon:
-			_burst(to, age - FLIES_FOR, 1.8, flashes, smoke)
+			_burst(to, age - FLIES_FOR, 1.8)
 	_place(_tracers.multimesh, tracers)
-	_place(_flashes.multimesh, flashes)
-	_place(_smoke.multimesh, smoke)
+	_puffs.show_them()
 	_place(_grenades.multimesh, grenades)
 
 
-func _burst(at: Vector3, since: float, size: float, flashes: Array[Transform3D], smoke: Array[Transform3D]) -> void:
+func _burst(at: Vector3, since: float, size: float) -> void:
 	if since < 0.0:
 		return
+	var who := at.x * 0.7 + at.z * 0.3
 	if since < BURSTS_FOR:
-		flashes.append(_sized(at, size))
-	else:
-		smoke.append(_sized(at + Vector3.UP * since * 2.0, size * (0.8 + since)))
+		_puffs.add(at, Vector2.ONE * size * 1.3, FLASH, who, 1.0)
+	if since < SMOKE_LASTS:
+		var part := since / SMOKE_LASTS
+		for puff in 3:
+			var aside := Vector3.RIGHT.rotated(Vector3.UP, puff * TAU / 3.0 + who) * size * 0.5
+			var smoke := Color(SMOKE, 0.75 * (1.0 - part))
+			_puffs.add(at + aside + Vector3.UP * (since * 1.4 + puff * 0.4), Vector2.ONE * size * (0.8 + 1.3 * part), smoke, who + puff * 0.37)
 
 
 func _tracer(from: Vector3, to: Vector3, part: float, wide: float) -> Transform3D:
@@ -116,13 +131,13 @@ func _sized(at: Vector3, size: float) -> Transform3D:
 	return Transform3D(Basis.from_scale(Vector3.ONE * size), at)
 
 
-func _ball(color: Color, shading: BaseMaterial3D.ShadingMode) -> SphereMesh:
+func _ball(color: Color) -> SphereMesh:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
 	ball.radial_segments = 7
 	ball.rings = 4
-	ball.material = _of(color, shading)
+	ball.material = _of(color, BaseMaterial3D.SHADING_MODE_PER_PIXEL)
 	return ball
 
 

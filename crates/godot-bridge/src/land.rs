@@ -4,7 +4,7 @@ use godot::prelude::*;
 use simulation::{Ground, Place, Point, Spot, Strongpoint, Terrain};
 
 use crate::map::place;
-use crate::{WarSession, buffer, standing_at};
+use crate::{WarSession, buffer, own_number, standing_at};
 
 /// The kinds of ground in the order of the colors for `ground_picture`. Rivers come after them.
 const GROUNDS: [Ground; 6] = [
@@ -106,12 +106,14 @@ impl WarSession {
         picture.into()
     }
 
-    /// The trees in a square on the map, for a mesh one metre tall that stands on the origin. They are
-    /// the buffer of a MultiMesh.
+    /// The pines or the spruces in a square on the map, for a mesh one metre tall that stands on the
+    /// origin. They are the buffer of a MultiMesh.
     #[func]
-    fn trees(corner: Vector2i, side: i32) -> PackedFloat32Array {
+    fn trees(corner: Vector2i, side: i32, pines: bool) -> PackedFloat32Array {
+        const ONE_PINE_IN: f32 = 0.3;
         let trees = Terrain::trees(place(corner), side).into_iter();
-        buffer(trees.map(|tree| standing_at(tree.x, tree.z, tree.height)))
+        let wanted = trees.filter(|tree| (own_number(tree.z, tree.x) < ONE_PINE_IN) == pines);
+        buffer(wanted.map(|tree| standing_at(tree.x, tree.z, tree.height)))
     }
 
     /// The same trees on the map, in metres from its south-western corner.

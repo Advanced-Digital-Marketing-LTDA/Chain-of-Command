@@ -30,16 +30,20 @@ func play() -> void:
 	await frames(20)
 
 	check(reads("5 of 5 rounds"), "the rifle holds five rounds")
+	var sounds: Sounds = game._sounds
 	await _click(MOUSE_BUTTON_LEFT)
 	check(war.rounds() == 4, "a click fires one of them")
 	await _click(MOUSE_BUTTON_LEFT)
 	check(war.rounds() == 4, "the bolt has to be worked before the next")
+	check(sounds.heard["rifle"] == 1 and sounds.heard["bolt"] == 1, "the shot and the bolt are heard once each")
+	check(sounds.heard["step"] > 1, "and so were the player's steps")
 	while war.rounds() > 0:
 		await frames(10)
 		await _click(MOUSE_BUTTON_LEFT)
 	check(reads("Loading"), "a new clip has to be loaded after five")
 	await _until(func() -> bool: return war.rounds() == 5)
 	check(war.rounds() == 5, "the clip fills the magazine")
+	check(sounds.heard["clip"] == 1, "and is heard once")
 	await _click(MOUSE_BUTTON_LEFT)
 	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
 	await press_key(KEY_R)
@@ -183,16 +187,20 @@ func _shoot_at_an_attack_on_others() -> void:
 		if men.is_empty() or war.seconds_until_ready() > 0.0:
 			continue
 		men = _places(war.other_men("soviets", at, SEEN_WITHIN))
-		var dead := _places(war.other_dead("soviets", at, SEEN_WITHIN))
+		var dead := _fallen_soviets(war, at, SEEN_WITHIN)
 		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
 		var way := Vector2(men[0].x, men[0].z) - at
 		var up := men[0].y + 0.9 - WarSession.ground_height(at) - war.player_eyes()
 		war.fire(atan2(-way.x, -way.y), atan2(up, way.length()), true)
-		if _places(war.other_dead("soviets", at, SEEN_WITHIN)).size() > dead.size():
+		if _fallen_soviets(war, at, SEEN_WITHIN) > dead:
 			var left := _places(war.other_men("soviets", at, SEEN_WITHIN))
 			check(left.size() == men.size() - 1 and left.all(func(man: Vector3) -> bool: return man in men), "a Soviet who attacks another platoon falls, and only he is gone")
 			return
 	check(false, "a Soviet who attacks another platoon can be shot")
+
+
+func _fallen_soviets(war: WarSession, at: Vector2, within: float) -> int:
+	return war.people("soviet", at, 0.0, within).size() / Men.ROW - _places(war.other_men("soviets", at, within)).size()
 
 
 ## Goes far off along the trench, and sees a Runner take a Report to the Platoon Leader.
@@ -211,7 +219,7 @@ func _watch_a_runner() -> void:
 	check(runners.size() == 1, "one man runs with it")
 	var view: BattlefieldView = game.get_node("Battlefield")
 	view.show_moving(war, [], war.player_spot(), 100.0, true)
-	check(view._runners.multimesh.instance_count == 1, "and is drawn as a Runner")
+	check(view._people["runner"].count() == 1, "and is drawn as a Runner")
 	for _moment in 1200:
 		if war.reports()[-1].has_arrived or war.reports()[-1].is_lost:
 			break

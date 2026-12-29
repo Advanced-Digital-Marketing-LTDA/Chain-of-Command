@@ -1,5 +1,6 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod crowd;
 mod land;
 mod map;
 mod others;
@@ -1004,9 +1005,16 @@ fn vector(spot: Spot) -> Vector2 {
     Vector2::new(spot.x, spot.z)
 }
 
+/// Each one is turned its own way, so that they don't all look the same.
 fn standing_at(x: f32, z: f32, scale: f32) -> Transform3D {
+    let turned = Basis::from_axis_angle(Vector3::UP, own_number(x, z) * std::f32::consts::TAU);
     let size = Basis::from_scale(Vector3::splat(scale));
-    Transform3D::new(size, on_the_ground(Vector2::new(x, z), 0.0))
+    Transform3D::new(turned * size, on_the_ground(Vector2::new(x, z), 0.0))
+}
+
+/// From 0 to 1, always the same for what stands here.
+fn own_number(x: f32, z: f32) -> f32 {
+    (x * 12.9898 + z * 78.233).sin().abs() * 437.585 % 1.0
 }
 
 /// Something drawn at this x and z, this far above the ground.
@@ -1016,15 +1024,13 @@ fn on_the_ground(at: Vector2, above: f32) -> Vector3 {
 
 /// Transforms as the buffer of a MultiMesh, which takes them all at once.
 fn buffer(transforms: impl Iterator<Item = Transform3D>) -> PackedFloat32Array {
-    let row = |row: Vector3, origin: f32| [row.x, row.y, row.z, origin];
-    let numbers = transforms.flat_map(|it| {
-        let [x, y, z] = it.basis.rows;
-        let rows = [
-            row(x, it.origin.x),
-            row(y, it.origin.y),
-            row(z, it.origin.z),
-        ];
-        rows.into_iter().flatten()
-    });
+    let numbers = transforms.flat_map(|it| rows(it).into_iter().flatten());
     numbers.collect()
+}
+
+fn rows(transform: Transform3D) -> [[f32; 4]; 3] {
+    let row = |row: Vector3, origin: f32| [row.x, row.y, row.z, origin];
+    let [x, y, z] = transform.basis.rows;
+    let origin = transform.origin;
+    [row(x, origin.x), row(y, origin.y), row(z, origin.z)]
 }

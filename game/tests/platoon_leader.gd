@@ -93,6 +93,7 @@ func play() -> void:
 	check(not reads("WASD  run"), "H hides the keys")
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
+	await _listen_to_the_fight()
 
 	var lied := false
 	var platoon := war.own_platoon()
@@ -142,6 +143,41 @@ func play() -> void:
 	game._begin()
 	await press_button("Start a new war")
 	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+
+
+## Each shot is heard once at normal speed, and none when time flies.
+func _listen_to_the_fight() -> void:
+	var sounds: Sounds = game._sounds
+	var before := _shots_heard(sounds)
+	game.play_at(60)
+	await frames(30)
+	check(_shots_heard(sounds) == before, "nobody hears single shots while time flies")
+	game.play_at(1)
+	var fired := 0
+	for _frame in 240:
+		await process_frame
+		fired += _just_fired(game._battlefield.gunfire, 1.0 / 60.0)
+	game.toggle_pause()
+	var heard := _shots_heard(sounds) - before
+	var on_the_way := sounds._under_way.filter(func(sound: Dictionary) -> bool: return sound["name"] in ["rifle", "burst"]).size()
+	check(fired > 0 and heard > 0 and heard + on_the_way <= fired, "the shots of the fight are heard, none of them twice (%d of %d)" % [heard, fired])
+	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = false
+	check(AudioServer.is_bus_mute(0), "the Sound button turns all sound off")
+	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = true
+	check(not AudioServer.is_bus_mute(0), "and on again")
+	game.toggle_pause()
+
+
+func _shots_heard(sounds: Sounds) -> int:
+	return sounds.heard.get("rifle", 0) + sounds.heard.get("burst", 0)
+
+
+func _just_fired(shots: PackedFloat32Array, passed: float) -> int:
+	var fired := 0
+	for row in range(0, shots.size(), Gunfire.ROW):
+		if int(shots[row + 7]) in [0, Gunfire.MACHINE_GUN] and shots[row + 6] < passed - 0.0001:
+			fired += 1
+	return fired
 
 
 ## Follows its Orders until then.

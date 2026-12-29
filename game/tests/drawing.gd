@@ -3,7 +3,7 @@ extends SceneTree
 ## check held. Headless Godot doesn't keep the positions of what it draws, so this counts them.
 
 const SAVE := "user://test-drawing.json"
-const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 37, "Soviets": 0, "Ruins": 0}
+const PEOPLE: Dictionary[String, int] = {"leader": 1, "soviet": 0}
 const AWAY := Vector2(-3300.0, 3300.0)
 
 var _battlefield: Node3D
@@ -22,15 +22,19 @@ func _run() -> void:
 	_battlefield = game.get_node("Battlefield")
 	await process_frame
 
-	for crowd in CROWDS:
-		var copies := (_battlefield.get_node(crowd) as MultiMeshInstance3D).multimesh
-		_check(copies.instance_count == CROWDS[crowd], "%s: %d are drawn" % [crowd, CROWDS[crowd]])
+	for kind in PEOPLE:
+		_check(_battlefield._people[kind].count() == PEOPLE[kind], "%s: %d are drawn" % [kind, PEOPLE[kind]])
+	var here_now: Vector2 = game.war.player_spot()
+	var own := func(from: float, to: float) -> int:
+		return (game.war.people("finn", here_now, from, to).size() + game.war.people("runner", here_now, from, to).size()) / Men.ROW
+	_check(own.call(0.0, 150.0) >= 37, "the whole platoon is drawn")
+	_check(own.call(0.0, 40.0) + own.call(40.0, 150.0) == own.call(0.0, 150.0), "and everyone once, close by or far off")
+	_check((_battlefield.get_node("Ruins") as MultiMeshInstance3D).multimesh.instance_count == 0, "no bunker is a ruin yet")
 	var bunkers := (_battlefield.get_node("Bunkers") as MultiMeshInstance3D).multimesh
 	_check(bunkers.instance_count == 2 * WarSession.strongpoints().size(), "every strongpoint of the map has its two bunkers")
 	_check(_battlefield._tank_guns.multimesh.instance_count == 2, "the regiment has two anti-tank guns")
 	for corner: Vector2i in _battlefield._pieces:
-		var trees: MultiMesh = _battlefield._pieces[corner].get_child(0).multimesh
-		if trees.instance_count != WarSession.tree_places(corner, LandMesh.SIDE).size():
+		if _trees_on(_battlefield._pieces[corner]) != WarSession.tree_places(corner, LandMesh.SIDE).size():
 			_check(false, "the ground has the trees of the map at %s" % corner)
 
 	var width := WarSession.strongpoint_widths()[0]
@@ -68,8 +72,13 @@ func _run() -> void:
 func _trees_drawn() -> int:
 	var count := 0
 	for piece: MeshInstance3D in _battlefield._pieces.values():
-		count += (piece.get_child(0) as MultiMeshInstance3D).multimesh.instance_count
+		count += _trees_on(piece)
 	return count
+
+
+## Spruces and pines, without the simpler ones that stand in for them far away.
+func _trees_on(piece: MeshInstance3D) -> int:
+	return piece.get_child(0).multimesh.instance_count + piece.get_child(2).multimesh.instance_count
 
 
 func _check(held: bool, what: String) -> void:
