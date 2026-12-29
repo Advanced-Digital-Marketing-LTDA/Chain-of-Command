@@ -6,7 +6,7 @@ Everything planned for the game that isn't finished, in one place. Each line lin
 
 | Step | What is left |
 | --- | --- |
-| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | The Squad Leader, [first person](first-person.md), binoculars, Runners you can see, every man real within 1 km, squad tactics by skill, squad leaders who answer for their squad, anti-tank guns, and taking over any platoon or squad. Nobody removes the Division General any more |
+| [11. Changing command and first person](pilot-plan.md#11-changing-command-and-first-person) | Runners you can see, [wounds, weapons to pick up, grenades and caches](first-person.md#weapons), a platoon of four squads, every man real within 1 km, squad tactics by skill, squad leaders who answer for their squad, and anti-tank guns. |
 | [12. Supply](pilot-plan.md#12-supply) | All of it |
 | [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |
@@ -29,6 +29,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **Tanks that fight tanks.**
 - **Logistics beyond trucks:** [trains, railheads, repair crews, raids and captured stocks](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
+- **[Bullet drop](first-person.md#bullet-drop):** bullets that fly, slow down and fall, for the Finnish rifles and the Soviet Mosin-Nagant.
 
 **Phase 3**
 

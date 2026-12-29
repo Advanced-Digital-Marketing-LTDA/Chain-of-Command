@@ -147,6 +147,11 @@ impl Works {
         }
     }
 
+    /// The piece of the map that they are on.
+    pub(crate) fn site(&self) -> Option<&Site> {
+        self.site.as_ref()
+    }
+
     /// Whether the platoon is somewhere that nothing was built.
     pub fn are_missing(&self) -> bool {
         self.site.is_some_and(|site| !site.is_built)

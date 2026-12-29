@@ -79,8 +79,6 @@ impl Mastery {
     /// Selim Isakson, who held Summa with the 5th Division. He had led regiments and districts since
     /// 1926 and taught other commanders, and his men knew the ground.
     pub const FINNS_AT_SUMMA: Self = Self(0.7);
-    /// Whoever takes over from a general who was removed.
-    pub const OF_A_REPLACEMENT: Self = Self(0.4);
     /// Finnish Platoon Leaders were reservists who had trained in these woods in winter.
     pub const FINNISH_PLATOONS: Self = Self(0.6);
     /// Many Soviet officers had been given their command only after the purges, and were told to keep

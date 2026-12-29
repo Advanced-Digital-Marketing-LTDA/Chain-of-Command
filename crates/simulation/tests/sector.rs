@@ -3,9 +3,9 @@ mod common;
 use common::{HOUR, MINUTE, seeds};
 use proptest::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Ending, General, Ground, Mission, Place, Post, Punishment,
-    Relations, Report, Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit,
-    UnitBattle, Victory,
+    Alert, Answer, Carrier, Claim, Ending, General, Ground, Mission, Place, Post, Relations,
+    Report, Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit, UnitBattle,
+    Victory,
 };
 
 /// Woods far behind the line, where nobody fights.
@@ -135,7 +135,7 @@ fn a_general_out_of_favour_gets_no_new_men() {
             let mut sector = Sector::on(seed, relations(|relations| relations.standing = standing));
             play_out(&mut sector);
             sector.next_day();
-            // A Replacement for a general who was removed is not out of favour.
+            // A day can bring a general back into favour, or cost it.
             let is_the_same = (sector.relations().standing < 35) == (standing < 35);
             let arrived = sector.arrived().filter(|_| is_the_same);
             arrived.map_or(0, |arrived| arrived.men)
@@ -359,10 +359,9 @@ fn the_next_day_goes_on_exactly_where_the_last_one_ended() {
         let men = sector.arrived().unwrap().men;
         assert_eq!(sector.standing(), evening.standing() + men);
         assert_eq!(sector.relations().fear, 15);
-        if verdict.punishment != Some(Punishment::Removal) {
-            let before = evening.relations().standing;
-            assert_eq!(sector.relations().standing, before + verdict.standing);
-        }
+        assert_eq!(verdict.punishment, None);
+        let before = evening.relations().standing;
+        assert_eq!(sector.relations().standing, before + verdict.standing);
         for (before, after) in evening.units().iter().zip(sector.units()) {
             let record = |unit: &Unit| unit.officer().service_record;
             assert_eq!(record(before), record(after));

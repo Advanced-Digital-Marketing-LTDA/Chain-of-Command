@@ -80,7 +80,7 @@ Failed disobedience lowers Standing and successful improvisation can raise it. L
 
 - **From day to day,** Standing, Trust and Fear carry over. Step 9 has the rules for how the battle itself goes on.
 - **Standing, Trust and Fear** go from 0 to 100. Standing and Trust start at 50, and Fear at 0.
-- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Division General it depends on whether the line held. Below 35 they lose reserves, and below 25 they may be removed.
+- **Standing** changes at the end of the day with what the platoon did, its lies and the demands it ignored. For the Division General it depends on whether the line held. Below 35 they lose reserves. Nobody removes them in the pilot.
 - **Trust** changes with the losses. Below 40, squads hesitate. Below 30, they refuse some commands. Below 45, an AI Platoon Leader refuses some Orders.
 - **Fear** above 20 makes AI Platoon Leaders lie. From 50 on, none of them refuses.
 
@@ -125,7 +125,7 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 ### 11. Changing command and first person
 
-**Built together with step 10:** switching between the Division General and the Platoon Leader, with a button or the Tab key.
+**First part built on 28 December 2026:** switching between all three Posts, taking over any platoon or squad, and first person with a Finnish rifle, iron sights, binoculars, reloading and shooting by skill. The Platoon Leader has first person too. [First person](first-person.md#what-is-built) has the details, and [what is left](first-person.md#what-is-left).
 
 The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 
@@ -137,7 +137,7 @@ The player can switch between the Division General, the Platoon Leader and the S
 - **Squad tactics by skill:** a poor squad leader has his men bunch up and all move at once. A very good one lets half of them fire while the others move, and picks where the machine gun stands.
 - **Squad leaders answer for their squad.** They have their own Standing and share the blame when its men run.
 - **Anti-tank guns:** the Finns get two for each regiment, because they had [only two Bofors guns per regiment](https://media.wfyi.org/fireandice/history/molotov_cocktail_pt2.htm) in early December 1939. A few stood [near Lähde](https://en.wikipedia.org/wiki/123rd_Rifle_Division) in February 1940. Charges stay the main weapon against tanks. On 18 December, [artillery knocked out 10 tanks and men at close range 15](https://en.wikipedia.org/wiki/123rd_Rifle_Division).
-- **Nobody removes the Division General** in the pilot. The game still does that below a Standing of 25, and it has to change.
+- **Nobody removes the Division General** in the pilot.
 - **Platoon Leader:** can switch between the view from above and first person.
 - **Binoculars** for Platoon Leaders and Squad Leaders.
 - **Time** can be sped up in first person too, and goes back to normal speed when something important happens.

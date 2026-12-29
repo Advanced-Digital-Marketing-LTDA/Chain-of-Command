@@ -11,6 +11,7 @@ use crate::morale::Morale;
 use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
 use crate::platoon::Platoon;
 use crate::relations::DayOfAUnit;
+use crate::skill;
 use crate::tactics::Mastery;
 use crate::terrain::Point;
 use crate::war::steps_in;
@@ -292,6 +293,7 @@ impl Unit {
         self.radio_request = RadioRequest::default();
         self.men_here = self.believed();
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+            platoon.morale.learns(skill::A_DAY_TEACHES);
             let is_led =
                 platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
             if self.stance == Stance::Defending && is_led {
@@ -1157,7 +1159,7 @@ mod tests {
         unit.platoons[2].by_hand = true;
         let everyone = unit.standing();
         unit.platoons[0].men_run(5);
-        unit.new_day(0, Regard::of_strangers(), &mut SeededRandom::new(1));
+        unit.new_day(0, Regard::new(50, 0), &mut SeededRandom::new(1));
         let beaten: Vec<bool> = unit.platoons.iter().map(|it| it.is_beaten).collect();
         assert_eq!(beaten, [false, true, true, false, false, false]);
         let moves: Vec<bool> = unit.platoons.iter().map(Platoon::is_on_the_way).collect();

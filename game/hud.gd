@@ -5,9 +5,14 @@ signal pause_pressed
 signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
-signal switch_pressed
+signal post_pressed(post: String)
 
 const MESSAGE_SECONDS := 6.0
+const SWITCHES: Dictionary[String, String] = {
+	"general": "General",
+	"platoon_leader": "Platoon Leader",
+	"squad_leader": "Squad Leader",
+}
 const FRAME_RATE_SECONDS := 10
 const MONTHS: PackedStringArray = [
 	"January", "February", "March", "April", "May", "June",
@@ -19,7 +24,7 @@ var _frame_rates: Array[int] = []
 var _frames := 0
 var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
-var _switch: Button
+var _switches: Dictionary[String, Button] = {}
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
@@ -35,10 +40,14 @@ func _ready() -> void:
 	_pause.pressed.connect(pause_pressed.emit)
 	(%Save as Button).pressed.connect(save_pressed.emit)
 	(%Load as Button).pressed.connect(load_pressed.emit)
-	_switch = Ui.button("", switch_pressed.emit)
-	_switch.tooltip_text = "Tab"
-	_switch.hide()
-	(%Load as Button).add_sibling(_switch)
+	var before: Button = %Load
+	for post in SWITCHES:
+		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
+		button.tooltip_text = "Take over this Post. Tab goes through them."
+		button.hide()
+		before.add_sibling(button)
+		before = button
+		_switches[post] = button
 	_message_timer.timeout.connect(_message_panel.hide)
 	_message_panel.hide()
 	for speed in WarSession.speeds():
@@ -73,11 +82,11 @@ func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 		_speed_buttons[button_speed].set_pressed_no_signal(button_speed == speed and not paused)
 
 
-## The button that takes over the other Post in the same battle.
-func offer_the_other_post(is_general: bool, can_switch: bool) -> void:
-	_switch.show()
-	_switch.text = "Switch to Platoon Leader" if is_general else "Switch to General"
-	_switch.disabled = not can_switch
+## The buttons that take over another Post in the same battle. Only those in `open` can be taken now.
+func offer_the_other_posts(post: String, open: Array[String]) -> void:
+	for other in _switches:
+		_switches[other].visible = other != post
+		_switches[other].disabled = other not in open
 
 
 func announce(message: String) -> void:

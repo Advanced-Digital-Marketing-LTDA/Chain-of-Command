@@ -196,7 +196,7 @@ mod tests {
         };
         InCharge {
             afraid,
-            ..InCharge::new(officer, Regard::of_strangers(), random)
+            ..InCharge::new(officer, Regard::new(50, 0), random)
         }
     }
 

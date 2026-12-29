@@ -1,8 +1,10 @@
 //! Every rule of the War. This crate never references Godot.
 
+mod aim;
 mod army;
 mod battle;
 mod battlefield;
+mod bullet;
 mod clock;
 mod commander;
 mod day;
@@ -30,6 +32,7 @@ mod shelling;
 mod site;
 mod skill;
 mod soviets;
+mod squad;
 mod tactics;
 mod tank;
 mod temperament;
@@ -38,13 +41,14 @@ mod unit;
 mod unit_battle;
 mod war;
 
-pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
+pub use aim::Look;
+pub use battle::{Battle, Ending, Fighter, MAGAZINE, Role, Shot, Spot, Weapon};
 pub use battlefield::{Battlefield, Tree};
 pub use clock::{Clock, Speed};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
-pub use front::Front;
+pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use links::{Carrier, Location, RadioHelp, wire};
@@ -55,7 +59,7 @@ pub use points::{Feature, Side, StrategicPoint};
 pub use random::SeededRandom;
 pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength, Verdict};
 pub use save::SaveError;
-pub use scene::{Dead, Formation, SeenShot, Wire};
+pub use scene::{Dead, Formation, Hit, SeenShot, Wire};
 pub use sector::{
     Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
 };
@@ -64,6 +68,7 @@ pub use shelling::Crater;
 pub use site::Site;
 pub use skill::Seasoning;
 pub use soviets::Group;
+pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use tank::{Model, Tank, TankState};
 pub use temperament::Temperament;
 pub use terrain::{Area, Ground, Place, Point, Strongpoint, Terrain};

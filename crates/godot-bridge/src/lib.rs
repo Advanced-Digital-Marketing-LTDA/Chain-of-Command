@@ -3,6 +3,7 @@
 mod land;
 mod map;
 mod others;
+mod player;
 mod sector;
 
 use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
@@ -10,7 +11,7 @@ use godot::prelude::*;
 use simulation::{
     Alert, Answer, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending, Fighter,
     Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
-    Seasoning, Session, Side, Site, Speed, Spot, Tank, TankState, Task, War, Works,
+    Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -28,14 +29,10 @@ struct WarSession {
 
 #[godot_api]
 impl WarSession {
-    /// Starts a War as the Platoon Leader, or as the Branch General.
+    /// Starts a War in one of the Posts that `post()` names.
     #[func]
-    fn start(seed: i64, as_general: bool) -> Gd<Self> {
-        let post = if as_general {
-            Post::BranchGeneral
-        } else {
-            Post::PlatoonLeader
-        };
+    fn start(seed: i64, post: GString) -> Gd<Self> {
+        let post = by_name(&post, &player::POSTS, player::post_name);
         Gd::from_object(Self {
             session: Session::new(seed.cast_unsigned(), post),
             others: Others::default(),
@@ -45,18 +42,6 @@ impl WarSession {
     #[func]
     fn is_general(&self) -> bool {
         self.session.post() == Post::BranchGeneral
-    }
-
-    /// Whether the player can take over the other Post now.
-    #[func]
-    fn can_switch(&self) -> bool {
-        self.session.can_switch()
-    }
-
-    /// Takes over the other Post in the same battle, and pauses it.
-    #[func]
-    fn switch_post(&mut self) {
-        self.session.switch();
     }
 
     /// Goes on to the next day, once this one is over. Afterwards there may be a winner instead.
@@ -158,12 +143,13 @@ impl WarSession {
     }
 
     /// One transform per fighter of a kind, for a life-size mesh that faces -z. The kinds are
-    /// leader, finns, engineers and soviets. The fallen lie on their backs.
+    /// leader, finns, engineers, soviets and player for whoever the player leads a squad as. The fallen lie on their backs.
     #[func]
     fn fighter_transforms(&self, kind: GString, fallen: bool) -> Array<Transform3D> {
         let kind = kind.to_string();
         let wanted = |fighter: &&Fighter| {
             let its_kind = match fighter.role {
+                _ if fighter.by_hand => "player",
                 Role::Leader => "leader",
                 Role::Finn(_) => "finns",
                 Role::Engineer => "engineers",
@@ -186,7 +172,7 @@ impl WarSession {
         let fighters = self.session.war().battle().fighters();
         fighters
             .iter()
-            .filter(|fighter| fighter.role == role && fighter.can_fight())
+            .filter(|man| man.role == role && man.can_fight() && !man.by_hand)
             .map(|fighter| self.transform_of(fighter))
             .collect()
     }
@@ -285,16 +271,6 @@ impl WarSession {
             .collect()
     }
 
-    /// How the Platoon Leader's own nerves are, and how much they have been through.
-    #[func]
-    fn leader_state(&self) -> VarDictionary {
-        let battle = self.session.war().battle();
-        vdict! {
-            "mood" => mood_name(battle.leader_mood()),
-            "seasoning" => seasoning_name(battle.leader_seasoning()),
-        }
-    }
-
     /// Men of a squad who have run.
     #[func]
     fn men_running(&self, squad: i32) -> i32 {
@@ -338,25 +314,6 @@ impl WarSession {
         self.session.command(Command::March(map::place(to)));
     }
 
-    /// Where the Platoon Leader is, as x and z.
-    #[func]
-    fn leader_spot(&self) -> Vector2 {
-        let leader = self.session.war().battle().leader();
-        self.drawn(leader.drawn_at(self.session.part_of_step()))
-    }
-
-    #[func]
-    fn leader_has_fallen(&self) -> bool {
-        self.session.war().battle().leader().fallen
-    }
-
-    /// Charges that the Platoon Leader still carries.
-    #[func]
-    fn leader_charges(&self) -> i32 {
-        let charges = self.session.war().battle().leader().charges;
-        i32::try_from(charges).expect("nobody carries that many")
-    }
-
     #[func]
     fn walk(&mut self, direction: Vector2) {
         let way = self.session.front().site().way(spot(direction));
@@ -366,7 +323,7 @@ impl WarSession {
     #[func]
     fn shoot(&mut self, aim: Vector2) {
         let aim = self.session.front().site().under(spot(aim));
-        self.session.command(Command::Shoot(aim));
+        self.shoots_among_others(|session, others| session.shoots(aim, others));
     }
 
     #[func]
@@ -417,7 +374,11 @@ impl WarSession {
     /// The answer given to the Order, or nothing so far.
     #[func]
     fn answer_given(&self) -> GString {
-        let answer = self.session.war().dispatches().answer();
+        let war = self.session.war();
+        let to_the_squad = |post: &SquadPost| post.answer();
+        let answer = war
+            .squad_post()
+            .map_or_else(|| war.dispatches().answer(), to_the_squad);
         answer.map(answer_name).unwrap_or_default().into()
     }
 
@@ -446,13 +407,20 @@ impl WarSession {
     /// Every Report so far, oldest first, with how far it has come.
     #[func]
     fn reports(&self) -> Array<VarDictionary> {
-        self.describe_reports(self.session.war().dispatches())
+        let war = self.session.war();
+        war.squad_post().map_or_else(
+            || self.describe_reports(war.dispatches()),
+            |post| self.describe_squad_reports(post),
+        )
     }
 
-    /// The Order that counts, as the platoon has received it.
+    /// The Order that counts, as the platoon or the player's squad has received it.
     #[func]
     fn order(&self) -> VarDictionary {
         let war = self.session.war();
+        if let Some(post) = war.squad_post() {
+            return self.describe_squad_order(post);
+        }
         let order = war.dispatches().order(war.steps());
         vdict! {
             "task" => task_name(order.task),
@@ -484,7 +452,7 @@ impl WarSession {
     #[func]
     fn verdict(&self) -> VarDictionary {
         let verdict = match self.session.post() {
-            Post::PlatoonLeader => self.session.war().verdict(),
+            Post::PlatoonLeader | Post::SquadLeader => self.session.war().player_verdict(),
             Post::BranchGeneral => self.session.sector().verdict(),
         };
         let Some(verdict) = verdict else {
@@ -611,7 +579,7 @@ impl WarSession {
     #[func]
     fn ending(&self) -> GString {
         let ending = match self.session.post() {
-            Post::PlatoonLeader => self.session.war().ending(),
+            Post::PlatoonLeader | Post::SquadLeader => self.session.war().ending(),
             Post::BranchGeneral => self.session.sector().ending(),
         };
         let name = match ending {
@@ -669,14 +637,14 @@ impl WarSession {
 impl WarSession {
     fn relations_now(&self) -> &Relations {
         match self.session.post() {
-            Post::PlatoonLeader => self.session.war().relations(),
+            Post::PlatoonLeader | Post::SquadLeader => self.session.war().player_relations(),
             Post::BranchGeneral => self.session.sector().relations(),
         }
     }
 
     fn steps(&self) -> u64 {
         match self.session.post() {
-            Post::PlatoonLeader => self.session.war().steps(),
+            Post::PlatoonLeader | Post::SquadLeader => self.session.war().steps(),
             Post::BranchGeneral => self.session.sector().steps(),
         }
     }
@@ -684,7 +652,7 @@ impl WarSession {
     /// Local time after this many steps of the day, in seconds from 1970.
     fn time_at(&self, steps: u64) -> i64 {
         match self.session.post() {
-            Post::PlatoonLeader => self.session.war().unix_time_at(steps),
+            Post::PlatoonLeader | Post::SquadLeader => self.session.war().unix_time_at(steps),
             Post::BranchGeneral => self.session.sector().unix_time_at(steps),
         }
     }
@@ -783,6 +751,8 @@ fn alert_name(alert: Alert) -> GString {
         Alert::SquadRan => "squad_ran",
         Alert::CaughtLying => "caught_lying",
         Alert::LeaderFell => "leader_fell",
+        Alert::PlatoonLeaderFell => "platoon_leader_fell",
+        Alert::HelpArrived => "help_arrived",
         Alert::ReportArrived => "report_arrived",
         Alert::BattleOver => "battle_over",
     };

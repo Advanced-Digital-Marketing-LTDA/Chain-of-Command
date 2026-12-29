@@ -549,14 +549,13 @@ fn a_leader_who_refuses_to_leave_stays() {
 }
 
 #[test]
-fn a_general_out_of_favour_has_no_reserve_and_may_be_removed() {
+fn a_general_out_of_favour_has_no_reserve_but_is_never_removed() {
     for (standing, comes) in [(35, true), (34, false)] {
         let start = relations(|relations| relations.standing = standing);
         let mut war = commanded(1, start);
         war.command(Command::SendReserve);
         assert_eq!(war.dispatches().reserve().is_some(), comes);
     }
-    let mut removed = 0;
     for seed in 0..40 {
         for standing in [60, 5] {
             let start =
@@ -569,17 +568,12 @@ fn a_general_out_of_favour_has_no_reserve_and_may_be_removed() {
                 Ending::GivenUp => -8,
                 Ending::Overrun => -14,
             };
-            assert_eq!(verdict.standing, expected);
+            assert_eq!((verdict.standing, verdict.punishment), (expected, None));
             let next = *war.next_day().unwrap().relations();
-            if verdict.punishment.is_some() {
-                assert_eq!((standing, next.standing, next.fear), (5, 50, 0));
-                removed += 1;
-            } else {
-                assert_eq!(next.fear, 40);
-            }
+            assert_eq!(next.standing, (standing + expected).max(0));
+            assert_eq!(next.fear, 40);
         }
     }
-    assert!((15..40).contains(&removed), "{removed}");
 }
 
 proptest! {

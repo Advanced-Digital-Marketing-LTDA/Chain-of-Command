@@ -4,7 +4,7 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
-	"attack_over": "The attack is over. Press R to send a Report.",
+	"attack_over": "The attack is over. Press N to send a Report.",
 	"overrun": "The Soviets have broken through you and gone on. Get your men somewhere safe, or strike them from behind.",
 	"got_away": "You have got away from the Soviets, and they have lost sight of you.",
 	"soviets_ahead": "Soviets ahead! They are holding their ground.",
@@ -20,15 +20,29 @@ const ALERTS: Dictionary[String, String] = {
 	"radio_recovered": "The radio works again.",
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
-	"report_demanded": "Headquarters demands a Report within the hour. Press R.",
+	"report_demanded": "Headquarters demands a Report within the hour. Press N.",
 	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
 	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
 	"men_ran": "Some of your men are running. Run over to them to bring them back.",
 	"squad_ran": "A whole squad is running to the rear.",
-	"leader_fell": "You have been hit. Your men fight on without you.",
+	"leader_fell": "You have been hit. Your men fight on without you. Press Tab to become someone else.",
+	"platoon_leader_fell": "The Platoon Leader has fallen. A sergeant leads the platoon now.",
+	"help_arrived": "The Platoon Leader has sent more men to your squad.",
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
 }
+const POSTS: Array[String] = ["general", "platoon_leader", "squad_leader"]
+const TAKEN: Dictionary[String, String] = {
+	"general": "You are the Branch General now. The AI leads your platoon.",
+	"platoon_leader": "You lead your platoon now. The AI commands the sector.",
+	"squad_leader": "You lead your squad now. The AI leads the platoon.",
+}
+## The squad that the player leads unless they choose another one: the middle one.
+const FIRST_SQUAD := 1
+## Shadows reach this far in first person, and gunfire is as thick as for a camera that shows this many
+## metres.
+const SHADOWS_IN_PERSON := 130.0
+const SHOWN_IN_PERSON := 12.0
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -67,9 +81,16 @@ var _ahead := Vector2(0.0, -LOOK_AHEAD)
 ## Whether the camera stays with the Platoon Leader, and where it looks otherwise, as x and z.
 var _follows := true
 var _looks_at := Vector2.ZERO
+## Whether the Platoon Leader sees through their own eyes. A Squad Leader always does.
+var _leads_in_person := false
+var _squad := FIRST_SQUAD
+## Whether the mouse turns the player's head.
+var _holds_the_mouse := false
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
+@onready var _eyes: FirstPerson = $FirstPerson
+@onready var _eye_level: EyeLevel = $EyeLevel
 @onready var _daylight: Daylight = $Daylight
 @onready var _hud: Hud = $Hud
 @onready var _leader: LeaderScreen = $LeaderScreen
@@ -83,14 +104,15 @@ func _ready() -> void:
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
-	_hud.switch_pressed.connect(switch_post)
+	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_war)
 	_day_end.new_war.connect(_choose_post)
 	_day_end.next_day.connect(start_next_day)
-	_day_end.switched.connect(switch_post)
+	_day_end.switched.connect(take_post.bind("general"))
 	_leader.answered.connect(_on_answered)
 	_leader.marched.connect(_on_marched)
 	_general.surrendered.connect(_surrender)
+	_general.taken.connect(_become)
 	if war == null:
 		_choose_post()
 	else:
@@ -100,7 +122,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if war == null:
 		return
-	if not war.is_general():
+	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open())
+	if _in_first_person():
+		_lead_in_person()
+	elif not war.is_general():
 		_lead()
 		_pan(delta)
 	for alert in war.advance(delta):
@@ -111,12 +136,27 @@ func _process(delta: float) -> void:
 		if alert == "battle_over":
 			war.set_paused(true)
 			_day_end.show_result(war)
-	_show_war()
+	_show_war(delta)
+
+
+## In first person the mouse belongs to the player's eyes and rifle, whatever is under it.
+func _input(event: InputEvent) -> void:
+	if not _holds_the_mouse or not event is InputEventMouse:
+		return
+	get_viewport().set_input_as_handled()
+	if event is InputEventMouseMotion:
+		_eyes.turn((event as InputEventMouseMotion).screen_relative)
+		return
+	var click := event as InputEventMouseButton
+	if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
+		_eyes.fire(war)
+	elif click.button_index == MOUSE_BUTTON_RIGHT:
+		_eyes.over_the_sights = click.pressed
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	var drag := event as InputEventMouseMotion
-	if drag and drag.button_mask & MOUSE_BUTTON_MASK_MIDDLE and war != null and not war.is_general():
+	if drag and drag.button_mask & MOUSE_BUTTON_MASK_MIDDLE and war != null and _is_seen_from_above():
 		var metres := _camera.size / get_viewport().get_visible_rect().size.y
 		_look_around(-drag.relative * metres)
 		return
@@ -124,19 +164,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		_press((event as InputEventKey).keycode)
-	elif event is InputEventMouseButton and not war.is_general():
+	elif event is InputEventMouseButton and _is_seen_from_above():
 		match (event as InputEventMouseButton).button_index:
 			MOUSE_BUTTON_RIGHT:
-				for squad in _present_chosen_squads():
-					war.send_squad(squad, _spot_for(squad, _under_mouse()))
+				_send_squads(war.send_squad)
 			MOUSE_BUTTON_WHEEL_UP:
 				_zoom(1.0 / ZOOM_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				_zoom(ZOOM_STEP)
 
 
-func start_war(as_general: bool) -> void:
-	war = WarSession.start(randi(), as_general)
+func start_war(post: String) -> void:
+	war = WarSession.start(randi(), post)
+	_squad = FIRST_SQUAD
+	_leads_in_person = false
 	war.set_paused(true)
 	_begin()
 
@@ -149,13 +190,47 @@ func start_next_day() -> void:
 		_begin()
 
 
-## Takes over the other Post in the same battle.
-func switch_post() -> void:
-	if war == null or not war.can_switch():
+## Takes over another Post in the same battle.
+func take_post(post: String) -> void:
+	if war == null or not post in _open_posts():
 		return
-	war.switch_post()
+	_become(post, war.own_platoon(), _squad_to_lead())
+
+
+## Becomes the leader of any platoon or squad, or the Branch General.
+func _become(post: String, platoon: Vector2i, squad: int) -> void:
+	war.take(post, platoon, squad)
+	if post == "squad_leader":
+		_squad = war.own_squad()
 	_begin()
-	_hud.announce("You are the Branch General now. The AI leads your platoon." if war.is_general() else "You lead your platoon now. The AI commands the sector.")
+	_hud.announce(TAKEN[post])
+
+
+## The Posts that the player can take over now, in the order that Tab goes through them.
+func _open_posts() -> Array[String]:
+	var squad := _squad_to_lead()
+	return POSTS.filter(func(post: String) -> bool: return war.can_take(post, war.own_platoon(), squad))
+
+
+## The squad that the Platoon Leader has chosen, or the one that the player led last. If nobody is left of
+## it, the first one that has men.
+func _squad_to_lead() -> int:
+	var wanted := _squad
+	if war.post() == "platoon_leader" and _leader.chosen_squads.size() == 1:
+		wanted = _leader.chosen_squads[0]
+	for squad: int in [wanted, 0, 1, 2, 3]:
+		if war.can_take("squad_leader", war.own_platoon(), squad):
+			return squad
+	return wanted
+
+
+func _take_the_next_post() -> void:
+	var open := _open_posts()
+	for step in range(1, POSTS.size()):
+		var post := POSTS[(POSTS.find(war.post()) + step) % POSTS.size()]
+		if post in open:
+			take_post(post)
+			return
 
 
 func _surrender() -> void:
@@ -194,7 +269,7 @@ func load_war() -> void:
 	if error != OK:
 		_hud.announce("The saved war can't be opened: %s." % error_string(error))
 		return
-	var loaded := WarSession.start(0, false)
+	var loaded := WarSession.start(0, "platoon_leader")
 	var problem := loaded.load(text)
 	if problem:
 		_hud.announce("The saved war can't be opened. " + problem)
@@ -217,11 +292,11 @@ func _press(key: Key) -> void:
 		KEY_F9:
 			load_war()
 		KEY_TAB:
-			switch_post()
+			_take_the_next_post()
 	if war.is_general():
 		_press_as_general(key)
 		return
-	if war.leader_has_fallen() or war.ending():
+	if war.player_has_fallen() or war.ending():
 		return
 	match key:
 		KEY_1, KEY_2, KEY_3, KEY_4:
@@ -240,7 +315,22 @@ func _press(key: Key) -> void:
 			_follows = true
 		KEY_H:
 			_leader.show_or_hide_keys()
+		KEY_Q:
+			_send_squads(war.send_squad)
+		KEY_T:
+			_send_squads(war.attack_with)
+		KEY_E:
+			_hold_or_open_fire()
 		KEY_R:
+			war.reload()
+		KEY_X:
+			war.crouch(not war.crouches())
+		KEY_B when _in_first_person():
+			_eyes.through_binoculars = not _eyes.through_binoculars
+		KEY_P when war.post() == "platoon_leader":
+			_leads_in_person = not _leads_in_person
+			_choose_the_view()
+		KEY_N:
 			_leader.open_report()
 		KEY_M:
 			_leader.show_or_hide_map()
@@ -277,8 +367,57 @@ func _keep_down_or_open_fire() -> void:
 		war.keep_down(squad, down)
 
 
+## The chosen squads hold their fire, or stop holding it if all of them do already.
+func _hold_or_open_fire() -> void:
+	var squads := _present_chosen_squads()
+	var holds := not squads.all(war.is_holding_fire)
+	for squad in squads:
+		war.hold_fire(squad, holds)
+
+
+## Sends the chosen squads to where the mouse points, or to where the player looks in first person.
+func _send_squads(command: Callable) -> void:
+	var to := _eyes.looked_at() if _in_first_person() else _under_mouse()
+	if to == Vector2.INF:
+		_hud.announce("Look at the ground where your men should go.")
+		return
+	for squad in _present_chosen_squads():
+		command.call(squad, _spot_for(squad, to))
+
+
+func _in_first_person() -> bool:
+	return war.post() == "squad_leader" or war.post() == "platoon_leader" and _leads_in_person
+
+
+func _is_seen_from_above() -> bool:
+	return war.post() == "platoon_leader" and not _leads_in_person
+
+
+func _hold_the_mouse(holds: bool) -> void:
+	if holds == _holds_the_mouse:
+		return
+	_holds_the_mouse = holds
+	_eyes.over_the_sights = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if holds else Input.MOUSE_MODE_VISIBLE
+
+
+## Goes to the player's own eyes, or above the Battlefield.
+func _choose_the_view() -> void:
+	var in_person := _in_first_person()
+	if in_person:
+		_eyes.begin(war)
+	else:
+		_camera.make_current()
+	_daylight.show_haze(in_person)
+	_eye_level.visible = in_person
+	# They would hide the rifle.
+	_leader.show_keys(not in_person)
+
+
 func _choose_post() -> void:
+	_hold_the_mouse(false)
 	war = null
+	_eye_level.hide()
 	_day_end.hide()
 	_leader.hide()
 	_general.hide()
@@ -297,7 +436,8 @@ func _begin() -> void:
 	else:
 		_follows = true
 		_leader.begin(war)
-	_show_war()
+	_choose_the_view()
+	_show_war(0.0)
 	if war.ending():
 		_day_end.show_result(war)
 
@@ -334,6 +474,15 @@ func _lead() -> void:
 	var over_a_panel := get_viewport().gui_get_hovered_control() != null
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not war.is_paused() and not over_a_panel:
 		war.shoot(_under_mouse())
+
+
+## Runs where the player looks. The mouse turns them in `_input`.
+func _lead_in_person() -> void:
+	var run := Vector2.ZERO
+	for key in RUN_KEYS:
+		if Input.is_physical_key_pressed(key):
+			run += RUN_KEYS[key]
+	war.walk(_eyes.way(run.normalized()))
 
 
 func _present_chosen_squads() -> Array[int]:
@@ -386,19 +535,26 @@ func _zoom(by: float) -> void:
 	_camera.size = clampf(_camera.size * by, SHOWS_LEAST, SHOWS_MOST)
 
 
-func _show_war() -> void:
+func _show_war(delta: float) -> void:
 	var time := war.unix_time()
 	_daylight.show_time(time)
 	_hud.show_clock(time, war.speed(), war.is_paused())
-	_hud.offer_the_other_post(war.is_general(), war.can_switch())
+	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()
 		return
-	_leader.show_war()
+	var in_person := _in_first_person()
+	_leader.show_war(in_person)
+	if in_person:
+		_eyes.show_war(war, delta)
+		_eye_level.show_war(war, _eyes)
+		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
+		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
+		return
 	_ahead = _ahead.lerp(war.along_the_line().rotated(-PI / 2.0) * LOOK_AHEAD, 0.1)
 	if _follows:
-		_looks_at = war.leader_spot() + _ahead
-	_battlefield.show_moving(war, _present_chosen_squads(), _looks_at)
+		_looks_at = war.player_spot() + _ahead
+	_battlefield.show_moving(war, _present_chosen_squads(), _looks_at, _camera.size, false)
 	_aim_the_camera()
 
 

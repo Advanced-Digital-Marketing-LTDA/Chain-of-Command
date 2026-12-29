@@ -14,7 +14,7 @@ const NO_WIRES: Location = Location {
 };
 
 /// Wars in which messages go on foot, soon after the last link fails.
-fn on_foot() -> impl Iterator<Item = War> {
+fn on_foot(wars: usize) -> impl Iterator<Item = War> {
     static WARS: LazyLock<Vec<War>> = LazyLock::new(|| {
         let usable = |seed| {
             let mut war = War::at(NO_WIRES, seed, Post::PlatoonLeader);
@@ -31,9 +31,9 @@ fn on_foot() -> impl Iterator<Item = War> {
                 && war.battle().possible_runners() >= 15;
             usable.then_some(war)
         };
-        seeds().filter_map(usable).take(25).collect()
+        seeds().filter_map(usable).take(50).collect()
     });
-    WARS.iter().cloned()
+    WARS.iter().take(wars).cloned()
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn engineers_come_when_asked_and_mend_the_wire() {
 #[test]
 fn a_runner_leaves_the_line_and_comes_back_after_twice_the_trip() {
     let (mut back, mut dead) = (0, 0);
-    for mut war in on_foot() {
+    for mut war in on_foot(25) {
         let before = war.battle().possible_runners();
         let losses = war.battle().losses();
         let left_at = war.steps();
@@ -269,7 +269,7 @@ fn a_runner_far_from_headquarters_is_waited_for_longer() {
 #[test]
 fn a_runner_who_falls_on_the_battlefield_loses_the_message() {
     let mut fell = 0;
-    for mut war in on_foot() {
+    for mut war in on_foot(25) {
         // Shells fall all around while the next attack is prepared.
         if !play_until(&mut war, Alert::ShellingBegan) || war.battle().leader().fallen {
             continue;
@@ -305,7 +305,7 @@ fn a_runner_who_falls_on_the_battlefield_loses_the_message() {
 fn two_runners_get_through_more_often_than_one_and_cost_two_rifles() {
     let lost_with = |runners: usize| {
         let mut lost = 0;
-        for mut war in on_foot() {
+        for mut war in on_foot(25) {
             for _ in 0..5 {
                 let before = war.battle().possible_runners();
                 let news = war.truly(Claim::Holding);
@@ -323,7 +323,7 @@ fn two_runners_get_through_more_often_than_one_and_cost_two_rifles() {
 
 #[test]
 fn a_report_on_foot_needs_a_runner() {
-    let mut war = on_foot().next().unwrap();
+    let mut war = on_foot(25).next().unwrap();
     let before = war.clone();
     let news = war.truly(Claim::Holding);
     war.command(Command::Report { news, runners: 0 });
@@ -351,7 +351,7 @@ fn runners_die_more_often_in_danger_and_can_be_shaken_by_it() {
         fighters.any(|man| matches!(man.role, Role::Soviet(_)) && !man.fallen)
     };
     let (mut calm, mut danger) = ((0, 0, 0), (0, 0, 0));
-    for mut war in on_foot() {
+    for mut war in on_foot(25) {
         if attacked(&war) {
             let (killed, shaken) = send_twelve(&war);
             danger = (danger.0 + killed, danger.1 + shaken, danger.2 + 12);
@@ -415,7 +415,7 @@ fn a_call_is_cut_off_with_the_wire() {
 #[test]
 fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
     let mut again = 0;
-    for mut war in on_foot() {
+    for mut war in on_foot(25) {
         while war.ending().is_none() && !war.battle().leader().fallen {
             if war.steps().is_multiple_of(10 * MINUTE) {
                 write(&mut war, Claim::Holding, 25);
@@ -441,7 +441,7 @@ fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
 #[test]
 fn a_runner_forgets_the_tank_he_was_after() {
     let mut chasing = 0;
-    for mut war in on_foot() {
+    for mut war in on_foot(50) {
         let tank_is_close = |war: &War| {
             let mut tanks = war.battle().tanks().iter();
             tanks.any(|tank| tank.runs() && tank.spot.z > 10.0)

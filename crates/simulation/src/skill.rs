@@ -8,6 +8,12 @@ const A_VETERAN_IS_BETTER_BY: f32 = 0.5;
 const DIFFER: f32 = 0.2;
 /// The Finns know the woods and the cold.
 pub(crate) const FINNS_ARE_BETTER_BY: f32 = 0.1;
+/// How well a new man shoots on average, where 1 is the average of both sides. Most Finns were reservists
+/// who had shot a lot, and the Red Army's own orders say that many of its men hadn't shot at all.
+pub(crate) const FINNS_SHOOT: f32 = 1.2;
+pub(crate) const SOVIETS_SHOOT: f32 = 0.8;
+/// What a day at the front teaches a new man. It makes him 1% better.
+pub(crate) const A_DAY_TEACHES: f32 = 0.02;
 /// Below these, someone is green, or seasoned.
 const SEASONED_FROM: f32 = 0.25;
 const VETERAN_FROM: f32 = 0.6;
@@ -34,6 +40,12 @@ pub enum Seasoning {
 }
 
 impl Skills {
+    /// What the player's Platoon Leader brings.
+    pub const OF_A_NEW_FINN: Self = Self {
+        shooting: FINNS_SHOOT,
+        fieldcraft: 1.0,
+    };
+
     pub const AVERAGE: Self = Self {
         shooting: 1.0,
         fieldcraft: 1.0,
@@ -42,8 +54,18 @@ impl Skills {
     /// Some Finn's.
     pub fn of_a_finn(random: &mut SeededRandom) -> Self {
         Self {
-            shooting: any(random),
+            shooting: FINNS_SHOOT * any(random),
             fieldcraft: any(random) + FINNS_ARE_BETTER_BY,
+        }
+    }
+}
+
+impl Skills {
+    /// Some Soviet's.
+    pub fn of_a_soviet(random: &mut SeededRandom) -> Self {
+        Self {
+            shooting: SOVIETS_SHOOT * any(random),
+            fieldcraft: 1.0,
         }
     }
 }
@@ -112,11 +134,13 @@ mod tests {
     }
 
     #[test]
-    fn finns_hide_better_than_others_but_shoot_the_same() {
+    fn finns_hide_and_shoot_better_than_soviets() {
         let random = &mut SeededRandom::new(1);
         let finns: Vec<_> = (0..2_000).map(|_| Skills::of_a_finn(random)).collect();
         let mean = |of: fn(&Skills) -> f32| finns.iter().map(of).sum::<f32>() / 2_000.0;
-        assert!((mean(|it| it.shooting) - 1.0).abs() < 0.02);
+        assert!((mean(|it| it.shooting) - FINNS_SHOOT).abs() < 0.02);
+        let soviets = (0..2_000).map(|_| Skills::of_a_soviet(random).shooting);
+        assert!((soviets.sum::<f32>() / 2_000.0 - SOVIETS_SHOOT).abs() < 0.02);
         assert!((mean(|it| it.fieldcraft) - 1.1).abs() < 0.02);
     }
 }

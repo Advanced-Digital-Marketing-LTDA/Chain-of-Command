@@ -66,6 +66,22 @@ impl WarSession {
         known.map(|seen| self.describe_enemies(seen)).collect()
     }
 
+    /// The enemies on the map of the player as a Platoon Leader or a Squad Leader: what their company
+    /// reported, or whom their platoon saw.
+    #[func]
+    fn enemies_known_here(&self) -> Array<VarDictionary> {
+        let (front, sector) = (self.session.front(), self.session.sector());
+        let known = if self.own_squad() >= 0 {
+            sector.enemies_seen_by(front.platoon()).to_vec()
+        } else {
+            sector.enemies_known_to_a_company(front.platoon())
+        };
+        known
+            .into_iter()
+            .map(|seen| self.describe_enemies(seen))
+            .collect()
+    }
+
     /// How many Reports have arrived from all companies together.
     #[func]
     fn arrived_reports(&self) -> i32 {

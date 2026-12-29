@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::battle::{ATTACK, FINNISH_AIM, FURTHEST_SHOT, RELOAD, SOVIET_AIM};
+use crate::battle::{ATTACK, FINNISH_AIM, FURTHEST_SHOT, SOVIET_AIM};
 use crate::footing::{Digging, Footing};
 use crate::ground::hit_by_shells;
 use crate::morale::Morale;
@@ -10,7 +10,8 @@ use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::{
-    ATTACKERS_FIRE, LONE_TANK_DESTROYED, Odds, PLATOON_FIRE, Scene, TANK_FIRE, hits, metres, shots,
+    ATTACKERS_FIRE, LONE_TANK_DESTROYED, Odds, PLATOON_FIRE, Scene, TANK_FIRE, hits, metres,
+    rounds, shots,
 };
 use crate::{Place, SeededRandom, Terrain, UnitBattle};
 
@@ -518,6 +519,15 @@ impl Platoon {
         });
     }
 
+    /// Someone else shoots one of the Soviets who fight it.
+    pub(crate) fn loses_an_enemy(&mut self) {
+        match self.fight.as_mut().map(|fight| &mut fight.kind) {
+            Some(Kind::Defence(battle)) => battle.loses_an_attacker(),
+            Some(Kind::Attack(assault)) => assault.soviets -= 1,
+            Some(Kind::ByHand { .. }) | None => {}
+        }
+    }
+
     /// Shells hit each of the Soviets who fight it with this chance.
     pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {
@@ -607,9 +617,9 @@ impl Assault {
         let theirs = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.finns_cover * self.odds.theirs;
         // Once they are there, nobody runs anymore.
         let fire = if is_close { 1.0 } else { 0.5 };
-        let fallen = hits(shots(self.finns, RELOAD) * fire, ours, random);
+        let fallen = hits(rounds(self.finns) * fire, ours, random);
         let tanks = GUN_AIM * TANK_FIRE * self.finns_cover;
-        let lost = hits(shots(self.soviets, RELOAD), theirs, random)
+        let lost = hits(rounds(self.soviets), theirs, random)
             + hits(shots(self.tanks, GUN_RELOAD), tanks * closeness, random);
         self.soviets -= fallen.min(self.soviets);
         self.finns -= lost.min(self.finns);

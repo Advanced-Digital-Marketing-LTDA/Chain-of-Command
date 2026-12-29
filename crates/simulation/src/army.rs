@@ -7,6 +7,7 @@ use crate::commander::{Aim, Commander, SCOUTS_LOOK_AT, Sender, Target, matters, 
 use crate::day::{DAY, HOUR};
 use crate::points::{Holders, Side, StrategicPoint};
 use crate::replacements::Replacements;
+use crate::skill;
 use crate::soviets::{Doing, Group, Plan};
 use crate::tactics::{Mastery, SovietTactics};
 use crate::terrain::Point;
@@ -153,6 +154,9 @@ impl Army {
         }
         self.commander.mastery.learns_from_a_day();
         self.leaders.learns_from_a_day();
+        for group in &mut self.groups {
+            group.morale.learns(skill::A_DAY_TEACHES);
+        }
         let losses = self.losses();
         let lost = losses - std::mem::replace(&mut self.lost_before, losses);
         let men = self.replacements.tonight(lost, supply);

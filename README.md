@@ -2,13 +2,13 @@
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the battle for Summa from 17 December 1939 until one side wins, in rough form, from two positions: a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands a regiment of nine companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
+The pilot is being built one step at a time. So far you can play the battle for Summa from 17 December 1939 until one side wins, in rough form, from three positions: a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands a regiment of nine companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
-- [First person](docs/first-person.md): the plan for fighting as a Squad Leader
+- [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): the plan for how Supply is made, moved and lost
@@ -28,23 +28,44 @@ The pilot is being built one step at a time. So far you can play the battle for 
 | F5 | Save |
 | F9 | Load |
 
-As the Platoon Leader:
+As the Platoon Leader, from above or in first person, and as the Squad Leader:
 
 | Key | Does |
 | --- | --- |
 | W, A, S, D | Run |
-| Left click | Shoot |
+| Left click | Shoot, or throw a charge at a tank within 6 m |
+| R | Reload |
+| X | Crouch or stand up |
+| Q | Send the squad where you look or point |
+| T | Have it attack there |
+| F | Have it follow you |
+| C | Have it keep down, or open fire again |
+| E | Have it hold its fire, or stop holding it |
+| G | Send two of its men after the nearest tank |
+| N | Send a Report |
+| O | Read the Order |
+| M | Open or close the map |
+| H | Hide or show the list of keys |
+| Tab | Take the next Post |
+
+In first person only:
+
+| Key | Does |
+| --- | --- |
+| Hold the right button | Look over the sights |
+| B | Binoculars |
+
+As the Platoon Leader only:
+
+| Key | Does |
+| --- | --- |
+| P | Switch between first person and the view from above |
 | 1, 2, 3, 4 | Choose a squad (4 is the reserve, once it arrives) |
 | 5 | Choose every squad |
-| Right click | Send the chosen squads there |
-| F | Have the chosen squads follow you |
-| C | Have the chosen squads keep down, or open fire again |
-| G | Send two men of each chosen squad after the nearest tank |
-| Left click on a tank within 6 m | Throw a charge at it |
-| R | Send a Report |
-| O | Read the Order |
-| M | Open or close the map around you |
-| H | Hide or show the list of keys |
+| Right click, from above | Send the chosen squads there |
+| Arrow keys, or drag with the middle button | Move the view from above |
+| Mouse wheel | Zoom |
+| V | Bring the view back to you |
 
 As the Branch General:
 

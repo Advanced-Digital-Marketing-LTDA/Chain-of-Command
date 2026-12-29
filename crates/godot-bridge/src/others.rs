@@ -1,7 +1,9 @@
 //! Everyone the Platoon Leader can see beyond their own fight: other platoons, Soviets and the dead.
 
 use godot::prelude::*;
-use simulation::{Dead, Formation, Front, Model, Side, TankState, UnitBattle, War, Weapon};
+use simulation::{
+    Dead, Formation, Front, Hit, Model, Session, Shot, Side, TankState, UnitBattle, War, Weapon,
+};
 
 use crate::land::{drawn, facing};
 use crate::{WarSession, buffer, by_name, on_the_ground, side_name};
@@ -29,13 +31,21 @@ impl Others {
         }
     }
 
+    /// The player has hit one of them, who falls at once.
+    fn lose(&mut self, hit: Hit) {
+        let mut soviets = self.are.iter_mut().filter(|it| it.side == Side::Soviets);
+        if let Some(group) = soviets.find(|it| it.number == hit.number) {
+            group.loses(hit);
+        }
+    }
+
     /// Everyone where they are now. `part` is how much of the time until the next move is over.
     fn now(&self, part: f32) -> impl Iterator<Item = Formation> {
         self.are.iter().map(move |now| {
             let same = |it: &&Formation| (it.side, it.number) == (now.side, now.number);
             let was = self.were.iter().find(same);
             let was = was.filter(|was| was.at.distance(now.at) < SAME_WITHIN);
-            was.map_or(*now, |was| was.on_the_way_to(now, part))
+            was.map_or_else(|| now.clone(), |was| was.on_the_way_to(now, part))
         })
     }
 }
@@ -102,9 +112,10 @@ impl WarSession {
     }
 
     /// Every shot that can be seen now, eight numbers each: from where, to where, how many seconds ago,
-    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon and 3 for a charge.
+    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon and 3 for a charge. The player's own rifle
+    /// is left out if they see through its sights.
     #[func]
-    fn gunfire(&self, around: Vector2, within: f32) -> PackedFloat32Array {
+    fn gunfire(&self, around: Vector2, within: f32, in_first_person: bool) -> PackedFloat32Array {
         let part = self.session.part_of_step();
         let row = |from: Vector3, to: Vector3, weapon: Weapon, age: u64| {
             let age = (age as f32 + part) / War::STEPS_PER_SECOND as f32;
@@ -121,14 +132,18 @@ impl WarSession {
         };
         let war = self.session.war();
         let battle = war.battle();
-        let own = battle.shots().iter().map(|shot| {
+        let at = battle.player().spot;
+        let is_seen = |shot: &&Shot| {
+            !(in_first_person && shot.weapon == Weapon::Rifle && shot.from.distance(at) < 0.5)
+        };
+        let own = battle.shots().iter().filter(is_seen).map(|shot| {
             let of_a_tank = battle
                 .tanks()
                 .iter()
                 .any(|tank| tank.spot.distance(shot.from) < 1.0);
             let above = if of_a_tank { 1.9 } else { 0.9 };
             let from = on_the_ground(self.drawn(shot.from), above);
-            let to = on_the_ground(self.drawn(shot.to), 0.6);
+            let to = on_the_ground(self.drawn(shot.to), shot.ends_above);
             row(from, to, shot.weapon, shot.age(war.steps()))
         });
         let mut all: Vec<f32> = own.flatten().collect();
@@ -176,9 +191,24 @@ pub fn prone(facing: Basis) -> Basis {
 impl WarSession {
     fn near(&self, around: Vector2, within: f32) -> impl Iterator<Item = Formation> {
         let around = crate::land::point_under(around.x, around.y);
+        let all = self.others_now();
+        all.filter(move |it| it.at.distance(around) <= within)
+    }
+
+    fn others_now(&self) -> impl Iterator<Item = Formation> {
         let steps = self.session.sector().steps() % UnitBattle::PIECE;
         let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
-        let all = self.others.now(part);
-        all.filter(move |it| it.at.distance(around) <= within)
+        self.others.now(part)
+    }
+
+    /// Has the player shoot in some way at everyone where they are drawn now.
+    pub fn shoots_among_others(
+        &mut self,
+        shoots: impl FnOnce(&mut Session, &[Formation]) -> Option<Hit>,
+    ) {
+        let others: Vec<Formation> = self.others_now().collect();
+        if let Some(hit) = shoots(&mut self.session, &others) {
+            self.others.lose(hit);
+        }
     }
 }

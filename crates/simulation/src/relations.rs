@@ -28,8 +28,6 @@ const HIGH: i32 = 65;
 const RISK_OF_AN_OFFENCE: f32 = 0.4;
 /// Below this Standing, the Supreme Commander gives the Branch General's reserve to others.
 const LOSES_THE_RESERVE_BELOW: i32 = 35;
-/// Below this Standing, the Supreme Commander may remove the Branch General.
-const GENERAL_REMOVED_BELOW: i32 = 25;
 
 /// Below this Standing, an AI Branch General has a unit's commander removed.
 pub(crate) const COMMANDER_REMOVED_BELOW: i32 = 25;
@@ -218,11 +216,6 @@ impl Regard {
         Self::new(self.trust, self.fear)
     }
 
-    /// Nobody knows a new Branch General yet.
-    pub(crate) fn of_strangers() -> Self {
-        Self::new(START, 0)
-    }
-
     /// The chance that they refuse an Order. Fear keeps them from it.
     pub(crate) fn refuses(&self) -> f32 {
         share(REFUSES_BELOW - self.trust, 60)
@@ -283,6 +276,14 @@ pub(crate) struct DayOfAUnit {
     pub lies: usize,
 }
 
+impl Verdict {
+    pub(crate) const NOTHING: Self = Self {
+        standing: 0,
+        trust: 0,
+        punishment: None,
+    };
+}
+
 impl Relations {
     /// Everyone is a stranger. This number decides how harsh an AI Branch General is.
     pub(crate) fn new(number: u64) -> Self {
@@ -333,6 +334,11 @@ impl Relations {
     /// The chance that a squad ignores a command.
     pub(crate) fn squad_disobeys(&self) -> f32 {
         share(DISOBEYS_BELOW - self.trust, 60)
+    }
+
+    /// Whether the Platoon Leader sends the player's squad more men when asked.
+    pub(crate) fn gets_help(&self) -> bool {
+        self.punishment < Some(Punishment::WorseSupport) && self.standing >= LOW
     }
 
     /// What the Platoon Leader under this Branch General thinks of them.
@@ -392,25 +398,18 @@ impl Relations {
         }
     }
 
-    /// What the day does to the Branch General.
-    pub(crate) fn judge_general(
-        &self,
-        ending: Ending,
-        losses: f32,
-        random: &mut SeededRandom,
-    ) -> Verdict {
+    /// What the day does to the Branch General, whom nobody removes.
+    pub(crate) fn judge_general(ending: Ending, losses: f32) -> Verdict {
         // The Supreme Commander wants the line held.
         let standing = match ending {
             Ending::Held => 6,
             Ending::GivenUp => -8,
             Ending::Overrun => -14,
         };
-        let left = within(self.standing + standing);
-        let removed = random.chance(share(GENERAL_REMOVED_BELOW - left, GENERAL_REMOVED_BELOW));
         Verdict {
             standing,
             trust: trust_after(losses),
-            punishment: removed.then_some(Punishment::Removal),
+            punishment: None,
         }
     }
 
@@ -525,7 +524,7 @@ mod tests {
 
     #[test]
     fn standing_and_trust_stay_between_0_and_100() {
-        let mut regard = Regard::of_strangers();
+        let mut regard = Regard::new(50, 0);
         for _ in 0..12 {
             regard = regard.after_a_day(QUIET);
         }
@@ -548,7 +547,7 @@ mod tests {
             (Punishment::Execution, true, 45, 35),
             (Punishment::Execution, false, 20, 35),
         ] {
-            let mut regard = Regard::of_strangers();
+            let mut regard = Regard::new(50, 0);
             regard.hears_of_a_punishment(punishment, guilty);
             assert_eq!((regard.trust, regard.fear), (trust, fear));
         }

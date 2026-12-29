@@ -1,6 +1,6 @@
 class_name LeaderScreen
 extends CanvasLayer
-## What the Platoon Leader reads and decides: the Order, their squads and their Reports.
+## What the Platoon Leader or a Squad Leader reads and decides: the Order, their squads and their Reports.
 
 signal answered
 signal marched(to: Vector2i)
@@ -23,9 +23,23 @@ const SMALL_MAP_MOVES := 60.0
 const BELOW_THE_BAR := 72.0
 const SMALL_MAP_SIZE := Vector2(260.0, 260.0)
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
+## The same for the leader of a squad.
+const SQUAD_MEANINGS: Dictionary[String, String] = {
+	"obey": "Obey: you promise to do it, and your squad sets out.",
+	"improvise": "Improvise: you will serve the reason for it in your own way.",
+	"refuse": "Refuse: you say so openly.",
+}
+const SQUAD_FACTS := "What counts in the end is what your squad does."
+const SQUAD_CLAIMS: Array[String] = ["holding", "need_help", "withdrawing"]
+## How far the map of a Squad Leader reaches at first, and how close their squad is to where it should be,
+## in metres.
+const SQUAD_MAP_REACHES := Vector2(170.0, 120.0)
+const SQUAD_AT_ITS_POST := 40.0
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
-const KEYS := "WASD  run\nLeft click  shoot\n1-4, 5  choose a squad, or all\nRight click  send the squad there\nArrow keys, or drag with the middle button  look around\nMouse wheel  zoom\nV  camera back to you\nF  squad follows you\nC  squad keeps down, or opens fire\nG  squad sends two men after a tank\nLeft click a tank within 6 m  throw a charge\nM  open the map, and click it to march there\nR  send a Report\nO  read the Order\nTab  switch to the General\nH  hide or show this list"
+const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-4, 5  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you\nC  squad keeps down, or opens fire, E  holds its fire\nG  squad sends two men after a tank\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person\nTab  next Post\nH  hide or show this list"
+const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nR  reload\nX  crouch\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
+const KEYS_OF_A_PLATOON_LEADER := "\n1-4, 5  choose a squad, or all\nP  view from above"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
@@ -34,6 +48,8 @@ var _order: VBoxContainer
 var _order_written: Label
 var _order_text: Label
 var _general: Label
+var _answers: Dictionary[String, Label] = {}
+var _facts: Label
 var _report: VBoxContainer
 var _report_note: Label
 var _report_buttons: Dictionary[String, Button] = {}
@@ -43,11 +59,15 @@ var _untruth := 0
 var _two_runners: Button
 var _squads: Label
 var _keys: VBoxContainer
+var _keys_text: Label
+var _report_title: Label
+var _map_title: Label
+var _map_help: Label
 var _link: Label
 var _map: SituationMap
 ## Always there, with north at the top.
 var _small_map: SituationMap
-var _small_map_shows := Vector2.INF
+var _small_map_shows: Array[Vector2] = []
 var _here: Label
 
 
@@ -58,7 +78,8 @@ func _ready() -> void:
 	squads.add_child(_squads)
 	squads.add_child(_link)
 	_keys = Ui.panel(self, Control.PRESET_BOTTOM_RIGHT)
-	_keys.add_child(Ui.label(KEYS, &"QuietLabel"))
+	_keys_text = Ui.label("", &"QuietLabel")
+	_keys.add_child(_keys_text)
 	_build_map()
 	_build_order()
 	_build_report()
@@ -66,10 +87,26 @@ func _ready() -> void:
 
 func begin(war: WarSession) -> void:
 	_war = war
+	var leads_a_squad := _leads_a_squad()
 	chosen_squads = [0, 1, 2, 3]
+	if leads_a_squad:
+		chosen_squads = [war.own_squad()]
+	_report_title.text = "Send a Report to the Platoon Leader" if leads_a_squad else "Send a Report to Headquarters"
+	_map_title.text = "Your platoon" if leads_a_squad else "Your company"
+	_map_help.text = "The mouse wheel zooms, and dragging with the right button moves the map."
+	if not leads_a_squad:
+		_map_help.text = "Click a place to march there with your whole platoon. " + _map_help.text
+	_map.own_name = "Your squad" if leads_a_squad else "Your platoon"
+	_map.ordered_within = SQUAD_AT_ITS_POST if leads_a_squad else SituationMap.ORDERED_WITHIN
+	if not leads_a_squad:
+		_map.show_everything()
+	for answer in _answers:
+		_answers[answer].text = SQUAD_MEANINGS[answer] if leads_a_squad else MEANINGS[answer]
+	_facts.text = SQUAD_FACTS if leads_a_squad else FACTS
+	_general.visible = not leads_a_squad
 	close_report()
 	_map_panel().hide()
-	_small_map_shows = Vector2.INF
+	_small_map_shows = []
 	if war.answer_given().is_empty():
 		open_order()
 	else:
@@ -78,6 +115,15 @@ func begin(war: WarSession) -> void:
 
 func waits_for_an_answer() -> bool:
 	return visible and _panel(_order).visible
+
+
+## Whether something is open that takes clicks.
+func has_a_panel_open() -> bool:
+	return waits_for_an_answer() or _map_panel().visible or _panel(_report).visible
+
+
+func _leads_a_squad() -> bool:
+	return _war.post() == "squad_leader"
 
 
 ## Whether the arrow keys move the target on the map instead of the camera.
@@ -89,6 +135,12 @@ func open_order() -> void:
 	close_report()
 	_map_panel().hide()
 	var order := _war.order()
+	if _leads_a_squad():
+		var way := "shouted" if order.shouted else "brought by a Runner. Given"
+		_order_written.text = "Order from the Platoon Leader, %s at %s" % [way, WarText.clock(order.written_at)]
+		_order_text.text = WarText.squad_order(order, _war.player_place())
+		_panel(_order).show()
+		return
 	_order_written.text = "Order from the Branch General, written at %s" % WarText.clock(order.written_at)
 	_order_text.text = WarText.order(order)
 	var generals: Array = WarText.GENERALS[_war.relations().harshness]
@@ -110,47 +162,63 @@ func close_report() -> void:
 
 
 func show_or_hide_keys() -> void:
-	_panel(_keys).visible = not _panel(_keys).visible
+	show_keys(not _panel(_keys).visible)
+
+
+func show_keys(shows: bool) -> void:
+	_panel(_keys).visible = shows
 
 
 func show_or_hide_map() -> void:
 	close_report()
 	_map_panel().visible = not _map_panel().visible and not waits_for_an_answer()
-	_map.picks_a_place = _map_panel().visible
+	_map.picks_a_place = _map_panel().visible and not _leads_a_squad()
+	if _map_panel().visible and _leads_a_squad():
+		_map.show_all_of(_places_of_the_platoon(), SQUAD_MAP_REACHES)
 
 
 ## Chooses one squad, or all of them with -1.
 func choose(squad: int) -> void:
+	if _leads_a_squad():
+		return
 	if squad == -1:
 		chosen_squads = [0, 1, 2, 3]
 	else:
 		chosen_squads = [squad]
 
 
-func show_war() -> void:
+func show_war(in_first_person: bool) -> void:
+	_keys_text.text = KEYS_FROM_ABOVE
+	if in_first_person:
+		_keys_text.text = KEYS_IN_PERSON + ("" if _leads_a_squad() else KEYS_OF_A_PLATOON_LEADER)
 	var lines: PackedStringArray = []
 	var strengths := _war.squad_strengths()
 	var moods := _war.squad_moods()
 	var seasonings := _war.squad_seasonings()
 	for squad in strengths.size():
+		if _leads_a_squad() and squad != _war.own_squad():
+			continue
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 3 else "Squad %d" % (squad + 1)
 		var keeps_down := ", keeping down" if _war.is_down(squad) else ""
+		var holds_fire := ", holding fire" if _war.is_holding_fire(squad) else ""
 		var hesitates := ", hesitating" if _war.hesitates(squad) else ""
 		var mood := ", %s, %s" % [seasonings[squad], moods[squad]] if moods[squad] else ""
 		var ran := ", %s ran" % WarText.men(_war.men_running(squad)) if _war.men_running(squad) else ""
-		lines.append("%s%s: %s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, hesitates])
-	var you := _war.leader_state()
+		lines.append("%s%s: %s%s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, holds_fire, hesitates])
+	var you := _war.player_state()
 	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var relations := _war.relations()
-	lines.append("Trust of your squads: %d of 100" % relations.trust)
-	lines.append("Standing with the Branch General: %d of 100" % relations.standing)
-	lines.append("Your charges against tanks: %d" % _war.leader_charges())
+	var superior := "Platoon Leader" if _leads_a_squad() else "Branch General"
+	lines.append("Trust of your %s: %d of 100" % ["squad" if _leads_a_squad() else "squads", relations.trust])
+	lines.append("Standing with the %s: %d of 100" % [superior, relations.standing])
+	lines.append("Your charges against tanks: %d" % _war.player_charges())
 	_squads.text = "\n".join(lines)
+	_link.visible = not _leads_a_squad()
 	_link.text = _links()
-	_show_map()
+	_show_map(in_first_person)
 	_show_report()
-	if _war.leader_has_fallen() or _war.ending():
+	if _war.player_has_fallen() or _war.ending():
 		close_report()
 		_map_panel().hide()
 		_panel(_order).hide()
@@ -158,8 +226,10 @@ func show_war() -> void:
 
 func _build_map() -> void:
 	var stack := Ui.panel(self, Control.PRESET_CENTER)
-	stack.add_child(Ui.label("What Headquarters has told you", &"TitleLabel"))
-	stack.add_child(Ui.label("Click a place to march there with your whole platoon. The mouse wheel zooms, and dragging with the right button moves the map.", &"QuietLabel"))
+	_map_title = Ui.label("", &"TitleLabel")
+	stack.add_child(_map_title)
+	_map_help = Ui.label("", &"QuietLabel")
+	stack.add_child(_map_help)
 	_map = SituationMap.new()
 	_map.custom_minimum_size = MAP_SIZE
 	_map.place_pressed.connect(_march)
@@ -180,22 +250,68 @@ func _march(to: Vector2i) -> void:
 	marched.emit(to)
 
 
-## Neighbors and enemies as Headquarters knows them.
-func _show_map() -> void:
+## Only the player's own: the rest of the company for a Platoon Leader and the rest of the platoon for a Squad
+## Leader, with the enemies that they reported.
+func _show_map(in_first_person: bool) -> void:
+	_panel(_small_map.get_parent()).visible = not in_first_person and not _map_panel().visible
+	if _leads_a_squad():
+		if _map.is_visible_in_tree():
+			_show_the_platoon()
+		return
 	var place := Vector2(_war.leader_place())
-	if place.distance_to(_small_map_shows) > SMALL_MAP_MOVES:
-		_small_map_shows = place
-		_small_map.show_only_around(place, SMALL_MAP_REACHES)
 	_here.text = _whereabouts()
-	_panel(_small_map.get_parent()).visible = not _map_panel().visible
-	var marks: Array[Dictionary] = []
-	var units := _war.units()
-	for unit in units.size():
-		marks.append(SituationMap.company(unit, units[unit]))
+	var own := _war.own_platoon()
+	var company := SituationMap.company(own.x, _war.units()[own.x])
+	var is_left: int = company.labels.find("%d/%d" % [own.x + 1, own.y + 1])
+	if is_left >= 0:
+		company.labels.remove_at(is_left)
+		company.platoons.remove_at(is_left)
+	var places: Array[Vector2] = [place]
+	for platoon: Vector2i in company.platoons:
+		places.append(platoon)
+	if _have_moved(places):
+		_small_map_shows = places
+		_small_map.show_all_of(places, SMALL_MAP_REACHES)
+	var enemies := _war.enemies_known_here()
 	for map: SituationMap in [_map, _small_map]:
 		if map.is_visible_in_tree():
 			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
-			map.show_sector(marks, _war.known_enemies(), _war.strategic_points(), _war.guns(), _war.unix_time())
+			map.show_sector([company], enemies, [], {"missions": []}, _war.unix_time())
+
+
+func _have_moved(places: Array[Vector2]) -> bool:
+	if places.size() != _small_map_shows.size():
+		return true
+	for index in places.size():
+		if places[index].distance_to(_small_map_shows[index]) > SMALL_MAP_MOVES:
+			return true
+	return false
+
+
+func _places_of_the_platoon() -> Array[Vector2]:
+	var places: Array[Vector2] = [_war.player_place(), _war.leader_place()]
+	for squad in _war.squad_places():
+		places.append(Vector2(squad.at))
+	return places
+
+
+func _show_the_platoon() -> void:
+	var now := _war.unix_time()
+	var order := _war.order()
+	var at := Vector2(_war.player_place())
+	_map.show_platoon(at, order.get("to", _war.player_place()), [])
+	var marks: Array[Dictionary] = [_one_mark("Platoon Leader", "L", _war.leader_place())]
+	for squad in _war.squad_places():
+		if squad.number != _war.own_squad():
+			marks.append(_one_mark("Squad %d" % (squad.number + 1), str(squad.number + 1), squad.at))
+	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": []}, now)
+
+
+func _one_mark(its_name: String, label: String, at: Vector2i) -> Dictionary:
+	return {
+		"name": its_name, "label": label, "size": SituationMap.OWN_SIGN, "labels": [label] as Array[String],
+		"platoons": [at] as Array[Vector2i], "written_at": _war.unix_time(),
+	}
 
 
 ## Where the platoon is in words, and how far it still has to go.
@@ -219,8 +335,10 @@ func _build_order() -> void:
 	_general = Ui.paragraph("", 640.0, &"QuietLabel")
 	_order.add_child(_general)
 	for answer in ANSWERS:
-		_order.add_child(Ui.paragraph(MEANINGS[answer], 640.0))
-	_order.add_child(Ui.paragraph(FACTS, 640.0, &"QuietLabel"))
+		_answers[answer] = Ui.paragraph("", 640.0)
+		_order.add_child(_answers[answer])
+	_facts = Ui.paragraph("", 640.0, &"QuietLabel")
+	_order.add_child(_facts)
 	var answers := HBoxContainer.new()
 	for answer in ANSWERS:
 		answers.add_child(Ui.button(ANSWERS[answer], _answer.bind(answer)))
@@ -229,7 +347,8 @@ func _build_order() -> void:
 
 func _build_report() -> void:
 	_report = Ui.panel(self, Control.PRESET_CENTER)
-	_report.add_child(Ui.label("Send a Report to Headquarters", &"TitleLabel"))
+	_report_title = Ui.label("", &"TitleLabel")
+	_report.add_child(_report_title)
 	_report_note = Ui.paragraph("", 640.0)
 	_report.add_child(_report_note)
 	var losses := HBoxContainer.new()
@@ -238,7 +357,7 @@ func _build_report() -> void:
 	_losses = Ui.label("")
 	losses.add_child(_losses)
 	_report.add_child(losses)
-	_two_runners = Ui.button("Send two Runners", show_war)
+	_two_runners = Ui.button("Send two Runners", _show_report)
 	_two_runners.toggle_mode = true
 	_report.add_child(_two_runners)
 	var claims := HFlowContainer.new()
@@ -263,6 +382,15 @@ func _links() -> String:
 
 
 func _show_report() -> void:
+	_change_losses(0)
+	_losses.text = "Losses to write: %d.  The truth: %d." % [_true_losses() + _untruth, _true_losses()]
+	if _leads_a_squad():
+		_report_note.text = "You shout it if the Platoon Leader can hear you. Otherwise a Runner takes it."
+		_two_runners.hide()
+		for claim in _report_buttons:
+			_report_buttons[claim].visible = claim in SQUAD_CLAIMS
+			_report_buttons[claim].disabled = false
+		return
 	var on_foot := _war.carrier() == "runner"
 	var way := "It goes by %s. The Staff needs 5 to 15 minutes to pass it on." % WarText.CARRIERS[_war.carrier()]
 	if on_foot:
@@ -270,9 +398,8 @@ func _show_report() -> void:
 		way = "No link works, so a man from your platoon runs with it. He needs %d minutes, and is presumed dead if he isn't back in %d." % [minutes, 2 * minutes]
 	_report_note.text = way + " " + _help() + " If your Reports contradict each other, Headquarters will notice."
 	_two_runners.visible = on_foot
-	_change_losses(0)
-	_losses.text = "Losses to write: %d.  The truth: %d." % [_war.losses() + _untruth, _war.losses()]
 	for claim in _report_buttons:
+		_report_buttons[claim].show()
 		_report_buttons[claim].disabled = on_foot and _war.possible_runners() == 0
 	_report_buttons["need_engineers"].visible = not _war.wire_cuts().is_empty()
 	for claim: String in WarText.RADIO_HELP:
@@ -286,9 +413,14 @@ func _help() -> String:
 	return "The reserve comes if you ask for help and write %d losses or more." % losses
 
 
-## Keeps the written losses between nobody and the whole platoon.
+## Keeps the written losses between nobody and everyone.
 func _change_losses(by: int) -> void:
-	_untruth = clampi(_untruth + by, -_war.losses(), _war.finns() - _war.losses())
+	var men := _war.squad_strengths()[_war.own_squad()] if _leads_a_squad() else _war.finns() - _war.losses()
+	_untruth = clampi(_untruth + by, -_true_losses(), men)
+
+
+func _true_losses() -> int:
+	return _war.squad_losses() if _leads_a_squad() else _war.losses()
 
 
 func _answer(answer: String) -> void:
@@ -298,7 +430,7 @@ func _answer(answer: String) -> void:
 
 
 func _send_report(claim: String) -> void:
-	_war.report(claim, _war.losses() + _untruth, 2 if _two_runners.button_pressed else 1)
+	_war.report(claim, _true_losses() + _untruth, 2 if _two_runners.button_pressed else 1)
 	close_report()
 
 
