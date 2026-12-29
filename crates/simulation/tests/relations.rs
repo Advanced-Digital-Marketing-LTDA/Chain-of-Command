@@ -549,14 +549,14 @@ fn a_leader_who_refuses_to_leave_stays() {
 }
 
 #[test]
-fn a_general_out_of_favour_has_no_reserve_but_stays() {
+fn a_general_out_of_favour_has_no_reserve_but_is_never_removed() {
     for (standing, comes) in [(35, true), (34, false)] {
         let start = relations(|relations| relations.standing = standing);
         let mut war = commanded(1, start);
         war.command(Command::SendReserve);
         assert_eq!(war.dispatches().reserve().is_some(), comes);
     }
-    for seed in 0..6 {
+    for seed in 0..40 {
         for standing in [60, 5] {
             let start =
                 relations(|relations| (relations.standing, relations.fear) = (standing, 40));
