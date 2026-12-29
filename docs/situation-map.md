@@ -56,7 +56,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - The platoons next to the player's, the Soviets they fight and the dead of both sides are drawn too. Whoever a shell or a bullet killed stays where he fell until midnight.
 - Shells of the Finnish guns burst where they land, and kill men of both sides.
 - The small map in the corner shows where the platoon is. M opens the big map, and a click there makes the platoon march to that place.
-- Both maps show only where the rest of the company is, as last reported, and the Order. The Squad Leader's map shows only the rest of the platoon.
+- Both maps show the Order, where the rest of the company is, as last reported, and the enemies whom the company reported. The Squad Leader's map shows only the rest of the platoon and the enemies it saw. [First person](first-person.md#what-is-built) has the details.
 - Tab, or a button at the top, switches between the Branch General, the Platoon Leader and the Squad Leader at any time. The General can also pick any platoon on the map and lead it, or one of its squads. The battle carries on, and the AI leads the Post that was left. It starts from the Orders that the player gave.
 
 ## Numbers from history

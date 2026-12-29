@@ -21,9 +21,9 @@ use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, hits};
 use crate::war::steps_in;
 use crate::{
-    Alert, Answer, Battle, Carrier, Claim, Ending, Officer, Order, Place, Punishment, RadioHelp,
-    Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint, Task, Terrain, Unit,
-    UnitBattle, Verdict,
+    Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Punishment,
+    RadioHelp, Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint, Task,
+    Terrain, Unit, UnitBattle, Verdict,
 };
 
 const fn at(east: i32, north: i32) -> Place {
@@ -236,6 +236,8 @@ pub struct Sector {
     lost_bunkers: Vec<(Point, usize)>,
     /// What each company has written about, and when.
     spotted: Vec<Vec<(Sighting, u64)>>,
+    /// The enemies that each platoon of each company has seen in the last hour.
+    platoons_saw: Vec<[Vec<Sighting>; PLATOONS]>,
     morning: Morning,
     arrived: Option<Arrivals>,
     relations: Relations,
@@ -300,6 +302,7 @@ impl Sector {
             army: Army::new(&mut random),
             random,
             spotted: vec![Vec::new(); units.len()],
+            platoons_saw: vec![Default::default(); units.len()],
             morning: Morning {
                 standing: units.iter().map(Unit::standing).sum(),
                 losses: 0,
@@ -354,6 +357,9 @@ impl Sector {
         self.receive_supplies();
         self.army
             .new_day(self.steps, &self.holders, &mut self.random);
+        for group in &mut self.army.groups {
+            group.gaps.clear();
+        }
         self.morning = Morning {
             standing: self.standing(),
             losses: self.losses(),
@@ -541,6 +547,7 @@ impl Sector {
         }
         if now.is_multiple_of(LOOKS_EVERY) {
             self.look_around();
+            self.platoons_look_around();
             self.patrols_look_around();
             self.lead_the_soviets();
             self.take_points();
@@ -1321,12 +1328,41 @@ impl Sector {
             let fallen = before - group.men;
             self.soviets_fall(index, fallen);
             if has_had_enough {
-                if self.is_group_cut_off(index) {
-                    self.army.prisoners += self.army.groups[index].surrenders();
-                } else {
-                    self.army.groups[index].retreats();
-                }
+                self.goes_back_or_gives_up(index);
             }
+        }
+    }
+
+    fn goes_back_or_gives_up(&mut self, group: usize) {
+        if self.is_group_cut_off(group) {
+            self.army.prisoners += self.army.groups[group].surrenders();
+        } else {
+            self.army.groups[group].retreats();
+        }
+    }
+
+    /// The player has shot one of the Soviets who don't fight their platoon.
+    pub(crate) fn is_shot(&mut self, hit: Hit) {
+        let group = &mut self.army.groups[hit.number];
+        if group.men == 0 {
+            return;
+        }
+        group.has_left(group.men - 1, group.tanks);
+        group.gaps.push(hit.place);
+        let (fights, is_spent) = (group.fights, group.is_spent());
+        let has_had_enough = !fights && is_spent && !group.is_retreating();
+        self.dead.lie_at(Side::Soviets, [hit.at]);
+        self.quiet_until = 0;
+        let platoons = self.units.iter_mut().flat_map(|unit| &mut unit.platoons);
+        let fights_it = |it: &&mut Platoon| {
+            let fight = it.fight.as_ref();
+            fight.is_some_and(|fight| fight.group == hit.number)
+        };
+        if let Some(platoon) = platoons.into_iter().find(fights_it) {
+            platoon.loses_an_enemy();
+        }
+        if has_had_enough {
+            self.goes_back_or_gives_up(hit.number);
         }
     }
 
@@ -1432,6 +1468,25 @@ impl Sector {
                 cut_wires: &self.cut_wires,
             };
             self.units[unit].writes_regularly(lines, &mut self.random);
+        }
+    }
+
+    /// Every platoon keeps in mind whom it sees. Men count those in front of them to the nearest ten.
+    fn platoons_look_around(&mut self) {
+        let dark = is_dark(self.steps);
+        for unit in 0..self.units.len() {
+            for index in 0..PLATOONS {
+                let platoon = &self.units[unit].platoons[index];
+                let (at, is_there) = (platoon.at, platoon.men > 0);
+                let seen = self.bodies(|group| is_there && sees(at, group, dark, 1.0));
+                let saw = &mut self.platoons_saw[unit][index];
+                saw.extend(seen.into_iter().map(|seen| Sighting {
+                    men: (seen.men + 5) / 10 * 10,
+                    ..seen
+                }));
+                saw.retain(|seen| self.steps < seen.seen_at + ON_THE_MAP_FOR);
+                *saw = the_newest(std::mem::take(saw));
+            }
         }
     }
 
@@ -1744,21 +1799,28 @@ impl Sector {
     /// The enemies on the map: what arrived Reports of the last hour say. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {
-        let reports = self.units.iter().flat_map(|it| it.dispatches().reports());
-        let mut seen: Vec<Sighting> = reports
+        the_newest(self.units.iter().flat_map(|unit| self.reported_by(unit)))
+    }
+
+    /// The enemies on a Platoon Leader's map: what arrived Reports of their company say, and whom their
+    /// own platoon saw.
+    pub fn enemies_known_to_a_company(&self, (unit, index): (usize, usize)) -> Vec<Sighting> {
+        let own = self.enemies_seen_by((unit, index)).iter().copied();
+        the_newest(own.chain(self.reported_by(&self.units[unit])))
+    }
+
+    /// The enemies on a Squad Leader's map: whom their platoon saw in the last hour.
+    pub fn enemies_seen_by(&self, (unit, index): (usize, usize)) -> &[Sighting] {
+        &self.platoons_saw[unit][index]
+    }
+
+    /// The enemies in the Reports of the last hour from this company that have arrived.
+    fn reported_by<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = Sighting> + 'a {
+        let reports = unit.dispatches().reports().iter();
+        reports
             .filter(|report| report.has_arrived(self.steps))
             .filter(|report| self.steps < report.written_at + ON_THE_MAP_FOR)
             .filter_map(|report| report.read.claim.sighting())
-            .collect();
-        seen.sort_by_key(|sighting| std::cmp::Reverse(sighting.seen_at));
-        let mut known: Vec<Sighting> = Vec::new();
-        for sighting in seen {
-            let near = |newer: &Sighting| newer.is_same_kind_near(sighting, SAME_ENEMIES);
-            if !known.iter().any(near) {
-                known.push(sighting);
-            }
-        }
-        known
     }
 
     pub fn guns(&self) -> &Guns {
@@ -1827,6 +1889,20 @@ impl Sector {
     pub fn presumed_lost(&self, unit: usize, order: &Order) -> bool {
         self.units[unit].presumed_lost(order, self.steps)
     }
+}
+
+/// Leaves out whoever was seen again close by later on.
+fn the_newest(seen: impl IntoIterator<Item = Sighting>) -> Vec<Sighting> {
+    let mut seen: Vec<Sighting> = seen.into_iter().collect();
+    seen.sort_by_key(|sighting| std::cmp::Reverse(sighting.seen_at));
+    let mut known: Vec<Sighting> = Vec::new();
+    for sighting in seen {
+        let near = |newer: &Sighting| newer.is_same_kind_near(sighting, SAME_ENEMIES);
+        if !known.iter().any(near) {
+            known.push(sighting);
+        }
+    }
+    known
 }
 
 /// Whether these are the same enemies as before, as far as anyone can tell.
@@ -1916,6 +1992,51 @@ mod tests {
             assert_eq!(group.men == 0, gives_up);
             assert_eq!(group.is_retreating(), !gives_up);
         }
+    }
+
+    #[test]
+    fn whoever_the_player_shoots_is_missing_from_the_attack_on_others() {
+        for attacks in [false, true] {
+            let mut sector = alone(LINE, from_the_line(0.0, -100.0), 0);
+            let soviets = sector.army.groups[0].as_attackers();
+            let there = sector.army.groups[0].at;
+            let platoon = &mut sector.units[1].platoons[2];
+            if attacks {
+                platoon.attacks(0, soviets, there, FURTHEST_SHOT, FinnishDrill::default());
+                sector.army.groups[0].fights = true;
+            } else {
+                sector.defend(1, 2, 0);
+            }
+            let losses = sector.soviet_losses();
+            for man in 0..10 {
+                let hit = sector.formation_of_soviets(0).hit(man);
+                sector.is_shot(hit);
+                assert_eq!(sector.dead().last().map(|it| it.at), Some(hit.at));
+                assert_eq!(sector.army.groups[0].gaps.last(), Some(&hit.place));
+            }
+            let fight = sector.units[1].platoons[2].fight.as_ref();
+            let left = fight.expect("they still fight").soviets_left();
+            assert_eq!((left.0, sector.army.groups[0].men), (40, 40));
+            assert_eq!(sector.soviet_losses(), losses + 10);
+        }
+    }
+
+    #[test]
+    fn a_group_that_the_player_shoots_down_goes_back() {
+        let mut sector = alone(LINE, from_the_line(0.0, -300.0), 0);
+        let mut men = 50;
+        while !sector.army.groups[0].is_retreating() {
+            assert!(!sector.army.groups[0].is_spent());
+            sector.is_shot(sector.formation_of_soviets(0).hit(0));
+            men -= 1;
+            assert_eq!(sector.army.groups[0].men, men);
+        }
+        assert!(men > 0 && sector.army.groups[0].is_spent());
+        // Nobody is left to be hit by a late bullet.
+        let hit = sector.formation_of_soviets(0).hit(0);
+        sector.army.groups[0].men = 0;
+        sector.is_shot(hit);
+        assert_eq!(sector.army.groups[0].men, 0);
     }
 
     #[test]
@@ -2376,6 +2497,56 @@ mod tests {
             ..seen[1]
         };
         assert!(is_known(seen[1], seen[1]) && !is_known(more, seen[1]));
+    }
+
+    #[test]
+    fn a_platoon_remembers_for_an_hour_whom_it_saw_and_only_where_they_were_last() {
+        let mut sector = alone(LINE, from_the_line(0.0, -300.0), 0);
+        sector.army.groups[0].men = 56;
+        let look = |sector: &mut Sector, minutes: u64| {
+            sector.steps += steps_in(minutes * 60);
+            sector.platoons_look_around();
+            sector.enemies_seen_by((1, 2)).to_vec()
+        };
+        let first = look(&mut sector, 0);
+        assert_eq!((first.len(), first[0].men), (1, 60));
+        assert_eq!(first[0].at, sector.army.groups[0].place());
+        sector.army.groups[0].at = from_the_line(100.0, -200.0);
+        let again = look(&mut sector, 1);
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].at, sector.army.groups[0].place());
+        // Nobody sees them any more, but they are still remembered.
+        sector.army.groups[0].at = from_the_line(0.0, -3_000.0);
+        assert_eq!(look(&mut sector, 59), again);
+        assert_eq!(look(&mut sector, 1), []);
+        // Another platoon has seen nobody, and neither has one that is gone.
+        assert_eq!(sector.enemies_seen_by((1, 1)), []);
+        sector.army.groups[0].at = from_the_line(0.0, -300.0);
+        sector.units[1].platoons[2].men = 0;
+        assert_eq!(look(&mut sector, 1), []);
+    }
+
+    #[test]
+    fn a_company_knows_its_own_reports_and_what_the_platoon_saw() {
+        let mut sector = alone(LINE, from_the_line(0.0, -300.0), 0);
+        let elsewhere = Sighting {
+            at: from_the_line(2_000.0, -300.0).into(),
+            men: 80,
+            tanks: 0,
+            seen_at: sector.steps,
+        };
+        sector.report(1, Claim::Spotted(elsewhere));
+        assert_eq!(sector.enemies_known_to_a_company((1, 2)), []);
+        sector.platoons_look_around();
+        let own = sector.enemies_seen_by((1, 2)).to_vec();
+        assert_eq!(sector.enemies_known_to_a_company((1, 2)), own);
+        assert_eq!(sector.enemies_known_to_a_company((1, 3)), []);
+        // The rest comes with the Report, and only to that company.
+        sector.steps = sector.units[1].dispatches().reports()[0].arrives_at;
+        assert_eq!(sector.enemies_known_to_a_company((1, 2)).len(), 2);
+        assert_eq!(sector.enemies_known_to_a_company((1, 3)).len(), 1);
+        assert_eq!(sector.enemies_known_to_a_company((2, 2)), []);
+        assert_eq!(sector.known_enemies().len(), 1);
     }
 
     #[test]

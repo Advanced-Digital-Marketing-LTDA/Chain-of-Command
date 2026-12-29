@@ -17,6 +17,7 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 - The player aims, and the character's skill decides how far the shot goes astray. Someone average is off by up to 0.8 metres at 100 metres on their feet, and by 40% less when they crouch.
 - Running makes it three times worse, and shooting without the sights four times.
 - A bullet hits whatever is in its way first: a man, a tank, a tree or the ground.
+- Soviets who attack other platoons can be shot too, in first person and from above. Each one falls where he stood and is missing from that attack. They don't shoot back at the player yet.
 - [Skill and experience](skill-and-experience.md#shooting) has the numbers for every soldier.
 
 **The squad**
@@ -29,11 +30,13 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 
 - The Squad Leader's map shows where the rest of the platoon is: the Platoon Leader, the other squads and the own one.
 - The Platoon Leader's map shows where the rest of the company is, as last reported.
-- Both show the Order too. Enemies, flags, guns and other companies are only on the General's map.
+- Each map opens wide enough to have the whole platoon or company on it.
+- **Enemies:** the Squad Leader's map shows those the platoon has seen in the last hour. The Platoon Leader's map adds those in their company's Reports, once these arrive.
+- Both show the Order too. Flags, guns, other companies and what they report are only on the General's map.
 
 ## What is left
 
-Runners you can see, wounds, weapons to pick up, grenades, caches in bunkers, a platoon of four squads, every man real within 1 km, and squad tactics by skill. [Bullet drop](#bullet-drop) comes later.
+Runners you can see, wounds, weapons to pick up, grenades, caches in bunkers, a platoon of four squads, every man real within 1 km, so that Soviets who attack others also shoot at the player and the squad shoots at them, and squad tactics by skill. [Bullet drop](#bullet-drop) comes later.
 
 ## Bullet drop
 
@@ -106,7 +109,7 @@ Runners are real men who run across the Battlefield: from Headquarters to the pl
 ## What is on the screen
 
 - Enemies are never marked.
-- The player has a compass, binoculars and a paper map of their own platoon or company.
+- The player has a compass, binoculars and a paper map of their own platoon or company, with the enemies it reported.
 
 ## How far every man is real
 

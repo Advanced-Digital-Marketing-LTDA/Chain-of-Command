@@ -1,5 +1,6 @@
 use crate::{
-    Alert, Clock, Command, Front, Post, SaveError, Seat, Sector, SectorCommand, War, save,
+    Alert, Clock, Command, Formation, Front, Hit, Look, Post, SaveError, Seat, Sector,
+    SectorCommand, Spot, War, save,
 };
 
 /// One War being played, and the clock that drives it.
@@ -76,6 +77,16 @@ impl Session {
         if self.front.is_led() {
             self.front.command(command);
         }
+    }
+
+    /// The player shoots from above. `Front::shoots` has the details.
+    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
+        self.front.shoots(aim, others)
+    }
+
+    /// The player fires over their rifle. `Front::fires` has the details.
+    pub fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
+        self.front.fires(look, others)
     }
 
     /// Has the sector do something. A Platoon Leader has none to command.

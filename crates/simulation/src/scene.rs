@@ -41,7 +41,7 @@ const CANNON: u64 = steps_in(11);
 const DEAD_SHOWN: usize = 600;
 
 /// A platoon or a group of Soviets that stands or goes somewhere.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Formation {
     pub side: Side,
     /// Which one of its side it is.
@@ -65,6 +65,17 @@ pub struct Formation {
     /// Whether they lie in front of the wire while a few men cut it.
     pub lies_down: bool,
     pub runs_back: bool,
+    /// The places in its ranks of those whom the player shot. Nobody takes them.
+    pub gaps: Vec<usize>,
+}
+
+/// A bullet of the player's has hit one of the Soviets who don't fight their platoon.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// Which group he is from, and his place in its ranks.
+    pub number: usize,
+    pub place: usize,
+    pub at: Point,
 }
 
 /// Barbed wire in front of a trench, measured from the first of the men who come at it.
@@ -109,7 +120,7 @@ impl Formation {
             at: self.at.towards(next.at, part),
             tanks_ahead: between(self.tanks_ahead, next.tanks_ahead),
             wire,
-            ..*next
+            ..next.clone()
         }
     }
 
@@ -174,7 +185,29 @@ impl Formation {
         self.beside(from_the_middle(tank) * BETWEEN_TANKS, self.tanks_ahead)
     }
 
+    /// One of its men is hit.
+    pub(crate) fn hit(&self, man: usize) -> Hit {
+        Hit {
+            number: self.number,
+            place: self.place_in_the_ranks(man),
+            at: self.place_of(man),
+        }
+    }
+
+    /// It loses someone who was hit, and everyone else stays where he is.
+    pub fn loses(&mut self, hit: Hit) {
+        self.men -= 1;
+        self.gaps.push(hit.place);
+    }
+
+    /// The man with this number among those who are left, counted with the gaps.
+    fn place_in_the_ranks(&self, man: usize) -> usize {
+        let mut places = (0..).filter(|place| !self.gaps.contains(place));
+        places.nth(man).expect("there is always another place")
+    }
+
     fn place_of(&self, man: usize) -> Point {
+        let man = self.place_in_the_ranks(man);
         if self.in_a_trench {
             self.beside(from_the_middle(man) * APART_IN_A_TRENCH, 0.0)
         } else {
@@ -241,10 +274,13 @@ impl TheDead {
 
     /// So many men of a formation have fallen where they stood. It counts only those who are left.
     pub fn fell(&mut self, left: &Formation, fallen: usize) {
-        self.0.extend((left.men..left.men + fallen).map(|man| Dead {
-            side: left.side,
-            at: left.place_of(man),
-        }));
+        let places = (left.men..left.men + fallen).map(|man| left.place_of(man));
+        self.lie_at(left.side, places);
+    }
+
+    pub fn lie_at(&mut self, side: Side, places: impl IntoIterator<Item = Point>) {
+        let dead = places.into_iter().map(|at| Dead { side, at });
+        self.0.extend(dead);
         let too_many = self.0.len().saturating_sub(DEAD_SHOWN);
         self.0.drain(..too_many);
     }
@@ -279,6 +315,7 @@ impl Sector {
             shoots: false,
             lies_down: false,
             runs_back: false,
+            gaps: Vec::new(),
         };
         let Some(fight) = &platoon.fight else {
             return standing;
@@ -356,6 +393,7 @@ impl Sector {
             shoots: false,
             lies_down: false,
             runs_back: false,
+            gaps: group.gaps.clone(),
         }
     }
 
@@ -370,7 +408,7 @@ impl Sector {
             fights: Some(which.0 * crate::PLATOONS + which.1),
             shoots: scene.soviets_shoot,
             faces,
-            ..standing
+            ..standing.clone()
         };
         if fight.is_an_attack() {
             return fighting;
@@ -469,7 +507,24 @@ mod tests {
         shoots: true,
         lies_down: false,
         runs_back: false,
+        gaps: Vec::new(),
     };
+
+    #[test]
+    fn whoever_is_shot_leaves_a_gap_where_he_stood() {
+        let before: Vec<Point> = PLATOON.men_in_it().collect();
+        let mut left = PLATOON;
+        for (man, place) in [(3, 3), (3, 4), (0, 0), (36, 39)] {
+            let hit = left.hit(man);
+            assert_eq!((hit.place, hit.at), (place, before[place]));
+            left.loses(hit);
+        }
+        let stand: Vec<usize> = (0..39).filter(|it| ![0, 3, 4].contains(it)).collect();
+        assert!(
+            left.men_in_it()
+                .eq(stand.into_iter().map(|place| before[place]))
+        );
+    }
 
     #[test]
     fn men_keep_their_places_when_others_fall_right_where_they_stood() {
@@ -565,24 +620,30 @@ mod tests {
         assert!((80..=82).contains(&shells), "{shells}");
         let lying = Formation {
             lies_down: true,
-            ..enemy
+            ..enemy.clone()
         };
         assert_eq!(began(&lying, &finns, Weapon::Rifle), 40 * 9_000 / RIFLE);
         let quiet = Formation {
             shoots: false,
-            ..finns
+            ..finns.clone()
         };
         let far = Formation {
             at: Point {
                 east: 1_000.0,
                 north: 1_700.0,
             },
-            ..enemy
+            ..enemy.clone()
         };
         for (one, other) in [
-            (quiet, enemy),
-            (finns, far),
-            (enemy, Formation { men: 0, ..finns }),
+            (quiet, enemy.clone()),
+            (finns.clone(), far),
+            (
+                enemy,
+                Formation {
+                    men: 0,
+                    ..finns.clone()
+                },
+            ),
         ] {
             assert_eq!(
                 (0..500)

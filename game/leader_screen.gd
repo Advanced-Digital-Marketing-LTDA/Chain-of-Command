@@ -67,7 +67,7 @@ var _link: Label
 var _map: SituationMap
 ## Always there, with north at the top.
 var _small_map: SituationMap
-var _small_map_shows := Vector2.INF
+var _small_map_shows: Array[Vector2] = []
 var _here: Label
 
 
@@ -98,9 +98,7 @@ func begin(war: WarSession) -> void:
 		_map_help.text = "Click a place to march there with your whole platoon. " + _map_help.text
 	_map.own_name = "Your squad" if leads_a_squad else "Your platoon"
 	_map.ordered_within = SQUAD_AT_ITS_POST if leads_a_squad else SituationMap.ORDERED_WITHIN
-	if leads_a_squad:
-		_map.show_only_around(war.player_place(), SQUAD_MAP_REACHES)
-	else:
+	if not leads_a_squad:
 		_map.show_everything()
 	for answer in _answers:
 		_answers[answer].text = SQUAD_MEANINGS[answer] if leads_a_squad else MEANINGS[answer]
@@ -108,7 +106,7 @@ func begin(war: WarSession) -> void:
 	_general.visible = not leads_a_squad
 	close_report()
 	_map_panel().hide()
-	_small_map_shows = Vector2.INF
+	_small_map_shows = []
 	if war.answer_given().is_empty():
 		open_order()
 	else:
@@ -176,7 +174,7 @@ func show_or_hide_map() -> void:
 	_map_panel().visible = not _map_panel().visible and not waits_for_an_answer()
 	_map.picks_a_place = _map_panel().visible and not _leads_a_squad()
 	if _map_panel().visible and _leads_a_squad():
-		_map.show_only_around(_war.player_place(), SQUAD_MAP_REACHES)
+		_map.show_all_of(_places_of_the_platoon(), SQUAD_MAP_REACHES)
 
 
 ## Chooses one squad, or all of them with -1.
@@ -252,8 +250,8 @@ func _march(to: Vector2i) -> void:
 	marched.emit(to)
 
 
-## Only the player's own: the rest of the company for a Platoon Leader, as its Reports have it, and the rest
-## of the platoon for a Squad Leader.
+## Only the player's own: the rest of the company for a Platoon Leader and the rest of the platoon for a Squad
+## Leader, with the enemies that they reported.
 func _show_map(in_first_person: bool) -> void:
 	_panel(_small_map.get_parent()).visible = not in_first_person and not _map_panel().visible
 	if _leads_a_squad():
@@ -261,9 +259,6 @@ func _show_map(in_first_person: bool) -> void:
 			_show_the_platoon()
 		return
 	var place := Vector2(_war.leader_place())
-	if place.distance_to(_small_map_shows) > SMALL_MAP_MOVES:
-		_small_map_shows = place
-		_small_map.show_only_around(place, SMALL_MAP_REACHES)
 	_here.text = _whereabouts()
 	var own := _war.own_platoon()
 	var company := SituationMap.company(own.x, _war.units()[own.x])
@@ -271,10 +266,33 @@ func _show_map(in_first_person: bool) -> void:
 	if is_left >= 0:
 		company.labels.remove_at(is_left)
 		company.platoons.remove_at(is_left)
+	var places: Array[Vector2] = [place]
+	for platoon: Vector2i in company.platoons:
+		places.append(platoon)
+	if _have_moved(places):
+		_small_map_shows = places
+		_small_map.show_all_of(places, SMALL_MAP_REACHES)
+	var enemies := _war.enemies_known_here()
 	for map: SituationMap in [_map, _small_map]:
 		if map.is_visible_in_tree():
 			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
-			map.show_sector([company], [], [], {"missions": []}, _war.unix_time())
+			map.show_sector([company], enemies, [], {"missions": []}, _war.unix_time())
+
+
+func _have_moved(places: Array[Vector2]) -> bool:
+	if places.size() != _small_map_shows.size():
+		return true
+	for index in places.size():
+		if places[index].distance_to(_small_map_shows[index]) > SMALL_MAP_MOVES:
+			return true
+	return false
+
+
+func _places_of_the_platoon() -> Array[Vector2]:
+	var places: Array[Vector2] = [_war.player_place(), _war.leader_place()]
+	for squad in _war.squad_places():
+		places.append(Vector2(squad.at))
+	return places
 
 
 func _show_the_platoon() -> void:
@@ -286,7 +304,7 @@ func _show_the_platoon() -> void:
 	for squad in _war.squad_places():
 		if squad.number != _war.own_squad():
 			marks.append(_one_mark("Squad %d" % (squad.number + 1), str(squad.number + 1), squad.at))
-	_map.show_sector(marks, [], [], {"missions": []}, now)
+	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": []}, now)
 
 
 func _one_mark(its_name: String, label: String, at: Vector2i) -> Dictionary:

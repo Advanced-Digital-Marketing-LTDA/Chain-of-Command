@@ -11,7 +11,7 @@ use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::war::{Parted, steps_in};
 use crate::{
-    Alert, Command, Dead, Formation, General, Mission, Place, Post, Relations, Sector,
+    Alert, Command, Dead, Formation, General, Hit, Look, Mission, Place, Post, Relations, Sector,
     SectorCommand, SeededRandom, Side, Site, Spot, Task, Terrain, UnitBattle, War, Works,
 };
 
@@ -261,6 +261,23 @@ impl Front {
             }
         }
         all
+    }
+
+    /// The player shoots at the Soviet nearest to where they aim. The others are everyone outside the
+    /// platoon's own fight where they are drawn now. Returns whom of them the player hit.
+    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
+        let hit = self.war.shoots(aim, others);
+        self.others_lose(hit)
+    }
+
+    /// The same for a player who looks over their rifle.
+    pub fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
+        let hit = self.war.fires(look, others);
+        self.others_lose(hit)
+    }
+
+    fn others_lose(&mut self, hit: Option<Hit>) -> Option<Hit> {
+        hit.inspect(|hit| self.sector.is_shot(*hit))
     }
 
     pub fn command(&mut self, command: Command) {

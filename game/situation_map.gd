@@ -32,6 +32,8 @@ const SMALL := 14
 ## How long it takes a mark to fade as far as it does, in seconds, and how much is left of it then.
 const UNIT_FADES := 7200.0
 const ENEMY_FADES := 3600.0
+## Metres between the edge of the map and whoever is closest to it.
+const AROUND_THE_LAST := 60.0
 const FADED := 0.4
 ## Black is easier to read than white on anything lighter than this.
 const LIGHT := 0.179
@@ -119,6 +121,16 @@ func show_only_around(at: Vector2, reach: Vector2) -> void:
 	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
 	queue_redraw()
+
+
+## Shows at least that much, and more if it takes that to have all of these places on it.
+func show_all_of(places: Array[Vector2], reach: Vector2) -> void:
+	var around := Rect2(places[0], Vector2.ZERO)
+	for place in places:
+		around = around.expand(place)
+	var room := around.size / 2.0 + Vector2.ONE * AROUND_THE_LAST
+	var times := maxf(1.0, maxf(room.x / reach.x, room.y / reach.y))
+	show_only_around(around.get_center(), reach * times)
 
 
 func show_everything() -> void:

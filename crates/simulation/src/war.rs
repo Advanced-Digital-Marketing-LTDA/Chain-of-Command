@@ -12,9 +12,9 @@ use crate::shelling::Shelling;
 use crate::skill::Skills;
 use crate::squad::{SquadNews, SquadPost};
 use crate::{
-    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Location, Look, News,
-    Officer, Order, Place, Punishment, RadioHelp, Relations, Report, SeededRandom, Site, Spot,
-    Temperament, Verdict, Works,
+    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Formation, Hit,
+    Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations, Report,
+    SeededRandom, Site, Spot, Temperament, Verdict, Works,
 };
 
 pub(crate) const HOUR: u64 = steps_in(60 * 60);
@@ -49,8 +49,6 @@ pub enum Command {
     Walk(Spot),
     /// Shoots at whatever is close to here, as seen from above.
     Shoot(Spot),
-    /// Fires exactly where the player looks.
-    Fire(Look),
     /// Fills up the rifle.
     Reload,
     /// Whether the player crouches.
@@ -660,6 +658,25 @@ impl War {
         self.carry_out(command);
     }
 
+    /// The player shoots at the Soviet nearest to where they aim, or throws a charge at a tank there.
+    /// Returns who was hit of these others, who don't fight the platoon.
+    pub(crate) fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
+        if self.ending.is_some() {
+            return None;
+        }
+        self.battle
+            .player_shoots(aim, others, self.steps, &mut self.random)
+    }
+
+    /// The same for a player who looks over their rifle.
+    pub(crate) fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
+        if self.ending.is_some() {
+            return None;
+        }
+        self.battle
+            .player_fires(look, others, self.steps, &mut self.random)
+    }
+
     /// When this squad has made up its mind about everything it was told so far.
     fn squad_is_ready_at(&self, squad: usize) -> u64 {
         let waiting = self.hesitating.iter();
@@ -688,9 +705,8 @@ impl War {
         match command {
             Command::Walk(direction) => self.battle.walk(direction),
             Command::Shoot(aim) => {
-                self.battle.player_shoots(aim, self.steps, &mut self.random);
+                self.shoots(aim, &[]);
             }
-            Command::Fire(look) => self.battle.player_fires(look, self.steps, &mut self.random),
             Command::Reload => self.battle.reload(self.steps),
             Command::Crouch(crouches) => self.battle.crouch(crouches),
             Command::SendSquad(squad, spot) => self.battle.send(squad, spot),

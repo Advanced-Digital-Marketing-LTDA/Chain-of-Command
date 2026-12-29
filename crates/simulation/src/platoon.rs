@@ -519,6 +519,15 @@ impl Platoon {
         });
     }
 
+    /// Someone else shoots one of the Soviets who fight it.
+    pub(crate) fn loses_an_enemy(&mut self) {
+        match self.fight.as_mut().map(|fight| &mut fight.kind) {
+            Some(Kind::Defence(battle)) => battle.loses_an_attacker(),
+            Some(Kind::Attack(assault)) => assault.soviets -= 1,
+            Some(Kind::ByHand { .. }) | None => {}
+        }
+    }
+
     /// Shells hit each of the Soviets who fight it with this chance.
     pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {

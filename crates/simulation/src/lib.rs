@@ -58,7 +58,7 @@ pub use points::{Feature, Side, StrategicPoint};
 pub use random::SeededRandom;
 pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength, Verdict};
 pub use save::SaveError;
-pub use scene::{Dead, Formation, SeenShot, Wire};
+pub use scene::{Dead, Formation, Hit, SeenShot, Wire};
 pub use sector::{
     Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
 };

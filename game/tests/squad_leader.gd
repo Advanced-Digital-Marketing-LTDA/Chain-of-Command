@@ -72,8 +72,9 @@ func play() -> void:
 
 	await press_key(KEY_M)
 	var map: SituationMap = game.get_node("LeaderScreen")._map
+	check(_shows_everyone(map), "the map is wide enough for the whole platoon")
 	check(reads("Your platoon") and map._marks.size() == 3, "the map shows the Platoon Leader and the two other squads")
-	check(map._enemies.is_empty() and map._points.is_empty(), "and nothing else")
+	check(map._enemies == war.enemies_known_here() and map._points.is_empty(), "and the enemies whom the platoon saw, but no Strategic Points")
 	await press_key(KEY_M)
 
 	await press_key(KEY_N)
@@ -92,7 +93,8 @@ func play() -> void:
 	var small: SituationMap = game.get_node("LeaderScreen")._small_map
 	await frames(2)
 	check(small._marks.size() == 1 and small._marks[0].platoons.size() == war.units()[war.own_platoon().x].platoons.size() - 1, "their map shows the rest of the company")
-	check(small._enemies.is_empty() and small._points.is_empty(), "and nothing else either")
+	check(_shows_everyone(small), "all of it")
+	check(small._enemies == war.enemies_known_here() and small._points.is_empty(), "and the enemies whom it reported")
 	await press_key(KEY_P)
 	check(eyes.is_current() and war.post() == "platoon_leader", "P goes to their own eyes")
 	await press_key(KEY_P)
@@ -110,10 +112,66 @@ func play() -> void:
 	war.load(saved)
 	check(war.save() == saved and war.own_squad() == 2, "it can be saved")
 
+	await fast_forward_until(func() -> bool: return _fell_or_over() or not war.enemies_known_here().is_empty())
+	check(not _fell_or_over(), "the platoon sees Soviets")
+	war.set_paused(true)
+	await press_key(KEY_M)
+	await frames(2)
+	check(_shows_everyone(map), "the whole platoon is still on the map")
+	check(not map._enemies.is_empty() and map._enemies == war.enemies_known_here(), "who come onto the Squad Leader's map")
+	var here := Vector2(war.leader_place())
+	check(map._enemies.all(func(seen: Dictionary) -> bool: return here.distance_to(seen.at) < 1500.0), "from close to the platoon")
+	await press_key(KEY_M)
+
 	await fast_forward_until(_fell_or_over)
 	check(war.is_paused() or war.player_has_fallen(), "time can be sped up in first person until the day is over")
 	if war.ending():
 		check(reads("The last Order to reach you"), "the day ends with what the squad did")
+
+	_shoot_at_an_attack_on_others()
+
+
+func _shows_everyone(map: SituationMap) -> bool:
+	var ground := Rect2(Vector2.ZERO, map.size)
+	return ground.has_point(map.spot(map._own)) and map._marks.all(func(mark: Dictionary) -> bool:
+		return mark.platoons.all(func(at: Vector2i) -> bool: return ground.has_point(map.spot(at))))
+
+
+## Fires at the nearest Soviets of an attack on another platoon until one of them falls.
+func _shoot_at_an_attack_on_others() -> void:
+	const SEEN_WITHIN := 390.0
+	var war: WarSession = WarSession.start(7, "platoon_leader")
+	for _moment in 9000:
+		war.set_paused(false)
+		var at := war.player_spot()
+		var men := _places(war.other_men("soviets", at, SEEN_WITHIN))
+		war.set_speed(240 if men.is_empty() else 1)
+		war.advance(0.05)
+		if men.is_empty() or war.seconds_until_ready() > 0.0:
+			continue
+		men = _places(war.other_men("soviets", at, SEEN_WITHIN))
+		var dead := _places(war.other_dead("soviets", at, SEEN_WITHIN))
+		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
+		var way := Vector2(men[0].x, men[0].z) - at
+		var up := men[0].y + 0.9 - WarSession.ground_height(at) - war.player_eyes()
+		war.fire(atan2(-way.x, -way.y), atan2(up, way.length()), true)
+		if _places(war.other_dead("soviets", at, SEEN_WITHIN)).size() > dead.size():
+			var left := _places(war.other_men("soviets", at, SEEN_WITHIN))
+			check(left.size() == men.size() - 1 and left.all(func(man: Vector3) -> bool: return man in men), "a Soviet who attacks another platoon falls, and only he is gone")
+			return
+	check(false, "a Soviet who attacks another platoon can be shot")
+
+
+func _away(man: Vector3, from: Vector2) -> float:
+	return Vector2(man.x, man.z).distance_to(from)
+
+
+## Where everyone in the buffer of a MultiMesh is.
+func _places(buffer: PackedFloat32Array) -> Array[Vector3]:
+	var places: Array[Vector3] = []
+	for row in range(0, buffer.size(), 12):
+		places.append(Vector3(buffer[row + 3], buffer[row + 7], buffer[row + 11]))
+	return places
 
 
 ## Plays on and answers every Order.

@@ -2,7 +2,7 @@
 
 use crate::battle::{BOLT, Battle, Fighter, Shot, Spot, Weapon};
 use crate::terrain::Point;
-use crate::{Cover, SeededRandom, Site, Terrain};
+use crate::{Cover, Formation, Hit, SeededRandom, Side, Site, Terrain};
 use crate::{Place, tank::THROWS_WITHIN};
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,16 @@ pub struct Look {
     pub heading: f32,
     pub pitch: f32,
     pub sights: bool,
+}
+
+/// What a bullet meets first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Struck {
+    Fighter(usize),
+    /// Someone outside the platoon's own fight.
+    Other(Hit),
+    /// The ground, a tree, a tank or nothing at all.
+    Nobody,
 }
 
 /// A bullet's way, from the eyes of whoever fires it.
@@ -92,12 +102,19 @@ impl Battle {
     }
 
     /// The player fires where they look, or throws a charge at a tank there that is close enough.
-    pub(crate) fn player_fires(&mut self, look: Look, now: u64, random: &mut SeededRandom) {
+    /// Returns who was hit of those who fight others.
+    pub(crate) fn player_fires(
+        &mut self,
+        look: Look,
+        others: &[Formation],
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> Option<Hit> {
         let Look { heading, pitch, .. } = look;
         let index = self.player_index();
         let player = self.fighters[index];
         if player.fallen || player.ready_at > now {
-            return;
+            return None;
         }
         self.fighters[index].heading = heading;
         let is_ahead = |spot: Spot| {
@@ -111,7 +128,7 @@ impl Battle {
             tanks.find(|it| is_ahead(self.tanks[*it].spot) && self.can_throw(index, *it, now));
         if let Some(tank) = tank {
             self.throw(index, tank, now, random);
-            return;
+            return None;
         }
         self.fighters[index].fires(now, BOLT);
         let astray = self.goes_astray(look.sights);
@@ -121,7 +138,7 @@ impl Battle {
             heading: heading + random.between(-astray, astray),
             pitch: pitch + random.between(-astray, astray),
         };
-        let (hit, metres) = self.first_on(&line, index);
+        let (struck, metres) = self.first_on(&line, index, others);
         let ends = line.at(metres);
         self.shots.push(Shot {
             from: player.spot,
@@ -130,11 +147,16 @@ impl Battle {
             at: now,
             ends_above: line.height(metres) - self.height_of(ends),
         });
-        if let Some(hit) = hit {
-            self.fighters[hit].fallen = true;
-        }
         if self.wave_is_near(line.at(metres)) {
             self.last_fire_at = now;
+        }
+        match struck {
+            Struck::Fighter(man) => {
+                self.fighters[man].fallen = true;
+                None
+            }
+            Struck::Other(hit) => Some(hit),
+            Struck::Nobody => None,
         }
     }
 
@@ -161,28 +183,78 @@ impl Battle {
             .any(|man| man.spot.distance(spot) <= NEAR)
     }
 
+    /// The Soviet nearest to this spot who fights others, with where he is and his group.
+    pub(crate) fn nearest_of_the_others<'a>(
+        &self,
+        aim: Spot,
+        others: &'a [Formation],
+    ) -> Option<(Spot, &'a Formation, Hit)> {
+        let site = self.works.site()?;
+        let soviets = others.iter().filter(|group| group.side == Side::Soviets);
+        let men = soviets.flat_map(|group| {
+            let men = group.men_in_it().enumerate();
+            men.map(move |(man, at)| (site.spot(at), group, man))
+        });
+        let nearest = men.min_by(|a, b| a.0.distance(aim).total_cmp(&b.0.distance(aim)));
+        nearest.map(|(spot, group, man)| (spot, group, group.hit(man)))
+    }
+
+    /// Whom or what of these others the bullet meets, and how far away. It harms only the Soviets.
+    fn meets_others(&self, line: &Line, others: &[Formation]) -> Vec<(Struck, f32)> {
+        const WIDEST: f32 = 150.0;
+        let Some(site) = self.works.site() else {
+            return Vec::new();
+        };
+        let mut met = Vec::new();
+        let near = |it: &&Formation| site.spot(it.at).distance(line.from) <= REACH + WIDEST;
+        for group in others.iter().filter(near) {
+            let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
+            let height = if group.lies_down { LYING } else { ON_HIS_FEET };
+            for (man, at) in group.men_in_it().enumerate() {
+                let spot = site.spot(at);
+                let feet = self.height_of(spot) + floor;
+                if let Some(metres) = line.meets(spot, HALF_A_MAN, (feet, feet + height)) {
+                    let struck = if group.side == Side::Soviets {
+                        Struck::Other(group.hit(man))
+                    } else {
+                        Struck::Nobody
+                    };
+                    met.push((struck, metres));
+                }
+            }
+            for at in group.tanks_in_it() {
+                let spot = site.spot(at);
+                let ground = self.height_of(spot);
+                let hull = line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES));
+                met.extend(hull.map(|metres| (Struck::Nobody, metres)));
+            }
+        }
+        met
+    }
+
     /// Whom a bullet hits, if anyone, and how far it gets.
-    fn first_on(&self, line: &Line, but: usize) -> (Option<usize>, f32) {
+    fn first_on(&self, line: &Line, but: usize, others: &[Formation]) -> (Struck, f32) {
         let body = |man: &Fighter| {
             let feet = self.height_of(man.spot) + self.floor(man.spot);
             let is_low = self.keeps_down(man) || self.lies_down(man);
             let head = feet + if is_low { LYING } else { ON_HIS_FEET };
             line.meets(man.spot, HALF_A_MAN, (feet, head))
         };
-        let others = self.fighters.iter().enumerate();
-        let others = others.filter(|(index, man)| *index != but && !man.fallen && man.is_here());
-        let men = others.filter_map(|(index, man)| Some((Some(index), body(man)?)));
+        let own = self.fighters.iter().enumerate();
+        let own = own.filter(|(index, man)| *index != but && !man.fallen && man.is_here());
+        let men = own.filter_map(|(index, man)| Some((Struck::Fighter(index), body(man)?)));
         let hull = |spot: Spot| {
             let ground = self.height_of(spot);
             line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES))
         };
         let tanks = self.tanks.iter().filter_map(|tank| hull(tank.spot));
-        let all = men.chain(tanks.map(|metres| (None, metres)));
+        let tanks = tanks.map(|metres| (Struck::Nobody, metres));
+        let all = men.chain(tanks).chain(self.meets_others(line, others));
         let reach = self.reaches(line);
         let first = all.filter(|(_, metres)| *metres < reach);
         first
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap_or((None, reach))
+            .unwrap_or((Struck::Nobody, reach))
     }
 
     /// How far a bullet gets before it strikes the ground or a tree.
@@ -270,7 +342,7 @@ mod tests {
                 sights,
                 ..looks(0.0, pitch)
             };
-            battle.player_fires(look, 1, random);
+            battle.player_fires(look, &[], 1, random);
             battle.fighters[1].fallen
         });
         shots.count()
@@ -287,7 +359,7 @@ mod tests {
             (std::f32::consts::PI, -0.02, false),
         ] {
             let mut battle = with_a_soviet(20.0);
-            battle.player_fires(looks(heading, pitch), 1, random);
+            battle.player_fires(looks(heading, pitch), &[], 1, random);
             assert_eq!(battle.fighters[1].fallen, falls, "{heading} {pitch}");
             assert_eq!(battle.fighters[0].heading, heading);
             assert_eq!(battle.shots().len(), 1);
@@ -300,7 +372,7 @@ mod tests {
         let mut battle = with_a_soviet(40.0);
         let friend = Fighter::new(Role::Finn(0), Spot::new(0.0, -20.0), 0);
         battle.fighters.push(friend);
-        battle.player_fires(looks(0.0, -0.02), 1, random);
+        battle.player_fires(looks(0.0, -0.02), &[], 1, random);
         let fallen: Vec<_> = battle.fighters.iter().map(|man| man.fallen).collect();
         assert_eq!(fallen, [false, false, true]);
         assert!((battle.shots()[0].to.z + 20.0).abs() < 0.1);
@@ -309,8 +381,98 @@ mod tests {
         battle
             .tanks
             .push(Tank::that_stays(Spot::new(0.0, -30.0), 0));
-        battle.player_fires(looks(0.0, -0.02), 1, random);
+        battle.player_fires(looks(0.0, -0.02), &[], 1, random);
         assert!(!battle.fighters[1].fallen && battle.tanks[0].runs());
+    }
+
+    /// The player on open ground, looking at the belt of the first man of this group 20 metres ahead.
+    fn in_front_of(change: impl Fn(&mut Formation)) -> (Battle, Look, Formation) {
+        let site = Site::in_the_country(Point::from(Terrain::HEADQUARTERS), 0.0);
+        let mut battle = alone();
+        let there = Spot::new(0.0, battle.player().spot.z - 20.0);
+        let mut group = Formation {
+            side: Side::Soviets,
+            number: 7,
+            men: 1,
+            tanks: 0,
+            at: site.point(there),
+            faces: 0.0,
+            in_a_trench: false,
+            tanks_ahead: 0.0,
+            wire: None,
+            bunkers: 0,
+            fights: None,
+            shoots: true,
+            lies_down: false,
+            runs_back: false,
+            gaps: Vec::new(),
+        };
+        change(&mut group);
+        battle.works = Works::on(site);
+        let eye = battle.height_of(battle.player().spot) + battle.player_eyes();
+        let pitch = ((battle.height_of(there) + 0.9 - eye) / 20.0).atan();
+        (battle, looks(0.0, pitch), group)
+    }
+
+    #[test]
+    fn a_bullet_hits_soviets_who_fight_others_and_stops_at_everyone_else() {
+        let random = &mut SeededRandom::new(1);
+        let hit = |battle: &mut Battle, look: Look, group: Formation, now: u64| {
+            battle.player_fires(look, &[group], now, &mut SeededRandom::new(1))
+        };
+        let (mut battle, look, group) = in_front_of(|_| {});
+        let first = hit(&mut battle, look, group.clone(), 1).expect("he is right there");
+        assert_eq!((first.number, first.place, first.at), (7, 0, group.at));
+        let struck = battle.shots()[0].to;
+        assert!((struck.distance(battle.player().spot) - 20.0).abs() < 0.1);
+        // The rifle isn't ready again so soon.
+        assert_eq!(hit(&mut battle, look, group.clone(), 2), None);
+        // Whoever looks past him misses, and so does a shot over someone who lies down.
+        let aside = Look {
+            heading: 0.1,
+            ..look
+        };
+        let (mut battle, ..) = in_front_of(|_| {});
+        assert_eq!(hit(&mut battle, aside, group.clone(), 1), None);
+        let (mut battle, look, group) = in_front_of(|group| group.lies_down = true);
+        assert_eq!(hit(&mut battle, look, group, 1), None);
+        for change in [
+            |group: &mut Formation| group.side = Side::Finns,
+            |group: &mut Formation| {
+                (group.men, group.tanks) = (0, 1);
+            },
+        ] {
+            let (mut battle, look, group) = in_front_of(change);
+            assert_eq!(battle.player_fires(look, &[group], 1, random), None);
+            let struck = battle.shots()[0].to;
+            assert!((struck.distance(battle.player().spot) - 20.0).abs() < 0.1);
+        }
+        // Someone of the platoon's own fight who is closer is hit instead.
+        let (mut battle, look, group) = in_front_of(|_| {});
+        let closer = Spot::new(0.0, battle.player().spot.z - 10.0);
+        let man = Fighter::new(Role::Soviet(0), closer, 0);
+        battle.fighters.push(man);
+        assert_eq!(hit(&mut battle, look, group, 1), None);
+        assert!(battle.fighters[1].fallen);
+    }
+
+    #[test]
+    fn a_shot_from_above_can_hit_soviets_who_fight_others() {
+        let hits = |off_by: f32, change: fn(&mut Formation)| {
+            let shots = (0..400).filter(|seed| {
+                let (mut battle, _, group) = in_front_of(change);
+                let aim = Spot::new(off_by, battle.player().spot.z - 20.0);
+                let hit = battle.player_shoots(aim, &[group], 1, &mut SeededRandom::new(*seed));
+                hit.is_some()
+            });
+            shots.count()
+        };
+        let standing = hits(3.0, |_| {});
+        assert!((100..240).contains(&standing), "{standing}");
+        let lying = hits(3.0, |group| group.lies_down = true);
+        assert!(lying < standing * 4 / 5, "{lying} {standing}");
+        assert_eq!(hits(5.0, |_| {}), 0);
+        assert_eq!(hits(0.0, |group| group.side = Side::Finns), 0);
     }
 
     #[test]
@@ -369,7 +531,7 @@ mod tests {
         let mut fired_at = Vec::new();
         for now in 1..steps_in(40) {
             let before = battle.shots().len();
-            battle.player_fires(looks(0.0, 0.0), now, random);
+            battle.player_fires(looks(0.0, 0.0), &[], now, random);
             if battle.shots().len() > before {
                 fired_at.push(now);
             }
@@ -385,8 +547,8 @@ mod tests {
         let mut battle = alone();
         battle.reload(0);
         assert!(!battle.is_reloading(0));
-        battle.player_fires(looks(0.0, 0.0), 1, random);
-        battle.player_fires(looks(0.0, 0.0), 1 + steps_in(2), random);
+        battle.player_fires(looks(0.0, 0.0), &[], 1, random);
+        battle.player_fires(looks(0.0, 0.0), &[], 1 + steps_in(2), random);
         let now = 1 + steps_in(4);
         assert_eq!(battle.player().rounds_left(now), MAGAZINE - 2);
         battle.reload(now);
@@ -398,7 +560,10 @@ mod tests {
     #[test]
     fn hills_and_trees_stop_bullets() {
         let mut battle = alone();
-        assert_eq!(battle.first_on(&level(&battle, 0.0), 0), (None, REACH));
+        assert_eq!(
+            battle.first_on(&level(&battle, 0.0), 0, &[]),
+            (Struck::Nobody, REACH)
+        );
         // Between the trees of the woods, nobody sees far.
         let areas = Terrain::AREAS.iter();
         let mut middles =
@@ -407,7 +572,11 @@ mod tests {
         let at = middles.find(is_woods).expect("there are woods");
         battle.works = Works::on(Site::in_the_country(at, 0.0));
         let mean = (0..40)
-            .map(|way| battle.first_on(&level(&battle, way as f32 * 0.157), 0).1)
+            .map(|way| {
+                battle
+                    .first_on(&level(&battle, way as f32 * 0.157), 0, &[])
+                    .1
+            })
             .sum::<f32>()
             / 40.0;
         assert!((5.0..150.0).contains(&mean), "{mean}");
@@ -416,7 +585,7 @@ mod tests {
             pitch: -0.5,
             ..level(&battle, 0.0)
         };
-        assert!(battle.first_on(&down, 0).1 < 6.0);
+        assert!(battle.first_on(&down, 0, &[]).1 < 6.0);
     }
 
     fn level(battle: &Battle, heading: f32) -> Line {
@@ -436,7 +605,7 @@ mod tests {
             let tank = Tank::that_stays(Spot::new(0.0, -10.0 - metres), 0);
             battle.tanks.push(tank);
             let before = battle.player().charges;
-            battle.player_fires(looks(heading, 0.0), 1, random);
+            battle.player_fires(looks(heading, 0.0), &[], 1, random);
             assert_eq!(battle.player().charges, before - thrown);
             assert!(thrown == 1 || battle.tanks[0].state != TankState::Destroyed);
         }
@@ -451,7 +620,7 @@ mod tests {
         assert_eq!(battle.player_eyes(), CROUCHES);
         battle.step(steps_in(60), random);
         assert!(battle.keeps_down(battle.player()));
-        battle.player_fires(looks(0.0, 0.0), steps_in(60), random);
+        battle.player_fires(looks(0.0, 0.0), &[], steps_in(60), random);
         battle.step(steps_in(61), random);
         assert!(!battle.keeps_down(battle.player()));
     }

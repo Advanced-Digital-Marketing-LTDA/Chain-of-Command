@@ -53,6 +53,8 @@ pub struct Group {
     pub(crate) told: Option<(u64, Place)>,
     pub(crate) digging: Digging,
     pub(crate) morale: Morale,
+    /// The places of those whom the player shot today, which nobody takes.
+    pub(crate) gaps: Vec<usize>,
 }
 
 /// Where a group goes.
@@ -98,6 +100,7 @@ impl Group {
             radio: GroupRadio::new(men),
             told: None,
             digging: Digging::DONE,
+            gaps: Vec::new(),
             morale: Self::usual_morale(1.0),
         }
     }

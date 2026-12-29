@@ -34,7 +34,7 @@ impl WarSession {
 
     /// The squad that the player leads in person, or -1.
     #[func]
-    fn own_squad(&self) -> i32 {
+    pub fn own_squad(&self) -> i32 {
         let squad = self.session.war().battle().led_in_person();
         squad.map_or(-1, count)
     }
@@ -110,7 +110,7 @@ impl WarSession {
             sights,
         };
         let was_ready = self.seconds_until_ready() == 0.0;
-        self.session.command(Command::Fire(look));
+        self.shoots_among_others(|session, others| session.fires(look, others));
         let war = self.session.war();
         let player = war.battle().player();
         let mut shots = war.battle().shots().iter().rev();

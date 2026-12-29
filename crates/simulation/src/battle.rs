@@ -12,7 +12,9 @@ use crate::skill::{
 };
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::war::steps_in;
-use crate::{Battlefield, Cover, SeededRandom, Site, Tank, TankState, War, Works, wire};
+use crate::{
+    Battlefield, Cover, Formation, Hit, SeededRandom, Site, Tank, TankState, War, Works, wire,
+};
 
 const SQUADS: usize = 3;
 pub(crate) const MEN_IN_A_SQUAD: usize = 13;
@@ -1251,43 +1253,54 @@ impl Battle {
     }
 
     /// The player throws a charge at a tank close by, or shoots at the Soviet nearest to
-    /// where they aim.
-    pub(crate) fn player_shoots(&mut self, aim: Spot, now: u64, random: &mut SeededRandom) {
+    /// where they aim. Returns who was hit of those who fight others.
+    pub(crate) fn player_shoots(
+        &mut self,
+        aim: Spot,
+        others: &[Formation],
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> Option<Hit> {
         let player = self.player_index();
         let leader = self.fighters[player];
         if leader.fallen || leader.ready_at > now {
-            return;
+            return None;
         }
         let aimed_at = |tank: &usize| self.tanks[*tank].spot.distance(aim) <= LEADER_AIM_RADIUS;
         let tank =
             (0..self.tanks.len()).find(|tank| aimed_at(tank) && self.can_throw(player, *tank, now));
         if let Some(tank) = tank {
             self.throw(player, tank, now, random);
-            return;
+            return None;
         }
         let target = self
             .nearest_enemy(leader.role, aim)
             .filter(|target| self.fighters[*target].spot.distance(aim) <= LEADER_AIM_RADIUS);
         self.fighters[player].fires(now, BOLT);
         self.fighters[player].heading = leader.spot.heading_to(aim);
-        match target {
-            Some(target) => {
-                let nerves = if self.nerves.is_some() {
-                    leader.morale.steadiness()
-                } else {
-                    1.0
-                };
-                let aim = LEADER_AIM * leader.shoots() * nerves;
-                self.shoot(leader.spot, target, aim, now, random);
-            }
-            None => self.shots.push(Shot {
-                from: leader.spot,
-                to: aim,
-                weapon: Weapon::Rifle,
-                at: now,
-                ends_above: Shot::AT_THE_BELT,
-            }),
+        let nerves = if self.nerves.is_some() {
+            leader.morale.steadiness()
+        } else {
+            1.0
+        };
+        let hits = LEADER_AIM * leader.shoots() * nerves;
+        if let Some(target) = target {
+            self.shoot(leader.spot, target, hits, now, random);
+            return None;
         }
+        let other = self.nearest_of_the_others(aim, others);
+        let other = other.filter(|(spot, ..)| spot.distance(aim) <= LEADER_AIM_RADIUS);
+        self.shots.push(Shot {
+            from: leader.spot,
+            to: other.map_or(aim, |(spot, ..)| spot),
+            weapon: Weapon::Rifle,
+            at: now,
+            ends_above: Shot::AT_THE_BELT,
+        });
+        let (spot, group, hit) = other?;
+        let closeness = (1.0 - leader.spot.distance(spot) / FURTHEST_SHOT).max(0.0);
+        let exposed = if group.lies_down { LIES_DOWN } else { 1.0 };
+        random.chance(hits * closeness * exposed).then_some(hit)
     }
 
     /// Whoever is close to where a shell lands may be hit, above all if he is on his feet.

@@ -1,7 +1,9 @@
 //! Everyone the Platoon Leader can see beyond their own fight: other platoons, Soviets and the dead.
 
 use godot::prelude::*;
-use simulation::{Dead, Formation, Front, Model, Shot, Side, TankState, UnitBattle, War, Weapon};
+use simulation::{
+    Dead, Formation, Front, Hit, Model, Session, Shot, Side, TankState, UnitBattle, War, Weapon,
+};
 
 use crate::land::{drawn, facing};
 use crate::{WarSession, buffer, by_name, on_the_ground, side_name};
@@ -29,13 +31,21 @@ impl Others {
         }
     }
 
+    /// The player has hit one of them, who falls at once.
+    fn lose(&mut self, hit: Hit) {
+        let mut soviets = self.are.iter_mut().filter(|it| it.side == Side::Soviets);
+        if let Some(group) = soviets.find(|it| it.number == hit.number) {
+            group.loses(hit);
+        }
+    }
+
     /// Everyone where they are now. `part` is how much of the time until the next move is over.
     fn now(&self, part: f32) -> impl Iterator<Item = Formation> {
         self.are.iter().map(move |now| {
             let same = |it: &&Formation| (it.side, it.number) == (now.side, now.number);
             let was = self.were.iter().find(same);
             let was = was.filter(|was| was.at.distance(now.at) < SAME_WITHIN);
-            was.map_or(*now, |was| was.on_the_way_to(now, part))
+            was.map_or_else(|| now.clone(), |was| was.on_the_way_to(now, part))
         })
     }
 }
@@ -181,9 +191,24 @@ pub fn prone(facing: Basis) -> Basis {
 impl WarSession {
     fn near(&self, around: Vector2, within: f32) -> impl Iterator<Item = Formation> {
         let around = crate::land::point_under(around.x, around.y);
+        let all = self.others_now();
+        all.filter(move |it| it.at.distance(around) <= within)
+    }
+
+    fn others_now(&self) -> impl Iterator<Item = Formation> {
         let steps = self.session.sector().steps() % UnitBattle::PIECE;
         let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
-        let all = self.others.now(part);
-        all.filter(move |it| it.at.distance(around) <= within)
+        self.others.now(part)
+    }
+
+    /// Has the player shoot in some way at everyone where they are drawn now.
+    pub fn shoots_among_others(
+        &mut self,
+        shoots: impl FnOnce(&mut Session, &[Formation]) -> Option<Hit>,
+    ) {
+        let others: Vec<Formation> = self.others_now().collect();
+        if let Some(hit) = shoots(&mut self.session, &others) {
+            self.others.lose(hit);
+        }
     }
 }

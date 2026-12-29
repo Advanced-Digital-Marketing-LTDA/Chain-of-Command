@@ -238,6 +238,19 @@ impl UnitBattle {
         }
     }
 
+    /// One of the attackers is shot by someone else, before anyone who is past the line already.
+    pub(crate) fn loses_an_attacker(&mut self) {
+        if let Some(attack) = &mut self.attack {
+            if attack.men > 0 {
+                attack.men -= 1;
+            } else {
+                self.past_the_line -= 1;
+            }
+            attack.fallen += 1;
+            self.soviet_losses += 1;
+        }
+    }
+
     /// Shells that fall anywhere in an area of this many square metres around it.
     pub(crate) fn shell_the_platoon(&mut self, shells: f32, area: f32, random: &mut SeededRandom) {
         let mut falls = |men, left| hits(men as f32, hit_by_shells(left, shells, area), random);
