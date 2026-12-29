@@ -42,15 +42,24 @@ So the whole war is up to about 61 times the pilot. This is what that means, mea
 
 Each step ends with something Andrew can check, a build to play in every step but the second, and starts only when Andrew says so. The tasks are on the board.
 
-### 1. The Soldier
+The order follows what depends on what:
 
-The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19, COC-52, COC-74.
+- **The largest risk comes first,** so it is known early whether the whole war fits in the game.
+- **The rules of fighting are finished at Summa** before the war is built on them. Every change to them means tuning the [calculated battles](adr/0002-full-detail-only-near-the-player.md) again.
+- **The Supreme Commander comes last of the Posts,** once every front and every aircraft they decide about exists.
 
-- They get Orders from their Squad Leader, and can ignore them at the cost of Standing.
-- Whoever runs alone against Orders is shot at by their own squad and by whoever is close enough to see it.
-- AI soldiers get good and poor tactics by skill.
+### 1. Many battles at once
 
-**Done when:** the player can live through a day as a private, and obeying, wandering off and running away each end differently.
+The rules stop being written for Summa alone. The ground, the starting places, the units and the direction of the enemy become data, and one War can hold many Sectors next to each other. This is a new task.
+
+- Units see, fight and move across the border between two Sectors.
+- Sectors are calculated on several cores, and the same seed still gives the same War.
+- A quiet Sector costs almost nothing.
+- Saved games of the full war leave out the long history of events, until the wider monitoring system that is being built can keep it small.
+
+This is the largest risk of phase 2, so everything else waits for it.
+
+**Done when:** Summa still plays exactly as before, and 61 copies of it run side by side at 960× and 60 frames per second on Andrew's machine, within the limits in the table above. **This is the first point to stop or change the plan.**
 
 ### 2. The real forces
 
@@ -61,20 +70,27 @@ A table with a source for every line: each division, brigade and regiment of bot
 
 **Done when:** every unit in the table has a source, and Andrew has approved the numbers.
 
-### 3. Many battles at once
+### 3. The Soldier
 
-The rules stop being written for Summa alone. The ground, the starting places, the units and the direction of the enemy become data, and one War can hold many Sectors next to each other. This is a new task.
+The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19, COC-52, COC-74.
 
-- Units see, fight and move across the border between two Sectors.
-- Sectors are calculated on several cores, and the same seed still gives the same War.
-- A quiet Sector costs almost nothing.
-- Saved games of the full war leave out the long history of events, until the wider monitoring system that is being built can keep it small.
+- They get Orders from their Squad Leader, and can ignore them at the cost of Standing.
+- Whoever runs alone against Orders is shot at by their own squad and by whoever is close enough to see it.
+- AI soldiers get good and poor tactics by skill.
 
-This is the largest risk of phase 2, so it comes before anything is built on it.
+**Done when:** the player can live through a day as a private, and obeying, wandering off and running away each end differently.
 
-**Done when:** Summa still plays exactly as before, and 61 copies of it run side by side at 960× and 60 frames per second on Andrew's machine, within the limits in the table above. **This is the first point to stop or change the plan.**
+### 4. Weapons and jobs
 
-### 4. The ground of the Isthmus
+- Tanks that fight tanks: COC-72.
+- Skills for radio men, engineers and machine gunners: COC-57.
+- [Bullet drop](first-person.md#bullet-drop): COC-79.
+
+They change how men and tanks fight, so they come before the war is built on that.
+
+**Done when:** each works at every Post it touches, and the balance of Summa hasn't moved.
+
+### 5. The ground of the Isthmus
 
 The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Part of COC-17.
 
@@ -86,7 +102,7 @@ The Karelian Isthmus from the border to Viipuri, one to one, made by a program f
 
 **Done when:** Andrew walks from Summa to Taipale without a loading screen, at 60 frames per second, and the small map shows the right place all the way.
 
-### 5. The war on the Isthmus
+### 6. The war on the Isthmus
 
 The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58.
 
@@ -95,17 +111,17 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
 - **Retreat:** the war begins with a fighting withdrawal from the border to the main line, which the pilot doesn't have.
 - **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
-- **Until step 9,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).
+- **Until step 11,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).
 
 **Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it.
 
-### 6. Weather and daylight
+### 7. Weather and daylight
 
-Temperature, clouds, wind, snow, fog, ice and the length of the day, as in [The whole front](whole-front.md#weather). Task: COC-64. It comes here because Supply, aircraft and the generals' plans all depend on it.
+Temperature, clouds, wind, snow, fog, ice and the length of the day, as in [The whole front](whole-front.md#weather). Task: COC-64. Supply, aircraft and the generals' plans all depend on it.
 
 **Done when:** a snowstorm stops an attack or a convoy, a frozen lake opens a way around the line, and the Situation Map says so in time for the player to use it.
 
-### 7. Trains, railheads and raids
+### 8. Trains, railheads and raids
 
 Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55.
 
@@ -114,7 +130,7 @@ Supply starts at national depots and comes by train to railheads, then by truck,
 
 **Done when:** cutting a railway is felt at the front days later, in every division that depended on it, and the Supply Report explains why.
 
-### 8. Corps General and Army General
+### 9. Corps General and Army General
 
 Two Posts with a map and Reports of their own. Tasks: COC-51, COC-50.
 
@@ -125,7 +141,13 @@ Two Posts with a map and Reports of their own. Tasks: COC-51, COC-50.
 
 **Done when:** a wrong Report from one division can make the player move the wrong reserve, and an Order from the Army General changes what a single platoon does the next day.
 
-### 9. The rest of the border, and the way to Helsinki
+### 10. The air
+
+Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole front](whole-front.md#aircraft). Tasks: COC-63, COC-39, COC-71.
+
+**Done when:** a general's request is accepted or refused with a reason, the player sees the aircraft from the ground, and bad weather grounds both sides.
+
+### 11. The rest of the border, and the way to Helsinki
 
 Part of COC-17.
 
@@ -135,27 +157,11 @@ Part of COC-17.
 
 **Done when:** in AI Wars on the whole border the Soviets sometimes take Helsinki and are sometimes held, and a surrounded Soviet division can hold out, break out or surrender.
 
-### 10. Supreme Commander
+### 12. Supreme Commander
 
 Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and decides on big retreats. Task: COC-20. Nobody can remove them until the Leader is in the game.
 
 **Done when:** sending the reserve to one front and not to another decides a War, and the player can follow that decision down to one squad.
-
-### 11. The air
-
-Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole front](whole-front.md#aircraft). Tasks: COC-63, COC-39, COC-71.
-
-**Done when:** a general's request is accepted or refused with a reason, the player sees the aircraft from the ground, and bad weather grounds both sides.
-
-### 12. Weapons and jobs
-
-- Tanks that fight tanks: COC-72.
-- Skills for radio men, engineers and machine gunners: COC-57.
-- [Bullet drop](first-person.md#bullet-drop): COC-79.
-
-None of these needs the others, so any of them can be moved forward.
-
-**Done when:** each works at every Post it touches, and the balance of Summa hasn't moved.
 
 ### 13. Balance and playtest
 
@@ -180,7 +186,7 @@ Whole Wars are played by AI generals, many times, and the skill, tactics and oth
 
 **The maps the ground is drawn from.** Both sources ask for a credit line, so the ground would be the one part of the game that isn't CC0. The Finnish map agency says that [maps older than 70 years may be published freely](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), and also that commercial use of its scans needs permission. The proposal is to use both, name them in the game, and get that permission before the game is sold.
 
-These are proposals too: the order of the steps, Viipuri as the goal until step 9, Summa as a separate start, and 18 of 24.
+These are proposals too: Viipuri as the goal until step 11, Summa as a separate start, and 18 of 24.
 
 ## Not in phase 2
 
