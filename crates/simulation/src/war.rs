@@ -1045,6 +1045,9 @@ impl War {
         if self.battle.engineers_work(self.links.cut_at) && self.links.repair() {
             alerts.push(Alert::WireRepaired);
         }
+        if self.links.cut_at.is_none() && self.battle.engineers_go_back() {
+            self.dispatches.engineers_are_back();
+        }
         if self.leads_itself() {
             self.lead(events.contains(&Event::AttackBeaten));
             if alerts.contains(&Alert::WireCut) && !self.battle.engineer_stands() {

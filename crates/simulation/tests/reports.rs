@@ -358,20 +358,16 @@ fn a_platoon_on_its_own_asks_for_engineers_when_the_wire_is_cut() {
         if play_while(&mut war, |war| war.wire_cut_at().is_some())
             && play_while(&mut war, |war| war.wire_cut_at().is_none())
         {
-            // With engineers there already, it doesn't ask again.
-            let standing = war.battle().fighters().iter();
-            if standing
-                .into_iter()
-                .any(|man| man.role == Role::Engineer && !man.fallen)
-            {
-                let later = &war.dispatches().reports()[before..];
-                assert!(
-                    later
-                        .iter()
-                        .all(|report| report.written.claim != Claim::NeedEngineers)
-                );
-                asked += 1;
-            }
+            // Whoever repaired it has gone back, so it asks again, unless they are still on the way there.
+            let mut men = war.battle().fighters().iter();
+            let still_here = men.any(|man| man.role == Role::Engineer && !man.fallen);
+            let later = &war.dispatches().reports()[before..];
+            let mut later = later
+                .iter()
+                .filter(|report| report.written_at == war.steps());
+            let asks = later.any(|report| report.written.claim == Claim::NeedEngineers);
+            assert_eq!(asks, !still_here);
+            asked += usize::from(asks);
         }
     }
     assert!(asked > 0);

@@ -151,12 +151,21 @@ One system carries every success and loss up and down the chain of command, whet
 | Division General | The guns get a smaller ration, and fire only at attacks that threaten the line |
 | Platoon Leader, Squad Leader and Soldier | Less artillery helps them when they are attacked |
 
+## Engineers who repair bunkers
+
+Andrew added this on 29 December 2026.
+
+- Engineers come from Headquarters to a bunker that was destroyed, just as they come to a cut telephone wire.
+- The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
+- Until then, the pilot rebuilds bunkers out of sight at night.
+
 ## Order of work
 
 1. **Being seen and heard,** because special missions depend on it.
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Special missions.**
 4. **Air command.**
+5. **Engineers who repair bunkers.**
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 

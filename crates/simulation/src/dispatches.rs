@@ -652,6 +652,11 @@ impl Dispatches {
         }
     }
 
+    /// Whoever needs engineers again can ask for them.
+    pub(crate) fn engineers_are_back(&mut self) {
+        self.engineers = None;
+    }
+
     /// Only one is on the way at a time.
     pub(crate) fn send_radio(&mut self, help: RadioHelp, now: u64) {
         if self.radio.is_none_or(|(sent, _)| sent.arrives_at <= now) {

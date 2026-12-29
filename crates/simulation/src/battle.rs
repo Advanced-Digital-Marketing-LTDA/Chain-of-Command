@@ -462,6 +462,8 @@ pub struct Battle {
     in_the_sector: bool,
     /// Which step it is while it is dark.
     dark: Option<u64>,
+    /// Whether engineers have come and gone since midnight.
+    engineers_were_here: bool,
     /// Where the Soviets of this wave wait for the platoon, if they don't come to it.
     they_stay_at: Option<Spot>,
     /// How far men get on skis in one step here, while the platoon is on its way over the country.
@@ -518,6 +520,7 @@ impl Battle {
             old_wrecks: 0,
             in_the_sector: false,
             dark: None,
+            engineers_were_here: false,
             they_stay_at: None,
             on_the_way: None,
             wave_fighting: false,
@@ -884,7 +887,7 @@ impl Battle {
             self.man_comes(usual, random);
         }
         self.is_equipped();
-        if self.engineer_stands() {
+        if self.engineer_stands() || std::mem::take(&mut self.engineers_were_here) {
             self.works.rebuild_a_bunker();
         }
         if !self.wave_fighting {
@@ -1573,7 +1576,7 @@ impl Battle {
         }
     }
 
-    /// Sends the engineers to a cut in the wire, or back to wait for one. Returns whether any of
+    /// Sends the engineers to a cut in the wire, or back to where they came from. Returns whether any of
     /// them is at work.
     pub(crate) fn engineers_work(&mut self, cut_at: Option<Spot>) -> bool {
         let [_, rear] = wire();
@@ -1585,6 +1588,19 @@ impl Battle {
             }
         }
         at_work
+    }
+
+    /// With the wire whole, engineers who are back at the edge of the Battlefield go on to Headquarters.
+    /// Returns whether anyone has left.
+    pub(crate) fn engineers_go_back(&mut self) -> bool {
+        let before = self.fighters.len();
+        let [_, rear] = wire();
+        let has_left =
+            |man: &Fighter| man.role == Role::Engineer && !man.fallen && man.spot.z >= rear.z;
+        self.fighters.retain(|man| !has_left(man));
+        let anyone = self.fighters.len() < before;
+        self.engineers_were_here |= anyone;
+        anyone
     }
 
     /// Whether an engineer who has come can still work.
@@ -2328,7 +2344,7 @@ impl Battle {
     }
 
     /// Each bunker's machine gun fires to the front while someone in there can work it.
-    fn bunkers_shoot(&mut self, now: u64, random: &mut SeededRandom) {
+    pub(crate) fn bunkers_shoot(&mut self, now: u64, random: &mut SeededRandom) {
         for index in 0..self.works.bunkers().len() {
             let bunker = self.works.bunkers()[index];
             let crew = |man: &Fighter| {
@@ -2354,6 +2370,11 @@ impl Battle {
             let firing = &mut self.works.bunkers_mut()[index];
             firing.ready_at = now + random.pick(MACHINE_GUN_RELOAD);
             firing.seen_until = now + STAYS_ENGAGED;
+            for man in &mut self.fighters {
+                if man.role.is_led() && man.is_here() && bunker.holds(man.spot) {
+                    man.flashes_until = now + FLASHES;
+                }
+            }
             if let Some((stranger, _)) = stranger {
                 self.fires_a_burst_at_strangers(bunker.spot, stranger, FINNISH_AIM, now, random);
             } else if let Some(target) = target {

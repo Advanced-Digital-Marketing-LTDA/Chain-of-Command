@@ -105,7 +105,7 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 - The Soviet guns fire before an attack as long as they have the shells. Trucks bring them, as [Logistics](logistics.md#what-the-pilot-uses) describes.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
-- A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
+- A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark. Engineers go back to Headquarters once nothing is left to repair, and can be sent again.
 
 ## What part 3 uses
 

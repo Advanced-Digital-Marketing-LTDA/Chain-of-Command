@@ -158,8 +158,8 @@ fn the_player_hears_when_a_link_is_lost_or_found() {
 }
 
 #[test]
-fn engineers_come_when_asked_and_mend_the_wire() {
-    let (mut mended, mut waited) = (0, 0);
+fn engineers_come_when_asked_mend_the_wire_and_go_back() {
+    let (mut mended, mut went) = (0, 0);
     for seed in 0..36 {
         let mut war = leader(seed);
         if !play_until(&mut war, Alert::WireCut) || war.battle().leader().fallen {
@@ -203,17 +203,22 @@ fn engineers_come_when_asked_and_mend_the_wire() {
                 (walk + 5 * MINUTE..=walk + 5 * MINUTE + 5).contains(&took),
                 "{took}"
             );
+            // They walk back the same way, and go on to Headquarters. Others can be asked for after that.
+            let stand = |war: &War| engineers(war).iter().any(|man| !man.fallen);
+            let was_there = stand(&war);
+            let gone_at = war.steps() + walk + 5;
             if play_while(&mut war, |war| {
-                war.wire_cut_at().is_none() && war.steps() < arrived + 10 * MINUTE
+                war.wire_cut_at().is_none() && war.steps() < gone_at
             }) && war.wire_cut_at().is_none()
+                && was_there
             {
-                waited += 1;
-                let standing = engineers(&war).into_iter().filter(|man| !man.fallen);
-                assert!(standing.into_iter().all(|man| man.spot.z == 97.0));
+                went += 1;
+                assert!(!stand(&war));
+                assert_eq!(war.dispatches().engineers(), None);
             }
         }
     }
-    assert!(mended >= 3 && waited >= 2, "{mended} and {waited}");
+    assert!(mended >= 3 && went >= 2, "{mended} and {went}");
 }
 
 #[test]
