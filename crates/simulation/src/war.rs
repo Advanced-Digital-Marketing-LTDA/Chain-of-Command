@@ -135,7 +135,7 @@ pub struct War {
     /// Whether the company of the platoon runs short of something.
     runs_short: bool,
     /// Whether Headquarters has just agreed to send it supplies first.
-    gets_supplies: bool,
+    pub(crate) gets_supplies: bool,
     leader_fell_at: Option<u64>,
     /// Where a shell of the Finnish guns lands on this step.
     our_shell: Option<Spot>,
@@ -1242,11 +1242,11 @@ impl War {
                     self.dispatches.send_reserve(now);
                 }
             }
-            Claim::NeedEngineers if self.relations.gets_engineers() => {
+            Claim::NeedEngineers if self.relations.gets_support() => {
                 self.dispatches.send_engineers(now)
             }
-            Claim::NeedSupplies if self.relations.gets_engineers() => self.gets_supplies = true,
-            Claim::NeedRadio(help) if self.relations.gets_engineers() => {
+            Claim::NeedSupplies if self.relations.gets_support() => self.gets_supplies = true,
+            Claim::NeedRadio(help) if self.relations.gets_support() => {
                 self.dispatches.send_radio(help, now);
             }
             _ => {}
@@ -1656,5 +1656,26 @@ mod tests {
         assert!(!war.radio_works());
         war.step();
         assert_eq!(war.radio_help(), None);
+    }
+
+    #[test]
+    fn headquarters_sends_supplies_first_to_whoever_asks_unless_they_are_punished() {
+        for (punishment, gets) in [(None, true), (Some(Punishment::WorseSupport), false)] {
+            let mut relations = Relations::new(1);
+            relations.punishment = punishment;
+            let mut war = War::on(1, Post::PlatoonLeader, relations);
+            let news = News {
+                claim: Claim::NeedSupplies,
+                losses: 0,
+            };
+            war.command(Command::Report { news, runners: 1 });
+            let hours = steps_in(60 * 60);
+            let asked = (0..hours).any(|_| {
+                war.step();
+                war.asked_for_supplies()
+            });
+            assert_eq!(asked, gets, "{punishment:?}");
+            assert!(!war.asked_for_supplies());
+        }
     }
 }

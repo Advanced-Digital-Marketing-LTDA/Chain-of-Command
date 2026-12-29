@@ -15,7 +15,7 @@ use crate::war::steps_in;
 use crate::{Place, SeededRandom, Spot, Terrain};
 
 /// A 37 mm shell with its case and its part of the crate, in kg.
-const A_SHELL_WEIGHS: f32 = 2.0;
+const ITS_SHELL_WEIGHS: f32 = 2.0;
 /// Twelve aimed rounds a minute.
 const RELOAD: u64 = steps_in(5);
 /// Chance that a round stops a light tank right in front of the gun. It falls to nothing at the furthest
@@ -248,7 +248,17 @@ impl Sector {
             .filter(|(at, _)| its.contains(&(*at).into()));
         let lacks: u32 = guns.map(|(_, gun)| gun.lacks()).sum();
         let kept = its.len() as u32 * TankGun::KEEPS;
-        (lacks as f32 * A_SHELL_WEIGHS, kept as f32 * A_SHELL_WEIGHS)
+        (
+            lacks as f32 * ITS_SHELL_WEIGHS,
+            kept as f32 * ITS_SHELL_WEIGHS,
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tank_guns_are_empty(&mut self) {
+        for (_, gun) in &mut self.tank_guns {
+            (gun.armor_piercing, gun.high_explosive) = (0, 0);
+        }
     }
 
     /// They take what they lack from these shells, in kg.
@@ -256,9 +266,9 @@ impl Sector {
         let its: Vec<Place> = self.tank_guns_of(unit).collect();
         for (at, gun) in &mut self.tank_guns {
             if its.contains(&(*at).into()) {
-                let takes = gun.lacks().min((*shells / A_SHELL_WEIGHS) as u32);
+                let takes = gun.lacks().min((*shells / ITS_SHELL_WEIGHS) as u32);
                 gun.takes(takes);
-                *shells -= takes as f32 * A_SHELL_WEIGHS;
+                *shells -= takes as f32 * ITS_SHELL_WEIGHS;
             }
         }
     }

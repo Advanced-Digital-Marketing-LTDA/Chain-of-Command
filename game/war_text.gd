@@ -114,8 +114,8 @@ const GOODS: Dictionary[String, String] = {
 	"fuel": "fuel",
 	"shells": "shells",
 }
-## The roads behind the line, as they are numbered.
-const ROADS: Array[String] = ["the Summa road", "the Lähde road", "the road behind the line"]
+## The roads of the map, as they are numbered.
+const ROADS: Array[String] = ["the Summa road", "the Lähde road", "the road behind the line", "the road along the Soviet guns"]
 const PRIORITIES: Dictionary[String, String] = {
 	"high": "Supplies first",
 	"normal": "As usual",

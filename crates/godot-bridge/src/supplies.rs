@@ -108,7 +108,7 @@ fn numbers(all: &[usize]) -> PackedInt32Array {
 #[godot_api(secondary)]
 impl WarSession {
     /// The newest Supply Report, or nothing before the first one. Goods are in kg by name, companies are
-    /// numbers in `units()`, and roads are numbers from 0 to 2. `short` has the names of what each company runs
+    /// numbers in `units()`, and roads are numbers from 0 to 3. `short` has the names of what each company runs
     /// short of.
     #[func]
     fn supply_report(&self) -> VarDictionary {

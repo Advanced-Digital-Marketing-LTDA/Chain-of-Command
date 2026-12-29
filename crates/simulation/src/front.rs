@@ -539,6 +539,7 @@ impl Front {
         self.sector.take_by_hand(self.platoon, at);
         let usual = usual_morale(self.war.relations(), &self.sector, self.platoon.0);
         self.war.is_led_again(men, morale, usual);
+        self.starts_with_what_there_is();
         // Its company passes on where it wants the platoon now, if that has changed.
         self.post = self.belongs_at();
         self.goes_on_from(at);
@@ -1449,6 +1450,18 @@ mod tests {
     }
 
     #[test]
+    fn a_leader_who_comes_back_finds_only_the_rounds_that_are_left() {
+        let mut front = Front::new(1);
+        front.switch();
+        front.sector.units[PLATOON.0].stores.goods = crate::Goods::default();
+        front.switch();
+        let finns = front.war.battle().fighters().iter();
+        assert!(finns.clone().count() > 0);
+        assert_eq!(finns.map(|it| it.kit.spare()).sum::<u32>(), 0);
+        assert_eq!(front.war.battle().rations.ours, 0);
+    }
+
+    #[test]
     fn a_leader_who_asks_for_supplies_gets_them_first() {
         let mut front = Front::new(1);
         assert!(!front.war.runs_short());
@@ -1458,19 +1471,10 @@ mod tests {
         }
         assert!(front.war.runs_short());
         assert_eq!(front.sector.priority(PLATOON.0), Priority::Normal);
-        front.command(Command::Report {
-            news: crate::News {
-                claim: crate::Claim::NeedSupplies,
-                losses: 0,
-            },
-            runners: 1,
-        });
-        for _ in 0..steps_in(2 * 60 * 60) {
+        front.war.gets_supplies = true;
+        for _ in 0..UnitBattle::PIECE {
             front.step();
-            if front.sector.priority(PLATOON.0) == Priority::High {
-                return;
-            }
         }
-        panic!("nobody sends it supplies");
+        assert_eq!(front.sector.priority(PLATOON.0), Priority::High);
     }
 }
