@@ -20,7 +20,7 @@ const ALERTS: Dictionary[String, String] = {
 	"tank_gun_lost": "A tank has destroyed your anti-tank gun.",
 	"reserve_arrived": "The reserve squad has arrived. Press 5 to choose it.",
 	"new_men_arrived": "A truck has brought new men for your platoon.",
-	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
+	"engineers_arrived": "Two engineers have arrived. They repair the wire and then go back to Headquarters.",
 	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",
 	"wire_repaired": "The telephone works again.",
 	"radio_lost": "The radio is lost. You can ask for another in a Report.",

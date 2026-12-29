@@ -155,7 +155,18 @@ impl War {
         } else {
             let mut because = self.trace.is_over(Thing::OwnWire);
             because.extend(self.trace.why(Thing::Engineers(platoon)));
-            self.happens(platoon, What::WireIsMended, because);
+            let id = self.happens(platoon, What::WireIsMended, because);
+            self.trace.is_because(Thing::Repairs(platoon), [id]);
+        }
+    }
+
+    /// The first of the engineers has left. The other one leaves with him.
+    pub(crate) fn engineers_have_left(&mut self) {
+        let platoon = self.trace.platoon();
+        let mut why = self.trace.is_over(Thing::Engineers(platoon));
+        why.extend(self.trace.is_over(Thing::Repairs(platoon)));
+        if !why.is_empty() {
+            self.happens(platoon, What::EngineersGoBack, why);
         }
     }
 
@@ -518,7 +529,14 @@ mod tests {
         let here = war.help_is_there(Thing::Engineers, What::EngineersArrive);
         assert_eq!(war.trace.get(here).causes, [sent]);
         war.wire_changes(false);
-        assert_eq!(last(&war).1.causes, [cut, here]);
+        let (mended, event) = last(&war);
+        assert_eq!(event.causes, [cut, here]);
+        war.engineers_have_left();
+        let (back, event) = last(&war);
+        assert_eq!(event.what, What::EngineersGoBack);
+        assert_eq!(event.causes, [here, mended]);
+        war.engineers_have_left();
+        assert_eq!(last(&war).0, back, "both leave together");
         war.radio_changes(true);
         assert_eq!(last(&war).1.causes, [lost]);
         assert!(war.links_are_down().is_empty());

@@ -156,6 +156,7 @@ pub enum What {
     RadioIsLost,
     RadioWorks,
     EngineersArrive,
+    EngineersGoBack,
     ReplacementArrives,
     /// What someone's men or commander think of whoever leads them, from and to.
     Trusts(i32, i32),
@@ -253,6 +254,8 @@ pub(crate) enum Thing {
     RadioLost(Who),
     /// The last help sent to someone.
     Engineers(Who),
+    /// What engineers have last repaired there.
+    Repairs(Who),
     Radio(Who),
     Reserve(Who),
     Replacement(Who),

@@ -191,6 +191,7 @@ impl Band {
 
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
+        self.battle.sees_the_clock(now);
         self.battle.shots_fade(now);
         if self.looks_around(now) {
             self.sees_who_is_there(now, random);
@@ -200,6 +201,11 @@ impl Band {
             let battle = &mut self.battle;
             battle.everyone_shoots(now, random);
             battle.tanks_shoot(now, random, &mut Vec::<Event>::new());
+            // Tanks see further than men, and the men look for whoever their tank fires at.
+            let mut shells = battle.shots.iter().filter(|it| it.weapon == Weapon::Cannon);
+            if let Some(shell) = shells.find(|it| it.at == now) {
+                self.looks_at = Some((shell.to, now + LOOKS_FOR));
+            }
             battle.fight_strangers_hand_to_hand(LOOKS_EVERY, now, random);
             battle.squad_leaders_throw(now, random);
             battle.tend_the_wounded(now);
@@ -465,7 +471,7 @@ impl Front {
     }
 
     /// The sector hears who has fallen, and they lie where they fell.
-    fn bands_lose_their_fallen(&mut self) {
+    pub(crate) fn bands_lose_their_fallen(&mut self) {
         for index in 0..self.bands.len() {
             let who = self.bands[index].who;
             let first = self.bands[index].first();
@@ -498,9 +504,14 @@ impl Front {
                 self.sector.tanks_are_lost(group, lost, &because);
             }
         }
-        let first = |band: &Band| band.first();
-        self.bands
-            .retain(|it| it.battle.fighters.len() > first(it) || !it.battle.tanks.is_empty());
+        let sector = &mut self.sector;
+        self.bands.retain(|it| {
+            let is_here = it.battle.fighters.len() > it.first() || !it.battle.tanks.is_empty();
+            if !is_here && let Who::Soviets(group) = it.who {
+                sector.is_busy(group, false);
+            }
+            is_here
+        });
     }
 
     /// The player goes somewhere else, or leads nobody any more.
@@ -527,6 +538,9 @@ impl Front {
             let men = band.battle.fighters[1..].iter();
             let spots = men.map(|man| band.site.moved(man.spot, &self.site));
             self.war.battle.comes_from = spots.collect();
+            let tanks = band.battle.tanks.iter();
+            let spots = tanks.map(|tank| band.site.moved(tank.spot, &self.site));
+            self.war.battle.tanks_come_from = spots.collect();
         }
     }
 }
@@ -534,6 +548,7 @@ impl Front {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::day::NOON;
     use crate::ground::LINE;
     use crate::soviets::Doing;
     use crate::terrain::Point;
@@ -545,7 +560,13 @@ mod tests {
     /// The player with their squad 400 metres in front of the platoon, and one group of Soviets that rests
     /// this many metres from them. Nobody else is around.
     fn behind_the_lines(seed: u64, metres: f32) -> Front {
+        behind_the_lines_at(NOON, seed, metres)
+    }
+
+    fn behind_the_lines_at(now: u64, seed: u64, metres: f32) -> Front {
         let mut front = Front::of_a_squad_leader(seed);
+        front.sector.steps = now;
+        front.war.goes_on_at(now);
         for group in &mut front.sector.army.groups {
             (group.men, group.tanks) = (0, 0);
         }
@@ -627,6 +648,28 @@ mod tests {
     }
 
     #[test]
+    fn nobody_is_seen_further_off_at_night_than_the_player_sees_until_someone_fires() {
+        const MIDNIGHT: u64 = 0;
+        let is_seen = |front: &mut Front| {
+            for _ in 0..steps_in(2) {
+                front.step();
+            }
+            front.bands()[0].is_alarmed
+        };
+        assert!(is_seen(&mut behind_the_lines_at(NOON, 1, 60.0)));
+        assert!(is_seen(&mut behind_the_lines_at(MIDNIGHT, 1, 40.0)));
+        let mut front = behind_the_lines_at(MIDNIGHT, 1, 60.0);
+        assert!(!is_seen(&mut front));
+        let up = Look {
+            heading: 0.0,
+            pitch: 1.0,
+            sights: true,
+        };
+        front.fires(up, &[]);
+        assert!(is_seen(&mut front));
+    }
+
+    #[test]
     fn men_who_keep_down_shoot_only_once_they_are_found() {
         for (metres, shoots) in [(60.0, false), (20.0, true)] {
             let mut front = behind_the_lines(1, metres);
@@ -634,7 +677,8 @@ mod tests {
             let mut shot = false;
             for _ in 0..steps_in(10) {
                 front.step();
-                shot |= !front.war().battle().shots().is_empty();
+                let mut shots = front.war().battle().shots().iter();
+                shot |= shots.any(|shot| shot.weapon != Weapon::Cannon);
             }
             assert_eq!(shot, shoots, "{metres}");
         }
@@ -661,7 +705,7 @@ mod tests {
 
     #[test]
     fn soviets_look_for_whoever_shoots_at_them_from_hiding() {
-        let mut front = behind_the_lines(1, 80.0);
+        let mut front = behind_the_lines_at(0, 1, 80.0);
         hides(&mut front);
         for _ in 0..MINUTE {
             front.step();
@@ -755,6 +799,8 @@ mod tests {
     #[test]
     fn a_platoon_shoots_at_soviets_who_come_by_and_stays_where_it_is() {
         let mut front = Front::new(2);
+        front.sector.steps = NOON;
+        front.war.goes_on_at(NOON);
         for group in &mut front.sector.army.groups {
             (group.men, group.tanks) = (0, 0);
         }

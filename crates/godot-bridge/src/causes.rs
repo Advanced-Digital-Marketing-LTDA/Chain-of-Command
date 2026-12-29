@@ -87,7 +87,8 @@ fn matter(what: What) -> &'static str {
         | What::WireIsMended
         | What::RadioIsLost
         | What::RadioWorks
-        | What::EngineersArrive => "messages",
+        | What::EngineersArrive
+        | What::EngineersGoBack => "messages",
         What::IsAttacked { .. }
         | What::Attacks(_)
         | What::FightEnds(_)
@@ -355,6 +356,7 @@ fn words(what: What) -> String {
         What::RadioIsLost => "its radio is lost".into(),
         What::RadioWorks => "its radio works again".into(),
         What::EngineersArrive => "engineers arrive".into(),
+        What::EngineersGoBack => "its engineers go back to Headquarters".into(),
         What::ReplacementArrives => "a new commander arrives".into(),
         What::Trusts(from, to) => changes("Trust in its leader", from, to),
         What::Stands(from, to) => changes("Standing of its leader", from, to),

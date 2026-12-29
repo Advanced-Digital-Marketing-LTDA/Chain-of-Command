@@ -656,6 +656,11 @@ impl Unit {
         self.dispatches.send_engineers(now);
     }
 
+    pub(crate) fn engineers_go_back(&mut self) {
+        self.has_engineers = false;
+        self.dispatches.engineers_are_back();
+    }
+
     /// Where its commander is: with the middle platoon, or with whoever is left.
     pub(crate) fn command_post(&self) -> Point {
         self.platoons[self.leading_platoon()].at
