@@ -57,11 +57,8 @@ const SHADOWS_IN_PERSON := 130.0
 const SHOWN_IN_PERSON := 12.0
 ## From above, the player hears from this high over the ground, as part of what the camera shows.
 const HEARS_FROM := 0.35
-## What headquarters or the front has to say, by Post. It comes over the telephone.
-const RINGS: Dictionary[String, String] = {
-	"general": "report_arrived",
-	"platoon_leader": "order_arrived",
-}
+## In seconds.
+const SILENT_BEFORE_THE_END := 0.15
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -122,11 +119,20 @@ var _sounds := Sounds.new()
 
 ## Leaving the game is no way back either.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and war != null and not war.reloads():
+	if what != NOTIFICATION_WM_CLOSE_REQUEST:
+		return
+	if war != null and not war.reloads():
 		_save_over_this_war()
+	# The engine takes a moment to let go of what was playing.
+	set_process(false)
+	_sounds.fall_silent()
+	await get_tree().create_timer(SILENT_BEFORE_THE_END).timeout
+	get_tree().quit()
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	_sounds.lost.connect(_hud.announce.bind("The sound output is gone. Save, then start the game again to hear it."))
 	add_child(_snow)
 	add_child(_sounds)
 	_eyes.sounded.connect(_sounds.play_own)
@@ -163,9 +169,9 @@ func _process(delta: float) -> void:
 			_start_over("You have fallen.")
 			continue
 		_hud.announce(ALERTS[alert])
-		if alert == RINGS.get(war.post()) and war.wire_cuts().is_empty():
-			_sounds.play_own("telephone")
 		if alert == "order_arrived":
+			if war.post() == "platoon_leader" and war.wire_cuts().is_empty():
+				_sounds.play_own("telephone")
 			war.set_paused(true)
 			_leader.open_order()
 		if alert == "battle_over":

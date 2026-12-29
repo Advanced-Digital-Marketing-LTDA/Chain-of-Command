@@ -74,6 +74,11 @@ func _run() -> void:
 	var sounds := Sounds.new()
 	sounds._hear_shots(PackedFloat32Array([0.0, 0.0, 90.0, 0.0, 0.0, 200.0, 0.02, 0.0]), 0.0200000003)
 	_check(sounds._under_way.is_empty(), "a shot that was heard at the last moment isn't heard again")
+	var told := [0]
+	sounds.lost.connect(func() -> void: told[0] += 1)
+	for silent_for: float in [0.1, 4.0, 5.0]:
+		sounds._notice_silence(silent_for)
+	_check(told[0] == 1, "the player is told once when the sound output is gone")
 	sounds.free()
 
 	if not _failed:

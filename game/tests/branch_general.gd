@@ -87,6 +87,7 @@ func play() -> void:
 	await frames(2)
 	var report: Dictionary = _arrived().filter(_is_news)[0]
 	check(reads(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)), "the General sees what the Report says")
+	check(not game._sounds.heard.has("telephone"), "and nothing rings for it")
 	await fast_forward_until(func() -> bool: return not war.known_enemies().is_empty())
 	await fast_forward_until(func() -> bool: return not war.supply_report().is_empty())
 	await frames(2)

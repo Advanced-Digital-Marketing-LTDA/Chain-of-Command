@@ -147,7 +147,7 @@ Both views use one set of simple low-poly models. The dead stay on the ground, w
 - Shots and shells sound from where they are, and later the farther off they are: sound travels 320 metres a second. From far away only the deep notes and the echo are left.
 - A bullet that passes within 4 metres is heard.
 - The fight can be heard at normal speed only.
-- An Order to the Platoon Leader and a Report to the Branch General ring the field telephone, unless a shell has cut the wire.
+- An Order to the Platoon Leader rings the field telephone, unless a shell has cut the wire. Reports arrive without a sound.
 - The **Sound** button at the top turns all sound on or off.
 
 [Models and sounds](assets.md) lists every one of them, with its source and license.

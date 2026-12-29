@@ -3,6 +3,10 @@ extends Node3D
 ## Everything that can be heard. Shots and shells sound where they are, later the further off they are.
 ## art/sounds.py makes the sounds.
 
+## The engine has stopped playing anything, which it can't start again. It does so when the sound output that
+## was in use goes away.
+signal lost
+
 const FOLDER := "res://sounds/%s.ogg"
 ## In metres a second.
 const TRAVELS := 320.0
@@ -24,6 +28,8 @@ const VERSIONS := 3
 ## How loud the loudest of them are, in decibels, so that many can sound at once.
 const LOUDEST := -3.0
 const STEPS := 5
+## The engine mixes sound many times a second, unless it has stopped for good. In seconds.
+const LOST_AFTER := 3.0
 ## In seconds.
 const ROUNDED := 0.00001
 ## Those that sound different from far away.
@@ -52,6 +58,7 @@ var _own := AudioStreamPlayer.new()
 ## What has been fired but hasn't been heard yet: its name, where it is and in how many seconds it arrives.
 var _under_way: Array[Dictionary] = []
 var _heard_until := 0.0
+var _is_lost := false
 
 
 func _init() -> void:
@@ -79,6 +86,16 @@ func _ready() -> void:
 	# Many at once would be louder than what a speaker can play.
 	if AudioServer.get_bus_effect_count(0) == 0:
 		AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
+
+
+func _process(_delta: float) -> void:
+	_notice_silence(AudioServer.get_time_since_last_mix())
+
+
+func _notice_silence(lasts: float) -> void:
+	if not _is_lost and lasts > LOST_AFTER:
+		_is_lost = true
+		lost.emit()
 
 
 ## The player hears from here.
