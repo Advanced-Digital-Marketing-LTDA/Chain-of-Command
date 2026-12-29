@@ -246,6 +246,6 @@ These are what a good one does.
 
 **Balance**
 
-- The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men.
+- The Finns won the first battle of Summa, so they should usually win here too: about 18 of 24 battles. Skill and tactics decide that, not the number of men. This is for the pilot only: over [the whole front](whole-front.md#balance), the Soviets win most of the time.
 - In 96 simulated battles, an AI Branch General won 76, lost 19 and was still fighting after 15 days in one, which is about 19 of 24. The battles took about six days.
 - One who does nothing loses at least 21 of 24.

@@ -28,6 +28,11 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 - Lost men and equipment trickle back, as in the pilot. A country can only run out of them once [the Leader](command-levels.md#when-each-level-comes) is in the game.
 - There are no peace talks until then either. The Soviets win by taking Helsinki. Finland wins when the Soviets have too few men left to attack.
 
+## Balance
+
+- Over the whole front and the whole War, the Soviets win most of the time and the Finns lose most of the time. The pilot is the opposite, because [the Finns won the first battle of Summa](situation-map.md).
+- As in the pilot, the numbers of men and equipment stay historical. Skill, tactics and the other modifiers set the balance.
+
 ## Aircraft
 
 - The number of flights is the historical one. Finland flew [about 5,900 combat sorties, and the Soviets 83,000 to 100,000](https://www.oocities.org/finnmilpge/fmp_faf_statistics39_40.html), 63% of them over the Isthmus. Over the 105 days of the war, that is about 57 a day against 800 to 950.
