@@ -24,6 +24,8 @@ const VERSIONS := 3
 ## How loud the loudest of them are, in decibels, so that many can sound at once.
 const LOUDEST := -3.0
 const STEPS := 5
+## In seconds.
+const ROUNDED := 0.00001
 ## Those that sound different from far away.
 const FROM_FAR: Array[String] = ["rifle", "burst", "cannon", "explosion"]
 const WEAPONS: Dictionary[int, String] = {0: "rifle", 1: "burst", 2: "cannon", 3: "grenade", 4: "grenade"}
@@ -132,16 +134,22 @@ func hear(war: WarSession, view: BattlefieldView, delta: float) -> void:
 		return
 	_hear_shots(view.gunfire, passed)
 	for burst in view.bursts:
-		if burst.w < passed:
+		if _is_new(burst.w, passed):
 			_send("explosion", Vector3(burst.x, burst.y, burst.z))
 	_arrive(delta)
+
+
+## Whether something this old hasn't been heard before. Ages are rounded, so that one which was new at the
+## last moment may seem a tiny bit younger than it is.
+func _is_new(age: float, passed: float) -> bool:
+	return age < passed - ROUNDED
 
 
 func _hear_shots(shots: PackedFloat32Array, passed: float) -> void:
 	for row in range(0, shots.size(), Gunfire.ROW):
 		var weapon := int(shots[row + 7])
 		var age := shots[row + 6] - (Gunfire.FUSE if weapon == Gunfire.GRENADE else 0.0)
-		if age < 0.0 or age >= passed:
+		if age < 0.0 or not _is_new(age, passed):
 			continue
 		var from := Vector3(shots[row], shots[row + 1], shots[row + 2])
 		var to := Vector3(shots[row + 3], shots[row + 4], shots[row + 5])

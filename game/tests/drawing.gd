@@ -71,6 +71,11 @@ func _run() -> void:
 	DirAccess.remove_absolute(SAVE)
 	_check(game.war.leader_place() == loaded, "loading brings back where it was")
 
+	var sounds := Sounds.new()
+	sounds._hear_shots(PackedFloat32Array([0.0, 0.0, 90.0, 0.0, 0.0, 200.0, 0.02, 0.0]), 0.0200000003)
+	_check(sounds._under_way.is_empty(), "a shot that was heard at the last moment isn't heard again")
+	sounds.free()
+
 	if not _failed:
 		print("PASSED")
 	quit(1 if _failed else 0)
