@@ -17,8 +17,8 @@ use crate::{
 /// What a truck of the time carries, in kg, and what a man weighs with everything he has on him.
 const CARRIES: f32 = 1_500.0;
 const A_MAN_WEIGHS: f32 = 75.0;
-/// Trucks of each side here. Those that are lost are replaced one by one, each midnight.
-const TRUCKS: usize = 12;
+/// Trucks of each side here, Finns first. Those that are lost are replaced one by one, each midnight.
+const TRUCKS: [usize; 2] = [12, 6];
 /// How long it takes to load a truck by hand or to unload it, and how many a depot can load at a time.
 const LOADS_FOR: u64 = steps_in(40 * 60);
 const LOADED_AT_A_TIME: usize = 6;
@@ -49,7 +49,7 @@ const WRITES_EVERY: u64 = 6 * HOUR;
 /// Shells that the guns of each side keep beside them, Finns first.
 const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
 /// Shells for the Soviet guns that come each midnight.
-const SOVIET_SHELLS_A_DAY: f32 = 2_400.0;
+const SOVIET_SHELLS_A_DAY: f32 = 1_000.0;
 /// Fire rations for each man that come each midnight.
 const FIRE_RATIONS_A_DAY: f32 = 2.0;
 /// Fuel for the trucks of a side that comes each midnight, in kg.
@@ -301,7 +301,7 @@ impl Convoys {
                 .filter(|index| depots[*index].side == side)
                 .collect();
             let depots = &depots;
-            (0..TRUCKS).map(move |truck| {
+            (0..TRUCKS[number(side)]).map(move |truck| {
                 let depot = own[truck % own.len()];
                 Truck::waiting(depot, side, depots[depot].at)
             })
@@ -342,7 +342,7 @@ impl Convoys {
             depot.men += men / held.len() + usize::from(place < men % held.len());
         }
         let trucks = self.trucks.iter().filter(|truck| truck.side == side);
-        if trucks.count() < TRUCKS {
+        if trucks.count() < TRUCKS[number(side)] {
             let at = self.depots[held[0]].at;
             self.trucks.push(Truck::waiting(held[0], side, at));
         }
@@ -646,6 +646,7 @@ impl Sector {
                 company
                     .stores
                     .takes_from(&mut truck.goods, company.standing(), 0);
+                self.tank_guns_take(unit, &mut truck.goods[Good::Shells]);
                 let men = truck.men;
                 while truck.men > 0 && self.man_joins(unit) {
                     truck.men -= 1;
@@ -796,11 +797,13 @@ impl Sector {
         let needs = companies.filter_map(|(index, unit)| {
             let told = unit.believed_at(self.steps);
             let at = told.middle()?;
-            let kept = Goods::kept_by(told.men, 0);
+            let mut kept = Goods::kept_by(told.men, 0);
+            let mut wants = kept.beyond(told.goods);
+            (wants[Good::Shells], kept[Good::Shells]) = self.tank_guns_lack(index);
             Some(Need {
                 to: To::Unit(index),
                 at: at.into(),
-                wants: kept.beyond(told.goods),
+                wants,
                 kept,
                 men: (PLATOONS * PLATOON).saturating_sub(told.men),
                 priority: self.convoys.priorities[index],
@@ -912,4 +915,431 @@ fn takes_metres(mut from: Point, way: &[Point]) -> f32 {
         from = to;
     }
     metres
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Claim, Group, SectorCommand};
+
+    const RIGHT: usize = 7;
+    const RESERVE: usize = 8;
+    const MINUTE: u64 = steps_in(60);
+
+    /// A quiet night without Soviets, except this group where it is told to be.
+    fn quiet(at: Option<Point>) -> Sector {
+        let mut sector = Sector::new(1);
+        sector.army.groups.clear();
+        sector
+            .army
+            .groups
+            .extend(at.map(|at| Group::arriving(50, 0, at)));
+        sector
+    }
+
+    /// The trucks of the Finns go on alone, and nobody eats.
+    fn drive_on(sector: &mut Sector, minutes: u64) {
+        for _ in 0..minutes * MINUTE / UnitBattle::PIECE {
+            sector.steps += UnitBattle::PIECE;
+            sector.convoys_go_on();
+            if sector.steps.is_multiple_of(MINUTE) {
+                sector.runs_the_convoys();
+            }
+        }
+    }
+
+    fn in_the_depots(sector: &Sector, side: Side) -> Goods {
+        let mut all = Goods::default();
+        for depot in sector.convoys.depots.iter().filter(|it| it.side == side) {
+            all += depot.goods;
+        }
+        all
+    }
+
+    fn own_trucks(sector: &Sector) -> Vec<&Truck> {
+        let trucks = sector.trucks().iter();
+        trucks.filter(|it| it.side() == Side::Finns).collect()
+    }
+
+    /// This company has nothing left, and the Staff knows it.
+    fn has_nothing(sector: &mut Sector, unit: usize) {
+        sector.units[unit].stores.goods = Goods::default();
+        sector.units[unit].everyone_knows_what_it_has();
+    }
+
+    #[test]
+    fn a_company_that_runs_short_writes_and_a_truck_brings_what_it_lacks() {
+        let mut sector = Sector::new(1);
+        let all = sector.units[RESERVE].goods();
+        sector.units[RESERVE].stores.goods = all.times(0.1);
+        while own_trucks(&sector)
+            .iter()
+            .all(|it| it.doing == Doing::Waiting)
+        {
+            sector.step();
+        }
+        let mut reports = sector.units[RESERVE].dispatches().reports().iter();
+        assert!(reports.any(|it| it.written.claim == Claim::NeedSupplies
+            && it.has_arrived(sector.steps())));
+        let left = sector.steps();
+        let truck = own_trucks(&sector)[0].clone();
+        assert_eq!(truck.to, To::Unit(RESERVE));
+        assert!(truck.cargo().0.weight() <= CARRIES + 1.0 && truck.goes_to().is_none());
+        while sector.units[RESERVE].goods()[Good::Ammunition] < all[Good::Ammunition] * 0.5 {
+            sector.step();
+        }
+        let took = sector.steps() - left;
+        assert!(took > 2 * LOADS_FOR && sector.steps() < truck.due_back);
+        let off = sector.steps().abs_diff(truck.arrives_at() + LOADS_FOR);
+        assert!(off < 10 * MINUTE, "{off}");
+    }
+
+    #[test]
+    fn whatever_leaves_a_depot_reaches_the_company_or_comes_back() {
+        let mut sector = quiet(None);
+        has_nothing(&mut sector, RESERVE);
+        let before = in_the_depots(&sector, Side::Finns);
+        drive_on(&mut sector, 1);
+        let trucks = own_trucks(&sector);
+        let sent = trucks.iter().filter(|it| it.is_underway()).count();
+        // Two trips: 1,320 kg of rounds, 720 of food and 144 of winter equipment.
+        assert_eq!(sent, 2);
+        while sector.units[RESERVE].goods().weight() < 2_100.0 {
+            drive_on(&mut sector, 1);
+        }
+        sector.units[RESERVE].everyone_knows_what_it_has();
+        drive_on(&mut sector, 200);
+        assert!(
+            own_trucks(&sector)
+                .iter()
+                .all(|it| it.doing == Doing::Waiting)
+        );
+        let has = sector.units[RESERVE].goods();
+        assert!((has.weight() - 2_184.0).abs() < 1.0, "{has:?}");
+        let gone = before.beyond(in_the_depots(&sector, Side::Finns));
+        for good in [Good::Ammunition, Good::Food, Good::Winter] {
+            assert!((gone[good] - has[good]).abs() < 1.0, "{good:?}");
+        }
+        // Two kg of fuel for each km between them, there and back.
+        assert!((2.0..40.0).contains(&gone[Good::Fuel]), "{gone:?}");
+        sector.writes_a_supply_report();
+        let report = sector.supply_report().unwrap();
+        assert!((report.came.weight() - has.weight()).abs() < 1.0);
+        assert_eq!((report.trucks, report.trucks_lost), (12, 0));
+        sector.writes_a_supply_report();
+        assert_eq!(sector.supply_report().unwrap().came.weight(), 0.0);
+    }
+
+    #[test]
+    fn the_company_that_goes_first_gets_the_only_truck() {
+        for [first, last] in [[2, RESERVE], [RESERVE, 2]] {
+            let mut sector = quiet(None);
+            let mut kept = 0;
+            sector.convoys.trucks.retain(|it| {
+                kept += usize::from(it.side == Side::Finns);
+                it.side == Side::Finns && kept == 1
+            });
+            has_nothing(&mut sector, 2);
+            has_nothing(&mut sector, RESERVE);
+            sector.command(SectorCommand::Prioritise(first, Priority::High));
+            sector.command(SectorCommand::Prioritise(last, Priority::Low));
+            assert_eq!(
+                [first, last].map(|it| sector.priority(it)),
+                [Priority::High, Priority::Low]
+            );
+            drive_on(&mut sector, 1);
+            assert_eq!(sector.trucks()[0].to, To::Unit(first));
+        }
+    }
+
+    #[test]
+    fn new_men_ride_with_the_goods() {
+        let mut sector = quiet(None);
+        sector.units[RESERVE].platoons[0].men = 0;
+        sector.units[RESERVE].everyone_knows_what_it_has();
+        assert_eq!(sector.depots_are_filled(30).0, 30);
+        let waiting =
+            |sector: &Sector| sector.convoys.depots.iter().map(|it| it.men).sum::<usize>();
+        assert_eq!(waiting(&sector), 30);
+        drive_on(&mut sector, 1);
+        // At most twenty men fit on a truck.
+        assert!(own_trucks(&sector).iter().all(|it| it.cargo().1 <= 20));
+        drive_on(&mut sector, 300);
+        assert_eq!(sector.units[RESERVE].platoons[0].men, 30);
+        assert_eq!(waiting(&sector), 0);
+        sector.writes_a_supply_report();
+        assert_eq!(sector.supply_report().unwrap().men_came, 30);
+    }
+
+    #[test]
+    fn enemies_close_to_the_road_stop_trucks_and_the_staff_finds_out_later() {
+        let lost = |away: f32| {
+            let mut sector = quiet(None);
+            has_nothing(&mut sector, RESERVE);
+            drive_on(&mut sector, 60);
+            let at = own_trucks(&sector)
+                .iter()
+                .find(|it| it.is_underway())
+                .unwrap()
+                .at;
+            sector.army.groups = vec![Group::arriving(
+                50,
+                0,
+                Point {
+                    north: at.north + away,
+                    ..at
+                },
+            )];
+            for _ in 0..60 {
+                sector.trucks_are_attacked();
+            }
+            sector
+        };
+        assert_eq!(own_trucks(&lost(400.0)).len(), 12);
+        let mut sector = lost(100.0);
+        let left = own_trucks(&sector).len();
+        assert!(left < 12, "{left}");
+        sector.writes_a_supply_report();
+        assert_eq!(
+            (
+                sector.supply_report().unwrap().trucks,
+                sector.supply_report().unwrap().trucks_lost
+            ),
+            (12, 0)
+        );
+        sector.steps += 12 * HOUR;
+        sector.writes_a_supply_report();
+        let report = sector.supply_report().unwrap();
+        assert_eq!((report.trucks, report.trucks_lost), (left, 12 - left));
+        assert!(report.lost.weight() > 500.0);
+        // One new truck comes each midnight.
+        sector.depots_are_filled(0);
+        assert_eq!(own_trucks(&sector).len(), left + 1);
+    }
+
+    #[test]
+    fn a_finnish_platoon_stops_trucks_of_the_soviets() {
+        let mut sector = quiet(None);
+        let at = sector.units[RIGHT].platoons[0].at;
+        let theirs = |it: &&mut Truck| it.side == Side::Soviets;
+        sector.convoys.trucks.iter_mut().find(theirs).unwrap().at = at;
+        for _ in 0..60 {
+            sector.trucks_are_attacked();
+        }
+        assert_eq!(sector.trucks().len(), 17);
+        assert!(sector.convoys.losses.is_empty());
+    }
+
+    #[test]
+    fn shells_destroy_trucks_that_drive_under_them() {
+        let mut sector = quiet(None);
+        let at = sector.trucks()[0].at;
+        let random = &mut SeededRandom::new(1);
+        for _ in 0..400 {
+            sector
+                .convoys
+                .are_shelled(|it| it.distance(at) < 50.0, random);
+        }
+        assert!(sector.trucks().iter().all(|it| it.at.distance(at) >= 50.0));
+        assert!(!sector.trucks().is_empty());
+    }
+
+    #[test]
+    fn trucks_go_around_enemies_that_were_reported_and_the_road_there_is_cut() {
+        let mut sector = quiet(None);
+        let depot = sector.convoys.held_by(Side::Finns, &sector.holders)[0];
+        let from = sector.convoys.depots[depot].at;
+        let to = sector.units[RESERVE].command_post();
+        let way = sector.way_for_a_truck(Side::Finns, from, to).unwrap();
+        assert!(way[0].distance(to) <= UNLOADS_WITHIN);
+        assert!(sector.cut_roads().is_empty());
+        // They hold a supply point of ours, as everybody has known since midnight.
+        let held = sector
+            .known_holders()
+            .filter(|(point, _)| is_a_depot(point));
+        let own: Vec<Point> = held
+            .filter(|(point, _)| point.belongs_to == Side::Finns)
+            .map(|(point, _)| point.place.into())
+            .collect();
+        sector.everyone_knows_the_soviets_hold(own[0]);
+        assert_eq!(sector.enemies_known_to(Side::Finns), [own[0]]);
+        let near = |at: &Point| at.distance(own[0]) <= AVOIDS_WITHIN;
+        for unit in 0..sector.units.len() {
+            let to = sector.units[unit].command_post();
+            let way = sector.way_for_a_truck(Side::Finns, own[1], to).unwrap();
+            assert!(!way.iter().any(near));
+        }
+        assert!(!sector.cut_roads().is_empty());
+        let ends = sector.cut_roads().into_iter().flatten();
+        assert!(ends.map(Point::from).all(|end| near(&end)));
+        sector.writes_a_supply_report();
+        assert!(!sector.supply_report().unwrap().cut_roads.is_empty());
+    }
+
+    #[test]
+    fn whoever_takes_a_depot_destroys_what_is_there() {
+        let mut sector = quiet(None);
+        sector.depots_are_filled(41);
+        let depot = sector.convoys.held_by(Side::Finns, &sector.holders)[0];
+        let (at, men) = (
+            sector.convoys.depots[depot].at,
+            sector.convoys.depots[depot].men,
+        );
+        let there = |sector: &Sector| {
+            own_trucks(sector)
+                .iter()
+                .filter(|it| it.at.distance(at) < 1.0)
+                .count()
+        };
+        assert!(there(&sector) > 0 && men > 0);
+        sector
+            .holders
+            .change(|side, point, _| side == Side::Soviets && point == at);
+        assert_eq!(sector.holders.holder_at(at), Side::Soviets);
+        sector.depots_fall();
+        assert_eq!(
+            (sector.convoys.depots[depot].goods, there(&sector)),
+            (Goods::default(), 0)
+        );
+        // The new men come another night.
+        assert_eq!(sector.replacements.tonight(0, 1.0), men);
+        let before = in_the_depots(&sector, Side::Finns);
+        let supply = sector.supply();
+        assert!(supply < 1.0);
+        let (_, shells) = sector.depots_are_filled(0);
+        assert_eq!(
+            shells,
+            (Guns::SHELLS_A_DAY as f32 * supply).round() as usize
+        );
+        assert_eq!(sector.convoys.depots[depot].goods, Goods::default());
+        let came = in_the_depots(&sector, Side::Finns).beyond(before);
+        assert!((came[Good::Shells] - shells as f32 * A_SHELL_WEIGHS).abs() < 10.0);
+    }
+
+    #[test]
+    fn nothing_comes_for_a_side_without_depots() {
+        let mut sector = quiet(None);
+        sector.holders.change(|side, point, _| {
+            let own = StrategicPoint::ALL
+                .iter()
+                .find(|it| Point::from(it.place) == point);
+            side == Side::Soviets && own.unwrap().belongs_to == Side::Finns
+        });
+        let before = in_the_depots(&sector, Side::Finns);
+        assert_eq!(sector.depots_are_filled(100), (0, 0));
+        assert_eq!(in_the_depots(&sector, Side::Finns), before);
+    }
+
+    #[test]
+    fn soviet_guns_fire_barrages_as_long_as_they_have_shells() {
+        let mut sector = quiet(None);
+        let fires = (0..100)
+            .filter(|_| sector.convoys.fires_a_barrage(300))
+            .count();
+        assert_eq!(fires, 3);
+        drive_on(&mut sector, 1);
+        assert!(
+            sector
+                .trucks()
+                .iter()
+                .all(|it| it.side == Side::Finns || !it.is_underway())
+        );
+        sector.depots_are_filled(0);
+        drive_on(&mut sector, 300);
+        assert!(sector.convoys.fires_a_barrage(300));
+    }
+
+    #[test]
+    fn a_truck_supplies_every_group_of_soviets_around_it() {
+        let at = Point {
+            east: 3_700.0,
+            north: 900.0,
+        };
+        let mut sector = quiet(Some(at));
+        sector.army.groups.push(Group::arriving(
+            0,
+            2,
+            Point {
+                east: 3_800.0,
+                ..at
+            },
+        ));
+        sector.army.groups.push(Group::arriving(
+            50,
+            0,
+            Point {
+                east: 5_800.0,
+                ..at
+            },
+        ));
+        for group in &mut sector.army.groups {
+            group.stores.goods = Goods::default();
+        }
+        sector.convoys.trucks.retain(|it| it.side == Side::Soviets);
+        sector.convoys.trucks.truncate(1);
+        sector
+            .units
+            .iter_mut()
+            .flat_map(|it| &mut it.platoons)
+            .for_each(|it| it.men = 0);
+        drive_on(&mut sector, 150);
+        let [men, tanks, others] =
+            [0, 1, 2].map(|group: usize| sector.army.groups[group].stores.goods);
+        let near = [men[Good::Ammunition] > 0.0, tanks[Good::Fuel] > 0.0];
+        let far = others[Good::Ammunition] > 0.0;
+        assert!(
+            near == [true; 2] && !far || near == [false; 2] && far,
+            "{men:?} {tanks:?} {others:?}"
+        );
+        assert_eq!((men[Good::Fuel], tanks[Good::Ammunition]), (0.0, 0.0));
+    }
+
+    #[test]
+    fn everyone_on_a_road_slows_the_trucks_there() {
+        let sector = quiet(None);
+        let road = Point {
+            east: 2_300.0,
+            north: 4_700.0,
+        };
+        let goes = |others: usize| {
+            let mut sector = sector.clone();
+            let mut truck = Truck::waiting(0, Side::Finns, road);
+            truck.way = vec![Point {
+                north: 5_700.0,
+                ..road
+            }];
+            sector.drives(&mut truck, &vec![road; others + 1]);
+            (
+                truck.at.distance(road),
+                sector.convoys.held_up.iter().any(|it| *it > 0),
+            )
+        };
+        let ((alone, free), (crowded, held_up)) = (goes(0), goes(2));
+        assert!(
+            alone > 5.0 && (crowded - alone / 2.0).abs() < 0.5,
+            "{alone} {crowded}"
+        );
+        assert!(!free && held_up);
+        let mut full = sector;
+        full.convoys.held_up = vec![FULL_AFTER - 1, FULL_AFTER, 0, 0];
+        full.writes_a_supply_report();
+        assert_eq!(full.supply_report().unwrap().full_roads, [1]);
+        assert_eq!(full.convoys.held_up, [0; 4]);
+    }
+
+    #[test]
+    fn the_report_names_companies_that_run_short_or_are_cut_off() {
+        let mut sector = quiet(None);
+        has_nothing(&mut sector, 4);
+        sector.convoys.cut_off[3] = true;
+        sector.writes_a_supply_report();
+        let report = sector.supply_report().unwrap();
+        assert_eq!(
+            report.short,
+            [Good::Ammunition, Good::Food, Good::Winter].map(|good| (4, good))
+        );
+        assert_eq!(report.cut_off, [3]);
+        assert_eq!(report.depots, in_the_depots(&sector, Side::Finns));
+        assert_eq!(report.written_at, sector.steps());
+    }
 }

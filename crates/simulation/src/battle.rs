@@ -1060,7 +1060,9 @@ impl Battle {
         match fighter.role {
             Role::Leader => self.leader_down || self.led.is_none() && self.is_hidden,
             Role::Finn(_) if fighter.by_hand => self.is_hidden,
-            Role::Finn(squad) => self.down[squad] && fighter.hunts.is_none() && !fighter.flees,
+            Role::Finn(squad) => {
+                self.down[squad] && self.runs_at(fighter).is_none() && !fighter.flees
+            }
             Role::Engineer | Role::Runner | Role::Soviet(_) => false,
         }
     }
@@ -1341,7 +1343,6 @@ impl Battle {
         MEN_IN_THE_RESERVE.saturating_sub(there)
     }
 
-    /// Headquarters sends another radio man.
     /// New men come from the company and fill the squads up.
     pub(crate) fn new_men_arrive(&mut self, men: usize, random: &mut SeededRandom) {
         let usual = self
@@ -1357,6 +1358,7 @@ impl Battle {
         self.is_equipped();
     }
 
+    /// Headquarters sends another radio man.
     pub(crate) fn radio_man_arrives(&mut self, random: &mut SeededRandom) {
         let squad = self.weakest_squad();
         let spot = Spot::new(self.post_of(squad, MEN_IN_A_SQUAD / 2).x, EDGE);
@@ -1536,6 +1538,7 @@ impl Battle {
         let mut events = Vec::new();
         let stood = self.leaders_stand();
         self.is_hit_from_other_fights(random);
+        self.is_struck(random, &mut events);
         self.shots
             .retain(|shot| now.saturating_sub(shot.at) < shot.weapon.shows_for());
         if now == self.next_wave_at {
@@ -1561,9 +1564,10 @@ impl Battle {
             self.throw_charges(now, random);
             self.squad_leaders_throw(now, random);
             self.settle_wave(&mut events);
-        } else if !self.crossfire.strangers.is_empty() {
+        } else if !self.crossfire.strangers.is_empty() || !self.crossfire.hard.is_empty() {
             self.everyone_shoots(now, random);
             self.bunkers_shoot(now, random);
+            self.tank_gun_fires(now, random);
         }
         self.grenades_burst(now, random);
         self.tend_the_wounded(now);
@@ -1708,7 +1712,8 @@ impl Battle {
                 Some(there) => Tank::that_stays(Spot::new(there.x + x, there.z), now),
                 None => Tank::new(x, now),
             };
-            self.tanks.push(tank.is_any_model(random));
+            self.tanks
+                .push(tank.is_any_model(random).still_loads(now, random));
         }
         self.waves_sent += 1;
         self.wave_fighting = true;
@@ -1719,7 +1724,7 @@ impl Battle {
         };
     }
 
-    fn move_everyone(&mut self, now: u64) {
+    pub(crate) fn move_everyone(&mut self, now: u64) {
         // Whoever follows can catch up.
         let march = self.on_the_way.map_or(MARCH, |pace| pace * 1.2);
         let mut men_seen = vec![0; self.tasks.len()];
@@ -1761,7 +1766,7 @@ impl Battle {
                         self.post_of(squad, man)
                     };
                     let to_the_rear = Spot::new(fighter.spot.x, REAR);
-                    match fighter.hunts {
+                    match self.runs_at(&fighter) {
                         _ if fighter.flees => (to_the_rear, FLEES),
                         _ if let Some(delivery) = fighter.delivery => {
                             (self.runners_way(&fighter, delivery), RUN)

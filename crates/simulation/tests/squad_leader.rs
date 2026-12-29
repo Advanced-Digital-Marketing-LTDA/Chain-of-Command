@@ -71,8 +71,14 @@ fn a_fight_goes_on_when_the_player_takes_a_squad_in_the_middle_of_it() {
         play(&mut front, 20 * SECOND);
         let before = (spots(&front), front.war().battle().soviet_losses());
         front.take(SQUAD);
-        let after = (spots(&front), front.war().battle().soviet_losses());
-        assert_eq!(before, after);
+        // Another man may lead the platoon now, if its leader fell, but nobody is somewhere else.
+        let mut after = spots(&front);
+        for spot in before.0 {
+            let there = after.iter().position(|it| *it == spot);
+            after.remove(there.expect("everyone stays"));
+        }
+        assert!(after.is_empty());
+        assert_eq!(front.war().battle().soviet_losses(), before.1);
         assert!(front.war().battle().is_attacked());
         fights += 1;
     }

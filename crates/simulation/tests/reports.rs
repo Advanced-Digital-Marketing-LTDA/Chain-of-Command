@@ -45,7 +45,7 @@ fn a_report_over_a_link_takes_only_as_long_as_the_staff() {
 fn every_kind_of_mistake_happens_where_it_should() {
     let mut seen = [0; 5];
     let (mut quiet_calls, mut human_errors) = (0, 0);
-    for seed in 0..36 {
+    for seed in 0..144 {
         let mut war = leader(seed);
         for minute in 0..300 {
             play(&mut war, MINUTE);

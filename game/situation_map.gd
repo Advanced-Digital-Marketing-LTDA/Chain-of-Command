@@ -23,8 +23,15 @@ const FRONT := 110.0
 ## The sign of a company, battalion or regiment stands this far above its platoons.
 const SIGN := Vector2(34.0, 20.0)
 const SIGN_ABOVE := 24.0
-## Military signs for the enemy: a crossed box is infantry, and one with an oval is tanks.
 const ENEMY := Vector2(24.0, 16.0)
+## Every type of unit has its own military sign in a box, blue for the Finns and red for the Soviets.
+const TYPES: Dictionary[String, String] = {
+	"infantry": "Infantry", "tanks": "Tanks", "tank_gun": "Anti-tank gun", "artillery": "Artillery",
+	"patrol": "Patrol", "leader": "Platoon Leader",
+}
+## The sign of a gun or a Patrol stands this far from its place.
+const GUN := Vector2(-20.0, 38.0)
+const KEY_LINE := 20.0
 const POINT := 18.0
 ## A click this close to a platoon or a sign chooses it.
 const CLOSE_ENOUGH := 26.0
@@ -68,6 +75,8 @@ var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
 ## Pairs of places along the roads that trucks keep off.
 var _cut_roads: Array[Vector2i] = []
+## Where the Finnish anti-tank guns are.
+var _tank_guns: Array[Vector2i] = []
 var _now := 0
 var _ground: GroundMap
 ## The place that Enter picks.
@@ -133,6 +142,12 @@ func show_all_of(places: Array[Vector2], reach: Vector2) -> void:
 	var room := around.size / 2.0 + Vector2.ONE * AROUND_THE_LAST
 	var times := maxf(1.0, maxf(room.x / reach.x, room.y / reach.y))
 	show_only_around(around.get_center(), reach * times)
+
+
+func show_tank_guns(places: Array[Vector2i]) -> void:
+	if places != _tank_guns:
+		_tank_guns = places
+		queue_redraw()
 
 
 func show_everything() -> void:
@@ -243,12 +258,16 @@ func _draw() -> void:
 		var stretch := [spot(_cut_roads[end]), spot(_cut_roads[end + 1])]
 		draw_line(stretch[0], stretch[1], PAPER, 9.0)
 		draw_line(stretch[0], stretch[1], SOVIET, 5.0)
+	if not is_small:
+		_written.append(_key())
 	for point in _points:
 		_draw_point(point)
 	for mission: Dictionary in _guns.missions:
 		_draw_mission(mission)
 	for enemies in _enemies:
 		_draw_enemies(enemies)
+	for gun in _tank_guns:
+		_draw_tank_gun(spot(gun))
 	# Whatever is chosen comes on top, where nothing hides it.
 	for chosen: bool in [false, true]:
 		for mark in _marks:
@@ -260,6 +279,8 @@ func _draw() -> void:
 		_name_point(point)
 	if picks_a_place:
 		_draw_target()
+	if not is_small:
+		_draw_key()
 
 
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
@@ -281,6 +302,8 @@ func _draw_point(point: Dictionary) -> void:
 	else:
 		draw_line(flag.position, flag.end, PAPER, 2.0)
 		draw_line(flag.position + Vector2(14.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
+		if point.has_guns:
+			_draw_box("artillery", _around(at + Vector2(-ENEMY.x / 2.0 - 4.0, 2.0), ENEMY), SOVIET)
 
 
 ## Unless the ground has its name already.
@@ -295,6 +318,9 @@ func _name_point(point: Dictionary) -> void:
 
 
 func _get_tooltip(at: Vector2) -> String:
+	for gun in _tank_guns:
+		if _around(spot(gun) + GUN, ENEMY).has_point(at):
+			return "An anti-tank gun of the regiment"
 	for point in _points:
 		if spot(point.at).distance_to(at) <= POINT:
 			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
@@ -322,6 +348,7 @@ func _draw_own() -> void:
 	draw_rect(box.grow(5.0), INK)
 	draw_rect(box.grow(3.0), CHOSEN)
 	draw_rect(box, FINNISH)
+	_draw_type("infantry", box, PAPER)
 	_write_above(spot(_own) - Vector2(0.0, PLATOON.y / 2.0 + 10.0), own_name, INK)
 
 
@@ -347,32 +374,94 @@ func _draw_mission(mission: Dictionary) -> void:
 func _draw_enemies(enemies: Dictionary) -> void:
 	var left := _left_after(enemies.seen_at, ENEMY_FADES)
 	var at := spot(enemies.at)
-	var signs: Array[Callable] = []
+	var types: Array[String] = []
 	if enemies.men > 0:
-		signs.append(_draw_infantry)
+		types.append("infantry")
 	if enemies.tanks > 0:
-		signs.append(_draw_tanks)
+		types.append("tanks")
 	# Side by side, with the place in the middle.
 	var apart := ENEMY.x + 5.0
-	for index in signs.size():
-		var middle := at + Vector2((index - (signs.size() - 1) / 2.0) * apart, 0.0)
-		var box := Rect2(middle - ENEMY / 2.0, ENEMY)
-		draw_rect(box.grow(1.5), Color(PAPER, left))
-		draw_rect(box, Color(SOVIET, left))
-		signs[index].call(box, Color(PAPER, left))
+	for index in types.size():
+		var middle := at + Vector2((index - (types.size() - 1) / 2.0) * apart, 0.0)
+		_draw_box(types[index], _around(middle, ENEMY), SOVIET, left)
 	_write_below(at + Vector2(0.0, ENEMY.y / 2.0 + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
 
 
-func _draw_infantry(box: Rect2, color: Color) -> void:
-	draw_line(box.position, box.end, color, 1.5, true)
-	draw_line(box.position + Vector2(box.size.x, 0.0), box.position + Vector2(0.0, box.size.y), color, 1.5, true)
+## The gun's sign, with a line to its place, because a platoon stands there too.
+func _draw_tank_gun(at: Vector2) -> void:
+	draw_line(at, at + GUN, INK, 1.5)
+	var box := _around(at + GUN, ENEMY)
+	_draw_box("tank_gun", box, FINNISH)
+	_written.append(box)
 
 
-func _draw_tanks(box: Rect2, color: Color) -> void:
-	var oval: PackedVector2Array = []
-	for step in 25:
-		oval.append(box.get_center() + Vector2.from_angle(step * TAU / 24.0) * box.size * Vector2(0.36, 0.3))
-	draw_polyline(oval, color, 1.5, true)
+func _around(middle: Vector2, extent: Vector2) -> Rect2:
+	return Rect2(middle - extent / 2.0, extent)
+
+
+func _draw_box(type: String, box: Rect2, fill: Color, left := 1.0) -> void:
+	draw_rect(box.grow(1.5), Color(PAPER, left))
+	draw_rect(box, Color(fill, left))
+	_draw_type(type, box, Color(PAPER, left))
+
+
+## What is inside the box.
+func _draw_type(type: String, box: Rect2, color: Color) -> void:
+	var middle := box.get_center()
+	var right_above := box.position + Vector2(box.size.x, 0.0)
+	var left_below := box.position + Vector2(0.0, box.size.y)
+	match type:
+		"infantry":
+			draw_line(box.position, box.end, color, 1.5, true)
+			draw_line(right_above, left_below, color, 1.5, true)
+		"tanks":
+			var oval: PackedVector2Array = []
+			for step in 25:
+				oval.append(middle + Vector2.from_angle(step * TAU / 24.0) * box.size * Vector2(0.36, 0.3))
+			draw_polyline(oval, color, 1.5, true)
+		"tank_gun":
+			draw_polyline([left_below, Vector2(middle.x, box.position.y), box.end], color, 2.0, true)
+		"artillery":
+			draw_circle(middle, box.size.y * 0.27, color, true, -1.0, true)
+		"patrol":
+			draw_line(right_above, left_below, color, 1.5, true)
+		"leader":
+			# A flag on a pole.
+			var foot := Vector2(middle.x - box.size.y * 0.25, box.end.y - 2.0)
+			var top := Vector2(foot.x, box.position.y + 2.0)
+			draw_line(foot, top, color, 1.5)
+			draw_colored_polygon([top, top + Vector2(box.size.y * 0.6, box.size.y * 0.2), top + Vector2(0.0, box.size.y * 0.4)], color)
+
+
+## The corner where the signs are explained.
+func _key() -> Rect2:
+	var extent := Vector2(148.0, KEY_LINE * (_types_shown().size() + 1) + 8.0)
+	return Rect2(Vector2(8.0, size.y - extent.y - 8.0), extent)
+
+
+## Only the General's map has Strategic Points, artillery and Patrols, and only a Squad Leader's a leader.
+func _types_shown() -> Array[String]:
+	var has_leader := _marks.any(func(mark: Dictionary) -> bool: return mark.get("type") == "leader")
+	var shown: Array[String] = ["infantry", "tanks", "tank_gun"]
+	if has_leader:
+		shown.append("leader")
+	if _points:
+		shown.append_array(["artillery", "patrol"])
+	return shown
+
+
+func _draw_key() -> void:
+	var key := _key()
+	draw_rect(key, Color(PAPER, 0.92))
+	draw_rect(key, INK, false, 1.0)
+	var font := get_theme_default_font()
+	var line := key.position + Vector2(8.0, 6.0)
+	for type in _types_shown():
+		_draw_box(type, Rect2(line + Vector2(0.0, 1.0), ENEMY), INK)
+		draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), TYPES[type], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
+		line.y += KEY_LINE
+	draw_string(font, line + Vector2(0.0, SMALL), "Finns", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, FINNISH)
+	draw_string(font, line + Vector2(48.0, SMALL), "Soviets", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, SOVIET)
 
 
 func _draw_mark(mark: Dictionary) -> void:
@@ -382,8 +471,8 @@ func _draw_mark(mark: Dictionary) -> void:
 	if "patrol" in mark:
 		var goal := spot(mark.patrol.to)
 		draw_dashed_line(spot(mark.platoons[mark.platoons.size() / 2]), goal, FINNISH, 1.5, 3.0)
-		draw_arc(goal, 7.0, 0.0, TAU, 24, FINNISH, 1.5, true)
-		_write_below(goal + Vector2(0.0, 7.0 + SMALL), "Patrol of the %s, ordered %s" % [mark.name, WarText.clock(mark.patrol.written_at)], FINNISH)
+		_draw_box("patrol", _around(goal, ENEMY), FINNISH)
+		_write_below(goal + Vector2(0.0, ENEMY.y / 2.0 + SMALL), "Patrol of the %s, ordered %s" % [mark.name, WarText.clock(mark.patrol.written_at)], FINNISH)
 	var fill := PAPER.lerp(FINNISH, _left_after(mark.written_at, UNIT_FADES))
 	var is_chosen: bool = mark.get("chosen", false)
 	var its_size := (Vector2.ONE * _ground.pixels(FRONT)).clamp(PLATOON_AT_LEAST, PLATOON)
@@ -395,8 +484,9 @@ func _draw_mark(mark: Dictionary) -> void:
 		else:
 			draw_rect(box.grow(1.0), PAPER)
 		draw_rect(box, fill)
+		_draw_type(mark.get("type", "infantry"), box, _readable_on(fill))
 		if its_size == PLATOON:
-			_write_in(box, mark.labels[index], fill)
+			_number(Vector2(box.get_center().x, box.end.y + SMALL), mark.labels[index], HORIZONTAL_ALIGNMENT_CENTER)
 	if _has_a_sign(mark):
 		_draw_sign(mark, fill)
 
@@ -412,7 +502,8 @@ func _draw_sign(mark: Dictionary, fill: Color) -> void:
 	else:
 		draw_rect(box.grow(1.5), PAPER)
 	draw_rect(box, fill)
-	_write_in(box, mark.label, fill)
+	_draw_type("infantry", box, _readable_on(fill))
+	_number(Vector2(box.end.x + 5.0, box.get_center().y + SMALL * 0.36), mark.label, HORIZONTAL_ALIGNMENT_LEFT)
 	var bars: int = mark.size.length()
 	for bar in bars:
 		var foot := box.position + Vector2(SIGN.x / 2.0 + (bar - (bars - 1) / 2.0) * 5.0, -2.0)
@@ -426,10 +517,17 @@ func _draw_sign(mark: Dictionary, fill: Color) -> void:
 	_write_above(box.position + Vector2(SIGN.x / 2.0, -10.0), "%s, %d men, %d lost" % [WarText.clock(mark.written_at), mark.men, mark.losses], INK)
 
 
-func _write_in(box: Rect2, text: String, fill: Color) -> void:
-	var color := Color.BLACK if fill.srgb_to_linear().get_luminance() > LIGHT else Color.WHITE
-	var line := box.get_center().y + SMALL * 0.36
-	draw_string(get_theme_default_font(), Vector2(box.position.x, line), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, SMALL - 1, color)
+func _readable_on(fill: Color) -> Color:
+	return Color.BLACK if fill.srgb_to_linear().get_luminance() > LIGHT else Color.WHITE
+
+
+## The number of a unit next to its sign, which stays there whatever else is written.
+func _number(at: Vector2, text: String, side: HorizontalAlignment) -> void:
+	var font := get_theme_default_font()
+	if side == HORIZONTAL_ALIGNMENT_CENTER:
+		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1).x / 2.0
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, 5, PAPER)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
 
 
 ## How strong a mark still is.

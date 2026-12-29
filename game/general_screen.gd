@@ -286,6 +286,7 @@ func show_war() -> void:
 	var guns := _war.guns()
 	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
+	_map.show_tank_guns(_war.known_tank_guns())
 	_show_unit(units)
 	_show_guns(guns)
 	var relations := _war.relations()

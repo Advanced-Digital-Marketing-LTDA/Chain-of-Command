@@ -413,6 +413,12 @@ impl Unit {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn everyone_knows_what_it_has(&mut self) {
+        self.whereabouts[0].men = self.standing();
+        self.whereabouts[0].goods = self.goods();
+    }
+
     /// Whether it writes that it runs short, which it repeats after a while.
     pub(crate) fn asks_for_supplies(&mut self, now: u64) -> bool {
         let men = self.standing();

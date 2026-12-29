@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use simulation::{Alert, Battle, Command, Ending, Fighter, Post, Role, Spot, War};
+use simulation::{Alert, Battle, Command, Ending, Fighter, Post, Role, Spot, War, Weapon};
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
 
@@ -469,7 +469,13 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
     let just_fell = men.count() - fallen_before.iter().filter(|fallen| **fallen).count();
     assert!(moved <= just_fell);
     for shot in battle.shots() {
-        assert!(shot.from.distance(shot.to) <= 112.0);
+        // A cannon reaches the whole battlefield, and a shell can fall past whoever it is meant for.
+        let furthest = if shot.weapon == Weapon::Cannon {
+            300.0
+        } else {
+            112.0
+        };
+        assert!(shot.from.distance(shot.to) <= furthest);
     }
 }
 

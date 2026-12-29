@@ -1,5 +1,10 @@
 extends Node3D
 
+## Why nobody goes after a tank.
+const NO_HUNT: Dictionary[String, String] = {
+	"no_tank": "No tank is attacking your platoon.",
+	"no_charge": "Nobody there has a charge left.",
+}
 const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
@@ -311,8 +316,7 @@ func _press(key: Key) -> void:
 		KEY_C:
 			_keep_down_or_open_fire()
 		KEY_G:
-			for squad in _present_chosen_squads():
-				war.hunt_tank(squad)
+			_hunt_a_tank()
 		KEY_V:
 			_follows = true
 		KEY_H:
@@ -371,6 +375,19 @@ func _press_as_general(key: Key) -> void:
 			_general.pick_a_place_for(GeneralScreen.GUNS)
 		KEY_ESCAPE:
 			_general.pick_a_place_for("")
+
+
+func _hunt_a_tank() -> void:
+	var squads := _present_chosen_squads()
+	if squads.is_empty():
+		return
+	var ready := squads.filter(func(squad: int) -> bool: return war.cannot_hunt(squad).is_empty())
+	if ready.is_empty():
+		_hud.announce(NO_HUNT[war.cannot_hunt(squads[0])])
+		return
+	for squad: int in ready:
+		war.hunt_tank(squad)
+	_hud.announce("Two men will go after the nearest tank. They wait in cover until it is within 45 m.")
 
 
 ## The chosen squads keep down, or open fire if all of them are down already.
@@ -576,7 +593,7 @@ func _show_war(delta: float) -> void:
 	_leader.show_war(in_person)
 	if in_person:
 		_eyes.show_war(war, delta)
-		_eye_level.show_war(war, _eyes)
+		_eye_level.show_war(war, _eyes, _leader.squads_from())
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
 		return

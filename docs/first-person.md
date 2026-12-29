@@ -131,7 +131,7 @@ Within 1 km of the player, every soldier of both sides fights as a single man. F
 
 - A fight becomes real when it is within 1,000 metres of the player, and stays real until it is 1,200 metres away.
 - Men shoot from one fight into the next when they see an enemy there. So Soviets who attack others shoot at the player, and the squad shoots at them.
-- Tanks fire only at the platoon they attack, and charges work only against the tanks of the player's own fight.
+- Tanks and anti-tank guns fire into other fights too, at whoever they see within 1 km. Charges work only against the tanks of the player's own fight. The two men whom **G** sends after a tank wait in cover until it is within 45 m, and the game says so, or why nobody can go.
 - A Finnish platoon that attacks shoots from 55 metres first. It goes in once fewer than 0.45 Soviets are left for each of its men, or after 5 minutes.
 - An attack that gets nowhere in 30 minutes is called off.
 

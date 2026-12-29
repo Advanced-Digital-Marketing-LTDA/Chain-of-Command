@@ -11,10 +11,10 @@ use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
 use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Battle, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
-    Fighter, Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations,
-    Report, Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task,
-    War, Works,
+    Alert, Answer, Battle, CantHunt, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches,
+    Ending, Fighter, Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp,
+    Relations, Report, Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank,
+    TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -237,12 +237,15 @@ impl WarSession {
         .collect()
     }
 
-    /// Rounds left for the anti-tank gun in the platoon's strongpoint, or -1 if it has none or lost it.
+    /// The armor-piercing and high-explosive shells left for the anti-tank gun in the platoon's
+    /// strongpoint, or nothing if it has none or lost it.
     #[func]
-    fn tank_gun_rounds(&self) -> i32 {
+    fn tank_gun_shells(&self) -> VarDictionary {
         let gun = self.session.war().battle().works().tank_gun;
-        let gun = gun.filter(|gun| !gun.lost);
-        gun.map_or(-1, |gun| i32::try_from(gun.shells).expect("there are few"))
+        let Some(gun) = gun.filter(|gun| !gun.lost) else {
+            return VarDictionary::new();
+        };
+        vdict! { "armor_piercing" => gun.armor_piercing, "high_explosive" => gun.high_explosive }
     }
 
     /// Two opposite corners of the barbed wire, from the middle of the ground of a strongpoint.
@@ -416,6 +419,17 @@ impl WarSession {
             told.set("standing", standing);
         }
         told
+    }
+
+    /// Why this squad can't go after a tank: "no_tank", "no_charge", or nothing if it can.
+    #[func]
+    fn cannot_hunt(&self, squad: i32) -> GString {
+        let why = match self.session.war().battle().can_hunt(whole(squad)) {
+            Ok(()) => "",
+            Err(CantHunt::NoTank) => "no_tank",
+            Err(CantHunt::NoCharge) => "no_charge",
+        };
+        why.into()
     }
 
     /// Sends two men of a squad after the nearest tank.
