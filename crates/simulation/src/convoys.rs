@@ -743,7 +743,8 @@ impl Sector {
             let metres = takes_metres(depot.at, &way);
             let burns = 2.0 * metres / 1_000.0 * BURNS_A_KM;
             if depot.goods[Good::Fuel] - goods[Good::Fuel] < burns {
-                return;
+                // It may be enough for someone closer.
+                continue;
             }
             let depot = &mut self.convoys.depots[self.convoys.trucks[truck].depot];
             depot.goods -= goods;
@@ -1050,6 +1051,51 @@ mod tests {
             drive_on(&mut sector, 1);
             assert_eq!(sector.trucks()[0].to, To::Unit(first));
         }
+    }
+
+    #[test]
+    fn a_depot_with_little_fuel_supplies_whoever_is_close() {
+        let mut sector = quiet(None);
+        let depot = own_trucks(&sector)[0].depot;
+        let at = sector.convoys.depots[depot].at;
+        let kept = &mut 0;
+        sector.convoys.trucks.retain(|it| {
+            *kept += usize::from(it.depot == depot && it.side == Side::Finns);
+            it.depot == depot && it.side == Side::Finns && *kept == 1
+        });
+        let away = |unit: &usize| sector.units[*unit].command_post().distance(at);
+        let units = || 0..sector.units.len();
+        let near = units().min_by(|a, b| away(a).total_cmp(&away(b))).unwrap();
+        let far = units().max_by(|a, b| away(a).total_cmp(&away(b))).unwrap();
+        let metres = away(&near);
+        has_nothing(&mut sector, near);
+        has_nothing(&mut sector, far);
+        sector.command(SectorCommand::Prioritise(far, Priority::High));
+        // Enough for the way there and back, with a few bends.
+        sector.convoys.depots[depot].goods[Good::Fuel] = 2.6 * metres / 1_000.0;
+        drive_on(&mut sector, 1);
+        assert_eq!(sector.trucks()[0].to, To::Unit(near));
+    }
+
+    #[test]
+    fn anti_tank_guns_get_the_shells_that_a_truck_has_lost() {
+        let mut sector = quiet(None);
+        let has_a_gun = |unit: &usize| sector.tank_guns_of(*unit).next().is_some();
+        let unit = (0..sector.units.len()).find(has_a_gun).unwrap();
+        let mut truck = own_trucks(&sector)[0].clone();
+        truck.to = To::Unit(unit);
+        truck.goods = Goods::of(Good::Shells, 1_000.0);
+        // It is full, so it takes nothing.
+        assert_eq!(sector.tank_guns_lack(unit).0, 0.0);
+        sector.is_unloaded(&mut truck);
+        assert_eq!(truck.goods[Good::Shells], 1_000.0);
+        sector.tank_guns_are_empty();
+        let (lacks, kept) = sector.tank_guns_lack(unit);
+        assert_eq!(lacks, kept);
+        sector.is_unloaded(&mut truck);
+        assert_eq!(sector.tank_guns_lack(unit).0, 0.0);
+        assert_eq!(truck.goods[Good::Shells], 1_000.0 - lacks);
+        assert_eq!(truck.brought[Good::Shells], lacks);
     }
 
     #[test]

@@ -256,8 +256,7 @@ func _draw() -> void:
 	_written = _ground.name_boxes()
 	for end in range(0, _cut_roads.size(), 2):
 		var stretch := [spot(_cut_roads[end]), spot(_cut_roads[end + 1])]
-		draw_line(stretch[0], stretch[1], PAPER, 9.0)
-		draw_line(stretch[0], stretch[1], SOVIET, 5.0)
+		_draw_cut_road(stretch[0], stretch[1])
 	if not is_small:
 		_written.append(_key())
 	for point in _points:
@@ -435,7 +434,7 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 ## The corner where the signs are explained.
 func _key() -> Rect2:
-	var extent := Vector2(148.0, KEY_LINE * (_types_shown().size() + 1) + 8.0)
+	var extent := Vector2(148.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1)) + 8.0)
 	return Rect2(Vector2(8.0, size.y - extent.y - 8.0), extent)
 
 
@@ -460,8 +459,17 @@ func _draw_key() -> void:
 		_draw_box(type, Rect2(line + Vector2(0.0, 1.0), ENEMY), INK)
 		draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), TYPES[type], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
 		line.y += KEY_LINE
+	if _points:
+		_draw_cut_road(line + Vector2(0.0, 9.0), line + Vector2(ENEMY.x, 9.0))
+		draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), "No trucks here", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
+		line.y += KEY_LINE
 	draw_string(font, line + Vector2(0.0, SMALL), "Finns", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, FINNISH)
 	draw_string(font, line + Vector2(48.0, SMALL), "Soviets", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, SOVIET)
+
+
+func _draw_cut_road(from: Vector2, to: Vector2) -> void:
+	draw_line(from, to, PAPER, 9.0)
+	draw_line(from, to, SOVIET, 5.0)
 
 
 func _draw_mark(mark: Dictionary) -> void:

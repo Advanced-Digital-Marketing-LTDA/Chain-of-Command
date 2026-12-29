@@ -260,14 +260,13 @@ impl Kit {
         has_them
     }
 
-    /// He begins with only this part of his rounds, from 0 to 1.
+    /// He has at most this part of the rounds he had at first, from 0 to 1.
     pub(crate) fn is_down_to(&mut self, part: f32) {
-        let of = |rounds: u32| (rounds as f32 * part).ceil() as u32;
-        self.loaded = of(self.loaded);
-        self.carries = Rounds {
-            rifle: of(self.carries.rifle),
-            pistol: of(self.carries.pistol),
-        };
+        let at_most = |rounds: u32| (rounds as f32 * part).ceil() as u32;
+        self.loaded = self.loaded.min(at_most(self.arm.magazine()));
+        let first = Self::with(self.arm).spare();
+        let spare = self.carries.of_the(self.arm);
+        *spare = (*spare).min(at_most(first));
     }
 
     /// He takes everything out of these pockets.
@@ -429,6 +428,9 @@ mod tests {
                 (kit.spare(), kit.loaded),
                 (spare.div_ceil(2), loaded.div_ceil(2))
             );
+            // Being told so again takes nothing more from him.
+            kit.is_down_to(0.5);
+            assert_eq!(kit.spare(), spare.div_ceil(2));
             kit.is_down_to(0.0);
             assert_eq!((kit.spare(), kit.loaded, kit.lacks()), (0, 0, spare));
         }

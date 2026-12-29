@@ -219,7 +219,7 @@ fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
         }
     }
     // It can be done, but not by just running at them.
-    assert!((2..40).contains(&won), "{won}");
+    assert!((2..20).contains(&won), "{won}");
 }
 
 #[test]
@@ -666,8 +666,9 @@ fn shells_run_out_and_missions_wait_for_each_other() {
     assert!(sector.next_day());
     // Trucks bring the new ones from the depots before it is light.
     assert_eq!(sector.guns().shells(), 0);
+    let came = sector.arrived().unwrap().shells;
     play(&mut sector, 6 * HOUR);
-    assert!(sector.guns().shells() >= Mission::SHELLS);
+    assert!((Mission::SHELLS..=came).contains(&sector.guns().shells()));
 }
 
 #[test]
