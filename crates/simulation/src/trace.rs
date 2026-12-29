@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
 use crate::{
-    Claim, Command, Ending, Good, Place, Priority, Punishment, RadioHelp, Side, SquadTask, Task,
-    Victory,
+    Answer, Claim, Command, Ending, Good, Place, Priority, Punishment, RadioHelp, Side, SquadTask,
+    Task, Victory,
 };
 
 /// The number of something that has happened, counted from the start of the War.
@@ -95,6 +95,8 @@ pub enum What {
     Commands(Command),
     /// A squad that hesitated does it after all.
     CarriesOut(Command),
+    /// What the player's squad does about its Order.
+    Answers(Answer),
 
     /// Messages on their way.
     OrderGoesByRunner(Task),
@@ -142,6 +144,8 @@ pub enum What {
     PatrolRaids(usize),
     PatrolIsCaught(usize),
     GunsFire(Place),
+    /// Its men are calm again and go back to their post.
+    GoesBack,
     TankGunFires,
     TankGunIsLost,
     TanksShell(Who),

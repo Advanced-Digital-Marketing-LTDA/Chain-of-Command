@@ -4,12 +4,13 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 ## Who has it
 
-- In the platoon that the player leads, every man has his own Morale. Every other platoon, and every group of Soviets, has one that its men share. It goes from 0 to 100.
+- In the platoon that the player leads, every man has his own Morale. Every other platoon, and every group of Soviets, has one that its men share. It goes up to 100. For whoever defends their own country it never falls below 20, while an attacker who is abroad can lose all of it. Men can run from 40 down, so both can break.
 - The Soviets follow the same rules. Beaten groups run back and come again once they are calm.
 
 ## What changes it
 
-- It falls when men fall close by, under shells, with tanks close by, when the Soviets break through, and when others run. Poor Supply lowers it slowly.
+- It falls when men fall close by, under shells, when the Soviets break through, and when others run. Poor Supply lowers it slowly.
+- Tanks frighten men who have only charges against them. Their Morale falls once by 15%: 10% for the calmest and 20% for the most nervous. Tanks frighten them again only after they have rested. With an anti-tank gun next to them, tanks alone cost nothing.
 - It rises with every attack that is won or beaten off, with every Strategic Point that is taken, major ones most of all, and with quiet hours and good Supply.
 - Men who Trust whoever leads them have more of it. A Platoon Leader who stands close to their men steadies them.
 - Skill and experience make it fall more slowly. A platoon gains experience with every attack it survives, and new men bring none.

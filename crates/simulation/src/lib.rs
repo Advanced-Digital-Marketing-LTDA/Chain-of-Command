@@ -23,6 +23,8 @@ mod heavy_fire;
 mod in_charge;
 mod land;
 mod links;
+#[cfg(test)]
+mod monitored;
 mod morale;
 mod neighbours;
 mod nerves;

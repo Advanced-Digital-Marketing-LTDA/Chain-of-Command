@@ -41,6 +41,8 @@ impl Nerves {
 struct Around<'a> {
     in_danger: bool,
     tanks: Vec<Spot>,
+    /// Whether an anti-tank gun stands with them.
+    has_a_gun: bool,
     fallen: Vec<Spot>,
     /// Where the Platoon Leader is, unless they fell.
     leader: Option<Spot>,
@@ -95,8 +97,10 @@ impl Around<'_> {
             close(&self.fallen, SEES_WITHIN),
             close(&self.nerves.gone, SEES_WITHIN),
             close(&self.nerves.shells, FEELS_SHELLS_WITHIN),
-            close(&self.tanks, FEARS_TANKS_WITHIN),
         );
+        if close(&self.tanks, FEARS_TANKS_WITHIN) > 0 && !self.has_a_gun {
+            man.morale.meets_tanks();
+        }
     }
 
     /// How well the best of his leaders this close leads, if there is one.
@@ -130,6 +134,7 @@ impl Battle {
         let around = Around {
             in_danger,
             tanks: attacking.map(|tank| tank.spot).collect(),
+            has_a_gun: self.works.tank_gun.as_ref().is_some_and(|gun| !gun.lost),
             fallen: self.newly_fallen(),
             leader: (!self.leader().fallen).then_some(self.leader().spot),
             leading: self.leading(),
@@ -284,6 +289,7 @@ impl Battle {
 mod tests {
     use super::*;
     use crate::battle::PLATOON;
+    use crate::tank::{Tank, TankState};
 
     const SECOND: u64 = War::STEPS_PER_SECOND as u64;
 
@@ -441,6 +447,34 @@ mod tests {
         assert_eq!(left(&battle, 3), 70.0);
         battle.feel(SECOND, random, &mut Vec::new());
         assert!((left(&battle, 2) - 58.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_tank_close_by_frightens_men_once_unless_a_gun_stands_with_them() {
+        for (gun, left) in [(None, 59.5), (Some(false), 70.0), (Some(true), 59.5)] {
+            let random = &mut SeededRandom::new(1);
+            let mut battle = platoon(50, 1.0);
+            let at = Spot::new(0.0, 200.0);
+            for (index, away) in [(1, 20.0), (2, 21.0)] {
+                battle.fighters[index].spot = Spot::new(at.x + away, at.z);
+            }
+            battle.works.tank_gun = gun.map(|lost| {
+                let mut gun = crate::tank_gun::at_first()[0].1;
+                gun.lost = lost;
+                gun
+            });
+            let mut tank = Tank::that_stays(at, 0);
+            tank.state = TankState::Attacking;
+            battle.tanks = vec![tank];
+            for second in 0..5 {
+                // Something is still going on, so nobody rests.
+                let nerves = battle.nerves.as_mut().unwrap();
+                nerves.shell_lands(Spot::new(0.0, -500.0));
+                battle.feel(second * SECOND, random, &mut Vec::new());
+            }
+            assert!((battle.fighters[1].morale.left() - left).abs() < 0.01);
+            assert_eq!(battle.fighters[2].morale.left(), 70.0);
+        }
     }
 
     #[test]

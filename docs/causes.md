@@ -28,6 +28,7 @@ The levels that aren't built yet join when they are.
 
 - Only the beginning of the battle and the player's own decisions have no cause. Tests play battles and fail if anything else has none.
 - Everything that a platoon or a Soviet group gains and loses adds up to what is left of it. A loss that nobody has explained would be an event without a cause.
+- Whatever is new in the game is found by itself. Tests go through everything that the game stores and fail until [the list](monitored.md) says how each value is monitored, and whenever something that matters changes without an event.
 - The trace only watches. It uses no random numbers, and nothing in the battle depends on it.
 - Losses and shelling that go on for the same reason are one event until something comes of them.
 - The trace is part of the save.

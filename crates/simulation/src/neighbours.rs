@@ -757,6 +757,7 @@ mod tests {
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
     use crate::tactics::FinnishDrill;
+    use crate::trace::{What, Who};
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
     use crate::{Platoon, Seat, Side, Terrain};
 
@@ -1136,6 +1137,42 @@ mod tests {
         let platoon = front.sector.platoon(its);
         assert!(platoon.is_fighting() && !platoon.is_watched());
         assert!(front.neighbours.is_empty());
+    }
+
+    #[test]
+    fn a_bunker_that_is_lost_in_a_fight_close_by_stays_lost() {
+        let mut front = with_a_neighbour();
+        let (its, site) = (front.neighbours[0].platoon, front.neighbours[0].site);
+        let standing = |front: &Front| {
+            let all = front.bunkers().into_iter();
+            all.filter(|(at, _, stands)| **at == site && *stands)
+                .count()
+        };
+        let line = site.line();
+        let (before, lost) = (standing(&front), front.sector.bunkers_lost_at(line));
+        assert!(before >= 2);
+        let bunkers = front.neighbours[0].battle.works.bunkers_mut();
+        bunkers
+            .iter_mut()
+            .rfind(|it| !it.destroyed)
+            .unwrap()
+            .destroyed = true;
+        let now = steps_in(5) - 1 - front.sector.steps() % UnitBattle::PIECE;
+        front.sector.steps += now;
+        front.neighbours_tell_the_sector();
+        assert_eq!(front.sector.bunkers_lost_at(line), lost + 1);
+        assert_eq!(standing(&front), before - 1);
+        let whose = Who::Platoon(its.0, its.1);
+        let noted = |front: &Front| {
+            let all = front.sector.trace.all();
+            all.filter(|(_, it)| it.who == whose && it.what == What::BunkerIsLost)
+                .count()
+        };
+        assert_eq!(noted(&front), 1);
+        // It is only counted once, and nobody builds it again for free.
+        front.neighbours_tell_the_sector();
+        front.take(Seat::BranchGeneral);
+        assert_eq!((noted(&front), standing(&front)), (1, before - 1));
     }
 
     #[test]

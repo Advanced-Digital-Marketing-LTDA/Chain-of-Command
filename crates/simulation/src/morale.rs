@@ -7,6 +7,10 @@ use crate::skill::{an_attack_teaches, grown, learned};
 use crate::tactics::Mastery;
 
 const MOST: f32 = 100.0;
+/// It never falls below this for people who defend their own country, so they always come round. Others
+/// can lose all of it.
+const LEAST_AT_HOME: f32 = 20.0;
+const LEAST_ABROAD: f32 = 0.0;
 /// Below this, men begin to run. The most Fear lowers it by this much.
 const AFRAID_BELOW: f32 = 40.0;
 const FEAR_HOLDS_THEM: f32 = 15.0;
@@ -30,14 +34,18 @@ const SHELLS_TEACH: f32 = 0.001;
 const A_SHELL_TEACHES: f32 = 0.005;
 
 /// In the platoon that the player leads, only those close by see it: a man who falls or runs, a shell
-/// that lands, and a tank, for every second.
+/// that lands, and a tank.
 pub(crate) const SEES_WITHIN: f32 = 10.0;
 const A_MAN_FALLS: f32 = 12.0;
 const A_MAN_IS_GONE: f32 = 6.0;
 pub(crate) const FEELS_SHELLS_WITHIN: f32 = 20.0;
 const A_SHELL: f32 = 2.0;
 pub(crate) const FEARS_TANKS_WITHIN: f32 = 20.0;
-const A_TANK: f32 = 0.2;
+/// The part of it that tanks take from men who have only charges against them: this much on average,
+/// less from men with nerve and more from others.
+const TANKS_FRIGHTEN: f32 = 0.15;
+const TANKS_FRIGHTEN_THE_CALM: f32 = 0.1;
+const TANKS_FRIGHTEN_THE_NERVOUS: f32 = 0.2;
 /// What every second next to their leader gives back, and what it does to men who have run.
 const STEADIES: f32 = 0.2;
 const RALLIES: f32 = 4.0;
@@ -63,6 +71,10 @@ pub(crate) struct Morale {
     experience: f32,
     /// The Skill that keeps it from falling, where 1 is average.
     nerve: f32,
+    /// Tanks have frightened them already, and do so again only once they have rested.
+    met_tanks: bool,
+    /// They fight in a country that isn't theirs.
+    abroad: bool,
 }
 
 /// How a squad looks to its leader.
@@ -88,12 +100,30 @@ impl Morale {
             left: trusting * (0.7 + 0.3 * supply),
             experience: 0.0,
             nerve: 1.0,
+            met_tanks: false,
+            abroad: false,
+        }
+    }
+
+    /// The same, for people who fight in a country that isn't theirs.
+    pub fn abroad(self) -> Self {
+        Self {
+            abroad: true,
+            ..self
+        }
+    }
+
+    fn least(self) -> f32 {
+        if self.abroad {
+            LEAST_ABROAD
+        } else {
+            LEAST_AT_HOME
         }
     }
 
     /// The same, under this commander.
     pub fn led_by(self, commander: Mastery) -> Self {
-        let left = (self.left + commander.inspires()).clamp(0.0, 100.0);
+        let left = (self.left + commander.inspires()).clamp(self.least(), MOST);
         Self { left, ..self }
     }
 
@@ -117,7 +147,7 @@ impl Morale {
 
     pub fn falls(&mut self, by: f32) {
         let holds = self.nerve * grown(self.experience);
-        self.left = (self.left - by / holds).max(0.0);
+        self.left = (self.left - by / holds).max(self.least());
     }
 
     pub fn rises(&mut self, by: f32) {
@@ -134,6 +164,16 @@ impl Morale {
     pub fn is_shelled(&mut self) {
         self.falls(EVERY_PIECE_UNDER_SHELLS);
         self.learns(SHELLS_TEACH);
+    }
+
+    /// Tanks are there, and they have nothing but charges to stop them.
+    pub fn meets_tanks(&mut self) {
+        if !self.met_tanks {
+            let part = TANKS_FRIGHTEN / (self.nerve * grown(self.experience));
+            let part = part.clamp(TANKS_FRIGHTEN_THE_CALM, TANKS_FRIGHTEN_THE_NERVOUS);
+            self.left = (self.left * (1.0 - part)).max(self.least());
+            self.met_tanks = true;
+        }
     }
 
     /// The attack cost this part of them, from 0 to 1.
@@ -185,6 +225,7 @@ impl Morale {
             let hours = steps as f32 / HOUR as f32;
             self.left = (self.left - hours).max(usual.left);
         }
+        self.met_tanks &= self.left < usual.left;
     }
 
     pub fn is_calm(self) -> bool {
@@ -213,11 +254,9 @@ impl Morale {
         }
     }
 
-    pub fn sees(&mut self, fallen: usize, gone: usize, shells: usize, tanks: usize) {
-        let by = A_MAN_FALLS * fallen as f32
-            + A_MAN_IS_GONE * gone as f32
-            + A_SHELL * shells as f32
-            + A_TANK * tanks as f32;
+    pub fn sees(&mut self, fallen: usize, gone: usize, shells: usize) {
+        let by =
+            A_MAN_FALLS * fallen as f32 + A_MAN_IS_GONE * gone as f32 + A_SHELL * shells as f32;
         self.falls(by);
         self.learns(A_SHELL_TEACHES * shells as f32);
     }
@@ -252,13 +291,15 @@ impl Morale {
             left: mean(|man| man.left),
             experience: mean(|man| man.experience),
             nerve: mean(|man| man.nerve),
+            met_tanks: 2 * men.iter().filter(|man| man.met_tanks).count() > men.len(),
+            abroad: men[0].abroad,
         })
     }
 
     /// One man out of many who have this much on average.
     pub fn of_one(self, random: &mut SeededRandom) -> Self {
         Self {
-            left: (self.left + random.between(-DIFFER, DIFFER)).clamp(0.0, MOST),
+            left: (self.left + random.between(-DIFFER, DIFFER)).clamp(self.least(), MOST),
             ..self
         }
     }
@@ -290,6 +331,8 @@ mod tests {
             left,
             experience: 0.0,
             nerve: 1.0,
+            met_tanks: false,
+            abroad: false,
         }
     }
 
@@ -318,6 +361,66 @@ mod tests {
     }
 
     #[test]
+    fn tanks_frighten_men_once_until_they_have_rested() {
+        for (nerve, left) in [(1.0, 59.5), (10.0, 63.0), (0.1, 56.0)] {
+            let mut morale = with(70.0).with_nerve(nerve);
+            for _ in 0..100 {
+                morale.meets_tanks();
+            }
+            assert_near(morale.left, left);
+            morale.rests(1, with(70.0), 0);
+            let shaken = morale.left;
+            morale.meets_tanks();
+            assert_near(morale.left, shaken);
+            morale.rests(2 * HOUR, with(70.0), 0);
+            assert_near(morale.left, 70.0);
+            morale.meets_tanks();
+            assert_near(morale.left, left);
+        }
+    }
+
+    #[test]
+    fn it_never_falls_as_far_at_home_as_abroad() {
+        let blows: [fn(&mut Morale); 4] = [
+            |it| it.falls(MOST),
+            |it| it.loses(40, 40),
+            |it| it.sees(9, 9, 9),
+            |it| (0..1_000).for_each(|_| it.is_shelled()),
+        ];
+        for blow in blows {
+            assert_near(after(with(70.0), blow), 20.0);
+            assert_near(after(with(70.0).abroad(), blow), 0.0);
+        }
+        // They can still run, whatever they fear.
+        for fear in [0, 100] {
+            assert!(with(20.0).fright(fear) > 0.0 && !with(20.0).is_calm());
+        }
+        let mut random = SeededRandom::new(1);
+        for (all, least) in [(with(20.0), 20.0), (with(0.0).abroad(), 0.0)] {
+            let mut men = (0..99).map(|_| all.of_one(&mut random));
+            assert!(men.all(|man| man.left >= least && man.abroad == all.abroad));
+            let mut frightened = all;
+            frightened.meets_tanks();
+            assert_near(frightened.left, least);
+            assert_eq!(Morale::of_all([all].into_iter()), Some(all));
+        }
+    }
+
+    #[test]
+    fn a_platoon_has_met_tanks_if_most_of_its_men_have() {
+        for (met, most) in [(1, false), (2, false), (3, true)] {
+            let men = (0..4).map(|man| {
+                let mut morale = with(70.0);
+                if man < met {
+                    morale.meets_tanks();
+                }
+                morale
+            });
+            assert_eq!(Morale::of_all(men).unwrap().met_tanks, most);
+        }
+    }
+
+    #[test]
     fn each_blow_costs_its_part() {
         let of = with(70.0);
         assert_near(after(of, |it| it.loses(10, 40)), 45.0);
@@ -325,8 +428,8 @@ mod tests {
         assert_near(after(of, Morale::is_shelled), 69.7);
         assert_near(after(of, |it| it.is_overrun(0.5)), 45.0);
         assert_near(after(of, Morale::sees_others_run), 58.0);
-        assert_near(after(of, |it| it.sees(1, 2, 3, 4)), 39.2);
-        assert_near(after(with(5.0), |it| it.is_overrun(0.5)), 0.0);
+        assert_near(after(of, |it| it.sees(1, 2, 3)), 40.0);
+        assert_near(after(with(25.0), |it| it.is_overrun(0.5)), 20.0);
     }
 
     #[test]
@@ -353,9 +456,9 @@ mod tests {
         shelled.is_shelled();
         assert!(shelled.experience > 0.0 && shelled.experience < 0.12);
         let mut close_by = with(50.0);
-        close_by.sees(1, 1, 0, 1);
+        close_by.sees(1, 1, 0);
         assert_eq!(close_by.experience, 0.0);
-        close_by.sees(0, 0, 4, 0);
+        close_by.sees(0, 0, 4);
         assert!((close_by.experience - 0.02).abs() < 1e-5);
     }
 

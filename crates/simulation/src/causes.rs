@@ -184,7 +184,7 @@ impl Sector {
     }
 
     /// Time without a fight changes how everyone feels, and hunger and cold take men.
-    pub(crate) fn everyone_rests(&mut self) {
+    pub(crate) fn everyone_rests(&mut self, back: &[Vec<usize>]) {
         for unit in 0..self.units.len() {
             let company = Who::Company(unit);
             let because = [Thing::Regard(company), Thing::Comfort(company)];
@@ -193,8 +193,15 @@ impl Sector {
                 if self.platoon((unit, index)).by_hand {
                     continue;
                 }
-                let had_run = self.trace.has(Thing::Running(Who::Platoon(unit, index)));
+                let platoon = Who::Platoon(unit, index);
+                let had_run = self.trace.has(Thing::Running(platoon));
                 let changed = self.platoon_fares((unit, index), &because);
+                if back[unit].contains(&index) {
+                    let ran = self
+                        .trace
+                        .why_all([Thing::Running(platoon), Thing::Post(platoon)]);
+                    self.happens(platoon, What::GoesBack, ran.into_iter().chain(changed));
+                }
                 if had_run && !self.units[unit].platoons[index].flees {
                     self.trace
                         .is_over(Thing::Running(Who::Platoon(unit, index)));

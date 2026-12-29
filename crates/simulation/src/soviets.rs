@@ -169,7 +169,7 @@ impl Group {
     }
 
     pub(crate) fn usual_morale(supply: f32) -> Morale {
-        Morale::usual(TRUST, supply)
+        Morale::usual(TRUST, supply).abroad()
     }
 
     /// Its men eat and keep warm for this long. Those who can't fall sick.

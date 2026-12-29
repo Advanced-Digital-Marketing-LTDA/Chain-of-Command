@@ -4,10 +4,10 @@ use crate::battle::{Battle, Event, Shot, Weapon};
 use crate::day::is_dark;
 use crate::ground::hit_by_shells;
 use crate::neighbours::Fight;
-use crate::sector::{IN_THE_DARK, Sector};
+use crate::sector::{IN_THE_DARK, PART_OF_A_TRENCH, Sector};
 use crate::tank::{CANNON_MISSES_BY, CANNON_RELOAD, Model, SMALL_SHELL};
 use crate::terrain::Point;
-use crate::trace::EventId;
+use crate::trace::{EventId, Thing, Who};
 use crate::unit::Unit;
 use crate::unit_battle::UnitBattle;
 use crate::{SeededRandom, Spot, TankGun};
@@ -194,12 +194,30 @@ impl Sector {
             let Some(target) = self.nearest_that_fights(from, sight) else {
                 continue;
             };
+            self.tanks_frighten(target, group);
             let away = self.platoon(target).at.distance(from);
             let fires = shells_in_a_piece() / takes_longer(away);
             let shells = (0..tanks).filter(|_| self.random.chance(fires)).count();
-            let fired = (shells > 0).then(|| self.tanks_shell(group, target));
+            if shells == 0 {
+                continue;
+            }
+            let fired = self.tanks_shell(group, target);
             self.is_shelled_by_tanks(target, from, (shells, fired), group);
         }
+    }
+
+    /// Tanks frighten a platoon that has no anti-tank gun in its strongpoint. Where men fight one by
+    /// one, each of them sees to it himself.
+    pub(crate) fn tanks_frighten(&mut self, which: (usize, usize), group: usize) {
+        let platoon = self.platoon(which);
+        let (at, by_themselves) = (platoon.at, platoon.by_hand || platoon.is_watched());
+        let mut guns = self.tank_guns.iter().filter(|(_, gun)| !gun.lost);
+        if by_themselves || guns.any(|(gun, _)| gun.distance(at) < PART_OF_A_TRENCH) {
+            return;
+        }
+        self.units[which.0].platoons[which.1].morale.meets_tanks();
+        let because = self.trace.why(Thing::Post(Who::Soviets(group)));
+        self.platoon_fares(which, &because);
     }
 
     fn nearest_that_fights(&self, from: Point, within: f32) -> Option<(usize, usize)> {
@@ -216,13 +234,13 @@ impl Sector {
         &mut self,
         which: (usize, usize),
         from: Point,
-        (shells, fired): (usize, Option<EventId>),
+        (shells, fired): (usize, EventId),
         group: usize,
     ) {
         let (unit, index) = which;
         let platoon = &self.units[unit].platoons[index];
         if platoon.by_hand || platoon.is_watched() {
-            for fired in fired.into_iter().cycle().take(shells) {
+            for _ in 0..shells {
                 let to = self.somewhere_in(which, from);
                 self.far_shells.push(FarShell {
                     from,
@@ -338,7 +356,7 @@ mod tests {
     use crate::{Role, Seat};
 
     use crate::day::NOON;
-    use crate::trace::{Thing, What, Who};
+    use crate::trace::What;
     const NIGHT: u64 = steps_in(60 * 60);
     const HERE: Spot = Spot { x: 0.0, z: 0.0 };
 
@@ -580,6 +598,47 @@ mod tests {
         let mut busy = sector(true, 900.0);
         busy.army.groups[0].fights = true;
         assert_eq!(fallen_in_an_hour(&mut busy), 0);
+    }
+
+    #[test]
+    fn waiting_tanks_frighten_a_platoon_once_and_then_only_their_shells_do() {
+        let (mut fired, mut silent) = (0, 0);
+        for seed in 0..40 {
+            let mut sector = sector(true, 900.0);
+            sector.army.groups[0].tanks = 1;
+            sector.random = SeededRandom::new(seed);
+            let calm = sector.units[1].platoons[2].morale;
+            let mut frightened = calm;
+            frightened.meets_tanks();
+            assert!(frightened.left() < 0.91 * calm.left());
+            assert!(frightened.left() > 0.79 * calm.left());
+            sector.tanks_fire_from_afar();
+            let shelled = |(_, event): (EventId, &crate::Happening)| {
+                matches!(event.what, What::TanksShell(_))
+            };
+            let fires = sector.trace.all().any(shelled);
+            let morale = sector.units[1].platoons[2].morale;
+            assert_eq!(morale != frightened, fires);
+            *(if fires { &mut fired } else { &mut silent }) += 1;
+        }
+        assert!(fired > 0 && silent > 0, "{fired} {silent}");
+    }
+
+    #[test]
+    fn tanks_dont_frighten_a_platoon_with_a_gun_or_one_fought_man_by_man() {
+        let left = |change: fn(&mut Sector)| {
+            let mut sector = sector(true, 900.0);
+            change(&mut sector);
+            let before = sector.units[1].platoons[2].morale.left();
+            sector.tanks_frighten((1, 2), 0);
+            sector.units[1].platoons[2].morale.left() / before
+        };
+        assert!(left(|_| {}) < 0.91);
+        assert_eq!(left(|sector| sector.tank_guns[0].1.lost = false), 1.0);
+        assert_eq!(
+            left(|sector| sector.units[1].platoons[2].by_hand = true),
+            1.0
+        );
     }
 
     #[test]

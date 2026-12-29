@@ -413,7 +413,7 @@ impl War {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
+    use crate::{Answer, Command, News, Post, Punishment, RadioHelp, Task, Verdict};
 
     const US: Who = Who::Platoon(0, 0);
 
@@ -696,6 +696,17 @@ mod tests {
             assert_eq!(told.len(), notes);
             let carried = events(&war, |what| matches!(what, What::CarriesOut(_)));
             assert!(carried.is_empty());
+        }
+    }
+
+    #[test]
+    fn what_the_squad_does_about_its_order_is_a_decision_of_the_player() {
+        let mut front = crate::Front::of_a_squad_leader(2);
+        for answer in [Answer::Obey, Answer::Improvise, Answer::Refuse] {
+            front.command(Command::Answer(answer));
+            let (_, event) = front.sector().trace().all().last().unwrap();
+            assert_eq!(event.what, What::Answers(answer));
+            assert!(event.by_the_player && matches!(event.who, Who::Squad(..)));
         }
     }
 
