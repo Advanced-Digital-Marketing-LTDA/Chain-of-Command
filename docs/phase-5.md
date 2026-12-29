@@ -159,6 +159,60 @@ Andrew added this on 29 December 2026.
 - The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
 - Until then, the pilot rebuilds bunkers out of sight at night.
 
+## Captured supplies
+
+Andrew asked for this on 29 December 2026. Whoever overruns a depot, a strong point, a town, a gun position or a convoy can take the enemy supplies left there.
+
+### One count for the whole map
+
+How much is left is never rolled by chance. It is what was really there, because every load is counted from the day it comes into the War until it is gone:
+
+> what a place had + what arrived + what was captured - what was used, sent on, destroyed or taken = what is there now
+
+- **Everywhere, all the time:** the count covers every depot, convoy and unit of both sides, also in the battles that the game [calculates out of sight](adr/0002-full-detail-only-near-the-player.md).
+- **Supplies come in** only by production, imports and the historical deliveries of each side. A capture moves goods from one side to the other and never makes new ones.
+- **It has to add up:** for each side and each of the [goods](logistics.md#the-goods), everything that came in equals what was used, destroyed, lost to the enemy and is still there. A test checks this over a whole War.
+
+So a depot that had just been filled is a rich prize, and one that had been cut off for a week is nearly empty.
+
+### What is left when a place falls
+
+1. **The defenders use it** until the last moment.
+2. **They take some along,** if they have the time and the trucks, horses or sleds.
+3. **They burn or blow up some,** if they have the time and an Order or a leader who thinks of it. Men who run leave everything.
+4. **The fight destroys some:** shells and fire hit what is stored there.
+5. **The rest is captured.** A surprise attack or a surrounded enemy leaves the most.
+
+The dead, the prisoners and the wounded leave what they carried, too.
+
+### Using it
+
+| Goods | For whoever captures it |
+| --- | --- |
+| Rifle ammunition | Works at once, for both sides |
+| Food, medical supplies and fuel | Work at once |
+| Winter equipment | Works at once |
+| Weapons | Rifles and machine guns work at once. Guns and tanks need a crew, and repair if they are damaged |
+| Shells | Only for guns that fire them. The game has to know which side's guns take which shells, which it doesn't track today |
+| Trucks, horses and sleds | Join the transport of the side that took them |
+
+- **It takes time and men.** A unit fills up its own stocks first. The rest is a depot like any other, and has to be guarded and driven away.
+- **It can be taken back,** or bombed, or blown up by a [special mission](#special-missions).
+- **The commander decides:** use it here, send it to the rear or destroy it. The Staff does the first if nobody says anything.
+- **The general learns of it by Report,** which can be late or wrong, or a lie by someone who keeps the best for themselves.
+
+### What really happened
+
+- On the Raate road, the Finns took [43 tanks, 71 guns, 29 anti-tank guns, 260 trucks and 1,170 horses](https://en.wikipedia.org/wiki/Battle_of_Raate_Road) by one count.
+- A reporter who was there in January 1940 saw [most of the tanks nearly whole](https://histdoc.net/history/US1940-01-17s1.html), many with only a broken track. Strong trucks hauled them to repair shops. Hundreds of horses were starving.
+- The Finns captured about [125 Soviet 45 mm anti-tank guns](https://jaegerplatoon.net/AT_GUNS2.htm) and quickly used them themselves.
+
+### What it changes
+
+- In the pilot, everything in a depot is [destroyed when it is taken](logistics.md#what-the-pilot-uses). That stays until this is built.
+- It builds on the trains, railheads and raids of [phase 2](winter-war-plan.md#8-trains-railheads-and-raids). The count has to be right there already, because this only adds a new way for goods to change hands.
+- Every capture is an event with a cause in the [consequences](#consequences-on-all-eight-levels), so a general can see which lost depot is feeding the enemy.
+
 ## Order of work
 
 1. **Being seen and heard,** because special missions depend on it.
@@ -166,6 +220,7 @@ Andrew added this on 29 December 2026.
 3. **Special missions.**
 4. **Air command.**
 5. **Engineers who repair bunkers.**
+6. **Captured supplies.** They need only phase 2, so they can also come earlier.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
@@ -174,4 +229,6 @@ This order, the tables of who commands what and the size of each effect are prop
 - Whether these come before or after Germany's invasion of the Soviet Union within phase 5.
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
 - The real targets of the Finnish bombers for each day of the war.
+- How much a retreating unit really burned or took along, and how long that takes.
+- Which Finnish and Soviet guns could fire each other's shells.
 - Real distances for being heard in each stance, on snow and on bare ground.

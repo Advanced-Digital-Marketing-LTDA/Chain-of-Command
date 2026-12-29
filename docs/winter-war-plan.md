@@ -126,7 +126,8 @@ Temperature, clouds, wind, snow, fog, ice and the length of the day, as in [The 
 Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55.
 
 - What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 4.
-- Repair crews, raids on supply roads and captured stocks work for both sides.
+- Repair crews and raids on supply roads work for both sides. [Captured supplies](phase-5.md#captured-supplies) come in phase 5.
+- Every load is counted from the day it comes into the War until it is used, destroyed or lost, and the count adds up over the whole map.
 
 **Done when:** cutting a railway is felt at the front days later, in every division that depended on it, and the Supply Report explains why.
 
@@ -192,6 +193,6 @@ These are proposals too: Viipuri as the goal until step 11, Summa as a separate 
 
 - Commanders of regiments, battalions and companies who are simulated one by one: phase 3.
 - The Leader, production, imports and peace talks: phase 4.
-- [Stealth, special missions and air command](phase-5.md): phase 5.
+- [Stealth, special missions, air command and captured supplies](phase-5.md): phase 5.
 - [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects): after phase 4.
 - A playable Soviet side.
