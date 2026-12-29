@@ -819,6 +819,8 @@ mod tests {
     #[test]
     fn a_platoon_shoots_at_soviets_who_come_by_and_stays_where_it_is() {
         let mut front = Front::new(2);
+        front.sector.steps = NOON;
+        front.war.goes_on_at(NOON);
         for group in &mut front.sector.army.groups {
             (group.men, group.tanks) = (0, 0);
         }

@@ -598,6 +598,7 @@ impl Sector {
             self.fire_the_guns();
             self.mend_wires();
             self.rebuild_bunkers();
+            self.engineers_go_back();
         }
         if now.is_multiple_of(LOOKS_EVERY) {
             self.look_around();
@@ -1508,11 +1509,7 @@ impl Sector {
             if !unit.has_engineers || unit.is_fighting() {
                 continue;
             }
-            let near = |at: Point| {
-                let mut platoons = unit.platoons.iter().filter(|platoon| platoon.men > 0);
-                platoons.any(|it| it.at.distance(at) < PART_OF_A_TRENCH && it.is_entrenched())
-            };
-            let Some(index) = self.lost_bunkers.iter().position(|(at, _)| near(*at)) else {
+            let Some(index) = lost_bunker_of(unit, &self.lost_bunkers) else {
                 continue;
             };
             unit.worked_on_a_bunker += UnitBattle::PIECE;
@@ -1539,6 +1536,18 @@ impl Sector {
                 if *worked >= REPAIR_TAKES {
                     self.cut_wires[telephone] = None;
                 }
+            }
+        }
+    }
+
+    /// Engineers who have nothing left to repair go back to Headquarters.
+    fn engineers_go_back(&mut self) {
+        for unit in &mut self.units {
+            let is_cut = |telephone: usize| self.cut_wires[telephone].is_some();
+            let has_work = unit.telephone().is_some_and(is_cut)
+                || lost_bunker_of(unit, &self.lost_bunkers).is_some();
+            if unit.has_engineers && !has_work {
+                unit.engineers_go_back();
             }
         }
     }
@@ -2259,6 +2268,15 @@ impl Sector {
     }
 }
 
+/// The first of these destroyed bunkers that is in a trench of this company.
+fn lost_bunker_of(unit: &Unit, lost: &[(Point, usize)]) -> Option<usize> {
+    let near = |at: Point| {
+        let mut platoons = unit.platoons.iter().filter(|platoon| platoon.men > 0);
+        platoons.any(|it| it.at.distance(at) < PART_OF_A_TRENCH && it.is_entrenched())
+    };
+    lost.iter().position(|(at, _)| near(*at))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2624,6 +2642,37 @@ mod tests {
         assert_eq!(work(&mut sector, takes), [(at, 1)]);
         sector.steps = 0;
         assert_eq!(work(&mut sector, takes), []);
+    }
+
+    #[test]
+    fn engineers_stay_with_a_company_until_everything_is_repaired() {
+        let mut sector = Sector::new(1);
+        let unit = (0..sector.units.len()).find(|unit| {
+            let unit = &sector.units[*unit];
+            unit.telephone().is_some() && unit.platoons.iter().any(Platoon::is_entrenched)
+        });
+        let unit = unit.expect("some have a telephone in a trench");
+        let telephone = sector.units[unit].telephone().unwrap();
+        let mut entrenched = sector.units[unit].platoons.iter();
+        let at = entrenched.find(|it| it.is_entrenched()).unwrap().at;
+        sector.units[unit].send_engineers(0);
+        sector.units[unit].has_engineers = true;
+        sector.cut_wires[telephone] = Some(0);
+        sector.lost_bunkers = vec![(at, 1)];
+        let has_them = |sector: &mut Sector| {
+            sector.engineers_go_back();
+            let company = &sector.units[unit];
+            assert_eq!(
+                company.has_engineers,
+                company.dispatches().engineers().is_some()
+            );
+            company.has_engineers
+        };
+        assert!(has_them(&mut sector));
+        sector.cut_wires[telephone] = None;
+        assert!(has_them(&mut sector));
+        sector.lost_bunkers.clear();
+        assert!(!has_them(&mut sector));
     }
 
     #[test]
