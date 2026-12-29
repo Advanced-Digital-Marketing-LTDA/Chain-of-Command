@@ -14,6 +14,7 @@ const MARKS_APART := 15
 const BELOW_THE_BAR := 130.0
 const SMALL := 15
 const NOTES_WIDTH := 640.0
+const ABOVE_THE_SQUADS := 8.0
 ## How long each line of the crosshair is, in pixels.
 const LINE := 9.0
 const BINOCULARS := "
@@ -29,6 +30,8 @@ void fragment() {
 
 var _view := Control.new()
 var _binoculars := ColorRect.new()
+## Stands on top of what the leader's screen shows in the same corner.
+var _carried: PanelContainer
 var _rifle: Label
 var _notes: Label
 var _paused: Label
@@ -47,18 +50,19 @@ func _ready() -> void:
 		add_child(shown)
 		shown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.draw.connect(_draw_view)
-	var stack := Ui.panel(self, Control.PRESET_CENTER_BOTTOM)
+	var stack := Ui.panel(self, Control.PRESET_BOTTOM_LEFT)
+	_carried = stack.get_parent()
 	_rifle = Ui.label("", &"TitleLabel")
-	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(_rifle)
 	_notes = Ui.paragraph("", NOTES_WIDTH)
-	_notes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(_notes)
 	_paused = Ui.label("Paused. Space goes on, and H lists the keys.")
 	stack.add_child(_paused)
 
 
-func show_war(war: WarSession, eyes: FirstPerson) -> void:
+## The corner on the left is taken from this height down.
+func show_war(war: WarSession, eyes: FirstPerson, taken_from: float) -> void:
+	_carried.offset_bottom = taken_from - ABOVE_THE_SQUADS - _view.size.y
 	_heading = eyes.rotation.y
 	var high := _view.size.y
 	var pixels := high / 2.0 / tan(deg_to_rad(eyes.fov) / 2.0)

@@ -6,6 +6,8 @@ use crate::battle::{
     BLINDLY, Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, Weapon, pace,
 };
 use crate::ground::LINE;
+use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, sight, takes_longer};
+use crate::neighbours::Fight;
 use crate::war::steps_in;
 use crate::{SeededRandom, Site, Spot, TankGun};
 
@@ -25,6 +27,7 @@ pub(crate) const STAYS_ENGAGED: u64 = steps_in(10);
 /// Tanks don't wait before they are this close to the platoon's side of the field.
 const SUPPORTS_FROM: f32 = -15.0;
 
+/// How far the machine guns reach, and how far the crew shoots at a trench where it sees nobody.
 const SEES_WITHIN: f32 = 90.0;
 /// Without infantry to point out targets, the crew sees less.
 pub(crate) const SEES_ALONE_WITHIN: f32 = 25.0;
@@ -35,11 +38,11 @@ const BLIND_WITHIN: f32 = 6.0;
 pub(crate) const GUN_AIM: f32 = 0.13;
 pub(crate) const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
 const CANNON_AIM: f32 = 0.2;
-const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
+pub(crate) const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
 /// Its shells fall this far from the man they are aimed at, at most.
-const CANNON_MISSES_BY: f32 = 7.0;
+pub(crate) const CANNON_MISSES_BY: f32 = 7.0;
 /// How far a 45 mm shell throws its splinters, compared with one of 76 mm.
-const SMALL_SHELL: f32 = 0.6;
+pub(crate) const SMALL_SHELL: f32 = 0.6;
 /// Every so many tanks one is a T-28 of the heavy brigade.
 const MEDIUM: f32 = 0.3;
 /// The machine guns in the hull of a T-28 aim worse, and only reach this far to each side of straight
@@ -56,6 +59,8 @@ const PLACED: f32 = 0.4;
 const NEXT_THROW: u64 = steps_in(4);
 const HUNTERS: usize = 2;
 const HUNTS_WITHIN: f32 = 30.0;
+/// Hunters wait until a tank is this close, because nobody gets much further across open ground.
+const RUNS_WITHIN: f32 = 45.0;
 
 /// A Soviet tank. Rifles and machine guns can't harm it, but a charge thrown from close by can.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,6 +131,12 @@ impl Tank {
         }
     }
 
+    /// Its cannon isn't ready the moment it gets here.
+    pub(crate) fn still_loads(mut self, now: u64, random: &mut SeededRandom) -> Self {
+        self.cannon_ready_at = now + random.pick(0..=*CANNON_RELOAD.end());
+        self
+    }
+
     /// Goes on from the same place on another piece of ground.
     pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
         self.was = from.moved(self.was, to);
@@ -162,6 +173,11 @@ impl Tank {
         self.model == Model::T28 && turn.cos() >= HULL_GUN_TURNS.cos()
     }
 
+    pub(crate) fn is_stopped(&mut self) {
+        self.state = TankState::Destroyed;
+        self.was = self.spot;
+    }
+
     pub(crate) fn turn_back(&mut self) {
         if self.state == TankState::Attacking {
             self.state = TankState::Returning;
@@ -179,6 +195,28 @@ impl Tank {
     pub fn drawn_at(&self, part_of_step: f32) -> Spot {
         self.was.between(self.spot, part_of_step)
     }
+}
+
+/// Why nobody in a squad can go after a tank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CantHunt {
+    /// None is in the platoon's fight.
+    NoTank,
+    NoCharge,
+}
+
+/// What a tank turns its cannon on.
+enum CannonTarget {
+    Gun,
+    /// One in another fight.
+    FarGun(Fight),
+    Bunker(usize),
+    Men,
+}
+
+/// Chance that a shell hits a gun or a bunker this far away.
+fn hits_a_small_target(metres: f32) -> f32 {
+    CANNON_AIM * (1.0 - metres / FURTHEST_SHELL).max(0.0)
 }
 
 impl Battle {
@@ -259,7 +297,8 @@ impl Battle {
             if !tank.runs() {
                 continue;
             }
-            let seen = self.seen_from(&tank).map(|target| (target, 1.0));
+            let seen = self.seen_from(&tank, SEES_WITHIN);
+            let seen = seen.map(|target| (target, 1.0));
             let target = seen.or_else(|| Some((self.hidden_from(&tank)?, BLINDLY)));
             if let Some((target, sees)) = target {
                 let spot = self.fighters[target].spot;
@@ -276,21 +315,78 @@ impl Battle {
             if tank.cannon_ready_at > now {
                 continue;
             }
-            let bunker = self.bunker_ahead_of(&tank, now);
-            let gun = self.sees_the_tank_gun(&tank, now);
-            let at = match (bunker, target) {
-                _ if gun => TankGun::SPOT,
-                (Some(bunker), _) => self.works.bunkers()[bunker].spot,
-                (None, Some((target, _))) => self.fighters[target].spot,
-                (None, None) => continue,
+            let target = target.map(|(target, _)| self.fighters[target].spot);
+            let Some((at, what)) = self.cannon_target(&tank, target, now) else {
+                continue;
             };
-            self.tanks[index].cannon_ready_at = now + random.pick(CANNON_RELOAD);
+            let takes = takes_longer(tank.spot.distance(at)) * random.pick(CANNON_RELOAD) as f32;
+            self.tanks[index].cannon_ready_at = now + takes as u64;
             self.tanks[index].turret = tank.spot.heading_to(at);
-            match bunker {
-                _ if gun => self.shell_the_tank_gun(tank.spot, now, random, events),
-                Some(bunker) => self.shell_bunker(tank.spot, bunker, now, random, events),
-                None => self.shell_men(&tank, at, now, random),
+            match what {
+                CannonTarget::Gun => self.shell_the_tank_gun(tank.spot, now, random, events),
+                CannonTarget::FarGun(fight) => {
+                    self.is_seen_shelling(tank.spot, at, now);
+                    if random.chance(hits_a_small_target(tank.spot.distance(at))) {
+                        self.crossfire.heavy.push((Some(fight), Blow::HitsTheGun));
+                    }
+                }
+                CannonTarget::Bunker(bunker) => {
+                    self.shell_bunker(tank.spot, bunker, now, random, events);
+                }
+                CannonTarget::Men => self.shell_men(&tank, at, now, random),
             }
+        }
+    }
+
+    /// Guns that can stop it come first, then bunkers, then men. Whoever is close comes before anyone
+    /// far away.
+    fn cannon_target(
+        &self,
+        tank: &Tank,
+        close: Option<Spot>,
+        now: u64,
+    ) -> Option<(Spot, CannonTarget)> {
+        if self.sees_the_tank_gun(tank, now) {
+            return Some((TankGun::SPOT, CannonTarget::Gun));
+        }
+        let sight = sight(now);
+        let is_gun =
+            |what: Hard, spot: Spot| what == Hard::Gun && spot.distance(tank.spot) <= sight;
+        if let Some((fight, _, spot)) = self.nearest_hard_target(tank.spot, is_gun) {
+            return Some((spot, CannonTarget::FarGun(fight)));
+        }
+        if let Some(bunker) = self.bunker_ahead_of(tank, now) {
+            let spot = self.works.bunkers()[bunker].spot;
+            return Some((spot, CannonTarget::Bunker(bunker)));
+        }
+        let far = || {
+            // Without infantry to point out targets, it sees nobody so far away.
+            let within = BLIND_WITHIN..=sight;
+            (!self.is_alone(tank))
+                .then(|| self.nearest_soft_target(tank.spot, true, within))
+                .flatten()
+        };
+        close.or_else(far).map(|spot| (spot, CannonTarget::Men))
+    }
+
+    /// The tank that this man runs at. Until it is close, a hunter waits for it with his squad.
+    pub(crate) fn runs_at(&self, man: &Fighter) -> Option<usize> {
+        let is_close = |tank: &usize| self.tanks[*tank].spot.distance(man.spot) <= RUNS_WITHIN;
+        man.hunts.filter(is_close)
+    }
+
+    /// Whether someone in this squad could go after a tank, or what is missing for that.
+    pub fn can_hunt(&self, squad: usize) -> Result<(), CantHunt> {
+        let could = |man: &&Fighter| {
+            let is_told = man.role == Role::Finn(squad) && !man.by_hand;
+            is_told && man.can_run() && man.charges > 0
+        };
+        if !self.tanks_run() {
+            Err(CantHunt::NoTank)
+        } else if !self.fighters.iter().any(|man| could(&man)) {
+            Err(CantHunt::NoCharge)
+        } else {
+            Ok(())
         }
     }
 
@@ -308,28 +404,19 @@ impl Battle {
     /// A shell from its cannon lands close to where it was aimed. Like any other shell, it hits whoever
     /// is there, also its own side.
     fn shell_men(&mut self, tank: &Tank, at: Spot, now: u64, random: &mut SeededRandom) {
-        let mut off = || random.between(-CANNON_MISSES_BY, CANNON_MISSES_BY);
-        let to = Spot::new(at.x + off(), at.z + off());
-        self.shots.push(Shot {
-            from: tank.spot,
-            to,
-            weapon: Weapon::Cannon,
-            at: now,
-            ends_above: Shot::AT_THE_BELT,
-        });
         let throws = match tank.model {
             Model::T26 => SMALL_SHELL,
             Model::T28 => 1.0,
         };
-        self.splinters_fly(to, throws, random);
+        self.fires_a_shell((tank.spot, at), (CANNON_MISSES_BY, throws), now, random);
     }
 
     /// The nearest Finn the crew can see and aim at.
-    fn seen_from(&self, tank: &Tank) -> Option<usize> {
+    fn seen_from(&self, tank: &Tank, within: f32) -> Option<usize> {
         let furthest = if self.is_alone(tank) {
             SEES_ALONE_WITHIN
         } else {
-            SEES_WITHIN
+            within
         };
         let mut nearest = None;
         for (index, finn) in self.fighters.iter().enumerate() {
@@ -358,7 +445,7 @@ impl Battle {
                 !bunker.destroyed
                     && now < bunker.seen_until
                     && bunker.spot.z > tank.spot.z
-                    && bunker.spot.distance(tank.spot) <= SEES_WITHIN
+                    && bunker.spot.distance(tank.spot) <= sight(now)
             })
             .min_by(|(_, a), (_, b)| {
                 let distance = |spot: Spot| spot.distance(tank.spot);
@@ -371,7 +458,7 @@ impl Battle {
     fn sees_the_tank_gun(&self, tank: &Tank, now: u64) -> bool {
         let is_seen = self.works.tank_gun.is_some_and(|gun| gun.is_seen(now));
         let is_ahead = TankGun::SPOT.z > tank.spot.z;
-        is_seen && is_ahead && TankGun::SPOT.distance(tank.spot) <= SEES_WITHIN
+        is_seen && is_ahead && TankGun::SPOT.distance(tank.spot) <= sight(now)
     }
 
     fn shell_the_tank_gun(
@@ -388,7 +475,7 @@ impl Battle {
             at: now,
             ends_above: Shot::AT_THE_BELT,
         });
-        if random.chance(CANNON_AIM) {
+        if random.chance(hits_a_small_target(from.distance(TankGun::SPOT))) {
             self.loses_the_tank_gun(events);
         }
     }
@@ -409,7 +496,7 @@ impl Battle {
             at: now,
             ends_above: Shot::AT_THE_BELT,
         });
-        if random.chance(CANNON_AIM) {
+        if random.chance(hits_a_small_target(from.distance(bunker.spot))) {
             self.lose_a_bunker(index, random, events);
         }
     }
@@ -472,8 +559,7 @@ impl Battle {
             ends_above: Shot::AT_THE_BELT,
         });
         if random.chance(if placed { PLACED } else { THROWN }) {
-            self.tanks[tank].state = TankState::Destroyed;
-            self.tanks[tank].was = to;
+            self.tanks[tank].is_stopped();
         }
     }
 
@@ -501,6 +587,7 @@ impl Battle {
             .filter(|man| {
                 let fighter = &self.fighters[*man];
                 fighter.role == Role::Finn(squad)
+                    && !fighter.by_hand
                     && fighter.can_run()
                     && fighter.charges > 0
                     && fighter.hunts.is_none()
@@ -571,6 +658,7 @@ impl Battle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Command;
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
@@ -670,5 +758,60 @@ mod tests {
         };
         let (small, big) = (kills(Model::T26), kills(Model::T28));
         assert!(small > 20 && big * 2 > small * 3, "{small} {big}");
+    }
+
+    /// A war of a Squad Leader of the middle squad, with a tank that stands so far in front of them.
+    fn squad_and_a_tank(metres: f32) -> crate::War {
+        let relations = crate::Relations::new(0);
+        let mut war = crate::War::on(1, crate::Post::PlatoonLeader, relations);
+        war.is_followed_by_a_squad(1, relations, None);
+        let middle = war.battle.middle_of(1).unwrap();
+        let spot = Spot::new(middle.x, middle.z - metres);
+        war.battle.tanks = vec![Tank::that_stays(spot, u64::MAX / 2)];
+        war
+    }
+
+    fn hunters(war: &crate::War) -> Vec<Fighter> {
+        let men = war.battle.fighters.iter();
+        men.filter(|man| man.hunts.is_some()).copied().collect()
+    }
+
+    #[test]
+    fn hunters_wait_for_a_tank_until_it_is_close() {
+        for (metres, run) in [(120.0, false), (30.0, true)] {
+            let mut war = squad_and_a_tank(metres);
+            war.battle.keep_down(1, true);
+            war.command(Command::HuntTank(1));
+            war.battle.move_everyone(1);
+            let hunters = hunters(&war);
+            assert_eq!(hunters.len(), 2);
+            for man in hunters {
+                assert_eq!(man.spot.z < man.was.z - 0.1, run, "{metres}");
+                assert_eq!(war.battle.keeps_down(&man), !run);
+            }
+        }
+    }
+
+    #[test]
+    fn the_player_isnt_one_of_the_two_who_go() {
+        let mut war = squad_and_a_tank(30.0);
+        let tank = war.battle.tanks[0].spot;
+        let player = war.battle.fighters.iter_mut().find(|man| man.by_hand);
+        player.unwrap().spot = Spot::new(tank.x, tank.z + 10.0);
+        war.command(Command::HuntTank(1));
+        let hunters = hunters(&war);
+        assert!(hunters.len() == 2 && hunters.iter().all(|man| !man.by_hand));
+    }
+
+    #[test]
+    fn a_squad_needs_a_tank_and_a_charge_to_hunt() {
+        let mut war = squad_and_a_tank(30.0);
+        assert_eq!(war.battle.can_hunt(1), Ok(()));
+        for man in war.battle.fighters.iter_mut().filter(|man| !man.by_hand) {
+            man.charges = 0;
+        }
+        assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoCharge));
+        war.battle.tanks.clear();
+        assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoTank));
     }
 }

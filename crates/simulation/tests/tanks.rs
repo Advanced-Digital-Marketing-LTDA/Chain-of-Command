@@ -98,11 +98,17 @@ fn tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire() {
 
 #[test]
 fn squads_that_keep_down_hold_their_fire() {
-    for mut war in first_attacks(6) {
+    let mut quiet = 0;
+    for mut war in first_attacks(12) {
         keep_down(&mut war, true);
         assert!((0..war.battle().squads()).all(|squad| war.battle().is_down(squad)));
         let before = war.battle().soviet_losses();
         play(&mut war, MINUTE);
+        // A shell can kill the leader, and then the squads decide for themselves.
+        if war.battle().leader().fallen {
+            continue;
+        }
+        quiet += 1;
         assert_eq!(war.battle().soviet_losses(), before);
         keep_down(&mut war, false);
         play(&mut war, 2 * MINUTE);
@@ -112,6 +118,7 @@ fn squads_that_keep_down_hold_their_fire() {
         war.command(Command::KeepDown(9, true));
         assert_eq!(war, same);
     }
+    assert!(quiet >= 6, "{quiet}");
 }
 
 /// Whether the Platoon Leader gets through the first minutes of these attacks on open ground.
@@ -352,18 +359,23 @@ fn a_cannon_destroys_a_bunker_that_has_fired() {
         lost += told;
     }
     assert!(lost >= 12, "{lost}");
-    for mut silent in first_attacks(8) {
+    let mut kept = 0;
+    for mut silent in first_attacks(12) {
         keep_down(&mut silent, true);
+        let destroyed = |war: &War| {
+            let bunkers = war.battle().works().bunkers().iter();
+            bunkers.filter(|bunker| bunker.destroyed).count()
+        };
+        // The tanks still see one that fired as the attack began.
+        play(&mut silent, MINUTE / 5);
+        let before = destroyed(&silent);
         play(&mut silent, 2 * MINUTE);
-        assert!(
-            silent
-                .battle()
-                .works()
-                .bunkers()
-                .iter()
-                .all(|bunker| !bunker.destroyed)
-        );
+        if !silent.battle().leader().fallen {
+            assert_eq!(destroyed(&silent), before);
+            kept += 2 - before;
+        }
     }
+    assert!(kept > 8, "{kept}");
     assert!(lost >= 12, "{lost}");
 }
 

@@ -652,6 +652,7 @@ impl Front {
         if self.war.battle().works().tank_gun.is_some() {
             self.war.has_a_tank_gun(self.sector.tank_gun_at(line));
         }
+        self.far_shells_arrive();
         self.player_sees_strangers();
         alerts.extend(self.war.step());
         self.player_shots_arrive();

@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    BATTALION, CALLED_OFF_AFTER, Claim, Mission, Order, SectorCommand, Side, StrategicPoint,
-    Strength, Task, Temperament, Unit, Victory,
+    BATTALION, CALLED_OFF_AFTER, Claim, Feature, Mission, Order, SectorCommand, Side,
+    StrategicPoint, Strength, Task, Temperament, Unit, Victory,
 };
 
 use crate::map::{place, vector};
@@ -64,6 +64,24 @@ impl WarSession {
     fn known_enemies(&self) -> Array<VarDictionary> {
         let known = self.session.sector().known_enemies().into_iter();
         known.map(|seen| self.describe_enemies(seen)).collect()
+    }
+
+    /// Where the regiment's anti-tank guns are, as far as Headquarters knows.
+    #[func]
+    fn known_tank_guns(&self) -> Array<Vector2i> {
+        self.session
+            .sector()
+            .known_tank_guns()
+            .map(vector)
+            .collect()
+    }
+
+    /// Where the anti-tank guns next to the player's own company are.
+    #[func]
+    fn tank_guns_here(&self) -> Array<Vector2i> {
+        let (unit, _) = self.session.front().platoon();
+        let guns = self.session.sector().tank_guns_of(unit);
+        guns.map(vector).collect()
     }
 
     /// The enemies on the map of the player as a Platoon Leader or a Squad Leader: what their company
@@ -381,6 +399,7 @@ fn describe_point((point, held_by): (&'static StrategicPoint, Side)) -> VarDicti
         "at" => vector(point.place),
         "is_major" => point.is_major,
         "held_by" => side_name(held_by),
+        "has_guns" => point.feature == Feature::Guns,
     }
 }
 

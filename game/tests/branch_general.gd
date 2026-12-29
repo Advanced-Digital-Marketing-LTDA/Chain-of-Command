@@ -20,6 +20,7 @@ func play() -> void:
 		platoons += unit.platoons.size()
 	check(platoons == 54 and reads("1st Company, 2.2 km west of Summa"), "all 54 platoons of the regiment are on the map, and one company is chosen")
 	check(war.strategic_points().size() == 13 and reads("Hold Summa and the Lähde road junction"), "the Strategic Points are known")
+	check(war.known_tank_guns().size() == 2 and game.get_node("GeneralScreen")._map._tank_guns == war.known_tank_guns(), "both anti-tank guns are on the map")
 	check(reads("Its commander: "), "the commander's service record is shown")
 	check(not reads(war.unit_temperament(0)), "their Temperament isn't named")
 	check(war.unit_truths().is_empty() and war.sector_truth().is_empty(), "the truth stays hidden")

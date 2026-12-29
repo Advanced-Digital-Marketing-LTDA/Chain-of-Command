@@ -7,6 +7,8 @@ func play() -> void:
 	var war: WarSession = game.war
 	var eyes: FirstPerson = game.get_node("FirstPerson")
 	check(war.post() == "squad_leader" and eyes.is_current(), "a Squad Leader sees through their own eyes")
+	await frames(3)
+	check(_carried_is_clear(), "with what they carry clear of their squad")
 	check(reads("Order from the Platoon Leader, shouted at 00:00"), "the Platoon Leader shouts the first Order")
 	await press_button("Obey")
 	check(war.answer_given() == "obey" and not war.is_paused(), "answering starts the day")
@@ -89,6 +91,9 @@ func play() -> void:
 	await press_key(KEY_T)
 	check(reads("Look at the ground where your men should go."), "nobody is sent into the sky")
 
+	await press_key(KEY_G)
+	check(reads("No tank is attacking your platoon.") if war.cannot_hunt(own) else reads("Two men will go after the nearest tank."), "G tells whether two men go after a tank")
+
 	await press_key(KEY_M)
 	var map: SituationMap = game.get_node("LeaderScreen")._map
 	check(_shows_everyone(map), "the map is wide enough for the whole platoon")
@@ -114,8 +119,11 @@ func play() -> void:
 	check(small._marks.size() == 1 and small._marks[0].platoons.size() == war.units()[war.own_platoon().x].platoons.size() - 1, "their map shows the rest of the company")
 	check(_shows_everyone(small), "all of it")
 	check(small._enemies == war.enemies_known_here() and small._points.is_empty(), "and the enemies whom it reported")
+	check(small._tank_guns == war.tank_guns_here(), "and the anti-tank gun next to it")
 	await press_key(KEY_P)
 	check(eyes.is_current() and war.post() == "platoon_leader", "P goes to their own eyes")
+	await frames(3)
+	check(_carried_is_clear(), "where what they carry stands clear of the squads")
 	await press_key(KEY_P)
 	check(not eyes.is_current(), "and back")
 	await press_key(KEY_TAB)
@@ -241,6 +249,12 @@ func _walk_to_a_cache(war: WarSession, eyes: FirstPerson) -> void:
 func _fell_or_over() -> bool:
 	_answer()
 	return game.war.player_has_fallen() or game.war.ending() != ""
+
+
+func _carried_is_clear() -> bool:
+	var leader: LeaderScreen = game.get_node("LeaderScreen")
+	var squads: Control = leader._panel(leader._squads.get_parent())
+	return not (game.get_node("EyeLevel")._carried as Control).get_rect().intersects(squads.get_rect())
 
 
 func _answer() -> void:

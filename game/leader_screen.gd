@@ -117,6 +117,11 @@ func waits_for_an_answer() -> bool:
 	return visible and _panel(_order).visible
 
 
+## How high up the panel of the squads begins.
+func squads_from() -> float:
+	return _panel(_squads.get_parent()).position.y
+
+
 ## Whether something is open that takes clicks.
 func has_a_panel_open() -> bool:
 	return waits_for_an_answer() or _map_panel().visible or _panel(_report).visible
@@ -283,6 +288,7 @@ func _show_map(in_first_person: bool) -> void:
 		if map.is_visible_in_tree():
 			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
 			map.show_sector([company], enemies, [], {"missions": []}, _war.unix_time())
+			map.show_tank_guns(_war.tank_guns_here())
 
 
 func _have_moved(places: Array[Vector2]) -> bool:
@@ -306,11 +312,14 @@ func _show_the_platoon() -> void:
 	var order := _war.order()
 	var at := Vector2(_war.player_place())
 	_map.show_platoon(at, order.get("to", _war.player_place()), [])
-	var marks: Array[Dictionary] = [_one_mark("Platoon Leader", "L", _war.leader_place())]
+	var leader := _one_mark("Platoon Leader", "", _war.leader_place())
+	leader.type = "leader"
+	var marks: Array[Dictionary] = [leader]
 	for squad in _war.squad_places():
 		if squad.number != _war.own_squad():
 			marks.append(_one_mark("Squad %d" % (squad.number + 1), str(squad.number + 1), squad.at))
 	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": []}, now)
+	_map.show_tank_guns(_war.tank_guns_here())
 
 
 func _one_mark(its_name: String, label: String, at: Vector2i) -> Dictionary:
@@ -382,8 +391,9 @@ func _links() -> String:
 	else:
 		lines.append("Telephone: %s" % ("working" if _war.wire_cuts().is_empty() else "wire cut"))
 	lines.append("Radio: %s" % ("working" if _war.radio_works() else "lost"))
-	if _war.tank_gun_rounds() >= 0:
-		lines.append("Anti-tank gun: %d shells" % _war.tank_gun_rounds())
+	var gun := _war.tank_gun_shells()
+	if gun:
+		lines.append("Anti-tank gun: %d AP and %d HE shells" % [gun.armor_piercing, gun.high_explosive])
 	if _war.runners_out() > 0:
 		lines.append("Runners out: %d" % _war.runners_out())
 	return "\n".join(lines)

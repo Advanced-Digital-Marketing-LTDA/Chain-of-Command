@@ -6,6 +6,7 @@ use crate::commander::WRITES_EVERY;
 use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
+use crate::heavy_fire::FarShell;
 use crate::morale::{Morale, Runs};
 use crate::patrol::{Patrol, SEES_FARTHER};
 use crate::platoon::{Attackers, Fight, Outcome, Platoon, Underway, Watched};
@@ -238,6 +239,9 @@ pub struct Sector {
     lost_bunkers: Vec<(Point, usize)>,
     /// The regiment's anti-tank guns, by the strongpoints that they stand in.
     pub(crate) tank_guns: Vec<(Point, TankGun)>,
+    /// Shells that tanks and guns have just fired from afar, for whoever fights man by man there.
+    #[serde(skip)]
+    pub(crate) far_shells: Vec<FarShell>,
     /// What each company has written about, and when.
     spotted: Vec<Vec<(Sighting, u64)>>,
     /// The enemies that each platoon of each company has seen in the last hour.
@@ -327,6 +331,7 @@ impl Sector {
             known_holders: holders,
             lost_bunkers: Vec::new(),
             tank_guns: crate::tank_gun::at_first(),
+            far_shells: Vec::new(),
             cut_wires: vec![None; Terrain::TELEPHONES.len()],
             arrived: None,
             relations,
@@ -545,7 +550,9 @@ impl Sector {
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.move_everyone();
             self.hunt_lone_tanks();
+            self.far_shells.clear();
             self.tank_guns_fire();
+            self.tanks_fire_from_afar();
             self.begin_fights();
             self.fight();
             self.fire_the_guns();
@@ -1004,7 +1011,7 @@ impl Sector {
     }
 
     /// Men of a platoon have fallen where it is now. The player's own fall man by man.
-    fn falls(&mut self, which: (usize, usize), fallen: usize) {
+    pub(crate) fn falls(&mut self, which: (usize, usize), fallen: usize) {
         let platoon = self.platoon(which);
         if fallen > 0 && !platoon.by_hand && !platoon.is_watched() {
             let left = self.formation_of(which);
@@ -1012,7 +1019,7 @@ impl Sector {
         }
     }
 
-    fn soviets_fall(&mut self, group: usize, fallen: usize) {
+    pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
         if fallen > 0 {
             let left = self.formation_of_soviets(group);
             self.dead.fell(&left, fallen);
@@ -1344,7 +1351,7 @@ impl Sector {
         }
     }
 
-    fn goes_back_or_gives_up(&mut self, group: usize) {
+    pub(crate) fn goes_back_or_gives_up(&mut self, group: usize) {
         if self.is_group_cut_off(group) {
             self.army.prisoners += self.army.groups[group].surrenders();
         } else {
