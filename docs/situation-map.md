@@ -10,7 +10,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - It shows all 54 platoons and the reported enemies together. Four buttons choose what the player sees as one and commands as one: the regiment, its battalions, its companies or its platoons.
 - The mouse wheel zooms from the whole Sector down to 100 m, and dragging with the right button moves the map. A flag stands with its foot exactly on its place. Close up, every tree and house is where the platoons find it.
 - Platoons are shown where they last reported, with the time. Those markers fade too, so a silent company may be gone.
-- Enemies have the signs of a military map: a crossed box for infantry and a box with an oval for tanks. A Report never gets the place wrong of platoons that are in a trench, in Summa, at Lähde or at a supply point. Out in the country it can, and those platoons stay together.
+- Every type of unit has its own military sign, blue for the Finns and red for the Soviets: a crossed box for infantry, an oval for tanks, an upside-down V for anti-tank guns, a dot for artillery and one slanted line for a Patrol. A key in the corner explains them. The map shows an anti-tank gun until the midnight after it is lost. A Report never gets the place wrong of platoons that are in a trench, in Summa, at Lähde or at a supply point. Out in the country it can, and those platoons stay together.
 - Roads are fast. Woods are slow but hide men. Tanks need roads or open ground. Runners take longer the farther they go, about 30 minutes to the front.
 
 ## Commanding
@@ -113,7 +113,11 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 **Infantry, tanks and the line**
 
 - Infantry can't pass a line while Finns who aren't running or withdrawing are within 1 km of its way. It has to beat them first, or wait if they all fight others.
-- Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only enemy tanks and anti-tank guns will stop them, and neither is in the game yet.
+- Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only anti-tank guns stop them on the way, and later enemy tanks, which aren't in the game yet.
+- The Finns have two anti-tank guns, in the strongpoints of the main line by the two main roads. A crew fires at whoever it sees within 1 km, or 400 m by night: [twelve rounds](https://www.jaegerplatoon.net/AT_GUNS1.htm) a minute while someone is there to work the gun.
+- Tanks are the bigger threat, so the gun fires armor-piercing shells (AP) at the nearest one first. Only when it sees no tank does it fire high-explosive shells (HE) at the nearest infantry. It gets 80 AP and 40 HE shells each midnight, and doesn't shell Soviets who are within 20 m of Finns.
+- An AP shell stops a light tank 15% of the time right in front of the gun, and never at 1 km. A T-28 is stopped 40% less often. Tanks shoot back. A gun that is hit or taken isn't replaced.
+- Tanks fire at whoever they see within 1 km too: guns first, then bunkers, then men. A platoon that fights gives itself away, so tanks that wait close by shell it. At 1 km, shells fall three times farther from their target than up close, and a tank takes three times as long for each.
 - The Platoon Leader sees the fights of other platoons as they go on: who shoots, how far the attackers have come, where they cut the wire and go through it, and who runs back.
 - Soviets who wait near a strongpoint attack it once it fires at them.
 - Tanks alone can't take a Strategic Point. They drive back when it gets dark. Men who are within 25 m can destroy them.

@@ -6,7 +6,7 @@ var _last_seen: Array[Transform3D] = []
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 4
+	war_seed = 14
 
 
 func play() -> void:
@@ -63,6 +63,11 @@ func play() -> void:
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
 	check(reads("men, green, steady") and reads("You: green, "), "the list says how the squads feel and what they have been through")
 	check(reads("keeping down"), "the list says who keeps down")
+	var trusted: int = war.relations().trust
+	await press_key(KEY_K)
+	check(reads("Its leader: 55 of 100") and war.relations().trust == trusted - 2, "praise before a squad has done anything looks like favouring someone")
+	await press_key(KEY_L)
+	check(reads("You have had your say about this squad today.") and war.squad_leader(2).standing == 55, "a squad leader is judged once a day")
 	await press_key(KEY_5)
 	await press_key(KEY_C)
 	check(war.is_down(0) and war.is_down(1) and war.is_down(2), "C has every chosen squad keep down")

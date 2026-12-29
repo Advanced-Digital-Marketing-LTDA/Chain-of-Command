@@ -1,7 +1,8 @@
 //! What the player's rifle hits in first person: whatever is in the way first.
 
-use crate::battle::{BOLT, Battle, Shot, Spot, Weapon};
+use crate::battle::{Battle, Shot, Spot, Weapon};
 use crate::bullet::{Line, Struck};
+use crate::neighbours::Harm;
 use crate::tank::THROWS_WITHIN;
 use crate::{Formation, Hit, SeededRandom};
 use serde::{Deserialize, Serialize};
@@ -53,7 +54,10 @@ impl Battle {
             self.throw(index, tank, now, random);
             return None;
         }
-        self.fighters[index].fires(now, BOLT);
+        if player.rounds_left(now) == 0 {
+            return None;
+        }
+        self.fires(index, now, None);
         let astray = self.goes_astray(look.sights);
         let line = Line {
             from: player.spot,
@@ -74,8 +78,12 @@ impl Battle {
             self.last_fire_at = now;
         }
         match struck {
-            Struck::Fighter(man) => {
-                self.fighters[man].fallen = true;
+            Struck::Fighter(man, part) => {
+                self.fighters[man].is_hit(part, random);
+                None
+            }
+            Struck::Stranger(at, part) => {
+                self.crossfire.away.push((at, Harm::There(part)));
                 None
             }
             Struck::Other(hit) => Some(hit),
@@ -106,7 +114,8 @@ impl Battle {
             ON_THE_MOVE
         };
         let aims = if sights { 1.0 } else { FROM_THE_HIP };
-        ASTRAY * stance * moves * aims / (player.shoots() * player.morale.steadiness())
+        ASTRAY * player.kit.arm.kicks() * stance * moves * aims
+            / (player.shoots() * player.morale.steadiness())
     }
 
     /// Bullets that strike this close to Soviets hold their tanks back.
@@ -122,11 +131,12 @@ impl Battle {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::battle::{MAGAZINE, Role};
+    use crate::battle::Role;
     use crate::morale::Morale;
     use crate::skill::Skills;
     use crate::tank::{Tank, TankState};
     use crate::war::steps_in;
+    use crate::wounds::Part;
     use crate::{Fighter, Point, Side, Site, Terrain, Works};
 
     /// The player alone in the open, looking towards -z.
@@ -143,6 +153,41 @@ pub(crate) mod tests {
         let soviet = Fighter::new(Role::Soviet(0), Spot::new(0.0, -10.0 - metres), 0);
         battle.fighters.push(soviet);
         battle
+    }
+
+    fn is_struck(battle: &Battle, man: usize) -> bool {
+        battle.fighters[man].fallen || battle.fighters[man].wounds.hits > 0
+    }
+
+    #[test]
+    fn it_matters_where_a_bullet_hits() {
+        let line = Line {
+            from: Spot::new(0.0, 0.0),
+            eye: 1.6,
+            heading: 0.0,
+            pitch: 0.0,
+        };
+        let there = |x: f32| Spot::new(x, -20.0);
+        for (x, height, part) in [
+            (0.0, (0.0, 1.75), Part::Vital),
+            (0.15, (0.0, 1.75), Part::Vital),
+            (0.25, (0.0, 1.75), Part::Arm),
+            (-0.25, (0.0, 1.75), Part::Arm),
+            // He stands higher up, so the same bullet hits his legs.
+            (0.0, (1.0, 2.75), Part::Leg),
+            (0.25, (1.0, 2.75), Part::Leg),
+        ] {
+            assert_eq!(line.strikes(there(x), 20.0, height), part, "{x} {height:?}");
+        }
+    }
+
+    #[test]
+    fn a_man_shot_in_the_legs_limps_on() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = with_a_soviet(20.0);
+        battle.player_fires(looks(0.0, -0.06), &[], 1, random);
+        let man = battle.fighters[1];
+        assert!(!man.fallen && man.wounds.leg);
     }
 
     fn looks(heading: f32, pitch: f32) -> Look {
@@ -165,7 +210,7 @@ pub(crate) mod tests {
                 ..looks(0.0, pitch)
             };
             battle.player_fires(look, &[], 1, random);
-            battle.fighters[1].fallen
+            is_struck(&battle, 1)
         });
         shots.count()
     }
@@ -182,7 +227,7 @@ pub(crate) mod tests {
         ] {
             let mut battle = with_a_soviet(20.0);
             battle.player_fires(looks(heading, pitch), &[], 1, random);
-            assert_eq!(battle.fighters[1].fallen, falls, "{heading} {pitch}");
+            assert_eq!(is_struck(&battle, 1), falls, "{heading} {pitch}");
             assert_eq!(battle.fighters[0].heading, heading);
             assert_eq!(battle.shots().len(), 1);
         }
@@ -195,7 +240,7 @@ pub(crate) mod tests {
         let friend = Fighter::new(Role::Finn(0), Spot::new(0.0, -20.0), 0);
         battle.fighters.push(friend);
         battle.player_fires(looks(0.0, -0.02), &[], 1, random);
-        let fallen: Vec<_> = battle.fighters.iter().map(|man| man.fallen).collect();
+        let fallen: Vec<_> = (0..3).map(|man| is_struck(&battle, man)).collect();
         assert_eq!(fallen, [false, false, true]);
         assert!((battle.shots()[0].to.z + 20.0).abs() < 0.1);
         // A tank stops it too, and is none the worse for it.
@@ -275,7 +320,7 @@ pub(crate) mod tests {
         let man = Fighter::new(Role::Soviet(0), closer, 0);
         battle.fighters.push(man);
         assert_eq!(hit(&mut battle, look, group, 1), None);
-        assert!(battle.fighters[1].fallen);
+        assert!(is_struck(&battle, 1));
     }
 
     #[test]
@@ -372,9 +417,9 @@ pub(crate) mod tests {
         battle.player_fires(looks(0.0, 0.0), &[], 1, random);
         battle.player_fires(looks(0.0, 0.0), &[], 1 + steps_in(2), random);
         let now = 1 + steps_in(4);
-        assert_eq!(battle.player().rounds_left(now), MAGAZINE - 2);
+        assert_eq!(battle.player().rounds_left(now), 5 - 2);
         battle.reload(now);
-        assert_eq!(battle.player().rounds_left(now), MAGAZINE);
+        assert_eq!(battle.player().rounds_left(now + steps_in(3)), 5);
         assert!(battle.is_reloading(now + steps_in(3) - 1));
         assert!(!battle.is_reloading(now + steps_in(3)));
     }

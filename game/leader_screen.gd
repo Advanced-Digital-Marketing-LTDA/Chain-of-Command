@@ -37,9 +37,9 @@ const SQUAD_MAP_REACHES := Vector2(170.0, 120.0)
 const SQUAD_AT_ITS_POST := 40.0
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
-const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-4, 5  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you\nC  squad keeps down, or opens fire, E  holds its fire\nG  squad sends two men after a tank\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person\nTab  next Post\nH  hide or show this list"
-const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nR  reload\nX  crouch\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
-const KEYS_OF_A_PLATOON_LEADER := "\n1-4, 5  choose a squad, or all\nP  view from above"
+const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-4, 5  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you\nC  squad keeps down, or opens fire, E  holds its fire\nG  squad sends two men after a tank\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person\nTab  next Post\nH  hide or show this list"
+const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
+const KEYS_OF_A_PLATOON_LEADER := "\n1-4, 5  choose a squad, or all\nK  praise the squad leader, L  blame him\nP  view from above"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3]
 
@@ -115,6 +115,11 @@ func begin(war: WarSession) -> void:
 
 func waits_for_an_answer() -> bool:
 	return visible and _panel(_order).visible
+
+
+## How high up the panel of the squads begins.
+func squads_from() -> float:
+	return _panel(_squads.get_parent()).position.y
 
 
 ## Whether something is open that takes clicks.
@@ -206,6 +211,8 @@ func show_war(in_first_person: bool) -> void:
 		var mood := ", %s, %s" % [seasonings[squad], moods[squad]] if moods[squad] else ""
 		var ran := ", %s ran" % WarText.men(_war.men_running(squad)) if _war.men_running(squad) else ""
 		lines.append("%s%s: %s%s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, holds_fire, hesitates])
+		if not _leads_a_squad() and strengths[squad]:
+			lines.append("      Its leader: " + WarText.squad_leader(_war.squad_leader(squad)))
 	var you := _war.player_state()
 	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var relations := _war.relations()
@@ -213,6 +220,10 @@ func show_war(in_first_person: bool) -> void:
 	lines.append("Trust of your %s: %d of 100" % ["squad" if _leads_a_squad() else "squads", relations.trust])
 	lines.append("Standing with the %s: %d of 100" % [superior, relations.standing])
 	lines.append("Your charges against tanks: %d" % _war.player_charges())
+	if not in_first_person:
+		lines.append("You carry %s, %d of %d rounds and %d more" % [WarText.ARMS[_war.arm()], _war.rounds(), _war.magazine(), _war.spare_rounds()])
+		if _war.wounds().leg or _war.wounds().arm:
+			lines.append("You bleed. Z bandages you.")
 	_squads.text = "\n".join(lines)
 	_link.visible = not _leads_a_squad()
 	_link.text = _links()
@@ -277,6 +288,7 @@ func _show_map(in_first_person: bool) -> void:
 		if map.is_visible_in_tree():
 			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
 			map.show_sector([company], enemies, [], {"missions": []}, _war.unix_time())
+			map.show_tank_guns(_war.tank_guns_here())
 
 
 func _have_moved(places: Array[Vector2]) -> bool:
@@ -300,11 +312,14 @@ func _show_the_platoon() -> void:
 	var order := _war.order()
 	var at := Vector2(_war.player_place())
 	_map.show_platoon(at, order.get("to", _war.player_place()), [])
-	var marks: Array[Dictionary] = [_one_mark("Platoon Leader", "L", _war.leader_place())]
+	var leader := _one_mark("Platoon Leader", "", _war.leader_place())
+	leader.type = "leader"
+	var marks: Array[Dictionary] = [leader]
 	for squad in _war.squad_places():
 		if squad.number != _war.own_squad():
 			marks.append(_one_mark("Squad %d" % (squad.number + 1), str(squad.number + 1), squad.at))
 	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": []}, now)
+	_map.show_tank_guns(_war.tank_guns_here())
 
 
 func _one_mark(its_name: String, label: String, at: Vector2i) -> Dictionary:
@@ -376,6 +391,9 @@ func _links() -> String:
 	else:
 		lines.append("Telephone: %s" % ("working" if _war.wire_cuts().is_empty() else "wire cut"))
 	lines.append("Radio: %s" % ("working" if _war.radio_works() else "lost"))
+	var gun := _war.tank_gun_shells()
+	if gun:
+		lines.append("Anti-tank gun: %d AP and %d HE shells" % [gun.armor_piercing, gun.high_explosive])
 	if _war.runners_out() > 0:
 		lines.append("Runners out: %d" % _war.runners_out())
 	return "\n".join(lines)
@@ -385,11 +403,12 @@ func _show_report() -> void:
 	_change_losses(0)
 	_losses.text = "Losses to write: %d.  The truth: %d." % [_true_losses() + _untruth, _true_losses()]
 	if _leads_a_squad():
-		_report_note.text = "You shout it if the Platoon Leader can hear you. Otherwise a Runner takes it."
+		var can_send := _war.can_report()
+		_report_note.text = "You shout it if the Platoon Leader can hear you. Otherwise a Runner takes it." if can_send else "The Platoon Leader can't hear you, and you have nobody left to run there."
 		_two_runners.hide()
 		for claim in _report_buttons:
 			_report_buttons[claim].visible = claim in SQUAD_CLAIMS
-			_report_buttons[claim].disabled = false
+			_report_buttons[claim].disabled = not can_send
 		return
 	var on_foot := _war.carrier() == "runner"
 	var way := "It goes by %s. The Staff needs 5 to 15 minutes to pass it on." % WarText.CARRIERS[_war.carrier()]

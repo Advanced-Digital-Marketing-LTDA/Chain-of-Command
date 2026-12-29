@@ -27,7 +27,8 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - A company's commander isn't guilty of disobedience if their men ran without them.
 - A Platoon Leader loses Standing if the line is lost because their men ran.
-- Squad leaders will share the blame once step 11 of the [pilot plan](pilot-plan.md) is built.
+- Squad leaders share the blame. One whose squad ran loses 10 Standing at the end of the day, and one whose squad stood its ground gains 5. The Platoon Leader loses 6 for men who ran.
+- Once a day, the Platoon Leader can praise (**K**) or blame (**L**) the leader of a squad, which changes his Standing by 10. Fair words win the squads' Trust. Praise for those who ran, or blame for those who didn't, costs it.
 
 ## What the player sees
 

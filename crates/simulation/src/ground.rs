@@ -2,6 +2,8 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::arms::{Arm, Kit};
+use crate::tank_gun::TankGun;
 use crate::war::steps_in;
 use crate::{Battlefield, Site, Spot};
 
@@ -21,11 +23,14 @@ const TORN_WITHIN: f32 = 2.0;
 pub(crate) const CUTTING_TAKES: u32 = steps_in(60) as u32;
 const BUNKERS: [Spot; 2] = [Spot::new(-36.0, LINE - 0.5), Spot::new(36.0, LINE - 0.5)];
 const INSIDE_A_BUNKER: f32 = 2.5;
+const CACHED_CHARGES: u32 = 2;
 
 /// What the platoon has built to fight from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Works {
     bunkers: Vec<Bunker>,
+    /// One of the regiment's anti-tank guns, if it has one here.
+    pub tank_gun: Option<TankGun>,
     /// Where the barbed wire is open, by x.
     gaps: Vec<f32>,
     /// Where men are cutting it, by x, and for how many steps of one man they have.
@@ -37,6 +42,9 @@ pub struct Works {
 /// A log bunker with a machine gun, which fires while someone inside can work it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bunker {
+    /// A small cache of weapons and what goes with them.
+    pub(crate) cache: Kit,
+    pub(crate) charges: u32,
     pub spot: Spot,
     pub destroyed: bool,
     pub(crate) ready_at: u64,
@@ -122,6 +130,8 @@ pub(crate) fn hit_by_shells(left: f32, shells: f32, area: f32) -> f32 {
 impl Works {
     pub(crate) fn new() -> Self {
         let bunker = |spot| Bunker {
+            cache: Kit::with(Arm::Suomi).of_a_leader(),
+            charges: CACHED_CHARGES,
             spot,
             destroyed: false,
             ready_at: 0,
@@ -129,6 +139,7 @@ impl Works {
         };
         Self {
             bunkers: BUNKERS.map(bunker).to_vec(),
+            tank_gun: None,
             gaps: Vec::new(),
             cuts: Vec::new(),
             site: None,
@@ -165,6 +176,14 @@ impl Works {
     pub(crate) fn rebuild_a_bunker(&mut self) {
         if let Some(bunker) = self.bunkers.iter_mut().find(|bunker| bunker.destroyed) {
             bunker.destroyed = false;
+        }
+    }
+
+    /// Only so many bunkers still stand. The sector knows how many, and not which.
+    pub(crate) fn has_bunkers(&mut self, left: usize) {
+        let lost = self.bunkers.len().saturating_sub(left);
+        for (index, bunker) in self.bunkers.iter_mut().enumerate() {
+            bunker.destroyed = index < lost;
         }
     }
 
@@ -275,6 +294,12 @@ impl Works {
             self.cuts.remove(cut);
             self.opens_at(x);
         }
+    }
+
+    /// The barbed wire is as open as it is there.
+    pub(crate) fn has_the_wire_of(&mut self, other: &Self) {
+        self.gaps.clone_from(&other.gaps);
+        self.cuts.clone_from(&other.cuts);
     }
 
     /// The platoon closes every gap in its barbed wire.

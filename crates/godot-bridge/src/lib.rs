@@ -9,9 +9,10 @@ mod sector;
 use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending, Fighter,
-    Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
-    Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task, War, Works,
+    Alert, Answer, Battle, CantHunt, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches,
+    Ending, Fighter, Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp,
+    Relations, Report, Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank,
+    TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -143,7 +144,7 @@ impl WarSession {
     }
 
     /// One transform per fighter of a kind, for a life-size mesh that faces -z. The kinds are
-    /// leader, finns, engineers, soviets and player for whoever the player leads a squad as. The fallen lie on their backs.
+    /// leader, finns, engineers, runners, soviets and player for whoever the player leads a squad as. The fallen lie on their backs.
     #[func]
     fn fighter_transforms(&self, kind: GString, fallen: bool) -> Array<Transform3D> {
         let kind = kind.to_string();
@@ -151,8 +152,10 @@ impl WarSession {
             let its_kind = match fighter.role {
                 _ if fighter.by_hand => "player",
                 Role::Leader => "leader",
+                _ if fighter.is_a_runner() => "runners",
                 Role::Finn(_) => "finns",
                 Role::Engineer => "engineers",
+                Role::Runner => "runners",
                 Role::Soviet(_) => "soviets",
             };
             its_kind == kind && fighter.fallen == fallen && fighter.is_here()
@@ -214,6 +217,29 @@ impl WarSession {
             .filter(|(_, _, stands)| *stands != destroyed)
             .map(transform)
             .collect()
+    }
+
+    /// One transform per anti-tank gun, for a life-size mesh that faces -z.
+    #[func]
+    fn tank_gun_transforms(&self, lost: bool) -> Array<Transform3D> {
+        let guns = self.session.front().tank_guns().into_iter();
+        let guns = guns.filter(|(_, _, stands)| *stands != lost);
+        guns.map(|(site, spot, _)| {
+            let facing = Basis::from_axis_angle(Vector3::UP, site.turn());
+            Transform3D::new(facing, on_the_ground(vector(site.drawn(spot)), 0.0))
+        })
+        .collect()
+    }
+
+    /// The armor-piercing and high-explosive shells left for the anti-tank gun in the platoon's
+    /// strongpoint, or nothing if it has none or lost it.
+    #[func]
+    fn tank_gun_shells(&self) -> VarDictionary {
+        let gun = self.session.war().battle().works().tank_gun;
+        let Some(gun) = gun.filter(|gun| !gun.lost) else {
+            return VarDictionary::new();
+        };
+        vdict! { "armor_piercing" => gun.armor_piercing, "high_explosive" => gun.high_explosive }
     }
 
     /// Two opposite corners of the barbed wire, from the middle of the ground of a strongpoint.
@@ -352,6 +378,52 @@ impl WarSession {
     #[func]
     fn hesitates(&self, squad: i32) -> bool {
         self.session.war().hesitates(whole(squad))
+    }
+
+    /// Praises whoever leads a squad for what it did today, or blames him.
+    #[func]
+    fn judge_squad_leader(&mut self, squad: i32, praises: bool) {
+        let judgement = if praises {
+            Judgement::Praise
+        } else {
+            Judgement::Blame
+        };
+        self.session
+            .command(Command::Judge(whole(squad), judgement));
+    }
+
+    /// Whether the Platoon Leader can still do that today.
+    #[func]
+    fn can_judge(&self, squad: i32) -> bool {
+        self.session.war().battle().can_be_judged(whole(squad))
+    }
+
+    /// What the Platoon Leader thinks of whoever leads this squad, from 0 to 100, or nothing if nobody is
+    /// left to lead it, and what the squad does well.
+    #[func]
+    fn squad_leader(&self, squad: i32) -> VarDictionary {
+        let (battle, squad) = (self.session.war().battle(), whole(squad));
+        let drill = battle.drill_of(squad);
+        let mut told = vdict! {
+            "spreads_out" => drill.spreads_out,
+            "takes_turns" => drill.takes_turns,
+            "places_the_gun" => drill.places_the_gun,
+        };
+        if let Some(standing) = battle.squad_leaders_standing(squad) {
+            told.set("standing", standing);
+        }
+        told
+    }
+
+    /// Why this squad can't go after a tank: "no_tank", "no_charge", or nothing if it can.
+    #[func]
+    fn cannot_hunt(&self, squad: i32) -> GString {
+        let why = match self.session.war().battle().can_hunt(whole(squad)) {
+            Ok(()) => "",
+            Err(CantHunt::NoTank) => "no_tank",
+            Err(CantHunt::NoCharge) => "no_charge",
+        };
+        why.into()
     }
 
     /// Sends two men of a squad after the nearest tank.
@@ -693,9 +765,15 @@ impl WarSession {
     }
 
     fn transform_of(&self, fighter: &Fighter) -> Transform3D {
-        let place = fighter.drawn_at(self.session.part_of_step());
-        let mut facing = Basis::from_axis_angle(Vector3::UP, self.turned(fighter.heading));
         let battle = self.session.war().battle();
+        self.transform_in((battle, self.session.front().site()), fighter)
+    }
+
+    /// The same in any fight that is fought man by man, on the ground where it is.
+    fn transform_in(&self, (battle, site): (&Battle, &Site), fighter: &Fighter) -> Transform3D {
+        let place = fighter.drawn_at(self.session.part_of_step());
+        let heading = fighter.heading + site.turn();
+        let mut facing = Basis::from_axis_angle(Vector3::UP, heading);
         let dug_in = matches!(
             battle.works().cover_at(place),
             Cover::Trench | Cover::Bunker
@@ -710,7 +788,7 @@ impl WarSession {
             facing = prone(facing);
             height = LIES_AT;
         }
-        let place = self.drawn(place);
+        let place = vector(site.drawn(place));
         Transform3D::new(facing, on_the_ground(place, height))
     }
 
@@ -736,6 +814,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::PlaceReached => "place_reached",
         Alert::TankDestroyed => "tank_destroyed",
         Alert::BunkerLost => "bunker_lost",
+        Alert::TankGunLost => "tank_gun_lost",
         Alert::ReserveArrived => "reserve_arrived",
         Alert::EngineersArrived => "engineers_arrived",
         Alert::WireCut => "wire_cut",

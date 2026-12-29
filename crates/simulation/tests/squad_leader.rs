@@ -71,8 +71,14 @@ fn a_fight_goes_on_when_the_player_takes_a_squad_in_the_middle_of_it() {
         play(&mut front, 20 * SECOND);
         let before = (spots(&front), front.war().battle().soviet_losses());
         front.take(SQUAD);
-        let after = (spots(&front), front.war().battle().soviet_losses());
-        assert_eq!(before, after);
+        // Another man may lead the platoon now, if its leader fell, but nobody is somewhere else.
+        let mut after = spots(&front);
+        for spot in before.0 {
+            let there = after.iter().position(|it| *it == spot);
+            after.remove(there.expect("everyone stays"));
+        }
+        assert!(after.is_empty());
+        assert_eq!(front.war().battle().soviet_losses(), before.1);
         assert!(front.war().battle().is_attacked());
         fights += 1;
     }
@@ -197,7 +203,7 @@ fn an_order_to_follow_is_shouted_nearby_and_goes_on_foot_further_off() {
     let post = near.war().squad_post().unwrap();
     let order = post.order(near.war().steps());
     assert_eq!((order.task, order.shouted), (SquadTask::Follow, true));
-    assert_eq!(order.arrives_at, order.written_at + 1);
+    assert_eq!(order.arrives_at, Some(order.written_at + 1));
     let far = sent_away(1, |front| {
         front.command(Command::Walk(Spot::new(0.0, 1.0)));
         play(front, 80 * SECOND);
@@ -206,7 +212,8 @@ fn an_order_to_follow_is_shouted_nearby_and_goes_on_foot_further_off() {
     let post = far.war().squad_post().unwrap();
     let order = post.order(far.war().steps());
     assert!(!order.shouted);
-    let seconds = (order.arrives_at - order.written_at) / SECOND as u64;
+    let arrived = order.arrives_at.expect("it counts");
+    let seconds = (arrived - order.written_at) / SECOND as u64;
     assert!((40..200).contains(&seconds), "{seconds}");
 }
 
@@ -232,14 +239,19 @@ fn a_squad_goes_along_once_its_leader_obeys() {
 #[test]
 fn asking_for_help_brings_men_from_another_squad() {
     let mut front = Front::of_a_squad_leader(3);
-    let squad = |front: &Front, squad: usize| front.war().battle().strength(squad);
+    // Whoever runs with the Report still belongs to his squad.
+    let squad = |front: &Front, squad: usize| {
+        let men = front.war().battle().fighters().iter();
+        men.filter(|man| man.role == Role::Finn(squad) && !man.fallen)
+            .count()
+    };
     let all = |front: &Front| (0..3).map(|it| squad(front, it)).sum::<usize>();
     let before = (squad(&front, 1), all(&front));
     let news = front.war().truly(Claim::NeedHelp);
     assert_eq!(news.losses, 0);
     let ask = |front: &mut Front| {
         front.command(Command::Report { news, runners: 1 });
-        play(front, 2 * SECOND)
+        play(front, 20 * SECOND)
     };
     // Its squads are as strong as each other, so nobody can be spared.
     assert!(!ask(&mut front).contains(&Alert::HelpArrived));

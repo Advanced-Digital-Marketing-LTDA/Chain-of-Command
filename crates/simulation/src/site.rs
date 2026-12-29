@@ -59,7 +59,7 @@ impl Site {
     }
 
     /// Where a spot is on the map.
-    pub(crate) fn point(&self, spot: Spot) -> Point {
+    pub fn point(&self, spot: Spot) -> Point {
         let (sin, cos) = self.facing.sin_cos();
         Point {
             east: self.middle.east + cos * spot.x - sin * spot.z,

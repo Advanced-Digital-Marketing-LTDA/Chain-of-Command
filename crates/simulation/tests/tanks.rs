@@ -98,11 +98,17 @@ fn tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire() {
 
 #[test]
 fn squads_that_keep_down_hold_their_fire() {
-    for mut war in first_attacks(6) {
+    let mut quiet = 0;
+    for mut war in first_attacks(12) {
         keep_down(&mut war, true);
         assert!((0..war.battle().squads()).all(|squad| war.battle().is_down(squad)));
         let before = war.battle().soviet_losses();
         play(&mut war, MINUTE);
+        // A shell can kill the leader, and then the squads decide for themselves.
+        if war.battle().leader().fallen {
+            continue;
+        }
+        quiet += 1;
         assert_eq!(war.battle().soviet_losses(), before);
         keep_down(&mut war, false);
         play(&mut war, 2 * MINUTE);
@@ -112,6 +118,7 @@ fn squads_that_keep_down_hold_their_fire() {
         war.command(Command::KeepDown(9, true));
         assert_eq!(war, same);
     }
+    assert!(quiet >= 6, "{quiet}");
 }
 
 /// Whether the Platoon Leader gets through the first minutes of these attacks on open ground.
@@ -160,7 +167,8 @@ fn attackers_only_go_through_gaps_in_the_barbed_wire() {
                 let gap = gaps
                     .iter()
                     .any(|gap| (gap - man.was.x).abs() <= Works::GAP_WIDTH / 2.0 + 0.1);
-                assert!(gap && step > 0.069, "{step} {man:?} {gaps:?}");
+                let limps = if man.wounds.leg { 0.5 } else { 1.0 };
+                assert!(gap && step > 0.069 * limps, "{step} {man:?} {gaps:?}");
                 through_gaps += 1;
             }
         }
@@ -231,7 +239,8 @@ fn two_men_of_a_squad_go_after_a_tank_when_told() {
             .count();
         let tank = war.battle().tanks()[0];
         let close = |man: &Fighter| man.spot.distance(tank.spot) < 7.5;
-        if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 13 {
+        let limps = men_of(&war, 1).iter().any(|man| man.wounds.leg);
+        if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 13 && !limps {
             assert_eq!(fast, 2);
         }
         play(&mut war, MINUTE);
@@ -350,18 +359,23 @@ fn a_cannon_destroys_a_bunker_that_has_fired() {
         lost += told;
     }
     assert!(lost >= 12, "{lost}");
-    for mut silent in first_attacks(8) {
+    let mut kept = 0;
+    for mut silent in first_attacks(12) {
         keep_down(&mut silent, true);
+        let destroyed = |war: &War| {
+            let bunkers = war.battle().works().bunkers().iter();
+            bunkers.filter(|bunker| bunker.destroyed).count()
+        };
+        // The tanks still see one that fired as the attack began.
+        play(&mut silent, MINUTE / 5);
+        let before = destroyed(&silent);
         play(&mut silent, 2 * MINUTE);
-        assert!(
-            silent
-                .battle()
-                .works()
-                .bunkers()
-                .iter()
-                .all(|bunker| !bunker.destroyed)
-        );
+        if !silent.battle().leader().fallen {
+            assert_eq!(destroyed(&silent), before);
+            kept += 2 - before;
+        }
     }
+    assert!(kept > 8, "{kept}");
     assert!(lost >= 12, "{lost}");
 }
 
@@ -432,7 +446,8 @@ fn separating_tanks_from_their_infantry_wins_battles() {
 
 /// Whether someone here is on his feet and runs, or is close enough to use his charge.
 fn hunts(man: &Fighter, tank: &Tank) -> bool {
-    man.can_fight() && (man.spot.distance(man.was) > 0.1 || man.spot.distance(tank.spot) < 6.5)
+    // Whoever limps is half as fast.
+    man.can_fight() && (man.spot.distance(man.was) > 0.07 || man.spot.distance(tank.spot) < 6.5)
 }
 
 #[test]

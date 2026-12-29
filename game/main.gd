@@ -1,5 +1,10 @@
 extends Node3D
 
+## Why nobody goes after a tank.
+const NO_HUNT: Dictionary[String, String] = {
+	"no_tank": "No tank is attacking your platoon.",
+	"no_charge": "Nobody there has a charge left.",
+}
 const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
@@ -11,6 +16,7 @@ const ALERTS: Dictionary[String, String] = {
 	"place_reached": "You have arrived.",
 	"tank_destroyed": "A Soviet tank has been destroyed.",
 	"bunker_lost": "A tank has destroyed one of your bunkers.",
+	"tank_gun_lost": "A tank has destroyed your anti-tank gun.",
 	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
 	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
 	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",
@@ -309,8 +315,7 @@ func _press(key: Key) -> void:
 		KEY_C:
 			_keep_down_or_open_fire()
 		KEY_G:
-			for squad in _present_chosen_squads():
-				war.hunt_tank(squad)
+			_hunt_a_tank()
 		KEY_V:
 			_follows = true
 		KEY_H:
@@ -325,6 +330,18 @@ func _press(key: Key) -> void:
 			war.reload()
 		KEY_X:
 			war.crouch(not war.crouches())
+		KEY_Z:
+			war.bandage()
+		KEY_Y:
+			war.take_weapon()
+		KEY_U:
+			war.take_rounds()
+		KEY_K when war.post() == "platoon_leader":
+			_judge(true)
+		KEY_L when war.post() == "platoon_leader":
+			_judge(false)
+		KEY_J when _in_first_person():
+			_eyes.throw_grenade(war)
 		KEY_B when _in_first_person():
 			_eyes.through_binoculars = not _eyes.through_binoculars
 		KEY_P when war.post() == "platoon_leader":
@@ -359,6 +376,19 @@ func _press_as_general(key: Key) -> void:
 			_general.pick_a_place_for("")
 
 
+func _hunt_a_tank() -> void:
+	var squads := _present_chosen_squads()
+	if squads.is_empty():
+		return
+	var ready := squads.filter(func(squad: int) -> bool: return war.cannot_hunt(squad).is_empty())
+	if ready.is_empty():
+		_hud.announce(NO_HUNT[war.cannot_hunt(squads[0])])
+		return
+	for squad: int in ready:
+		war.hunt_tank(squad)
+	_hud.announce("Two men will go after the nearest tank. They wait in cover until it is within 45 m.")
+
+
 ## The chosen squads keep down, or open fire if all of them are down already.
 func _keep_down_or_open_fire() -> void:
 	var squads := _present_chosen_squads()
@@ -373,6 +403,19 @@ func _hold_or_open_fire() -> void:
 	var holds := not squads.all(war.is_holding_fire)
 	for squad in squads:
 		war.hold_fire(squad, holds)
+
+
+## Praises or blames whoever leads the chosen squad.
+func _judge(praises: bool) -> void:
+	if _present_chosen_squads().size() != 1:
+		_hud.announce("Choose one squad with 1-4 first.")
+		return
+	var squad := _present_chosen_squads()[0]
+	if not war.can_judge(squad):
+		_hud.announce("You have had your say about this squad today.")
+		return
+	war.judge_squad_leader(squad, praises)
+	_hud.announce("You have %s the leader of squad %d." % ["praised" if praises else "blamed", squad + 1])
 
 
 ## Sends the chosen squads to where the mouse points, or to where the player looks in first person.
@@ -483,6 +526,8 @@ func _lead_in_person() -> void:
 		if Input.is_physical_key_pressed(key):
 			run += RUN_KEYS[key]
 	war.walk(_eyes.way(run.normalized()))
+	if _holds_the_mouse and war.is_automatic() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_eyes.fire(war)
 
 
 func _present_chosen_squads() -> Array[int]:
@@ -547,7 +592,7 @@ func _show_war(delta: float) -> void:
 	_leader.show_war(in_person)
 	if in_person:
 		_eyes.show_war(war, delta)
-		_eye_level.show_war(war, _eyes)
+		_eye_level.show_war(war, _eyes, _leader.squads_from())
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
 		return

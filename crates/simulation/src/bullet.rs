@@ -2,6 +2,7 @@
 
 use crate::battle::{Battle, Fighter, Spot};
 use crate::terrain::Point;
+use crate::wounds::Part;
 use crate::{Cover, Formation, Hit, Place, Side, Site, Terrain};
 
 /// How much lower the floor of a trench is.
@@ -21,7 +22,9 @@ const REACH: f32 = 400.0;
 /// What a bullet meets first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Struck {
-    Fighter(usize),
+    Fighter(usize, Part),
+    /// Someone in another fight that is fought man by man.
+    Stranger(usize, Part),
     /// Someone outside the platoon's own fight.
     Other(Hit),
     /// The ground, a tree, a tank or nothing at all.
@@ -56,6 +59,19 @@ impl Line {
         let is_hit = along > 0.0 && aside.abs() <= half && (low..=high).contains(&height);
         is_hit.then_some(along)
     }
+
+    /// Where a man there is hit who reaches from his feet to his head.
+    pub(crate) fn strikes(&self, spot: Spot, metres: f32, (feet, head): (f32, f32)) -> Part {
+        const HIPS: f32 = 0.45;
+        const CHEST: f32 = 0.2;
+        if self.height(metres) < feet + (head - feet) * HIPS {
+            Part::Leg
+        } else if self.at(metres).distance(spot) > CHEST {
+            Part::Arm
+        } else {
+            Part::Vital
+        }
+    }
 }
 
 impl Battle {
@@ -65,6 +81,13 @@ impl Battle {
         } else {
             0.0
         }
+    }
+
+    /// How far above everything his feet and his head are.
+    pub(crate) fn reaches_from_to(&self, man: &Fighter) -> (f32, f32) {
+        let feet = self.height_of(man.spot) + self.floor(man.spot);
+        let is_low = self.keeps_down(man) || self.lies_down(man);
+        (feet, feet + if is_low { LYING } else { ON_HIS_FEET })
     }
 
     pub(crate) fn height_of(&self, spot: Spot) -> f32 {
@@ -126,21 +149,32 @@ impl Battle {
     /// Whom a bullet hits, if anyone, and how far it gets.
     pub(crate) fn first_on(&self, line: &Line, but: usize, others: &[Formation]) -> (Struck, f32) {
         let body = |man: &Fighter| {
-            let feet = self.height_of(man.spot) + self.floor(man.spot);
-            let is_low = self.keeps_down(man) || self.lies_down(man);
-            let head = feet + if is_low { LYING } else { ON_HIS_FEET };
-            line.meets(man.spot, HALF_A_MAN, (feet, head))
+            let reaches = self.reaches_from_to(man);
+            let metres = line.meets(man.spot, HALF_A_MAN, reaches)?;
+            Some((line.strikes(man.spot, metres, reaches), metres))
         };
         let own = self.fighters.iter().enumerate();
         let own = own.filter(|(index, man)| *index != but && !man.fallen && man.is_here());
-        let men = own.filter_map(|(index, man)| Some((Struck::Fighter(index), body(man)?)));
+        let men = own.filter_map(|(index, man)| {
+            let (part, metres) = body(man)?;
+            Some((Struck::Fighter(index, part), metres))
+        });
         let hull = |spot: Spot| {
             let ground = self.height_of(spot);
             line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES))
         };
         let tanks = self.tanks.iter().filter_map(|tank| hull(tank.spot));
         let tanks = tanks.map(|metres| (Struck::Nobody, metres));
-        let all = men.chain(tanks).chain(self.meets_others(line, others));
+        let strangers = self.crossfire.strangers.iter().enumerate();
+        let strangers = strangers.filter_map(|(index, it)| {
+            let metres = line.meets(it.spot, HALF_A_MAN, it.reaches)?;
+            let part = line.strikes(it.spot, metres, it.reaches);
+            Some((Struck::Stranger(index, part), metres))
+        });
+        let all = men
+            .chain(tanks)
+            .chain(strangers)
+            .chain(self.meets_others(line, others));
         let reach = self.reaches(line);
         let first = all.filter(|(_, metres)| *metres < reach);
         first

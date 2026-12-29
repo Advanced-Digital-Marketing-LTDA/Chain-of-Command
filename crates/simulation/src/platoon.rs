@@ -9,15 +9,17 @@ use crate::soviets::advance;
 use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
-use crate::unit_battle::{
-    ATTACKERS_FIRE, LONE_TANK_DESTROYED, Odds, PLATOON_FIRE, Scene, TANK_FIRE, hits, metres,
-    rounds, shots,
-};
+use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, Scene, hits, metres, rounds, shots};
 use crate::{Place, SeededRandom, Terrain, UnitBattle};
 
 /// A platoon that attacks gives up at these losses, and Soviets who defend run at theirs.
-const ATTACK_BREAKS_AT: f32 = 0.4;
+pub(crate) const ATTACK_BREAKS_AT: f32 = 0.4;
 const DEFENCE_BREAKS_AT: f32 = 0.6;
+/// How well both sides and the tanks hit in such a fight, compared with one shot aimed at one man. With
+/// these it goes about the way it does man by man.
+const ON_THE_ATTACK: f32 = 0.9;
+const AT_ATTACKERS: f32 = 2.7;
+const TANKS_AT_ATTACKERS: f32 = 9.0;
 
 /// Finns under a company commander, who move and fight as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +119,36 @@ enum Kind {
         /// Whether they stay where they are, and the platoon comes to them.
         they_stay: bool,
     },
+    /// The player is close enough to watch it, so it is fought man by man somewhere else.
+    Watched(Watched),
+}
+
+/// How a fight goes that is fought man by man, without the player.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Watched {
+    /// Whether the platoon attacks.
+    pub attacks: bool,
+    pub finns: usize,
+    pub soviets: usize,
+    pub tanks: usize,
+    pub bunkers: usize,
+    pub outcome: Option<Outcome>,
+    /// Whether the platoon has run against its Orders.
+    pub flees: bool,
+    /// Whether it was told to break off.
+    pub withdraws: bool,
+}
+
+/// A fight at the moment when the player comes close enough to watch it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Underway {
+    pub attacks: bool,
+    /// The Soviets as they were when it began, and the men and tanks they have left.
+    pub soviets: Attackers,
+    pub left: (usize, usize),
+    /// How far apart both sides are, in metres.
+    pub distance: f32,
+    pub bunkers: usize,
 }
 
 /// A platoon closing in on Soviets who stay where they are.
@@ -134,7 +166,7 @@ struct Assault {
 }
 
 /// How a fight has gone, once it is over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Outcome {
     Won,
     Overrun,
@@ -159,6 +191,12 @@ impl Platoon {
             radio_man: men > 0,
             digging: Digging::DONE,
         }
+    }
+
+    /// Whether the player is close enough to its fight to see everyone in it.
+    pub(crate) fn is_watched(&self) -> bool {
+        let fight = self.fight.as_ref();
+        fight.is_some_and(|fight| fight.watched().is_some())
     }
 
     pub(crate) fn has_a_radio_man(&self) -> bool {
@@ -367,7 +405,7 @@ impl Platoon {
         let Some(fight) = &self.fight else {
             return false;
         };
-        let is_able = matches!(fight.kind, Kind::Defence(_)) && self.men >= CAN_STRIKE_BACK;
+        let is_able = !fight.is_an_attack() && self.men >= CAN_STRIKE_BACK;
         if !is_able || !fight.drill.strikes_back || defenders.men == 0 {
             return false;
         }
@@ -392,7 +430,7 @@ impl Platoon {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {
             Some(Kind::Defence(battle)) => battle.run_away(men),
             Some(Kind::Attack(assault)) => assault.finns -= men,
-            Some(Kind::ByHand { .. }) | None => {}
+            Some(Kind::ByHand { .. } | Kind::Watched(_)) | None => {}
         }
     }
 
@@ -450,6 +488,7 @@ impl Platoon {
                 Kind::Defence(battle) => battle.withdraw(now),
                 Kind::Attack(assault) => assault.distance = FURTHEST_SHOT + 1.0,
                 Kind::ByHand { .. } => {}
+                Kind::Watched(fight) => fight.withdraws = true,
             }
         }
     }
@@ -457,7 +496,6 @@ impl Platoon {
     /// One piece of the fight. Returns how it went once it is over.
     pub(crate) fn fights_on(&mut self, now: u64, random: &mut SeededRandom) -> Option<Outcome> {
         let fight = self.fight.as_mut()?;
-
         match &mut fight.kind {
             Kind::Defence(battle) => {
                 battle.fight_on(now, random);
@@ -476,6 +514,10 @@ impl Platoon {
                 outcome
             }
             Kind::ByHand { .. } => None,
+            Kind::Watched(fight) => {
+                self.men = fight.finns;
+                fight.outcome
+            }
         }
     }
 
@@ -497,7 +539,7 @@ impl Platoon {
                 assault.finns -= hits(assault.finns as f32, chance, random);
                 self.men = assault.finns;
             }
-            Some(Kind::ByHand { .. }) => {}
+            Some(Kind::ByHand { .. } | Kind::Watched(_)) => {}
             None => self.men -= hits(self.men as f32, chance, random),
         }
         before - self.men
@@ -524,7 +566,17 @@ impl Platoon {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {
             Some(Kind::Defence(battle)) => battle.loses_an_attacker(),
             Some(Kind::Attack(assault)) => assault.soviets -= 1,
-            Some(Kind::ByHand { .. }) | None => {}
+            Some(Kind::ByHand { .. } | Kind::Watched(_)) | None => {}
+        }
+    }
+
+    /// Someone else stops one of the tanks of this group, which may be fighting the platoon.
+    pub(crate) fn sees_a_tank_stopped(&mut self, group: usize) {
+        let fight = self.fight.as_mut().filter(|fight| fight.group == group);
+        match fight.map(|fight| &mut fight.kind) {
+            Some(Kind::Defence(battle)) => battle.sees_a_tank_stopped(),
+            Some(Kind::Attack(assault)) => assault.tanks = assault.tanks.saturating_sub(1),
+            Some(Kind::ByHand { .. } | Kind::Watched(_)) | None => {}
         }
     }
 
@@ -535,14 +587,62 @@ impl Platoon {
             Some(Kind::Attack(assault)) => {
                 assault.soviets -= hits(assault.soviets as f32, chance, random);
             }
-            Some(Kind::ByHand { .. }) | None => {}
+            Some(Kind::ByHand { .. } | Kind::Watched(_)) | None => {}
         }
     }
 }
 
 impl Fight {
     pub fn is_an_attack(&self) -> bool {
-        matches!(self.kind, Kind::Attack(_))
+        match self.kind {
+            Kind::Attack(_) => true,
+            Kind::Watched(fight) => fight.attacks,
+            Kind::Defence(_) | Kind::ByHand { .. } => false,
+        }
+    }
+
+    /// How it goes man by man, if the player watches it.
+    pub fn watched(&self) -> Option<Watched> {
+        match self.kind {
+            Kind::Watched(fight) => Some(fight),
+            _ => None,
+        }
+    }
+
+    /// Whether the player could watch it from now on. Whoever is running back already is let go.
+    pub fn can_be_watched(&self) -> bool {
+        self.watched().is_none() && self.scene().is_some_and(|scene| !scene.runs_back)
+    }
+
+    /// The player watches it from now on.
+    pub fn is_watched(&mut self, finns: usize) -> Underway {
+        let scene = self.scene().expect("someone still fights");
+        let underway = Underway {
+            attacks: self.is_an_attack(),
+            soviets: self.soviets,
+            left: self.soviets_left(),
+            distance: scene.distance,
+            bunkers: self.bunkers(),
+        };
+        self.kind = Kind::Watched(Watched {
+            attacks: underway.attacks,
+            finns,
+            soviets: underway.left.0,
+            tanks: underway.left.1,
+            bunkers: underway.bunkers,
+            outcome: None,
+            flees: false,
+            withdraws: matches!(&self.kind, Kind::Defence(battle) if battle.withdraws()),
+        });
+        underway
+    }
+
+    /// What has happened there since.
+    pub fn goes_man_by_man(&mut self, now: Watched) {
+        if let Kind::Watched(fight) = &mut self.kind {
+            let withdraws = fight.withdraws;
+            *fight = Watched { withdraws, ..now };
+        }
     }
 
     /// Whether shells fall first and whether the Soviets wait for the platoon, if the player fights it.
@@ -551,7 +651,7 @@ impl Fight {
             Kind::ByHand {
                 barrage, they_stay, ..
             } => Some((barrage, they_stay)),
-            Kind::Defence(_) | Kind::Attack(_) => None,
+            Kind::Defence(_) | Kind::Attack(_) | Kind::Watched(_) => None,
         }
     }
 
@@ -579,7 +679,7 @@ impl Fight {
                 finns_shoot: true,
                 soviets_shoot: true,
             }),
-            Kind::ByHand { .. } => None,
+            Kind::ByHand { .. } | Kind::Watched(_) => None,
         }
     }
 
@@ -588,6 +688,7 @@ impl Fight {
         match &self.kind {
             Kind::Defence(battle) => battle.bunkers(),
             Kind::Attack(_) | Kind::ByHand { .. } => 0,
+            Kind::Watched(fight) => fight.bunkers,
         }
     }
 
@@ -600,6 +701,7 @@ impl Fight {
             ),
             Kind::Attack(assault) => (assault.soviets, assault.tanks),
             Kind::ByHand { men, tanks, .. } => (*men, *tanks),
+            Kind::Watched(fight) => (fight.soviets, fight.tanks),
         }
     }
 }
@@ -613,12 +715,12 @@ impl Assault {
         let is_close = self.distance <= 0.0;
         self.distance -= metres(ATTACK) / 2.0;
         let closeness = 1.0 - self.distance.max(0.0) / FURTHEST_SHOT;
-        let ours = FINNISH_AIM * PLATOON_FIRE * closeness * self.soviets_cover * self.odds.ours;
-        let theirs = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.finns_cover * self.odds.theirs;
+        let ours = ON_THE_ATTACK * FINNISH_AIM * closeness * self.soviets_cover * self.odds.ours;
+        let theirs = AT_ATTACKERS * SOVIET_AIM * closeness * self.finns_cover * self.odds.theirs;
         // Once they are there, nobody runs anymore.
         let fire = if is_close { 1.0 } else { 0.5 };
         let fallen = hits(rounds(self.finns) * fire, ours, random);
-        let tanks = GUN_AIM * TANK_FIRE * self.finns_cover;
+        let tanks = TANKS_AT_ATTACKERS * GUN_AIM * self.finns_cover;
         let lost = hits(rounds(self.soviets), theirs, random)
             + hits(shots(self.tanks, GUN_RELOAD), tanks * closeness, random);
         self.soviets -= fallen.min(self.soviets);

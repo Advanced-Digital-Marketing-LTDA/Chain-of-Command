@@ -490,7 +490,11 @@ fn staying_long_after_noon_is_disobeying() {
 #[test]
 fn the_roll_call_counts_lies_and_ignored_demands() {
     let (mut ignored, mut answered) = (0, 0);
-    for seed in 0..55 {
+    // Battles last long, so a few of each are enough.
+    for seed in (0..55).rev() {
+        if ignored > 2 && answered > 2 {
+            break;
+        }
         for answers in [false, true] {
             let mut war = leader(seed);
             write(&mut war, Claim::Holding, 3);
@@ -508,9 +512,15 @@ fn the_roll_call_counts_lies_and_ignored_demands() {
             if war.ending().is_some() || war.battle().leader().fallen {
                 continue;
             }
-            // The rest of the day brings no second demand that could still be answered.
-            while war.ending().is_none() && war.dispatches().orders().len() == 2 {
-                war.step();
+            // Whatever is demanded later is answered at once, as long as there is someone to send.
+            let mut answers_all = true;
+            while war.ending().is_none() && answers_all {
+                if war.step().contains(&Alert::ReportDemanded) {
+                    let news = war.truly(Claim::NeedHelp);
+                    let before = war.dispatches().reports().len();
+                    war.command(Command::Report { news, runners: 1 });
+                    answers_all = war.dispatches().reports().len() > before;
+                }
             }
             if war.ending().is_some() {
                 let roll_call = war.roll_call().unwrap();

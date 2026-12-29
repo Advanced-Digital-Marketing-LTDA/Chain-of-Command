@@ -6,6 +6,7 @@ const DUG := Color(0.2, 0.16, 0.13)
 const SNOW := Color(0.86, 0.9, 0.96)
 const LOG := Color(0.33, 0.23, 0.15)
 const DARK := Color(0.07, 0.06, 0.06)
+const STEEL := Color(0.3, 0.34, 0.3)
 const POSTS_APART := 3.0
 ## A trench from its front to its rear: how far each edge is from the middle, how high it is, and the
 ## color of the ground up to the next one.
@@ -63,6 +64,18 @@ static func build_bunker() -> ArrayMesh:
 	LowPoly.add_box(surface, Vector3(0.0, 0.7, 0.0), Vector3(4.6, 1.4, 3.6), LOG)
 	LowPoly.add_box(surface, Vector3(0.0, 1.55, 0.0), Vector3(5.2, 0.4, 4.2), SNOW)
 	LowPoly.add_box(surface, Vector3(0.0, 0.95, -1.8), Vector3(2.6, 0.35, 0.1), DARK)
+	return LowPoly.finish(surface)
+
+
+## A Bofors gun with its shield, wheels and split trail, 2.5 metres long.
+static func build_tank_gun() -> ArrayMesh:
+	var surface := LowPoly.begin()
+	LowPoly.add_box(surface, Vector3(0.0, 1.0, -0.7), Vector3(0.09, 0.09, 1.7), STEEL)
+	LowPoly.add_box(surface, Vector3(0.0, 1.0, 0.2), Vector3(0.2, 0.22, 0.5), DARK)
+	for side: float in [-1.0, 1.0]:
+		LowPoly.add_box(surface, Vector3(0.35 * side, 0.95, -0.15), Vector3(0.5, 0.75, 0.05), STEEL)
+		LowPoly.add_box(surface, Vector3(0.62 * side, 0.6, 0.0), Vector3(0.1, 0.65, 0.65), DARK)
+		LowPoly.add_box(surface, Vector3(0.3 * side, 0.55, 0.95), Vector3(0.09, 0.09, 1.7), STEEL)
 	return LowPoly.finish(surface)
 
 

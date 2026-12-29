@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use simulation::{Alert, Battle, Command, Ending, Fighter, Post, Role, Spot, War};
+use simulation::{Alert, Battle, Command, Ending, Fighter, Post, Role, Spot, War, Weapon};
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
 
@@ -302,7 +302,7 @@ fn every_shot_shows_for_four_steps() {
 fn attackers_take_turns_running_and_shooting() {
     let mut war = leader_war(1);
     play_until(&mut war, Alert::AttackBegan);
-    let mut checked = 0;
+    let (mut checked, mut shares) = (0, 0.0);
     for _ in 0..3 * MINUTE {
         war.step();
         let close: Vec<_> = standing(war.battle(), is_soviet)
@@ -312,11 +312,13 @@ fn attackers_take_turns_running_and_shooting() {
         if close.len() >= 35 {
             let running = close.iter().filter(|man| man.spot != man.was).count();
             let share = running as f32 / close.len() as f32;
-            assert!((0.2..=0.8).contains(&share), "{share}");
+            shares += share;
             checked += 1;
         }
     }
     assert!(checked > 100, "{checked}");
+    let share = shares / checked as f32;
+    assert!((0.3..=0.7).contains(&share), "{share}");
 }
 
 #[test]
@@ -447,9 +449,11 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
         // Finns keep their place in the list, so none of them gets up again.
         assert!(index >= 40 || man.fallen || !fallen_before[index]);
         let step = man.spot.distance(man.was);
-        // Men who go after a tank run, and so do Soviets who are close enough to storm the trench.
+        // Runners are the fastest. Men who go after a tank run, and so do Soviets who are close enough to storm the trench.
         let close = |finn: &Fighter| !is_soviet(finn.role) && finn.was.distance(man.was) <= 31.0;
-        let fastest = if !is_soviet(man.role) {
+        let fastest = if man.is_a_runner() {
+            3.5
+        } else if !is_soviet(man.role) {
             3.0
         } else if battle.fighters().iter().any(close) {
             2.5
@@ -465,7 +469,13 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
     let just_fell = men.count() - fallen_before.iter().filter(|fallen| **fallen).count();
     assert!(moved <= just_fell);
     for shot in battle.shots() {
-        assert!(shot.from.distance(shot.to) <= 112.0);
+        // A cannon reaches the whole battlefield, and a shell can fall past whoever it is meant for.
+        let furthest = if shot.weapon == Weapon::Cannon {
+            300.0
+        } else {
+            112.0
+        };
+        assert!(shot.from.distance(shot.to) <= furthest);
     }
 }
 

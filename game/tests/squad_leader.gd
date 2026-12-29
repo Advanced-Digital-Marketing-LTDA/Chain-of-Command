@@ -7,6 +7,8 @@ func play() -> void:
 	var war: WarSession = game.war
 	var eyes: FirstPerson = game.get_node("FirstPerson")
 	check(war.post() == "squad_leader" and eyes.is_current(), "a Squad Leader sees through their own eyes")
+	await frames(3)
+	check(_carried_is_clear(), "with what they carry clear of their squad")
 	check(reads("Order from the Platoon Leader, shouted at 00:00"), "the Platoon Leader shouts the first Order")
 	await press_button("Obey")
 	check(war.answer_given() == "obey" and not war.is_paused(), "answering starts the day")
@@ -37,6 +39,25 @@ func play() -> void:
 	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
 	await press_key(KEY_R)
 	check(reads("Loading") and war.seconds_until_ready() < 2.0, "R fills up single rounds")
+
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await press_key(KEY_J)
+	check(war.grenades() == 1 and reads("1 grenade"), "J throws one of two grenades")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await _walk_to_a_cache(war, eyes)
+	check(war.found().cache and reads("The bunker's cache has a Suomi submachine gun."), "a bunker has a cache")
+	await press_key(KEY_Y)
+	check(war.arm() == "suomi" and war.grenades() == 3 and reads("a Suomi submachine gun, "), "Y takes the weapon and all the rest")
+	check(war.found().arm == "m27" and not war.found().more, "and leaves the rifle there")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await _hold(MOUSE_BUTTON_LEFT, true)
+	await frames(30)
+	await _hold(MOUSE_BUTTON_LEFT, false)
+	check(war.rounds() < 38, "it goes on firing while the button is down")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await press_key(KEY_Y)
+	check(war.arm() == "m27" and war.rounds() == 5, "the rifle can be taken back")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
 
 	await _hold(MOUSE_BUTTON_RIGHT, true)
 	check(eyes.over_the_sights and war.goes_astray(true) < war.goes_astray(false), "the right button brings up the sights, which shoot straighter")
@@ -70,6 +91,9 @@ func play() -> void:
 	await press_key(KEY_T)
 	check(reads("Look at the ground where your men should go."), "nobody is sent into the sky")
 
+	await press_key(KEY_G)
+	check(reads("No tank is attacking your platoon.") if war.cannot_hunt(own) else reads("Two men will go after the nearest tank."), "G tells whether two men go after a tank")
+
 	await press_key(KEY_M)
 	var map: SituationMap = game.get_node("LeaderScreen")._map
 	check(_shows_everyone(map), "the map is wide enough for the whole platoon")
@@ -95,8 +119,11 @@ func play() -> void:
 	check(small._marks.size() == 1 and small._marks[0].platoons.size() == war.units()[war.own_platoon().x].platoons.size() - 1, "their map shows the rest of the company")
 	check(_shows_everyone(small), "all of it")
 	check(small._enemies == war.enemies_known_here() and small._points.is_empty(), "and the enemies whom it reported")
+	check(small._tank_guns == war.tank_guns_here(), "and the anti-tank gun next to it")
 	await press_key(KEY_P)
 	check(eyes.is_current() and war.post() == "platoon_leader", "P goes to their own eyes")
+	await frames(3)
+	check(_carried_is_clear(), "where what they carry stands clear of the squads")
 	await press_key(KEY_P)
 	check(not eyes.is_current(), "and back")
 	await press_key(KEY_TAB)
@@ -129,6 +156,7 @@ func play() -> void:
 		check(reads("The last Order to reach you"), "the day ends with what the squad did")
 
 	_shoot_at_an_attack_on_others()
+	await _watch_a_runner()
 
 
 func _shows_everyone(map: SituationMap) -> bool:
@@ -162,6 +190,30 @@ func _shoot_at_an_attack_on_others() -> void:
 	check(false, "a Soviet who attacks another platoon can be shot")
 
 
+## Goes far off along the trench, and sees a Runner take a Report to the Platoon Leader.
+func _watch_a_runner() -> void:
+	var war: WarSession = WarSession.start(7, "squad_leader")
+	war.answer("obey")
+	war.set_paused(false)
+	war.walk(war.along_the_line())
+	for _moment in 1800:
+		war.advance(0.05)
+	war.walk(Vector2.ZERO)
+	war.report("holding", war.squad_losses(), 1)
+	war.advance(0.2)
+	check(not war.reports()[-1].has_arrived, "a Report goes on foot when the Platoon Leader is too far away to hear")
+	var runners := war.fighter_transforms("runners", false)
+	check(runners.size() == 1, "one man runs with it")
+	var view: BattlefieldView = game.get_node("Battlefield")
+	view.show_moving(war, [], war.player_spot(), 100.0, true)
+	check(view._runners.multimesh.instance_count == 1, "and is drawn as a Runner")
+	for _moment in 1200:
+		if war.reports()[-1].has_arrived or war.reports()[-1].is_lost:
+			break
+		war.advance(0.05)
+	check(war.reports()[-1].has_arrived, "the Report is there once he is")
+
+
 func _away(man: Vector3, from: Vector2) -> float:
 	return Vector2(man.x, man.z).distance_to(from)
 
@@ -174,10 +226,35 @@ func _places(buffer: PackedFloat32Array) -> Array[Vector3]:
 	return places
 
 
+## Runs along the trench to the nearest bunker.
+func _walk_to_a_cache(war: WarSession, eyes: FirstPerson) -> void:
+	var bunkers := war.bunker_transforms(false)
+	var nearest := Vector2.INF
+	for bunker: Transform3D in bunkers:
+		var at := Vector2(bunker.origin.x, bunker.origin.z)
+		if at.distance_to(war.player_spot()) < nearest.distance_to(war.player_spot()):
+			nearest = at
+	await press_key(KEY_W)
+	for _frame in 1200:
+		if war.found():
+			break
+		var way := nearest - war.player_spot()
+		eyes.heading = atan2(-way.x, -way.y)
+		await process_frame
+	await release_key(KEY_W)
+	await frames(10)
+
+
 ## Plays on and answers every Order.
 func _fell_or_over() -> bool:
 	_answer()
 	return game.war.player_has_fallen() or game.war.ending() != ""
+
+
+func _carried_is_clear() -> bool:
+	var leader: LeaderScreen = game.get_node("LeaderScreen")
+	var squads: Control = leader._panel(leader._squads.get_parent())
+	return not (game.get_node("EyeLevel")._carried as Control).get_rect().intersects(squads.get_rect())
 
 
 func _answer() -> void:
