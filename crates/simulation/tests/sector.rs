@@ -156,14 +156,13 @@ fn holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men() {
         let mut lost = Vec::new();
         for _ in 0..4 {
             play_out(&mut sector);
-            let (supply, shells) = (sector.supply(), sector.guns().shells());
+            let supply = sector.supply();
             lost.push(sector.losses_today());
             if !sector.next_day() {
                 break;
             }
             let arrived = sector.arrived().unwrap();
             assert_eq!(arrived.shells, (1_200.0 * supply) as usize);
-            assert_eq!(sector.guns().shells(), shells + arrived.shells);
             came += arrived.men as f32;
             most += lost.iter().sum::<usize>() as f32 / 4.0 * supply;
         }
@@ -198,7 +197,7 @@ fn counterattack(sector: &mut Sector) {
 #[test]
 fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
     let mut won = 0;
-    for seed in 0..40 {
+    for seed in 0..80 {
         let mut sector = commanded_well(seed, 2);
         for _ in 0..3 {
             counterattack(&mut sector);
@@ -220,7 +219,7 @@ fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
         }
     }
     // It can be done, but not by just running at them.
-    assert!((2..20).contains(&won), "{won}");
+    assert!((2..40).contains(&won), "{won}");
 }
 
 #[test]
@@ -345,7 +344,6 @@ fn the_next_day_goes_on_exactly_where_the_last_one_ended() {
         assert!(sector.next_day());
         assert_eq!(sector.steps(), DAY);
         assert_eq!(sector.ending(), None);
-        // New men raise platoons again that were gone.
         let standing = evening.units().iter().flat_map(Unit::platoons);
         for (platoon, now) in standing.zip(places_of(&sector)) {
             assert!(platoon.men() == 0 || platoon.place() == now);
@@ -356,8 +354,8 @@ fn the_next_day_goes_on_exactly_where_the_last_one_ended() {
         assert_eq!(sector.losses_today(), 0);
         assert_eq!(sector.soviet_losses(), evening.soviet_losses());
         assert_eq!(sector.soviet_losses_today(), 0);
-        let men = sector.arrived().unwrap().men;
-        assert_eq!(sector.standing(), evening.standing() + men);
+        // The new men wait at the depots for a ride.
+        assert_eq!(sector.standing(), evening.standing());
         assert_eq!(sector.relations().fear, 15);
         assert_eq!(verdict.punishment, None);
         let before = evening.relations().standing;
@@ -666,7 +664,10 @@ fn shells_run_out_and_missions_wait_for_each_other() {
     assert_eq!(firing(&sector), 1);
     play_out(&mut sector);
     assert!(sector.next_day());
-    assert!(sector.guns().shells() > 0);
+    // Trucks bring the new ones from the depots before it is light.
+    assert_eq!(sector.guns().shells(), 0);
+    play(&mut sector, 6 * HOUR);
+    assert!(sector.guns().shells() >= Mission::SHELLS);
 }
 
 #[test]

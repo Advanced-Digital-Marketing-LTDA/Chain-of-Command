@@ -46,11 +46,16 @@ var _engineers: Button
 var _radio: Button
 var _strength: Label
 var _punish: Array[Button] = []
+## Who gets their supplies first, by priority.
+var _priorities: Dictionary[String, Button] = {}
+var _supply_row: HBoxContainer
 var _surrender: Button
 ## Asks once more before the battle is given up.
 var _sure: HBoxContainer
 var _reports: VBoxContainer
 var _reports_shown := -1
+## When the Supply Report that is shown was written.
+var _supply_shown := 0
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []
 ## When each company last wrote about a Patrol, or refused to send one.
@@ -166,6 +171,13 @@ func _build_unit(side: VBoxContainer) -> void:
 	support.add_child(_radio)
 	_add_place_button(support, GUNS, "")
 	side.add_child(support)
+	_supply_row = HBoxContainer.new()
+	for priority in WarText.PRIORITIES:
+		var button := Ui.button(WarText.PRIORITIES[priority], _prioritise.bind(priority))
+		button.toggle_mode = true
+		_priorities[priority] = button
+		_supply_row.add_child(button)
+	side.add_child(_supply_row)
 	_punish = [Ui.button("Remove commander", _remove_commander), Ui.button("Execute commander", _execute_commander)]
 	var punish := HBoxContainer.new()
 	for button in _punish:
@@ -266,10 +278,13 @@ func show_war() -> void:
 	var units := _war.units()
 	# Reports are read again only when a new one is in.
 	var arrived := _war.arrived_reports()
-	if arrived != _reports_shown:
+	var supply: Dictionary = _war.supply_report()
+	if arrived != _reports_shown or supply.get("written_at", 0) != _supply_shown:
 		_reports_shown = arrived
+		_supply_shown = supply.get("written_at", 0)
 		_read_reports(units.size())
 	var guns := _war.guns()
+	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
 	_map.show_tank_guns(_war.known_tank_guns())
 	_show_unit(units)
@@ -278,7 +293,7 @@ func show_war() -> void:
 	_relations.text = "Standing with the Supreme Commander: %d.  Trust of the commanders: %d.  Fear: %d." % [relations.standing, relations.trust, relations.fear]
 	var came := _war.arrived()
 	if came:
-		_relations.text += "\nCame at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
+		_relations.text += "\nCame to the depots at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
 	_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
 	var leaders := _war.leaders_skill()
 	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
@@ -394,6 +409,10 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	for control in _for_a_company:
 		control.visible = _level == Level.COMPANY
 	_leads.visible = _level == Level.PLATOON
+	_supply_row.visible = _level != Level.PLATOON
+	for priority in _priorities:
+		var has_it := func(company: int) -> bool: return units[company].priority == priority
+		_priorities[priority].set_pressed_no_signal(_companies().all(has_it))
 	for index in _lead.size():
 		var post := "squad_leader" if index else "platoon_leader"
 		_lead[index].disabled = not _war.can_take(post, Vector2i(_chosen, _platoon), maxi(index - 1, 0))
@@ -511,6 +530,10 @@ func _list(arrived: Array[Dictionary]) -> void:
 	for old in _reports.get_children():
 		_reports.remove_child(old)
 		old.queue_free()
+	var supply := _war.supply_report()
+	if supply:
+		_reports.add_child(Ui.label("Supply Report of the Staff at %s" % WarText.clock(supply.written_at), &"QuietLabel"))
+		_reports.add_child(Ui.paragraph(WarText.supply_report(supply), SIDE_WIDTH - 30.0))
 	if arrived.is_empty():
 		_reports.add_child(Ui.label("None yet.", &"QuietLabel"))
 	for report in arrived:
@@ -544,6 +567,11 @@ func _order(task: String, place: Vector2i) -> void:
 func _demand_report() -> void:
 	for company: int in _companies():
 		_war.demand_unit_report(company)
+
+
+func _prioritise(priority: String) -> void:
+	for company: int in _companies():
+		_war.prioritise(company, priority)
 
 
 func _send_radio() -> void:

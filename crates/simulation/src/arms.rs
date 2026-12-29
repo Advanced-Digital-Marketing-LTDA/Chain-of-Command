@@ -235,6 +235,41 @@ impl Kit {
         };
     }
 
+    /// How many rounds he had at first, in his weapon and in his pockets.
+    pub(crate) fn had(&self) -> u32 {
+        self.arm.magazine() + Self::with(self.arm).spare()
+    }
+
+    /// How many are missing from his pockets.
+    pub(crate) fn lacks(&self) -> u32 {
+        Self::with(self.arm).spare().saturating_sub(self.spare())
+    }
+
+    /// He puts so many in his pockets.
+    pub(crate) fn gets(&mut self, rounds: u32) {
+        *self.carries.of_the(self.arm) += rounds;
+    }
+
+    /// Takes so many out of his pockets. Returns whether there were enough.
+    pub(crate) fn spends(&mut self, rounds: u32) -> bool {
+        let spare = self.carries.of_the(self.arm);
+        let has_them = *spare >= rounds;
+        if has_them {
+            *spare -= rounds;
+        }
+        has_them
+    }
+
+    /// He begins with only this part of his rounds, from 0 to 1.
+    pub(crate) fn is_down_to(&mut self, part: f32) {
+        let of = |rounds: u32| (rounds as f32 * part).ceil() as u32;
+        self.loaded = of(self.loaded);
+        self.carries = Rounds {
+            rifle: of(self.carries.rifle),
+            pistol: of(self.carries.pistol),
+        };
+    }
+
     /// He takes everything out of these pockets.
     pub(crate) fn takes_rounds(&mut self, from: &mut Self) {
         self.carries.joins(&mut from.carries);
@@ -374,5 +409,28 @@ mod tests {
         assert!((70..130).contains(&svts), "{svts}");
         assert_eq!(Kit::of_a_finn(0, 1).arm, Arm::LahtiSaloranta);
         assert_eq!(Kit::of_a_finn(1, 1).arm, Arm::Suomi);
+    }
+
+    #[test]
+    fn a_kit_can_be_emptied_in_part_and_filled_up_again() {
+        for arm in ALL {
+            let mut kit = Kit::with(arm);
+            let (spare, loaded) = (kit.spare(), kit.loaded);
+            assert_eq!(kit.had(), arm.magazine() + spare);
+            assert_eq!(kit.lacks(), 0);
+            assert!(kit.spends(spare - 1) && !kit.spends(2) && kit.spends(1) && !kit.spends(1));
+            assert_eq!((kit.spare(), kit.lacks()), (0, spare));
+            kit.gets(spare);
+            assert_eq!((kit.spare(), kit.lacks()), (spare, 0));
+            kit.is_down_to(1.0);
+            assert_eq!((kit.spare(), kit.loaded), (spare, loaded));
+            kit.is_down_to(0.5);
+            assert_eq!(
+                (kit.spare(), kit.loaded),
+                (spare.div_ceil(2), loaded.div_ceil(2))
+            );
+            kit.is_down_to(0.0);
+            assert_eq!((kit.spare(), kit.loaded, kit.lacks()), (0, 0, spare));
+        }
     }
 }

@@ -2,6 +2,11 @@ extends "res://tests/playtest.gd"
 ## Fights in first person as a Squad Leader, becomes the leader of the platoon, and takes over someone else's.
 
 
+func _init() -> void:
+	# The third squad sees Soviets on the first day.
+	war_seed = 4
+
+
 func play() -> void:
 	await press_button("Squad Leader")
 	var war: WarSession = game.war

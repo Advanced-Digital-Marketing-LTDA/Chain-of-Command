@@ -146,6 +146,8 @@ The player can switch between the Division General, the Platoon Leader and the S
 
 ### 12. Supply
 
+**Built on 29 December 2026.** [Logistics](logistics.md#what-the-pilot-uses) has the numbers.
+
 Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. The Division General gives each regiment, battalion or company high, normal or low priority, and the trucks run by themselves. This replaces the shells and men that simply arrive at midnight in step 9. Air Missions come [after the pilot](command-levels.md#air-and-weather).
 
 **Done when:** a unit that loses Supply fights worse, whichever Post the player holds.

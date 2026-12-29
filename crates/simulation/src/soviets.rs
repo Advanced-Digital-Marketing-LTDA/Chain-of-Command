@@ -8,6 +8,7 @@ use crate::footing::{Digging, Footing};
 use crate::links::GroupRadio;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
+use crate::supply::Stores;
 use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
@@ -53,6 +54,8 @@ pub struct Group {
     pub(crate) told: Option<(u64, Place)>,
     pub(crate) digging: Digging,
     pub(crate) morale: Morale,
+    /// What it has with it.
+    pub(crate) stores: Stores,
     /// The places of those whom the player shot today, which nobody takes.
     pub(crate) gaps: Vec<usize>,
 }
@@ -102,6 +105,7 @@ impl Group {
             digging: Digging::DONE,
             gaps: Vec::new(),
             morale: Self::usual_morale(1.0),
+            stores: Stores::full(men, 0),
         }
     }
 
@@ -112,6 +116,7 @@ impl Group {
             doing: Doing::Waiting(u64::MAX),
             guards: false,
             digging: Digging::default(),
+            stores: Stores::full(men, tanks),
             ..Self::guarding(men, at)
         }
     }
@@ -164,8 +169,18 @@ impl Group {
         Morale::usual(TRUST, supply)
     }
 
+    /// Its men eat and keep warm for this long. Those who can't fall sick.
+    pub(crate) fn lives_on_its_stores(&mut self, minutes: f32, random: &mut SeededRandom) {
+        self.stores.last(minutes, self.men, self.tanks);
+        let chance = self.stores.sickens(minutes);
+        if chance > 0.0 && !self.fights {
+            self.men -= hits(self.men as f32, chance, random).min(self.men);
+        }
+    }
+
     /// Others attack together with it.
-    pub(crate) fn is_joined_by(&mut self, men: usize, tanks: usize) {
+    pub(crate) fn is_joined_by(&mut self, men: usize, tanks: usize, stores: &mut Stores) {
+        self.stores.is_joined_by(stores);
         self.men += men;
         self.tanks += tanks;
         self.radio.is_joined_by(men);
@@ -279,6 +294,7 @@ impl Group {
         Some(Self {
             men: 0,
             tanks: std::mem::take(&mut self.tanks),
+            stores: self.stores.splits_off_the_tanks(),
             way,
             doing: Doing::Attacking,
             has_a_barrage: false,
@@ -333,7 +349,9 @@ impl Group {
         } else {
             1.0
         };
-        self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
+        if !self.is_only_tanks() || self.stores.has_fuel() {
+            self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
+        }
     }
 
     /// Goes straight at these Finns.
@@ -417,6 +435,7 @@ pub(crate) fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::supply::{Good, Goods};
 
     #[test]
     fn an_order_to_defend_reaches_a_group_that_attacks_and_waits_for_the_end_of_its_fight() {
@@ -433,5 +452,54 @@ mod tests {
         group.fights = false;
         group.hears(11);
         assert_eq!((group.told, group.aim.target), (None, place));
+    }
+
+    #[test]
+    fn tanks_without_fuel_stay_where_they_are_and_men_go_on() {
+        for (men, tanks, fuel, goes) in [(0, 2, 0.0, false), (0, 2, 1.0, true), (50, 2, 0.0, true)]
+        {
+            let at = Point::from(Terrain::LAHDE);
+            let mut group = Group::arriving(men, tanks, at);
+            group.stores.goods[Good::Fuel] = fuel;
+            group.way = vec![Point {
+                north: at.north + 500.0,
+                ..at
+            }];
+            group.doing = Doing::Attacking;
+            group.go_on(0, 10.0, &mut SeededRandom::new(1));
+            assert_eq!(group.at != at, goes, "{men} {fuel}");
+        }
+    }
+
+    #[test]
+    fn soviets_without_food_fall_sick_unless_they_fight() {
+        let random = &mut SeededRandom::new(1);
+        let mut left = |food: f32, fights: bool| {
+            let mut group = Group::arriving(200, 0, Point::from(Terrain::LAHDE));
+            group.stores.goods[Good::Food] = food;
+            group.fights = fights;
+            for _ in 0..3 * 24 * 60 {
+                group.lives_on_its_stores(1.0, random);
+            }
+            group.men
+        };
+        assert_eq!((left(5_000.0, false) < 200, left(0.0, true)), (true, 200));
+        // Their winter equipment lasts for two days, so the third costs them some too.
+        assert!(left(0.0, false) + 10 < left(5_000.0, false));
+    }
+
+    #[test]
+    fn whoever_joins_brings_their_goods_and_tanks_that_leave_take_the_fuel() {
+        let at = Point::from(Terrain::LAHDE);
+        let mut group = Group::arriving(50, 0, at);
+        let mut others = Group::arriving(50, 2, at);
+        group.is_joined_by(others.men, others.tanks, &mut others.stores);
+        assert_eq!((group.men, group.tanks), (100, 2));
+        assert_eq!(group.stores.goods, Goods::kept_by(100, 2));
+        assert_eq!(others.stores.goods, Goods::default());
+        group.aim.target = Terrain::SUMMA_VILLAGE;
+        let tanks = group.sends_its_tanks_on().unwrap();
+        assert_eq!(tanks.stores.goods, Goods::kept_by(0, 2));
+        assert_eq!(group.stores.goods, Goods::kept_by(100, 0));
     }
 }

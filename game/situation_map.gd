@@ -73,6 +73,8 @@ var _marks: Array[Dictionary] = []
 var _points: Array[Dictionary] = []
 var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
+## Pairs of places along the roads that trucks keep off.
+var _cut_roads: Array[Vector2i] = []
 ## Where the Finnish anti-tank guns are.
 var _tank_guns: Array[Vector2i] = []
 var _now := 0
@@ -165,6 +167,12 @@ func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: A
 	queue_redraw()
 
 
+func show_cut_roads(cut: Array[Vector2i]) -> void:
+	if cut != _cut_roads:
+		_cut_roads = cut
+		queue_redraw()
+
+
 ## Where a place on the ground is on this control.
 func spot(at: Vector2) -> Vector2:
 	return _ground.spot(at)
@@ -246,6 +254,10 @@ func _sign_of(mark: Dictionary) -> Vector2:
 
 func _draw() -> void:
 	_written = _ground.name_boxes()
+	for end in range(0, _cut_roads.size(), 2):
+		var stretch := [spot(_cut_roads[end]), spot(_cut_roads[end + 1])]
+		draw_line(stretch[0], stretch[1], PAPER, 9.0)
+		draw_line(stretch[0], stretch[1], SOVIET, 5.0)
 	if not is_small:
 		_written.append(_key())
 	for point in _points:

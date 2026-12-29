@@ -7,6 +7,7 @@ use simulation::{
 };
 
 use crate::map::{place, vector};
+use crate::supplies::{good_names, priority_name};
 use crate::{
     WarSession, by_name, carrier_name, claim_name, count, minutes, side_name, task_name, whole,
 };
@@ -53,6 +54,8 @@ impl WarSession {
                 "trust" => regard.trust,
                 "fear" => regard.fear,
                 "fights" => unit.fights(),
+                "priority" => priority_name(sector.priority(index)),
+                "short" => &good_names(known.goods.runs_short(known.men)),
             }
         };
         let units = sector.units().iter().enumerate();
@@ -349,7 +352,7 @@ impl WarSession {
         Vector2i::new(count(held), count(CALLED_OFF_AFTER))
     }
 
-    /// The shells and men that reached the Finns at the last midnight. Empty on the first day.
+    /// The shells and men that reached the depots of the Finns at the last midnight. Empty on the first day.
     #[func]
     fn arrived(&self) -> VarDictionary {
         let Some(arrived) = self.session.sector().arrived() else {

@@ -60,6 +60,7 @@ const CLAIMS: Dictionary[String, String] = {
 	"need_help": "We need help",
 	"withdrawing": "We are pulling back",
 	"need_engineers": "The wire is cut. Send engineers",
+	"need_supplies": "We need supplies. Send us ours first",
 	"need_radio": "Our radio is broken. Send another",
 	"need_radio_man": "We have no Radio Man. Send one",
 	"need_radio_and_man": "We have no radio and no Radio Man. Send both",
@@ -85,6 +86,7 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"need_help": "Needs help",
 	"withdrawing": "Pulling back",
 	"need_engineers": "Wire cut",
+	"need_supplies": "Needs supplies",
 	"need_radio": "Radio broken",
 	"need_radio_man": "No Radio Man",
 	"need_radio_and_man": "No radio and no man",
@@ -103,6 +105,21 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"spotted": "Saw enemies",
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
+}
+## Whatever trucks carry.
+const GOODS: Dictionary[String, String] = {
+	"ammunition": "ammunition",
+	"food": "food",
+	"winter": "winter equipment",
+	"fuel": "fuel",
+	"shells": "shells",
+}
+## The roads behind the line, as they are numbered.
+const ROADS: Array[String] = ["the Summa road", "the Lähde road", "the road behind the line"]
+const PRIORITIES: Dictionary[String, String] = {
+	"high": "Supplies first",
+	"normal": "As usual",
+	"low": "Supplies last",
 }
 ## The same while they are on their way.
 const RADIO_HELP_COMES: Dictionary[String, String] = {
@@ -234,9 +251,60 @@ static func unit_news(claim: String, losses: int, enemies: Dictionary) -> String
 static func supply(points: Dictionary) -> String:
 	var held: Vector2i = points.finns
 	var theirs: Vector2i = points.soviets
-	return "You hold %d of %d supply points and get %d%% of your men and shells. The Soviets hold %d of %d and get %d%%." % [
+	return "You hold %d of %d supply points and get %d%% of your men and supplies. The Soviets hold %d of %d and get %d%%." % [
 		held.x, held.y, roundi(100.0 * held.x / held.y), theirs.x, theirs.y, roundi(100.0 * theirs.x / theirs.y),
 	]
+
+
+## The newest Supply Report, one fact a line.
+static func supply_report(report: Dictionary) -> String:
+	var lines: PackedStringArray = ["Arrived: %s." % _load(report.came, report.men_came)]
+	if report.trucks_lost:
+		lines.append("Lost on the way: %s, with %s." % [_trucks(report.trucks_lost), _load(report.lost, report.men_lost)])
+	lines.append("At the depots: %s. We have %s." % [_load(report.depots, report.men_waiting), _trucks(report.trucks)])
+	for unit: int in report.short:
+		lines.append("The %s runs short of %s." % [UNITS[unit], goods(report.short[unit])])
+	for unit: int in report.cut_off:
+		lines.append("No truck can reach the %s." % UNITS[unit])
+	for road: int in report.cut_roads:
+		lines.append("Soviets on %s." % ROADS[road])
+	for road: int in report.full_roads:
+		lines.append("Too much traffic on %s." % ROADS[road])
+	return "\n".join(lines)
+
+
+## Names of goods in a row, such as "food and fuel".
+static func goods(names: PackedStringArray) -> String:
+	var words: PackedStringArray = []
+	for its_name in names:
+		words.append(GOODS[its_name])
+	return _in_a_row(words)
+
+
+static func _load(kg: Dictionary, its_men: int) -> String:
+	var parts: PackedStringArray = []
+	for good: String in kg:
+		var amount := "%d kg" % kg[good] if kg[good] < 100 else "%.1f t" % (kg[good] / 1000.0)
+		parts.append("%s of %s" % [amount, GOODS[good]])
+	if its_men:
+		parts.append(men(its_men))
+	return _in_a_row(parts) if parts else "nothing"
+
+
+static func _trucks(number: int) -> String:
+	return "%d %s" % [number, "truck" if number == 1 else "trucks"]
+
+
+static func _in_a_row(words: PackedStringArray) -> String:
+	if words.size() < 2:
+		return "".join(words)
+	return ", ".join(words.slice(0, -1)) + " and " + words[-1]
+
+
+## What a company has with it, for the leader of one of its platoons.
+static func supplies(own: Dictionary) -> String:
+	var told := "Supplies of your company: %d rounds a man, food for %.1f days" % [own.rounds, own.days_of_food]
+	return told + ("\nIt runs short of %s." % goods(own.short) if own.short else "")
 
 
 ## How close the Soviets are to calling the attack off.
@@ -250,6 +318,8 @@ static func strength(unit: Dictionary) -> String:
 	if unit.carrier == "runner":
 		way += ", %d minutes each way" % unit.runner_minutes
 	var told := "%s left, %d lost.  %s." % [men(unit.men), unit.losses, way]
+	if unit.short:
+		told += "  Short of %s." % goods(unit.short)
 	if unit.radio_coming:
 		told += "  %s on the way, there by %s." % [RADIO_HELP_COMES[unit.radio_coming], clock(unit.radio_due)]
 	return told

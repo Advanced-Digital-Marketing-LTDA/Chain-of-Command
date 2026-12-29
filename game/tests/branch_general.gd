@@ -7,7 +7,7 @@ const SUMMA := Vector2i(3300, 2650)
 
 func _init() -> void:
 	# The Finns still hold a major Strategic Point after the first day.
-	war_seed = 9
+	war_seed = 2
 
 
 func play() -> void:
@@ -31,6 +31,7 @@ func play() -> void:
 	check(reads("6th Company, ") and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
 	await _check_levels(war)
 	await _check_zoom()
+	await _check_priorities(war)
 	await press_key(KEY_6)
 	await press_button("Remove commander")
 	check(reads("A new commander is on the way") and reads("Fear: 15."), "removing a commander spreads Fear")
@@ -87,6 +88,10 @@ func play() -> void:
 	var report: Dictionary = _arrived().filter(_is_news)[0]
 	check(reads(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)), "the General sees what the Report says")
 	await fast_forward_until(func() -> bool: return not war.known_enemies().is_empty())
+	await fast_forward_until(func() -> bool: return not war.supply_report().is_empty())
+	await frames(2)
+	check(reads("Supply Report of the Staff at ") and reads("At the depots: "), "the Staff writes a Supply Report")
+	check(reads("We have %d trucks." % war.supply_report().trucks), "it counts the trucks")
 	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
 	check(war.guns().missions.is_empty(), "the guns have fired")
 
@@ -115,9 +120,9 @@ func play() -> void:
 	check(war.ending() == "" and reads("Fear: %d." % fear), "the next day remembers the Fear")
 	check(reads("18 December 1939") and reads("00:00"), "it begins at midnight")
 	check(war.strategic_points() == points, "whoever held a Strategic Point still does")
-	check(reads("Came at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
+	check(reads("Came to the depots at midnight: %d shells" % war.arrived().shells), "the shells that came are shown")
 	var held: Vector2i = war.supply_points().finns
-	check(reads("%d%% of your men and shells" % roundi(100.0 * held.x / held.y)), "the share of the supplies that gets through is shown")
+	check(reads("%d%% of your men and supplies" % roundi(100.0 * held.x / held.y)), "the share of the supplies that gets through is shown")
 	check(reads("Your skill as a General: %d%%" % war.general_skill()), "the General's own skill is shown")
 	var nights: Vector2i = war.nights_held()
 	check(nights.y == 5 and reads("Nights held: %d of 5." % nights.x), "the nights that the Finns have held on are shown")
@@ -173,6 +178,24 @@ func _check_levels(war: WarSession) -> void:
 ## The companies whose newest Order is this one.
 func _companies_ordered(war: WarSession, task: String) -> Array:
 	return range(9).filter(func(unit: int) -> bool: return war.unit_orders(unit).back().task == task)
+
+
+## The Staff sends a company, a battalion or the whole regiment its supplies first or last.
+func _check_priorities(war: WarSession) -> void:
+	var priorities := func() -> Array: return war.units().map(func(unit: Dictionary) -> String: return unit.priority)
+	await press_key(KEY_6)
+	await press_button("Supplies first")
+	check(priorities.call() == ["normal", "normal", "normal", "normal", "normal", "high", "normal", "normal", "normal"], "one company gets its supplies first")
+	await press_button("Battalions")
+	await press_key(KEY_1)
+	await press_button("Supplies last")
+	check(priorities.call().slice(0, 3) == ["low", "low", "low"], "a battalion gets its supplies last")
+	await press_button("Platoons")
+	check(not offers("Supplies first"), "a platoon has no priority of its own")
+	await press_button("Regiment")
+	await press_button("As usual")
+	check(priorities.call().all(func(priority: String) -> bool: return priority == "normal"), "the regiment goes back to normal")
+	await press_button("Companies")
 
 
 func _check_zoom() -> void:

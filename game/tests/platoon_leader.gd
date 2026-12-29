@@ -6,12 +6,13 @@ var _last_seen: Array[Transform3D] = []
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 14
+	war_seed = 6
 
 
 func play() -> void:
 	await press_button("Platoon Leader")
 	var war: WarSession = game.war
+	check(reads("Supplies of your company: 220 rounds a man, food for 2.0 days"), "the leader knows what the company has")
 	check(reads("Hold the tree line until another Order comes, so the companies"), "the day starts with an Order and its reason")
 	await press_key(KEY_SPACE)
 	check(war.is_paused(), "time waits for an answer")
@@ -95,7 +96,7 @@ func play() -> void:
 	var lied := false
 	if not war.player_has_fallen():
 		await press_key(KEY_N)
-		for claim: String in ["We are holding", "We are pulling back", "We need help"]:
+		for claim: String in ["We are holding", "We are pulling back", "We need help", "We need supplies. Send us ours first"]:
 			check(offers(claim), "a Report can say: " + claim)
 		check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
 		var losses := war.losses()

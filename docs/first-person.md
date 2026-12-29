@@ -75,7 +75,7 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 - The player can pick up any weapon from the dead of both sides, and their rounds, grenades and charges with it. It takes 3 seconds, and they leave their own weapon there. **Y** takes the weapon too, and **U** only the rest.
 - Each side has its own: the Finns the M/27, the [Suomi M/31](https://en.wikipedia.org/wiki/Suomi_KP/-31) and the [M/26 light machine gun](https://en.wikipedia.org/wiki/Lahti-Saloranta_M/26). The Soviets have the Mosin-Nagant, the [DP-27](https://en.wikipedia.org/wiki/DP27), and a quarter of their squad leaders the [SVT-38](https://en.wikipedia.org/wiki/SVT-40).
 - Someone with a rifle carries 55 rounds besides the 5 in it, about [one Finnish ration](https://www.oocities.org/finnmilpge/fmp_tuliannokset.html). An automatic weapon has 160 to 180 more.
-- The AI doesn't run out of rounds. That comes with [supply](pilot-plan.md#12-supply).
+- Everyone can run out of rounds. Once a man's pockets are empty, others bring him more, as long as his company has any. Between attacks, the whole platoon fills its pockets. [Logistics](logistics.md#what-the-pilot-uses) has the rules.
 - A bunker on the line has a cache: a Suomi with its magazines, two grenades and two charges against tanks. It is gone when the bunker is destroyed.
 - When a machine gunner falls, the nearest man of his squad within 6 metres takes over the gun.
 

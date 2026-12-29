@@ -29,6 +29,7 @@ var _other_soviets := MultiMeshInstance3D.new()
 var _gunfire := Gunfire.new()
 var _runners := MultiMeshInstance3D.new()
 var _tank_guns := MultiMeshInstance3D.new()
+var _trucks: Dictionary[String, MultiMeshInstance3D] = {"finns": MultiMeshInstance3D.new(), "soviets": MultiMeshInstance3D.new()}
 ## The hulls and turrets of the tanks that run and of the wrecks, by what `TankMesh.build` needs.
 var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
 var _other_dead_finns := MultiMeshInstance3D.new()
@@ -65,6 +66,9 @@ func _ready() -> void:
 	for soviets: MultiMeshInstance3D in [_soviets, _fallen_soviets, _other_soviets, _other_dead_soviets]:
 		soviets.multimesh = _many(soviet)
 	_tank_guns.multimesh = _many(WorksMesh.build_tank_gun())
+	for side in _trucks:
+		_trucks[side].multimesh = _many(TruckMesh.build(side == "finns"))
+		add_child(_trucks[side])
 	_runners.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.SNOWSUIT, true))
 	_leader.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.LEADER_HAT))
 	for medium: bool in [false, true]:
@@ -134,6 +138,8 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 	_bursts.show_bursts(war.bursts())
 	for part in _tanks:
 		_fill(_tanks[part].multimesh, war.tank_parts(part[0], part[1], part[2], around, PEOPLE_WITHIN))
+	for side in _trucks:
+		_fill(_trucks[side].multimesh, war.trucks(side, around, PEOPLE_WITHIN))
 	_place(_bunkers.multimesh, war.bunker_transforms(false))
 	_place(_ruins.multimesh, war.bunker_transforms(true))
 	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
