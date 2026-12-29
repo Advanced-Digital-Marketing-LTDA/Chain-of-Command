@@ -1701,7 +1701,7 @@ impl Battle {
             self.tank_gun_fires(now, random);
             self.tanks_shoot(now, random, &mut events);
             self.fight_hand_to_hand(now, random);
-            self.fight_strangers_hand_to_hand(now, random);
+            self.fight_strangers_hand_to_hand(1, now, random);
             self.blow_up_bunkers(random, &mut events);
             self.throw_charges(now, random);
             self.squad_leaders_throw(now, random);
@@ -3095,7 +3095,9 @@ mod tests {
     fn attacked(men: usize, tanks: usize, random: &mut SeededRandom) -> Battle {
         let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
         let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(50, 1.0), nerves, random);
+        // Nobody shoots, not even once they are found.
         (0..battle.squads()).for_each(|squad| battle.keep_down(squad, true));
+        battle.holds_fire.fill(true);
         battle.will_be_attacked(0, Attackers::new(men, tanks));
         battle
     }
@@ -3284,6 +3286,7 @@ mod tests {
             for squad in 0..battle.squads() {
                 battle.keep_down(squad, false);
             }
+            battle.holds_fire.fill(false);
             let part = |has: bool| if has { 1.0 } else { 0.0 };
             let rounds = |has: bool| if has { u32::MAX } else { 0 };
             battle.has_only(Odds {

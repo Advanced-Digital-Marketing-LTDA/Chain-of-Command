@@ -26,6 +26,9 @@ const NEEDS_SOVIETS_WITHIN: f32 = 200.0;
 const CHASES_WITHIN: f32 = 150.0;
 /// How long they look for whoever shot at them or close to them.
 const LOOKS_FOR: u64 = steps_in(60);
+/// They look around and shoot once in this many steps, and less often while nobody is there.
+const LOOKS_EVERY: u64 = 5;
+const LOOKS_EVERY_WHEN_CALM: u64 = steps_in(1);
 /// How long someone takes to see where the enemy is and to bring his rifle up.
 const REACTS_IN: std::ops::RangeInclusive<u64> = steps_in(2)..=steps_in(8);
 /// They stop this close to an enemy, and fight him there.
@@ -48,6 +51,8 @@ pub struct Band {
     looks_at: Option<(Spot, u64)>,
     /// Whether they know that enemies are here.
     is_alarmed: bool,
+    /// Where each man goes until they look around again, and how fast. Without it he goes to his place.
+    ways: Vec<Option<(Spot, f32)>>,
     /// Whether its men go after enemies. Finns stay at their post, and Soviets who retreat go on.
     chases: bool,
 }
@@ -92,6 +97,7 @@ impl Band {
             battle,
             looks_at: None,
             is_alarmed: false,
+            ways: Vec::new(),
             chases: true,
         };
         band.fills_up(formation, morale, random);
@@ -111,6 +117,7 @@ impl Band {
             battle: Battle::in_the_sector(formation.men, morale, nerves, random),
             looks_at: None,
             is_alarmed: false,
+            ways: Vec::new(),
             chases: false,
         };
         band.battle.works = crate::Works::on(band.site);
@@ -173,30 +180,46 @@ impl Band {
         }
     }
 
-    /// Whether they have an enemy in sight, or look for one.
-    fn is_busy(&self, now: u64) -> bool {
-        let looks = self.looks_at.is_some_and(|(_, until)| now < until);
-        looks || self.battle.anyone_sees_a_stranger()
+    /// Whether it is time to look for enemies again.
+    fn looks_around(&self, now: u64) -> bool {
+        now.is_multiple_of(if self.is_alarmed {
+            LOOKS_EVERY
+        } else {
+            LOOKS_EVERY_WHEN_CALM
+        })
     }
 
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
+        self.battle.shots_fade(now);
+        if self.looks_around(now) {
+            self.sees_who_is_there(now, random);
+        }
+        self.battle.a_band_moves(&self.ways);
+        if self.looks_around(now) {
+            let battle = &mut self.battle;
+            battle.everyone_shoots(now, random);
+            battle.tanks_shoot(now, random, &mut Vec::<Event>::new());
+            battle.fight_strangers_hand_to_hand(LOOKS_EVERY, now, random);
+            battle.squad_leaders_throw(now, random);
+            battle.tend_the_wounded(now);
+        }
+        self.battle.grenades_burst(now, random);
+    }
+
+    fn sees_who_is_there(&mut self, now: u64, random: &mut SeededRandom) {
         self.looks_at = self.looks_at.filter(|(_, until)| now < *until);
         let looks_at = self.looks_at.map(|(there, _)| there);
-        let is_alarmed = self.is_busy(now);
+        let is_alarmed = looks_at.is_some() || self.battle.anyone_sees_a_stranger();
         if is_alarmed && !self.is_alarmed {
             self.battle.is_surprised(now, random);
         }
         self.is_alarmed = is_alarmed;
-        let battle = &mut self.battle;
-        battle.shots_fade(now);
-        battle.a_band_moves(self.chases, looks_at, now);
-        battle.everyone_shoots(now, random);
-        battle.tanks_shoot(now, random, &mut Vec::<Event>::new());
-        battle.fight_strangers_hand_to_hand(now, random);
-        battle.squad_leaders_throw(now, random);
-        battle.grenades_burst(now, random);
-        battle.tend_the_wounded(now);
+        self.ways = if is_alarmed {
+            self.battle.ways_of_a_band(self.chases, looks_at, now)
+        } else {
+            Vec::new()
+        };
     }
 }
 
@@ -219,49 +242,63 @@ impl Battle {
 
     /// Soviets go after the nearest enemy they see, or to where someone shot from. Half of them run while the
     /// others shoot. Everyone else stays with their platoon.
-    fn a_band_moves(&mut self, chases: bool, looks_at: Option<Spot>, now: u64) {
+    fn ways_of_a_band(
+        &self,
+        chases: bool,
+        looks_at: Option<Spot>,
+        now: u64,
+    ) -> Vec<Option<(Spot, f32)>> {
+        let way = |man: &Fighter| {
+            let is_soviet = man.role.is_soviet();
+            let seen = self.nearest_stranger(is_soviet, man.spot, |_| true);
+            let seen = seen.map(|(at, _)| self.crossfire.strangers[at]);
+            let there = seen.map_or(looks_at, |it| (!it.is_dug_in).then_some(it.spot));
+            let there = there.filter(|there| chases && there.distance(man.goal) <= CHASES_WITHIN);
+            let Some(there) = there else {
+                let stays = seen.is_some() && !(is_soviet && !chases);
+                return stays.then_some((man.spot, MARCH));
+            };
+            let metres = there.distance(man.spot);
+            let shoots = ((now + man.turn()) / BOUND).is_multiple_of(2);
+            let stops = metres <= BESIDE || seen.is_some() && shoots;
+            let goal = if stops { man.spot } else { there };
+            let pace = if metres <= STORMS_WITHIN {
+                STORM
+            } else {
+                ATTACK
+            };
+            Some((goal, pace))
+        };
+        self.fighters.iter().map(way).collect()
+    }
+
+    fn a_band_moves(&mut self, ways: &[Option<(Spot, f32)>]) {
         /// Everyone keeps up with a group that moves once in this many steps.
         const KEEPS_UP: f32 = 1.0 / UnitBattle::PIECE as f32;
-        for index in 0..self.fighters.len() {
-            let mut man = self.fighters[index];
+        for (index, man) in self.fighters.iter_mut().enumerate() {
             man.was = man.spot;
-            if man.can_fight() {
-                let is_soviet = man.role.is_soviet();
-                let seen = self.nearest_stranger(is_soviet, man.spot, |_| true);
-                let seen = seen.map(|(at, _)| self.crossfire.strangers[at]);
-                let there = seen.map_or(looks_at, |it| (!it.is_dug_in).then_some(it.spot));
-                let there =
-                    there.filter(|there| chases && there.distance(man.goal) <= CHASES_WITHIN);
-                let shoots = ((now + man.turn()) / BOUND).is_multiple_of(2);
-                let (goal, pace) = match there {
-                    Some(there) => {
-                        let metres = there.distance(man.spot);
-                        let pace = if metres <= STORMS_WITHIN {
-                            STORM
-                        } else {
-                            ATTACK
-                        };
-                        let stops = metres <= BESIDE || seen.is_some() && shoots;
-                        (if stops { man.spot } else { there }, pace)
-                    }
-                    None if seen.is_some() && !(is_soviet && !chases) => (man.spot, MARCH),
-                    None => {
-                        let back = man.goal.distance(man.spot);
-                        let pace = (back * KEEPS_UP).clamp(MARCH, RUN_TO_CATCH_UP);
-                        (man.goal, pace)
-                    }
-                };
-                let runs = pace > TIRES_FROM && goal != man.spot;
-                let pace = if runs { man.out_of_breath(pace) } else { pace };
-                man.breathes(runs);
-                man.move_towards(goal, pace);
+            if !man.can_fight() {
+                continue;
             }
-            self.fighters[index] = man;
+            let (goal, pace) = ways.get(index).copied().flatten().unwrap_or_else(|| {
+                let back = man.goal.distance(man.spot);
+                (man.goal, (back * KEEPS_UP).clamp(MARCH, RUN_TO_CATCH_UP))
+            });
+            let runs = pace > TIRES_FROM && goal != man.spot;
+            let pace = if runs { man.out_of_breath(pace) } else { pace };
+            man.breathes(runs);
+            man.move_towards(goal, pace);
         }
     }
 
     /// Soviets who reach Finns of another fight fight them until one of the two falls.
-    pub(crate) fn fight_strangers_hand_to_hand(&mut self, now: u64, random: &mut SeededRandom) {
+    /// This is for so many steps at once.
+    pub(crate) fn fight_strangers_hand_to_hand(
+        &mut self,
+        steps: u64,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
         for index in 0..self.fighters.len() {
             let soviet = self.fighters[index];
             if !soviet.role.is_soviet() || !soviet.can_fight() {
@@ -270,7 +307,7 @@ impl Battle {
             let Some((at, away)) = self.nearest_stranger(true, soviet.spot, |_| true) else {
                 continue;
             };
-            if away > HAND_TO_HAND || !random.chance(ONE_FALLS) {
+            if away > HAND_TO_HAND || !random.chance(ONE_FALLS * steps as f32) {
                 continue;
             }
             let finn = self.crossfire.strangers[at];
@@ -315,9 +352,8 @@ impl Front {
     /// those who are far away or gone are the sector's again.
     pub(crate) fn looks_for_bands(&mut self) {
         self.bands_lose_their_fallen();
-        let now = self.sector.steps();
         for band in std::mem::take(&mut self.bands) {
-            self.keeps(band, now);
+            self.keeps(band);
         }
         for group in 0..self.sector.soviets().len() {
             let who = Who::Soviets(group);
@@ -348,9 +384,9 @@ impl Front {
     }
 
     /// Goes on with a band as the sector has it now, or lets it go.
-    fn keeps(&mut self, mut band: Band, now: u64) {
+    fn keeps(&mut self, mut band: Band) {
         let formation = self.free_formation(band.who, REAL_UNTIL);
-        let is_busy = band.is_busy(now);
+        let is_busy = band.is_alarmed;
         if let Who::Soviets(group) = band.who {
             band.chases = !self.sector.soviets()[group].is_retreating();
             let stays = is_busy && band.chases && formation.is_some();
@@ -395,7 +431,9 @@ impl Front {
         self.bands_lose_their_fallen();
         let now = self.sector.steps();
         for index in 0..self.bands.len() {
-            self.sees_strangers(Fight::Band(index));
+            if self.bands[index].looks_around(now) {
+                self.sees_strangers(Fight::Band(index));
+            }
             self.band_hears(index, now);
             self.bands[index].step(now, &mut self.random);
             self.shots_arrive(Fight::Band(index));
@@ -435,6 +473,9 @@ impl Front {
                 let band = &mut self.bands[index];
                 if !band.battle.fighters[man].fallen {
                     continue;
+                }
+                if man < band.ways.len() {
+                    band.ways.remove(man);
                 }
                 let at = band.site.point(band.battle.fighters.remove(man).spot);
                 match who {
