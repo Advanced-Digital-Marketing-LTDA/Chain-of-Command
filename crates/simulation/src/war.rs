@@ -105,7 +105,7 @@ pub struct War {
     battlefield: Battlefield,
     shelling: Shelling,
     radio_request: RadioRequest,
-    battle: Battle,
+    pub(crate) battle: Battle,
     links: Links,
     dispatches: Dispatches,
     relations: Relations,

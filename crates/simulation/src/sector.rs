@@ -6,9 +6,9 @@ use crate::commander::WRITES_EVERY;
 use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
-use crate::morale::Runs;
+use crate::morale::{Morale, Runs};
 use crate::patrol::{Patrol, SEES_FARTHER};
-use crate::platoon::{Attackers, Fight, Outcome, Platoon};
+use crate::platoon::{Attackers, Fight, Outcome, Platoon, Underway, Watched};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::scene::{Dead, TheDead};
@@ -1003,7 +1003,8 @@ impl Sector {
 
     /// Men of a platoon have fallen where it is now. The player's own fall man by man.
     fn falls(&mut self, which: (usize, usize), fallen: usize) {
-        if fallen > 0 && !self.platoon(which).by_hand {
+        let platoon = self.platoon(which);
+        if fallen > 0 && !platoon.by_hand && !platoon.is_watched() {
             let left = self.formation_of(which);
             self.dead.fell(&left, fallen);
         }
@@ -1057,8 +1058,11 @@ impl Sector {
                 let soviets_fallen = self.army.groups[group].men - men;
                 self.army.groups[group].has_left(men, tanks);
                 platoon.morale.loses(fallen, before);
+                let watched = fight.watched();
                 let runs = if platoon.by_hand {
                     None
+                } else if let Some(watched) = watched {
+                    watched.flees.then_some(Runs::Everyone)
                 } else {
                     platoon.morale.breaks(fear, &mut self.random)
                 };
@@ -1068,7 +1072,7 @@ impl Sector {
                 let is_empty = platoon.men == 0 && before > fallen;
                 self.units[unit].loses(index, (fallen, before), now, &mut self.random);
                 self.falls((unit, index), fallen);
-                if !self.platoon((unit, index)).by_hand {
+                if !self.platoon((unit, index)).by_hand && watched.is_none() {
                     self.soviets_fall(group, soviets_fallen);
                 }
                 if let Some(outcome) = outcome {
@@ -1650,6 +1654,90 @@ impl Sector {
     /// Whether it is midnight, or a side has won.
     pub fn is_day_over(&self) -> bool {
         self.ending.is_some()
+    }
+
+    /// Fights this close to a place that could be fought man by man, except the player's own.
+    pub(crate) fn fights_within(&self, metres: f32, of: Point) -> Vec<(usize, usize)> {
+        let all = self.every_platoon().filter(|which| {
+            let platoon = self.platoon(*which);
+            let fight = platoon.fight.as_ref();
+            !platoon.by_hand
+                && platoon.men > 0
+                && fight.is_some_and(Fight::can_be_watched)
+                && platoon.at.distance(of) <= metres
+        });
+        all.collect()
+    }
+
+    /// Where the men of a platoon are who fight, and which way they look.
+    pub(crate) fn where_it_fights(&self, which: (usize, usize)) -> (Point, f32) {
+        let formation = self.formation_of(which);
+        (formation.at, formation.faces)
+    }
+
+    /// This fight is fought man by man from now on.
+    pub(crate) fn watches(&mut self, (unit, index): (usize, usize)) -> Underway {
+        let platoon = &mut self.units[unit].platoons[index];
+        let fight = platoon.fight.as_mut().expect("it fights");
+        fight.is_watched(platoon.men)
+    }
+
+    pub(crate) fn is_watched(&self, which: (usize, usize)) -> bool {
+        self.platoon(which).is_watched()
+    }
+
+    /// Whether a platoon in such a fight was told to break off.
+    pub(crate) fn is_told_to_leave(&self, which: (usize, usize)) -> bool {
+        let fight = self.platoon(which).fight.as_ref();
+        let watched = fight.and_then(Fight::watched);
+        watched.is_some_and(|fight| fight.withdraws)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn breaks_off(&mut self, (unit, index): (usize, usize), now: u64) {
+        self.units[unit].platoons[index].breaks_off(now);
+    }
+
+    /// What has happened in such a fight, and how those who are left feel.
+    pub(crate) fn goes_man_by_man(
+        &mut self,
+        (unit, index): (usize, usize),
+        now: Watched,
+        morale: Option<Morale>,
+    ) {
+        let platoon = &mut self.units[unit].platoons[index];
+        if let Some(fight) = &mut platoon.fight {
+            fight.goes_man_by_man(now);
+            platoon.morale = morale.unwrap_or(platoon.morale);
+        }
+    }
+
+    /// Nobody is close enough to watch such a fight any more. The Soviets find the platoon again.
+    pub(crate) fn stops_watching(&mut self, (unit, index): (usize, usize)) {
+        let platoon = &mut self.units[unit].platoons[index];
+        if let Some(fight) = platoon.fight.take_if(|fight| fight.watched().is_some()) {
+            let (men, tanks) = fight.soviets_left();
+            let group = &mut self.army.groups[fight.group];
+            group.has_left(men, tanks);
+            group.fights = false;
+        }
+    }
+
+    /// Whoever fell in such a fight, with whether he is a Soviet.
+    pub(crate) fn lie_where_they_fell(&mut self, all: impl Iterator<Item = (bool, Point)>) {
+        for (is_soviet, at) in all {
+            let side = if is_soviet {
+                Side::Soviets
+            } else {
+                Side::Finns
+            };
+            self.dead.lie_at(side, [at]);
+        }
+    }
+
+    /// What the men of a company go back to in quiet hours.
+    pub(crate) fn usual_morale_of(&self, unit: usize) -> Morale {
+        self.units[unit].usual_morale(self.supply(), self.general)
     }
 
     /// The company's commander leads this platoon again.

@@ -194,10 +194,10 @@ impl Sector {
         }
     }
 
-    /// The nearest Soviets with tanks this close who don't fight the player's platoon.
+    /// The nearest Soviets with tanks this close, except in fights that are fought man by man.
     fn tanks_for_a_gun(&self, at: Point, within: f32) -> Option<usize> {
         let by_hand = self.units.iter().flat_map(Unit::platoons);
-        let by_hand = by_hand.filter(|platoon| platoon.by_hand);
+        let by_hand = by_hand.filter(|platoon| platoon.by_hand || platoon.is_watched());
         let met: Vec<usize> = by_hand
             .filter_map(|platoon| Some(platoon.fight.as_ref()?.group))
             .collect();

@@ -441,7 +441,7 @@ impl Sector {
         }
     }
 
-    fn every_platoon(&self) -> impl Iterator<Item = (usize, usize)> {
+    pub(crate) fn every_platoon(&self) -> impl Iterator<Item = (usize, usize)> {
         let units = self.units().iter().enumerate();
         units.flat_map(|(unit, it)| (0..it.platoons().len()).map(move |index| (unit, index)))
     }
@@ -465,16 +465,15 @@ impl Sector {
         gaps
     }
 
-    /// Every platoon but the one that the player leads, and the Soviets that any Finn can see, except
-    /// those who fight the player.
+    /// Every platoon and the Soviets that any Finn can see, except in fights that are fought man by man.
     pub(crate) fn in_sight(&self) -> Vec<Formation> {
         let finns = self.every_platoon().filter(|which| {
             let platoon = self.platoon(*which);
-            platoon.men > 0 && !platoon.by_hand
+            platoon.men > 0 && !platoon.by_hand && !platoon.is_watched()
         });
         let mut all: Vec<_> = finns.map(|which| self.formation_of(which)).collect();
         let by_hand = self.every_platoon().map(|which| self.platoon(which));
-        let by_hand = by_hand.filter(|platoon| platoon.by_hand);
+        let by_hand = by_hand.filter(|platoon| platoon.by_hand || platoon.is_watched());
         let met = by_hand.filter_map(|platoon| platoon.fight.as_ref().map(|fight| fight.group));
         let met: Vec<usize> = met.collect();
         let seen = self.soviets().iter().enumerate().filter(|(number, group)| {

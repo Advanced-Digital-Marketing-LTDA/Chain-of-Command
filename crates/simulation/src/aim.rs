@@ -2,6 +2,7 @@
 
 use crate::battle::{Battle, Shot, Spot, Weapon};
 use crate::bullet::{Line, Struck};
+use crate::neighbours::Harm;
 use crate::tank::THROWS_WITHIN;
 use crate::{Formation, Hit, SeededRandom};
 use serde::{Deserialize, Serialize};
@@ -79,6 +80,10 @@ impl Battle {
         match struck {
             Struck::Fighter(man, part) => {
                 self.fighters[man].is_hit(part, random);
+                None
+            }
+            Struck::Stranger(at, part) => {
+                self.crossfire.away.push((at, Harm::There(part)));
                 None
             }
             Struck::Other(hit) => Some(hit),

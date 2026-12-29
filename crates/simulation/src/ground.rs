@@ -179,6 +179,14 @@ impl Works {
         }
     }
 
+    /// Only so many bunkers still stand. The sector knows how many, and not which.
+    pub(crate) fn has_bunkers(&mut self, left: usize) {
+        let lost = self.bunkers.len().saturating_sub(left);
+        for (index, bunker) in self.bunkers.iter_mut().enumerate() {
+            bunker.destroyed = index < lost;
+        }
+    }
+
     pub(crate) fn bunkers_mut(&mut self) -> &mut [Bunker] {
         &mut self.bunkers
     }
@@ -286,6 +294,12 @@ impl Works {
             self.cuts.remove(cut);
             self.opens_at(x);
         }
+    }
+
+    /// The barbed wire is as open as it is there.
+    pub(crate) fn has_the_wire_of(&mut self, other: &Self) {
+        self.gaps.clone_from(&other.gaps);
+        self.cuts.clone_from(&other.cuts);
     }
 
     /// The platoon closes every gap in its barbed wire.

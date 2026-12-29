@@ -11,8 +11,9 @@ use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::war::{Parted, steps_in};
 use crate::{
-    Alert, Command, Dead, Formation, General, Hit, Look, Mission, Place, Post, Relations, Sector,
-    SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task, Terrain, UnitBattle, War, Works,
+    Alert, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
+    Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task, Terrain,
+    UnitBattle, War, Works,
 };
 
 /// The player leads the platoon by the main road, in the company in front of Summa.
@@ -81,8 +82,8 @@ struct Character {
 /// as the Branch General's map has them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Front {
-    random: SeededRandom,
-    war: War,
+    pub(crate) random: SeededRandom,
+    pub(crate) war: War,
     pub(crate) sector: Sector,
     general: General,
     /// The platoon's company, and which of its platoons it is.
@@ -91,7 +92,7 @@ pub struct Front {
     /// Whether the platoon fights the group that it met in the sector.
     is_met: bool,
     /// The ground that the platoon is on.
-    site: Site,
+    pub(crate) site: Site,
     /// Every strongpoint of the sector, as the platoon left it.
     strongpoints: Vec<(Site, Works)>,
     /// Where the platoon was when the player took it over, or when it last took up a line. Its telephone
@@ -113,6 +114,8 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
+    /// Fights close by, where everyone is real too.
+    pub(crate) neighbours: Vec<Neighbour>,
 }
 
 impl Front {
@@ -172,6 +175,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
+            neighbours: Vec::new(),
             sector,
         };
         front.settles_at(at);
@@ -240,8 +244,11 @@ impl Front {
     /// Every strongpoint in the trenches from west to east, trench by trench, with what is left of it.
     pub fn strongpoints(&self) -> impl Iterator<Item = (&Site, &Works)> {
         self.strongpoints.iter().map(|(site, works)| {
+            let close_by = self.neighbours.iter().find(|it| it.site() == site);
             if self.site.is_built && self.site == *site {
                 (site, self.war.battle().works())
+            } else if let Some(neighbour) = close_by {
+                (site, neighbour.battle().works())
             } else {
                 (site, works)
             }
@@ -275,13 +282,17 @@ impl Front {
     /// The player shoots at the Soviet nearest to where they aim. The others are everyone outside the
     /// platoon's own fight where they are drawn now. Returns whom of them the player hit.
     pub fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
+        self.player_sees_strangers();
         let hit = self.war.shoots(aim, others);
+        self.player_shots_arrive();
         self.others_lose(hit)
     }
 
     /// The same for a player who looks over their rifle.
     pub fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
+        self.player_sees_strangers();
         let hit = self.war.fires(look, others);
+        self.player_shots_arrive();
         self.others_lose(hit)
     }
 
@@ -412,6 +423,7 @@ impl Front {
     pub fn take(&mut self, seat: Seat) {
         assert!(self.can_take(seat), "there is someone to be");
         let was_led = self.is_led();
+        self.leaves_the_neighbours();
         self.remembers_the_player();
         let (Seat::Platoon(unit, index) | Seat::Squad(unit, index, _)) = seat else {
             self.leaves_the_platoon();
@@ -626,7 +638,12 @@ impl Front {
         if self.war.ending().is_some() {
             return Vec::new();
         }
+        self.neighbours_tell_the_sector();
         self.step_the_sector();
+        self.neighbours_go_on();
+        if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
+            self.looks_for_neighbours();
+        }
         let mut alerts = Vec::new();
         self.goes_along(&mut alerts);
         self.is_shelled_by_our_guns(&mut alerts);
@@ -635,7 +652,9 @@ impl Front {
         if self.war.battle().works().tank_gun.is_some() {
             self.war.has_a_tank_gun(self.sector.tank_gun_at(line));
         }
+        self.player_sees_strangers();
         alerts.extend(self.war.step());
+        self.player_shots_arrive();
         if let Some(gun) = self.war.battle().works().tank_gun {
             self.sector.tank_gun_goes_by_hand(line, gun);
         }
@@ -679,17 +698,20 @@ impl Front {
     fn is_shelled_by_our_guns(&mut self, alerts: &mut Vec<Alert>) {
         let now = self.sector.steps();
         let missions = self.sector.guns().missions().iter();
-        let near =
-            |it: &&Mission| Point::from(it.at).distance(self.site.line()) <= HEARS_GUNS_WITHIN;
+        let near = |it: &&Mission| self.fights_close_to(it.at.into(), HEARS_GUNS_WITHIN);
         let Some(mission) = missions.filter(|it| it.is_firing(now)).find(near) else {
             return;
         };
-        if self.guns_heard != Some(mission.begins_at) {
+        let is_close = Point::from(mission.at).distance(self.site.line()) <= HEARS_GUNS_WITHIN;
+        if is_close && self.guns_heard != Some(mission.begins_at) {
             self.guns_heard = Some(mission.begins_at);
             alerts.push(Alert::OurGunsFire);
         }
         if let Some(at) = mission.lands_a_shell(now, &mut self.random) {
-            self.war.our_shell_lands(self.site.spot(at));
+            if is_close {
+                self.war.our_shell_lands(self.site.spot(at));
+            }
+            self.our_shell_lands_among_the_neighbours(at);
         }
     }
 
@@ -769,9 +791,18 @@ impl Front {
     /// side or from behind.
     fn faces(&mut self, soviets: Point) {
         let bearing = Site::bearing(self.at, soviets);
-        let turn = (bearing - self.site.facing() + PI).rem_euclid(2.0 * PI) - PI;
-        if !self.site.is_built || turn.abs() > FROM_THE_SIDE {
+        if !self.site.is_built || is_from_the_side(&self.site, bearing) {
             self.goes_to(Site::in_the_country(self.at, bearing));
+        }
+    }
+
+    /// The ground on which a platoon here fights Soviets who come from there.
+    pub(crate) fn ground_facing(&mut self, at: Point, bearing: f32) -> Site {
+        let ground = self.ground_at(at);
+        if !ground.is_built || is_from_the_side(&ground, bearing) {
+            Site::in_the_country(at, bearing)
+        } else {
+            ground
         }
     }
 
@@ -892,6 +923,21 @@ impl Front {
             .is_away_from_its_wire((!is_home).then_some(metres.max(100)));
     }
 
+    /// What is here, as it is now.
+    pub(crate) fn works_on(&self, site: Site) -> Works {
+        let mut all = self.strongpoints();
+        let its = all.find(|(other, _)| **other == site);
+        its.map_or_else(|| Works::on(site), |(_, works)| works.clone())
+    }
+
+    /// The wire here stays as it was left. How many bunkers are lost is for the sector to count.
+    pub(crate) fn keeps_works(&mut self, site: Site, works: &Works) {
+        let mut all = self.strongpoints.iter_mut();
+        if let Some((_, its)) = all.find(|(other, _)| *other == site) {
+            its.has_the_wire_of(works);
+        }
+    }
+
     fn leaves_works(&mut self, works: Works) {
         let mut all = self.strongpoints.iter_mut();
         if let Some(its) = all.find(|(site, _)| *site == self.site) {
@@ -941,6 +987,7 @@ impl Front {
         let Some(relations) = self.war.relations_tomorrow() else {
             return false;
         };
+        self.leaves_the_neighbours();
         self.remembers_the_player();
         let squad = self.squad_tomorrow();
         while !self.sector.is_day_over() {
@@ -1060,6 +1107,12 @@ impl Front {
         self.site = Site::in_the_country(at, SOUTH);
         self.goes_to(site);
     }
+}
+
+/// Whether whoever comes from there comes at the side or the back of what was built here.
+fn is_from_the_side(site: &Site, bearing: f32) -> bool {
+    let turn = (bearing - site.facing() + PI).rem_euclid(2.0 * PI) - PI;
+    turn.abs() > FROM_THE_SIDE
 }
 
 /// What the player's men go back to in quiet hours. They trust the player more or less.

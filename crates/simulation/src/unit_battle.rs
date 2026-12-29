@@ -57,6 +57,8 @@ const RIGHT_BEHIND_THE_SHELLS: f32 = -50.0;
 /// For how many pieces the platoon still keeps down then.
 const KEEPS_DOWN_FOR: u32 = 5;
 /// Chance for each piece that an assault group this close to the line blows up a bunker.
+/// How far from the line the first men of an attack set out.
+pub(crate) const ATTACKS_START_AT: f32 = LINE - NEAREST_START;
 const BUNKER_BLOWN_UP: f32 = 0.1;
 const ASSAULTS_WITHIN: f32 = 45.0;
 
@@ -216,6 +218,11 @@ impl UnitBattle {
             finns_shoot: attack.is_shot_at,
             soviets_shoot: attack.shoots,
         })
+    }
+
+    /// Whether the platoon is on its way to the rear.
+    pub(crate) fn withdraws(&self) -> bool {
+        self.withdrew_at.is_some()
     }
 
     /// Whether so many of a wave of this size are past the platoon that it has to run.
