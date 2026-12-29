@@ -45,7 +45,7 @@ impl Site {
     }
 
     /// Which way someone here has to look to see `there`.
-    pub(crate) fn bearing(here: Point, there: Point) -> f32 {
+    pub fn bearing(here: Point, there: Point) -> f32 {
         (there.east - here.east).atan2(there.north - here.north)
     }
 

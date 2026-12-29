@@ -8,6 +8,7 @@ use crate::footing::{Digging, Footing};
 use crate::links::GroupRadio;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
+use crate::supply::Stores;
 use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
@@ -53,6 +54,8 @@ pub struct Group {
     pub(crate) told: Option<(u64, Place)>,
     pub(crate) digging: Digging,
     pub(crate) morale: Morale,
+    /// What it has with it.
+    pub(crate) stores: Stores,
     /// The places of those whom the player shot today, which nobody takes.
     pub(crate) gaps: Vec<usize>,
 }
@@ -102,6 +105,7 @@ impl Group {
             digging: Digging::DONE,
             gaps: Vec::new(),
             morale: Self::usual_morale(1.0),
+            stores: Stores::full(men, 0),
         }
     }
 
@@ -112,6 +116,7 @@ impl Group {
             doing: Doing::Waiting(u64::MAX),
             guards: false,
             digging: Digging::default(),
+            stores: Stores::full(men, tanks),
             ..Self::guarding(men, at)
         }
     }
@@ -164,8 +169,18 @@ impl Group {
         Morale::usual(TRUST, supply)
     }
 
+    /// Its men eat and keep warm for this long. Those who can't fall sick.
+    pub(crate) fn lives_on_its_stores(&mut self, minutes: f32, random: &mut SeededRandom) {
+        self.stores.last(minutes, self.men, self.tanks);
+        let chance = self.stores.sickens(minutes);
+        if chance > 0.0 && !self.fights {
+            self.men -= hits(self.men as f32, chance, random).min(self.men);
+        }
+    }
+
     /// Others attack together with it.
-    pub(crate) fn is_joined_by(&mut self, men: usize, tanks: usize) {
+    pub(crate) fn is_joined_by(&mut self, men: usize, tanks: usize, stores: &mut Stores) {
+        self.stores.is_joined_by(stores);
         self.men += men;
         self.tanks += tanks;
         self.radio.is_joined_by(men);
@@ -279,6 +294,7 @@ impl Group {
         Some(Self {
             men: 0,
             tanks: std::mem::take(&mut self.tanks),
+            stores: self.stores.splits_off_the_tanks(),
             way,
             doing: Doing::Attacking,
             has_a_barrage: false,
@@ -333,7 +349,9 @@ impl Group {
         } else {
             1.0
         };
-        self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
+        if !self.is_only_tanks() || self.stores.has_fuel() {
+            self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
+        }
     }
 
     /// Goes straight at these Finns.

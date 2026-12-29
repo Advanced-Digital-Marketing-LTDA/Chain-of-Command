@@ -1,0 +1,189 @@
+//! What the trucks carry, who gets it first and what is left.
+
+use godot::prelude::*;
+use simulation::{
+    Good, Goods, Place, Point, Priority, Sector, SectorCommand, Side, Site, UnitBattle,
+};
+
+use crate::land::{drawn, facing, point_under};
+use crate::map::vector;
+use crate::{WarSession, buffer, by_name, count, side_name, whole};
+
+/// A truck further than this from where one was a moment ago is another one.
+const SAME_WITHIN: f32 = 150.0;
+
+/// A truck as it is drawn.
+#[derive(Clone, Copy)]
+struct Drawn {
+    side: Side,
+    at: Point,
+    faces: f32,
+}
+
+/// The sector moves the trucks every few seconds. Until it does again, they are drawn on their way from
+/// where they were before.
+#[derive(Default)]
+pub struct Trucks {
+    moved_at: u64,
+    were: Vec<Drawn>,
+    are: Vec<Drawn>,
+}
+
+impl Trucks {
+    pub fn follow(&mut self, sector: &Sector) {
+        let moved_at = sector.steps() / UnitBattle::PIECE;
+        if !self.are.is_empty() && moved_at == self.moved_at {
+            return;
+        }
+        self.moved_at = moved_at;
+        let trucks = sector.trucks().iter().map(|truck| {
+            let (at, to) = (truck.at(), truck.goes_to());
+            Drawn {
+                side: truck.side(),
+                at,
+                faces: to.map_or(0.0, |to| Site::bearing(at, to)),
+            }
+        });
+        self.were = std::mem::replace(&mut self.are, trucks.collect());
+    }
+
+    /// Everyone of a side where they are now. `part` is how much of the time until the next move is over.
+    fn now(&self, side: Side, part: f32) -> impl Iterator<Item = Drawn> {
+        self.are
+            .iter()
+            .filter(move |it| it.side == side)
+            .map(move |now| {
+                let away = |was: &&Drawn| was.at.distance(now.at);
+                let were = self.were.iter().filter(|was| was.side == side);
+                let was = were.min_by(|a, b| away(a).total_cmp(&away(b)));
+                let from = was
+                    .filter(|was| away(was) < SAME_WITHIN)
+                    .map_or(now.at, |was| was.at);
+                Drawn {
+                    at: from.towards(now.at, part),
+                    ..*now
+                }
+            })
+    }
+}
+
+pub fn priority_name(priority: Priority) -> &'static str {
+    match priority {
+        Priority::Low => "low",
+        Priority::Normal => "normal",
+        Priority::High => "high",
+    }
+}
+
+fn good_name(good: Good) -> &'static str {
+    match good {
+        Good::Ammunition => "ammunition",
+        Good::Food => "food",
+        Good::Winter => "winter",
+        Good::Fuel => "fuel",
+        Good::Shells => "shells",
+    }
+}
+
+pub fn good_names(goods: impl Iterator<Item = Good>) -> PackedStringArray {
+    goods.map(|good| GString::from(good_name(good))).collect()
+}
+
+/// Whole kilograms of each good that there is any of, by its name.
+fn weights(goods: Goods) -> VarDictionary {
+    let mut weights = VarDictionary::new();
+    for good in Good::ALL {
+        let kg = goods[good].round() as i32;
+        if kg > 0 {
+            weights.set(good_name(good), kg);
+        }
+    }
+    weights
+}
+
+fn numbers(all: &[usize]) -> PackedInt32Array {
+    all.iter().map(|number| count(*number)).collect()
+}
+
+#[godot_api(secondary)]
+impl WarSession {
+    /// The newest Supply Report, or nothing before the first one. Goods are in kg by name, companies are
+    /// numbers in `units()`, and roads are numbers from 0 to 2. `short` has the names of what each company runs
+    /// short of.
+    #[func]
+    fn supply_report(&self) -> VarDictionary {
+        let Some(report) = self.session.sector().supply_report() else {
+            return VarDictionary::new();
+        };
+        let mut short = VarDictionary::new();
+        for unit in 0..self.session.sector().units().len() {
+            let of_it = report.short.iter().filter(|(who, _)| *who == unit);
+            let goods = good_names(of_it.map(|(_, good)| *good));
+            if !goods.is_empty() {
+                short.set(count(unit), &goods);
+            }
+        }
+        vdict! {
+            "written_at" => self.time_at(report.written_at),
+            "came" => &weights(report.came),
+            "men_came" => count(report.men_came),
+            "lost" => &weights(report.lost),
+            "men_lost" => count(report.men_lost),
+            "trucks_lost" => count(report.trucks_lost),
+            "trucks" => count(report.trucks),
+            "depots" => &weights(report.depots),
+            "men_waiting" => count(report.men_waiting),
+            "short" => &short,
+            "cut_off" => &numbers(&report.cut_off),
+            "full_roads" => &numbers(&report.full_roads),
+            "cut_roads" => &numbers(&report.cut_roads),
+        }
+    }
+
+    /// The Staff sends this company what it needs after the others, with them or before them: low, normal
+    /// or high.
+    #[func]
+    fn prioritise(&mut self, unit: i32, priority: GString) {
+        let all = [Priority::Low, Priority::Normal, Priority::High];
+        let priority = by_name(&priority, &all, priority_name);
+        self.session
+            .command_sector(SectorCommand::Prioritise(whole(unit), priority));
+    }
+
+    /// The stretches of the roads that the trucks keep off, as pairs of places.
+    #[func]
+    fn cut_roads(&self) -> Array<Vector2i> {
+        let cut = self.session.sector().cut_roads();
+        let ends = cut.into_iter().flatten();
+        ends.map(|end: Place| vector(end)).collect()
+    }
+
+    /// What the company of the player's platoon has with it: rifle rounds for each man, days of food, and
+    /// what it runs `short` of.
+    #[func]
+    fn own_supplies(&self) -> VarDictionary {
+        let (unit, _) = self.session.front().platoon();
+        let company = &self.session.sector().units()[unit];
+        let (goods, men) = (company.goods(), company.standing());
+        if men == 0 {
+            return VarDictionary::new();
+        }
+        vdict! {
+            "rounds" => (goods.rounds() / men as f32) as i32,
+            "days_of_food" => goods.days_of_food(men),
+            "short" => &good_names(goods.runs_short(men)),
+        }
+    }
+
+    /// The trucks of one side within so many metres of a drawn x and z, as the buffer of a MultiMesh.
+    #[func]
+    fn trucks(&self, side: GString, around: Vector2, within: f32) -> PackedFloat32Array {
+        let side = by_name(&side, &[Side::Finns, Side::Soviets], side_name);
+        let around = point_under(around.x, around.y);
+        let steps = self.session.sector().steps() % UnitBattle::PIECE;
+        let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
+        let near = self.trucks.now(side, part);
+        let near = near.filter(|it| it.at.distance(around) <= within);
+        buffer(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))))
+    }
+}

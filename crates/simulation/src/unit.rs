@@ -12,8 +12,10 @@ use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
 use crate::platoon::Platoon;
 use crate::relations::DayOfAUnit;
 use crate::skill;
+use crate::supply::{Goods, Stores};
 use crate::tactics::Mastery;
 use crate::terrain::Point;
+use crate::unit_battle::hits;
 use crate::war::steps_in;
 use crate::{
     Answer, Carrier, Claim, Dispatches, Location, Officer, Order, Patrol, Place, Regard,
@@ -35,6 +37,11 @@ const KEEPS_REPORTS_FOR: u64 = steps_in(6 * 60 * 60);
 const MISPLACED: f32 = 0.3;
 /// How much of what there is to learn a Patrol that comes back has learned.
 const A_PATROL_TEACHES: f32 = 0.15;
+/// A commander who trusts the Branch General less than this writes that the company has less than it has,
+/// and one who is afraid writes that it has at least this part of what it needs.
+const ASKS_FOR_MORE_BELOW: i32 = 30;
+const SAYS_IT_HAS: f32 = 0.6;
+const ASKS_AGAIN_AFTER: u64 = steps_in(3 * 60 * 60);
 /// Platoons attack together once they are this close to each other, in metres.
 const TOGETHER: f32 = 700.0;
 
@@ -48,11 +55,14 @@ pub(crate) enum Stance {
 }
 
 /// Where the platoons of a company are, as one of its Reports says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Whereabouts {
     pub written_at: u64,
     /// Nothing for a platoon that is gone.
     pub platoons: [Option<Place>; PLATOONS],
+    /// How many men the company has, and what they have with them.
+    pub men: usize,
+    pub goods: Goods,
 }
 
 impl Whereabouts {
@@ -105,6 +115,10 @@ pub struct Unit {
     /// Its men who fell to the Branch General's guns today.
     pub(crate) hit_by_our_guns: usize,
     disobeyed_at: Option<u64>,
+    /// What it has with it.
+    pub(crate) stores: Stores,
+    /// When it last asked for supplies.
+    asked_for_supplies: Option<u64>,
     /// Whether it still has to report that it got where it was sent.
     is_expected: bool,
 }
@@ -128,6 +142,8 @@ impl Unit {
         let start = Whereabouts {
             written_at: 0,
             platoons: posts.map(|post| Some(post.into())),
+            men: MEN,
+            goods: Goods::kept_by(MEN, 0),
         };
         Self {
             platoons: posts
@@ -156,6 +172,8 @@ impl Unit {
             prisoners: 0,
             hit_by_our_guns: 0,
             disobeyed_at: None,
+            stores: Stores::full(MEN, 0),
+            asked_for_supplies: None,
             is_expected: false,
         }
     }
@@ -315,21 +333,23 @@ impl Unit {
 
     /// Where a new man is needed most: the platoon with the fewest who isn't in a fight. A platoon
     /// that is gone is raised again, but not a company.
-    pub(crate) fn weakest_platoon(&self) -> Option<usize> {
-        let needy = |index: &usize| {
-            let platoon = &self.platoons[*index];
-            platoon.men < PLATOON && !platoon.is_fighting()
+    /// So many already wait to join the player's.
+    pub(crate) fn weakest_platoon(&self, wait: usize) -> Option<usize> {
+        let men = |index: usize| {
+            let platoon = &self.platoons[index];
+            platoon.everyone() + if platoon.by_hand { wait } else { 0 }
         };
+        let needy = |index: &usize| men(*index) < PLATOON && !self.platoons[*index].is_fighting();
         (0..PLATOONS)
             .filter(|_| self.standing() > 0)
             .filter(needy)
-            .min_by_key(|index| self.platoons[*index].men)
+            .min_by_key(|index| men(*index))
     }
 
     /// Its platoons calm down while they don't fight, and go back to their posts once they can be led
     /// again.
-    pub(crate) fn rests(&mut self, steps: u64, supply: f32, general: Mastery) {
-        let usual = self.usual_morale(supply, general);
+    pub(crate) fn rests(&mut self, steps: u64, general: Mastery) {
+        let usual = self.usual_morale(general);
         let fear = self.regard.fear;
         let steps = (steps as f32 * self.in_charge.leading()) as u64;
         for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
@@ -370,8 +390,53 @@ impl Unit {
     }
 
     /// What its men go back to in quiet hours.
-    pub(crate) fn usual_morale(&self, supply: f32, general: Mastery) -> Morale {
-        Morale::usual(self.regard.trust, supply).led_by(general)
+    pub(crate) fn usual_morale(&self, general: Mastery) -> Morale {
+        Morale::usual(self.regard.trust, self.stores.comfort()).led_by(general)
+    }
+
+    /// What it has with it, as it really is.
+    pub fn goods(&self) -> Goods {
+        self.stores.goods
+    }
+
+    /// What its commander writes that it has. Whoever doesn't trust the Branch General to send enough asks
+    /// for more, and whoever is afraid hides that it is running out.
+    fn writes_of_goods(&self, men: usize) -> Goods {
+        let has = self.stores.goods;
+        if self.in_charge.hides_trouble() {
+            let enough = Goods::kept_by(men, 0).times(SAYS_IT_HAS);
+            has.beyond(enough).plus(enough)
+        } else if self.regard.trust < ASKS_FOR_MORE_BELOW {
+            has.times(SAYS_IT_HAS)
+        } else {
+            has
+        }
+    }
+
+    /// Whether it writes that it runs short, which it repeats after a while.
+    pub(crate) fn asks_for_supplies(&mut self, now: u64) -> bool {
+        let men = self.standing();
+        let is_short = self.writes_of_goods(men).runs_short(men).next().is_some();
+        let has_asked = self
+            .asked_for_supplies
+            .is_some_and(|at| now < at + ASKS_AGAIN_AFTER);
+        let asks = is_short && !has_asked && men > 0;
+        if asks {
+            self.asked_for_supplies = Some(now);
+        }
+        asks
+    }
+
+    /// Its men eat and keep warm for this long. Those who can't fall sick.
+    pub(crate) fn lives_on_its_stores(&mut self, minutes: f32, random: &mut SeededRandom) {
+        self.stores.last(minutes, self.everyone(), 0);
+        let chance = self.stores.sickens(minutes);
+        if chance > 0.0 {
+            let free = |it: &&mut Platoon| !it.is_fighting() && !it.by_hand;
+            for platoon in self.platoons.iter_mut().filter(free) {
+                platoon.men -= hits(platoon.men as f32, chance, random).min(platoon.men);
+            }
+        }
     }
 
     /// How few mistakes its commander makes in Reports, where 1 is average.
@@ -695,9 +760,12 @@ impl Unit {
         if is_wrong && random.chance(MISPLACED) {
             platoons = misplace_in_the_country(platoons, random);
         }
+        let men = self.men - news.losses;
         self.whereabouts.push(Whereabouts {
             written_at: lines.now,
             platoons,
+            men,
+            goods: self.writes_of_goods(men),
         });
     }
 
@@ -1073,12 +1141,12 @@ mod tests {
             unit.throws_back(1, 800.0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                unit.rests(1, 1.0, Mastery::FINNS_AT_SUMMA);
+                unit.rests(1, Mastery::FINNS_AT_SUMMA);
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
-            unit.rests(1, 1.0, Mastery::FINNS_AT_SUMMA);
+            unit.rests(1, Mastery::FINNS_AT_SUMMA);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
         }
@@ -1183,10 +1251,10 @@ mod tests {
     #[test]
     fn new_men_go_to_the_weakest_platoon_of_a_company_that_still_stands() {
         let mut unit = Sector::new(1).units()[1].clone();
-        assert_eq!(unit.weakest_platoon(), None);
+        assert_eq!(unit.weakest_platoon(0), None);
         unit.platoons[0].men = 30;
         unit.platoons[2].men = 0;
-        assert_eq!(unit.weakest_platoon(), Some(2));
+        assert_eq!(unit.weakest_platoon(0), Some(2));
         unit.platoons[2].away = 4;
         let men = unit.men();
         unit.man_joins(2, Morale::usual(50, 1.0));
@@ -1195,7 +1263,7 @@ mod tests {
         for platoon in &mut unit.platoons {
             platoon.men = 0;
         }
-        assert_eq!(unit.weakest_platoon(), None);
+        assert_eq!(unit.weakest_platoon(0), None);
     }
 
     /// A company in the open, without a telephone and with a radio that lasts.

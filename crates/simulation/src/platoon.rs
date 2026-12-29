@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::battle::{ATTACK, FINNISH_AIM, FURTHEST_SHOT, SOVIET_AIM};
+use crate::battle::{
+    ATTACK, BURST, FINNISH_AIM, FURTHEST_SHOT, MACHINE_GUN_RELOAD, RIFLE_TAKES, SOVIET_AIM,
+};
 use crate::footing::{Digging, Footing};
 use crate::ground::hit_by_shells;
 use crate::morale::Morale;
@@ -494,11 +496,17 @@ impl Platoon {
     }
 
     /// One piece of the fight. Returns how it went once it is over.
-    pub(crate) fn fights_on(&mut self, now: u64, random: &mut SeededRandom) -> Option<Outcome> {
+    /// `fire` is what the lack of ammunition leaves of the fire of both sides.
+    pub(crate) fn fights_on(
+        &mut self,
+        now: u64,
+        fire: Odds,
+        random: &mut SeededRandom,
+    ) -> Option<Outcome> {
         let fight = self.fight.as_mut()?;
         match &mut fight.kind {
             Kind::Defence(battle) => {
-                battle.fight_on(now, random);
+                battle.fight_on(now, fire, random);
                 self.men = battle.standing();
                 if battle.is_overrun_by(fight.soviets.men) {
                     Some(Outcome::Overrun)
@@ -509,7 +517,7 @@ impl Platoon {
                 }
             }
             Kind::Attack(assault) => {
-                let outcome = assault.goes_on(fight.soviets.men, random);
+                let outcome = assault.goes_on(fight.soviets.men, fire, random);
                 self.men = assault.finns;
                 outcome
             }
@@ -683,6 +691,23 @@ impl Fight {
         }
     }
 
+    /// The rounds that so many Finns and the Soviets have fired in the last piece of it, if they had enough.
+    /// Fights that are fought man by man count their own.
+    pub fn rounds_fired(&self, finns: usize) -> (f32, f32) {
+        let Some(scene) = self.scene() else {
+            return (0.0, 0.0);
+        };
+        let from = |shoots: bool, men: usize| if shoots { shots(men, RIFLE_TAKES) } else { 0.0 };
+        let machine_guns = shots(self.bunkers().min(finns), MACHINE_GUN_RELOAD) * BURST as f32;
+        let bunkers = if scene.finns_shoot { machine_guns } else { 0.0 };
+        let (soviets, _) = self.soviets_left();
+        (
+            from(scene.finns_shoot, finns) + bunkers,
+            // They run half the time.
+            from(scene.soviets_shoot, soviets) / 2.0,
+        )
+    }
+
     /// The bunkers that still stand around the platoon, if it defends.
     pub fn bunkers(&self) -> usize {
         match &self.kind {
@@ -707,7 +732,12 @@ impl Fight {
 }
 
 impl Assault {
-    fn goes_on(&mut self, soviets_before: usize, random: &mut SeededRandom) -> Option<Outcome> {
+    fn goes_on(
+        &mut self,
+        soviets_before: usize,
+        fire: Odds,
+        random: &mut SeededRandom,
+    ) -> Option<Outcome> {
         if self.distance > FURTHEST_SHOT {
             return Some(Outcome::LetGo);
         }
@@ -715,11 +745,21 @@ impl Assault {
         let is_close = self.distance <= 0.0;
         self.distance -= metres(ATTACK) / 2.0;
         let closeness = 1.0 - self.distance.max(0.0) / FURTHEST_SHOT;
-        let ours = ON_THE_ATTACK * FINNISH_AIM * closeness * self.soviets_cover * self.odds.ours;
-        let theirs = AT_ATTACKERS * SOVIET_AIM * closeness * self.finns_cover * self.odds.theirs;
+        let ours = ON_THE_ATTACK
+            * FINNISH_AIM
+            * closeness
+            * self.soviets_cover
+            * self.odds.ours
+            * fire.ours;
+        let theirs = AT_ATTACKERS
+            * SOVIET_AIM
+            * closeness
+            * self.finns_cover
+            * self.odds.theirs
+            * fire.theirs;
         // Once they are there, nobody runs anymore.
-        let fire = if is_close { 1.0 } else { 0.5 };
-        let fallen = hits(rounds(self.finns) * fire, ours, random);
+        let part = if is_close { 1.0 } else { 0.5 };
+        let fallen = hits(rounds(self.finns) * part, ours, random);
         let tanks = TANKS_AT_ATTACKERS * GUN_AIM * self.finns_cover;
         let lost = hits(rounds(self.soviets), theirs, random)
             + hits(shots(self.tanks, GUN_RELOAD), tanks * closeness, random);
@@ -793,7 +833,7 @@ mod tests {
             let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
             platoon.is_attacked_by(0, Attackers::new(50, 0), 0, true, POOR, random);
             let mut now = 0;
-            while platoon.fights_on(now, random).is_none() {
+            while platoon.fights_on(now, Odds::EVEN, random).is_none() {
                 now += UnitBattle::PIECE;
             }
             PLATOON - platoon.men()
@@ -837,7 +877,7 @@ mod tests {
                 let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
                 platoon.at.north += 110.0;
                 platoon.attacks(0, Attackers::new(45, 0), at, seen_from, POOR);
-                while platoon.fights_on(0, random).is_none() {}
+                while platoon.fights_on(0, Odds::EVEN, random).is_none() {}
                 PLATOON - platoon.men()
             };
             (0..200).map(attack).sum()
@@ -853,7 +893,7 @@ mod tests {
         let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
         platoon.attacks(0, Attackers::new(0, 1), at, 0.0, POOR);
         let outcome = loop {
-            if let Some(outcome) = platoon.fights_on(0, random) {
+            if let Some(outcome) = platoon.fights_on(0, Odds::EVEN, random) {
                 break outcome;
             }
         };
@@ -892,7 +932,7 @@ mod tests {
             let mut now = 0;
             let outcome = loop {
                 now += UnitBattle::PIECE;
-                if let Some(outcome) = platoon.fights_on(now, random) {
+                if let Some(outcome) = platoon.fights_on(now, Odds::EVEN, random) {
                     break outcome;
                 }
             };
@@ -954,7 +994,7 @@ mod tests {
                 let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
                 platoon.at.north += 110.0;
                 platoon.attacks(0, Attackers::new(30, 0), at, 110.0, drill);
-                while platoon.fights_on(0, random).is_none() {}
+                while platoon.fights_on(0, Odds::EVEN, random).is_none() {}
                 PLATOON - platoon.men()
             };
             (0..200).map(attack).sum()

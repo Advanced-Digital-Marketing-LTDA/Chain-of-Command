@@ -114,6 +114,8 @@ pub enum Claim {
     NeedEngineers,
     /// Its radio, its radio man or both are lost.
     NeedRadio(RadioHelp),
+    /// It runs short of something.
+    NeedSupplies,
     ReserveArrived,
     /// These are only for a company. It has reached the place it was sent to.
     InPosition,

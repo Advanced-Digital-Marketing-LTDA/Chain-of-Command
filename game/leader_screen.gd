@@ -36,7 +36,7 @@ const SQUAD_CLAIMS: Array[String] = ["holding", "need_help", "withdrawing"]
 const SQUAD_MAP_REACHES := Vector2(170.0, 120.0)
 const SQUAD_AT_ITS_POST := 40.0
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
-const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
+const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_supplies", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
 const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-4, 5  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you\nC  squad keeps down, or opens fire, E  holds its fire\nG  squad sends two men after a tank\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person\nTab  next Post\nH  hide or show this list"
 const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
 const KEYS_OF_A_PLATOON_LEADER := "\n1-4, 5  choose a squad, or all\nK  praise the squad leader, L  blame him\nP  view from above"
@@ -384,6 +384,9 @@ func _links() -> String:
 	lines.append("Radio: %s" % ("working" if _war.radio_works() else "lost"))
 	if _war.tank_gun_rounds() >= 0:
 		lines.append("Anti-tank gun: %d shells" % _war.tank_gun_rounds())
+	var supplies := _war.own_supplies()
+	if supplies:
+		lines.append(WarText.supplies(supplies))
 	if _war.runners_out() > 0:
 		lines.append("Runners out: %d" % _war.runners_out())
 	return "\n".join(lines)

@@ -11,7 +11,7 @@ use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::war::{Parted, steps_in};
 use crate::{
-    Alert, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
+    Alert, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post, Priority,
     Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task, Terrain,
     UnitBattle, War, Works,
 };
@@ -57,6 +57,8 @@ const MEETS_AT: RangeInclusive<f32> = 60.0..=110.0;
 /// Shells of the Finnish guns are shown one by one if they are meant for a place this close.
 const HEARS_GUNS_WITHIN: f32 = 500.0;
 
+/// How often the men fill their pockets from what their company has, while nobody attacks.
+const FILLS_POCKETS_EVERY: u64 = steps_in(60);
 /// The AI Platoon Leader takes up the line once they are this close to it, in metres.
 const TAKES_UP_THE_LINE_WITHIN: f32 = 25.0;
 
@@ -150,7 +152,7 @@ impl Front {
         let at = sector.platoon(PLATOON).at;
         let relations = Relations::new(random.next_u64());
         let platoon = sector.platoon(PLATOON);
-        let morale = (platoon.morale, usual_morale(&relations, &sector));
+        let morale = (platoon.morale, usual_morale(&relations, &sector, PLATOON.0));
         let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations, 0.0);
         let built = |part: Strongpoint| {
             let site = Site::strongpoint(part.at);
@@ -178,6 +180,7 @@ impl Front {
             neighbours: Vec::new(),
             sector,
         };
+        front.starts_with_what_there_is();
         front.settles_at(at);
         front
     }
@@ -534,7 +537,7 @@ impl Front {
         let platoon = self.sector.platoon(self.platoon);
         let (at, men, morale) = (platoon.at, platoon.everyone(), platoon.morale);
         self.sector.take_by_hand(self.platoon, at);
-        let usual = usual_morale(self.war.relations(), &self.sector);
+        let usual = usual_morale(self.war.relations(), &self.sector, self.platoon.0);
         self.war.is_led_again(men, morale, usual);
         // Its company passes on where it wants the platoon now, if that has changed.
         self.post = self.belongs_at();
@@ -557,10 +560,11 @@ impl Front {
             self.random.next_u64(),
             self.sector.steps(),
             men,
-            (morale, usual_morale(&relations, &self.sector)),
+            (morale, usual_morale(&relations, &self.sector, platoon.0)),
             relations,
             experience,
         );
+        self.starts_with_what_there_is();
         self.home = self.sector.units()[platoon.0].post(platoon.1);
         (self.post, self.follows) = (self.home, None);
         self.site = Site::in_the_country(at, SOUTH);
@@ -685,6 +689,7 @@ impl Front {
             alerts.push(Alert::BattleOver);
         } else if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.tell_the_sector();
+            self.is_supplied(&mut alerts);
             self.meets_soviets(&mut alerts);
             self.follows_orders();
             if self.post() == Post::SquadLeader {
@@ -737,6 +742,43 @@ impl Front {
         }
     }
 
+    /// The men draw rounds from their company, and new men join between two fights.
+    fn is_supplied(&mut self, alerts: &mut Vec<Alert>) {
+        self.counts_the_rounds();
+        if self.war.asked_for_supplies() {
+            let first = SectorCommand::Prioritise(self.platoon.0, Priority::High);
+            self.sector.command(first);
+        }
+        let is_quiet = !self.war.battle().is_attacked();
+        if !is_quiet || !self.sector.steps().is_multiple_of(FILLS_POCKETS_EVERY) {
+            return;
+        }
+        self.war.battle.fill_their_pockets();
+        let men = self.sector.men_join_by_hand();
+        if men > 0 {
+            self.war.new_men_arrive(men);
+            self.sector.reserve_joins(self.platoon, men);
+            alerts.push(Alert::NewMenArrived);
+        }
+    }
+
+    /// The company hears how many rounds the platoon has used, and the platoon how many are left.
+    fn counts_the_rounds(&mut self) {
+        let brought = self.war.battle.takes_stock();
+        self.sector.takes_rounds(self.platoon, brought);
+        let company = &self.sector.units()[self.platoon.0];
+        let short = company.goods().runs_short(company.standing());
+        let runs_short = short.count() > 0;
+        self.war
+            .can_get(self.sector.rounds_for(self.platoon), runs_short);
+    }
+
+    /// The platoon that the player takes over has no more rounds than its company can give it.
+    fn starts_with_what_there_is(&mut self) {
+        self.war.battle.has_only(self.sector.fire_of(self.platoon));
+        self.counts_the_rounds();
+    }
+
     fn step_the_sector(&mut self) {
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
@@ -769,6 +811,8 @@ impl Front {
         match encounter {
             Some(met) if !self.is_met => {
                 self.faces(met.at);
+                let fire = self.sector.fire_of(self.platoon);
+                self.war.battle.soviets_come_with(fire.theirs);
                 if met.they_stay {
                     let away = self.at.distance(met.at);
                     let there = LINE - away.clamp(*MEETS_AT.start(), *MEETS_AT.end());
@@ -1002,7 +1046,8 @@ impl Front {
         let stays = self.sector.platoon(self.platoon).by_hand;
         if stays && self.sector.platoon(self.platoon).men() >= ENOUGH_TO_LEAD {
             let men = self.sector.platoon(self.platoon).men();
-            let usual = usual_morale(&relations, &self.sector);
+            let usual = usual_morale(&relations, &self.sector, self.platoon.0);
+            self.counts_the_rounds();
             self.war.goes_on(men, usual, relations);
         } else {
             self.takes_up_a_line(relations);
@@ -1055,7 +1100,8 @@ impl Front {
         let relations = self.war.relations_tomorrow();
         let relations = relations.unwrap_or_else(|| *self.war.relations());
         let men = self.sector.platoon(self.platoon).everyone();
-        let usual = usual_morale(&relations, &self.sector);
+        let usual = usual_morale(&relations, &self.sector, self.platoon.0);
+        self.counts_the_rounds();
         self.war.goes_on(men, usual, relations);
         self.follows = None;
         self.fell_today.clear();
@@ -1074,7 +1120,7 @@ impl Front {
         let men = self.sector.platoon(self.platoon).men();
         let morale = (
             self.sector.platoon(self.platoon).morale,
-            usual_morale(&relations, &self.sector),
+            usual_morale(&relations, &self.sector, unit),
         );
         let left = self.war.battle().works().clone();
         self.leaves_works(left);
@@ -1086,6 +1132,7 @@ impl Front {
             relations,
             self.war.leader_experience_tomorrow(),
         );
+        self.starts_with_what_there_is();
         self.is_met = false;
         self.settles_at(self.at);
     }
@@ -1116,8 +1163,9 @@ fn is_from_the_side(site: &Site, bearing: f32) -> bool {
 }
 
 /// What the player's men go back to in quiet hours. They trust the player more or less.
-fn usual_morale(relations: &Relations, sector: &Sector) -> Morale {
-    Morale::usual(relations.trust, sector.supply()).led_by(sector.general_mastery())
+fn usual_morale(relations: &Relations, sector: &Sector, company: usize) -> Morale {
+    let comfort = sector.units()[company].stores.comfort();
+    Morale::usual(relations.trust, comfort).led_by(sector.general_mastery())
 }
 
 #[cfg(test)]

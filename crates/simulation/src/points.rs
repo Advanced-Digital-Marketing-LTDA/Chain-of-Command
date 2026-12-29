@@ -161,6 +161,13 @@ impl Holders {
         StrategicPoint::ALL.iter().zip(self.0)
     }
 
+    /// Who holds the Strategic Point here.
+    pub fn holder_at(&self, place: Point) -> Side {
+        let mut all = self.each();
+        let there = all.find(|(point, _)| Point::from(point.place) == place);
+        there.expect("it is a Strategic Point").1
+    }
+
     /// Points change hands where only one side is near.
     pub fn change(&mut self, is_near: impl Fn(Side, Point, f32) -> bool) {
         for (point, holder) in StrategicPoint::ALL.iter().zip(&mut self.0) {

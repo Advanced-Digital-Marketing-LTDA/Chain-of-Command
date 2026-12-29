@@ -235,6 +235,41 @@ impl Kit {
         };
     }
 
+    /// How many rounds he had at first, in his weapon and in his pockets.
+    pub(crate) fn had(&self) -> u32 {
+        self.arm.magazine() + Self::with(self.arm).spare()
+    }
+
+    /// How many are missing from his pockets.
+    pub(crate) fn lacks(&self) -> u32 {
+        Self::with(self.arm).spare().saturating_sub(self.spare())
+    }
+
+    /// He puts so many in his pockets.
+    pub(crate) fn gets(&mut self, rounds: u32) {
+        *self.carries.of_the(self.arm) += rounds;
+    }
+
+    /// Takes so many out of his pockets. Returns whether there were enough.
+    pub(crate) fn spends(&mut self, rounds: u32) -> bool {
+        let spare = self.carries.of_the(self.arm);
+        let has_them = *spare >= rounds;
+        if has_them {
+            *spare -= rounds;
+        }
+        has_them
+    }
+
+    /// He begins with only this part of his rounds, from 0 to 1.
+    pub(crate) fn is_down_to(&mut self, part: f32) {
+        let of = |rounds: u32| (rounds as f32 * part).ceil() as u32;
+        self.loaded = of(self.loaded);
+        self.carries = Rounds {
+            rifle: of(self.carries.rifle),
+            pistol: of(self.carries.pistol),
+        };
+    }
+
     /// He takes everything out of these pockets.
     pub(crate) fn takes_rounds(&mut self, from: &mut Self) {
         self.carries.joins(&mut from.carries);

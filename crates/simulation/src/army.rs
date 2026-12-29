@@ -9,6 +9,7 @@ use crate::points::{Holders, Side, StrategicPoint};
 use crate::replacements::Replacements;
 use crate::skill;
 use crate::soviets::{Doing, Group, Plan};
+use crate::supply::Stores;
 use crate::tactics::{Mastery, SovietTactics};
 use crate::terrain::Point;
 use crate::war::steps_in;
@@ -137,10 +138,10 @@ impl Army {
 
     /// Groups that don't fight calm down. The Soviets fear and trust their officers about as much as
     /// anyone.
-    pub fn rests(&mut self, steps: u64, holders: &Holders) {
-        let usual = Group::usual_morale(holders.supply(Side::Soviets));
-        let usual = usual.led_by(self.commander.mastery);
+    pub fn rests(&mut self, steps: u64) {
         for group in self.groups.iter_mut().filter(|group| !group.fights) {
+            let usual = Group::usual_morale(group.stores.comfort());
+            let usual = usual.led_by(self.commander.mastery);
             group.morale.rests(steps, usual, 0);
         }
     }
@@ -200,7 +201,6 @@ impl Army {
         if self.waits {
             return;
         }
-        let supply = holders.supply(Side::Soviets);
         let targets = targets(holders);
         let mut ready: Vec<usize> = (0..self.groups.len())
             .filter(|index| self.groups[*index].sets_out(now))
@@ -236,7 +236,11 @@ impl Army {
                 if let Some(route) = &route {
                     group.follows(route.plan(group.beside));
                 }
-                group.has_a_barrage |= self.tactics.prepares_every_attack && random.chance(supply);
+                group.has_a_barrage |= self.tactics.prepares_every_attack;
+                // Without fuel, the tanks stay behind.
+                if !group.stores.has_fuel() {
+                    self.tanks_behind += std::mem::take(&mut group.tanks);
+                }
                 group.goes_to_gather(now, random);
             }
         }
@@ -259,13 +263,14 @@ impl Army {
             }
             let men = needs.min(gives.men);
             gives.men -= men;
-            let tanks = if gives.men == 0 {
+            if gives.men == 0 {
                 gives.doing = Doing::Gone;
-                std::mem::take(&mut gives.tanks)
+                let tanks = std::mem::take(&mut gives.tanks);
+                let mut stores = gives.stores;
+                self.groups[group].is_joined_by(men, tanks, &mut stores);
             } else {
-                0
-            };
-            self.groups[group].is_joined_by(men, tanks);
+                self.groups[group].is_joined_by(men, 0, &mut Stores::full(0, 0));
+            }
         }
     }
 
@@ -288,7 +293,8 @@ impl Army {
                 std::mem::take(&mut joins.men),
                 std::mem::take(&mut joins.tanks),
             );
-            self.groups[group].is_joined_by(men, tanks);
+            let mut stores = joins.stores;
+            self.groups[group].is_joined_by(men, tanks, &mut stores);
         }
     }
 
@@ -352,7 +358,6 @@ impl Army {
             targets.iter().cloned().partition(|target| target.is_major);
         let main = self.commander.picks(&majors, midnight, random);
         let others: Vec<&Target> = majors.iter().filter(|target| *target != main).collect();
-        let supply = holders.supply(Side::Soviets);
         let night = midnight > 0 && random.chance(ATTACKS_BY_NIGHT);
         let feints = self.tactics.feints && !others.is_empty() && detachments > 2;
         for (number, groups) in free.chunks(IN_A_DETACHMENT).enumerate() {
@@ -384,8 +389,7 @@ impl Army {
             for (beside, index) in groups.iter().enumerate() {
                 self.sends(*index, is_new(beside), &route, beside);
                 let group = &mut self.groups[*index];
-                // Their guns have shells for as many attacks as their supplies allow.
-                group.has_a_barrage = random.chance(supply) || feint && supply > 0.0;
+                group.has_a_barrage = true;
                 (group.detachment, group.beside) = (number, beside);
                 group.waits_until(midnight + sets_out, by_night);
             }
@@ -770,7 +774,7 @@ mod tests {
             group.morale.falls(40.0);
         }
         let before = army.groups[0].morale.left();
-        army.rests(HOUR, &Holders::at_first());
+        army.rests(HOUR);
         assert_eq!(army.groups[0].morale.left(), before);
         assert!((army.groups[1].morale.left() - before - 10.0).abs() < 0.01);
     }

@@ -38,6 +38,7 @@ pub(crate) enum Mover {
     Skis,
     Foot,
     Tanks,
+    Trucks,
 }
 
 /// An area of one kind of ground, with straight sides.
@@ -340,6 +341,26 @@ impl Terrain {
             .any(|river| along(river, point).1 <= HALF_A_RIVER)
     }
 
+    /// How far it is from here to the middle of this road.
+    pub(crate) fn from_road(road: usize, point: Point) -> f32 {
+        along(Self::ROADS[road], point).1
+    }
+
+    /// The stretches of this road behind the main line that are this close to one of these places.
+    pub(crate) fn stretches_near(road: usize, places: &[Point], within: f32) -> Vec<[Place; 2]> {
+        const LONG: f32 = 50.0;
+        let points: Vec<Point> = every_metres(Self::ROADS[road], LONG).collect();
+        let behind_the_line = |at: Point| at.north >= MAIN_LINE_NORTH;
+        let is_near = |at: Point| places.iter().any(|place| place.distance(at) <= within);
+        let stretches = points.windows(2).filter(|ends| {
+            ends.iter()
+                .all(|end| behind_the_line(*end) && is_near(*end))
+        });
+        stretches
+            .map(|ends| [ends[0].into(), ends[1].into()])
+            .collect()
+    }
+
     pub(crate) fn from_a_road(point: Point) -> f32 {
         let far = Self::ROADS.iter().map(|road| along(road, point).1);
         far.fold(f32::INFINITY, f32::min)
@@ -511,6 +532,17 @@ impl Terrain {
 
     /// The fastest way there, ending exactly at `to`, or nothing if there is none.
     pub(crate) fn route(&self, from: Point, to: Point, mover: Mover) -> Option<Vec<Point>> {
+        self.route_around(from, to, mover, |_| false)
+    }
+
+    /// The same, without any place that has to be avoided.
+    pub(crate) fn route_around(
+        &self,
+        from: Point,
+        to: Point,
+        mover: Mover,
+        is_avoided: impl Fn(Point) -> bool,
+    ) -> Option<Vec<Point>> {
         let (start, goal) = (square_at(from), square_at(to));
         let mut cost = vec![u32::MAX; self.grounds.len()];
         let mut before = vec![start; self.grounds.len()];
@@ -528,7 +560,7 @@ impl Terrain {
                     continue;
                 };
                 let there = so_far + (metres / pace * 10.0) as u32;
-                if there < cost[next] {
+                if there < cost[next] && !is_avoided(middle_of(next)) {
                     cost[next] = there;
                     before[next] = square;
                     open.push((Reverse(there), next));
@@ -554,17 +586,19 @@ impl Terrain {
 impl Ground {
     /// Metres each second, or nothing where this mover can't go.
     pub(crate) fn pace(self, mover: Mover) -> Option<f32> {
-        let (skis, foot, tanks) = match self {
-            Self::Road | Self::Village => (2.0, 1.4, Some(2.0)),
-            Self::Open => (1.5, 1.0, Some(1.5)),
-            Self::Ice => (1.6, 1.0, None),
-            Self::Woods => (1.0, 0.6, None),
-            Self::Swamp => (0.8, 0.5, None),
+        // Trucks crawl through snow. Off the roads they follow tracks that men have trodden.
+        let (skis, foot, tanks, trucks) = match self {
+            Self::Road | Self::Village => (2.0, 1.4, Some(2.0), 5.0),
+            Self::Open => (1.5, 1.0, Some(1.5), 1.5),
+            Self::Ice => (1.6, 1.0, None, 2.5),
+            Self::Woods => (1.0, 0.6, None, 1.0),
+            Self::Swamp => (0.8, 0.5, None, 0.7),
         };
         match mover {
             Mover::Skis => Some(skis),
             Mover::Foot => Some(foot),
             Mover::Tanks => tanks,
+            Mover::Trucks => Some(trucks),
         }
     }
 
@@ -692,6 +726,9 @@ fn every_metres(line: &[Place], step: f32) -> impl Iterator<Item = Point> {
     let steps = (length(line) / step) as usize;
     (0..=steps).map(move |index| walk_along(line, index as f32 * step))
 }
+
+/// Whatever is north of this is behind the main line of the Finns.
+const MAIN_LINE_NORTH: f32 = 2_500.0;
 
 /// How many metres along the line the nearest point of it is, and how far away.
 fn along(line: &[Place], point: Point) -> (f32, f32) {
