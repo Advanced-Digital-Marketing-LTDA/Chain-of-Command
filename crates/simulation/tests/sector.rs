@@ -1052,7 +1052,7 @@ fn commanded_well(seed: u64, days: usize) -> Sector {
 fn either_side_can_win_against_a_general_who_acts_but_not_against_one_who_does_nothing() {
     let wins = |sector: &Sector, side| usize::from(sector.winner() == Some(side));
     let (mut idle, mut active, mut lost) = (0, 0, 0);
-    for seed in 0..24 {
+    for seed in 0..48 {
         let mut sector = Sector::new(seed);
         play_days(&mut sector, 12);
         idle += wins(&sector, Side::Finns);
@@ -1060,8 +1060,8 @@ fn either_side_can_win_against_a_general_who_acts_but_not_against_one_who_does_n
         active += wins(&sector, Side::Finns);
         lost += wins(&sector, Side::Soviets);
     }
-    assert!(idle <= 3, "{idle}");
-    assert!(active >= 8 && lost >= 3, "{active} {lost}");
+    assert!(idle <= 6, "{idle}");
+    assert!(active >= 16 && lost >= 6, "{active} {lost}");
 }
 
 fn places() -> impl Strategy<Value = Place> {
