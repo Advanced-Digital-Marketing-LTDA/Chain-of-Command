@@ -99,6 +99,8 @@ func play() -> void:
 	check(not reads("WASD  run"), "H hides the keys")
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
+	await _listen_to_the_fight()
+	_look_for_soviets_in_the_dark()
 
 	var lied := false
 	var platoon := war.own_platoon()
@@ -148,6 +150,73 @@ func play() -> void:
 	game._begin()
 	await press_button("Start a new war")
 	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+
+
+## Each shot is heard once at normal speed, and none when time flies.
+func _listen_to_the_fight() -> void:
+	var sounds: Sounds = game._sounds
+	var before := _shots_heard(sounds)
+	var is_silent := true
+	var flew := 0
+	for _frame in 60:
+		game.play_at(60)
+		await process_frame
+		# Whatever needs the player slows time.
+		if game.war.speed() == 60:
+			flew += 1
+			is_silent = is_silent and _shots_heard(sounds) == before
+		before = _shots_heard(sounds)
+	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
+	game.play_at(1)
+	var fired := 0
+	for _frame in 240:
+		await process_frame
+		fired += _just_fired(game._battlefield.gunfire, 1.0 / 60.0)
+	game.toggle_pause()
+	var heard := _shots_heard(sounds) - before
+	var on_the_way := sounds._under_way.filter(func(sound: Dictionary) -> bool: return sound["name"] in ["rifle", "burst"]).size()
+	check(fired > 0 and heard > 0 and heard + on_the_way <= fired, "the shots of the fight are heard, none of them twice (%d of %d)" % [heard, fired])
+	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = false
+	check(AudioServer.is_bus_mute(0), "the Sound button turns all sound off")
+	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = true
+	check(not AudioServer.is_bus_mute(0), "and on again")
+	game.toggle_pause()
+
+
+func _look_for_soviets_in_the_dark() -> void:
+	var war: WarSession = game.war
+	var at := war.player_spot()
+	var seen := func(sight: float) -> int: return war.soviets_seen(at, 0.0, 600.0, sight).size() / Men.ROW
+	var everyone := war.people("soviet", at, 0.0, 600.0).size() / Men.ROW
+	check(seen.call(2000.0) == everyone, "every Soviet is drawn whom a Finn sees")
+	check(seen.call(0.0) < everyone and seen.call(0.0) <= seen.call(Daylight.SEES_BY_NIGHT), "but not those who come unseen")
+	var near_ones_agree := true
+	for place: Vector3 in _places_of(war.people("soviet", at, 0.0, 1500.0)):
+		var around := Vector2(place.x, place.z)
+		var alone := war.soviets_seen(around, 0.0, 1.0, 400.0)
+		var among_all := war.soviets_seen(around, 0.0, 1000.0, 400.0)
+		var close_by := _places_of(among_all).filter(func(it: Vector3) -> bool: return Vector2(it.x, it.z).distance_to(around) < 1.0)
+		near_ones_agree = near_ones_agree and _places_of(alone).size() == close_by.size()
+	check(near_ones_agree, "a Soviet stays in sight however closely the player looks at him")
+
+
+func _places_of(buffer: PackedFloat32Array) -> Array[Vector3]:
+	var places: Array[Vector3] = []
+	for row in range(0, buffer.size(), Men.ROW):
+		places.append(Vector3(buffer[row + 3], buffer[row + 7], buffer[row + 11]))
+	return places
+
+
+func _shots_heard(sounds: Sounds) -> int:
+	return sounds.heard.get("rifle", 0) + sounds.heard.get("burst", 0)
+
+
+func _just_fired(shots: PackedFloat32Array, passed: float) -> int:
+	var fired := 0
+	for row in range(0, shots.size(), Gunfire.ROW):
+		if int(shots[row + 7]) in [0, Gunfire.MACHINE_GUN] and shots[row + 6] < passed - 0.0001:
+			fired += 1
+	return fired
 
 
 ## Follows its Orders until then.

@@ -9,6 +9,7 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
+	"soviets_close": "Soviets are close by. Time is back to normal speed.",
 	"attack_over": "The attack is over. Press N to send a Report.",
 	"overrun": "The Soviets have broken through you and gone on. Get your men somewhere safe, or strike them from behind.",
 	"got_away": "You have got away from the Soviets, and they have lost sight of you.",
@@ -55,6 +56,10 @@ const FIRST_SQUAD := 1
 ## metres.
 const SHADOWS_IN_PERSON := 130.0
 const SHOWN_IN_PERSON := 12.0
+## From above, the player hears from this high over the ground, as part of what the camera shows.
+const HEARS_FROM := 0.35
+## In seconds.
+const SILENT_BEFORE_THE_END := 0.15
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -84,6 +89,8 @@ const LOOK_AHEAD := 16.0
 const SCREEN_TO_GROUND := -PI / 4.0
 
 @export var save_path := "user://war.json"
+## Where the play log goes. The game that people download writes it next to itself.
+@export var log_path := ""
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -98,6 +105,9 @@ var _leads_in_person := false
 var _squad := FIRST_SQUAD
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
+var _snow := FallingSnow.new()
+var _sounds := Sounds.new()
+var _log := PlayLog.new()
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
@@ -113,11 +123,27 @@ var _holds_the_mouse := false
 
 ## Leaving the game is no way back either.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and war != null and not war.reloads():
+	if what != NOTIFICATION_WM_CLOSE_REQUEST:
+		return
+	if war != null and not war.reloads():
 		_save_over_this_war()
+	if _log.path:
+		print("The play log is in ", _log.path)
+	_log.close()
+	# The engine takes a moment to let go of what was playing.
+	set_process(false)
+	_sounds.fall_silent()
+	await get_tree().create_timer(SILENT_BEFORE_THE_END).timeout
+	get_tree().quit()
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	_sounds.lost.connect(_hud.announce.bind("The sound output is gone. Save, then start the game again to hear it."))
+	add_child(_snow)
+	add_child(_sounds)
+	_eyes.sounded.connect(_sounds.play_own)
+	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
@@ -131,6 +157,9 @@ func _ready() -> void:
 	_leader.marched.connect(_on_marched)
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
+	if OS.has_feature("template"):
+		var now := Time.get_datetime_string_from_system().replace(":", "-")
+		log_path = OS.get_executable_path().get_base_dir().path_join("play-log-%s.txt" % now)
 	if war == null:
 		_choose_post()
 	else:
@@ -152,12 +181,22 @@ func _process(delta: float) -> void:
 			continue
 		_hud.announce(ALERTS[alert])
 		if alert == "order_arrived":
+			if war.post() == "platoon_leader" and war.wire_cuts().is_empty():
+				_sounds.play_own("telephone")
 			war.set_paused(true)
 			_leader.open_order()
 		if alert == "battle_over":
 			war.set_paused(true)
 			_day_end.show_result(war)
+	_log.follow(war, delta, _sounds)
 	_show_war(delta)
+
+
+## What the player is told, and how things stand at that moment.
+func _note(message: String) -> void:
+	_log.tell("Told: " + message)
+	if war != null:
+		_log.look(war, _sounds)
 
 
 ## In first person the mouse belongs to the player's eyes and rifle, whatever is under it.
@@ -196,11 +235,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func start_war(post: String, reloads: bool) -> void:
-	war = WarSession.start(randi(), post, reloads)
+	var chance := randi()
+	war = WarSession.start(chance, post, reloads)
 	_squad = FIRST_SQUAD
 	_leads_in_person = false
 	war.set_paused(true)
 	_begin()
+	_log.tell("A new war from the number %d" % chance)
 
 
 func start_next_day() -> void:
@@ -328,6 +369,7 @@ func load_war() -> void:
 
 
 func _press(key: Key) -> void:
+	_log.tell("Pressed " + OS.get_keycode_string(key))
 	match key:
 		KEY_SPACE:
 			toggle_pause()
@@ -495,12 +537,14 @@ func _choose_the_view() -> void:
 		_camera.make_current()
 	_daylight.show_haze(in_person)
 	_eye_level.visible = in_person
+	_snow.visible = in_person
 	# They would hide the rifle.
 	_leader.show_keys(not in_person)
 
 
 func _choose_post() -> void:
 	_hold_the_mouse(false)
+	_sounds.fall_silent()
 	war = null
 	_eye_level.hide()
 	_day_end.hide()
@@ -510,6 +554,10 @@ func _choose_post() -> void:
 
 
 func _begin() -> void:
+	if log_path and not _log.path:
+		var error := _log.open(log_path)
+		if error != OK:
+			_hud.announce("The play log can't be written: %s." % error_string(error))
 	_post_choice.hide()
 	_day_end.hide()
 	_leader.visible = not war.is_general()
@@ -522,6 +570,7 @@ func _begin() -> void:
 		_follows = true
 		_leader.begin(war)
 	_choose_the_view()
+	_sounds.begin(war)
 	_show_war(0.0)
 	if war.ending():
 		_day_end.show_result(war)
@@ -625,6 +674,8 @@ func _zoom(by: float) -> void:
 func _show_war(delta: float) -> void:
 	var time := war.unix_time()
 	_daylight.show_time(time)
+	_battlefield.light_up(_daylight.on_everything(), _daylight.haze())
+	_battlefield.sight = _daylight.sight()
 	_hud.show_clock(time, war.speed(), war.is_paused())
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
@@ -637,17 +688,25 @@ func _show_war(delta: float) -> void:
 		_eye_level.show_war(war, _eyes, _leader.squads_from())
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
+		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused())
+		_sounds.listen(_eyes.global_transform)
+		_sounds.hear(war, _battlefield, delta)
 		return
 	_ahead = _ahead.lerp(war.along_the_line().rotated(-PI / 2.0) * LOOK_AHEAD, 0.1)
 	if _follows:
 		_looks_at = war.player_spot() + _ahead
 	_battlefield.show_moving(war, _present_chosen_squads(), _looks_at, _camera.size, false)
 	_aim_the_camera()
+	_sounds.listen(Transform3D(_camera.basis, _on_the_ground(_looks_at) + Vector3.UP * _camera.size * HEARS_FROM))
+	_sounds.hear(war, _battlefield, delta)
 
 
 func _aim_the_camera() -> void:
 	var away := CAMERA_AWAY + _camera.size * AWAY_FOR_A_METRE
-	var ground := Vector3(_looks_at.x, WarSession.ground_height(_looks_at), _looks_at.y)
-	_camera.position = ground + CAMERA_SIDE * away
+	_camera.position = _on_the_ground(_looks_at) + CAMERA_SIDE * away
 	_camera.far = away * 2.5
 	_daylight.cast_shadows_up_to(away + _camera.size * 1.5)
+
+
+func _on_the_ground(spot: Vector2) -> Vector3:
+	return Vector3(spot.x, WarSession.ground_height(spot), spot.y)

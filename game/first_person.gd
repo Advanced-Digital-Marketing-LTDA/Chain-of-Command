@@ -2,6 +2,9 @@ class_name FirstPerson
 extends Camera3D
 ## The player's own eyes, and the rifle in front of them.
 
+## Something of the player's own is heard, by the names of `Sounds`.
+signal sounded(sound: String)
+
 const SEES := 72.0
 const OVER_THE_SIGHTS := 48.0
 ## Binoculars bring everything six times closer.
@@ -27,6 +30,10 @@ const BANDAGES_AT := -0.5
 ## How far off the player can point at the ground, in metres.
 const POINTS_UP_TO := 600.0
 const PUFF_LASTS := 0.6
+## In metres.
+const STEP := 0.98
+## In seconds, for each round that is loaded without a clip.
+const ONE_ROUND := 1.5
 
 var heading := 0.0
 var pitch := 0.0
@@ -43,6 +50,8 @@ var _was := Vector2.INF
 var _walked := 0.0
 var _recoiled := 0.0
 var _bandages := 0.0
+## How many sounds of loading are still to come.
+var _loads := 0
 
 
 func _init() -> void:
@@ -91,6 +100,9 @@ func fire(war: WarSession) -> void:
 	if struck.is_empty():
 		return
 	_rifle.kick()
+	sounded.emit("rifle" if _rifle.has_a_bolt() else "round")
+	if _rifle.has_a_bolt() and not war.is_loading():
+		sounded.emit("bolt")
 	_since_fired = 0.0
 	_recoiled += RECOILS if war.is_automatic() else 0.0
 	_puff.position = struck[0]
@@ -121,7 +133,10 @@ func show_war(war: WarSession, delta: float) -> void:
 	var at := war.player_spot()
 	var has_fallen := war.player_has_fallen()
 	_eyes = move_toward(_eyes, ON_THE_GROUND if has_fallen else war.player_eyes(), RISES * delta)
+	var steps := floori(_walked / STEP)
 	_walked += at.distance_to(_was) if _was.distance_to(at) < 5.0 else 0.0
+	if floori(_walked / STEP) > steps:
+		sounded.emit("step")
 	_was = at
 	var bob := sin(_walked * 3.2) * 0.02
 	position = Vector3(at.x, WarSession.ground_height(at) + _eyes + bob, at.y)
@@ -147,5 +162,18 @@ func show_war(war: WarSession, delta: float) -> void:
 	_rifle.is_a(war.arm())
 	var moves := 0.0 if war.is_paused() else delta
 	_rifle.show_it(moves, over_the_sights, war.seconds_until_ready(), Vector2(bob, absf(bob)) * 0.4)
+	_hear_the_loading(war)
 	_puff.visible = _since_struck < PUFF_LASTS
 	_puff.scale = Vector3.ONE * (0.4 + 2.0 * minf(_since_struck, PUFF_LASTS))
+
+
+## A magazine and a clip are heard once, single rounds one by one.
+func _hear_the_loading(war: WarSession) -> void:
+	if not war.is_loading():
+		_loads = 0
+		return
+	var one_by_one := _rifle.has_a_bolt() and war.rounds() > 0
+	var loads := ceili(war.seconds_until_ready() / ONE_ROUND) if one_by_one else 1
+	if loads != _loads:
+		_loads = loads
+		sounded.emit("one_round" if one_by_one else "clip" if _rifle.has_a_bolt() else "magazine")

@@ -90,9 +90,10 @@ func check(held: bool, what: String) -> void:
 
 
 func _run() -> void:
-	seed(war_seed)
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
+	# After the game is loaded, because the engine takes random numbers for that.
+	seed(war_seed)
 	await frames(2)
 	await play()
 	if not _failed:

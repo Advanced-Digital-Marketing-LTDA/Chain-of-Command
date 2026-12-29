@@ -8,6 +8,7 @@ mod battle;
 mod battlefield;
 mod bullet;
 mod clock;
+mod close_by;
 mod commander;
 mod convoys;
 mod day;

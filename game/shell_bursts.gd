@@ -1,84 +1,83 @@
 class_name ShellBursts
 extends Node3D
-## What a shell throws up where it lands: a flash, a column of earth and smoke that drifts off.
+## What a shell throws up where it lands: a flash, earth and snow that fall back, and smoke that drifts off.
 
-const FLASH := Color(1.0, 0.82, 0.45)
-const EARTH := Color(0.24, 0.19, 0.16)
-const SMOKE := Color(0.42, 0.42, 0.45)
+const FLASH := Color(1.0, 0.72, 0.32)
+const EARTH := Color(0.16, 0.13, 0.11)
+const SNOW := Color(0.86, 0.88, 0.93)
+const SMOKE := Color(0.3, 0.3, 0.32)
 ## In seconds after it has landed.
-const FLASH_LASTS := 0.18
-const EARTH_LASTS := 1.4
+const FLASH_LASTS := 0.16
+const EARTH_LASTS := 1.8
 const SMOKE_LASTS := 6.0
-const HIGHEST := 9.0
-const PUFFS := 3
+const HIGHEST := 10.0
+const SPOUTS := 7
+const STEPS := 4
+const SMOKE_PUFFS := 6
+const LIGHTS := 3
 
-var _flashes := MultiMeshInstance3D.new()
-var _columns := MultiMeshInstance3D.new()
-var _smoke := MultiMeshInstance3D.new()
+var _puffs := Puffs.new()
+var _lights: Array[OmniLight3D] = []
 
 
 func _init() -> void:
-	var flash := SphereMesh.new()
-	flash.radius = 1.0
-	flash.height = 2.0
-	flash.radial_segments = 8
-	flash.rings = 4
-	var glows := StandardMaterial3D.new()
-	glows.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glows.albedo_color = FLASH
-	flash.material = glows
-	var column := LowPoly.begin()
-	# Narrow at the bottom and wide at the top.
-	LowPoly.add_cone(column, 8, 1.0, 0.0, 0.32, EARTH)
-	LowPoly.add_cone(column, 8, 1.0, 1.15, 0.32, EARTH)
-	var puff := SphereMesh.new()
-	puff.radius = 1.0
-	puff.height = 1.6
-	puff.radial_segments = 7
-	puff.rings = 4
-	var hangs := StandardMaterial3D.new()
-	hangs.albedo_color = SMOKE
-	hangs.roughness = 1.0
-	puff.material = hangs
-	var meshes: Array[Mesh] = [flash, LowPoly.finish(column), puff]
-	var all: Array[MultiMeshInstance3D] = [_flashes, _columns, _smoke]
-	for index in all.size():
-		all[index].multimesh = MultiMesh.new()
-		all[index].multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		all[index].multimesh.mesh = meshes[index]
-		add_child(all[index])
+	add_child(_puffs)
+	for _index in LIGHTS:
+		var light := OmniLight3D.new()
+		light.light_color = FLASH
+		light.omni_range = 45.0
+		light.hide()
+		_lights.append(light)
+		add_child(light)
+
+
+func light_up(light: Color, haze: Vector2) -> void:
+	_puffs.light_up(light, haze)
 
 
 ## Each burst is where it is, with the seconds since it landed as w.
 func show_bursts(bursts: PackedVector4Array) -> void:
-	var flashes: Array[Transform3D] = []
-	var columns: Array[Transform3D] = []
-	var smoke: Array[Transform3D] = []
+	_puffs.clear()
+	var lit := 0
 	for burst in bursts:
 		var at := Vector3(burst.x, burst.y, burst.z)
-		if burst.w < FLASH_LASTS:
-			flashes.append(_sized(at + Vector3.UP, Vector3.ONE * 3.2))
-		if burst.w < EARTH_LASTS:
-			# Thrown up fast, it falls back like anything else.
-			var part := burst.w / EARTH_LASTS
-			var high := HIGHEST * 4.0 * (part + 0.08) * (1.08 - part)
-			columns.append(_sized(at, Vector3(4.0 + 7.0 * part, high, 4.0 + 7.0 * part)))
+		var who := fposmod(burst.x * 0.37 + burst.z * 0.73, 1.0)
 		if burst.w < SMOKE_LASTS:
-			var part := burst.w / SMOKE_LASTS
-			for puff in PUFFS:
-				var aside := Vector3.RIGHT.rotated(Vector3.UP, puff * TAU / PUFFS + burst.x) * (0.8 + part)
-				var drift := Vector3(part * 5.0, 1.2 + puff * 1.3 + part * 5.0, part * 3.0)
-				smoke.append(_sized(at + aside + drift, Vector3.ONE * (1.0 + 1.6 * part) * minf(1.0, (1.0 - part) * 2.0)))
-	_place(_flashes.multimesh, flashes)
-	_place(_columns.multimesh, columns)
-	_place(_smoke.multimesh, smoke)
+			_add_smoke(at, burst.w, who)
+		if burst.w < EARTH_LASTS:
+			_add_earth(at, burst.w, who)
+		if burst.w < FLASH_LASTS:
+			_puffs.add(at + Vector3.UP * 1.2, Vector2.ONE * 3.4, FLASH, who, 1.0)
+			if lit < LIGHTS:
+				_lights[lit].position = at + Vector3.UP * 3.0
+				_lights[lit].light_energy = 9.0 * (1.0 - burst.w / FLASH_LASTS)
+				lit += 1
+	for index in LIGHTS:
+		_lights[index].visible = index < lit
+	_puffs.show_them()
 
 
-func _sized(at: Vector3, size: Vector3) -> Transform3D:
-	return Transform3D(Basis.from_scale(size), at)
+## Spouts that fly apart. They are thrown up fast, and fall back like anything else.
+func _add_earth(at: Vector3, since: float, who: float) -> void:
+	var part := since / EARTH_LASTS
+	for spout in SPOUTS:
+		var own := fposmod(who + spout * 0.618, 1.0)
+		var aside := Vector3.RIGHT.rotated(Vector3.UP, spout * TAU / SPOUTS + who * TAU) * (1.2 + 4.5 * own) * part
+		var high := HIGHEST * (0.45 + 0.55 * own) * 4.0 * part * (1.0 - part)
+		var color := SNOW if spout % 3 == 0 else EARTH
+		for step in STEPS:
+			var along := (step + 1.0) / STEPS
+			var size := (0.5 + 1.1 * along) * (0.8 + part)
+			color.a = (1.0 - part * part) * 0.95
+			_puffs.add(at + aside * along + Vector3.UP * (high * along + 0.3), Vector2(size * 0.7, size), color, own + step * 0.21)
 
 
-func _place(copies: MultiMesh, transforms: Array[Transform3D]) -> void:
-	copies.instance_count = transforms.size()
-	for index in transforms.size():
-		copies.set_instance_transform(index, transforms[index])
+func _add_smoke(at: Vector3, since: float, who: float) -> void:
+	var part := since / SMOKE_LASTS
+	for puff in SMOKE_PUFFS:
+		var own := fposmod(who + puff * 0.381, 1.0)
+		var aside := Vector3.RIGHT.rotated(Vector3.UP, own * TAU) * (0.6 + 2.2 * part)
+		var drift := Vector3(part * 7.0, 1.0 + puff * 0.9 * minf(since * 1.5, 1.0) + part * (4.0 + 3.0 * own), part * 4.0)
+		var color := SMOKE.lerp(SNOW, 0.35 * part)
+		color.a = 0.62 * (1.0 - part) * minf(since * 6.0, 1.0)
+		_puffs.add(at + aside + drift, Vector2.ONE * (1.5 + 3.4 * part) * (0.8 + 0.4 * own), color, own)

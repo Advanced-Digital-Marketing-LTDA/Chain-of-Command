@@ -6,6 +6,7 @@ signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
 signal post_pressed(post: String)
+signal announced(message: String)
 
 const MESSAGE_SECONDS := 6.0
 const SWITCHES: Dictionary[String, String] = {
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_pause.pressed.connect(pause_pressed.emit)
 	(%Save as Button).pressed.connect(save_pressed.emit)
 	(%Load as Button).pressed.connect(load_pressed.emit)
+	(%Sound as Button).toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
@@ -93,6 +95,7 @@ func announce(message: String) -> void:
 	_message.text = message
 	_message_panel.show()
 	_message_timer.start(MESSAGE_SECONDS)
+	announced.emit(message)
 
 
 func _add_speed_button(speed: int) -> void:

@@ -2,6 +2,7 @@ extends SceneTree
 ## Plays the real game with key presses. Prints PASSED at the end only if every check held.
 
 const SAVE := "user://test-war.json"
+const LOG := "user://test-play-log.txt"
 
 var _game: Node3D
 var _failed := false
@@ -15,6 +16,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(SAVE)
 	_game = (load("res://main.tscn") as PackedScene).instantiate()
 	_game.save_path = SAVE
+	_game.log_path = LOG
 	_game.war = WarSession.start(7, "platoon_leader", true)
 	root.add_child(_game)
 	var war: WarSession = _game.war
@@ -59,6 +61,15 @@ func _run() -> void:
 	_check(_message().begins_with("The saved war can't be opened."), "a damaged save says so")
 	_check(_game.war == war and war.save() == saved, "a damaged save leaves the war alone")
 
+	for _time in 3:
+		push_error("made up by the test")
+	_game._log.close()
+	var written := FileAccess.get_file_as_string(LOG)
+	for expected: String in ["Told: " + _game.ALERTS["shelling_began"], "Pressed Space", "platoon_leader, 960×", "platoon_leader, paused", "player at ", "made up by the test", "The game was closed."]:
+		_check(expected in written, "the play log has: " + expected)
+	_check(written.count("made up by the test") == 2, "an error that keeps coming doesn't fill the log")
+
+	DirAccess.remove_absolute(LOG)
 	DirAccess.remove_absolute(SAVE)
 	if not _failed:
 		print("PASSED")

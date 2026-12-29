@@ -8,33 +8,95 @@ const SUNSET := 15.0
 ## Hours for dusk to become night, and night to become dawn.
 const TWILIGHT := 1.0
 
-## In metres from the eye.
-const HAZE_BEGINS := 120.0
-const HAZE_ENDS := 520.0
-const DIMMED := 0.62
-const AMBIENT := 0.55
+## How far men see in metres. At night, this is 40% of how far their rifles reach.
+const SEES_BY_DAY := 520.0
+const SEES_BY_NIGHT := 44.0
+## The haze begins at this part of that.
+const HAZE_BEGINS := 0.115
+## The haze at its end hides everything, so that it is a little further off than men can see.
+const HAZE_HIDES := 1.1
+## From above, the snow may be as white as paper. Along the ground, its hills have to be seen.
+const EXPOSED_FROM_ABOVE := 1.0
+const EXPOSED_IN_PERSON := 0.68
+## At night, this part of it.
+const EXPOSED_BY_NIGHT := 0.6
 
-const SUN := Color(1.0, 0.88, 0.74)
-const MOON := Color(0.55, 0.68, 1.0)
-const DAY_SKY := Color(0.6, 0.7, 0.88)
-const NIGHT_SKY := Color(0.2, 0.28, 0.48)
+const SUN := Color(1.0, 0.85, 0.67)
+const LOW_SUN := Color(1.0, 0.6, 0.36)
+const MOON := Color(0.66, 0.77, 1.0)
+## The light that comes from all sides.
+const DAY_LIGHT := Color(0.58, 0.7, 0.92)
+const NIGHT_LIGHT := Color(0.24, 0.3, 0.44)
+const DAY_SKY := Color(0.33, 0.5, 0.78)
+const NIGHT_SKY := Color(0.025, 0.045, 0.11)
+const DAY_HORIZON := Color(0.76, 0.81, 0.87)
+const NIGHT_HORIZON := Color(0.11, 0.16, 0.29)
 
-## Of the sun and the moon.
-var _brightness := 1.0
+var _sky := ShaderMaterial.new()
+var _is_hazy := false
+var _sight := SEES_BY_DAY
 
 @onready var _light: DirectionalLight3D = $Light
 @onready var _environment: Environment = ($World as WorldEnvironment).environment
 
 
+func _ready() -> void:
+	_sky.shader = preload("res://sky.gdshader")
+	_sky.set_shader_parameter("clouds", NoiseShapes.texture(512, 4.0, false))
+	var sky := Sky.new()
+	sky.sky_material = _sky
+	# Nothing here mirrors the sky.
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	_environment.sky = sky
+	_environment.background_mode = Environment.BG_SKY
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_environment.tonemap_white = 1.6
+	_environment.glow_enabled = true
+	_environment.glow_intensity = 0.5
+	_environment.glow_bloom = 0.0
+	_environment.glow_hdr_threshold = 1.3
+
+
 func show_time(unix_time: int) -> void:
 	var hour := posmod(unix_time, SECONDS_PER_DAY) / 3600.0
 	var day := daylight_at(hour)
-	_light.rotation_degrees = Vector3(-24.0, lerpf(40.0, 100.0, _crossing(hour)), 0.0)
-	_light.light_color = MOON.lerp(SUN, day)
-	_light.light_energy = lerpf(0.3, 1.1, day) * _brightness
-	_environment.ambient_light_color = NIGHT_SKY.lerp(DAY_SKY, day)
-	_environment.background_color = NIGHT_SKY.lerp(DAY_SKY, day)
-	_environment.fog_light_color = _environment.background_color
+	var crossed := _crossing(hour)
+	# The nearer to the horizon, the redder it is.
+	var low := absf(crossed * 2.0 - 1.0) ** 2.0
+	_light.rotation_degrees = Vector3(lerpf(-24.0, -13.0, low), lerpf(40.0, 100.0, crossed), 0.0)
+	_light.light_color = MOON.lerp(SUN.lerp(LOW_SUN, low), day)
+	_light.light_energy = lerpf(0.3, 1.2, day)
+	_environment.ambient_light_color = NIGHT_LIGHT.lerp(DAY_LIGHT, day)
+	_environment.ambient_light_energy = lerpf(0.85, 0.62, day)
+	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON.lerp(Color(0.88, 0.74, 0.66), 0.55 * low), day)
+	_environment.fog_light_color = horizon
+	_sight = lerpf(SEES_BY_NIGHT, SEES_BY_DAY, day)
+	var hazy := haze()
+	_environment.fog_depth_begin = hazy.x
+	_environment.fog_depth_end = hazy.y
+	_environment.tonemap_exposure = (EXPOSED_IN_PERSON if _is_hazy else EXPOSED_FROM_ABOVE) * lerpf(EXPOSED_BY_NIGHT, 1.0, day)
+	_sky.set_shader_parameter("day", day)
+	_sky.set_shader_parameter("above", NIGHT_SKY.lerp(DAY_SKY, day))
+	_sky.set_shader_parameter("horizon", horizon)
+	_sky.set_shader_parameter("glow", Color(0.32, 0.38, 0.5).lerp(_light.light_color, day))
+
+
+## How light something is that has no shade of its own, such as smoke.
+func on_everything() -> Color:
+	var all := _environment.ambient_light_color * _environment.ambient_light_energy + _light.light_color * _light.light_energy * 0.45
+	return Color(minf(all.r, 1.0), minf(all.g, 1.0), minf(all.b, 1.0))
+
+
+## How far men see now, in metres.
+func sight() -> float:
+	return _sight
+
+
+## Where the haze begins and where it hides everything, in metres from the eye. There is none from above.
+func haze() -> Vector2:
+	return Vector2(HAZE_BEGINS, HAZE_HIDES) * _sight if _is_hazy else Vector2(1.0e6, 2.0e6)
 
 
 ## Shadows reach this far from the camera, in metres.
@@ -44,13 +106,10 @@ func cast_shadows_up_to(metres: float) -> void:
 
 ## Haze hides where the ground that is loaded ends from someone who looks along it.
 func show_haze(is_hazy: bool) -> void:
+	_is_hazy = is_hazy
 	_environment.fog_enabled = is_hazy
-	# From above, the snow may be as white as paper. Along the ground, its hills have to be seen.
-	_brightness = DIMMED if is_hazy else 1.0
-	_environment.ambient_light_energy = AMBIENT * _brightness
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_depth_begin = HAZE_BEGINS
-	_environment.fog_depth_end = HAZE_ENDS
+	_environment.fog_sky_affect = 0.0
 
 
 ## 1 in daylight and 0 at night.

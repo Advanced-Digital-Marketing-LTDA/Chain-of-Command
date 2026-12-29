@@ -85,7 +85,7 @@ These come in phase 2. [The whole front](whole-front.md#aircraft) has the rules.
 
 ## Time
 
-The clock can be sped up at every level, in first person too. Everyone then runs and shoots faster. When something important happens, it goes back to normal speed.
+The clock can be sped up at every level, in first person too. Everyone then runs and shoots faster. When something important happens, it goes back to normal speed. For a Platoon Leader or Squad Leader that includes Soviets whom any Finn sees within 300 metres of them, and again when another group comes that close more than two minutes later. For the Branch General it does not.
 
 ## Changing level
 
