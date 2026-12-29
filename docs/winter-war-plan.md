@@ -50,7 +50,7 @@ The order follows what depends on what:
 
 ### 1. Many battles at once
 
-The rules stop being written for Summa alone. The ground, the starting places, the units and the direction of the enemy become data, and one War can hold many Sectors next to each other. This is a new task.
+The rules stop being written for Summa alone. The ground, the starting places, the units and the direction of the enemy become data, and one War can hold many Sectors next to each other. Task: COC-86.
 
 - Units see, fight and move across the border between two Sectors.
 - Sectors are calculated on several cores, and the same seed still gives the same War.
@@ -86,13 +86,13 @@ The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19,
 - Skills for radio men, engineers and machine gunners: COC-57.
 - [Bullet drop](first-person.md#bullet-drop): COC-79.
 
-They change how men and tanks fight, so they come before the war is built on that.
+They change how men and tanks fight, so they come before the war is built on that. Task: COC-87, with these three under it.
 
 **Done when:** each works at every Post it touches, and the balance of Summa hasn't moved.
 
 ### 5. The ground of the Isthmus
 
-The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Part of COC-17.
+The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Task: COC-88.
 
 - **Heights** come from the [Copernicus elevation model](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), one point every 30 metres. It was measured from 2010 on and includes treetops, so woods have to be taken off.
 - **Woods, swamps, roads, railways and villages** come from the Finnish [1:100,000 maps of 1928-51](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), which cover the whole Isthmus and Ladoga Karelia. The game gets its own drawing of them, not the scans.
@@ -149,7 +149,7 @@ Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole fro
 
 ### 11. The rest of the border, and the way to Helsinki
 
-Part of COC-17.
+Task: COC-89.
 
 - **Ladoga Karelia,** where IV Corps fought the 8th Army, and **the north,** where the 9th and 14th Armies attacked.
 - There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles.
@@ -165,7 +165,7 @@ Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and
 
 ### 13. Balance and playtest
 
-Whole Wars are played by AI generals, many times, and the skill, tactics and other modifiers are set from the result. This is a new task.
+Whole Wars are played by AI generals, many times, and the skill, tactics and other modifiers are set from the result. Task: COC-90.
 
 - The goal is that the Soviets take Helsinki in about 18 of 24 Wars, the mirror image of the pilot, and that Finland still holds out in the others. How many days a test War lasts is settled in this step.
 - The numbers of men and equipment stay historical.
