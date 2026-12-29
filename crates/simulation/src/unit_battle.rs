@@ -30,16 +30,16 @@ const CUTS_THE_WIRE_FOR: u32 =
 /// How much of the platoon's fire counts, because men aim at the same few attackers.
 pub(crate) const PLATOON_FIRE: f32 = 0.95;
 /// How much of that is left against attackers who run back.
-const AT_THEIR_BACKS: f32 = 0.6;
+const AT_THEIR_BACKS: f32 = 0.8;
 /// The attackers' fire counts for more, because the nearest of them are closest to the line.
 pub(crate) const ATTACKERS_FIRE: f32 = 1.33;
 /// How much of everyone's fire is left once the platoon has withdrawn into the trees.
 const AFTER_WITHDRAWING: f32 = 0.57;
 /// A tank's fire counts for more than one round of its machine gun, because it fires bursts and shells.
-pub(crate) const TANK_FIRE: f32 = 2.25;
+pub(crate) const TANK_FIRE: f32 = 3.5;
 /// Chances for each piece of the battle: that a tank on its own is destroyed, that one with its
 /// infantry is, and that a tank destroys a bunker.
-pub(crate) const LONE_TANK_DESTROYED: f32 = 0.124;
+pub(crate) const LONE_TANK_DESTROYED: f32 = 0.13;
 const ESCORTED_TANK_DESTROYED: f32 = 0.017;
 const BUNKER_DESTROYED: f32 = 0.017;
 /// Chance that a man is lost between two attacks, as a Runner or to a stray shell.
@@ -54,11 +54,11 @@ const BY_SURPRISE: f32 = 1.5;
 const SURPRISES_FOR: u32 = 3;
 /// How far those who follow their own shells have come when the platoon looks up.
 const RIGHT_BEHIND_THE_SHELLS: f32 = -50.0;
+/// How far from the line the first men of an attack set out.
+pub(crate) const ATTACKS_START_AT: f32 = LINE - NEAREST_START;
 /// For how many pieces the platoon still keeps down then.
 const KEEPS_DOWN_FOR: u32 = 5;
 /// Chance for each piece that an assault group this close to the line blows up a bunker.
-/// How far from the line the first men of an attack set out.
-pub(crate) const ATTACKS_START_AT: f32 = LINE - NEAREST_START;
 const BUNKER_BLOWN_UP: f32 = 0.1;
 const ASSAULTS_WITHIN: f32 = 45.0;
 

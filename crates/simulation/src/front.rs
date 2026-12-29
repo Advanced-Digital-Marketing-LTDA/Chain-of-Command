@@ -1377,7 +1377,9 @@ mod tests {
             .iter_mut()
             .for_each(|(_, works)| works.opens_at(0.0));
         front.others_mend_their_wire();
-        for (site, works) in front.strongpoints() {
+        // The platoon mends its own.
+        let own = front.site;
+        for (site, works) in front.strongpoints().filter(|(site, _)| **site != own) {
             let are_close = front.sector.soviets_within(TOO_CLOSE, site.line());
             assert_eq!(works.gaps().is_empty(), !are_close);
         }

@@ -191,7 +191,7 @@ pub enum Role {
 }
 
 impl Role {
-    pub(crate) fn is_soviet(self) -> bool {
+    pub fn is_soviet(self) -> bool {
         matches!(self, Self::Soviet(_))
     }
 

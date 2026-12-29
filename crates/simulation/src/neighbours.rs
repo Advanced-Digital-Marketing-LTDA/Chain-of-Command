@@ -25,6 +25,11 @@ const REAL_UNTIL: f32 = 1_200.0;
 const IN_REACH_WITHIN: f32 = 2.0 * EDGE + FURTHEST_SHOT;
 /// An attack that has got nowhere after this long is called off.
 const GIVES_UP_AFTER: u64 = steps_in(30 * 60);
+/// A platoon that attacks shoots from this far away, until this many Soviets for each of its men are
+/// left or it has shot for this long. Then it goes in.
+const SHOOTS_FROM: f32 = 45.0;
+const STORMS_AGAINST: f32 = 0.5;
+const SHOOTS_FOR: u64 = steps_in(5 * 60);
 /// The leader of a platoon that attacks stays this far behind the place it goes for.
 const LEADS_FROM: f32 = 20.0;
 
@@ -77,6 +82,8 @@ pub struct Neighbour {
     site: Site,
     battle: Battle,
     attacks: bool,
+    /// Whether its men go in, instead of shooting from close by.
+    storms: bool,
     began_at: u64,
     withdraws: bool,
     outcome: Option<Outcome>,
@@ -233,6 +240,15 @@ impl Battle {
     }
 }
 
+impl Battle {
+    /// Every squad goes for its part of the line there, side by side.
+    fn squads_attack(&mut self, z: f32) {
+        for squad in 0..self.squads() {
+            self.attack(squad, Spot::new((squad as f32 - 1.0) * 24.0, z));
+        }
+    }
+}
+
 impl Neighbour {
     pub fn site(&self) -> &Site {
         &self.site
@@ -255,9 +271,8 @@ impl Neighbour {
         if attacks {
             let there = Spot::new(0.0, LINE - underway.distance);
             battle.will_meet(now, underway.soviets, there);
-            for squad in 0..battle.squads() {
-                battle.attack(squad, Spot::new((squad as f32 - 1.0) * 24.0, there.z));
-            }
+            let closes_in = (there.z + SHOOTS_FROM).min(LINE);
+            battle.squads_attack(closes_in);
             battle.leader_walks(Spot::new(0.0, -1.0));
         } else {
             battle.will_be_attacked(now, underway.soviets);
@@ -274,6 +289,7 @@ impl Neighbour {
             site,
             battle,
             attacks,
+            storms: false,
             began_at: now,
             withdraws: false,
             outcome: None,
@@ -284,6 +300,10 @@ impl Neighbour {
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         if self.attacks && self.battle.leader().spot.z < self.goes_for() + LEADS_FROM {
             self.battle.leader_walks(Spot::new(0.0, 0.0));
+        }
+        if self.attacks && !self.storms && self.is_time_to_storm(now) {
+            self.storms = true;
+            self.battle.squads_attack(self.goes_for());
         }
         if !self.attacks && now.is_multiple_of(u64::from(War::STEPS_PER_SECOND)) {
             self.battle.squads_decide();
@@ -302,6 +322,13 @@ impl Neighbour {
             return;
         };
         self.outcome.get_or_insert(outcome);
+    }
+
+    /// Whether enough of the Soviets have fallen to go in, or nothing more comes of waiting.
+    fn is_time_to_storm(&self, now: u64) -> bool {
+        let (left, _) = self.battle.wave_left();
+        let finns = self.battle.alive() as f32;
+        (left as f32) < finns * STORMS_AGAINST || now >= self.began_at + SHOOTS_FOR
     }
 
     fn goes_for(&self) -> f32 {
@@ -952,5 +979,36 @@ mod tests {
             }
         }
         panic!("nobody was hit");
+    }
+
+    #[test]
+    fn a_platoon_that_attacks_shoots_before_it_goes_in() {
+        let mut random = SeededRandom::new(2);
+        let mut platoon = fights(true, Attackers::new(30, 0), &mut random);
+        let men = platoon.men();
+        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
+        let nerves = Nerves::new(platoon.morale, 0);
+        let battle = Battle::in_the_sector(men, platoon.morale, nerves, &mut random);
+        let site = Site::in_the_country(platoon.at, SOUTH);
+        let its = ((0, 0), site);
+        let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), 1, &mut random);
+        let there = it.goes_for();
+        let first = |it: &Neighbour| {
+            let men = it.battle.fighters().iter().filter(|man| man.holds());
+            men.map(|man| man.spot.z).fold(f32::MAX, f32::min)
+        };
+        let mut now = 1;
+        while !it.storms {
+            now += 1;
+            it.step(now, &mut random);
+            assert!(first(&it) > there + SHOOTS_FROM - 1.0);
+        }
+        assert!(it.battle.wave_left().0 <= men / 2 && it.battle.soviet_losses() > 5);
+        while it.outcome.is_none() {
+            now += 1;
+            it.step(now, &mut random);
+        }
+        assert_eq!(it.outcome, Some(Outcome::Won));
+        assert!(first(&it) < there + SHOOTS_FROM - 10.0);
     }
 }

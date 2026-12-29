@@ -9,10 +9,10 @@ mod sector;
 use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending, Fighter,
-    Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report,
-    Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task, War,
-    Works,
+    Alert, Answer, Battle, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending,
+    Fighter, Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations,
+    Report, Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task,
+    War, Works,
 };
 
 struct ChainOfCommand;
@@ -751,9 +751,15 @@ impl WarSession {
     }
 
     fn transform_of(&self, fighter: &Fighter) -> Transform3D {
-        let place = fighter.drawn_at(self.session.part_of_step());
-        let mut facing = Basis::from_axis_angle(Vector3::UP, self.turned(fighter.heading));
         let battle = self.session.war().battle();
+        self.transform_in((battle, self.session.front().site()), fighter)
+    }
+
+    /// The same in any fight that is fought man by man, on the ground where it is.
+    fn transform_in(&self, (battle, site): (&Battle, &Site), fighter: &Fighter) -> Transform3D {
+        let place = fighter.drawn_at(self.session.part_of_step());
+        let heading = fighter.heading + site.turn();
+        let mut facing = Basis::from_axis_angle(Vector3::UP, heading);
         let dug_in = matches!(
             battle.works().cover_at(place),
             Cover::Trench | Cover::Bunker
@@ -768,7 +774,7 @@ impl WarSession {
             facing = prone(facing);
             height = LIES_AT;
         }
-        let place = self.drawn(place);
+        let place = vector(site.drawn(place));
         Transform3D::new(facing, on_the_ground(place, height))
     }
 
