@@ -26,6 +26,7 @@ mod points;
 mod random;
 mod relations;
 mod replacements;
+mod runners;
 mod save;
 mod scene;
 mod sector;

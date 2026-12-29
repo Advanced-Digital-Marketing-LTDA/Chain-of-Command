@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Task};
+use crate::runners::Message;
 use crate::war::steps_in;
 use crate::{Answer, Claim, Deed, News, Relations, RollCall, SeededRandom, Site, Spot, Verdict};
 
@@ -14,8 +15,8 @@ const SILENCE: f32 = 35.0;
 const GUNFIRE: f32 = 65.0;
 /// How long shots are still going off after the last one.
 const FIRE_LASTS: u64 = steps_in(10);
-/// Metres a second of a Runner between the platoon and its squads.
-const RUNNER: f32 = 3.5;
+/// How long the Platoon Leader waits before sending an Order again that a Runner hasn't brought.
+const SENDS_AGAIN_AFTER: u64 = steps_in(60);
 /// The squad is where it was told to be within these many metres.
 const AT_ITS_POST: f32 = 40.0;
 const WITH_THE_PLATOON: f32 = 80.0;
@@ -36,9 +37,12 @@ pub enum SquadTask {
 pub struct SquadOrder {
     pub task: SquadTask,
     pub written_at: u64,
-    pub arrives_at: u64,
+    /// Nothing while a Runner has it, and if he never gets there.
+    pub arrives_at: Option<u64>,
     /// Whether it was shouted. Otherwise a Runner takes it.
     pub shouted: bool,
+    /// When it is sent again, if nobody has it.
+    again_at: Option<u64>,
 }
 
 /// What the player told the Platoon Leader.
@@ -46,7 +50,9 @@ pub struct SquadOrder {
 pub struct SquadReport {
     pub news: News,
     pub written_at: u64,
-    pub arrives_at: u64,
+    /// Nothing while a Runner has it, and if he never gets there.
+    pub arrives_at: Option<u64>,
+    pub is_lost: bool,
     pub shouted: bool,
     pub is_lie: bool,
     pub true_losses: usize,
@@ -104,8 +110,9 @@ impl SquadPost {
         let order = SquadOrder {
             task: SquadTask::of(battle.wanted, leaves),
             written_at: now,
-            arrives_at: now,
+            arrives_at: Some(now),
             shouted: true,
+            again_at: None,
         };
         let mut post = Self {
             relations,
@@ -130,7 +137,7 @@ impl SquadPost {
     /// The Order that counts: the newest that has arrived.
     pub fn order(&self, now: u64) -> &SquadOrder {
         let mut orders = self.orders.iter();
-        let order = orders.rfind(|order| order.arrives_at <= now);
+        let order = orders.rfind(|order| order.arrives_at.is_some_and(|at| at <= now));
         order.expect("the first one has")
     }
 
@@ -156,45 +163,96 @@ impl SquadPost {
     }
 
     /// The Platoon Leader wants something else from the squad.
-    pub(crate) fn is_told(&mut self, battle: &Battle, leaves: bool, now: u64, noisy: bool) {
-        let (arrives_at, shouted) = travels(battle, now, noisy);
-        // Whatever is still on its way doesn't overtake what was said before.
-        let after = self.orders.iter().map(|order| order.arrives_at).max();
+    pub(crate) fn is_told(&mut self, battle: &mut Battle, leaves: bool, now: u64, noisy: bool) {
         self.orders.push(SquadOrder {
             task: SquadTask::of(battle.wanted, leaves),
             written_at: now,
-            arrives_at: after.map_or(arrives_at, |after| arrives_at.max(after)),
-            shouted,
+            arrives_at: None,
+            shouted: false,
+            again_at: None,
         });
+        self.sends_the_newest_order(battle, now, noisy);
+    }
+
+    /// The Platoon Leader shouts it, or sends a man with it.
+    fn sends_the_newest_order(&mut self, battle: &mut Battle, now: u64, noisy: bool) {
+        let number = self.orders.len() - 1;
+        let order = &mut self.orders[number];
+        order.shouted = hears(battle, now, noisy);
+        order.again_at = None;
+        if order.shouted {
+            order.arrives_at = Some(now + 1);
+        } else if !battle.sends_to_the_squad(number) {
+            order.again_at = Some(now + SENDS_AGAIN_AFTER);
+        }
+    }
+
+    /// A Runner has brought this.
+    pub(crate) fn is_brought(&mut self, message: Message, now: u64) {
+        match message {
+            Message::ToTheSquad(order) => self.orders[order].arrives_at = Some(now),
+            Message::ToThePlatoon(report) => self.reports[report].arrives_at = Some(now),
+            Message::FromHeadquarters(_) => {}
+        }
+    }
+
+    /// The Runner with this has fallen or run away.
+    pub(crate) fn is_lost(&mut self, message: Message, now: u64) {
+        match message {
+            Message::ToTheSquad(order) => {
+                self.orders[order].again_at = Some(now + SENDS_AGAIN_AFTER);
+            }
+            Message::ToThePlatoon(report) => self.reports[report].is_lost = true,
+            Message::FromHeadquarters(_) => {}
+        }
     }
 
     /// Tells the Platoon Leader something, true or not.
-    pub(crate) fn reports_up(&mut self, news: News, battle: &Battle, now: u64, noisy: bool) {
-        let (arrives_at, shouted) = travels(battle, now, noisy);
+    pub(crate) fn reports_up(&mut self, news: News, battle: &mut Battle, now: u64, noisy: bool) {
+        let shouted = hears(battle, now, noisy);
+        // Nobody writes a Report that nobody can take.
+        if !shouted && !battle.sends_to_the_platoon(self.reports.len()) {
+            return;
+        }
         let is_gone = self.order(now).task != SquadTask::Follow && !self.is_there(battle, now);
         let true_losses = self.losses(battle);
         let is_lie = news.losses != true_losses || news.claim == Claim::Holding && is_gone;
         self.reports.push(SquadReport {
             news,
             written_at: now,
-            arrives_at,
+            arrives_at: shouted.then_some(now + 1),
+            is_lost: false,
             shouted,
             is_lie,
             true_losses,
         });
     }
 
+    /// Whether a Report would get to the Platoon Leader at all.
+    pub(crate) fn can_report(battle: &Battle, now: u64, noisy: bool) -> bool {
+        hears(battle, now, noisy) || battle.next_to_the_platoon().is_some()
+    }
+
     /// One step of the squad's Orders and Reports.
-    pub(crate) fn step(&mut self, battle: &mut Battle, now: u64) -> Vec<SquadNews> {
+    pub(crate) fn step(&mut self, battle: &mut Battle, now: u64, noisy: bool) -> Vec<SquadNews> {
         let mut news = Vec::new();
+        // Only the newest Order is worth another Runner.
+        if self
+            .orders
+            .last()
+            .is_some_and(|it| it.again_at == Some(now))
+        {
+            self.sends_the_newest_order(battle, now, noisy);
+        }
         // The player hears an Order one step after it was given at the earliest.
-        if self.orders.iter().skip(1).any(|it| it.arrives_at == now) {
+        // One that was overtaken by a newer one changes nothing.
+        if self.orders.len() > 1 && self.order(now).arrives_at == Some(now) {
             self.answer = None;
             self.has_time(battle, now);
             news.push(SquadNews::OrderArrived);
         }
         let mut reports = self.reports.iter();
-        let asks = reports.any(|it| it.arrives_at == now && it.news.claim == Claim::NeedHelp);
+        let asks = reports.any(|it| it.arrives_at == Some(now) && it.news.claim == Claim::NeedHelp);
         let squad = battle.led.expect("the player leads a squad");
         if asks && self.relations.gets_help() && battle.is_helped(squad) > 0 {
             news.push(SquadNews::HelpArrived);
@@ -281,15 +339,11 @@ pub(crate) fn earshot(noisy: bool) -> f32 {
     SHOUT_AT * 10_f32.powf((SHOUT - noise) / 20.0)
 }
 
-/// When something said between the player and the Platoon Leader arrives, and whether it is shouted.
-fn travels(battle: &Battle, now: u64, noisy: bool) -> (u64, bool) {
+/// Whether the player and the Platoon Leader hear each other shout.
+fn hears(battle: &Battle, now: u64, noisy: bool) -> bool {
     let away = battle.player().spot.distance(battle.leader().spot);
     let noisy = noisy || battle.attack_underway() || now < battle.last_fire_at + FIRE_LASTS;
-    if away <= earshot(noisy) {
-        (now + 1, true)
-    } else {
-        (now + 1 + (away / RUNNER) as u64 * steps_in(1), false)
-    }
+    away <= earshot(noisy)
 }
 
 #[cfg(test)]
@@ -322,7 +376,7 @@ mod tests {
     /// Goes through these seconds.
     fn play(post: &mut SquadPost, battle: &mut Battle, seconds: std::ops::Range<u64>) {
         for step in steps_in(seconds.start)..steps_in(seconds.end) {
-            post.step(battle, step);
+            post.step(battle, step, false);
         }
     }
 
@@ -333,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn an_order_is_shouted_to_whoever_hears_it_and_runs_to_the_others() {
+    fn a_shout_is_enough_for_whoever_hears_it() {
         let (mut battle, _) = led();
         let away = |battle: &mut Battle, metres: f32| {
             let player = battle.player_index();
@@ -341,18 +395,16 @@ mod tests {
             battle.fighters[player].spot.x += metres;
         };
         away(&mut battle, 100.0);
-        assert_eq!(travels(&battle, 1000, false), (1001, true));
-        // 28 whole seconds at 3.5 metres a second.
-        assert_eq!(travels(&battle, 1000, true), (1001 + steps_in(28), false));
+        assert!(hears(&battle, 1000, false) && !hears(&battle, 1000, true));
         away(&mut battle, 140.0);
-        assert_eq!(travels(&battle, 1000, false), (1001 + steps_in(40), false));
+        assert!(!hears(&battle, 1000, false));
         away(&mut battle, 3.0);
-        assert!(travels(&battle, 1000, true).1);
+        assert!(hears(&battle, 1000, true));
         // Shots are heard for ten seconds.
         away(&mut battle, 100.0);
         battle.last_fire_at = 1000;
-        assert!(!travels(&battle, 999 + steps_in(10), false).1);
-        assert!(travels(&battle, 1000 + steps_in(10), false).1);
+        assert!(!hears(&battle, 999 + steps_in(10), false));
+        assert!(hears(&battle, 1000 + steps_in(10), false));
     }
 
     #[test]
@@ -360,11 +412,14 @@ mod tests {
         let (mut battle, mut post) = led();
         post.answer = Some(Answer::Obey);
         battle.wanted = Task::Follow;
-        post.is_told(&battle, false, 1000, false);
+        post.is_told(&mut battle, false, 1000, false);
         assert!(matches!(post.order(1000).task, SquadTask::Hold(_)));
-        assert_eq!(post.step(&mut battle, 1000), []);
+        assert_eq!(post.step(&mut battle, 1000, false), []);
         assert_eq!(post.answer(), Some(Answer::Obey));
-        assert_eq!(post.step(&mut battle, 1001), [SquadNews::OrderArrived]);
+        assert_eq!(
+            post.step(&mut battle, 1001, false),
+            [SquadNews::OrderArrived]
+        );
         assert_eq!(
             (post.answer(), post.order(1001).task),
             (None, SquadTask::Follow)
@@ -373,19 +428,82 @@ mod tests {
     }
 
     #[test]
-    fn later_orders_dont_overtake_earlier_ones() {
+    fn an_order_that_comes_after_a_newer_one_changes_nothing() {
         let (mut battle, mut post) = led();
         let player = battle.player_index();
         battle.fighters[player].spot.x += 300.0;
-        post.is_told(&battle, false, 10, false);
+        post.is_told(&mut battle, false, 10, false);
         battle.fighters[player].spot = battle.leader().spot;
-        post.is_told(&battle, true, 20, false);
+        post.is_told(&mut battle, true, 20, false);
         let [_, first, second] = post.orders() else {
             panic!("there are three");
         };
-        assert!(!first.shouted && second.shouted);
-        assert_eq!(first.arrives_at, second.arrives_at);
-        assert!(matches!(second.task, SquadTask::Withdraw(_)));
+        assert_eq!((first.shouted, first.arrives_at), (false, None));
+        assert_eq!((second.shouted, second.arrives_at), (true, Some(21)));
+        assert_eq!(post.step(&mut battle, 21, false), [SquadNews::OrderArrived]);
+        post.answer = Some(Answer::Obey);
+        post.is_brought(Message::ToTheSquad(1), 30);
+        assert_eq!(post.step(&mut battle, 30, false), []);
+        assert!(matches!(post.order(30).task, SquadTask::Withdraw(_)));
+        assert_eq!(post.answer(), Some(Answer::Obey));
+    }
+
+    #[test]
+    fn an_order_whose_runner_fell_is_sent_again_after_a_minute() {
+        let (mut battle, mut post) = led();
+        let player = battle.player_index();
+        battle.fighters[player].spot.x += 300.0;
+        battle.wanted = Task::Follow;
+        post.is_told(&mut battle, false, 10, false);
+        post.is_lost(Message::ToTheSquad(1), 100);
+        battle.the_squads_runners_are_free();
+        let runs = |battle: &Battle| battle.fighters.iter().any(|man| man.delivery.is_some());
+        play(&mut post, &mut battle, 5..65);
+        assert!(!runs(&battle));
+        play(&mut post, &mut battle, 65..66);
+        assert!(runs(&battle));
+        post.is_brought(Message::ToTheSquad(1), 2_000);
+        assert_eq!(
+            post.step(&mut battle, 2_000, false),
+            [SquadNews::OrderArrived]
+        );
+        assert_eq!(post.order(2_000).task, SquadTask::Follow);
+    }
+
+    #[test]
+    fn a_report_is_lost_with_its_runner_and_isnt_written_without_one() {
+        let (mut battle, mut post) = led();
+        let player = battle.player_index();
+        battle.fighters[player].spot.x += 300.0;
+        let news = News {
+            claim: Claim::NeedHelp,
+            losses: 0,
+        };
+        post.reports_up(news, &mut battle, 10, false);
+        post.reports_up(news, &mut battle, 11, false);
+        post.is_lost(Message::ToThePlatoon(0), 50);
+        post.is_brought(Message::ToThePlatoon(1), 60);
+        let own = |man: &&mut crate::Fighter| {
+            man.role == crate::Role::Finn(SQUAD) && !man.by_hand && man.delivery.is_none()
+        };
+        for man in battle.fighters.iter_mut().filter(own).take(5) {
+            man.fallen = true;
+        }
+        let came: Vec<_> = post
+            .reports()
+            .iter()
+            .map(|it| (it.arrives_at, it.is_lost))
+            .collect();
+        assert_eq!(came, [(None, true), (Some(60), false)]);
+        assert_eq!(post.step(&mut battle, 60, false), [SquadNews::HelpArrived]);
+        for man in &mut battle.fighters {
+            man.fallen = !man.by_hand;
+        }
+        assert!(!SquadPost::can_report(&battle, 70, false));
+        post.reports_up(news, &mut battle, 70, false);
+        assert_eq!(post.reports().len(), 2);
+        battle.fighters[player].spot = battle.leader().spot;
+        assert!(SquadPost::can_report(&battle, 70, false));
     }
 
     #[test]
@@ -418,8 +536,8 @@ mod tests {
     fn a_squad_that_follows_may_be_further_away() {
         let (mut battle, mut post) = led();
         battle.wanted = Task::Follow;
-        post.is_told(&battle, false, 0, false);
-        play(&mut post, &mut battle, 0..1);
+        post.is_told(&mut battle, false, 0, false);
+        post.is_brought(Message::ToTheSquad(1), 1);
         moves_the_squad(&mut battle, 70.0);
         play(&mut post, &mut battle, 1..300);
         assert_eq!(post.roll_call(&battle, true).deed, Deed::Obeyed);
@@ -433,17 +551,17 @@ mod tests {
         let (mut battle, mut post) = led();
         let news = |claim, losses| News { claim, losses };
         let lies = |post: &SquadPost| post.reports().iter().filter(|it| it.is_lie).count();
-        post.reports_up(news(Claim::Holding, 0), &battle, 1000, false);
-        assert_eq!((lies(&post), post.reports()[0].arrives_at), (0, 1001));
+        post.reports_up(news(Claim::Holding, 0), &mut battle, 1000, false);
+        assert_eq!((lies(&post), post.reports()[0].arrives_at), (0, Some(1001)));
         let honest = post.is_judged(&battle, true, &mut SeededRandom::new(1));
-        post.reports_up(news(Claim::Holding, 2), &battle, 1001, false);
+        post.reports_up(news(Claim::Holding, 2), &mut battle, 1001, false);
         assert_eq!((lies(&post), post.reports()[1].true_losses), (1, 0));
         let liar = post.is_judged(&battle, true, &mut SeededRandom::new(1));
         assert_eq!(honest.standing - liar.standing, 8);
         // Nobody who has left their line holds it.
         moves_the_squad(&mut battle, 60.0);
-        post.reports_up(news(Claim::Holding, 0), &battle, 1002, false);
-        post.reports_up(news(Claim::Withdrawing, 0), &battle, 1003, false);
+        post.reports_up(news(Claim::Holding, 0), &mut battle, 1002, false);
+        post.reports_up(news(Claim::Withdrawing, 0), &mut battle, 1003, false);
         assert_eq!(lies(&post), 2);
         assert_eq!(post.roll_call(&battle, true).lies, 2);
     }

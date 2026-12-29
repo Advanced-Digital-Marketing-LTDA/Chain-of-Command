@@ -530,6 +530,30 @@ impl Dispatches {
         events.filter(|at| *at > now).min().unwrap_or(u64::MAX)
     }
 
+    /// Orders by Runner that would arrive this many steps from now, by when they were written. When they
+    /// do depends on the Runner from now on, whom the player can see.
+    pub(crate) fn come_in_sight(&mut self, now: u64, ahead: u64) -> Vec<u64> {
+        let mut written = Vec::new();
+        for order in &mut self.orders {
+            let by_runner = order.carrier == Some(Carrier::Runner);
+            if by_runner && order.arrives_at == Some(now + ahead) {
+                order.arrives_at = None;
+                written.push(order.written_at);
+            }
+        }
+        written
+    }
+
+    /// The Runner is there with the Orders that were written at this time.
+    pub(crate) fn are_brought(&mut self, written_at: u64, now: u64) {
+        let by_runner = |order: &&mut Order| {
+            order.carrier == Some(Carrier::Runner) && order.written_at == written_at
+        };
+        for order in self.orders.iter_mut().filter(by_runner) {
+            order.arrives_at = order.arrives_at.or(Some(now));
+        }
+    }
+
     /// Sends off the Orders that the Staff has finished with. Returns those that arrive now.
     pub(crate) fn move_orders(&mut self, conditions: Conditions) -> Vec<Order> {
         let now = conditions.now;

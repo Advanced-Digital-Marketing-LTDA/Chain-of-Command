@@ -285,6 +285,12 @@ impl WarSession {
         (0..battle.squads()).filter_map(describe).collect()
     }
 
+    /// Whether anything the player reports would get to the Platoon Leader.
+    #[func]
+    fn can_report(&self) -> bool {
+        self.session.war().can_report()
+    }
+
     /// Men of the player's squad who have fallen since they took it over.
     #[func]
     fn squad_losses(&self) -> i32 {
@@ -332,17 +338,17 @@ impl WarSession {
         described
     }
 
-    /// What the player told the Platoon Leader, like the Reports of a platoon. Nothing gets lost or
-    /// garbled on so short a way.
+    /// What the player told the Platoon Leader, like the Reports of a platoon. Nothing gets
+    /// garbled on so short a way, but the Runner can fall.
     pub fn describe_squad_reports(&self, post: &SquadPost) -> Array<VarDictionary> {
         let war = self.session.war();
         let describe = |report: &SquadReport| {
             let (claim, losses) = (claim_name(report.news.claim), count(report.news.losses));
             vdict! {
                 "written_at" => war.unix_time_at(report.written_at),
-                "arrives_at" => war.unix_time_at(report.arrives_at),
-                "has_arrived" => report.arrives_at <= war.steps(),
-                "is_lost" => false,
+                "arrives_at" => war.unix_time_at(report.arrives_at.unwrap_or(war.steps())),
+                "has_arrived" => report.arrives_at.is_some_and(|at| at <= war.steps()),
+                "is_lost" => report.is_lost,
                 "written_claim" => claim,
                 "written_losses" => losses,
                 "read_claim" => claim,

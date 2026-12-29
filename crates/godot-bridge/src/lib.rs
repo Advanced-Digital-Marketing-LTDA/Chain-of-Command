@@ -144,7 +144,7 @@ impl WarSession {
     }
 
     /// One transform per fighter of a kind, for a life-size mesh that faces -z. The kinds are
-    /// leader, finns, engineers, soviets and player for whoever the player leads a squad as. The fallen lie on their backs.
+    /// leader, finns, engineers, runners, soviets and player for whoever the player leads a squad as. The fallen lie on their backs.
     #[func]
     fn fighter_transforms(&self, kind: GString, fallen: bool) -> Array<Transform3D> {
         let kind = kind.to_string();
@@ -152,8 +152,10 @@ impl WarSession {
             let its_kind = match fighter.role {
                 _ if fighter.by_hand => "player",
                 Role::Leader => "leader",
+                _ if fighter.is_a_runner() => "runners",
                 Role::Finn(_) => "finns",
                 Role::Engineer => "engineers",
+                Role::Runner => "runners",
                 Role::Soviet(_) => "soviets",
             };
             its_kind == kind && fighter.fallen == fallen && fighter.is_here()

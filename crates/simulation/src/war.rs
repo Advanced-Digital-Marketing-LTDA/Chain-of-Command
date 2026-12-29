@@ -8,6 +8,7 @@ use crate::links::{Links, RADIO_IS_HIT_TOO, RadioRequest};
 use crate::morale::Morale;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
+use crate::runners::{IN_SIGHT, Message};
 use crate::shelling::Shelling;
 use crate::skill::Skills;
 use crate::squad::{SquadNews, SquadPost};
@@ -387,6 +388,9 @@ impl War {
         let mut alerts = Vec::new();
         self.shelling
             .is_lost_from_sight(self.steps, &mut self.random);
+        for written_at in self.battle.runners_leave_sight() {
+            self.dispatches.are_brought(written_at, self.steps);
+        }
         if self.ending.is_none() {
             self.orders_arrive(&mut alerts);
             self.receive_detachments(&mut alerts);
@@ -648,9 +652,14 @@ impl War {
                     self.battle.passes_on(task.as_task());
                 }
             }
-            Command::Report { news, .. } => post.reports_up(news, &self.battle, now, noisy),
+            Command::Report { news, .. } => post.reports_up(news, &mut self.battle, now, noisy),
             _ => self.tells(command),
         }
+    }
+
+    /// Whether the Platoon Leader can hear the player, or someone is left to run there.
+    pub fn can_report(&self) -> bool {
+        SquadPost::can_report(&self.battle, self.steps, self.shelling.underway())
     }
 
     /// The player does something, or tells a squad to.
@@ -829,6 +838,9 @@ impl War {
             if now == 1 && self.leads_itself() && self.officer_refuses() {
                 self.answer_for_themselves();
             }
+            for written_at in self.dispatches.come_in_sight(now, IN_SIGHT) {
+                self.battle.a_runner_comes(written_at, now);
+            }
             self.fight(landed.map(|shell| shell.spot), &mut alerts);
             self.deliver_orders(&mut alerts);
             // What a Report asks for can only be sent once what was sent before has arrived.
@@ -869,9 +881,14 @@ impl War {
         };
         let now = self.steps;
         if self.battle.wants_something_else() {
-            post.is_told(&self.battle, self.withdrawn, now, self.shelling.underway());
+            post.is_told(
+                &mut self.battle,
+                self.withdrawn,
+                now,
+                self.shelling.underway(),
+            );
         }
-        for news in post.step(&mut self.battle, now) {
+        for news in post.step(&mut self.battle, now, self.shelling.underway()) {
             alerts.push(match news {
                 SquadNews::OrderArrived => Alert::OrderArrived,
                 SquadNews::HelpArrived => Alert::HelpArrived,
@@ -974,6 +991,18 @@ impl War {
                 Event::BunkerLost => alerts.push(Alert::BunkerLost),
                 Event::MenRan => alerts.push(Alert::MenRan),
                 Event::SquadRan => alerts.push(Alert::SquadRan),
+                Event::Delivered(Message::FromHeadquarters(written_at)) => {
+                    self.dispatches.are_brought(*written_at, now);
+                }
+                Event::Delivered(message) => {
+                    let post = self.squad_post.as_mut().expect("the player leads a squad");
+                    post.is_brought(*message, now);
+                }
+                Event::MessageLost(message) => {
+                    if let Some(post) = &mut self.squad_post {
+                        post.is_lost(*message, now);
+                    }
+                }
                 Event::RunnerPresumedDead => alerts.push(Alert::RunnerPresumedDead),
             }
         }

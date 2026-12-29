@@ -8,6 +8,7 @@ use crate::ground::{BARBED_WIRE, LINE};
 use crate::morale::Morale;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
+use crate::runners::{Delivery, Message, RUN};
 use crate::skill::{
     self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, SOVIETS_SHOOT, Seasoning, Skills,
     an_attack_teaches, grown,
@@ -182,6 +183,8 @@ pub enum Role {
     Finn(usize),
     /// Sent from Headquarters to repair the wire. He doesn't fight.
     Engineer,
+    /// Brings an Order from Headquarters. He doesn't fight either.
+    Runner,
     /// A Soviet in this wave, counted from 0.
     Soviet(usize),
 }
@@ -195,7 +198,7 @@ impl Role {
     pub(crate) fn squad(self) -> Option<usize> {
         match self {
             Self::Finn(squad) => Some(squad),
-            Self::Leader | Self::Engineer | Self::Soviet(_) => None,
+            Self::Leader | Self::Engineer | Self::Runner | Self::Soviet(_) => None,
         }
     }
 }
@@ -209,7 +212,7 @@ pub struct Fighter {
     pub was: Spot,
     /// Radians turned left from -z.
     pub heading: f32,
-    goal: Spot,
+    pub(crate) goal: Spot,
     pub(crate) ready_at: u64,
     pub kit: Kit,
     pub wounds: Wounds,
@@ -221,6 +224,7 @@ pub struct Fighter {
     /// Where an attacker cuts the barbed wire, by x.
     cuts: Option<f32>,
     errand: Option<Errand>,
+    pub(crate) delivery: Option<Delivery>,
     /// Charges they still carry against tanks.
     pub charges: u32,
     pub(crate) next_throw_at: u64,
@@ -345,6 +349,10 @@ pub(crate) enum Event {
     /// A runner fell on the Battlefield with this Report, which would have got through.
     RunnerFell(usize),
     RunnerPresumedDead,
+    /// A Runner has brought this to whom it was for.
+    Delivered(Message),
+    /// He fell or ran away before that.
+    MessageLost(Message),
     TankDestroyed,
     BunkerLost,
     /// The first men run, against their Orders.
@@ -589,7 +597,7 @@ impl Battle {
     }
 
     /// Only a battle outside the sector has an end to its ground.
-    fn on_the_ground(&self, spot: Spot) -> Spot {
+    pub(crate) fn on_the_ground(&self, spot: Spot) -> Spot {
         if self.in_the_sector {
             spot
         } else {
@@ -680,12 +688,13 @@ impl Battle {
         if self.wave_fighting {
             self.fallen_before = self.fallen_in_this_wave();
         }
-        self.fighters.retain(|fighter| !fighter.fallen);
+        self.fighters
+            .retain(|fighter| !fighter.fallen && fighter.role != Role::Runner);
         self.lost_before = 0;
         self.tanks.retain(|tank| tank.state != TankState::Gone);
         self.old_wrecks = self.wrecks();
         for fighter in &mut self.fighters {
-            fighter.errand = None;
+            (fighter.errand, fighter.delivery) = (None, None);
             fighter.hunts = None;
             fighter.morale.learns(A_DAY_TEACHES);
             fighter.charges = fighter.charges.max(charges_of(fighter.role));
@@ -863,6 +872,7 @@ impl Battle {
     pub(crate) fn is_led_by_the_ai(&mut self) {
         self.fighters.iter_mut().for_each(|man| man.by_hand = false);
         self.led = None;
+        self.the_squads_runners_are_free();
         (self.crouches, self.is_hidden) = (false, false);
         self.walk = Spot::new(0.0, 0.0);
         self.walk_by_hand = Spot::new(0.0, 0.0);
@@ -998,7 +1008,7 @@ impl Battle {
             Role::Leader => self.leader_down || self.led.is_none() && self.is_hidden,
             Role::Finn(_) if fighter.by_hand => self.is_hidden,
             Role::Finn(squad) => self.down[squad] && fighter.hunts.is_none() && !fighter.flees,
-            Role::Engineer | Role::Soviet(_) => false,
+            Role::Engineer | Role::Runner | Role::Soviet(_) => false,
         }
     }
 
@@ -1022,7 +1032,7 @@ impl Battle {
 
     /// Finns who have fallen.
     pub fn losses(&self) -> usize {
-        self.count(|fighter| fighter.fallen && !fighter.role.is_soviet())
+        self.count(|fighter| fighter.fallen && fighter.is_of_the_platoon())
     }
 
     pub fn soviet_losses(&self) -> usize {
@@ -1414,6 +1424,7 @@ impl Battle {
         self.cut_the_wire();
         self.move_everyone(now);
         self.check_runners(now, &mut events);
+        self.messages_arrive(now, &mut events);
         if self.wave_fighting {
             self.everyone_shoots(now, random);
             self.bunkers_shoot(now, random);
@@ -1469,7 +1480,7 @@ impl Battle {
 
     /// Finns who have taken part, fallen or not.
     pub fn finns(&self) -> usize {
-        self.count(|fighter| !fighter.role.is_soviet())
+        self.count(Fighter::is_of_the_platoon)
     }
 
     /// Where a man of a squad belongs right now. A squad spreads out in a line along the front.
@@ -1621,6 +1632,9 @@ impl Battle {
                     let to_the_rear = Spot::new(fighter.spot.x, REAR);
                     match fighter.hunts {
                         _ if fighter.flees => (to_the_rear, FLEES),
+                        _ if let Some(delivery) = fighter.delivery => {
+                            (self.runners_way(&fighter, delivery), RUN)
+                        }
                         Some(tank) => (self.beside(tank, fighter.spot), HUNT),
                         None if self.covers_the_others(&fighter, man, now) => (fighter.spot, march),
                         None if matches!(self.tasks[squad], Task::Attack(_)) => (goal, HUNT),
@@ -1628,6 +1642,10 @@ impl Battle {
                     }
                 }
                 Role::Engineer => (fighter.goal, MARCH),
+                Role::Runner => {
+                    let delivery = fighter.delivery.expect("he has an Order");
+                    (self.runners_way(&fighter, delivery), RUN)
+                }
                 Role::Soviet(_) => self.attackers_way(&fighter),
             };
             if !fighter.stops_to_shoot(now) {
@@ -2111,7 +2129,7 @@ fn charges_of(role: Role) -> u32 {
     match role {
         Role::Leader => LEADER_CHARGES,
         Role::Finn(_) => CHARGES,
-        Role::Engineer | Role::Soviet(_) => 0,
+        Role::Engineer | Role::Runner | Role::Soviet(_) => 0,
     }
 }
 
@@ -2136,6 +2154,7 @@ impl Fighter {
             radio_man: false,
             cuts: None,
             errand: None,
+            delivery: None,
             charges: charges_of(role),
             next_throw_at: 0,
             hunts: None,
@@ -2154,6 +2173,11 @@ impl Fighter {
         self.skills = Skills::of_a_finn(random);
         self.leads = Leads::of_a_finn(random);
         self.morale = morale.with_nerve(skill::any(random) + FINNS_ARE_BETTER_BY);
+    }
+
+    /// Whether he belongs to the platoon or was sent to help it.
+    fn is_of_the_platoon(&self) -> bool {
+        !matches!(self.role, Role::Soviet(_) | Role::Runner)
     }
 
     /// Rounds in his weapon.
@@ -2192,17 +2216,29 @@ impl Fighter {
         self.errand.is_none_or(|errand| !errand.gone)
     }
 
+    fn is_free_to_fight(&self) -> bool {
+        let doesnt_fight = matches!(self.role, Role::Engineer | Role::Runner);
+        self.errand.is_none() && self.delivery.is_none() && !doesnt_fight
+    }
+
+    /// Whether he carries an Order or a Report, or comes back from that.
+    pub fn is_a_runner(&self) -> bool {
+        self.errand.is_some() || self.delivery.is_some()
+    }
+
     /// Whether they are standing and free to fight.
     pub fn can_fight(&self) -> bool {
-        !self.fallen && !self.flees && self.errand.is_none() && self.role != Role::Engineer
+        !self.fallen && !self.flees && self.is_free_to_fight()
     }
 
     pub(crate) fn holds(&self) -> bool {
         self.can_fight() && !self.role.is_soviet() && self.spot.z < BEHIND_THE_LINE
     }
 
+    /// Nobody sends a man who limps.
     pub(crate) fn can_run(&self) -> bool {
-        self.can_fight() && matches!(self.role, Role::Finn(_)) && !self.radio_man && !self.by_hand
+        let is_free = self.can_fight() && !self.radio_man && !self.by_hand;
+        is_free && matches!(self.role, Role::Finn(_)) && self.wounds.pace_left() >= 1.0
     }
 
     /// Where they are this far into the next step.

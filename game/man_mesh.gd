@@ -10,7 +10,8 @@ const LEATHER := Color(0.16, 0.12, 0.1)
 const WOOD := Color(0.3, 0.19, 0.11)
 
 
-static func build(clothes: Color, headgear: Color) -> ArrayMesh:
+## A Runner has a map case at his side, so that he can be told from the others.
+static func build(clothes: Color, headgear: Color, runs := false) -> ArrayMesh:
 	var surface := LowPoly.begin()
 	for side: float in [-1.0, 1.0]:
 		LowPoly.add_box(surface, Vector3(0.13 * side, 0.2, 0.0), Vector3(0.18, 0.4, 0.28), LEATHER)
@@ -21,4 +22,7 @@ static func build(clothes: Color, headgear: Color) -> ArrayMesh:
 	LowPoly.add_box(surface, Vector3(0.0, 1.56, 0.0), Vector3(0.24, 0.24, 0.26), SKIN)
 	LowPoly.add_box(surface, Vector3(0.0, 1.71, 0.03), Vector3(0.32, 0.18, 0.36), headgear)
 	LowPoly.add_box(surface, Vector3(0.16, 1.08, -0.5), Vector3(0.07, 0.09, 1.2), WOOD)
+	if runs:
+		LowPoly.add_box(surface, Vector3(0.0, 1.18, 0.0), Vector3(0.54, 0.09, 0.34), WOOD)
+		LowPoly.add_box(surface, Vector3(-0.32, 0.78, 0.1), Vector3(0.12, 0.34, 0.42), WOOD)
 	return LowPoly.finish(surface)

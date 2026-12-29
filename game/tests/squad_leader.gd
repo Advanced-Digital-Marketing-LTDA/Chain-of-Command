@@ -148,6 +148,7 @@ func play() -> void:
 		check(reads("The last Order to reach you"), "the day ends with what the squad did")
 
 	_shoot_at_an_attack_on_others()
+	await _watch_a_runner()
 
 
 func _shows_everyone(map: SituationMap) -> bool:
@@ -179,6 +180,30 @@ func _shoot_at_an_attack_on_others() -> void:
 			check(left.size() == men.size() - 1 and left.all(func(man: Vector3) -> bool: return man in men), "a Soviet who attacks another platoon falls, and only he is gone")
 			return
 	check(false, "a Soviet who attacks another platoon can be shot")
+
+
+## Goes far off along the trench, and sees a Runner take a Report to the Platoon Leader.
+func _watch_a_runner() -> void:
+	var war: WarSession = WarSession.start(7, "squad_leader")
+	war.answer("obey")
+	war.set_paused(false)
+	war.walk(war.along_the_line())
+	for _moment in 1800:
+		war.advance(0.05)
+	war.walk(Vector2.ZERO)
+	war.report("holding", war.squad_losses(), 1)
+	war.advance(0.2)
+	check(not war.reports()[-1].has_arrived, "a Report goes on foot when the Platoon Leader is too far away to hear")
+	var runners := war.fighter_transforms("runners", false)
+	check(runners.size() == 1, "one man runs with it")
+	var view: BattlefieldView = game.get_node("Battlefield")
+	view.show_moving(war, [], war.player_spot(), 100.0, true)
+	check(view._runners.multimesh.instance_count == 1, "and is drawn as a Runner")
+	for _moment in 1200:
+		if war.reports()[-1].has_arrived or war.reports()[-1].is_lost:
+			break
+		war.advance(0.05)
+	check(war.reports()[-1].has_arrived, "the Report is there once he is")
 
 
 func _away(man: Vector3, from: Vector2) -> float:

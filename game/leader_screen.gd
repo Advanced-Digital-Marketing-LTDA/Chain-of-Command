@@ -391,11 +391,12 @@ func _show_report() -> void:
 	_change_losses(0)
 	_losses.text = "Losses to write: %d.  The truth: %d." % [_true_losses() + _untruth, _true_losses()]
 	if _leads_a_squad():
-		_report_note.text = "You shout it if the Platoon Leader can hear you. Otherwise a Runner takes it."
+		var can_send := _war.can_report()
+		_report_note.text = "You shout it if the Platoon Leader can hear you. Otherwise a Runner takes it." if can_send else "The Platoon Leader can't hear you, and you have nobody left to run there."
 		_two_runners.hide()
 		for claim in _report_buttons:
 			_report_buttons[claim].visible = claim in SQUAD_CLAIMS
-			_report_buttons[claim].disabled = false
+			_report_buttons[claim].disabled = not can_send
 		return
 	var on_foot := _war.carrier() == "runner"
 	var way := "It goes by %s. The Staff needs 5 to 15 minutes to pass it on." % WarText.CARRIERS[_war.carrier()]

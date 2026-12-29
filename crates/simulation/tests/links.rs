@@ -466,7 +466,11 @@ fn a_runner_forgets_the_tank_he_was_after() {
         }
         let men = war.battle().fighters().iter();
         let gone = men.filter(|man| !man.fallen && !man.is_here()).count();
-        assert_eq!(gone, war.battle().runners_out());
+        // Only someone who was hit in the leg on the way needs longer.
+        let mut late = war.battle().fighters().iter();
+        assert!(
+            late.all(|man| !man.is_a_runner() || !man.is_here() || man.wounds.leg || man.fallen)
+        );
         chasing += usize::from(gone > 0);
     }
     assert!(chasing >= 3, "{chasing}");

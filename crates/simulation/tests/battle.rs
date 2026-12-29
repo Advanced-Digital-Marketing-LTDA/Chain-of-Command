@@ -449,9 +449,11 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
         // Finns keep their place in the list, so none of them gets up again.
         assert!(index >= 40 || man.fallen || !fallen_before[index]);
         let step = man.spot.distance(man.was);
-        // Men who go after a tank run, and so do Soviets who are close enough to storm the trench.
+        // Runners are the fastest. Men who go after a tank run, and so do Soviets who are close enough to storm the trench.
         let close = |finn: &Fighter| !is_soviet(finn.role) && finn.was.distance(man.was) <= 31.0;
-        let fastest = if !is_soviet(man.role) {
+        let fastest = if man.is_a_runner() {
+            3.5
+        } else if !is_soviet(man.role) {
             3.0
         } else if battle.fighters().iter().any(close) {
             2.5
