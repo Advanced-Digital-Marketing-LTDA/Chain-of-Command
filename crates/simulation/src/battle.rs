@@ -719,9 +719,10 @@ impl Battle {
     pub(crate) fn begins_from(&mut self, side: Side, (men, tanks): (&[Spot], &[Spot])) {
         let is_soviet = side == Side::Soviets;
         let waits = self.they_stay_at.is_some();
-        let its = self.fighters.iter_mut().filter(|man| {
-            !man.fallen && man.role.is_soviet() == is_soviet && !matches!(man.role, Role::Runner)
-        });
+        let its = self
+            .fighters
+            .iter_mut()
+            .filter(|man| man.role.is_soviet() == is_soviet && !matches!(man.role, Role::Runner));
         for (man, spot) in its.zip(men) {
             (man.spot, man.was) = (*spot, *spot);
             if is_soviet {

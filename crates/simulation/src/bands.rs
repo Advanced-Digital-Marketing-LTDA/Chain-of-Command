@@ -425,6 +425,13 @@ impl Front {
             self.is_let_go(&band);
             return;
         };
+        // Whoever has fallen in the sector lies where he really was.
+        let men = band.battle.fighters[band.first()..].iter().enumerate();
+        for (index, man) in men.skip(formation.men) {
+            let place = formation.place_in_the_ranks(index);
+            let there = band.site.point(man.spot);
+            self.sector.fell_there(band.name(), place, there);
+        }
         match band.who {
             Who::Soviets(group) => {
                 let morale = self.sector.soviets()[group].morale;
@@ -641,6 +648,27 @@ mod tests {
             fallen += 50 - soviets(&front);
         }
         assert!(finns > 12 && fallen > 12, "{finns} {fallen}");
+    }
+
+    #[test]
+    fn whoever_falls_to_a_far_shell_lies_where_he_was() {
+        let mut front = behind_the_lines(1, 60.0);
+        for man in &mut front.bands[0].battle.fighters {
+            man.spot.x += 30.0;
+        }
+        let band = &front.bands[0];
+        let men = band.battle.fighters[48..].iter();
+        let before: Vec<Point> = men.map(|man| band.site.point(man.spot)).collect();
+        front.sector.army.groups[0].men = 47;
+        let dead = front.others_dead().len();
+        front.sector.soviets_fall(0, 3);
+        front.keeps_the_bands();
+        assert_eq!(front.bands[0].battle.fighters.len(), 48);
+        let dead = &front.others_dead()[dead..];
+        assert_eq!(dead.len(), 3);
+        for (was, body) in before.iter().zip(dead) {
+            assert!(was.distance(body.at) < 0.1);
+        }
     }
 
     #[test]

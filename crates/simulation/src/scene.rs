@@ -208,7 +208,7 @@ impl Formation {
     }
 
     /// The man with this number among those who are left, counted with the gaps.
-    fn place_in_the_ranks(&self, man: usize) -> usize {
+    pub(crate) fn place_in_the_ranks(&self, man: usize) -> usize {
         if let Some(it) = self.stand.get(man) {
             return it.place;
         }
@@ -285,7 +285,7 @@ pub struct Dead {
 pub(crate) struct TheDead {
     all: Vec<Dead>,
     /// Those who fell in their places just now: their group, their place and where that is.
-    in_the_ranks: Vec<(usize, usize, Point)>,
+    in_the_ranks: Vec<((Side, usize), usize, Point)>,
 }
 
 impl TheDead {
@@ -297,7 +297,7 @@ impl TheDead {
     pub fn fell(&mut self, left: &Formation, fallen: usize) {
         let ranks = (left.men..left.men + fallen).map(|man| left.place_in_the_ranks(man));
         let ranks: Vec<_> = ranks
-            .map(|place| (left.number, place, left.at_the_place(place)))
+            .map(|place| ((left.side, left.number), place, left.at_the_place(place)))
             .collect();
         self.lie_at(left.side, ranks.iter().map(|it| it.2));
         self.in_the_ranks.extend(ranks);
@@ -310,17 +310,21 @@ impl TheDead {
         self.all.drain(..too_many);
     }
 
-    /// Whoever had this place in the ranks and has just fallen was still on his way to it.
-    pub fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) {
-        let (side, number) = who;
-        let fell = self.in_the_ranks.iter();
-        let fell = fell.filter(|it| (it.0, it.1) == (number, place));
-        for (_, _, at) in fell {
-            let body = Dead { side, at: *at };
-            if let Some(dead) = self.all.iter_mut().rfind(|it| **it == body) {
-                dead.at = there;
-            }
+    /// Whoever had this place in the ranks and has just fallen was still on his way to it. Returns whether
+    /// anyone has fallen there.
+    pub fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) -> bool {
+        let mut fell = self.in_the_ranks.iter();
+        let Some((_, _, at)) = fell.find(|it| (it.0, it.1) == (who, place)) else {
+            return false;
+        };
+        let body = Dead {
+            side: who.0,
+            at: *at,
+        };
+        if let Some(dead) = self.all.iter_mut().rfind(|it| **it == body) {
+            dead.at = there;
         }
+        true
     }
 
     /// The sector goes on.

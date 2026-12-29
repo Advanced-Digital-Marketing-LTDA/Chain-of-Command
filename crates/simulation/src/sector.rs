@@ -1120,8 +1120,8 @@ impl Sector {
     }
 
     /// Whoever fell in his place in the ranks was still on his way there.
-    pub(crate) fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) {
-        self.dead.fell_there(who, place, there);
+    pub(crate) fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) -> bool {
+        self.dead.fell_there(who, place, there)
     }
 
     pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
