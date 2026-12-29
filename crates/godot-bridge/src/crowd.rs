@@ -64,6 +64,15 @@ fn who(one: usize, other: usize) -> f32 {
     ((one * 31 + other) as f32 * 0.618_034).fract()
 }
 
+/// The rows of a MultiMesh with custom data: where he is, the pose, the speed and his own number.
+fn numbers(men: impl Iterator<Item = Man>) -> PackedFloat32Array {
+    let numbers = men.flat_map(|man| {
+        let place = rows(man.at).into_iter().flatten();
+        place.chain([man.pose, man.speed, man.who, 0.0])
+    });
+    numbers.collect()
+}
+
 fn kind_of(fighter: &Fighter) -> &'static str {
     match fighter.role {
         _ if fighter.by_hand => "player",
@@ -84,11 +93,25 @@ impl WarSession {
     fn people(&self, kind: GString, around: Vector2, from: f32, to: f32) -> PackedFloat32Array {
         let men = self.men(&kind.to_string(), around, to).into_iter();
         let men = men.filter(|man| man.is_within(around, [from, to]));
-        let numbers = men.flat_map(|man| {
-            let place = rows(man.at).into_iter().flatten();
-            place.chain([man.pose, man.speed, man.who, 0.0])
+        numbers(men)
+    }
+
+    /// The same for the Soviets, without the living whom no Finn sees. This is how far a Finn sees, in metres.
+    #[func]
+    fn soviets_seen(&self, around: Vector2, from: f32, to: f32, sight: f32) -> PackedFloat32Array {
+        let finns = ["finn", "leader", "runner", "player"].iter();
+        let finns = finns.flat_map(|kind| self.men(kind, around, to));
+        let eyes: Vec<Vector3> = finns
+            .filter(|man| !man.is_dead())
+            .map(|man| man.at.origin)
+            .collect();
+        let soviets = self.men("soviet", around, to).into_iter();
+        let soviets = soviets.filter(|man| {
+            let at = man.at.origin;
+            let is_seen = man.is_dead() || eyes.iter().any(|eye| eye.distance_to(at) <= sight);
+            is_seen && man.is_within(around, [from, to])
         });
-        numbers.collect()
+        numbers(soviets)
     }
 
     /// Where the snow is red around the dead, for a flat mesh one metre in radius. It is the buffer of a

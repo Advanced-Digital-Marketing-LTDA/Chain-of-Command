@@ -8,12 +8,18 @@ const SUNSET := 15.0
 ## Hours for dusk to become night, and night to become dawn.
 const TWILIGHT := 1.0
 
-## In metres from the eye.
-const HAZE_BEGINS := 60.0
-const HAZE_ENDS := 520.0
+## How far men see in metres. At night, this is 40% of how far their rifles reach.
+const SEES_BY_DAY := 520.0
+const SEES_BY_NIGHT := 44.0
+## The haze begins at this part of that.
+const HAZE_BEGINS := 0.115
+## The haze at its end hides everything, so that it is a little further off than men can see.
+const HAZE_HIDES := 1.1
 ## From above, the snow may be as white as paper. Along the ground, its hills have to be seen.
 const EXPOSED_FROM_ABOVE := 1.0
 const EXPOSED_IN_PERSON := 0.68
+## At night, this part of it.
+const EXPOSED_BY_NIGHT := 0.6
 
 const SUN := Color(1.0, 0.85, 0.67)
 const LOW_SUN := Color(1.0, 0.6, 0.36)
@@ -27,6 +33,8 @@ const DAY_HORIZON := Color(0.76, 0.81, 0.87)
 const NIGHT_HORIZON := Color(0.11, 0.16, 0.29)
 
 var _sky := ShaderMaterial.new()
+var _is_hazy := false
+var _sight := SEES_BY_DAY
 
 @onready var _light: DirectionalLight3D = $Light
 @onready var _environment: Environment = ($World as WorldEnvironment).environment
@@ -64,6 +72,11 @@ func show_time(unix_time: int) -> void:
 	_environment.ambient_light_energy = lerpf(0.85, 0.62, day)
 	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON.lerp(Color(0.88, 0.74, 0.66), 0.55 * low), day)
 	_environment.fog_light_color = horizon
+	_sight = lerpf(SEES_BY_NIGHT, SEES_BY_DAY, day)
+	var hazy := haze()
+	_environment.fog_depth_begin = hazy.x
+	_environment.fog_depth_end = hazy.y
+	_environment.tonemap_exposure = (EXPOSED_IN_PERSON if _is_hazy else EXPOSED_FROM_ABOVE) * lerpf(EXPOSED_BY_NIGHT, 1.0, day)
 	_sky.set_shader_parameter("day", day)
 	_sky.set_shader_parameter("above", NIGHT_SKY.lerp(DAY_SKY, day))
 	_sky.set_shader_parameter("horizon", horizon)
@@ -76,6 +89,16 @@ func on_everything() -> Color:
 	return Color(minf(all.r, 1.0), minf(all.g, 1.0), minf(all.b, 1.0))
 
 
+## How far men see now, in metres.
+func sight() -> float:
+	return _sight
+
+
+## Where the haze begins and where it hides everything, in metres from the eye. There is none from above.
+func haze() -> Vector2:
+	return Vector2(HAZE_BEGINS, HAZE_HIDES) * _sight if _is_hazy else Vector2(1.0e6, 2.0e6)
+
+
 ## Shadows reach this far from the camera, in metres.
 func cast_shadows_up_to(metres: float) -> void:
 	_light.directional_shadow_max_distance = metres
@@ -83,11 +106,9 @@ func cast_shadows_up_to(metres: float) -> void:
 
 ## Haze hides where the ground that is loaded ends from someone who looks along it.
 func show_haze(is_hazy: bool) -> void:
+	_is_hazy = is_hazy
 	_environment.fog_enabled = is_hazy
-	_environment.tonemap_exposure = EXPOSED_IN_PERSON if is_hazy else EXPOSED_FROM_ABOVE
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_depth_begin = HAZE_BEGINS
-	_environment.fog_depth_end = HAZE_ENDS
 	_environment.fog_sky_affect = 0.0
 
 

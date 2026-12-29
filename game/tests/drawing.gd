@@ -37,6 +37,13 @@ func _run() -> void:
 		if _trees_on(_battlefield._pieces[corner]) != WarSession.tree_places(corner, LandMesh.SIDE).size():
 			_check(false, "the ground has the trees of the map at %s" % corner)
 
+	var light: Daylight = game.get_node("Daylight")
+	light.show_time(12 * 3600)
+	_check(light.sight() == Daylight.SEES_BY_DAY, "men see far at noon")
+	for hour: float in [0.0, 8.25, 16.0, 23.0]:
+		light.show_time(int(hour * 3600))
+		_check(is_equal_approx(light.sight(), Daylight.SEES_BY_NIGHT), "and only as far as the AI at %.2f" % hour)
+
 	var width := WarSession.strongpoint_widths()[0]
 	var whole := WorksMesh.posts(width, []).size()
 	_check(WorksMesh.posts(width, [0.0]).size() < whole, "flattened barbed wire has fewer posts")

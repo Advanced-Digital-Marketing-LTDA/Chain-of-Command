@@ -94,6 +94,7 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 	await _listen_to_the_fight()
+	_look_for_soviets_in_the_dark()
 
 	var lied := false
 	var platoon := war.own_platoon()
@@ -166,6 +167,15 @@ func _listen_to_the_fight() -> void:
 	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = true
 	check(not AudioServer.is_bus_mute(0), "and on again")
 	game.toggle_pause()
+
+
+func _look_for_soviets_in_the_dark() -> void:
+	var war: WarSession = game.war
+	var at := war.player_spot()
+	var seen := func(sight: float) -> int: return war.soviets_seen(at, 0.0, 600.0, sight).size() / Men.ROW
+	var everyone := war.people("soviet", at, 0.0, 600.0).size() / Men.ROW
+	check(seen.call(2000.0) == everyone, "every Soviet is drawn whom a Finn sees")
+	check(seen.call(0.0) < everyone and seen.call(0.0) <= seen.call(Daylight.SEES_BY_NIGHT), "but not those who come unseen")
 
 
 func _shots_heard(sounds: Sounds) -> int:

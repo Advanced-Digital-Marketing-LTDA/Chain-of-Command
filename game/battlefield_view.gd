@@ -41,6 +41,8 @@ var engines: Dictionary[String, PackedVector3Array] = {"tank": PackedVector3Arra
 ## What was fired and what has burst, as the war gave it last.
 var gunfire := PackedFloat32Array()
 var bursts := PackedVector4Array()
+## How far men see now, in metres.
+var sight := INF
 ## The hulls and turrets of the tanks that run and of the wrecks: whether it is a T-28, a turret and a wreck.
 var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
 var _blood := MultiMeshInstance3D.new()
@@ -106,9 +108,9 @@ func _ready() -> void:
 
 
 ## How light smoke is at this time of the day.
-func light_up(light: Color) -> void:
-	_bursts.light_up(light)
-	_gunfire.light_up(light)
+func light_up(light: Color, haze: Vector2) -> void:
+	_bursts.light_up(light, haze)
+	_gunfire.light_up(light, haze)
 
 
 ## Loads the ground around a place that the camera looks at, by its x and z.
@@ -165,7 +167,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
 	var close := maxf(Men.DETAILED_WITHIN, minf(shown, 2.0 * Men.DETAILED_WITHIN))
 	for kind in KINDS:
-		_people[kind].show_men(war.people(kind, around, 0.0, close), war.people(kind, around, close, PEOPLE_WITHIN), war.seconds())
+		_people[kind].show_men(_who_is_seen(war, kind, around, [0.0, close], in_first_person), _who_is_seen(war, kind, around, [close, PEOPLE_WITHIN], in_first_person), war.seconds())
 	_people["leader"].visible = not (in_first_person and war.post() == "platoon_leader")
 	_fill(_blood.multimesh, war.blood(around, PEOPLE_WITHIN))
 	var chosen: Array[Transform3D] = []
@@ -303,6 +305,13 @@ func _fill(copies: MultiMesh, buffer: PackedFloat32Array) -> void:
 	copies.instance_count = buffer.size() / PLACE
 	if not buffer.is_empty():
 		copies.buffer = buffer
+
+
+## From above, the dark hides the Soviets whom no Finn sees. In first person, the haze hides them.
+func _who_is_seen(war: WarSession, kind: String, around: Vector2, away: Array[float], in_first_person: bool) -> PackedFloat32Array:
+	if kind == "soviet" and not in_first_person and sight < Daylight.SEES_BY_DAY:
+		return war.soviets_seen(around, away[0], away[1], sight)
+	return war.people(kind, around, away[0], away[1])
 
 
 ## Where the copies in this buffer are.

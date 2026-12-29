@@ -53,8 +53,8 @@ func _init() -> void:
 	add_child(_puffs)
 
 
-func light_up(light: Color) -> void:
-	_puffs.light_up(light)
+func light_up(light: Color, haze: Vector2) -> void:
+	_puffs.light_up(light, haze)
 
 
 ## Draws the shots as `WarSession.gunfire` gives them, for a camera that shows this many metres.
@@ -144,6 +144,8 @@ func _ball(color: Color) -> SphereMesh:
 func _of(color: Color, shading: BaseMaterial3D.ShadingMode) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = shading
+	# Fire is seen from far off in the dark.
+	material.disable_fog = shading == BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_color = color
 	return material
 

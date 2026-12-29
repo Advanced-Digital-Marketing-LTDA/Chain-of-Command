@@ -35,10 +35,26 @@ func _init() -> void:
 	white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	white.albedo_color = Color(0.95, 0.97, 1.0, 0.8)
 	white.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	white.distance_fade_min_distance = 0.3
-	white.distance_fade_max_distance = 1.2
+	white.distance_fade_min_distance = 0.8
+	white.distance_fade_max_distance = 2.5
+	white.albedo_texture = _round()
 	flake.material = white
 	draw_pass_1 = flake
+
+
+## A soft round spot.
+func _round() -> GradientTexture2D:
+	var fades := Gradient.new()
+	fades.set_color(0, Color.WHITE)
+	fades.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var spot := GradientTexture2D.new()
+	spot.gradient = fades
+	spot.width = 16
+	spot.height = 16
+	spot.fill = GradientTexture2D.FILL_RADIAL
+	spot.fill_from = Vector2(0.5, 0.5)
+	spot.fill_to = Vector2(1.0, 0.5)
+	return spot
 
 
 ## Around this place, for as long as the war isn't paused.

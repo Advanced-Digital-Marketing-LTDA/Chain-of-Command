@@ -23,9 +23,11 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## How light everything is that doesn't glow.
-func light_up(light: Color) -> void:
-	(multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("light", light)
+## How light everything is that doesn't glow, and from where to where the haze hides it, in metres.
+func light_up(light: Color, haze: Vector2) -> void:
+	var material: ShaderMaterial = multimesh.mesh.surface_get_material(0)
+	material.set_shader_parameter("light", light)
+	material.set_shader_parameter("haze", haze)
 
 
 func clear() -> void:

@@ -31,8 +31,8 @@ func _init() -> void:
 		add_child(light)
 
 
-func light_up(light: Color) -> void:
-	_puffs.light_up(light)
+func light_up(light: Color, haze: Vector2) -> void:
+	_puffs.light_up(light, haze)
 
 
 ## Each burst is where it is, with the seconds since it landed as w.

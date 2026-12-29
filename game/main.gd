@@ -642,7 +642,8 @@ func _zoom(by: float) -> void:
 func _show_war(delta: float) -> void:
 	var time := war.unix_time()
 	_daylight.show_time(time)
-	_battlefield.light_up(_daylight.on_everything())
+	_battlefield.light_up(_daylight.on_everything(), _daylight.haze())
+	_battlefield.sight = _daylight.sight()
 	_hud.show_clock(time, war.speed(), war.is_paused())
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():

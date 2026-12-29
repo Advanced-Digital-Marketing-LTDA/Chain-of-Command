@@ -143,6 +143,7 @@ Within 1 km of the player, every soldier of both sides fights as a single man. F
 Both views use one set of simple low-poly models. The dead stay on the ground, with a little blood and no gore. Men and trees far away have fewer corners, so that the battle runs at 60 frames a second.
 
 - Snow falls, the low winter sun throws long shadows, and shells throw up earth and smoke.
+- From 16:00 to 08:15 men fade into the dark at 44 metres, 40% of how far their rifles reach. From above, living Soviets are only drawn within 44 metres of a Finn then. Muzzle flashes, tracers and explosions are seen from farther off.
 - Shots and shells sound from where they are, and later the farther off they are: sound travels 320 metres a second. From far away only the deep notes and the echo are left.
 - A bullet that passes within 4 metres is heard.
 - The fight can be heard at normal speed only.
