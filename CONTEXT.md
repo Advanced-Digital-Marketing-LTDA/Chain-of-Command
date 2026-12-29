@@ -144,6 +144,14 @@ _Avoid_: Debrief, summary
 A sortie that a Division General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.
 _Avoid_: Airstrike ability, air support power
 
+**Special Mission**:
+A task behind the enemy's lines, such as sabotage or an ambush, that a commander gives to a small team.
+_Avoid_: Covert op, commando raid, quest
+
+**Modifier**:
+A lasting effect of something that happened in the War on a place or a group, with a cause, a size and an end. It covers only what the game doesn't count as men, goods or equipment.
+_Avoid_: Buff, debuff, bonus
+
 **Supply**:
 The ammunition, food, fuel and winter equipment that units consume and that must physically reach them.
 _Avoid_: Logistics points, resources, economy

@@ -23,7 +23,7 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | 2. After the pilot | Soldier first, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
 | 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today |
 | 4. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
-| 5. Larger Wars | All eight | Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
+| 5. Larger Wars | All eight | [Stealth, special missions, air command and their consequences](phase-5.md), Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
 
 The player's side in the Winter War is always Finland.
 
@@ -76,7 +76,7 @@ Logistics has to be modeled very well, at every level. [Logistics](logistics.md)
 
 ## Air force and navy
 
-- **Air force:** comes in phase 2. It has no generals of its own at first. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md). [Air and weather](#air-and-weather) has the rules.
+- **Air force:** comes in phase 2. It has no generals of its own at first. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md). [Air and weather](#air-and-weather) has the rules. In phase 5, each general picks [targets of their own](phase-5.md#air-command).
 - **Navy:** not in the game yet, so it has no generals either.
 
 ## Air and weather
