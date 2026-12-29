@@ -1,7 +1,7 @@
 //! Everyone as they are drawn: where each man is, in which pose, and how fast he moves.
 
 use godot::prelude::*;
-use simulation::{Battle, Cover, Fighter, Formation, Role, Side, Site, UnitBattle, War};
+use simulation::{Battle, Cover, Fighter, Others, Role, Side, Site, War};
 
 use crate::land::{drawn, facing, point_under};
 use crate::others::IN_A_TRENCH;
@@ -170,9 +170,9 @@ impl WarSession {
             men.extend(wanted.map(|(index, man)| self.fighter(battle, site, index, man)));
         }
         if let Some(side) = side {
-            let near = self.near_with_speed(around, within);
-            let near = near.filter(|(it, _)| it.side == side);
-            men.extend(near.flat_map(|(it, speed)| in_formation(&it, speed)));
+            let near = self.near_with_strides(around, within);
+            let near = near.filter(|it| it.formation.side == side);
+            men.extend(near.flat_map(|it| in_formation(&it)));
             let dead = self.session.front().others_dead().iter().enumerate();
             let dead = dead.filter(|(_, it)| it.side == side);
             men.extend(dead.map(|(index, it)| {
@@ -225,49 +225,44 @@ impl WarSession {
         }
     }
 
-    /// The formations this close by, and how fast each of them moves.
-    fn near_with_speed(
-        &self,
-        around: Vector2,
-        within: f32,
-    ) -> impl Iterator<Item = (Formation, f32)> {
+    /// The groups this close by, and how each of their men moves.
+    fn near_with_strides(&self, around: Vector2, within: f32) -> impl Iterator<Item = Others> {
         let around = point_under(around.x, around.y);
         // Its last men are far behind the first ones.
         let within = within + 100.0;
-        let seconds = UnitBattle::PIECE as f32 / War::STEPS_PER_SECOND as f32;
-        let all = self.others_with_steps();
-        let near = all.filter(move |(it, _)| it.at.distance(around) <= within);
-        near.map(move |(it, moved)| (it, moved / seconds))
+        let all = self.others_with_strides().into_iter();
+        all.filter(move |it| it.formation.at.distance(around) <= within)
     }
 }
 
-fn in_formation(formation: &Formation, speed: f32) -> Vec<Man> {
-    let moves = speed > STANDS;
-    let bearing = if formation.runs_back {
-        formation.faces + std::f32::consts::PI
-    } else {
-        formation.faces
-    };
-    let (pose, above) = if formation.lies_down {
-        (Pose::Prone, 0.0)
-    } else if formation.in_a_trench {
-        (Pose::InTrench, FLOOR)
-    } else if formation.shoots && !moves {
-        (Pose::Aims, 0.0)
-    } else {
-        (Pose::Ready, 0.0)
-    };
-    let speed = if formation.lies_down || formation.in_a_trench {
-        0.0
-    } else {
-        speed
-    };
-    let men = formation.men_in_it().enumerate();
-    men.map(|(index, man)| Man {
-        at: Transform3D::new(facing(bearing), drawn(man, above)),
-        pose: pose as u8 as f32,
-        speed,
-        who: who(formation.number, index),
+fn in_formation(others: &Others) -> Vec<Man> {
+    let formation = &others.formation;
+    let men = formation.men_in_it().zip(&others.strides).enumerate();
+    men.map(|(index, (man, (speed, ahead)))| {
+        let moves = *speed > STANDS;
+        let bearing = if moves { *ahead } else { formation.faces };
+        let (pose, above) = if moves {
+            let above = if formation.in_a_trench {
+                IN_A_TRENCH
+            } else {
+                0.0
+            };
+            (Pose::Ready, above)
+        } else if formation.lies_down {
+            (Pose::Prone, 0.0)
+        } else if formation.in_a_trench {
+            (Pose::InTrench, FLOOR)
+        } else if formation.shoots {
+            (Pose::Aims, 0.0)
+        } else {
+            (Pose::Ready, 0.0)
+        };
+        Man {
+            at: Transform3D::new(facing(bearing), drawn(man, above)),
+            pose: pose as u8 as f32,
+            speed: *speed,
+            who: who(formation.number, formation.stand[index].place),
+        }
     })
     .collect()
 }

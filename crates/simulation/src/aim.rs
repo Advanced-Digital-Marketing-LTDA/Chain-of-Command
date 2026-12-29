@@ -273,6 +273,8 @@ pub(crate) mod tests {
             lies_down: false,
             runs_back: false,
             gaps: Vec::new(),
+            stand: Vec::new(),
+            tanks_stand: Vec::new(),
         };
         change(&mut group);
         battle.works = Works::on(site);
