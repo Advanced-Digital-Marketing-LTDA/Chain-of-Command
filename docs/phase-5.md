@@ -213,6 +213,63 @@ The dead, the prisoners and the wounded leave what they carried, too.
 - It builds on the trains, railheads and raids of [phase 2](winter-war-plan.md#8-trains-railheads-and-raids). The count has to be right there already, because this only adds a new way for goods to change hands.
 - Every capture is an event with a cause in the [consequences](#consequences-on-all-eight-levels), so a general can see which lost depot is feeding the enemy.
 
+## Motti and the war's other tactics
+
+Andrew asked for this on 29 December 2026: every tactic that was really used in this war, above all the Finnish motti. They happen on the wider map, while troops march to battles. A battle for a position keeps [the tactics it has](situation-map.md), because nobody can win one by sitting on the road.
+
+"Motti" is Finnish for a stack of firewood. The Finns cut a long column on a forest road into pieces, surrounded each piece and finished them one at a time.
+
+### Why columns are stuck on the road
+
+- **Few roads:** in the woods north of Lake Ladoga, one narrow road may have to carry a whole division. At Raate, the 44th Division was [strung out over nearly 20 miles](https://apps.dtic.mil/sti/pdfs/ADA528263.pdf), about 30 km, and could hardly use its 50 tanks.
+- **Tanks, trucks and guns** can't leave the road where the woods are thick or the snow is deep.
+- **Soldiers** without ski training stay within a few hundred metres of the road. The 44th Division had skis, but nobody had been trained to use them.
+- **The cold** kills and cripples whoever is off the road without a fire, a tent or winter equipment. Some Soviet units had [10% frostbite before they crossed the border](https://en.wikipedia.org/wiki/Winter_War).
+- **Ice** depends on how thick it is that day. It is too thin for tanks early in the winter. In March 1940 it [carried heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)) across Viipuri Bay, although the Finns sawed and blew it up.
+
+These are rules of the ground, the snow and the men's training, not a rule about Soviets. Troops who learn to ski, such as the [Dolin ski brigade](https://en.wikipedia.org/wiki/Dolin_Ski_Brigade), can leave the road.
+
+### How a motti goes
+
+1. **Scout:** [ski Patrols](https://www.thenomadtoday.com/articulo/finland/how-finns-used-motti-tactic-to-entrap-soviets-in-winter-war/20191215221904003769.html) find out how long the column is, where it has gaps, and where its guns, tanks and field kitchens are.
+2. **Block:** a roadblock stops the head of the column, and another one closes the road behind it.
+3. **Cut:** ski troops come out of the woods at several places at once and split the column into pieces.
+4. **Starve:** the pieces get no Supply. Raids go for field kitchens, fires and radios, so hunger, cold and lost sleep do the work.
+5. **Finish:** the smallest and weakest piece first. Strong ones, with dug-in tanks, are left to the cold.
+
+The player can order this as a Division General or above, for a road and a column on the Situation Map. As Platoon Leader, Squad Leader or Soldier, they fight one of its cuts, blocks or raids.
+
+### What the surrounded side can do
+
+- **Hold out,** with tanks dug in as bunkers. The 54th Division at Kuhmo held [a stretch of 28 miles until the peace](https://en.wikipedia.org/wiki/Battle_of_Kuhmo), about 45 km, supplied from the air.
+- **Break out** along the road or through the woods, and leave the heavy equipment behind.
+- **Be relieved** from outside. Both attempts at Kuhmo failed.
+- **Surrender,** once Morale breaks.
+
+Whatever is left behind goes to the [captured supplies](#captured-supplies).
+
+### When it isn't possible
+
+- On the Karelian Isthmus, with its many roads, open fields and unbroken line, there is rarely a column to cut.
+- Against a column that guards its flanks, clears the woods beside the road and keeps its pieces close together, a cut costs the Finns more than it brings. A skilled Soviet general does this more often.
+- A motti ties down Finnish troops, too. Every one that holds out keeps them away from the next battle.
+
+### The other tactics
+
+| Side | Tactic |
+| --- | --- |
+| Finns | Delay from the border: mines, trees felled across the road, burned villages and blown bridges |
+| Finns | Clear a [ski track or an ice road](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/) through the woods beside the enemy's road, and move and supply troops on it |
+| Finns | Hit a column [from the flank along its whole length](https://lonesentry.com/articles/ttt08/finnish-tactics.html), and be gone before it answers |
+| Finns | Keep the enemy from lighting fires, while the own men warm up in heated dugouts |
+| Soviets | March deep into Finland in long columns on every road there is, to cut the country in two |
+| Soviets | Go around the end of a line over the ice, once it is thick enough |
+| Soviets | From February 1940: long bombardments, then tanks, infantry and guns that [attack together](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/), again and again |
+
+As in the pilot, a general's skill decides how often they use the good ones. The numbers of men stay historical.
+
+Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) from their Supply. This adds the deliberate way of doing it, step by step and at every level.
+
 ## Order of work
 
 1. **Being seen and heard,** because special missions depend on it.
@@ -221,6 +278,7 @@ The dead, the prisoners and the wounded leave what they carried, too.
 4. **Air command.**
 5. **Engineers who repair bunkers.**
 6. **Captured supplies.** They need only phase 2, so they can also come earlier.
+7. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
@@ -230,5 +288,7 @@ This order, the tables of who commands what and the size of each effect are prop
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
 - The real targets of the Finnish bombers for each day of the war.
 - How much a retreating unit really burned or took along, and how long that takes.
+- How thick the ice was in each month, and what it carried.
+- A complete list of tactics for each side and month of the war, with sources.
 - Which Finnish and Soviet guns could fire each other's shells.
 - Real distances for being heard in each stance, on snow and on bare ground.

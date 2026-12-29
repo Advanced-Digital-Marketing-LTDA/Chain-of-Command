@@ -47,6 +47,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **[Air command](phase-5.md#air-command):** strategic targets for the Supreme Commander, and tactical ones for the generals below.
 - **[Consequences on all eight levels](phase-5.md#consequences-on-all-eight-levels):** one system of Modifiers carries every success and loss up and down the chain of command.
 - **[Captured supplies](phase-5.md#captured-supplies):** whoever overruns a depot, strong point, town or convoy takes what is really left there.
+- **[Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics):** columns stuck on forest roads are blocked, cut into pieces, starved and finished one by one.
 - **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
 - **After that,** all of Europe, then Asia and the rest of the world.
 - **A playable air force and the navy,** where a Theater needs them.
