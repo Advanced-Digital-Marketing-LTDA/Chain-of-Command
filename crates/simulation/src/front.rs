@@ -511,6 +511,8 @@ impl Front {
         self.remembers_the_player();
         let (Seat::Platoon(unit, index) | Seat::Squad(unit, index, _)) = seat else {
             self.leaves_the_platoon();
+            // Nobody sees where they go from now on.
+            self.ranks.clear();
             self.seat = seat;
             return;
         };
@@ -536,6 +538,9 @@ impl Front {
         };
         self.is_lined_up = false;
         self.war.battle.departed = Default::default();
+        if !was_led {
+            self.ranks_go_on();
+        }
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -660,6 +665,11 @@ impl Front {
         (self.post, self.follows) = (self.home, None);
         self.site = Site::in_the_country(at, SOUTH);
         self.goes_on_from(at);
+        let who = (Side::Finns, platoon.0 * crate::PLATOONS + platoon.1);
+        if let Some((men, _)) = self.takes_from_the_ranks(who) {
+            let men: Vec<Spot> = men.into_iter().map(|at| self.site.spot(at)).collect();
+            self.war.battle.begins_from(Side::Finns, (&men, &[]));
+        }
     }
 
     /// The platoon stands here now, and nobody is fighting it.

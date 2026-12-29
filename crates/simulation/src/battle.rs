@@ -755,7 +755,7 @@ impl Battle {
             stays
         });
         for tank in self.tanks.iter_mut().filter(|tank| tank.runs()) {
-            departed.tanks.push(tank.spot);
+            departed.tanks.push((tank.spot, tank.returns()));
             tank.leaves();
         }
         if self.next_wave_at != u64::MAX {
@@ -2575,7 +2575,7 @@ impl Battle {
             let home = fighter.goes_home && fighter.spot.z <= -EDGE;
             let stays = fighter.fallen || !(home || past(fighter));
             if !stays && in_the_sector {
-                departed.men.push((fighter.spot, home));
+                departed.men.push((fighter.spot, fighter.goes_home));
             }
             stays
         });
@@ -3211,6 +3211,22 @@ mod tests {
             now += 1;
             assert!(battle.wave_left().0 <= 30);
         }
+    }
+
+    #[test]
+    fn a_beaten_soviet_past_the_line_goes_home() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(40, 0, random);
+        battle.step(0, random);
+        let its = battle.fighters.iter_mut();
+        let mut its = its.filter(|man| man.role.is_soviet());
+        let past = Spot::new(0.0, BEHIND_THE_LINE + 1.0);
+        for goes_home in [true, false] {
+            let man = its.next().expect("40 of them attack");
+            (man.spot, man.goes_home) = (past, goes_home);
+        }
+        battle.settle_wave(&mut Vec::new());
+        assert_eq!(battle.departed.men, [(past, true), (past, false)]);
     }
 
     /// A strongpoint whose men keep down while this many attack it.
