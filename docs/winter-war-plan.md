@@ -32,10 +32,10 @@ So the whole war is up to about 61 times the pilot. This is what that means, mea
 | One day of war | 0.7 to 1.0 s | About 55 s | Under 90 s at the highest speed, 960×, with drawing on top |
 | All 105 days, for one balance test | | About 95 minutes | Under 10 minutes on four cores |
 | The longest single step | 3.5 ms | Up to 0.2 s, if all plan at once | Under 4 ms |
-| A saved game | 0.9 MB after one day, 2.7 MB after four | About 4 GB after 105 days, if it keeps growing like that | Under 50 MB |
+| A saved game | 0.9 MB after one day, 2.7 MB after four | About 4 GB after 105 days, if it keeps growing like that | Under 50 MB, before saves come back |
 
 - **Speed** is within reach, as long as each part of the front only looks at its own neighbours. It needs several cores, and quiet parts that cost almost nothing.
-- **Saves** are the real problem. The stored causes add about 0.6 MB a day. Without them a save stays at 0.45 MB, which is 27 MB for 61 pilots. So old events have to be summed up.
+- **Saves** are the real problem, so the full war has none at first. Andrew decided this on 29 December 2026. They come back once the wider monitoring system that is being built can keep them small. The stored causes add about 0.6 MB a day. Without them a save stays at 0.45 MB, which is 27 MB for 61 pilots.
 - **At 960×,** 105 days take 2 hours and 40 minutes. That fits the 4 to 6 hours planned for a War in the upper Posts.
 
 ## Steps
@@ -68,11 +68,11 @@ The rules stop being written for Summa alone. The ground, the starting places, t
 - Units see, fight and move across the border between two Sectors.
 - Sectors are calculated on several cores, and the same seed still gives the same War.
 - A quiet Sector costs almost nothing.
-- Events that nothing follows from any more are summed up in the save.
+- The full war can't be saved yet, so closing the game ends it.
 
 This is the largest risk of phase 2, so it comes before anything is built on it.
 
-**Done when:** Summa still plays exactly as before, and 61 copies of it run side by side at 960× and 60 frames per second on Andrew's machine, within the limits in the table above. **This is the first point to stop or change the plan.**
+**Done when:** Summa still plays exactly as before, and 61 copies of it run side by side at 960× and 60 frames per second on Andrew's machine, within the limits for speed in the table above. **This is the first point to stop or change the plan.**
 
 ### 4. The ground of the Isthmus
 
@@ -172,7 +172,7 @@ Whole Wars are played by AI generals, many times, and the skill, tactics and oth
 - **Two starts:** the Battle of Summa stays as a War of its own beside the full one. It keeps its own balance, and shows whether a new step has broken something.
 - **Both sides** follow every new rule, and the AI commanders know it.
 - **Tests:** functional, property and mutation tests, with the same goal of 80%. Whole Wars are too long for a pull request, so those tests run at night.
-- **Saves** from an older build can't be loaded, as in the pilot.
+- **Saves:** the Battle of Summa keeps them, and those from an older build can't be loaded, as in the pilot. The full war gets them once the monitoring system can keep them small.
 - **Frame rate:** every build holds 60 frames per second on Andrew's machine.
 
 ## What Andrew still has to decide
