@@ -14,6 +14,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
+- [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step

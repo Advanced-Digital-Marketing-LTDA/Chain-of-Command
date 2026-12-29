@@ -554,7 +554,7 @@ impl Sector {
         };
         if slows > 1.0 && truck.side == Side::Finns {
             for (road, held_up) in self.convoys.held_up.iter_mut().enumerate() {
-                if self.land.ground.from_road(road, from) <= ON_A_ROAD {
+                if self.land.ground.away_from_road(road, from) <= ON_A_ROAD {
                     *held_up += UnitBattle::PIECE;
                 }
             }
@@ -1506,7 +1506,7 @@ mod tests {
                 .flatten()
                 .all(|end| Point::from(*end).distance(bend) <= 301.0)
         );
-        assert!(Land::summa().ground.from_road(0, bend) < 1.0);
+        assert!(Land::summa().ground.away_from_road(0, bend) < 1.0);
         let in_front = Point {
             east: 3_650.0,
             north: 900.0,

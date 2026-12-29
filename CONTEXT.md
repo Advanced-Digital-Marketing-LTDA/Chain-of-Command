@@ -45,7 +45,7 @@ A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
 **Sector**:
-The part of the front that a Division General commands in the pilot: the ground around Summa and Lähde, its Units and their artillery.
+The part of the front that a Division General commands, with its ground, its Units and their artillery. The pilot has one, around Summa and Lähde. A whole front is many of them [side by side](docs/sectors.md).
 _Avoid_: Zone, region, area
 
 **Unit**:

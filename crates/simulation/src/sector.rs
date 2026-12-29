@@ -2616,6 +2616,80 @@ mod tests {
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
 
+    /// A Sector with another Summa to the east of it, and nobody close to the border.
+    fn with_a_neighbour(seed: u64) -> Sector {
+        let bearings = crate::Bearings {
+            east: Terrain::WIDTH,
+            ..crate::Bearings::default()
+        };
+        let mut sector = Sector::at(Land::summa().beside(&[(bearings, Land::summa())]), seed);
+        for group in &mut sector.army.groups {
+            group.at.east = group.at.east.min(2_000.0);
+        }
+        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+            platoon.at.east = platoon.at.east.min(2_000.0);
+        }
+        sector
+    }
+
+    #[test]
+    fn those_beyond_the_border_see_and_are_seen() {
+        let mut sector = with_a_neighbour(1);
+        let border = Point {
+            east: Terrain::WIDTH as f32 - 50.0,
+            north: 2_500.0,
+        };
+        let beside = |east: f32, north: f32| Point {
+            east: border.east + east,
+            north: border.north + north,
+        };
+        assert!(!sector.any_finn_sees(border) && !sector.is_cut_off(border));
+        sector.beyond.finns = vec![(beside(100.0, 0.0), 30)];
+        assert!(sector.any_finn_sees(border));
+        // Soviets of the neighbour behind and in front of someone cut them off.
+        let mut group = sector.army.groups[0].clone();
+        assert!(group.is_there() && group.men > 0);
+        group.at = beside(100.0, 300.0);
+        sector.beyond.soviets = vec![group.clone()];
+        assert!(!sector.is_cut_off(border));
+        group.at = beside(100.0, -300.0);
+        sector.beyond.soviets.push(group);
+        assert!(sector.is_cut_off(border));
+        // So do its Finns to a group.
+        sector.army.groups[0].at = border;
+        assert!(!sector.is_group_cut_off(0));
+        sector.beyond.finns = vec![(beside(0.0, 300.0), 30), (beside(0.0, -300.0), 30)];
+        assert!(sector.is_group_cut_off(0));
+    }
+
+    #[test]
+    fn a_company_goes_across_the_border_when_it_is_ordered_to() {
+        let mut sector = with_a_neighbour(2);
+        sector.army.groups.clear();
+        let place = Place {
+            east: Terrain::WIDTH + 500,
+            north: 3_500,
+        };
+        sector.command(SectorCommand::Order {
+            unit: 0,
+            task: Task::Defend(place),
+        });
+        let is_across = |sector: &Sector| {
+            let platoons = &sector.units[0].platoons;
+            platoons
+                .iter()
+                .any(|it| it.at.distance(place.into()) < 400.0)
+        };
+        for _ in 0..crate::war::steps_in(5 * 60 * 60) {
+            sector.step();
+            if is_across(&sector) {
+                break;
+            }
+        }
+        let at: Vec<Point> = sector.units[0].platoons.iter().map(|it| it.at).collect();
+        assert!(is_across(&sector), "{at:?}");
+    }
+
     #[test]
     fn soviets_who_break_under_shells_give_up_if_they_are_surrounded() {
         for (behind, gives_up) in [(-300.0, true), (300.0, false)] {

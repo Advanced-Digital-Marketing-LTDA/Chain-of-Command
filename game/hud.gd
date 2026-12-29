@@ -24,6 +24,9 @@ const MONTHS: PackedStringArray = [
 ## The frame rates of the latest seconds, oldest first.
 var _frame_rates: Array[int] = []
 var _frames := 0
+## The longest wait of each of these seconds, and of this one.
+var _waits: Array[float] = []
+var _wait := 0.0
 var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
 var _switches: Dictionary[String, Button] = {}
@@ -33,6 +36,8 @@ var _switches: Dictionary[String, Button] = {}
 @onready var _frame_rate: Label = %FrameRate
 @onready var _pause: Button = %Pause
 @onready var _speeds: HBoxContainer = %Speeds
+@onready var _sectors: Label = %Sectors
+@onready var _sectors_panel: Control = %SectorsPanel
 @onready var _message: Label = %Message
 @onready var _message_panel: Control = %MessagePanel
 @onready var _message_timer: Timer = %MessageTimer
@@ -70,13 +75,29 @@ func _process(_delta: float) -> void:
 	if _frame_rates.size() > FRAME_RATE_SECONDS:
 		_frame_rates.pop_front()
 	_frame_rate.text = "%d fps, lowest %d" % [_frame_rates.back(), _frame_rates.min()]
+	_waits.append(_wait)
+	if _waits.size() > FRAME_RATE_SECONDS:
+		_waits.pop_front()
+	_wait = 0.0
 	_frames = 0
 	_second_began = now
+
+
+## In a whole front, how the other Sectors stand and how long the player had to wait for the war, in
+## milliseconds.
+func show_other_sectors(told: String, waited: float) -> void:
+	_wait = maxf(_wait, waited)
+	var longest := maxf(_wait, _waits.max()) if _waits else _wait
+	_sectors.text = "%s. Longest wait for the war in a frame: %.1f ms" % [told, longest]
 
 
 ## Messages stay clear of the Branch General's Orders, which are on the right.
 func keep_messages_left(left: bool) -> void:
 	_message_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
+
+
+func has_other_sectors(there_are: bool) -> void:
+	_sectors_panel.visible = there_are
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:

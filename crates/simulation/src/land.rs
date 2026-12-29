@@ -64,7 +64,7 @@ impl Terrain {
                     east: within(column, HOUSES_APART, 10.0, &mut random),
                     north: within(row, HOUSES_APART, 10.0, &mut random),
                 };
-                if self.exactly(at) == Ground::Village && self.from_a_road(at) > FROM_THE_ROAD {
+                if self.exactly(at) == Ground::Village && self.away_from_roads(at) > FROM_THE_ROAD {
                     houses.push(at);
                 }
             }
@@ -120,7 +120,7 @@ mod tests {
         assert!((20..60).contains(&houses.len()), "{}", houses.len());
         for (index, house) in houses.iter().enumerate() {
             assert_eq!(Land::summa().ground.exactly(*house), Ground::Village);
-            assert!(Land::summa().ground.from_a_road(*house) > FROM_THE_ROAD);
+            assert!(Land::summa().ground.away_from_roads(*house) > FROM_THE_ROAD);
             assert!(houses[..index].iter().all(|it| it.distance(*house) >= 20.0));
         }
     }

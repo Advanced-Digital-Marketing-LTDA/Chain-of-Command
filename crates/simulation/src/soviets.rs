@@ -337,11 +337,6 @@ impl Group {
         self.morale.is_calm() && (self.by_night || !is_dark(now))
     }
 
-    /// Whether it is where it wants to be for now.
-    pub(crate) fn stays(&self) -> bool {
-        self.way.is_empty()
-    }
-
     /// Whether nothing would come of going on now.
     pub(crate) fn has_to_wait(&self, now: u64) -> bool {
         let waits = match self.doing {

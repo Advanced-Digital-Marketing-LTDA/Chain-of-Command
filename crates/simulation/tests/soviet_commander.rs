@@ -1,6 +1,6 @@
 use simulation::{
     Alert, Answer, Claim, Ending, General, Group, Land, Place, Platoon, Report, Sector,
-    SectorCommand, Side, StrategicPoint, Task, Terrain, Unit, UnitBattle, Victory, War,
+    SectorCommand, Side, Task, Unit, UnitBattle, Victory, War,
 };
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;

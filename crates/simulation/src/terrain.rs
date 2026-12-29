@@ -326,7 +326,7 @@ impl Terrain {
 
     /// The ground at exactly this point, as the map draws it.
     pub fn exactly(&self, point: Point) -> Ground {
-        if self.from_a_road(point) <= HALF_A_ROAD {
+        if self.away_from_roads(point) <= HALF_A_ROAD {
             return Ground::Road;
         }
         match self.lies_here(point) {
@@ -360,7 +360,7 @@ impl Terrain {
     }
 
     /// How far it is from here to the middle of this road.
-    pub(crate) fn from_road(&self, road: usize, point: Point) -> f32 {
+    pub(crate) fn away_from_road(&self, road: usize, point: Point) -> f32 {
         along(&self.known.roads[road], point).1
     }
 
@@ -385,7 +385,7 @@ impl Terrain {
             .collect()
     }
 
-    pub(crate) fn from_a_road(&self, point: Point) -> f32 {
+    pub(crate) fn away_from_roads(&self, point: Point) -> f32 {
         let far = self.known.roads.iter().map(|road| along(road, point).1);
         far.fold(f32::INFINITY, f32::min)
     }
@@ -412,7 +412,7 @@ impl Terrain {
     }
 
     /// How far it is from here to the middle of the nearest trench.
-    pub(crate) fn from_a_trench(&self, point: Point) -> f32 {
+    pub(crate) fn away_from_trenches(&self, point: Point) -> f32 {
         let far = self
             .known
             .trenches
@@ -470,7 +470,7 @@ impl Terrain {
     pub(crate) fn by_the_main_roads(&self) -> [Point; 2] {
         let main_line = &self.known.parts[..self.main_trenches];
         self.main_roads.map(|road| {
-            let away = |part: &&Strongpoint| self.from_road(road, part.at);
+            let away = |part: &&Strongpoint| self.away_from_road(road, part.at);
             let parts = main_line.iter().flatten();
             let nearest = parts.min_by(|a, b| away(a).total_cmp(&away(b)));
             nearest.expect("there are trenches").at

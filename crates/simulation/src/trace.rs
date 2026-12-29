@@ -721,7 +721,7 @@ mod pairs {
         to: S,
     ) -> Result<S::Ok, S::Error> {
         let mut pairs: Vec<(&K, &V)> = map.iter().collect();
-        pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+        pairs.sort_by_key(|(key, _)| *key);
         to.collect_seq(pairs)
     }
 
@@ -960,5 +960,51 @@ mod tests {
         trace.acts_on([id]);
         let text = serde_json::to_string(&trace).unwrap();
         assert_eq!(serde_json::from_str::<Trace>(&text).unwrap(), trace);
+    }
+
+    #[test]
+    fn what_was_over_long_ago_is_forgotten_and_the_rest_keeps_its_numbers() {
+        let mut trace = Trace::default();
+        let first = trace.happens(0, US, What::Begins, []);
+        let second = trace.happens(10, US, What::Runs, [first]);
+        let third = trace.happens(20, THEM, What::Arrives, [first, second]);
+        trace.forgets_before(10);
+        assert_eq!(trace.known(first), None);
+        assert_eq!(trace.known(second).unwrap().what, What::Runs);
+        assert_eq!(trace.get(third).causes, [first, second]);
+        assert_eq!(trace.effects(second).collect::<Vec<_>>(), [third]);
+        assert_eq!((trace.len(), trace.all().count()), (3, 2));
+        assert_eq!(trace.numbered(0), None);
+        let fourth = trace.happens(30, US, What::Runs, [third]);
+        assert_eq!(fourth.number(), 3);
+        trace.forgets_before(31);
+        assert_eq!((trace.len(), trace.all().count()), (4, 0));
+    }
+
+    #[test]
+    fn a_history_that_was_put_away_comes_back_as_it_was() {
+        let mut trace = Trace::default();
+        for step in 0..5 {
+            trace.happens(step, US, What::Runs, []);
+        }
+        trace.forgets_before(2);
+        let before = trace.clone();
+        let history = trace.puts_away();
+        assert_eq!((trace.len(), trace.all().count()), (5, 0));
+        trace.takes_back(history);
+        assert_eq!(trace, before);
+    }
+
+    #[test]
+    fn the_same_reasons_are_saved_in_the_same_words() {
+        let saved = |order: &mut dyn Iterator<Item = i32>| {
+            let mut trace = Trace::default();
+            let id = trace.happens(0, US, What::Begins, []);
+            for platoon in order {
+                trace.is_because(Thing::At(1, platoon), [id]);
+            }
+            serde_json::to_string(&trace).unwrap()
+        };
+        assert_eq!(saved(&mut (0..100)), saved(&mut (0..100).rev()));
     }
 }

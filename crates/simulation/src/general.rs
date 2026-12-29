@@ -10,7 +10,7 @@ use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
     Carrier, Claim, Ground, Mission, Place, Priority, Sector, SectorCommand, SeededRandom, Side,
-    Sighting, StrategicPoint, Task, War,
+    Sighting, StrategicPoint, Task, Terrain, War,
 };
 
 /// Fewer enemies than this are not worth shells.
@@ -303,7 +303,9 @@ impl General {
         } else {
             seen.men >= WASTED_ON
         };
-        if is_worth_it && seen.at.north > NEAR_THE_LINE && is_safe && is_new {
+        // The guns of the next Sector take care of whoever is on its ground.
+        let is_here = Terrain::inside(seen.at.into()) == seen.at.into();
+        if is_worth_it && seen.at.north > NEAR_THE_LINE && is_here && is_safe && is_new {
             sector.command(SectorCommand::Shell(seen.at));
         }
     }

@@ -1,9 +1,14 @@
 class_name PostChoice
 extends CanvasLayer
 
-signal chosen(post: String, reloads: bool)
+signal chosen(post: String, reloads: bool, copies: int)
+
+## How many copies of Summa there are when the whole front is tried out: as many as the front of December
+## 1939 will have Sectors.
+const COPIES := 61
 
 var _reloads := CheckBox.new()
+var _many := CheckBox.new()
 
 
 func _ready() -> void:
@@ -21,7 +26,11 @@ func _ready() -> void:
 	_reloads.focus_mode = Control.FOCUS_NONE
 	stack.add_child(_reloads)
 	stack.add_child(Ui.paragraph("Without it, death is permanent: when you fall or lose your Post, you go on as the nearest leader at your level, from zero, and you can't go back to an earlier save.", 560.0, &"QuietLabel"))
+	_many.text = "Fight 61 copies of Summa at once"
+	_many.focus_mode = Control.FOCUS_NONE
+	stack.add_child(_many)
+	stack.add_child(Ui.paragraph("A test of the whole front. The copies lie side by side, and you play in the middle one. The top of the screen shows how the others stand and how long your computer takes.", 560.0, &"QuietLabel"))
 
 
 func _choose(post: String) -> void:
-	chosen.emit(post, _reloads.button_pressed)
+	chosen.emit(post, _reloads.button_pressed, COPIES if _many.button_pressed else 1)

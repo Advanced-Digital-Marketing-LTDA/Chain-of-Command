@@ -127,7 +127,7 @@ impl Site {
 
     /// Whether a spot is in a trench.
     pub(crate) fn is_in_a_trench(&self, spot: Spot) -> bool {
-        self.land.ground.from_a_trench(self.point(spot)) <= HALF_A_TRENCH
+        self.land.ground.away_from_trenches(self.point(spot)) <= HALF_A_TRENCH
     }
 }
 

@@ -44,6 +44,8 @@ pub struct WholeFront {
     borders: Vec<(usize, usize, Bearings)>,
     /// Up to where every Sector has been calculated, or is being calculated now.
     next_meeting: u64,
+    /// How the other Sectors stood when they last met.
+    tally: Tally,
     crew: Arc<Crew>,
 }
 
@@ -55,12 +57,27 @@ struct Saved {
     quarters: Vec<Option<Quarter>>,
 }
 
-/// How many Sectors are still fought over, and how many each side has won.
+/// How many of the other Sectors are still fought over, and how many each side has won.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     pub fought_over: usize,
     pub held: usize,
     pub lost: usize,
+}
+
+impl Tally {
+    fn of<'a>(sectors: impl Iterator<Item = &'a Sector>) -> Self {
+        let mut tally = Self::default();
+        for sector in sectors {
+            let count = match sector.winner() {
+                None => &mut tally.fought_over,
+                Some(Side::Finns) => &mut tally.held,
+                Some(Side::Soviets) => &mut tally.lost,
+            };
+            *count += 1;
+        }
+        tally
+    }
 }
 
 impl Quarter {
@@ -168,6 +185,7 @@ impl WholeFront {
             borders: borders_of(&line),
             line,
             next_meeting,
+            tally: Tally::of(quarters.iter().flatten().map(|quarter| &quarter.sector)),
             quarters: quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -213,11 +231,17 @@ impl WholeFront {
     }
 
     /// Neighbours look at each other across their borders, and Soviets go over to where they belong.
-    fn meet(&self, own: Option<&mut Sector>) {
+    fn meet(&mut self, own: Option<&mut Sector>) {
+        self.tally = self.meets(own);
+    }
+
+    /// Returns how the others stand now.
+    fn meets(&self, own: Option<&mut Sector>) -> Tally {
         let mut quarters = self.all();
+        let tally = Tally::of(quarters.iter().flatten().map(|quarter| &quarter.sector));
         let mut own = own;
-        let quarters = quarters.iter_mut();
         let mut sectors: Vec<&mut Sector> = quarters
+            .iter_mut()
             .map(|quarter| match quarter {
                 Some(quarter) => &mut quarter.sector,
                 None => own.take().expect("only the player's Sector is missing"),
@@ -226,12 +250,17 @@ impl WholeFront {
         self.soviets_go_over(&mut sectors);
         let mut beyond = vec![Beyond::default(); sectors.len()];
         for (here, there, bearings) in &self.borders {
+            // Whoever stands still doesn't look.
+            if sectors[*here].winner().is_some() {
+                continue;
+            }
             let land = sectors[*here].land;
             sectors[*there].known_to(land, *bearings, &mut beyond[*here]);
         }
         for (sector, beyond) in sectors.into_iter().zip(beyond) {
             sector.beyond = beyond;
         }
+        tally
     }
 
     fn soviets_go_over(&self, sectors: &mut [&mut Sector]) {
@@ -250,17 +279,9 @@ impl WholeFront {
         }
     }
 
+    /// How the other Sectors stood when they last met, at most a minute ago.
     pub fn tally(&self) -> Tally {
-        let mut tally = Tally::default();
-        for quarter in self.all().iter().flatten() {
-            let count = match quarter.sector.winner() {
-                None => &mut tally.fought_over,
-                Some(Side::Finns) => &mut tally.held,
-                Some(Side::Soviets) => &mut tally.lost,
-            };
-            *count += 1;
-        }
-        tally
+        self.tally
     }
 
     /// Shows one Sector to someone, unless it is the player's.
@@ -326,5 +347,193 @@ impl<'de> Deserialize<'de> for WholeFront {
             quarters,
         } = Saved::deserialize(from)?;
         Ok(Self::of(line, next_meeting, quarters, Arc::clone(&CREW)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::soviets::Doing;
+    use crate::war::steps_in;
+    use crate::{Front, Post, Unit, What, Who};
+
+    fn crew(cores: usize) -> Arc<Crew> {
+        Arc::new(Crew::of(cores))
+    }
+
+    fn front(seed: u64, copies: usize, cores: usize) -> WholeFront {
+        WholeFront::with(seed, &WholeFront::side_by_side(copies), None, crew(cores))
+    }
+
+    fn change<T>(front: &WholeFront, number: usize, change: impl FnOnce(&mut Sector) -> T) -> T {
+        change(&mut front.quarters[number].as_ref().unwrap().look().sector)
+    }
+
+    fn at(east: f32, north: f32) -> Point {
+        Point { east, north }
+    }
+
+    /// Has a group of the first Sector attack at the border, with a platoon of the second just behind it.
+    fn meet_at_the_border(front: &WholeFront) -> usize {
+        change(front, 1, |sector| {
+            sector.units[0].platoons[0].at = at(250.0, 2_500.0);
+        });
+        change(front, 0, |sector| {
+            let group = &mut sector.army.groups[0];
+            assert!(group.men > 0);
+            group.at = at(Terrain::WIDTH as f32 - 50.0, 2_300.0);
+            (group.doing, group.fights, group.is_busy) = (Doing::Attacking, false, false);
+            group.men
+        })
+    }
+
+    fn has(sector: &Sector, wanted: impl Fn(What) -> bool) -> bool {
+        sector.trace().all().any(|(_, it)| wanted(it.what))
+    }
+
+    #[test]
+    fn only_sectors_next_to_each_other_are_neighbours() {
+        let pairs = |line: &[Bearings]| {
+            let borders = borders_of(line).into_iter();
+            borders
+                .map(|(one, other, _)| (one, other))
+                .collect::<Vec<_>>()
+        };
+        let mut line = WholeFront::side_by_side(3);
+        assert_eq!(pairs(&line), [(0, 1), (1, 0), (1, 2), (2, 1)]);
+        line[1].north += Terrain::DEPTH + 200;
+        assert!(pairs(&line).is_empty());
+        // One that faces east lies east of its south-western corner, and south of it.
+        let faces_east = Bearings {
+            east: Terrain::WIDTH,
+            north: Terrain::DEPTH,
+            turned: 90,
+        };
+        assert_eq!(pairs(&[line[0], faces_east]), [(0, 1), (1, 0)]);
+        let faces_west = Bearings {
+            turned: 270,
+            east: Terrain::WIDTH + Terrain::DEPTH + 200,
+            north: 0,
+        };
+        assert!(pairs(&[line[0], faces_west]).is_empty());
+    }
+
+    #[test]
+    fn soviets_go_over_to_the_finns_of_the_next_sector_and_fight_there() {
+        let mut front = front(5, 2, 2);
+        let men = meet_at_the_border(&front);
+        let before = change(&front, 1, |sector| sector.army.groups.len());
+        front.go_on(1);
+        assert!(change(&front, 0, |sector| has(sector, |it| it
+            == What::GoesOver(1))));
+        let new = change(&front, 1, |sector| {
+            assert!(has(sector, |it| matches!(
+                it,
+                What::ComesOver { from: 0, .. }
+            )));
+            assert_eq!(sector.army.groups[before].men, men);
+            before
+        });
+        front.go_on(steps_in(30 * 60));
+        let fights =
+            |it| matches!(it, What::IsAttacked { by, .. } | What::Attacks(by) if by == new);
+        assert!(change(&front, 1, |sector| has(sector, fights)));
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_war_on_any_number_of_cores() {
+        let played = |cores, seed| {
+            let mut front = front(seed, 3, cores);
+            meet_at_the_border(&front);
+            front.go_on(steps_in(60 * 60));
+            front
+        };
+        let one = played(1, 6);
+        assert!(one == played(4, 6));
+        assert!(one != played(1, 7));
+    }
+
+    #[test]
+    fn a_saved_front_goes_on_as_it_was_without_its_history() {
+        let mut front = front(8, 2, 2);
+        meet_at_the_border(&front);
+        front.go_on(steps_in(20 * 60));
+        let known = change(&front, 0, |sector| sector.trace().all().count());
+        let text = serde_json::to_string(&front).unwrap();
+        assert_eq!(
+            change(&front, 0, |sector| sector.trace().all().count()),
+            known
+        );
+        assert!(known > 0);
+        let mut loaded: WholeFront = serde_json::from_str(&text).unwrap();
+        assert_eq!(change(&loaded, 0, |sector| sector.trace().all().count()), 0);
+        for front in [&mut front, &mut loaded] {
+            front.go_on(steps_in(60 * 60));
+        }
+        for number in 0..2 {
+            // The numbers of new events differ. Where men are and what they do is the same.
+            let now = |front: &WholeFront| {
+                change(front, number, |sector| {
+                    let platoons = sector.units.iter().flat_map(Unit::platoons).cloned();
+                    (sector.army.clone(), platoons.collect::<Vec<_>>())
+                })
+            };
+            assert!(now(&front) == now(&loaded));
+        }
+    }
+
+    #[test]
+    fn a_sector_that_is_won_stands_still() {
+        let mut front = front(9, 2, 2);
+        meet_at_the_border(&front);
+        change(&front, 1, |sector| {
+            sector.command(crate::SectorCommand::Surrender)
+        });
+        assert!(change(&front, 1, |sector| sector.winner().is_some()));
+        let before = change(&front, 1, |sector| sector.clone());
+        front.go_on(steps_in(10 * 60));
+        assert!(before == change(&front, 1, |sector| sector.clone()));
+        assert!(!change(&front, 0, |sector| has(sector, |it| matches!(
+            it,
+            What::GoesOver(_)
+        ))));
+        let tally = Tally {
+            fought_over: 1,
+            held: 0,
+            lost: 1,
+        };
+        assert_eq!(front.tally(), tally);
+    }
+
+    #[test]
+    fn the_others_keep_up_with_the_player() {
+        let line = WholeFront::side_by_side(3);
+        let mut front = Front::of_many(10, Post::BranchGeneral, &line, 1);
+        let steps = |front: &Front, number| {
+            let others = front.other_sectors().unwrap();
+            others.look_at(number, Sector::steps)
+        };
+        assert_eq!(steps(&front, 1), None);
+        for _ in 0..3 * MEETS_EVERY / 2 {
+            front.step();
+        }
+        for number in [0, 2] {
+            assert_eq!(steps(&front, number), Some(2 * MEETS_EVERY));
+        }
+        assert_eq!(front.other_sectors().unwrap().sectors(), 3);
+        assert_eq!(front.other_sectors().unwrap().tally().fought_over, 2);
+    }
+
+    #[test]
+    fn a_whole_front_remembers_its_last_day() {
+        let mut sector = Sector::at(Land::summa(), 11);
+        let day = steps_in(24 * 60 * 60);
+        let because = sector.trace.happens(day - 1, Who::General, What::Plans, []);
+        sector
+            .trace
+            .happens(day, Who::General, What::Plans, [because]);
+        sector.steps = 2 * day;
+        sector.forgets_all_but_the_last_day();
+        assert_eq!(sector.trace().all().count(), 1);
     }
 }

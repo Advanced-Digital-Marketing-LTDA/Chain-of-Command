@@ -76,6 +76,16 @@ toggle_mode = true
 button_pressed = true
 text = "Sound"
 
+[node name="SectorsPanel" type="PanelContainer" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Sectors" type="Label" parent="Layout/SectorsPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="MessagePanel" type="PanelContainer" parent="Layout"]
 unique_name_in_owner = true
 layout_mode = 2
