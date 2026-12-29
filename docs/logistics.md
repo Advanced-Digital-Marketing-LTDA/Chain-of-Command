@@ -44,8 +44,8 @@ The vast majority of this is calculated in the background and reported to the pl
 ## Damage, raids and capture
 
 - Each sector has a few repair crews for railways, roads and bridges. Its general sends them where they matter most.
-- Units can attack convoys, cut roads and take enemy stocks.
-- Captured rifle ammunition works for both sides.
+- Units can attack convoys and cut roads.
+- They can take enemy stocks from phase 5 on. [Captured supplies](phase-5.md#captured-supplies) has the rules.
 - The Soviets follow the same rules, so cutting their supply road starves an attack.
 
 ## What each level decides

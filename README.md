@@ -17,6 +17,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
+- [The full Winter War](docs/winter-war-plan.md): the steps after the pilot, from Summa to the whole war
 - [Planned work](docs/planned-work.md): everything that is still to come, in one place
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
