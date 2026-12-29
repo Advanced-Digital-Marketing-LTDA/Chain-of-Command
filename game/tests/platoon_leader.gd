@@ -159,6 +159,10 @@ func _listen_to_the_fight() -> void:
 	var is_silent := true
 	var flew := 0
 	for _frame in 60:
+		# An Order can arrive in between, and stops time.
+		if game.get_node("LeaderScreen").waits_for_an_answer():
+			await press_button("Obey")
+			before = _shots_heard(sounds)
 		game.play_at(60)
 		await process_frame
 		# Whatever needs the player slows time.
