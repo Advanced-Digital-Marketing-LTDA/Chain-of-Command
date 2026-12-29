@@ -191,13 +191,14 @@ func _add_steps(numbers: PackedInt32Array, way: String, step: int, seen: Diction
 	for number: int in fresh.slice(0, SHOWN_AT_ONCE):
 		_story.add_child(_row(number, step))
 		if step < STEPS_SHOWN:
-			_add_steps(_war.event(number)[way], way, step + 1, seen)
+			var event := _war.event(number) if way == "effects" else _war.event_and_causes(number)
+			_add_steps(event[way], way, step + 1, seen)
 	if fresh.size() > SHOWN_AT_ONCE:
 		_story.add_child(_indented(Ui.label("and %d more" % (fresh.size() - SHOWN_AT_ONCE), &"QuietLabel"), step))
 
 
 func _row(number: int, step: int) -> Control:
-	var button := Ui.button(WarText.event(_war.event(number)), choose.bind(number))
+	var button := Ui.button(WarText.event(_war.event_and_causes(number)), choose.bind(number))
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
