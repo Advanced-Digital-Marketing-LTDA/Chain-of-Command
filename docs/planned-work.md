@@ -24,7 +24,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **Aerial reconnaissance** for the generals.
 - **Skills for jobs:** [radio men, engineers and machine gunners](skill-and-experience.md#skills) get better by doing their job.
 - **Tanks that fight tanks.**
-- **Logistics beyond trucks:** [trains, railheads, repair crews, raids and captured stocks](logistics.md).
+- **Logistics beyond trucks:** [trains, railheads, repair crews and raids](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
 - **[Bullet drop](first-person.md#bullet-drop):** bullets that fly, slow down and fall, for the Finnish rifles and the Soviet Mosin-Nagant.
 
@@ -46,6 +46,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **[Special missions](phase-5.md#special-missions):** commanders send small teams behind the lines, as each side really did.
 - **[Air command](phase-5.md#air-command):** strategic targets for the Supreme Commander, and tactical ones for the generals below.
 - **[Consequences on all eight levels](phase-5.md#consequences-on-all-eight-levels):** one system of Modifiers carries every success and loss up and down the chain of command.
+- **[Captured supplies](phase-5.md#captured-supplies):** whoever overruns a depot, strong point, town or convoy takes what is really left there.
 - **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
 - **After that,** all of Europe, then Asia and the rest of the world.
 - **A playable air force and the navy,** where a Theater needs them.
