@@ -149,7 +149,7 @@ func play() -> void:
 ## One Order for the regiment, a battalion or a platoon.
 func _check_levels(war: WarSession) -> void:
 	await press_button("Regiment")
-	check(reads("Infantry Regiment 15") and reads("2160 men left"), "the regiment can be chosen")
+	check(reads("Infantry Regiment 15") and reads("2052 men left"), "the regiment can be chosen")
 	check(not offers("Remove commander"), "and has no company commander to punish")
 	await press_button("Attack")
 	await click_map(SUMMA)
@@ -160,7 +160,7 @@ func _check_levels(war: WarSession) -> void:
 	check(places.size() == 9, "and each gets a place of its own")
 	await press_button("Battalions")
 	await press_key(KEY_2)
-	check(reads("2nd Battalion") and reads("720 men left"), "a battalion can be chosen")
+	check(reads("2nd Battalion") and reads("684 men left"), "a battalion can be chosen")
 	await press_button("Withdraw to")
 	await click_map(QUIET)
 	check(_companies_ordered(war, "withdraw_to") == [3, 4, 5], "an Order goes to its three companies")

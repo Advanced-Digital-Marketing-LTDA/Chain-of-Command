@@ -306,7 +306,7 @@ impl Priority {
 mod tests {
     use super::*;
 
-    const COMPANY: usize = 240;
+    const COMPANY: usize = 228;
 
     #[test]
     fn a_company_without_supplies_lasts_two_days_and_then_starves_and_freezes() {
@@ -338,7 +338,7 @@ mod tests {
     fn men_fire_less_once_they_run_short_of_rounds_and_nothing_without_any() {
         let mut stores = Stores::full(COMPANY, 0);
         let all = stores.rounds();
-        assert_eq!(all, 240.0 * 220.0);
+        assert_eq!(all, 228.0 * 220.0);
         stores.fires(all * 0.75);
         assert_eq!(stores.firepower(COMPANY), 1.0);
         assert_eq!(stores.goods.runs_short(COMPANY).count(), 0);

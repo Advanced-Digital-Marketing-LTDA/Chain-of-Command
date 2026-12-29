@@ -143,9 +143,9 @@ fn leader_survives(squads_down: usize, shoots: bool) -> usize {
 
 #[test]
 fn the_leader_keeps_down_with_the_squads_unless_they_shoot() {
-    let hidden = leader_survives(3, false);
+    let hidden = leader_survives(4, false);
     assert!(hidden >= 27, "{hidden}");
-    for (squads_down, shoots) in [(2, false), (3, true)] {
+    for (squads_down, shoots) in [(3, false), (4, true)] {
         let seen = leader_survives(squads_down, shoots);
         assert!(seen + 4 <= hidden, "{seen} {hidden} {squads_down}");
     }
@@ -240,7 +240,7 @@ fn two_men_of_a_squad_go_after_a_tank_when_told() {
         let tank = war.battle().tanks()[0];
         let close = |man: &Fighter| man.spot.distance(tank.spot) < 7.5;
         let limps = men_of(&war, 1).iter().any(|man| man.wounds.leg);
-        if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 13 && !limps {
+        if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 10 && !limps {
             assert_eq!(fast, 2);
         }
         play(&mut war, MINUTE);

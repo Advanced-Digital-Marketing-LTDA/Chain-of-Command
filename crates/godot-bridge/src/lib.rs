@@ -159,7 +159,7 @@ impl WarSession {
                 _ if fighter.by_hand => "player",
                 Role::Leader => "leader",
                 _ if fighter.is_a_runner() => "runners",
-                Role::Finn(_) => "finns",
+                Role::Finn(_) | Role::Sergeant | Role::PlatoonRunner => "finns",
                 Role::Engineer => "engineers",
                 Role::Runner => "runners",
                 Role::Soviet(_) => "soviets",
@@ -280,6 +280,23 @@ impl WarSession {
         (0..battle.squads())
             .map(|squad| count(battle.strength(squad)))
             .collect()
+    }
+
+    /// Whether the sergeant is still with the Platoon Leader.
+    #[func]
+    fn has_a_sergeant(&self) -> bool {
+        self.session.war().battle().with_the_leader(Role::Sergeant) > 0
+    }
+
+    /// Runners of the platoon who can still fight. One who carries something isn't there.
+    #[func]
+    fn runners_left(&self) -> i32 {
+        count(
+            self.session
+                .war()
+                .battle()
+                .with_the_leader(Role::PlatoonRunner),
+        )
     }
 
     /// How each squad looks: steady, shaken or breaking, or nothing if none of it is left.

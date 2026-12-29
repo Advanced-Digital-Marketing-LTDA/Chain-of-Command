@@ -3,7 +3,7 @@ extends SceneTree
 ## check held. Headless Godot doesn't keep the positions of what it draws, so this counts them.
 
 const SAVE := "user://test-drawing.json"
-const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 39, "Soviets": 0, "Ruins": 0}
+const CROWDS: Dictionary[String, int] = {"Leader": 1, "Finns": 37, "Soviets": 0, "Ruins": 0}
 const AWAY := Vector2(-3300.0, 3300.0)
 
 var _battlefield: Node3D

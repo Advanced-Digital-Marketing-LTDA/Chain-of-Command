@@ -277,7 +277,7 @@ impl Fighter {
 mod tests {
     use super::*;
     use crate::Spot;
-    use crate::battle::{MEN_IN_A_SECTION, MEN_IN_A_SQUAD};
+    use crate::battle::{MEN_IN_A_SECTION, PLATOON, size_of};
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
@@ -294,7 +294,7 @@ mod tests {
     fn platoon() -> Battle {
         let usual = Morale::usual(50, 1.0);
         let random = &mut SeededRandom::new(1);
-        Battle::in_the_sector(40, usual, Nerves::new(usual, 0), random)
+        Battle::in_the_sector(PLATOON, usual, Nerves::new(usual, 0), random)
     }
 
     fn led(leads: Leads) -> Battle {
@@ -393,7 +393,7 @@ mod tests {
                 along.clone().fold(f32::INFINITY, f32::min),
                 along.fold(f32::NEG_INFINITY, f32::max),
             );
-            let wide = (MEN_IN_A_SQUAD - 1) as f32 * apart;
+            let wide = (size_of(SQUAD) - 1) as f32 * apart;
             assert!((right - left - wide).abs() < 0.1, "{left} {right}");
         }
     }
@@ -465,7 +465,7 @@ mod tests {
         battle.squad_leaders_answer();
         assert_eq!(battle.squad_leaders_standing(SQUAD), Some(50));
         assert_ne!(leader(&battle).spot, Spot::new(77.0, 7.0));
-        assert_eq!(battle.alive(), 40);
+        assert_eq!(battle.alive(), PLATOON);
         // A bit better, and he stays.
         battle.fighters[first].leads.standing = 35;
         battle.days[SQUAD].ran = true;
@@ -509,7 +509,7 @@ mod tests {
         }
         battle.squads_have_stood();
         let stood: Vec<bool> = battle.days.iter().map(|day| day.stood).collect();
-        assert_eq!(stood, [false, true, true]);
+        assert_eq!(stood, [false, true, true, true]);
     }
 
     #[test]
@@ -524,6 +524,6 @@ mod tests {
         }
         battle.feel(0, random, &mut Vec::new());
         let ran: Vec<bool> = battle.days.iter().map(|day| day.ran).collect();
-        assert_eq!(ran, [false, true, false]);
+        assert_eq!(ran, [false, true, false, false]);
     }
 }

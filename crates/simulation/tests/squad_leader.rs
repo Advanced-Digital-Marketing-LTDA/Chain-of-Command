@@ -122,7 +122,7 @@ fn any_platoon_and_squad_can_be_led_and_each_keeps_its_own_leader() {
     for nowhere in [
         Seat::Platoon(99, 0),
         Seat::Platoon(0, 99),
-        Seat::Squad(0, 0, 3),
+        Seat::Squad(0, 0, 4),
     ] {
         assert!(!front.can_take(nowhere), "{nowhere:?}");
     }
@@ -245,7 +245,7 @@ fn asking_for_help_brings_men_from_another_squad() {
         men.filter(|man| man.role == Role::Finn(squad) && !man.fallen)
             .count()
     };
-    let all = |front: &Front| (0..3).map(|it| squad(front, it)).sum::<usize>();
+    let all = |front: &Front| (0..4).map(|it| squad(front, it)).sum::<usize>();
     let before = (squad(&front, 1), all(&front));
     let news = front.war().truly(Claim::NeedHelp);
     assert_eq!(news.losses, 0);

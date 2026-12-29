@@ -17,7 +17,7 @@ const ALERTS: Dictionary[String, String] = {
 	"tank_destroyed": "A Soviet tank has been destroyed.",
 	"bunker_lost": "A tank has destroyed one of your bunkers.",
 	"tank_gun_lost": "A tank has destroyed your anti-tank gun.",
-	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
+	"reserve_arrived": "The reserve squad has arrived. Press 5 to choose it.",
 	"new_men_arrived": "A truck has brought new men for your platoon.",
 	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
 	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",
@@ -306,9 +306,9 @@ func _press(key: Key) -> void:
 	if war.player_has_fallen() or war.ending():
 		return
 	match key:
-		KEY_1, KEY_2, KEY_3, KEY_4:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			_leader.choose(key - KEY_1)
-		KEY_5:
+		KEY_6:
 			_leader.choose(-1)
 		KEY_F:
 			for squad in _present_chosen_squads():
@@ -409,7 +409,7 @@ func _hold_or_open_fire() -> void:
 ## Praises or blames whoever leads the chosen squad.
 func _judge(praises: bool) -> void:
 	if _present_chosen_squads().size() != 1:
-		_hud.announce("Choose one squad with 1-4 first.")
+		_hud.announce("Choose one squad with 1-5 first.")
 		return
 	var squad := _present_chosen_squads()[0]
 	if not war.can_judge(squad):
@@ -540,7 +540,7 @@ func _present_chosen_squads() -> Array[int]:
 func _spot_for(squad: int, target: Vector2) -> Vector2:
 	var squads := _present_chosen_squads()
 	var place := squads.find(squad) - (squads.size() - 1) / 2.0
-	return target + war.along_the_line() * place * 36.0
+	return target + war.along_the_line() * place * 27.0
 
 
 ## Where the mouse points at the ground, as x and z.

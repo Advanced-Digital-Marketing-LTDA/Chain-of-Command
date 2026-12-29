@@ -50,20 +50,22 @@ fn middle(war: &War, squad: usize) -> Spot {
 fn the_platoon_starts_whole_and_just_inside_its_trees() {
     let war = leader_war(1);
     let battle = war.battle();
-    assert_eq!(battle.squads(), 3);
-    assert_eq!([0, 1, 2].map(|squad| battle.strength(squad)), [13; 3]);
+    assert_eq!(battle.squads(), 4);
+    let strengths = [0, 1, 2, 3].map(|squad| battle.strength(squad));
+    assert_eq!(strengths, [7, 10, 7, 10]);
     assert_eq!(
         (battle.holding(), battle.losses(), battle.soviet_losses()),
-        (40, 0, 0)
+        (38, 0, 0)
     );
     assert_eq!(battle.leader().role, Role::Leader);
     for fighter in battle.fighters() {
         assert!((27.0..=33.0).contains(&fighter.spot.z));
     }
-    for (squad, x) in [(0, -36.0), (1, 0.0), (2, 36.0)] {
+    for (squad, x) in [(0, -40.5), (1, -13.5), (2, 13.5), (3, 40.5)] {
         assert!((middle(&war, squad).x - x).abs() < 0.01);
         let men = standing(battle, |role| role == Role::Finn(squad));
-        assert!((men[12].spot.x - men[0].spot.x - 31.2).abs() < 0.01);
+        let wide = (men.len() - 1) as f32 * 2.6;
+        assert!((men[men.len() - 1].spot.x - men[0].spot.x - wide).abs() < 0.01);
         // Every other man stands a little further back from the field.
         assert!((men[1].spot.z - men[0].spot.z - 1.5).abs() < 0.01);
     }
@@ -157,10 +159,10 @@ fn squads_go_where_they_are_sent_and_come_when_called() {
     assert!((called.x - leader.x).abs() < 0.1);
     assert!((leader.z + 2.0..leader.z + 5.0).contains(&called.z));
 
-    // There is no fourth squad until the reserve comes.
-    war.command(Command::SendSquad(3, Spot::new(0.0, 0.0)));
-    war.command(Command::CallSquad(3));
-    assert_eq!(war.battle().squads(), 3);
+    // There is no fifth squad until the reserve comes.
+    war.command(Command::SendSquad(4, Spot::new(0.0, 0.0)));
+    war.command(Command::CallSquad(4));
+    assert_eq!(war.battle().squads(), 4);
 }
 
 #[test]
@@ -244,7 +246,7 @@ fn a_fallen_leader_no_longer_acts() {
 fn an_undefended_line_is_given_up_and_an_absent_platoon_is_unhurt() {
     let mut war = leader_war(3);
     war.command(Command::Walk(Spot::new(0.0, 1.0)));
-    for squad in 0..3 {
+    for squad in 0..4 {
         war.command(Command::SendSquad(squad, Spot::new(0.0, 95.0)));
     }
     let alerts = play(&mut war, 6 * 60 * MINUTE);
@@ -350,8 +352,8 @@ fn a_lost_line_was_left_only_if_the_living_had_gone() {
         let mut war = leader_war(seed);
         // Squads in the open are wiped out.
         if !(4..20).contains(&seed) {
-            for squad in 0..3 {
-                let x = (squad as f32 - 1.0) * 20.0;
+            for squad in 0..4 {
+                let x = (squad as f32 - 1.5) * 15.0;
                 war.command(Command::SendSquad(squad, Spot::new(x, -20.0)));
             }
         }
@@ -422,8 +424,8 @@ fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
     assert!((6..=38).contains(&in_the_trees), "{in_the_trees} of 48");
     assert!((720..=1_680).contains(&losses), "{losses}");
     let (in_the_open, _) = held(0..48, |war| {
-        for squad in 0..3 {
-            let x = (squad as f32 - 1.0) * 36.0;
+        for squad in 0..4 {
+            let x = (squad as f32 - 1.5) * 27.0;
             war.command(Command::SendSquad(squad, Spot::new(x, 18.0)));
         }
     });
@@ -447,7 +449,7 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
     for (index, man) in battle.fighters().iter().enumerate() {
         assert!(man.spot.x.abs() <= 97.0 && man.spot.z.abs() <= 97.0);
         // Finns keep their place in the list, so none of them gets up again.
-        assert!(index >= 40 || man.fallen || !fallen_before[index]);
+        assert!(index >= 38 || man.fallen || !fallen_before[index]);
         let step = man.spot.distance(man.was);
         // Runners are the fastest. Men who go after a tank run, and so do Soviets who are close enough to storm the trench.
         let close = |finn: &Fighter| !is_soviet(finn.role) && finn.was.distance(man.was) <= 31.0;

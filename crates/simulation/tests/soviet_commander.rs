@@ -168,7 +168,7 @@ fn a_patrol_leaves_its_company_looks_around_and_comes_back() {
             .patrols()
             .is_empty()));
         let unit = &sector.units()[RESERVE];
-        assert_eq!((unit.standing(), unit.losses()), (230, 0));
+        assert_eq!((unit.standing(), unit.losses()), (218, 0));
         assert_eq!(unit.patrols()[0].men(), 10);
         assert!(has_written(&sector, RESERVE, Claim::Received(Answer::Obey)));
         let mut closest = f32::MAX;
@@ -179,7 +179,7 @@ fn a_patrol_leaves_its_company_looks_around_and_comes_back() {
         }
         assert!(closest < 1.0, "{closest}");
         let unit = &sector.units()[RESERVE];
-        assert_eq!((unit.standing(), unit.losses()), (240, 0));
+        assert_eq!((unit.standing(), unit.losses()), (228, 0));
         assert!(has_written(&sector, RESERVE, Claim::PatrolSawNobody));
         // Everyone else has stayed where they were.
         for (before, after) in before.iter().zip(unit.platoons()) {
@@ -249,13 +249,13 @@ fn a_company_with_too_few_men_sends_no_patrol() {
         order(&mut sector, RESERVE, Task::Patrol(QUIET));
     }
     play(&mut sector, 16 * MINUTE);
-    // Its 240 men can spare ten until fewer than 25 are left.
+    // Its 228 men can spare ten until fewer than 25 are left.
     let unit = &sector.units()[RESERVE];
-    assert_eq!((unit.patrols().len(), unit.standing()), (22, 20));
+    assert_eq!((unit.patrols().len(), unit.standing()), (21, 18));
     let refused = written(&sector, RESERVE)
         .filter(|report| report.written.claim == Claim::NoMenForAPatrol)
         .count();
-    assert_eq!(refused, 2);
+    assert_eq!(refused, 3);
     assert!(!unit.disobeyed());
 }
 

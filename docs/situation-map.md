@@ -86,7 +86,7 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - The map is 7 by 6 km. Six companies start in the main trenches and three in the support line, at Summa and at Lähde.
 - The Finns are [Infantry Regiment 15](http://maximietteita.blogspot.com/2016/11/battle-of-summa-finnish-5-divisioona.html) of the 5th Division, which held Summa: three battalions of three rifle companies. Which company stood where isn't in the sources, so that is an estimate.
-- A Finnish [rifle company had four rifle platoons](https://finlandatwar.com/order-of-battle-finnish-infantry-regiment). Here it has six platoons of 40 men, which stand for its machine guns and mortars too.
+- A Finnish [rifle company had four rifle platoons](https://finlandatwar.com/order-of-battle-finnish-infantry-regiment). Here it has six platoons of 38 men, which stand for its machine guns and mortars too.
 - The Soviets are the 123rd and 138th Rifle Divisions. Each had nine rifle battalions of [778 men](https://pikabu.ru/story/shtatyi_strelkovyikh_podrazdeleniy_rkka_5494728).
 - The most common Finnish field gun was the [76 K/02](https://jaegerplatoon.net/ARTILLERY3.htm). Its shell hit half of the standing men [on 450 square metres](https://arsenal-info.ru/b/book/1036139503/51), 30 m wide and 15 m deep.
 - A detachment has up to 150 men and 4 tanks. It gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
@@ -96,7 +96,7 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 2 uses
 
-- 14,000 Soviets and 50 tanks face 2,160 Finns. Up to 3,100 Soviets are on the map at once, because the roads and woods hold no more. The others wait south of it and come forward at midnight as room is made. 600 guard the guns and the supply road.
+- 14,000 Soviets and 50 tanks face 2,052 Finns. Up to 3,100 Soviets are on the map at once, because the roads and woods hold no more. The others wait south of it and come forward at midnight as room is made. 600 guard the guns and the supply road.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
 - The first day starts with 1,200 shells, and up to 1,200 more come to the depots each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
 - Every day's losses come back over the next four midnights, a quarter each time, on both sides. Those whose supply points are lost don't come later. Nobody ever has more men than on the first day.

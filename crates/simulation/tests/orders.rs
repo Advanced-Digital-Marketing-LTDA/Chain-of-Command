@@ -217,7 +217,7 @@ fn the_player_is_asked_to_answer_a_new_order() {
 
 #[test]
 fn headquarters_calls_back_only_a_platoon_that_has_lost_half() {
-    for (losses, called) in [(19, false), (20, true)] {
+    for (losses, called) in [(18, false), (19, true)] {
         let mut war = seeds()
             .find_map(|seed| {
                 let mut war = leader(seed);
@@ -229,7 +229,7 @@ fn headquarters_calls_back_only_a_platoon_that_has_lost_half() {
         play(&mut war, read_at);
         assert_eq!(last_order(&war).task == Task::Withdraw, called);
         // Asked again, it doesn't repeat itself.
-        write(&mut war, Claim::Holding, 40);
+        write(&mut war, Claim::Holding, 38);
         play(&mut war, 16 * MINUTE);
         let orders = war.dispatches().orders().iter();
         assert!(orders.filter(|order| order.task == Task::Withdraw).count() <= 1);
@@ -273,7 +273,7 @@ fn a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve() {
         let mut arrived_for = 0;
         while war.ending().is_none() && arrived_for < 5 * MINUTE {
             war.step();
-            arrived_for += u64::from(war.battle().squads() == 4);
+            arrived_for += u64::from(war.battle().squads() == 5);
         }
         if war.ending().is_none() {
             assert_eq!(war.battle().holding(), 0);
@@ -290,12 +290,13 @@ fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
     let place = |war: &War, squad: usize| {
         let men = war.battle().fighters().iter();
         let men: Vec<_> = men.filter(|man| man.role == Role::Finn(squad)).collect();
-        men[men.len() / 2].spot
+        let along = men.iter().map(|man| man.spot.x).sum::<f32>() / men.len() as f32;
+        Spot::new(along, men[0].spot.z)
     };
     let mut war = led_by(Temperament::Steady).next().unwrap();
     assert!(order_arrives(&mut war, Task::Withdraw));
     play(&mut war, 2 * MINUTE);
-    for (squad, x) in [(0, -36.0), (1, 0.0), (2, 36.0)] {
+    for (squad, x) in [(0, -40.5), (1, -13.5), (2, 13.5), (3, 40.5)] {
         assert!(place(&war, squad).distance(Spot::new(x, 85.0)) < 0.01);
     }
 
@@ -304,7 +305,7 @@ fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
     war.command(Command::SendReserve);
     let arrives_at = war.dispatches().reserve().unwrap().arrives_at;
     play(&mut war, arrives_at + 2 * MINUTE);
-    assert!(place(&war, 3).distance(Spot::new(start.x, start.z + 4.0)) < 0.01);
+    assert!(place(&war, 4).distance(Spot::new(0.0, start.z + 4.0)) < 0.01);
 }
 
 #[test]
@@ -317,7 +318,7 @@ fn a_reserve_and_engineers_go_only_once() {
     war.command(Command::SendEngineers);
     assert_eq!(war, sent);
     play(&mut war, 36 * MINUTE);
-    assert_eq!(war.battle().squads(), 4);
+    assert_eq!(war.battle().squads(), 5);
     let engineers = war.battle().fighters().iter();
     assert_eq!(
         engineers.filter(|man| man.role == Role::Engineer).count(),
@@ -330,7 +331,7 @@ fn move_all(war: &mut War, z: f32) {
     let way = if z > 60.0 { 1.0 } else { -1.0 };
     war.command(Command::Walk(Spot::new(0.0, way)));
     for squad in 0..war.battle().squads() {
-        let x = (squad as f32 - 1.0) * 36.0;
+        let x = (squad as f32 - 1.5) * 27.0;
         war.command(Command::SendSquad(squad, Spot::new(x, z)));
     }
 }

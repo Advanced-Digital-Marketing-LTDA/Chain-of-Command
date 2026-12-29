@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::battle::{Event, MEN_IN_A_SQUAD, PLATOON};
+use crate::battle::{Event, MEN_IN_THE_RESERVE, PLATOON};
 use crate::day::{DAY, is_dark};
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
@@ -260,7 +260,7 @@ impl War {
         let dispatches = Dispatches::new(
             random.next_u64(),
             Task::HoldUntilDark,
-            PLATOON + MEN_IN_A_SQUAD,
+            PLATOON + MEN_IN_THE_RESERVE,
         );
         let officer = Officer::any(&mut random);
         let relations = relations.unwrap_or(Relations::new(officer.service_record >> 32));
@@ -335,7 +335,7 @@ impl War {
         };
         self.led_since = now;
         // Someone can be lost who comes with the reserve.
-        let men = self.battle.finns() + MEN_IN_A_SQUAD;
+        let men = self.battle.finns() + MEN_IN_THE_RESERVE;
         self.dispatches.begins_a_day(task, now, men);
         self.radio_request = RadioRequest::default();
     }

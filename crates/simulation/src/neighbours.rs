@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{
     AIMED, BURST, Battle, EDGE, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FURTHEST_SHOT, Fighter,
-    MACHINE_GUN_RELOAD, NEXT_ROUND, REAR, SOVIET_AIM, SPRAYED, SWEPT, Shot, Weapon,
+    MACHINE_GUN_RELOAD, NEXT_ROUND, REAR, SOVIET_AIM, SPRAYED, SWEPT, Shot, Weapon, along_the_line,
 };
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
@@ -268,8 +268,10 @@ impl Battle {
 impl Battle {
     /// Every squad goes for its part of the line there, side by side.
     fn squads_attack(&mut self, z: f32) {
+        const CLOSER: f32 = 2.0 / 3.0;
         for squad in 0..self.squads() {
-            self.attack(squad, Spot::new((squad as f32 - 1.0) * 24.0, z));
+            let x = along_the_line(squad, self.squads()) * CLOSER;
+            self.attack(squad, Spot::new(x, z));
         }
     }
 }
@@ -298,7 +300,6 @@ impl Neighbour {
             battle.will_meet(now, underway.soviets, there);
             let closes_in = (there.z + SHOOTS_FROM).min(LINE);
             battle.squads_attack(closes_in);
-            battle.leader_walks(Spot::new(0.0, -1.0));
         } else {
             battle.will_be_attacked(now, underway.soviets);
         }
@@ -323,8 +324,11 @@ impl Neighbour {
 
     /// Everything there goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
-        if self.attacks && self.battle.leader().spot.z < self.goes_for() + LEADS_FROM {
-            self.battle.leader_walks(Spot::new(0.0, 0.0));
+        if self.attacks {
+            let stops = if self.storms { LEADS_FROM } else { SHOOTS_FROM };
+            let is_there = self.battle.leader().spot.z < self.goes_for() + stops;
+            let ahead = if is_there { 0.0 } else { -1.0 };
+            self.battle.leader_walks(Spot::new(0.0, ahead));
         }
         if self.attacks && !self.storms && self.is_time_to_storm(now) {
             self.storms = true;
@@ -632,6 +636,7 @@ impl Front {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::battle::PLATOON;
     use crate::morale::Morale;
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
@@ -651,7 +656,7 @@ mod tests {
         } else {
             Terrain::by_the_main_roads()[0]
         };
-        let mut platoon = Platoon::new(40, at, Morale::usual(20, 1.0));
+        let mut platoon = Platoon::new(PLATOON, at, Morale::usual(20, 1.0));
         let drill = FinnishDrill::default();
         if attacks {
             let there = Point {
@@ -673,7 +678,7 @@ mod tests {
             now += UnitBattle::PIECE;
             if let Some(outcome) = platoon.fights_on(now, Odds::EVEN, random) {
                 let left = platoon.fight.as_ref().unwrap().soviets_left().0;
-                return (outcome, 40 - platoon.men(), left);
+                return (outcome, PLATOON - platoon.men(), left);
             }
         }
     }
@@ -699,7 +704,7 @@ mod tests {
                 now.outcome
             };
             if let Some(outcome) = outcome {
-                return (outcome, 40 - now.finns, now.soviets);
+                return (outcome, PLATOON - now.finns, now.soviets);
             }
         }
         unreachable!()
@@ -723,7 +728,7 @@ mod tests {
         let part = |sum: usize| sum as f32 / FIGHTS as f32;
         (
             part(won),
-            part(finns) / 40.0,
+            part(finns) / PLATOON as f32,
             part(fallen) / soviets.men as f32,
         )
     }
@@ -767,7 +772,7 @@ mod tests {
         let there = Site::in_the_country(there, SOUTH);
         let mut platoon = |site| {
             let nerves = Nerves::new(morale, 0);
-            let mut battle = Battle::in_the_sector(40, morale, nerves, &mut random);
+            let mut battle = Battle::in_the_sector(PLATOON, morale, nerves, &mut random);
             battle.works = Works::on(site);
             battle
         };

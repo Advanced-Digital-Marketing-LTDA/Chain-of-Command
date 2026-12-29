@@ -1003,9 +1003,9 @@ mod tests {
         drive_on(&mut sector, 1);
         let trucks = own_trucks(&sector);
         let sent = trucks.iter().filter(|it| it.is_underway()).count();
-        // Two trips: 1,320 kg of rounds, 720 of food and 144 of winter equipment.
+        // Two trips: 1,254 kg of rounds, 684 of food and 137 of winter equipment.
         assert_eq!(sent, 2);
-        while sector.units[RESERVE].goods().weight() < 2_100.0 {
+        while sector.units[RESERVE].goods().weight() < 2_000.0 {
             drive_on(&mut sector, 1);
         }
         sector.units[RESERVE].everyone_knows_what_it_has();
@@ -1016,7 +1016,7 @@ mod tests {
                 .all(|it| it.doing == Doing::Waiting)
         );
         let has = sector.units[RESERVE].goods();
-        assert!((has.weight() - 2_184.0).abs() < 1.0, "{has:?}");
+        assert!((has.weight() - 2_074.8).abs() < 1.0, "{has:?}");
         let gone = before.beyond(in_the_depots(&sector, Side::Finns));
         for good in [Good::Ammunition, Good::Food, Good::Winter] {
             assert!((gone[good] - has[good]).abs() < 1.0, "{good:?}");

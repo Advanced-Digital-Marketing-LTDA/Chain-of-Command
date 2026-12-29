@@ -44,7 +44,7 @@ fn lie(war: &mut War) {
 
 fn leave(war: &mut War) {
     war.command(Command::Walk(Spot::new(0.0, 1.0)));
-    for squad in 0..3 {
+    for squad in 0..4 {
         war.command(Command::SendSquad(squad, Spot::new(0.0, 90.0)));
     }
 }
@@ -541,7 +541,7 @@ fn a_leader_who_refuses_to_leave_stays() {
         let refused = war.dispatches().answer() == Some(Answer::Refuse);
         play(&mut war, HOUR / 4);
         if war.battle().losses() == 0 && war.ending().is_none() {
-            assert!(!refused || war.battle().holding() == 40);
+            assert!(!refused || war.battle().holding() == 38);
             stayed += usize::from(refused);
         }
     }
@@ -725,7 +725,13 @@ fn a_new_destination_overtakes_a_hunt_that_the_squad_hesitates_about() {
         ] {
             let mut war = war.clone();
             war.command(go);
-            assert!(!runs(war));
+            let hunts = runs(war.clone());
+            play(&mut war, 90);
+            // Without a leader the squads decide for themselves.
+            if war.battle().leader().fallen {
+                continue;
+            }
+            assert!(!hunts, "{go:?}");
             went += 1;
         }
     }

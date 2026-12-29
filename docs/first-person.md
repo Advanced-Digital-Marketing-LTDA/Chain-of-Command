@@ -23,6 +23,9 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 **The squad**
 
 - The player can take over any of the 54 platoons and any squad in them.
+- A platoon has 38 men: the Platoon Leader, a sergeant, two Runners and [four squads](#the-real-squad). The reserve is a fifth squad.
+- The sergeant and the Runners stay close to the Platoon Leader. The sergeant takes over first when the leader falls.
+- The platoon's Runners carry its Orders and Reports. Other men go only when both are away.
 - The Platoon Leader's Orders are shouted or carried by a Runner. The Squad Leader answers, reports and can lie. Lies and a squad that leaves its line show up in the roll call at the end of the day.
 - Whoever falls can take over someone else at once, but not the same Post on that day.
 
@@ -36,7 +39,7 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 
 ## What is left
 
-A platoon of four squads: it has three today. [Bullet drop](#bullet-drop) comes later.
+[Bullet drop](#bullet-drop) comes later.
 
 ## Bullet drop
 

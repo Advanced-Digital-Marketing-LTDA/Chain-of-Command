@@ -125,7 +125,7 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 ### 11. Changing command and first person
 
-**Built on 28 and 29 December 2026**, but for a platoon of four squads. [First person](first-person.md#what-is-built) has the details.
+**Built on 28 and 29 December 2026.** [First person](first-person.md#what-is-built) has the details.
 
 The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 

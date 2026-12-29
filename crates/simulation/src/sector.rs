@@ -2381,13 +2381,15 @@ mod tests {
                 };
                 side == Side::Soviets && StrategicPoint::ALL.iter().any(is_taken)
             });
-            sector.units[2].platoons[1].men -= lost;
+            for platoon in &mut sector.units[2].platoons[..2] {
+                platoon.men -= lost / 2;
+            }
             sector.receive_supplies();
             let arrived = sector.arrived().unwrap();
             (arrived.men, arrived.shells)
         };
         assert_eq!(night(0, &[]), (0, 1_200));
-        assert_eq!(night(3, &[]), (0, 1_200));
+        assert_eq!(night(2, &[]), (0, 1_200));
         assert_eq!(night(40, &[]), (10, 1_200));
         assert_eq!(night(40, &["Summa", "Hill 65.5"]), (10, 1_200));
         assert_eq!(night(40, &["West supply point"]), (8, 960));
@@ -2946,17 +2948,17 @@ mod tests {
     fn new_men_wait_until_the_player_can_take_them_in_or_leaves() {
         let mut sector = Sector::new(1);
         let platoon = &mut sector.units[1].platoons[2];
-        (platoon.men, platoon.by_hand) = (28, true);
+        (platoon.men, platoon.by_hand) = (26, true);
         assert!((0..12).all(|_| sector.man_joins(1)));
         // It is full then, and so are the others.
         assert!(!sector.man_joins(1));
-        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (28, 12));
+        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (26, 12));
         let mut other = sector.clone();
         assert_eq!(
             (other.men_join_by_hand(), other.men_join_by_hand()),
             (12, 0)
         );
         sector.those_who_wait_join();
-        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (40, 0));
+        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (38, 0));
     }
 }
