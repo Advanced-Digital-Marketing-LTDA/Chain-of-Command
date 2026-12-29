@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{ATTACK, Battle, NEAREST_START, pace};
 use crate::scene::Standing;
 use crate::sector::Sector;
+use crate::tank::DRIVE;
 use crate::terrain::Point;
 use crate::trace::{self, What};
 use crate::{Formation, Front, Hit, PLATOONS, Role, Side, Site, Spot, UnitBattle};
@@ -218,7 +219,7 @@ pub(crate) fn left_in(battle: &Battle, site: &Site) -> [Places; 2] {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Departed {
     pub men: Vec<(Spot, bool)>,
-    pub tanks: Vec<Spot>,
+    pub tanks: Vec<(Spot, bool)>,
 }
 
 impl Sector {
@@ -406,19 +407,21 @@ impl Front {
         if departed == Departed::default() {
             return;
         }
-        let now = self.sector.steps();
         let who = (Side::Soviets, group);
         let men = departed.men.iter().map(|(spot, _)| site.point(*spot));
-        let tanks = departed.tanks.iter().map(|spot| site.point(*spot));
+        let tanks = departed.tanks.iter().map(|(spot, _)| site.point(*spot));
         self.go_back_to_the_ranks(who, (men.collect(), tanks.collect()));
         let rank = self.ranks.last_mut().expect("they have just joined it");
-        let new = rank.men.len() - departed.men.len();
-        for (man, (spot, goes_home)) in rank.men[new..].iter_mut().zip(&departed.men) {
-            let metres = ATTACK * UnitBattle::PIECE as f32;
-            let on = if *goes_home { -metres } else { metres };
-            man.at = site.point(Spot::new(spot.x, spot.z + on));
-            man.since = now;
-        }
+        let walk_on = |all: &mut [Marcher], departed: &[(Spot, bool)], pace: f32| {
+            let new = all.len() - departed.len();
+            for (it, (spot, goes_home)) in all[new..].iter_mut().zip(departed) {
+                let metres = pace * UnitBattle::PIECE as f32;
+                let on = if *goes_home { -metres } else { metres };
+                it.at = site.point(Spot::new(spot.x, spot.z + on));
+            }
+        };
+        walk_on(&mut rank.men, &departed.men, ATTACK);
+        walk_on(&mut rank.tanks, &departed.tanks, DRIVE);
     }
 
     /// The player has hit someone who is drawn in the ranks.
@@ -613,6 +616,35 @@ mod tests {
     }
 
     #[test]
+    fn a_platoon_that_the_player_takes_over_begins_where_it_is_and_is_there_once() {
+        let mut front = with_soviets(350.0, 30);
+        let is_near = |it: &&Rank| it.formation.side == Side::Finns && it.men.len() > 20;
+        let near = front.ranks.iter().find(is_near).expect("others are near");
+        let (_, number) = near.who();
+        let mut men = near.clone().places(front.sector.steps()).0;
+        for man in &mut men {
+            man.north -= 30.0;
+        }
+        front.takes_from_the_ranks((Side::Finns, number));
+        front.go_back_to_the_ranks((Side::Finns, number), (men.clone(), Vec::new()));
+        front.take(Seat::Platoon(number / PLATOONS, number % PLATOONS));
+        let leader = front.site.point(front.war.battle().leader().spot);
+        assert!(leader.distance(men[0]) < 0.1);
+        let is_drawn = |front: &Front, number: usize| {
+            let all = front.others(0.0);
+            let mut finns = all.iter().filter(|it| it.formation.side == Side::Finns);
+            finns.any(|it| it.formation.number == number)
+        };
+        assert!(!is_drawn(&front, number));
+        // Leading the whole sector for a while changes nothing about that.
+        let platoon = front.seat();
+        front.take(Seat::BranchGeneral);
+        assert!(front.others(0.0).is_empty());
+        front.take(platoon);
+        assert!(!is_drawn(&front, number) && !front.others(0.0).is_empty());
+    }
+
+    #[test]
     fn whoever_the_player_hits_is_gone_from_the_ranks() {
         let mut front = with_soviets(350.0, 30);
         let group = &front.others(0.0)[0].formation;
@@ -682,7 +714,7 @@ mod tests {
         ];
         let departed = Departed {
             men: gone.to_vec(),
-            tanks: Vec::new(),
+            tanks: gone.to_vec(),
         };
         front.departed_walk_on(0, departed, front.site);
         for _ in 0..2 {
@@ -697,6 +729,15 @@ mod tests {
         assert!(
             (went[0] + 104.0).abs() < 0.1 && (went[1] - 64.0).abs() < 0.1,
             "{went:?}"
+        );
+        let others = front.others(0.0);
+        let its = others.iter().find(|it| it.formation.side == Side::Soviets);
+        let tanks = its.expect("they are there").formation.tanks_in_it();
+        let tanks: Vec<f32> = tanks.map(|at| front.site.spot(at).z).collect();
+        let drove = 2.0 * DRIVE * PIECE as f32;
+        assert!(
+            (tanks[0] + 90.0 + drove).abs() < 0.1 && (tanks[1] - 50.0 - drove).abs() < 0.1,
+            "{tanks:?}"
         );
         let left = front.war.battle().wave_left().0;
         let hit = front

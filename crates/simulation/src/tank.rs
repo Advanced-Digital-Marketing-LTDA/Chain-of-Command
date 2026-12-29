@@ -162,6 +162,11 @@ impl Tank {
         }
     }
 
+    /// Whether it is on its way back.
+    pub(crate) fn returns(&self) -> bool {
+        self.state == TankState::Returning
+    }
+
     /// Drives on out of the platoon's sight.
     pub(crate) fn leaves(&mut self) {
         if self.runs() {
@@ -288,7 +293,7 @@ impl Battle {
                 } else if tank.state == TankState::Returning {
                     tank.state = TankState::Gone;
                     if self.in_the_sector {
-                        self.departed.tanks.push(tank.spot);
+                        self.departed.tanks.push((tank.spot, true));
                     }
                 } else {
                     // Behind the line it drives about without a plan.

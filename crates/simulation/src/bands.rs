@@ -321,7 +321,7 @@ impl Battle {
             man.breathes(runs);
             man.move_towards(goal, pace);
         }
-        for tank in &mut self.tanks {
+        for tank in self.tanks.iter_mut().filter(|tank| tank.runs()) {
             tank.keeps_up(UnitBattle::PIECE as f32);
         }
     }
@@ -683,6 +683,19 @@ mod tests {
             fallen += 50 - soviets(&front);
         }
         assert!(finns > 12 && fallen > 12, "{finns} {fallen}");
+    }
+
+    #[test]
+    fn a_wreck_stays_where_it_is_while_its_group_goes_on() {
+        let mut front = behind_the_lines(1, 60.0);
+        let battle = &mut front.bands[0].battle;
+        let mut wreck = Tank::that_stays(Spot::new(0.0, 0.0), 0);
+        wreck.goes_with_its_men(Spot::new(50.0, 0.0));
+        battle.tanks = vec![wreck, wreck];
+        battle.tanks[1].is_stopped();
+        battle.a_band_moves(&[]);
+        let moved = battle.tanks.iter().map(|tank| tank.spot.x > 0.0);
+        assert!(moved.eq([true, false]));
     }
 
     #[test]
