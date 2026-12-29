@@ -95,9 +95,9 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
 - **Retreat:** the war begins with a fighting withdrawal from the border to the main line, which the pilot doesn't have.
 - **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
-- **Until step 9,** the Soviets win by taking Viipuri.
+- **Until step 9,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).
 
-**Done when:** a War with nobody at the controls runs from 30 November until one side wins, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it.
+**Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it.
 
 ### 6. Weather and daylight
 
@@ -133,7 +133,7 @@ Part of COC-17.
 - There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles.
 - **Southern Finland from Viipuri to Helsinki,** because the Soviets win by taking Helsinki.
 
-**Done when:** an AI War on the whole border ends in every way it can, and a surrounded Soviet division can hold out, break out or surrender.
+**Done when:** in AI Wars on the whole border the Soviets sometimes take Helsinki and are sometimes held, and a surrounded Soviet division can hold out, break out or surrender.
 
 ### 10. Supreme Commander
 
@@ -161,11 +161,11 @@ None of these needs the others, so any of them can be moved forward.
 
 Whole Wars are played by AI generals, many times, and the skill, tactics and other modifiers are set from the result. This is a new task.
 
-- The goal is about 18 Soviet wins in 24, the mirror image of the pilot.
+- The goal is that the Soviets take Helsinki in about 18 of 24 Wars, the mirror image of the pilot, and that Finland still holds out in the others. How many days a test War lasts is settled in this step.
 - The numbers of men and equipment stay historical.
 - An active player should do better than an AI general. A player who does nothing should lose sooner.
 
-**Done when:** Andrew has played a War from start to finish, with as many changes of Post as they like, and says it works.
+**Done when:** Andrew has played a War until the Soviets won or for as long as they wanted, with as many changes of Post as they like, and says it works.
 
 ## Rules for every step
 
@@ -177,8 +177,7 @@ Whole Wars are played by AI generals, many times, and the skill, tactics and oth
 
 ## What Andrew still has to decide
 
-1. **How Finland can win.** [The rule so far](whole-front.md#the-course-of-the-war) is that the Soviets have too few men left. In the pilot, all losses come back within four nights. With that rule and up to 760,000 men, the Soviets never run out. The proposal is that they call the war off after 30 days in a row without gaining ground, as they call off the attack on Summa after five.
-2. **The maps the ground is drawn from.** Both sources ask for a credit line, so the ground would be the one part of the game that isn't CC0. The Finnish map agency says that [maps older than 70 years may be published freely](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), and also that commercial use of its scans needs permission. The proposal is to use both, name them in the game, and get that permission before the game is sold.
+**The maps the ground is drawn from.** Both sources ask for a credit line, so the ground would be the one part of the game that isn't CC0. The Finnish map agency says that [maps older than 70 years may be published freely](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), and also that commercial use of its scans needs permission. The proposal is to use both, name them in the game, and get that permission before the game is sold.
 
 These are proposals too: the order of the steps, Viipuri as the goal until step 9, Summa as a separate start, and 18 of 24.
 

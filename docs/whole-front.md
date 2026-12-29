@@ -26,7 +26,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 - It starts as it really did, with the men and equipment each side had. New divisions and supplies arrive when they really did.
 - Everything else is up to the commanders. The Soviets want to take Helsinki. In the real war their 7th Army was to take [Viipuri first, then Helsinki](https://en.wikipedia.org/wiki/Winter_War).
 - Lost men and equipment trickle back, as in the pilot. A country can only run out of them once [the Leader](command-levels.md#when-each-level-comes) is in the game.
-- There are no peace talks until then either. The Soviets win by taking Helsinki. Finland wins when the Soviets have too few men left to attack.
+- There are no peace talks until then either. The Soviets win by taking Helsinki. Finland can't win yet, only hold out: a War that is played well goes on for as long as the player likes. Andrew decided this on 29 December 2026.
 
 ## Balance
 
