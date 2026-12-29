@@ -4,9 +4,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{
-    AIMED, BURST, Battle, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FURTHEST_SHOT, Fighter,
+    AIMED, BURST, Battle, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FLASHES, FURTHEST_SHOT, Fighter,
     MACHINE_GUN_RELOAD, NEXT_ROUND, REAR, SOVIET_AIM, SPRAYED, SWEPT, Shot, Weapon, along_the_line,
 };
+use crate::day::is_dark;
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
 use crate::nerves::Nerves;
@@ -26,6 +27,8 @@ const GIVES_UP_AFTER: u64 = steps_in(30 * 60);
 /// A platoon that attacks shoots from this far away, until this many Soviets for each of its men are
 /// left or it has shot for this long. Then it goes in.
 const SHOOTS_FROM: f32 = 55.0;
+/// At night they have to come closer to see anyone.
+const SHOOTS_FROM_AT_NIGHT: f32 = 35.0;
 const STORMS_AGAINST: f32 = 0.45;
 const SHOOTS_FOR: u64 = steps_in(5 * 60);
 /// The leader of a platoon that attacks stays this far behind the place it goes for.
@@ -40,6 +43,8 @@ pub(crate) struct Stranger {
     pub is_soviet: bool,
     /// Whether he can hardly be seen.
     pub keeps_down: bool,
+    /// How far off anyone sees him, if he doesn't keep down.
+    pub seen_within: f32,
     /// How much of the chance to be hit his cover leaves.
     pub exposed: f32,
     /// How far above the ground his feet and his head are.
@@ -58,6 +63,7 @@ impl Stranger {
             spot,
             is_soviet,
             keeps_down: false,
+            seen_within: f32::INFINITY,
             exposed: 1.0,
             reaches: (0.0, 1.75),
             is_dug_in: false,
@@ -177,7 +183,7 @@ impl Battle {
         let all = self.crossfire.strangers.iter().enumerate();
         let away = all.filter_map(|(index, it)| {
             let away = it.spot.distance(from);
-            let is_seen = !it.keeps_down || away <= FINDS_HIDDEN_WITHIN;
+            let is_seen = away <= it.seen_within && (!it.keeps_down || away <= FINDS_HIDDEN_WITHIN);
             let is_enemy = it.is_soviet != for_a_soviet;
             (is_enemy && is_seen && away < FURTHEST_SHOT && in_reach(it.spot))
                 .then_some((index, away))
@@ -220,6 +226,7 @@ impl Battle {
                 return;
             }
             self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
+            self.fighters[index].flashes_until = now + FLASHES;
             let aim = FINNISH_AIM / FINNS_SHOOT * man.shoots();
             self.fires_a_burst_at_strangers(man.spot, at, aim, now, random);
             return;
@@ -316,6 +323,7 @@ impl Battle {
                 spot,
                 is_soviet,
                 keeps_down: self.keeps_down(man),
+                seen_within: self.is_seen_within(man),
                 exposed: self.exposed(man, now),
                 reaches: self.reaches_from_to(man),
                 is_dug_in: self.works.cover_at(man.spot).is_dug_in(),
@@ -333,6 +341,14 @@ impl Battle {
             let x = along_the_line(squad, self.squads()) * CLOSER;
             self.attack(squad, Spot::new(x, z));
         }
+    }
+}
+
+fn shoots_from(now: u64) -> f32 {
+    if is_dark(now) {
+        SHOOTS_FROM_AT_NIGHT
+    } else {
+        SHOOTS_FROM
     }
 }
 
@@ -358,7 +374,7 @@ impl Neighbour {
         if attacks {
             let there = Spot::new(0.0, LINE - underway.distance);
             battle.will_meet(now, underway.soviets, there);
-            let closes_in = (there.z + SHOOTS_FROM).min(LINE);
+            let closes_in = (there.z + shoots_from(now)).min(LINE);
             battle.squads_attack(closes_in);
         } else {
             battle.will_be_attacked(now, underway.soviets);
@@ -385,7 +401,11 @@ impl Neighbour {
     /// Everything there goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         if self.attacks {
-            let stops = if self.storms { LEADS_FROM } else { SHOOTS_FROM };
+            let stops = if self.storms {
+                LEADS_FROM
+            } else {
+                shoots_from(now)
+            };
             let is_there = self.battle.leader().spot.z < self.goes_for() + stops;
             let ahead = if is_there { 0.0 } else { -1.0 };
             self.battle.leader_walks(Spot::new(0.0, ahead));
@@ -715,6 +735,7 @@ impl Front {
 mod tests {
     use super::*;
     use crate::battle::PLATOON;
+    use crate::day::NOON;
     use crate::morale::Morale;
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
@@ -750,8 +771,8 @@ mod tests {
 
     type Result = (Outcome, usize, usize);
 
-    fn calculated(mut platoon: Platoon, random: &mut SeededRandom) -> Result {
-        let mut now = 0;
+    fn calculated(mut platoon: Platoon, begins: u64, random: &mut SeededRandom) -> Result {
+        let mut now = begins;
         loop {
             now += UnitBattle::PIECE;
             if let Some(outcome) = platoon.fights_on(now, Odds::EVEN, random) {
@@ -761,7 +782,7 @@ mod tests {
         }
     }
 
-    fn man_by_man(mut platoon: Platoon, random: &mut SeededRandom) -> Result {
+    fn man_by_man(mut platoon: Platoon, begins: u64, random: &mut SeededRandom) -> Result {
         let site = if platoon.is_entrenched() {
             Site::strongpoint(platoon.at)
         } else {
@@ -772,8 +793,9 @@ mod tests {
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
         let its = ((0, 0), site);
-        let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), 1, random);
-        for now in 2.. {
+        let mut it =
+            Neighbour::begins(its, Works::on(site), (battle, underway), begins + 1, random);
+        for now in begins + 2.. {
             it.step(now, random);
             let now = it.goes();
             let outcome = if now.flees {
@@ -790,7 +812,8 @@ mod tests {
 
     /// How many of so many fights the Finns win, and what each costs both sides on average.
     fn on_average(
-        fights_on: fn(Platoon, &mut SeededRandom) -> Result,
+        fights_on: fn(Platoon, u64, &mut SeededRandom) -> Result,
+        begins: u64,
         (attacks, soviets): (bool, Attackers),
     ) -> (f32, f32, f32) {
         const FIGHTS: u64 = 40;
@@ -798,7 +821,7 @@ mod tests {
         for seed in 0..FIGHTS {
             let mut random = SeededRandom::new(seed);
             let platoon = fights(attacks, soviets, &mut random);
-            let (outcome, lost, left) = fights_on(platoon, &mut random);
+            let (outcome, lost, left) = fights_on(platoon, begins, &mut random);
             won += usize::from(outcome == Outcome::Won);
             finns += lost;
             fallen += soviets.men - left;
@@ -821,18 +844,18 @@ mod tests {
             (true, 50, 0),
             (true, 50, 1),
         ];
-        let compare = |(attacks, men, tanks)| {
+        let compare = |(attacks, men, tanks), begins| {
             let soviets = Attackers::new(men, tanks);
-            let one = on_average(calculated, (attacks, soviets));
-            let other = on_average(man_by_man, (attacks, soviets));
-            let what = format!("{attacks} {men}/{tanks}: {one:?} {other:?}");
+            let one = on_average(calculated, begins, (attacks, soviets));
+            let other = on_average(man_by_man, begins, (attacks, soviets));
+            let what = format!("{begins} {attacks} {men}/{tanks}: {one:?} {other:?}");
             assert!((one.0 - other.0).abs() < 0.2, "{what}");
             assert!((one.1 - other.1).abs() < 0.25, "{what}");
             assert!((one.2 - other.2).abs() < 0.25, "{what}");
         };
         std::thread::scope(|scope| {
-            for it in all {
-                scope.spawn(move || compare(it));
+            for (it, begins) in all.into_iter().flat_map(|it| [(it, NOON), (it, 0)]) {
+                scope.spawn(move || compare(it, begins));
             }
         });
     }
@@ -855,8 +878,8 @@ mod tests {
             battle
         };
         let (one, mut other) = (platoon(here), platoon(there));
-        other.will_be_attacked(1, Attackers::new(50, 0));
-        other.step(1, &mut SeededRandom::new(2));
+        other.will_be_attacked(NOON, Attackers::new(50, 0));
+        other.step(NOON, &mut SeededRandom::new(2));
         (one, other, here, there)
     }
 
@@ -865,15 +888,15 @@ mod tests {
         let (mut one, mut other, here, there) = beside(60.0);
         let mut random = SeededRandom::new(3);
         // Nobody shoots at anyone without an enemy in reach.
-        one.step(2, &mut random);
+        one.step(NOON + 2, &mut random);
         assert!(one.shots().is_empty());
-        for now in 2..900 {
+        for now in NOON + 2..NOON + 900 {
             other.step(now, &mut random);
         }
         let fight = Fight::Neighbour(0);
         let near = Bounds::around(&one).wider_by(FURTHEST_SHOT);
         let all: Vec<_> = other
-            .strangers_for(fight, (&there, &here), 2, near)
+            .strangers_for(fight, (&there, &here), NOON + 2, near)
             .collect();
         assert!(all.iter().any(|it| it.is_soviet) && all.iter().any(|it| !it.is_soviet));
         let soviets = all.iter().filter(|it| it.is_soviet);
@@ -884,7 +907,7 @@ mod tests {
                 .all(|it| here.point(it.spot).distance(at(it)) < 0.1)
         );
         one.crossfire.strangers = soviets.clone();
-        for now in 900..1_100 {
+        for now in NOON + 900..NOON + 1_100 {
             one.step(now, &mut random);
         }
         let shots = one.crossfire.away.len();
@@ -907,6 +930,7 @@ mod tests {
             spot: Spot::new(0.0, z),
             is_soviet,
             keeps_down,
+            seen_within: f32::INFINITY,
             exposed: 1.0,
             reaches: (0.0, 1.75),
             is_dug_in: false,
@@ -950,6 +974,7 @@ mod tests {
             spot: Spot::new(x, 0.0),
             is_soviet,
             keeps_down: false,
+            seen_within: f32::INFINITY,
             exposed: 0.5,
             reaches: (0.0, 1.75),
             is_dug_in: false,
@@ -1177,13 +1202,13 @@ mod tests {
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, &mut random);
         let site = Site::in_the_country(platoon.at, SOUTH);
         let its = ((0, 0), site);
-        let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), 1, &mut random);
+        let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), NOON, &mut random);
         let there = it.goes_for();
         let first = |it: &Neighbour| {
             let men = it.battle.fighters().iter().filter(|man| man.holds());
             men.map(|man| man.spot.z).fold(f32::MAX, f32::min)
         };
-        let mut now = 1;
+        let mut now = NOON;
         while !it.storms {
             now += 1;
             it.step(now, &mut random);

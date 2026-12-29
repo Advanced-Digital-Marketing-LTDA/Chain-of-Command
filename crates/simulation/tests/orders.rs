@@ -309,7 +309,7 @@ fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
 }
 
 #[test]
-fn a_reserve_and_engineers_go_only_once() {
+fn a_reserve_goes_only_once_and_engineers_go_back_without_work() {
     let mut war = general(1);
     war.command(Command::SendReserve);
     war.command(Command::SendEngineers);
@@ -319,11 +319,11 @@ fn a_reserve_and_engineers_go_only_once() {
     assert_eq!(war, sent);
     play(&mut war, 36 * MINUTE);
     assert_eq!(war.battle().squads(), 5);
-    let engineers = war.battle().fighters().iter();
-    assert_eq!(
-        engineers.filter(|man| man.role == Role::Engineer).count(),
-        2
-    );
+    // The wire is whole, so the engineers have gone back, and can be sent again.
+    let mut men = war.battle().fighters().iter();
+    assert!(men.all(|man| man.role != Role::Engineer));
+    assert_eq!(war.dispatches().engineers(), None);
+    assert!(war.dispatches().reserve().is_some());
 }
 
 /// Sends the whole platoon to the rear, or back to its line.

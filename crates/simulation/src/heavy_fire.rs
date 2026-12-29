@@ -109,12 +109,16 @@ impl Battle {
                 && man.role.is_soviet() != for_a_soviet
                 && !self.keeps_down(man)
         });
-        let own = own.map(|man| man.spot);
+        let own = own.map(|man| (man.spot, self.is_seen_within(man)));
         let others = self.crossfire.strangers.iter();
         let others = others.filter(|it| it.is_soviet != for_a_soviet && !it.keeps_down);
-        let all = own.chain(others.map(|it| it.spot));
-        all.filter(|spot| within.contains(&spot.distance(from)))
-            .min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
+        let all = own.chain(others.map(|it| (it.spot, it.seen_within)));
+        all.filter(|(spot, seen_within)| {
+            let away = spot.distance(from);
+            within.contains(&away) && away <= *seen_within
+        })
+        .map(|(spot, _)| spot)
+        .min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
     }
 
     /// A shell falls close to where it is aimed. It hits whoever is there, whichever side they are on.
@@ -314,7 +318,7 @@ mod tests {
     use crate::war::steps_in;
     use crate::{Role, Seat};
 
-    const NOON: u64 = steps_in(12 * 60 * 60);
+    use crate::day::NOON;
     const NIGHT: u64 = steps_in(60 * 60);
     const HERE: Spot = Spot { x: 0.0, z: 0.0 };
 
@@ -432,6 +436,44 @@ mod tests {
         assert_eq!(finn(&battle, 6.0..=100.0), Some(away(20.0)));
         let soviet = battle.nearest_soft_target(HERE, false, 0.0..=100.0);
         assert_eq!(soviet, Some(away(3.0)));
+    }
+
+    #[test]
+    fn at_night_shells_only_find_men_who_are_close_or_have_just_fired() {
+        let mut battle = a_tank();
+        battle.fighters[0].role = Role::Finn(0);
+        battle.fighters[0].spot = away(60.0);
+        let finn = |battle: &Battle| battle.nearest_soft_target(HERE, true, 6.0..=400.0);
+        battle.sees_the_clock(NOON);
+        assert_eq!(finn(&battle), Some(away(60.0)));
+        battle.sees_the_clock(1);
+        assert_eq!(finn(&battle), None);
+        battle.fighters[0].flashes_until = 2;
+        assert_eq!(finn(&battle), Some(away(60.0)));
+        battle.fighters[0].spot = away(500.0);
+        battle.crossfire.strangers = vec![stranger(away(50.0), false)];
+        battle.crossfire.strangers[0].seen_within = 44.0;
+        assert_eq!(finn(&battle), None);
+        battle.crossfire.strangers[0].spot = away(40.0);
+        assert_eq!(finn(&battle), Some(away(40.0)));
+    }
+
+    #[test]
+    fn whoever_fires_from_a_bunker_is_seen_at_night() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = Battle::new(random);
+        let bunker = battle.works.bunkers()[0].spot;
+        let man = battle.fighters.iter().position(|man| man.role.is_led());
+        let man = man.expect("there is a platoon");
+        battle.fighters[man].spot = bunker;
+        battle.sees_the_clock(1);
+        battle.bunkers_shoot(1, random);
+        let seen = |battle: &Battle| battle.is_seen_within(&battle.fighters[man]);
+        assert_eq!(seen(&battle), 44.0);
+        let ahead = Spot::new(bunker.x, bunker.z - 30.0);
+        battle.crossfire.strangers = vec![stranger(ahead, true)];
+        battle.bunkers_shoot(1, random);
+        assert_eq!(seen(&battle), f32::INFINITY);
     }
 
     #[test]

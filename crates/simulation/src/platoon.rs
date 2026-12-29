@@ -794,6 +794,7 @@ mod tests {
     use super::*;
     use crate::Ground;
     use crate::battle::PLATOON;
+    use crate::day::NOON;
 
     /// Uses none of the good tactics.
     const POOR: FinnishDrill = FinnishDrill {
@@ -929,7 +930,7 @@ mod tests {
                 ..Attackers::new(attackers, tanks)
             };
             platoon.is_attacked_by(0, soviets, 2, false, ours, random);
-            let mut now = 0;
+            let mut now = NOON;
             let outcome = loop {
                 now += UnitBattle::PIECE;
                 if let Some(outcome) = platoon.fights_on(now, Odds::EVEN, random) {

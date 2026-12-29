@@ -722,12 +722,17 @@ impl Front {
             return Vec::new();
         }
         self.neighbours_tell_the_sector();
+        // A fight that begins now counts only those who are still there.
+        self.bands_lose_their_fallen();
         self.step_the_sector();
+        let is_time_to_look = self.sector.steps().is_multiple_of(UnitBattle::PIECE);
+        if is_time_to_look {
+            self.looks_for_bands();
+        }
         self.neighbours_go_on();
         self.bands_go_on();
-        if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
+        if is_time_to_look {
             self.looks_for_neighbours();
-            self.looks_for_bands();
         }
         let mut alerts = Vec::new();
         self.goes_along(&mut alerts);

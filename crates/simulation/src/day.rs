@@ -10,6 +10,9 @@ const START: i64 = -948_067_200;
 const DUSK: u64 = 16 * HOUR;
 const DAWN: u64 = 8 * HOUR + HOUR / 4;
 
+#[cfg(test)]
+pub(crate) const NOON: u64 = 12 * HOUR;
+
 /// Whether it is dark after this many steps from the first midnight.
 pub(crate) fn is_dark(steps: u64) -> bool {
     !(DAWN..DUSK).contains(&(steps % DAY))

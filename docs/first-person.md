@@ -137,6 +137,8 @@ Within 1 km of the player, every soldier of both sides fights as a single man. F
 - Soviets and Finns whom nobody fights are real too, as soon as they come within 250 metres of one of the player's men, until they are 350 metres away. Anyone can shoot at anyone they see, wherever both are.
 - Soviets who see an enemy need 2 to 8 seconds before they shoot. They go after him for up to 150 metres from where their group is. Half of them move while the others shoot, if their leader is good enough.
 - They look for a minute where shots have come from, if they can't see who fired. The shots have to be within 110 metres of them, and not from a trench.
+- From 16:00 to 08:15 it is dark, and men, tanks and bunkers see others within 44 metres instead of 110, as far as the player does. Whoever has just fired is seen by his flash for 3 seconds, as far as by day.
+- Soviets go for whoever their tank fires at. A platoon on the march that they shoot at from up to 250 metres is told of Soviets ahead, and fights them there.
 - Men who keep down and are quiet are only seen within 25 metres. When an enemy is that close, they shoot without an order.
 - A squad that follows the player stops in turns to shoot at whoever it sees.
 - Tanks and anti-tank guns fire into other fights too, at whoever they see within 1 km. Charges work only against the tanks of the player's own fight. The two men whom **G** sends after a tank wait in cover until it is within 45 m, and the game says so, or why nobody can go.

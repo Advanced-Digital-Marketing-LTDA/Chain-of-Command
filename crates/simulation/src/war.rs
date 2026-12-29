@@ -240,6 +240,11 @@ pub struct RollCall {
 }
 
 impl War {
+    #[cfg(test)]
+    pub(crate) fn goes_on_at(&mut self, steps: u64) {
+        self.steps = steps;
+    }
+
     pub const STEPS_PER_SECOND: u32 = 20;
 
     pub fn new(seed: u64, post: Post) -> Self {
@@ -1039,6 +1044,9 @@ impl War {
         }
         if self.battle.engineers_work(self.links.cut_at) && self.links.repair() {
             alerts.push(Alert::WireRepaired);
+        }
+        if self.links.cut_at.is_none() && self.battle.engineers_go_back() {
+            self.dispatches.engineers_are_back();
         }
         if self.leads_itself() {
             self.lead(events.contains(&Event::AttackBeaten));

@@ -8,9 +8,11 @@ use crate::battle::{
     MEN_IN_A_WAVE, MEN_IN_THE_RESERVE, NEAREST_START, PLATOON, REAR, RIFLE_TAKES, SOVIET_AIM,
     SQUADS_OPEN_FIRE_WITHIN, STORM, WAVE_BREAKS_AT, WAVES,
 };
+use crate::day::is_dark;
 use crate::footing::Footing;
 use crate::ground::{BARBED_WIRE, CUTTING_TAKES, LINE, hit_by_shells};
 use crate::platoon::Attackers;
+use crate::sector::IN_THE_DARK;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, grown};
 use crate::tactics::FinnishDrill;
@@ -33,6 +35,10 @@ pub(crate) const PLATOON_FIRE: f32 = 0.95;
 const AT_THEIR_BACKS: f32 = 0.8;
 /// The attackers' fire counts for more, because the nearest of them are closest to the line.
 pub(crate) const ATTACKERS_FIRE: f32 = 1.32;
+/// How much of that is left at night, because they only see where the platoon's shots flash.
+const AT_FLASHES: f32 = 0.8;
+/// How much more of the platoon's fire counts then, because each man aims at whoever is closest to him.
+const AT_THE_NEAREST: f32 = 1.6;
 /// How much of everyone's fire is left once the platoon has withdrawn into the trees.
 const AFTER_WITHDRAWING: f32 = 0.57;
 /// A tank's fire counts for more than one round of its machine gun, because it fires bursts and shells.
@@ -322,7 +328,8 @@ impl UnitBattle {
                 u64::MAX
             };
         }
-        self.fight_on(now, Odds::EVEN, random);
+        self.fire = Odds::EVEN;
+        self.goes_on(now, false, random);
         if leader.gives_up(self.losses(), self.finns) {
             self.withdraw(now);
         }
@@ -338,8 +345,12 @@ impl UnitBattle {
     /// The same, for a platoon whose attacks and leader are decided elsewhere.
     pub(crate) fn fight_on(&mut self, now: u64, fire: Odds, random: &mut SeededRandom) {
         self.fire = fire;
+        self.goes_on(now, is_dark(now), random);
+    }
+
+    fn goes_on(&mut self, now: u64, dark: bool, random: &mut SeededRandom) {
         if let Some(mut attack) = self.attack.take() {
-            self.fight(&mut attack, now, random);
+            self.fight(&mut attack, now, dark, random);
             if attack.is_over() {
                 self.lose_a_man_afterwards(random);
             } else {
@@ -395,7 +406,7 @@ impl UnitBattle {
         }
     }
 
-    fn fight(&mut self, attack: &mut Attack, now: u64, random: &mut SeededRandom) {
+    fn fight(&mut self, attack: &mut Attack, now: u64, dark: bool, random: &mut SeededRandom) {
         attack.moves();
         (attack.shoots, attack.is_shot_at) = (false, false);
         if attack.is_over() {
@@ -404,7 +415,16 @@ impl UnitBattle {
         let marched = self.marched(now);
         let marching = self.withdrew_at.is_some() && marched < REAR - LINE;
         let distance = (LINE + marched - attack.front).abs();
-        let closeness = (1.0 - distance / FURTHEST_SHOT).max(0.0);
+        // At night nobody shoots before they are close. Then the flashes show where everyone is, until the
+        // attackers run.
+        let is_seen = !dark
+            || attack.shot_at_for > 0 && !attack.beaten
+            || distance <= FURTHEST_SHOT * IN_THE_DARK;
+        let closeness = if is_seen {
+            (1.0 - distance / FURTHEST_SHOT).max(0.0)
+        } else {
+            0.0
+        };
         let down = attack.keeps_the_platoon_down();
         let waits = self.drill.holds_fire
             && self.withdrew_at.is_none()
@@ -413,9 +433,9 @@ impl UnitBattle {
         let keeps_down = attack.surprises_for > 0;
         attack.surprises_for = attack.surprises_for.saturating_sub(1);
         if !down && !marching && !waits && !keeps_down {
-            self.platoon_shoots(attack, closeness, random);
+            self.platoon_shoots(attack, closeness, dark, random);
             attack.is_shot_at = closeness > 0.0;
-            attack.shot_at_for += 1;
+            attack.shot_at_for += u32::from(is_seen);
         }
         if !down && !attack.beaten {
             // Those who run don't shoot.
@@ -426,6 +446,9 @@ impl UnitBattle {
                 SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs * self.fire.theirs;
             if waits {
                 aim *= AT_NOBODY_SEEN;
+            }
+            if dark {
+                aim *= AT_FLASHES;
             }
             self.under_fire(shots, aim, random);
         }
@@ -459,11 +482,20 @@ impl UnitBattle {
         self.run_away(lost);
     }
 
-    fn platoon_shoots(&mut self, attack: &mut Attack, closeness: f32, random: &mut SeededRandom) {
+    fn platoon_shoots(
+        &mut self,
+        attack: &mut Attack,
+        closeness: f32,
+        dark: bool,
+        random: &mut SeededRandom,
+    ) {
         // The Platoon Leader has other things to do.
         let rifles = rounds(self.standing().saturating_sub(1));
         let mut aim = FINNISH_AIM * PLATOON_FIRE * closeness * attack.cover().chance_left();
         aim *= self.odds.ours * self.fire.ours;
+        if dark {
+            aim *= AT_THE_NEAREST;
+        }
         if attack.lies_at_the_wire() {
             aim *= LIES_DOWN;
         }
