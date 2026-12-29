@@ -36,6 +36,10 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 - **[Leader](leader.md):** production, imports, diplomacy, peace talks and public support. Men and equipment can run out.
 
+**After phase 4, once all eight command levels work**
+
+- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more.
+
 **Phase 5**
 
 - **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
@@ -44,7 +48,6 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **No date**
 
-- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more.
 - **The name:** Andrew chose Absolute Command on 28 December 2026. Steam and the trademark registers still have to be checked before release.
 - **Release:** Andrew handles it.
 - **Multiplayer** waits until Andrew brings it up again.

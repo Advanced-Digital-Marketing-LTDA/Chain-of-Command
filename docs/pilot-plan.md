@@ -185,7 +185,7 @@ Both sides use the same list.
 
 ## Later: better graphics and battle effects
 
-**Plan only, with no date.** Andrew chose this on 29 December 2026. It comes after the pilot and builds on [step 14](#14-look-and-sound).
+**Plan only.** Andrew chose this on 29 December 2026. It comes after [phase 4](command-levels.md#when-each-level-comes), once all eight command levels work from top to bottom, and builds on [step 14](#14-look-and-sound).
 
 - **Models:** soldiers, textures and animations at the level of [Easy Red 2](https://store.steampowered.com/app/1324780/).
 - **Battle effects:** explosions, smoke, muzzle flashes, tracers, and nights lit by flares.
