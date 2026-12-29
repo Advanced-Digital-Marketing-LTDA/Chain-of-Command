@@ -315,6 +315,20 @@ impl Front {
             (men.concat(), tanks.concat())
         };
         let (mut finns, mut soviets) = (from(Side::Finns), from(Side::Soviets));
+        for rank in before.iter().filter(|rank| !real.contains(&rank.who())) {
+            let who = rank.who();
+            let left: Vec<usize> = self.formation(who).ranks().map(|it| it.place).collect();
+            for man in rank.men.iter().filter(|man| !left.contains(&man.place)) {
+                let there = man.now(now, 0.0);
+                if !self.sector.fell_there(who, man.place, there) {
+                    // He goes over to another group.
+                    match who.0 {
+                        Side::Finns => finns.0.push(there),
+                        Side::Soviets => soviets.0.push(there),
+                    }
+                }
+            }
+        }
         for who in there {
             let formation = self.formation(who);
             let known = before.iter().find(|rank| rank.who() == who);
@@ -344,13 +358,6 @@ impl Front {
                     ),
                 )
             };
-            if let Some(rank) = known.filter(|_| !is_real) {
-                let lost = rank.men.iter();
-                let lost = lost.filter(|it| men.iter().all(|man| man.place != it.place));
-                for man in lost {
-                    self.sector.fell_there(who, man.place, man.now(now, 0.0));
-                }
-            }
             let is_close = |it: &Marcher| it.was.distance(here) <= STAYS_IN_SIGHT;
             let stays = known.is_some_and(|rank| rank.is_seen) && men.iter().any(is_close);
             let is_seen =
@@ -361,6 +368,11 @@ impl Front {
                 tanks,
                 is_seen,
             });
+        }
+        for (side, (men, _)) in [(Side::Finns, finns), (Side::Soviets, soviets)] {
+            for there in men {
+                self.sector.fell_on_his_way(side, there);
+            }
         }
     }
 
@@ -560,6 +572,32 @@ mod tests {
         );
         for man in after {
             assert!(before.iter().any(|it| it.distance(man) < 0.1));
+        }
+    }
+
+    #[test]
+    fn whoever_falls_while_he_joins_another_group_lies_where_he_was() {
+        for (joins, falls) in [(10, 2), (4, 0)] {
+            let mut front = with_soviets(350.0, 20);
+            let at = front.sector.army.groups[0].at;
+            let other = &mut front.sector.army.groups[1];
+            (other.men, other.doing) = (10, Doing::Waiting(u64::MAX));
+            other.at = Point {
+                east: at.east + 90.0,
+                ..at
+            };
+            front.ranks_go_on();
+            let before = places(&front, 0.0);
+            front.sector.army.groups[1].men = 10 - joins;
+            front.sector.army.groups[0].men = 20 + joins - falls;
+            front.sector.soviets_fall(0, falls);
+            front.ranks_go_on();
+            let mut after = places(&front, 0.0);
+            after.extend(front.others_dead().iter().map(|it| it.at));
+            assert_eq!((before.len(), after.len()), (30, 30));
+            for man in before {
+                assert!(after.iter().any(|it| it.distance(man) < 0.1));
+            }
         }
     }
 
