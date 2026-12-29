@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      # The account can run 20 jobs at once. The long runs leave 10 of them for the other projects.
+      max-parallel: ${{ inputs.mutants == 'changed' && 16 || 10 }}
       matrix:
         part: ${{ fromJSON(inputs.mutants == 'changed' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
     steps:
