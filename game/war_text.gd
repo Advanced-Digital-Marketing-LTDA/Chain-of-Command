@@ -276,3 +276,16 @@ static func where(place: Vector2i) -> String:
 
 static func direction(way: Vector2) -> String:
 	return DIRECTIONS[posmod(roundi(way.angle() / (PI / 4.0)), DIRECTIONS.size())]
+
+
+## What the Platoon Leader knows about whoever leads a squad.
+static func squad_leader(leader: Dictionary) -> String:
+	var good: PackedStringArray = []
+	if leader.spreads_out:
+		good.append("spreads his men out")
+	if leader.takes_turns:
+		good.append("has them take turns")
+	if leader.places_the_gun:
+		good.append("places the gun well")
+	var does := ", ".join(good) if good else "bunches his men up"
+	return "%d of 100, %s" % [leader.standing, does]

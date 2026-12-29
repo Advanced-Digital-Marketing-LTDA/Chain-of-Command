@@ -1,7 +1,9 @@
 //! Who the player is, what they do in first person and what they hear as the leader of a squad.
 
 use godot::prelude::*;
-use simulation::{Arm, Command, Kit, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War};
+use simulation::{
+    Arm, Command, Kit, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War, Weapon,
+};
 
 use crate::{
     WarSession, claim_name, count, land, map, mood_name, on_the_ground, seasoning_name, spot, whole,

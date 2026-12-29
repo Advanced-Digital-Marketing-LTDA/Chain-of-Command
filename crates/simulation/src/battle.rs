@@ -12,6 +12,7 @@ use crate::skill::{
     self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, SOVIETS_SHOOT, Seasoning, Skills,
     an_attack_teaches, grown,
 };
+use crate::squad_drill::{Leads, SquadDay, SquadDrill};
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::war::steps_in;
 use crate::wounds::Wounds;
@@ -28,6 +29,8 @@ const ENGINEERS: usize = 2;
 /// Carries the radio, in the middle of his squad.
 const RADIO_MAN: usize = MEN_IN_A_SQUAD / 2;
 pub(crate) const MEN_IN_A_WAVE: usize = 50;
+/// How wide and deep a Soviet squad is that bunches up, in metres.
+const BUNCH: f32 = 8.0;
 /// Men in a Soviet squad.
 pub(crate) const MEN_IN_A_SECTION: usize = 12;
 pub(crate) const WAVES: usize = 3;
@@ -83,8 +86,6 @@ pub(crate) const RIFLE_TAKES: RangeInclusive<u64> = steps_in(4)..=steps_in(43) /
 pub(crate) const AIMED: f32 = 1.4;
 /// How fast the player works the bolt.
 pub(crate) const BOLT: u64 = steps_in(2);
-/// An automatic weapon fires bursts at enemies this close, and single rounds at others.
-const AUTOMATIC_WITHIN: f32 = 50.0;
 /// How often men in a trench win hand to hand against men as good as they are.
 const TRENCH_WINS: f32 = 0.6;
 /// Rounds in a burst from a machine gun. Each one is aimed at someone this close to the target, and hits
@@ -94,7 +95,9 @@ const SWEPT: f32 = 4.0;
 const SPRAYED: f32 = 0.25;
 /// Attackers take turns running and shooting, each for this long.
 const BOUND: u64 = steps_in(6);
-/// Where in that pattern an attacker can start, so that they don't all stop together.
+/// How much later the next squad starts, so that they don't all stop together.
+const BETWEEN_SECTIONS: u64 = steps_in(5);
+/// Sets where an attacker lies down, and which half of his squad he belongs to.
 const RHYTHMS: RangeInclusive<u64> = 0..=2 * BOUND - 1;
 /// How much of their pace attackers keep in barbed wire.
 const TANGLED: f32 = 0.25;
@@ -110,6 +113,8 @@ pub(crate) const COVERS_FROM: f32 = -4.0;
 const COVERS_DEPTH: u64 = 12;
 /// From here on they make for the gap.
 const SEES_THE_GAP_FROM: f32 = -25.0;
+/// How much of the chance to be hit is left for whoever runs while the other half of his squad shoots.
+const COVERED: f32 = 0.75;
 /// How well attackers aim at a trench in which they can't see anyone.
 pub(crate) const BLINDLY: f32 = 0.5;
 /// Attackers who are past the barbed wire go for any Finn this close.
@@ -210,7 +215,7 @@ pub struct Fighter {
     pub wounds: Wounds,
     /// Which squad of its wave a Soviet belongs to, counted from 0.
     pub(crate) section: usize,
-    /// Sets when an attacker runs and when they shoot.
+    /// Sets where an attacker lies down, and which half of his squad he belongs to.
     rhythm: u64,
     pub radio_man: bool,
     /// Where an attacker cuts the barbed wire, by x.
@@ -223,6 +228,9 @@ pub struct Fighter {
     pub(crate) hunts: Option<usize>,
     pub(crate) morale: Morale,
     pub(crate) skills: Skills,
+    pub(crate) leads: Leads,
+    /// What his squad does well, thanks to whoever leads it now.
+    pub(crate) drill: SquadDrill,
     /// Whether they run to the rear against their Orders.
     pub flees: bool,
     /// Whether he leads his squad and the player is him.
@@ -356,6 +364,7 @@ pub struct Battle {
     pub(crate) down: Vec<bool>,
     /// Which squads stay ready but don't shoot.
     pub(crate) holds_fire: Vec<bool>,
+    pub(crate) days: Vec<SquadDay>,
     /// The squad that the player leads in person, if they aren't the Platoon Leader.
     pub(crate) led: Option<usize>,
     /// What the Platoon Leader wants that squad to do.
@@ -413,6 +422,7 @@ impl Battle {
             tasks,
             down: vec![false; SQUADS],
             holds_fire: vec![false; SQUADS],
+            days: vec![SquadDay::default(); SQUADS],
             led: None,
             wanted: Task::Follow,
             wants_something_else: false,
@@ -666,6 +676,7 @@ impl Battle {
         let usual = nerves.usual;
         self.nerves = Some(nerves);
         let leader_fell = self.leader().fallen;
+        self.squad_leaders_answer();
         if self.wave_fighting {
             self.fallen_before = self.fallen_in_this_wave();
         }
@@ -1199,6 +1210,7 @@ impl Battle {
             self.tasks.push(Task::Hold(Spot::new(0.0, LINE + 4.0)));
             self.down.push(false);
             self.holds_fire.push(false);
+            self.days.push(SquadDay::default());
         }
         let there = self.count(|man| man.role == Role::Finn(SQUADS));
         for man in there..MEN_IN_THE_RESERVE {
@@ -1415,10 +1427,12 @@ impl Battle {
         self.grenades_burst(now, random);
         self.tend_the_wounded(now);
         if now.is_multiple_of(steps_in(1)) {
+            self.squads_are_led();
             self.guns_are_taken_over();
         }
         self.feel(now, random, &mut events);
         if events.contains(&Event::AttackBeaten) {
+            self.squads_have_stood();
             self.everyone_wins(self.part_lost());
         }
         let destroyed = self.wrecks();
@@ -1460,7 +1474,8 @@ impl Battle {
 
     /// Where a man of a squad belongs right now. A squad spreads out in a line along the front.
     fn post_of(&self, squad: usize, man: usize) -> Spot {
-        let along = (man as f32 - (MEN_IN_A_SQUAD / 2) as f32) * 2.6;
+        let apart = self.drill_of(squad).metres_apart();
+        let along = (man as f32 - (MEN_IN_A_SQUAD / 2) as f32) * apart;
         let centre = match self.tasks[squad] {
             Task::Hold(spot) | Task::Attack(spot) => spot,
             Task::Follow => {
@@ -1500,24 +1515,47 @@ impl Battle {
         self.lost_before = self.losses();
         self.destroyed_before = self.wrecks();
         self.fallen_before = 0;
+        let sections = men.div_ceil(MEN_IN_A_SECTION).max(1);
+        let front = 100.0 / sections as f32;
+        let (mut led, mut corner) = (Leads::WELL, Spot::new(0.0, 0.0));
         for man in 0..men {
-            let x = random.between(-50.0, 50.0);
+            let section = man / MEN_IN_A_SECTION;
+            let is_the_leader = man.is_multiple_of(MEN_IN_A_SECTION);
+            let mut leads = Leads::of_a_soviet(random);
+            if is_the_leader {
+                leads.is_made_leader(true);
+                led = leads;
+            }
+            let drill = led.drill(experience);
+            // Those who bunch up start somewhere on their squad's part of the front.
+            let (wide, deep) = if drill.spreads_out {
+                (front, NEAREST_START + EDGE)
+            } else {
+                (BUNCH.min(front), BUNCH)
+            };
+            if is_the_leader {
+                corner = Spot::new(
+                    -50.0 + front * section as f32 + random.between(0.0, front - wide),
+                    random.between(-EDGE, NEAREST_START - deep),
+                );
+            }
+            let x = corner.x + random.between(0.0, wide);
+            let z = corner.z + random.between(0.0, deep);
             let (spot, goal) = match self.they_stay_at {
                 Some(there) => {
-                    let spot = Spot::new(there.x + x, there.z + random.between(-8.0, 8.0));
+                    let back = (z + EDGE) / (NEAREST_START + EDGE);
+                    let spot = Spot::new(there.x + x, there.z - 8.0 + 16.0 * back);
                     let spot = spot.on_the_battlefield();
                     (spot, spot)
                 }
-                None => (
-                    Spot::new(x, random.between(-EDGE, NEAREST_START) + ahead),
-                    Spot::new(x, EDGE),
-                ),
+                None => (Spot::new(x, z + ahead), Spot::new(x, EDGE)),
             };
             let mut soviet = Fighter::new(role, spot, now);
             soviet.goal = goal;
             soviet.rhythm = random.pick(RHYTHMS);
             soviet.skills = Skills::of_a_soviet(random);
-            soviet.section = man / MEN_IN_A_SECTION;
+            (soviet.leads, soviet.drill) = (leads, drill);
+            soviet.section = section;
             soviet.kit = Kit::of_a_soviet(man % MEN_IN_A_SECTION, random);
             soviet.morale = soviet.morale.with_experience(experience);
             self.fighters.push(soviet);
@@ -1611,7 +1649,12 @@ impl Battle {
             return false;
         };
         let attacks = matches!(self.tasks[squad], Task::Attack(_)) && fighter.can_fight();
-        let is_his_turn = (now / BOUND + man as u64).is_multiple_of(2);
+        let half = if fighter.drill.takes_turns {
+            man as u64
+        } else {
+            0
+        };
+        let is_his_turn = (now / BOUND + half).is_multiple_of(2);
         let in_reach =
             |enemy: usize| self.fighters[enemy].spot.distance(fighter.spot) < FURTHEST_SHOT;
         attacks
@@ -1825,7 +1868,7 @@ impl Battle {
             if let Some((target, sees)) = target {
                 let there = self.fighters[target].spot;
                 if fighter.kit.arm.is_automatic()
-                    && there.distance(fighter.spot) <= AUTOMATIC_WITHIN
+                    && there.distance(fighter.spot) <= fighter.drill.bursts_reach()
                 {
                     self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
                     self.fighters[index].heading = fighter.spot.heading_to(there);
@@ -2007,7 +2050,21 @@ impl Battle {
         } else {
             1.0
         };
-        cover.chance_left() * hidden / target.hides()
+        let covered = if target.drill.takes_turns && self.runs_forward(target) {
+            COVERED
+        } else {
+            1.0
+        };
+        cover.chance_left() * hidden * covered / target.hides()
+    }
+
+    /// Whether he is on his way to the enemy, with his squad.
+    fn runs_forward(&self, man: &Fighter) -> bool {
+        let attacks = match man.role {
+            Role::Finn(squad) => matches!(self.tasks[squad], Task::Attack(_)),
+            _ => man.attacks(),
+        };
+        attacks && man.spot != man.was
     }
 
     /// Lets Soviets through the line, turns a beaten wave back, and notices when it is gone.
@@ -2084,6 +2141,8 @@ impl Fighter {
             hunts: None,
             morale: Morale::usual(0, 0.0),
             skills: Skills::AVERAGE,
+            leads: Leads::WELL,
+            drill: Leads::WELL.drill(0.0),
             flees: false,
             by_hand: false,
             is_missed: false,
@@ -2093,6 +2152,7 @@ impl Fighter {
     /// Gives him this much Morale, and Skills of his own.
     fn is_a_finn(&mut self, morale: Morale, random: &mut SeededRandom) {
         self.skills = Skills::of_a_finn(random);
+        self.leads = Leads::of_a_finn(random);
         self.morale = morale.with_nerve(skill::any(random) + FINNS_ARE_BETTER_BY);
     }
 
@@ -2160,12 +2220,23 @@ impl Fighter {
         COVERS_FROM - (self.rhythm % COVERS_DEPTH) as f32
     }
 
+    /// Where he is in the pattern of running and shooting. One half of a squad is on when the other is
+    /// off, or all of it is on together.
+    fn turn(&self) -> u64 {
+        let half = if self.drill.takes_turns {
+            self.rhythm % 2 * BOUND
+        } else {
+            0
+        };
+        self.section as u64 * BETWEEN_SECTIONS + half
+    }
+
     /// Nobody stops who cuts the barbed wire or is past it.
     fn stops_to_shoot(&self, now: u64) -> bool {
         self.attacks()
             && self.cuts.is_none()
             && (-FIELD_EDGE - 20.0..*BARBED_WIRE.start()).contains(&self.spot.z)
-            && ((now + self.rhythm) / BOUND).is_multiple_of(2)
+            && ((now + self.turn()) / BOUND).is_multiple_of(2)
     }
 
     fn move_towards(&mut self, goal: Spot, pace: f32) {

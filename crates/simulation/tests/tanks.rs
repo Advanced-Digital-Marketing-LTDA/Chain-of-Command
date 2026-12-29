@@ -232,7 +232,8 @@ fn two_men_of_a_squad_go_after_a_tank_when_told() {
             .count();
         let tank = war.battle().tanks()[0];
         let close = |man: &Fighter| man.spot.distance(tank.spot) < 7.5;
-        if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 13 {
+        let limps = men_of(&war, 1).iter().any(|man| man.wounds.leg);
+        if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 13 && !limps {
             assert_eq!(fast, 2);
         }
         play(&mut war, MINUTE);

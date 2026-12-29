@@ -156,6 +156,11 @@ impl Battle {
         if self.count(|man| man.flees) > 0 && ran_before == 0 {
             events.push(Event::MenRan);
         }
+        for squad in 0..self.squads() {
+            if self.is_running(squad) {
+                self.squad_ran(squad);
+            }
+        }
         let squads = self.squads_running();
         events.extend((squads_before..squads).map(|_| Event::SquadRan));
         nerves.shells.clear();

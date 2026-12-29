@@ -124,7 +124,7 @@ impl Battle {
         }
     }
 
-    /// Every squad has a gunner, and its leader has his grenades.
+    /// Every squad has a gunner, and a trained leader who has his grenades.
     pub(crate) fn is_equipped(&mut self) {
         for squad in 0..self.squads() {
             let its = |man: &Fighter| man.role == Role::Finn(squad) && !man.fallen;
@@ -132,11 +132,13 @@ impl Battle {
             let mut men = self.fighters.iter_mut().filter(|man| its(man));
             if let Some(leader) = men.next() {
                 leader.kit = leader.kit.of_a_leader();
+                leader.leads.is_made_leader(false);
             }
             if let Some(gunner) = men.find(|man| !man.radio_man).filter(|_| !armed) {
                 gunner.kit = Kit::of_a_finn(squad, 1);
             }
         }
+        self.squads_are_led();
     }
 }
 

@@ -331,6 +331,10 @@ func _press(key: Key) -> void:
 			war.take_weapon()
 		KEY_U:
 			war.take_rounds()
+		KEY_K when war.post() == "platoon_leader":
+			_judge(true)
+		KEY_L when war.post() == "platoon_leader":
+			_judge(false)
 		KEY_J when _in_first_person():
 			_eyes.throw_grenade(war)
 		KEY_B when _in_first_person():
@@ -381,6 +385,19 @@ func _hold_or_open_fire() -> void:
 	var holds := not squads.all(war.is_holding_fire)
 	for squad in squads:
 		war.hold_fire(squad, holds)
+
+
+## Praises or blames whoever leads the chosen squad.
+func _judge(praises: bool) -> void:
+	if _present_chosen_squads().size() != 1:
+		_hud.announce("Choose one squad with 1-4 first.")
+		return
+	var squad := _present_chosen_squads()[0]
+	if not war.can_judge(squad):
+		_hud.announce("You have had your say about this squad today.")
+		return
+	war.judge_squad_leader(squad, praises)
+	_hud.announce("You have %s the leader of squad %d." % ["praised" if praises else "blamed", squad + 1])
 
 
 ## Sends the chosen squads to where the mouse points, or to where the player looks in first person.

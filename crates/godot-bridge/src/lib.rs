@@ -10,8 +10,9 @@ use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches, Ending, Fighter,
-    Harshness, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report, Role,
-    Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task, War, Works,
+    Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp, Relations, Report,
+    Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task, War,
+    Works,
 };
 
 struct ChainOfCommand;
@@ -352,6 +353,41 @@ impl WarSession {
     #[func]
     fn hesitates(&self, squad: i32) -> bool {
         self.session.war().hesitates(whole(squad))
+    }
+
+    /// Praises whoever leads a squad for what it did today, or blames him.
+    #[func]
+    fn judge_squad_leader(&mut self, squad: i32, praises: bool) {
+        let judgement = if praises {
+            Judgement::Praise
+        } else {
+            Judgement::Blame
+        };
+        self.session
+            .command(Command::Judge(whole(squad), judgement));
+    }
+
+    /// Whether the Platoon Leader can still do that today.
+    #[func]
+    fn can_judge(&self, squad: i32) -> bool {
+        self.session.war().battle().can_be_judged(whole(squad))
+    }
+
+    /// What the Platoon Leader thinks of whoever leads this squad, from 0 to 100, or nothing if nobody is
+    /// left to lead it, and what the squad does well.
+    #[func]
+    fn squad_leader(&self, squad: i32) -> VarDictionary {
+        let (battle, squad) = (self.session.war().battle(), whole(squad));
+        let drill = battle.drill_of(squad);
+        let mut told = vdict! {
+            "spreads_out" => drill.spreads_out,
+            "takes_turns" => drill.takes_turns,
+            "places_the_gun" => drill.places_the_gun,
+        };
+        if let Some(standing) = battle.squad_leaders_standing(squad) {
+            told.set("standing", standing);
+        }
+        told
     }
 
     /// Sends two men of a squad after the nearest tank.

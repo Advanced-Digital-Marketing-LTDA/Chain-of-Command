@@ -3,8 +3,8 @@ mod common;
 use common::*;
 use proptest::prelude::*;
 use simulation::{
-    Alert, Answer, Claim, Command, Deed, Ending, Harshness, News, Post, Punishment, Relations,
-    RollCall, Spot, Task, Temperament, Verdict, War,
+    Alert, Answer, Claim, Command, Deed, Ending, Harshness, Judgement, News, Post, Punishment,
+    Relations, RollCall, Spot, Task, Temperament, Verdict, War,
 };
 
 /// The Relations a War starts with, changed like this.
@@ -803,4 +803,24 @@ fn a_platoon_without_a_leader_leaves_as_soon_as_a_steady_one_would() {
         }
     }
     assert!(left > 30, "{left}");
+}
+
+#[test]
+fn a_platoon_leader_loses_trust_by_blaming_those_who_did_nothing_wrong() {
+    let mut war = leader(1);
+    let trust = war.relations().trust;
+    for _ in 0..2 {
+        war.command(Command::Judge(1, Judgement::Blame));
+    }
+    assert_eq!(war.relations().trust, trust - 4);
+    assert_eq!(war.battle().squad_leaders_standing(1), Some(40));
+    assert_eq!(war.battle().squad_leaders_standing(0), Some(50));
+}
+
+#[test]
+fn nobody_but_the_platoon_leader_judges_squad_leaders() {
+    let mut war = War::new(1, Post::BranchGeneral);
+    war.command(Command::Judge(1, Judgement::Praise));
+    assert_eq!(war.battle().squad_leaders_standing(1), Some(50));
+    assert!(war.battle().can_be_judged(1));
 }

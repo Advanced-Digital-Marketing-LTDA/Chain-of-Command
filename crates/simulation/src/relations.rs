@@ -8,7 +8,7 @@ use crate::{Ending, SeededRandom};
 /// Standing, Trust and Fear go from 0 to this.
 pub(crate) const MOST: i32 = 100;
 /// The Standing and Trust that everyone starts with, Replacements included.
-const START: i32 = 50;
+pub(crate) const START: i32 = 50;
 
 /// Below this much Trust, squads hesitate.
 const HESITATES_BELOW: i32 = 40;
@@ -341,6 +341,11 @@ impl Relations {
         self.punishment < Some(Punishment::WorseSupport) && self.standing >= LOW
     }
 
+    /// The squads have heard whom the Platoon Leader praised or blamed.
+    pub(crate) fn squads_hear_of_it(&mut self, trust: i32) {
+        self.trust = within(self.trust + trust);
+    }
+
     /// What the Platoon Leader under this Branch General thinks of them.
     pub(crate) fn regard(&self) -> Regard {
         Regard::new(self.trust, self.fear)
@@ -372,7 +377,8 @@ impl Relations {
         let deed = match roll_call.deed {
             Deed::Obeyed if served => 6,
             Deed::Obeyed => -6,
-            Deed::MenRan => -10,
+            // Those who lead the men below them share the blame.
+            Deed::MenRan => -6,
             Deed::Improvised if served => 14,
             Deed::Improvised => -16,
             Deed::RefusedOpenly => -12,

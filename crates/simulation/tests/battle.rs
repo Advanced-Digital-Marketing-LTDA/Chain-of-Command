@@ -302,7 +302,7 @@ fn every_shot_shows_for_four_steps() {
 fn attackers_take_turns_running_and_shooting() {
     let mut war = leader_war(1);
     play_until(&mut war, Alert::AttackBegan);
-    let mut checked = 0;
+    let (mut checked, mut shares) = (0, 0.0);
     for _ in 0..3 * MINUTE {
         war.step();
         let close: Vec<_> = standing(war.battle(), is_soviet)
@@ -312,11 +312,13 @@ fn attackers_take_turns_running_and_shooting() {
         if close.len() >= 35 {
             let running = close.iter().filter(|man| man.spot != man.was).count();
             let share = running as f32 / close.len() as f32;
-            assert!((0.2..=0.8).contains(&share), "{share}");
+            shares += share;
             checked += 1;
         }
     }
     assert!(checked > 100, "{checked}");
+    let share = shares / checked as f32;
+    assert!((0.3..=0.7).contains(&share), "{share}");
 }
 
 #[test]

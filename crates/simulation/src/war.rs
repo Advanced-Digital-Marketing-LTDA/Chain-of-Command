@@ -13,8 +13,8 @@ use crate::skill::Skills;
 use crate::squad::{SquadNews, SquadPost};
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Formation, Hit,
-    Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations, Report,
-    SeededRandom, Site, Spot, Temperament, Verdict, Works,
+    Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
+    Report, SeededRandom, Site, Spot, Temperament, Verdict, Works,
 };
 
 pub(crate) const HOUR: u64 = steps_in(60 * 60);
@@ -69,6 +69,8 @@ pub enum Command {
     KeepDown(usize, bool),
     /// Whether this squad only shoots once it is told to.
     HoldFire(usize, bool),
+    /// The Platoon Leader praises or blames whoever leads this squad for what it did today.
+    Judge(usize, Judgement),
     /// Sends two men of this squad after the nearest tank.
     HuntTank(usize),
     /// Takes the whole platoon to a place on the map, by the fastest way there.
@@ -618,6 +620,10 @@ impl War {
         if self.battle.leader().fallen {
             return;
         }
+        if let Command::Judge(squad, judgement) = command {
+            let trust = self.battle.judges(squad, judgement);
+            self.relations.squads_hear_of_it(trust);
+        }
         self.tells(command);
     }
 
@@ -735,6 +741,7 @@ impl War {
             }
             Command::Report { news, runners } => self.report(news, runners),
             Command::March(_)
+            | Command::Judge(..)
             | Command::GiveOrder(_)
             | Command::SendReserve
             | Command::SendEngineers
