@@ -15,7 +15,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(SAVE)
 	_game = (load("res://main.tscn") as PackedScene).instantiate()
 	_game.save_path = SAVE
-	_game.war = WarSession.start(7, "platoon_leader")
+	_game.war = WarSession.start(7, "platoon_leader", true)
 	root.add_child(_game)
 	var war: WarSession = _game.war
 	war.answer("obey")

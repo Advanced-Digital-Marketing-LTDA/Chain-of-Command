@@ -102,6 +102,7 @@ proptest! {
         let mut stepped = Front::new(seed);
         for _ in 0..session.war().steps() {
             stepped.step();
+            stepped.replaces_the_fallen();
         }
         prop_assert!(session.front() == &stepped);
     }
@@ -126,9 +127,11 @@ proptest! {
         let mut resumed = loaded.front().clone();
         for _ in 0..after {
             resumed.step();
+            resumed.replaces_the_fallen();
         }
         for _ in 0..resumed.war().steps() {
             original.step();
+            original.replaces_the_fallen();
         }
         prop_assert!(resumed == original);
     }

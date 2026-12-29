@@ -173,7 +173,7 @@ func _shows_everyone(map: SituationMap) -> bool:
 ## Fires at the nearest Soviets of an attack on another platoon until one of them falls.
 func _shoot_at_an_attack_on_others() -> void:
 	const SEEN_WITHIN := 390.0
-	var war: WarSession = WarSession.start(7, "platoon_leader")
+	var war: WarSession = WarSession.start(7, "platoon_leader", true)
 	for _moment in 9000:
 		war.set_paused(false)
 		var at := war.player_spot()
@@ -197,7 +197,7 @@ func _shoot_at_an_attack_on_others() -> void:
 
 ## Goes far off along the trench, and sees a Runner take a Report to the Platoon Leader.
 func _watch_a_runner() -> void:
-	var war: WarSession = WarSession.start(7, "squad_leader")
+	var war: WarSession = WarSession.start(7, "squad_leader", true)
 	war.answer("obey")
 	war.set_paused(false)
 	war.walk(war.along_the_line())

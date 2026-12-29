@@ -38,6 +38,11 @@ const ALERTS: Dictionary[String, String] = {
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
 }
+const REPLACED := "%s You are the nearest %s now, and start from zero: no Skills, no experience, and nobody trusts you yet."
+const LEADERS: Dictionary[String, String] = {
+	"platoon_leader": "Platoon Leader",
+	"squad_leader": "Squad Leader",
+}
 const POSTS: Array[String] = ["general", "platoon_leader", "squad_leader"]
 const TAKEN: Dictionary[String, String] = {
 	"general": "You are the Branch General now. The AI leads your platoon.",
@@ -106,6 +111,12 @@ var _holds_the_mouse := false
 @onready var _post_choice: PostChoice = $PostChoice
 
 
+## Leaving the game is no way back either.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and war != null and not war.reloads():
+		_save_over_this_war()
+
+
 func _ready() -> void:
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
@@ -136,6 +147,9 @@ func _process(delta: float) -> void:
 		_lead()
 		_pan(delta)
 	for alert in war.advance(delta):
+		if alert == "replaced":
+			_start_over("You have fallen.")
+			continue
 		_hud.announce(ALERTS[alert])
 		if alert == "order_arrived":
 			war.set_paused(true)
@@ -181,8 +195,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_zoom(ZOOM_STEP)
 
 
-func start_war(post: String) -> void:
-	war = WarSession.start(randi(), post)
+func start_war(post: String, reloads: bool) -> void:
+	war = WarSession.start(randi(), post, reloads)
 	_squad = FIRST_SQUAD
 	_leads_in_person = false
 	war.set_paused(true)
@@ -190,9 +204,11 @@ func start_war(post: String) -> void:
 
 
 func start_next_day() -> void:
-	war.next_day()
+	var is_someone_else := war.next_day()
 	if war.winner():
 		_day_end.show_result(war)
+	elif is_someone_else:
+		_start_over("You have lost your Post.")
 	else:
 		_begin()
 
@@ -240,6 +256,28 @@ func _take_the_next_post() -> void:
 			return
 
 
+## The player is someone else in the same Post, because of this.
+func _start_over(why: String) -> void:
+	if war.post() == "squad_leader":
+		_squad = war.own_squad()
+	_begin()
+	_hud.announce(REPLACED % [why, LEADERS[war.post()]])
+	if not war.reloads():
+		_save_over_this_war()
+
+
+## Death is permanent, so an earlier save of this war must not bring anyone back. Saves of other wars stay.
+func _save_over_this_war() -> void:
+	if not FileAccess.file_exists(save_path):
+		return
+	var text := FileAccess.get_file_as_string(save_path)
+	var error := FileAccess.get_open_error()
+	if error == OK and war.is_saved_in(text):
+		error = SaveFile.write(save_path, war.save())
+	if error != OK:
+		_hud.announce("The war wasn't saved: %s." % error_string(error))
+
+
 func _surrender() -> void:
 	war.surrender()
 	war.set_paused(true)
@@ -276,7 +314,10 @@ func load_war() -> void:
 	if error != OK:
 		_hud.announce("The saved war can't be opened: %s." % error_string(error))
 		return
-	var loaded := WarSession.start(0, "platoon_leader")
+	if war != null and not war.reloads() and war.is_saved_in(text):
+		_hud.announce("Death is permanent in this war, so you can't go back in it.")
+		return
+	var loaded := WarSession.start(0, "platoon_leader", true)
 	var problem := loaded.load(text)
 	if problem:
 		_hud.announce("The saved war can't be opened. " + problem)

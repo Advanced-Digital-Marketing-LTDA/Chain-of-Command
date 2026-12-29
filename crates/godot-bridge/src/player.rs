@@ -101,6 +101,21 @@ impl WarSession {
         }
     }
 
+    /// The Skills of the player's character in percent, from 0 for someone who starts from zero to 100 for
+    /// a veteran, and how much `breath` they have left.
+    #[func]
+    fn player_skills(&self) -> VarDictionary {
+        let battle = self.session.war().battle();
+        let skills = battle.player_skills();
+        let percent = |part: f32| (part * 100.0).round() as i32;
+        vdict! {
+            "aim" => percent(skills.aim),
+            "hiding" => percent(skills.hiding),
+            "stamina" => percent(skills.stamina),
+            "breath" => percent(battle.player_breath()),
+        }
+    }
+
     /// Fires where the player looks, from their eyes. Returns where the bullet struck, or nothing if the
     /// rifle wasn't ready or the player threw a charge instead.
     #[func]

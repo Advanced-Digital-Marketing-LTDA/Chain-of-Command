@@ -27,7 +27,7 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 - The sergeant and the Runners stay close to the Platoon Leader. The sergeant takes over first when the leader falls.
 - The platoon's Runners carry its Orders and Reports. Other men go only when both are away.
 - The Platoon Leader's Orders are shouted or carried by a Runner. The Squad Leader answers, reports and can lie. Lies and a squad that leaves its line show up in the roll call at the end of the day.
-- Whoever falls can take over someone else at once, but not the same Post on that day.
+- Whoever falls is the nearest living leader at the same level at once, [from zero](skill-and-experience.md#starting-from-zero). Nobody can take the same Post again on that day.
 
 **The maps**
 

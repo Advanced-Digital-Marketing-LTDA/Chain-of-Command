@@ -4,6 +4,9 @@ use crate::SeededRandom;
 
 /// How much better a veteran is than someone new.
 const A_VETERAN_IS_BETTER_BY: f32 = 0.5;
+/// How much of a Skill someone has who starts from zero, and the least nerve that anyone has.
+const UNTRAINED: f32 = 0.5;
+pub(crate) const LEAST_NERVE: f32 = 1.0 - DIFFER;
 /// How far people differ from each other to begin with.
 const DIFFER: f32 = 0.2;
 /// The Finns know the woods and the cold.
@@ -29,6 +32,16 @@ pub(crate) struct Skills {
     pub shooting: f32,
     /// How well he hides and uses cover.
     pub fieldcraft: f32,
+    /// Whether he has only half of that so far, and learns the rest with his experience.
+    pub is_untrained: bool,
+}
+
+/// How good the player's character is, from 0 for someone who starts from zero to 1 for a veteran.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlayerSkills {
+    pub aim: f32,
+    pub hiding: f32,
+    pub stamina: f32,
 }
 
 /// How much someone has been through, in a word.
@@ -44,11 +57,19 @@ impl Skills {
     pub const OF_A_NEW_FINN: Self = Self {
         shooting: FINNS_SHOOT,
         fieldcraft: 1.0,
+        is_untrained: false,
+    };
+
+    /// What someone brings who has taken a fallen player's place.
+    pub const NONE: Self = Self {
+        is_untrained: true,
+        ..Self::OF_A_NEW_FINN
     };
 
     pub const AVERAGE: Self = Self {
         shooting: 1.0,
         fieldcraft: 1.0,
+        is_untrained: false,
     };
 
     /// Some Finn's.
@@ -56,17 +77,27 @@ impl Skills {
         Self {
             shooting: FINNS_SHOOT * any(random),
             fieldcraft: any(random) + FINNS_ARE_BETTER_BY,
+            is_untrained: false,
         }
     }
-}
 
-impl Skills {
     /// Some Soviet's.
     pub fn of_a_soviet(random: &mut SeededRandom) -> Self {
         Self {
             shooting: SOVIETS_SHOOT * any(random),
             fieldcraft: 1.0,
+            is_untrained: false,
         }
+    }
+
+    /// How much of a Skill he has with this experience, from 0 to 1, where 1 is new and trained.
+    pub fn with(self, experience: f32) -> f32 {
+        let trained = if self.is_untrained {
+            UNTRAINED + (1.0 - UNTRAINED) * experience
+        } else {
+            1.0
+        };
+        trained * grown(experience)
     }
 }
 
@@ -78,6 +109,22 @@ impl Seasoning {
             Self::Seasoned
         } else {
             Self::Veteran
+        }
+    }
+}
+
+impl PlayerSkills {
+    /// Counted from someone without any Skill to a veteran who was an average Finn when he was new.
+    pub(crate) fn of(skills: Skills, experience: f32) -> Self {
+        let share = |skill: f32| {
+            let least = UNTRAINED;
+            ((skill * skills.with(experience) - least) / (grown(1.0) - least)).clamp(0.0, 1.0)
+        };
+        let new = Skills::OF_A_NEW_FINN;
+        Self {
+            aim: share(skills.shooting / new.shooting),
+            hiding: share(skills.fieldcraft / new.fieldcraft),
+            stamina: share(1.0),
         }
     }
 }
@@ -131,6 +178,17 @@ mod tests {
         let [green, seasoned, veteran] =
             [Seasoning::Green, Seasoning::Seasoned, Seasoning::Veteran];
         assert_eq!(words, [green, green, seasoned, seasoned, veteran, veteran]);
+    }
+
+    #[test]
+    fn whoever_starts_from_zero_has_half_of_every_skill_and_catches_up() {
+        let (none, new) = (Skills::NONE, Skills::OF_A_NEW_FINN);
+        assert_eq!((none.with(0.0), new.with(0.0)), (0.5, 1.0));
+        assert_eq!((none.with(1.0), new.with(1.0)), (1.5, 1.5));
+        let all = |of: PlayerSkills| [of.aim, of.hiding, of.stamina];
+        assert_eq!(all(PlayerSkills::of(none, 0.0)), [0.0; 3]);
+        assert_eq!(all(PlayerSkills::of(new, 0.0)), [0.5; 3]);
+        assert_eq!(all(PlayerSkills::of(none, 1.0)), [1.0; 3]);
     }
 
     #[test]

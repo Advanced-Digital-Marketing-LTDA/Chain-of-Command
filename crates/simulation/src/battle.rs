@@ -11,8 +11,8 @@ use crate::nerves::Nerves;
 use crate::platoon::Attackers;
 use crate::runners::{Delivery, Message, RUN};
 use crate::skill::{
-    self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, SOVIETS_SHOOT, Seasoning, Skills,
-    an_attack_teaches, grown,
+    self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, LEAST_NERVE, PlayerSkills,
+    SOVIETS_SHOOT, Seasoning, Skills, an_attack_teaches, grown,
 };
 use crate::squad_drill::{Leads, SquadDay, SquadDrill};
 use crate::supply::Rations;
@@ -158,6 +158,13 @@ pub(crate) const STORM: f32 = pace(2.5);
 const LEADER_RUN: f32 = pace(3.5);
 const HUNT: f32 = pace(3.0);
 const FLEES: f32 = pace(3.0);
+/// Whoever is faster than this loses their breath, and gets it back otherwise.
+const TIRES_FROM: f32 = pace(2.0);
+/// How long someone new can run until they have none left, and how long it takes to get all of it back.
+const BREATH_LASTS: f32 = steps_in(60) as f32;
+const BREATH_COMES_BACK: f32 = steps_in(90) as f32;
+/// With less than this left, they get slower.
+const SHORT_OF_BREATH: f32 = 0.2;
 
 pub(crate) const fn pace(metres_per_second: f32) -> f32 {
     metres_per_second / War::STEPS_PER_SECOND as f32
@@ -253,6 +260,8 @@ pub struct Fighter {
     pub(crate) ready_at: u64,
     pub kit: Kit,
     pub wounds: Wounds,
+    /// From 1 down to 0 for someone who can't run any more.
+    breath: f32,
     /// Which squad of its wave a Soviet belongs to, counted from 0.
     pub(crate) section: usize,
     /// Sets where an attacker lies down, and which half of his squad he belongs to.
@@ -552,12 +561,11 @@ impl Battle {
         battle
     }
 
-    /// The player's character starts as good as anyone new, and has been through this much since, from 0
-    /// to 1.
-    pub(crate) fn leader_has_experience(&mut self, experience: f32) {
+    /// The Platoon Leader has these Skills, and has been through this much, from 0 to 1.
+    pub(crate) fn leader_is(&mut self, who: (Skills, f32)) {
         let leader = &mut self.fighters[0];
-        leader.skills = Skills::OF_A_NEW_FINN;
-        leader.morale = leader.morale.with_nerve(1.0).with_experience(experience);
+        leader.morale = leader.morale.with_nerve(1.0);
+        leader.is(who);
     }
 
     /// A lost attack teaches the Platoon Leader as much as one that was beaten.
@@ -975,9 +983,8 @@ impl Battle {
         self.is_led_by_the_ai();
         let man = &mut self.fighters[first];
         (man.by_hand, man.hunts) = (true, None);
-        if let Some((skills, experience)) = before {
-            man.skills = skills;
-            man.morale = man.morale.with_experience(experience);
+        if let Some(who) = before {
+            man.is(who);
         }
         (self.led, self.wanted) = (Some(squad), self.tasks[squad]);
         self.wants_something_else = false;
@@ -1082,6 +1089,7 @@ impl Battle {
             let man = &mut self.fighters[index];
             (man.spot, man.was, man.goal) = (to, to, to);
             (man.flees, man.hunts, man.heading) = (false, None, 0.0);
+            man.breath = 1.0;
         }
     }
 
@@ -1140,6 +1148,17 @@ impl Battle {
     /// The squad that the player leads in person, counted from 0.
     pub fn led_in_person(&self) -> Option<usize> {
         self.led
+    }
+
+    /// What the player's character is good at by now.
+    pub fn player_skills(&self) -> PlayerSkills {
+        let (skills, experience) = self.player_brings();
+        PlayerSkills::of(skills, experience)
+    }
+
+    /// How much breath the player has left, from 0 to 1.
+    pub fn player_breath(&self) -> f32 {
+        self.player().breath
     }
 
     /// How much the player has been through.
@@ -1916,6 +1935,14 @@ impl Battle {
                 }
                 Role::Soviet(_) => self.attackers_way(&fighter),
             };
+            // Nobody runs on the march.
+            let runs = self.on_the_way.is_none() && pace > MARCH && fighter.spot != goal;
+            let pace = if runs {
+                fighter.out_of_breath(pace)
+            } else {
+                pace
+            };
+            fighter.breathes(runs && pace > TIRES_FROM);
             if !fighter.stops_to_shoot(now) {
                 fighter.move_towards(goal, pace);
             }
@@ -2449,6 +2476,7 @@ impl Fighter {
                 Arm::M27
             }),
             wounds: Wounds::default(),
+            breath: 1.0,
             section: 0,
             rhythm: 0,
             radio_man: false,
@@ -2492,7 +2520,7 @@ impl Fighter {
 
     /// How well they shoot, where 1 is average for both sides and new.
     pub(crate) fn shoots(&self) -> f32 {
-        self.skills.shooting * grown(self.morale.experience()) * self.wounds.aim_left()
+        self.skills.shooting * self.skills.with(self.morale.experience()) * self.wounds.aim_left()
     }
 
     /// How good they are hand to hand, where 1 is new. How well they shoot is no help there.
@@ -2502,7 +2530,31 @@ impl Fighter {
 
     /// How well they hide and use cover, where 1 is average and new.
     fn hides(&self) -> f32 {
-        self.skills.fieldcraft * grown(self.morale.experience())
+        self.skills.fieldcraft * self.skills.with(self.morale.experience())
+    }
+
+    /// He is someone with these Skills who has been through this much, from 0 to 1.
+    fn is(&mut self, (skills, experience): (Skills, f32)) {
+        self.skills = skills;
+        self.morale = self.morale.with_experience(experience);
+        if skills.is_untrained {
+            self.morale = self.morale.with_nerve(LEAST_NERVE);
+        }
+    }
+
+    /// How fast someone still is who wants to run this fast.
+    fn out_of_breath(&self, pace: f32) -> f32 {
+        MARCH + (pace - MARCH) * (self.breath / SHORT_OF_BREATH).min(1.0)
+    }
+
+    /// Those with more stamina can run for longer.
+    fn breathes(&mut self, runs: bool) {
+        let by = if runs {
+            -1.0 / (BREATH_LASTS * self.skills.with(self.morale.experience()))
+        } else {
+            1.0 / BREATH_COMES_BACK
+        };
+        self.breath = (self.breath + by).clamp(0.0, 1.0);
     }
 
     /// He leaves everything and runs to the rear.
@@ -2613,11 +2665,62 @@ mod tests {
         man.skills = Skills {
             shooting: 0.8,
             fieldcraft: 1.2,
+            is_untrained: false,
         };
         for (experience, shoots, hides) in [(0.0, 0.8, 1.2), (1.0, 1.2, 1.8)] {
             man.morale = man.morale.with_experience(experience);
             assert!((man.shoots() - shoots).abs() < 1e-5 && (man.hides() - hides).abs() < 1e-5);
         }
+    }
+
+    /// How many metres the Platoon Leader runs in this many seconds.
+    fn runs(battle: &mut Battle, seconds: u64) -> f32 {
+        let start = battle.leader().spot;
+        let mut metres = 0.0;
+        for step in 0..steps_in(seconds) {
+            // Back and forth, so that they never reach the edge.
+            let way = if step / 200 % 2 == 0 { 1.0 } else { -1.0 };
+            battle.walk(Spot::new(way, 0.0));
+            battle.move_everyone(step);
+            metres += battle.leader().spot.distance(battle.leader().was);
+        }
+        battle.walk(Spot::new(0.0, 0.0));
+        assert!(battle.leader().spot.distance(start) < 40.0);
+        metres
+    }
+
+    #[test]
+    fn whoever_runs_for_too_long_gets_slower_until_they_have_rested() {
+        let after_a_minute = |who| {
+            let mut battle = Battle::new(&mut SeededRandom::new(1));
+            battle.leader_is(who);
+            let metres = runs(&mut battle, 60);
+            (battle, metres)
+        };
+        let (_, untrained) = after_a_minute((Skills::NONE, 0.0));
+        let (mut battle, new) = after_a_minute((Skills::OF_A_NEW_FINN, 0.0));
+        let (_, veteran) = after_a_minute((Skills::OF_A_NEW_FINN, 1.0));
+        assert!(
+            untrained < new - 20.0 && new < veteran,
+            "{untrained} {new} {veteran}"
+        );
+        assert!((veteran - 210.0).abs() < 1.0, "{veteran}");
+        assert!(battle.player_breath() < SHORT_OF_BREATH);
+        let tired = runs(&mut battle, 10);
+        assert!(tired < 25.0, "{tired}");
+        for step in 0..steps_in(90) {
+            battle.move_everyone(step);
+        }
+        assert!(battle.player_breath() > 0.99);
+        assert!((runs(&mut battle, 10) - 35.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn nobody_loses_their_breath_on_the_march() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        battle.on_the_way = Some(pace(3.0));
+        runs(&mut battle, 60);
+        assert_eq!(battle.player_breath(), 1.0);
     }
 
     fn men_of(battle: &Battle, role: Role) -> Vec<&Fighter> {

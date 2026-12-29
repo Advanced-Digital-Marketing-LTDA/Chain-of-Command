@@ -117,6 +117,9 @@ pub struct Relations {
     pub punishment: Option<Punishment>,
     /// Of the AI Branch General.
     pub harshness: Harshness,
+    /// Whether they started from zero and haven't earned any Standing to lose yet. Then only what they do
+    /// wrong is punished.
+    pub(crate) has_to_earn_it: bool,
 }
 
 /// What a day has changed.
@@ -299,6 +302,17 @@ impl Relations {
             fear: 0,
             punishment: None,
             harshness,
+            has_to_earn_it: false,
+        }
+    }
+
+    /// The same superior, for someone whom nobody trusts yet.
+    pub(crate) fn starting_over(self) -> Self {
+        Self {
+            standing: 0,
+            trust: 0,
+            has_to_earn_it: true,
+            ..self.of_a_replacement()
         }
     }
 
@@ -385,7 +399,11 @@ impl Relations {
             Deed::DisobeyedInSecret => -22,
         };
         let standing = deed - 8 * few(roll_call.lies) - 4 * few(roll_call.ignored_demands);
-        let left = (LOW - within(self.standing + standing)).max(0);
+        let left = if self.has_to_earn_it {
+            0
+        } else {
+            (LOW - within(self.standing + standing)).max(0)
+        };
         let risk = RISK_OF_AN_OFFENCE * roll_call.offences() as f32 + share(left, LOW);
         let punished = random.chance(risk);
         Verdict {
@@ -421,9 +439,11 @@ impl Relations {
 
     /// The same people a day later.
     pub(crate) fn after(self, verdict: Verdict) -> Self {
+        let standing = within(self.standing + verdict.standing);
         Self {
             day: self.day + 1,
-            standing: within(self.standing + verdict.standing),
+            standing,
+            has_to_earn_it: self.has_to_earn_it && standing < LOW,
             trust: within(self.trust + verdict.trust),
             punishment: self.punishment.max(verdict.punishment),
             ..self
@@ -437,6 +457,7 @@ impl Relations {
             trust: START,
             fear: 0,
             punishment: None,
+            has_to_earn_it: false,
             ..self
         }
     }
@@ -571,6 +592,35 @@ mod tests {
             ..old
         };
         assert_eq!(old.of_a_replacement(), new);
+    }
+
+    #[test]
+    fn whoever_starts_from_zero_is_only_punished_for_what_they_do_wrong() {
+        let random = &mut SeededRandom::new(1);
+        let mut they = Relations::new(1).starting_over();
+        assert_eq!((they.standing, they.trust), (0, 0));
+        let did = |deed| RollCall {
+            deed,
+            reason_served: true,
+            lies: 0,
+            ignored_demands: 0,
+        };
+        let punished = |they: &Relations, deed, random: &mut SeededRandom| {
+            let days = (0..500).map(|_| they.judge_leader(did(deed), 0.0, random));
+            days.filter(|day| day.punishment.is_some()).count()
+        };
+        assert_eq!(punished(&they, Deed::Obeyed, random), 0);
+        let refused = punished(&they, Deed::RefusedOpenly, random);
+        assert!((150..250).contains(&refused), "{refused}");
+        for _ in 0..7 {
+            assert!(they.has_to_earn_it);
+            they = they.after(they.judge_leader(did(Deed::Obeyed), 0.0, random));
+        }
+        // From here on they have something to lose.
+        assert_eq!((they.standing, they.has_to_earn_it), (42, false));
+        they.standing = 10;
+        assert!(punished(&they, Deed::Obeyed, random) > 200);
+        assert!(!they.starting_over().of_a_replacement().has_to_earn_it);
     }
 
     #[test]

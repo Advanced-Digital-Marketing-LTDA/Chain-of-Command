@@ -95,6 +95,7 @@ func play() -> void:
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 
 	var lied := false
+	var platoon := war.own_platoon()
 	if not war.player_has_fallen():
 		await press_key(KEY_N)
 		for claim: String in ["We are holding", "We are pulling back", "We need help", "We need supplies. Send us ours first"]:
@@ -119,12 +120,14 @@ func play() -> void:
 	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
 	check(reads("Soviet tanks destroyed: %d." % war.tanks_destroyed()), "the tanks are counted")
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
+	# Whoever has taken a fallen player's place answers only for what they did themselves.
+	lied = lied and war.own_platoon() == platoon
 	check(reads("False Reports: 1.") == lied, "the Roll Call exposes the lie")
 	await _fill_the_table_of_reports()
 	var over := war.save()
 	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
 	if war.player_has_fallen():
-		trust = 50
+		trust = 0
 	else:
 		check(reads("Trust of your squads: %d" % trust), "the day ends with what the squads think")
 	await press_button("On to 18 December")

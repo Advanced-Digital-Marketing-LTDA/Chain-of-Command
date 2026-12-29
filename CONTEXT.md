@@ -33,7 +33,7 @@ How much a character's direct superior trusts them. Failed disobedience lowers i
 _Avoid_: Reputation, Morale, loyalty
 
 **Removal**:
-The dismissal of a character from their Post by a superior. The player continues as a Replacement; A Leader is replaced when public support runs out, and the War goes on.
+The dismissal of a character from their Post by a superior. The player continues as a Replacement. A Leader is replaced when public support runs out, and the War goes on.
 _Avoid_: Firing, demotion, game over
 
 **Theater**:
