@@ -5,6 +5,7 @@ mod arms;
 mod army;
 mod battle;
 mod battlefield;
+mod bullet;
 mod clock;
 mod commander;
 mod day;

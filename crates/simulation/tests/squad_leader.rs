@@ -289,7 +289,7 @@ fn a_squad_leader_goes_on_the_next_day_and_a_saved_one_exactly_so() {
 
 #[test]
 fn whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today() {
-    let mut fell = 0;
+    let (mut fell, mut taken) = (0, 0);
     for seed in 0..12 {
         let mut front = Front::of_a_squad_leader(seed);
         // Out in front of the trench, nobody lives long.
@@ -313,7 +313,8 @@ fn whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today() {
             front.take(PLATOON);
             assert!(!front.war().battle().leader().fallen);
             assert!(!front.can_take(SQUAD));
+            taken += 1;
         }
     }
-    assert!(fell > 2, "{fell}");
+    assert!(fell > 2 && taken > 0, "{fell} {taken}");
 }

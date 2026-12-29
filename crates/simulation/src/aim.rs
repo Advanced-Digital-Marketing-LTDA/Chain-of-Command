@@ -1,34 +1,20 @@
 //! What the player's rifle hits in first person: whatever is in the way first.
 
-use crate::battle::{Battle, Fighter, Shot, Spot, Weapon};
-use crate::terrain::Point;
-use crate::wounds::Part;
-use crate::{Cover, Formation, Hit, SeededRandom, Side, Site, Terrain};
-use crate::{Place, tank::THROWS_WITHIN};
+use crate::battle::{Battle, Shot, Spot, Weapon};
+use crate::bullet::{Line, Struck};
+use crate::tank::THROWS_WITHIN;
+use crate::{Formation, Hit, SeededRandom};
 use serde::{Deserialize, Serialize};
 
 /// Where the player's eyes are above the ground, in metres.
 const STANDS: f32 = 1.6;
 const CROUCHES: f32 = 1.0;
-/// How much lower the floor of a trench is.
-pub(crate) const IN_A_TRENCH: f32 = -0.5;
-/// How wide a man is to either side, and how high he reaches on his feet and lying down.
-const HALF_A_MAN: f32 = 0.3;
-const ON_HIS_FEET: f32 = 1.75;
-const LYING: f32 = 0.6;
-const HALF_A_TANK: f32 = 1.4;
-const TANK_REACHES: f32 = 2.4;
-const HALF_A_TRUNK: f32 = 0.25;
-/// Trees stand one to a square this wide.
-const TREES_APART: i32 = 4;
 /// How far the shots of someone average go astray on their feet, in radians, and what crouching, moving
 /// and not using the sights do to that.
 const ASTRAY: f32 = 0.008;
 const STEADIER: f32 = 0.6;
 const ON_THE_MOVE: f32 = 3.0;
 const FROM_THE_HIP: f32 = 4.0;
-/// How far the player's bullets fly, in metres.
-const REACH: f32 = 400.0;
 /// A charge can be thrown at a tank this far from where the player looks, in radians.
 const AHEAD: f32 = 0.5;
 
@@ -40,79 +26,11 @@ pub struct Look {
     pub sights: bool,
 }
 
-/// What a bullet meets first.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Struck {
-    Fighter(usize, Part),
-    /// Someone outside the platoon's own fight.
-    Other(Hit),
-    /// The ground, a tree, a tank or nothing at all.
-    Nobody,
-}
-
-/// A bullet's way, from the eyes of whoever fires it.
-#[derive(Clone, Copy)]
-struct Line {
-    from: Spot,
-    eye: f32,
-    heading: f32,
-    pitch: f32,
-}
-
-impl Line {
-    fn at(&self, metres: f32) -> Spot {
-        let (sin, cos) = self.heading.sin_cos();
-        Spot::new(self.from.x - sin * metres, self.from.z - cos * metres)
-    }
-
-    fn height(&self, metres: f32) -> f32 {
-        self.eye + self.pitch.tan() * metres
-    }
-
-    /// How far along something this wide and high is hit, if it is.
-    fn meets(&self, spot: Spot, half: f32, (low, high): (f32, f32)) -> Option<f32> {
-        let (sin, cos) = self.heading.sin_cos();
-        let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
-        let (along, aside) = (-sin * x - cos * z, cos * x - sin * z);
-        let height = self.height(along);
-        let is_hit = along > 0.0 && aside.abs() <= half && (low..=high).contains(&height);
-        is_hit.then_some(along)
-    }
-
-    /// Where a man there is hit who reaches from his feet to his head.
-    fn strikes(&self, spot: Spot, metres: f32, (feet, head): (f32, f32)) -> Part {
-        const HIPS: f32 = 0.45;
-        const CHEST: f32 = 0.2;
-        if self.height(metres) < feet + (head - feet) * HIPS {
-            Part::Leg
-        } else if self.at(metres).distance(spot) > CHEST {
-            Part::Arm
-        } else {
-            Part::Vital
-        }
-    }
-}
-
 impl Battle {
     /// How high the player's eyes are above the snow.
     pub fn player_eyes(&self) -> f32 {
         let above = if self.crouches() { CROUCHES } else { STANDS };
         above + self.floor(self.player().spot)
-    }
-
-    fn floor(&self, spot: Spot) -> f32 {
-        if self.works.cover_at(spot) == Cover::Trench {
-            IN_A_TRENCH
-        } else {
-            0.0
-        }
-    }
-
-    fn height_of(&self, spot: Spot) -> f32 {
-        let point = |site: &Site| site.point(spot).within_the_map();
-        self.works
-            .site()
-            .map_or(0.0, |site| Terrain::height(point(site)))
     }
 
     /// The player fires where they look, or throws a charge at a tank there that is close enough.
@@ -131,16 +49,7 @@ impl Battle {
             return None;
         }
         self.fighters[index].heading = heading;
-        let is_ahead = |spot: Spot| {
-            let off = Spot::new(0.0, 0.0)
-                .heading_to(Spot::new(spot.x - player.spot.x, spot.z - player.spot.z))
-                - heading;
-            off.cos() >= AHEAD.cos() && spot.distance(player.spot) <= THROWS_WITHIN
-        };
-        let mut tanks = 0..self.tanks.len();
-        let tank =
-            tanks.find(|it| is_ahead(self.tanks[*it].spot) && self.can_throw(index, *it, now));
-        if let Some(tank) = tank {
+        if let Some(tank) = self.tank_to_throw_at(index, heading, now) {
             self.throw(index, tank, now, random);
             return None;
         }
@@ -177,6 +86,18 @@ impl Battle {
         }
     }
 
+    /// The tank ahead that this man can throw a charge at.
+    fn tank_to_throw_at(&self, index: usize, heading: f32, now: u64) -> Option<usize> {
+        let from = self.fighters[index].spot;
+        let is_ahead = |spot: Spot| {
+            let off = Spot::new(0.0, 0.0).heading_to(Spot::new(spot.x - from.x, spot.z - from.z))
+                - heading;
+            off.cos() >= AHEAD.cos() && spot.distance(from) <= THROWS_WITHIN
+        };
+        let mut tanks = 0..self.tanks.len();
+        tanks.find(|it| is_ahead(self.tanks[*it].spot) && self.can_throw(index, *it, now))
+    }
+
     /// How far the player's next shot may go astray to any side, in radians. Better shots with steady
     /// nerves keep closer to where they aim.
     pub fn goes_astray(&self, sights: bool) -> f32 {
@@ -200,137 +121,21 @@ impl Battle {
             .filter(|man| !man.fallen)
             .any(|man| man.spot.distance(spot) <= NEAR)
     }
-
-    /// The Soviet nearest to this spot who fights others, with where he is and his group.
-    pub(crate) fn nearest_of_the_others<'a>(
-        &self,
-        aim: Spot,
-        others: &'a [Formation],
-    ) -> Option<(Spot, &'a Formation, Hit)> {
-        let site = self.works.site()?;
-        let soviets = others.iter().filter(|group| group.side == Side::Soviets);
-        let men = soviets.flat_map(|group| {
-            let men = group.men_in_it().enumerate();
-            men.map(move |(man, at)| (site.spot(at), group, man))
-        });
-        let nearest = men.min_by(|a, b| a.0.distance(aim).total_cmp(&b.0.distance(aim)));
-        nearest.map(|(spot, group, man)| (spot, group, group.hit(man)))
-    }
-
-    /// Whom or what of these others the bullet meets, and how far away. It harms only the Soviets.
-    fn meets_others(&self, line: &Line, others: &[Formation]) -> Vec<(Struck, f32)> {
-        const WIDEST: f32 = 150.0;
-        let Some(site) = self.works.site() else {
-            return Vec::new();
-        };
-        let mut met = Vec::new();
-        let near = |it: &&Formation| site.spot(it.at).distance(line.from) <= REACH + WIDEST;
-        for group in others.iter().filter(near) {
-            let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
-            let height = if group.lies_down { LYING } else { ON_HIS_FEET };
-            for (man, at) in group.men_in_it().enumerate() {
-                let spot = site.spot(at);
-                let feet = self.height_of(spot) + floor;
-                if let Some(metres) = line.meets(spot, HALF_A_MAN, (feet, feet + height)) {
-                    let struck = if group.side == Side::Soviets {
-                        Struck::Other(group.hit(man))
-                    } else {
-                        Struck::Nobody
-                    };
-                    met.push((struck, metres));
-                }
-            }
-            for at in group.tanks_in_it() {
-                let spot = site.spot(at);
-                let ground = self.height_of(spot);
-                let hull = line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES));
-                met.extend(hull.map(|metres| (Struck::Nobody, metres)));
-            }
-        }
-        met
-    }
-
-    /// Whom a bullet hits, if anyone, and how far it gets.
-    fn first_on(&self, line: &Line, but: usize, others: &[Formation]) -> (Struck, f32) {
-        let body = |man: &Fighter| {
-            let feet = self.height_of(man.spot) + self.floor(man.spot);
-            let is_low = self.keeps_down(man) || self.lies_down(man);
-            let head = feet + if is_low { LYING } else { ON_HIS_FEET };
-            let metres = line.meets(man.spot, HALF_A_MAN, (feet, head))?;
-            Some((line.strikes(man.spot, metres, (feet, head)), metres))
-        };
-        let own = self.fighters.iter().enumerate();
-        let own = own.filter(|(index, man)| *index != but && !man.fallen && man.is_here());
-        let men = own.filter_map(|(index, man)| {
-            let (part, metres) = body(man)?;
-            Some((Struck::Fighter(index, part), metres))
-        });
-        let hull = |spot: Spot| {
-            let ground = self.height_of(spot);
-            line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES))
-        };
-        let tanks = self.tanks.iter().filter_map(|tank| hull(tank.spot));
-        let tanks = tanks.map(|metres| (Struck::Nobody, metres));
-        let all = men.chain(tanks).chain(self.meets_others(line, others));
-        let reach = self.reaches(line);
-        let first = all.filter(|(_, metres)| *metres < reach);
-        first
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap_or((Struck::Nobody, reach))
-    }
-
-    /// How far a bullet gets before it strikes the ground or a tree.
-    fn reaches(&self, line: &Line) -> f32 {
-        const STEP: f32 = 0.5;
-        let Some(site) = self.works.site() else {
-            return REACH;
-        };
-        let mut square = None;
-        for step in 1..(REACH / STEP) as u32 {
-            let metres = step as f32 * STEP;
-            let spot = line.at(metres);
-            if line.height(metres) < self.height_of(spot) {
-                return metres;
-            }
-            let here = square_of_trees(site.point(spot));
-            if square == Some(here) {
-                continue;
-            }
-            square = Some(here);
-            for tree in Terrain::trees(here, TREES_APART) {
-                let stands = site.under(Spot::new(tree.x, tree.z));
-                let ground = self.height_of(stands);
-                let trunk = line.meets(stands, HALF_A_TRUNK, (ground, ground + tree.height));
-                if let Some(metres) = trunk {
-                    return metres;
-                }
-            }
-        }
-        REACH
-    }
-}
-
-fn square_of_trees(point: Point) -> Place {
-    let corner = |metres: f32| (metres as i32).div_euclid(TREES_APART) * TREES_APART;
-    let point = point.within_the_map();
-    Place {
-        east: corner(point.east),
-        north: corner(point.north),
-    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::battle::Role;
     use crate::morale::Morale;
     use crate::skill::Skills;
     use crate::tank::{Tank, TankState};
     use crate::war::steps_in;
-    use crate::{Fighter, Works};
+    use crate::wounds::Part;
+    use crate::{Fighter, Point, Side, Site, Terrain, Works};
 
     /// The player alone in the open, looking towards -z.
-    fn alone() -> Battle {
+    pub(crate) fn alone() -> Battle {
         let mut battle = Battle::new(&mut SeededRandom::new(1));
         battle.fighters.truncate(1);
         let player = &mut battle.fighters[0];
@@ -612,46 +417,6 @@ mod tests {
         assert_eq!(battle.player().rounds_left(now + steps_in(3)), 5);
         assert!(battle.is_reloading(now + steps_in(3) - 1));
         assert!(!battle.is_reloading(now + steps_in(3)));
-    }
-
-    #[test]
-    fn hills_and_trees_stop_bullets() {
-        let mut battle = alone();
-        assert_eq!(
-            battle.first_on(&level(&battle, 0.0), 0, &[]),
-            (Struck::Nobody, REACH)
-        );
-        // Between the trees of the woods, nobody sees far.
-        let areas = Terrain::AREAS.iter();
-        let mut middles =
-            areas.map(|area| Point::from(area.corners[0]).towards(area.corners[2].into(), 0.5));
-        let is_woods = |at: &Point| Terrain::exactly(*at) == crate::Ground::Woods;
-        let at = middles.find(is_woods).expect("there are woods");
-        battle.works = Works::on(Site::in_the_country(at, 0.0));
-        let mean = (0..40)
-            .map(|way| {
-                battle
-                    .first_on(&level(&battle, way as f32 * 0.157), 0, &[])
-                    .1
-            })
-            .sum::<f32>()
-            / 40.0;
-        assert!((5.0..150.0).contains(&mean), "{mean}");
-        // Down into the snow.
-        let down = Line {
-            pitch: -0.5,
-            ..level(&battle, 0.0)
-        };
-        assert!(battle.first_on(&down, 0, &[]).1 < 6.0);
-    }
-
-    fn level(battle: &Battle, heading: f32) -> Line {
-        Line {
-            from: battle.player().spot,
-            eye: battle.height_of(battle.player().spot) + battle.player_eyes(),
-            heading,
-            pitch: 0.0,
-        }
     }
 
     #[test]
