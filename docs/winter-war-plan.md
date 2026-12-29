@@ -104,16 +104,17 @@ The Karelian Isthmus from the border to Viipuri, one to one, made by a program f
 
 ### 6. The war on the Isthmus
 
-The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58.
+The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58, COC-93.
 
 - **Finland:** the Army of the Isthmus, with [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus). I Corps forms on 25 February 1940.
 - **Soviet Union:** the [7th Army](https://en.wikipedia.org/wiki/7th_Army_(Soviet_Union)), later joined by the 13th Army.
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
 - **Retreat:** the war begins with a fighting withdrawal from the border to the main line, which the pilot doesn't have.
 - **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
+- **Automation:** [a button](command-levels.md#automation) keeps the plans of the Corps Generals, Army Generals and Supreme Commander on the player's side as they are. Divisions and everyone below always run themselves.
 - **Until step 11,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).
 
-**Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it.
+**Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it. With automation off, a planned attack still goes ahead and no general above the division changes a plan.
 
 ### 7. Weather and daylight
 
