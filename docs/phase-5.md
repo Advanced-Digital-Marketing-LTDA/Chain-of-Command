@@ -1,0 +1,168 @@
+# Phase 5: stealth, special missions and air command
+
+Andrew asked for this on 29 December 2026. It is part of phase 5, together with [the larger Wars](command-levels.md#when-each-level-comes). This is a plan, and nothing here is built. Terms are in the [glossary](../CONTEXT.md).
+
+It starts with the Winter War, and each later War gets its own version from its own sources. As everywhere, both sides follow the same rules, and the AI has to know them.
+
+## Being seen and heard
+
+The AI sees and hears a man only when he could really be seen or heard. The same goes for what the player's own men notice.
+
+**Being seen**
+
+- **Cover:** nobody sees through a tree trunk, a house or a hill. Tall grass and bushes hide whoever is low enough in them.
+- **Stance:** a man who stands is seen from farthest away, then one who crouches, then one who crawls.
+- **Moving:** a man who moves is seen from farther away than one who keeps still.
+- **Weather:** rain, snowfall and fog shorten sight, and more of it shortens sight more.
+- **Time of day:** morning and evening are darker than midday. Someone who looks into a low sun sees less.
+- **Night:** a moonlit night, a starlit night and an overcast one are all different. The moon has its real phase and place in the sky for that date.
+- **Skill:** a man with more fieldcraft is harder to see.
+
+**Being heard**
+
+- Running is loudest, then walking, then walking crouched. Crawling is quietest.
+- Wind, rain and gunfire cover sounds, as they already do for [shouted Orders](first-person.md).
+
+**Numbers to start from**
+
+- In a [US Army test of 1960](https://apps.dtic.mil/sti/pdfs/AD0627217.pdf), a full moon let people recognize a man from about three times as far as a night without a moon. Standing men were recognized from farther than kneeling ones, and kneeling ones from farther than men lying down.
+- A [US Army summary of 1964](https://apps.dtic.mil/sti/pdfs/AD0438001.pdf) puts a man who keeps still on grass, on a starlit night, at about 25 metres.
+
+It builds on the [weather and daylight](whole-front.md#weather) of phase 2 and on the sight at night that the pilot gets.
+
+## Special missions
+
+A commander sends a small team behind the enemy's lines with one task. The player can give the Order as a general, and can go along as the team's leader or one of its men.
+
+### What each side really had
+
+**Finland**
+
+- There were [no special long-range patrol troops in 1939](https://www.oocities.org/finnmilpge/fmp_erp4.html). The Intelligence Department of Supreme Headquarters trained the first ones during the war, through four regional offices.
+- Each office got [a detachment the size of a platoon](https://fi.wikipedia.org/wiki/Suomen_kaukopartiotoiminta). They hardly saw action before the peace. Rovaniemi sent 11 men toward Salla in early March 1940. Their radio couldn't receive, so they never heard of the peace, and reported on 14 March that they had destroyed a storehouse.
+- Five [Sissi battalions](https://www.geocities.ws/finnmilpge/fmp_sissip39_43.html), Finnish for guerrillas, were raised in December 1939. They were light infantry on skis with older men, weak equipment and about half the strength of a normal battalion. At least three of them served under a division or a detachment.
+- Ordinary ski troops did most of the raiding. At Suomussalmi they hit [radios, command posts, guns, ammunition and above all field kitchens](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/), and blew up bridges.
+- The famous long-range patrols, later gathered in [Detached Battalion 4](https://en.wikipedia.org/wiki/Detached_Battalion_4), belong to the war of 1941-44.
+
+**Soviet Union**
+
+- The 9th Army had a [special ski detachment](https://historylib.org/historybooks/Aleksandr-Kolpakidi_Spetsnaz-GRU-samaya-polnaya-entsiklopediya/79) under Khadzhi Mamsurov, an intelligence officer who had fought in Spain. Many of its men were students of the Lesgaft sports institute in Leningrad. Accounts of its size run from about 100 to 300 men.
+- It went up to about 120 km behind the front around Kuhmo. By its veterans' accounts, it destroyed radio stations, blew up a bridge, ambushed cars and attacked the headquarters of the Finnish 9th Division with 24 men, of whom 14 died.
+- The [Dolin ski brigade](https://en.wikipedia.org/wiki/Dolin_Ski_Brigade) of about 1,800 men was sent to relieve the encircled 54th Division at Kuhmo and was destroyed. It fights as a normal unit in the game.
+
+### Who sends them
+
+| Level | Finland | Soviet Union, always the AI |
+| --- | --- | --- |
+| Supreme Commander | The few deep patrols of the Intelligence Department, from the date each one was ready | None found so far |
+| Army General | None of their own | The ski detachment of the 9th Army |
+| Corps General and Division General | Sissi battalions and ski troops, for raids close behind the front | Ski scouts |
+| Platoon Leader, Squad Leader and Soldier | Lead the raid or take part in it | |
+
+### The missions
+
+- **Hit and run on skis** against columns, camps and field kitchens
+- **Ambush** on a supply road
+- **Blow up** a bridge, a railway, a depot or a radio station
+- **Attack a headquarters** or a gun position
+- **Take a prisoner,** or watch a road and report what passes
+
+### How one goes
+
+1. The commander picks a target from the Situation Map, a team and a time. What the map says can be [old or wrong](orders-and-reports.md).
+2. The team skis there and stays hidden with the rules above. It carries its own food, ammunition and Charges.
+3. It does its task, or gives up if its leader decides so.
+4. It has to get back. Its Report arrives by radio if it has one, or else when the men are home. A lost team sends nothing.
+
+The number of teams is the historical one. A lost team is gone, and new men need time to train.
+
+## Air command
+
+Phase 2 already has [Air Missions](whole-front.md#aircraft) that generals request. Phase 5 adds choosing targets, from the top down.
+
+### What each side really did
+
+**Soviet Union**
+
+- It bombed all of Finland: [2,075 attacks on 516 places](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War), which killed 957 civilians. The first raid on Helsinki, on 30 November 1939, was [aimed at the port and oil stores](https://www.airandspaceforces.com/article/0912finland/) and hit the city.
+- Railways were the main target. They were cut thousands of times and usually repaired within hours.
+- All of it cost Finland about 5% of its working hours. Poor navigation and aim are part of the reason.
+- Early raids were [small and spread over many targets](https://cyberleninka.ru/article/n/faktory-boevogo-primeneniya-sovetskoy-aviatsii-v-konflikte-s-finlyandiey-1939-1940-godov). Later ones hit fewer targets again and again. Weather left the 8th Army's aircraft 9 flying days in December and 8 in January.
+
+**Finland**
+
+- It started with [18 Blenheim bombers](https://www.airandspaceforces.com/article/0912finland/). Their regiment flew [423 missions, 22 of them strategic and photo reconnaissance](https://en.wikipedia.org/wiki/Flying_Regiment_4,_Finnish_Air_Force).
+- One of its squadrons flew [62 bombing flights](https://www.juvanlehti.fi/2017/03/06/blenheimit-lensivat-juvan-ylle-jukajarven-jaalta-tehtiin-perati-62-pommituslentoa-talvisodassa/) in March 1940, against the enemy in Viipuri Bay and on the Isthmus.
+- No source found so far shows Finland bombing Soviet factories or cities.
+
+### Who picks which targets
+
+| Level | Targets |
+| --- | --- |
+| Supreme Commander | Strategic: factories, ports, oil stores, power stations and main railway lines. Also splits the aircraft between this and the armies |
+| Army General | Railway junctions, depots, airfields and reserves on the move behind the front |
+| Corps General | Roads, bridges, supply columns and gun positions |
+| Division General | Troops and defenses in front of the division |
+| Platoon Leader and below | None. They can report what they see |
+
+- In the Winter War, strategic bombing is mostly something the Soviets do to Finland. The player's Supreme Commander has very few bombers, and it is a real choice to risk them far away or use them at the front.
+- Germany's invasion of the Soviet Union in 1941 is where both sides bomb on a large scale.
+- Aim, weather, daylight, fighters and anti-aircraft guns decide what a raid hits. Many miss, as they did.
+- The player learns the result from Reports and aerial reconnaissance, and both can be wrong.
+- A [playable air force general](command-levels.md#air-force-and-navy) comes in this phase too.
+
+## Consequences on all eight levels
+
+One system carries every success and loss up and down the chain of command, whether it came from a special mission, a raid from the air or a normal battle.
+
+### How it works
+
+1. **Something real is lost or gained:** a factory, a bridge, a depot, a radio station, men, guns or an officer. Where the game counts a thing, the thing itself changes. A destroyed depot loses its shells, and nobody gets a made-up "minus 10%".
+2. **It spreads** along what connects the levels: Supply, Orders and Reports, men, Morale, Standing, Trust, Fear and public support. Each step takes the time it really takes, so a lost factory is felt at the front only once the stocks run down.
+3. **A Modifier covers the rest,** such as men who sleep badly after night raids. Each one has a cause, a place, a size, a start and an end. It fades or is repaired.
+4. **It goes both ways.** A raid by one squad can stop a division's attack, and a decision by the Leader can leave that squad without ammunition.
+
+### Rules
+
+- Every effect names its cause. The player can ask why a number is what it is, and gets the list that their level could know about.
+- News travels by Reports, so a commander may feel an effect before they know the cause.
+- Two effects on the same thing add up, within a limit, so that no single trick wins the War.
+- Everyone uses the same system: both sides, the player and the AI.
+- The numbers of men and equipment stay historical. Modifiers are where the [balance](whole-front.md#balance) is set.
+
+### Example: a raid destroys a Soviet depot
+
+| Level | What happens |
+| --- | --- |
+| Soldier and Squad Leader | Fewer shells fall on their trench, and Soviet soldiers are hungrier and give up sooner |
+| Platoon Leader | The next attack on the platoon comes later or with less support |
+| Division General | The Soviet guns in front of the division save shells, and a Report about the raid explains why |
+| Corps General and Army General | The Soviet army moves trucks and guards to its rear, away from the front |
+| Supreme Commander | A quiet stretch frees a reserve for somewhere else |
+| Leader | Good news raises public support a little |
+
+### Example: bombers hit a Finnish shell factory
+
+| Level | What happens |
+| --- | --- |
+| Leader | Production falls until the factory is repaired, and more has to be imported |
+| Supreme Commander | Fewer shells to split between the armies |
+| Army General and Corps General | Depots empty over the next weeks |
+| Division General | The guns get a smaller ration, and fire only at attacks that threaten the line |
+| Platoon Leader, Squad Leader and Soldier | Less artillery helps them when they are attacked |
+
+## Order of work
+
+1. **Being seen and heard,** because special missions depend on it.
+2. **Consequences,** because special missions and bombing need them to matter.
+3. **Special missions.**
+4. **Air command.**
+
+This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
+
+## Still open
+
+- Whether these come before or after Germany's invasion of the Soviet Union within phase 5.
+- Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
+- The real targets of the Finnish bombers for each day of the war.
+- Real distances for being heard in each stance, on snow and on bare ground.
