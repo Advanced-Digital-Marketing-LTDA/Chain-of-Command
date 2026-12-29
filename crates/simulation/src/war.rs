@@ -53,6 +53,14 @@ pub enum Command {
     Reload,
     /// Whether the player crouches.
     Crouch(bool),
+    /// Bandages the player's wounds, if they stand still for it.
+    Bandage,
+    /// Takes the weapon that lies here, with everything else, and leaves the player's own.
+    TakeWeapon,
+    /// Takes rounds, grenades and charges that lie here.
+    TakeRounds,
+    /// Throws a grenade where the player looks.
+    ThrowGrenade(Look),
     SendSquad(usize, Spot),
     /// Has a squad take a place, and shoot on the way there.
     AttackWith(usize, Spot),
@@ -709,6 +717,10 @@ impl War {
             }
             Command::Reload => self.battle.reload(self.steps),
             Command::Crouch(crouches) => self.battle.crouch(crouches),
+            Command::Bandage => self.battle.player_bandages(self.steps),
+            Command::TakeWeapon => self.battle.player_takes(true, self.steps),
+            Command::TakeRounds => self.battle.player_takes(false, self.steps),
+            Command::ThrowGrenade(look) => self.battle.player_throws(look, self.steps),
             Command::SendSquad(squad, spot) => self.battle.send(squad, spot),
             Command::AttackWith(squad, spot) => self.battle.attack(squad, spot),
             Command::CallSquad(squad) => self.battle.follow(squad),

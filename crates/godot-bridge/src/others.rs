@@ -112,7 +112,7 @@ impl WarSession {
     }
 
     /// Every shot that can be seen now, eight numbers each: from where, to where, how many seconds ago,
-    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon and 3 for a charge. The player's own rifle
+    /// and 0 for a rifle, 1 for a machine gun, 2 for a cannon, 3 for a charge and 4 for a grenade. The player's own rifle
     /// is left out if they see through its sights.
     #[func]
     fn gunfire(&self, around: Vector2, within: f32, in_first_person: bool) -> PackedFloat32Array {

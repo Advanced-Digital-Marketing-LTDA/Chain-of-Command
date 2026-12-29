@@ -19,6 +19,11 @@ const DRIFTS := 0.35
 const DRIFTS_FAST := 1.1
 const KICKS_UP := 0.02
 const KICKS_FOR := 0.3
+## How far each round of an automatic weapon pushes the view up, in radians, and how fast it comes back.
+const RECOILS := 0.006
+const RECOVERS := 0.05
+## Someone who bandages themselves looks down at their hands.
+const BANDAGES_AT := -0.5
 ## How far off the player can point at the ground, in metres.
 const POINTS_UP_TO := 600.0
 const PUFF_LASTS := 0.6
@@ -36,6 +41,8 @@ var _eyes := 0.0
 var _drifted := 0.0
 var _was := Vector2.INF
 var _walked := 0.0
+var _recoiled := 0.0
+var _bandages := 0.0
 
 
 func _init() -> void:
@@ -85,8 +92,14 @@ func fire(war: WarSession) -> void:
 		return
 	_rifle.kick()
 	_since_fired = 0.0
+	_recoiled += RECOILS if war.is_automatic() else 0.0
 	_puff.position = struck[0]
 	_since_struck = 0.0
+
+
+## Throws a grenade along the middle of the view. The higher it is, the further the grenade flies.
+func throw_grenade(war: WarSession) -> void:
+	war.throw_grenade(rotation.y, rotation.x)
 
 
 ## The way of someone who presses this to go right and back.
@@ -119,14 +132,19 @@ func show_war(war: WarSession, delta: float) -> void:
 	var drifts := war.goes_astray(true) * DRIFTS
 	var drift := Vector2(sin(_drifted * 1.3), sin(_drifted * 2.1 + 1.0)) * drifts
 	var kicked := KICKS_UP * maxf(0.0, 1.0 - _since_fired / KICKS_FOR)
-	rotation = Vector3(pitch + drift.y + kicked, heading + drift.x, 0.6 if has_fallen else 0.0)
+	_recoiled = move_toward(_recoiled, 0.0, RECOVERS * delta)
+	var bandages: bool = war.wounds().bandaging >= 0.0
+	_bandages = move_toward(_bandages, 1.0 if bandages else 0.0, 3.0 * delta)
+	var looks_up := lerpf(pitch + _recoiled, BANDAGES_AT, _bandages)
+	rotation = Vector3(looks_up + drift.y + kicked, heading + drift.x, 0.6 if has_fallen else 0.0)
 	var wanted := SEES
 	if through_binoculars:
 		wanted = THROUGH_BINOCULARS
 	elif over_the_sights:
 		wanted = OVER_THE_SIGHTS
 	fov = move_toward(fov, wanted, CLOSES_IN * delta)
-	_rifle.visible = not has_fallen and not through_binoculars
+	_rifle.visible = not has_fallen and not through_binoculars and _bandages < 0.5
+	_rifle.is_a(war.arm())
 	var moves := 0.0 if war.is_paused() else delta
 	_rifle.show_it(moves, over_the_sights, war.seconds_until_ready(), Vector2(bob, absf(bob)) * 0.4)
 	_puff.visible = _since_struck < PUFF_LASTS

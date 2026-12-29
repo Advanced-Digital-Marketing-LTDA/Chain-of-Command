@@ -5,10 +5,18 @@ extends Node3D
 const FIRE := Color(1.0, 0.45, 0.08)
 const FLASH := Color(1.0, 0.8, 0.35)
 const SMOKE := Color(0.36, 0.35, 0.36)
+const IRON := Color(0.2, 0.22, 0.18)
 ## As the war counts them.
 const MACHINE_GUN := 1
 const CANNON := 2
 const CHARGE := 3
+const GRENADE := 4
+## How long the fuse of a grenade burns, how long it flies, how high it goes for each metre, and how big it
+## is drawn.
+const FUSE := 5.0
+const THROWN_FOR := 1.6
+const THROWN_UP := 0.22
+const GRENADE_SIZE := 0.09
 ## Numbers for each shot.
 const ROW := 8
 ## In seconds.
@@ -25,6 +33,7 @@ const WIDE := 0.002
 var _tracers := MultiMeshInstance3D.new()
 var _flashes := MultiMeshInstance3D.new()
 var _smoke := MultiMeshInstance3D.new()
+var _grenades := MultiMeshInstance3D.new()
 
 
 func _init() -> void:
@@ -32,8 +41,8 @@ func _init() -> void:
 	tracer.material = _of(FIRE, BaseMaterial3D.SHADING_MODE_UNSHADED)
 	var flash := _ball(FLASH, BaseMaterial3D.SHADING_MODE_UNSHADED)
 	var puff := _ball(SMOKE, BaseMaterial3D.SHADING_MODE_PER_PIXEL)
-	var meshes: Array[Mesh] = [tracer, flash, puff]
-	var all: Array[MultiMeshInstance3D] = [_tracers, _flashes, _smoke]
+	var meshes: Array[Mesh] = [tracer, flash, puff, _ball(IRON, BaseMaterial3D.SHADING_MODE_PER_PIXEL)]
+	var all: Array[MultiMeshInstance3D] = [_tracers, _flashes, _smoke, _grenades]
 	for index in all.size():
 		all[index].multimesh = MultiMesh.new()
 		all[index].multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -47,6 +56,7 @@ func show_shots(shots: PackedFloat32Array, shown: float) -> void:
 	var tracers: Array[Transform3D] = []
 	var flashes: Array[Transform3D] = []
 	var smoke: Array[Transform3D] = []
+	var grenades: Array[Transform3D] = []
 	var wide := shown * WIDE
 	for row in range(0, shots.size(), ROW):
 		var from := Vector3(shots[row], shots[row + 1], shots[row + 2])
@@ -55,6 +65,13 @@ func show_shots(shots: PackedFloat32Array, shown: float) -> void:
 		var weapon := int(shots[row + 7])
 		if weapon == CHARGE:
 			_burst(to, age, 1.4, flashes, smoke)
+			continue
+		if weapon == GRENADE:
+			if age < FUSE:
+				var part := minf(age / THROWN_FOR, 1.0)
+				var high := 4.0 * THROWN_UP * from.distance_to(to) * part * (1.0 - part)
+				grenades.append(_sized(from.lerp(to, part) + Vector3.UP * high, maxf(wide, GRENADE_SIZE)))
+			_burst(to, age - FUSE, 1.2, flashes, smoke)
 			continue
 		var is_cannon := weapon == CANNON
 		var size := maxf(wide * 3.0, 1.3 if is_cannon else 0.3)
@@ -74,6 +91,7 @@ func show_shots(shots: PackedFloat32Array, shown: float) -> void:
 	_place(_tracers.multimesh, tracers)
 	_place(_flashes.multimesh, flashes)
 	_place(_smoke.multimesh, smoke)
+	_place(_grenades.multimesh, grenades)
 
 
 func _burst(at: Vector3, since: float, size: float, flashes: Array[Transform3D], smoke: Array[Transform3D]) -> void:

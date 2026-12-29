@@ -38,6 +38,25 @@ func play() -> void:
 	await press_key(KEY_R)
 	check(reads("Loading") and war.seconds_until_ready() < 2.0, "R fills up single rounds")
 
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await press_key(KEY_J)
+	check(war.grenades() == 1 and reads("1 grenade"), "J throws one of two grenades")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await _walk_to_a_cache(war, eyes)
+	check(war.found().cache and reads("The bunker's cache has a Suomi submachine gun."), "a bunker has a cache")
+	await press_key(KEY_Y)
+	check(war.arm() == "suomi" and war.grenades() == 3 and reads("a Suomi submachine gun, "), "Y takes the weapon and all the rest")
+	check(war.found().arm == "m27" and not war.found().more, "and leaves the rifle there")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await _hold(MOUSE_BUTTON_LEFT, true)
+	await frames(30)
+	await _hold(MOUSE_BUTTON_LEFT, false)
+	check(war.rounds() < 38, "it goes on firing while the button is down")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await press_key(KEY_Y)
+	check(war.arm() == "m27" and war.rounds() == 5, "the rifle can be taken back")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+
 	await _hold(MOUSE_BUTTON_RIGHT, true)
 	check(eyes.over_the_sights and war.goes_astray(true) < war.goes_astray(false), "the right button brings up the sights, which shoot straighter")
 	await _hold(MOUSE_BUTTON_RIGHT, false)
@@ -172,6 +191,25 @@ func _places(buffer: PackedFloat32Array) -> Array[Vector3]:
 	for row in range(0, buffer.size(), 12):
 		places.append(Vector3(buffer[row + 3], buffer[row + 7], buffer[row + 11]))
 	return places
+
+
+## Runs along the trench to the nearest bunker.
+func _walk_to_a_cache(war: WarSession, eyes: FirstPerson) -> void:
+	var bunkers := war.bunker_transforms(false)
+	var nearest := Vector2.INF
+	for bunker: Transform3D in bunkers:
+		var at := Vector2(bunker.origin.x, bunker.origin.z)
+		if at.distance_to(war.player_spot()) < nearest.distance_to(war.player_spot()):
+			nearest = at
+	await press_key(KEY_W)
+	for _frame in 1200:
+		if war.found():
+			break
+		var way := nearest - war.player_spot()
+		eyes.heading = atan2(-way.x, -way.y)
+		await process_frame
+	await release_key(KEY_W)
+	await frames(10)
 
 
 ## Plays on and answers every Order.

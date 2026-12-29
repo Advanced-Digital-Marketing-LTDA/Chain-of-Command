@@ -29,6 +29,7 @@ void fragment() {
 var _view := Control.new()
 var _binoculars := ColorRect.new()
 var _rifle: Label
+var _notes: Label
 var _paused: Label
 var _heading := 0.0
 ## How far shots may go astray, in pixels, or nothing over the sights.
@@ -49,6 +50,9 @@ func _ready() -> void:
 	_rifle = Ui.label("", &"TitleLabel")
 	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(_rifle)
+	_notes = Ui.label("")
+	_notes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(_notes)
 	_paused = Ui.label("Paused. Space goes on, and H lists the keys.")
 	stack.add_child(_paused)
 
@@ -63,6 +67,10 @@ func show_war(war: WarSession, eyes: FirstPerson) -> void:
 	(_binoculars.material as ShaderMaterial).set_shader_parameter("size", _view.size)
 	_paused.visible = war.is_paused()
 	_rifle.text = _rounds(war)
+	var notes: PackedStringArray = [] if war.player_has_fallen() else [_wounds(war), _found(war)]
+	notes = PackedStringArray(Array(notes).filter(func(note: String) -> bool: return not note.is_empty()))
+	_notes.text = "\n".join(notes)
+	_notes.visible = not notes.is_empty()
 	_view.queue_redraw()
 
 
@@ -70,9 +78,37 @@ func _rounds(war: WarSession) -> String:
 	if war.player_has_fallen():
 		return "You have fallen"
 	var rounds := war.rounds()
-	if war.seconds_until_ready() > 0.0 and (rounds == 0 or rounds == WarSession.magazine()):
-		return "Loading"
-	return "%d of %d rounds" % [rounds, WarSession.magazine()]
+	var carries := "%s, %d of %d rounds, %d more" % [WarText.ARMS[war.arm()], rounds, war.magazine(), war.spare_rounds()]
+	if war.is_loading():
+		carries = "Loading"
+	elif rounds == 0:
+		carries = "%s, no rounds left" % WarText.ARMS[war.arm()]
+	if war.grenades():
+		carries += ", " + WarText.grenades(war.grenades())
+	return carries
+
+
+func _wounds(war: WarSession) -> String:
+	var wounds := war.wounds()
+	if wounds.bandaging >= 0.0:
+		return "Bandaging, %d seconds. Stand still." % ceili(wounds.bandaging)
+	var parts: PackedStringArray = []
+	if wounds.leg:
+		parts.append("Your leg bleeds, and you limp.")
+	if wounds.arm:
+		parts.append("Your arm bleeds, and your aim shakes.")
+	if parts:
+		parts.append("Z bandages you.")
+	return " ".join(parts)
+
+
+func _found(war: WarSession) -> String:
+	var found := war.found()
+	if found.is_empty():
+		return ""
+	var where := "The bunker's cache" if found.cache else "The dead man here"
+	var text := "%s has %s. Y takes it" % [where, WarText.ARMS[found.arm]]
+	return text + (" with everything else, U takes only the rounds, grenades and charges." if found.more else ".")
 
 
 func _draw_view() -> void:

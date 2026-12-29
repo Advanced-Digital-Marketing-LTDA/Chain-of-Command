@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::arms::{Arm, Kit};
 use crate::war::steps_in;
 use crate::{Battlefield, Site, Spot};
 
@@ -21,6 +22,7 @@ const TORN_WITHIN: f32 = 2.0;
 pub(crate) const CUTTING_TAKES: u32 = steps_in(60) as u32;
 const BUNKERS: [Spot; 2] = [Spot::new(-36.0, LINE - 0.5), Spot::new(36.0, LINE - 0.5)];
 const INSIDE_A_BUNKER: f32 = 2.5;
+const CACHED_CHARGES: u32 = 2;
 
 /// What the platoon has built to fight from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,6 +39,9 @@ pub struct Works {
 /// A log bunker with a machine gun, which fires while someone inside can work it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bunker {
+    /// A small cache of weapons and what goes with them.
+    pub(crate) cache: Kit,
+    pub(crate) charges: u32,
     pub spot: Spot,
     pub destroyed: bool,
     pub(crate) ready_at: u64,
@@ -122,6 +127,8 @@ pub(crate) fn hit_by_shells(left: f32, shells: f32, area: f32) -> f32 {
 impl Works {
     pub(crate) fn new() -> Self {
         let bunker = |spot| Bunker {
+            cache: Kit::with(Arm::Suomi).of_a_leader(),
+            charges: CACHED_CHARGES,
             spot,
             destroyed: false,
             ready_at: 0,

@@ -325,6 +325,14 @@ func _press(key: Key) -> void:
 			war.reload()
 		KEY_X:
 			war.crouch(not war.crouches())
+		KEY_Z:
+			war.bandage()
+		KEY_Y:
+			war.take_weapon()
+		KEY_U:
+			war.take_rounds()
+		KEY_J when _in_first_person():
+			_eyes.throw_grenade(war)
 		KEY_B when _in_first_person():
 			_eyes.through_binoculars = not _eyes.through_binoculars
 		KEY_P when war.post() == "platoon_leader":
@@ -483,6 +491,8 @@ func _lead_in_person() -> void:
 		if Input.is_physical_key_pressed(key):
 			run += RUN_KEYS[key]
 	war.walk(_eyes.way(run.normalized()))
+	if _holds_the_mouse and war.is_automatic() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_eyes.fire(war)
 
 
 func _present_chosen_squads() -> Array[int]:

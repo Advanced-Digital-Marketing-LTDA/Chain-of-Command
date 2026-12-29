@@ -318,16 +318,7 @@ impl Battle {
             Model::T26 => SMALL_SHELL,
             Model::T28 => 1.0,
         };
-        for index in 0..self.fighters.len() {
-            let man = &self.fighters[index];
-            if man.fallen || !man.is_here() {
-                continue;
-            }
-            let cover = self.works.cover_at(man.spot);
-            let on_his_feet = man.spot != man.was;
-            let chance = cover.hit_by_a_shell(man.spot.distance(to) / throws, on_his_feet);
-            self.fighters[index].fallen = chance > 0.0 && random.chance(chance);
-        }
+        self.splinters_fly(to, throws, random);
     }
 
     /// The nearest Finn the crew can see and aim at.

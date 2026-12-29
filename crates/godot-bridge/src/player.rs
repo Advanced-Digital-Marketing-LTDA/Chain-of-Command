@@ -1,7 +1,7 @@
 //! Who the player is, what they do in first person and what they hear as the leader of a squad.
 
 use godot::prelude::*;
-use simulation::{Command, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War};
+use simulation::{Arm, Command, Kit, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War};
 
 use crate::{
     WarSession, claim_name, count, land, map, mood_name, on_the_ground, seasoning_name, spot, whole,
@@ -125,6 +125,13 @@ impl WarSession {
         self.session.command(Command::Reload);
     }
 
+    /// Whether the player pushes rounds into their weapon.
+    #[func]
+    fn is_loading(&self) -> bool {
+        let war = self.session.war();
+        war.battle().is_loading(war.steps())
+    }
+
     /// Rounds in the player's rifle.
     #[func]
     fn rounds(&self) -> i32 {
@@ -134,8 +141,86 @@ impl WarSession {
 
     /// Rounds that its magazine takes.
     #[func]
-    fn magazine() -> i32 {
-        simulation::MAGAZINE.cast_signed()
+    fn magazine(&self) -> i32 {
+        self.kit().arm.magazine().cast_signed()
+    }
+
+    /// The weapon in the player's hands: m27, mosin, svt38, suomi, lahti_saloranta or degtyarev.
+    #[func]
+    fn arm(&self) -> GString {
+        arm_name(self.kit().arm).into()
+    }
+
+    /// Whether it goes on firing while the trigger is pulled.
+    #[func]
+    fn is_automatic(&self) -> bool {
+        self.kit().arm.is_automatic()
+    }
+
+    /// Rounds in the player's pockets that fit it.
+    #[func]
+    fn spare_rounds(&self) -> i32 {
+        self.kit().spare().cast_signed()
+    }
+
+    #[func]
+    fn grenades(&self) -> i32 {
+        self.kit().grenades.cast_signed()
+    }
+
+    /// Throws a grenade where the player looks.
+    #[func]
+    fn throw_grenade(&mut self, heading: f32, pitch: f32) {
+        let look = Look {
+            heading: heading - self.session.front().site().turn(),
+            pitch,
+            sights: false,
+        };
+        self.session.command(Command::ThrowGrenade(look));
+    }
+
+    /// Whether the player bleeds from a `leg` or an `arm`, how many `hits` they have had, and how many
+    /// seconds their bandage still takes in `bandaging`, or -1.
+    #[func]
+    fn wounds(&self) -> VarDictionary {
+        let war = self.session.war();
+        let wounds = war.battle().player().wounds;
+        let left = war.battle().bandaging_takes(war.steps());
+        vdict! {
+            "leg" => wounds.leg,
+            "arm" => wounds.arm,
+            "hits" => wounds.hits.cast_signed(),
+            "bandaging" => left.map_or(-1.0, |steps| steps as f32 / War::STEPS_PER_SECOND as f32),
+        }
+    }
+
+    #[func]
+    fn bandage(&mut self) {
+        self.session.command(Command::Bandage);
+    }
+
+    /// What the player can take where they stand: the `arm`, whether there is `more` with it, and whether
+    /// it is a `cache`. Empty if nothing lies here.
+    #[func]
+    fn found(&self) -> VarDictionary {
+        let found = self.session.war().battle().found();
+        found.map_or_else(VarDictionary::new, |found| {
+            vdict! {
+                "arm" => arm_name(found.arm),
+                "more" => found.has_more,
+                "cache" => found.is_a_cache,
+            }
+        })
+    }
+
+    #[func]
+    fn take_weapon(&mut self) {
+        self.session.command(Command::TakeWeapon);
+    }
+
+    #[func]
+    fn take_rounds(&mut self) {
+        self.session.command(Command::TakeRounds);
     }
 
     /// How long the player still works the bolt or loads.
@@ -205,7 +290,22 @@ impl WarSession {
     }
 }
 
+fn arm_name(arm: Arm) -> &'static str {
+    match arm {
+        Arm::M27 => "m27",
+        Arm::Mosin => "mosin",
+        Arm::Svt38 => "svt38",
+        Arm::Suomi => "suomi",
+        Arm::LahtiSaloranta => "lahti_saloranta",
+        Arm::Degtyarev => "degtyarev",
+    }
+}
+
 impl WarSession {
+    fn kit(&self) -> &Kit {
+        &self.session.war().battle().player().kit
+    }
+
     /// The Order of the Platoon Leader that counts for the player's squad. `to` is there unless it follows.
     pub fn describe_squad_order(&self, post: &SquadPost) -> VarDictionary {
         let war = self.session.war();

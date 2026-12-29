@@ -160,7 +160,8 @@ fn attackers_only_go_through_gaps_in_the_barbed_wire() {
                 let gap = gaps
                     .iter()
                     .any(|gap| (gap - man.was.x).abs() <= Works::GAP_WIDTH / 2.0 + 0.1);
-                assert!(gap && step > 0.069, "{step} {man:?} {gaps:?}");
+                let limps = if man.wounds.leg { 0.5 } else { 1.0 };
+                assert!(gap && step > 0.069 * limps, "{step} {man:?} {gaps:?}");
                 through_gaps += 1;
             }
         }
@@ -432,7 +433,8 @@ fn separating_tanks_from_their_infantry_wins_battles() {
 
 /// Whether someone here is on his feet and runs, or is close enough to use his charge.
 fn hunts(man: &Fighter, tank: &Tank) -> bool {
-    man.can_fight() && (man.spot.distance(man.was) > 0.1 || man.spot.distance(tank.spot) < 6.5)
+    // Whoever limps is half as fast.
+    man.can_fight() && (man.spot.distance(man.was) > 0.07 || man.spot.distance(tank.spot) < 6.5)
 }
 
 #[test]

@@ -14,6 +14,14 @@ const TASKS: Dictionary[String, String] = {
 	"squad_withdraw": "Pull back to the place %s and hold it",
 	"squad_follow": "Follow me",
 }
+const ARMS: Dictionary[String, String] = {
+	"m27": "an M/27 rifle",
+	"mosin": "a Mosin-Nagant rifle",
+	"svt38": "an SVT-38 self-loading rifle",
+	"suomi": "a Suomi submachine gun",
+	"lahti_saloranta": "a Lahti-Saloranta light machine gun",
+	"degtyarev": "a Degtyarev light machine gun",
+}
 const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company", "7th Company", "8th Company", "9th Company"]
 const BATTALIONS: Array[String] = ["1st Battalion", "2nd Battalion", "3rd Battalion"]
 const PLATOONS: Array[String] = ["1st Platoon", "2nd Platoon", "3rd Platoon", "4th Platoon", "5th Platoon", "6th Platoon"]
@@ -177,6 +185,10 @@ static func date(unix_time: int) -> String:
 ## The midnight that ends the day this time is part of. Midnight itself is the end of a day.
 static func next_midnight(unix_time: int) -> int:
 	return ceili(unix_time / 86400.0) * 86400
+
+
+static func grenades(number: int) -> String:
+	return "%d %s" % [number, "grenade" if number == 1 else "grenades"]
 
 
 static func men(number: int) -> String:

@@ -1,6 +1,7 @@
 //! Every rule of the War. This crate never references Godot.
 
 mod aim;
+mod arms;
 mod army;
 mod battle;
 mod battlefield;
@@ -11,6 +12,7 @@ mod dispatches;
 mod footing;
 mod front;
 mod general;
+mod grenades;
 mod ground;
 mod in_charge;
 mod land;
@@ -33,15 +35,18 @@ mod skill;
 mod soviets;
 mod squad;
 mod tactics;
+mod taking;
 mod tank;
 mod temperament;
 mod terrain;
 mod unit;
 mod unit_battle;
 mod war;
+mod wounds;
 
 pub use aim::Look;
-pub use battle::{Battle, Ending, Fighter, MAGAZINE, Role, Shot, Spot, Weapon};
+pub use arms::{Arm, Kit, Rounds};
+pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
 pub use battlefield::{Battlefield, Tree};
 pub use clock::{Clock, Speed};
 pub use dispatches::{
@@ -68,9 +73,11 @@ pub use site::Site;
 pub use skill::Seasoning;
 pub use soviets::Group;
 pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
+pub use taking::Found;
 pub use tank::{Model, Tank, TankState};
 pub use temperament::Temperament;
 pub use terrain::{Area, Ground, Place, Point, Strongpoint, Terrain};
 pub use unit::{PLATOONS, Unit, Whereabouts};
 pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};
+pub use wounds::Wounds;
