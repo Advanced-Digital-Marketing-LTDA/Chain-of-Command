@@ -177,7 +177,7 @@ fn the_reserve_adds_twelve_men() {
     let mut battle = UnitBattle::new(&mut random);
     assert_eq!((battle.finns(), battle.losses()), (38, 0));
     battle.reserve_arrives();
-    assert_eq!((battle.finns(), battle.losses()), (52, 0));
+    assert_eq!((battle.finns(), battle.losses()), (50, 0));
 }
 
 #[test]
