@@ -415,6 +415,17 @@ impl Terrain {
             .copied()
     }
 
+    /// The strongpoints of the main line that are closest to where the two main roads go through it.
+    pub(crate) fn by_the_main_roads() -> [Point; 2] {
+        let main_line = &Self::TRENCHES[..2];
+        [0, 1].map(|road| {
+            let away = |part: &&Strongpoint| along(Self::ROADS[road], part.at).1;
+            let parts = main_line.iter().flat_map(|trench| parts_of(trench));
+            let nearest = parts.min_by(|a, b| away(a).total_cmp(&away(b)));
+            nearest.expect("there are trenches").at
+        })
+    }
+
     /// Which way someone in the trench here looks, as a bearing in radians to the right of north.
     pub(crate) fn trench_faces(point: Point) -> f32 {
         let away = |part: &Strongpoint| part.at.distance(point);

@@ -22,8 +22,8 @@ use crate::unit_battle::{LONE_TANK_DESTROYED, hits};
 use crate::war::steps_in;
 use crate::{
     Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Punishment,
-    RadioHelp, Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint, Task,
-    Terrain, Unit, UnitBattle, Verdict,
+    RadioHelp, Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint, TankGun,
+    Task, Terrain, Unit, UnitBattle, Verdict,
 };
 
 const fn at(east: i32, north: i32) -> Place {
@@ -63,7 +63,7 @@ const RUNS: f32 = 800.0;
 /// Someone on a hill sees this much farther.
 const FROM_A_HILL: f32 = 1.5;
 /// How much of that is left in the dark.
-const IN_THE_DARK: f32 = 0.4;
+pub(crate) const IN_THE_DARK: f32 = 0.4;
 /// Tanks are heard from this far away, day and night.
 const TANKS_HEARD: f32 = 700.0;
 const LOOKS_EVERY: u64 = steps_in(60);
@@ -87,7 +87,7 @@ const WORTH_WRITING: usize = 20;
 /// Machine guns in the bunkers of a prepared trench, for each platoon's part of it, and how far that
 /// part reaches to either side.
 const BUNKERS: usize = 2;
-const PART_OF_A_TRENCH: f32 = 60.0;
+pub(crate) const PART_OF_A_TRENCH: f32 = 60.0;
 /// Chance that the shells before an attack cut the telephone wire.
 const WIRE_CUT: f32 = 0.35;
 const REPAIR_TAKES: u64 = steps_in(5 * 60);
@@ -222,10 +222,10 @@ impl Guns {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Sector {
     /// Since the first midnight.
-    steps: u64,
-    random: SeededRandom,
-    units: Vec<Unit>,
-    army: Army,
+    pub(crate) steps: u64,
+    pub(crate) random: SeededRandom,
+    pub(crate) units: Vec<Unit>,
+    pub(crate) army: Army,
     guns: Guns,
     holders: Holders,
     /// Who held what at the last midnight, which is all that Headquarters knows of it.
@@ -234,6 +234,8 @@ pub struct Sector {
     cut_wires: Vec<Option<u64>>,
     /// Bunkers that were destroyed, by where the platoon stood that had them.
     lost_bunkers: Vec<(Point, usize)>,
+    /// The regiment's anti-tank guns, by the strongpoints that they stand in.
+    pub(crate) tank_guns: Vec<(Point, TankGun)>,
     /// What each company has written about, and when.
     spotted: Vec<Vec<(Sighting, u64)>>,
     /// The enemies that each platoon of each company has seen in the last hour.
@@ -322,6 +324,7 @@ impl Sector {
             holders,
             known_holders: holders,
             lost_bunkers: Vec::new(),
+            tank_guns: crate::tank_gun::at_first(),
             cut_wires: vec![None; Terrain::TELEPHONES.len()],
             arrived: None,
             relations,
@@ -355,6 +358,7 @@ impl Sector {
         }
         self.hear_the_commanders();
         self.receive_supplies();
+        self.tank_guns_get_shells();
         self.army
             .new_day(self.steps, &self.holders, &mut self.random);
         for group in &mut self.army.groups {
@@ -539,6 +543,7 @@ impl Sector {
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.move_everyone();
             self.hunt_lone_tanks();
+            self.tank_guns_fire();
             self.begin_fights();
             self.fight();
             self.fire_the_guns();

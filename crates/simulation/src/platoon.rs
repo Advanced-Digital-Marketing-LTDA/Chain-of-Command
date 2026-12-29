@@ -528,6 +528,16 @@ impl Platoon {
         }
     }
 
+    /// Someone else stops one of the tanks of this group, which may be fighting the platoon.
+    pub(crate) fn sees_a_tank_stopped(&mut self, group: usize) {
+        let fight = self.fight.as_mut().filter(|fight| fight.group == group);
+        match fight.map(|fight| &mut fight.kind) {
+            Some(Kind::Defence(battle)) => battle.sees_a_tank_stopped(),
+            Some(Kind::Attack(assault)) => assault.tanks = assault.tanks.saturating_sub(1),
+            Some(Kind::ByHand { .. }) | None => {}
+        }
+    }
+
     /// Shells hit each of the Soviets who fight it with this chance.
     pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {

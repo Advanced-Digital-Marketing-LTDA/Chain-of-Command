@@ -219,6 +219,26 @@ impl WarSession {
             .collect()
     }
 
+    /// One transform per anti-tank gun, for a life-size mesh that faces -z.
+    #[func]
+    fn tank_gun_transforms(&self, lost: bool) -> Array<Transform3D> {
+        let guns = self.session.front().tank_guns().into_iter();
+        let guns = guns.filter(|(_, _, stands)| *stands != lost);
+        guns.map(|(site, spot, _)| {
+            let facing = Basis::from_axis_angle(Vector3::UP, site.turn());
+            Transform3D::new(facing, on_the_ground(vector(site.drawn(spot)), 0.0))
+        })
+        .collect()
+    }
+
+    /// Rounds left for the anti-tank gun in the platoon's strongpoint, or -1 if it has none or lost it.
+    #[func]
+    fn tank_gun_rounds(&self) -> i32 {
+        let gun = self.session.war().battle().works().tank_gun;
+        let gun = gun.filter(|gun| !gun.lost);
+        gun.map_or(-1, |gun| i32::try_from(gun.shells).expect("there are few"))
+    }
+
     /// Two opposite corners of the barbed wire, from the middle of the ground of a strongpoint.
     #[func]
     fn barbed_wire() -> PackedVector2Array {
@@ -774,6 +794,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::PlaceReached => "place_reached",
         Alert::TankDestroyed => "tank_destroyed",
         Alert::BunkerLost => "bunker_lost",
+        Alert::TankGunLost => "tank_gun_lost",
         Alert::ReserveArrived => "reserve_arrived",
         Alert::EngineersArrived => "engineers_arrived",
         Alert::WireCut => "wire_cut",

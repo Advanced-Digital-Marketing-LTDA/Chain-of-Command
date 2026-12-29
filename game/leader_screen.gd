@@ -382,6 +382,8 @@ func _links() -> String:
 	else:
 		lines.append("Telephone: %s" % ("working" if _war.wire_cuts().is_empty() else "wire cut"))
 	lines.append("Radio: %s" % ("working" if _war.radio_works() else "lost"))
+	if _war.tank_gun_rounds() >= 0:
+		lines.append("Anti-tank gun: %d shells" % _war.tank_gun_rounds())
 	if _war.runners_out() > 0:
 		lines.append("Runners out: %d" % _war.runners_out())
 	return "\n".join(lines)

@@ -12,7 +12,7 @@ use crate::terrain::{Mover, Point, Strongpoint};
 use crate::war::{Parted, steps_in};
 use crate::{
     Alert, Command, Dead, Formation, General, Hit, Look, Mission, Place, Post, Relations, Sector,
-    SectorCommand, SeededRandom, Side, Site, Spot, Task, Terrain, UnitBattle, War, Works,
+    SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task, Terrain, UnitBattle, War, Works,
 };
 
 /// The player leads the platoon by the main road, in the company in front of Summa.
@@ -261,6 +261,15 @@ impl Front {
             }
         }
         all
+    }
+
+    /// The regiment's anti-tank guns, where each stands and whether it still can fire.
+    pub fn tank_guns(&self) -> Vec<(&Site, Spot, bool)> {
+        let sites = self.strongpoints.iter().map(|(site, _)| site);
+        let gun = |site| Some((site, self.sector.tank_gun_at(Site::line(site))?));
+        let guns = sites.filter_map(gun);
+        guns.map(|(site, gun)| (site, TankGun::SPOT, !gun.lost))
+            .collect()
     }
 
     /// The player shoots at the Soviet nearest to where they aim. The others are everyone outside the
@@ -621,7 +630,15 @@ impl Front {
         let mut alerts = Vec::new();
         self.goes_along(&mut alerts);
         self.is_shelled_by_our_guns(&mut alerts);
+        // The gun next to the platoon may also fire at others.
+        let line = self.site.line();
+        if self.war.battle().works().tank_gun.is_some() {
+            self.war.has_a_tank_gun(self.sector.tank_gun_at(line));
+        }
         alerts.extend(self.war.step());
+        if let Some(gun) = self.war.battle().works().tank_gun {
+            self.sector.tank_gun_goes_by_hand(line, gun);
+        }
         let site = self.site;
         self.war.stays_within(|spot| {
             let (point, nearest) = (site.point(spot), site.point(spot).within_the_map());
@@ -865,7 +882,9 @@ impl Front {
         } else {
             Works::on(to)
         };
+        let tank_gun = self.sector.tank_gun_at(to.line()).filter(|_| to.is_built);
         self.war.is_measured_from(&self.site, &to, works);
+        self.war.has_a_tank_gun(tank_gun);
         self.site = to;
         let metres = to.line().distance(Terrain::HEADQUARTERS.into()) as u32;
         let is_home = to.is_built && to.line().distance(self.home) < 1.0;

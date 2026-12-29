@@ -27,6 +27,7 @@ func _run() -> void:
 		_check(copies.instance_count == CROWDS[crowd], "%s: %d are drawn" % [crowd, CROWDS[crowd]])
 	var bunkers := (_battlefield.get_node("Bunkers") as MultiMeshInstance3D).multimesh
 	_check(bunkers.instance_count == 2 * WarSession.strongpoints().size(), "every strongpoint of the map has its two bunkers")
+	_check(_battlefield._tank_guns.multimesh.instance_count == 2, "the regiment has two anti-tank guns")
 	for corner: Vector2i in _battlefield._pieces:
 		var trees: MultiMesh = _battlefield._pieces[corner].get_child(0).multimesh
 		if trees.instance_count != WarSession.tree_places(corner, LandMesh.SIDE).size():

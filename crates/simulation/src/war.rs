@@ -15,7 +15,7 @@ use crate::squad::{SquadNews, SquadPost};
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Formation, Hit,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
-    Report, SeededRandom, Site, Spot, Temperament, Verdict, Works,
+    Report, SeededRandom, Site, Spot, TankGun, Temperament, Verdict, Works,
 };
 
 pub(crate) const HOUR: u64 = steps_in(60 * 60);
@@ -177,6 +177,7 @@ pub enum Alert {
     PlaceReached,
     TankDestroyed,
     BunkerLost,
+    TankGunLost,
     ReserveArrived,
     EngineersArrived,
     WireCut,
@@ -657,6 +658,11 @@ impl War {
         }
     }
 
+    /// The anti-tank gun of the strongpoint, as the sector knows it.
+    pub(crate) fn has_a_tank_gun(&mut self, gun: Option<TankGun>) {
+        self.battle.works.tank_gun = gun;
+    }
+
     /// Whether the Platoon Leader can hear the player, or someone is left to run there.
     pub fn can_report(&self) -> bool {
         SquadPost::can_report(&self.battle, self.steps, self.shelling.underway())
@@ -989,6 +995,7 @@ impl War {
                 Event::RunnerFell(report) => self.dispatches.runner_fell(*report),
                 Event::TankDestroyed => alerts.push(Alert::TankDestroyed),
                 Event::BunkerLost => alerts.push(Alert::BunkerLost),
+                Event::TankGunLost => alerts.push(Alert::TankGunLost),
                 Event::MenRan => alerts.push(Alert::MenRan),
                 Event::SquadRan => alerts.push(Alert::SquadRan),
                 Event::Delivered(Message::FromHeadquarters(written_at)) => {

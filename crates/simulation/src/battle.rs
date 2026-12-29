@@ -355,6 +355,7 @@ pub(crate) enum Event {
     MessageLost(Message),
     TankDestroyed,
     BunkerLost,
+    TankGunLost,
     /// The first men run, against their Orders.
     MenRan,
     SquadRan,
@@ -1428,6 +1429,7 @@ impl Battle {
         if self.wave_fighting {
             self.everyone_shoots(now, random);
             self.bunkers_shoot(now, random);
+            self.tank_gun_fires(now, random);
             self.tanks_shoot(now, random, &mut events);
             self.fight_hand_to_hand(now, random);
             self.blow_up_bunkers(random, &mut events);

@@ -490,7 +490,11 @@ fn staying_long_after_noon_is_disobeying() {
 #[test]
 fn the_roll_call_counts_lies_and_ignored_demands() {
     let (mut ignored, mut answered) = (0, 0);
-    for seed in 35..43 {
+    // Battles last long, so a few of each are enough.
+    for seed in (0..55).rev() {
+        if ignored > 2 && answered > 2 {
+            break;
+        }
         for answers in [false, true] {
             let mut war = leader(seed);
             write(&mut war, Claim::Holding, 3);

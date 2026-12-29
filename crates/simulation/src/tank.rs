@@ -7,7 +7,7 @@ use crate::battle::{
 };
 use crate::ground::LINE;
 use crate::war::steps_in;
-use crate::{SeededRandom, Site, Spot};
+use crate::{SeededRandom, Site, Spot, TankGun};
 
 /// Tanks in each of the attacks.
 pub(crate) const TANKS: [usize; 3] = [1, 2, 2];
@@ -277,7 +277,9 @@ impl Battle {
                 continue;
             }
             let bunker = self.bunker_ahead_of(&tank, now);
+            let gun = self.sees_the_tank_gun(&tank, now);
             let at = match (bunker, target) {
+                _ if gun => TankGun::SPOT,
                 (Some(bunker), _) => self.works.bunkers()[bunker].spot,
                 (None, Some((target, _))) => self.fighters[target].spot,
                 (None, None) => continue,
@@ -285,6 +287,7 @@ impl Battle {
             self.tanks[index].cannon_ready_at = now + random.pick(CANNON_RELOAD);
             self.tanks[index].turret = tank.spot.heading_to(at);
             match bunker {
+                _ if gun => self.shell_the_tank_gun(tank.spot, now, random, events),
                 Some(bunker) => self.shell_bunker(tank.spot, bunker, now, random, events),
                 None => self.shell_men(&tank, at, now, random),
             }
@@ -362,6 +365,32 @@ impl Battle {
                 distance(a.spot).total_cmp(&distance(b.spot))
             })
             .map(|(index, _)| index)
+    }
+
+    /// A gun that can stop it matters more to a tank than anything else.
+    fn sees_the_tank_gun(&self, tank: &Tank, now: u64) -> bool {
+        let is_seen = self.works.tank_gun.is_some_and(|gun| gun.is_seen(now));
+        let is_ahead = TankGun::SPOT.z > tank.spot.z;
+        is_seen && is_ahead && TankGun::SPOT.distance(tank.spot) <= SEES_WITHIN
+    }
+
+    fn shell_the_tank_gun(
+        &mut self,
+        from: Spot,
+        now: u64,
+        random: &mut SeededRandom,
+        events: &mut Vec<Event>,
+    ) {
+        self.shots.push(Shot {
+            from,
+            to: TankGun::SPOT,
+            weapon: Weapon::Cannon,
+            at: now,
+            ends_above: Shot::AT_THE_BELT,
+        });
+        if random.chance(CANNON_AIM) {
+            self.loses_the_tank_gun(events);
+        }
     }
 
     fn shell_bunker(

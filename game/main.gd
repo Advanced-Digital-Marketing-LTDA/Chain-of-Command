@@ -11,6 +11,7 @@ const ALERTS: Dictionary[String, String] = {
 	"place_reached": "You have arrived.",
 	"tank_destroyed": "A Soviet tank has been destroyed.",
 	"bunker_lost": "A tank has destroyed one of your bunkers.",
+	"tank_gun_lost": "A tank has destroyed your anti-tank gun.",
 	"reserve_arrived": "The reserve squad has arrived. Press 4 to choose it.",
 	"engineers_arrived": "Two engineers have arrived. They repair the wire wherever it is cut.",
 	"wire_cut": "A shell has cut the telephone wire. You can ask for engineers in a Report.",

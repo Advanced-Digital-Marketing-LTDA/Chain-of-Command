@@ -251,6 +251,15 @@ impl UnitBattle {
         }
     }
 
+    /// Someone else stops one of the tanks that attack it.
+    pub(crate) fn sees_a_tank_stopped(&mut self) {
+        let attack = self.attack.as_mut();
+        if let Some(attack) = attack.filter(|attack| attack.tanks > 0) {
+            attack.tanks -= 1;
+            self.tanks_destroyed += 1;
+        }
+    }
+
     /// Shells that fall anywhere in an area of this many square metres around it.
     pub(crate) fn shell_the_platoon(&mut self, shells: f32, area: f32, random: &mut SeededRandom) {
         let mut falls = |men, left| hits(men as f32, hit_by_shells(left, shells, area), random);

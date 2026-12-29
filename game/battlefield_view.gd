@@ -28,6 +28,7 @@ var _other_finns := MultiMeshInstance3D.new()
 var _other_soviets := MultiMeshInstance3D.new()
 var _gunfire := Gunfire.new()
 var _runners := MultiMeshInstance3D.new()
+var _tank_guns := MultiMeshInstance3D.new()
 ## The hulls and turrets of the tanks that run and of the wrecks, by what `TankMesh.build` needs.
 var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
 var _other_dead_finns := MultiMeshInstance3D.new()
@@ -63,6 +64,7 @@ func _ready() -> void:
 		finns.multimesh = _many(finn)
 	for soviets: MultiMeshInstance3D in [_soviets, _fallen_soviets, _other_soviets, _other_dead_soviets]:
 		soviets.multimesh = _many(soviet)
+	_tank_guns.multimesh = _many(WorksMesh.build_tank_gun())
 	_runners.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.SNOWSUIT, true))
 	_leader.multimesh = _many(ManMesh.build(ManMesh.SNOWSUIT, ManMesh.LEADER_HAT))
 	for medium: bool in [false, true]:
@@ -79,7 +81,7 @@ func _ready() -> void:
 	_blood.multimesh = _many(_stain())
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
-	for shown: Node3D in [_wire, _cuts, _bursts, _other_finns, _other_soviets, _gunfire, _runners, _other_dead_finns, _other_dead_soviets, _blood]:
+	for shown: Node3D in [_wire, _cuts, _bursts, _other_finns, _other_soviets, _gunfire, _runners, _tank_guns, _other_dead_finns, _other_dead_soviets, _blood]:
 		add_child(shown)
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * SNOW_REACHES
@@ -134,6 +136,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 		_fill(_tanks[part].multimesh, war.tank_parts(part[0], part[1], part[2], around, PEOPLE_WITHIN))
 	_place(_bunkers.multimesh, war.bunker_transforms(false))
 	_place(_ruins.multimesh, war.bunker_transforms(true))
+	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
 	var finns := war.fighter_transforms("finns", false)
 	finns.append_array(war.fighter_transforms("engineers", false))
 	_place(_finns.multimesh, finns)

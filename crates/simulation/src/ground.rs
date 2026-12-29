@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::arms::{Arm, Kit};
+use crate::tank_gun::TankGun;
 use crate::war::steps_in;
 use crate::{Battlefield, Site, Spot};
 
@@ -28,6 +29,8 @@ const CACHED_CHARGES: u32 = 2;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Works {
     bunkers: Vec<Bunker>,
+    /// One of the regiment's anti-tank guns, if it has one here.
+    pub tank_gun: Option<TankGun>,
     /// Where the barbed wire is open, by x.
     gaps: Vec<f32>,
     /// Where men are cutting it, by x, and for how many steps of one man they have.
@@ -136,6 +139,7 @@ impl Works {
         };
         Self {
             bunkers: BUNKERS.map(bunker).to_vec(),
+            tank_gun: None,
             gaps: Vec::new(),
             cuts: Vec::new(),
             site: None,
