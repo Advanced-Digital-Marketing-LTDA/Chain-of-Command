@@ -1297,6 +1297,19 @@ fn usual_morale(relations: &Relations, sector: &Sector, company: usize) -> Moral
 }
 
 #[cfg(test)]
+impl Front {
+    /// It is this late, and nobody attacks.
+    pub(crate) fn without_soviets_at(mut self, now: u64) -> Self {
+        self.sector.steps = now;
+        self.war.goes_on_at(now);
+        for group in &mut self.sector.army.groups {
+            (group.men, group.tanks) = (0, 0);
+        }
+        self
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::platoon::Attackers;

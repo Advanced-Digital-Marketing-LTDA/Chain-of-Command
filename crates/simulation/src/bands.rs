@@ -591,12 +591,7 @@ mod tests {
     }
 
     fn behind_the_lines_at(now: u64, seed: u64, metres: f32) -> Front {
-        let mut front = Front::of_a_squad_leader(seed);
-        front.sector.steps = now;
-        front.war.goes_on_at(now);
-        for group in &mut front.sector.army.groups {
-            (group.men, group.tanks) = (0, 0);
-        }
+        let mut front = Front::of_a_squad_leader(seed).without_soviets_at(now);
         // Whoever has done nothing for a while is hidden if they keep down.
         for _ in 0..steps_in(11) {
             front.step();
@@ -859,12 +854,7 @@ mod tests {
 
     #[test]
     fn a_platoon_shoots_at_soviets_who_come_by_and_stays_where_it_is() {
-        let mut front = Front::new(2);
-        front.sector.steps = NOON;
-        front.war.goes_on_at(NOON);
-        for group in &mut front.sector.army.groups {
-            (group.men, group.tanks) = (0, 0);
-        }
+        let mut front = Front::new(2).without_soviets_at(NOON);
         let next = front.sector.every_platoon().filter(|which| {
             let platoon = front.sector.platoon(*which);
             !platoon.by_hand && platoon.at.distance(front.site.line()) < 200.0
