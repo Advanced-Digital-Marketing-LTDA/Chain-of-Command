@@ -53,6 +53,8 @@ func _run() -> void:
 		game.war.set_speed(60)
 		game.war.advance(0.25)
 	_check(Vector2(game.war.leader_place()).distance_to(Vector2(3300, 3300)) < 10.0, "the platoon marches to a place")
+	_check(not game.war.trucks("finns", Vector2.ZERO, 9000.0).is_empty(), "trucks can be seen")
+	_check(game.war.trucks("finns", AWAY, 1.0).is_empty(), "but only those close by")
 	_check(not game.war.other_men("finns", AWAY, 900.0).is_empty(), "the other platoons are around")
 	game.load_war()
 	DirAccess.remove_absolute(SAVE)

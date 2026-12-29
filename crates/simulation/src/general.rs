@@ -7,8 +7,8 @@ use crate::terrain::{Mover, Point};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
-    Carrier, Claim, Ground, Mission, Place, Sector, SectorCommand, SeededRandom, Side, Sighting,
-    StrategicPoint, Task, Terrain, War,
+    Carrier, Claim, Ground, Mission, Place, Priority, Sector, SectorCommand, SeededRandom, Side,
+    Sighting, StrategicPoint, Task, Terrain, War,
 };
 
 /// Fewer enemies than this are not worth shells.
@@ -149,6 +149,9 @@ impl General {
         self.lost.clear();
         self.seen.clear();
         self.has_struck_back = false;
+        for unit in 0..sector.units().len() {
+            sector.command(SectorCommand::Prioritise(unit, Priority::Normal));
+        }
         self.removes_commanders(sector);
         self.fills_the_posts(sector);
     }
@@ -229,6 +232,9 @@ impl General {
                         self.guards_the_supplies(sector, seen);
                     }
                     Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
+                    Claim::NeedSupplies => {
+                        sector.command(SectorCommand::Prioritise(unit, Priority::High));
+                    }
                     Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
                     Claim::NeedHelp
                     | Claim::BrokenThrough

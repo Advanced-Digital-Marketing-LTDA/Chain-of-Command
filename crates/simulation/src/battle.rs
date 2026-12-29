@@ -15,7 +15,9 @@ use crate::skill::{
     an_attack_teaches, grown,
 };
 use crate::squad_drill::{Leads, SquadDay, SquadDrill};
+use crate::supply::Rations;
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
+use crate::unit_battle::Odds;
 use crate::war::steps_in;
 use crate::wounds::Wounds;
 use crate::{
@@ -452,6 +454,12 @@ pub struct Battle {
     pub(crate) shots: Vec<Shot>,
     /// What decides who runs. In a battle on its own, without the sector, nobody does.
     pub(crate) nerves: Option<Nerves>,
+    /// Rounds that those behind the fight can still bring, and those they have brought since that was last
+    /// counted.
+    pub(crate) rations: Rations,
+    brought: Rations,
+    /// The part of their rounds that the Soviets of the next wave come with.
+    soviets_bring: f32,
     #[serde(skip)]
     pub(crate) crossfire: Crossfire,
 }
@@ -494,6 +502,9 @@ impl Battle {
             breakthrough: BREAKTHROUGH,
             shots: Vec::new(),
             nerves: None,
+            rations: Rations::PLENTY,
+            brought: Rations::default(),
+            soviets_bring: 1.0,
             crossfire: Crossfire::default(),
         };
         for squad in 0..SQUADS {
@@ -823,9 +834,14 @@ impl Battle {
             fighter.hunts = None;
             fighter.morale.learns(A_DAY_TEACHES);
             fighter.charges = fighter.charges.max(charges_of(fighter.role));
-            fighter.kit.is_supplied();
             // Whoever has been hit gets a bandage, but not his health back.
             fighter.wounds = fighter.wounds.bandaged();
+        }
+        self.fill_their_pockets();
+        for fighter in &mut self.fighters {
+            // Nothing is left to do before the day begins.
+            let left = fighter.kit.rounds_left(0, 0);
+            fighter.kit.loads(left);
         }
         if leader_fell {
             let leader = Fighter::new(Role::Leader, Spot::new(0.0, LINE + 2.0), 0);
@@ -841,9 +857,7 @@ impl Battle {
             self.loses_a_place();
         }
         while self.alive() < men {
-            let role = self.is_missing();
-            let spot = Spot::new(self.middle_post_of(role).x, EDGE);
-            self.man_joins(role, spot, usual, random);
+            self.man_comes(usual, random);
         }
         self.is_equipped();
         if self.engineer_stands() {
@@ -1088,6 +1102,13 @@ impl Battle {
         self.count(|fighter| !fighter.fallen && fighter.role == Role::Finn(squad))
     }
 
+    /// A new man comes from behind the line to where he is needed most.
+    fn man_comes(&mut self, morale: Morale, random: &mut SeededRandom) {
+        let role = self.is_missing();
+        let spot = Spot::new(self.middle_post_of(role).x, EDGE);
+        self.man_joins(role, spot, morale, random);
+    }
+
     fn man_joins(&mut self, role: Role, spot: Spot, morale: Morale, random: &mut SeededRandom) {
         let mut man = Fighter::new(role, spot, 0);
         man.is_a_finn(morale, random);
@@ -1250,21 +1271,73 @@ impl Battle {
         }
     }
 
+    /// Those behind the fight bring so many rounds, if they have them.
+    fn are_brought(&mut self, is_soviet: bool, rounds: u32) -> bool {
+        let left = self.rations.of(is_soviet);
+        let has_them = *left >= rounds;
+        if has_them {
+            *left -= rounds;
+            *self.brought.of(is_soviet) += rounds;
+        }
+        has_them
+    }
+
+    /// The rounds that were brought since this was last asked.
+    pub(crate) fn takes_stock(&mut self) -> Rations {
+        std::mem::take(&mut self.brought)
+    }
+
+    /// Everyone who is here and the Soviets who come next have only this part of their rounds.
+    pub(crate) fn has_only(&mut self, part: Odds) {
+        for man in &mut self.fighters {
+            man.kit.is_down_to(part.ours);
+        }
+        self.soviets_come_with(part.theirs);
+    }
+
+    pub(crate) fn soviets_come_with(&mut self, part: f32) {
+        self.soviets_bring = part;
+    }
+
+    /// The Finns fill their pockets again, as far as their company has the rounds.
+    pub(crate) fn fill_their_pockets(&mut self) {
+        for index in 0..self.fighters.len() {
+            let man = &self.fighters[index];
+            let lacks = man.kit.lacks();
+            if !man.fallen && !man.role.is_soviet() && lacks > 0 && self.are_brought(false, lacks) {
+                self.fighters[index].kit.gets(lacks);
+            }
+        }
+    }
+
+    /// Whether the AI has a round for his weapon. Others bring him more once his pockets are empty.
+    pub(crate) fn has_a_round(&mut self, index: usize, now: u64) -> bool {
+        self.fighters[index].rounds_left(now) > 0 || self.is_resupplied(index)
+    }
+
+    fn is_resupplied(&mut self, index: usize) -> bool {
+        let man = &self.fighters[index];
+        let gets_them = self.are_brought(man.role.is_soviet(), man.kit.had());
+        if gets_them {
+            self.fighters[index].kit.is_supplied();
+        }
+        gets_them
+    }
+
+    /// Whether he has the rounds for a burst, which he fires.
+    pub(crate) fn has_a_burst(&mut self, index: usize) -> bool {
+        const ROUNDS: u32 = BURST as u32;
+        self.fighters[index].kit.spends(ROUNDS)
+            || self.is_resupplied(index) && self.fighters[index].kit.spends(ROUNDS)
+    }
+
     /// A round leaves someone's weapon, and the next one can this much later, or as soon as the weapon
-    /// allows. Only the player can run out of rounds.
+    /// allows.
     pub(crate) fn fires(&mut self, index: usize, now: u64, aims: Option<u64>) {
-        let is_the_player = index == self.player_index();
         let man = &mut self.fighters[index];
         man.wounds.bandaged_at = None;
-        if !is_the_player && man.rounds_left(now) == 0 {
-            man.kit.is_supplied();
-        }
-        let carries = man.kit.carries;
         let left = man.rounds_left(now);
         man.ready_at = now + man.kit.fires(left, aims);
-        if !is_the_player {
-            man.kit.carries = carries;
-        }
     }
 
     /// How many steps are left until the player's rifle can fire.
@@ -1383,6 +1456,19 @@ impl Battle {
         }
         self.is_equipped();
         MEN_IN_THE_RESERVE.saturating_sub(there)
+    }
+
+    /// New men come from the company and fill the platoon up.
+    pub(crate) fn new_men_arrive(&mut self, men: usize, random: &mut SeededRandom) {
+        let usual = self
+            .nerves
+            .as_ref()
+            .expect("the platoon is in the sector")
+            .usual;
+        for _ in 0..men {
+            self.man_comes(usual, random);
+        }
+        self.is_equipped();
     }
 
     /// Headquarters sends another radio man.
@@ -1737,6 +1823,7 @@ impl Battle {
             (soviet.leads, soviet.drill) = (leads, drill);
             soviet.section = section;
             soviet.kit = Kit::of_a_soviet(man % MEN_IN_A_SECTION, random);
+            soviet.kit.is_down_to(self.soviets_bring);
             soviet.morale = soviet.morale.with_experience(experience);
             self.fighters.push(soviet);
         }
@@ -2072,10 +2159,16 @@ impl Battle {
                 if fighter.kit.arm.is_automatic()
                     && there.distance(fighter.spot) <= fighter.drill.bursts_reach()
                 {
+                    if !self.has_a_burst(index) {
+                        continue;
+                    }
                     self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
                     self.fighters[index].heading = fighter.spot.heading_to(there);
                     let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
                     self.fire_a_burst(fighter.spot, target, aim, now, random);
+                    continue;
+                }
+                if !self.has_a_round(index, now) {
                     continue;
                 }
                 let next = random.pick(NEXT_ROUND) as f32 * fighter.kit.arm.takes();
@@ -2145,7 +2238,7 @@ impl Battle {
             let away = |target: usize| self.fighters[target].spot.distance(bunker.spot);
             let stranger = self.nearest_stranger(false, bunker.spot, is_ahead);
             let stranger = stranger.filter(|(_, it)| target.is_none_or(|own| *it < away(own)));
-            if target.is_none() && stranger.is_none() {
+            if target.is_none() && stranger.is_none() || !self.are_brought(false, BURST as u32) {
                 continue;
             }
             let firing = &mut self.works.bunkers_mut()[index];
@@ -2742,7 +2835,7 @@ mod tests {
         let random = &mut SeededRandom::new(1);
         let usual = Morale::usual(50, 1.0);
         let nerves = || Nerves::new(usual, 0);
-        let mut battle = Battle::in_the_sector(40, Morale::usual(0, 0.0), nerves(), random);
+        let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(0, 0.0), nerves(), random);
         battle.new_day(45, nerves(), random);
         assert_eq!(battle.alive(), 45);
         let new = &battle.fighters()[40..];
@@ -2756,7 +2849,7 @@ mod tests {
     fn a_new_leader_takes_the_place_of_a_man_who_ran() {
         let random = &mut SeededRandom::new(1);
         let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);
-        let mut battle = Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves(), random);
+        let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(50, 1.0), nerves(), random);
         let last = Role::Finn(battle.squads() - 1);
         for man in &mut battle.fighters {
             man.fallen = man.role == Role::Leader || man.role == last;
@@ -2784,7 +2877,7 @@ mod tests {
     fn soviets_who_fell_before_midnight_stay_dead_in_an_attack_that_goes_on() {
         let random = &mut SeededRandom::new(1);
         let nerves = || Nerves::new(Morale::usual(50, 1.0), 0);
-        let mut battle = Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves(), random);
+        let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(50, 1.0), nerves(), random);
         battle.will_be_attacked(0, Attackers::new(40, 0));
         let mut now = 0;
         while battle.wave_left().0 > 30 {
@@ -2803,7 +2896,7 @@ mod tests {
     /// A strongpoint whose men keep down while this many attack it.
     fn attacked(men: usize, tanks: usize, random: &mut SeededRandom) -> Battle {
         let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
-        let mut battle = Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves, random);
+        let mut battle = Battle::in_the_sector(PLATOON, Morale::usual(50, 1.0), nerves, random);
         (0..battle.squads()).for_each(|squad| battle.keep_down(squad, true));
         battle.will_be_attacked(0, Attackers::new(men, tanks));
         battle
@@ -2948,5 +3041,109 @@ mod tests {
             battle.new_day(40, Nerves::new(Morale::usual(50, 1.0), 0), random);
             assert_eq!(battle.works.gaps().len(), gaps);
         }
+    }
+
+    fn quiet_platoon(random: &mut SeededRandom) -> Battle {
+        let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
+        Battle::in_the_sector(PLATOON, Morale::usual(50, 1.0), nerves, random)
+    }
+
+    #[test]
+    fn men_fill_their_pockets_only_with_what_their_company_has() {
+        let battle = &mut quiet_platoon(&mut SeededRandom::new(1));
+        let all = |battle: &Battle| battle.fighters.iter().map(|it| it.kit.spare()).sum::<u32>();
+        let full = all(battle);
+        battle.fill_their_pockets();
+        assert_eq!(battle.takes_stock(), Rations::default());
+        battle.has_only(Odds {
+            ours: 0.0,
+            theirs: 0.5,
+        });
+        assert_eq!((all(battle), battle.soviets_bring), (0, 0.5));
+        battle.rations = Rations {
+            ours: 500,
+            theirs: 0,
+        };
+        battle.fill_their_pockets();
+        let brought = battle.takes_stock();
+        assert_eq!(
+            (brought.ours + battle.rations.ours, brought.theirs),
+            (500, 0)
+        );
+        assert_eq!(all(battle), brought.ours);
+        assert!(brought.ours > 400);
+        assert_eq!(battle.takes_stock(), Rations::default());
+        battle.rations = Rations::PLENTY;
+        battle.fill_their_pockets();
+        assert_eq!(all(battle), full);
+    }
+
+    #[test]
+    fn nobody_fires_without_rounds() {
+        let random = &mut SeededRandom::new(1);
+        for (ours, theirs) in [(false, true), (true, false)] {
+            let mut battle = attacked(50, 0, random);
+            for squad in 0..battle.squads() {
+                battle.keep_down(squad, false);
+            }
+            let part = |has: bool| if has { 1.0 } else { 0.0 };
+            let rounds = |has: bool| if has { u32::MAX } else { 0 };
+            battle.has_only(Odds {
+                ours: part(ours),
+                theirs: part(theirs),
+            });
+            battle.rations = Rations {
+                ours: rounds(ours),
+                theirs: rounds(theirs),
+            };
+            let mut fired = [0; 2];
+            for now in 0..steps_in(120) {
+                battle.step(now, random);
+                for shot in battle.shots.iter().filter(|shot| shot.at == now) {
+                    // Hand to hand and with grenades they fight on.
+                    let is_close = shot.from.distance(shot.to) < 3.0;
+                    if is_close || shot.weapon == Weapon::Grenade {
+                        continue;
+                    }
+                    let near = |man: &&Fighter| man.spot == shot.from;
+                    let from = battle.fighters.iter().find(near);
+                    let is_soviet =
+                        from.map_or(shot.from.z < LINE - 1.0, |man| man.role.is_soviet());
+                    fired[usize::from(is_soviet)] += 1;
+                }
+            }
+            assert_eq!(fired.map(|it| it > 0), [ours, theirs], "{fired:?}");
+        }
+    }
+
+    #[test]
+    fn others_bring_whoever_has_emptied_his_pockets_all_he_had() {
+        let battle = &mut quiet_platoon(&mut SeededRandom::new(1));
+        battle.has_only(Odds {
+            ours: 0.0,
+            theirs: 1.0,
+        });
+        let had = battle.fighters[1].kit.had();
+        battle.rations.ours = had - 1;
+        assert!(!battle.has_a_round(1, 0) && !battle.has_a_burst(1));
+        battle.rations.ours = had;
+        assert!(battle.has_a_round(1, 0) && battle.has_a_round(1, 0));
+        assert_eq!((battle.rations.ours, battle.takes_stock().ours), (0, had));
+        let spare = battle.fighters[1].kit.spare();
+        assert!(battle.has_a_burst(1));
+        assert_eq!(battle.fighters[1].kit.spare(), spare - BURST as u32);
+    }
+
+    #[test]
+    fn new_men_fill_up_the_weakest_squads() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = quiet_platoon(random);
+        for man in &mut battle.fighters {
+            man.fallen = man.role == Role::Finn(2);
+        }
+        let (men, squad) = (battle.alive(), battle.strength(2));
+        assert_eq!(squad, 0);
+        battle.new_men_arrive(5, random);
+        assert_eq!((battle.alive(), battle.strength(2)), (men + 5, 5));
     }
 }

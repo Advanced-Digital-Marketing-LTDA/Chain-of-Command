@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::army::Army;
 use crate::battle::FURTHEST_SHOT;
 use crate::commander::WRITES_EVERY;
+use crate::convoys::Convoys;
 use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
@@ -13,18 +14,20 @@ use crate::platoon::{Attackers, Fight, Outcome, Platoon, Underway, Watched};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::scene::{Dead, TheDead};
+use crate::shelling::SHELLS_BEFORE_AN_ATTACK;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::soviets::{Doing, Group};
+use crate::supply::Rations;
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
 use crate::terrain::Point;
 use crate::unit::{Lines, PLATOONS, Stance};
-use crate::unit_battle::{LONE_TANK_DESTROYED, hits};
+use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
 use crate::{
-    Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Punishment,
-    RadioHelp, Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint, TankGun,
-    Task, Terrain, Unit, UnitBattle, Verdict,
+    Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Priority,
+    Punishment, RadioHelp, Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint,
+    TankGun, Task, Terrain, Unit, UnitBattle, Verdict,
 };
 
 const fn at(east: i32, north: i32) -> Place {
@@ -33,9 +36,10 @@ const fn at(east: i32, north: i32) -> Place {
 
 /// Companies in each of the three battalions of Infantry Regiment 15, which held the line here.
 pub const BATTALION: usize = 3;
+pub(crate) const COMPANIES: usize = 3 * BATTALION;
 /// Where the nine companies start. Each battalion has two in the main line and the third in the support
 /// line behind them.
-const STARTS: [Place; 3 * BATTALION] = [
+const STARTS: [Place; COMPANIES] = [
     at(1_085, 2_328),
     at(1_975, 2_281),
     at(2_250, 3_850),
@@ -137,6 +141,8 @@ pub enum SectorCommand {
     SendEngineers(usize),
     /// Sends a company another radio, radio man or both.
     SendRadio(usize, RadioHelp),
+    /// The Staff sends this company what it needs before or after the others.
+    Prioritise(usize, Priority),
     RemoveCommander(usize),
     ExecuteCommander(usize),
     /// Ends the battle at once. The Soviets win it.
@@ -213,6 +219,11 @@ impl Guns {
         self.shells
     }
 
+    /// A truck brings more.
+    pub(crate) fn get(&mut self, shells: usize) {
+        self.shells += shells;
+    }
+
     /// Everything they fire on now or later.
     pub fn missions(&self) -> &[Mission] {
         &self.missions
@@ -229,8 +240,9 @@ pub struct Sector {
     pub(crate) random: SeededRandom,
     pub(crate) units: Vec<Unit>,
     pub(crate) army: Army,
-    guns: Guns,
-    holders: Holders,
+    pub(crate) guns: Guns,
+    pub(crate) convoys: Convoys,
+    pub(crate) holders: Holders,
     /// Who held what at the last midnight, which is all that Headquarters knows of it.
     known_holders: Holders,
     /// For each telephone, how long engineers have worked on its wire since it was cut.
@@ -258,7 +270,9 @@ pub struct Sector {
     general: Mastery,
     /// How well the Platoon Leaders know theirs.
     leaders: Mastery,
-    replacements: Replacements,
+    pub(crate) replacements: Replacements,
+    /// New men who have got off a truck and wait to join the player's platoon.
+    join_by_hand: usize,
     dead: TheDead,
     /// Nothing happens before this step.
     quiet_until: u64,
@@ -277,7 +291,7 @@ struct Morning {
     soviet_prisoners: usize,
 }
 
-/// What reached the Finns at the last midnight.
+/// What reached the depots of the Finns at the last midnight.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrivals {
     pub shells: usize,
@@ -321,6 +335,8 @@ impl Sector {
                 prisoners: 0,
                 soviet_prisoners: 0,
             },
+            convoys: Convoys::at_first(units.len()),
+            join_by_hand: 0,
             units,
             guns: Guns {
                 shells: Guns::SHELLS_A_DAY,
@@ -364,8 +380,9 @@ impl Sector {
             unit.new_day(self.steps, regard, &mut self.random);
         }
         self.hear_the_commanders();
+        self.those_who_wait_join();
         self.receive_supplies();
-        self.tank_guns_get_shells();
+        self.tank_guns_are_counted();
         self.army
             .new_day(self.steps, &self.holders, &mut self.random);
         for group in &mut self.army.groups {
@@ -384,17 +401,18 @@ impl Sector {
         true
     }
 
-    /// Shells come every midnight, and men on some. Out of favour, the men go to others.
+    /// Goods come to the depots every midnight, and men on some. Out of favour, the men go to others.
     fn receive_supplies(&mut self) {
-        let supply = self.holders.supply(Side::Finns);
-        let shells = (Guns::SHELLS_A_DAY as f32 * supply) as usize;
-        self.guns.shells += shells;
-        let sent = self.replacements.tonight(self.losses_today(), supply);
-        let mut men = 0;
-        if self.relations.has_a_reserve() {
-            men = (0..sent).take_while(|_| self.man_joins()).count();
-            self.replacements.wait(sent - men);
-        }
+        let sent = self
+            .replacements
+            .tonight(self.losses_today(), self.supply());
+        let sent = if self.relations.has_a_reserve() {
+            sent
+        } else {
+            0
+        };
+        let (men, shells) = self.depots_are_filled(sent);
+        self.replacements.wait(sent - men);
         self.arrived = Some(Arrivals { shells, men });
     }
 
@@ -416,19 +434,36 @@ impl Sector {
         self.holders.supply(Side::Finns)
     }
 
-    /// Sends one man to whoever needs him most. Returns whether anyone does.
-    fn man_joins(&mut self) -> bool {
-        let needy = (0..self.units.len()).filter_map(|unit| {
-            let platoon = self.units[unit].weakest_platoon()?;
-            Some((unit, platoon))
-        });
-        let men = |(unit, platoon): &(usize, usize)| self.units[*unit].platoons[*platoon].men;
-        let Some((unit, platoon)) = needy.min_by_key(men) else {
+    /// Sends a new man to the platoon of this company that needs him most. Returns whether any does.
+    pub(crate) fn man_joins(&mut self, unit: usize) -> bool {
+        let company = &mut self.units[unit];
+        let Some(platoon) = company.weakest_platoon(self.join_by_hand) else {
             return false;
         };
-        let usual = self.units[unit].usual_morale(self.supply(), self.general);
-        self.units[unit].man_joins(platoon, usual);
+        if company.platoons[platoon].by_hand {
+            self.join_by_hand += 1;
+        } else {
+            let usual = company.usual_morale(self.general);
+            company.man_joins(platoon, usual);
+        }
         true
+    }
+
+    /// Whoever still waits to join the player's platoon does so without them.
+    fn those_who_wait_join(&mut self) {
+        let by_hand = |which: &(usize, usize)| self.platoon(*which).by_hand;
+        let Some((unit, index)) = self.every_platoon().find(by_hand) else {
+            return;
+        };
+        for _ in 0..self.men_join_by_hand() {
+            let usual = self.units[unit].usual_morale(self.general);
+            self.units[unit].man_joins(index, usual);
+        }
+    }
+
+    /// The new men who can join the player's platoon now.
+    pub(crate) fn men_join_by_hand(&mut self) -> usize {
+        std::mem::take(&mut self.join_by_hand)
     }
 
     pub fn command(&mut self, command: SectorCommand) {
@@ -449,6 +484,7 @@ impl Sector {
             SectorCommand::Shell(at) => self.shell(at),
             SectorCommand::SendEngineers(unit) => self.units[unit].send_engineers(now),
             SectorCommand::SendRadio(unit, help) => self.units[unit].send_radio(help, now),
+            SectorCommand::Prioritise(unit, priority) => self.prioritises(unit, priority),
             SectorCommand::Surrender => {
                 self.won = Some((Side::Soviets, Victory::Surrender));
                 self.end_the_day();
@@ -549,6 +585,7 @@ impl Sector {
         }
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.move_everyone();
+            self.convoys_go_on();
             self.hunt_lone_tanks();
             self.far_shells.clear();
             self.tank_guns_fire();
@@ -565,10 +602,12 @@ impl Sector {
             self.patrols_look_around();
             self.lead_the_soviets();
             self.take_points();
-            let supply = self.supply();
-            self.army.rests(LOOKS_EVERY, &self.holders);
+            self.depots_fall();
+            self.runs_the_convoys();
+            self.everyone_lives_on_what_they_have();
+            self.army.rests(LOOKS_EVERY);
             for unit in &mut self.units {
-                unit.rests(LOOKS_EVERY, supply, self.general);
+                unit.rests(LOOKS_EVERY, self.general);
             }
         }
         let arriving = self
@@ -589,6 +628,17 @@ impl Sector {
         }
         self.quiet_until = self.next_event();
         alerts
+    }
+
+    /// Both sides eat, keep warm and fall sick alike.
+    fn everyone_lives_on_what_they_have(&mut self) {
+        const MINUTES: f32 = 1.0;
+        for unit in &mut self.units {
+            unit.lives_on_its_stores(MINUTES, &mut self.random);
+        }
+        for group in self.army.groups.iter_mut().filter(|it| it.is_there()) {
+            group.lives_on_its_stores(MINUTES, &mut self.random);
+        }
     }
 
     /// The Soviets call the attack off once it has gained nothing for long enough.
@@ -955,7 +1005,8 @@ impl Sector {
         }
         let group = &mut self.army.groups[attacker];
         group.fights = true;
-        let barrage = std::mem::take(&mut group.has_a_barrage);
+        let barrage = std::mem::take(&mut group.has_a_barrage)
+            && self.convoys.fires_a_barrage(SHELLS_BEFORE_AN_ATTACK);
         let experience = group.morale.experience();
         let does = (self.army.leaders).soviet_drill(experience, &mut self.random);
         let soviets = Attackers {
@@ -1056,7 +1107,15 @@ impl Sector {
                 };
                 let group = fight.group;
                 let bunkers = fight.bunkers();
-                let outcome = platoon.fights_on(now, &mut self.random);
+                let fire = self.fire_of((unit, index));
+                let platoon = &mut self.units[unit].platoons[index];
+                let outcome = platoon.fights_on(now, fire, &mut self.random);
+                let fight = platoon.fight.as_ref().expect("it was fighting");
+                let (our_rounds, their_rounds) = fight.rounds_fired(platoon.men);
+                self.units[unit].stores.fires(our_rounds * fire.ours);
+                let soviets = &mut self.army.groups[group];
+                soviets.stores.fires(their_rounds * fire.theirs);
+                let platoon = &mut self.units[unit].platoons[index];
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (men, tanks) = fight.soviets_left();
                 let fallen = before - platoon.men;
@@ -1308,6 +1367,7 @@ impl Sector {
         let middle = Point::from(mission.at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         let within = |at: Point| at.distance(middle) <= reach;
+        self.convoys.are_shelled(within, &mut self.random);
         let mut fell = Vec::new();
         for (number, unit) in self.units.iter_mut().enumerate() {
             let mut killed_here = [(0, 1); PLATOONS];
@@ -1480,6 +1540,9 @@ impl Sector {
             self.units[unit].misses_runners(now);
             if let Some(help) = self.units[unit].asks_for_radio(lines) {
                 self.report(unit, Claim::NeedRadio(help));
+            }
+            if self.units[unit].asks_for_supplies(now) {
+                self.report(unit, Claim::NeedSupplies);
             }
             let lines = Lines {
                 now,
@@ -1746,17 +1809,60 @@ impl Sector {
 
     /// What the men of a company go back to in quiet hours.
     pub(crate) fn usual_morale_of(&self, unit: usize) -> Morale {
-        self.units[unit].usual_morale(self.supply(), self.general)
+        self.units[unit].usual_morale(self.general)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn everyone_knows_the_soviets_hold(&mut self, at: Point) {
+        self.holders
+            .change(|side, point, _| side == Side::Soviets && point == at);
+        self.known_holders = self.holders;
+    }
+
+    /// How much a platoon and the Soviets who fight it can fire with the rounds they have.
+    pub(crate) fn fire_of(&self, (unit, index): (usize, usize)) -> Odds {
+        let company = &self.units[unit];
+        let fight = company.platoons[index].fight.as_ref();
+        let soviets = fight.map(|fight| &self.army.groups[fight.group]);
+        Odds {
+            ours: company.stores.firepower(company.standing()),
+            theirs: soviets.map_or(1.0, |group| group.stores.firepower(group.men)),
+        }
+    }
+
+    /// How many rounds the player's platoon, or one in a fight close by, and the Soviets who fight it can
+    /// still get from those behind them. A company shares its own out evenly.
+    pub(crate) fn rounds_for(&self, (unit, index): (usize, usize)) -> Rations {
+        let company = &self.units[unit];
+        let part = company.platoons[index].men as f32 / company.standing().max(1) as f32;
+        let fight = company.platoons[index].fight.as_ref();
+        let soviets = fight.map(|fight| self.army.groups[fight.group].stores);
+        Rations {
+            ours: (company.stores.rounds() * part) as u32,
+            theirs: soviets.map_or(0, |stores| stores.rounds() as u32),
+        }
+    }
+
+    /// They have taken this many.
+    pub(crate) fn takes_rounds(&mut self, (unit, index): (usize, usize), taken: Rations) {
+        let company = &mut self.units[unit];
+        company.stores.fires(taken.ours as f32);
+        if let Some(fight) = &company.platoons[index].fight {
+            let group = &mut self.army.groups[fight.group];
+            group.stores.fires(taken.theirs as f32);
+        }
     }
 
     /// The company's commander leads this platoon again.
     pub(crate) fn let_go(&mut self, (unit, index): (usize, usize)) {
+        self.those_who_wait_join();
         self.units[unit].platoons[index].by_hand = false;
     }
 
     /// The player leaves this platoon to its company, which goes on with it from where it is and has it
     /// where it wants it.
     pub(crate) fn takes_over(&mut self, (unit, index): (usize, usize)) {
+        self.those_who_wait_join();
         let post = self.units[unit].post(index);
         let platoon = &mut self.units[unit].platoons[index];
         // Whoever fights it finds it again at once.
@@ -1850,6 +1956,7 @@ impl Sector {
 
     /// The player's platoon has lost its line, and those who are left go on without them.
     pub(crate) fn loses_by_hand(&mut self, (unit, index): (usize, usize)) {
+        self.those_who_wait_join();
         let platoon = &mut self.units[unit].platoons[index];
         platoon.by_hand = false;
         if let Some(fight) = &platoon.fight {
@@ -1867,6 +1974,12 @@ impl Sector {
         let company = &mut self.units[unit];
         company.men_join(men);
         company.platoons[index].men += men;
+    }
+
+    pub(crate) fn any_soviet_sees(&self, at: Point) -> bool {
+        let dark = is_dark(self.steps);
+        let mut groups = self.army.groups.iter().filter(|group| group.is_there());
+        groups.any(|group| can_see(group.at, at, dark, 1.0))
     }
 
     /// Whether Soviets are this close to a place, in metres.
@@ -2069,6 +2182,7 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
 
@@ -2742,5 +2856,109 @@ mod tests {
             assert_eq!(unit.carrier(cut(now)), Carrier::Radio);
             assert_eq!(unit.asks_for_radio(cut(now)), None);
         }
+    }
+
+    #[test]
+    fn a_company_shares_its_rounds_among_its_platoons_and_loses_those_they_take() {
+        let mut sector = alone(LINE, from_the_line(0.0, -100.0), 0);
+        let which = (1, 2);
+        sector.units[1].platoons[0].men = 120;
+        let all = sector.units[1].stores.rounds();
+        assert_eq!(
+            sector.rounds_for(which),
+            Rations {
+                ours: (all / 4.0) as u32,
+                theirs: 0
+            }
+        );
+        sector.takes_rounds(
+            which,
+            Rations {
+                ours: 400,
+                theirs: 10,
+            },
+        );
+        assert!((sector.units[1].stores.rounds() - all + 400.0).abs() < 0.1);
+        sector.begin_fights();
+        assert!(sector.platoon(which).is_fighting());
+        let theirs = sector.army.groups[0].stores.rounds();
+        assert_eq!(sector.rounds_for(which).theirs, theirs as u32);
+        sector.takes_rounds(
+            which,
+            Rations {
+                ours: 0,
+                theirs: 400,
+            },
+        );
+        assert!((sector.army.groups[0].stores.rounds() - theirs + 400.0).abs() < 0.1);
+        assert_eq!(sector.fire_of(which), Odds::EVEN);
+        sector.army.groups[0].stores.goods = Goods::default();
+        assert_eq!(
+            sector.fire_of(which),
+            Odds {
+                ours: 1.0,
+                theirs: 0.0
+            }
+        );
+        sector.units[1].stores.goods = Goods::default();
+        assert_eq!(
+            sector.fire_of(which),
+            Odds {
+                ours: 0.0,
+                theirs: 0.0
+            }
+        );
+    }
+
+    #[test]
+    fn a_fight_uses_up_the_rounds_of_both_sides() {
+        let mut sector = Sector::new(1);
+        let shooting = |sector: &Sector| {
+            sector.every_platoon().find_map(|which| {
+                let platoon = sector.platoon(which);
+                let fight = platoon.fight.as_ref()?;
+                let (ours, theirs) = fight.rounds_fired(platoon.men);
+                (ours > 0.0 && theirs > 0.0).then_some((which.0, fight.group))
+            })
+        };
+        while shooting(&sector).is_none() {
+            assert!(!sector.is_day_over());
+            sector.step();
+        }
+        let (unit, group) = shooting(&sector).unwrap();
+        let left = |sector: &Sector| {
+            let stores = [
+                &sector.units[unit].stores,
+                &sector.army.groups[group].stores,
+            ];
+            stores.map(Stores::rounds)
+        };
+        let before = left(&sector);
+        for _ in 0..steps_in(30) {
+            sector.step();
+        }
+        let after = left(&sector);
+        for side in 0..2 {
+            let used = before[side] - after[side];
+            assert!((10.0..2_000.0).contains(&used), "{before:?} {after:?}");
+        }
+    }
+
+    #[test]
+    fn new_men_wait_until_the_player_can_take_them_in_or_leaves() {
+        let mut sector = Sector::new(1);
+        let platoon = &mut sector.units[1].platoons[2];
+        (platoon.men, platoon.by_hand) = (26, true);
+        assert!((0..12).all(|_| sector.man_joins(1)));
+        // It is full then, and so are the others.
+        assert!(!sector.man_joins(1));
+        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (26, 12));
+        let mut other = sector.clone();
+        assert_eq!(
+            (other.men_join_by_hand(), other.men_join_by_hand()),
+            (12, 0)
+        );
+        sector.those_who_wait_join();
+        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (38, 0));
     }
 }

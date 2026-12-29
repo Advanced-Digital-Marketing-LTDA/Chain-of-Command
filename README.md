@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the battle for Summa from 17 December 1939 until one side wins, in rough form, from three positions: a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 40 men, or the Branch General who commands a regiment of nine companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
+The pilot is being built one step at a time. So far you can play the battle for Summa from 17 December 1939 until one side wins, in rough form, from three positions: a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 38 men, or the Branch General who commands a regiment of nine companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
@@ -11,7 +11,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The Leader](docs/leader.md): the plan for running the country
-- [Logistics](docs/logistics.md): the plan for how Supply is made, moved and lost
+- [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step

@@ -28,7 +28,7 @@ Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four roun
 - Major Strategic Points are Summa village and the Lähde road junction for the Finns, and the guns and the supply road for the Soviets.
 - Minor Strategic Points help but don't decide the battle. Hills see farther, bunkers protect, and crossroads speed up movement and Supply.
 - A day runs from 00:00 to 23:59, and the next one starts exactly where it ended: positions, losses, damage and cut wires.
-- New shells and men arrive at midnight. How many depends on the share of its own supply points, supply roads and crossroads that a side still holds. Holding all of them brings everything, and losing two of four brings half. Those of the enemy bring nothing, but taking them cuts what the enemy gets.
+- New shells, goods and men come to the depots at midnight, and trucks take them from there. How many depends on the share of its own supply points, supply roads and crossroads that a side still holds. Holding all of them brings everything, and losing two of four brings half. Those of the enemy bring nothing, but taking them cuts what the enemy gets.
 - All losses are replaced within four nights, a quarter each night, on both sides.
 - Shells kill as many as they did at the time, depending on how many fall on how much ground and on the cover there.
 - The rules are the same for both sides, and the AI commanders of both sides know and use them.
@@ -73,7 +73,6 @@ Older sources may be used for historical facts only.
 ## Later
 
 - Aerial reconnaissance.
-- Supply trucks that drive the roads and can be attacked come in step 12. Until then, the share of its own roads and supply points a side holds decides what arrives at midnight.
 
 ## Built in three parts
 
@@ -87,7 +86,7 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 - The map is 7 by 6 km. Six companies start in the main trenches and three in the support line, at Summa and at Lähde.
 - The Finns are [Infantry Regiment 15](http://maximietteita.blogspot.com/2016/11/battle-of-summa-finnish-5-divisioona.html) of the 5th Division, which held Summa: three battalions of three rifle companies. Which company stood where isn't in the sources, so that is an estimate.
-- A Finnish [rifle company had four rifle platoons](https://finlandatwar.com/order-of-battle-finnish-infantry-regiment). Here it has six platoons of 40 men, which stand for its machine guns and mortars too.
+- A Finnish [rifle company had four rifle platoons](https://finlandatwar.com/order-of-battle-finnish-infantry-regiment). Here it has six platoons of 38 men, which stand for its machine guns and mortars too.
 - The Soviets are the 123rd and 138th Rifle Divisions. Each had nine rifle battalions of [778 men](https://pikabu.ru/story/shtatyi_strelkovyikh_podrazdeleniy_rkka_5494728).
 - The most common Finnish field gun was the [76 K/02](https://jaegerplatoon.net/ARTILLERY3.htm). Its shell hit half of the standing men [on 450 square metres](https://arsenal-info.ru/b/book/1036139503/51), 30 m wide and 15 m deep.
 - A detachment has up to 150 men and 4 tanks. It gathers in the woods for 50 to 80 minutes and then goes for Summa or Lähde.
@@ -97,13 +96,13 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 
 ## What part 2 uses
 
-- 14,000 Soviets and 50 tanks face 2,160 Finns. Up to 3,100 Soviets are on the map at once, because the roads and woods hold no more. The others wait south of it and come forward at midnight as room is made. 600 guard the guns and the supply road.
+- 14,000 Soviets and 50 tanks face 2,052 Finns. Up to 3,100 Soviets are on the map at once, because the roads and woods hold no more. The others wait south of it and come forward at midnight as room is made. 600 guard the guns and the supply road.
 - There are 13 Strategic Points: two major ones on each side, three hills, three crossroads and three supply points. One changes hands when only the other side is within 300 m of it.
-- The first day starts with 1,200 shells, and up to 1,200 more arrive each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
+- The first day starts with 1,200 shells, and up to 1,200 more come to the depots each midnight. Up to 6 Soviet tanks arrive each midnight, and 11 more on the first.
 - Every day's losses come back over the next four midnights, a quarter each time, on both sides. Those whose supply points are lost don't come later. Nobody ever has more men than on the first day.
 - The Finns have five supply points: the Lähde road junction, the two other crossroads and the two supply points in the rear. The Soviets have three: their supply road, crossroads and supply point. Each one lost takes the same share of the men, shells and tanks that arrive.
 - The Soviets give up when fewer than 1,500 are left.
-- The Soviet guns have shells for the same share of their attacks.
+- The Soviet guns fire before an attack as long as they have the shells. Trucks bring them, as [Logistics](logistics.md#what-the-pilot-uses) describes.
 - Whoever holds a crossroads moves a quarter faster on the roads within 1.5 km of it.
 - It is dark from 16:00 to 08:15. Men then see 40% as far. About a third of the Soviet detachments attack by night from the second day on.
 - A cut wire takes five minutes to repair, and a destroyed bunker takes three hours of work in the dark.
@@ -115,7 +114,7 @@ Each part ends with a build to play, and the next one starts only when Andrew sa
 - Infantry can't pass a line while Finns who aren't running or withdrawing are within 1 km of its way. It has to beat them first, or wait if they all fight others.
 - Tanks drive past any infantry. They attack together with their infantry, and go on to the target alone once it is beaten or has to wait. Only anti-tank guns stop them on the way, and later enemy tanks, which aren't in the game yet.
 - The Finns have two anti-tank guns, in the strongpoints of the main line by the two main roads. A crew fires at whoever it sees within 1 km, or 400 m by night: [twelve rounds](https://www.jaegerplatoon.net/AT_GUNS1.htm) a minute while someone is there to work the gun.
-- Tanks are the bigger threat, so the gun fires armor-piercing shells (AP) at the nearest one first. Only when it sees no tank does it fire high-explosive shells (HE) at the nearest infantry. It gets 80 AP and 40 HE shells each midnight, and doesn't shell Soviets who are within 20 m of Finns.
+- Tanks are the bigger threat, so the gun fires armor-piercing shells (AP) at the nearest one first. Only when it sees no tank does it fire high-explosive shells (HE) at the nearest infantry. It keeps 80 AP and 40 HE shells, which trucks fill up again, and doesn't shell Soviets who are within 20 m of Finns.
 - An AP shell stops a light tank 15% of the time right in front of the gun, and never at 1 km. A T-28 is stopped 40% less often. Tanks shoot back. A gun that is hit or taken isn't replaced.
 - Tanks fire at whoever they see within 1 km too: guns first, then bunkers, then men. A platoon that fights gives itself away, so tanks that wait close by shell it. At 1 km, shells fall three times farther from their target than up close, and a tank takes three times as long for each.
 - The Platoon Leader sees the fights of other platoons as they go on: who shoots, how far the attackers have come, where they cut the wire and go through it, and who runs back.

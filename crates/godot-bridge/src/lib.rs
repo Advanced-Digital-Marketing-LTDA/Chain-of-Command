@@ -5,8 +5,10 @@ mod map;
 mod others;
 mod player;
 mod sector;
+mod supplies;
 
 use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
+use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Battle, CantHunt, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches,
@@ -26,6 +28,7 @@ unsafe impl ExtensionLibrary for ChainOfCommand {}
 struct WarSession {
     session: Session,
     others: Others,
+    trucks: Trucks,
 }
 
 #[godot_api]
@@ -37,6 +40,7 @@ impl WarSession {
         Gd::from_object(Self {
             session: Session::new(seed.cast_unsigned(), post),
             others: Others::default(),
+            trucks: Trucks::default(),
         })
     }
 
@@ -63,6 +67,7 @@ impl WarSession {
     fn advance(&mut self, real_seconds: f64) -> PackedStringArray {
         let alerts = self.session.advance(real_seconds);
         self.others.follow(self.session.front());
+        self.trucks.follow(self.session.sector());
         alerts.into_iter().map(alert_name).collect()
     }
 
@@ -118,6 +123,7 @@ impl WarSession {
         match Session::load(&text.to_string()) {
             Ok(session) => {
                 (self.session, self.others) = (session, Others::default());
+                self.trucks = Trucks::default();
                 GString::new()
             }
             Err(error) => GString::from(&error.to_string()),
@@ -471,7 +477,7 @@ impl WarSession {
         answer.map(answer_name).unwrap_or_default().into()
     }
 
-    /// Sends a Report that says holding, need_help, withdrawing or need_engineers, or asks for what
+    /// Sends a Report that says holding, need_help, withdrawing, need_engineers or need_supplies, or asks for what
     /// `radio_needs` says. The losses are
     /// whatever the player likes. If it goes on foot, this many runners take it.
     #[func]
@@ -481,6 +487,7 @@ impl WarSession {
             Claim::NeedHelp,
             Claim::Withdrawing,
             Claim::NeedEngineers,
+            Claim::NeedSupplies,
             Claim::NeedRadio(RadioHelp::Radio),
             Claim::NeedRadio(RadioHelp::RadioMan),
             Claim::NeedRadio(RadioHelp::Both),
@@ -849,6 +856,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::LeaderFell => "leader_fell",
         Alert::PlatoonLeaderFell => "platoon_leader_fell",
         Alert::HelpArrived => "help_arrived",
+        Alert::NewMenArrived => "new_men_arrived",
         Alert::ReportArrived => "report_arrived",
         Alert::BattleOver => "battle_over",
     };
@@ -892,6 +900,7 @@ fn claim_name(claim: Claim) -> &'static str {
         Claim::NeedHelp => "need_help",
         Claim::Withdrawing => "withdrawing",
         Claim::NeedEngineers => "need_engineers",
+        Claim::NeedSupplies => "need_supplies",
         Claim::NeedRadio(RadioHelp::Radio) => "need_radio",
         Claim::NeedRadio(RadioHelp::RadioMan) => "need_radio_man",
         Claim::NeedRadio(RadioHelp::Both) => "need_radio_and_man",

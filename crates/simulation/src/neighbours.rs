@@ -158,9 +158,15 @@ impl Battle {
         let there = self.crossfire.strangers[at].spot;
         self.fighters[index].heading = man.spot.heading_to(there);
         if man.kit.arm.is_automatic() && there.distance(man.spot) <= man.drill.bursts_reach() {
+            if !self.has_a_burst(index) {
+                return;
+            }
             self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
             let aim = FINNISH_AIM / FINNS_SHOOT * man.shoots();
             self.fires_a_burst_at_strangers(man.spot, at, aim, now, random);
+            return;
+        }
+        if !self.has_a_round(index, now) {
             return;
         }
         let next = random.pick(NEXT_ROUND) as f32 * man.kit.arm.takes();
@@ -431,7 +437,9 @@ impl Front {
             self.sector.usual_morale_of(platoon.0),
             self.sector.units()[platoon.0].regard.fear,
         );
-        let battle = Battle::in_the_sector(its.men(), its.morale, nerves, &mut self.random);
+        let mut battle = Battle::in_the_sector(its.men(), its.morale, nerves, &mut self.random);
+        battle.has_only(self.sector.fire_of(platoon));
+        battle.rations = self.sector.rounds_for(platoon);
         let now = self.sector.steps();
         let new = Neighbour::begins(
             (platoon, site),
@@ -465,7 +473,10 @@ impl Front {
         if !(self.sector.steps() + 1).is_multiple_of(UnitBattle::PIECE) {
             return;
         }
-        for it in &self.neighbours {
+        for it in &mut self.neighbours {
+            self.sector
+                .takes_rounds(it.platoon, it.battle.takes_stock());
+            it.battle.rations = self.sector.rounds_for(it.platoon);
             let morale = it.battle.morale().filter(|_| it.outcome.is_none());
             self.sector.goes_man_by_man(it.platoon, it.goes(), morale);
         }
@@ -477,6 +488,10 @@ impl Front {
         for index in 0..self.neighbours.len() {
             self.sees_strangers(Fight::Neighbour(index));
             let it = &mut self.neighbours[index];
+            // A truck may have brought shells for it.
+            if it.battle.works().tank_gun.is_some() {
+                it.battle.works.tank_gun = self.sector.tank_gun_at(it.site.line());
+            }
             it.step(now, &mut self.random);
             if let Some(gun) = it.battle.works().tank_gun {
                 self.sector.tank_gun_goes_by_hand(it.site.line(), gun);
@@ -626,7 +641,7 @@ mod tests {
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
     use crate::tactics::FinnishDrill;
-    use crate::unit_battle::ATTACKS_START_AT;
+    use crate::unit_battle::{ATTACKS_START_AT, Odds};
     use crate::{Platoon, Seat, Side, Terrain};
 
     const IN_THE_WOODS: Point = Point {
@@ -661,7 +676,7 @@ mod tests {
         let mut now = 0;
         loop {
             now += UnitBattle::PIECE;
-            if let Some(outcome) = platoon.fights_on(now, random) {
+            if let Some(outcome) = platoon.fights_on(now, Odds::EVEN, random) {
                 let left = platoon.fight.as_ref().unwrap().soviets_left().0;
                 return (outcome, PLATOON - platoon.men(), left);
             }
@@ -903,7 +918,7 @@ mod tests {
         let mut random = SeededRandom::new(5);
         let mut platoon = fights(false, Attackers::new(50, 1), &mut random);
         for piece in 1..=6 {
-            platoon.fights_on(piece * UnitBattle::PIECE, &mut random);
+            platoon.fights_on(piece * UnitBattle::PIECE, Odds::EVEN, &mut random);
         }
         let men = platoon.men();
         let underway = platoon.fight.as_mut().unwrap().is_watched(men);
@@ -958,6 +973,7 @@ mod tests {
             })
         };
         let mut fallen = 0;
+        let mut before = None;
         while front.neighbours.iter().any(|it| it.platoon == its) {
             assert!(!drawn(&front));
             front.step();
@@ -965,10 +981,14 @@ mod tests {
             if let Some(it) =
                 same.filter(|_| front.sector.steps().is_multiple_of(UnitBattle::PIECE))
             {
-                let men = it.battle.alive();
-                assert!(men.abs_diff(front.sector.platoon(its).men()) <= 3);
-                let (soviets, _) = it.battle.wave_left();
-                assert!(soviets.abs_diff(front.sector.soviets()[group].men) <= 3);
+                // The sector hears of whoever falls now in its next piece.
+                let left = [it.battle.alive(), it.battle.wave_left().0];
+                let known = [
+                    front.sector.platoon(its).men(),
+                    front.sector.soviets()[group].men,
+                ];
+                let most = before.replace(left).unwrap_or(known);
+                assert!((0..2).all(|side| (left[side]..=most[side]).contains(&known[side])));
                 fallen = it.battle.fighters().iter().filter(|man| man.fallen).count();
             }
         }

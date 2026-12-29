@@ -14,6 +14,8 @@ use crate::unit::Unit;
 use crate::war::steps_in;
 use crate::{Place, SeededRandom, Spot, Terrain};
 
+/// A 37 mm shell with its case and its part of the crate, in kg.
+const ITS_SHELL_WEIGHS: f32 = 2.0;
 /// Twelve aimed rounds a minute.
 const RELOAD: u64 = steps_in(5);
 /// Chance that a round stops a light tank right in front of the gun. It falls to nothing at the furthest
@@ -56,9 +58,10 @@ pub struct TankGun {
 }
 
 impl TankGun {
-    /// What it has each morning. Most of it is meant for tanks.
+    /// What it keeps with it. Most of it is meant for tanks.
     pub const ARMOR_PIERCING: u32 = 80;
     pub const HIGH_EXPLOSIVE: u32 = 40;
+    const KEEPS: u32 = Self::ARMOR_PIERCING + Self::HIGH_EXPLOSIVE;
     /// Where it stands in a strongpoint.
     pub const SPOT: Spot = Spot { x: 7.0, z: LINE };
 
@@ -75,6 +78,17 @@ impl TankGun {
 
     pub(crate) fn is_seen(&self, now: u64) -> bool {
         !self.lost && now < self.seen_until
+    }
+
+    fn lacks(&self) -> u32 {
+        Self::KEEPS - self.armor_piercing - self.high_explosive
+    }
+
+    /// So many new shells, first those for tanks.
+    fn takes(&mut self, shells: u32) {
+        let piercing = shells.min(Self::ARMOR_PIERCING - self.armor_piercing);
+        self.armor_piercing += piercing;
+        self.high_explosive += shells - piercing;
     }
 
     fn can_fire(&self, now: u64) -> bool {
@@ -218,12 +232,44 @@ impl Sector {
         guns.map(|(at, _)| (*at).into())
     }
 
-    /// New shells for the guns that are left. Everyone hears which ones aren't.
-    pub(crate) fn tank_guns_get_shells(&mut self) {
+    /// Everyone hears at midnight which guns are lost.
+    pub(crate) fn tank_guns_are_counted(&mut self) {
         for (_, gun) in &mut self.tank_guns {
             gun.is_missed = gun.lost;
-            gun.armor_piercing = TankGun::ARMOR_PIERCING;
-            gun.high_explosive = TankGun::HIGH_EXPLOSIVE;
+        }
+    }
+
+    /// What the guns among the platoons of this company lack and what they keep, in kg of shells.
+    pub(crate) fn tank_guns_lack(&self, unit: usize) -> (f32, f32) {
+        let its: Vec<Place> = self.tank_guns_of(unit).collect();
+        let guns = self
+            .tank_guns
+            .iter()
+            .filter(|(at, _)| its.contains(&(*at).into()));
+        let lacks: u32 = guns.map(|(_, gun)| gun.lacks()).sum();
+        let kept = its.len() as u32 * TankGun::KEEPS;
+        (
+            lacks as f32 * ITS_SHELL_WEIGHS,
+            kept as f32 * ITS_SHELL_WEIGHS,
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tank_guns_are_empty(&mut self) {
+        for (_, gun) in &mut self.tank_guns {
+            (gun.armor_piercing, gun.high_explosive) = (0, 0);
+        }
+    }
+
+    /// They take what they lack from these shells, in kg.
+    pub(crate) fn tank_guns_take(&mut self, unit: usize, shells: &mut f32) {
+        let its: Vec<Place> = self.tank_guns_of(unit).collect();
+        for (at, gun) in &mut self.tank_guns {
+            if its.contains(&(*at).into()) {
+                let takes = gun.lacks().min((*shells / ITS_SHELL_WEIGHS) as u32);
+                gun.takes(takes);
+                *shells -= takes as f32 * ITS_SHELL_WEIGHS;
+            }
         }
     }
 
@@ -504,25 +550,29 @@ mod tests {
     }
 
     #[test]
-    fn guns_get_new_shells_but_no_new_barrel() {
+    fn a_truck_brings_shells_for_the_guns_of_a_company_first_those_for_tanks() {
         let mut sector = sector(40, 5, 100.0);
         sector.tank_guns[0].1.armor_piercing = 3;
         sector.tank_guns[0].1.high_explosive = 2;
-        sector.tank_guns[1].1 = TankGun {
-            armor_piercing: 0,
-            lost: true,
-            ..TankGun::new()
+        sector.tank_guns[1].1.armor_piercing = 0;
+        // The first gun stands with this company, and nobody is at the other one.
+        assert_eq!(sector.tank_guns_lack(1), (230.0, 240.0));
+        assert_eq!(sector.tank_guns_lack(2), (0.0, 0.0));
+        let has = |sector: &Sector, gun: usize| {
+            let gun = sector.tank_guns[gun].1;
+            (gun.armor_piercing, gun.high_explosive)
         };
-        sector.tank_guns_get_shells();
-        let guns: Vec<_> = sector
-            .tank_guns
-            .iter()
-            .map(|(_, gun)| (gun.armor_piercing, gun.high_explosive, gun.lost))
-            .collect();
-        assert_eq!(
-            guns,
-            [false, true].map(|lost| (TankGun::ARMOR_PIERCING, TankGun::HIGH_EXPLOSIVE, lost))
-        );
+        let mut shells = 161.0;
+        sector.tank_guns_take(1, &mut shells);
+        assert_eq!((has(&sector, 0), shells), ((80, 5), 1.0));
+        shells = 100.0;
+        sector.tank_guns_take(1, &mut shells);
+        assert_eq!((has(&sector, 0), shells), ((80, 40), 30.0));
+        assert_eq!(has(&sector, 1), (0, 40));
+        sector.tank_guns[0].1.high_explosive = 0;
+        sector.tank_guns[0].1.lost = true;
+        sector.tank_guns_take(1, &mut shells);
+        assert_eq!((has(&sector, 0), shells), ((80, 0), 30.0));
     }
 
     #[test]
@@ -532,7 +582,7 @@ mod tests {
         sector.tank_guns[0].1.lost = true;
         let known = |sector: &Sector| sector.known_tank_guns().collect::<Vec<_>>();
         assert_eq!(known(&sector), [first, second]);
-        sector.tank_guns_get_shells();
+        sector.tank_guns_are_counted();
         assert_eq!(known(&sector), [second]);
     }
 

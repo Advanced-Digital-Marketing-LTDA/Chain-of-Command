@@ -316,8 +316,8 @@ impl Relations {
         }
     }
 
-    /// Whether an AI Branch General sends engineers when asked.
-    pub(crate) fn gets_engineers(&self) -> bool {
+    /// Whether an AI Branch General sends engineers, radios and supplies when asked.
+    pub(crate) fn gets_support(&self) -> bool {
         self.punishment < Some(Punishment::WorseSupport)
     }
 

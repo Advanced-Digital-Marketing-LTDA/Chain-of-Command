@@ -12,6 +12,7 @@ use crate::runners::{IN_SIGHT, Message};
 use crate::shelling::Shelling;
 use crate::skill::Skills;
 use crate::squad::{SquadNews, SquadPost};
+use crate::supply::Rations;
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Formation, Hit,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
@@ -131,6 +132,10 @@ pub struct War {
     led_since: u64,
     /// How many men the reserve brought today.
     reserve_came: usize,
+    /// Whether the company of the platoon runs short of something.
+    runs_short: bool,
+    /// Whether Headquarters has just agreed to send it supplies first.
+    pub(crate) gets_supplies: bool,
     leader_fell_at: Option<u64>,
     /// Where a shell of the Finnish guns lands on this step.
     our_shell: Option<Spot>,
@@ -179,6 +184,8 @@ pub enum Alert {
     BunkerLost,
     TankGunLost,
     ReserveArrived,
+    /// A truck has brought new men for the platoon.
+    NewMenArrived,
     EngineersArrived,
     WireCut,
     WireRepaired,
@@ -286,6 +293,8 @@ impl War {
             parted: None,
             led_since: 0,
             reserve_came: 0,
+            runs_short: false,
+            gets_supplies: false,
             leader_fell_at: None,
             our_shell: None,
             hit_by_our_guns: 0,
@@ -1121,6 +1130,7 @@ impl War {
             Claim::Holding => !self.battle.anyone_holds() || !self.is_at_its_post,
             Claim::NeedEngineers => self.links.cut_at.is_none(),
             Claim::NeedRadio(help) => self.radio_help() != Some(help),
+            Claim::NeedSupplies => !self.runs_short,
             _ => false,
         };
         let is_lie = if self.leads_itself() {
@@ -1232,10 +1242,11 @@ impl War {
                     self.dispatches.send_reserve(now);
                 }
             }
-            Claim::NeedEngineers if self.relations.gets_engineers() => {
+            Claim::NeedEngineers if self.relations.gets_support() => {
                 self.dispatches.send_engineers(now)
             }
-            Claim::NeedRadio(help) if self.relations.gets_engineers() => {
+            Claim::NeedSupplies if self.relations.gets_support() => self.gets_supplies = true,
+            Claim::NeedRadio(help) if self.relations.gets_support() => {
                 self.dispatches.send_radio(help, now);
             }
             _ => {}
@@ -1464,6 +1475,28 @@ impl War {
         &self.battlefield
     }
 
+    /// Whether the platoon's company runs short of something, which its leader can ask for.
+    pub fn runs_short(&self) -> bool {
+        self.runs_short
+    }
+
+    /// What its company still has for it, and whether that is too little.
+    pub(crate) fn can_get(&mut self, rations: Rations, runs_short: bool) {
+        self.battle.rations = rations;
+        self.runs_short = runs_short;
+    }
+
+    /// Whether the General has just decided to send the company its supplies first.
+    pub(crate) fn asked_for_supplies(&mut self) -> bool {
+        std::mem::take(&mut self.gets_supplies)
+    }
+
+    /// New men have come on a truck.
+    pub(crate) fn new_men_arrive(&mut self, men: usize) {
+        self.battle.new_men_arrive(men, &mut self.random);
+        self.dispatches.men_join(men);
+    }
+
     /// How many men the reserve brought when it last came.
     pub(crate) fn reserve_came(&self) -> usize {
         self.reserve_came
@@ -1547,6 +1580,7 @@ impl Alert {
                 | Self::RadioRecovered
                 | Self::RunnerPresumedDead
                 | Self::EngineersArrived
+                | Self::NewMenArrived
                 | Self::CaughtLying
                 | Self::ReportArrived
         )
@@ -1622,5 +1656,26 @@ mod tests {
         assert!(!war.radio_works());
         war.step();
         assert_eq!(war.radio_help(), None);
+    }
+
+    #[test]
+    fn headquarters_sends_supplies_first_to_whoever_asks_unless_they_are_punished() {
+        for (punishment, gets) in [(None, true), (Some(Punishment::WorseSupport), false)] {
+            let mut relations = Relations::new(1);
+            relations.punishment = punishment;
+            let mut war = War::on(1, Post::PlatoonLeader, relations);
+            let news = News {
+                claim: Claim::NeedSupplies,
+                losses: 0,
+            };
+            war.command(Command::Report { news, runners: 1 });
+            let hours = steps_in(60 * 60);
+            let asked = (0..hours).any(|_| {
+                war.step();
+                war.asked_for_supplies()
+            });
+            assert_eq!(asked, gets, "{punishment:?}");
+            assert!(!war.asked_for_supplies());
+        }
     }
 }

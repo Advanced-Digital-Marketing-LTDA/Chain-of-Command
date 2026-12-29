@@ -130,6 +130,11 @@ impl InCharge {
         }
     }
 
+    /// Whether they are too afraid to write what is wrong.
+    pub fn hides_trouble(&self) -> bool {
+        self.afraid
+    }
+
     /// Whether they are afraid enough to lie, and have something to lie about.
     pub fn lies_about(&self, claim: Claim, losses: usize) -> bool {
         let enemies = matches!(

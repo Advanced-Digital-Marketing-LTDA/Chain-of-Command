@@ -1,6 +1,6 @@
 # Logistics
 
-Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). This is a plan. The pilot's Supply stays as step 12 of the [pilot plan](pilot-plan.md) describes it. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). The trucks and depots of the pilot are [built](#what-the-pilot-uses), and the rest is a plan. Terms are in the [glossary](../CONTEXT.md).
 
 ## Where Supply comes from
 
@@ -69,8 +69,51 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 
 ## When it is built
 
-- **Pilot, step 12:** trucks, depots, ammunition, food, fuel and winter equipment, on the Summa map.
+- **Pilot, step 12, built on 29 December 2026:** trucks, depots, ammunition, food, fuel, shells and winter equipment, on the Summa map.
 - **After the pilot, with the higher levels:** trains, production, imports and the rest.
+
+## What the pilot uses
+
+The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
+
+**Depots and trucks**
+
+- The Finns have five depots and the Soviets three: their own crossroads and supply points, and the Lähde road junction or the supply road. Goods come in at midnight, by the share of them that the side still holds, and are split between those it holds.
+- When a depot is taken, everything in it is destroyed, with the trucks that stand there. New men who waited there come another night.
+- The Finns have 12 trucks and the Soviets 6. One lost truck a night is replaced.
+- A truck carries 1,500 kg, and a man counts for 75 kg of it. Loading and unloading take 40 minutes each. A depot loads six trucks at a time.
+- Trucks drive 5 m/s on the snowy roads and 1 to 1.5 m/s beside them. They burn 1 kg of fuel per km, and stop within 500 m of whoever they are for.
+- Everyone within 100 m on the same road slows a truck down.
+
+**Danger**
+
+- Trucks keep 300 m away from enemies their Staff knows of. A company that can't be reached that way is cut off.
+- Enemies within 250 m of a truck stop it with a chance of 30% each minute. Shells of the guns can destroy it too.
+- The Staff gives a truck up only when it is overdue, so a loss is reported hours later.
+
+**What units keep and use**
+
+| Goods | A unit keeps | It uses |
+| --- | --- | --- |
+| Rifle ammunition | 220 rounds for each man | What it fires |
+| Food | Two days | 1.5 kg for each man a day |
+| Winter equipment | Two days | 0.3 kg for each man a day |
+| Fuel | 200 kg for each tank | 120 kg for each tank a day |
+
+- With less than a quarter of its ammunition, a unit fires less to make it last. Without any, it doesn't fire at all.
+- A day without food takes half of a unit's comfort, and a day in the cold the other half. Its Morale falls with it, and up to one man in ten falls sick each day.
+- Tanks without fuel stay where they are.
+- The Finnish guns keep up to 2,400 shells beside them and the Soviet ones 4,000. The Soviet guns get 1,000 a day.
+- Ammunition for two fire rations of 55 rounds a man comes each midnight.
+
+**What the player does**
+
+- **Division General:** sets high, normal or low priority for each regiment, battalion or company on the map. Every six hours the Staff writes a Supply Report: what came, what was lost, who runs short, who is cut off, and which roads are full or cut. The map marks the cut roads.
+- **Platoon Leader and Squad Leader:** see what the company still has, and can report that it needs supplies. If the Division General agrees, it gets them first. A leader who is punished with worse support is ignored, but the company's commander asks too.
+- **Commanders** write when their company runs short. Those with a Trust below 30 write that it has 60% of what it has. Those who are afraid write that it has at least 60% of what it needs.
+- Trucks can be seen on the Battlefield around the player.
+
+An AI General for the Finns wins 144 of 192 battles with these numbers.
 
 ## Numbers from history
 

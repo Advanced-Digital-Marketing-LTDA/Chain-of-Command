@@ -125,7 +125,7 @@ On 28 December 2026 Andrew said the Platoon Leader plays in "one confined little
 
 ### 11. Changing command and first person
 
-**Built on 28 and 29 December 2026**, but for a platoon of four squads. [First person](first-person.md#what-is-built) has the details.
+**Built on 28 and 29 December 2026.** [First person](first-person.md#what-is-built) has the details.
 
 The player can switch between the Division General, the Platoon Leader and the Squad Leader at any time in the same battle. [Changing level](command-levels.md#changing-level) has the rules. The Supreme Commander comes after the pilot.
 
@@ -145,6 +145,8 @@ The player can switch between the Division General, the Platoon Leader and the S
 **Done when:** the player can go from each of the three Posts to the others and back in one battle, fight it in first person, and nothing in it is lost or restarted.
 
 ### 12. Supply
+
+**Built on 29 December 2026.** [Logistics](logistics.md#what-the-pilot-uses) has the numbers.
 
 Ammunition, food, fuel and winter equipment travel by truck from depots on the roads of the map, and can be attacked and cut off. Most of it is calculated in the background and reported, as [Logistics](logistics.md) describes. The Division General gives each regiment, battalion or company high, normal or low priority, and the trucks run by themselves. This replaces the shells and men that simply arrive at midnight in step 9. Air Missions come [after the pilot](command-levels.md#air-and-weather).
 

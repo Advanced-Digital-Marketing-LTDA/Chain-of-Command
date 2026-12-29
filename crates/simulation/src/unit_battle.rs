@@ -74,6 +74,8 @@ pub struct UnitBattle {
     outside_on: Footing,
     /// How much better than usual each side hits the other.
     odds: Odds,
+    /// What the lack of ammunition leaves of the fire of each side.
+    fire: Odds,
     /// What the platoon's leader does well.
     drill: FinnishDrill,
     /// What the ground does for the tanks.
@@ -97,7 +99,7 @@ pub(crate) struct Odds {
 }
 
 impl Odds {
-    const EVEN: Self = Self {
+    pub const EVEN: Self = Self {
         ours: 1.0,
         theirs: 1.0,
     };
@@ -160,6 +162,7 @@ impl UnitBattle {
             outside: 0,
             outside_on: Footing::behind(Cover::Trees),
             odds: Odds::EVEN,
+            fire: Odds::EVEN,
             drill: FinnishDrill::default(),
             in_tanks: Footing::EVEN,
             finns: PLATOON,
@@ -190,6 +193,7 @@ impl UnitBattle {
             outside,
             outside_on,
             odds,
+            fire: Odds::EVEN,
             drill,
             in_tanks: attackers.in_tanks,
             finns: men,
@@ -318,7 +322,7 @@ impl UnitBattle {
                 u64::MAX
             };
         }
-        self.fight_on(now, random);
+        self.fight_on(now, Odds::EVEN, random);
         if leader.gives_up(self.losses(), self.finns) {
             self.withdraw(now);
         }
@@ -332,7 +336,8 @@ impl UnitBattle {
     }
 
     /// The same, for a platoon whose attacks and leader are decided elsewhere.
-    pub(crate) fn fight_on(&mut self, now: u64, random: &mut SeededRandom) {
+    pub(crate) fn fight_on(&mut self, now: u64, fire: Odds, random: &mut SeededRandom) {
+        self.fire = fire;
         if let Some(mut attack) = self.attack.take() {
             self.fight(&mut attack, now, random);
             if attack.is_over() {
@@ -417,7 +422,8 @@ impl UnitBattle {
             let part = if attack.lies_at_the_wire() { 1.0 } else { 0.5 };
             let shots = rounds(attack.men) * part;
             attack.shoots = closeness > 0.0;
-            let mut aim = SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs;
+            let mut aim =
+                SOVIET_AIM * ATTACKERS_FIRE * closeness * self.odds.theirs * self.fire.theirs;
             if waits {
                 aim *= AT_NOBODY_SEEN;
             }
@@ -457,7 +463,7 @@ impl UnitBattle {
         // The Platoon Leader has other things to do.
         let rifles = rounds(self.standing().saturating_sub(1));
         let mut aim = FINNISH_AIM * PLATOON_FIRE * closeness * attack.cover().chance_left();
-        aim *= self.odds.ours;
+        aim *= self.odds.ours * self.fire.ours;
         if attack.lies_at_the_wire() {
             aim *= LIES_DOWN;
         }
