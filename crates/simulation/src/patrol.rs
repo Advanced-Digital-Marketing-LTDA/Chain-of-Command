@@ -4,7 +4,7 @@ use crate::soviets::advance;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
-use crate::{Place, SeededRandom, Sighting, Terrain};
+use crate::{Land, Place, SeededRandom, Sighting};
 
 pub(crate) const MEN: usize = 10;
 /// Whoever sends a Patrol keeps at least this many men.
@@ -34,6 +34,7 @@ const SAME_ENEMIES: f32 = 500.0;
 /// before that.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Patrol {
+    land: Land,
     men: usize,
     at: Point,
     /// The rest of the way, with the next point last.
@@ -54,14 +55,15 @@ enum Doing {
 }
 
 impl Patrol {
-    pub(crate) fn new(from: Point, to: Place, now: u64) -> Self {
+    pub(crate) fn new(land: Land, from: Point, to: Place, now: u64) -> Self {
         let to = to.into();
-        let way = Terrain::summa().route(from, to, Mover::Skis);
+        let way = land.ground.route(from, to, Mover::Skis);
         let mut way = way.expect("skiers can go anywhere");
         // Nobody misses them before they have had twice the time it takes to go there and back.
-        let there = seconds_for(from, &way);
+        let there = seconds_for(land, from, &way);
         way.reverse();
         Self {
+            land,
             men: MEN,
             at: from,
             way,
@@ -124,7 +126,7 @@ impl Patrol {
         if self.men == 0 {
             return false;
         }
-        self.at = advance(self.at, &mut self.way, Mover::Skis, seconds);
+        self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, seconds);
         if !self.way.is_empty() {
             return false;
         }
@@ -144,7 +146,7 @@ impl Patrol {
 
     fn turns_back(&mut self, company: Point) {
         self.doing = Doing::ComingBack;
-        let way = Terrain::summa().route(self.at, company, Mover::Skis);
+        let way = self.land.ground.route(self.at, company, Mover::Skis);
         self.way = way.expect("skiers can go anywhere");
         self.way.reverse();
     }
@@ -211,10 +213,10 @@ impl Patrol {
 }
 
 /// How long men on skis need for this way.
-pub(crate) fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
+pub(crate) fn seconds_for(land: Land, mut from: Point, way: &[Point]) -> f32 {
     let mut seconds = 0.0;
     for &to in way {
-        let pace = Terrain::summa().ground(from).pace(Mover::Skis);
+        let pace = land.ground.ground(from).pace(Mover::Skis);
         seconds += from.distance(to) / pace.expect("skiers can go anywhere");
         from = to;
     }
@@ -235,7 +237,7 @@ mod tests {
     };
 
     fn on_its_way() -> Patrol {
-        Patrol::new(HOME, THERE, 0)
+        Patrol::new(Land::summa(), HOME, THERE, 0)
     }
 
     /// Goes on by a minute at a time, and says when it has come this far.
@@ -348,14 +350,14 @@ mod tests {
     #[test]
     fn a_patrol_raids_a_camp_close_by_once_and_only_in_the_dark() {
         let random = &mut SeededRandom::new(1);
-        let company = Point::from(Terrain::SUMMA_VILLAGE);
+        let company = Point::from(Land::summa().ground.towns[0]);
         let to = Place {
             east: 3_000,
             north: 1_800,
         };
         let mut fallen = [0, 0];
         for _ in 0..500 {
-            let mut patrol = Patrol::new(company, to, 0);
+            let mut patrol = Patrol::new(Land::summa(), company, to, 0);
             assert_eq!(patrol.raids(250.0, false, company, random), None);
             assert_eq!(patrol.raids(251.0, true, company, random), None);
             assert!(!patrol.has_raided());

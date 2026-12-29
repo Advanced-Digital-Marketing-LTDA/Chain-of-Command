@@ -3,7 +3,7 @@
 use crate::battle::{Battle, Fighter, Spot};
 use crate::terrain::Point;
 use crate::wounds::Part;
-use crate::{Cover, Formation, Hit, Place, Side, Site, Terrain};
+use crate::{Cover, Formation, Hit, Place, Side};
 
 /// How much lower the floor of a trench is.
 pub(crate) const IN_A_TRENCH: f32 = -0.5;
@@ -91,10 +91,9 @@ impl Battle {
     }
 
     pub(crate) fn height_of(&self, spot: Spot) -> f32 {
-        let point = |site: &Site| site.point(spot).within_the_map();
         self.works
             .site()
-            .map_or(0.0, |site| Terrain::height(point(site)))
+            .map_or(0.0, |site| site.land().ground.height(site.here(spot)))
     }
 
     /// The Soviet nearest to this spot who fights others, with where he is and his group.
@@ -195,12 +194,12 @@ impl Battle {
             if line.height(metres) < self.height_of(spot) {
                 return metres;
             }
-            let here = square_of_trees(site.point(spot));
+            let here = square_of_trees(site.here(spot));
             if square == Some(here) {
                 continue;
             }
             square = Some(here);
-            for tree in Terrain::trees(here, TREES_APART) {
+            for tree in site.land().ground.trees(here, TREES_APART) {
                 let stands = site.under(Spot::new(tree.x, tree.z));
                 let ground = self.height_of(stands);
                 let trunk = line.meets(stands, HALF_A_TRUNK, (ground, ground + tree.height));
@@ -215,7 +214,6 @@ impl Battle {
 
 fn square_of_trees(point: Point) -> Place {
     let corner = |metres: f32| (metres as i32).div_euclid(TREES_APART) * TREES_APART;
-    let point = point.within_the_map();
     Place {
         east: corner(point.east),
         north: corner(point.north),
@@ -227,6 +225,7 @@ mod tests {
     use super::*;
     use crate::Works;
     use crate::aim::tests::alone;
+    use crate::{Land, Site};
 
     #[test]
     fn hills_and_trees_stop_bullets() {
@@ -236,12 +235,12 @@ mod tests {
             (Struck::Nobody, REACH)
         );
         // Between the trees of the woods, nobody sees far.
-        let areas = Terrain::AREAS.iter();
+        let areas = Land::summa().setting().ground.areas.iter();
         let mut middles =
             areas.map(|area| Point::from(area.corners[0]).towards(area.corners[2].into(), 0.5));
-        let is_woods = |at: &Point| Terrain::exactly(*at) == crate::Ground::Woods;
+        let is_woods = |at: &Point| Land::summa().ground.exactly(*at) == crate::Ground::Woods;
         let at = middles.find(is_woods).expect("there are woods");
-        battle.works = Works::on(Site::in_the_country(at, 0.0));
+        battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
         let mean = (0..40)
             .map(|way| {
                 battle

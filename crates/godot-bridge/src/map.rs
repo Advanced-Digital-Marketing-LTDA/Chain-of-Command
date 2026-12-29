@@ -1,8 +1,9 @@
 //! The drawn map, in metres from its south-western corner.
 
 use godot::prelude::*;
-use simulation::{Area, Claim, Ground, Place, Point, Sighting, Terrain};
+use simulation::{Area, Claim, Ground, Place, Point, Sighting};
 
+use crate::land::ground;
 use crate::{WarSession, count};
 
 #[godot_api(secondary)]
@@ -13,27 +14,27 @@ impl WarSession {
         let area = |area: &Area| {
             vdict! {
                 "ground" => ground_name(area.ground),
-                "corners" => &line(area.corners),
+                "corners" => &line(&area.corners),
             }
         };
         let hill = |(top, reach): &(Place, i32)| {
             vdict! { "top" => vector(*top), "reach" => *reach }
         };
-        let name = |(name, at): &(&str, Place)| {
-            vdict! { "name" => *name, "at" => vector(*at) }
+        let name = |(name, at): &(String, Place)| {
+            vdict! { "name" => name.as_str(), "at" => vector(*at) }
         };
         let corners = |piece: &[Point; 4]| {
             let corner = |at: &Point| Vector2::new(at.east, at.north);
             piece.iter().map(corner).collect::<PackedVector2Array>()
         };
         vdict! {
-            "areas" => &Terrain::AREAS.iter().map(area).collect::<Array<_>>(),
-            "roads" => &lines(Terrain::ROADS),
-            "rivers" => &lines(Terrain::RIVERS),
-            "trenches" => &lines(Terrain::TRENCHES),
-            "hills" => &Terrain::HILLS.iter().map(hill).collect::<Array<_>>(),
-            "cleared" => &Terrain::cleared().iter().map(corners).collect::<Array<_>>(),
-            "names" => &Terrain::NAMES.iter().map(name).collect::<Array<_>>(),
+            "areas" => &ground().areas.iter().map(area).collect::<Array<_>>(),
+            "roads" => &lines(&ground().roads),
+            "rivers" => &lines(&ground().rivers),
+            "trenches" => &lines(&ground().trenches),
+            "hills" => &ground().hills.iter().map(hill).collect::<Array<_>>(),
+            "cleared" => &ground().cleared().iter().map(corners).collect::<Array<_>>(),
+            "names" => &ground().names.iter().map(name).collect::<Array<_>>(),
         }
     }
 }
@@ -43,7 +44,7 @@ impl WarSession {
     /// The kind of ground at a place on the map, exactly as it is drawn.
     #[func]
     fn ground_at(at: Vector2) -> GString {
-        ground_name(Terrain::exactly(Point {
+        ground_name(ground().exactly(Point {
             east: at.x,
             north: at.y,
         }))
@@ -91,7 +92,7 @@ fn ground_name(ground: Ground) -> &'static str {
     }
 }
 
-fn lines(all: &[&[Place]]) -> Array<PackedVector2Array> {
+fn lines(all: &[Vec<Place>]) -> Array<PackedVector2Array> {
     all.iter().map(|places| line(places)).collect()
 }
 

@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::PLATOON;
 use crate::dispatches::{Conditions, misplace};
 use crate::footing::Digging;
@@ -19,7 +20,7 @@ use crate::unit_battle::hits;
 use crate::war::steps_in;
 use crate::{
     Answer, Carrier, Claim, Dispatches, Location, Officer, Order, Patrol, Place, Regard,
-    SeededRandom, StrategicPoint, Task, Terrain,
+    SeededRandom, Task,
 };
 
 pub const PLATOONS: usize = 6;
@@ -78,6 +79,7 @@ impl Whereabouts {
 /// Branch General commands as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Unit {
+    land: Land,
     pub(crate) platoons: Vec<Platoon>,
     pub(crate) stance: Stance,
     /// Where the Staff has put its platoons.
@@ -133,12 +135,13 @@ pub(crate) struct Lines<'a> {
 
 impl Unit {
     pub(crate) fn new(
+        land: Land,
         place: Place,
         officer: Officer,
         regard: Regard,
         random: &mut SeededRandom,
     ) -> Self {
-        let posts = Terrain::summa().positions(place);
+        let posts = land.ground.positions(place);
         let start = Whereabouts {
             written_at: 0,
             platoons: posts.map(|post| Some(post.into())),
@@ -146,15 +149,16 @@ impl Unit {
             goods: Goods::kept_by(MEN, 0),
         };
         Self {
+            land,
             platoons: posts
                 .into_iter()
-                .map(|post| Platoon::new(PLATOON, post, Morale::usual(regard.trust, 1.0)))
+                .map(|post| Platoon::new(land, PLATOON, post, Morale::usual(regard.trust, 1.0)))
                 .collect(),
             stance: Stance::Defending,
             posts,
             men_here: MEN,
             withdraws_to: None,
-            dispatches: Dispatches::new(random.next_u64(), Task::Defend(place), MEN),
+            dispatches: Dispatches::new(land, random.next_u64(), Task::Defend(place), MEN),
             whereabouts: vec![start],
             radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
             radio_man_comes_at: 0,
@@ -477,7 +481,7 @@ impl Unit {
             let strongest = platoons.iter_mut().max_by_key(|platoon| platoon.men);
             strongest.expect("someone can go").men -= 1;
         }
-        self.patrols.push(Patrol::new(from, to, now));
+        self.patrols.push(Patrol::new(self.land, from, to, now));
         true
     }
 
@@ -557,7 +561,7 @@ impl Unit {
             *joined = Platoon {
                 away,
                 digging: Digging::default(),
-                ..Platoon::new(0, at, morale)
+                ..Platoon::new(self.land, 0, at, morale)
             };
         }
         joined.morale.is_joined(joined.men);
@@ -681,14 +685,15 @@ impl Unit {
     pub(crate) fn telephone(&self) -> Option<usize> {
         const WITHIN: f32 = 300.0;
         let from = self.command_post();
-        let distance = |index: usize| from.distance(Terrain::TELEPHONES[index].into());
-        let trench = Terrain::trench_at(from);
+        let ground = &self.land.ground;
+        let distance = |index: usize| from.distance(ground.telephones[index].into());
+        let trench = ground.trench_at(from);
         let reaches = |index: &usize| {
             let is_along_the_trench =
-                trench.is_some() && trench == Terrain::trench_of_telephone(*index);
+                trench.is_some() && trench == ground.trench_of_telephone(*index);
             distance(*index) <= WITHIN || is_along_the_trench
         };
-        (0..Terrain::TELEPHONES.len())
+        (0..ground.telephones.len())
             .filter(reaches)
             .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
     }
@@ -713,7 +718,9 @@ impl Unit {
 
     /// How far it is from Headquarters, for a runner.
     pub(crate) fn location(&self) -> Location {
-        let metres = self.command_post().distance(Terrain::HEADQUARTERS.into());
+        let metres = self
+            .command_post()
+            .distance(self.land.ground.headquarters.into());
         Location {
             has_wires: self.telephone().is_some(),
             metres_to_headquarters: metres as u32,
@@ -773,7 +780,7 @@ impl Unit {
         let reports = self.dispatches.reports();
         let is_wrong = reports[reports.len() - 1].mistake.is_some();
         if is_wrong && random.chance(MISPLACED) {
-            platoons = misplace_in_the_country(platoons, random);
+            platoons = misplace_in_the_country(self.land, platoons, random);
         }
         let men = self.men - news.losses;
         self.whereabouts.push(Whereabouts {
@@ -873,7 +880,7 @@ impl Unit {
             self.report(Claim::Received(Answer::Refuse), lines, random);
             return;
         }
-        self.posts[index] = Terrain::summa().position(to);
+        self.posts[index] = self.land.ground.position(to);
         let platoon = &mut self.platoons[index];
         if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
             platoon.is_beaten = false;
@@ -917,7 +924,7 @@ impl Unit {
     }
 
     fn goes_to(&mut self, place: Place, stance: Stance) {
-        self.posts = Terrain::summa().positions(place);
+        self.posts = self.land.ground.positions(place);
         self.stance = stance;
         self.is_expected = true;
         self.men_here = self.believed();
@@ -969,7 +976,7 @@ impl Unit {
                     north: from.north + FALLS_BACK,
                     ..from
                 };
-                back.within_the_map().into()
+                self.land.ground.within(back).into()
             },
             |(place, _)| place,
         );
@@ -1062,23 +1069,25 @@ fn trip(metres_to_headquarters: u32) -> u64 {
 /// Puts the platoons that aren't in a trench, a town or at a supply point in another place. Whoever is
 /// there knows where that is.
 fn misplace_in_the_country(
+    land: Land,
     platoons: [Option<Place>; PLATOONS],
     random: &mut SeededRandom,
 ) -> [Option<Place>; PLATOONS] {
-    let outside = |at: &Place| !StrategicPoint::is_known_to_all((*at).into());
-    let wrong = misplace_together(platoons.map(|at| at.filter(outside)), random);
+    let outside = |at: &Place| !land.is_known_to_all((*at).into());
+    let wrong = misplace_together(land, platoons.map(|at| at.filter(outside)), random);
     std::array::from_fn(|index| wrong[index].or(platoons[index]))
 }
 
 /// Puts these platoons in another place, as far apart as they are.
 fn misplace_together(
+    land: Land,
     platoons: [Option<Place>; PLATOONS],
     random: &mut SeededRandom,
 ) -> [Option<Place>; PLATOONS] {
     let Some(first) = platoons.into_iter().flatten().next() else {
         return platoons;
     };
-    let to = misplace(first, random);
+    let to = misplace(land, first, random);
     let mut shift = (to.east - first.east, to.north - first.north);
     let shifted = |at: Place, (east, north): (i32, i32)| Place {
         east: at.east + east,
@@ -1086,7 +1095,7 @@ fn misplace_together(
     };
     // Everyone stops once one of them is at the edge of the map.
     for at in platoons.into_iter().flatten() {
-        let inside: Place = Point::from(shifted(at, shift)).within_the_map().into();
+        let inside: Place = land.ground.within(shifted(at, shift).into()).into();
         shift = (inside.east - at.east, inside.north - at.north);
     }
     platoons.map(|at| at.map(|at| shifted(at, shift)))
@@ -1107,6 +1116,10 @@ mod tests {
     use super::*;
     use crate::Good;
     use crate::Sector;
+    use crate::Terrain;
+
+    /// Summa's telephones.
+    const TELEPHONES: usize = 13;
 
     #[test]
     fn telephones_are_only_in_trenches_towns_and_supply_points() {
@@ -1157,12 +1170,12 @@ mod tests {
             unit.throws_back(1, 800.0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                unit.rests(1, Mastery::FINNS_AT_SUMMA);
+                unit.rests(1, Land::summa().finns.general_skill);
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
-            unit.rests(1, Mastery::FINNS_AT_SUMMA);
+            unit.rests(1, Land::summa().finns.general_skill);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
         }
@@ -1181,7 +1194,7 @@ mod tests {
         ];
         let random = &mut SeededRandom::new(1);
         for _ in 0..200 {
-            let told = misplace_in_the_country(real, random);
+            let told = misplace_in_the_country(Land::summa(), real, random);
             assert_eq!(told[..4], real[..4]);
             for (told, real) in told[4..].iter().zip(&real[4..]) {
                 assert_ne!(told, real);
@@ -1196,7 +1209,8 @@ mod tests {
         for unit in Sector::new(1).units() {
             let real: [Place; PLATOONS] = std::array::from_fn(|it| unit.platoons[it].place());
             for _ in 0..200 {
-                let wrong = misplace_together(real.map(Some), random).map(Option::unwrap);
+                let wrong =
+                    misplace_together(Land::summa(), real.map(Some), random).map(Option::unwrap);
                 assert_ne!(wrong, real);
                 for pair in [[0, 1], [1, 2]] {
                     assert_eq!(
@@ -1206,7 +1220,7 @@ mod tests {
                 }
                 for at in wrong {
                     let at = Point::from(at);
-                    assert_eq!(at.within_the_map(), at);
+                    assert_eq!(Terrain::inside(at), at);
                 }
             }
         }
@@ -1221,7 +1235,9 @@ mod tests {
             None,
             None,
         ];
-        let [None, Some(at), None, None, None, None] = misplace_together(gone, random) else {
+        let [None, Some(at), None, None, None, None] =
+            misplace_together(Land::summa(), gone, random)
+        else {
             panic!("only the second is left");
         };
         assert!(
@@ -1298,7 +1314,7 @@ mod tests {
     fn carrier(unit: &Unit, now: u64) -> Carrier {
         unit.carrier(Lines {
             now,
-            cut_wires: &[None; Terrain::TELEPHONES.len()],
+            cut_wires: &[None; TELEPHONES],
         })
     }
 
@@ -1324,7 +1340,7 @@ mod tests {
     fn a_radio_man_from_another_platoon_takes_over_after_his_walk() {
         let lines = |now| Lines {
             now,
-            cut_wires: &[None; Terrain::TELEPHONES.len()],
+            cut_wires: &[None; TELEPHONES],
         };
         let mut unit = on_the_radio();
         unit.platoons[0].by_hand = true;
@@ -1376,7 +1392,7 @@ mod tests {
     fn a_runner_who_is_killed_is_missed_once_he_should_be_back() {
         let lines = |now| Lines {
             now,
-            cut_wires: &[Some(0); Terrain::TELEPHONES.len()],
+            cut_wires: &[Some(0); TELEPHONES],
         };
         let mut unit = on_the_radio();
         unit.radio_breaks_at = 0;
@@ -1447,7 +1463,7 @@ mod tests {
             }
             let lines = Lines {
                 now: 20,
-                cut_wires: &[None; Terrain::TELEPHONES.len()],
+                cut_wires: &[None; TELEPHONES],
             };
             unit.report(Claim::Holding, lines, &mut random);
             let report = unit.dispatches.reports()[0];
@@ -1468,7 +1484,7 @@ mod tests {
         let mut random = SeededRandom::new(1);
         let whole = Lines {
             now: 10,
-            cut_wires: &[None; Terrain::TELEPHONES.len()],
+            cut_wires: &[None; TELEPHONES],
         };
         unit.report(Claim::Holding, whole, &mut random);
         let report = unit.dispatches.reports()[0];
@@ -1525,13 +1541,13 @@ mod tests {
     fn men_without_food_and_warmth_lose_morale_and_fall_sick_unless_the_player_leads_them() {
         let mut unit = Sector::new(1).units()[1].clone();
         let random = &mut SeededRandom::new(1);
-        let usual = unit.usual_morale(Mastery::FINNS_AT_SUMMA);
+        let usual = unit.usual_morale(Land::summa().finns.general_skill);
         unit.platoons[0].by_hand = true;
         unit.stores.goods = Goods::default();
         for _ in 0..24 * 60 {
             unit.lives_on_its_stores(1.0, random);
         }
-        assert!(unit.usual_morale(Mastery::FINNS_AT_SUMMA).left() + 0.1 < usual.left());
+        assert!(unit.usual_morale(Land::summa().finns.general_skill).left() + 0.1 < usual.left());
         let [first, others @ ..] = &unit.platoons[..] else {
             panic!("a company has platoons");
         };

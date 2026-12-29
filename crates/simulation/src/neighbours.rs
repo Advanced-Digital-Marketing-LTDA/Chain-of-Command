@@ -526,7 +526,7 @@ impl Front {
         let group = self.sector.whom_it_fights(platoon);
         let underway = self.sector.watches(platoon);
         let site = if underway.attacks {
-            Site::in_the_country(line, faces)
+            Site::in_the_country(self.sector.land, line, faces)
         } else {
             self.ground_facing(line, faces)
         };
@@ -784,6 +784,7 @@ impl Front {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
     use crate::battle::PLATOON;
     use crate::day::NOON;
     use crate::morale::Morale;
@@ -791,7 +792,7 @@ mod tests {
     use crate::site::SOUTH;
     use crate::tactics::FinnishDrill;
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
-    use crate::{Platoon, Seat, Terrain};
+    use crate::{Platoon, Seat};
 
     const IN_THE_WOODS: Point = Point {
         east: 3_000.0,
@@ -803,9 +804,9 @@ mod tests {
         let at = if attacks {
             IN_THE_WOODS
         } else {
-            Terrain::by_the_main_roads()[0]
+            Land::summa().ground.by_the_main_roads()[0]
         };
-        let mut platoon = Platoon::new(PLATOON, at, Morale::usual(20, 1.0));
+        let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(20, 1.0));
         let drill = FinnishDrill::default();
         if attacks {
             let there = Point {
@@ -834,9 +835,9 @@ mod tests {
 
     fn man_by_man(mut platoon: Platoon, begins: u64, random: &mut SeededRandom) -> Result {
         let site = if platoon.is_entrenched() {
-            Site::strongpoint(platoon.at)
+            Site::strongpoint(Land::summa(), platoon.at)
         } else {
-            Site::in_the_country(platoon.at, SOUTH)
+            Site::in_the_country(Land::summa(), platoon.at, SOUTH)
         };
         let men = platoon.men();
         let underway = platoon.fight.as_mut().unwrap().is_watched(men);
@@ -915,12 +916,12 @@ mod tests {
     fn beside(metres: f32) -> (Battle, Battle, Site, Site) {
         let mut random = SeededRandom::new(1);
         let morale = Morale::usual(20, 1.0);
-        let here = Site::in_the_country(IN_THE_WOODS, SOUTH);
+        let here = Site::in_the_country(Land::summa(), IN_THE_WOODS, SOUTH);
         let there = Point {
             east: IN_THE_WOODS.east + metres,
             ..IN_THE_WOODS
         };
-        let there = Site::in_the_country(there, SOUTH);
+        let there = Site::in_the_country(Land::summa(), there, SOUTH);
         let mut platoon = |site| {
             let nerves = Nerves::new(morale, 0);
             let mut battle = Battle::in_the_sector(PLATOON, morale, nerves, &mut random);
@@ -1081,7 +1082,7 @@ mod tests {
         assert!(underway.distance < ATTACKS_START_AT - 10.0);
         let morale = platoon.morale;
         let battle = Battle::in_the_sector(men, morale, Nerves::new(morale, 0), &mut random);
-        let site = Site::strongpoint(platoon.at);
+        let site = Site::strongpoint(Land::summa(), platoon.at);
         let underway = Underway {
             left: (45, 0),
             ..underway
@@ -1221,7 +1222,7 @@ mod tests {
             north: there.north + 40.0,
             ..there
         };
-        let site = Site::in_the_country(line, SOUTH);
+        let site = Site::in_the_country(Land::summa(), line, SOUTH);
         front.site = site;
         let mut works = Works::on(site);
         std::mem::swap(&mut front.war.battle.works, &mut works);
@@ -1250,7 +1251,7 @@ mod tests {
         let underway = platoon.fight.as_mut().unwrap().is_watched(men);
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, &mut random);
-        let site = Site::in_the_country(platoon.at, SOUTH);
+        let site = Site::in_the_country(Land::summa(), platoon.at, SOUTH);
         let its = ((0, 0), 0, site);
         let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), NOON, &mut random);
         let there = it.goes_for();

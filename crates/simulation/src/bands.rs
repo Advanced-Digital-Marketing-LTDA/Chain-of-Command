@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::{
     ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, RUN_TO_CATCH_UP,
     STORM, STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon,
@@ -85,6 +86,7 @@ impl Band {
     }
 
     fn of_soviets(
+        land: Land,
         group: usize,
         formation: &Formation,
         morale: Morale,
@@ -95,7 +97,7 @@ impl Band {
         battle.fighters[0].is_nobody();
         let mut band = Self {
             who: Who::Soviets(group),
-            site: Site::in_the_country(formation.at, formation.faces),
+            site: Site::in_the_country(land, formation.at, formation.faces),
             battle,
             looks_at: None,
             is_alarmed: false,
@@ -107,6 +109,7 @@ impl Band {
     }
 
     fn of_finns(
+        land: Land,
         (unit, index): (usize, usize),
         formation: &Formation,
         nerves: Nerves,
@@ -115,7 +118,7 @@ impl Band {
         let morale = nerves.usual;
         let mut band = Self {
             who: Who::Finns(unit, index),
-            site: Site::in_the_country(formation.at, formation.faces),
+            site: Site::in_the_country(land, formation.at, formation.faces),
             battle: Battle::in_the_sector(formation.men, morale, nerves, random),
             looks_at: None,
             is_alarmed: false,
@@ -399,7 +402,13 @@ impl Front {
                 continue;
             };
             let morale = self.sector.soviets()[group].morale;
-            let mut new = Band::of_soviets(group, &formation, morale, &mut self.random);
+            let mut new = Band::of_soviets(
+                self.sector.land,
+                group,
+                &formation,
+                morale,
+                &mut self.random,
+            );
             new.begins_from(self.takes_from_the_ranks(new.name()));
             self.bands.push(new);
         }
@@ -414,7 +423,13 @@ impl Front {
             };
             let company = &self.sector.units()[unit];
             let nerves = Nerves::new(company.platoons()[index].morale, company.regard.fear);
-            let mut new = Band::of_finns((unit, index), &formation, nerves, &mut self.random);
+            let mut new = Band::of_finns(
+                self.sector.land,
+                (unit, index),
+                &formation,
+                nerves,
+                &mut self.random,
+            );
             new.begins_from(self.takes_from_the_ranks(new.name()));
             self.bands.push(new);
         }
@@ -910,7 +925,7 @@ mod tests {
     fn nobody_jumps_when_the_platoon_begins_to_fight_a_band() {
         let mut front = behind_the_lines(1, 60.0);
         let there = Spot::new(0.0, LINE - 80.0);
-        front.bands[0].site = Site::in_the_country(front.site.point(there), 0.0);
+        front.bands[0].site = Site::in_the_country(Land::summa(), front.site.point(there), 0.0);
         let band = &front.bands[0];
         let men = band.battle.fighters[1..].iter();
         let before: Vec<Spot> = men

@@ -7,7 +7,7 @@ use crate::battle::{CUTS_AT, FURTHEST_SHOT};
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::sector::Sector;
 use crate::site::{SOUTH, Site};
-use crate::terrain::{Point, Terrain};
+use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Model, Side, Weapon};
 
@@ -344,7 +344,7 @@ impl Sector {
         let in_a_trench = platoon.is_entrenched();
         let faces = match platoon.way.last() {
             Some(next) => Site::bearing(platoon.at, *next),
-            None if in_a_trench => Terrain::trench_faces(platoon.at),
+            None if in_a_trench => self.land.ground.trench_faces(platoon.at),
             None => SOUTH,
         };
         let standing = Formation {
@@ -400,7 +400,7 @@ impl Sector {
         let platoon = self.platoon(which);
         let fight = platoon.fight.as_ref().expect("it fights");
         let there = Site::bearing(platoon.at, self.soviets()[fight.group].at);
-        let ahead = Terrain::trench_faces(platoon.at);
+        let ahead = self.land.ground.trench_faces(platoon.at);
         if platoon.is_entrenched() && (there - ahead).cos() > 0.5 {
             ahead
         } else {

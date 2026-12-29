@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::terrain::Point;
 use crate::trace::EventId;
 use crate::war::steps_in;
@@ -339,6 +340,7 @@ impl Conditions {
 /// Every Order, Report and request between the Branch General and the platoon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dispatches {
+    land: Land,
     random: SeededRandom,
     orders: Vec<Order>,
     reports: Vec<Report>,
@@ -353,9 +355,10 @@ pub struct Dispatches {
 
 impl Dispatches {
     /// The day starts with this Order already received.
-    pub(crate) fn new(seed: u64, task: Task, men: usize) -> Self {
+    pub(crate) fn new(land: Land, seed: u64, task: Task, men: usize) -> Self {
         let order = Order::already_there(task, 0);
         Self {
+            land,
             random: SeededRandom::new(seed),
             orders: vec![order],
             reports: Vec::new(),
@@ -365,6 +368,10 @@ impl Dispatches {
             radio: None,
             men,
         }
+    }
+
+    pub(crate) fn land(&self) -> Land {
+        self.land
     }
 
     /// A new day begins with this Order. Everything from the day before is settled.
@@ -608,7 +615,7 @@ impl Dispatches {
             .collect();
         let mistake = conditions.mistake(&mut self.random);
         let read = match mistake {
-            Some(_) => garble(written, counted, self.men, &mut self.random),
+            Some(_) => garble(self.land, written, counted, self.men, &mut self.random),
             None => written,
         };
         self.reports.push(Report {
@@ -643,7 +650,13 @@ impl Dispatches {
             let on_the_line =
                 report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
             if on_the_line && report.mistake.is_none() {
-                report.read = garble(report.written, report.counted, self.men, &mut self.random);
+                report.read = garble(
+                    self.land,
+                    report.written,
+                    report.counted,
+                    self.men,
+                    &mut self.random,
+                );
                 report.mistake = (report.read != report.written).then_some(Mistake::CutWire);
             }
         }
@@ -689,9 +702,15 @@ impl Dispatches {
 
 /// What a Report says once something has gone wrong with it. Losses that were already counted stay
 /// right.
-fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) -> News {
+fn garble(
+    land: Land,
+    written: News,
+    counted: usize,
+    men: usize,
+    random: &mut SeededRandom,
+) -> News {
     if written.claim.sighting().is_some() {
-        let garbled = |sighting| garble_sighting(sighting, random);
+        let garbled = |sighting| garble_sighting(land, sighting, random);
         return News {
             claim: written.claim.with_sighting(garbled),
             ..written
@@ -734,11 +753,11 @@ fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) 
     }
 }
 
-fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
+fn garble_sighting(land: Land, sighting: Sighting, random: &mut SeededRandom) -> Sighting {
     // Without any men, there are only the tanks to get wrong.
     match random.pick(0..=if sighting.is_only_tanks() { 1 } else { 2 }) {
         0 => Sighting {
-            at: misplace(sighting.at, random),
+            at: misplace(land, sighting.at, random),
             ..sighting
         },
         1 => Sighting {
@@ -755,14 +774,14 @@ fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
 }
 
 /// Another place than the one that was meant, half a kilometre away or more.
-pub(crate) fn misplace(place: Place, random: &mut SeededRandom) -> Place {
+pub(crate) fn misplace(land: Land, place: Place, random: &mut SeededRandom) -> Place {
     let direction = random.between(0.0, std::f32::consts::TAU);
     let metres = random.between(500.0, 1_000.0);
     let to = Point {
         east: place.east as f32 + metres * direction.cos(),
         north: place.north as f32 + metres * direction.sin(),
     };
-    to.within_the_map().into()
+    land.ground.within(to).into()
 }
 
 /// Whether the later of two Reports was read with fewer losses than the earlier.

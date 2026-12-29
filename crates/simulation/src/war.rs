@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::{Event, MEN_IN_THE_RESERVE, PLATOON};
 use crate::day::{DAY, is_dark};
 use crate::dispatches::{Conditions, Task};
@@ -257,21 +258,28 @@ impl War {
     }
 
     pub fn at(location: Location, seed: u64, post: Post) -> Self {
-        Self::with(location, seed, post, None)
+        Self::with(Land::summa(), location, seed, post, None)
     }
 
     /// A day that starts with these Relations.
     pub fn on(seed: u64, post: Post, relations: Relations) -> Self {
-        Self::with(Location::SUMMA, seed, post, Some(relations))
+        Self::with(Land::summa(), Location::SUMMA, seed, post, Some(relations))
     }
 
-    fn with(location: Location, seed: u64, post: Post, relations: Option<Relations>) -> Self {
+    fn with(
+        land: Land,
+        location: Location,
+        seed: u64,
+        post: Post,
+        relations: Option<Relations>,
+    ) -> Self {
         let mut random = SeededRandom::new(seed);
         let battlefield = Battlefield::generate(random.next_u64());
         let shelling = Shelling::new(&mut random);
         let battle = Battle::new(&mut random);
         let links = Links::new(location, &mut random);
         let dispatches = Dispatches::new(
+            land,
             random.next_u64(),
             Task::HoldUntilDark,
             PLATOON + MEN_IN_THE_RESERVE,
@@ -321,6 +329,7 @@ impl War {
     /// A platoon of this many men in a battle for the whole sector, from now on. The player
     /// leads it, and the sector decides who attacks it. Its men have about this Morale now, and usually.
     pub(crate) fn in_the_sector(
+        land: Land,
         seed: u64,
         now: u64,
         men: usize,
@@ -328,7 +337,13 @@ impl War {
         relations: Relations,
         leader: (Skills, f32),
     ) -> Self {
-        let mut war = Self::with(Location::SUMMA, seed, Post::PlatoonLeader, Some(relations));
+        let mut war = Self::with(
+            land,
+            Location::SUMMA,
+            seed,
+            Post::PlatoonLeader,
+            Some(relations),
+        );
         war.steps = now;
         let nerves = Nerves::new(usual, relations.fear);
         war.battle = Battle::in_the_sector(men, morale, nerves, &mut war.random);
@@ -631,7 +646,13 @@ impl War {
         let mut random = self.random.clone();
         let fell = self.battle.leader().fallen;
         let seed = random.next_u64();
-        let mut next = Self::with(self.links.location, seed, self.post, Some(relations));
+        let mut next = Self::with(
+            self.dispatches.land(),
+            self.links.location,
+            seed,
+            self.post,
+            Some(relations),
+        );
         if !fell && !self.in_charge.awaits_a_replacement() {
             next.in_charge.officer = self.in_charge.officer;
         }

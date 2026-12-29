@@ -2841,6 +2841,7 @@ impl Fighter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
 
     #[test]
     fn a_squad_is_as_seasoned_as_its_own_men() {
@@ -2922,7 +2923,7 @@ mod tests {
             east: 2_000.0,
             north: 2_000.0,
         };
-        battle.works = Works::on(Site::in_the_country(line, 0.0));
+        battle.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         let mut stopped = 0;
         for now in 0..steps_in(120) {
             let before = battle.fighters.clone();
@@ -3310,7 +3311,7 @@ mod tests {
             east: 3_000.0,
             north: 2_300.0,
         };
-        in_the_country.works = Works::on(Site::in_the_country(line, 0.0));
+        in_the_country.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         in_the_country.step(0, random);
         assert!(soviets(&in_the_country).all(|man| man.cuts.is_none()));
     }

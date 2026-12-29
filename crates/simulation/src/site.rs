@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ground::LINE;
 use crate::terrain::Point;
-use crate::{Ground, Spot, Strongpoint, Terrain};
+use crate::{Ground, Land, Spot, Strongpoint};
 
 /// How far a trench reaches to either side of the line that the map shows, in metres.
 const HALF_A_TRENCH: f32 = 2.5;
@@ -13,6 +13,7 @@ const HALF_A_TRENCH: f32 = 2.5;
 /// measured from its middle, with the enemy towards -z.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Site {
+    land: Land,
     middle: Point,
     /// Where -z is, as a bearing in radians to the right of north.
     facing: f32,
@@ -24,8 +25,9 @@ pub(crate) const SOUTH: f32 = PI;
 
 impl Site {
     /// Ground without any works, where a platoon here has its line and looks this way.
-    pub(crate) fn in_the_country(line: Point, facing: f32) -> Self {
+    pub(crate) fn in_the_country(land: Land, line: Point, facing: f32) -> Self {
         let ahead = Self {
+            land,
             middle: line,
             facing,
             is_built: false,
@@ -37,10 +39,10 @@ impl Site {
     }
 
     /// A strongpoint whose trench runs through here. It faces wherever the trench does.
-    pub(crate) fn strongpoint(line: Point) -> Self {
+    pub(crate) fn strongpoint(land: Land, line: Point) -> Self {
         Self {
             is_built: true,
-            ..Self::in_the_country(line, Terrain::trench_faces(line))
+            ..Self::in_the_country(land, line, land.ground.trench_faces(line))
         }
     }
 
@@ -65,6 +67,16 @@ impl Site {
             east: self.middle.east + cos * spot.x - sin * spot.z,
             north: self.middle.north - sin * spot.x - cos * spot.z,
         }
+    }
+
+    /// The same, or the nearest place there is ground.
+    pub(crate) fn here(&self, spot: Spot) -> Point {
+        self.land.ground.within(self.point(spot))
+    }
+
+    /// The Sector that this ground is in.
+    pub(crate) fn land(&self) -> Land {
+        self.land
     }
 
     /// Where a point on the map is on this ground.
@@ -109,20 +121,20 @@ impl Site {
 
     /// Whether men can hide among trees or houses at a spot.
     pub(crate) fn has_cover(&self, spot: Spot) -> bool {
-        let ground = Terrain::exactly(self.point(spot).within_the_map());
+        let ground = self.land.ground.exactly(self.here(spot));
         matches!(ground, Ground::Woods | Ground::Village)
     }
 
     /// Whether a spot is in a trench.
     pub(crate) fn is_in_a_trench(&self, spot: Spot) -> bool {
-        Terrain::from_a_trench(self.point(spot)) <= HALF_A_TRENCH
+        self.land.ground.from_a_trench(self.point(spot)) <= HALF_A_TRENCH
     }
 }
 
 impl Strongpoint {
     /// The ground that its platoon fights on.
-    pub fn ground(&self) -> Site {
-        Site::strongpoint(self.at)
+    pub fn site(&self, land: Land) -> Site {
+        Site::strongpoint(land, self.at)
     }
 }
 
@@ -142,9 +154,9 @@ mod tests {
         fn a_spot_stays_where_it_is_on_any_other_ground(
             x in -97_f32..97.0, z in -97_f32..97.0, one in -PI..PI, other in -PI..PI
         ) {
-            let one = Site::in_the_country(HERE, one);
+            let one = Site::in_the_country(Land::summa(), HERE, one);
             let there = Point { east: 3_050.0, north: 2_260.0 };
-            let other = Site::in_the_country(there, other);
+            let other = Site::in_the_country(Land::summa(), there, other);
             let (spot, same) = (Spot::new(x, z), other.moved(one.moved(Spot::new(x, z), &other), &one));
             prop_assert!(spot.distance(same) < 0.02);
             let (a, b) = (one.drawn(spot), other.drawn(one.moved(spot, &other)));
@@ -165,13 +177,13 @@ mod tests {
                 north: HERE.north + there.1,
             };
             assert!((Site::bearing(HERE, there).abs() - facing).abs() < 1e-4);
-            let site = Site::in_the_country(HERE, Site::bearing(HERE, there));
+            let site = Site::in_the_country(Land::summa(), HERE, Site::bearing(HERE, there));
             assert!(site.line().distance(HERE) < 0.01);
             let ahead = site.spot(there);
             assert!(ahead.x.abs() < 0.01 && (ahead.z - (LINE - 50.0)).abs() < 0.01);
         }
         // Someone who looks east while they face east is drawn looking to the left of south.
-        let site = Site::in_the_country(HERE, PI / 2.0);
+        let site = Site::in_the_country(Land::summa(), HERE, PI / 2.0);
         assert!((site.turn() - PI / 2.0).abs() < 1e-5);
         let ahead = site.way(Spot::new(-1.0, 0.0));
         assert!(ahead.x.abs() < 1e-2 && (ahead.z + 1.0).abs() < 1e-2);

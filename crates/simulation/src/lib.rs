@@ -6,6 +6,7 @@ mod army;
 mod bands;
 mod battle;
 mod battlefield;
+mod bearings;
 mod bullet;
 mod causes;
 mod clock;
@@ -38,6 +39,7 @@ mod save;
 mod scene;
 mod sector;
 mod session;
+mod setting;
 mod shelling;
 mod site;
 mod skill;
@@ -86,6 +88,7 @@ pub use sector::{
     Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
 };
 pub use session::Session;
+pub use setting::{Land, Setting};
 pub use shelling::Crater;
 pub use site::Site;
 pub use skill::{PlayerSkills, Seasoning};

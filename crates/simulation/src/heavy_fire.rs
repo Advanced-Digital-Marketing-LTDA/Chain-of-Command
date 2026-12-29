@@ -329,6 +329,7 @@ fn shells_in_a_piece() -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
     use crate::soviets::Group;
@@ -499,7 +500,7 @@ mod tests {
     #[test]
     fn what_other_fights_fire_strikes_this_one() {
         let mut battle = a_tank();
-        battle.works.tank_gun = Some(crate::tank_gun::at_first()[0].1);
+        battle.works.tank_gun = Some(crate::tank_gun::at_first(Land::summa())[0].1);
         battle.crossfire.strikes = vec![
             Blow::Bursts(away(3.0), 1.0),
             Blow::StopsATank(0),
@@ -521,7 +522,7 @@ mod tests {
     #[test]
     fn others_see_tanks_that_run_and_a_gun_that_has_fired() {
         let mut battle = a_tank();
-        battle.works.tank_gun = Some(crate::tank_gun::at_first()[0].1);
+        battle.works.tank_gun = Some(crate::tank_gun::at_first(Land::summa())[0].1);
         assert!(battle.fires_far());
         let tank = (Hard::Tank(0, Model::T26), HERE);
         assert_eq!(battle.hard_targets(NOON), [tank]);
@@ -558,9 +559,12 @@ mod tests {
             north: at.north - metres,
             ..at
         };
-        let mut attackers = Group::arriving(50, 0, south(100.0));
+        let mut attackers = Group::arriving(Land::summa(), 50, 0, south(100.0));
         attackers.fights = fights;
-        sector.army.groups = vec![Group::arriving(100, 10, south(metres)), attackers];
+        sector.army.groups = vec![
+            Group::arriving(Land::summa(), 100, 10, south(metres)),
+            attackers,
+        ];
         sector
     }
 

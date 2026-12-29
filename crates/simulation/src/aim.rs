@@ -131,13 +131,14 @@ impl Battle {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::Land;
     use crate::battle::Role;
     use crate::morale::Morale;
     use crate::skill::Skills;
     use crate::tank::{Tank, TankState};
     use crate::war::steps_in;
     use crate::wounds::Part;
-    use crate::{Fighter, Point, Side, Site, Terrain, Works};
+    use crate::{Fighter, Point, Side, Site, Works};
 
     /// The player alone in the open, looking towards -z.
     pub(crate) fn alone() -> Battle {
@@ -254,7 +255,11 @@ pub(crate) mod tests {
 
     /// The player on open ground, looking at the belt of the first man of this group 20 metres ahead.
     fn in_front_of(change: impl Fn(&mut Formation)) -> (Battle, Look, Formation) {
-        let site = Site::in_the_country(Point::from(Terrain::HEADQUARTERS), 0.0);
+        let site = Site::in_the_country(
+            Land::summa(),
+            Point::from(Land::summa().ground.headquarters),
+            0.0,
+        );
         let mut battle = alone();
         let there = Spot::new(0.0, battle.player().spot.z - 20.0);
         let mut group = Formation {

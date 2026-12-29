@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::{Battle, Event, Fighter};
 use crate::causes::who;
 use crate::ground::LINE;
@@ -13,7 +14,7 @@ use crate::tank::{Model, STAYS_ENGAGED};
 use crate::terrain::Point;
 use crate::trace::{What, Who};
 use crate::war::steps_in;
-use crate::{Place, SeededRandom, Spot, Terrain};
+use crate::{Place, SeededRandom, Spot};
 
 /// A 37 mm shell with its case and its part of the crate, in kg.
 const ITS_SHELL_WEIGHS: f32 = 2.0;
@@ -194,8 +195,9 @@ impl Battle {
 }
 
 /// Where the regiment has its two guns: in the strongpoints of the main line by the two main roads.
-pub(crate) fn at_first() -> Vec<(Point, TankGun)> {
-    Terrain::by_the_main_roads()
+pub(crate) fn at_first(land: Land) -> Vec<(Point, TankGun)> {
+    land.ground
+        .by_the_main_roads()
         .map(|at| (at, TankGun::new()))
         .to_vec()
 }
@@ -483,7 +485,12 @@ mod tests {
         let platoon = &mut sector.units[1].platoons[2];
         (platoon.men, platoon.at) = (men, at);
         let north = at.north - away;
-        sector.army.groups = vec![Group::arriving(0, tanks, Point { north, ..at })];
+        sector.army.groups = vec![Group::arriving(
+            Land::summa(),
+            0,
+            tanks,
+            Point { north, ..at },
+        )];
         sector
     }
 
@@ -491,7 +498,11 @@ mod tests {
     fn the_regiment_has_two_guns_by_its_main_roads() {
         let guns = Sector::new(1).tank_guns;
         assert_eq!(guns.len(), 2);
-        let strongpoints: Vec<Point> = Terrain::strongpoints().map(|it| it.at).collect();
+        let strongpoints: Vec<Point> = Land::summa()
+            .ground
+            .strongpoints()
+            .map(|it| it.at)
+            .collect();
         for ((at, _), road) in guns.iter().zip([3_375.0, 5_560.0]) {
             assert!(strongpoints.contains(at));
             assert!(

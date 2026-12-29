@@ -3,7 +3,7 @@
 use crate::convoys::LostTruck;
 use crate::morale::Morale;
 use crate::platoon::Platoon;
-use crate::sector::{COMPANIES, Sector};
+use crate::sector::Sector;
 use crate::soviets::Doing;
 use crate::terrain::Point;
 use crate::trace::{EventId, FightResult, Move, Shape, Thing, Trace, What, Who};
@@ -36,12 +36,6 @@ pub(crate) fn who((unit, index): Which) -> Who {
 
 pub(crate) fn at(place: Place) -> Thing {
     Thing::At(place.east, place.north)
-}
-
-pub(crate) fn number_of(point: &StrategicPoint) -> usize {
-    let mut all = StrategicPoint::ALL.iter();
-    all.position(|other| other.place == point.place)
-        .expect("it is one of them")
 }
 
 fn shape(men: usize, tanks: usize, morale: Morale) -> Shape {
@@ -127,7 +121,7 @@ impl Sector {
         for thing in [Thing::Day, Thing::Depots, Thing::Plan] {
             self.trace.is_because(thing, [id]);
         }
-        for unit in 0..COMPANIES {
+        for unit in 0..self.units.len() {
             let company = Who::Company(unit);
             for thing in [
                 Thing::Post(company),
@@ -692,7 +686,8 @@ impl Sector {
         let taker = taker.expect("someone has taken it");
         let because = self.trace.why(Thing::Post(taker));
         let id = self.happens(taker, What::TakesPoint(holder, point.place), because);
-        self.trace.is_because(Thing::Point(number_of(point)), [id]);
+        self.trace
+            .is_because(Thing::Point(self.land.number_of(point)), [id]);
         id
     }
 
@@ -880,7 +875,7 @@ impl Sector {
             return;
         }
         if is_cut_off {
-            let points = (0..StrategicPoint::ALL.len()).map(Thing::Point);
+            let points = (0..self.land.points.len()).map(Thing::Point);
             let told = [Thing::Sightings, Thing::Told(Who::Company(unit))];
             let because = self.trace.why_all(points.chain(told));
             let id = self.happens(Who::Company(unit), What::NoWayThrough, because);
@@ -892,7 +887,7 @@ impl Sector {
 
     /// What can have decided the battle or the day.
     pub(crate) fn what_counts(&self) -> Vec<EventId> {
-        let points = (0..StrategicPoint::ALL.len()).map(Thing::Point);
+        let points = (0..self.land.points.len()).map(Thing::Point);
         let losses = (0..self.units.len()).map(Thing::Losses);
         self.trace.why_all(points.chain(losses).chain([Thing::Day]))
     }
@@ -935,10 +930,10 @@ impl Sector {
     }
 
     pub(crate) fn depot_is_lost(&mut self, side: Side, place: Point, trucks: Vec<LostTruck>) {
-        let points = StrategicPoint::ALL.iter();
+        let points = self.land.setting().points.iter();
         let mut points = points.filter(|point| Point::from(point.place) == place);
         let point = points.next().expect("a depot is at a point");
-        let because = self.trace.why(Thing::Point(number_of(point)));
+        let because = self.trace.why(Thing::Point(self.land.number_of(point)));
         let what = What::DepotIsLost(side, point.place);
         let id = self.happens(Self::staff_of(side), what, because);
         self.trucks_are_lost(trucks, &[id]);
@@ -1053,6 +1048,7 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
     use crate::{Priority, SectorCommand};
 
     const COMPANY: Who = Who::Company(1);
@@ -1232,7 +1228,7 @@ mod tests {
         let group = (0..sector.army.groups.len()).find(|it| sector.army.groups[*it].is_there());
         let group = group.expect("some have come");
         let us = Who::Soviets(group);
-        let place = StrategicPoint::ALL[0].place;
+        let place = Land::summa().setting().points[0].place;
         let told = sector.soviets_told();
         sector.army.groups[group].told = Some((10, place));
         sector.soviets_are_told(&told);
