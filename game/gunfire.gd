@@ -107,7 +107,9 @@ func _tracer(from: Vector3, to: Vector3, part: float, wide: float) -> Transform3
 	var tail := from.lerp(to, maxf(0.0, part - TRACER))
 	var head := from.lerp(to, part + 0.02)
 	var along := head - tail
-	return Transform3D(Basis.looking_at(along).scaled_local(Vector3(wide, wide, along.length())), (tail + head) / 2.0)
+	# Someone right below the muzzle is shot straight down.
+	var up := Vector3.RIGHT if along.cross(Vector3.UP).is_zero_approx() else Vector3.UP
+	return Transform3D(Basis.looking_at(along, up).scaled_local(Vector3(wide, wide, along.length())), (tail + head) / 2.0)
 
 
 func _sized(at: Vector3, size: float) -> Transform3D:

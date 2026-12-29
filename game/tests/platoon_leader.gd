@@ -6,7 +6,7 @@ var _last_seen: Array[Transform3D] = []
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 4
+	war_seed = 14
 
 
 func play() -> void:
