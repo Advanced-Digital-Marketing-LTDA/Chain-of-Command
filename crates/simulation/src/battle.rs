@@ -1935,15 +1935,16 @@ impl Battle {
                 }
                 Role::Soviet(_) => self.attackers_way(&fighter),
             };
+            let stands = fighter.spot == goal || fighter.stops_to_shoot(now);
             // Nobody runs on the march.
-            let runs = self.on_the_way.is_none() && pace > MARCH && fighter.spot != goal;
+            let runs = self.on_the_way.is_none() && pace > MARCH && !stands;
             let pace = if runs {
                 fighter.out_of_breath(pace)
             } else {
                 pace
             };
             fighter.breathes(runs && pace > TIRES_FROM);
-            if !fighter.stops_to_shoot(now) {
+            if !stands {
                 fighter.move_towards(goal, pace);
             }
             self.fighters[index] = fighter;
@@ -2713,6 +2714,29 @@ mod tests {
         }
         assert!(battle.player_breath() > 0.99);
         assert!((runs(&mut battle, 10) - 35.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn attackers_get_their_breath_back_while_they_stop_to_shoot() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(50, 0, random);
+        let line = crate::Point {
+            east: 2_000.0,
+            north: 2_000.0,
+        };
+        battle.works = Works::on(Site::in_the_country(line, 0.0));
+        let mut stopped = 0;
+        for now in 0..steps_in(120) {
+            let before = battle.fighters.clone();
+            battle.step(now, random);
+            for (man, before) in battle.fighters.iter().zip(&before) {
+                if man.role.is_soviet() && !man.fallen && man.spot == before.spot {
+                    assert!(man.breath >= before.breath);
+                    stopped += usize::from(before.breath < 1.0);
+                }
+            }
+        }
+        assert!(stopped > 0);
     }
 
     #[test]
