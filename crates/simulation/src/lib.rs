@@ -80,7 +80,7 @@ pub use sector::{
 pub use session::Session;
 pub use shelling::Crater;
 pub use site::Site;
-pub use skill::Seasoning;
+pub use skill::{PlayerSkills, Seasoning};
 pub use soviets::Group;
 pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use squad_drill::{Judgement, SquadDrill};

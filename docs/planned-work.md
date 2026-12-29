@@ -6,7 +6,6 @@ Everything planned for the game that isn't finished, in one place. Each line lin
 
 | Step | What is left |
 | --- | --- |
-| [13. Death and Replacements](pilot-plan.md#13-death-and-replacements) | All of it |
 | [14. Look and sound](pilot-plan.md#14-look-and-sound) | All of it |
 | [15. Playtest](pilot-plan.md#15-playtest) | All of it |
 

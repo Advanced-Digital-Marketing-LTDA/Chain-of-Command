@@ -154,7 +154,9 @@ Ammunition, food, fuel and winter equipment travel by truck from depots on the r
 
 ### 13. Death and Replacements
 
-A player whose character is killed, removed or executed is at once in the nearest living character at the same level, with no Skills, experience, Standing or Trust. Permanent death is the default, and free reloading is a choice at the start.
+**Built on 29 December 2026.** [Skill and experience](skill-and-experience.md#starting-from-zero) has the numbers.
+
+A player whose character is killed, removed or executed is at once in the nearest living character at the same level, with no Skills, experience, Standing or Trust. Skills such as aim and stamina grow during the War. Permanent death is the default, and free reloading is a choice at the start.
 
 **Done when:** losing a veteran hurts, and the next character can still win.
 

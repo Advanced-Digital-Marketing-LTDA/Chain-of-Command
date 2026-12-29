@@ -1,19 +1,26 @@
 use crate::{
     Alert, Clock, Command, Formation, Front, Hit, Look, Post, SaveError, Seat, Sector,
-    SectorCommand, Spot, War, save,
+    SectorCommand, Spot, War,
+    save::{self, Rules},
 };
 
 /// One War being played, and the clock that drives it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub clock: Clock,
+    rules: Rules,
     front: Box<Front>,
 }
 
 impl Session {
+    /// A War in which death is permanent.
     pub fn new(seed: u64, post: Post) -> Self {
         Self {
             clock: Clock::new(false),
+            rules: Rules {
+                seed,
+                reloads: false,
+            },
             front: Box::new(match post {
                 Post::SquadLeader => Front::of_a_squad_leader(seed),
                 Post::PlatoonLeader => Front::new(seed),
@@ -22,14 +29,34 @@ impl Session {
         }
     }
 
+    /// The same War, in which the player can go back to an earlier save at any time.
+    #[must_use]
+    pub fn with_reloads(mut self) -> Self {
+        self.rules.reloads = true;
+        self
+    }
+
+    /// Whether the player can go back to an earlier save of this War. Otherwise death is permanent.
+    pub fn reloads(&self) -> bool {
+        self.rules.reloads
+    }
+
+    /// Whether this is a save of this War.
+    pub fn is_saved_in(&self, text: &str) -> bool {
+        save::seed_of(text).is_ok_and(|seed| seed == self.rules.seed)
+    }
+
     /// Goes on to the next day of the War. A Platoon Leader whose day ended early may learn that the
-    /// battle was won or lost before midnight, and then there is no next day.
-    pub fn next_day(&mut self) {
+    /// battle was won or lost before midnight, and then there is no next day. Returns whether the player
+    /// is someone else now, because they fell or were punished with Removal or Execution.
+    pub fn next_day(&mut self) -> bool {
         assert_eq!(self.sector().winner(), None, "the battle goes on");
+        let loses_the_post = self.front.loses_the_post();
         let goes_on = self.front.next_day();
         let is_won = self.sector().winner().is_some();
         assert!(goes_on || is_won, "the day is over");
         self.clock = Clock::new(true);
+        goes_on && loses_the_post && self.front.starts_over()
     }
 
     pub fn post(&self) -> Post {
@@ -95,10 +122,14 @@ impl Session {
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal
-    /// speed.
+    /// speed. If the player falls, they are someone else at once, and the War waits until they are ready.
     pub fn advance(&mut self, real_seconds: f64) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
             let alerts = self.front.step();
+            if self.front.replaces_the_fallen() {
+                self.clock = Clock::new(true);
+                return vec![Alert::Replaced];
+            }
             if !alerts.is_empty() {
                 self.clock.slow_down();
                 return alerts;
@@ -108,14 +139,16 @@ impl Session {
     }
 
     pub fn save(&self) -> String {
-        save::write(&self.front)
+        save::write(self.rules, &self.front)
     }
 
     /// Opens a saved War, paused so the player can get their bearings.
     pub fn load(text: &str) -> Result<Self, SaveError> {
+        let (rules, front) = save::read(text)?;
         Ok(Self {
             clock: Clock::new(true),
-            front: Box::new(save::read(text)?),
+            rules,
+            front: Box::new(front),
         })
     }
 }
@@ -123,6 +156,53 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_war_waits_once_a_fallen_player_is_someone_else() {
+        let mut session = Session::new(1, Post::PlatoonLeader);
+        session.front.war.battle.fighters[0].fallen = true;
+        assert_eq!(session.advance(0.25), [Alert::Replaced]);
+        assert!(session.clock.paused());
+        assert_eq!(session.war().player_relations().standing, 0);
+        assert_eq!(session.advance(0.25), []);
+    }
+
+    #[test]
+    fn whoever_has_lost_the_post_by_midnight_goes_on_as_someone_else() {
+        let mut fell = 0;
+        for seed in 0..12 {
+            let mut session = Session::new(seed, Post::PlatoonLeader);
+            let front = &mut session.front;
+            // Without the session, the fallen stay who they are until midnight.
+            while front.war().ending().is_none() {
+                front.step();
+            }
+            let (loses, before) = (front.loses_the_post(), front.platoon());
+            fell += usize::from(front.war().battle().player().fallen);
+            if session.sector().winner().is_some() {
+                continue;
+            }
+            let is_someone_else = session.next_day();
+            if session.sector().winner().is_none() {
+                assert_eq!(is_someone_else, loses);
+                let standing = session.war().player_relations().standing;
+                assert_eq!(standing == 0, loses, "{seed}: {before:?} {standing}");
+            }
+        }
+        assert!((1..12).contains(&fell), "{fell}");
+    }
+
+    #[test]
+    fn a_save_knows_its_war_and_whether_death_is_permanent() {
+        let post = Post::PlatoonLeader;
+        let (permanent, free) = (Session::new(1, post), Session::new(2, post).with_reloads());
+        let (first, second) = (permanent.save(), free.save());
+        assert!(permanent.is_saved_in(&first) && !permanent.is_saved_in(&second));
+        assert!(!permanent.is_saved_in("nothing") && !permanent.is_saved_in(r#"{"version":8}"#));
+        let reloads = |text: &str| Session::load(text).unwrap().reloads();
+        assert!(!reloads(&first) && reloads(&second));
+        assert!(Session::load(&second).unwrap().is_saved_in(&second));
+    }
 
     #[test]
     fn a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over() {

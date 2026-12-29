@@ -70,7 +70,7 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - A Division General can execute a Platoon Leader at any time. If the Platoon Leader had done nothing wrong, it also lowers Trust in every unit and the Division General's own Standing.
 - An AI Division General punishes in steps: a warning, worse support, Removal, then Execution. Each has their own harshness, and only harsh ones execute.
 - Every lie, abandoned line or disobedience they find out about makes the next step more likely. Good conduct reverses the steps one at a time, over months.
-- A player who is removed or executed continues at once as a Replacement.
+- A player who is removed or executed goes on as the nearest leader at the same level, [from zero](skill-and-experience.md#starting-from-zero).
 - Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.
 
 ## Units under a Division General

@@ -33,12 +33,18 @@ struct WarSession {
 
 #[godot_api]
 impl WarSession {
-    /// Starts a War in one of the Posts that `post()` names.
+    /// Starts a War in one of the Posts that `post()` names. Death is permanent, unless the player may go
+    /// back to earlier saves of it.
     #[func]
-    fn start(seed: i64, post: GString) -> Gd<Self> {
+    fn start(seed: i64, post: GString, reloads: bool) -> Gd<Self> {
         let post = by_name(&post, &player::POSTS, player::post_name);
+        let session = Session::new(seed.cast_unsigned(), post);
         Gd::from_object(Self {
-            session: Session::new(seed.cast_unsigned(), post),
+            session: if reloads {
+                session.with_reloads()
+            } else {
+                session
+            },
             others: Others::default(),
             trucks: Trucks::default(),
         })
@@ -49,10 +55,23 @@ impl WarSession {
         self.session.post() == Post::BranchGeneral
     }
 
-    /// Goes on to the next day, once this one is over. Afterwards there may be a winner instead.
+    /// Goes on to the next day, once this one is over. Afterwards there may be a winner instead. Returns
+    /// whether the player is someone else now, because they fell or lost their Post.
     #[func]
-    fn next_day(&mut self) {
-        self.session.next_day();
+    fn next_day(&mut self) -> bool {
+        self.session.next_day()
+    }
+
+    /// Whether the player can go back to an earlier save of this War. Otherwise death is permanent.
+    #[func]
+    fn reloads(&self) -> bool {
+        self.session.reloads()
+    }
+
+    /// Whether this is a save of this War.
+    #[func]
+    fn is_saved_in(&self, text: GString) -> bool {
+        self.session.is_saved_in(&text.to_string())
     }
 
     /// Who has won the battle for the sector: finns or soviets. Nothing while it goes on.
@@ -854,6 +873,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::SquadRan => "squad_ran",
         Alert::CaughtLying => "caught_lying",
         Alert::LeaderFell => "leader_fell",
+        Alert::Replaced => "replaced",
         Alert::PlatoonLeaderFell => "platoon_leader_fell",
         Alert::HelpArrived => "help_arrived",
         Alert::NewMenArrived => "new_men_arrived",

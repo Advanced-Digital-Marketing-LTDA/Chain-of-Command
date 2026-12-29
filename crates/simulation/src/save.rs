@@ -5,12 +5,23 @@ use serde::{Deserialize, Serialize};
 use crate::Front;
 
 /// Raise this whenever a change to the War makes older saves unreadable.
-const VERSION: u32 = 26;
+const VERSION: u32 = 27;
 
 #[derive(Serialize)]
 struct SaveRef<'a> {
     version: u32,
+    #[serde(flatten)]
+    rules: Rules,
     war: &'a Front,
+}
+
+/// Which War this is, and what the player chose at its start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Rules {
+    /// The number that the War was started with, which tells its saves from those of others.
+    pub seed: u64,
+    /// Whether the player can go back to an earlier save. Otherwise death is permanent.
+    pub reloads: bool,
 }
 
 #[derive(Deserialize)]
@@ -20,6 +31,8 @@ struct Header {
 
 #[derive(Deserialize)]
 struct Save {
+    #[serde(flatten)]
+    rules: Rules,
     war: Front,
 }
 
@@ -49,16 +62,33 @@ impl From<serde_json::Error> for SaveError {
     }
 }
 
-pub(crate) fn write(war: &Front) -> String {
-    let version = VERSION;
-    serde_json::to_string(&SaveRef { version, war }).expect("a War holds only plain values")
+pub(crate) fn write(rules: Rules, war: &Front) -> String {
+    let save = SaveRef {
+        version: VERSION,
+        rules,
+        war,
+    };
+    serde_json::to_string(&save).expect("a War holds only plain values")
 }
 
-pub(crate) fn read(text: &str) -> Result<Front, SaveError> {
-    let header: Header = serde_json::from_str(text)?;
-    if header.version != VERSION {
-        return Err(SaveError::WrongVersion(header.version));
-    }
+pub(crate) fn read(text: &str) -> Result<(Rules, Front), SaveError> {
+    has_this_version(text)?;
     let save: Save = serde_json::from_str(text)?;
-    Ok(save.war)
+    Ok((save.rules, save.war))
+}
+
+/// The number that the War in this save was started with.
+pub(crate) fn seed_of(text: &str) -> Result<u64, SaveError> {
+    has_this_version(text)?;
+    let rules: Rules = serde_json::from_str(text)?;
+    Ok(rules.seed)
+}
+
+fn has_this_version(text: &str) -> Result<(), SaveError> {
+    let header: Header = serde_json::from_str(text)?;
+    if header.version == VERSION {
+        Ok(())
+    } else {
+        Err(SaveError::WrongVersion(header.version))
+    }
 }

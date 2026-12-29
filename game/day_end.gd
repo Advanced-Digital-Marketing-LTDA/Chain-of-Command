@@ -60,6 +60,7 @@ const SQUAD_PUNISHMENTS: Dictionary[String, String] = {
 	"removal": "The Platoon Leader has removed you.",
 	"execution": "The Platoon Leader has you executed.",
 }
+const GOES_ON := "You go on as the nearest leader at your level, from zero."
 const SERVED := ", and the reason for it was served."
 const NOT_SERVED := ", and the reason for it was not served."
 
@@ -229,7 +230,7 @@ func _punish(war: WarSession, punishment: Callable) -> void:
 ## What the day has done to what others think of the player.
 func _add_relations_of_a_leader(war: WarSession) -> void:
 	if war.player_has_fallen():
-		_stack.add_child(Ui.label("You fell. You carry on as your Replacement."))
+		_stack.add_child(Ui.label("You fell. " + GOES_ON))
 		return
 	var relations := war.relations()
 	var verdict := war.verdict()
@@ -239,7 +240,7 @@ func _add_relations_of_a_leader(war: WarSession) -> void:
 	if verdict.punishment:
 		var replaced: bool = verdict.punishment in ["removal", "execution"]
 		var punishments := SQUAD_PUNISHMENTS if leads_a_squad else PUNISHMENTS
-		_stack.add_child(Ui.label(punishments[verdict.punishment] + (" You carry on as your Replacement." if replaced else "")))
+		_stack.add_child(Ui.label(punishments[verdict.punishment] + (" " + GOES_ON if replaced else "")))
 
 
 func _changed(from: int, by: int) -> String:

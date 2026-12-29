@@ -53,11 +53,29 @@ The sources support the direction, and the 20% is the game's own number:
 
 - Their Skills and experience change what they do themselves: how well they shoot, how hard they are to see and hit, and their own nerve.
 - Their leading steadies their men, and squads follow them faster.
-- A Replacement starts from zero. The men keep their own experience.
+- **Aim** decides how far their shots go astray, **hiding** how often they are hit, and **stamina** how long they can run. All three grow with experience.
+- A Replacement starts [from zero](#starting-from-zero). The men keep their own experience.
+
+### Stamina
+
+- Everyone on both sides loses their breath when they run faster than 2 metres a second. Someone new can run for a minute, a veteran for a minute and a half, and someone who starts from zero for half a minute.
+- Out of breath, they slow down to about 2 metres a second. It takes 90 seconds without running to get all of it back.
+- Nobody loses their breath on the march.
+
+### Starting from zero
+
+When the player's character falls, the player is at once the nearest living leader at the same level: another Platoon Leader, or another Squad Leader, usually in the same platoon. The War pauses until they are ready. After a Removal or an Execution, the same happens at midnight.
+
+- **Skills:** they start at half of what a new Finn has, and catch up with experience. Their nerve is as weak as anyone's.
+- **Standing and Trust** start at 0. Squads take up to 20 seconds to do what they are told, and refuse half of it. A day with few losses brings 10 Trust, so they stop refusing after about three.
+- **Punishment:** until they have earned a Standing of 40 once, only lies and disobedience are punished.
+- **What it costs:** in 60 test attacks by 110 Soviets with three tanks on a platoon whose leader stands still, a veteran whom his squads trust beats 40, a new leader 33 and one who starts from zero 21.
+- **The dead stay dead:** a War in which death is permanent can't go back to an earlier save. Its save is written over when the player falls, loses their Post or closes the game. Saves of other Wars are left alone. Free reloading is a choice at the start of a War.
 
 ## What the player sees
 
 - A Platoon Leader sees a word for each squad: green, seasoned or veteran.
+- Platoon Leaders and Squad Leaders see their own aim, hiding and stamina from 0 to 100. Someone new has 50 and a veteran 100.
 - A Division General sees the officers' service records, and how many fights a company has been through.
 
 ## When it comes

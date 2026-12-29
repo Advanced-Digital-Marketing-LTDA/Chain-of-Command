@@ -205,6 +205,8 @@ pub enum Alert {
     SquadRan,
     /// The player has fallen.
     LeaderFell,
+    /// The player has fallen, and is someone else now.
+    Replaced,
     /// The Platoon Leader of the player's squad has fallen, and a sergeant has taken over.
     PlatoonLeaderFell,
     /// The Platoon Leader has sent the player's squad more men.
@@ -311,13 +313,13 @@ impl War {
         men: usize,
         (morale, usual): (Morale, Morale),
         relations: Relations,
-        leader_experience: f32,
+        leader: (Skills, f32),
     ) -> Self {
         let mut war = Self::with(Location::SUMMA, seed, Post::PlatoonLeader, Some(relations));
         war.steps = now;
         let nerves = Nerves::new(usual, relations.fear);
         war.battle = Battle::in_the_sector(men, morale, nerves, &mut war.random);
-        war.battle.leader_has_experience(leader_experience);
+        war.battle.leader_is(leader);
         war.shelling = Shelling::from(now, &mut war.random);
         war.links.gets_a_radio(now, &mut war.random);
         war.begins_a_day(Task::Hold);
@@ -346,7 +348,7 @@ impl War {
         self.battle
             .new_day(men, Nerves::new(usual, relations.fear), &mut self.random);
         if !is_the_same {
-            self.battle.leader_has_experience(0.0);
+            self.battle.leader_is((Skills::OF_A_NEW_FINN, 0.0));
         }
         self.relations = relations;
         (self.verdict, self.ending) = (None, None);
@@ -418,6 +420,11 @@ impl War {
         self.left_line = None;
         self.men_ran = false;
         self.hesitating.clear();
+    }
+
+    /// The Platoon Leader is this one again.
+    pub(crate) fn leader_is(&mut self, who: (Skills, f32)) {
+        self.battle.leader_is(who);
     }
 
     pub(crate) fn forms_up(&mut self) {
@@ -559,7 +566,7 @@ impl War {
         })
     }
 
-    fn is_followed_by_a_replacement(&self) -> bool {
+    pub(crate) fn is_followed_by_a_replacement(&self) -> bool {
         if self.squad_post.is_some() {
             return self.battle.leader().fallen;
         }
@@ -593,13 +600,12 @@ impl War {
         self.battle.leader_learns_from_defeat();
     }
 
-    /// What the player's character has been through by tomorrow, from 0 to 1. A Replacement starts from
-    /// zero.
-    pub(crate) fn leader_experience_tomorrow(&self) -> f32 {
+    /// Who leads the platoon tomorrow, with what they have been through, from 0 to 1.
+    pub(crate) fn leader_tomorrow(&self) -> (Skills, f32) {
         if self.is_followed_by_a_replacement() {
-            0.0
+            (Skills::OF_A_NEW_FINN, 0.0)
         } else {
-            self.battle.leader().morale.experience()
+            self.battle.leader_brings()
         }
     }
 
