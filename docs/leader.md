@@ -18,6 +18,15 @@ In the Winter War, the Leader starts on the day the War starts. Delaying or prev
 - It can bring weapons and volunteers from other countries, and make peace.
 - Every deal costs something, such as land.
 
+## Automation
+
+Andrew's decision of 29 December 2026. The player can leave parts of the Leader's work to the AI, as in Hearts of Iron 4.
+
+- **Trade and production** each have a switch, on or off.
+- **War and peace** are always up to the player: whether to start a war, whether to end one, and all other diplomacy. The AI never decides these for the player's country, whichever level the player is at.
+
+The generals have [a button of their own](command-levels.md#automation) from phase 2.
+
 ## Losing power
 
 - Public support falls with losses, lost cities and hunger.
