@@ -27,8 +27,8 @@ const IN_REACH_WITHIN: f32 = 2.0 * EDGE + FURTHEST_SHOT;
 const GIVES_UP_AFTER: u64 = steps_in(30 * 60);
 /// A platoon that attacks shoots from this far away, until this many Soviets for each of its men are
 /// left or it has shot for this long. Then it goes in.
-const SHOOTS_FROM: f32 = 45.0;
-const STORMS_AGAINST: f32 = 0.5;
+const SHOOTS_FROM: f32 = 55.0;
+const STORMS_AGAINST: f32 = 0.45;
 const SHOOTS_FOR: u64 = steps_in(5 * 60);
 /// The leader of a platoon that attacks stays this far behind the place it goes for.
 const LEADS_FROM: f32 = 20.0;
