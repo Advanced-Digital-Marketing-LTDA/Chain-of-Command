@@ -2182,6 +2182,7 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
 
@@ -2853,5 +2854,109 @@ mod tests {
             assert_eq!(unit.carrier(cut(now)), Carrier::Radio);
             assert_eq!(unit.asks_for_radio(cut(now)), None);
         }
+    }
+
+    #[test]
+    fn a_company_shares_its_rounds_among_its_platoons_and_loses_those_they_take() {
+        let mut sector = alone(LINE, from_the_line(0.0, -100.0), 0);
+        let which = (1, 2);
+        sector.units[1].platoons[0].men = 120;
+        let all = sector.units[1].stores.rounds();
+        assert_eq!(
+            sector.rounds_for(which),
+            Rations {
+                ours: (all / 4.0) as u32,
+                theirs: 0
+            }
+        );
+        sector.takes_rounds(
+            which,
+            Rations {
+                ours: 400,
+                theirs: 10,
+            },
+        );
+        assert!((sector.units[1].stores.rounds() - all + 400.0).abs() < 0.1);
+        sector.begin_fights();
+        assert!(sector.platoon(which).is_fighting());
+        let theirs = sector.army.groups[0].stores.rounds();
+        assert_eq!(sector.rounds_for(which).theirs, theirs as u32);
+        sector.takes_rounds(
+            which,
+            Rations {
+                ours: 0,
+                theirs: 400,
+            },
+        );
+        assert!((sector.army.groups[0].stores.rounds() - theirs + 400.0).abs() < 0.1);
+        assert_eq!(sector.fire_of(which), Odds::EVEN);
+        sector.army.groups[0].stores.goods = Goods::default();
+        assert_eq!(
+            sector.fire_of(which),
+            Odds {
+                ours: 1.0,
+                theirs: 0.0
+            }
+        );
+        sector.units[1].stores.goods = Goods::default();
+        assert_eq!(
+            sector.fire_of(which),
+            Odds {
+                ours: 0.0,
+                theirs: 0.0
+            }
+        );
+    }
+
+    #[test]
+    fn a_fight_uses_up_the_rounds_of_both_sides() {
+        let mut sector = Sector::new(1);
+        let shooting = |sector: &Sector| {
+            sector.every_platoon().find_map(|which| {
+                let platoon = sector.platoon(which);
+                let fight = platoon.fight.as_ref()?;
+                let (ours, theirs) = fight.rounds_fired(platoon.men);
+                (ours > 0.0 && theirs > 0.0).then_some((which.0, fight.group))
+            })
+        };
+        while shooting(&sector).is_none() {
+            assert!(!sector.is_day_over());
+            sector.step();
+        }
+        let (unit, group) = shooting(&sector).unwrap();
+        let left = |sector: &Sector| {
+            let stores = [
+                &sector.units[unit].stores,
+                &sector.army.groups[group].stores,
+            ];
+            stores.map(Stores::rounds)
+        };
+        let before = left(&sector);
+        for _ in 0..steps_in(30) {
+            sector.step();
+        }
+        let after = left(&sector);
+        for side in 0..2 {
+            let used = before[side] - after[side];
+            assert!((10.0..2_000.0).contains(&used), "{before:?} {after:?}");
+        }
+    }
+
+    #[test]
+    fn new_men_wait_until_the_player_can_take_them_in_or_leaves() {
+        let mut sector = Sector::new(1);
+        let platoon = &mut sector.units[1].platoons[2];
+        (platoon.men, platoon.by_hand) = (28, true);
+        assert!((0..12).all(|_| sector.man_joins(1)));
+        // It is full then, and so are the others.
+        assert!(!sector.man_joins(1));
+        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (28, 12));
+        let mut other = sector.clone();
+        assert_eq!(
+            (other.men_join_by_hand(), other.men_join_by_hand()),
+            (12, 0)
+        );
+        sector.those_who_wait_join();
+        assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (40, 0));
     }
 }

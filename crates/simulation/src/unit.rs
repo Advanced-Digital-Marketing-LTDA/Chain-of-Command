@@ -1096,6 +1096,7 @@ impl Unit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Good;
     use crate::Sector;
 
     #[test]
@@ -1469,5 +1470,66 @@ mod tests {
         unit.new_day(report.arrives_at + 1, unit.regard, &mut random);
         let (men, losses) = unit.told_strength(report.arrives_at + 1);
         assert_eq!((men, losses), (MEN - 7, 7));
+    }
+
+    #[test]
+    fn a_commander_writes_what_there_is_unless_they_are_afraid_or_do_not_trust_the_general() {
+        let kept = Goods::kept_by(MEN, 0);
+        let part = |goods: Goods| goods[Good::Food] / kept[Good::Food];
+        for (trust, afraid, has, writes) in [
+            (30, false, 1.0, 1.0),
+            (29, false, 1.0, 0.6),
+            (29, true, 0.1, 0.6),
+            (50, true, 0.8, 0.8),
+            (50, false, 0.1, 0.1),
+        ] {
+            let mut unit = Sector::new(1).units()[1].clone();
+            unit.regard.trust = trust;
+            let regard = Regard::new(50, if afraid { 100 } else { 0 });
+            unit.in_charge
+                .sleeps_on_it(regard, &mut SeededRandom::new(1));
+            assert_eq!(unit.in_charge.hides_trouble(), afraid);
+            unit.stores.goods = kept.times(has);
+            let written = part(unit.writes_of_goods(MEN));
+            assert!(
+                (written - writes).abs() < 1e-4,
+                "{trust} {afraid}: {written}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_company_asks_for_supplies_again_after_three_hours() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        let hour = steps_in(60 * 60);
+        assert!(!unit.asks_for_supplies(0));
+        unit.stores.goods[Good::Winter] = 0.0;
+        let asked: Vec<u64> = (0..8)
+            .filter(|now| unit.asks_for_supplies(now * hour))
+            .collect();
+        assert_eq!(asked, [0, 3, 6]);
+        unit.platoons.iter_mut().for_each(|it| it.men = 0);
+        assert!(!unit.asks_for_supplies(100 * hour));
+    }
+
+    #[test]
+    fn men_without_food_and_warmth_lose_morale_and_fall_sick_unless_the_player_leads_them() {
+        let mut unit = Sector::new(1).units()[1].clone();
+        let random = &mut SeededRandom::new(1);
+        let usual = unit.usual_morale(Mastery::FINNS_AT_SUMMA);
+        unit.platoons[0].by_hand = true;
+        unit.stores.goods = Goods::default();
+        for _ in 0..24 * 60 {
+            unit.lives_on_its_stores(1.0, random);
+        }
+        assert!(unit.usual_morale(Mastery::FINNS_AT_SUMMA).left() + 0.1 < usual.left());
+        let [first, others @ ..] = &unit.platoons[..] else {
+            panic!("a company has platoons");
+        };
+        assert_eq!(first.men, PLATOON);
+        // Half of one in ten on the first day, on average.
+        let left: usize = others.iter().map(|it| it.men).sum();
+        let sick = others.len() * PLATOON - left;
+        assert!((3..25).contains(&sick), "{sick}");
     }
 }

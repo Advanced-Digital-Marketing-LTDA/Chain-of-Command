@@ -2696,4 +2696,108 @@ mod tests {
             assert_eq!(battle.works.gaps().len(), gaps);
         }
     }
+
+    fn quiet_platoon(random: &mut SeededRandom) -> Battle {
+        let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
+        Battle::in_the_sector(40, Morale::usual(50, 1.0), nerves, random)
+    }
+
+    #[test]
+    fn men_fill_their_pockets_only_with_what_their_company_has() {
+        let battle = &mut quiet_platoon(&mut SeededRandom::new(1));
+        let all = |battle: &Battle| battle.fighters.iter().map(|it| it.kit.spare()).sum::<u32>();
+        let full = all(battle);
+        battle.fill_their_pockets();
+        assert_eq!(battle.takes_stock(), Rations::default());
+        battle.has_only(Odds {
+            ours: 0.0,
+            theirs: 0.5,
+        });
+        assert_eq!((all(battle), battle.soviets_bring), (0, 0.5));
+        battle.rations = Rations {
+            ours: 500,
+            theirs: 0,
+        };
+        battle.fill_their_pockets();
+        let brought = battle.takes_stock();
+        assert_eq!(
+            (brought.ours + battle.rations.ours, brought.theirs),
+            (500, 0)
+        );
+        assert_eq!(all(battle), brought.ours);
+        assert!(brought.ours > 400);
+        assert_eq!(battle.takes_stock(), Rations::default());
+        battle.rations = Rations::PLENTY;
+        battle.fill_their_pockets();
+        assert_eq!(all(battle), full);
+    }
+
+    #[test]
+    fn nobody_fires_without_rounds() {
+        let random = &mut SeededRandom::new(1);
+        for (ours, theirs) in [(false, true), (true, false)] {
+            let mut battle = attacked(50, 0, random);
+            for squad in 0..battle.squads() {
+                battle.keep_down(squad, false);
+            }
+            let part = |has: bool| if has { 1.0 } else { 0.0 };
+            let rounds = |has: bool| if has { u32::MAX } else { 0 };
+            battle.has_only(Odds {
+                ours: part(ours),
+                theirs: part(theirs),
+            });
+            battle.rations = Rations {
+                ours: rounds(ours),
+                theirs: rounds(theirs),
+            };
+            let mut fired = [0; 2];
+            for now in 0..steps_in(120) {
+                battle.step(now, random);
+                for shot in battle.shots.iter().filter(|shot| shot.at == now) {
+                    // Hand to hand and with grenades they fight on.
+                    let is_close = shot.from.distance(shot.to) < 3.0;
+                    if is_close || shot.weapon == Weapon::Grenade {
+                        continue;
+                    }
+                    let near = |man: &&Fighter| man.spot == shot.from;
+                    let from = battle.fighters.iter().find(near);
+                    let is_soviet =
+                        from.map_or(shot.from.z < LINE - 1.0, |man| man.role.is_soviet());
+                    fired[usize::from(is_soviet)] += 1;
+                }
+            }
+            assert_eq!(fired.map(|it| it > 0), [ours, theirs], "{fired:?}");
+        }
+    }
+
+    #[test]
+    fn others_bring_whoever_has_emptied_his_pockets_all_he_had() {
+        let battle = &mut quiet_platoon(&mut SeededRandom::new(1));
+        battle.has_only(Odds {
+            ours: 0.0,
+            theirs: 1.0,
+        });
+        let had = battle.fighters[1].kit.had();
+        battle.rations.ours = had - 1;
+        assert!(!battle.has_a_round(1, 0) && !battle.has_a_burst(1));
+        battle.rations.ours = had;
+        assert!(battle.has_a_round(1, 0) && battle.has_a_round(1, 0));
+        assert_eq!((battle.rations.ours, battle.takes_stock().ours), (0, had));
+        let spare = battle.fighters[1].kit.spare();
+        assert!(battle.has_a_burst(1));
+        assert_eq!(battle.fighters[1].kit.spare(), spare - BURST as u32);
+    }
+
+    #[test]
+    fn new_men_fill_up_the_weakest_squads() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = quiet_platoon(random);
+        for man in &mut battle.fighters {
+            man.fallen = man.role == Role::Finn(2);
+        }
+        let (men, squad) = (battle.alive(), battle.strength(2));
+        assert_eq!(squad, 0);
+        battle.new_men_arrive(5, random);
+        assert_eq!((battle.alive(), battle.strength(2)), (men + 5, 5));
+    }
 }

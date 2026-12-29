@@ -284,7 +284,8 @@ static func goods(names: PackedStringArray) -> String:
 static func _load(kg: Dictionary, its_men: int) -> String:
 	var parts: PackedStringArray = []
 	for good: String in kg:
-		parts.append("%.1f t of %s" % [kg[good] / 1000.0, GOODS[good]])
+		var amount := "%d kg" % kg[good] if kg[good] < 100 else "%.1f t" % (kg[good] / 1000.0)
+		parts.append("%s of %s" % [amount, GOODS[good]])
 	if its_men:
 		parts.append(men(its_men))
 	return _in_a_row(parts) if parts else "nothing"

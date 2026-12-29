@@ -1025,4 +1025,66 @@ mod tests {
         assert!(strikes_back(15, true));
         assert!(!strikes_back(14, true) && !strikes_back(15, false));
     }
+
+    /// Fights the same attacks with this much fire and says how many Finns and Soviets fell.
+    fn fallen_with(fire: Odds, storms: bool) -> [usize; 2] {
+        let mut fallen = [0; 2];
+        for seed in 0..60 {
+            let random = &mut SeededRandom::new(seed);
+            let at = Point::from(Terrain::SUMMA_VILLAGE);
+            let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+            let soviets = Attackers::new(50, 0);
+            if storms {
+                let from = Point {
+                    north: at.north - 100.0,
+                    ..at
+                };
+                platoon.attacks(0, soviets, from, 100.0, POOR);
+            } else {
+                platoon.is_attacked_by(0, soviets, 0, true, POOR, random);
+            }
+            for now in 0..200 {
+                if platoon
+                    .fights_on(now * UnitBattle::PIECE, fire, random)
+                    .is_some()
+                {
+                    break;
+                }
+                let fight = platoon.fight.as_ref().unwrap();
+                let left = fight.soviets_left().0;
+                if left < 25 || platoon.men < PLATOON / 2 {
+                    break;
+                }
+            }
+            fallen[0] += PLATOON - platoon.men;
+            fallen[1] += 50 - platoon.fight.as_ref().map_or(0, |it| it.soviets_left().0);
+        }
+        fallen
+    }
+
+    #[test]
+    fn whoever_has_few_rounds_kills_fewer() {
+        for storms in [false, true] {
+            let even = fallen_with(Odds::EVEN, storms);
+            let we_have_few = fallen_with(
+                Odds {
+                    ours: 0.2,
+                    theirs: 1.0,
+                },
+                storms,
+            );
+            let they_have_few = fallen_with(
+                Odds {
+                    ours: 1.0,
+                    theirs: 0.2,
+                },
+                storms,
+            );
+            assert!(we_have_few[1] * 5 < even[1] * 4, "{even:?} {we_have_few:?}");
+            assert!(
+                they_have_few[0] * 5 < even[0] * 4,
+                "{even:?} {they_have_few:?}"
+            );
+        }
+    }
 }

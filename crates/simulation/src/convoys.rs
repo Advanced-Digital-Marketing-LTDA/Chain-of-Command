@@ -1342,4 +1342,27 @@ mod tests {
         assert_eq!(report.depots, in_the_depots(&sector, Side::Finns));
         assert_eq!(report.written_at, sector.steps());
     }
+
+    #[test]
+    fn only_stretches_of_a_road_behind_the_line_are_cut() {
+        let bend = Point {
+            east: 2_300.0,
+            north: 4_700.0,
+        };
+        let near = Terrain::stretches_near(0, &[bend], 300.0);
+        // It passes within 300 m of it for 600 m, in pieces of 50 m.
+        assert!((9..=12).contains(&near.len()), "{}", near.len());
+        assert!(
+            near.iter()
+                .flatten()
+                .all(|end| Point::from(*end).distance(bend) <= 301.0)
+        );
+        assert!(Terrain::from_road(0, bend) < 1.0);
+        let in_front = Point {
+            east: 3_650.0,
+            north: 900.0,
+        };
+        assert!(Terrain::stretches_near(0, &[in_front], 300.0).is_empty());
+        assert!(Terrain::stretches_near(0, &[], 300.0).is_empty());
+    }
 }

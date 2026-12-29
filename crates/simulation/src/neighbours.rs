@@ -968,6 +968,7 @@ mod tests {
             })
         };
         let mut fallen = 0;
+        let mut before = None;
         while front.neighbours.iter().any(|it| it.platoon == its) {
             assert!(!drawn(&front));
             front.step();
@@ -975,10 +976,14 @@ mod tests {
             if let Some(it) =
                 same.filter(|_| front.sector.steps().is_multiple_of(UnitBattle::PIECE))
             {
-                let men = it.battle.alive();
-                assert!(men.abs_diff(front.sector.platoon(its).men()) <= 3);
-                let (soviets, _) = it.battle.wave_left();
-                assert!(soviets.abs_diff(front.sector.soviets()[group].men) <= 3);
+                // The sector hears of whoever falls now in its next piece.
+                let left = [it.battle.alive(), it.battle.wave_left().0];
+                let known = [
+                    front.sector.platoon(its).men(),
+                    front.sector.soviets()[group].men,
+                ];
+                let most = before.replace(left).unwrap_or(known);
+                assert!((0..2).all(|side| (left[side]..=most[side]).contains(&known[side])));
                 fallen = it.battle.fighters().iter().filter(|man| man.fallen).count();
             }
         }

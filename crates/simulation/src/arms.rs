@@ -410,4 +410,27 @@ mod tests {
         assert_eq!(Kit::of_a_finn(0, 1).arm, Arm::LahtiSaloranta);
         assert_eq!(Kit::of_a_finn(1, 1).arm, Arm::Suomi);
     }
+
+    #[test]
+    fn a_kit_can_be_emptied_in_part_and_filled_up_again() {
+        for arm in ALL {
+            let mut kit = Kit::with(arm);
+            let (spare, loaded) = (kit.spare(), kit.loaded);
+            assert_eq!(kit.had(), arm.magazine() + spare);
+            assert_eq!(kit.lacks(), 0);
+            assert!(kit.spends(spare - 1) && !kit.spends(2) && kit.spends(1) && !kit.spends(1));
+            assert_eq!((kit.spare(), kit.lacks()), (0, spare));
+            kit.gets(spare);
+            assert_eq!((kit.spare(), kit.lacks()), (spare, 0));
+            kit.is_down_to(1.0);
+            assert_eq!((kit.spare(), kit.loaded), (spare, loaded));
+            kit.is_down_to(0.5);
+            assert_eq!(
+                (kit.spare(), kit.loaded),
+                (spare.div_ceil(2), loaded.div_ceil(2))
+            );
+            kit.is_down_to(0.0);
+            assert_eq!((kit.spare(), kit.loaded, kit.lacks()), (0, 0, spare));
+        }
+    }
 }

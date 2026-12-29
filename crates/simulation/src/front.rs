@@ -1433,4 +1433,44 @@ mod tests {
             assert_eq!(works.gaps().is_empty(), !are_close);
         }
     }
+
+    #[test]
+    fn new_men_join_the_platoon_of_the_player_when_a_truck_brings_them() {
+        let mut front = Front::new(1);
+        front.sector.units[PLATOON.0].platoons[PLATOON.1].men -= 3;
+        assert!((0..3).all(|_| front.sector.man_joins(PLATOON.0)));
+        let men = front.war.battle().alive();
+        let alerts: Vec<Alert> = (0..FILLS_POCKETS_EVERY)
+            .flat_map(|_| front.step())
+            .collect();
+        assert!(alerts.contains(&Alert::NewMenArrived));
+        assert_eq!(front.war.battle().alive(), men + 3);
+        assert_eq!(front.sector.men_join_by_hand(), 0);
+    }
+
+    #[test]
+    fn a_leader_who_asks_for_supplies_gets_them_first() {
+        let mut front = Front::new(1);
+        assert!(!front.war.runs_short());
+        front.sector.units[PLATOON.0].stores.goods = crate::Goods::default();
+        for _ in 0..UnitBattle::PIECE {
+            front.step();
+        }
+        assert!(front.war.runs_short());
+        assert_eq!(front.sector.priority(PLATOON.0), Priority::Normal);
+        front.command(Command::Report {
+            news: crate::News {
+                claim: crate::Claim::NeedSupplies,
+                losses: 0,
+            },
+            runners: 1,
+        });
+        for _ in 0..steps_in(2 * 60 * 60) {
+            front.step();
+            if front.sector.priority(PLATOON.0) == Priority::High {
+                return;
+            }
+        }
+        panic!("nobody sends it supplies");
+    }
 }
