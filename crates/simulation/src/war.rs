@@ -731,12 +731,15 @@ impl War {
     /// The player does something, or tells a squad to.
     fn tells(&mut self, command: Command) {
         if let Some(instruction) = command.for_a_squad() {
-            let told = self.is_commanded(command);
             // Only the last thing a squad was told about something counts, and hunters come along
             // when their squad is told to go somewhere else.
             self.hesitating
                 .retain(|(_, earlier, _)| !earlier.is_overtaken_by(instruction));
             let longest = self.battle.shortens(self.player_relations().hesitation());
+            if longest == 0 && self.is_in_vain(command) {
+                return;
+            }
+            let told = self.is_commanded(command);
             if longest > 0 {
                 let made_up_at = self.steps + steps_in(self.random.pick(1..=longest));
                 // A squad does what it was told in the order it was told.
@@ -744,8 +747,17 @@ impl War {
                 self.hesitating.push((made_up_at.max(after), command, told));
                 return;
             }
+            self.has_made_up_its_mind(command, told, false);
         }
         self.carry_out(command);
+    }
+
+    /// Nobody can do this: there is no such squad, or no tank to hunt.
+    fn is_in_vain(&self, command: Command) -> bool {
+        let is_nobody = |(squad, _): (usize, About)| squad >= self.battle.squads();
+        let hunts = matches!(command, Command::HuntTank(_));
+        command.for_a_squad().is_some_and(is_nobody)
+            || hunts && !self.battle.tanks().iter().any(|tank| tank.runs())
     }
 
     /// The player tells a squad something.
@@ -803,6 +815,9 @@ impl War {
         let Some((squad, _)) = command.for_a_squad() else {
             return;
         };
+        if !disobeys && self.is_in_vain(command) {
+            return;
+        }
         let squad = self.trace.squad(squad);
         let trust = Thing::Regard(self.trace.platoon());
         let because = self.trace.why(trust).into_iter().chain([told]);
