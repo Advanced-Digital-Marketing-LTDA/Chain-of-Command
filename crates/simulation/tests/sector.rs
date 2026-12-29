@@ -197,7 +197,7 @@ fn counterattack(sector: &mut Sector) {
 #[test]
 fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
     let mut won = 0;
-    for seed in 0..80 {
+    for seed in 0..160 {
         let mut sector = commanded_well(seed, 2);
         for _ in 0..3 {
             counterattack(&mut sector);
