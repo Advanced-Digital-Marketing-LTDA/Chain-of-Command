@@ -141,7 +141,11 @@ impl Battle {
             !other.fallen && other.is_here() && other.role.is_soviet() != man.role.is_soviet()
         };
         let nearest = self.nearest_of(man.spot, is_enemy);
+        let mut strangers = self.crossfire.strangers.iter();
         nearest.is_none_or(|enemy| self.fighters[enemy].spot.distance(man.spot) > IN_PEACE)
+            && !strangers.any(|it| {
+                it.is_soviet != man.role.is_soviet() && it.spot.distance(man.spot) <= IN_PEACE
+            })
     }
 }
 

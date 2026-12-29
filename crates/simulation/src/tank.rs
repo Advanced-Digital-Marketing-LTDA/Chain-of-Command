@@ -146,6 +146,14 @@ impl Tank {
         self.turret += from.turn() - to.turn();
     }
 
+    /// It stands or drives here with a group that isn't in a fight.
+    pub(crate) fn goes_with_its_men(&mut self, spot: Spot) {
+        if spot.distance(self.spot) > 0.1 {
+            self.heading = self.spot.heading_to(spot);
+        }
+        (self.was, self.spot) = (spot, spot);
+    }
+
     /// Drives on out of the platoon's sight.
     pub(crate) fn leaves(&mut self) {
         if self.runs() {
@@ -300,6 +308,22 @@ impl Battle {
             let seen = self.seen_from(&tank, SEES_WITHIN);
             let seen = seen.map(|target| (target, 1.0));
             let target = seen.or_else(|| Some((self.hidden_from(&tank)?, BLINDLY)));
+            let furthest = if self.is_alone(&tank) {
+                SEES_ALONE_WITHIN
+            } else {
+                SEES_WITHIN
+            };
+            let in_reach =
+                |spot: Spot| (BLIND_WITHIN..=furthest).contains(&spot.distance(tank.spot));
+            let stranger = self.nearest_stranger(true, tank.spot, in_reach);
+            if let Some((stranger, _)) = stranger.filter(|_| target.is_none())
+                && tank.gun_ready_at <= now
+            {
+                let there = self.crossfire.strangers[stranger].spot;
+                self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
+                self.tanks[index].turret = tank.spot.heading_to(there);
+                self.fires_a_burst_at_strangers(tank.spot, stranger, GUN_AIM, now, random);
+            }
             if let Some((target, sees)) = target {
                 let spot = self.fighters[target].spot;
                 if tank.gun_ready_at <= now {

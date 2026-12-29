@@ -78,10 +78,16 @@ func play() -> void:
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
 	await fast_forward_until(_has_a_tank_close, 10)
 	game.play_at(1)
-	var before := war.squad_transforms(0)
+	# The squad closest to it that has charges.
+	var tank := war.tank_transforms(false)[0].origin
+	var ready := range(4).filter(func(squad: int) -> bool: return war.cannot_hunt(squad).is_empty())
+	var away := func(squad: int) -> float: return war.squad_transforms(squad).map(func(man: Transform3D) -> float: return man.origin.distance_to(tank)).min()
+	ready.sort_custom(func(one: int, other: int) -> bool: return away.call(one) < away.call(other))
+	var hunters: int = ready[0]
+	var before := war.squad_transforms(hunters)
 	await press_key(KEY_G)
-	await fast_forward_until(func() -> bool: return _have_gone(before) >= 2, 1)
-	check(_have_gone(before) == 2, "G sends two men after the tank")
+	await fast_forward_until(func() -> bool: return _have_gone(hunters, before) >= 2, 1)
+	check(_have_gone(hunters, before) == 2, "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
 	check(not reads("Your company"), "the map stays closed")
 	await press_key(KEY_M)
@@ -150,9 +156,17 @@ func play() -> void:
 func _listen_to_the_fight() -> void:
 	var sounds: Sounds = game._sounds
 	var before := _shots_heard(sounds)
-	game.play_at(60)
-	await frames(30)
-	check(_shots_heard(sounds) == before, "nobody hears single shots while time flies")
+	var is_silent := true
+	var flew := 0
+	for _frame in 60:
+		game.play_at(60)
+		await process_frame
+		# Whatever needs the player slows time.
+		if game.war.speed() == 60:
+			flew += 1
+			is_silent = is_silent and _shots_heard(sounds) == before
+		before = _shots_heard(sounds)
+	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
 	game.play_at(1)
 	var fired := 0
 	for _frame in 240:
@@ -220,9 +234,9 @@ func _stands_still() -> bool:
 	return before == _last_seen
 
 
-## How many men of the first squad have left their places.
-func _have_gone(before: Array[Transform3D]) -> int:
-	var now: Array[Transform3D] = game.war.squad_transforms(0)
+## How many men of a squad have left their places.
+func _have_gone(squad: int, before: Array[Transform3D]) -> int:
+	var now: Array[Transform3D] = game.war.squad_transforms(squad)
 	return range(mini(before.size(), now.size())).filter(func(man: int) -> bool: return before[man].origin.distance_to(now[man].origin) > 1.0).size()
 
 

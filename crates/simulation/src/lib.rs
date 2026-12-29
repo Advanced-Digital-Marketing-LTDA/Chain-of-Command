@@ -3,6 +3,7 @@
 mod aim;
 mod arms;
 mod army;
+mod bands;
 mod battle;
 mod battlefield;
 mod bullet;
@@ -55,6 +56,7 @@ mod wounds;
 
 pub use aim::Look;
 pub use arms::{Arm, Kit, Rounds};
+pub use bands::Band;
 pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
 pub use battlefield::{Battlefield, Tree};
 pub use clock::{Clock, Speed};

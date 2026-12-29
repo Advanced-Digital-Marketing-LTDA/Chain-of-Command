@@ -42,6 +42,10 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **Phase 5**
 
+- **[Being seen and heard](phase-5.md#being-seen-and-heard):** cover, stance, movement, sound, weather, sun, moon and stars decide whether the AI notices a man.
+- **[Special missions](phase-5.md#special-missions):** commanders send small teams behind the lines, as each side really did.
+- **[Air command](phase-5.md#air-command):** strategic targets for the Supreme Commander, and tactical ones for the generals below.
+- **[Consequences on all eight levels](phase-5.md#consequences-on-all-eight-levels):** one system of Modifiers carries every success and loss up and down the chain of command.
 - **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
 - **After that,** all of Europe, then Asia and the rest of the world.
 - **A playable air force and the navy,** where a Theater needs them.

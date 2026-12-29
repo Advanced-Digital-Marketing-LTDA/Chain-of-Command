@@ -165,6 +165,7 @@ func play() -> void:
 		check(reads("The last Order to reach you"), "the day ends with what the squad did")
 
 	_shoot_at_an_attack_on_others()
+	_creep_up_on_soviets()
 	await _watch_a_runner()
 
 
@@ -215,6 +216,46 @@ func _is_everyone_drawn_once(war: WarSession, at: Vector2) -> bool:
 
 func _fallen_soviets(war: WarSession, at: Vector2, within: float) -> int:
 	return war.people("soviet", at, 0.0, within).size() / Men.ROW - _places(war.other_men("soviets", at, within)).size()
+
+
+## Leaves the squad behind, creeps up on Soviets in the woods and throws grenades at them.
+func _creep_up_on_soviets() -> void:
+	const FURTHEST_THROW := 37.0
+	const UP_HALF_WAY := 0.75
+	var war: WarSession = WarSession.start(1, "squad_leader", true)
+	var target := Vector2.INF
+	var fallen_there := 0
+	var was_shot_at := false
+	for _moment in 40000:
+		if war.is_paused():
+			war.answer("obey")
+			war.set_paused(false)
+		var at := war.player_spot()
+		if target != Vector2.INF:
+			var gunfire := war.gunfire(at, 200.0, false)
+			for shot in range(0, gunfire.size(), 8):
+				was_shot_at = was_shot_at or at.distance_to(Vector2(gunfire[shot + 3], gunfire[shot + 5])) < 1.0
+			was_shot_at = was_shot_at or war.player_has_fallen()
+			if _fallen_soviets(war, target, 10.0) > fallen_there and was_shot_at:
+				break
+		var men := _places(war.other_men("soviets", at, 1200.0))
+		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
+		var away := INF if men.is_empty() else _away(men[0], at)
+		# They come from the north.
+		var way := Vector2.UP if at.y > 1900.0 else Vector2.ZERO
+		if not men.is_empty():
+			way = (Vector2(men[0].x, men[0].z) - at).normalized()
+		war.set_speed(60 if away > 700.0 else 1)
+		war.crouch(away < 150.0)
+		war.walk(way if away > FURTHEST_THROW else Vector2.ZERO)
+		if away <= FURTHEST_THROW and war.seconds_until_ready() == 0.0 and war.grenades() > 0:
+			war.throw_grenade(atan2(-way.x, -way.y), UP_HALF_WAY)
+			target = at + way * FURTHEST_THROW
+			fallen_there = _fallen_soviets(war, target, 10.0)
+		war.advance(0.1)
+	check(target != Vector2.INF, "whoever crouches gets close to Soviets in the woods")
+	check(target != Vector2.INF and _fallen_soviets(war, target, 10.0) > fallen_there, "a grenade kills some of them")
+	check(was_shot_at, "and the others shoot back")
 
 
 ## Goes far off along the trench, and sees a Runner take a Report to the Platoon Leader.

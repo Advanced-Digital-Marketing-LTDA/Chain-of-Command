@@ -1,7 +1,7 @@
 //! What the play log says about the War, in plain words.
 
 use godot::prelude::*;
-use simulation::{Battle, Side};
+use simulation::{Battle, Side, Spot};
 
 use crate::WarSession;
 
@@ -44,11 +44,9 @@ impl WarSession {
             },
         )];
         let around = self.player_spot();
-        for near in self.neighbours_near(around, LOOKS) {
-            lines.push(format!(
-                "fight man by man close by: {}",
-                sides(near.battle())
-            ));
+        for (near, site) in self.real_ones_near(around, LOOKS) {
+            let away = crate::vector(site.drawn(Spot::new(0.0, 0.0))).distance_to(around);
+            lines.push(format!("man by man {away:.0} m away: {}", sides(near)));
         }
         let near = front.others_in_sight().into_iter().filter_map(|it| {
             let there = crate::land::drawn(it.at, 0.0);

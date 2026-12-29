@@ -13,9 +13,9 @@ use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::war::{Parted, steps_in};
 use crate::{
-    Alert, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post, Priority,
-    Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task, Terrain,
-    UnitBattle, War, Works,
+    Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
+    Priority, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task,
+    Terrain, UnitBattle, War, Works,
 };
 
 /// The player leads the platoon by the main road, in the company in front of Summa.
@@ -124,6 +124,8 @@ pub struct Front {
     close_by: CloseBy,
     /// Fights close by, where everyone is real too.
     pub(crate) neighbours: Vec<Neighbour>,
+    /// Everyone else close by, who can fight anyone they see.
+    pub(crate) bands: Vec<Band>,
 }
 
 impl Front {
@@ -186,6 +188,7 @@ impl Front {
             guns_heard: None,
             close_by: CloseBy::default(),
             neighbours: Vec::new(),
+            bands: Vec::new(),
             sector,
         };
         front.starts_with_what_there_is();
@@ -244,7 +247,9 @@ impl Front {
 
     /// Everyone else who can be seen, as the sector knows them.
     pub fn others_in_sight(&self) -> Vec<Formation> {
-        self.sector.in_sight()
+        let mut others = self.sector.in_sight();
+        others.retain(|it| !self.bands.iter().any(|band| band.is(it)));
+        others
     }
 
     /// Whoever fell today outside the platoon's own fights.
@@ -719,8 +724,10 @@ impl Front {
         self.neighbours_tell_the_sector();
         self.step_the_sector();
         self.neighbours_go_on();
+        self.bands_go_on();
         if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.looks_for_neighbours();
+            self.looks_for_bands();
         }
         let mut alerts = Vec::new();
         self.goes_along(&mut alerts);
@@ -898,6 +905,7 @@ impl Front {
         match encounter {
             Some(met) if !self.is_met => {
                 self.faces(met.at);
+                self.band_joins_the_fight(met.group, met.barrage);
                 let fire = self.sector.fire_of(self.platoon);
                 self.war.battle.soviets_come_with(fire.theirs);
                 if met.they_stay {

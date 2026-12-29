@@ -153,8 +153,8 @@ impl WarSession {
             _ => None,
         };
         let own = (self.session.war().battle(), self.session.front().site());
-        let close_by = self.neighbours_near(around, within);
-        let fights = std::iter::once(own).chain(close_by.map(|it| (it.battle(), it.site())));
+        let close_by = self.real_ones_near(around, within);
+        let fights = std::iter::once(own).chain(close_by);
         let mut men = Vec::new();
         for (fight, (battle, site)) in fights.enumerate() {
             let fighters = battle.fighters().iter().enumerate();

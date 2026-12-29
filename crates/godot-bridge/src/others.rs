@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Battle, Formation, Front, Hit, Model, Neighbour, Session, Shot, Side, Site, Spot, TankState,
-    UnitBattle, War, Weapon,
+    Battle, Formation, Front, Hit, Model, Session, Shot, Side, Site, Spot, TankState, UnitBattle,
+    War, Weapon,
 };
 
 use crate::land::{drawn, facing};
@@ -76,11 +76,11 @@ impl WarSession {
             men.into_iter()
                 .map(move |man| Transform3D::new(basis, drawn(man, above)))
         });
-        let real = self.neighbours_near(around, within).flat_map(|it| {
-            let men = it.battle().fighters().iter();
+        let real = self.real_ones_near(around, within).flat_map(|it| {
+            let men = it.0.fighters().iter();
             let men = men.filter(|man| !man.fallen && man.is_here());
             let men = men.filter(|man| man.role.is_soviet() == (side == Side::Soviets));
-            men.map(|man| self.transform_in((it.battle(), it.site()), man))
+            men.map(move |man| self.transform_in(it, man))
         });
         buffer(men.chain(real))
     }
@@ -98,8 +98,7 @@ impl WarSession {
         let model = if medium { Model::T28 } else { Model::T26 };
         let mut parts = Vec::new();
         let own = (self.session.war().battle(), self.session.front().site());
-        let close_by = self.neighbours_near(around, within);
-        let close_by = close_by.map(|it| (it.battle(), it.site()));
+        let close_by = self.real_ones_near(around, within);
         for (battle, site) in std::iter::once(own).chain(close_by) {
             for tank in battle.tanks() {
                 let shown = if destroyed {
@@ -164,10 +163,10 @@ impl WarSession {
         let own = battle.shots().iter().filter(is_seen);
         let own = own.map(|shot| seen(battle, site, shot, war.steps()));
         let mut all: Vec<f32> = own.flatten().collect();
-        for it in self.neighbours_near(around, within) {
+        for it in self.real_ones_near(around, within) {
             let now = self.session.sector().steps();
-            let shots = it.battle().shots().iter();
-            all.extend(shots.flat_map(|shot| seen(it.battle(), it.site(), shot, now)));
+            let shots = it.0.shots().iter();
+            all.extend(shots.flat_map(|shot| seen(it.0, it.1, shot, now)));
         }
         let others: Vec<Formation> = self.near(around, within).collect();
         let now = self.session.sector().steps();
@@ -203,15 +202,18 @@ impl WarSession {
         all.filter(move |it| it.at.distance(around) <= within)
     }
 
-    /// The fights this close by in which everyone is real.
-    pub fn neighbours_near(
+    /// The fights this close by, and everyone else who is real.
+    pub fn real_ones_near(
         &self,
         around: Vector2,
         within: f32,
-    ) -> impl Iterator<Item = &Neighbour> {
+    ) -> impl Iterator<Item = (&Battle, &Site)> {
         let around = crate::land::point_under(around.x, around.y);
-        let all = self.session.front().neighbours().iter();
-        all.filter(move |it| it.site().point(Spot::new(0.0, 0.0)).distance(around) <= within)
+        let front = self.session.front();
+        let fights = front.neighbours().iter().map(|it| (it.battle(), it.site()));
+        let bands = front.bands().iter().map(|it| (it.battle(), it.site()));
+        let is_near = move |site: &Site| site.point(Spot::new(0.0, 0.0)).distance(around) <= within;
+        fights.chain(bands).filter(move |(_, site)| is_near(site))
     }
 
     fn others_now(&self) -> impl Iterator<Item = Formation> {
