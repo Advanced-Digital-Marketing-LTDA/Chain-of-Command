@@ -45,6 +45,8 @@ pub struct Group {
     pub(crate) has_a_barrage: bool,
     /// Whether it is in a fight.
     pub(crate) fights: bool,
+    /// Whether its men shoot at Finns close to the player, or look for them.
+    pub(crate) is_busy: bool,
     /// Whether it attacks in the dark.
     pub(crate) by_night: bool,
     /// Whether it stays behind to guard its target.
@@ -98,6 +100,7 @@ impl Group {
             doing: Doing::Holding,
             has_a_barrage: false,
             fights: false,
+            is_busy: false,
             by_night: false,
             guards: true,
             radio: GroupRadio::new(men),

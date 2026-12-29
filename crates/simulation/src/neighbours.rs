@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{
-    AIMED, BURST, Battle, EDGE, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FURTHEST_SHOT, Fighter,
+    AIMED, BURST, Battle, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FURTHEST_SHOT, Fighter,
     MACHINE_GUN_RELOAD, NEXT_ROUND, REAR, SOVIET_AIM, SPRAYED, SWEPT, Shot, Weapon, along_the_line,
 };
 use crate::ground::LINE;
@@ -44,6 +44,10 @@ pub(crate) struct Stranger {
     pub exposed: f32,
     /// How far above the ground his feet and his head are.
     pub reaches: (f32, f32),
+    /// Whether he is in a trench or a bunker.
+    pub is_dug_in: bool,
+    /// How good he is hand to hand.
+    pub wrestles: f32,
 }
 
 #[cfg(test)]
@@ -56,6 +60,8 @@ impl Stranger {
             keeps_down: false,
             exposed: 1.0,
             reaches: (0.0, 1.75),
+            is_dug_in: false,
+            wrestles: 1.0,
         }
     }
 }
@@ -65,6 +71,8 @@ impl Stranger {
 pub(crate) enum Fight {
     OfThePlayer,
     Neighbour(usize),
+    /// Men who belong to no platoon's fight.
+    Band(usize),
 }
 
 /// What a shot does to whoever it was meant for.
@@ -73,6 +81,8 @@ pub(crate) enum Harm {
     /// He is hit with this chance.
     Perhaps(f32),
     There(Part),
+    /// He has lost hand to hand.
+    Falls,
 }
 
 /// Everyone in reach who belongs to other fights, and what is on its way to them and from them. It is
@@ -91,6 +101,54 @@ pub(crate) struct Crossfire {
     pub heavy: Vec<(Option<Fight>, Blow)>,
     /// The same from other fights at this one, until its next step.
     pub strikes: Vec<Blow>,
+}
+
+/// The ground that the men and tanks of a fight are on, wherever they have gone.
+#[derive(Clone, Copy, Debug)]
+struct Bounds {
+    from: Spot,
+    to: Spot,
+}
+
+impl Bounds {
+    fn around(battle: &Battle) -> Self {
+        let men = battle.fighters().iter();
+        let men = men.filter(|man| !man.fallen && man.is_here());
+        let tanks = battle.tanks().iter().filter(|tank| tank.runs());
+        let mut all = Self {
+            from: Spot::new(0.0, 0.0),
+            to: Spot::new(0.0, 0.0),
+        };
+        for spot in men.map(|man| man.spot).chain(tanks.map(|tank| tank.spot)) {
+            all.from = Spot::new(all.from.x.min(spot.x), all.from.z.min(spot.z));
+            all.to = Spot::new(all.to.x.max(spot.x), all.to.z.max(spot.z));
+        }
+        all
+    }
+
+    fn wider_by(self, metres: f32) -> Self {
+        Self {
+            from: Spot::new(self.from.x - metres, self.from.z - metres),
+            to: Spot::new(self.to.x + metres, self.to.z + metres),
+        }
+    }
+
+    fn contain(self, spot: Spot) -> bool {
+        (self.from.x..=self.to.x).contains(&spot.x) && (self.from.z..=self.to.z).contains(&spot.z)
+    }
+
+    /// How far its furthest corner is from the middle of the line there.
+    fn furthest(self) -> f32 {
+        let middle = Spot::new(0.0, LINE);
+        let corners = [
+            self.from,
+            self.to,
+            Spot::new(self.from.x, self.to.z),
+            Spot::new(self.to.x, self.from.z),
+        ];
+        let away = corners.map(|corner| corner.distance(middle));
+        away.into_iter().fold(0.0, f32::max)
+    }
 }
 
 /// A fight close to the player's, man by man.
@@ -233,6 +291,7 @@ impl Battle {
                 _ if man.fallen => {}
                 Harm::Perhaps(chance) => man.may_fall(chance, random),
                 Harm::There(part) => man.is_hit(part, random),
+                Harm::Falls => man.fallen = true,
             }
         }
     }
@@ -243,23 +302,24 @@ impl Battle {
         fight: Fight,
         (from, to): (&'a Site, &'a Site),
         now: u64,
-        (with_finns, within): (bool, f32),
+        near: Bounds,
     ) -> impl Iterator<Item = Stranger> + 'a {
         let men = self.fighters().iter().enumerate();
         men.filter_map(move |(index, man)| {
             let is_soviet = man.role.is_soviet();
-            if man.fallen || !man.is_here() || !(is_soviet || with_finns) {
+            if man.fallen || !man.is_here() {
                 return None;
             }
             let spot = from.moved(man.spot, to);
-            let furthest = EDGE + within;
-            (spot.x.abs() <= furthest && spot.z.abs() <= furthest).then(|| Stranger {
+            near.contain(spot).then(|| Stranger {
                 who: (fight, index),
                 spot,
                 is_soviet,
                 keeps_down: self.keeps_down(man),
                 exposed: self.exposed(man, now),
                 reaches: self.reaches_from_to(man),
+                is_dug_in: self.works.cover_at(man.spot).is_dug_in(),
+                wrestles: man.wrestles(),
             })
         })
     }
@@ -462,6 +522,7 @@ impl Front {
 
     /// The player goes somewhere else, or doesn't lead anyone, and the sector works these out again.
     pub(crate) fn leaves_the_neighbours(&mut self) {
+        self.leaves_the_bands();
         for index in (0..self.neighbours.len()).rev() {
             self.sector.stops_watching(self.neighbours[index].platoon);
             self.neighbour_is_over(index);
@@ -509,12 +570,16 @@ impl Front {
         self.shots_arrive(Fight::OfThePlayer);
     }
 
-    fn fight(&self, which: Fight) -> (&Battle, &Site, u64) {
+    pub(crate) fn fight(&self, which: Fight) -> (&Battle, &Site, u64) {
         match which {
             Fight::OfThePlayer => (self.war().battle(), self.site(), self.war().steps()),
             Fight::Neighbour(index) => {
                 let it = &self.neighbours[index];
                 (&it.battle, &it.site, self.sector.steps())
+            }
+            Fight::Band(index) => {
+                let it = &self.bands[index];
+                (it.battle(), it.site(), self.sector.steps())
             }
         }
     }
@@ -523,26 +588,24 @@ impl Front {
         match which {
             Fight::OfThePlayer => &mut self.war.battle,
             Fight::Neighbour(index) => &mut self.neighbours[index].battle,
+            Fight::Band(index) => self.bands[index].battle_mut(),
         }
     }
 
-    fn sees_strangers(&mut self, here: Fight) {
+    pub(crate) fn sees_strangers(&mut self, here: Fight) {
         let (battle, site, _) = self.fight(here);
-        let mut soviets = battle.fighters().iter();
-        let with_finns =
-            soviets.any(|man| man.role.is_soviet() && !man.fallen) || battle.tanks_run();
         let within = if battle.fires_far() {
             FURTHEST_SHELL
         } else {
             FURTHEST_SHOT
         };
-        let all = (0..self.neighbours.len()).map(Fight::Neighbour);
+        let reach = Bounds::around(battle).wider_by(within);
         let (mut strangers, mut hard) = (Vec::new(), Vec::new());
-        for there in all.chain([Fight::OfThePlayer]).filter(|it| *it != here) {
+        for there in self.all_fights().into_iter().filter(|it| *it != here) {
             let (other, its, now) = self.fight(there);
-            if its.line().distance(site.line()) <= 2.0 * EDGE + within {
-                let who = (with_finns, within);
-                strangers.extend(other.strangers_for(there, (its, site), now, who));
+            let away = its.line().distance(site.line());
+            if away <= reach.furthest() + Bounds::around(other).furthest() {
+                strangers.extend(other.strangers_for(there, (its, site), now, reach));
                 let its_hard = other.hard_targets(now).into_iter();
                 hard.extend(its_hard.map(|(what, spot)| (there, what, its.moved(spot, site))));
             }
@@ -551,15 +614,23 @@ impl Front {
         (crossfire.strangers, crossfire.hard) = (strangers, hard);
     }
 
-    fn shots_arrive(&mut self, from: Fight) {
+    pub(crate) fn shots_arrive(&mut self, from: Fight) {
         let crossfire = &mut self.fight_mut(from).crossfire;
         let strangers = std::mem::take(&mut crossfire.strangers);
         for (at, harm) in std::mem::take(&mut crossfire.away) {
             let (there, man) = strangers[at].who;
             self.fight_mut(there).crossfire.comes.push((man, harm));
-            if let Fight::Neighbour(index) = there {
-                let its = &mut self.neighbours[index].battle;
-                its.is_hit_from_other_fights(&mut self.random);
+            match there {
+                // The player's own fight goes on right after this.
+                Fight::OfThePlayer => {}
+                Fight::Neighbour(index) => {
+                    let its = &mut self.neighbours[index].battle;
+                    its.is_hit_from_other_fights(&mut self.random);
+                }
+                Fight::Band(index) => {
+                    let its = self.bands[index].battle_mut();
+                    its.is_hit_from_other_fights(&mut self.random);
+                }
             }
         }
         self.heavy_shots_arrive(from);
@@ -573,6 +644,7 @@ impl Front {
                 let its = *self.fight(there).1;
                 let blow = match blow {
                     Blow::Bursts(at, throws) => Blow::Bursts(site.moved(at, &its), throws),
+                    Blow::Grenade(at) => Blow::Grenade(site.moved(at, &its)),
                     aimed if meant_for == Some(there) => aimed,
                     _ => continue,
                 };
@@ -582,16 +654,22 @@ impl Front {
     }
 
     fn all_fights(&self) -> Vec<Fight> {
-        let all = (0..self.neighbours.len()).map(Fight::Neighbour);
-        all.chain([Fight::OfThePlayer]).collect()
+        let neighbours = (0..self.neighbours.len()).map(Fight::Neighbour);
+        let bands = (0..self.bands.len()).map(Fight::Band);
+        neighbours
+            .chain(bands)
+            .chain([Fight::OfThePlayer])
+            .collect()
     }
 
     fn strikes(&mut self, there: Fight, blow: Blow) {
         self.fight_mut(there).crossfire.strikes.push(blow);
-        if let Fight::Neighbour(index) = there {
-            let its = &mut self.neighbours[index].battle;
-            its.is_struck(&mut self.random, &mut Vec::new());
-        }
+        let its = match there {
+            Fight::OfThePlayer => return,
+            Fight::Neighbour(index) => &mut self.neighbours[index].battle,
+            Fight::Band(index) => self.bands[index].battle_mut(),
+        };
+        its.is_struck(&mut self.random, &mut Vec::new());
     }
 
     /// Shells that tanks and guns outside the fights here have fired burst among whoever is there, one
@@ -793,14 +871,13 @@ mod tests {
             other.step(now, &mut random);
         }
         let fight = Fight::Neighbour(0);
+        let near = Bounds::around(&one).wider_by(FURTHEST_SHOT);
         let all: Vec<_> = other
-            .strangers_for(fight, (&there, &here), 2, (true, FURTHEST_SHOT))
+            .strangers_for(fight, (&there, &here), 2, near)
             .collect();
         assert!(all.iter().any(|it| it.is_soviet) && all.iter().any(|it| !it.is_soviet));
-        let soviets: Vec<_> = other
-            .strangers_for(fight, (&there, &here), 2, (false, FURTHEST_SHOT))
-            .collect();
-        assert_eq!(soviets.len(), all.iter().filter(|it| it.is_soviet).count());
+        let soviets = all.iter().filter(|it| it.is_soviet);
+        let soviets: Vec<_> = soviets.copied().collect();
         let at = |stranger: &Stranger| there.point(other.fighters()[stranger.who.1].spot);
         assert!(
             all.iter()
@@ -832,6 +909,8 @@ mod tests {
             keeps_down,
             exposed: 1.0,
             reaches: (0.0, 1.75),
+            is_dug_in: false,
+            wrestles: 1.0,
         };
         one.crossfire.strangers = vec![
             stranger(LINE - 1.0, false, false),
@@ -873,6 +952,8 @@ mod tests {
             keeps_down: false,
             exposed: 0.5,
             reaches: (0.0, 1.75),
+            is_dug_in: false,
+            wrestles: 1.0,
         };
         let (near, far) = (SWEPT - 0.5, SWEPT + 0.5);
         one.crossfire.strangers = vec![

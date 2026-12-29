@@ -107,6 +107,8 @@ const TOO_CLOSE_TO_CORRECT: f32 = 250.0;
 /// Soviets that the player's platoon fights.
 pub(crate) struct Encounter {
     pub soviets: Attackers,
+    /// Which group they are.
+    pub group: usize,
     pub at: Point,
     /// Whether shells fall first.
     pub barrage: bool,
@@ -850,6 +852,8 @@ impl Sector {
                     let tanks = group.sends_its_tanks_on();
                     self.army.groups.extend(tanks);
                 }
+                // Its men have their hands full where they are.
+                Meets::Nobody if group.is_busy => {}
                 Meets::Nobody => group.go_on(self.steps, seconds, &mut self.random),
             }
             let group = &mut self.army.groups[index];
@@ -1068,6 +1072,41 @@ impl Sector {
             let left = self.formation_of(which);
             self.dead.fell(&left, fallen);
         }
+    }
+
+    /// One man of a platoon that nobody attacks has fallen here.
+    pub(crate) fn finn_falls(&mut self, (unit, index): (usize, usize), at: Point) {
+        let now = self.steps;
+        let company = &mut self.units[unit];
+        let platoon = &mut company.platoons[index];
+        let before = platoon.men;
+        if before == 0 {
+            return;
+        }
+        platoon.men -= 1;
+        platoon.morale.loses(1, before);
+        company.loses(index, (1, before), now, &mut self.random);
+        self.dead.lie_at(Side::Finns, [at]);
+    }
+
+    /// The man in this place among those who are left of a group has fallen here.
+    pub(crate) fn soviet_falls(&mut self, group: usize, man: usize, at: Point) {
+        if man < self.army.groups[group].men {
+            let place = self.formation_of_soviets(group).hit(man).place;
+            let number = group;
+            self.is_shot(Hit { number, place, at });
+        }
+    }
+
+    /// Whether the men of this group have enemies close to them, so that it stays where it is.
+    pub(crate) fn is_busy(&mut self, group: usize, is_busy: bool) {
+        self.army.groups[group].is_busy = is_busy;
+    }
+
+    /// Finns have destroyed so many tanks of this group.
+    pub(crate) fn tanks_are_lost(&mut self, group: usize, lost: usize) {
+        let group = &mut self.army.groups[group];
+        group.tanks -= lost.min(group.tanks);
     }
 
     pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
@@ -1717,6 +1756,7 @@ impl Sector {
         let (barrage, they_stay) = fight.begins_by_hand()?;
         Some(Encounter {
             soviets: fight.soviets(),
+            group: fight.group,
             at: self.army.groups[fight.group].at,
             barrage,
             they_stay,

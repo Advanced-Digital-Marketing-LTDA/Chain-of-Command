@@ -85,7 +85,7 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 **Grenades**
 
 - Squad Leaders have two. **J** throws one: the higher the player looks, the farther it flies, up to 37 metres.
-- It bursts after 5 seconds and hits friend and foe, hardly anyone beyond 10 metres. [Finnish stick grenades](https://www.jaegerplatoon.net/GRENADES2.htm) are the model.
+- It bursts after 5 seconds and hits friend and foe. In the open and among trees it kills most men within 4 metres, and hardly anyone beyond 10. Trenches stop most of its splinters: there it only kills within about a metre. [Finnish stick grenades](https://www.jaegerplatoon.net/GRENADES2.htm) are the model.
 - AI squad leaders throw theirs at enemies between 10 and 30 metres away, but not where their own men are.
 
 ## Wounds
@@ -134,6 +134,11 @@ Within 1 km of the player, every soldier of both sides fights as a single man. F
 
 - A fight becomes real when it is within 1,000 metres of the player, and stays real until it is 1,200 metres away.
 - Men shoot from one fight into the next when they see an enemy there. So Soviets who attack others shoot at the player, and the squad shoots at them.
+- Soviets and Finns whom nobody fights are real too, as soon as they come within 250 metres of one of the player's men, until they are 350 metres away. Anyone can shoot at anyone they see, wherever both are.
+- Soviets who see an enemy need 2 to 8 seconds before they shoot. They go after him for up to 150 metres from where their group is. Half of them move while the others shoot, if their leader is good enough.
+- They look for a minute where shots have come from, if they can't see who fired. The shots have to be within 110 metres of them, and not from a trench.
+- Men who keep down and are quiet are only seen within 25 metres. When an enemy is that close, they shoot without an order.
+- A squad that follows the player stops in turns to shoot at whoever it sees.
 - Tanks and anti-tank guns fire into other fights too, at whoever they see within 1 km. Charges work only against the tanks of the player's own fight. The two men whom **G** sends after a tank wait in cover until it is within 45 m, and the game says so, or why nobody can go.
 - A Finnish platoon that attacks shoots from 55 metres first. It goes in once fewer than 0.45 Soviets are left for each of its men, or after 5 minutes.
 - An attack that gets nowhere in 30 minutes is called off.

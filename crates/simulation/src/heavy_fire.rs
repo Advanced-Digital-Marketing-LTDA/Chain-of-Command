@@ -69,6 +69,8 @@ pub(crate) enum Hard {
 pub(crate) enum Blow {
     /// A shell bursts there, and throws its splinters so far compared with one of 76 mm.
     Bursts(Spot, f32),
+    /// A hand grenade does.
+    Grenade(Spot),
     StopsATank(usize),
     HitsTheGun,
 }
@@ -146,6 +148,7 @@ impl Battle {
         for blow in std::mem::take(&mut self.crossfire.strikes) {
             match blow {
                 Blow::Bursts(at, throws) => self.splinters_fly(at, throws, random),
+                Blow::Grenade(at) => self.grenade_bursts(at, random),
                 Blow::StopsATank(tank) => self.tanks[tank].is_stopped(),
                 Blow::HitsTheGun => self.loses_the_tank_gun(events),
             }
