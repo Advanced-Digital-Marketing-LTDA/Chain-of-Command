@@ -341,9 +341,9 @@ mod tests {
         (one - other).abs() < A_LITTLE
     }
 
-    /// Any part from 0 to 1, with both ends.
+    /// Any part from 0 to 1, with both ends, but none so close to 1 that rounding hides a step up to it.
     fn part() -> impl Strategy<Value = f32> {
-        prop_oneof![1 => Just(0.0), 1 => Just(1.0), 6 => 0.0..=1.0_f32]
+        prop_oneof![1 => Just(0.0), 1 => Just(1.0), 6 => 0.0..=0.999_f32]
     }
 
     /// Any Fear, Trust or other number from 0 to 100, with both ends.
