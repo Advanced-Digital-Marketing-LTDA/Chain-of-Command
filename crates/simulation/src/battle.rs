@@ -2597,14 +2597,13 @@ impl Battle {
             };
             let in_reach =
                 |target: &usize| self.fighters[*target].spot.distance(fighter.spot) < reach;
-            let seen = self.nearest_enemy(fighter.role, fighter.spot);
-            let seen = seen.filter(in_reach).map(|target| (target, 1.0));
-            let enemy = seen.map(|(it, _)| it);
+            let enemy = self.nearest_enemy(fighter.role, fighter.spot);
+            let seen = enemy.filter(in_reach).map(|target| (target, 1.0));
             if let Some(runaway) = self.runaway_before(index, enemy, now) {
                 self.shoots_at_a_runaway(index, runaway, now, random);
                 continue;
             }
-            if let Some((stranger, _)) = self.stranger_before(&fighter, seen.map(|(it, _)| it)) {
+            if let Some((stranger, _)) = self.stranger_before(&fighter, enemy) {
                 self.fires_at_a_stranger(index, stranger, now, random);
                 continue;
             }

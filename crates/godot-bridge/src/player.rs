@@ -333,7 +333,10 @@ impl WarSession {
         let Some(duty) = war.duty() else {
             return VarDictionary::new();
         };
-        let mut described = vdict! { "task" => squad_task_name(duty.task) };
+        let mut described = vdict! {
+            "task" => squad_task_name(duty.task),
+            "standing" => duty.standing,
+        };
         if let Some(to) = duty.task.place() {
             described.set("to", self.on_the_map(to));
         }

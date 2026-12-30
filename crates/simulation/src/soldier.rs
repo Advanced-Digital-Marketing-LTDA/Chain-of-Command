@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Spot, pace};
 use crate::relations::{LOW, MOST};
+use crate::tank::DRIVE;
 use crate::war::steps_in;
 use crate::{Deed, Punishment, Relations, RollCall, SeededRandom, SquadTask, Verdict};
 
@@ -169,12 +170,12 @@ impl SoldierPost {
         let (at, charges) = (player.spot, player.charges);
         let back = |battle: &Battle| {
             let squad = battle.others_of_the_players_squad();
-            squad.is_some_and(|it| it.distance(at) <= BACK_WITHIN)
+            squad.is_none_or(|it| it.distance(at) <= BACK_WITHIN)
         };
         let is_done = match job.kind {
             JobKind::HuntTank => {
                 let has_thrown = charges < job.charges;
-                match battle.tank_near(job.to) {
+                match battle.tank_from(job.to) {
                     Some(tank) => job.to = tank,
                     // Someone else has stopped it, so there is nothing left to do.
                     None if !has_thrown => {
@@ -333,6 +334,8 @@ impl JobKind {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Duty {
     pub job: Option<Job>,
+    /// What the Squad Leader thinks of them now, with what they have done today.
+    pub standing: i32,
     /// What the squad has been told.
     pub task: SquadTask,
     pub keeps_down: bool,
@@ -361,6 +364,12 @@ impl Battle {
         tanks.min_by(|a, b| a.distance(spot).total_cmp(&b.distance(spot)))
     }
 
+    /// Where the tank is now that was here a step ago, if it still runs.
+    fn tank_from(&self, spot: Spot) -> Option<Spot> {
+        self.tank_near(spot)
+            .filter(|now| now.distance(spot) <= 2.0 * DRIVE)
+    }
+
     pub(crate) fn player_is_on_a_job(&mut self, is_on_one: bool) {
         let player = self.player_index();
         self.fighters[player].on_a_job = is_on_one;
@@ -375,7 +384,7 @@ mod tests {
     use crate::battle::{PLATOON, Role};
     use crate::morale::Morale;
     use crate::nerves::Nerves;
-    use crate::tank::Tank;
+    use crate::tank::{Tank, TankState};
 
     const SQUAD: usize = 1;
     const HERE: Spot = Spot { x: 0.0, z: 100.0 };
@@ -547,6 +556,53 @@ mod tests {
             prop_assert_eq!(post.day().dodged, 0);
             prop_assert_eq!(post.job().is_some(), !throws && !is_wrecked);
             prop_assert_eq!(player(&mut battle).on_a_job, post.job().is_some());
+        }
+
+        #[test]
+        fn a_hunt_stays_with_its_tank_and_ends_with_it(
+            mut battle in platoon(),
+            seed in any::<u64>(),
+            other in (-60.0..60.0_f32, 5.0..40.0_f32).prop_map(|(x, z)| Spot::new(x, HERE.z - 50.0 - z)),
+            drives in 1..200_u64,
+            is_wrecked in any::<bool>(),
+        ) {
+            let mut tank = Tank::new(0.0, 0);
+            tank.spot = Spot::new(0.0, HERE.z - 50.0);
+            battle.tanks.push(tank);
+            let mut post = sent_on(&mut battle, seed);
+            // Another one that comes closer to him than the one he was sent after.
+            tank.spot = other;
+            battle.tanks.push(tank);
+            for now in 1..=drives {
+                battle.tanks[0].spot.x += DRIVE;
+                battle.tanks[1].spot.z += DRIVE;
+                prop_assume!(battle.tanks[0].spot.distance(battle.tanks[1].spot) > 3.0);
+                prop_assert!(step(&mut post, &mut battle, now).is_empty());
+                prop_assert_eq!(post.job().unwrap().to, battle.tanks[0].spot);
+            }
+            if is_wrecked {
+                battle.tanks[0].state = TankState::Destroyed;
+            }
+            prop_assert!(step(&mut post, &mut battle, drives + 1).is_empty());
+            prop_assert_eq!(post.job().is_some(), !is_wrecked);
+        }
+
+        #[test]
+        fn a_job_counts_even_if_nobody_is_left_to_come_back_to(
+            mut battle in platoon(),
+            seed in any::<u64>(),
+        ) {
+            let mut post = sent_on(&mut battle, seed);
+            let job = *post.job().unwrap();
+            let me = battle.player_index();
+            let others: Vec<usize> = battle.men_of(SQUAD).filter(|it| *it != me).collect();
+            for other in others {
+                battle.fighters[other].fallen = true;
+            }
+            moves_to(&mut battle, away(60.0));
+            prop_assert!(step(&mut post, &mut battle, 1).is_empty());
+            moves_to(&mut battle, job.to);
+            prop_assert_eq!(step(&mut post, &mut battle, 2), [SoldierNews::Done(job.kind)]);
         }
 
         #[test]

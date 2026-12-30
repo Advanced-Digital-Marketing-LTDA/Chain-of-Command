@@ -254,7 +254,7 @@ func show_war(in_first_person: bool) -> void:
 		lines.append("Your Squad Leader: " + WarText.squad_order(duty, _war.player_place()))
 		if "job" in duty:
 			lines.append("Your job: " + WarText.job(duty, _war.player_place()))
-		lines.append("Standing with your Squad Leader: %d of 100" % relations.standing)
+		lines.append("Standing with your Squad Leader: %d of 100" % duty.standing)
 	else:
 		var superior := "Platoon Leader" if _leads_a_squad() else "Branch General"
 		lines.append("Trust of your %s: %d of 100" % ["squad" if _leads_a_squad() else "squads", relations.trust])

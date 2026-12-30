@@ -246,6 +246,28 @@ mod tests {
         }
 
         #[test]
+        fn nobody_shoots_past_an_enemy_at_a_runaway(
+            seed in any::<u64>(),
+            craft in prop_oneof![poor(), usual(), very_good()],
+            enemy_at in 5.0..FURTHEST_SHOT - 1.0,
+            runaway_at in 25.0..FURTHEST_SHOT - 1.0,
+        ) {
+            prop_assume!((enemy_at - runaway_at).abs() > 1.0);
+            let (mut battle, man, _) = duel(seed, false, craft, enemy_at);
+            let runaway = battle.men_of(SQUAD).last().unwrap();
+            let behind = Spot::new(HERE.x, HERE.z + runaway_at);
+            battle.fighters[runaway].fallen = false;
+            battle.fighters[runaway].by_hand = true;
+            battle.fighters[runaway].halted_at = Some(0);
+            (battle.fighters[runaway].spot, battle.fighters[runaway].was) = (behind, behind);
+            battle.serves = Some(SQUAD);
+            let later = 10 * crate::deserters::TIME_TO_TURN_BACK;
+            battle.everyone_shoots(later, &mut SeededRandom::new(seed));
+            let back = battle.shots.iter().any(|shot| shot.from == battle.fighters[man].spot && shot.to.z > HERE.z);
+            prop_assert_eq!(back, runaway_at < enemy_at);
+        }
+
+        #[test]
         fn only_a_very_good_soldier_changes_place_after_firing_and_is_harder_to_hit_meanwhile(
             seed in any::<u64>(),
             (changes, craft) in prop_oneof![

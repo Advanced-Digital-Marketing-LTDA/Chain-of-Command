@@ -48,6 +48,11 @@ const ALERTS: Dictionary[String, String] = {
 const SOLDIER_ALERTS: Dictionary[String, String] = {
 	"leader_fell": "You have been hit. Your squad fights on without you. Press Tab to become someone else.",
 	"men_ran": "Some of your squad are running to the rear.",
+	"our_guns_fire": "Our guns are firing close to you. Keep away from where the shells land.",
+	"attack_began": "Soviet infantry and tanks are coming out of the far trees.",
+	"attack_over": "The attack is over.",
+	"overrun": "The Soviets have broken through you and gone on.",
+	"reserve_arrived": "The reserve squad has arrived.",
 }
 ## The keys that give commands and write Reports, which a soldier does not.
 const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_E, KEY_F, KEY_G, KEY_N, KEY_O, KEY_Q, KEY_T]

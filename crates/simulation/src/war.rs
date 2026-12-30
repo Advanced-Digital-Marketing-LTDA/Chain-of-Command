@@ -566,6 +566,7 @@ impl War {
         let squad = self.battle.served_in()?;
         Some(Duty {
             job: soldier.job().copied(),
+            standing: soldier.standing(),
             task: SquadTask::of(self.battle.task_of(squad), self.withdrawn),
             keeps_down: self.battle.down[squad],
             holds_fire: self.battle.holds_fire[squad],

@@ -94,7 +94,7 @@ impl Battle {
             return None;
         }
         let away = |index: usize| self.fighters[index].spot.distance(from.spot);
-        let closest = enemy.map_or(FURTHEST_SHOT, away);
+        let closest = enemy.map_or(FURTHEST_SHOT, away).min(FURTHEST_SHOT);
         let runaways = (0..self.fighters.len()).filter(|index| {
             *index != by
                 && away(*index) < closest
