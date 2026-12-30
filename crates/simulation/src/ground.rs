@@ -78,10 +78,6 @@ pub enum Cover {
 }
 
 impl Cover {
-    pub(crate) fn is_dug_in(self) -> bool {
-        matches!(self, Self::Trench | Self::Bunker)
-    }
-
     /// How much of the chance to be hit by a bullet is left.
     pub(crate) fn chance_left(self) -> f32 {
         match self {
@@ -225,23 +221,31 @@ impl Works {
     pub const GAP_WIDTH: f32 = 2.0 * FLATTENED;
 
     pub fn cover_at(&self, spot: Spot) -> Cover {
-        if self.bunkers.iter().any(|bunker| bunker.holds(spot)) {
-            Cover::Bunker
-        } else if let Some(site) = &self.site {
-            if site.is_in_a_trench(spot) {
-                Cover::Trench
-            } else if site.has_cover(spot) {
-                Cover::Trees
-            } else {
-                Cover::None
-            }
-        } else if spot.x.abs() <= WORKS_END && TRENCH.contains(&spot.z) {
-            Cover::Trench
-        } else if spot.among_trees() {
-            Cover::Trees
-        } else {
-            Cover::None
+        if let Some(dug_in) = self.dug_in_at(spot) {
+            return dug_in;
         }
+        let has_trees = match &self.site {
+            Some(site) => site.has_cover(spot),
+            None => spot.among_trees(),
+        };
+        if has_trees { Cover::Trees } else { Cover::None }
+    }
+
+    /// The bunker or trench that someone here is in. It takes far less to find than what else could hide
+    /// them, and battles ask for every man all the time.
+    pub(crate) fn dug_in_at(&self, spot: Spot) -> Option<Cover> {
+        if self.bunkers.iter().any(|bunker| bunker.holds(spot)) {
+            return Some(Cover::Bunker);
+        }
+        let is_in_a_trench = match &self.site {
+            Some(site) => site.is_in_a_trench(spot),
+            None => spot.x.abs() <= WORKS_END && TRENCH.contains(&spot.z),
+        };
+        is_in_a_trench.then_some(Cover::Trench)
+    }
+
+    pub(crate) fn is_dug_in(&self, spot: Spot) -> bool {
+        self.dug_in_at(spot).is_some()
     }
 
     /// Whether barbed wire slows down someone on foot here.

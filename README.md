@@ -33,6 +33,8 @@ The pilot is being built one step at a time. So far you can play the battle for 
 | F9 | Load, but not an earlier save of a war in which death is permanent |
 | F6 | Show everything that has happened, and why |
 
+In a big battle the computer may not keep up with a high speed. The War then goes slower than the speed shown, and the game stays smooth.
+
 The game writes two files next to itself, and every game overwrites them:
 
 - `play-log.txt`: what the player was told and pressed, what went on around them, the frame rate, the sound output and every error.

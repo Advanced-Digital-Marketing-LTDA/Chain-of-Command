@@ -100,6 +100,10 @@ struct Known {
     roads: Vec<Vec<Point>>,
     rivers: Vec<Vec<Point>>,
     trenches: Vec<Vec<Point>>,
+    /// Where each trench and each area lies. Battles ask for every man all the time what is where he is,
+    /// and almost all of them are far from him.
+    around_trenches: Vec<Around>,
+    around_areas: Vec<Around>,
     hills: Vec<(Point, i32)>,
     /// The parts of each trench.
     parts: Vec<Vec<Strongpoint>>,
@@ -224,6 +228,14 @@ impl Terrain {
         };
         known.reaches_into(&neighbours);
         known.takes_in(&neighbours);
+        let around =
+            |line: &Vec<Point>| Around::all(line.iter().copied()).expect("a trench has points");
+        known.around_trenches = known.trenches.iter().map(around).collect();
+        let around = |area: &Area| {
+            let corners = area.corners.iter().map(|at| (*at).into());
+            Around::all(corners).expect("an area has corners")
+        };
+        known.around_areas = self.areas.iter().map(around).collect();
         known.parts = known.trenches.iter().map(|trench| divide(trench)).collect();
         known.neighbours = neighbours;
         self.known = known;
@@ -267,8 +279,10 @@ impl Terrain {
                 return ground;
             }
         }
-        let on_top = self.areas.iter().rev().find(|area| area.contains(point));
-        on_top.map_or(Ground::Woods, |area| area.ground)
+        let mut areas = self.areas.iter().zip(&self.known.around_areas).rev();
+        let on_top =
+            areas.find(|(area, around)| around.is_within(0.0, point) && area.contains(point));
+        on_top.map_or(Ground::Woods, |(area, _)| area.ground)
     }
 
     pub(crate) fn obstacles(&self) -> &Obstacles {
@@ -325,7 +339,7 @@ impl Terrain {
 
     /// Whether everything that could hide someone is gone here, in front of a trench.
     fn is_cleared(&self, point: Point) -> bool {
-        self.known.trenches.iter().any(|trench| {
+        self.trenches_within(CLEARED_IN_FRONT, point).any(|trench| {
             legs(trench).any(|(from, to)| {
                 let leg = from.distance(to);
                 let (east, north) = ((to.east - from.east) / leg, (to.north - from.north) / leg);
@@ -400,8 +414,15 @@ impl Terrain {
     }
 
     pub(crate) fn is_in_a_trench(&self, point: Point) -> bool {
-        let mut trenches = self.known.trenches.iter();
+        let mut trenches = self.trenches_within(HALF_A_TRENCH, point);
         trenches.any(|trench| is_near(trench, point, HALF_A_TRENCH))
+    }
+
+    /// The trenches that could be this close to here.
+    fn trenches_within(&self, metres: f32, point: Point) -> impl Iterator<Item = &Vec<Point>> {
+        let trenches = self.known.trenches.iter().zip(&self.known.around_trenches);
+        let close = trenches.filter(move |(_, around)| around.is_within(metres, point));
+        close.map(|(trench, _)| trench)
     }
 
     /// How high the ground is here, in metres above the plain.
