@@ -77,8 +77,11 @@ A table with a source for every line: each division, brigade and regiment of bot
 The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19, COC-52, COC-74.
 
 - They get Orders from their Squad Leader, and can ignore them at the cost of Standing.
-- Whoever runs alone against Orders is shot at by their own squad and by whoever is close enough to see it.
+- The Squad Leader also sends them off alone, for rounds, with messages or after tanks. Bad Standing brings the worst jobs, and then punishment.
+- Whoever runs alone against Orders is told to stop, and has five seconds to turn back. Then their own squad and whoever is close enough to see it shoot at them.
 - AI soldiers get good and poor tactics by skill.
+
+Built. [First person](first-person.md#the-soldier) has the rules for the Soldier, and [Skill and experience](skill-and-experience.md#tactics-of-a-soldier) those for tactics.
 
 **Done when:** the player can live through a day as a private, and obeying, wandering off and running away each end differently.
 

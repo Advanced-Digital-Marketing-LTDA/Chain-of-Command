@@ -27,6 +27,19 @@ The sources support the direction, and the 20% is the game's own number:
 - The Soviet artillery chief Voronov noted [how thoroughly the Finns trained to shoot](https://www.americanrifleman.org/content/snipers-below-freezing-an-assessment-of-finnish-soviet-sniping-in-the-winter-war/).
 - The Red Army's own Order 113 of December 1938 complained that [its men were badly trained to shoot](https://en.topwar.ru/140772-odnim-mahom-vermaht-pobivahom-ili-rkka-v-1938-godu.html).
 
+## Tactics of a soldier
+
+Every AI soldier on both sides fights as well as their shooting, fieldcraft and experience allow. Someone average and new is 100%, compared with their own side.
+
+| | Poor, below 95% | Usual | Very good, from 125% |
+| --- | --- | --- | --- |
+| Opens fire with a rifle | from 149 metres | from 110 metres | from 77 metres, and only at what they see |
+| Cover | stays in the open and on their feet | uses it | uses it |
+| After a shot | stays | stays | moves 1.5 metres aside for 3 seconds, and is hit 40% less often meanwhile |
+| Going for a tank | straight at it | straight at it | around its side and up from behind |
+
+A tank's crew sees nobody more than 120 degrees from where its gun points.
+
 ## Experience
 
 - It comes from surviving attacks, bombardments and Patrols. Hard fights teach more than quiet ones, and killing alone teaches nothing.
