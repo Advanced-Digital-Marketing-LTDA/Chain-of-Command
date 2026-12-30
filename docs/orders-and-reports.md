@@ -73,6 +73,35 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 - A player who is removed or executed goes on as the nearest leader at the same level, [from zero](skill-and-experience.md#starting-from-zero).
 - Removing or executing an AI Platoon Leader takes effect at once. Until a Replacement comes, the squads follow the Order without one. The Replacement arrives 20 to 35 minutes later.
 
+## How much a day changes
+
+In percent of the full 100. Three lies or ignored demands a day count at most.
+
+| Standing of the player as Platoon Leader | Change |
+|---|---|
+| Obeyed, and the reason was served or not | +6 or -6 |
+| Improvised, and the reason was served or not | +14 or -16 |
+| The men ran | -6 |
+| Refused openly | -12 |
+| Disobeyed in secret | -22 |
+| Each lie | -8 |
+| Each ignored demand | -4 |
+
+| Standing of others | Change |
+|---|---|
+| Division General: held, gave up or lost the line | +6, -8 or -14 |
+| Division General who executes someone innocent | -20 |
+| Company commander: a good day, disobedience, each lie | +5, -15, -8 |
+
+| Trust and Fear | Trust | Fear |
+|---|---|---|
+| Losses under 25%, under 50%, under 75%, more | +10, 0, -12, -24 | 0 |
+| A company hit by its own guns | -10 | 0 |
+| A fair punishment, an unfair one | 0, -10 | +15 |
+| A fair Execution, an unfair one | -5, -30 | +35 |
+
+Each lie or disobedience adds 40% to the chance of a punishment.
+
 ## Units under a Division General
 
 The rules above hold for the nine companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
