@@ -341,10 +341,21 @@ pub struct Dead {
     pub at: Point,
 }
 
+/// A tank that nobody can use any more.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Wreck {
+    pub(crate) person: Person,
+    pub at: Point,
+    /// Where it looks, as a bearing in radians to the right of north.
+    pub faces: f32,
+    pub model: Model,
+}
+
 /// Everyone who fell today, outside the fight that the player leads.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct TheDead {
     all: Vec<Dead>,
+    wrecks: Vec<Wreck>,
     /// Those who fell in their places just now: their group, their place and where that is.
     in_the_ranks: Vec<((Side, usize), usize, Point)>,
     /// Who is not shown any more.
@@ -357,9 +368,20 @@ impl TheDead {
         &self.all
     }
 
+    pub fn wrecks(&self) -> &[Wreck] {
+        &self.wrecks
+    }
+
+    pub fn is_wrecked(&mut self, wreck: Wreck) {
+        self.wrecks.push(wreck);
+    }
+
     /// Has each body named that has no name yet.
     pub fn names(&mut self, mut name: impl FnMut(&mut Person)) {
         for it in &mut self.all {
+            name(&mut it.person);
+        }
+        for it in &mut self.wrecks {
             name(&mut it.person);
         }
     }
@@ -404,13 +426,16 @@ impl TheDead {
 
     /// Someone on his way to another group is needed there no more, because as many have fallen in it just
     /// now. He is the one of them who lies closest.
-    pub fn fell_on_his_way(&mut self, side: Side, person: Person, there: Point) {
+    /// Returns whether anyone of his side has fallen whom he can be.
+    pub fn fell_on_his_way(&mut self, side: Side, person: Person, there: Point) -> bool {
         let all = self.in_the_ranks.iter().enumerate();
         let its = all.filter(|(_, it)| it.0.0 == side);
         let away = its.map(|(index, it)| (index, it.2.distance(there)));
-        if let Some((index, _)) = away.min_by(|a, b| a.1.total_cmp(&b.1)) {
+        let nearest = away.min_by(|a, b| a.1.total_cmp(&b.1));
+        nearest.is_some_and(|(index, _)| {
             self.lies(index, person, there);
-        }
+            true
+        })
     }
 
     fn lies(&mut self, index: usize, person: Person, there: Point) {

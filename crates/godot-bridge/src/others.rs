@@ -78,6 +78,11 @@ impl WarSession {
                     tanks.map(|(_, at)| Transform3D::new(facing(it.faces), drawn(at, 0.0))),
                 );
             }
+        } else {
+            let under = crate::land::point_under(around.x, around.y);
+            let all = self.session.front().wrecks().iter();
+            let near = all.filter(|it| it.model == model && it.at.distance(under) <= within);
+            parts.extend(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))));
         }
         buffer(parts.into_iter())
     }
@@ -168,8 +173,15 @@ impl WarSession {
         let front = self.session.front();
         let fights = front.neighbours().iter().map(|it| (it.battle(), it.site()));
         let bands = front.bands().iter().map(|it| (it.battle(), it.site()));
-        let is_near = move |site: &Site| site.point(Spot::new(0.0, 0.0)).distance(around) <= within;
-        fights.chain(bands).filter(move |(_, site)| is_near(site))
+        // Men and tanks go on far from where their fight began.
+        let is_near = move |(battle, site): &(&Battle, &Site)| {
+            let men = battle.fighters().iter().map(|man| man.spot);
+            let tanks = battle.tanks().iter().map(|tank| tank.spot);
+            let middle = std::iter::once(Spot::new(0.0, 0.0));
+            let mut all = middle.chain(men).chain(tanks);
+            all.any(|spot| site.point(spot).distance(around) <= within)
+        };
+        fights.chain(bands).filter(is_near)
     }
 
     fn others_now(&self) -> impl Iterator<Item = Formation> {

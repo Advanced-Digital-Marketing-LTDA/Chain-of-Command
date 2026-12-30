@@ -58,9 +58,10 @@ func play() -> void:
 
 	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
-	# Not every attack comes with tanks, so this goes on in the first war where one does.
+	# Not every attack comes with tanks, and squads who have lost trust can refuse an order, so this goes
+	# on in the first war with tanks where they still trust their leader.
 	for _another in 20:
-		if not war.tank_transforms(false).is_empty():
+		if not war.tank_transforms(false).is_empty() and war.relations().trust >= 30:
 			break
 		game.start_war("platoon_leader", true)
 		war = game.war

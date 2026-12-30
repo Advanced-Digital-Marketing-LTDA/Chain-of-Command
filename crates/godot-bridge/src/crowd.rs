@@ -1,7 +1,7 @@
 //! Everyone as they are drawn: where each man is, in which pose, and how fast he moves.
 
 use godot::prelude::*;
-use simulation::{Battle, Cover, Fighter, Others, Role, Side, Site, Stance, War};
+use simulation::{Battle, Cover, Fighter, Others, Point, Role, Side, Site, Stance, War};
 
 use crate::land::{drawn, facing, point_under};
 use crate::others::IN_A_TRENCH;
@@ -231,10 +231,13 @@ impl WarSession {
     /// The groups this close by, and how each of their men moves.
     fn near_with_strides(&self, around: Vector2, within: f32) -> impl Iterator<Item = Others> {
         let around = point_under(around.x, around.y);
-        // Its last men are far behind the first ones.
-        let within = within + 100.0;
+        // Its last men can be far behind the first ones.
         let all = self.others_with_strides().into_iter();
-        all.filter(move |it| it.formation.at.distance(around) <= within)
+        all.filter(move |it| {
+            let formation = &it.formation;
+            let is_near = |at: Point| at.distance(around) <= within;
+            is_near(formation.at) || formation.men_in_it().any(is_near)
+        })
     }
 }
 

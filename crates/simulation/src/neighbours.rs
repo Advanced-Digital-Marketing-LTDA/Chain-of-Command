@@ -1,6 +1,8 @@
 //! The fights around the player's own. Within about 1 km everyone in them is real, and whoever is in
 //! reach of another fight shoots into it.
 
+use std::f32::consts::PI;
+
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{
@@ -14,7 +16,9 @@ use crate::nerves::Nerves;
 use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
 use crate::ranks::Placed;
 use crate::ranks::left_in;
+use crate::scene::Wreck;
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
+use crate::tank::{Tank, TankState};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
 use crate::unit_battle::ATTACKS_START_AT;
@@ -565,13 +569,32 @@ impl Front {
         let (unit, platoon) = its.platoon;
         let number = unit * crate::PLATOONS + platoon;
         self.leave_the_fight(Some(its.group), number, left_in(&its.battle, &its.site));
-        let fallen = its.battle.fighters().iter().filter(|man| man.fallen);
+        self.leaves_the_fallen(&its.battle, its.site);
+        self.keeps_works(its.site, its.battle.works());
+    }
+
+    /// Whoever and whatever has fallen stays where it is when its fight is over.
+    pub(crate) fn leaves_the_fallen(&mut self, battle: &Battle, site: Site) {
+        let fallen = battle.fighters().iter().filter(|man| man.fallen);
         let fallen = fallen.map(|man| {
-            let at = its.site.point(man.spot);
+            let at = site.point(man.spot);
             (man.role.is_soviet(), man.person, at)
         });
         self.sector.lie_where_they_fell(fallen);
-        self.keeps_works(its.site, its.battle.works());
+        self.leaves_wrecks(battle.tanks(), site);
+    }
+
+    /// Whatever is destroyed stays where it is when its fight is over.
+    pub(crate) fn leaves_wrecks(&mut self, tanks: &[Tank], site: Site) {
+        let destroyed = tanks.iter().filter(|it| it.state == TankState::Destroyed);
+        for tank in destroyed {
+            self.sector.dead_mut().is_wrecked(Wreck {
+                person: tank.person,
+                at: site.point(tank.spot),
+                faces: PI - (tank.heading + site.turn()),
+                model: tank.model,
+            });
+        }
     }
 
     /// The player goes somewhere else, or doesn't lead anyone, and the sector works these out again.
@@ -790,6 +813,8 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Land;
     use crate::battle::PLATOON;
@@ -1334,5 +1359,32 @@ mod tests {
         }
         assert_eq!(it.outcome, Some(Outcome::Won));
         assert!(first(&it) < there + SHOOTS_FROM - 10.0);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 8, ..Default::default() })]
+
+        #[test]
+        fn whatever_is_destroyed_next_door_stays_on_the_ground(
+            destroyed in prop::collection::vec(any::<bool>(), 1..6),
+        ) {
+            let mut front = with_a_neighbour();
+            let spot = Spot::new(0.0, 0.0);
+            let tanks = destroyed.iter().map(|_| Tank::that_stays(spot, 0));
+            front.neighbours[0].battle_mut().tanks = tanks.collect();
+            front.names_everyone();
+            let mut lost = Vec::new();
+            let tanks = front.neighbours[0].battle_mut().tanks.iter_mut();
+            for (tank, is_destroyed) in tanks.zip(&destroyed) {
+                if *is_destroyed {
+                    tank.state = TankState::Destroyed;
+                    lost.push(tank.person);
+                }
+            }
+            let before = front.wrecks().len();
+            front.neighbour_is_over(0);
+            let wrecks: Vec<_> = front.wrecks()[before..].iter().map(|it| it.person).collect();
+            prop_assert_eq!(wrecks, lost);
+        }
     }
 }

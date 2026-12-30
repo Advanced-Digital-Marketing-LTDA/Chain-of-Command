@@ -133,6 +133,7 @@ Everyone has a name of their own, so that a check can follow them. It changes no
 - `ranks[].men[].person`
 - `ranks[].tanks[].person`
 - `sector.dead.all[].person`
+- `sector.dead.wrecks[].person`
 - `war.battle.fighters[].person`
 
 ### Slow changes
@@ -755,6 +756,11 @@ Every move that is decided is noted.
 - `sector.dead.in_the_ranks[][]`
 - `sector.dead.in_the_ranks[][].east`
 - `sector.dead.in_the_ranks[][].north`
+- `sector.dead.wrecks`
+- `sector.dead.wrecks[].at.east`
+- `sector.dead.wrecks[].at.north`
+- `sector.dead.wrecks[].faces`
+- `sector.dead.wrecks[].model`
 - `sector.guns.missions[].at.east`
 - `sector.guns.missions[].at.north`
 - `sector.tank_guns[][].east`

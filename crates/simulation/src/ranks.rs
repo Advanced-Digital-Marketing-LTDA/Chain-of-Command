@@ -1,23 +1,25 @@
 //! Where every man near the player is who is in no fight man by man. Whoever takes a group over begins with
 //! its men where they are, and whoever is left of a fight goes on from there, so nobody ever jumps.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{ATTACK, Battle, NEAREST_START, pace};
 use crate::footwork::{FASTEST, LOOKS_WITHIN, March, RUSHES_WITHIN, Stance, Stride};
 use crate::people::{Class, Event, Owner, Person, Sample, Seen};
-use crate::scene::Standing;
+use crate::scene::{Standing, Wreck};
 use crate::sector::Sector;
 use crate::tank::DRIVE;
 use crate::terrain::Point;
 use crate::trace::{self, What};
-use crate::{Formation, Front, Hit, PLATOONS, Role, Side, Site, Spot, UnitBattle};
+use crate::{Formation, Front, Hit, Model, PLATOONS, Role, Side, Site, Spot, UnitBattle};
 
 /// Everyone this close to the player has a place of his own, in metres.
 const WITHIN: f32 = 1_300.0;
 /// How far a man or a tank gets at most until the sector goes on, in metres.
 const MAN_GETS: f32 = pace(FASTEST) * UnitBattle::PIECE as f32;
-const TANK_GETS: f32 = pace(6.0) * UnitBattle::PIECE as f32;
+const TANK_GETS: f32 = DRIVE * UnitBattle::PIECE as f32;
 /// Whoever was seen this close to the player stays in sight.
 const STAYS_IN_SIGHT: f32 = 350.0;
 
@@ -187,6 +189,16 @@ impl Held {
     fn everyone(&self) -> impl Iterator<Item = Person> {
         self.men.iter().chain(&self.tanks).map(|one| one.1)
     }
+}
+
+/// Where each tank in the ranks looks, and what it is.
+fn looks(ranks: &[Rank]) -> BTreeMap<Person, (f32, Model)> {
+    let all = ranks.iter().flat_map(|rank| {
+        let its = &rank.formation;
+        let tanks = rank.tanks.iter().enumerate();
+        tanks.map(|(index, tank)| (tank.person, (its.faces, its.model_of(index))))
+    });
+    all.collect()
 }
 
 /// Those who go over to other groups, by their side.
@@ -371,7 +383,8 @@ impl Front {
     /// Everyone in the ranks now, and everyone who is too far off to be told apart.
     pub(crate) fn everyone_in_the_ranks(&self) -> impl Iterator<Item = Sample> {
         let step = self.sector.steps();
-        let ranks = self.ranks.iter().flat_map(move |rank| {
+        let ranks = self.ranks.iter().chain(&self.runaways);
+        let ranks = ranks.flat_map(move |rank| {
             let (side, number) = rank.who();
             let seen = if rank.is_seen {
                 Seen::Drawn
@@ -422,7 +435,8 @@ impl Front {
     /// Everyone near the player who is in no fight man by man, so far into this step.
     pub fn others(&self, part: f32) -> Vec<Others> {
         let step = self.sector.steps();
-        let seen = self.ranks.iter().filter(|rank| rank.is_seen);
+        let all = self.ranks.iter().chain(&self.runaways);
+        let seen = all.filter(|rank| rank.is_seen);
         let seen = seen.filter(|rank| !(rank.men.is_empty() && rank.tanks.is_empty()));
         seen.map(|rank| rank.at(step, part)).collect()
     }
@@ -478,6 +492,7 @@ impl Front {
         let real = self.real_ones();
         let there = self.sector.everyone_there();
         let before = std::mem::take(&mut self.ranks);
+        let looks = looks(&before);
         let mut joining = self.who_goes_over(&before, &there, &real);
         let holes = self.holes();
         // Groups that are no more have nobody left to hold.
@@ -539,9 +554,76 @@ impl Front {
         }
         for side in [Side::Finns, Side::Soviets] {
             for (person, there) in std::mem::take(&mut joining.of(side).0) {
-                self.sector.fell_on_his_way(side, person, there);
+                if !self.sector.fell_on_his_way(side, person, there) {
+                    self.runs_off(&before, person, there);
+                }
+            }
+            // No group has a use for these tanks any more.
+            for (person, at) in std::mem::take(&mut joining.of(side).1) {
+                let (faces, model) = looks[&person];
+                let wreck = Wreck {
+                    person,
+                    at,
+                    faces,
+                    model,
+                };
+                self.sector.dead_mut().is_wrecked(wreck);
             }
         }
+        self.runaways_run_on();
+    }
+
+    /// Nobody of his side has fallen and no group has a use for him: he has run.
+    fn runs_off(&mut self, before: &[Rank], person: Person, there: Point) {
+        let is_him = |man: &&Marcher| man.person == person;
+        let (former, man) = before
+            .iter()
+            .find_map(|rank| Some((rank, rank.men.iter().find(is_him)?)))
+            .expect("he was in the ranks");
+        let man = Marcher {
+            person,
+            ..Marcher::stands(man.place, there, self.sector.steps())
+        };
+        let its = |rank: &&mut Rank| rank.who() == former.who();
+        match self.runaways.iter_mut().find(its) {
+            Some(rank) => rank.men.push(man),
+            None => self.runaways.push(Rank {
+                men: vec![man],
+                tanks: Vec::new(),
+                ..former.clone()
+            }),
+        }
+    }
+
+    /// Those who have run go on to the rear, until they are too far off to be told apart or have left the
+    /// map.
+    fn runaways_run_on(&mut self) {
+        let now = self.sector.steps();
+        let here = self.player_at();
+        let ground = &self.sector.land.ground;
+        let mut gone = Vec::new();
+        for rank in &mut self.runaways {
+            let rear = match rank.formation.side {
+                Side::Finns => MAN_GETS,
+                Side::Soviets => -MAN_GETS,
+            };
+            rank.men.retain_mut(|man| {
+                let at = man.now(now, 0.0);
+                let on = ground.within(Point {
+                    north: at.north + rear,
+                    ..at
+                });
+                let is_gone = on == at || at.distance(here) > WITHIN;
+                if is_gone {
+                    gone.push(man.person);
+                } else {
+                    *man = man.takes(Stride::straight_to(on), MAN_GETS, now);
+                }
+                !is_gone
+            });
+        }
+        self.runaways.retain(|rank| !rank.men.is_empty());
+        self.have_left(gone);
     }
 
     /// These are too far off now to be told apart. Whoever has no place any more has gone.
