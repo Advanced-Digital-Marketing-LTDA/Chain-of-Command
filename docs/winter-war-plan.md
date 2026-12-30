@@ -90,7 +90,7 @@ The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19,
 
 They change how men and tanks fight, so they come before the war is built on that. Task: COC-87, with these three under it.
 
-**Done when:** each works at every Post it touches, and the balance of Summa hasn't moved.
+**Done when:** each works at every Post it touches.
 
 ### 5. The ground of the Isthmus
 
@@ -172,6 +172,7 @@ Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and
 Whole Wars are played by AI generals, many times, and the skill, tactics and other modifiers are set from the result. Task: COC-90.
 
 - The goal is that the Soviets take Helsinki in about 18 of 24 Wars, the mirror image of the pilot, and that Finland still holds out in the others. How many days a test War lasts is settled in this step.
+- Until the full map and its battles exist, nothing tests the balance, not even at Summa. From then on, a balance test checks that the Soviets win most of the time. It runs locally before a change goes to GitHub, never on GitHub. Andrew decided this on 30 December 2026.
 - The numbers of men and equipment stay historical.
 - An active player should do better than an AI general. A player who does nothing should lose sooner.
 
@@ -179,7 +180,7 @@ Whole Wars are played by AI generals, many times, and the skill, tactics and oth
 
 ## Rules for every step
 
-- **Two starts:** the Battle of Summa stays as a War of its own beside the full one. It keeps its own balance, and shows whether a new step has broken something.
+- **Two starts:** the Battle of Summa stays as a War of its own beside the full one. It shows whether a new step has broken something.
 - **Both sides** follow every new rule, and the AI commanders know it.
 - **Tests:** functional, property and mutation tests, with the same goal of 80%. Whole Wars are too long for a pull request, so those tests run at night.
 - **Saves** from an older build can't be loaded, as in the pilot.
