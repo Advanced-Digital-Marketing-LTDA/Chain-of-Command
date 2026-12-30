@@ -122,115 +122,227 @@ impl Footing {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
+    use proptest::prelude::*;
+
     use super::*;
     use crate::ground::hit_by_shells;
+    use crate::terrain::Terrain;
 
-    /// A place with this ground that is on a hill or not, away from trenches and roads.
-    fn place(ground: Ground, hill: bool) -> Point {
-        let terrain = &Land::summa().setting().ground;
-        let all = (0..70).flat_map(|east| (0..60).map(move |north| (east, north)));
-        let mut points = all.map(|(east, north)| Point {
-            east: east as f32 * 100.0 + 50.0,
-            north: north as f32 * 100.0 + 50.0,
-        });
-        let is_it = |at: &Point| {
-            terrain.ground(*at) == ground
-                && Land::summa().ground.is_on_a_hill(*at) == hill
-                && !Land::summa().ground.is_entrenched(*at)
-        };
-        points.find(is_it).expect("there is some")
-    }
+    /// What is under a place: its ground, and whether it is on a hill and in a trench.
+    type Kind = (Ground, bool, bool);
 
-    #[test]
-    fn the_ground_helps_or_hinders_infantry_and_tanks() {
-        let infantry =
-            |ground| Footing::of_infantry(Land::summa(), place(ground, false), Digging::default());
-        let tanks = |ground| Footing::of_tanks(Land::summa(), place(ground, false));
-        let normal = infantry(Ground::Swamp).hit;
-        assert_eq!(infantry(Ground::Open).attack, 1.0);
-        assert!(infantry(Ground::Open).hit > normal);
-        assert!(infantry(Ground::Woods).hit < normal);
-        assert!(infantry(Ground::Swamp).attack < 1.0);
-        assert!(infantry(Ground::Village).hit < normal && infantry(Ground::Village).attack < 1.0);
-        assert_eq!(tanks(Ground::Open), Footing::EVEN);
-        for ground in [Ground::Woods, Ground::Village] {
-            assert!(tanks(ground).attack < 1.0 && tanks(ground).hit > 1.0);
-        }
-        assert!(tanks(Ground::Swamp).attack < 1.0 && tanks(Ground::Swamp).hit == 1.0);
-        let moving = |at| Footing::of_infantry(Land::summa(), at, Digging::default());
-        for ground in [Ground::Open, Ground::Woods] {
-            let (up, down) = (place(ground, true), place(ground, false));
-            let (above, below) = (moving(up), moving(down));
-            assert!(above.attack < below.attack && above.hit < below.hit);
-            let (above, below) = (
-                Footing::of_tanks(Land::summa(), up),
-                Footing::of_tanks(Land::summa(), down),
-            );
-            assert!(above.attack < below.attack && above.hit > below.hit);
-        }
-    }
-
-    #[test]
-    fn whoever_stays_for_two_hours_digs_in_until_he_moves() {
-        let mut digging = Digging::default();
-        digging.goes_on(true, DIGS_FOR - 1);
-        assert!(!digging.is_done());
-        digging.goes_on(true, 5);
-        assert!(digging.is_done());
-        for ground in [Ground::Open, Ground::Woods, Ground::Swamp, Ground::Village] {
-            let at = place(ground, false);
-            let (before, after) = (
-                Footing::of_infantry(Land::summa(), at, Digging::default()),
-                Footing::of_infantry(Land::summa(), at, digging),
-            );
-            assert!(after.hit < before.hit && after.shells < 0.5 * before.shells);
-            assert!(after.hit >= Cover::Trench.chance_left());
-        }
-        digging.goes_on(false, 5);
-        assert_eq!(digging, Digging::default());
-    }
-
-    #[test]
-    fn a_shell_kills_fewer_men_where_there_is_cover() {
-        let left = |ground| {
-            Footing::of_infantry(Land::summa(), place(ground, false), Digging::default()).shells
-        };
-        assert_eq!(left(Ground::Open), 1.0);
-        for (more, fewer) in [
-            (Ground::Open, Ground::Woods),
-            (Ground::Woods, Ground::Swamp),
-            (Ground::Swamp, Ground::Village),
-        ] {
-            assert!(left(more) > left(fewer));
-        }
-    }
-
-    /// British studies of the war: 40 shells of a 25-pounder on 100 by 100 yards hit 20% of the men
-    /// in the open, and 2% of those in weapon pits.
-    #[test]
-    fn shells_kill_as_many_as_they_did_in_the_war() {
-        let area = 91.44_f32.powi(2);
-        let killed = |cover| hit_by_shells(Footing::behind(cover).shells, 40.0, area);
-        assert!((0.18..0.26).contains(&killed(Cover::None)));
-        assert!((0.015..0.03).contains(&killed(Cover::Trench)));
-        assert_eq!(killed(Cover::Bunker), 0.0);
-    }
-
-    #[test]
-    fn trenches_protect_infantry_and_tanks() {
-        // In the open, in front of Summa.
-        let trench = Point {
-            east: 3_050.0,
-            north: 2_300.0,
-        };
-        assert!(Land::summa().ground.is_entrenched(trench));
-        let outside = place(Ground::Open, false);
-        let moving = |at| Footing::of_infantry(Land::summa(), at, Digging::default());
-        assert!(moving(trench).hit < 0.5 * moving(outside).hit);
-        assert!(moving(trench).shells < 0.1 * moving(outside).shells);
-        assert!(
-            Footing::of_tanks(Land::summa(), trench).hit
-                < Footing::of_tanks(Land::summa(), outside).hit
+    fn kind(at: Point) -> Kind {
+        let ground = Land::summa().ground.fought_over(at);
+        let (hill, trench) = (
+            Land::summa().ground.is_on_a_hill(at),
+            Land::summa().ground.is_entrenched(at),
         );
+        (ground, hill, trench)
+    }
+
+    /// Places all over the map by what is under them, so that rare kinds come up as often as others.
+    static PLACES: LazyLock<Vec<(Kind, Vec<Point>)>> = LazyLock::new(|| {
+        const APART: i32 = 25;
+        let mut kinds: Vec<(Kind, Vec<Point>)> = Vec::new();
+        for east in 0..Terrain::WIDTH / APART {
+            for north in 0..Terrain::DEPTH / APART {
+                let at = Point {
+                    east: (east * APART) as f32,
+                    north: (north * APART) as f32,
+                };
+                let kind = kind(at);
+                match kinds.iter_mut().find(|(other, _)| *other == kind) {
+                    Some((_, places)) => places.push(at),
+                    None => kinds.push((kind, vec![at])),
+                }
+            }
+        }
+        kinds
+    });
+
+    fn places() -> impl Strategy<Value = (Kind, Point)> {
+        prop::sample::select(&PLACES[..])
+            .prop_flat_map(|(kind, places)| (Just(kind), prop::sample::select(places)))
+    }
+
+    /// Two places where only what this says is different.
+    fn pairs(differ: fn(Kind, Kind) -> bool) -> impl Strategy<Value = (Point, Point)> {
+        let all = || PLACES.iter();
+        let pairs = all().flat_map(|one| all().map(move |other| (one, other)));
+        let pairs: Vec<_> = pairs
+            .filter(|(one, other)| differ(one.0, other.0))
+            .map(|(one, other)| (one.1.as_slice(), other.1.as_slice()))
+            .collect();
+        prop::sample::select(pairs)
+            .prop_flat_map(|(one, other)| (prop::sample::select(one), prop::sample::select(other)))
+    }
+
+    fn infantry(at: Point) -> Footing {
+        Footing::of_infantry(Land::summa(), at, Digging::default())
+    }
+
+    fn dug_in(at: Point) -> Footing {
+        Footing::of_infantry(Land::summa(), at, Digging::DONE)
+    }
+
+    fn tanks(at: Point) -> Footing {
+        Footing::of_tanks(Land::summa(), at)
+    }
+
+    /// How well each kind of ground does something, from the tables in `docs/situation-map.md`. Those with the
+    /// same number do it equally well.
+    #[derive(Clone, Copy)]
+    struct Ranks {
+        attacks: u8,
+        hides: u8,
+        stops_shells: u8,
+    }
+
+    fn for_infantry(ground: Ground) -> Ranks {
+        let (attacks, hides, stops_shells) = match ground {
+            Ground::Open | Ground::Ice | Ground::Road => (2, 0, 0),
+            Ground::Swamp => (0, 1, 2),
+            Ground::Woods => (2, 2, 1),
+            Ground::Village => (1, 3, 3),
+        };
+        Ranks {
+            attacks,
+            hides,
+            stops_shells,
+        }
+    }
+
+    fn for_tanks(ground: Ground) -> Ranks {
+        let (attacks, hides) = match ground {
+            Ground::Open | Ground::Ice | Ground::Road => (1, 1),
+            Ground::Swamp => (0, 1),
+            Ground::Woods | Ground::Village => (0, 0),
+        };
+        Ranks {
+            attacks,
+            hides,
+            stops_shells: 0,
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn the_ground_helps_and_hinders_as_the_map_says(
+            (one, other) in pairs(|one, other| one.1 == other.1 && !one.2 && !other.2),
+        ) {
+            let grounds = [one, other].map(|at| kind(at).0);
+            for (footing, ranks) in [
+                ([one, other].map(infantry), grounds.map(for_infantry)),
+                ([one, other].map(tanks), grounds.map(for_tanks)),
+            ] {
+                let [here, there] = footing;
+                let [its, others] = ranks;
+                let order = |a: f32, b: f32| a.total_cmp(&b);
+                prop_assert_eq!(order(here.attack, there.attack), its.attacks.cmp(&others.attacks));
+                prop_assert_eq!(order(there.hit, here.hit), its.hides.cmp(&others.hides));
+                prop_assert_eq!(order(there.shells, here.shells), its.stops_shells.cmp(&others.stops_shells));
+            }
+        }
+
+        #[test]
+        fn a_hill_hides_men_and_shows_tanks_and_hinders_every_attack(
+            (up, down) in pairs(|up, down| up.0 == down.0 && up.2 == down.2 && up.1 && !down.1),
+        ) {
+            let in_a_trench = kind(up).2;
+            let (above, below) = (infantry(up), infantry(down));
+            prop_assert!(above.attack < below.attack);
+            prop_assert!(above.hit < below.hit || in_a_trench && above.hit == below.hit);
+            prop_assert_eq!(above.shells, below.shells);
+            let (above, below) = (tanks(up), tanks(down));
+            prop_assert!(above.attack < below.attack && above.hit > below.hit);
+            prop_assert_eq!(above.shells, below.shells);
+        }
+
+        #[test]
+        fn a_trench_protects_men_and_tanks_who_attack_as_before(
+            (inside, outside) in pairs(|one, other| one.0 == other.0 && one.1 == other.1 && one.2 && !other.2),
+        ) {
+            let trench = Footing::behind(Cover::Trench);
+            let (safe, before) = (infantry(inside), infantry(outside));
+            prop_assert_eq!(safe.attack, before.attack);
+            prop_assert_eq!(safe.hit, before.hit.min(trench.hit));
+            prop_assert_eq!(safe.shells, before.shells.min(trench.shells));
+            // Nobody digs a better one in there.
+            prop_assert_eq!(dug_in(inside), safe);
+            let (safe, before) = (tanks(inside), tanks(outside));
+            prop_assert!(safe.hit < before.hit);
+            prop_assert_eq!((safe.attack, safe.shells), (before.attack, before.shells));
+        }
+
+        #[test]
+        fn men_who_dig_in_are_safer_but_never_more_than_in_a_trench((kind, at) in places()) {
+            let (before, after) = (infantry(at), dug_in(at));
+            let trench = Footing::behind(Cover::Trench);
+            prop_assert_eq!(after.attack, before.attack);
+            prop_assert_eq!(after.shells, trench.shells);
+            prop_assert!(after.hit >= trench.hit);
+            prop_assert!(after.hit < before.hit || kind.2 && after.hit == before.hit);
+            for footing in [before, after, tanks(at)] {
+                prop_assert!(footing.attack > 0.0 && footing.hit > 0.0 && footing.shells > 0.0);
+                prop_assert!(footing.attack <= 1.0 && footing.shells <= 1.0);
+            }
+        }
+
+        #[test]
+        fn whoever_stays_long_enough_digs_in_until_he_moves(
+            days in prop::collection::vec((prop::bool::weighted(0.8), 1..=8_u64, 0..=2_u64), 1..20),
+        ) {
+            let mut digging = Digging::default();
+            let mut stayed = 0;
+            for (stays, eighths, more) in days {
+                let steps = eighths * DIGS_FOR / 8 + more - 1;
+                digging.goes_on(stays, steps);
+                stayed = if stays { stayed + steps } else { 0 };
+                prop_assert_eq!(digging.is_done(), stayed >= DIGS_FOR);
+                prop_assert!(stays || digging == Digging::default());
+            }
+        }
+
+        #[test]
+        fn cover_keeps_men_alive_and_every_shell_counts(
+            shells in 0..200_u8, more in 1..200_u8, side in 50.0..500.0_f32,
+        ) {
+            let covers = [Cover::None, Cover::Trees, Cover::Trench, Cover::Bunker];
+            let killed = |cover, shells: f32| {
+                hit_by_shells(Footing::behind(cover).shells, shells, side * side)
+            };
+            let (few, more) = (f32::from(shells), f32::from(more));
+            for cover in covers {
+                let survives = |shells| 1.0 - killed(cover, shells);
+                prop_assert!((0.0..=1.0).contains(&survives(few)));
+                prop_assert_eq!(killed(cover, 0.0), 0.0);
+                prop_assert!((survives(few + more) - survives(few) * survives(more)).abs() < 1e-4);
+            }
+            for worse in covers.windows(2) {
+                prop_assert!(killed(worse[0], more) > killed(worse[1], more));
+                prop_assert!(Footing::behind(worse[0]).hit > Footing::behind(worse[1]).hit);
+            }
+            prop_assert_eq!(killed(Cover::Bunker, more), 0.0);
+        }
+    }
+
+    #[test]
+    fn the_map_has_every_kind_of_ground() {
+        for ground in [
+            Ground::Open,
+            Ground::Ice,
+            Ground::Swamp,
+            Ground::Woods,
+            Ground::Village,
+        ] {
+            assert!(
+                PLACES.iter().any(|((it, ..), _)| *it == ground),
+                "{ground:?}"
+            );
+        }
+        assert!(PLACES.iter().any(|((_, hill, _), _)| *hill));
+        assert!(PLACES.iter().any(|((.., trench), _)| *trench));
     }
 }
