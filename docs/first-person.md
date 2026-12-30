@@ -91,7 +91,7 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 ## Wounds
 
 - A hit to the head or chest kills 85% of the time. Otherwise it counts as one to the arm.
-- A hit to the leg halves their pace, and one to the arm spoils their aim, until they are bandaged. **Z** puts on a bandage. That takes 10 seconds of standing still.
+- A hit to the leg halves their pace, and one to the arm leaves 60% of their aim, until they are bandaged. **Z** puts on a bandage. That takes 10 seconds of standing still.
 - Health doesn't come back by itself. A third hit is too many for anyone.
 - The same goes for every man on both sides. The AI puts on a bandage once no enemy is within 60 metres.
 

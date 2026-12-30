@@ -151,128 +151,315 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+    use crate::neighbours::Stranger;
     use crate::{Role, Spot};
 
+    const TRIES: u32 = 2_000;
+    /// How far a share of that many tries can be from its chance, six times what is usual.
+    const LUCK: f32 = 0.07;
+    const SECOND: u64 = steps_in(1);
+
+    fn man_at(role: Role, spot: Spot) -> Fighter {
+        Fighter::new(role, spot, 0)
+    }
+
     fn man() -> Fighter {
-        Fighter::new(Role::Finn(0), Spot::new(0.0, 0.0), 0)
+        man_at(Role::Finn(0), Spot::new(0.0, 0.0))
     }
 
-    #[test]
-    fn a_hit_to_the_chest_usually_kills_and_one_to_a_limb_never_does() {
-        let random = &mut SeededRandom::new(1);
-        for (part, killed) in [
-            (Part::Vital, 800..900),
-            (Part::Arm, 0..1),
-            (Part::Leg, 0..1),
-        ] {
-            let hit = (0..1_000).filter(|_| {
-                let mut man = man();
-                man.is_hit(part, random);
-                assert!(man.fallen || man.wounds.hits == 1 && man.wounds.bleed());
-                man.fallen
-            });
-            assert!(killed.contains(&hit.count()), "{part:?}");
-        }
-    }
-
-    #[test]
-    fn a_leg_slows_a_man_down_and_an_arm_spoils_his_aim() {
-        let random = &mut SeededRandom::new(1);
-        let (mut limps, mut shakes) = (man(), man());
-        limps.is_hit(Part::Leg, random);
-        shakes.is_hit(Part::Arm, random);
-        assert_eq!(
-            (limps.wounds.pace_left(), limps.wounds.aim_left()),
-            (0.5, 1.0)
-        );
-        assert_eq!(
-            (shakes.wounds.pace_left(), shakes.wounds.aim_left()),
-            (1.0, 0.6)
-        );
-        assert!((shakes.shoots() / limps.shoots() - 0.6).abs() < 1e-5);
-    }
-
-    #[test]
-    fn a_third_wound_is_too_many_even_with_bandages() {
-        let random = &mut SeededRandom::new(1);
+    fn with(wounds: Wounds) -> Fighter {
         let mut man = man();
-        for hit in 1..=3 {
-            assert!(!man.fallen);
-            man.is_hit(Part::Leg, random);
-            assert_eq!(man.wounds.hits, hit);
-        }
-        assert!(man.fallen);
+        man.wounds = wounds;
+        man
     }
 
-    #[test]
-    fn half_as_many_are_wounded_as_fall() {
-        let random = &mut SeededRandom::new(1);
-        let (mut fell, mut wounded) = (0, 0);
-        for _ in 0..20_000 {
-            let mut man = man();
-            man.may_fall(0.1, random);
-            fell += u32::from(man.fallen);
-            wounded += man.wounds.hits;
-        }
-        assert!((1_850..2_150).contains(&fell), "{fell}");
-        assert!((800..1_000).contains(&wounded), "{wounded}");
-        let mut lucky = man();
-        lucky.may_fall(0.0, random);
-        assert_eq!(lucky, man());
+    fn wounds(hits: std::ops::RangeInclusive<u32>) -> impl Strategy<Value = Wounds> {
+        let bandaged_at = prop::option::of(0..1_000_u64);
+        (hits, any::<bool>(), any::<bool>(), bandaged_at).prop_map(
+            |(hits, leg, arm, bandaged_at)| Wounds {
+                hits,
+                leg,
+                arm,
+                bandaged_at,
+            },
+        )
     }
 
-    /// The player, one of their men and a Soviet this far from them, who all bleed.
-    fn wounded(metres: f32) -> Battle {
+    fn limb() -> impl Strategy<Value = Part> {
+        prop::sample::select(vec![Part::Arm, Part::Leg])
+    }
+
+    proptest! {
+        #[test]
+        fn a_hit_to_a_limb_wounds_it_and_the_last_one_is_too_many(
+            before in wounds(0..=TOO_MANY - 1), part in limb(), seed: u64,
+        ) {
+            let mut man = with(before);
+            man.is_hit(part, &mut SeededRandom::new(seed));
+            let expected = Wounds {
+                hits: before.hits + 1,
+                leg: before.leg || part == Part::Leg,
+                arm: before.arm || part == Part::Arm,
+                // Whoever is hit has to begin again.
+                bandaged_at: None,
+            };
+            prop_assert_eq!(man.wounds, expected);
+            prop_assert_eq!(man.fallen, expected.hits == TOO_MANY);
+        }
+
+        #[test]
+        fn a_hit_to_the_chest_usually_kills_and_is_one_to_the_arm_otherwise(
+            before in wounds(0..=TOO_MANY - 1), seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut arm = with(before);
+            arm.is_hit(Part::Arm, random);
+            let mut killed = 0;
+            for _ in 0..TRIES {
+                let mut man = with(before);
+                man.is_hit(Part::Vital, random);
+                if man.wounds == before {
+                    prop_assert!(man.fallen);
+                    killed += 1;
+                } else {
+                    prop_assert_eq!(man, arm);
+                }
+            }
+            let part = killed as f32 / TRIES as f32;
+            prop_assert!((part - KILLS).abs() < LUCK, "{part}");
+        }
+
+        #[test]
+        fn a_leg_slows_a_man_down_and_an_arm_spoils_his_aim_until_bandaged(wounds in wounds(0..=5)) {
+            prop_assert_eq!(wounds.bleed(), wounds.leg || wounds.arm);
+            for (is_hit, left) in [(wounds.leg, wounds.pace_left()), (wounds.arm, wounds.aim_left())] {
+                prop_assert!(0.0 < left && left <= 1.0);
+                prop_assert_eq!(left < 1.0, is_hit);
+            }
+            let shoots = with(wounds).shoots();
+            prop_assert!((shoots - man().shoots() * wounds.aim_left()).abs() < 1e-5);
+
+            let bandaged = wounds.bandaged();
+            prop_assert_eq!(bandaged, Wounds { hits: wounds.hits, ..Wounds::default() });
+        }
+
+        #[test]
+        fn men_fall_and_are_wounded_as_often_as_the_danger_says(
+            chance in (1..=100_u8).prop_map(|it| f32::from(it) / 100.0), seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let [mut fell, mut legs, mut arms] = [0.0_f32; 3];
+            for _ in 0..TRIES {
+                let mut man = man();
+                man.may_fall(chance, random);
+                prop_assert!(!(man.fallen && man.wounds.bleed()) && man.wounds.hits <= 1);
+                fell += f32::from(u8::from(man.fallen));
+                legs += f32::from(u8::from(man.wounds.leg));
+                arms += f32::from(u8::from(man.wounds.arm));
+            }
+            let part = |of: f32| of / TRIES as f32;
+            prop_assert!((part(fell) - chance).abs() < LUCK, "{fell}");
+            let wounded = (1.0 - chance) * chance * FOR_EACH_WHO_FALLS;
+            prop_assert!((part(legs + arms) - wounded).abs() < LUCK / 1.5, "{legs} {arms}");
+            prop_assert!((part(legs) - part(arms)).abs() < LUCK, "{legs} {arms}");
+        }
+
+        #[test]
+        fn more_danger_never_saves_anyone(
+            chance in 0.0..1.0_f32, more in 0.0..1.0_f32, wounds in wounds(0..=TOO_MANY - 1), seed: u64,
+        ) {
+            let after = |chance| {
+                let mut man = with(wounds);
+                man.may_fall(chance, &mut SeededRandom::new(seed));
+                man
+            };
+            prop_assert!(after(chance + more).fallen || !after(chance).fallen || after(chance).wounds != wounds);
+            prop_assert!(after(1.0).fallen);
+            prop_assert_eq!(after(-more), with(wounds));
+            prop_assert_eq!(after(0.0), with(wounds));
+        }
+    }
+
+    /// Someone near the one who bleeds.
+    #[derive(Clone, Copy, Debug)]
+    struct Other {
+        is_soviet: bool,
+        spot: Spot,
+        fallen: bool,
+        is_away: bool,
+        /// Whether he belongs to another fight.
+        is_stranger: bool,
+    }
+
+    fn other() -> impl Strategy<Value = Other> {
+        // Quarters of a metre along one line, so that who stands exactly at the limit does.
+        let quarters = 4 * IN_PEACE as i32;
+        let metres = prop_oneof![
+            4 => (1..=2 * quarters).boxed(),
+            1 => Just(quarters).boxed(),
+            1 => Just(quarters + 1).boxed(),
+        ];
+        let (fallen, is_away) = (prop::bool::weighted(0.2), prop::bool::weighted(0.2));
+        (
+            any::<bool>(),
+            metres,
+            0..4_u8,
+            fallen,
+            is_away,
+            any::<bool>(),
+        )
+            .prop_map(|(is_soviet, quarters, way, fallen, is_away, is_stranger)| {
+                let metres = quarters as f32 / 4.0;
+                let spot = match way {
+                    0 => Spot::new(metres, 0.0),
+                    1 => Spot::new(-metres, 0.0),
+                    2 => Spot::new(0.0, metres),
+                    _ => Spot::new(0.0, -metres),
+                };
+                Other {
+                    is_soviet,
+                    spot,
+                    fallen,
+                    is_away,
+                    is_stranger,
+                }
+            })
+    }
+
+    const PLAYER: usize = 0;
+    const PATIENT: usize = 1;
+
+    /// The player far away, someone who bleeds, and the others around him.
+    fn scene(is_soviet: bool, wounds: Wounds, others: &[Other]) -> Battle {
+        let role = |is_soviet| {
+            if is_soviet {
+                Role::Soviet(0)
+            } else {
+                Role::Finn(0)
+            }
+        };
         let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.fighters.truncate(2);
-        let (player, man) = (Spot::new(0.0, 0.0), Spot::new(3.0, 0.0));
-        battle.fighters[0] = Fighter::new(Role::Leader, player, 0);
-        battle.fighters[1] = Fighter::new(Role::Finn(0), man, 0);
-        let soviet = Fighter::new(Role::Soviet(0), Spot::new(3.0, -metres), 0);
-        battle.fighters.push(soviet);
-        for man in &mut battle.fighters {
-            man.is_hit(Part::Leg, &mut SeededRandom::new(1));
+        let player = man_at(Role::Leader, Spot::new(10.0 * IN_PEACE, 0.0));
+        let mut patient = man_at(role(is_soviet), Spot::new(0.0, 0.0));
+        patient.wounds = wounds;
+        battle.fighters = vec![player, patient];
+        for it in others {
+            if it.is_stranger {
+                let stranger = Stranger::in_the_open(it.spot, it.is_soviet);
+                battle.crossfire.strangers.push(stranger);
+            } else {
+                let mut man = man_at(role(it.is_soviet), it.spot);
+                if it.is_away {
+                    man.is_nobody();
+                }
+                man.fallen = it.fallen;
+                battle.fighters.push(man);
+            }
         }
         battle
     }
 
-    fn who_bleeds(battle: &Battle) -> Vec<bool> {
-        battle.fighters.iter().map(|it| it.wounds.bleed()).collect()
+    fn bleeding() -> impl Strategy<Value = Wounds> {
+        (1..TOO_MANY, limb()).prop_map(|(hits, part)| Wounds {
+            hits,
+            leg: part == Part::Leg,
+            arm: part == Part::Arm,
+            bandaged_at: None,
+        })
     }
 
-    #[test]
-    fn men_bandage_themselves_in_ten_seconds_once_no_enemy_is_near() {
-        for (metres, bleeds) in [(59.0, true), (61.0, false)] {
-            let mut battle = wounded(metres);
-            for now in 0..BANDAGING {
+    proptest! {
+        #[test]
+        fn men_bandage_themselves_once_no_enemy_is_near(
+            is_soviet: bool, wounds in bleeding(), start in 0..10_000_u64,
+            others in prop::collection::vec(other(), 0..5),
+        ) {
+            let is_near = |it: &Other| {
+                let is_there = it.is_stranger || !it.fallen && !it.is_away;
+                let metres = it.spot.distance(Spot::new(0.0, 0.0));
+                is_there && it.is_soviet != is_soviet && metres <= IN_PEACE
+            };
+            let in_peace = !others.iter().any(is_near);
+            let mut battle = scene(is_soviet, wounds, &others);
+            for now in start..start + BANDAGING {
                 battle.tend_the_wounded(now);
-                assert_eq!(who_bleeds(&battle), [true; 3]);
+                prop_assert!(battle.fighters[PATIENT].wounds.bleed());
             }
-            battle.tend_the_wounded(BANDAGING);
-            assert_eq!(who_bleeds(&battle), [true, bleeds, bleeds]);
-            assert_eq!(battle.fighters[1].wounds.hits, 1);
+            for now in start + BANDAGING..=start + BANDAGING + SECOND {
+                battle.tend_the_wounded(now);
+            }
+            let after = battle.fighters[PATIENT].wounds;
+            prop_assert_eq!(after, if in_peace { wounds.bandaged() } else { wounds });
         }
-    }
 
-    #[test]
-    fn the_player_bandages_when_they_say_so_and_has_to_stand_still() {
-        let mut battle = wounded(10.0);
-        battle.player_bandages(0);
-        assert_eq!(battle.bandaging_takes(5), Some(BANDAGING - 5));
-        // Asking again doesn't make it take longer.
-        battle.player_bandages(5);
-        assert_eq!(battle.bandaging_takes(5), Some(BANDAGING - 5));
-        battle.fighters[0].was.x += 1.0;
-        battle.tend_the_wounded(6);
-        assert_eq!(battle.bandaging_takes(6), None);
-        battle.fighters[0].was = battle.fighters[0].spot;
-        battle.player_bandages(7);
-        for now in 7..=7 + BANDAGING {
-            battle.tend_the_wounded(now);
+        #[test]
+        fn a_bandage_takes_its_time_and_only_goes_on_while_he_stands_still(
+            who in prop::sample::select(vec![PLAYER, PATIENT]), wounds in bleeding(),
+            start in 0..10_000_u64, moves_after in prop::option::of(0..BANDAGING), metres in 0.1..5.0_f32,
+        ) {
+            // An enemy keeps the AI from beginning again by itself.
+            let enemy = Other {
+                is_soviet: true, spot: Spot::new(1.0, 0.0), fallen: false, is_away: false, is_stranger: true,
+            };
+            let mut battle = scene(false, wounds, &[enemy]);
+            battle.fighters[PLAYER].wounds = wounds;
+            battle.fighters[who].begins_to_bandage(start);
+            for passed in 0..=BANDAGING {
+                prop_assert!(battle.fighters[who].wounds.bleed());
+                let man = &mut battle.fighters[who];
+                man.was = man.spot;
+                if moves_after == Some(passed) {
+                    man.was.x += metres;
+                }
+                battle.tend_the_wounded(start + passed);
+            }
+            let expected = if moves_after.is_some() { wounds } else { wounds.bandaged() };
+            prop_assert_eq!(battle.fighters[who].wounds, expected);
+            let other = PLAYER + PATIENT - who;
+            prop_assert_eq!(battle.fighters[other].wounds, wounds);
         }
-        assert_eq!(who_bleeds(&battle), [false, true, true]);
-        battle.player_bandages(500);
-        assert_eq!(battle.bandaging_takes(500), None);
+
+        #[test]
+        fn whoever_fell_or_is_away_is_not_bandaged(
+            wounds in bleeding(), begun: bool, falls: bool, now in 0..100_u64,
+        ) {
+            let mut battle = scene(false, wounds, &[]);
+            let man = &mut battle.fighters[PATIENT];
+            if falls {
+                man.fallen = true;
+            } else {
+                man.is_nobody();
+                man.fallen = false;
+            }
+            man.wounds.bandaged_at = begun.then_some(0);
+            let before = man.wounds;
+            battle.tend_the_wounded(now * SECOND);
+            prop_assert_eq!(battle.fighters[PATIENT].wounds, before);
+        }
+
+        #[test]
+        fn the_player_bandages_only_when_they_say_so(
+            wounds in wounds(0..=TOO_MANY - 1), falls: bool, start in 0..10_000_u64, later in 0..2 * BANDAGING,
+        ) {
+            let wounds = Wounds { bandaged_at: None, ..wounds };
+            let mut battle = scene(false, Wounds::default(), &[]);
+            battle.fighters[PLAYER].wounds = wounds;
+            battle.fighters[PLAYER].fallen = falls;
+            for now in start..start + SECOND {
+                battle.tend_the_wounded(now);
+                prop_assert_eq!(battle.bandaging_takes(now), None);
+            }
+            let now = start + SECOND;
+            battle.player_bandages(now);
+            let can = wounds.bleed() && !falls;
+            prop_assert_eq!(battle.bandaging_takes(now), can.then_some(BANDAGING));
+            // Asking again doesn't make it take longer.
+            battle.player_bandages(now + later);
+            let left = BANDAGING.saturating_sub(later);
+            prop_assert_eq!(battle.bandaging_takes(now + later), can.then_some(left));
+        }
     }
 }
