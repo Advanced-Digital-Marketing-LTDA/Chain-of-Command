@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{CUTS_AT, FURTHEST_SHOT};
+use crate::footwork::{Stance, own};
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::sector::Sector;
 use crate::site::{SOUTH, Site};
@@ -13,10 +14,15 @@ use crate::{Model, Side, Weapon};
 
 /// In a trench, men stand this far apart.
 const APART_IN_A_TRENCH: f32 = 2.8;
-/// Elsewhere they go in rows of so many, this far apart to the side and to the rear.
-const IN_A_ROW: usize = 10;
+/// Elsewhere each squad keeps together, with so many men in a row, about this far apart.
+const IN_A_ROW: usize = 4;
 const APART: f32 = 5.0;
-const BETWEEN_ROWS: f32 = 7.0;
+/// Nobody is further than this from where he would be if they were all lined up.
+const OUT_OF_LINE: f32 = 1.1;
+/// So many squads go side by side, this far apart to the side and to the rear.
+const SQUADS_ABREAST: usize = 3;
+const BETWEEN_SQUADS: f32 = 24.0;
+const BEHIND_THE_FIRST: f32 = 20.0;
 /// Tanks drive this far ahead of the men who follow them.
 const TANKS_AHEAD: f32 = 14.0;
 const BETWEEN_TANKS: f32 = 16.0;
@@ -77,6 +83,7 @@ pub struct Formation {
 pub struct Standing {
     pub place: usize,
     pub at: Point,
+    pub stance: Stance,
 }
 
 /// A bullet of the player's has hit one of the Soviets who don't fight their platoon.
@@ -126,12 +133,17 @@ impl Formation {
         all.map(|place| Standing {
             place,
             at: self.at_the_place(place),
+            stance: Stance::Up,
         })
     }
 
     pub(crate) fn tank_ranks(&self) -> impl Iterator<Item = Standing> {
         let all = self.tanks_in_it().enumerate();
-        all.map(|(place, at)| Standing { place, at })
+        all.map(|(place, at)| Standing {
+            place,
+            at,
+            stance: Stance::Up,
+        })
     }
 
     /// The shots that can be seen now, of a fight that goes on.
@@ -228,12 +240,36 @@ impl Formation {
         if self.in_a_trench {
             self.beside(from_the_middle(man) * APART_IN_A_TRENCH, 0.0)
         } else {
-            let row = (man / IN_A_ROW) as f32;
-            // Nobody walks right behind anyone else.
-            let aside = (from_the_middle(man % IN_A_ROW) + (row % 2.0) / 2.0) * APART;
-            let behind = row * BETWEEN_ROWS;
+            let (aside, behind) = self.in_his_squad(man);
             self.beside(self.through_a_gap(aside, behind), -behind)
         }
+    }
+
+    /// How far to the side of the middle and behind the front someone belongs. Squads keep apart from each
+    /// other, none is lined up with the next, and no two of them look the same.
+    fn in_his_squad(&self, man: usize) -> (f32, f32) {
+        let size = self.side.men_in_a_squad();
+        let (squad, man_in_it) = (man / size, man % size);
+        let differs = |what: usize| own(self.number * 8 + what, squad) - 0.5;
+        let out_of_line =
+            |what: usize| 2.0 * OUT_OF_LINE * (own(self.number * 8 + what, man) - 0.5);
+        let row = squad / SQUADS_ABREAST;
+        let middle = from_the_middle(squad % SQUADS_ABREAST) + (row % 2) as f32 / 2.0;
+        let (rank, file) = (man_in_it / IN_A_ROW, man_in_it % IN_A_ROW);
+        let right = (file as f32 - (IN_A_ROW - 1) as f32 / 2.0) * APART + out_of_line(0);
+        // One end of each squad hangs back.
+        let back = rank as f32 * APART + right * differs(1) + out_of_line(1);
+        let aside = middle * BETWEEN_SQUADS + 3.0 * differs(2) + right;
+        let behind = row as f32 * BEHIND_THE_FIRST + 8.0 * (differs(3) + 0.5) + back;
+        (aside, behind.max(0.0))
+    }
+
+    /// How a man keeps himself now.
+    pub fn stance_of(&self, man: usize) -> Stance {
+        if self.lies_down {
+            return Stance::Lies;
+        }
+        self.stand.get(man).map_or(Stance::Up, |it| it.stance)
     }
 
     /// How far to the side someone is, who comes together with others where they go through the wire.

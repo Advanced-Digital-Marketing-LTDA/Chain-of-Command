@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{ATTACK, Battle, NEAREST_START, pace};
+use crate::footwork::{FASTEST, LOOKS_WITHIN, March, RUSHES_WITHIN, Stance, Stride};
 use crate::scene::Standing;
 use crate::sector::Sector;
 use crate::tank::DRIVE;
@@ -13,7 +14,7 @@ use crate::{Formation, Front, Hit, PLATOONS, Role, Side, Site, Spot, UnitBattle}
 /// Everyone this close to the player has a place of his own, in metres.
 const WITHIN: f32 = 1_300.0;
 /// How far a man or a tank gets at most until the sector goes on, in metres.
-const MAN_GETS: f32 = pace(4.0) * UnitBattle::PIECE as f32;
+const MAN_GETS: f32 = pace(FASTEST) * UnitBattle::PIECE as f32;
 const TANK_GETS: f32 = pace(6.0) * UnitBattle::PIECE as f32;
 /// Whoever was seen this close to the player stays in sight.
 const STAYS_IN_SIGHT: f32 = 350.0;
@@ -35,6 +36,12 @@ struct Marcher {
     /// Where he is one piece later.
     at: Point,
     since: u64,
+    /// When he sets off and is there, as parts of a piece.
+    sets_off: f32,
+    arrives: f32,
+    /// How he kept himself until he sets off, and how he does once he is there.
+    before: Stance,
+    then: Stance,
 }
 
 impl Marcher {
@@ -44,14 +51,58 @@ impl Marcher {
             was: at,
             at,
             since,
+            sets_off: 0.0,
+            arrives: 1.0,
+            before: Stance::Up,
+            then: Stance::Up,
         }
     }
 
     /// Where he is so far into this step.
     fn now(&self, step: u64, part: f32) -> Point {
+        self.was.towards(self.at, self.part_done(step, part))
+    }
+
+    /// How much of his way is behind him.
+    fn part_done(&self, step: u64, part: f32) -> f32 {
         let steps = step.saturating_sub(self.since) as f32 + part;
         let part = steps / UnitBattle::PIECE as f32;
-        self.was.towards(self.at, part.min(1.0))
+        ((part - self.sets_off) / (self.arrives - self.sets_off)).clamp(0.0, 1.0)
+    }
+
+    /// Metres a second.
+    fn speed(&self, step: u64, part: f32) -> f32 {
+        let done = self.part_done(step, part);
+        let is_there = done >= 1.0;
+        let waits = done <= 0.0 && self.sets_off > 0.0;
+        if is_there || waits {
+            return 0.0;
+        }
+        let seconds = UnitBattle::SECONDS as f32 * (self.arrives - self.sets_off);
+        self.was.distance(self.at) / seconds
+    }
+
+    fn stance(&self, step: u64, part: f32) -> Stance {
+        let done = self.part_done(step, part);
+        if done >= 1.0 || self.was == self.at {
+            self.then
+        } else if done <= 0.0 && self.sets_off > 0.0 {
+            self.before
+        } else {
+            Stance::Up
+        }
+    }
+
+    /// He does as he has decided for this piece.
+    fn takes(self, stride: Stride, furthest: f32, now: u64) -> Self {
+        let before = self.stance(now, 0.0);
+        Self {
+            sets_off: stride.sets_off,
+            arrives: stride.arrives,
+            before,
+            then: stride.then,
+            ..self.goes_to(stride.to, stride.reaches(furthest), now)
+        }
     }
 
     fn goes_to(self, place: Point, furthest: f32, now: u64) -> Self {
@@ -61,6 +112,8 @@ impl Marcher {
             was,
             at: was.towards(place, (furthest / away.max(furthest)).min(1.0)),
             since: now,
+            sets_off: 0.0,
+            arrives: 1.0,
             ..self
         }
     }
@@ -76,6 +129,9 @@ impl Marcher {
                 north: was.north + north,
             },
             since: now,
+            sets_off: 0.0,
+            arrives: 1.0,
+            then: Stance::Up,
             ..self
         }
     }
@@ -89,6 +145,8 @@ pub(crate) struct Rank {
     men: Vec<Marcher>,
     tanks: Vec<Marcher>,
     is_seen: bool,
+    /// Where its middle was one piece ago.
+    was_at: Point,
 }
 
 /// A group as it is seen at one moment.
@@ -129,19 +187,11 @@ impl Rank {
             all.map(|it| Standing {
                 place: it.place,
                 at: it.now(step, part),
+                stance: it.stance(step, part),
             })
             .collect()
         };
-        let stride = |man: &Marcher| {
-            let seconds = UnitBattle::SECONDS as f32;
-            let is_there = step >= man.since + UnitBattle::PIECE;
-            let metres = if is_there {
-                0.0
-            } else {
-                man.was.distance(man.at)
-            };
-            (metres / seconds, Site::bearing(man.was, man.at))
-        };
+        let stride = |man: &Marcher| (man.speed(step, part), Site::bearing(man.was, man.at));
         let (men, tanks) = (standing(&self.men), standing(&self.tanks));
         let all = men.iter().chain(&tanks);
         let count = (men.len() + tanks.len()).max(1) as f32;
@@ -176,11 +226,14 @@ impl Rank {
     }
 
     /// Everyone goes for his place in the group as the sector has it now.
-    fn goes_after(self, formation: Formation, joining: &mut Places, now: u64) -> Self {
+    fn goes_after(self, joining: &mut Places, march: &March) -> Self {
+        let (formation, now) = (march.formation.clone(), march.now);
         let (men, tanks) = (formation.ranks(), formation.tank_ranks());
+        let on_foot = |here: (Point, Stance), place: Standing| march.stride(here, place);
+        let drives = |_: (Point, Stance), place: Standing| Stride::straight_to(place.at);
         Self {
-            men: go(&self.men, men, &mut joining.0, MAN_GETS, now),
-            tanks: go(&self.tanks, tanks, &mut joining.1, TANK_GETS, now),
+            men: go(&self.men, men, &mut joining.0, (MAN_GETS, on_foot), now),
+            tanks: go(&self.tanks, tanks, &mut joining.1, (TANK_GETS, drives), now),
             formation,
             ..self
         }
@@ -216,7 +269,7 @@ fn go(
     before: &[Marcher],
     places: impl Iterator<Item = Standing>,
     joining: &mut Vec<Point>,
-    furthest: f32,
+    (furthest, stride): (f32, impl Fn((Point, Stance), Standing) -> Stride),
     now: u64,
 ) -> Vec<Marcher> {
     let first = before.first().map(|it| it.now(now, 0.0));
@@ -231,7 +284,8 @@ fn go(
             let from = joins.or(first).unwrap_or(place.at);
             Marcher::stands(place.place, from, now)
         });
-        from.goes_to(place.at, furthest, now)
+        let here = (from.now(now, 0.0), from.stance(now, 0.0));
+        from.takes(stride(here, place), furthest, now)
     };
     places.map(goes).collect()
 }
@@ -338,6 +392,7 @@ impl Front {
         let there = self.sector.everyone_there();
         let before = std::mem::take(&mut self.ranks);
         let mut joining = self.who_goes_over(&before, &there, &real);
+        let holes = self.holes();
         for who in there {
             let formation = self.formation(who);
             let known = before.iter().find(|rank| rank.who() == who);
@@ -350,11 +405,23 @@ impl Front {
                 men: Vec::new(),
                 tanks: Vec::new(),
                 is_seen: false,
+                was_at: formation.at,
             });
             let new = if is_real {
                 rank.goes_on(formation, now)
             } else {
-                rank.goes_after(formation, joining.of(who.0), now)
+                let march = March {
+                    from: rank.formation.at,
+                    now,
+                    in_danger: self.is_in_danger(&formation),
+                    is_close: formation.at.distance(here) <= LOOKS_WITHIN,
+                    holes: &holes,
+                    formation: &formation,
+                };
+                Rank {
+                    was_at: march.from,
+                    ..rank.goes_after(joining.of(who.0), &march)
+                }
             };
             let is_seen = is_real || self.is_in_sight(&new);
             self.ranks.push(Rank { is_seen, ..new });
@@ -362,6 +429,40 @@ impl Front {
         for side in [Side::Finns, Side::Soviets] {
             for there in std::mem::take(&mut joining.of(side).0) {
                 self.sector.fell_on_his_way(side, there);
+            }
+        }
+    }
+
+    /// Where shells have left holes around the platoon, on the map.
+    pub(crate) fn holes(&self) -> Vec<Point> {
+        let craters = self.war.craters().iter();
+        craters
+            .map(|it| self.site.point(Spot::new(it.x, it.z)))
+            .collect()
+    }
+
+    /// Whoever fights around here can use them.
+    pub(crate) fn everyone_knows_the_holes(&mut self) {
+        let holes = self.holes();
+        for it in &mut self.neighbours {
+            it.battle_mut().holes.clone_from(&holes);
+        }
+        self.war.battle.holes = holes;
+    }
+
+    /// Whether anyone of the other side is close to these.
+    pub(crate) fn is_in_danger(&self, formation: &Formation) -> bool {
+        let at = formation.at;
+        match formation.side {
+            Side::Finns => self.sector.soviets_within(RUSHES_WITHIN, at),
+            Side::Soviets => {
+                let is_near = |it: &Point| it.distance(at) <= RUSHES_WITHIN;
+                let mut platoons = self
+                    .sector
+                    .every_platoon()
+                    .map(|it| self.sector.platoon(it));
+                is_near(&self.player_at())
+                    || platoons.any(|platoon| platoon.men > 0 && is_near(&platoon.at))
             }
         }
     }
@@ -406,17 +507,27 @@ impl Front {
         Some(rank.places(self.sector.steps()))
     }
 
+    /// Where the middle of these was when the sector went on last.
+    pub(crate) fn was_at(&self, who: Who) -> Option<Point> {
+        let mut ranks = self.ranks.iter();
+        ranks.find(|rank| rank.who() == who).map(|it| it.was_at)
+    }
+
     /// Nobody fights these man by man any more, and they go on from where they are.
     pub(crate) fn go_back_to_the_ranks(&mut self, who: Who, places: Places) {
         let now = self.sector.steps();
         let mut rank = match self.ranks.iter().position(|rank| rank.who() == who) {
             Some(index) => self.ranks.swap_remove(index),
-            None => Rank {
-                formation: self.sector.formation_by_name(who),
-                men: Vec::new(),
-                tanks: Vec::new(),
-                is_seen: true,
-            },
+            None => {
+                let formation = self.sector.formation_by_name(who);
+                Rank {
+                    was_at: formation.at,
+                    formation,
+                    men: Vec::new(),
+                    tanks: Vec::new(),
+                    is_seen: true,
+                }
+            }
         };
         rank.is_joined_by(places, now);
         self.ranks.push(rank);

@@ -277,6 +277,13 @@ pub(crate) mod tests {
             tanks_stand: Vec::new(),
         };
         change(&mut group);
+        // Whoever comes first stands right there, wherever in his group that is.
+        let first = group.men_in_it().next();
+        if let Some(first) = first {
+            let at = group.at;
+            group.at.east += at.east - first.east;
+            group.at.north += at.north - first.north;
+        }
         battle.works = Works::on(site);
         let eye = battle.height_of(battle.player().spot) + battle.player_eyes();
         let pitch = ((battle.height_of(there) + 0.9 - eye) / 20.0).atan();
@@ -291,7 +298,8 @@ pub(crate) mod tests {
         };
         let (mut battle, look, group) = in_front_of(|_| {});
         let first = hit(&mut battle, look, group.clone(), 1).expect("he is right there");
-        assert_eq!((first.number, first.place, first.at), (7, 0, group.at));
+        assert_eq!((first.number, first.place), (7, 0));
+        assert_eq!(Some(first.at), group.men_in_it().next());
         let struck = battle.shots()[0].to;
         assert!((struck.distance(battle.player().spot) - 20.0).abs() < 0.1);
         // The rifle isn't ready again so soon.
