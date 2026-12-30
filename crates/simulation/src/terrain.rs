@@ -125,6 +125,8 @@ const CLEARED_IN_FRONT: f32 = 52.0;
 const CLEARED_BEHIND: f32 = 4.0;
 /// Half the width of a road, and of a river.
 const HALF_A_ROAD: f32 = 3.0;
+/// How far a trench reaches to either side of the line that the map shows, in metres.
+const HALF_A_TRENCH: f32 = 2.5;
 const HALF_A_RIVER: f32 = 5.0;
 /// How far the hills rise above the ground around them.
 const HILLS_RISE: f32 = 15.0;
@@ -305,7 +307,8 @@ impl Terrain {
 
     /// The ground at exactly this point, as the map draws it.
     pub fn exactly(&self, point: Point) -> Ground {
-        if self.away_from_roads(point) <= HALF_A_ROAD {
+        let mut roads = self.known.roads.iter();
+        if roads.any(|road| is_near(road, point, HALF_A_ROAD)) {
             return Ground::Road;
         }
         match self.lies_here(point) {
@@ -390,14 +393,9 @@ impl Terrain {
         corners.collect()
     }
 
-    /// How far it is from here to the middle of the nearest trench.
-    pub(crate) fn away_from_trenches(&self, point: Point) -> f32 {
-        let far = self
-            .known
-            .trenches
-            .iter()
-            .map(|trench| along(trench, point).1);
-        far.fold(f32::INFINITY, f32::min)
+    pub(crate) fn is_in_a_trench(&self, point: Point) -> bool {
+        let mut trenches = self.known.trenches.iter();
+        trenches.any(|trench| is_near(trench, point, HALF_A_TRENCH))
     }
 
     /// How high the ground is here, in metres above the plain.
@@ -836,6 +834,19 @@ fn every_metres(line: &[Point], step: f32) -> impl Iterator<Item = Point> {
     (0..=steps).map(move |index| walk_along(line, index as f32 * step))
 }
 
+/// Whether a point is this close to a line. Battles ask this for every man all the time, and most legs are
+/// so far away that a look at their ends is enough.
+fn is_near(line: &[Point], point: Point, within: f32) -> bool {
+    let reaches = |one: f32, other: f32, at: f32| {
+        at >= one.min(other) - within && at <= one.max(other) + within
+    };
+    line.windows(2).any(|leg| {
+        reaches(leg[0].east, leg[1].east, point.east)
+            && reaches(leg[0].north, leg[1].north, point.north)
+            && along(leg, point).1 <= within
+    })
+}
+
 /// How many metres along the line the nearest point of it is, and how far away.
 fn along(line: &[Point], point: Point) -> (f32, f32) {
     let mut before = 0.0;
@@ -852,4 +863,28 @@ fn along(line: &[Point], point: Point) -> (f32, f32) {
         before += leg;
     }
     nearest
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 2_000, ..Default::default() })]
+
+        #[test]
+        fn whoever_is_near_a_line_is_within_that_distance_of_it(
+            part in 0.0f32..1.0, east in -9.0f32..9.0, north in -9.0f32..9.0, within in 1.0f32..9.0,
+        ) {
+            let known = &Land::summa().ground.known;
+            for line in known.trenches.iter().chain(&known.roads) {
+                let on_it = walk_along(line, part * length(line));
+                let point = Point { east: on_it.east + east, north: on_it.north + north };
+                let is_near = is_near(line, point, within);
+                prop_assert_eq!(is_near, along(line, point).1 <= within);
+            }
+        }
+    }
 }

@@ -376,20 +376,23 @@ impl Front {
         formation.side == Side::Finns || stays || self.sector.any_finn_sees(formation.at)
     }
 
-    /// Those whose group has gone or has fewer men now go over to others, except for the fallen.
+    /// Those whose group has gone or has fewer men or tanks now go over to others, except for the fallen.
     fn who_goes_over(&mut self, before: &[Rank], there: &[Who], real: &[Who]) -> Joining {
         let now = self.sector.steps();
         let mut joining = Joining::default();
         let is_left = |who: &Who| there.contains(who) && real.contains(who);
         for rank in before.iter().filter(|rank| !is_left(&rank.who())) {
             let who = rank.who();
-            let mut left = Vec::new();
+            let (mut left, mut tanks_left) = (Vec::new(), Vec::new());
             if there.contains(&who) {
-                left.extend(self.formation(who).ranks().map(|it| it.place));
-            } else {
-                let tanks = rank.tanks.iter().map(|it| it.now(now, 0.0));
-                joining.of(who.0).1.extend(tanks);
+                let formation = self.formation(who);
+                left.extend(formation.ranks().map(|it| it.place));
+                tanks_left.extend(formation.tank_ranks().map(|it| it.place));
             }
+            let tanks = rank.tanks.iter();
+            let tanks = tanks.filter(|tank| !tanks_left.contains(&tank.place));
+            let tanks = tanks.map(|it| it.now(now, 0.0));
+            joining.of(who.0).1.extend(tanks);
             for man in rank.men.iter().filter(|man| !left.contains(&man.place)) {
                 let at = man.now(now, 0.0);
                 if !self.sector.fell_there(who, man.place, at) {

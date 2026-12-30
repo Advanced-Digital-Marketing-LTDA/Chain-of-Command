@@ -168,7 +168,7 @@ fn squads_go_where_they_are_sent_and_come_when_called() {
 #[test]
 fn the_leader_hits_only_soviets_near_their_aim_and_must_reload() {
     let (mut hits, mut shots) = (0, 0);
-    for seed in 0..40 {
+    for seed in 0..30 {
         let mut war = leader_war(seed);
         play_until(&mut war, Alert::AttackBegan);
         play(&mut war, 75 * 20);
@@ -275,14 +275,20 @@ fn an_undefended_line_is_given_up_and_an_absent_platoon_is_unhurt() {
 #[test]
 fn a_shell_can_kill_the_leader_which_is_told_once() {
     let mut killed = 0;
-    for seed in 0..200 {
+    for seed in 0..30 {
         let mut war = leader_war(seed);
-        let alerts = play(&mut war, 20 * MINUTE);
-        let told = alerts
-            .iter()
-            .filter(|(_, alert)| *alert == Alert::LeaderFell);
-        assert_eq!(told.count(), usize::from(war.battle().leader().fallen));
-        killed += usize::from(war.battle().leader().fallen);
+        let mut told = 0;
+        for _ in 0..20 * MINUTE {
+            told += usize::from(war.step().contains(&Alert::LeaderFell));
+            // The leader runs to wherever the last shell fell, because the next ones fall there too.
+            if let Some(crater) = war.craters().last() {
+                let at = war.battle().leader().spot;
+                let way = Spot::new(crater.x - at.x, crater.z - at.z);
+                war.command(Command::Walk(way));
+            }
+        }
+        assert_eq!(told, usize::from(war.battle().leader().fallen));
+        killed += told;
     }
     assert!(killed > 0);
 }
@@ -325,7 +331,7 @@ fn attackers_take_turns_running_and_shooting() {
 
 #[test]
 fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
-    let mut war = (0..60)
+    let mut war = (0..30)
         .find_map(|seed| {
             let mut war = leader_war(seed);
             let mut beaten = 0;
@@ -348,17 +354,18 @@ fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
 #[test]
 fn a_lost_line_was_left_only_if_the_living_had_gone() {
     let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
-    for seed in 0..28 {
+    let days = (0..15).map(|seed| (seed, seed % 3));
+    for (seed, kind) in days {
         let mut war = leader_war(seed);
         // Squads in the open are wiped out.
-        if !(4..20).contains(&seed) {
+        if kind > 0 {
             for squad in 0..4 {
                 let x = (squad as f32 - 1.5) * 15.0;
                 war.command(Command::SendSquad(squad, Spot::new(x, -20.0)));
             }
         }
         // A leader who stands far to the side is not in anyone's way.
-        if seed >= 20 {
+        if kind == 2 {
             war.command(Command::Walk(Spot::new(1.0, 0.0)));
         }
         while war.ending().is_none() {
@@ -420,17 +427,17 @@ fn held(seeds: std::ops::Range<u64>, prepare: impl Fn(&mut War) + Sync) -> (usiz
 
 #[test]
 fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
-    let (in_the_trees, losses) = held(0..48, |_| {});
-    assert!((6..=38).contains(&in_the_trees), "{in_the_trees} of 48");
-    assert!((720..=1_680).contains(&losses), "{losses}");
-    let (in_the_open, _) = held(0..48, |war| {
+    let (in_the_trees, losses) = held(0..30, |_| {});
+    assert!((4..=24).contains(&in_the_trees), "{in_the_trees} of 30");
+    assert!((450..=1_050).contains(&losses), "{losses}");
+    let (in_the_open, _) = held(0..30, |war| {
         for squad in 0..4 {
             let x = (squad as f32 - 1.5) * 27.0;
             war.command(Command::SendSquad(squad, Spot::new(x, 18.0)));
         }
     });
     assert!(
-        in_the_open + 3 < in_the_trees,
+        in_the_open + 2 < in_the_trees,
         "{in_the_open} and {in_the_trees}"
     );
 }

@@ -99,6 +99,28 @@ fn whoever_joins_another_group_walks_over_to_it() {
 }
 
 #[test]
+fn tanks_that_leave_their_infantry_drive_on_from_where_they_are() {
+    let mut front = on_their_way();
+    front.sector.army.groups[0].tanks = 3;
+    front.ranks_go_on();
+    front.sector.army.groups[0].at.east += 200.0;
+    front.ranks_go_on();
+    front.sector.steps += PIECE / 2;
+    let before = of_the_soviets(&front).tanks_stand;
+    let tanks = front.sector.army.groups[0].sends_its_tanks_on().unwrap();
+    front.sector.army.groups.push(tanks);
+    front.ranks_go_on();
+    let after = front.others(0.0).into_iter().map(|it| it.formation);
+    let after: Vec<_> = after.flat_map(|it| it.tanks_stand).collect();
+    let spots = |all: &[Standing]| all.iter().map(|it| it.at).collect::<Vec<_>>();
+    assert_eq!((before.len(), after.len()), (3, 3));
+    assert!(
+        are_all_among(&spots(&after), &spots(&before)),
+        "{before:?} {after:?}"
+    );
+}
+
+#[test]
 fn whoever_falls_while_he_joins_another_group_lies_where_he_was() {
     for (joins, falls) in [(10, 2), (4, 0)] {
         let mut front = with_two_groups();
