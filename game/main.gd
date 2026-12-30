@@ -43,6 +43,8 @@ const ALERTS: Dictionary[String, String] = {
 	"job_done": "Your job is done.",
 	"job_missed": "You let your job be, and your Squad Leader has noticed.",
 	"get_back": "Your Squad Leader is looking for you. Get back to your squad.",
+	"own_man_hit": "You have hit one of your own men, and others saw it.",
+	"own_man_murdered": "You have murdered one of your own men, and others saw it.",
 }
 ## What a soldier is told instead.
 const SOLDIER_ALERTS: Dictionary[String, String] = {
@@ -221,6 +223,9 @@ func _process(delta: float) -> void:
 
 
 func _announce(alert: String) -> void:
+	if alert == "told_to_fire":
+		_hud.announce(WarText.told_to_fire(war.duty()))
+		return
 	if war.post() != "soldier":
 		_hud.announce(ALERTS[alert])
 		return

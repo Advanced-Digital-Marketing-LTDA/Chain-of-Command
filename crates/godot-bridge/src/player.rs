@@ -3,7 +3,7 @@
 use godot::prelude::*;
 use simulation::{
     Arm, Command, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost, SquadReport, SquadTask,
-    Terrain, War,
+    Terrain, Trade, War,
 };
 
 use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, spot, whole};
@@ -340,12 +340,43 @@ impl WarSession {
         if let Some(to) = duty.task.place() {
             described.set("to", self.on_the_map(to));
         }
+        if let Some(metres) = duty.fires_at {
+            described.set("fires_at", metres);
+        }
         if let Some(job) = duty.job {
             described.set("job", job_name(job.kind));
             described.set("job_at", self.on_the_map(job.to));
             described.set("job_due_at", war.unix_time_at(job.due_at));
         }
         described
+    }
+
+    /// Everyone of the platoon with a job that only some men have: which one (machine_gunner, assistant,
+    /// radio_man or engineer), his squad unless he is in none, and whether he is green, seasoned or a
+    /// veteran at it.
+    #[func]
+    fn specialists(&self) -> Array<VarDictionary> {
+        let specialists = self.session.war().battle().specialists();
+        let described = specialists.into_iter().map(|(squad, trade, seasoning)| {
+            let mut described = vdict! {
+                "trade" => trade_name(trade),
+                "seasoning" => seasoning_name(seasoning),
+            };
+            if let Some(squad) = squad {
+                described.set("squad", count(squad));
+            }
+            described
+        });
+        described.collect()
+    }
+}
+
+fn trade_name(trade: Trade) -> &'static str {
+    match trade {
+        Trade::MachineGunner => "machine_gunner",
+        Trade::Assistant => "assistant",
+        Trade::RadioMan => "radio_man",
+        Trade::Engineer => "engineer",
     }
 }
 

@@ -40,6 +40,8 @@ const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_supp
 const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-5, 6  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you\nC  squad keeps down, or opens fire, E  holds its fire\nG  squad sends two men after a tank\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person\nTab  next Post\nH  hide or show this list"
 ## Whoever has more breath left than this doesn't think of it.
 const SHOWS_BREATH_BELOW := 80
+## Whoever is with the Platoon Leader is in no squad.
+const NO_SQUAD := -1
 const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
 const KEYS_OF_A_SOLDIER := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nM  map\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
 const KEYS_OF_A_PLATOON_LEADER := "\n1-5, 6  choose a squad, or all\nK  praise the squad leader, L  blame him\nP  view from above"
@@ -207,6 +209,15 @@ func choose(squad: int) -> void:
 		chosen_squads = [squad]
 
 
+## Everyone with a job in this squad, or in none, and how good he is at it.
+func _specialists(squad: int) -> String:
+	var men: PackedStringArray = []
+	for man in _war.specialists():
+		if man.get("squad", NO_SQUAD) == squad:
+			men.append("%s: %s" % [WarText.TRADES[man.trade], man.seasoning])
+	return ", ".join(men)
+
+
 func _who_is_with_you() -> String:
 	var runners := _war.runners_left()
 	var men: PackedStringArray = []
@@ -240,8 +251,12 @@ func show_war(in_first_person: bool) -> void:
 		lines.append("%s%s: %s%s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, holds_fire, hesitates])
 		if not _is_in_a_squad() and strengths[squad]:
 			lines.append("      Its leader: " + WarText.squad_leader(_war.squad_leader(squad)))
+		if not _is_a_soldier() and _specialists(squad):
+			lines.append("      " + _specialists(squad))
 	if not _is_in_a_squad():
 		lines.append("   With you: %s" % _who_is_with_you())
+		if _specialists(NO_SQUAD):
+			lines.append("      " + _specialists(NO_SQUAD))
 	var you := _war.player_state()
 	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var skills := _war.player_skills()
@@ -252,6 +267,8 @@ func show_war(in_first_person: bool) -> void:
 	if _is_a_soldier():
 		var duty := _war.duty()
 		lines.append("Your Squad Leader: " + WarText.squad_order(duty, _war.player_place()))
+		if "fires_at" in duty:
+			lines.append("He says the enemy is %d m away" % duty.fires_at)
 		if "job" in duty:
 			lines.append("Your job: " + WarText.job(duty, _war.player_place()))
 		lines.append("Standing with your Squad Leader: %d of 100" % relations.standing)

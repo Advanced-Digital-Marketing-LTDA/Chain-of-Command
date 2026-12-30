@@ -3,6 +3,7 @@
 
 use crate::dispatches::Order;
 use crate::morale::Morale;
+use crate::own_men::OwnMan;
 use crate::runners::Message;
 use crate::soldier::SoldierNews;
 use crate::trace::{EventId, Shape, Thing, What, Who};
@@ -104,8 +105,13 @@ impl War {
             self.happens(squad, What::SendsOnAJob(job), day);
             return;
         }
+        if let SoldierNews::ToldToFire(metres) = news {
+            let because = self.under_fire();
+            self.happens(squad, What::TellsToFireAt(metres), because);
+            return;
+        }
         let what = match news {
-            SoldierNews::Sent(_) => unreachable!("handled above"),
+            SoldierNews::Sent(_) | SoldierNews::ToldToFire(_) => unreachable!("handled above"),
             SoldierNews::Done(job) => What::DoesAJob(job),
             SoldierNews::Dodged(job) => What::DodgesAJob(job),
             SoldierNews::Wandered => What::Wanders,
@@ -116,6 +122,41 @@ impl War {
         let id = self.trace.decides(self.steps(), squad, what, []);
         self.trace.has_acted();
         self.trace.is_also_because(Thing::Deeds(squad), id);
+    }
+
+    /// Someone has been seen to hit a man of his own side.
+    pub(crate) fn own_man_was_hit(
+        &mut self,
+        by_the_player: bool,
+        role: Role,
+        what: OwnMan,
+    ) -> Option<EventId> {
+        let who = match role {
+            Role::Finn(squad) => self.trace.squad(squad),
+            // What Soviets do to each other is noted with what becomes of them.
+            Role::Soviet(_) => return None,
+            _ => self.trace.platoon(),
+        };
+        let happened = match what {
+            OwnMan::Accident => What::HitsAnOwnMan,
+            OwnMan::Murder => What::MurdersAnOwnMan,
+        };
+        let id = if by_the_player {
+            self.trace.acts_as_the_player();
+            let id = self.trace.decides(self.steps(), who, happened, []);
+            self.trace.has_acted();
+            id
+        } else {
+            let because = self
+                .trace
+                .why_all([Thing::Fight(self.trace.platoon()), Thing::Day]);
+            self.happens(who, happened, because)
+        };
+        self.trace.is_also_because(Thing::Blows, id);
+        if by_the_player || role == Role::Leader {
+            self.trace.is_also_because(Thing::Deeds(who), id);
+        }
+        Some(id)
     }
 
     pub(crate) fn player_falls(&mut self, who: Who) {

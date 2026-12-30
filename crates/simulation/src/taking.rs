@@ -2,6 +2,7 @@
 
 use crate::arms::{Arm, Kit};
 use crate::battle::Battle;
+use crate::jobs::Craft;
 use crate::war::steps_in;
 use crate::{Fighter, Role};
 
@@ -112,10 +113,18 @@ impl Battle {
             if self.count(|man| of_his_squad(man) && man.kit.arm.is_automatic()) > 0 {
                 continue;
             }
-            let next = self.nearest_of(gunner.spot, |man| of_his_squad(man) && !man.by_hand);
-            let is_close =
-                |next: &usize| self.fighters[*next].spot.distance(gunner.spot) <= TAKES_OVER_WITHIN;
-            if let Some(next) = next.filter(is_close) {
+            let is_close = |man: &Fighter| man.spot.distance(gunner.spot) <= TAKES_OVER_WITHIN;
+            let can = |man: &Fighter| {
+                of_his_squad(man) && is_close(man) && !man.by_hand && !man.radio_man
+            };
+            // His assistant knows the gun. Anyone else has to learn it.
+            let assistant = self.nearest_of(gunner.spot, |man| can(man) && man.assists);
+            let next = assistant.or_else(|| self.nearest_of(gunner.spot, can));
+            if let Some(next) = next {
+                if assistant.is_none() {
+                    self.fighters[next].craft = Craft::NEW;
+                }
+                self.fighters[next].assists = false;
                 let mut left = gunner.kit;
                 self.fighters[next].kit.takes_rounds(&mut left);
                 self.fighters[next].kit.swaps_arms(&mut left);
@@ -134,11 +143,18 @@ impl Battle {
                 leader.kit = leader.kit.of_a_leader();
                 leader.leads.is_made_leader(false);
             }
-            if let Some(gunner) = men.find(|man| !man.radio_man).filter(|_| !armed) {
+            if armed {
+                continue;
+            }
+            let mut men: Vec<_> = men.filter(|man| !man.radio_man).collect();
+            men.sort_by_key(|man| !man.assists);
+            if let Some(gunner) = men.into_iter().next() {
                 gunner.kit = Kit::of_a_finn(squad, 1);
+                gunner.assists = false;
             }
         }
         self.squads_are_led();
+        self.gunners_get_assistants();
     }
 }
 

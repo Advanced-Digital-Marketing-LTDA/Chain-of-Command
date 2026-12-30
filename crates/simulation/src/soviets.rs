@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::commander::{Aim, Sender};
 use crate::day::is_dark;
 use crate::footing::{Digging, Footing};
+use crate::jobs::Gunners;
 use crate::links::GroupRadio;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
@@ -53,6 +54,7 @@ pub struct Group {
     /// Whether it stays behind to guard its target.
     pub(crate) guards: bool,
     pub(crate) radio: GroupRadio,
+    pub(crate) gunners: Gunners,
     /// Where its commander wants it to go and defend, and when it hears of it.
     pub(crate) told: Option<(u64, Place)>,
     pub(crate) digging: Digging,
@@ -106,6 +108,7 @@ impl Group {
             by_night: false,
             guards: true,
             radio: GroupRadio::new(men),
+            gunners: Gunners::trained(men),
             told: None,
             digging: Digging::DONE,
             gaps: Vec::new(),
@@ -278,6 +281,7 @@ impl Group {
             in_tanks: Footing::of_tanks(self.land, self.at),
             behind_tanks: false,
             drill: SovietDrill::default(),
+            gunners: self.gunners.craft,
         }
     }
 

@@ -25,7 +25,7 @@ impl Battle {
                 continue;
             }
             let man = self.fighters[index];
-            if man.halted_at.is_some() || !self.is_seen_by_his_own(index) {
+            if man.halted_at.is_some() || !self.his_own_see_him(index) {
                 continue;
             }
             self.fighters[index].halted_at = Some(now);
@@ -58,19 +58,6 @@ impl Battle {
         }
         let others = self.others_of(squad, index);
         others.is_some_and(|others| man.spot.z - others.z > RUNS_FROM)
-    }
-
-    fn is_seen_by_his_own(&self, index: usize) -> bool {
-        let man = &self.fighters[index];
-        let within = self.is_seen_within(man).min(FURTHEST_SHOT);
-        self.fighters.iter().enumerate().any(|(other, it)| {
-            let is_his_own = it.role == Role::Leader || it.role.is_led();
-            other != index
-                && is_his_own
-                && it.can_fight()
-                && !it.flees
-                && it.spot.distance(man.spot) <= within
-        })
     }
 
     /// Whether he has had his time and still isn't coming back.

@@ -735,7 +735,11 @@ impl Front {
     pub(crate) fn others_lose(&mut self, hit: Hit) {
         let shooter = trace::Who::Platoon(self.platoon.0, self.platoon.1);
         self.sector.trace.acts_as_the_player();
-        let shot = self.sector.decides(shooter, What::ShootsAt(hit.number));
+        let what = match hit.side {
+            Side::Finns => What::HitsAnOwnMan,
+            Side::Soviets => What::ShootsAt(hit.number),
+        };
+        let shot = self.sector.decides(shooter, what);
         self.sector.trace.has_acted();
         let who = (hit.side, hit.number);
         let mut person = Person::default();

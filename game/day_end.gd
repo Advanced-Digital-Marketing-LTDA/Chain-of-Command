@@ -35,6 +35,7 @@ const DEEDS: Dictionary[String, String] = {
 	"improvised": "The platoon did it its own way, as it had said it would",
 	"refused_openly": "The platoon refused the Order, and said so",
 	"disobeyed_in_secret": "The platoon disobeyed the Order, and told nobody",
+	"murdered": "You murdered one of your own men",
 }
 const WINNERS: Dictionary[String, String] = {
 	"finns": "The Finns have won the battle for Summa and Lähde",
@@ -53,6 +54,7 @@ const SQUAD_DEEDS: Dictionary[String, String] = {
 	"improvised": "Your squad did it its own way, as you had said it would",
 	"refused_openly": "You refused the Order, and said so",
 	"disobeyed_in_secret": "Your squad disobeyed the Order, and you told nobody",
+	"murdered": "You murdered one of your own men",
 }
 const SQUAD_PUNISHMENTS: Dictionary[String, String] = {
 	"warning": "The Platoon Leader warns you.",
@@ -64,6 +66,7 @@ const SOLDIER_DEEDS: Dictionary[String, String] = {
 	"obeyed": "You did what your Squad Leader told you.",
 	"wandered": "You left your squad, or let a job be.",
 	"ran": "You ran from the enemy.",
+	"murdered": "You murdered one of your own men.",
 }
 const SOLDIER_PUNISHMENTS: Dictionary[String, String] = {
 	"warning": "Your Squad Leader warns you.",
@@ -135,7 +138,8 @@ func _show_platoon(war: WarSession) -> void:
 	_stack.add_child(Ui.paragraph("The last Order to reach %s at %s: %s" % [whom, WarText.clock(order.written_at), told], WIDTH))
 	var roll_call := war.roll_call()
 	var deeds := SQUAD_DEEDS if leads_a_squad else DEEDS
-	_stack.add_child(Ui.paragraph(deeds[roll_call.deed] + (SERVED if roll_call.reason_served else NOT_SERVED), WIDTH))
+	var served := SERVED if roll_call.reason_served else NOT_SERVED
+	_stack.add_child(Ui.paragraph(deeds[roll_call.deed] + ("." if roll_call.deed == "murdered" else served), WIDTH))
 	if roll_call.lies > 0:
 		_stack.add_child(Ui.label("The Roll Call exposed your lies. False Reports: %d." % roll_call.lies))
 	if roll_call.ignored_demands > 0:

@@ -543,18 +543,24 @@ impl Sector {
     }
 
     /// Their commander has a plan for the day. Some go home, others come, and everyone else goes on.
-    pub(crate) fn soviets_have_a_plan(&mut self, before: &[(Move, Place, bool)]) {
+    pub(crate) fn soviets_have_a_plan(&mut self, before: &[(Move, Place, Option<usize>)]) {
         let because = self.trace.why_all([Thing::Day, Thing::Plan]);
         let plan = self.happens(Who::SovietCommander, What::Plans, because);
         self.trace.is_because(Thing::Plan, [plan]);
         for group in 0..self.army.groups.len() {
             let was = before.get(group);
-            if was.is_some_and(|(.., is_gone)| !is_gone) {
+            let went_back = was.map(|(.., went_back)| *went_back);
+            if went_back == Some(None) {
                 self.group_fares(group, &[plan]);
                 continue;
             }
             // Whoever had this number before has gone home.
             let soviets = Who::Soviets(group);
+            if went_back.flatten().is_some_and(|men| men > 0) {
+                let mut because = self.trace.why(Thing::Post(soviets));
+                because.push(plan);
+                self.happens(soviets, What::WaitsBehind, because);
+            }
             self.trace.forgets(soviets);
             if self.army.groups[group].is_there() {
                 let id = self.happens(soviets, What::Arrives, [plan]);
@@ -804,12 +810,13 @@ impl Sector {
         }
     }
 
-    pub(crate) fn soviets_before_a_plan(&self) -> Vec<(Move, Place, bool)> {
+    /// What every group did, and how many of it have gone back, if it has.
+    pub(crate) fn soviets_before_a_plan(&self) -> Vec<(Move, Place, Option<usize>)> {
         let groups = self.army.groups.iter();
         groups
             .map(|group| {
                 let (moves, to) = group.moves();
-                (moves, to, group.is_gone())
+                (moves, to, group.is_gone().then_some(group.men))
             })
             .collect()
     }

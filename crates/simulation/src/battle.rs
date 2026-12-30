@@ -8,9 +8,11 @@ use crate::day::is_dark;
 use crate::footwork::{Stance, cover_near, own, way_around};
 use crate::grenades::FUSE;
 use crate::ground::{BARBED_WIRE, LINE};
+use crate::jobs::Craft;
 use crate::morale::Morale;
 use crate::neighbours::Crossfire;
 use crate::nerves::Nerves;
+use crate::own_men::OwnMan;
 use crate::people::Person;
 use crate::platoon::Attackers;
 use crate::ranks::Departed;
@@ -333,6 +335,13 @@ pub struct Fighter {
     /// are on the way there.
     pub(crate) aside: f32,
     pub(crate) moves_until: u64,
+    /// How good he is at the job he has: the radio, a machine gun or repairs.
+    pub(crate) craft: Craft,
+    /// Whether he helps his squad's machine gunner, and takes over from him.
+    pub assists: bool,
+    /// How many men of his own side he has been seen to hit today, and whether that was murder.
+    pub(crate) own_men_hit: u32,
+    pub(crate) has_murdered: bool,
 }
 
 /// A run to Headquarters and back with a Report.
@@ -455,6 +464,12 @@ pub(crate) enum Event {
     /// The first men run, against their Orders.
     MenRan,
     SquadRan,
+    /// Someone has been seen to hit a man of his own side.
+    OwnManHit {
+        by_the_player: bool,
+        role: Role,
+        what: OwnMan,
+    },
 }
 
 /// The fight for the platoon's strongpoint.
@@ -622,6 +637,7 @@ impl Battle {
             battle.fighters.push(Fighter::new(role, spot, 0));
         }
         battle.is_equipped();
+        battle.knows_its_jobs(Craft::TRAINED, Craft::TRAINED);
         battle
     }
 
@@ -1040,6 +1056,7 @@ impl Battle {
                 },
             );
         }
+        self.own_men_are_dealt_with();
         while self.alive() > men {
             let gone = self.loses_a_place();
             self.left.push(gone.person);
@@ -1749,6 +1766,7 @@ impl Battle {
             self.days.push(SquadDay::default());
         }
         let there = self.count(|man| man.role == Role::Finn(SQUADS));
+        let before = self.fighters.len();
         for man in there..MEN_IN_THE_RESERVE {
             let spot = Spot::new(self.post_of(SQUADS, man).x, EDGE);
             let mut finn = Fighter::new(Role::Finn(SQUADS), spot, 0);
@@ -1759,6 +1777,7 @@ impl Battle {
             self.fighters.push(finn);
         }
         self.is_equipped();
+        self.were_trained(before);
         MEN_IN_THE_RESERVE.saturating_sub(there)
     }
 
@@ -1823,22 +1842,37 @@ impl Battle {
         let [_, rear] = wire();
         for man in 0..ENGINEERS {
             let spot = Spot::new(rear.x + man as f32 * 1.5, rear.z);
-            self.fighters.push(Fighter::new(Role::Engineer, spot, 0));
+            let mut engineer = Fighter::new(Role::Engineer, spot, 0);
+            engineer.craft = Craft::TRAINED;
+            self.fighters.push(engineer);
         }
     }
 
-    /// Sends the engineers to a cut in the wire, or back to where they came from. Returns whether any of
-    /// them is at work.
-    pub(crate) fn engineers_work(&mut self, cut_at: Option<Spot>) -> bool {
+    /// Sends the engineers to a cut in the wire, or back to where they came from. Returns how good the best
+    /// of those is who are at work.
+    pub(crate) fn engineers_work(&mut self, cut_at: Option<Spot>) -> Option<Craft> {
         let [_, rear] = wire();
-        let mut at_work = false;
+        let mut at_work: Option<Craft> = None;
         for fighter in &mut self.fighters {
             if fighter.role == Role::Engineer {
                 fighter.goal.z = cut_at.unwrap_or(rear).z;
-                at_work |= cut_at.is_some() && !fighter.fallen && fighter.spot == fighter.goal;
+                if cut_at.is_some() && !fighter.fallen && fighter.spot == fighter.goal {
+                    at_work = at_work
+                        .filter(|it| *it >= fighter.craft)
+                        .or(Some(fighter.craft));
+                }
             }
         }
         at_work
+    }
+
+    /// Those who were there have learned from it.
+    pub(crate) fn engineers_have_repaired_it(&mut self) {
+        for fighter in &mut self.fighters {
+            if fighter.role == Role::Engineer && fighter.spot == fighter.goal {
+                fighter.craft.repairs_something();
+            }
+        }
     }
 
     /// With the wire whole, engineers who are back at the edge of the Battlefield go on to Headquarters.
@@ -1990,6 +2024,7 @@ impl Battle {
         self.is_hit_from_other_fights(random);
         self.is_struck(random, &mut events);
         self.bullets_fly(now, random);
+        self.own_men_were_hit(&mut events);
         self.shots_fade(now);
         if now == self.next_wave_at {
             self.send_wave(now, random);
@@ -2027,6 +2062,7 @@ impl Battle {
         if now.is_multiple_of(steps_in(1)) {
             self.squads_are_led();
             self.guns_are_taken_over();
+            self.gunners_get_assistants();
         }
         self.feel(now, random, &mut events);
         if events.contains(&Event::AttackBeaten) {
@@ -2119,6 +2155,7 @@ impl Battle {
             men,
             tanks,
             experience,
+            gunners,
             ..
         } = self.wave;
         let ahead = self.wave_starts_ahead();
@@ -2173,6 +2210,9 @@ impl Battle {
             soviet.person = came.map(|it| it.0).unwrap_or_default();
             soviet.is_a_soviet(man, (leads, drill), experience, random);
             soviet.kit.is_down_to(self.soviets_bring);
+            if soviet.kit.arm.is_automatic() {
+                soviet.craft = gunners;
+            }
             self.fighters.push(soviet);
         }
         for tank in 0..tanks {
@@ -2239,11 +2279,13 @@ impl Battle {
                         Spot::new(fighter.spot.x, EDGE)
                     } else {
                         let post = self.post_of(squad, man);
+                        let post = self.beside_the_gunner(&fighter).unwrap_or(post);
                         Spot::new(post.x + fighter.aside, post.z)
                     };
                     let to_the_rear = Spot::new(fighter.spot.x, REAR);
                     match self.runs_at(&fighter) {
                         _ if fighter.flees => (to_the_rear, FLEES),
+                        _ if fighter.is_led_away() => (to_the_rear, march),
                         _ if let Some(delivery) = fighter.delivery => {
                             (self.runners_way(&fighter, delivery), RUN)
                         }
@@ -2260,6 +2302,7 @@ impl Battle {
                     runners += usize::from(fighter.role == Role::PlatoonRunner);
                     match fighter.delivery {
                         _ if fighter.flees => (Spot::new(fighter.spot.x, REAR), FLEES),
+                        _ if fighter.is_led_away() => (Spot::new(fighter.spot.x, REAR), march),
                         _ if fighter.errand.is_some() => (Spot::new(fighter.spot.x, EDGE), march),
                         Some(delivery) => (self.runners_way(&fighter, delivery), RUN),
                         None => (beside, march.max(HUNT)),
@@ -2694,7 +2737,8 @@ impl Battle {
                     self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
                     self.fighters[index].flashes_until = now + FLASHES;
                     self.fighters[index].heading = fighter.spot.heading_to(there);
-                    let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
+                    let aim = FINNISH_AIM / FINNS_SHOOT * fighter.fires_bursts();
+                    self.gunner_learns(index);
                     self.fire_a_burst(&muzzle, target, aim, now, random);
                     self.changes_place(index, now);
                     continue;
@@ -3042,6 +3086,10 @@ impl Fighter {
             picks_at: 0,
             aside: 0.0,
             moves_until: 0,
+            craft: Craft::NEW,
+            assists: false,
+            own_men_hit: 0,
+            has_murdered: false,
         }
     }
 
@@ -3086,6 +3134,11 @@ impl Fighter {
     /// How well they shoot, where 1 is average for both sides and new.
     pub(crate) fn shoots(&self) -> f32 {
         self.skills.shooting * self.skills.with(self.morale.experience()) * self.wounds.aim_left()
+    }
+
+    /// The same with a machine gun, which takes more than a good eye.
+    pub(crate) fn fires_bursts(&self) -> f32 {
+        self.shoots() * self.craft.does()
     }
 
     /// How good they are hand to hand, where 1 is new. How well they shoot is no help there.
@@ -3156,7 +3209,17 @@ impl Fighter {
 
     /// Whether they are standing and free to fight.
     pub fn can_fight(&self) -> bool {
-        !self.fallen && !self.flees && self.is_free_to_fight()
+        !self.fallen && !self.flees && !self.is_led_away() && self.is_free_to_fight()
+    }
+
+    /// Whether the others have taken his weapon and lead him to the rear. Nobody does that to the Platoon
+    /// Leader or the player, who are judged once the day is over.
+    pub(crate) fn is_led_away(&self) -> bool {
+        self.has_murdered && !self.by_hand && self.role != Role::Leader
+    }
+
+    pub(crate) fn goes_back_home(&mut self) {
+        self.goes_home = true;
     }
 
     pub(crate) fn holds(&self) -> bool {

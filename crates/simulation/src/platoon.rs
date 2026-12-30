@@ -5,6 +5,7 @@ use crate::battle::{
 };
 use crate::footing::{Digging, Footing};
 use crate::ground::hit_by_shells;
+use crate::jobs::{Craft, Gunners};
 use crate::morale::Morale;
 use crate::skill::Seasoning;
 use crate::soviets::advance;
@@ -47,6 +48,9 @@ pub struct Platoon {
     /// Whether it has just got away from the Soviets, who have lost sight of it.
     pub(crate) is_out_of_sight: bool,
     pub(crate) radio_man: bool,
+    /// How good he is, and its machine gunners.
+    pub(crate) on_the_radio: Craft,
+    pub(crate) gunners: Gunners,
     pub(crate) digging: Digging,
 }
 
@@ -91,6 +95,8 @@ pub(crate) struct Attackers {
     pub behind_tanks: bool,
     /// What their leader does well.
     pub drill: SovietDrill,
+    /// How good their machine gunners are at that.
+    pub gunners: Craft,
 }
 
 impl Attackers {
@@ -104,6 +110,7 @@ impl Attackers {
             in_tanks: Footing::EVEN,
             behind_tanks: false,
             drill: SovietDrill::default(),
+            gunners: Craft::TRAINED,
         }
     }
 }
@@ -193,6 +200,8 @@ impl Platoon {
             attacks_alone: None,
             is_out_of_sight: false,
             radio_man: men > 0,
+            on_the_radio: Craft::TRAINED,
+            gunners: Gunners::trained(men),
             digging: Digging::DONE,
         }
     }

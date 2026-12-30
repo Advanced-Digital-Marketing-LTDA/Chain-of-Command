@@ -243,7 +243,8 @@ impl Battle {
             }
             self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
             self.fighters[index].flashes_until = now + FLASHES;
-            let aim = FINNISH_AIM / FINNS_SHOOT * man.shoots();
+            let aim = FINNISH_AIM / FINNS_SHOOT * man.fires_bursts();
+            self.gunner_learns(index);
             self.fires_a_burst_at_strangers(&muzzle, at, aim, now, random);
             return;
         }
@@ -573,6 +574,7 @@ impl Front {
         );
         let mut battle = Battle::in_the_sector(its.men(), its.morale, nerves, &mut self.random);
         battle.has_only(self.sector.fire_of(platoon));
+        battle.knows_its_jobs(its.gunners.craft, its.on_the_radio);
         battle.rations = self.sector.rounds_for(platoon);
         let now = self.sector.steps();
         let mut new = Neighbour::begins(

@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
+use crate::jobs::Craft;
 use crate::terrain::Point;
 use crate::trace::EventId;
 use crate::war::steps_in;
@@ -296,6 +297,8 @@ pub(crate) struct Conditions {
     pub attack: bool,
     /// How few mistakes the writer makes, where 1 is average.
     pub care: f32,
+    /// How good the radio man is.
+    pub on_the_radio: Craft,
 }
 
 impl Conditions {
@@ -321,7 +324,7 @@ impl Conditions {
             (self.attack, PANIC / self.care, Mistake::Panic),
             (
                 self.carrier == Carrier::Radio,
-                BAD_SIGNAL,
+                BAD_SIGNAL / self.on_the_radio.does(),
                 Mistake::BadSignal,
             ),
             (

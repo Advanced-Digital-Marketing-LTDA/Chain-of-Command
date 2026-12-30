@@ -1,13 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::battle::{Event, MEN_IN_THE_RESERVE, PLATOON};
+use crate::battle::{Event, MEN_IN_THE_RESERVE, PLATOON, Role};
 use crate::day::{DAY, is_dark};
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
 use crate::links::{Links, RADIO_IS_HIT_TOO, RadioRequest};
 use crate::morale::Morale;
 use crate::nerves::Nerves;
+use crate::own_men::OwnMan;
 use crate::platoon::Attackers;
 use crate::runners::{IN_SIGHT, Message};
 use crate::shelling::Shelling;
@@ -223,6 +224,10 @@ pub enum Alert {
     JobMissed,
     /// The Squad Leader has missed the player.
     GetBack,
+    /// The others have seen the player hit one of their own, and take it for an accident or for murder.
+    ToldToFire,
+    OwnManHit,
+    OwnManMurdered,
     /// The first of the player's men run, against their Orders.
     MenRan,
     /// So does a whole squad.
@@ -249,6 +254,8 @@ pub enum Deed {
     Ran,
     /// A soldier left his squad, or did not do what he was sent to do.
     Wandered,
+    /// They were seen to murder a man of their own side.
+    Murdered,
     Improvised,
     RefusedOpenly,
     DisobeyedInSecret,
@@ -573,6 +580,7 @@ impl War {
             task: SquadTask::of(self.battle.task_of(squad), self.withdrawn),
             keeps_down: self.battle.down[squad],
             holds_fire: self.battle.holds_fire[squad],
+            fires_at: soldier.told_to_fire_at(),
         })
     }
 
@@ -1072,6 +1080,23 @@ impl War {
         alerts
     }
 
+    /// Someone has been seen to hit a man of his own side. The player and the Platoon Leader answer to
+    /// those around them for that.
+    fn own_man_is_hit(&mut self, by_the_player: bool, role: Role, what: OwnMan) {
+        let Some(id) = self.own_man_was_hit(by_the_player, role, what) else {
+            return;
+        };
+        if role == Role::Leader {
+            let before = self.relations;
+            self.relations.has_hit_an_own_man(what);
+            self.trust_changes(&before, &[id]);
+        } else if by_the_player && let Some(soldier) = &mut self.soldier {
+            soldier.has_hit_an_own_man(what);
+        } else if by_the_player && let Some(post) = &mut self.squad_post {
+            post.relations.has_hit_an_own_man(what);
+        }
+    }
+
     /// The player's Squad Leader sees what they do, and sends them on jobs.
     fn soldier_serves(&mut self, alerts: &mut Vec<Alert>) {
         let Some(soldier) = &mut self.soldier else {
@@ -1085,6 +1110,7 @@ impl War {
                 SoldierNews::Done(_) => Alert::JobDone,
                 SoldierNews::Dodged(_) => Alert::JobMissed,
                 SoldierNews::Wandered => Alert::GetBack,
+                SoldierNews::ToldToFire(_) => Alert::ToldToFire,
                 SoldierNews::Ran => continue,
             });
         }
@@ -1202,6 +1228,22 @@ impl War {
                 alerts.push(Alert::WireCut);
             }
         }
+        for event in &events {
+            if let Event::OwnManHit {
+                by_the_player,
+                role,
+                what,
+            } = *event
+            {
+                self.own_man_is_hit(by_the_player, role, what);
+                if by_the_player {
+                    alerts.push(match what {
+                        OwnMan::Accident => Alert::OwnManHit,
+                        OwnMan::Murder => Alert::OwnManMurdered,
+                    });
+                }
+            }
+        }
         let is_shelled = self.trace.has(Thing::UnderFire);
         let is_a_second = now.is_multiple_of(u64::from(Self::STEPS_PER_SECOND));
         if is_shelled || !events.is_empty() || is_a_second {
@@ -1253,7 +1295,7 @@ impl War {
                     alerts.push(Alert::MenRan);
                 }
                 Event::SquadRan => alerts.push(Alert::SquadRan),
-                Event::Halted => {}
+                Event::Halted | Event::OwnManHit { .. } => {}
                 Event::PlayerHalted => alerts.push(Alert::Halt),
                 Event::Delivered(Message::FromHeadquarters(written_at)) => {
                     self.dispatches.are_brought(*written_at, now);
@@ -1280,7 +1322,9 @@ impl War {
             alerts.push(Alert::RadioLost);
         }
         self.trace.is_over(Thing::UnderFire);
-        if self.battle.engineers_work(self.links.cut_at) && self.links.repair() {
+        let at_work = self.battle.engineers_work(self.links.cut_at);
+        if at_work.is_some_and(|craft| self.links.repair(craft)) {
+            self.battle.engineers_have_repaired_it();
             self.wire_changes(false);
             alerts.push(Alert::WireRepaired);
         }
@@ -1297,6 +1341,8 @@ impl War {
             let missing = self.radio_help();
             let is_due = self.radio_request.is_due(missing, self.carrier(), now);
             if is_due && let Some(help) = missing {
+                // Its man may have been lost where nobody fought man by man.
+                self.knows_its_radio();
                 self.asks_for(Claim::NeedRadio(help));
                 self.report(self.as_they_write(Claim::NeedRadio(help)), 1);
             }
@@ -1424,6 +1470,9 @@ impl War {
         let killed = self
             .dispatches
             .report(news, truth, 0, is_lie, runners, conditions);
+        if conditions.carrier == Carrier::Radio {
+            self.battle.a_message_goes_by_radio();
+        }
         self.has_written();
         let report = self.dispatches.reports().len() - 1;
         let back_at = self.steps + self.links.location.runner_overdue();
@@ -1438,6 +1487,7 @@ impl War {
             shelling: self.shelling.underway(),
             attack: self.battle.attack_underway(),
             care: self.in_charge.reporting(),
+            on_the_radio: self.battle.on_the_radio(),
         }
     }
 
@@ -1696,6 +1746,9 @@ impl War {
     }
 
     fn deed(&self) -> Deed {
+        if self.battle.leader().has_murdered {
+            return Deed::Murdered;
+        }
         let order = self.dispatches.order(self.steps);
         let left_too_early = match self.left_line {
             Some((

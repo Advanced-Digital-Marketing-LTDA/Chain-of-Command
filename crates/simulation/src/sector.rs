@@ -859,6 +859,10 @@ impl Sector {
                     platoon.moves(seconds * self.holders.haste(Side::Finns, platoon.at));
                 }
                 platoon.digs(UnitBattle::PIECE);
+                if !platoon.by_hand {
+                    let fights = platoon.is_fighting();
+                    platoon.gunners.go_on(platoon.men, fights, seconds);
+                }
             }
             self.may_arrive(index);
             let haste = |at| seconds * self.holders.haste(Side::Finns, at);
@@ -986,6 +990,8 @@ impl Sector {
     fn move_the_soviets(&mut self, seconds: f32) {
         let finns = self.around_the_finns();
         for index in 0..self.army.groups.len() {
+            let group = &mut self.army.groups[index];
+            group.gunners.go_on(group.men, group.fights, seconds);
             let group = &self.army.groups[index];
             if !group.is_there() || group.fights {
                 continue;
@@ -1419,8 +1425,13 @@ impl Sector {
                 let group = fight.group;
                 let bunkers = fight.bunkers();
                 let fire = self.fire_of((unit, index));
+                let gunners = self.army.groups[group].gunners.fire();
                 let platoon = &mut self.units[unit].platoons[index];
-                let outcome = platoon.fights_on(now, fire, &mut self.random);
+                let does = Odds {
+                    ours: fire.ours * platoon.gunners.fire(),
+                    theirs: fire.theirs * gunners,
+                };
+                let outcome = platoon.fights_on(now, does, &mut self.random);
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (our_rounds, their_rounds) = fight.rounds_fired(platoon.men);
                 let (ours, theirs) = (our_rounds * fire.ours, their_rounds * fire.theirs);
@@ -1864,7 +1875,8 @@ impl Sector {
                 continue;
             };
             unit.worked_on_a_bunker += UnitBattle::PIECE;
-            if unit.worked_on_a_bunker >= REBUILD_TAKES {
+            if unit.worked_on_a_bunker >= unit.engineers.takes(REBUILD_TAKES) {
+                unit.engineers.repairs_something();
                 unit.worked_on_a_bunker = 0;
                 self.lost_bunkers[index].1 -= 1;
                 self.lost_bunkers.retain(|(_, lost)| *lost > 0);
@@ -1890,7 +1902,8 @@ impl Sector {
             };
             if let Some(worked) = &mut self.cut_wires[telephone] {
                 *worked += UnitBattle::PIECE;
-                if *worked >= REPAIR_TAKES {
+                if *worked >= unit.engineers.takes(REPAIR_TAKES) {
+                    self.units[index].engineers.repairs_something();
                     self.cut_wires[telephone] = None;
                     let company = Who::Company(index);
                     let why = self.trace.is_over(Thing::Wire(telephone)).into_iter();
@@ -2362,6 +2375,8 @@ impl Sector {
         let men = platoon.everyone();
         *platoon = Platoon {
             by_hand: true,
+            on_the_radio: platoon.on_the_radio,
+            gunners: platoon.gunners,
             ..Platoon::new(self.land, men, at, platoon.morale)
         };
         let platoon = who((unit, index));
@@ -2383,6 +2398,12 @@ impl Sector {
         platoon.at = at;
         platoon.men = battle.alive();
         platoon.radio_man = battle.radio_man_stands();
+        if platoon.radio_man {
+            platoon.on_the_radio = battle.on_the_radio();
+        }
+        if let Some(craft) = battle.gunners() {
+            platoon.gunners.are_as_good_as(craft, platoon.men);
+        }
         if let Some(morale) = battle.morale() {
             platoon.morale = morale;
         }

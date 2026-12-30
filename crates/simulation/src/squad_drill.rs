@@ -136,6 +136,11 @@ impl Leads {
         self.taught = self.taught.max(trained);
     }
 
+    /// How well he judges distances with this much experience, from 0 to 1.
+    pub fn judges_distances(&self, experience: f32) -> f32 {
+        (self.taught + EXPERIENCE_HELPS * experience).min(1.0)
+    }
+
     /// What his squad does well with this much experience, from 0 to 1.
     pub fn drill(&self, experience: f32) -> SquadDrill {
         let respect = (self.standing - START) as f32 / (MOST - START) as f32;
@@ -282,6 +287,11 @@ impl Battle {
 impl Fighter {
     fn leads_like(&self) -> SquadDrill {
         self.leads.drill(self.morale.experience())
+    }
+
+    /// How well he judges how far away an enemy is, from 0 to 1.
+    pub(crate) fn judges_distances(&self) -> f32 {
+        self.leads.judges_distances(self.morale.experience())
     }
 }
 

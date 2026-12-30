@@ -115,6 +115,13 @@ pub(crate) struct Shooter {
     pub by_hand: bool,
 }
 
+impl Shooter {
+    /// Whether he is one man whom others can know again.
+    pub(crate) fn is_someone(&self) -> bool {
+        self.person != Person::default()
+    }
+}
+
 /// Where a bullet is fired from.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Muzzle {
@@ -208,13 +215,18 @@ impl Line {
         (x * self.ahead.z - z * self.ahead.x).abs() <= half
     }
 
+    /// How far along it is closest to this spot.
+    fn along(&self, spot: Spot) -> f32 {
+        let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
+        x * self.ahead.x + z * self.ahead.z
+    }
+
     /// How far along something this wide and high is hit, if it is.
     fn meets(&self, spot: Spot, half: f32, (low, high): (f32, f32)) -> Option<f32> {
         if !self.passes(spot, half) {
             return None;
         }
-        let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
-        let along = x * self.ahead.x + z * self.ahead.z;
+        let along = self.along(spot);
         let is_hit = along > HIS_OWN && (low..=high).contains(&self.height(along));
         is_hit.then_some(along)
     }
@@ -590,6 +602,11 @@ impl Battle {
     /// Whom or what a bullet meets first between these two, if anything, and how far away.
     fn first_on(&self, bullet: &Bullet, (from, to): (f32, f32)) -> Option<(Struck, f32)> {
         let (line, clears) = (&bullet.line, bullet.clears());
+        // Whoever comes towards a bullet can't slip past it between two steps.
+        let is_there = |spot: Spot, was: Spot, metres: f32| {
+            let has_come = (line.along(was) - line.along(spot)).max(0.0);
+            (from - has_come..to).contains(&metres)
+        };
         let own = self.fighters.iter().enumerate();
         let own = own
             .filter(|(_, man)| !man.fallen && man.is_here() && line.passes(man.spot, HALF_A_MAN));
@@ -597,7 +614,7 @@ impl Battle {
             let reaches = self.reaches_from_to(man);
             let metres = line.meets(man.spot, HALF_A_MAN, reaches)?;
             let part = line.strikes(man.spot, metres, reaches);
-            Some((Struck::Fighter(index, part), metres))
+            is_there(man.spot, man.was, metres).then_some((Struck::Fighter(index, part), metres))
         });
         let hull = |spot: Spot| {
             let ground = self.height_of(spot);
@@ -609,16 +626,18 @@ impl Battle {
         let strangers = self.crossfire.strangers.iter().enumerate();
         let strangers = strangers.filter_map(|(index, it)| {
             let metres = line.meets(it.spot, HALF_A_MAN, it.reaches)?;
+            let was = Spot::new(it.spot.x - it.moves.x, it.spot.z - it.moves.z);
             let part = line.strikes(it.spot, metres, it.reaches);
-            Some((Struck::Stranger(index, part), metres))
+            is_there(it.spot, was, metres).then_some((Struck::Stranger(index, part), metres))
         });
         let others = if bullet.by.by_hand {
             self.meets_others(line)
         } else {
             Vec::new()
         };
-        let all = men.chain(tanks).chain(strangers).chain(others);
+        let all = tanks.chain(others);
         let all = all.filter(|(_, metres)| (from..to).contains(metres));
+        let all = men.chain(strangers).chain(all);
         all.chain(self.stops_at(line, from.max(clears), to))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
@@ -835,24 +854,28 @@ mod tests {
             is_covered in any::<bool>(),
             own_side in any::<bool>(),
         ) {
+            const BULLETS: usize = 300;
             let mut battle = field(&[]);
             let there = Spot::new(FROM.x, FROM.z - metres - behind);
             let mut stranger = Stranger::in_the_open(there, own_side);
             stranger.exposed = if is_covered { 0.0 } else { 1.0 };
             battle.crossfire.strangers = vec![stranger];
-            // It was meant for someone else, who isn't there any more.
-            battle.bullets.push(Bullet {
+            // They were meant for someone else, who isn't there any more.
+            let stray = Bullet {
                 line: Line::through(&muzzle(Load::Soviet, true), there, 0.9),
                 aim: Aim::At(metres),
                 by: muzzle(Load::Soviet, true).by,
                 fired_at: 0,
-            });
+            };
+            battle.bullets = vec![stray; BULLETS];
             let random = &mut SeededRandom::new(seed);
             for now in 1..40 {
                 battle.bullets_fly(now, random);
             }
-            prop_assert_eq!(battle.crossfire.away.len(), usize::from(!is_covered));
-            prop_assert_eq!(battle.own_hits.len(), usize::from(!is_covered && own_side));
+            let harmed = battle.crossfire.away.len();
+            prop_assert_eq!(harmed > 0, !is_covered);
+            prop_assert!(harmed < BULLETS);
+            prop_assert_eq!(battle.own_hits.len(), if own_side { harmed } else { 0 });
         }
 
         #[test]

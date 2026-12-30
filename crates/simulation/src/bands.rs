@@ -255,6 +255,7 @@ impl Band {
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         self.battle.sees_the_clock(now);
         self.battle.bullets_fly(now, random);
+        self.battle.own_men_were_hit(&mut Vec::new());
         self.battle.shots_fade(now);
         if self.looks_around(now) {
             self.sees_who_is_there(now, random);
@@ -272,6 +273,7 @@ impl Band {
             battle.fight_strangers_hand_to_hand(LOOKS_EVERY, now, random);
             battle.squad_leaders_throw(now, random);
             battle.tend_the_wounded(now);
+            battle.gunners_get_assistants();
         }
         self.battle.grenades_burst(now, random);
     }

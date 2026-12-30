@@ -76,6 +76,7 @@ fn matter(what: What) -> &'static str {
         | What::Sends(..)
         | What::Moves(..)
         | What::SendsOnAJob(_)
+        | What::TellsToFireAt(_)
         | What::DoesAJob(_)
         | What::DodgesAJob(_) => "commands",
         What::OrderGoesByRunner(_)
@@ -122,9 +123,12 @@ fn matter(what: What) -> &'static str {
         | What::GoesOver(_)
         | What::ComesOver { .. }
         | What::Joins(_)
+        | What::WaitsBehind
         | What::TanksGoOnFrom(_)
         | What::Wanders
-        | What::RunsFromTheEnemy => "fates",
+        | What::RunsFromTheEnemy
+        | What::HitsAnOwnMan
+        | What::MurdersAnOwnMan => "fates",
         What::DepotsAreFilled { .. }
         | What::TruckIsLoaded { .. }
         | What::TruckIsLost(_)
@@ -369,11 +373,14 @@ fn words(what: What) -> String {
         What::Withdraws { is_ordered: true } => "goes back, as ordered".into(),
         What::Withdraws { is_ordered: false } => "goes back without an Order".into(),
         What::Disobeys => "won't do what it was told".into(),
+        What::TellsToFireAt(metres) => format!("the Squad Leader says to fire at {metres} m"),
         What::SendsOnAJob(job) => format!("sends you to {}", job_words(job)),
         What::DoesAJob(job) => format!("you {}", job_done(job)),
         What::DodgesAJob(job) => format!("you don't {}", job_words(job)),
         What::Wanders => "you leave the squad".into(),
         What::RunsFromTheEnemy => "you run from the enemy".into(),
+        What::HitsAnOwnMan => "one of them hits an own man by accident".into(),
+        What::MurdersAnOwnMan => "one of them murders an own man".into(),
         What::LeaderFalls => "its leader falls".into(),
         What::SendsAPatrol(_) => "sends a Patrol to look {place}".into(),
         What::PatrolRaids(group) => format!("its Patrol raids {}", name(Who::Soviets(group))),
@@ -430,6 +437,7 @@ fn words(what: What) -> String {
         }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
         What::Plans => "makes a plan for the day".into(),
+        What::WaitsBehind => "waits behind the front with those who are left".into(),
         What::GoesBack => "is calm again and goes back to its post".into(),
         What::Arrives => "arrives".into(),
         What::StopsOnTheWay => "is thrown back and goes no further".into(),

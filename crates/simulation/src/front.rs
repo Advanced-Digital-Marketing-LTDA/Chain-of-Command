@@ -1078,6 +1078,8 @@ impl Front {
     /// The platoon that the player takes over has no more rounds than its company can give it.
     fn starts_with_what_there_is(&mut self) {
         self.war.battle.has_only(self.sector.fire_of(self.platoon));
+        let its = self.sector.platoon(self.platoon);
+        (self.war.battle).knows_its_jobs(its.gunners.craft, its.on_the_radio);
         self.counts_the_rounds();
     }
 

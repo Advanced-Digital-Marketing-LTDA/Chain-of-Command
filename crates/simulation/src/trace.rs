@@ -177,9 +177,14 @@ pub enum What {
     SendsOnAJob(JobKind),
     DoesAJob(JobKind),
     DodgesAJob(JobKind),
+    /// The Squad Leader calls out how far away he thinks the enemy is, in metres.
+    TellsToFireAt(i32),
     /// The player leaves their squad, or runs from the enemy.
     Wanders,
     RunsFromTheEnemy,
+    /// Someone is seen to hit a man of his own side, and the others take it for an accident or for murder.
+    HitsAnOwnMan,
+    MurdersAnOwnMan,
     SendsAPatrol(Place),
     PatrolRaids(usize),
     PatrolIsCaught(usize),
@@ -238,6 +243,8 @@ pub enum What {
     /// Soviets.
     Plans,
     Arrives,
+    /// Whoever is left of a group that went back is sent to the front again later.
+    WaitsBehind,
     /// One group goes on as part of another.
     Joins(usize),
     /// Its tanks go on without their infantry.
