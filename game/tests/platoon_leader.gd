@@ -69,16 +69,22 @@ func play() -> void:
 	await _orders_with(KEY_C)
 	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
 
+	await _lies_in_a_report()
+	var platoon := war.own_platoon()
+
 	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
 	# Not every attack comes with tanks, and shells can leave too few men to send after them, so this goes on
-	# in the first war with a tank and two men in each squad.
-	for _another in 20:
-		if not war.tank_transforms(false).is_empty() and range(4).all(func(squad: int) -> bool: return war.squad_strengths()[squad] >= 2):
+	# in the first war with a tank and a squad that can send two and still trusts its leader enough to do so.
+	for _another in 40:
+		if not war.tank_transforms(false).is_empty() and war.relations().trust >= 30 and not _who_can_hunt().is_empty():
 			break
 		game.start_war("platoon_leader", true)
 		war = game.war
 		await frames(2)
+		await press_button("Obey")
+		await _lies_in_a_report()
+		platoon = war.own_platoon()
 		# The message about the last attack can still be on the screen.
 		await fast_forward_until(func() -> bool: return _is_attacked() and _sees_attackers() or war.ending() != "")
 		await press_key(KEY_6)
@@ -87,18 +93,9 @@ func play() -> void:
 	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
 	check(hulls.call(false) >= war.tank_transforms(false).size() and hulls.call(true) == hulls.call(false), "the tanks are drawn with their turrets")
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
-	await _obeys_until(_has_a_tank_close, 10)
-	game.play_at(1)
-	# The squad closest to it that has charges.
-	var tank := war.tank_transforms(false)[0].origin
-	var ready := range(4).filter(func(squad: int) -> bool: return war.cannot_hunt(squad).is_empty())
-	var away := func(squad: int) -> float: return war.squad_transforms(squad).map(func(man: Transform3D) -> float: return man.origin.distance_to(tank)).min()
-	ready.sort_custom(func(one: int, other: int) -> bool: return away.call(one) < away.call(other))
-	var hunters: int = ready[0]
-	var before := war.squad_transforms(hunters)
-	await press_key(KEY_G)
-	await _obeys_until(func() -> bool: return _have_gone(hunters, before) >= 2, 1)
-	check(_have_gone(hunters, before) == 2, "G sends two men after the tank")
+	var squads := _who_can_hunt()
+	await _orders_with(KEY_G)
+	check(not squads.is_empty() and squads.all(func(squad: int) -> bool: return war.hunters(squad) == 2), "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
 	check(not reads("Your company"), "the map stays closed")
 	await press_key(KEY_M)
@@ -116,23 +113,6 @@ func play() -> void:
 	# An Order that has arrived in the meantime comes first.
 	if game.get_node("LeaderScreen").waits_for_an_answer():
 		await press_button("Obey")
-	var lied := false
-	var platoon := war.own_platoon()
-	if not war.player_has_fallen():
-		await press_key(KEY_N)
-		for claim: String in ["We are holding", "We are pulling back", "We need help", "We need supplies. Send us ours first"]:
-			check(offers(claim), "a Report can say: " + claim)
-		check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
-		var losses := war.losses()
-		await press_button("More")
-		await press_button("More")
-		await press_button("Fewer")
-		check(reads("Losses to write: %d.  The truth: %d." % [losses + 1, losses]), "the losses can be a lie")
-		var written := war.reports().size()
-		await press_button("We need help")
-		check(war.reports().size() == written + 1, "N sends a Report")
-		check(war.reports()[-1].written_losses == losses + 1 and war.reports()[-1].is_lie, "the lie is in it")
-		lied = true
 	await fast_forward_until(_over_or_ordered)
 	if war.ending() == "":
 		check(war.is_paused() and reads("written at"), "a new Order stops time")
@@ -143,8 +123,7 @@ func play() -> void:
 	check(reads("Soviet tanks destroyed: %d." % war.tanks_destroyed()), "the tanks are counted")
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
 	# Whoever has taken a fallen player's place answers only for what they did themselves.
-	lied = lied and war.own_platoon() == platoon
-	check(reads("False Reports: 1.") == lied, "the Roll Call exposes the lie")
+	check(reads("False Reports: 1.") == (war.own_platoon() == platoon), "the Roll Call exposes the lie")
 	await _fill_the_table_of_reports()
 	var over := war.save()
 	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
@@ -171,6 +150,24 @@ func _orders_with(key: Key) -> void:
 	await press_key(key)
 	await fast_forward_until(func() -> bool: return not range(4).any(game.war.hesitates), 1)
 	await frames(2)
+
+
+## Tells Headquarters of one more loss than there was.
+func _lies_in_a_report() -> void:
+	var war: WarSession = game.war
+	await press_key(KEY_N)
+	for claim: String in ["We are holding", "We are pulling back", "We need help", "We need supplies. Send us ours first"]:
+		check(offers(claim), "a Report can say: " + claim)
+	check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
+	var losses := war.losses()
+	await press_button("More")
+	await press_button("More")
+	await press_button("Fewer")
+	check(reads("Losses to write: %d.  The truth: %d." % [losses + 1, losses]), "the losses can be a lie")
+	var written := war.reports().size()
+	await press_button("We need help")
+	check(war.reports().size() == written + 1, "N sends a Report")
+	check(war.reports()[-1].written_losses == losses + 1 and war.reports()[-1].is_lie, "the lie is in it")
 
 
 ## Plays until this holds. An Order that arrives in between stops time until it is answered.
@@ -276,14 +273,10 @@ func _stands_still() -> bool:
 	return before == _last_seen
 
 
-## How many men of a squad have left their places.
-func _have_gone(squad: int, before: Array[Transform3D]) -> int:
-	var now: Array[Transform3D] = game.war.squad_transforms(squad)
-	return range(mini(before.size(), now.size())).filter(func(man: int) -> bool: return before[man].origin.distance_to(now[man].origin) > 1.0).size()
-
-
-func _has_a_tank_close() -> bool:
-	return game.war.tank_transforms(false).any(func(tank: Transform3D) -> bool: return Vector2(tank.origin.x, tank.origin.z).distance_to(game.war.player_spot()) < 60.0)
+## The squads that nobody has sent after a tank yet, with charges and more than enough men for it.
+func _who_can_hunt() -> Array:
+	var war: WarSession = game.war
+	return range(4).filter(func(squad: int) -> bool: return war.cannot_hunt(squad).is_empty() and war.squad_strengths()[squad] >= 4 and war.hunters(squad) == 0)
 
 
 func _over_or_ordered() -> bool:

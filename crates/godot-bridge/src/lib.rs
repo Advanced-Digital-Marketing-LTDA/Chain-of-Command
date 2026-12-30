@@ -526,6 +526,12 @@ impl WarSession {
         why.into()
     }
 
+    /// How many men of a squad are after a tank.
+    #[func]
+    fn hunters(&self, squad: i32) -> i32 {
+        count(self.session.war().battle().hunters(whole(squad)))
+    }
+
     /// Sends two men of a squad after the nearest tank.
     #[func]
     fn hunt_tank(&mut self, squad: i32) {
