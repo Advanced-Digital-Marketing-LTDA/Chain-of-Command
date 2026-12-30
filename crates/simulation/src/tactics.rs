@@ -145,91 +145,155 @@ impl Mastery {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
-    #[test]
-    fn a_better_commander_uses_good_tactics_more_often() {
-        let random = &mut SeededRandom::new(1);
-        for skill in [0.0, 0.3, 0.8, 1.0] {
-            let mut used = [0; 11];
-            for _ in 0..1_000 {
-                let theirs = Mastery(skill).soviet_tactics(random);
-                let ours = Mastery(skill).finnish_tactics(random);
-                let all = [
-                    theirs.keeps_tanks_with_infantry,
-                    theirs.masses,
-                    theirs.prepares_every_attack,
-                    theirs.feints,
-                    theirs.renews_with_full_groups,
-                    ours.defends_in_depth,
-                    ours.saves_shells,
-                    ours.guards_supplies,
-                    ours.sends_the_nearest,
-                    ours.strikes_back_at_night,
-                    ours.raids_at_night,
-                ];
-                for (used, uses) in used.iter_mut().zip(all) {
-                    *used += usize::from(uses);
+    const TIMES: usize = 4_000;
+
+    fn part() -> impl Strategy<Value = f32> {
+        (0..=100_u8).prop_map(|hundredths| f32::from(hundredths) / 100.0)
+    }
+
+    /// Two parts in hundredths, the second one greater.
+    fn less_and_more() -> impl Strategy<Value = (f32, f32)> {
+        (0..100_u8)
+            .prop_flat_map(|less| (Just(less), less + 1..=100))
+            .prop_map(|(less, more)| (f32::from(less) / 100.0, f32::from(more) / 100.0))
+    }
+
+    /// Each is used with this chance, and whether one is used says nothing about the others.
+    fn are_used_with_chance<const N: usize>(
+        chance: f32,
+        mut uses: impl FnMut() -> [bool; N],
+    ) -> Result<(), TestCaseError> {
+        let mut used = [0; N];
+        let mut only = [[0; N]; N];
+        for _ in 0..TIMES {
+            let now = uses();
+            for one in (0..N).filter(|&one| now[one]) {
+                used[one] += 1;
+                for other in 0..N {
+                    only[one][other] += usize::from(!now[other]);
                 }
             }
-            for used in used {
-                assert!((used as f32 / 1_000.0 - skill).abs() < 0.06, "{used}");
+        }
+        for one in 0..N {
+            let often = used[one] as f32 / TIMES as f32;
+            prop_assert!(
+                (often - chance).abs() < 0.05,
+                "{one}: {often}, not {chance}"
+            );
+            prop_assert!(chance > 0.0 || used[one] == 0);
+            prop_assert!(chance < 1.0 || used[one] == TIMES);
+            for other in (0..N).filter(|&other| other != one) {
+                let alone = only[one][other] as f32 / TIMES as f32;
+                prop_assert!(
+                    (alone - chance * (1.0 - chance)).abs() < 0.05,
+                    "{one} without {other}: {alone}"
+                );
             }
         }
+        Ok(())
     }
 
-    #[test]
-    fn better_led_and_more_experienced_platoons_use_good_tactics_more_often() {
-        let random = &mut SeededRandom::new(2);
-        for (skill, experience, chance) in [
-            (0.0, 0.0, 0.0),
-            (0.3, 0.0, 0.3),
-            (0.3, 1.0, 0.6),
-            (0.9, 1.0, 1.0),
-        ] {
-            let mut used = [0; 7];
-            for _ in 0..1_000 {
-                let ours = Mastery(skill).finnish_drill(experience, random);
-                let theirs = Mastery(skill).soviet_drill(experience, random);
-                let all = [
-                    ours.holds_fire,
-                    ours.lets_tanks_pass,
-                    ours.goes_around,
-                    ours.strikes_back,
-                    theirs.rushes,
-                    theirs.follows_the_barrage,
-                    theirs.blows_up_bunkers,
-                ];
-                for (used, uses) in used.iter_mut().zip(all) {
-                    *used += usize::from(uses);
-                }
-            }
-            for used in used {
-                assert!((used as f32 / 1_000.0 - chance).abs() < 0.06, "{used}");
-            }
+    proptest! {
+        #[test]
+        fn a_general_uses_each_good_tactic_as_often_as_their_skill_says(skill in part(), seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            are_used_with_chance(skill, || {
+                let SovietTactics {
+                    keeps_tanks_with_infantry,
+                    masses,
+                    prepares_every_attack,
+                    feints,
+                    renews_with_full_groups,
+                } = Mastery(skill).soviet_tactics(random);
+                [keeps_tanks_with_infantry, masses, prepares_every_attack, feints, renews_with_full_groups]
+            })?;
+            are_used_with_chance(skill, || {
+                let FinnishTactics {
+                    defends_in_depth,
+                    saves_shells,
+                    guards_supplies,
+                    sends_the_nearest,
+                    strikes_back_at_night,
+                    raids_at_night,
+                } = Mastery(skill).finnish_tactics(random);
+                [
+                    defends_in_depth, saves_shells, guards_supplies, sends_the_nearest,
+                    strikes_back_at_night, raids_at_night,
+                ]
+            })?;
         }
-    }
 
-    #[test]
-    fn commanders_learn_one_percent_a_day_until_they_know_it_all() {
-        let mut mastery = Mastery(0.25);
-        for _ in 0..5 {
-            mastery.learns_from_a_day();
+        #[test]
+        fn a_leader_uses_each_good_tactic_as_often_as_they_and_their_men_are_good(
+            skill in part(), experience in part(), seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let chance = Mastery(skill).with(experience);
+            are_used_with_chance(chance, || {
+                let FinnishDrill { holds_fire, lets_tanks_pass, goes_around, strikes_back } =
+                    Mastery(skill).finnish_drill(experience, random);
+                [holds_fire, lets_tanks_pass, goes_around, strikes_back]
+            })?;
+            are_used_with_chance(chance, || {
+                let SovietDrill { rushes, follows_the_barrage, blows_up_bunkers } =
+                    Mastery(skill).soviet_drill(experience, random);
+                [rushes, follows_the_barrage, blows_up_bunkers]
+            })?;
         }
-        assert_eq!(mastery.percent(), 30);
-        let mut master = Mastery(0.995);
-        master.learns_from_a_day();
-        assert_eq!(master, Mastery(1.0));
-    }
 
-    #[test]
-    fn a_better_commander_has_a_faster_staff_steadier_men_and_better_judgement() {
-        let (poor, good) = (Mastery(0.25), Mastery(0.75));
-        assert_eq!(
-            (poor.slows_the_staff(), good.slows_the_staff()),
-            (1.25, 0.75)
-        );
-        assert_eq!((poor.inspires(), good.inspires()), (-2.5, 2.5));
-        assert_eq!((poor.misjudges(), good.misjudges()), (1.25, 0.75));
+        #[test]
+        fn experienced_men_are_led_better_but_never_better_than_perfectly(
+            skill in part(), (less, more) in less_and_more(), (poor, good) in less_and_more(),
+        ) {
+            let led = Mastery(skill);
+            prop_assert_eq!(led.with(0.0), skill);
+            prop_assert!(led.with(more) > led.with(less) || led.with(less) == 1.0);
+            prop_assert!(led.with(more) <= 1.0);
+            let (poor, good) = (Mastery(poor).with(more), Mastery(good).with(more));
+            prop_assert!(good > poor || poor == 1.0);
+        }
+
+        #[test]
+        fn a_commander_learns_the_same_every_day_until_they_know_it_all(
+            (less, more) in less_and_more(),
+        ) {
+            let after_a_day = |skill| {
+                let mut mastery = Mastery(skill);
+                mastery.learns_from_a_day();
+                mastery.0
+            };
+            prop_assert!(after_a_day(less) > less && after_a_day(more) <= 1.0);
+            prop_assert_eq!(after_a_day(1.0), 1.0);
+            let (first, later) = (after_a_day(less) - less, after_a_day(more) - more);
+            prop_assert!((first - later).abs() < 1e-5 || after_a_day(more) == 1.0);
+        }
+
+        #[test]
+        fn the_percentage_is_the_nearest_whole_one(hundredths in 0..=100_u8, off in -0.49..0.49_f32) {
+            let whole = u32::from(hundredths);
+            prop_assert_eq!(Mastery(f32::from(hundredths) / 100.0).percent(), whole);
+            let close = (f32::from(hundredths) + off).clamp(0.0, 100.0);
+            prop_assert_eq!(Mastery(close / 100.0).percent(), whole);
+        }
+
+        #[test]
+        fn a_better_commander_has_a_faster_staff_steadier_men_and_better_judgement(
+            (poor, good) in less_and_more(),
+        ) {
+            let (poor, good) = (Mastery(poor), Mastery(good));
+            prop_assert!(good.slows_the_staff() < poor.slows_the_staff());
+            prop_assert!(good.misjudges() < poor.misjudges());
+            prop_assert!(good.inspires() > poor.inspires());
+            prop_assert!(good.slows_the_staff() > 0.0 && good.misjudges() > 0.0);
+
+            let average = Mastery(Mastery::AVERAGE);
+            prop_assert_eq!((average.slows_the_staff(), average.misjudges()), (1.0, 1.0));
+            prop_assert_eq!(average.inspires(), 0.0);
+            prop_assert_eq!(Mastery(1.0).inspires() - Mastery(0.0).inspires(), INSPIRES);
+        }
     }
 }
