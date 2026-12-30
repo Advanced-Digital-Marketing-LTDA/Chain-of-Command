@@ -209,7 +209,7 @@ impl Sector {
                     calm = vec![id];
                 }
                 if had_run && !self.units[unit].platoons[index].flees {
-                    self.trace.is_over(Thing::Running(platoon));
+                    calm.extend(self.trace.is_over(Thing::Running(platoon)));
                     calm.extend(because.iter().copied());
                     self.trace.is_because(Thing::Post(platoon), calm);
                 }
@@ -1375,33 +1375,48 @@ mod tests {
         }
     }
 
-    #[test]
-    fn tanks_are_hunted_because_both_sides_are_where_they_are() {
-        let mut sector = sector();
-        let place = sector.platoon((1, 2)).at;
-        let platoon = cause(&mut sector, Thing::Post(who((1, 2))));
-        let group = cause(&mut sector, Thing::Post(Who::Soviets(0)));
-        assert_eq!(sector.finns_who_meet(0, place), [platoon, group]);
-    }
+    proptest! {
+        /// Whichever platoon and group meet, it is because both are where they are.
+        #[test]
+        fn whoever_meets_is_there_for_a_reason(
+            unit in 0..9_usize,
+            index in 0..PLATOONS,
+            group in 0..8_usize,
+        ) {
+            let mut sector = sector();
+            let place = sector.platoon((unit, index)).at;
+            let platoon = cause(&mut sector, Thing::Post(who((unit, index))));
+            let soviets = cause(&mut sector, Thing::Post(Who::Soviets(group)));
+            prop_assert_eq!(sector.finns_who_meet(group, place), [platoon, soviets]);
+        }
 
-    #[test]
-    fn shells_do_not_make_a_destroyed_group_retreat() {
-        let mut sector = sector();
-        let at = sector.army.groups[0].at;
-        for group in &mut sector.army.groups {
-            (group.men, group.tanks, group.doing, group.at) = (0, 0, Doing::Holding, at);
+        /// Only those who are left go back when shells fall on them.
+        #[test]
+        fn a_destroyed_group_never_retreats(
+            men in vec(prop_oneof![Just(0), 1..60_usize], 1..8),
+        ) {
+            let mut sector = sector();
+            let at = sector.army.groups[0].at;
+            let empty = men.iter().copied().chain(std::iter::repeat(0));
+            for (group, men) in sector.army.groups.iter_mut().zip(empty) {
+                (group.men, group.tanks, group.at) = (men, 0, at);
+                group.doing = Doing::Holding;
+            }
+            let mission = Mission { at: at.into(), begins_at: sector.steps };
+            sector.guns.missions = vec![mission];
+            let known = sector.trace.len();
+            for _ in 0..Mission::LASTS / UnitBattle::PIECE {
+                sector.fire_the_guns();
+                sector.steps += UnitBattle::PIECE;
+            }
+            let told = since(&sector, known);
+            prop_assert!(told.iter().any(|it| matches!(it.1, What::GunsFire(_))));
+            for (who, what) in told {
+                if let (Who::Soviets(group), What::Moves(..) | What::Surrenders(_)) = (who, what) {
+                    prop_assert!(men.get(group).is_some_and(|men| *men > 0), "{group}");
+                }
+            }
         }
-        sector.command(SectorCommand::Shell(at.into()));
-        let begins_at = sector.guns.missions()[0].begins_at;
-        let known = sector.trace.len();
-        while sector.steps < begins_at + 2 * UnitBattle::PIECE {
-            sector.step();
-        }
-        let told = since(&sector, known);
-        let fired = |it: &(Who, What)| matches!(it.1, What::GunsFire(_));
-        assert!(told.iter().any(fired), "{told:?}");
-        let moved = |it: &(Who, What)| matches!(it.1, What::Moves(..));
-        assert!(!told.iter().any(moved), "{told:?}");
     }
 
     #[test]

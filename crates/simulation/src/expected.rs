@@ -544,6 +544,18 @@ static LINKS: &[Expected] = links![
     Soviets: "move" (is!(What::Moves(..))) => Platoon: "leaves its line when they are too close" (is!(What::Runs));
     Platoon: "a fight ends" (is!(What::FightEnds(_))) => Platoon: "its leader tells the squads" (is!(What::TellsSquad(_)));
     Soviets: "move" (is!(What::Moves(..))) => Platoon: "its anti-tank gun is lost" (is!(What::TankGunIsLost));
+    General: "the War begins" (is!(What::Begins)) => Company: "reaches its first place" (is!(What::Arrives));
+    Platoon: "a fight ends" (is!(What::FightEnds(_))) => SovietCommander: "a truck is lost to those who fought" (is!(What::TruckIsLost(_)));
+    Soviets: "new ones arrive" (is!(What::Arrives)) => Soviets: "a group joins another" (is!(What::Joins(_)));
+    Platoon: "another leader takes over" (is!(What::TakesOver)) => Platoon: "its men and Morale are those of the new one" (fares);
+    Squad: "the player takes it over" (is!(What::TakesOver)) => Platoon: "its leader changes too" (is!(What::TakesOver));
+    Platoon: "runs" (is!(What::Runs)) => Platoon: "its leader tells the squads" (is!(What::TellsSquad(_)));
+    Company: "obeys once its commander is punished" (is!(What::Obeys(_))) => Company: "goes back" (is!(What::Withdraws { .. }));
+    Company: "obeys once its commander is punished" (is!(What::Obeys(_))) => Platoon: "attacks" (is!(What::Attacks(_)));
+    Soviets: "their men or tanks change" (fares) => Soviets: "they change again" (fares);
+    General: "the War begins" (is!(What::Begins)) => Company: "runs short" (is!(What::RunsShort(_)));
+    Platoon: "surrenders" (is!(What::Surrenders(_))) => Platoon: "takes a Strategic Point that is empty" (is!(What::TakesPoint(..)));
+    Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => General: "a truck is lost" (is!(What::TruckIsLost(_)));
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Soviets: "they move" (is!(What::Moves(..)));
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Soviets: "they shell someone" (is!(What::TanksShell(_)));
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Platoon: "loses men or Morale to them" (fares);
@@ -556,7 +568,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::Place;
 
     const COMPANY: Who = Who::Company(1);
     const HOLD: What = What::Orders(COMPANY, Task::Hold);
@@ -599,30 +610,58 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_what_happens_for_no_reason_on_the_list_is_unexpected() {
-        let mut trace = Trace::default();
-        let begins = trace.happens(0, Who::General, What::Begins, []);
-        let order = trace.happens(0, Who::General, HOLD, [begins]);
-        let arrives = What::OrderArrives(Task::Hold);
-        trace.happens(1, COMPANY, arrives, [begins, order]);
-        trace.acts_as_the_player();
-        trace.decides(
-            1,
-            Who::General,
-            What::CallsShells(Place { east: 0, north: 0 }),
-            [],
-        );
-        trace.has_acted();
-        assert_eq!(unexpected(&trace).count(), 0);
-        let for_nothing = trace.happens(2, COMPANY, arrives, []);
-        let strange = trace.happens(3, COMPANY, arrives, [begins]);
-        let found: Vec<EventId> = unexpected(&trace).map(|(id, _)| id).collect();
-        assert_eq!(found, [for_nothing, strange]);
-        // What it came of is forgotten.
-        trace.happens(9, COMPANY, arrives, [strange]);
-        trace.forgets_before(9);
-        assert_eq!(unexpected(&trace).count(), 0);
+    /// Why an Order arrives in a made-up War.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Reason {
+        Order,
+        /// Nobody expects an Order to arrive because the War began.
+        Beginning,
+        Nothing,
+        OrderAndBeginning,
+        Player,
+    }
+
+    proptest! {
+        /// One reason on the list is enough. The player needs none, and what is forgotten isn't held
+        /// against anyone.
+        #[test]
+        fn only_what_has_no_reason_on_the_list_is_unexpected(
+            reasons in vec(prop::sample::select(vec![
+                Reason::Order,
+                Reason::Beginning,
+                Reason::Nothing,
+                Reason::OrderAndBeginning,
+                Reason::Player,
+            ]), 0..12),
+            forgets: bool,
+        ) {
+            let mut trace = Trace::default();
+            let begins = trace.happens(0, Who::General, What::Begins, []);
+            let order = trace.happens(0, Who::General, HOLD, [begins]);
+            let mut strange = Vec::new();
+            for reason in reasons {
+                let causes = match reason {
+                    Reason::Order => vec![order],
+                    Reason::Beginning => vec![begins],
+                    Reason::OrderAndBeginning => vec![begins, order],
+                    Reason::Nothing | Reason::Player => Vec::new(),
+                };
+                if reason == Reason::Player {
+                    trace.acts_as_the_player();
+                }
+                let id = trace.decides(5, COMPANY, What::OrderArrives(Task::Hold), causes);
+                trace.has_acted();
+                let is_known = !forgets || reason == Reason::Nothing;
+                if matches!(reason, Reason::Beginning | Reason::Nothing) && is_known {
+                    strange.push(id);
+                }
+            }
+            if forgets {
+                trace.forgets_before(5);
+            }
+            let found: Vec<EventId> = unexpected(&trace).map(|(id, _)| id).collect();
+            prop_assert_eq!(found, strange);
+        }
     }
 
     #[test]

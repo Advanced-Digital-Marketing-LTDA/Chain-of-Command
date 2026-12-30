@@ -452,6 +452,8 @@ impl War {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
 
@@ -552,38 +554,44 @@ mod tests {
         assert_eq!(flee(&mut war, true), 2);
     }
 
-    #[test]
-    fn a_squad_leader_answers_for_a_squad_that_runs() {
-        for led in [None, Some(0), Some(1)] {
+    proptest! {
+        /// Whoever leads a squad answers for it if it runs, and for no other.
+        #[test]
+        fn squad_leaders_answer_for_their_own_squad(
+            led in proptest::option::of(0..4_usize),
+            runs in proptest::collection::btree_set(0..4_usize, 0..4),
+        ) {
             let mut war = war();
             war.battle.led = led;
             war.squads_fare(&[]);
             for man in &mut war.battle.fighters {
-                man.flees |= man.role == Role::Finn(0);
+                man.flees |= matches!(man.role, Role::Finn(squad) if runs.contains(&squad));
             }
             war.squads_fare(&[]);
-            let ran = events(&war, |it| it == What::Runs);
-            assert_eq!(ran.len(), 1);
-            let deeds = war.trace.why(Thing::Deeds(Who::Squad(0, 0, 0)));
-            assert_eq!(deeds == ran, led == Some(0), "{led:?}");
+            prop_assert_eq!(events(&war, |it| it == What::Runs).len(), runs.len());
+            for squad in 0..4 {
+                let deeds = war.trace.why(Thing::Deeds(Who::Squad(0, 0, squad)));
+                let answers = led == Some(squad) && runs.contains(&squad);
+                prop_assert_eq!(deeds.len(), usize::from(answers));
+                prop_assert!(deeds.iter().all(|id| war.trace.get(*id).what == What::Runs));
+            }
         }
-    }
 
-    #[test]
-    fn a_radio_that_was_lost_before_the_player_came_is_noted_once() {
-        let mut war = war();
-        war.knows_its_radio();
-        assert_eq!(war.trace.len(), 0, "it works");
-        let radio_man = |man: &&mut crate::Fighter| man.radio_man;
-        let radio_man = war.battle.fighters.iter_mut().find(radio_man);
-        radio_man.expect("there is one").fallen = true;
-        assert!(!war.radio_works());
-        let losses = cause(&mut war, Thing::Losses(0));
-        for _ in 0..2 {
-            war.knows_its_radio();
+        /// However often the player takes the platoon over, a lost radio is noted once and a working
+        /// one never.
+        #[test]
+        fn a_new_leader_knows_whether_the_radio_works(is_lost: bool, times in 1..5) {
+            let mut war = war();
+            let losses = cause(&mut war, Thing::Losses(0));
+            for man in &mut war.battle.fighters {
+                man.fallen |= is_lost && man.radio_man;
+            }
+            for _ in 0..times {
+                war.knows_its_radio();
+            }
             let lost = events(&war, |it| it == What::RadioIsLost);
-            assert_eq!(lost.len(), 1);
-            assert_eq!(war.trace.get(lost[0]).causes, [losses]);
+            prop_assert_eq!(lost.len(), usize::from(is_lost));
+            prop_assert!(lost.iter().all(|id| war.trace.get(*id).causes == [losses]));
         }
     }
 

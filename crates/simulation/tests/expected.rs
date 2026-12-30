@@ -8,6 +8,7 @@ use std::fmt::Write;
 use std::fs;
 
 use battles::Led::{ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, SideBySide};
+use proptest::prelude::*;
 use simulation::{Expected, Status, Times, Trace, expected, followed, unexpected};
 
 const LIST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/expected-links.md");
@@ -48,17 +49,17 @@ fn nothing_is_unexpected(traces: &[Trace]) {
     );
 }
 
-/// A rule for every battle, whoever leads it: nothing happens for a reason that the rules don't know.
-#[test]
-fn whatever_happens_was_expected() {
-    let traces = battles::play(&[
-        (ByASquadLeader(1), 2),
-        (ByNobody(5), 1),
-        (ByNobody(5), 2),
-        (ByAGeneral(4), 1),
-        (ByAGeneral(4), 2),
-    ]);
-    nothing_is_unexpected(&traces);
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 1, max_shrink_iters: 0, ..Default::default() })]
+
+    /// Whoever leads a battle, nothing happens in it for a reason that the rules don't know.
+    #[test]
+    fn whatever_happens_was_expected(seed in 0..1_000_000_u64) {
+        let seeds = seed..;
+        let led = [ByASquadLeader(1), ByNobody(5), ByNobody(5), ByAGeneral(4), ByAGeneral(4)];
+        let battles: Vec<_> = led.into_iter().zip(seeds).collect();
+        nothing_is_unexpected(&battles::play(&battles));
+    }
 }
 
 #[test]

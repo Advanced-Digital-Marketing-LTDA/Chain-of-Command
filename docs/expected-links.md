@@ -4,7 +4,7 @@ What should lead to what, and whether it has in 30 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 12
+## Without effect: 13
 
 The cause happened, but nothing came of it.
 
@@ -22,6 +22,7 @@ The cause happened, but nothing came of it.
 | Soviet group: attack | Soviet group: go over into the next Sector | 0 of 27057 |
 | Platoon: another leader takes over | Platoon: the next one takes over from them | 0 of 35 |
 | Soviet group: move | Platoon: leaves its line when they are too close | 0 of 27057 |
+| Branch General: the War begins | Company: reaches its first place | 0 of 28 |
 
 ## Never happened: 5
 
@@ -35,7 +36,7 @@ The cause didn't happen in any of these battles.
 | Soviet group: are hungry or cold | Soviet group: lose men or Morale | 0 of 0 |
 | Soviet group: come from the next Sector | Soviet group: there are more men here | 0 of 0 |
 
-## Working: 331
+## Working: 334
 
 Something came of it at least once.
 
@@ -368,6 +369,9 @@ Something came of it at least once.
 | Soviet group: tanks go on alone | Soviet group: they take a Strategic Point | 1 of 127 |
 | Soviet group: tanks go on alone | Soviet group: their anti-tank gun is lost | 1 of 127 |
 | Branch General: the War begins | Platoon: a radio breaks by itself | 9 of 28 |
+| Platoon: a fight ends | Platoon: its leader tells the squads | 1 of 8322 |
+| Soviet group: move | Platoon: its anti-tank gun is lost | 40 of 27057 |
+| Platoon: a fight ends | Soviet commander: a truck is lost to those who fought | 1 of 8322 |
 | Soviet group: tanks go on alone | Soviet group: they move | 119 of 127 |
 | Soviet group: tanks go on alone | Soviet group: they shell someone | 118 of 127 |
 | Soviet group: tanks go on alone | Platoon: loses men or Morale to them | 17 of 127 |

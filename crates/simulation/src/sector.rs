@@ -161,7 +161,7 @@ pub struct Guns {
     /// What is left.
     shells: usize,
     /// What they are told to fire on, in turn.
-    missions: Vec<Mission>,
+    pub(crate) missions: Vec<Mission>,
     finns_hit: usize,
 }
 
@@ -1688,7 +1688,7 @@ impl Sector {
         }
     }
 
-    fn fire_the_guns(&mut self) {
+    pub(crate) fn fire_the_guns(&mut self) {
         let now = self.steps;
         let ended = |mission: &Mission| now >= mission.begins_at + Mission::LASTS;
         self.guns.missions.retain(|mission| !ended(mission));
