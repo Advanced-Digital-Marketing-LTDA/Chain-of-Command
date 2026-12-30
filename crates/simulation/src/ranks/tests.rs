@@ -539,10 +539,9 @@ proptest! {
         front.watch();
         let mut watch = Watch::default();
         let mut look = |front: &mut Front, step| {
-            front.names_everyone();
-            let events = front.take_events();
-            let faults = watch.look(step, &front.everyone(), &events);
-            faults.into_iter().filter(|it| !matches!(it, Fault::Jumped(..))).collect::<Vec<_>>()
+            let mut faults = look(&mut watch, front, step);
+            faults.retain(|it| !matches!(it, Fault::Jumped(..)));
+            faults
         };
         let soviets = |front: &Front| -> Vec<Person> {
             let all = front.everyone_in_the_ranks();
@@ -593,6 +592,19 @@ fn watched(front: &mut Front) -> Watch {
     watch
 }
 
+/// What nobody can do, of all that happens while the ranks march on for so many pieces.
+fn march(watch: &mut Watch, front: &mut Front, pieces: u64) -> Vec<Fault> {
+    let mut faults = Vec::new();
+    for step in 1..=pieces * PIECE {
+        if step % PIECE == 1 {
+            front.ranks_go_on();
+        }
+        front.sector.steps += 1;
+        faults.extend(look(watch, front, step));
+    }
+    faults
+}
+
 fn wrecks(front: &Front) -> Vec<Person> {
     let mut all: Vec<Person> = front.wrecks().iter().map(|it| it.person).collect();
     all.sort();
@@ -614,13 +626,7 @@ proptest! {
         let mut watch = watched(&mut front);
         front.sector.army.groups[0].at.east += east;
         front.sector.army.groups[0].at.north += north;
-        for step in 1..=2 * PIECE {
-            if step % PIECE == 1 {
-                front.ranks_go_on();
-            }
-            front.sector.steps += 1;
-            prop_assert_eq!(look(&mut watch, &mut front, step), vec![]);
-        }
+        prop_assert_eq!(march(&mut watch, &mut front, 2), vec![]);
     }
 
     /// Whoever is fought man by man from one step to the next doesn't move twice in it.
@@ -707,13 +713,7 @@ proptest! {
         let mut watch = watched(&mut front);
         front.sector.units[number / PLATOONS].platoons[number % PLATOONS].men_run(ran);
         let mut before = front.everyone();
-        for step in 1..=pieces * PIECE {
-            if step % PIECE == 1 {
-                front.ranks_go_on();
-            }
-            front.sector.steps += 1;
-            prop_assert_eq!(look(&mut watch, &mut front, step), vec![]);
-        }
+        prop_assert_eq!(march(&mut watch, &mut front, pieces), vec![]);
         let ran: BTreeSet<Person> = front
             .runaways
             .iter()
