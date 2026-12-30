@@ -16,7 +16,16 @@ mkdir -p build/linux build/windows
 mkdir -p game/.godot
 echo "res://simulation.gdextension" >game/.godot/extension_list.cfg
 "$GODOT" --headless --path game --import
-for test in clock_and_saves drawing platoon_leader branch_general changing_command squad_leader death causes many_sectors; do
+# Every check of the game. playtest.gd is what they are built on.
+checks=(clock_and_saves drawing camera platoon_leader branch_general changing_command squad_leader death causes many_sectors)
+for file in game/tests/*.gd; do
+	name=$(basename "$file" .gd)
+	if [[ "$name" != playtest && " ${checks[*]} " != *" $name "* ]]; then
+		echo "The $name check is not on the list of checks." >&2
+		exit 1
+	fi
+done
+for test in "${checks[@]}"; do
 	log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1)
 	echo "$log"
 	if ! grep -qx "PASSED" <<<"$log"; then
