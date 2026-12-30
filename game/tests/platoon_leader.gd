@@ -72,15 +72,17 @@ func play() -> void:
 	await frames(2)
 	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
 	check(hulls.call(false) >= war.tank_transforms(false).size() and hulls.call(true) == hulls.call(false), "the tanks are drawn with their turrets")
-	await press_key(KEY_C)
+	await _orders_with(KEY_C)
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
-	check(reads("men, green, steady") and reads("You: green, "), "the list says how the squads feel and what they have been through")
+	var feels := func(squad: int) -> bool: return war.squad_moods()[squad] == "" or reads(", %s, %s" % [war.squad_seasonings()[squad], war.squad_moods()[squad]])
+	var you := war.player_state()
+	check(range(4).all(feels) and reads("You: %s, %s" % [you.seasoning, you.mood]), "the list says how the squads feel and what they have been through")
 	check(reads("keeping down"), "the list says who keeps down")
 	check(reads("Squad 4: ") and not reads("Reserve: ") and reads("With you: "), "the list has all four squads, the sergeant and the runners")
 	await press_key(KEY_6)
-	await press_key(KEY_C)
+	await _orders_with(KEY_C)
 	check(range(4).all(func(squad: int) -> bool: return war.is_down(squad)), "C has every chosen squad keep down")
-	await press_key(KEY_C)
+	await _orders_with(KEY_C)
 	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
 	await fast_forward_until(_has_a_tank_close, 10)
@@ -160,6 +162,13 @@ func play() -> void:
 	game._begin()
 	await press_button("Start a new war")
 	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+
+
+## Squads that are afraid hesitate before they do what they are told.
+func _orders_with(key: Key) -> void:
+	await press_key(key)
+	await fast_forward_until(func() -> bool: return not range(4).any(game.war.hesitates), 1)
+	await frames(2)
 
 
 ## Each shot is heard once at normal speed, and none when time flies.
