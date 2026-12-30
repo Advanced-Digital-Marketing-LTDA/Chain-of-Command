@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{CUTS_AT, FURTHEST_SHOT};
 use crate::footwork::{Stance, own};
 use crate::ground::{BARBED_WIRE, LINE};
+use crate::people::Person;
 use crate::sector::Sector;
 use crate::site::{SOUTH, Site};
 use crate::terrain::Point;
@@ -335,6 +336,7 @@ fn mixed(one: usize, other: usize) -> u64 {
 /// Someone who fell today.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dead {
+    pub(crate) person: Person,
     pub side: Side,
     pub at: Point,
 }
@@ -345,11 +347,21 @@ pub(crate) struct TheDead {
     all: Vec<Dead>,
     /// Those who fell in their places just now: their group, their place and where that is.
     in_the_ranks: Vec<((Side, usize), usize, Point)>,
+    /// Who is not shown any more.
+    #[serde(skip)]
+    pub(crate) left: Vec<Person>,
 }
 
 impl TheDead {
     pub fn all(&self) -> &[Dead] {
         &self.all
+    }
+
+    /// Has each body named that has no name yet.
+    pub fn names(&mut self, mut name: impl FnMut(&mut Person)) {
+        for it in &mut self.all {
+            name(&mut it.person);
+        }
     }
 
     /// So many men of a formation have fallen where they stood. It counts only those who are left.
@@ -358,44 +370,54 @@ impl TheDead {
         let ranks: Vec<_> = ranks
             .map(|place| ((left.side, left.number), place, left.at_the_place(place)))
             .collect();
-        self.lie_at(left.side, ranks.iter().map(|it| it.2));
+        let nameless = ranks.iter().map(|it| (Person::default(), it.2));
+        self.lie_at(left.side, nameless);
         self.in_the_ranks.extend(ranks);
     }
 
-    pub fn lie_at(&mut self, side: Side, places: impl IntoIterator<Item = Point>) {
-        let dead = places.into_iter().map(|at| Dead { side, at });
+    pub fn lie_at(&mut self, side: Side, places: impl IntoIterator<Item = (Person, Point)>) {
+        let dead = places
+            .into_iter()
+            .map(|(person, at)| Dead { person, side, at });
         self.all.extend(dead);
         let too_many = self.all.len().saturating_sub(DEAD_SHOWN);
-        self.all.drain(..too_many);
+        let gone = self.all.drain(..too_many);
+        self.left.extend(gone.map(|it| it.person));
     }
 
     /// Whoever had this place in the ranks and has just fallen was still on his way to it. Returns whether
     /// anyone has fallen there.
-    pub fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) -> bool {
+    pub fn fell_there(
+        &mut self,
+        who: (Side, usize),
+        place: usize,
+        person: Person,
+        there: Point,
+    ) -> bool {
         let mut fell = self.in_the_ranks.iter();
         let fell = fell.position(|it| (it.0, it.1) == (who, place));
         fell.is_some_and(|index| {
-            self.lies(index, there);
+            self.lies(index, person, there);
             true
         })
     }
 
     /// Someone on his way to another group is needed there no more, because as many have fallen in it just
     /// now. He is the one of them who lies closest.
-    pub fn fell_on_his_way(&mut self, side: Side, there: Point) {
+    pub fn fell_on_his_way(&mut self, side: Side, person: Person, there: Point) {
         let all = self.in_the_ranks.iter().enumerate();
         let its = all.filter(|(_, it)| it.0.0 == side);
         let away = its.map(|(index, it)| (index, it.2.distance(there)));
         if let Some((index, _)) = away.min_by(|a, b| a.1.total_cmp(&b.1)) {
-            self.lies(index, there);
+            self.lies(index, person, there);
         }
     }
 
-    fn lies(&mut self, index: usize, there: Point) {
+    fn lies(&mut self, index: usize, person: Person, there: Point) {
         let ((side, _), _, at) = self.in_the_ranks.swap_remove(index);
-        let body = Dead { side, at };
-        if let Some(dead) = self.all.iter_mut().rfind(|it| **it == body) {
-            dead.at = there;
+        let body = |it: &&mut Dead| it.side == side && it.at == at;
+        if let Some(dead) = self.all.iter_mut().rfind(body) {
+            (dead.person, dead.at) = (person, there);
         }
     }
 
@@ -405,6 +427,7 @@ impl TheDead {
     }
 
     pub fn are_buried(&mut self) {
+        self.left.extend(self.all.iter().map(|it| it.person));
         self.all.clear();
     }
 }
