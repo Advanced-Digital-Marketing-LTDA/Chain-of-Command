@@ -65,7 +65,7 @@ Built, and described in [Sectors side by side](sectors.md) with what was measure
 
 ### 2. The real forces
 
-A table with a source for every line: each division, brigade and regiment of both sides, its men, guns, tanks and aircraft, its commander, where it stood, and the day it arrived. Task: COC-70. It touches no code, so it can run beside step 1.
+A table with a source for every line: each division, brigade and regiment of both sides, its men, guns, tanks and aircraft, its commander, where it stood, and the day it arrived. Task: COC-70. It touches no code, so it can run beside step 1. The table is [real-forces.md](real-forces.md).
 
 - Where sources disagree, the table shows both numbers and the one the game uses.
 - Commanders down to the Division Generals are real people. Their starting skill comes from their record, as with Gorelenko and Isakson.
