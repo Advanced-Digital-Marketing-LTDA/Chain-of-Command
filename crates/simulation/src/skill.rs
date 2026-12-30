@@ -156,49 +156,129 @@ mod tests {
 
     use super::*;
 
+    const PEOPLE: usize = 2_000;
+
+    /// Two experiences in hundredths, the second one greater.
+    fn less_and_more() -> impl Strategy<Value = (f32, f32)> {
+        (0..100_u8)
+            .prop_flat_map(|less| (Just(less), less + 1..=100))
+            .prop_map(|(less, more)| (f32::from(less) / 100.0, f32::from(more) / 100.0))
+    }
+
+    /// Someone who may shoot and hide better or worse than others, trained or not.
+    fn someone() -> impl Strategy<Value = Skills> {
+        (50..=150_u8, 50..=150_u8, proptest::bool::ANY).prop_map(
+            |(shooting, fieldcraft, is_untrained)| Skills {
+                shooting: f32::from(shooting) / 100.0,
+                fieldcraft: f32::from(fieldcraft) / 100.0,
+                is_untrained,
+            },
+        )
+    }
+
+    fn each(of: PlayerSkills) -> [f32; 3] {
+        [of.aim, of.hiding, of.stamina]
+    }
+
+    /// Whether it is more, or was already at an end of the scale and stays there.
+    fn grows(from: f32, to: f32) -> bool {
+        to > from || (from == to && (from == 0.0 || from == 1.0))
+    }
+
     proptest! {
         #[test]
-        fn the_first_fights_teach_the_most(losses in 0.0..1.0_f32, more in 0.01..1.0_f32) {
-            let teaches = an_attack_teaches(losses);
-            prop_assert!(an_attack_teaches(losses + more) > teaches);
-            let (mut experience, mut last) = (0.0, f32::INFINITY);
-            for _ in 0..12 {
-                let next = learned(experience, teaches);
-                prop_assert!(next > experience && next < 1.0 && next - experience < last);
-                last = next - experience;
-                experience = next;
+        fn everything_teaches_less_the_more_someone_knows(
+            (less, more) in less_and_more(), (easy, hard) in less_and_more(), beyond in 1.0..10.0_f32,
+        ) {
+            prop_assert_eq!(learned(less, 0.0), less);
+            prop_assert!(learned(less, hard) > learned(less, easy));
+            prop_assert!(learned(less, hard) - less > learned(more, hard) - more);
+            prop_assert!(learned(more, easy) > learned(less, easy));
+            prop_assert!(learned(less, easy) < 1.0);
+            prop_assert_eq!(learned(less, beyond), 1.0, "nobody knows more than everything");
+        }
+
+        #[test]
+        fn every_attack_teaches_and_the_hard_ones_more((few, many) in less_and_more()) {
+            prop_assert!(an_attack_teaches(0.0) > 0.0);
+            prop_assert!(an_attack_teaches(many) > an_attack_teaches(few));
+            prop_assert!(an_attack_teaches(many) < 1.0, "one attack makes nobody a veteran");
+        }
+
+        #[test]
+        fn the_word_for_someone_only_goes_up_and_changes_exactly_at_its_lines(
+            (less, more) in less_and_more(), below in 0.01..0.99_f32,
+        ) {
+            prop_assert!(Seasoning::of(less) as u8 <= Seasoning::of(more) as u8);
+            prop_assert_eq!(Seasoning::of(0.0), Seasoning::Green);
+            prop_assert_eq!(Seasoning::of(1.0), Seasoning::Veteran);
+            prop_assert_eq!(Seasoning::of(SEASONED_FROM), Seasoning::Seasoned);
+            prop_assert_eq!(Seasoning::of(SEASONED_FROM * (1.0 - below)), Seasoning::Green);
+            prop_assert_eq!(Seasoning::of(VETERAN_FROM), Seasoning::Veteran);
+            let seasoned = VETERAN_FROM - below * (VETERAN_FROM - SEASONED_FROM);
+            prop_assert_eq!(Seasoning::of(seasoned), Seasoning::Seasoned);
+        }
+
+        #[test]
+        fn experience_makes_everyone_better_and_whoever_starts_from_zero_catches_up(
+            who in someone(), (less, more) in less_and_more(),
+        ) {
+            let trained = Skills { is_untrained: false, ..who };
+            let untrained = Skills { is_untrained: true, ..who };
+            prop_assert_eq!((grown(0.0), trained.with(0.0)), (1.0, 1.0));
+            prop_assert!(grown(more) > grown(less));
+            prop_assert!(trained.with(more) > trained.with(less));
+            let part = |experience| untrained.with(experience) / trained.with(experience);
+            prop_assert!(0.0 < part(less) && part(less) < part(more) && part(more) <= 1.0);
+            prop_assert_eq!(untrained.with(1.0), trained.with(1.0));
+        }
+
+        #[test]
+        fn the_player_goes_from_nothing_to_a_veterans_skills(
+            who in someone(), (less, more) in less_and_more(), better in 0.01..1.0_f32,
+        ) {
+            prop_assert_eq!(each(PlayerSkills::of(Skills::NONE, 0.0)), [0.0; 3]);
+            prop_assert_eq!(each(PlayerSkills::of(Skills::NONE, 1.0)), [1.0; 3]);
+            let new = each(PlayerSkills::of(Skills::OF_A_NEW_FINN, 0.0));
+            prop_assert!(new.iter().all(|&skill| 0.0 < skill && skill < 1.0));
+
+            let now = PlayerSkills::of(who, less);
+            let later = PlayerSkills::of(who, more);
+            for (now, later) in each(now).into_iter().zip(each(later)) {
+                prop_assert!((0.0..=1.0).contains(&now) && grows(now, later));
+            }
+            let shoots = Skills { shooting: who.shooting + better, ..who };
+            let shoots = PlayerSkills::of(shoots, less);
+            prop_assert!(grows(now.aim, shoots.aim));
+            prop_assert_eq!((shoots.hiding, shoots.stamina), (now.hiding, now.stamina));
+            let hides = Skills { fieldcraft: who.fieldcraft + better, ..who };
+            let hides = PlayerSkills::of(hides, less);
+            prop_assert!(grows(now.hiding, hides.hiding));
+            prop_assert_eq!((hides.aim, hides.stamina), (now.aim, now.stamina));
+        }
+
+        #[test]
+        fn people_differ_around_the_average_of_their_side(seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            let mut all = |of: &dyn Fn(&mut SeededRandom) -> f32| -> Vec<f32> {
+                (0..PEOPLE).map(|_| of(random)).collect()
+            };
+            for (people, average, differ) in [
+                (all(&super::any), 1.0, DIFFER),
+                (all(&|it| Skills::of_a_finn(it).shooting), FINNS_SHOOT, FINNS_SHOOT * DIFFER),
+                (all(&|it| Skills::of_a_soviet(it).shooting), SOVIETS_SHOOT, SOVIETS_SHOOT * DIFFER),
+                (all(&|it| Skills::of_a_finn(it).fieldcraft), 1.0 + FINNS_ARE_BETTER_BY, DIFFER),
+            ] {
+                let mean = people.iter().sum::<f32>() / PEOPLE as f32;
+                prop_assert!((mean - average).abs() < 0.02, "{mean} instead of {average}");
+                let off = people.iter().map(|it| (it - average).abs()).fold(0.0, f32::max);
+                prop_assert!(off <= differ + 1e-5 && off > 0.9 * differ, "{off} of {differ}");
+            }
+            prop_assert!(all(&super::any).iter().all(|&nerve| nerve >= LEAST_NERVE));
+            for _ in 0..PEOPLE {
+                prop_assert!(!Skills::of_a_finn(random).is_untrained);
+                prop_assert!(!Skills::of_a_soviet(random).is_untrained);
             }
         }
-    }
-
-    #[test]
-    fn a_veteran_is_half_again_as_good() {
-        assert_eq!((grown(0.0), grown(1.0)), (1.0, 1.5));
-        let words = [0.0, 0.24, 0.25, 0.59, 0.6, 1.0].map(Seasoning::of);
-        let [green, seasoned, veteran] =
-            [Seasoning::Green, Seasoning::Seasoned, Seasoning::Veteran];
-        assert_eq!(words, [green, green, seasoned, seasoned, veteran, veteran]);
-    }
-
-    #[test]
-    fn whoever_starts_from_zero_has_half_of_every_skill_and_catches_up() {
-        let (none, new) = (Skills::NONE, Skills::OF_A_NEW_FINN);
-        assert_eq!((none.with(0.0), new.with(0.0)), (0.5, 1.0));
-        assert_eq!((none.with(1.0), new.with(1.0)), (1.5, 1.5));
-        let all = |of: PlayerSkills| [of.aim, of.hiding, of.stamina];
-        assert_eq!(all(PlayerSkills::of(none, 0.0)), [0.0; 3]);
-        assert_eq!(all(PlayerSkills::of(new, 0.0)), [0.5; 3]);
-        assert_eq!(all(PlayerSkills::of(none, 1.0)), [1.0; 3]);
-    }
-
-    #[test]
-    fn finns_hide_and_shoot_better_than_soviets() {
-        let random = &mut SeededRandom::new(1);
-        let finns: Vec<_> = (0..2_000).map(|_| Skills::of_a_finn(random)).collect();
-        let mean = |of: fn(&Skills) -> f32| finns.iter().map(of).sum::<f32>() / 2_000.0;
-        assert!((mean(|it| it.shooting) - FINNS_SHOOT).abs() < 0.02);
-        let soviets = (0..2_000).map(|_| Skills::of_a_soviet(random).shooting);
-        assert!((soviets.sum::<f32>() / 2_000.0 - SOVIETS_SHOOT).abs() < 0.02);
-        assert!((mean(|it| it.fieldcraft) - 1.1).abs() < 0.02);
     }
 }
