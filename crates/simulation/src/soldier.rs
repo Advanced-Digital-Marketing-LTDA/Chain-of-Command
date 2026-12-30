@@ -173,9 +173,17 @@ impl SoldierPost {
         };
         let is_done = match job.kind {
             JobKind::HuntTank => {
-                let tank = battle.tank_near(job.to);
-                job.to = tank.unwrap_or(job.to);
-                tank.is_none() || charges < job.charges
+                let has_thrown = charges < job.charges;
+                match battle.tank_near(job.to) {
+                    Some(tank) => job.to = tank,
+                    // Someone else has stopped it, so there is nothing left to do.
+                    None if !has_thrown => {
+                        self.ends_the_job(battle);
+                        return;
+                    }
+                    None => {}
+                }
+                has_thrown
             }
             JobKind::CarryWord | JobKind::FetchRounds => {
                 if !job.is_there {
@@ -511,6 +519,34 @@ mod tests {
                 prop_assert!(post.standing() < before || before == 0);
             }
             prop_assert!(post.job().is_none() && !player(&mut battle).on_a_job);
+        }
+
+        #[test]
+        fn a_hunt_counts_only_if_he_threw_a_charge_himself(
+            mut battle in platoon(),
+            standing in 0..=MOST,
+            throws in any::<bool>(),
+            is_wrecked in any::<bool>(),
+            seed in any::<u64>(),
+        ) {
+            let mut tank = Tank::new(0.0, 0);
+            tank.spot = Spot::new(0.0, HERE.z - 50.0);
+            battle.tanks.push(tank);
+            let mut post = sent_on(&mut battle, seed);
+            post.relations.standing = standing;
+            if throws {
+                player(&mut battle).charges -= 1;
+            }
+            if is_wrecked {
+                battle.tanks.clear();
+            }
+            let news = step(&mut post, &mut battle, 1);
+            let done = if throws { vec![SoldierNews::Done(JobKind::HuntTank)] } else { vec![] };
+            prop_assert_eq!(news, done);
+            prop_assert_eq!(post.day().done, usize::from(throws));
+            prop_assert_eq!(post.day().dodged, 0);
+            prop_assert_eq!(post.job().is_some(), !throws && !is_wrecked);
+            prop_assert_eq!(player(&mut battle).on_a_job, post.job().is_some());
         }
 
         #[test]

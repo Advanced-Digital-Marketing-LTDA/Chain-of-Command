@@ -132,6 +132,7 @@ Everyone has a name of their own, so that a check can follow them. It changes no
 - `held`
 - `held[].men[]`
 - `held[].tanks`
+- `held[].tanks[]`
 - `held[].who`
 - `names.given`
 - `ranks[].men[].person`
@@ -549,6 +550,8 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.reports[].written.losses`
 - `war.dispatches.reports[].written_at`
 - `war.dispatches.reserve`
+- `war.dispatches.reserve.arrives_at`
+- `war.dispatches.reserve.sent_at`
 - `war.hesitating`
 - `war.radio_request`
 - `war.soldier`

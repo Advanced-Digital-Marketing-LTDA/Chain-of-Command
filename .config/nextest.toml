@@ -22,6 +22,7 @@ not (
     test(=a_runner_leaves_the_line_and_comes_back_after_twice_the_trip) |
     test(=a_runner_who_falls_on_the_battlefield_loses_the_message) |
     test(=a_shell_can_kill_the_leader_which_is_told_once) |
+    test(=a_soldier_stays_the_same_man_from_one_day_to_the_next_and_through_a_save) |
     test(=a_wrong_report_can_cause_a_wrong_decision) |
     test(=afraid_leaders_hide_trouble) |
     test(=an_order_waits_for_the_staff_and_then_goes_by_the_best_link) |
