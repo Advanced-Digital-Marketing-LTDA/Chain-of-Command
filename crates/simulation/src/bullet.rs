@@ -1,6 +1,7 @@
 //! The way of a bullet from the player's rifle, and whom or what it meets on it.
 
 use crate::battle::{Battle, Fighter, Spot};
+use crate::footwork::Stance;
 use crate::terrain::Point;
 use crate::wounds::Part;
 use crate::{Cover, Formation, Hit, Place, Side};
@@ -10,6 +11,7 @@ pub(crate) const IN_A_TRENCH: f32 = -0.5;
 /// How wide a man is to either side, and how high he reaches on his feet and lying down.
 const HALF_A_MAN: f32 = 0.3;
 const ON_HIS_FEET: f32 = 1.75;
+const KNEELING: f32 = 1.1;
 const LYING: f32 = 0.6;
 const HALF_A_TANK: f32 = 1.4;
 const TANK_REACHES: f32 = 2.4;
@@ -86,8 +88,12 @@ impl Battle {
     /// How far above everything his feet and his head are.
     pub(crate) fn reaches_from_to(&self, man: &Fighter) -> (f32, f32) {
         let feet = self.height_of(man.spot) + self.floor(man.spot);
-        let is_low = self.keeps_down(man) || self.lies_down(man);
-        (feet, feet + if is_low { LYING } else { ON_HIS_FEET })
+        let height = if self.keeps_down(man) {
+            LYING
+        } else {
+            height_in(self.stance(man))
+        };
+        (feet, feet + height)
     }
 
     pub(crate) fn height_of(&self, spot: Spot) -> f32 {
@@ -122,10 +128,10 @@ impl Battle {
         let near = |it: &&Formation| site.spot(it.at).distance(line.from) <= REACH + WIDEST;
         for group in others.iter().filter(near) {
             let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
-            let height = if group.lies_down { LYING } else { ON_HIS_FEET };
             for (man, at) in group.men_in_it().enumerate() {
                 let spot = site.spot(at);
                 let feet = self.height_of(spot) + floor;
+                let height = height_in(group.stance_of(man));
                 if let Some(metres) = line.meets(spot, HALF_A_MAN, (feet, feet + height)) {
                     let struck = if group.side == Side::Soviets {
                         Struck::Other(group.hit(man))
@@ -209,6 +215,14 @@ impl Battle {
             }
         }
         REACH
+    }
+}
+
+fn height_in(stance: Stance) -> f32 {
+    match stance {
+        Stance::Up => ON_HIS_FEET,
+        Stance::Kneels => KNEELING,
+        Stance::Lies => LYING,
     }
 }
 

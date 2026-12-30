@@ -1068,6 +1068,13 @@ impl War {
         }
     }
 
+    /// The same War with a radio that is already broken.
+    #[must_use]
+    pub fn without_a_radio(mut self) -> Self {
+        self.links.radio_is_hit(0);
+        self
+    }
+
     /// One step of the battle, and of what it does to the links with Headquarters.
     pub(crate) fn fight(&mut self, shell: Option<Spot>, alerts: &mut Vec<Alert>) {
         let now = self.steps;
@@ -1883,6 +1890,37 @@ mod tests {
         let arrived: Vec<_> = arrived.map(|(id, _)| id).collect();
         assert_eq!(arrived.len(), 2);
         assert_eq!(why, [[arrived[0]], [arrived[0]]]);
+    }
+
+    #[test]
+    fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
+        for seed in 0..20 {
+            let mut war = War::new(seed, Post::PlatoonLeader);
+            let half = war.battle.finns() / 2 + 1;
+            let mut men = war.battle.fighters.iter_mut().rev();
+            men.by_ref().take(half).for_each(|man| man.fallen = true);
+            let losses = war.battle.losses();
+            let news = News {
+                claim: Claim::Holding,
+                losses,
+            };
+            war.command(Command::Report { news, runners: 1 });
+            let mut report = *war.dispatches.reports().last().expect("it was just sent");
+            report.read = news;
+            let withdrawals = |war: &War| {
+                let orders = war.dispatches.orders().iter();
+                orders.filter(|it| it.task == Task::Withdraw).count()
+            };
+            war.headquarters_reads(&report, &mut Vec::new());
+            assert_eq!(withdrawals(&war), 1);
+            let leaves_at = war.dispatches.orders().last().unwrap().leaves_at;
+            let overdue_at = leaves_at + war.links.location.runner_overdue();
+            for (now, given) in [(leaves_at, 1), (overdue_at - 1, 1), (overdue_at, 2)] {
+                war.steps = now;
+                war.headquarters_reads(&report, &mut Vec::new());
+                assert_eq!(withdrawals(&war), given, "{seed} {now}");
+            }
+        }
     }
 
     #[test]

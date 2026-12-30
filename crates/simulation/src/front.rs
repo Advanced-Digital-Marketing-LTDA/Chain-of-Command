@@ -832,6 +832,7 @@ impl Front {
             self.keeps_the_bands();
             self.ranks_go_on();
             self.looks_for_bands();
+            self.everyone_knows_the_holes();
         }
         self.neighbours_go_on();
         self.bands_go_on();
