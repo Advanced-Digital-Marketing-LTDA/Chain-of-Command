@@ -424,6 +424,7 @@ pub(super) static LINKS: &[Expected] = links![
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Soviets: "their anti-tank gun is lost" (is!(What::TankGunIsLost));
     General: "the War begins" (is!(What::Begins)) => Platoon: "a radio breaks by itself" (is!(What::RadioIsLost));
     Platoon: "another leader takes over" (is!(What::TakesOver)) => Platoon: "the next one takes over from them" (is!(What::TakesOver));
+    Platoon: "another leader takes over" (is!(What::TakesOver)) => Platoon: "men who were away are back" (gets_men);
     Soviets: "move" (is!(What::Moves(..))) => Platoon: "men leave their line when they are too close" (is!(What::MenRun(_) | What::Runs));
     Platoon: "a fight ends" (is!(What::FightEnds(_))) => Platoon: "its leader tells the squads" (is!(What::TellsSquad(_)));
     Soviets: "move" (is!(What::Moves(..))) => Platoon: "its anti-tank gun is lost" (is!(What::TankGunIsLost));
