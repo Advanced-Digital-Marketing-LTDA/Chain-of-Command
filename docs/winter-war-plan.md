@@ -84,7 +84,7 @@ The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19,
 
 ### 4. Weapons and jobs
 
-- Tanks that fight tanks: COC-72.
+- Tanks that fight tanks: COC-72. Finnish tanks appear only on their real dates, so none fight at Summa in December 1939. Andrew decided this on 30 December 2026. Their first fight in play comes with step 6.
 - Skills for radio men, engineers and machine gunners: COC-57.
 - [Bullet drop](first-person.md#bullet-drop): COC-79.
 

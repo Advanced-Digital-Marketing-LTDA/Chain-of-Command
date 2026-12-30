@@ -64,7 +64,7 @@ How far a bullet falls below the line of the barrel, and how long it flies:
 The table is calculated for -20 °C at sea level with the G7 drag curve. The heavy Finnish bullet starts slower and falls more, but keeps its speed better.
 
 - **Flight:** a bullet moves through the air in every step, slows down and falls. It hits what is in its way then, so a running man has to be led.
-- **Sights:** the rear sight gets a range, which the player sets.
+- **Sights:** the rear sight gets a range, which the player sets. The game never says how far away a target is, so the player judges it. Andrew decided this on 30 December 2026.
 - **Everyone:** the AI on both sides aims with the same bullets, and their skill includes judging the distance.
 
 ## The real squad
