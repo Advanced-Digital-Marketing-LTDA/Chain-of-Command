@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e02ce9b9ab571274ede29326e1eb99f2fb6a7a3a811ea31920c999c7f15fac49 # shrinks to before = Regard { standing: 0, trust: 100, fear: 0 }, day = DayOfAUnit { losses: 0.0, was_shelled: false, disobeyed: false, lies: 0 }, more = 0.0

@@ -505,193 +505,479 @@ fn share(part: i32, whole: i32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
-    const QUIET: DayOfAUnit = DayOfAUnit {
-        losses: 0.0,
-        was_shelled: false,
-        disobeyed: false,
-        lies: 0,
-    };
+    const PEOPLE: usize = 2_000;
+    const PUNISHMENTS: [Punishment; 4] = [
+        Punishment::Warning,
+        Punishment::WorseSupport,
+        Punishment::Removal,
+        Punishment::Execution,
+    ];
 
-    /// The Standing and Trust that a day leaves of 50 each.
-    fn after(day: DayOfAUnit) -> (i32, i32) {
-        let regard = Regard::new(50, 7).after_a_day(day);
-        assert_eq!(regard.fear, 7);
-        (regard.standing, regard.trust)
+    fn regard() -> impl Strategy<Value = Regard> {
+        (0..=MOST, 0..=MOST, 0..=MOST).prop_map(|(standing, trust, fear)| Regard {
+            standing,
+            trust,
+            fear,
+        })
     }
 
-    #[test]
-    fn a_day_changes_what_a_commander_and_the_general_think_of_each_other() {
-        assert_eq!(after(QUIET), (55, 60));
-        for (losses, trust) in [(0.24, 60), (0.25, 50), (0.5, 38), (0.75, 26)] {
-            assert_eq!(after(DayOfAUnit { losses, ..QUIET }), (55, trust));
-        }
-        let was_shelled = true;
-        assert_eq!(
-            after(DayOfAUnit {
+    fn losses() -> impl Strategy<Value = f32> {
+        (0..=100_u8).prop_map(|hundredths| f32::from(hundredths) / 100.0)
+    }
+
+    fn day() -> impl Strategy<Value = DayOfAUnit> {
+        (losses(), any::<bool>(), any::<bool>(), 0..6_usize).prop_map(
+            |(losses, was_shelled, disobeyed, lies)| DayOfAUnit {
+                losses,
                 was_shelled,
-                ..QUIET
-            }),
-            (55, 50)
-        );
-        for (disobeyed, lies, standing) in [
-            (true, 0, 35),
-            (false, 1, 42),
-            (false, 3, 26),
-            (false, 9, 26),
-            (true, 2, 19),
-        ] {
-            let day = DayOfAUnit {
                 disobeyed,
                 lies,
-                ..QUIET
-            };
-            assert_eq!(after(day), (standing, 60));
-        }
+            },
+        )
+    }
+
+    fn punishment() -> impl Strategy<Value = Punishment> {
+        prop::sample::select(&PUNISHMENTS[..])
+    }
+
+    fn relations() -> impl Strategy<Value = Relations> {
+        let harshness = prop::sample::select(vec![
+            Harshness::Patient,
+            Harshness::Strict,
+            Harshness::Harsh,
+        ]);
+        (
+            0..100_u32,
+            regard(),
+            prop::option::of(punishment()),
+            harshness,
+            any::<bool>(),
+        )
+            .prop_map(
+                |(day, regard, punishment, harshness, has_to_earn_it)| Relations {
+                    day,
+                    standing: regard.standing,
+                    trust: regard.trust,
+                    fear: regard.fear,
+                    punishment,
+                    harshness,
+                    has_to_earn_it,
+                },
+            )
+    }
+
+    fn roll_call() -> impl Strategy<Value = RollCall> {
+        let deed = prop::sample::select(vec![
+            Deed::Obeyed,
+            Deed::MenRan,
+            Deed::Improvised,
+            Deed::RefusedOpenly,
+            Deed::DisobeyedInSecret,
+        ]);
+        (deed, any::<bool>(), 0..6_usize, 0..6_usize).prop_map(
+            |(deed, reason_served, lies, ignored_demands)| RollCall {
+                deed,
+                reason_served,
+                lies,
+                ignored_demands,
+            },
+        )
+    }
+
+    fn officer() -> impl Strategy<Value = Officer> {
+        (
+            any::<u64>(),
+            80..=120_u8,
+            80..=120_u8,
+            80..=120_u8,
+            0..10_u32,
+        )
+            .prop_map(|(seed, leading, judgement, reporting, fights)| Officer {
+                skills: OfficerSkills {
+                    leading,
+                    judgement,
+                    reporting,
+                },
+                fights,
+                ..Officer::any(&mut SeededRandom::new(seed))
+            })
+    }
+
+    fn skills(of: &Officer) -> [f32; 3] {
+        [of.leading(), of.judgement(), of.reporting()]
+    }
+
+    /// Whether it is more, or can't be.
+    fn rises(from: i32, to: i32) -> bool {
+        to > from && to <= MOST || from == MOST && to == MOST
+    }
+
+    fn falls(from: i32, to: i32) -> bool {
+        to < from && to >= 0 || from == 0 && to == 0
+    }
+
+    fn judged(they: &Relations, day: RollCall, losses: f32, seed: u64) -> Verdict {
+        they.judge_leader(day, losses, &mut SeededRandom::new(seed))
     }
 
     #[test]
-    fn standing_and_trust_stay_between_0_and_100() {
-        let mut regard = Regard::new(50, 0);
-        for _ in 0..12 {
-            regard = regard.after_a_day(QUIET);
+    fn trust_falls_in_steps_from_a_cheap_day_to_a_disaster() {
+        let changes = || (0..=100_u8).map(|percent| trust_after(f32::from(percent) / 100.0));
+        assert!(changes().any(|change| change == 0));
+        assert!(changes().any(|change| change < 0 && change > trust_after(1.0)));
+    }
+
+    proptest! {
+        #[test]
+        fn faithful_commanders_gain_standing_and_lies_and_disobedience_cost_it(
+            before in regard(), day in day(),
+        ) {
+            let standing = |disobeyed, lies| {
+                before.after_a_day(DayOfAUnit { disobeyed, lies, ..day }).standing
+            };
+            prop_assert!(rises(before.standing, standing(false, 0)));
+            prop_assert!(falls(before.standing, standing(true, 0)));
+            prop_assert!(falls(before.standing, standing(false, 1)));
+            prop_assert!(falls(standing(true, day.lies), standing(true, day.lies + 1)) || day.lies > 1);
+            prop_assert!(standing(day.disobeyed, day.lies + 1) <= standing(day.disobeyed, day.lies));
+            prop_assert!(falls(standing(false, day.lies + 1), standing(true, day.lies + 1)));
+            prop_assert_eq!(before.after_a_day(day).fear, before.fear);
         }
-        assert_eq!((regard.standing, regard.trust), (100, 100));
-        for _ in 0..12 {
-            regard = regard.after_a_day(DayOfAUnit {
-                losses: 1.0,
-                disobeyed: true,
-                ..QUIET
+
+        #[test]
+        fn nobody_is_blamed_without_end_for_the_same_thing(times in 0..1_000_usize) {
+            prop_assert!(few(0) == 0 && few(1) == 1 && few(times) <= few(times + 1));
+            prop_assert!(few(times) <= times as i32 && few(times) < 10);
+        }
+
+        #[test]
+        fn men_trust_whoever_brings_them_back(before in regard(), day in day(), more in losses()) {
+            let trust = |losses, was_shelled| {
+                before.after_a_day(DayOfAUnit { losses, was_shelled, ..day }).trust
+            };
+            prop_assert!(rises(before.trust, trust(0.0, false)));
+            prop_assert!(falls(before.trust, trust(1.0, false)));
+            prop_assert!(trust(day.losses.max(more), false) <= trust(day.losses.min(more), false));
+            // A day's changes are added up first, so the limits can hide one of them.
+            let (spared, shelled) = (trust(day.losses, false), trust(day.losses, true));
+            prop_assert!(shelled < spared || shelled == MOST || spared == 0);
+
+            let (all_back, some) = (trust_after(0.0), trust_after(day.losses));
+            for ending in [Ending::Held, Ending::GivenUp, Ending::Overrun] {
+                prop_assert_eq!(Relations::judge_general(ending, day.losses).trust, some);
+            }
+            prop_assert!(all_back > 0 && some <= all_back && trust_after(1.0) < 0);
+        }
+
+        #[test]
+        fn punishments_frighten_and_unfair_ones_cost_trust(
+            before in regard(), they in relations(), punishment in punishment(), guilty: bool,
+        ) {
+            let after = |punishment, guilty| {
+                let mut after = before;
+                after.hears_of_a_punishment(punishment, guilty);
+                after
+            };
+            let heard = after(punishment, guilty);
+            prop_assert!(rises(before.fear, heard.fear));
+            prop_assert!(heard.trust <= before.trust);
+            prop_assert_eq!(heard.standing, before.standing);
+            prop_assert!(falls(before.trust, after(punishment, false).trust));
+            prop_assert!(falls(after(punishment, true).trust, after(punishment, false).trust));
+            let execution = after(Punishment::Execution, guilty);
+            prop_assert!(execution.fear >= heard.fear && execution.trust <= heard.trust);
+            let other = after(Punishment::Removal, guilty);
+            prop_assert!(rises(other.fear, execution.fear) && falls(other.trust, execution.trust));
+
+            let mut general = they;
+            general.punish_officer(punishment, guilty);
+            let mut regard = they.regard();
+            regard.hears_of_a_punishment(punishment, guilty);
+            prop_assert_eq!((general.trust, general.fear), (regard.trust, regard.fear));
+            let is_murder = punishment == Punishment::Execution && !guilty;
+            if is_murder {
+                prop_assert!(falls(they.standing, general.standing));
+                let mut best = Relations { standing: MOST, ..they };
+                best.answers_for(punishment, guilty);
+                let cost = MOST - best.standing;
+                prop_assert_eq!(general.standing, within(they.standing - cost));
+            } else {
+                prop_assert_eq!(general.standing, they.standing);
+            }
+            // Nobody holds a fair punishment against the general, unless someone died of it.
+            prop_assert_eq!(after(Punishment::Removal, true).trust, before.trust);
+        }
+
+        #[test]
+        fn replacements_are_unknown_and_know_what_everyone_knows(before in regard(), they in relations()) {
+            let next = before.of_a_replacement();
+            prop_assert_eq!(next, Regard { standing: START, ..before });
+            prop_assert_eq!(they.regard(), Regard::new(they.trust, they.fear));
+            prop_assert_eq!(they.regard().standing, START);
+
+            let new = Relations { standing: START, trust: START, fear: 0, punishment: None, has_to_earn_it: false, ..they };
+            prop_assert_eq!(they.of_a_replacement(), new);
+            let nobody = Relations { standing: 0, trust: 0, has_to_earn_it: true, ..new };
+            prop_assert_eq!(they.starting_over(), nobody);
+        }
+
+        #[test]
+        fn distrust_makes_people_refuse_and_fear_makes_them_lie(before in regard(), less in 1..=MOST) {
+            let with = |trust: i32, fear: i32| Regard::new(within(trust), within(fear));
+            let Regard { trust, fear, .. } = before;
+            let refuses = before.refuses();
+            prop_assert!((0.0..=1.0).contains(&refuses));
+            prop_assert_eq!(refuses > 0.0, trust < REFUSES_BELOW && fear < TOO_AFRAID_TO_REFUSE);
+            prop_assert!(with(trust - less, fear).refuses() > refuses || refuses == 0.0 || trust == 0);
+            prop_assert!(with(trust, fear + less).refuses() < refuses || refuses == 0.0);
+
+            let lies = before.lies();
+            prop_assert!((0.0..=1.0).contains(&lies));
+            prop_assert_eq!(lies > 0.0, fear > LIES_ABOVE);
+            prop_assert!(with(trust, fear + less).lies() > lies || lies == 1.0 || fear + less <= LIES_ABOVE || fear == MOST);
+            prop_assert_eq!(with(trust - less, fear).lies(), lies);
+        }
+
+        #[test]
+        fn squads_hesitate_and_disobey_the_less_they_trust(they in relations(), less in 2..=MOST) {
+            let less_trusted = Relations { trust: within(they.trust - less), ..they };
+            let (waits, disobeys) = (they.hesitation(), they.squad_disobeys());
+            prop_assert!((0.0..=1.0).contains(&disobeys));
+            prop_assert_eq!(disobeys > 0.0, they.trust < DISOBEYS_BELOW);
+            prop_assert!(less_trusted.squad_disobeys() > disobeys || disobeys == 0.0 || they.trust == 0);
+            prop_assert!(they.trust < HESITATES_BELOW || waits == 0);
+            prop_assert!(they.trust > HESITATES_BELOW - 2 || waits > 0);
+            let can_hesitate_more = they.trust >= 2 && less_trusted.trust < HESITATES_BELOW - 1;
+            prop_assert!(less_trusted.hesitation() > waits || !can_hesitate_more);
+
+            let mut praised = they;
+            praised.squads_hear_of_it(less);
+            prop_assert_eq!(praised, Relations { trust: within(they.trust + less), ..they });
+            let mut blamed = they;
+            blamed.squads_hear_of_it(-less);
+            prop_assert_eq!(blamed, less_trusted);
+        }
+
+        #[test]
+        fn everyone_together_thinks_what_they_think_on_average(
+            all in prop::collection::vec(regard(), 1..12),
+        ) {
+            let (trust, fear) = Regard::of_all(all.iter().copied());
+            let turned = Regard::of_all(all.iter().rev().copied());
+            prop_assert_eq!((trust, fear), turned);
+            let count = all.len() as i32;
+            for (mean, sum) in [
+                (trust, all.iter().map(|it| it.trust).sum::<i32>()),
+                (fear, all.iter().map(|it| it.fear).sum::<i32>()),
+            ] {
+                prop_assert!(2 * (mean * count - sum).abs() <= count, "{mean} of {count} for {sum}");
+            }
+        }
+
+        #[test]
+        fn an_officer_is_known_for_what_they_do_best(they in officer()) {
+            let [leading, judgement, reporting] = skills(&they);
+            let known = match they.strength() {
+                Strength::Leading => leading,
+                Strength::Judgement => judgement,
+                Strength::Reporting => reporting,
+            };
+            prop_assert!(known >= leading && known >= judgement && known >= reporting);
+        }
+
+        #[test]
+        fn every_fight_teaches_an_officer_everything_a_little_less(they in officer()) {
+            let after = |fights| skills(&Officer { fights, ..they });
+            let percent = [they.skills.leading, they.skills.judgement, they.skills.reporting];
+            for (which, percent) in percent.into_iter().enumerate() {
+                let new = f32::from(percent) / 100.0;
+                let now = after(they.fights)[which];
+                let (next, later) = (after(they.fights + 1)[which], after(they.fights + 2)[which]);
+                prop_assert!((after(0)[which] - new).abs() < 1e-6);
+                prop_assert!(now < next && next < later && later - next < next - now);
+                prop_assert!(later <= new * grown(1.0));
+            }
+        }
+
+        #[test]
+        fn commanders_differ_around_the_average(seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            let all: Vec<_> = (0..PEOPLE).map(|_| Officer::of_a_unit(random)).collect();
+            for of in [Officer::leading, Officer::judgement, Officer::reporting] {
+                let skills = || all.iter().map(of);
+                let mean = skills().sum::<f32>() / PEOPLE as f32;
+                prop_assert!((mean - 1.0).abs() < 0.03, "{mean}");
+                let (worst, best) = (skills().fold(f32::INFINITY, f32::min), skills().fold(0.0, f32::max));
+                prop_assert!(worst < best);
+                prop_assert!((best + worst - 2.0).abs() < 1e-5, "{best}");
+            }
+            for strength in [Strength::Leading, Strength::Judgement, Strength::Reporting] {
+                prop_assert!(all.iter().any(|it| it.strength() == strength));
+            }
+            let unknown = Officer::any(random);
+            prop_assert_eq!(skills(&unknown), [1.0; 3]);
+            for it in all.iter().chain([&unknown]) {
+                prop_assert!(!it.offended && it.fights == 0);
+            }
+        }
+
+        #[test]
+        fn help_depends_on_standing_and_punishment(they in relations(), more in 1..=MOST) {
+            let helped = they.punishment.is_none_or(|it| it == Punishment::Warning);
+            prop_assert_eq!(they.gets_support(), helped);
+            prop_assert_eq!(they.gets_help(), helped && they.standing >= LOW);
+            prop_assert_eq!(they.has_a_reserve(), they.standing >= LOSES_THE_RESERVE_BELOW);
+            prop_assert_eq!(they.losses_worth_a_reserve().is_some(), helped);
+
+            let with = |standing| Relations { standing: within(standing), punishment: None, ..they };
+            let needs = |standing| with(standing).losses_worth_a_reserve();
+            prop_assert!(needs(they.standing + more) <= needs(they.standing));
+            prop_assert!(needs(LOW) < needs(LOW - 1) && needs(HIGH) < needs(HIGH - 1));
+            prop_assert!(needs(MOST) > Some(0));
+        }
+
+        #[test]
+        fn a_leader_is_judged_by_what_they_did(they in relations(), day in roll_call(), lost in losses(), seed: u64) {
+            let standing = |day| judged(&they, day, lost, seed).standing;
+            let did = |deed, reason_served| standing(RollCall { deed, reason_served, ..day });
+            let obeyed = did(Deed::Obeyed, true);
+            prop_assert!(did(Deed::Improvised, true) > obeyed);
+            prop_assert!(obeyed > did(Deed::Obeyed, false));
+            prop_assert!(did(Deed::Obeyed, false) > did(Deed::Improvised, false));
+            prop_assert!(obeyed > did(Deed::MenRan, day.reason_served));
+            prop_assert!(did(Deed::Obeyed, false) > did(Deed::RefusedOpenly, day.reason_served));
+            prop_assert!(did(Deed::RefusedOpenly, day.reason_served) > did(Deed::DisobeyedInSecret, day.reason_served));
+
+            let honest = RollCall { deed: Deed::Obeyed, reason_served: true, lies: 0, ignored_demands: 0 };
+            prop_assert!(standing(honest) > 0);
+            for deed in [Deed::MenRan, Deed::RefusedOpenly, Deed::DisobeyedInSecret] {
+                let blamed = standing(RollCall { deed, ..honest });
+                prop_assert!(blamed < 0);
+            }
+            let liar = standing(RollCall { lies: 1, ..honest });
+            prop_assert!(liar < 0);
+            let lied = |lies| standing(RollCall { lies, ..day });
+            prop_assert!(lied(1) < lied(0) && lied(day.lies + 1) <= lied(day.lies));
+            let ignored = |ignored_demands| standing(RollCall { ignored_demands, ..day });
+            prop_assert!(ignored(1) < ignored(0));
+            prop_assert!(ignored(day.ignored_demands + 1) <= ignored(day.ignored_demands));
+            prop_assert_eq!(judged(&they, day, lost, seed).trust, trust_after(lost));
+        }
+
+        #[test]
+        fn only_disobedience_that_did_not_pay_off_is_an_offence(day in roll_call()) {
+            let disobeyed = match day.deed {
+                Deed::Obeyed | Deed::MenRan => false,
+                Deed::Improvised => !day.reason_served,
+                Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
+            };
+            prop_assert_eq!(day.disobeyed(), disobeyed);
+            prop_assert_eq!(day.offences(), day.lies + usize::from(disobeyed));
+        }
+
+        #[test]
+        fn offences_and_low_standing_bring_punishment(
+            they in relations(), day in roll_call(), lower in 1..=MOST, seed: u64,
+        ) {
+            let punished = |they: &Relations, day| judged(they, day, 0.0, seed).punishment.is_some();
+            let is_punished = punished(&they, day);
+            let honest = RollCall { deed: Deed::Obeyed, reason_served: true, lies: 0, ignored_demands: 0 };
+            let has_standing = Relations { standing: MOST, ..they };
+            let newcomer = Relations { has_to_earn_it: true, ..they };
+            let known = Relations { has_to_earn_it: false, ..they };
+            prop_assert!(!punished(&has_standing, honest) && !punished(&newcomer, honest));
+
+            let worse = RollCall { lies: day.lies + 1, ..day };
+            let distrusted = Relations { standing: within(they.standing - lower), ..they };
+            for more_likely in [punished(&they, worse), punished(&distrusted, day), punished(&known, day)] {
+                prop_assert!(more_likely || !is_punished);
+            }
+
+            let hopeless = Relations { standing: 0, ..known };
+            let failed = RollCall { reason_served: false, ..honest };
+            let lies = (1.0 / RISK_OF_AN_OFFENCE).ceil() as usize;
+            let liar = RollCall { lies, ..honest };
+            prop_assert!(punished(&hopeless, failed) && punished(&has_standing, liar));
+        }
+
+        #[test]
+        fn one_offence_is_often_forgiven_and_poor_standing_seldom(seed: u64, standing in 0..LOW) {
+            let random = &mut SeededRandom::new(seed);
+            let mut often = |they: &Relations, day: RollCall| {
+                let days = (0..PEOPLE).map(|_| they.judge_leader(day, 0.0, random));
+                days.filter(|it| it.punishment.is_some()).count() as f32 / PEOPLE as f32
+            };
+            let honest = RollCall { deed: Deed::Obeyed, reason_served: true, lies: 0, ignored_demands: 0 };
+            let they = Relations { standing: MOST, ..Relations::new(seed) };
+            let refused = often(&they, RollCall { deed: Deed::RefusedOpenly, ..honest });
+            prop_assert!((refused - RISK_OF_AN_OFFENCE).abs() < 0.07, "{refused}");
+
+            let they = Relations { standing, ..they };
+            let left = within(standing + judged(&they, honest, 0.0, seed).standing);
+            let distrusted = often(&they, honest);
+            let missing = (LOW - left).max(0) as f32 / LOW as f32;
+            prop_assert!((distrusted - missing).abs() < 0.07, "{distrusted}, not {missing}");
+        }
+
+        #[test]
+        fn punishments_come_in_steps_and_only_harsh_generals_execute(
+            they in relations(), day in roll_call(), seed: u64,
+        ) {
+            let hopeless = Relations { standing: 0, has_to_earn_it: false, ..they };
+            let day = RollCall { ignored_demands: 5, reason_served: false, ..day };
+            let verdict = judged(&hopeless, day, 0.0, seed);
+            let punishment = verdict.punishment.expect("nothing is left of their standing");
+            let may_execute = they.harshness == Harshness::Harsh && day.offences() > 0;
+            prop_assert_eq!(punishment, match they.punishment {
+                None => Punishment::Warning,
+                Some(Punishment::Warning) => Punishment::WorseSupport,
+                Some(_) if may_execute => Punishment::Execution,
+                Some(_) => Punishment::Removal,
             });
         }
-        assert_eq!((regard.standing, regard.trust), (0, 0));
-    }
 
-    #[test]
-    fn a_punishment_frightens_and_an_unfair_one_costs_trust() {
-        for (punishment, guilty, trust, fear) in [
-            (Punishment::Removal, true, 50, 15),
-            (Punishment::Removal, false, 40, 15),
-            (Punishment::Execution, true, 45, 35),
-            (Punishment::Execution, false, 20, 35),
-        ] {
-            let mut regard = Regard::new(50, 0);
-            regard.hears_of_a_punishment(punishment, guilty);
-            assert_eq!((regard.trust, regard.fear), (trust, fear));
+        #[test]
+        fn a_general_answers_for_the_line_but_is_never_removed(lost in losses()) {
+            let [held, given_up, overrun] = [Ending::Held, Ending::GivenUp, Ending::Overrun]
+                .map(|ending| Relations::judge_general(ending, lost));
+            prop_assert!(held.standing > 0 && 0 > given_up.standing && given_up.standing > overrun.standing);
+            for verdict in [held, given_up, overrun] {
+                prop_assert_eq!(verdict.punishment, None);
+            }
         }
-    }
 
-    #[test]
-    fn a_replacement_has_heard_of_the_general_but_is_unknown() {
-        let old = Regard {
-            standing: 12,
-            trust: 30,
-            fear: 40,
-        };
-        let new = Regard {
-            standing: 50,
-            ..old
-        };
-        assert_eq!(old.of_a_replacement(), new);
-    }
+        #[test]
+        fn the_next_day_remembers_the_last_one(
+            they in relations(), standing in -MOST..=MOST, trust in -MOST..=MOST,
+            punishment in prop::option::of(punishment()),
+        ) {
+            let next = they.after(Verdict { standing, trust, punishment });
+            prop_assert_eq!(next.day, they.day + 1);
+            prop_assert_eq!(next.standing, within(they.standing + standing));
+            prop_assert_eq!(next.trust, within(they.trust + trust));
+            prop_assert!((0..=MOST).contains(&next.standing) && (0..=MOST).contains(&next.trust));
+            prop_assert!(next.punishment >= they.punishment && next.punishment >= punishment);
+            prop_assert!(next.punishment == they.punishment || next.punishment == punishment);
+            prop_assert_eq!(next.has_to_earn_it, they.has_to_earn_it && next.standing < LOW);
+            prop_assert_eq!((next.fear, next.harshness), (they.fear, they.harshness));
 
-    #[test]
-    fn whoever_starts_from_zero_is_only_punished_for_what_they_do_wrong() {
-        let random = &mut SeededRandom::new(1);
-        let mut they = Relations::new(1).starting_over();
-        assert_eq!((they.standing, they.trust), (0, 0));
-        let did = |deed| RollCall {
-            deed,
-            reason_served: true,
-            lies: 0,
-            ignored_demands: 0,
-        };
-        let punished = |they: &Relations, deed, random: &mut SeededRandom| {
-            let days = (0..500).map(|_| they.judge_leader(did(deed), 0.0, random));
-            days.filter(|day| day.punishment.is_some()).count()
-        };
-        assert_eq!(punished(&they, Deed::Obeyed, random), 0);
-        let refused = punished(&they, Deed::RefusedOpenly, random);
-        assert!((150..250).contains(&refused), "{refused}");
-        for _ in 0..7 {
-            assert!(they.has_to_earn_it);
-            they = they.after(they.judge_leader(did(Deed::Obeyed), 0.0, random));
+            let quiet = they.after(Verdict::NOTHING);
+            prop_assert_eq!((quiet.standing, quiet.trust, quiet.punishment), (they.standing, they.trust, they.punishment));
         }
-        // From here on they have something to lose.
-        assert_eq!((they.standing, they.has_to_earn_it), (42, false));
-        they.standing = 10;
-        assert!(punished(&they, Deed::Obeyed, random) > 200);
-        assert!(!they.starting_over().of_a_replacement().has_to_earn_it);
-    }
 
-    #[test]
-    fn distrust_makes_them_refuse_and_fear_makes_them_lie() {
-        let near = |is: f32, should_be: f32| assert!((is - should_be).abs() < 1e-5, "{is}");
-        for (trust, fear, refuses, lies) in [
-            (45, 0, 0.0, 0.0),
-            (15, 0, 0.5, 0.0),
-            (15, 25, 0.25, 5.0 / 60.0),
-            (0, 50, 0.0, 0.5),
-        ] {
-            let regard = Regard::new(trust, fear);
-            near(regard.refuses(), refuses);
-            near(regard.lies(), lies);
-        }
-    }
-
-    #[test]
-    fn everyone_together_thinks_what_they_think_on_average() {
-        let all = [(10, 0), (20, 5), (45, 5)].map(|(trust, fear)| Regard::new(trust, fear));
-        assert_eq!(Regard::of_all(all.into_iter()), (25, 3));
-    }
-
-    fn with_skills(leading: u8, judgement: u8, reporting: u8) -> Officer {
-        Officer {
-            skills: OfficerSkills {
-                leading,
-                judgement,
-                reporting,
-            },
-            ..Officer::any(&mut SeededRandom::new(1))
-        }
-    }
-
-    #[test]
-    fn an_officer_is_known_for_what_they_do_best() {
-        for (skills, strength) in [
-            ((110, 100, 90), Strength::Leading),
-            ((110, 90, 100), Strength::Leading),
-            ((90, 110, 100), Strength::Judgement),
-            ((100, 90, 110), Strength::Reporting),
-        ] {
-            let (leading, judgement, reporting) = skills;
-            let officer = with_skills(leading, judgement, reporting);
-            assert_eq!(officer.strength(), strength);
-        }
-    }
-
-    #[test]
-    fn every_fight_makes_an_officer_better_at_everything() {
-        let mut officer = with_skills(80, 100, 120);
-        let all = |it: &Officer| [it.leading(), it.judgement(), it.reporting()];
-        assert_eq!(all(&officer), [0.8, 1.0, 1.2]);
-        officer.fights = 1;
-        for (is, should_be) in all(&officer).into_iter().zip([0.86, 1.075, 1.29]) {
-            assert!((is - should_be).abs() < 1e-5);
-        }
-        officer.fights = 60;
-        assert!(officer.judgement() > 1.49 && officer.judgement() <= 1.5);
-    }
-
-    #[test]
-    fn commanders_differ_by_up_to_a_fifth() {
-        let random = &mut SeededRandom::new(1);
-        let all: Vec<Officer> = (0..500).map(|_| Officer::of_a_unit(random)).collect();
-        for of in [Officer::leading, Officer::judgement, Officer::reporting] {
-            let skills = || all.iter().map(of);
-            assert_eq!(skills().fold(f32::INFINITY, f32::min), 0.8);
-            assert_eq!(skills().fold(0.0, f32::max), 1.2);
+        #[test]
+        fn every_kind_of_general_is_as_likely(number in 0..u64::MAX - 3) {
+            let three: Vec<_> = (0..3).map(|more| Relations::new(number + more)).collect();
+            for harshness in [Harshness::Patient, Harshness::Strict, Harshness::Harsh] {
+                prop_assert_eq!(three.iter().filter(|it| it.harshness == harshness).count(), 1);
+            }
+            for they in three {
+                prop_assert_eq!(they, Relations { day: 0, ..they.of_a_replacement() });
+            }
         }
     }
 }
