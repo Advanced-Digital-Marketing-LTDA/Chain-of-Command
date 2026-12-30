@@ -1,3 +1,5 @@
+use proptest::prelude::*;
+
 use super::*;
 use crate::day::NOON;
 use crate::soviets::Doing;
@@ -432,4 +434,98 @@ fn no_soviet_near_the_player_ever_vanishes_or_jumps() {
         all.map(|it| it.join().expect("nobody vanished"))
     });
     assert!(fought.iter().all(|seconds| *seconds > 60), "{fought:?}");
+}
+
+/// Every way in which the player can come to stand in front of a scene.
+#[derive(Clone, Copy, Debug)]
+enum Arrives {
+    AsANewPlatoonLeader,
+    AsANewSquadLeader,
+    FromTheSector,
+    /// So many leaders have fallen one after another, and the player is further off each time.
+    InsteadOfTheFallen(usize),
+    OnANewDay,
+}
+
+/// The player who has just arrived, unless nobody was left to be or the battle was over.
+fn arrives(seed: u64, how: Arrives) -> Option<Front> {
+    match how {
+        Arrives::AsANewPlatoonLeader => Some(Front::new(seed)),
+        Arrives::AsANewSquadLeader => Some(Front::of_a_squad_leader(seed)),
+        Arrives::FromTheSector => {
+            let mut front = Front::of_a_general(seed);
+            front.step();
+            front.take(Seat::Platoon(front.platoon.0, front.platoon.1));
+            Some(front)
+        }
+        Arrives::InsteadOfTheFallen(leaders) => {
+            let mut front = Front::new(seed);
+            for _ in 0..leaders {
+                front.war.battle.fighters[0].fallen = true;
+                if !front.replaces_the_fallen() {
+                    return None;
+                }
+            }
+            Some(front)
+        }
+        Arrives::OnANewDay => {
+            let mut front = Front::new(seed);
+            while front.war.ending().is_none() {
+                front.step();
+            }
+            let is_tomorrow = front.winner().is_none() && front.next_day();
+            (is_tomorrow && front.winner().is_none()).then_some(front)
+        }
+    }
+}
+
+/// The groups that are drawn, and how many men each has.
+fn drawn(front: &Front) -> Vec<(Who, usize)> {
+    let all = front.others(0.0).into_iter().map(|it| it.formation);
+    all.map(|it| ((it.side, it.number), it.men)).collect()
+}
+
+/// The groups that are close enough and can be seen, and so have a reason to be drawn.
+fn in_view(front: &Front) -> Vec<Who> {
+    let (here, real) = (front.player_at(), front.real_ones());
+    let all = front.sector.everyone_there().into_iter();
+    let all = all.filter(|who| !real.contains(who));
+    all.filter(|who| {
+        let at = front.formation(*who).at;
+        let is_seen = who.0 == Side::Finns || front.sector.any_finn_sees(at);
+        is_seen && at.distance(here) <= WITHIN
+    })
+    .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 20, ..Default::default() })]
+
+    /// Whoever is in view when the player arrives is drawn at once, and not when the sector goes on.
+    #[test]
+    fn nobody_appears_in_a_batch_after_the_player_has_arrived(
+        seed: u64,
+        how in prop_oneof![
+            Just(Arrives::AsANewPlatoonLeader),
+            Just(Arrives::AsANewSquadLeader),
+            Just(Arrives::FromTheSector),
+            (1..30_usize).prop_map(Arrives::InsteadOfTheFallen),
+            Just(Arrives::OnANewDay),
+        ],
+    ) {
+        let Some(mut front) = arrives(seed, how) else {
+            return Ok(());
+        };
+        let (before, could_be_drawn) = (drawn(&front), in_view(&front));
+        front.step();
+        while !front.sector.steps().is_multiple_of(PIECE) {
+            front.step();
+        }
+        for (who, men) in drawn(&front) {
+            if could_be_drawn.contains(&who) {
+                let was = before.iter().find(|it| it.0 == who).map_or(0, |it| it.1);
+                prop_assert!(men <= was, "{how:?}: {who:?} had {was} men and has {men}");
+            }
+        }
+    }
 }

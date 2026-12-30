@@ -248,6 +248,9 @@ impl Front {
         };
         front.starts_with_what_there_is();
         front.settles_at(at);
+        if front.is_led() {
+            front.ranks_go_on();
+        }
         front
     }
 
@@ -617,7 +620,7 @@ impl Front {
             _ => {}
         }
         self.war.battle.departed = Default::default();
-        if !was_led {
+        if !was_led || !is_the_same {
             self.ranks_go_on();
         }
     }
@@ -1289,6 +1292,8 @@ impl Front {
         } else {
             self.seat = Seat::Platoon(self.platoon.0, self.platoon.1);
         }
+        // Everyone around has their place from the first moment of the day.
+        self.ranks_go_on();
         true
     }
 
