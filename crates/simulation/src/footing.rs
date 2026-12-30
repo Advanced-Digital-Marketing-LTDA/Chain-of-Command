@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::terrain::Point;
 use crate::war::steps_in;
-use crate::{Cover, Ground, Terrain};
+use crate::{Cover, Ground, Land};
 
 /// What the ground under someone does for them in a fight.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,8 +76,8 @@ impl Footing {
     }
 
     /// Infantry here, which is harder to hit once it has dug in.
-    pub fn of_infantry(at: Point, digging: Digging) -> Self {
-        let footing = match Terrain::summa().fought_over(at) {
+    pub fn of_infantry(land: Land, at: Point, digging: Digging) -> Self {
+        let footing = match land.ground.fought_over(at) {
             Ground::Woods => Self::behind(Cover::Trees),
             // Walls stop most splinters.
             Ground::Village => Self::new(0.75, 0.3, 0.4),
@@ -85,13 +85,13 @@ impl Footing {
             Ground::Swamp => Self::new(0.7, 0.6, 0.6),
             Ground::Open | Ground::Ice | Ground::Road => Self::behind(Cover::None),
         };
-        let footing = if Terrain::is_on_a_hill(at) {
+        let footing = if land.ground.is_on_a_hill(at) {
             footing.and(UPHILL)
         } else {
             footing
         };
         let trench = Self::behind(Cover::Trench);
-        if Terrain::is_entrenched(at) {
+        if land.ground.is_entrenched(at) {
             footing.at_most(trench.hit, trench.shells)
         } else if digging.is_done() {
             let hit = (footing.hit * DUG_IN).max(trench.hit);
@@ -101,18 +101,18 @@ impl Footing {
         }
     }
 
-    pub fn of_tanks(at: Point) -> Self {
-        let footing = match Terrain::summa().fought_over(at) {
+    pub fn of_tanks(land: Land, at: Point) -> Self {
+        let footing = match land.ground.fought_over(at) {
             Ground::Woods | Ground::Village => Self::new(0.6, 1.5, 1.0),
             Ground::Swamp => Self::new(0.6, 1.0, 1.0),
             Ground::Open | Ground::Ice | Ground::Road => Self::EVEN,
         };
-        let footing = if Terrain::is_on_a_hill(at) {
+        let footing = if land.ground.is_on_a_hill(at) {
             footing.and(TANKS_UPHILL)
         } else {
             footing
         };
-        if Terrain::is_entrenched(at) {
+        if land.ground.is_entrenched(at) {
             footing.and(Self::new(1.0, TANKS_IN_WORKS, 1.0))
         } else {
             footing
@@ -127,7 +127,7 @@ mod tests {
 
     /// A place with this ground that is on a hill or not, away from trenches and roads.
     fn place(ground: Ground, hill: bool) -> Point {
-        let terrain = Terrain::summa();
+        let terrain = &Land::summa().setting().ground;
         let all = (0..70).flat_map(|east| (0..60).map(move |north| (east, north)));
         let mut points = all.map(|(east, north)| Point {
             east: east as f32 * 100.0 + 50.0,
@@ -135,16 +135,17 @@ mod tests {
         });
         let is_it = |at: &Point| {
             terrain.ground(*at) == ground
-                && Terrain::is_on_a_hill(*at) == hill
-                && !Terrain::is_entrenched(*at)
+                && Land::summa().ground.is_on_a_hill(*at) == hill
+                && !Land::summa().ground.is_entrenched(*at)
         };
         points.find(is_it).expect("there is some")
     }
 
     #[test]
     fn the_ground_helps_or_hinders_infantry_and_tanks() {
-        let infantry = |ground| Footing::of_infantry(place(ground, false), Digging::default());
-        let tanks = |ground| Footing::of_tanks(place(ground, false));
+        let infantry =
+            |ground| Footing::of_infantry(Land::summa(), place(ground, false), Digging::default());
+        let tanks = |ground| Footing::of_tanks(Land::summa(), place(ground, false));
         let normal = infantry(Ground::Swamp).hit;
         assert_eq!(infantry(Ground::Open).attack, 1.0);
         assert!(infantry(Ground::Open).hit > normal);
@@ -156,12 +157,15 @@ mod tests {
             assert!(tanks(ground).attack < 1.0 && tanks(ground).hit > 1.0);
         }
         assert!(tanks(Ground::Swamp).attack < 1.0 && tanks(Ground::Swamp).hit == 1.0);
-        let moving = |at| Footing::of_infantry(at, Digging::default());
+        let moving = |at| Footing::of_infantry(Land::summa(), at, Digging::default());
         for ground in [Ground::Open, Ground::Woods] {
             let (up, down) = (place(ground, true), place(ground, false));
             let (above, below) = (moving(up), moving(down));
             assert!(above.attack < below.attack && above.hit < below.hit);
-            let (above, below) = (Footing::of_tanks(up), Footing::of_tanks(down));
+            let (above, below) = (
+                Footing::of_tanks(Land::summa(), up),
+                Footing::of_tanks(Land::summa(), down),
+            );
             assert!(above.attack < below.attack && above.hit > below.hit);
         }
     }
@@ -176,8 +180,8 @@ mod tests {
         for ground in [Ground::Open, Ground::Woods, Ground::Swamp, Ground::Village] {
             let at = place(ground, false);
             let (before, after) = (
-                Footing::of_infantry(at, Digging::default()),
-                Footing::of_infantry(at, digging),
+                Footing::of_infantry(Land::summa(), at, Digging::default()),
+                Footing::of_infantry(Land::summa(), at, digging),
             );
             assert!(after.hit < before.hit && after.shells < 0.5 * before.shells);
             assert!(after.hit >= Cover::Trench.chance_left());
@@ -188,7 +192,9 @@ mod tests {
 
     #[test]
     fn a_shell_kills_fewer_men_where_there_is_cover() {
-        let left = |ground| Footing::of_infantry(place(ground, false), Digging::default()).shells;
+        let left = |ground| {
+            Footing::of_infantry(Land::summa(), place(ground, false), Digging::default()).shells
+        };
         assert_eq!(left(Ground::Open), 1.0);
         for (more, fewer) in [
             (Ground::Open, Ground::Woods),
@@ -217,11 +223,14 @@ mod tests {
             east: 3_050.0,
             north: 2_300.0,
         };
-        assert!(Terrain::is_entrenched(trench));
+        assert!(Land::summa().ground.is_entrenched(trench));
         let outside = place(Ground::Open, false);
-        let moving = |at| Footing::of_infantry(at, Digging::default());
+        let moving = |at| Footing::of_infantry(Land::summa(), at, Digging::default());
         assert!(moving(trench).hit < 0.5 * moving(outside).hit);
         assert!(moving(trench).shells < 0.1 * moving(outside).shells);
-        assert!(Footing::of_tanks(trench).hit < Footing::of_tanks(outside).hit);
+        assert!(
+            Footing::of_tanks(Land::summa(), trench).hit
+                < Footing::of_tanks(Land::summa(), outside).hit
+        );
     }
 }

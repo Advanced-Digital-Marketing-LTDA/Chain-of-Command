@@ -2,7 +2,7 @@
 
 use godot::prelude::*;
 use simulation::{
-    Arm, Command, Kit, Look, Post, Seat, SquadPost, SquadReport, SquadTask, War, Weapon,
+    Arm, Command, Kit, Look, Post, Seat, SquadPost, SquadReport, SquadTask, Terrain, War, Weapon,
 };
 
 use crate::{
@@ -347,7 +347,7 @@ impl WarSession {
         };
         if let Some(to) = order.task.place() {
             let at = self.drawn(to);
-            let point = land::point_under(at.x, at.y).within_the_map();
+            let point = Terrain::inside(land::point_under(at.x, at.y));
             described.set("to", map::vector(point.into()));
         }
         described

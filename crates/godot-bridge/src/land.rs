@@ -1,7 +1,7 @@
 //! The ground of the whole sector as it is drawn: in metres, with north towards +z and east towards -x.
 
 use godot::prelude::*;
-use simulation::{Ground, Place, Point, Spot, Strongpoint, Terrain};
+use simulation::{Ground, Land, Place, Point, Spot, Strongpoint, Terrain};
 
 use crate::map::place;
 use crate::{WarSession, buffer, own_number, standing_at};
@@ -16,6 +16,11 @@ const GROUNDS: [Ground; 6] = [
     Ground::Road,
 ];
 
+/// The ground that is drawn. Summa is the only Sector that can be played in so far.
+pub fn ground() -> &'static Terrain {
+    &Land::summa().setting().ground
+}
+
 /// Where something drawn at this x and z is on the map.
 pub fn point_under(x: f32, z: f32) -> Point {
     Point { east: -x, north: z }
@@ -23,7 +28,7 @@ pub fn point_under(x: f32, z: f32) -> Point {
 
 /// Where a point on the map is drawn, this far above the ground.
 pub fn drawn(point: Point, above: f32) -> Vector3 {
-    Vector3::new(-point.east, Terrain::height(point) + above, point.north)
+    Vector3::new(-point.east, ground().height(point) + above, point.north)
 }
 
 /// Turns a mesh that faces -z to look along a bearing in radians to the right of north.
@@ -36,7 +41,7 @@ const STEEPER: f32 = 3.0;
 
 /// How light the ground is here for its slope, where 1 is flat ground.
 fn slope_shade(east: i32, north: i32) -> f32 {
-    let height = |east, north| Terrain::height(Place { east, north }.into());
+    let height = |east, north| ground().height(Place { east, north }.into());
     let here = height(east, north);
     let falls = (here - height(east - 1, north)) + (here - height(east, north + 1));
     (1.0 + STEEPER * falls).clamp(0.6, 1.1)
@@ -53,7 +58,7 @@ impl WarSession {
     /// How high the ground is where something is drawn, by its x and z.
     #[func]
     fn ground_height(at: Vector2) -> f32 {
-        Terrain::height(point_under(at.x, at.y))
+        ground().height(point_under(at.x, at.y))
     }
 
     /// The heights of a square on the map, by its south-western corner: so many from west to east,
@@ -65,7 +70,7 @@ impl WarSession {
             east: corner.x + east,
             north: corner.y + north,
         };
-        let height = |place: Place| Terrain::height(place.into());
+        let height = |place: Place| ground().height(place.into());
         along()
             .flat_map(|north| along().map(move |east| (north, east)))
             .map(|(north, east)| height(place(north, east)))
@@ -78,10 +83,10 @@ impl WarSession {
     #[func]
     fn ground_picture(corner: Vector2i, side: i32, colors: PackedColorArray) -> PackedByteArray {
         let color_at = |point: Point| {
-            let ground = Terrain::exactly(point);
-            let kind = GROUNDS.iter().position(|it| *it == ground);
+            let kind_of_ground = ground().exactly(point);
+            let kind = GROUNDS.iter().position(|it| *it == kind_of_ground);
             let kind = kind.expect("every kind of ground has a color");
-            if ground != Ground::Road && Terrain::is_in_a_river(point) {
+            if kind_of_ground != Ground::Road && ground().is_in_a_river(point) {
                 colors[GROUNDS.len()]
             } else {
                 colors[kind]
@@ -111,7 +116,7 @@ impl WarSession {
     #[func]
     fn trees(corner: Vector2i, side: i32, pines: bool) -> PackedFloat32Array {
         const ONE_PINE_IN: f32 = 0.3;
-        let trees = Terrain::trees(place(corner), side).into_iter();
+        let trees = ground().trees(place(corner), side).into_iter();
         let wanted = trees.filter(|tree| (own_number(tree.z, tree.x) < ONE_PINE_IN) == pines);
         buffer(wanted.map(|tree| standing_at(tree.x, tree.z, tree.height)))
     }
@@ -119,14 +124,14 @@ impl WarSession {
     /// The same trees on the map, in metres from its south-western corner.
     #[func]
     fn tree_places(corner: Vector2i, side: i32) -> PackedVector2Array {
-        let trees = Terrain::trees(place(corner), side).into_iter();
+        let trees = ground().trees(place(corner), side).into_iter();
         trees.map(|tree| Vector2::new(-tree.x, tree.z)).collect()
     }
 
     /// One transform per house of the villages.
     #[func]
     fn house_transforms() -> Array<Transform3D> {
-        let houses = Terrain::houses().into_iter();
+        let houses = ground().houses().into_iter();
         houses
             .map(|house| Transform3D::new(Basis::IDENTITY, drawn(house, 0.0)))
             .collect()
@@ -137,23 +142,23 @@ impl WarSession {
     #[func]
     fn strongpoints() -> Array<Transform3D> {
         let transform = |part: Strongpoint| {
-            let middle = part.ground().drawn(Spot::new(0.0, 0.0));
+            let middle = part.site(Land::summa()).drawn(Spot::new(0.0, 0.0));
             let middle = Vector3::new(middle.x, 0.0, middle.z);
             Transform3D::new(facing(part.faces), middle)
         };
-        Terrain::strongpoints().map(transform).collect()
+        ground().strongpoints().map(transform).collect()
     }
 
     /// How long each of them is.
     #[func]
     fn strongpoint_widths() -> PackedFloat32Array {
-        Terrain::strongpoints().map(|part| part.width).collect()
+        ground().strongpoints().map(|part| part.width).collect()
     }
 
     /// Where the houses are on the map, in metres from its south-western corner.
     #[func]
     fn house_places() -> PackedVector2Array {
-        let houses = Terrain::houses().into_iter();
+        let houses = ground().houses().into_iter();
         houses.map(|at| Vector2::new(at.east, at.north)).collect()
     }
 }

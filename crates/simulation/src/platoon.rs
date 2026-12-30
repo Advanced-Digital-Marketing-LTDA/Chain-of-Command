@@ -12,7 +12,7 @@ use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, Scene, hits, metres, rounds, shots};
-use crate::{Place, SeededRandom, Terrain, UnitBattle};
+use crate::{Land, Place, SeededRandom, UnitBattle};
 
 /// A platoon that attacks gives up at these losses, and Soviets who defend run at theirs.
 pub(crate) const ATTACK_BREAKS_AT: f32 = 0.4;
@@ -26,6 +26,7 @@ const TANKS_AT_ATTACKERS: f32 = 9.0;
 /// Finns under a company commander, who move and fight as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Platoon {
+    pub(crate) land: Land,
     pub(crate) men: usize,
     pub(crate) at: Point,
     /// The rest of the way, with the next point last.
@@ -177,8 +178,9 @@ pub(crate) enum Outcome {
 }
 
 impl Platoon {
-    pub(crate) fn new(men: usize, at: Point, morale: Morale) -> Self {
+    pub(crate) fn new(land: Land, men: usize, at: Point, morale: Morale) -> Self {
         Self {
+            land,
             men,
             at,
             way: Vec::new(),
@@ -259,13 +261,13 @@ impl Platoon {
             self.way.clear();
             return;
         }
-        let way = Terrain::summa().route(self.at, to, Mover::Skis);
+        let way = self.land.ground.route(self.at, to, Mover::Skis);
         self.way = way.expect("skiers can go anywhere");
         self.way.reverse();
     }
 
     pub(crate) fn moves(&mut self, seconds: f32) {
-        self.at = advance(self.at, &mut self.way, Mover::Skis, seconds);
+        self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, seconds);
     }
 
     pub(crate) fn is_on_the_way(&self) -> bool {
@@ -280,7 +282,7 @@ impl Platoon {
     }
 
     fn footing(&self) -> Footing {
-        Footing::of_infantry(self.at, self.digging)
+        Footing::of_infantry(self.land, self.at, self.digging)
     }
 
     /// Whether it stands in a prepared trench or has dug its own holes.
@@ -290,7 +292,7 @@ impl Platoon {
 
     /// Whether it stands in a prepared trench instead of on its way somewhere.
     pub(crate) fn is_entrenched(&self) -> bool {
-        self.way.is_empty() && Terrain::is_entrenched(self.at)
+        self.way.is_empty() && self.land.ground.is_entrenched(self.at)
     }
 
     pub(crate) fn is_attacked_by(
@@ -449,7 +451,7 @@ impl Platoon {
             north: self.at.north + metres,
             ..self.at
         };
-        self.sets_out(back.within_the_map());
+        self.sets_out(self.land.ground.within(back));
     }
 
     /// Without a fight, men calm down after a while, and those who ran come back. Returns whether the
@@ -806,9 +808,9 @@ mod tests {
 
     #[test]
     fn a_platoon_whose_men_have_all_run_gathers_behind_once_they_are_calm() {
-        let post = Point::from(Terrain::SUMMA_VILLAGE);
+        let post = Point::from(Land::summa().ground.towns[0]);
         let usual = Morale::usual(50, 1.0);
-        let mut platoon = Platoon::new(30, post, usual);
+        let mut platoon = Platoon::new(Land::summa(), 30, post, usual);
         platoon.men_run(30);
         platoon.flees = true;
         platoon.runs(800.0);
@@ -826,12 +828,13 @@ mod tests {
             east: east as f32,
             north: 1_900.0,
         });
-        let mut there = anywhere
-            .filter(|at| Terrain::summa().ground(*at) == ground && !Terrain::is_entrenched(*at));
+        let mut there = anywhere.filter(|at| {
+            Land::summa().ground.ground(*at) == ground && !Land::summa().ground.is_entrenched(*at)
+        });
         let at = there.next().expect("there is some");
         let attack = |seed| {
             let random = &mut SeededRandom::new(seed);
-            let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+            let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
             platoon.is_attacked_by(0, Attackers::new(50, 0), 0, true, POOR, random);
             let mut now = 0;
             while platoon.fights_on(now, Odds::EVEN, random).is_none() {
@@ -850,8 +853,8 @@ mod tests {
 
     #[test]
     fn men_behind_their_tanks_hit_more_and_are_hit_less() {
-        let at = Point::from(Terrain::SUMMA_VILLAGE);
-        let platoon = Platoon::new(40, at, Morale::usual(50, 1.0));
+        let at = Point::from(Land::summa().ground.towns[0]);
+        let platoon = Platoon::new(Land::summa(), 40, at, Morale::usual(50, 1.0));
         let soviets = Attackers::new(50, 3);
         let alone = platoon.odds_against(soviets, POOR);
         let behind = Attackers {
@@ -871,11 +874,11 @@ mod tests {
 
     #[test]
     fn an_attack_that_is_seen_late_costs_fewer_men() {
-        let at = Point::from(Terrain::SUMMA_VILLAGE);
+        let at = Point::from(Land::summa().ground.towns[0]);
         let losses = |seen_from: f32| -> usize {
             let attack = |seed| {
                 let random = &mut SeededRandom::new(seed);
-                let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+                let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
                 platoon.at.north += 110.0;
                 platoon.attacks(0, Attackers::new(45, 0), at, seen_from, POOR);
                 while platoon.fights_on(0, Odds::EVEN, random).is_none() {}
@@ -890,8 +893,8 @@ mod tests {
     #[test]
     fn a_platoon_that_attacks_lone_tanks_has_to_destroy_them() {
         let random = &mut SeededRandom::new(1);
-        let at = Point::from(Terrain::SUMMA_VILLAGE);
-        let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+        let at = Point::from(Land::summa().ground.towns[0]);
+        let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
         platoon.attacks(0, Attackers::new(0, 1), at, 0.0, POOR);
         let outcome = loop {
             if let Some(outcome) = platoon.fights_on(0, Odds::EVEN, random) {
@@ -905,13 +908,19 @@ mod tests {
     /// Men lost by a platoon in the open woods and by fifty Soviets who attack it, and how often it is
     /// overrun, over many fights.
     fn costs(ours: FinnishDrill, theirs: SovietDrill, tanks: usize) -> (usize, usize, usize) {
-        let at = Point::from(Terrain::SUMMA_VILLAGE);
+        let at = Point::from(Land::summa().ground.towns[0]);
         costs_at(at, 50, ours, theirs, tanks)
     }
 
     /// The same in a trench with two bunkers, against eighty Soviets.
     fn costs_in_a_trench(theirs: SovietDrill) -> (usize, usize, usize) {
-        costs_at(Point::from(Terrain::TRENCHES[0][0]), 80, POOR, theirs, 0)
+        costs_at(
+            Point::from(Land::summa().ground.trenches[0][0]),
+            80,
+            POOR,
+            theirs,
+            0,
+        )
     }
 
     fn costs_at(
@@ -924,7 +933,7 @@ mod tests {
         let mut costs = (0, 0, 0);
         for seed in 0..2_000 {
             let random = &mut SeededRandom::new(seed);
-            let mut platoon = Platoon::new(30, at, Morale::usual(50, 1.0));
+            let mut platoon = Platoon::new(Land::summa(), 30, at, Morale::usual(50, 1.0));
             let soviets = Attackers {
                 drill: theirs,
                 ..Attackers::new(attackers, tanks)
@@ -988,11 +997,11 @@ mod tests {
 
     #[test]
     fn a_platoon_that_goes_around_loses_fewer_men() {
-        let at = Point::from(Terrain::SUMMA_VILLAGE);
+        let at = Point::from(Land::summa().ground.towns[0]);
         let losses = |drill: FinnishDrill| -> usize {
             let attack = |seed| {
                 let random = &mut SeededRandom::new(seed);
-                let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+                let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
                 platoon.at.north += 110.0;
                 platoon.attacks(0, Attackers::new(30, 0), at, 110.0, drill);
                 while platoon.fights_on(0, Odds::EVEN, random).is_none() {}
@@ -1014,8 +1023,8 @@ mod tests {
                 strikes_back,
                 ..POOR
             };
-            let at = Point::from(Terrain::SUMMA_VILLAGE);
-            let mut platoon = Platoon::new(men, at, Morale::usual(50, 1.0));
+            let at = Point::from(Land::summa().ground.towns[0]);
+            let mut platoon = Platoon::new(Land::summa(), men, at, Morale::usual(50, 1.0));
             let random = &mut SeededRandom::new(1);
             let soviets = Attackers::new(50, 0);
             platoon.is_attacked_by(0, soviets, 0, false, drill, random);
@@ -1032,8 +1041,8 @@ mod tests {
         let mut fallen = [0; 2];
         for seed in 0..60 {
             let random = &mut SeededRandom::new(seed);
-            let at = Point::from(Terrain::SUMMA_VILLAGE);
-            let mut platoon = Platoon::new(PLATOON, at, Morale::usual(50, 1.0));
+            let at = Point::from(Land::summa().ground.towns[0]);
+            let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
             let soviets = Attackers::new(50, 0);
             if storms {
                 let from = Point {

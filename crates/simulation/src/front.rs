@@ -3,36 +3,28 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::SQUADS;
+use crate::bearings::Bearings;
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
+use crate::ranks::{Rank, left_in};
 use crate::site::SOUTH;
 use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
+use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
+use crate::whole_front::WholeFront;
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
     Priority, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task,
     Terrain, UnitBattle, War, Works,
 };
 
-/// The player leads the platoon by the main road, in the company in front of Summa.
-const PLATOON: (usize, usize) = (4, 0);
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
-/// Trenches of the support line, where a platoon goes that has lost its own.
-const BEHIND: [Place; 2] = [
-    Place {
-        east: 3_300,
-        north: 3_800,
-    },
-    Place {
-        east: 2_300,
-        north: 3_850,
-    },
-];
 /// With fewer men than this, a Replacement leads another platoon.
 const ENOUGH_TO_LEAD: usize = 8;
 
@@ -93,11 +85,13 @@ pub struct Front {
     pub(crate) war: War,
     pub(crate) sector: Sector,
     general: General,
+    /// The Sectors beside this one, if the whole front is played.
+    others: Option<WholeFront>,
     /// The platoon's company, and which of its platoons it is.
-    platoon: (usize, usize),
+    pub(crate) platoon: (usize, usize),
     at: Point,
-    /// Whether the platoon fights the group that it met in the sector.
-    is_met: bool,
+    /// The group that the platoon has met in the sector and fights.
+    pub(crate) met: Option<usize>,
     /// The ground that the platoon is on.
     pub(crate) site: Site,
     /// Every strongpoint of the sector, as the platoon left it.
@@ -126,58 +120,118 @@ pub struct Front {
     pub(crate) neighbours: Vec<Neighbour>,
     /// Everyone else close by, who can fight anyone they see.
     pub(crate) bands: Vec<Band>,
+    /// Everyone near the player who is in none of these.
+    pub(crate) ranks: Vec<Rank>,
 }
 
 impl Front {
     pub fn new(seed: u64) -> Self {
+        Self::on(Land::summa(), seed)
+    }
+
+    fn on(land: Land, seed: u64) -> Self {
         let mut random = SeededRandom::new(seed);
-        let mut sector = Sector::new(random.next_u64());
+        let mut sector = Sector::at(land, random.next_u64());
         let general = General::new(&mut sector);
-        sector.take_by_hand(PLATOON, sector.platoon(PLATOON).at);
-        Self::with(random, sector, general, Seat::Platoon(PLATOON.0, PLATOON.1))
+        let (unit, index) = land.finns.player;
+        sector.take_by_hand((unit, index), sector.platoon((unit, index)).at);
+        Self::with(random, sector, general, Seat::Platoon(unit, index))
     }
 
     /// The same battle for a player who begins as the leader of a squad.
     pub fn of_a_squad_leader(seed: u64) -> Self {
-        let mut front = Self::new(seed);
-        front.take(Seat::Squad(PLATOON.0, PLATOON.1, 1));
-        front
+        Self::at_a_post(seed, Post::SquadLeader)
     }
 
     /// The same battle for a player who begins as the Branch General.
     pub fn of_a_general(seed: u64) -> Self {
-        let sector = Sector::new(seed);
-        let general = General::who_waits(&sector);
-        Self::with(
-            SeededRandom::new(seed),
-            sector,
-            general,
-            Seat::BranchGeneral,
-        )
+        Self::at_a_post(seed, Post::BranchGeneral)
+    }
+
+    /// The same battle for a player who begins at this Post.
+    pub fn at_a_post(seed: u64, post: Post) -> Self {
+        Self::at_a_post_on(Land::summa(), seed, post)
+    }
+
+    fn at_a_post_on(land: Land, seed: u64, post: Post) -> Self {
+        match post {
+            Post::PlatoonLeader => Self::on(land, seed),
+            Post::SquadLeader => {
+                let mut front = Self::on(land, seed);
+                let (unit, index) = front.platoon;
+                front.take(Seat::Squad(unit, index, 1));
+                front
+            }
+            Post::BranchGeneral => {
+                let sector = Sector::at(land, seed);
+                let general = General::who_waits(&sector);
+                let random = SeededRandom::new(seed);
+                Self::with(random, sector, general, Seat::BranchGeneral)
+            }
+        }
+    }
+
+    /// The player's battle is one of many that go on side by side, at this place in their line.
+    pub fn of_many(seed: u64, post: Post, line: &[Bearings], own: usize) -> Self {
+        let others = WholeFront::new(seed, line, Some(own));
+        let mut front = Self::at_a_post_on(others.land(own), seed, post);
+        front.others = Some(others);
+        front.others_go_along();
+        front
+    }
+
+    /// Every other Sector, if the whole front is played.
+    pub fn other_sectors(&self) -> Option<&WholeFront> {
+        self.others.as_ref()
+    }
+
+    /// The history of a whole front would grow without end, so only its last day is kept.
+    fn forgets_what_is_long_over(&mut self) {
+        if self.others.is_some() {
+            self.sector.forgets_all_but_the_last_day();
+        }
+    }
+
+    /// The rest of the front gets as far as the player's Sector has.
+    pub(crate) fn others_go_along(&mut self) {
+        if let Some(others) = &mut self.others {
+            others.go_along(&mut self.sector);
+        }
     }
 
     fn with(mut random: SeededRandom, sector: Sector, general: General, seat: Seat) -> Self {
-        let at = sector.platoon(PLATOON).at;
+        let land = sector.land;
+        let player = land.finns.player;
+        let at = sector.platoon(player).at;
         let relations = Relations::new(random.next_u64());
-        let platoon = sector.platoon(PLATOON);
-        let morale = (platoon.morale, usual_morale(&relations, &sector, PLATOON.0));
+        let platoon = sector.platoon(player);
+        let morale = (platoon.morale, usual_morale(&relations, &sector, player.0));
         let new = (Skills::OF_A_NEW_FINN, 0.0);
-        let war = War::in_the_sector(random.next_u64(), 0, platoon.men(), morale, relations, new);
+        let war = War::in_the_sector(
+            land,
+            random.next_u64(),
+            0,
+            platoon.men(),
+            morale,
+            relations,
+            new,
+        );
         let built = |part: Strongpoint| {
-            let site = Site::strongpoint(part.at);
+            let site = Site::strongpoint(land, part.at);
             (site, Works::on(site))
         };
         let mut front = Self {
             random,
             war,
             general,
-            platoon: PLATOON,
+            others: None,
+            platoon: player,
             at,
-            is_met: false,
-            site: Site::strongpoint(at),
-            strongpoints: Terrain::strongpoints().map(built).collect(),
+            met: None,
+            site: Site::strongpoint(land, at),
+            strongpoints: land.ground.own_strongpoints().map(built).collect(),
             home: at,
-            post: sector.units()[PLATOON.0].post(PLATOON.1),
+            post: sector.units()[player.0].post(player.1),
             follows: None,
             way: Vec::new(),
             out_of_sight_until: 0,
@@ -189,6 +243,7 @@ impl Front {
             close_by: CloseBy::default(),
             neighbours: Vec::new(),
             bands: Vec::new(),
+            ranks: Vec::new(),
             sector,
         };
         front.starts_with_what_there_is();
@@ -216,19 +271,19 @@ impl Front {
 
     /// Where the Platoon Leader is on the map.
     pub fn leader_place(&self) -> Place {
-        self.leader_at().within_the_map().into()
+        Terrain::inside(self.leader_at()).into()
     }
 
     /// Where the player is on the map, if they lead a platoon or a squad.
     pub fn player_place(&self) -> Place {
         let spot = self.war.battle().player().spot;
-        self.site.point(spot).within_the_map().into()
+        Terrain::inside(self.site.point(spot)).into()
     }
 
     /// Where the middle of this squad is on the map, if anyone is left of it.
     pub fn squad_place(&self, squad: usize) -> Option<Place> {
         let middle = self.war.battle().middle_of(squad)?;
-        Some(self.site.point(middle).within_the_map().into())
+        Some(Terrain::inside(self.site.point(middle)).into())
     }
 
     fn leader_at(&self) -> Point {
@@ -301,7 +356,7 @@ impl Front {
         self.player_sees_strangers();
         let hit = self.war.shoots(aim, others);
         self.player_shots_arrive();
-        self.others_lose(hit)
+        self.hits(hit)
     }
 
     /// The same for a player who looks over their rifle.
@@ -309,11 +364,11 @@ impl Front {
         self.player_sees_strangers();
         let hit = self.war.fires(look, others);
         self.player_shots_arrive();
-        self.others_lose(hit)
+        self.hits(hit)
     }
 
-    fn others_lose(&mut self, hit: Option<Hit>) -> Option<Hit> {
-        hit.inspect(|hit| self.sector.is_shot(*hit))
+    fn hits(&mut self, hit: Option<Hit>) -> Option<Hit> {
+        hit.inspect(|hit| self.others_lose(*hit))
     }
 
     pub fn command(&mut self, command: Command) {
@@ -327,8 +382,16 @@ impl Front {
                 self.way.clear();
                 self.war.command(command);
             }
-            _ => self.war.command(command),
+            _ => self.with_the_trace(|war| war.command(command)),
         }
+    }
+
+    /// The platoon does something that belongs into the trace, which the sector keeps.
+    fn with_the_trace<T>(&mut self, does: impl FnOnce(&mut War) -> T) -> T {
+        std::mem::swap(&mut self.sector.trace, &mut self.war.trace);
+        let result = does(&mut self.war);
+        std::mem::swap(&mut self.sector.trace, &mut self.war.trace);
+        result
     }
 
     fn marches(&mut self, to: Point) {
@@ -336,12 +399,16 @@ impl Front {
         if battle.is_attacked() || battle.leader().fallen || self.war.ending().is_some() {
             return;
         }
-        let from = self.leader_at().within_the_map();
-        let way = Terrain::summa().route(from, to.within_the_map(), Mover::Skis);
+        let from = Terrain::inside(self.leader_at());
+        let way = self
+            .sector
+            .land
+            .ground
+            .route(from, Terrain::inside(to), Mover::Skis);
         self.way = way.expect("skiers can go anywhere");
         self.way.reverse();
         for squad in 0..self.war.battle().squads() {
-            self.war.command(Command::CallSquad(squad));
+            self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
         }
     }
 
@@ -376,7 +443,9 @@ impl Front {
 
     pub fn command_sector(&mut self, command: SectorCommand) {
         if !self.is_led() {
+            self.sector.trace.acts_as_the_player();
             self.sector.command(command);
+            self.sector.trace.has_acted();
         }
     }
 
@@ -505,9 +574,13 @@ impl Front {
         let was_led = self.is_led();
         self.leaves_the_neighbours();
         self.remembers_the_player();
+        self.sector.trace.is_over(Thing::PlayerTookOver);
         let (Seat::Platoon(unit, index) | Seat::Squad(unit, index, _)) = seat else {
             self.leaves_the_platoon();
+            // Nobody sees where they go from now on.
+            self.ranks.clear();
             self.seat = seat;
+            self.sector.player_takes_over(Who::General);
             return;
         };
         let is_the_same = self.platoon == (unit, index);
@@ -531,6 +604,21 @@ impl Front {
             }
         };
         self.is_lined_up = false;
+        let (unit, index) = self.platoon;
+        match self.seat {
+            Seat::Squad(_, _, squad) => {
+                self.sector
+                    .player_takes_over(Who::Squad(unit, index, squad));
+            }
+            _ if was_led && is_the_same => {
+                self.sector.player_takes_over(Who::Platoon(unit, index));
+            }
+            _ => {}
+        }
+        self.war.battle.departed = Default::default();
+        if !was_led {
+            self.ranks_go_on();
+        }
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -597,11 +685,15 @@ impl Front {
     }
 
     fn leaves_the_platoon(&mut self) {
+        let (unit, index) = self.platoon;
+        let group = self.met.filter(|_| !self.awaits_a_wave());
+        let left = left_in(self.war.battle(), &self.site);
+        self.leave_the_fight(group, unit * crate::PLATOONS + index, left);
         if self.war.ending().is_none() {
             self.tell_the_sector();
             self.sector.takes_over(self.platoon);
         }
-        self.is_met = false;
+        self.met = None;
         self.way.clear();
         self.war.is_led_by_the_player();
         self.war.is_on_the_way(None);
@@ -639,6 +731,7 @@ impl Front {
         let (at, men, morale) = (its.at, its.everyone(), its.morale);
         self.sector.take_by_hand(platoon, at);
         self.war = War::in_the_sector(
+            self.sector.land,
             self.random.next_u64(),
             self.sector.steps(),
             men,
@@ -649,8 +742,13 @@ impl Front {
         self.starts_with_what_there_is();
         self.home = self.sector.units()[platoon.0].post(platoon.1);
         (self.post, self.follows) = (self.home, None);
-        self.site = Site::in_the_country(at, SOUTH);
+        self.site = Site::in_the_country(self.sector.land, at, SOUTH);
         self.goes_on_from(at);
+        let who = (Side::Finns, platoon.0 * crate::PLATOONS + platoon.1);
+        if let Some((men, _)) = self.takes_from_the_ranks(who) {
+            let men: Vec<Spot> = men.into_iter().map(|at| self.site.spot(at)).collect();
+            self.war.battle.begins_from(Side::Finns, (&men, &[]));
+        }
     }
 
     /// The platoon stands here now, and nobody is fighting it.
@@ -660,7 +758,7 @@ impl Front {
         self.goes_to(ground);
         self.war.forms_up();
         self.way.clear();
-        self.is_met = false;
+        self.met = None;
         self.out_of_sight_until = 0;
     }
 
@@ -670,12 +768,12 @@ impl Front {
         let mut strongpoints = self.strongpoints.iter().map(|(site, _)| *site);
         if let Some(site) = strongpoints.find(near) {
             site
-        } else if Terrain::is_entrenched(at) {
-            let site = Site::strongpoint(at);
+        } else if self.sector.land.ground.is_entrenched(at) {
+            let site = Site::strongpoint(self.sector.land, at);
             self.strongpoints.push((site, Works::on(site)));
             site
         } else {
-            Site::in_the_country(at, SOUTH)
+            Site::in_the_country(self.sector.land, at, SOUTH)
         }
     }
 
@@ -724,9 +822,13 @@ impl Front {
         self.neighbours_tell_the_sector();
         // A fight that begins now counts only those who are still there.
         self.bands_lose_their_fallen();
+        self.counts_who_waits();
         self.step_the_sector();
         let is_time_to_look = self.sector.steps().is_multiple_of(UnitBattle::PIECE);
         if is_time_to_look {
+            self.leaves_old_neighbours();
+            self.keeps_the_bands();
+            self.ranks_go_on();
             self.looks_for_bands();
         }
         self.neighbours_go_on();
@@ -744,14 +846,20 @@ impl Front {
         }
         self.far_shells_arrive();
         self.player_sees_strangers();
-        alerts.extend(self.war.step());
+        self.sector.soviets_are_close_to(self.platoon);
+        self.wave_sets_out();
+        alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
+        let departed = std::mem::take(&mut self.war.battle.departed);
+        if let Some(group) = self.met {
+            self.departed_walk_on(group, departed, self.site);
+        }
         if let Some(gun) = self.war.battle().works().tank_gun {
             self.sector.tank_gun_goes_by_hand(line, gun);
         }
         let site = self.site;
         self.war.stays_within(|spot| {
-            let (point, nearest) = (site.point(spot), site.point(spot).within_the_map());
+            let (point, nearest) = (site.point(spot), Terrain::inside(site.point(spot)));
             if point == nearest {
                 spot
             } else {
@@ -772,7 +880,7 @@ impl Front {
                 self.war.loses_its_line();
             }
         } else if self.sector.winner().is_some() {
-            self.war.is_over();
+            self.with_the_trace(War::is_over);
             alerts.push(Alert::BattleOver);
         } else if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.tell_the_sector();
@@ -814,7 +922,8 @@ impl Front {
             return Vec::new();
         }
         let alerts = self.sector.step();
-        let news = self.war.goes_on_without_the_player();
+        self.others_go_along();
+        let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
     }
@@ -835,7 +944,11 @@ impl Front {
         self.counts_the_rounds();
         if self.war.asked_for_supplies() {
             let first = SectorCommand::Prioritise(self.platoon.0, Priority::High);
+            let platoon = Who::Platoon(self.platoon.0, self.platoon.1);
+            let told = self.sector.trace.why(Thing::Told(platoon));
+            self.sector.trace.acts_on(told);
             self.sector.command(first);
+            self.sector.trace.has_acted();
         }
         let is_quiet = !self.war.battle().is_attacked();
         if !is_quiet || !self.sector.steps().is_multiple_of(FILLS_POCKETS_EVERY) {
@@ -844,7 +957,7 @@ impl Front {
         self.war.battle.fill_their_pockets();
         let men = self.sector.men_join_by_hand();
         if men > 0 {
-            self.war.new_men_arrive(men);
+            self.with_the_trace(|war| war.new_men_arrive(men));
             self.sector.reserve_joins(self.platoon, men);
             alerts.push(Alert::NewMenArrived);
         }
@@ -871,6 +984,7 @@ impl Front {
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }
+        self.others_go_along();
     }
 
     /// The sector knows where the platoon is, and how many are left on both sides.
@@ -880,9 +994,9 @@ impl Front {
         self.at = if holds_a_strongpoint {
             self.site.line()
         } else {
-            self.site.point(battle.middle()).within_the_map()
+            Terrain::inside(self.site.point(battle.middle()))
         };
-        let soviets = self.is_met.then(|| battle.wave_left());
+        let soviets = self.met.map(|_| battle.wave_left());
         self.sector
             .goes_by_hand(self.platoon, (battle, self.at), soviets);
         let is_out_of_sight = self.sector.steps() < self.out_of_sight_until;
@@ -908,9 +1022,8 @@ impl Front {
             return;
         }
         match encounter {
-            Some(met) if !self.is_met => {
+            Some(met) if self.met.is_none() => {
                 self.faces(met.at);
-                self.band_joins_the_fight(met.group, met.barrage);
                 let fire = self.sector.fire_of(self.platoon);
                 self.war.battle.soviets_come_with(fire.theirs);
                 if met.they_stay {
@@ -921,13 +1034,13 @@ impl Front {
                 } else {
                     self.war.is_attacked_by(met.soviets, met.barrage);
                 }
-                self.is_met = true;
+                self.met = Some(met.group);
             }
             Some(_) => {
                 self.sector.wins_by_hand(self.platoon);
-                self.is_met = false;
+                self.met = None;
             }
-            None => self.is_met = false,
+            None => self.met = None,
         }
     }
 
@@ -936,7 +1049,7 @@ impl Front {
     fn faces(&mut self, soviets: Point) {
         let bearing = Site::bearing(self.at, soviets);
         if !self.site.is_built || is_from_the_side(&self.site, bearing) {
-            self.goes_to(Site::in_the_country(self.at, bearing));
+            self.goes_to(Site::in_the_country(self.sector.land, self.at, bearing));
         }
     }
 
@@ -944,7 +1057,7 @@ impl Front {
     pub(crate) fn ground_facing(&mut self, at: Point, bearing: f32) -> Site {
         let ground = self.ground_at(at);
         if !ground.is_built || is_from_the_side(&ground, bearing) {
-            Site::in_the_country(at, bearing)
+            Site::in_the_country(self.sector.land, at, bearing)
         } else {
             ground
         }
@@ -955,10 +1068,10 @@ impl Front {
         self.out_of_sight_until = self.sector.steps() + LOSE_SIGHT_FOR;
         self.tell_the_sector();
         let is_overrun = parted == Parted::Overrun;
-        self.is_met = false;
+        self.met = None;
         if !self.sector.parts_by_hand(self.platoon, is_overrun) {
             // Surrounded, they gave up.
-            self.war.is_wiped_out();
+            self.with_the_trace(War::is_wiped_out);
             alerts.push(Alert::BattleOver);
         }
     }
@@ -988,7 +1101,7 @@ impl Front {
             }
         }
         let is_on_the_way = !self.site.is_built || !self.way.is_empty();
-        let ground = Terrain::summa().ground(here.within_the_map());
+        let ground = self.sector.land.ground.ground(Terrain::inside(here));
         let pace = ground.pace(Mover::Skis).filter(|_| is_on_the_way);
         self.war.is_on_the_way(pace.map(crate::battle::pace));
         let is_off = if self.site.is_built {
@@ -1001,7 +1114,11 @@ impl Front {
                 |site: &Site| *site != self.site && site.line().distance(here) <= TAKES_UP_WITHIN;
             let mut strongpoints = self.strongpoints.iter().map(|(site, _)| *site);
             let to = strongpoints.find(close);
-            self.goes_to(to.unwrap_or(Site::in_the_country(here, self.site.facing())));
+            self.goes_to(to.unwrap_or(Site::in_the_country(
+                self.sector.land,
+                here,
+                self.site.facing(),
+            )));
         }
     }
 
@@ -1016,7 +1133,7 @@ impl Front {
         if !self.way.is_empty() {
             return;
         }
-        let (post, here) = (self.belongs_at(), self.leader_at().within_the_map());
+        let (post, here) = (self.belongs_at(), Terrain::inside(self.leader_at()));
         // Nobody leaves their line because Soviets come closer.
         let there = if here.distance(post) <= TAKES_UP_WITHIN {
             post
@@ -1024,7 +1141,7 @@ impl Front {
             self.free_line(post)
         };
         if here.distance(there) > TAKES_UP_THE_LINE_WITHIN {
-            let way = Terrain::summa().route(here, there, Mover::Skis);
+            let way = self.sector.land.ground.route(here, there, Mover::Skis);
             self.way = way.expect("skiers can go anywhere");
             self.way.reverse();
             self.is_lined_up = false;
@@ -1040,10 +1157,11 @@ impl Front {
 
     /// This line, or the first one behind it without Soviets close by.
     fn free_line(&self, own: Point) -> Point {
-        let mut lines = std::iter::once(own).chain(BEHIND.map(Point::from));
+        let behind = self.sector.land.finns.behind.iter();
+        let mut lines = std::iter::once(own).chain(behind.map(|at| Point::from(*at)));
         lines
             .find(|at| !self.sector.soviets_within(TOO_CLOSE, *at))
-            .unwrap_or(Terrain::HEADQUARTERS.into())
+            .unwrap_or(self.sector.land.ground.headquarters.into())
     }
 
     /// The platoon stays where it is, and the ground around it becomes this one.
@@ -1061,7 +1179,9 @@ impl Front {
         self.war.is_measured_from(&self.site, &to, works);
         self.war.has_a_tank_gun(tank_gun);
         self.site = to;
-        let metres = to.line().distance(Terrain::HEADQUARTERS.into()) as u32;
+        let metres = to
+            .line()
+            .distance(self.sector.land.ground.headquarters.into()) as u32;
         let is_home = to.is_built && to.line().distance(self.home) < 1.0;
         self.war
             .is_away_from_its_wire((!is_home).then_some(metres.max(100)));
@@ -1104,7 +1224,8 @@ impl Front {
         let post = company.post(index);
         if post.distance(self.post) > ELSEWHERE {
             self.post = post;
-            self.war.is_sent(company.task_of(index), PASSED_ON);
+            let task = company.task_of(index);
+            self.with_the_trace(|war| war.is_sent(task, PASSED_ON));
         }
         let now = self.war.steps();
         let written_at = self.war.dispatches().order(now).written_at;
@@ -1113,9 +1234,9 @@ impl Front {
         if self.follows != Some(written_at) {
             self.follows = Some(written_at);
             if !is_there {
-                let way = Terrain::summa().route(self.at, there, Mover::Skis);
+                let way = self.sector.land.ground.route(self.at, there, Mover::Skis);
                 let way = way.expect("skiers can go anywhere");
-                let takes = steps_in(seconds_for(self.at, &way) as u64);
+                let takes = steps_in(seconds_for(self.sector.land, self.at, &way) as u64);
                 self.war.has_time_until(now + 2 * takes + TIME_TO_SET_OUT);
             }
         }
@@ -1132,6 +1253,7 @@ impl Front {
             return false;
         };
         self.leaves_the_neighbours();
+        self.ranks.clear();
         self.remembers_the_player();
         let squad = self.squad_tomorrow();
         while !self.sector.is_day_over() {
@@ -1141,6 +1263,7 @@ impl Front {
             return false;
         }
         self.others_mend_their_wire();
+        self.forgets_what_is_long_over();
         self.general.plan_the_day(&mut self.sector);
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
@@ -1148,7 +1271,7 @@ impl Front {
             let men = self.sector.platoon(self.platoon).men();
             let usual = usual_morale(&relations, &self.sector, self.platoon.0);
             self.counts_the_rounds();
-            self.war.goes_on(men, usual, relations);
+            self.platoon_goes_on(men, usual, relations);
         } else {
             self.takes_up_a_line(relations);
         }
@@ -1194,6 +1317,7 @@ impl Front {
             return false;
         }
         self.others_mend_their_wire();
+        self.forgets_what_is_long_over();
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();
         }
@@ -1202,10 +1326,21 @@ impl Front {
         let men = self.sector.platoon(self.platoon).everyone();
         let usual = usual_morale(&relations, &self.sector, self.platoon.0);
         self.counts_the_rounds();
-        self.war.goes_on(men, usual, relations);
+        self.platoon_goes_on(men, usual, relations);
         self.follows = None;
         self.fell_today.clear();
         true
+    }
+
+    /// The same platoon on a new day, with what the last one has done to its trust.
+    fn platoon_goes_on(&mut self, men: usize, usual: Morale, relations: Relations) {
+        let before = *self.war.relations();
+        self.war.goes_on(men, usual, relations);
+        self.with_the_trace(|war| {
+            let night = war.trace.why(Thing::Day);
+            war.trust_changes(&before, &night);
+            war.trace.squads_are_new();
+        });
     }
 
     fn takes_up_a_line(&mut self, relations: Relations) {
@@ -1225,6 +1360,7 @@ impl Front {
         let left = self.war.battle().works().clone();
         self.leaves_works(left);
         self.war = War::in_the_sector(
+            self.sector.land,
             self.random.next_u64(),
             self.sector.steps(),
             men,
@@ -1233,13 +1369,13 @@ impl Front {
             self.war.leader_tomorrow(),
         );
         self.starts_with_what_there_is();
-        self.is_met = false;
+        self.met = None;
         self.settles_at(self.at);
     }
 
     /// The platoon has its line here from now on.
     fn settles_at(&mut self, at: Point) {
-        let site = Site::strongpoint(at);
+        let site = Site::strongpoint(self.sector.land, at);
         self.strongpoints
             .retain(|(other, _)| *other == site || other.line().distance(at) > TAKES_UP_WITHIN);
         if self.strongpoints.iter().all(|(other, _)| *other != site) {
@@ -1251,7 +1387,7 @@ impl Front {
         self.way.clear();
         self.follows = None;
         // The battle there has begun with works as good as new.
-        self.site = Site::in_the_country(at, SOUTH);
+        self.site = Site::in_the_country(self.sector.land, at, SOUTH);
         self.goes_to(site);
     }
 }
@@ -1269,20 +1405,36 @@ fn usual_morale(relations: &Relations, sector: &Sector, company: usize) -> Moral
 }
 
 #[cfg(test)]
+impl Front {
+    /// It is this late, and nobody attacks.
+    pub(crate) fn without_soviets_at(mut self, now: u64) -> Self {
+        self.sector.steps = now;
+        self.war.goes_on_at(now);
+        for group in &mut self.sector.army.groups {
+            (group.men, group.tanks) = (0, 0);
+        }
+        self
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The platoon by the main road, in the company in front of Summa.
+    const PLATOON: (usize, usize) = (4, 0);
     use crate::platoon::Attackers;
 
     #[test]
     fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
         let mut front = Front::new(1);
-        front.is_met = true;
-        front.at = Point::from(crate::Terrain::HEADQUARTERS);
+        front.met = Some(0);
+        front.at = Point::from(crate::Land::summa().ground.headquarters);
         front.sector.let_go(PLATOON);
         front.takes_up_a_line(Relations::new(1));
         assert_eq!(front.platoon, PLATOON);
         let platoon = front.sector.platoon(PLATOON);
-        assert!(platoon.by_hand && !front.is_met);
+        assert!(platoon.by_hand && front.met.is_none());
         assert_eq!(platoon.at, front.sector.units()[4].post(0));
         assert_eq!(front.at, platoon.at);
         assert_eq!(front.war.battle().alive(), platoon.men());
@@ -1549,7 +1701,8 @@ mod tests {
             while front.war.ending().is_none() {
                 front.step();
                 let fight = front.sector.platoon(PLATOON).fight.as_ref();
-                let Some(fight) = fight.filter(|_| front.is_met && front.can_switch()) else {
+                let Some(fight) = fight.filter(|_| front.met.is_some() && front.can_switch())
+                else {
                     continue;
                 };
                 let known = fight.soviets_left().0;

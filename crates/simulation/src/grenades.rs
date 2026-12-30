@@ -145,6 +145,15 @@ impl Battle {
     }
 
     /// Whatever bursts here hits men this far compared with a shell of 76 mm.
+    /// Whether anyone here can be hit by the splinters of a shell that bursts there.
+    pub(crate) fn splinters_reach(&self, at: Spot, throws: f32) -> bool {
+        let mut here = self.fighters.iter().filter(|it| !it.fallen && it.is_here());
+        here.any(|man| {
+            let cover = self.works.cover_at(man.spot);
+            cover.hit_by_a_shell(man.spot.distance(at) / throws, man.spot != man.was) > 0.0
+        })
+    }
+
     pub(crate) fn splinters_fly(&mut self, at: Spot, throws: f32, random: &mut SeededRandom) {
         for man in &mut self.fighters {
             if man.fallen || !man.is_here() {

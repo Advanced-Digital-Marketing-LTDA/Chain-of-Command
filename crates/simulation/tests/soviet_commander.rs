@@ -1,6 +1,6 @@
 use simulation::{
-    Alert, Answer, Claim, Ending, General, Group, Place, Platoon, Report, Sector, SectorCommand,
-    Side, StrategicPoint, Task, Terrain, Unit, UnitBattle, Victory, War,
+    Alert, Answer, Claim, Ending, General, Group, Land, Place, Platoon, Report, Sector,
+    SectorCommand, Side, Task, Unit, UnitBattle, Victory, War,
 };
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
@@ -94,12 +94,14 @@ fn attacks(posts: [Place; 6]) -> [usize; 2] {
 
 fn holds_summa(sector: &Sector) -> bool {
     let mut points = sector.holders();
-    points.any(|(point, holder)| point.place == Terrain::SUMMA_VILLAGE && holder == Side::Finns)
+    points.any(|(point, holder)| {
+        point.place == Land::summa().ground.towns[0] && holder == Side::Finns
+    })
 }
 
 #[test]
 fn the_soviets_attack_where_the_finns_are_not() {
-    let lahde = [at(5_250, 2_400), Terrain::LAHDE];
+    let lahde = [at(5_250, 2_400), Land::summa().ground.towns[1]];
     let in_the_west = [
         at(1_250, 2_320),
         at(1_750, 2_320),
@@ -196,7 +198,9 @@ fn a_patrol_leaves_its_company_looks_around_and_comes_back() {
 fn a_patrol_that_is_caught_is_missed_only_later() {
     let (mut caught, mut missing, mut survived) = (0, 0, 0);
     // Where the Soviets wait for the morning.
-    let guns = StrategicPoint::ALL
+    let guns = Land::summa()
+        .setting()
+        .points
         .iter()
         .find(|point| point.is_major && point.belongs_to == Side::Soviets);
     let guns = guns.unwrap().place;

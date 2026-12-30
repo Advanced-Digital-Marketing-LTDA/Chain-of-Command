@@ -1,6 +1,7 @@
 class_name WarText
 ## The words for everything the simulation names.
 
+const SECTOR := "Sector %s\n"
 const TASKS: Dictionary[String, String] = {
 	"hold_until_dark": "Hold the tree line until dark, at 16:00",
 	"hold_until_noon": "Hold the tree line until noon, then withdraw",
@@ -330,6 +331,53 @@ static func enemies_in_short(enemies: Dictionary) -> String:
 		return men(enemies.men)
 	var tanks := "%d %s" % [enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
 	return tanks if enemies.men == 0 else "%s, %s" % [men(enemies.men), tanks]
+
+
+## An event as `WarSession.event()` describes it, such as "16:23  5th Company: gets supplies".
+static func event(told: Dictionary) -> String:
+	var what: String = told.what
+	if "place" in told:
+		what = what.replace("{place}", where(told.place))
+	if "claim" in told:
+		var claim: String = told.claim
+		what = what.replace("{claim}", CLAIMS[claim] if claim in CLAIMS else SHORT_CLAIMS[claim])
+	if "good" in told:
+		what = what.replace("{good}", GOODS[told.good])
+	var when := clock(told.began)
+	if clock(told.ended) != when:
+		when += " to " + clock(told.ended)
+	var who: String = told.who + " (you)" if told.by_the_player else told.who
+	return "%s, %s  %s: %s" % [date(told.began), when, who, what]
+
+
+## Everything that has happened in a war, a line for each event, such as
+## "#214  1 December, 16:23  5th Company: gets supplies  because of #198". A whole front is told Sector by
+## Sector, and only its last day is known.
+static func history(war: WarSession) -> String:
+	var lines := PackedStringArray()
+	for number in range(war.first_event(), war.event_count()):
+		var told := war.event_and_causes(number)
+		var line := "#%d  %s" % [number, event(told)]
+		var causes: PackedInt32Array = told.causes
+		if causes:
+			line += "  because of " + ", ".join(Array(causes).map(func(cause: int) -> String: return "#%d" % cause))
+		lines.append(line)
+	var all := "\n".join(lines) + "\n"
+	if war.sectors() == 1:
+		return all
+	var sectors := PackedStringArray([SECTOR % "of the player", all])
+	for sector in war.sectors():
+		var events := war.history_of(sector)
+		if events:
+			sectors.append(SECTOR % str(sector + 1))
+			sectors.append(events)
+	return "".join(sectors)
+
+
+## How the other Sectors stand, such as "60 other Sectors: 54 fought over, 2 held, 4 lost".
+static func other_sectors(war: WarSession) -> String:
+	var tally := war.other_sectors()
+	return "%d other Sectors: %d fought over, %d held, %d lost" % [war.sectors() - 1, tally.x, tally.y, tally.z]
 
 
 ## A place in words, such as "0.8 km north of Summa".

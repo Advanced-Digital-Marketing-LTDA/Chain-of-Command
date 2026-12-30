@@ -1,5 +1,6 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod causes;
 mod crowd;
 mod land;
 mod map;
@@ -9,7 +10,10 @@ mod record;
 mod sector;
 mod supplies;
 
-use crate::others::{IN_A_TRENCH, LIES_AT, Others, lying, prone};
+use std::mem;
+use std::time::{Duration, Instant};
+
+use crate::others::{IN_A_TRENCH, LIES_AT, lying, prone};
 use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
@@ -29,8 +33,22 @@ unsafe impl ExtensionLibrary for ChainOfCommand {}
 #[class(no_init, base = RefCounted)]
 struct WarSession {
     session: Session,
-    others: Others,
     trucks: Trucks,
+    longest_wait: Duration,
+}
+
+impl WarSession {
+    fn with(session: Session, reloads: bool) -> Gd<Self> {
+        Gd::from_object(Self {
+            session: if reloads {
+                session.with_reloads()
+            } else {
+                session
+            },
+            trucks: Trucks::default(),
+            longest_wait: Duration::ZERO,
+        })
+    }
 }
 
 #[godot_api]
@@ -40,16 +58,45 @@ impl WarSession {
     #[func]
     fn start(seed: i64, post: GString, reloads: bool) -> Gd<Self> {
         let post = by_name(&post, &player::POSTS, player::post_name);
-        let session = Session::new(seed.cast_unsigned(), post);
-        Gd::from_object(Self {
-            session: if reloads {
-                session.with_reloads()
-            } else {
-                session
-            },
-            others: Others::default(),
-            trucks: Trucks::default(),
+        Self::with(Session::new(seed.cast_unsigned(), post), reloads)
+    }
+
+    /// The same with so many copies of Summa side by side, each a Sector of its own. The player has the
+    /// middle one.
+    #[func]
+    fn start_side_by_side(seed: i64, post: GString, reloads: bool, copies: i32) -> Gd<Self> {
+        let post = by_name(&post, &player::POSTS, player::post_name);
+        let copies = whole(copies);
+        let session = Session::side_by_side(seed.cast_unsigned(), post, copies);
+        Self::with(session, reloads)
+    }
+
+    /// How many Sectors there are, with the player's.
+    #[func]
+    fn sectors(&self) -> i32 {
+        let others = self.session.front().other_sectors();
+        others.map_or(1, |others| count(others.sectors()))
+    }
+
+    /// How many of the other Sectors are fought over, held by the Finns and lost to the Soviets.
+    #[func]
+    fn other_sectors(&self) -> Vector3i {
+        let others = self.session.front().other_sectors();
+        others.map_or(Vector3i::ZERO, |others| {
+            let tally = others.tally();
+            Vector3i::new(
+                count(tally.fought_over),
+                count(tally.held),
+                count(tally.lost),
+            )
         })
+    }
+
+    /// The longest that the player has waited for the War in one frame since this was last asked, in
+    /// milliseconds.
+    #[func]
+    fn longest_wait(&mut self) -> f64 {
+        mem::take(&mut self.longest_wait).as_secs_f64() * 1_000.0
     }
 
     #[func]
@@ -86,8 +133,9 @@ impl WarSession {
     /// Plays this much real time. Returns the names of whatever now needs the player.
     #[func]
     fn advance(&mut self, real_seconds: f64) -> PackedStringArray {
+        let began = Instant::now();
         let alerts = self.session.advance(real_seconds);
-        self.others.follow(self.session.front());
+        self.longest_wait = self.longest_wait.max(began.elapsed());
         self.trucks.follow(self.session.sector());
         alerts.into_iter().map(alert_name).collect()
     }
@@ -143,7 +191,7 @@ impl WarSession {
     fn load(&mut self, text: GString) -> GString {
         match Session::load(&text.to_string()) {
             Ok(session) => {
-                (self.session, self.others) = (session, Others::default());
+                self.session = session;
                 self.trucks = Trucks::default();
                 GString::new()
             }

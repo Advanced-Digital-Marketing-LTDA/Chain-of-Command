@@ -14,6 +14,8 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
+- [Sectors side by side](docs/sectors.md): how many battles go on at once
+- [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [The full Winter War](docs/winter-war-plan.md): the steps after the pilot, from Summa to the whole war
@@ -29,8 +31,12 @@ The pilot is being built one step at a time. So far you can play the battle for 
 | `-`, `=` | Slow down or speed up time, from 1× to 960× |
 | F5 | Save |
 | F9 | Load, but not an earlier save of a war in which death is permanent |
+| F6 | Show everything that has happened, and why |
 
-The game writes a play log next to itself, `play-log-<date and time>.txt`: what the player was told and pressed, what went on around them, the frame rate, the sound output and every error.
+The game writes two files next to itself, and every game overwrites them:
+
+- `play-log.txt`: what the player was told and pressed, what went on around them, the frame rate, the sound output and every error.
+- `history.txt`: everything that has happened in the war and why, a line for each event. It is written when the war is saved, when a day ends and when the game is closed.
 
 As the Platoon Leader, from above or in first person, and as the Squad Leader:
 

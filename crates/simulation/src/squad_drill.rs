@@ -285,6 +285,7 @@ impl Fighter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
     use crate::Spot;
     use crate::battle::{MEN_IN_A_SECTION, PLATOON, size_of};
     use crate::morale::Morale;
@@ -429,7 +430,7 @@ mod tests {
                 east: 3_000.0,
                 north: 2_300.0,
             };
-            battle.works = Works::on(Site::in_the_country(at, 0.0));
+            battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
             for squad in 0..battle.squads() {
                 battle.hold_fire(squad, true);
             }

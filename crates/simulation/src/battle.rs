@@ -10,6 +10,7 @@ use crate::morale::Morale;
 use crate::neighbours::Crossfire;
 use crate::nerves::Nerves;
 use crate::platoon::Attackers;
+use crate::ranks::Departed;
 use crate::runners::{Delivery, Message, RUN};
 use crate::sector::IN_THE_DARK;
 use crate::skill::{
@@ -23,7 +24,7 @@ use crate::unit_battle::Odds;
 use crate::war::steps_in;
 use crate::wounds::Wounds;
 use crate::{
-    Battlefield, Cover, Formation, Hit, SeededRandom, Site, Tank, TankState, War, Works, wire,
+    Battlefield, Cover, Formation, Hit, SeededRandom, Side, Site, Tank, TankState, War, Works, wire,
 };
 
 /// Men in each squad: seven around a light machine gun, or ten with a submachine gun.
@@ -291,6 +292,8 @@ pub struct Fighter {
     pub(crate) drill: SquadDrill,
     /// Whether they run to the rear against their Orders.
     pub flees: bool,
+    /// Whether this is a Soviet whose attack has been beaten.
+    goes_home: bool,
     /// Whether he leads his squad and the player is him.
     pub by_hand: bool,
     /// Whether those around them have noticed that they fell.
@@ -459,7 +462,7 @@ pub struct Battle {
     /// Wrecks from the days before.
     pub(crate) old_wrecks: usize,
     /// Whether the waves come from the sector instead of by themselves.
-    in_the_sector: bool,
+    pub(crate) in_the_sector: bool,
     /// Which step it is while it is dark.
     dark: Option<u64>,
     /// Whether engineers have come and gone since midnight.
@@ -486,6 +489,9 @@ pub struct Battle {
     /// Where the men of the next wave already are, if they were close before it began.
     pub(crate) comes_from: Vec<Spot>,
     pub(crate) tanks_come_from: Vec<Spot>,
+    /// Soviets who have gone out of this battle in its last step.
+    #[serde(skip)]
+    pub(crate) departed: Departed,
 }
 
 impl Battle {
@@ -534,6 +540,7 @@ impl Battle {
             crossfire: Crossfire::default(),
             comes_from: Vec::new(),
             tanks_come_from: Vec::new(),
+            departed: Departed::default(),
         };
         for squad in 0..SQUADS {
             for man in 0..size_of(squad) {
@@ -679,6 +686,11 @@ impl Battle {
         self.count(|man| man.role.is_in_the_platoon() && !man.fallen)
     }
 
+    /// How many of both sides have not fallen.
+    pub(crate) fn standing(&self) -> usize {
+        self.count(|man| !man.fallen)
+    }
+
     /// Soviets from the sector attack at this time.
     pub(crate) fn will_be_attacked(&mut self, at: u64, attackers: Attackers) {
         self.next_wave_at = at;
@@ -686,6 +698,49 @@ impl Battle {
         self.they_stay_at = None;
         self.past_the_line = 0;
         self.breakthrough = (attackers.men * BREAKTHROUGH).div_ceil(MEN_IN_A_WAVE);
+    }
+
+    /// So many are left of those who will attack.
+    pub(crate) fn expects(&mut self, (men, tanks): (usize, usize)) {
+        (self.wave.men, self.wave.tanks) = (men, tanks);
+        self.breakthrough = (men * BREAKTHROUGH).div_ceil(MEN_IN_A_WAVE);
+    }
+
+    /// How much closer behind their own shells the next wave sets out.
+    pub(crate) fn wave_starts_ahead(&self) -> f32 {
+        if self.wave.drill.follows_the_barrage {
+            BEHIND_THE_SHELLS
+        } else {
+            0.0
+        }
+    }
+
+    /// Someone who had already left this battle has fallen.
+    pub(crate) fn loses_one_who_left(&mut self) {
+        self.fallen_before += 1;
+    }
+
+    /// Everyone is where they were before this fight, and goes on from there.
+    pub(crate) fn begins_from(&mut self, side: Side, (men, tanks): (&[Spot], &[Spot])) {
+        let is_soviet = side == Side::Soviets;
+        let waits = self.they_stay_at.is_some();
+        let its = self
+            .fighters
+            .iter_mut()
+            .filter(|man| man.role.is_soviet() == is_soviet && !matches!(man.role, Role::Runner));
+        for (man, spot) in its.zip(men) {
+            (man.spot, man.was) = (*spot, *spot);
+            if is_soviet {
+                man.goal = if waits {
+                    *spot
+                } else {
+                    Spot::new(spot.x, EDGE)
+                };
+            }
+        }
+        for (tank, spot) in self.tanks.iter_mut().zip(tanks) {
+            *tank = tank.from(Some(spot));
+        }
     }
 
     /// The platoon goes for Soviets who stay where they are.
@@ -696,9 +751,18 @@ impl Battle {
 
     /// The Soviets have gone on or been left behind, and the platoon is alone again.
     pub(crate) fn is_left_alone(&mut self) {
-        self.fighters
-            .retain(|fighter| fighter.fallen || !fighter.role.is_soviet());
-        self.tanks.iter_mut().for_each(Tank::leaves);
+        let departed = &mut self.departed;
+        self.fighters.retain(|fighter| {
+            let stays = fighter.fallen || !fighter.role.is_soviet();
+            if !stays {
+                departed.men.push((fighter.spot, fighter.goes_home));
+            }
+            stays
+        });
+        for tank in self.tanks.iter_mut().filter(|tank| tank.runs()) {
+            departed.tanks.push((tank.spot, tank.returns()));
+            tank.leaves();
+        }
         if self.next_wave_at != u64::MAX {
             // They never got here.
             self.waves_sent += 1;
@@ -1845,14 +1909,9 @@ impl Battle {
             men,
             tanks,
             experience,
-            drill,
             ..
         } = self.wave;
-        let ahead = if drill.follows_the_barrage {
-            BEHIND_THE_SHELLS
-        } else {
-            0.0
-        };
+        let ahead = self.wave_starts_ahead();
         self.lost_before = self.losses();
         self.destroyed_before = self.wrecks();
         self.fallen_before = 0;
@@ -1912,7 +1971,7 @@ impl Battle {
                     let here = tanks_come_from.get(tank).copied();
                     Tank::that_stays(here.unwrap_or(there), now)
                 }
-                None => Tank::new(x, now),
+                None => Tank::new(x, now).from(tanks_come_from.get(tank)),
             };
             self.tanks
                 .push(tank.is_any_model(random).still_loads(now, random));
@@ -2053,7 +2112,7 @@ impl Battle {
     /// and go for the men in the trench once they are through.
     fn attackers_way(&self, soviet: &Fighter) -> (Spot, f32) {
         let (spot, goal) = (soviet.spot, soviet.goal);
-        let waits = self.they_stay_at.is_some() && goal.z > -EDGE;
+        let waits = self.they_stay_at.is_some() && !soviet.goes_home;
         if self.works.tangles(spot) {
             (goal, ATTACK * TANGLED)
         } else if (waits || soviet.attacks())
@@ -2516,9 +2575,14 @@ impl Battle {
             fighter.role.is_soviet() && !fighter.fallen && fighter.spot.z > BEHIND_THE_LINE
         };
         self.past_the_line += self.count(past);
+        let (departed, in_the_sector) = (&mut self.departed, self.in_the_sector);
         self.fighters.retain(|fighter| {
-            let home = fighter.role.is_soviet() && fighter.spot.z <= -EDGE;
-            fighter.fallen || !(home || past(fighter))
+            let home = fighter.goes_home && fighter.spot.z <= -EDGE;
+            let stays = fighter.fallen || !(home || past(fighter));
+            if !stays && in_the_sector {
+                departed.men.push((fighter.spot, fighter.goes_home));
+            }
+            stays
         });
         let infantry_left = self.count(|fighter| fighter.role.is_soviet() && !fighter.fallen) > 0;
         if !infantry_left {
@@ -2536,7 +2600,8 @@ impl Battle {
     fn turn_the_wave_back(&mut self) {
         for fighter in &mut self.fighters {
             if fighter.role.is_soviet() {
-                fighter.goal = Spot::new(fighter.spot.x, -EDGE);
+                fighter.goes_home = true;
+                fighter.goal = Spot::new(fighter.spot.x, fighter.spot.z.min(-EDGE));
             }
         }
         for tank in &mut self.tanks {
@@ -2597,6 +2662,7 @@ impl Fighter {
             leads: Leads::WELL,
             drill: Leads::WELL.drill(0.0),
             flees: false,
+            goes_home: false,
             by_hand: false,
             is_missed: false,
         }
@@ -2775,6 +2841,7 @@ impl Fighter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
 
     #[test]
     fn a_squad_is_as_seasoned_as_its_own_men() {
@@ -2856,7 +2923,7 @@ mod tests {
             east: 2_000.0,
             north: 2_000.0,
         };
-        battle.works = Works::on(Site::in_the_country(line, 0.0));
+        battle.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         let mut stopped = 0;
         for now in 0..steps_in(120) {
             let before = battle.fighters.clone();
@@ -3152,6 +3219,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_beaten_soviet_past_the_line_goes_home() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(40, 0, random);
+        battle.step(0, random);
+        let its = battle.fighters.iter_mut();
+        let mut its = its.filter(|man| man.role.is_soviet());
+        let past = Spot::new(0.0, BEHIND_THE_LINE + 1.0);
+        for goes_home in [true, false] {
+            let man = its.next().expect("40 of them attack");
+            (man.spot, man.goes_home) = (past, goes_home);
+        }
+        battle.settle_wave(&mut Vec::new());
+        assert_eq!(battle.departed.men, [(past, true), (past, false)]);
+    }
+
     /// A strongpoint whose men keep down while this many attack it.
     fn attacked(men: usize, tanks: usize, random: &mut SeededRandom) -> Battle {
         let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
@@ -3244,7 +3327,7 @@ mod tests {
             east: 3_000.0,
             north: 2_300.0,
         };
-        in_the_country.works = Works::on(Site::in_the_country(line, 0.0));
+        in_the_country.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         in_the_country.step(0, random);
         assert!(soviets(&in_the_country).all(|man| man.cuts.is_none()));
     }

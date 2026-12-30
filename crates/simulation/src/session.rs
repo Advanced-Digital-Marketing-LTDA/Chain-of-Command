@@ -1,6 +1,6 @@
 use crate::{
     Alert, Clock, Command, Formation, Front, Hit, Look, Post, SaveError, Seat, Sector,
-    SectorCommand, Spot, War,
+    SectorCommand, Spot, War, WholeFront,
     save::{self, Rules},
 };
 
@@ -21,11 +21,16 @@ impl Session {
                 seed,
                 reloads: false,
             },
-            front: Box::new(match post {
-                Post::SquadLeader => Front::of_a_squad_leader(seed),
-                Post::PlatoonLeader => Front::new(seed),
-                Post::BranchGeneral => Front::of_a_general(seed),
-            }),
+            front: Box::new(Front::at_a_post(seed, post)),
+        }
+    }
+
+    /// A War in which this many copies of Summa lie side by side. The player has the middle one.
+    pub fn side_by_side(seed: u64, post: Post, copies: usize) -> Self {
+        let line = WholeFront::side_by_side(copies);
+        Self {
+            front: Box::new(Front::of_many(seed, post, &line, copies / 2)),
+            ..Self::new(seed, post)
         }
     }
 

@@ -2,58 +2,14 @@
 
 use godot::prelude::*;
 use simulation::{
-    Battle, Formation, Front, Hit, Model, Session, Shot, Side, Site, Spot, TankState, UnitBattle,
-    War, Weapon,
+    Battle, Formation, Hit, Model, Others, Session, Shot, Side, Site, Spot, TankState, War, Weapon,
 };
 
 use crate::land::{drawn, facing};
 use crate::{WarSession, buffer, by_name, on_the_ground, side_name, vector};
 
-/// Whoever is further than this from where they were a moment ago is someone else.
-const SAME_WITHIN: f32 = 150.0;
 /// Men in a trench stand this far below the ground.
 pub const IN_A_TRENCH: f32 = -0.5;
-
-/// The sector moves everyone every few seconds. Until it does again, they are drawn on their way from
-/// where they were before.
-#[derive(Default)]
-pub struct Others {
-    moved_at: u64,
-    were: Vec<Formation>,
-    are: Vec<Formation>,
-}
-
-impl Others {
-    pub fn follow(&mut self, front: &Front) {
-        let moved_at = front.sector().steps() / UnitBattle::PIECE;
-        if self.are.is_empty() || moved_at != self.moved_at {
-            self.moved_at = moved_at;
-            self.were = std::mem::replace(&mut self.are, front.others_in_sight());
-        }
-    }
-
-    /// The player has hit one of them, who falls at once.
-    fn lose(&mut self, hit: Hit) {
-        let mut soviets = self.are.iter_mut().filter(|it| it.side == Side::Soviets);
-        if let Some(group) = soviets.find(|it| it.number == hit.number) {
-            group.loses(hit);
-        }
-    }
-
-    /// Everyone where they are now, and how far they get until the next move. `part` is how much of the
-    /// time until then is over.
-    fn now(&self, part: f32) -> impl Iterator<Item = (Formation, f32)> {
-        self.are.iter().map(move |now| {
-            let same = |it: &&Formation| (it.side, it.number) == (now.side, now.number);
-            let was = self.were.iter().find(same);
-            let was = was.filter(|was| was.at.distance(now.at) < SAME_WITHIN);
-            was.map_or_else(
-                || (now.clone(), 0.0),
-                |was| (was.on_the_way_to(now, part), was.at.distance(now.at)),
-            )
-        })
-    }
-}
 
 #[godot_api(secondary)]
 impl WarSession {
@@ -217,14 +173,14 @@ impl WarSession {
     }
 
     fn others_now(&self) -> impl Iterator<Item = Formation> {
-        self.others_with_steps().map(|(it, _)| it)
+        self.others_with_strides()
+            .into_iter()
+            .map(|it| it.formation)
     }
 
-    /// Everyone else, and how far each group gets until the sector moves it again.
-    pub fn others_with_steps(&self) -> impl Iterator<Item = (Formation, f32)> {
-        let steps = self.session.sector().steps() % UnitBattle::PIECE;
-        let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
-        self.others.now(part)
+    /// Everyone else, and how each man of them moves.
+    pub fn others_with_strides(&self) -> Vec<Others> {
+        self.session.front().others(self.session.part_of_step())
     }
 
     /// Has the player shoot in some way at everyone where they are drawn now.
@@ -233,8 +189,6 @@ impl WarSession {
         shoots: impl FnOnce(&mut Session, &[Formation]) -> Option<Hit>,
     ) {
         let others: Vec<Formation> = self.others_now().collect();
-        if let Some(hit) = shoots(&mut self.session, &others) {
-            self.others.lose(hit);
-        }
+        shoots(&mut self.session, &others);
     }
 }

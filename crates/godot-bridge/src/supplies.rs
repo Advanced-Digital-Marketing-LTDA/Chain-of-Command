@@ -75,7 +75,7 @@ pub fn priority_name(priority: Priority) -> &'static str {
     }
 }
 
-fn good_name(good: Good) -> &'static str {
+pub fn good_name(good: Good) -> &'static str {
     match good {
         Good::Ammunition => "ammunition",
         Good::Food => "food",

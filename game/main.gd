@@ -89,8 +89,10 @@ const LOOK_AHEAD := 16.0
 const SCREEN_TO_GROUND := -PI / 4.0
 
 @export var save_path := "user://war.json"
-## Where the play log goes. The game that people download writes it next to itself.
+## Where the play log goes. The game that people download writes it next to itself. Every game overwrites it.
 @export var log_path := ""
+## Where everything that has happened and why goes, so that it can be sent to someone. It is overwritten too.
+@export var history_path := ""
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -108,6 +110,7 @@ var _holds_the_mouse := false
 var _snow := FallingSnow.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
+var _causes := CausesScreen.new()
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
@@ -127,6 +130,7 @@ func _notification(what: int) -> void:
 		return
 	if war != null and not war.reloads():
 		_save_over_this_war()
+	_write_the_history()
 	if _log.path:
 		print("The play log is in ", _log.path)
 	_log.close()
@@ -142,12 +146,14 @@ func _ready() -> void:
 	_sounds.lost.connect(_hud.announce.bind("The sound output is gone. Save, then start the game again to hear it."))
 	add_child(_snow)
 	add_child(_sounds)
+	add_child(_causes)
 	_eyes.sounded.connect(_sounds.play_own)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
+	_hud.causes_pressed.connect(show_causes)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_war)
 	_day_end.new_war.connect(_choose_post)
@@ -158,8 +164,9 @@ func _ready() -> void:
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
 	if OS.has_feature("template"):
-		var now := Time.get_datetime_string_from_system().replace(":", "-")
-		log_path = OS.get_executable_path().get_base_dir().path_join("play-log-%s.txt" % now)
+		var here := OS.get_executable_path().get_base_dir()
+		log_path = here.path_join("play-log.txt")
+		history_path = here.path_join("history.txt")
 	if war == null:
 		_choose_post()
 	else:
@@ -169,7 +176,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if war == null:
 		return
-	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open())
+	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible)
 	if _in_first_person():
 		_lead_in_person()
 	elif not war.is_general():
@@ -234,17 +241,19 @@ func _unhandled_input(event: InputEvent) -> void:
 				_zoom(ZOOM_STEP)
 
 
-func start_war(post: String, reloads: bool) -> void:
+## With more than one copy of Summa, they lie side by side.
+func start_war(post: String, reloads: bool, copies := 1) -> void:
 	var chance := randi()
-	war = WarSession.start(chance, post, reloads)
+	war = WarSession.start(chance, post, reloads) if copies == 1 else WarSession.start_side_by_side(chance, post, reloads, copies)
 	_squad = FIRST_SQUAD
 	_leads_in_person = false
 	war.set_paused(true)
 	_begin()
-	_log.tell("A new war from the number %d" % chance)
+	_log.tell("A new war from the number %d, Sectors: %d" % [chance, copies])
 
 
 func start_next_day() -> void:
+	_write_the_history()
 	var is_someone_else := war.next_day()
 	if war.winner():
 		_day_end.show_result(war)
@@ -336,14 +345,29 @@ func play_at(speed: int) -> void:
 		war.set_paused(false)
 
 
+## Everything that has happened, and why. Time stands still meanwhile.
+func show_causes() -> void:
+	if war != null:
+		_causes.open(war)
+
+
 func save_war() -> void:
 	if war == null:
 		return
+	_write_the_history()
 	var error := SaveFile.write(save_path, war.save())
 	if error == OK:
 		_hud.announce("War saved.")
 	else:
 		_hud.announce("The war wasn't saved: %s." % error_string(error))
+
+
+func _write_the_history() -> void:
+	if war == null or history_path.is_empty():
+		return
+	var error := SaveFile.write(history_path, WarText.history(war))
+	if error != OK:
+		push_error("The history wasn't written: %s." % error_string(error))
 
 
 func load_war() -> void:
@@ -370,7 +394,13 @@ func load_war() -> void:
 
 func _press(key: Key) -> void:
 	_log.tell("Pressed " + OS.get_keycode_string(key))
+	if _causes.visible:
+		if key in [KEY_F6, KEY_ESCAPE]:
+			_causes.close()
+		return
 	match key:
+		KEY_F6:
+			show_causes()
 		KEY_SPACE:
 			toggle_pause()
 		KEY_EQUAL, KEY_KP_ADD:
@@ -564,6 +594,7 @@ func _begin() -> void:
 	_general.visible = war.is_general()
 	_battlefield.visible = not war.is_general()
 	_hud.keep_messages_left(war.is_general())
+	_hud.has_other_sectors(war.sectors() > 1)
 	if war.is_general():
 		_general.begin(war)
 	else:
@@ -677,6 +708,10 @@ func _show_war(delta: float) -> void:
 	_battlefield.light_up(_daylight.on_everything(), _daylight.haze())
 	_battlefield.sight = _daylight.sight()
 	_hud.show_clock(time, war.speed(), war.is_paused())
+	if war.sectors() > 1:
+		var waited := war.longest_wait()
+		_log.longest_wait = maxf(_log.longest_wait, waited)
+		_hud.show_other_sectors(WarText.other_sectors(war), waited)
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()
