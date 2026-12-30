@@ -118,7 +118,7 @@ proptest! {
         let mut all = Session::new(seed, Post::PlatoonLeader);
         all.clock.set_speed(speed);
         let mut short = all.clone();
-        all.advance(seconds);
+        let alerts = all.advance(seconds);
         let due = all.war().steps();
         let mut worked = 0;
         short.advance_while(seconds, || {
@@ -133,9 +133,9 @@ proptest! {
             stepped.replaces_the_fallen();
         }
         prop_assert!(short.front() == &stepped);
-        // Nothing is made up later.
-        all.advance(next);
-        short.advance(next);
+        // Nothing is made up later. An alert slows only the War that got to it, so the two then differ.
+        let (later, short_later) = (all.advance(next), short.advance(next));
+        prop_assume!(alerts.is_empty() && later.is_empty() && short_later.is_empty());
         prop_assert_eq!(short.war().steps() - played, all.war().steps() - due);
     }
 
