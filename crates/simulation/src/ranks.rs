@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{ATTACK, Battle, NEAREST_START, pace};
 use crate::footwork::{FASTEST, LOOKS_WITHIN, March, RUSHES_WITHIN, Stance, Stride};
-use crate::people::{Class, Owner, Person, Sample, Seen};
+use crate::people::{Class, Event, Owner, Person, Sample, Seen};
 use crate::scene::Standing;
 use crate::sector::Sector;
 use crate::tank::DRIVE;
@@ -172,6 +172,21 @@ pub(crate) struct Held {
     who: Who,
     men: Vec<(usize, Person)>,
     tanks: Vec<(usize, Person)>,
+}
+
+impl Held {
+    fn of(rank: &Rank) -> Self {
+        let places = |all: &[Marcher]| all.iter().map(|it| (it.place, it.person)).collect();
+        Self {
+            who: rank.who(),
+            men: places(&rank.men),
+            tanks: places(&rank.tanks),
+        }
+    }
+
+    fn everyone(&self) -> impl Iterator<Item = Person> {
+        self.men.iter().chain(&self.tanks).map(|one| one.1)
+    }
 }
 
 /// Those who go over to other groups, by their side.
@@ -465,13 +480,29 @@ impl Front {
         let before = std::mem::take(&mut self.ranks);
         let mut joining = self.who_goes_over(&before, &there, &real);
         let holes = self.holes();
+        // Groups that are no more have nobody left to hold.
+        let held = std::mem::take(&mut self.held).into_iter();
+        let (held, gone): (Vec<_>, Vec<_>) = held.partition(|it| there.contains(&it.who));
+        self.held = held;
+        self.have_left(gone.iter().flat_map(Held::everyone));
         for who in there {
             let formation = self.formation(who);
             let known = before.iter().find(|rank| rank.who() == who);
             let is_real = real.contains(&who);
             if is_real && known.is_none() || formation.at.distance(here) > WITHIN {
-                if let Some(rank) = known.filter(|_| !is_real) {
-                    self.holds(rank, &formation);
+                match known {
+                    Some(rank) if !is_real => self.holds(Held::of(rank), &formation),
+                    Some(_) => {}
+                    // Those who are fought man by man from now on are others.
+                    None => {
+                        if let Some(held) = self.held_no_longer(who) {
+                            if is_real {
+                                self.have_left(held.everyone());
+                            } else {
+                                self.holds(held, &formation);
+                            }
+                        }
+                    }
                 }
                 continue;
             }
@@ -513,30 +544,39 @@ impl Front {
         }
     }
 
-    /// These are too far off now to be told apart.
-    fn holds(&mut self, rank: &Rank, formation: &Formation) {
-        let still = |all: &[Marcher], places: Vec<usize>| {
-            let all = all.iter().filter(|it| places.contains(&it.place));
-            all.map(|it| (it.place, it.person)).collect()
-        };
-        let who = rank.who();
-        let men = formation.ranks().map(|it| it.place).collect();
-        let tanks = formation.tank_ranks().map(|it| it.place).collect();
-        self.held.retain(|it| it.who != who);
-        self.held.push(Held {
-            who,
-            men: still(&rank.men, men),
-            tanks: still(&rank.tanks, tanks),
-        });
+    /// These are too far off now to be told apart. Whoever has no place any more has gone.
+    fn holds(&mut self, mut held: Held, formation: &Formation) {
+        let men: Vec<usize> = formation.ranks().map(|it| it.place).collect();
+        let tanks: Vec<usize> = formation.tank_ranks().map(|it| it.place).collect();
+        let mut gone = Vec::new();
+        for (all, places) in [(&mut held.men, men), (&mut held.tanks, tanks)] {
+            let (stays, goes): (Vec<_>, Vec<_>) =
+                all.iter().partition(|one| places.contains(&one.0));
+            *all = stays;
+            gone.extend(goes.iter().map(|one| one.1));
+        }
+        self.have_left(gone);
+        self.held.retain(|it| it.who != held.who);
+        self.held.push(held);
+    }
+
+    fn held_no_longer(&mut self, who: Who) -> Option<Held> {
+        let index = self.held.iter().position(|it| it.who == who)?;
+        Some(self.held.swap_remove(index))
+    }
+
+    /// These are gone for good.
+    fn have_left(&mut self, people: impl IntoIterator<Item = Person>) {
+        if let Some(log) = &mut self.log {
+            log.extend(people.into_iter().map(Event::Left));
+        }
     }
 
     /// Whoever was held is who they were.
     fn holds_no_more(&mut self, rank: &mut Rank) {
-        let who = rank.who();
-        let Some(index) = self.held.iter().position(|it| it.who == who) else {
+        let Some(held) = self.held_no_longer(rank.who()) else {
             return;
         };
-        let held = self.held.swap_remove(index);
         let are = |all: &mut [Marcher], held: &[(usize, Person)]| {
             for it in all.iter_mut().filter(|it| it.person == Person::default()) {
                 let known = held.iter().find(|one| one.0 == it.place);
@@ -545,6 +585,10 @@ impl Front {
         };
         are(&mut rank.men, &held.men);
         are(&mut rank.tanks, &held.tanks);
+        // Someone from another group may have their place by now.
+        let back = rank.men.iter().chain(&rank.tanks);
+        let back: Vec<Person> = back.map(|it| it.person).collect();
+        self.have_left(held.everyone().filter(|person| !back.contains(person)));
     }
 
     /// Where shells have left holes around the platoon, on the map.

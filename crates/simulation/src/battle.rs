@@ -646,9 +646,9 @@ impl Battle {
         (hesitation as f32 / self.leading()).round() as u64
     }
 
-    fn loses_a_place(&mut self) {
+    fn loses_a_place(&mut self) -> Fighter {
         let goes = self.is_spared();
-        self.fighters.remove(goes);
+        self.fighters.remove(goes)
     }
 
     /// The first to go if there are fewer men: the last of the squad with the most for its size, or
@@ -960,8 +960,10 @@ impl Battle {
         if self.wave_fighting {
             self.fallen_before = self.fallen_in_this_wave();
         }
-        self.fighters
-            .retain(|fighter| !fighter.fallen && fighter.role != Role::Runner);
+        let is_gone = |fighter: &Fighter| fighter.fallen || fighter.role == Role::Runner;
+        let carried = self.fighters.iter().filter(|fighter| is_gone(fighter));
+        self.left.extend(carried.map(|fighter| fighter.person));
+        self.fighters.retain(|fighter| !is_gone(fighter));
         self.lost_before = 0;
         let gone = self
             .tanks
@@ -995,7 +997,8 @@ impl Battle {
             );
         }
         while self.alive() > men {
-            self.loses_a_place();
+            let gone = self.loses_a_place();
+            self.left.push(gone.person);
         }
         while self.alive() < men {
             self.man_comes(usual, random);

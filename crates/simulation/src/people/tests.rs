@@ -1,7 +1,9 @@
 use proptest::prelude::*;
 
 use super::*;
-use crate::{Front, Seat};
+use crate::morale::Morale;
+use crate::nerves::Nerves;
+use crate::{Front, Seat, SeededRandom};
 
 /// Everyone starts so far from the next one that two of them never meet, in metres.
 const APART: f32 = 100.0;
@@ -312,5 +314,34 @@ proptest! {
         let after = living(&front);
         let lost: Vec<_> = before.difference(&after).collect();
         prop_assert!(lost.is_empty(), "{} of {} are someone else: {lost:?}", lost.len(), before.len());
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+    /// Whoever is carried away at midnight, or does not come back, has left.
+    #[test]
+    fn whoever_is_gone_at_midnight_has_left(
+        seed: u64,
+        fallen in prop::collection::vec(any::<bool>(), 1..60),
+        men in 8usize..50,
+    ) {
+        let mut front = Front::new(seed);
+        front.names_everyone();
+        front.watch();
+        let mut watch = Watch::default();
+        let mine = |front: &Front| -> Vec<Sample> {
+            front.everyone().into_iter().filter(|it| it.owner == Owner::Fight).collect()
+        };
+        for (man, falls) in front.war.battle.fighters.iter_mut().zip(fallen.iter().cycle()) {
+            man.fallen = *falls;
+        }
+        prop_assert_eq!(watch.look(0, &mine(&front), &front.take_events()), vec![]);
+        let nerves = Nerves::new(Morale::usual(50, 1.0), 0);
+        front.war.battle.new_day(men, nerves, &mut SeededRandom::new(seed));
+        front.names_everyone();
+        let events = front.take_events();
+        prop_assert_eq!(watch.look(1, &mine(&front), &events), vec![]);
     }
 }

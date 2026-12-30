@@ -2,6 +2,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::day::NOON;
+use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
 use crate::war::steps_in;
 use crate::{Answer, Command, Seat};
@@ -572,5 +573,54 @@ proptest! {
         prop_assert_eq!(names(&real), names(&before));
         front.leaves_the_bands();
         prop_assert_eq!(names_of_the_soviets(&front), before);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+    /// Whoever is too far off to be told apart is who he was when he comes back, and whoever has no
+    /// place any more has left.
+    #[test]
+    fn whoever_comes_back_from_far_off_is_who_he_was(
+        metres in 20.0..400.0f32,
+        men in 1usize..60,
+        lost in 0usize..60,
+        far in 2_000.0..3_000.0f32,
+        is_noticed: bool,
+    ) {
+        let mut front = with_soviets(metres, men);
+        front.names_everyone();
+        front.watch();
+        let mut watch = Watch::default();
+        let mut look = |front: &mut Front, step| {
+            front.names_everyone();
+            let events = front.take_events();
+            let faults = watch.look(step, &front.everyone(), &events);
+            faults.into_iter().filter(|it| !matches!(it, Fault::Jumped(..))).collect::<Vec<_>>()
+        };
+        let soviets = |front: &Front| -> Vec<Person> {
+            let all = front.everyone_in_the_ranks();
+            let all = all.filter(|it| matches!(it.owner, Owner::Ranks(Side::Soviets, _)));
+            all.map(|it| it.person).collect()
+        };
+        let before = soviets(&front);
+        prop_assert_eq!(look(&mut front, 0), vec![]);
+        front.sector.army.groups[0].at.east += far;
+        front.ranks_go_on();
+        prop_assert_eq!(look(&mut front, 1), vec![]);
+        let left = men - lost.min(men);
+        front.sector.army.groups[0].men = left;
+        if is_noticed {
+            front.ranks_go_on();
+            prop_assert_eq!(look(&mut front, 2), vec![]);
+            prop_assert_eq!(soviets(&front).len(), left);
+        }
+        front.sector.army.groups[0].at.east -= far;
+        front.ranks_go_on();
+        prop_assert_eq!(look(&mut front, 3), vec![]);
+        let after = soviets(&front);
+        prop_assert_eq!(after.len(), left);
+        prop_assert!(after.iter().all(|it| before.contains(it)));
     }
 }
