@@ -14,7 +14,7 @@ use crate::nerves::Nerves;
 use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
 use crate::terrain::Point;
-use crate::trace::{Thing, Who};
+use crate::trace::{EventId, Thing, Who};
 use crate::unit_battle::ATTACKS_START_AT;
 use crate::war::steps_in;
 use crate::wounds::Part;
@@ -731,12 +731,16 @@ impl Front {
     }
 
     /// A shell of the Finnish guns lands here, among the neighbours too.
-    pub(crate) fn our_shell_lands_among_the_neighbours(&mut self, at: Point) {
+    pub(crate) fn our_shell_lands_among_the_neighbours(&mut self, at: Point, fires: EventId) {
         for it in &mut self.neighbours {
             let before = it.battle.alive();
             it.battle.shell_lands(it.site.spot(at), &mut self.random);
             let fallen = before - it.battle.alive();
             self.sector.hits_by_hand(it.platoon, fallen);
+            if fallen > 0 {
+                let shelled = Thing::Shelled(Who::Platoon(it.platoon.0, it.platoon.1));
+                self.sector.trace.is_also_because(shelled, fires);
+            }
         }
     }
 
@@ -759,7 +763,7 @@ mod tests {
     use crate::tactics::FinnishDrill;
     use crate::trace::{What, Who};
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
-    use crate::{Platoon, Seat, Side, Terrain};
+    use crate::{Mission, Platoon, Seat, Side, Terrain};
 
     const IN_THE_WOODS: Point = Point {
         east: 3_000.0,
@@ -1198,14 +1202,27 @@ mod tests {
         let its = &front.neighbours[0];
         let (platoon, men) = (its.platoon, its.battle.alive());
         let before = front.sector.units()[platoon.0].hit_by_our_guns;
+        let mission = Mission {
+            at: its_man(&front, 0).into(),
+            begins_at: front.sector.steps(),
+        };
+        let fires = front.sector.guns_fire(mission);
         for man in 0..10 {
             let at = its_man(&front, man);
-            front.our_shell_lands_among_the_neighbours(at);
+            front.our_shell_lands_among_the_neighbours(at, fires);
         }
         let fallen = men - front.neighbours[0].battle.alive();
         assert!(fallen > 0);
         let hit = front.sector.units()[platoon.0].hit_by_our_guns;
         assert_eq!(hit - before, fallen);
+        // What becomes of the platoon is noted as the work of the guns.
+        let who = Who::Platoon(platoon.0, platoon.1);
+        while front.sector.trace.why(Thing::Shelled(who)) == [fires] {
+            front.step();
+        }
+        let trace = front.sector.trace();
+        let mut led_to = trace.all().filter(|(_, it)| it.causes.contains(&fires));
+        assert!(led_to.any(|(_, it)| it.who == who && matches!(it.what, What::Fares { .. })));
     }
 
     fn its_man(front: &Front, man: usize) -> Point {
