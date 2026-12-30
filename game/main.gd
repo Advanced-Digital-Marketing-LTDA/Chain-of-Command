@@ -93,6 +93,8 @@ const SCREEN_TO_GROUND := -PI / 4.0
 @export var log_path := ""
 ## Where everything that has happened and why goes, so that it can be sent to someone. It is overwritten too.
 @export var history_path := ""
+## In seconds. A War that needs longer than this in a frame for its speed goes slower.
+@export var war_time_per_frame := 0.008
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -182,7 +184,7 @@ func _process(delta: float) -> void:
 	elif not war.is_general():
 		_lead()
 		_pan(delta)
-	for alert in war.advance(delta):
+	for alert in war.advance_within(delta, war_time_per_frame):
 		if alert == "replaced":
 			_start_over("You have fallen.")
 			continue
