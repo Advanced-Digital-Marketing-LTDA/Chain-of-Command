@@ -241,7 +241,7 @@ These are what a good one does.
 **Commanders**
 
 - Each company commander starts with a Standing and Trust of 50 and no Fear. A day in which they obeyed and told the truth raises their Standing. Lies and disobedience lower it.
-- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it, and so do shells from their own guns. Every punishment raises the Fear of all nine.
+- A day that costs a company less than a quarter of its men raises its commander's Trust. Losing half of them lowers it. Shells from their own guns take 10 away on top, so on a day with few losses they only cancel the gain. Every punishment raises the Fear of all nine.
 - An AI Branch General removes a commander whose Standing falls below 25.
 
 **Balance**
