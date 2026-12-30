@@ -10,6 +10,7 @@ use crate::ground::{BARBED_WIRE, LINE};
 use crate::morale::Morale;
 use crate::neighbours::Crossfire;
 use crate::nerves::Nerves;
+use crate::people::Person;
 use crate::platoon::Attackers;
 use crate::ranks::Departed;
 use crate::runners::{Delivery, Message, RUN};
@@ -31,6 +32,9 @@ use crate::{
 
 /// Men in each squad: seven around a light machine gun, or ten with a submachine gun.
 const SQUAD_SIZES: [usize; 4] = [7, 10, 7, 10];
+/// Who is where on the ground of a battle.
+pub(crate) type Spotted = (Person, Spot);
+
 /// Squads in a platoon before a reserve has come.
 pub(crate) const SQUADS: usize = SQUAD_SIZES.len();
 const IN_THE_SQUADS: usize = {
@@ -264,6 +268,7 @@ impl Role {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fighter {
+    pub(crate) person: Person,
     pub role: Role,
     pub fallen: bool,
     pub spot: Spot,
@@ -503,13 +508,16 @@ pub struct Battle {
     #[serde(skip)]
     pub(crate) crossfire: Crossfire,
     /// Where the men of the next wave already are, if they were close before it began.
-    pub(crate) comes_from: Vec<Spot>,
-    pub(crate) tanks_come_from: Vec<Spot>,
+    pub(crate) comes_from: Vec<Spotted>,
+    pub(crate) tanks_come_from: Vec<Spotted>,
     /// Where shells have left holes, on the map.
     pub(crate) holes: Vec<Point>,
     /// Soviets who have gone out of this battle in its last step.
     #[serde(skip)]
     pub(crate) departed: Departed,
+    /// Who has just gone from here for good, or to where nobody follows them.
+    #[serde(skip)]
+    pub(crate) left: Vec<Person>,
 }
 
 impl Battle {
@@ -560,6 +568,7 @@ impl Battle {
             tanks_come_from: Vec::new(),
             holes: Vec::new(),
             departed: Departed::default(),
+            left: Vec::new(),
         };
         for squad in 0..SQUADS {
             for man in 0..size_of(squad) {
@@ -739,15 +748,26 @@ impl Battle {
         self.fallen_before += 1;
     }
 
+    /// Has each man and tank named who has no name yet.
+    pub(crate) fn names(&mut self, mut name: impl FnMut(&mut Person)) {
+        for man in &mut self.fighters {
+            name(&mut man.person);
+        }
+        for tank in &mut self.tanks {
+            name(&mut tank.person);
+        }
+    }
+
     /// Everyone is where they were before this fight, and goes on from there.
-    pub(crate) fn begins_from(&mut self, side: Side, (men, tanks): (&[Spot], &[Spot])) {
+    pub(crate) fn begins_from(&mut self, side: Side, (men, tanks): (&[Spotted], &[Spotted])) {
         let is_soviet = side == Side::Soviets;
         let waits = self.they_stay_at.is_some();
         let its = self
             .fighters
             .iter_mut()
             .filter(|man| man.role.is_soviet() == is_soviet && !matches!(man.role, Role::Runner));
-        for (man, spot) in its.zip(men) {
+        for (man, (person, spot)) in its.zip(men) {
+            man.person = *person;
             (man.spot, man.was) = (*spot, *spot);
             if is_soviet {
                 man.goal = if waits {
@@ -757,7 +777,8 @@ impl Battle {
                 };
             }
         }
-        for (tank, spot) in self.tanks.iter_mut().zip(tanks) {
+        for (tank, (person, spot)) in self.tanks.iter_mut().zip(tanks) {
+            tank.person = *person;
             *tank = tank.from(Some(spot));
         }
     }
@@ -774,12 +795,16 @@ impl Battle {
         self.fighters.retain(|fighter| {
             let stays = fighter.fallen || !fighter.role.is_soviet();
             if !stays {
-                departed.men.push((fighter.spot, fighter.goes_home));
+                departed
+                    .men
+                    .push((fighter.person, fighter.spot, fighter.goes_home));
             }
             stays
         });
         for tank in self.tanks.iter_mut().filter(|tank| tank.runs()) {
-            departed.tanks.push((tank.spot, tank.returns()));
+            departed
+                .tanks
+                .push((tank.person, tank.spot, tank.returns()));
             tank.leaves();
         }
         if self.next_wave_at != u64::MAX {
@@ -938,6 +963,11 @@ impl Battle {
         self.fighters
             .retain(|fighter| !fighter.fallen && fighter.role != Role::Runner);
         self.lost_before = 0;
+        let gone = self
+            .tanks
+            .iter()
+            .filter(|tank| tank.state == TankState::Gone);
+        self.left.extend(gone.map(|tank| tank.person));
         self.tanks.retain(|tank| tank.state != TankState::Gone);
         self.old_wrecks = self.wrecks();
         for fighter in &mut self.fighters {
@@ -1692,6 +1722,8 @@ impl Battle {
         let [_, rear] = wire();
         let has_left =
             |man: &Fighter| man.role == Role::Engineer && !man.fallen && man.spot.z >= rear.z;
+        let gone = self.fighters.iter().filter(|man| has_left(man));
+        self.left.extend(gone.map(|man| man.person));
         self.fighters.retain(|man| !has_left(man));
         let anyone = self.fighters.len() < before;
         self.engineers_were_here |= anyone;
@@ -1991,28 +2023,31 @@ impl Battle {
                 }
                 None => (Spot::new(x, z + ahead), Spot::new(x, EDGE)),
             };
-            let (spot, goal) = match comes_from.get(man) {
+            let came = comes_from.get(man);
+            let (spot, goal) = match came {
                 // They were here before, so nobody jumps anywhere.
-                Some(here) if self.they_stay_at.is_some() => (*here, *here),
-                Some(here) => (*here, Spot::new(here.x, EDGE)),
+                Some((_, here)) if self.they_stay_at.is_some() => (*here, *here),
+                Some((_, here)) => (*here, Spot::new(here.x, EDGE)),
                 None => (spot, goal),
             };
             let mut soviet = Fighter::new(role, spot, now);
             soviet.goal = goal;
+            soviet.person = came.map(|it| it.0).unwrap_or_default();
             soviet.is_a_soviet(man, (leads, drill), experience, random);
             soviet.kit.is_down_to(self.soviets_bring);
             self.fighters.push(soviet);
         }
         for tank in 0..tanks {
             let x = random.between(-45.0, 45.0);
-            let tank = match self.they_stay_at {
+            let came = tanks_come_from.get(tank);
+            let mut tank = match self.they_stay_at {
                 Some(there) => {
                     let there = Spot::new(there.x + x, there.z);
-                    let here = tanks_come_from.get(tank).copied();
-                    Tank::that_stays(here.unwrap_or(there), now)
+                    Tank::that_stays(came.map_or(there, |it| it.1), now)
                 }
-                None => Tank::new(x, now).from(tanks_come_from.get(tank)),
+                None => Tank::new(x, now).from(came.map(|it| &it.1)),
             };
+            tank.person = came.map(|it| it.0).unwrap_or_default();
             self.tanks
                 .push(tank.is_any_model(random).still_loads(now, random));
         }
@@ -2714,7 +2749,9 @@ impl Battle {
             let home = fighter.goes_home && fighter.spot.z <= -EDGE;
             let stays = fighter.fallen || !(home || past(fighter));
             if !stays && in_the_sector {
-                departed.men.push((fighter.spot, fighter.goes_home));
+                departed
+                    .men
+                    .push((fighter.person, fighter.spot, fighter.goes_home));
             }
             stays
         });
@@ -2767,6 +2804,7 @@ fn charges_of(role: Role) -> u32 {
 impl Fighter {
     pub(crate) fn new(role: Role, spot: Spot, ready_at: u64) -> Self {
         Self {
+            person: Person::default(),
             role,
             fallen: false,
             spot,
@@ -3372,7 +3410,11 @@ mod tests {
             (man.spot, man.goes_home) = (past, goes_home);
         }
         battle.settle_wave(&mut Vec::new());
-        assert_eq!(battle.departed.men, [(past, true), (past, false)]);
+        let nobody = Person::default();
+        assert_eq!(
+            battle.departed.men,
+            [(nobody, past, true), (nobody, past, false)]
+        );
     }
 
     /// A strongpoint whose men keep down while this many attack it.

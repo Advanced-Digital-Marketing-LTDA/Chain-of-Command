@@ -13,6 +13,7 @@ use crate::ground::hit_by_shells;
 use crate::heavy_fire::FarShell;
 use crate::morale::{Morale, Runs};
 use crate::patrol::{Patrol, SEES_FARTHER};
+use crate::people::Person;
 use crate::platoon::{Attackers, Fight, Outcome, Platoon, Underway, Watched};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
@@ -1259,7 +1260,7 @@ impl Sector {
     pub(crate) fn finn_falls(
         &mut self,
         (unit, index): (usize, usize),
-        at: Point,
+        fell: (Person, Point),
         because: &[EventId],
     ) {
         let now = self.steps;
@@ -1272,7 +1273,7 @@ impl Sector {
         platoon.men -= 1;
         platoon.morale.loses(1, before);
         company.loses(index, (1, before), now, &mut self.random);
-        self.dead.lie_at(Side::Finns, [at]);
+        self.dead.lie_at(Side::Finns, [fell]);
         self.platoon_fares((unit, index), because);
     }
 
@@ -1281,13 +1282,13 @@ impl Sector {
         &mut self,
         group: usize,
         man: usize,
-        at: Point,
+        (person, at): (Person, Point),
         because: &[EventId],
     ) {
         if man < self.army.groups[group].men {
             let place = self.formation_of_soviets(group).hit(man).place;
             let number = group;
-            self.is_shot(Hit { number, place, at }, because);
+            self.is_shot(Hit { number, place, at }, person, because);
         }
     }
 
@@ -1304,13 +1305,19 @@ impl Sector {
     }
 
     /// Whoever fell in his place in the ranks was still on his way there.
-    pub(crate) fn fell_there(&mut self, who: (Side, usize), place: usize, there: Point) -> bool {
-        self.dead.fell_there(who, place, there)
+    pub(crate) fn fell_there(
+        &mut self,
+        who: (Side, usize),
+        place: usize,
+        person: Person,
+        there: Point,
+    ) -> bool {
+        self.dead.fell_there(who, place, person, there)
     }
 
     /// The same for someone who was joining another group.
-    pub(crate) fn fell_on_his_way(&mut self, side: Side, there: Point) {
-        self.dead.fell_on_his_way(side, there);
+    pub(crate) fn fell_on_his_way(&mut self, side: Side, person: Person, there: Point) {
+        self.dead.fell_on_his_way(side, person, there);
     }
 
     pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
@@ -1318,6 +1325,10 @@ impl Sector {
             let left = self.formation_of_soviets(group);
             self.dead.fell(&left, fallen);
         }
+    }
+
+    pub(crate) fn dead_mut(&mut self) -> &mut TheDead {
+        &mut self.dead
     }
 
     /// Whoever fell today and hasn't been buried, outside the player's own fight.
@@ -1763,7 +1774,7 @@ impl Sector {
     }
 
     /// The player has shot one of the Soviets who don't fight their platoon.
-    pub(crate) fn is_shot(&mut self, hit: Hit, because: &[EventId]) {
+    pub(crate) fn is_shot(&mut self, hit: Hit, person: Person, because: &[EventId]) {
         let group = &mut self.army.groups[hit.number];
         if group.men == 0 {
             return;
@@ -1772,7 +1783,7 @@ impl Sector {
         group.gaps.push(hit.place);
         let (fights, is_spent) = (group.fights, group.is_spent());
         let has_had_enough = !fights && is_spent && !group.is_retreating();
-        self.dead.lie_at(Side::Soviets, [hit.at]);
+        self.dead.lie_at(Side::Soviets, [(person, hit.at)]);
         self.quiet_until = 0;
         let platoons = self.units.iter_mut().flat_map(|unit| &mut unit.platoons);
         let fights_it = |it: &&mut Platoon| {
@@ -2199,14 +2210,14 @@ impl Sector {
     }
 
     /// Whoever fell in such a fight, with whether he is a Soviet.
-    pub(crate) fn lie_where_they_fell(&mut self, all: impl Iterator<Item = (bool, Point)>) {
-        for (is_soviet, at) in all {
+    pub(crate) fn lie_where_they_fell(&mut self, all: impl Iterator<Item = (bool, Person, Point)>) {
+        for (is_soviet, person, at) in all {
             let side = if is_soviet {
                 Side::Soviets
             } else {
                 Side::Finns
             };
-            self.dead.lie_at(side, [at]);
+            self.dead.lie_at(side, [(person, at)]);
         }
     }
 
@@ -2755,7 +2766,7 @@ mod tests {
             let losses = sector.soviet_losses();
             for man in 0..10 {
                 let hit = sector.formation_of_soviets(0).hit(man);
-                sector.is_shot(hit, &[]);
+                sector.is_shot(hit, Person::default(), &[]);
                 assert_eq!(sector.dead().last().map(|it| it.at), Some(hit.at));
                 assert_eq!(sector.army.groups[0].gaps.last(), Some(&hit.place));
             }
@@ -2772,7 +2783,8 @@ mod tests {
         let mut men = 50;
         while !sector.army.groups[0].is_retreating() {
             assert!(!sector.army.groups[0].is_spent());
-            sector.is_shot(sector.formation_of_soviets(0).hit(0), &[]);
+            let hit = sector.formation_of_soviets(0).hit(0);
+            sector.is_shot(hit, Person::default(), &[]);
             men -= 1;
             assert_eq!(sector.army.groups[0].men, men);
         }
@@ -2780,7 +2792,7 @@ mod tests {
         // Nobody is left to be hit by a late bullet.
         let hit = sector.formation_of_soviets(0).hit(0);
         sector.army.groups[0].men = 0;
-        sector.is_shot(hit, &[]);
+        sector.is_shot(hit, Person::default(), &[]);
         assert_eq!(sector.army.groups[0].men, 0);
     }
 

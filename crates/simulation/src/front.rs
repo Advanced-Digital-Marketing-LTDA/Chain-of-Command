@@ -10,7 +10,8 @@ use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
-use crate::ranks::{Rank, left_in};
+use crate::people::{Event, Names};
+use crate::ranks::{Held, Rank, left_in};
 use crate::site::SOUTH;
 use crate::skill::Skills;
 use crate::terrain::{Mover, Point, Strongpoint};
@@ -122,6 +123,12 @@ pub struct Front {
     pub(crate) bands: Vec<Band>,
     /// Everyone near the player who is in none of these.
     pub(crate) ranks: Vec<Rank>,
+    /// Who is in the ranks that are too far off to tell apart.
+    pub(crate) held: Vec<Held>,
+    pub(crate) names: Names,
+    /// Who has arrived and left since someone last asked, if anyone wants to know.
+    #[serde(skip)]
+    pub(crate) log: Option<Vec<Event>>,
 }
 
 impl Front {
@@ -244,6 +251,9 @@ impl Front {
             neighbours: Vec::new(),
             bands: Vec::new(),
             ranks: Vec::new(),
+            held: Vec::new(),
+            names: Names::default(),
+            log: None,
             sector,
         };
         front.starts_with_what_there_is();
@@ -251,6 +261,7 @@ impl Front {
         if front.is_led() {
             front.ranks_go_on();
         }
+        front.names_everyone();
         front
     }
 
@@ -623,6 +634,7 @@ impl Front {
         if !was_led || !is_the_same {
             self.ranks_go_on();
         }
+        self.names_everyone();
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -750,7 +762,8 @@ impl Front {
         self.goes_on_from(at);
         let who = (Side::Finns, platoon.0 * crate::PLATOONS + platoon.1);
         if let Some((men, _)) = self.takes_from_the_ranks(who) {
-            let men: Vec<Spot> = men.into_iter().map(|at| self.site.spot(at)).collect();
+            let spot = |(person, at)| (person, self.site.spot(at));
+            let men: Vec<_> = men.into_iter().map(spot).collect();
             self.war.battle.begins_from(Side::Finns, (&men, &[]));
         }
     }
@@ -791,6 +804,7 @@ impl Front {
         if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.others_go_through_the_wire();
         }
+        self.names_everyone();
         alerts
     }
 
@@ -1294,6 +1308,7 @@ impl Front {
         }
         // Everyone around has their place from the first moment of the day.
         self.ranks_go_on();
+        self.names_everyone();
         true
     }
 

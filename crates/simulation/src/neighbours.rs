@@ -12,6 +12,7 @@ use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
 use crate::nerves::Nerves;
 use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
+use crate::ranks::Placed;
 use crate::ranks::left_in;
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
 use crate::terrain::Point;
@@ -549,7 +550,8 @@ impl Front {
         );
         for who in new.who() {
             if let Some((men, tanks)) = self.takes_from_the_ranks(who) {
-                let spots = |all: Vec<Point>| all.into_iter().map(|at| site.spot(at));
+                let spots =
+                    |all: Vec<Placed>| all.into_iter().map(|(person, at)| (person, site.spot(at)));
                 let (men, tanks): (Vec<_>, Vec<_>) = (spots(men).collect(), spots(tanks).collect());
                 new.battle.begins_from(who.0, (&men, &tanks));
             }
@@ -564,7 +566,10 @@ impl Front {
         let number = unit * crate::PLATOONS + platoon;
         self.leave_the_fight(Some(its.group), number, left_in(&its.battle, &its.site));
         let fallen = its.battle.fighters().iter().filter(|man| man.fallen);
-        let fallen = fallen.map(|man| (man.role.is_soviet(), its.site.point(man.spot)));
+        let fallen = fallen.map(|man| {
+            let at = its.site.point(man.spot);
+            (man.role.is_soviet(), man.person, at)
+        });
         self.sector.lie_where_they_fell(fallen);
         self.keeps_works(its.site, its.battle.works());
     }
