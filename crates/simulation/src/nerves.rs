@@ -20,6 +20,8 @@ pub(crate) struct Nerves {
     /// Where shells have landed in this second, and where men started to run in the last one.
     shells: Vec<Spot>,
     gone: Vec<Spot>,
+    /// Which squads were running a second ago, so that whoever is rallied from them can stay.
+    running: Vec<usize>,
 }
 
 impl Nerves {
@@ -29,6 +31,7 @@ impl Nerves {
             fear,
             shells: Vec::new(),
             gone: Vec::new(),
+            running: Vec::new(),
         }
     }
 
@@ -157,6 +160,9 @@ impl Battle {
                 gone.push(man.spot);
             }
         }
+        nerves.shells.clear();
+        nerves.gone = gone;
+        self.nerves = Some(nerves);
         self.it_spreads();
         if self.count(|man| man.flees) > 0 && ran_before == 0 {
             events.push(Event::MenRan);
@@ -168,9 +174,6 @@ impl Battle {
         }
         let squads = self.squads_running();
         events.extend((squads_before..squads).map(|_| Event::SquadRan));
-        nerves.shells.clear();
-        nerves.gone = gone;
-        self.nerves = Some(nerves);
     }
 
     /// Where Finns have fallen since this was last asked.
@@ -185,14 +188,20 @@ impl Battle {
         spots
     }
 
-    /// A squad runs once half of it has, and the platoon once most of its squads have.
+    /// A squad runs once half of it has, and the platoon once most of its squads have. That takes
+    /// everyone along only in the moment when it happens, so whoever is rallied later can stay.
     fn it_spreads(&mut self) {
+        let Some(nerves) = &mut self.nerves else {
+            return;
+        };
+        let ran_before = std::mem::take(&mut nerves.running);
         for squad in 0..self.squads() {
-            if self.is_running(squad) {
+            if self.is_running(squad) && !ran_before.contains(&squad) {
                 self.squad_runs(squad);
             }
         }
-        if self.squads_running() * 2 > self.squads() {
+        let are_most = |squads: usize| squads * 2 > self.squads();
+        if are_most(self.squads_running()) && !are_most(ran_before.len()) {
             for squad in 0..self.squads() {
                 self.squad_runs(squad);
             }
@@ -201,6 +210,11 @@ impl Battle {
             };
             let men = self.fighters.iter_mut().filter(with_the_leader);
             men.for_each(Fighter::runs);
+        }
+        let running = (0..self.squads()).filter(|squad| self.is_running(*squad));
+        let running = running.collect();
+        if let Some(nerves) = &mut self.nerves {
+            nerves.running = running;
         }
     }
 
@@ -287,219 +301,495 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::battle::PLATOON;
-    use crate::tank::{Tank, TankState};
+    use crate::platoon::Attackers;
+    use crate::tank::Tank;
+    use crate::tank_gun::TankGun;
 
     const SECOND: u64 = War::STEPS_PER_SECOND as u64;
+    /// Where those stand whom a test looks at, where everyone else is, and where a shell frightens nobody.
+    const HERE: Spot = Spot { x: 0.0, z: 200.0 };
+    const OTHERS: Spot = Spot { x: 0.0, z: 500.0 };
+    const FAR: Spot = Spot { x: 0.0, z: -500.0 };
 
-    /// A full platoon, whose men all have this much Morale and see no reason to change.
-    fn platoon(trust: i32, supply: f32) -> Battle {
-        let usual = Morale::usual(trust, supply);
-        let random = &mut SeededRandom::new(1);
-        let mut battle = Battle::in_the_sector(PLATOON, usual, Nerves::new(usual, 0), random);
-        for man in &mut battle.fighters {
-            man.morale = usual;
-        }
-        battle
+    /// A platoon of so many men with any Morale, Fear and experience, whose leader is out of sight. The
+    /// player may lead one of its squads.
+    fn a_platoon_of(men: impl Strategy<Value = usize>) -> impl Strategy<Value = Battle> {
+        let feels = prop::collection::vec((0.0..=100.0_f32, 0.0..=1.0_f32, 0.8..=1.2_f32), PLATOON);
+        let led = prop::option::of(0..4_usize);
+        let usual = (0..=100, 0.0..=1.0_f32, 0..=100);
+        (men, usual, feels, led, any::<u64>()).prop_map(
+            |(men, (trust, supply, fear), feels, led, seed)| {
+                let random = &mut SeededRandom::new(seed);
+                let usual = Morale::usual(trust, supply);
+                let mut battle =
+                    Battle::in_the_sector(men, usual, Nerves::new(usual, fear), random);
+                for (man, (left, experience, nerve)) in battle.fighters.iter_mut().zip(feels) {
+                    man.morale = with(left).with_experience(experience).with_nerve(nerve);
+                    man.spot = HERE;
+                }
+                battle.fighters[0].spot = OTHERS;
+                if let Some(squad) = led.filter(|squad| battle.can_be_led(*squad)) {
+                    battle.is_led_in_person(squad, None);
+                }
+                battle
+            },
+        )
     }
 
-    const EVERYONE: [usize; 4] = [7, 10, 7, 10];
-
-    fn some_run(battle: &mut Battle, squad: usize, men: usize) {
-        let its_men = battle.fighters.iter_mut();
-        let its_men = its_men.filter(|man| man.role == Role::Finn(squad));
-        its_men.take(men).for_each(Fighter::runs);
+    /// The same, after any of its men have run and fallen. In some squads that is nobody, in others everyone.
+    fn a_shaken_platoon() -> impl Strategy<Value = Battle> {
+        let often = || prop::collection::vec(prop_oneof![Just(0), Just(10), 0..=10], 5);
+        let fates = prop::collection::vec((0..10, 0..10), PLATOON);
+        (a_platoon_of(1..=PLATOON), often(), often(), fates).prop_map(
+            |(mut battle, runs, falls, fates)| {
+                let all = battle.fighters.iter_mut().zip(fates).skip(1);
+                for (man, (run, fall)) in all {
+                    let squad = man.role.squad().unwrap_or(4);
+                    man.flees = run < runs[squad] && !man.by_hand;
+                    man.fallen = fall < falls[squad];
+                }
+                battle
+            },
+        )
     }
 
-    fn running(battle: &Battle) -> [usize; 4] {
-        [0, 1, 2, 3].map(|squad| battle.men_running(squad))
+    /// Someone new who has so much Morale left, but never less than defenders keep.
+    fn with(left: f32) -> Morale {
+        let mut it = Morale::usual(100, 1.0);
+        it.rises(100.0);
+        it.falls(100.0 - left);
+        it
     }
 
-    #[test]
-    fn a_squad_follows_once_half_of_it_has_run() {
-        let mut battle = platoon(50, 1.0);
-        battle.it_spreads();
-        assert_eq!((running(&battle), battle.squads_running()), ([0; 4], 0));
-        some_run(&mut battle, 1, 4);
-        battle.it_spreads();
-        assert_eq!(
-            (running(&battle), battle.squads_running()),
-            ([0, 4, 0, 0], 0)
-        );
-        assert_eq!(battle.mood(1), Some(Mood::Steady));
-        some_run(&mut battle, 1, 5);
-        battle.it_spreads();
-        assert_eq!(
-            (running(&battle), battle.squads_running()),
-            ([0, 10, 0, 0], 1)
-        );
-        assert_eq!(battle.mood(1), Some(Mood::Breaking));
+    /// Someone who has lost everything.
+    fn broken() -> Morale {
+        let mut it = with(0.0).abroad();
+        it.falls(100.0);
+        it
     }
 
-    #[test]
-    fn the_platoon_follows_once_most_squads_have_run() {
-        let mut battle = platoon(50, 1.0);
-        some_run(&mut battle, 0, 4);
-        some_run(&mut battle, 2, 4);
-        battle.it_spreads();
-        assert_eq!(
-            (running(&battle), battle.squads_running()),
-            ([7, 0, 7, 0], 2)
-        );
-        some_run(&mut battle, 3, 5);
-        battle.it_spreads();
-        assert_eq!((running(&battle), battle.squads_running()), (EVERYONE, 4));
-        // The sergeant and the runners go with them.
-        assert_eq!(battle.count(|man| man.can_fight()), 1);
-        assert!(!battle.leader().flees);
+    fn away(from: Spot, metres: f32, turn: f32) -> Spot {
+        Spot::new(from.x + metres * turn.cos(), from.z + metres * turn.sin())
     }
 
-    #[test]
-    fn the_platoon_has_run_once_more_are_gone_than_left() {
-        let mut battle = platoon(50, 1.0);
-        assert!(!battle.has_run());
-        // 18 of the 37 whom the Platoon Leader commands, and then one more.
-        some_run(&mut battle, 1, 10);
-        some_run(&mut battle, 3, 8);
-        assert!(!battle.has_run());
-        some_run(&mut battle, 3, 9);
-        assert!(battle.has_run());
+    /// A place that is clearly within this many metres, or clearly not.
+    fn place(within: f32) -> impl Strategy<Value = (f32, bool)> {
+        prop_oneof![
+            (0.0..within - 0.01).prop_map(|metres| (metres, true)),
+            (within + 0.01..2.0 * within).prop_map(|metres| (metres, false)),
+        ]
     }
 
-    #[test]
-    fn a_squad_that_has_fallen_is_not_running() {
-        let mut battle = platoon(50, 1.0);
-        for man in &mut battle.fighters {
-            man.fallen = man.role == Role::Finn(1);
-        }
-        assert_eq!((battle.squads_running(), battle.mood(1)), (0, None));
-        some_run(&mut battle, 0, 4);
-        battle.it_spreads();
-        assert_eq!(running(&battle), [7, 0, 0, 0]);
-    }
-
-    #[test]
-    fn men_under_shells_run_until_it_is_quiet() {
-        let random = &mut SeededRandom::new(1);
-        let mut battle = platoon(0, 0.0);
-        battle.fighters[0].spot = Spot::new(0.0, 500.0);
+    /// Everyone looks around once, in the middle of a fight that is somewhere else.
+    fn a_second_of_the_fight(battle: &mut Battle, random: &mut SeededRandom) -> Vec<Event> {
         let mut events = Vec::new();
-        let mut now = 0;
-        while running(&battle) != EVERYONE {
-            let shell = Spot::new(0.0, -500.0);
-            battle.nerves.as_mut().unwrap().shell_lands(shell);
-            battle.feel(now, random, &mut events);
-            now += SECOND;
-            assert!(now < 3_600 * SECOND, "nobody runs");
-        }
-        let times = |event| events.iter().filter(|it| **it == event).count();
-        assert_eq!((times(Event::MenRan), times(Event::SquadRan)), (1, 4));
-
-        battle.nerves.as_mut().unwrap().usual = Morale::usual(50, 1.0);
-        battle.feel(now + 1, random, &mut events);
-        for man in &mut battle.fighters {
-            man.morale = Morale::usual(50, 1.0);
-        }
-        assert_eq!(running(&battle), EVERYONE);
-        battle.feel(now + SECOND, random, &mut events);
-        assert_eq!(running(&battle), [0; 4]);
-        assert_eq!(events.len(), 5);
+        battle.nerves.as_mut().unwrap().shell_lands(FAR);
+        battle.feel(0, random, &mut events);
+        events
     }
 
-    #[test]
-    fn a_leader_close_by_brings_men_back_under_shells() {
-        let random = &mut SeededRandom::new(1);
-        let mut battle = platoon(50, 1.0);
-        let leader = battle.leader().spot;
-        for (index, away) in [(1, 7.0), (2, 9.0)] {
-            let man = &mut battle.fighters[index];
-            man.spot = Spot::new(leader.x, leader.z + away);
-            man.morale = Morale::usual(0, 0.0);
-            man.runs();
-        }
-        for second in 0..10 {
-            battle
-                .nerves
-                .as_mut()
-                .unwrap()
-                .shell_lands(Spot::new(0.0, -500.0));
-            battle.feel(second * SECOND, random, &mut Vec::new());
-        }
-        assert!(!battle.fighters[1].flees);
-        assert!(battle.fighters[2].flees);
-        // The other one is only steadied.
-        assert!((battle.fighters[2].morale.left() - 37.0).abs() < 0.01);
+    fn better(one: Option<f32>, other: Option<f32>) -> Option<f32> {
+        one.into_iter().chain(other).max_by(f32::total_cmp)
     }
 
-    #[test]
-    fn men_who_see_someone_fall_lose_heart_once() {
-        let random = &mut SeededRandom::new(1);
-        let mut battle = platoon(50, 1.0);
-        let at = Spot::new(0.0, 200.0);
-        for (index, away) in [(1, 0.0), (2, 10.0), (3, 11.0)] {
-            battle.fighters[index].spot = Spot::new(at.x + away, at.z);
-        }
-        battle.fighters[1].fallen = true;
-        battle.feel(0, random, &mut Vec::new());
-        let left = |battle: &Battle, index: usize| battle.fighters[index].morale.left();
-        assert!((left(&battle, 2) - 58.0).abs() < 0.01);
-        assert_eq!(left(&battle, 3), 70.0);
-        battle.feel(SECOND, random, &mut Vec::new());
-        assert!((left(&battle, 2) - 58.0).abs() < 0.01);
+    /// Those who are left of the men for whom this holds.
+    fn left_of(battle: &Battle, test: impl Fn(&Fighter) -> bool) -> Vec<Fighter> {
+        let men = battle.fighters.iter().copied();
+        men.filter(|man| !man.fallen && test(man)).collect()
     }
 
-    #[test]
-    fn a_tank_close_by_frightens_men_once_unless_a_gun_stands_with_them() {
-        for (gun, left) in [(None, 59.5), (Some(false), 70.0), (Some(true), 59.5)] {
-            let random = &mut SeededRandom::new(1);
-            let mut battle = platoon(50, 1.0);
-            let at = Spot::new(0.0, 200.0);
-            for (index, away) in [(1, 20.0), (2, 21.0)] {
-                battle.fighters[index].spot = Spot::new(at.x + away, at.z);
+    /// Whether at least half of these men have run.
+    fn half_ran(men: &[Fighter]) -> bool {
+        let ran = men.iter().filter(|man| man.flees).count();
+        ran > 0 && 2 * ran >= men.len()
+    }
+
+    /// What someone can have close to them.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Sight {
+        Fallen,
+        FallenSoviet,
+        Shell,
+        Tank,
+        BeatenTank,
+        TankNextToAGun,
+        TankNextToALostGun,
+    }
+
+    fn sight() -> impl Strategy<Value = (Sight, (f32, bool))> {
+        let all = [
+            Sight::Fallen,
+            Sight::FallenSoviet,
+            Sight::Shell,
+            Sight::Tank,
+            Sight::BeatenTank,
+            Sight::TankNextToAGun,
+            Sight::TankNextToALostGun,
+        ];
+        prop::sample::select(all.to_vec()).prop_flat_map(|sight| {
+            let within = match sight {
+                Sight::Fallen | Sight::FallenSoviet => SEES_WITHIN,
+                Sight::Shell => FEELS_SHELLS_WITHIN,
+                _ => FEARS_TANKS_WITHIN,
+            };
+            (Just(sight), place(within))
+        })
+    }
+
+    proptest! {
+           #[test]
+           fn a_squad_runs_once_half_of_it_has_and_everyone_once_most_squads_have(
+               before in a_shaken_platoon(),
+           ) {
+               let mut battle = before.clone();
+               battle.it_spreads();
+               let squads: Vec<_> = (0..before.squads())
+                   .map(|squad| half_ran(&left_of(&before, |man| man.role == Role::Finn(squad))))
+                   .collect();
+               let everyone = 2 * squads.iter().filter(|ran| **ran).count() > squads.len();
+               for (was, is) in before.fighters.iter().zip(&battle.fighters) {
+                   let is_free = was.role.is_led() && !was.fallen && !was.by_hand;
+                   let goes = everyone || was.role.squad().is_some_and(|squad| squads[squad]);
+                   prop_assert_eq!(is.flees, was.flees || is_free && goes);
+                   let mut same = *was;
+    (same.flees, same.hunts) = (is.flees, is.hunts);
+    prop_assert_eq!(*is, same);
+               }
+               let after = battle.clone();
+               battle.it_spreads();
+               prop_assert_eq!(battle, after);
+           }
+
+           #[test]
+           fn a_platoon_and_its_squads_look_the_way_their_men_feel(mut battle in a_shaken_platoon()) {
+               let average = |men: &[Fighter]| Morale::of_all(men.iter().map(|man| man.morale));
+               let fear = battle.nerves.as_ref().unwrap().fear;
+               for squad in 0..battle.squads() {
+                   let men = left_of(&battle, |man| man.role == Role::Finn(squad));
+                   let looks = average(&men).map(|all| all.mood(fear));
+                   let ran = half_ran(&men);
+                   prop_assert_eq!(battle.is_running(squad), ran);
+                   prop_assert_eq!(battle.men_running(squad), men.iter().filter(|man| man.flees).count());
+                   prop_assert_eq!(battle.mood(squad), if ran { Some(Mood::Breaking) } else { looks });
+               }
+               let men = left_of(&battle, |man| man.role.is_led());
+               prop_assert_eq!(battle.has_run(), half_ran(&men));
+               prop_assert_eq!(battle.morale(), average(&men));
+               // Nobody scares the player into anything, so they only see what they feel themselves.
+               prop_assert_eq!(battle.player_mood(), battle.player().morale.mood(0));
+               battle.nerves = None;
+               prop_assert_eq!(battle.player_mood(), Mood::Steady);
+           }
+
+           #[test]
+           fn a_victory_gladdens_those_who_stood_and_teaches_everyone_who_is_left(
+               before in a_shaken_platoon(), losses in 0.0..=1.0_f32,
+           ) {
+               let after = |mut battle: Battle, losses| {
+                   battle.everyone_wins(losses);
+                   battle
+               };
+               let battle = after(before.clone(), losses);
+               for (was, is) in before.fighters.iter().zip(&battle.fighters) {
+                   let glad = is.morale.left() > was.morale.left();
+                   let learned = is.morale.experience() > was.morale.experience();
+                   let knows_all = was.morale.experience() > 0.999;
+                   prop_assert_eq!(glad, !was.fallen && !was.flees && was.morale.left() < 100.0);
+                   prop_assert!(learned != was.fallen || knows_all);
+                   prop_assert!(was.morale.left() == is.morale.left() || glad);
+               }
+               // Whoever ran learns as much as they would have learned by staying.
+               let mut stood = before.clone();
+               stood.fighters.iter_mut().for_each(|man| man.flees = false);
+               for (ran, stood) in battle.fighters.iter().zip(&after(stood, losses).fighters) {
+                   let more = ran.morale.experience() - stood.morale.experience();
+                   prop_assert!(more.abs() < 0.001);
+               }
+               // The more the others have been through, the more someone new learns from them.
+               let learns = |others: f32| {
+                   let mut battle = before.clone();
+                   for man in &mut battle.fighters {
+                       man.morale = man.morale.with_experience(others);
+                   }
+                   battle.fighters[0].morale = with(50.0);
+                   after(battle, losses).leader().morale.experience()
+               };
+               let mut alone = with(50.0);
+               alone.wins(losses);
+               prop_assert!((learns(0.0) - alone.experience()).abs() < 0.001);
+               let is_alone = left_of(&before, |man| man.role.is_led()).is_empty();
+               prop_assert!(is_alone || (learns(0.0) < learns(0.5) && learns(0.5) < learns(1.0)));
+               // Where nobody has nerves, nothing changes.
+               let mut without = before;
+    without.nerves = None;
+               prop_assert_eq!(after(without.clone(), losses), without);
+           }
+
+           #[test]
+           fn everyone_loses_heart_once_over_what_happens_close_to_them(
+               mut battle in a_platoon_of(Just(PLATOON)), who in 0..PLATOON - 4, times in 1..4_usize,
+               (sight, (metres, is_close)) in sight(), turn in 0.0..std::f32::consts::TAU, seed: u64,
+           ) {
+               let random = &mut SeededRandom::new(seed);
+               for man in &mut battle.fighters {
+                   man.spot = OTHERS;
+               }
+               let calm = with(100.0);
+               (battle.fighters[who].spot, battle.fighters[who].morale) = (HERE, calm);
+               let there = away(HERE, metres, turn);
+               let fallen = &mut battle.fighters[PLATOON - times..];
+               match sight {
+                   Sight::Fallen => fallen.iter_mut().for_each(|man| {
+                       (man.spot, man.fallen) = (there, true);
+                   }),
+                   Sight::FallenSoviet => fallen.iter_mut().for_each(|man| {
+                       (man.spot, man.fallen, man.role) = (there, true, Role::Soviet(0));
+                   }),
+                   Sight::Shell => {
+                       let nerves = battle.nerves.as_mut().unwrap();
+                       (0..times).for_each(|_| nerves.shell_lands(there));
+                   }
+                   _ => {
+                       let mut tank = Tank::that_stays(there, 0);
+                       tank.state = match sight {
+                           Sight::BeatenTank => TankState::Returning,
+                           _ => TankState::Attacking,
+                       };
+                       battle.tanks = vec![tank; times];
+                   }
+               }
+               battle.works.tank_gun = match sight {
+                   Sight::TankNextToAGun | Sight::TankNextToALostGun => {
+                       let (_, mut gun) = crate::tank_gun::at_first(crate::Land::summa())[0];
+                       gun.lost = sight == Sight::TankNextToALostGun;
+                       Some::<TankGun>(gun)
+                   }
+                   _ => None,
+               };
+               let mut shaken = calm;
+               match sight {
+                   _ if !is_close => {}
+                   Sight::Fallen => shaken.sees(times, 0, 0),
+                   Sight::Shell => shaken.sees(0, 0, times),
+                   Sight::Tank | Sight::TankNextToALostGun => shaken.meets_tanks(),
+                   Sight::FallenSoviet | Sight::BeatenTank | Sight::TankNextToAGun => {}
+               }
+               // Between two seconds nobody looks.
+               let before = battle.clone();
+               battle.feel(1 + seed % (SECOND - 1), random, &mut Vec::new());
+               prop_assert_eq!(&battle, &before);
+               for _ in 0..3 {
+                   a_second_of_the_fight(&mut battle, random);
+                   prop_assert_eq!(battle.fighters[who].morale, shaken);
+               }
+           }
+
+           #[test]
+           fn a_leader_close_by_steadies_and_rallies_men_the_better_the_more_they_know(
+               mut battle in a_platoon_of(Just(PLATOON)), (squad, who) in (0..4_usize, 1..PLATOON),
+               leaders in prop::array::uniform2((place(RALLIES_WITHIN), place(STEADIES_WITHIN), any::<[bool; 2]>())),
+               (player_leads, seed) in any::<(bool, u64)>(), turn in 0.0..std::f32::consts::TAU,
+           ) {
+               battle.is_led_by_the_ai();
+               if player_leads {
+                   battle.is_led_in_person(squad, None);
+               }
+               // The player doesn't run, but the next man can.
+            let who = if battle.fighters[who].by_hand { who % (PLATOON - 1) + 1 } else { who };
+               let usual = with(100.0);
+               battle.nerves = Some(Nerves::new(usual, 0));
+               let was = battle.fighters[who];
+               for (index, man) in battle.fighters.iter_mut().enumerate() {
+                   if index != who {
+                       (man.spot, man.morale) = (OTHERS, usual.with_experience(man.morale.experience()));
+                   }
+               }
+               battle.fighters[who].spot = HERE;
+               battle.fighters[who].flees = true;
+               // The best of those whom he follows counts, wherever the others are.
+               let (mut rallies, mut steadies) = (None::<f32>, None::<f32>);
+               let player = battle.player_index();
+               let both = [Some(0), player_leads.then_some(player)];
+               for (leader, (to_rally, to_steady, [fell, is_close])) in both.into_iter().zip(leaders) {
+                   let Some(leader) = leader else { continue };
+                   let metres = if is_close { to_rally.0 } else { to_steady.0 };
+                   let man = &mut battle.fighters[leader];
+                   (man.spot, man.fallen, man.is_missed) = (away(HERE, metres, turn), fell, true);
+                   if !fell && (leader == 0 || man.role == was.role) {
+                       let leads = Some(grown(man.morale.experience()));
+                       rallies = better(rallies, leads.filter(|_| metres < RALLIES_WITHIN));
+                       steadies = better(steadies, leads.filter(|_| metres < STEADIES_WITHIN));
+                   }
+               }
+               a_second_of_the_fight(&mut battle, &mut SeededRandom::new(seed));
+               let mut morale = was.morale;
+               if let Some(leads) = steadies {
+                   morale.is_steadied(usual, leads);
+               }
+               if let Some(leads) = rallies {
+                   morale.is_rallied(leads);
+               }
+               prop_assert_eq!(battle.fighters[who].morale, morale);
+               // Under shells only a leader brings him back.
+               prop_assert_eq!(battle.fighters[who].flees, rallies.is_none() || !morale.is_calm());
+           }
+
+           #[test]
+           fn men_rest_and_come_back_once_they_are_calm_and_nobody_attacks(
+               mut battle in a_platoon_of(Just(PLATOON)), who in 0..PLATOON, attacked: bool, seed: u64,
+           ) {
+               let random = &mut SeededRandom::new(seed);
+               for (index, man) in battle.fighters.iter_mut().enumerate() {
+                   if index != who {
+                       man.morale = with(100.0);
+                   }
+               }
+               // None of his leaders is close.
+            let was = &mut battle.fighters[who];
+            was.spot = FAR;
+               was.flees = was.role.is_led() && !was.by_hand;
+               let was = *was;
+               if attacked {
+                   battle.will_be_attacked(1, Attackers::new(20, 0));
+                   battle.step(1, random);
+               }
+               battle.feel(0, random, &mut Vec::new());
+               let nerves = battle.nerves.as_ref().unwrap();
+               let mut morale = was.morale;
+               if !attacked {
+                   morale.rests(SECOND, nerves.usual, nerves.fear);
+               }
+               prop_assert_eq!(battle.fighters[who].morale, morale);
+               prop_assert_eq!(battle.fighters[who].flees, was.flees && (attacked || !morale.is_calm()));
+           }
+
+           #[test]
+           fn only_frightened_men_run_and_only_in_a_fight_and_each_flight_is_told_once(
+               mut battle in a_shaken_platoon(), is_quiet: bool, seed: u64,
+           ) {
+               let random = &mut SeededRandom::new(seed);
+               for _ in 0..30 {
+                   let before = battle.clone();
+                   let mut events = Vec::new();
+                   if !is_quiet {
+                       battle.nerves.as_mut().unwrap().shell_lands(FAR);
+                   }
+                   battle.feel(0, random, &mut events);
+                   let fear = before.nerves.as_ref().unwrap().fear;
+                   let mut anyone_ran = false;
+                   for (was, is) in before.fighters.iter().zip(&battle.fighters) {
+                       let runs = is.flees && !was.flees;
+                       prop_assert!(!runs || was.role.is_led() && !was.fallen && !was.by_hand);
+                       prop_assert!(!was.fallen || is.flees == was.flees);
+                       anyone_ran |= runs;
+                   }
+                   // In quiet hours, nobody follows anyone but those who had run before.
+                   let had_run = before.fighters.iter().any(|man| man.flees);
+                   let is_frightened = |man: &Fighter| man.morale.fright(fear) > 0.0 && !man.fallen;
+                   let may_run = !is_quiet && battle.fighters.iter().any(is_frightened);
+                   prop_assert!(!anyone_ran || had_run || may_run);
+                   let runs = battle.fighters.iter().any(|man| man.flees);
+                   let told = |event| events.iter().filter(|it| **it == event).count();
+                   prop_assert_eq!(told(Event::MenRan), usize::from(runs && !had_run));
+                   let running = |battle: &Battle| {
+                       let squads = 0..battle.squads();
+                       squads.filter(|squad| battle.is_running(*squad)).count()
+                   };
+                   let more = running(&battle).saturating_sub(running(&before));
+                   prop_assert_eq!(told(Event::SquadRan), more);
+                   prop_assert_eq!(events.len(), told(Event::MenRan) + more);
+                   // It is held against a squad for the rest of the day.
+                   let mut held = before;
+                   for squad in 0..battle.squads() {
+                       if battle.is_running(squad) {
+                           held.squad_ran(squad);
+                       }
+                   }
+                   prop_assert!(battle.days == held.days);
+               }
+           }
+
+           #[test]
+           fn someone_without_any_morale_runs_in_a_fight_and_those_close_to_him_lose_heart_once(
+               mut battle in a_platoon_of(Just(PLATOON)), (who, sees) in (1..PLATOON, 1..PLATOON - 1),
+               (metres, is_close) in place(SEES_WITHIN), turn in 0.0..std::f32::consts::TAU, seed: u64,
+           ) {
+               // Anyone else in the platoon, counted on from him.
+            let sees = (who + sees - 1) % (PLATOON - 1) + 1;
+            // No leader steadies him.
+            battle.is_led_by_the_ai();
+               let random = &mut SeededRandom::new(seed);
+               for man in &mut battle.fighters {
+                   (man.spot, man.morale) = (OTHERS, with(100.0));
+               }
+               battle.fighters[sees].spot = away(HERE, metres, turn);
+               battle.fighters[who].spot = HERE;
+               battle.fighters[who].morale = broken();
+               for _ in 0..100 {
+                   battle.feel(0, random, &mut Vec::new());
+                   prop_assert!(!battle.fighters[who].flees);
+                   battle.fighters[who].morale = broken();
+               }
+               // He runs in every fiftieth second or so, and in one of so many for certain.
+               let ran = (0..2_000).any(|_| {
+                   a_second_of_the_fight(&mut battle, random);
+                   battle.fighters[who].flees
+               });
+               prop_assert!(ran);
+               let calm = battle.fighters[sees].morale;
+               let mut shaken = calm;
+               if is_close {
+                   shaken.sees(0, 1, 0);
+               }
+               for _ in 0..3 {
+                   a_second_of_the_fight(&mut battle, random);
+                   prop_assert_eq!(battle.fighters[sees].morale, shaken);
+               }
+           }
+
+        #[test]
+        fn whoever_a_leader_rallies_stays_while_the_others_run_on(
+            mut battle in a_platoon_of(Just(PLATOON)), seed: u64,
+            squads_run in prop::collection::vec(any::<bool>(), 4),
+            close in prop::collection::vec(prop::bool::weighted(0.7), PLATOON),
+            metres in 0.0..RALLIES_WITHIN - 0.01, again in 0..4_usize,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            battle.is_led_by_the_ai();
+            for man in &mut battle.fighters {
+                (man.spot, man.morale) = (OTHERS, with(100.0));
+                man.flees = man.role.squad().is_some_and(|squad| squads_run[squad]);
             }
-            battle.works.tank_gun = gun.map(|lost| {
-                let mut gun = crate::tank_gun::at_first(crate::Land::summa())[0].1;
-                gun.lost = lost;
-                gun
-            });
-            let mut tank = Tank::that_stays(at, 0);
-            tank.state = TankState::Attacking;
-            battle.tanks = vec![tank];
-            for second in 0..5 {
-                // Something is still going on, so nobody rests.
-                let nerves = battle.nerves.as_mut().unwrap();
-                nerves.shell_lands(Spot::new(0.0, -500.0));
-                battle.feel(second * SECOND, random, &mut Vec::new());
+            battle.fighters[0].spot = HERE;
+            a_second_of_the_fight(&mut battle, random);
+            let ran: Vec<bool> = battle.fighters.iter().map(|man| man.flees).collect();
+
+            // The Platoon Leader runs over to some of them, and then away again.
+            for (man, close) in battle.fighters.iter_mut().zip(&close).skip(1) {
+                man.spot = if *close { away(HERE, metres, 0.0) } else { OTHERS };
             }
-            assert!((battle.fighters[1].morale.left() - left).abs() < 0.01);
-            assert_eq!(battle.fighters[2].morale.left(), 70.0);
+            a_second_of_the_fight(&mut battle, random);
+            battle.fighters[0].spot = FAR;
+            for _ in 0..5 {
+                for (index, man) in battle.fighters.iter().enumerate() {
+                    prop_assert_eq!(man.flees, ran[index] && !close[index], "{:?}", man.role);
+                }
+                a_second_of_the_fight(&mut battle, random);
+            }
+            // Once half of a squad runs again, all of it does.
+            if !battle.is_running(again) {
+                while !battle.is_running(again) {
+                    let mut men = battle.fighters.iter_mut();
+                    let stands = |man: &&mut Fighter| man.role == Role::Finn(again) && !man.flees;
+                    men.find(stands).expect("some of them stand").runs();
+                }
+                battle.it_spreads();
+                prop_assert_eq!(battle.strength(again), 0);
+            }
         }
-    }
-
-    #[test]
-    fn only_those_who_stand_are_glad_of_a_victory() {
-        let mut battle = platoon(50, 1.0);
-        some_run(&mut battle, 1, 10);
-        assert_eq!(battle.morale().unwrap().left(), 70.0);
-        battle.everyone_wins(0.0);
-        let left = battle.morale().unwrap().left();
-        assert!((left - (70.0 + 10.0 * 27.0 / 37.0)).abs() < 0.01);
-    }
-
-    #[test]
-    fn those_who_ran_learn_as_much_as_those_who_stood() {
-        let mut battle = platoon(50, 1.0);
-        some_run(&mut battle, 1, 10);
-        let mut fallen = battle.fighters.iter_mut();
-        let fallen = fallen.find(|man| man.role == Role::Finn(0)).unwrap();
-        fallen.runs();
-        fallen.fallen = true;
-        let alive = battle.alive();
-        battle.everyone_wins(0.5);
-        let learned =
-            |man: &&Fighter| man.morale.experience() == battle.leader().morale.experience();
-        assert!(battle.leader().morale.experience() > 0.0);
-        assert_eq!(battle.fighters.iter().filter(learned).count(), alive);
     }
 }

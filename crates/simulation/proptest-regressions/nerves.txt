@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9a779e1f0911303fe22f6de7ee3af9ec72b7375576389140326499067752bae8 # shrinks to (trust, seed) = (50, 0), squads_run = [false, true, false, false], close = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], metres = 0.0, again = 0
+cc 0401b656e3fa0cdd9bafe267bfa8436de8186a7fa5d0a75a6bb07c241bad8a48
+cc 458b5f470f4a3c09332cd064764a0a86603ec25e2160b6c86eda25bb2e25c2e1
+cc b0f7e172ba45b87a2d1b445f8b2cd78210dfe75fb61c30380ca8bd52c28729f9

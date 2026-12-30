@@ -405,25 +405,36 @@ proptest! {
     #[test]
     fn running_spreads_from_men_to_squads_to_the_platoon(seed: u64) {
         let mut front = Front::new(seed);
-        while front.war().ending().is_none() {
+        let running = |front: &Front| -> Vec<usize> {
             let battle = front.war().battle();
-            let were_broken: Vec<bool> = (0..battle.squads()).map(|it| battle.is_running(it)).collect();
+            (0..battle.squads()).filter(|squad| battle.is_running(*squad)).collect()
+        };
+        let mut a_second_ago = running(&front);
+        while front.war().ending().is_none() {
+            let (just_before, fallen) = (running(&front), front.war().battle().losses());
             front.step();
             // Everyone looks around once a second.
             if !front.war().steps().is_multiple_of(u64::from(War::STEPS_PER_SECOND)) {
                 continue;
             }
             let battle = front.war().battle();
-            let squads = 0..battle.squads();
+            let now = running(&front);
+            for squad in &now {
+                prop_assert_eq!(battle.mood(*squad), Some(Mood::Breaking));
+            }
             // Whoever falls after that can leave most of a squad on the run until the next second.
-            let broken = |squad: &usize| were_broken.get(*squad) == Some(&true) && battle.is_running(*squad);
-            for squad in squads.clone().filter(broken) {
-                prop_assert_eq!(battle.strength(squad), 0);
-                prop_assert_eq!(battle.mood(squad), Some(Mood::Breaking));
+            let nobody_fell = battle.losses() == fallen;
+            let saw_it = |squad: &&usize| nobody_fell || just_before.contains(squad);
+            // In the moment when a squad breaks, all of it runs. Men who are calm again can stay later.
+            let broken: Vec<&usize> = now.iter().filter(saw_it).collect();
+            for squad in broken.iter().filter(|squad| !a_second_ago.contains(squad)) {
+                prop_assert_eq!(battle.strength(**squad), 0);
             }
-            if squads.clone().filter(broken).count() * 2 > battle.squads() {
-                prop_assert!(squads.clone().all(|squad| battle.strength(squad) == 0));
+            let most = |squads: usize| squads * 2 > battle.squads();
+            if most(broken.len()) && !most(a_second_ago.len()) {
+                prop_assert!((0..battle.squads()).all(|squad| battle.strength(squad) == 0));
             }
+            a_second_ago = now;
         }
     }
 }
