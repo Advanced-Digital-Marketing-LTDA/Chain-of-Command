@@ -623,6 +623,11 @@ impl Trace {
         }
     }
 
+    /// Whether nobody was left of someone when they were last noted.
+    pub(crate) fn had_nobody(&self, who: Who) -> bool {
+        self.shapes.get(&who).is_some_and(|shape| shape.men == 0)
+    }
+
     /// Someone is like this without any news in it.
     pub(crate) fn knows(&mut self, who: Who, shape: Shape) {
         self.shapes.insert(who, shape);

@@ -576,6 +576,7 @@ static LINKS: &[Expected] = links![
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Soviets: "they shell someone" (is!(What::TanksShell(_)));
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Platoon: "loses men or Morale to them" (fares);
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Squad: "its men or Morale change" (fares);
+    Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Platoon: "its anti-tank gun fires" (is!(What::TankGunFires));
     Soviets: "tanks go on alone" (is!(What::TanksGoOnFrom(_))) => Company: "writes that it sees them" (is!(What::Writes { .. }));
 ];
 

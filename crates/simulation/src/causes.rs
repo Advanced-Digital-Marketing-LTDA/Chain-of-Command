@@ -158,12 +158,10 @@ impl Sector {
         }
         let shells = self.trace.why(Thing::Shelled(who(which)));
         let because = because.iter().copied().chain(shells);
+        let fills = self.trace.had_nobody(who(which)) && shape.men > 0;
         let changed = self.trace.fares(self.steps, who(which), shape, because);
         if let Some(id) = changed {
             self.trace.is_over(Thing::Shelled(who(which)));
-            let fills = self.trace.known(id).is_some_and(
-                |event| matches!(event.what, What::Fares { from, men: 1.., .. } if from.men == 0),
-            );
             // Nobody was left of it, so its new men are also why it is where it is.
             if fills {
                 self.trace.is_also_because(Thing::Post(who(which)), id);
@@ -1160,6 +1158,72 @@ mod tests {
 
     fn causes_of_last(sector: &Sector) -> Vec<EventId> {
         sector.trace.all().last().unwrap().1.causes.clone()
+    }
+
+    proptest! {
+        #[test]
+        fn running_short_of_rounds_names_the_fights_since_the_last_truck(
+            unit in 0..9_usize,
+            index in 0..PLATOONS,
+            group in 0..8_usize,
+            ours in 0..200_u32,
+            theirs in 0..200_u32,
+            supplied: bool,
+        ) {
+            let mut sector = sector();
+            let began = cause(&mut sector, Thing::Fight(who((unit, index))));
+            sector.rounds_are_fired((unit, index), group, ours as f32, theirs as f32);
+            let sides = [
+                (Side::Finns, Who::Company(unit), ours),
+                (Side::Soviets, Who::Soviets(group), theirs),
+            ];
+            for (side, who, rounds) in sides {
+                if supplied {
+                    sector.truck_is_unloaded(side, Some(who), 0, None);
+                }
+                sector.counts_goods(who, &[Good::Ammunition], 100);
+                let named = causes_of_last(&sector).contains(&began);
+                prop_assert_eq!(named, rounds > 0 && !supplied);
+            }
+        }
+
+        #[test]
+        fn new_men_are_why_a_platoon_is_there_only_if_nobody_was_left(
+            unit in 0..9_usize,
+            index in 0..PLATOONS,
+            left in prop_oneof![Just(0), 1..30_usize],
+            joined in 1..30_usize,
+        ) {
+            let mut sector = sector();
+            let which = (unit, index);
+            sector.units[unit].platoons[index].men = left;
+            sector.platoon_fares(which, &[]);
+            let stood = cause(&mut sector, Thing::Post(who(which)));
+            sector.units[unit].platoons[index].men = left + joined;
+            let fared = sector.platoon_fares(which, &[]).expect("there are more men");
+            let why = sector.trace.why(Thing::Post(who(which)));
+            prop_assert!(why.contains(&stood));
+            prop_assert_eq!(why.contains(&fared), left == 0);
+        }
+
+        #[test]
+        fn a_group_that_joining_leaves_empty_is_gone_because_of_it(
+            gives in prop_oneof![Just(0), 1..60_usize],
+            takes in 1..60_usize,
+        ) {
+            let mut sector = sector();
+            for (group, men) in [gives, takes].into_iter().enumerate() {
+                let its = &mut sector.army.groups[group];
+                (its.men, its.tanks, its.doing) = (men, 0, Doing::Holding);
+            }
+            let stood = cause(&mut sector, Thing::Post(Who::Soviets(0)));
+            let before = sector.trace.len();
+            sector.joins(0, 1);
+            let mut new = sector.trace.all().skip(before);
+            let joins = new.find(|it| it.1.what == What::Joins(1)).expect("it joins").0;
+            let why = sector.trace.why(Thing::Post(Who::Soviets(0)));
+            prop_assert_eq!(why, [if gives == 0 { joins } else { stood }]);
+        }
     }
 
     #[test]
