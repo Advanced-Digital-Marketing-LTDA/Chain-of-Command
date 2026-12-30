@@ -568,7 +568,7 @@ impl Front {
                 .any(|man| !man.role.is_soviet() && man.spot.distance(from) < 1.0)
         };
         let new = battle.shots().iter().filter(|shot| {
-            let is_dug_in = battle.works().cover_at(shot.from).is_dug_in();
+            let is_dug_in = battle.works().is_dug_in(shot.from);
             shot.weapon != Weapon::Cannon && shot.at + 1 >= steps && !is_dug_in && ours(shot.from)
         });
         let near = new

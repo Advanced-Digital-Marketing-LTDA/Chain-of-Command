@@ -25,6 +25,10 @@ use simulation::{
 
 struct ChainOfCommand;
 
+/// How long one frame waits for the War. A War that takes longer for its speed goes slower, so that the
+/// game never freezes.
+const WAR_PER_FRAME: Duration = Duration::from_millis(8);
+
 #[gdextension]
 unsafe impl ExtensionLibrary for ChainOfCommand {}
 
@@ -134,7 +138,8 @@ impl WarSession {
     #[func]
     fn advance(&mut self, real_seconds: f64) -> PackedStringArray {
         let began = Instant::now();
-        let alerts = self.session.advance(real_seconds);
+        let has_time = || began.elapsed() < WAR_PER_FRAME;
+        let alerts = self.session.advance_while(real_seconds, has_time);
         self.longest_wait = self.longest_wait.max(began.elapsed());
         self.trucks.follow(self.session.sector());
         alerts.into_iter().map(alert_name).collect()

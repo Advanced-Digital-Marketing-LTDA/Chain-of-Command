@@ -123,7 +123,7 @@ impl Battle {
     }
 
     pub(crate) fn grenade_bursts(&mut self, at: Spot, random: &mut SeededRandom) {
-        let is_dug_in = |spot: Spot| self.works.cover_at(spot).is_dug_in();
+        let is_dug_in = |spot: Spot| self.works.is_dug_in(spot);
         let lands_in_a_trench = is_dug_in(at);
         let walls: Vec<bool> = self
             .fighters
