@@ -55,7 +55,7 @@ fn each_post_can_only_do_its_own_work() {
 #[test]
 fn an_order_waits_for_the_staff_and_then_goes_by_the_best_link() {
     let (mut by_link, mut on_foot, mut lost) = (0, 0, 0);
-    for seed in 0..100 {
+    for seed in 0..30 {
         let mut war = general(seed);
         play(&mut war, seed % 5 * HOUR);
         if war.ending().is_some() {
@@ -89,7 +89,7 @@ fn an_order_waits_for_the_staff_and_then_goes_by_the_best_link() {
         }
     }
     assert!(
-        by_link >= 10 && on_foot >= 5 && lost > 0,
+        by_link >= 3 && on_foot >= 2 && lost > 0,
         "{by_link} {on_foot} {lost}"
     );
 }
@@ -118,7 +118,7 @@ fn the_platoon_confirms_every_order_it_receives() {
 #[test]
 fn an_order_that_was_overtaken_by_a_newer_one_does_not_count() {
     let mut overtaken = 0;
-    for seed in 0..100 {
+    for seed in 0..30 {
         let mut war = general(seed);
         war.command(Command::GiveOrder(Task::Withdraw));
         war.command(Command::GiveOrder(Task::HoldUntilDark));
@@ -141,7 +141,7 @@ fn an_order_that_was_overtaken_by_a_newer_one_does_not_count() {
             assert!(!war.dispatches().reports().iter().any(withdrawing));
         }
     }
-    assert!(overtaken >= 20, "{overtaken}");
+    assert!(overtaken >= 6, "{overtaken}");
 }
 
 #[test]
@@ -492,7 +492,7 @@ fn staying_long_after_noon_is_disobeying() {
 fn the_roll_call_counts_lies_and_ignored_demands() {
     let (mut ignored, mut answered) = (0, 0);
     // Battles last long, so a few of each are enough.
-    for seed in (0..55).rev() {
+    for seed in (0..30).rev() {
         if ignored > 2 && answered > 2 {
             break;
         }

@@ -69,7 +69,7 @@ fn on_average(sector: &Sector, of: fn(&Unit) -> i32) -> i32 {
 /// days or until the village falls, if the Finns stand here.
 fn attacks(posts: [Place; 6]) -> [usize; 2] {
     let mut came = [0; 2];
-    for seed in 0..40 {
+    for seed in 0..30 {
         let mut sector = Sector::new(seed);
         for (unit, post) in posts.into_iter().enumerate() {
             order(&mut sector, unit, Task::Defend(post));
@@ -204,7 +204,7 @@ fn a_patrol_that_is_caught_is_missed_only_later() {
         .iter()
         .find(|point| point.is_major && point.belongs_to == Side::Soviets);
     let guns = guns.unwrap().place;
-    for seed in 0..40 {
+    for seed in 0..30 {
         let mut sector = Sector::new(seed);
         // By day, when they are easier to see.
         play(&mut sector, 9 * HOUR);

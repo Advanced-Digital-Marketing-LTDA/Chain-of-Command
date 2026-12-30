@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
+  lints:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,7 +21,32 @@ jobs:
           persist-credentials: false
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
+      - name: Check that the groups below run every test file
+        run: |
+          for file in crates/*/tests/*.rs; do
+            grep -qE -- "--test $(basename "$file" .rs)( |$)" .github/workflows/checks.yml
+          done
+
+  # The battles take a while, so several machines share them.
+  tests:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - --workspace --lib
+          - --package simulation --test front
+          - --package simulation --test sector --test soviet_commander
+          - --package simulation --test relations --test tanks --test trace
+          - --package simulation --test links --test reports --test unit_battle --test battle
+          - >-
+            --package simulation --test battlefield --test orders --test random --test session
+            --test shelling --test squad_leader
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked ${{ matrix.group }}
 
   changed-code:
     if: github.event_name == 'pull_request'

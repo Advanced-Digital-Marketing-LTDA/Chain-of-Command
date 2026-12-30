@@ -6,9 +6,6 @@ use crate::ground::LINE;
 use crate::terrain::Point;
 use crate::{Ground, Land, Spot, Strongpoint};
 
-/// How far a trench reaches to either side of the line that the map shows, in metres.
-const HALF_A_TRENCH: f32 = 2.5;
-
 /// The piece of ground that a platoon fights on, and which way it faces. Spots in a `Battle` are
 /// measured from its middle, with the enemy towards -z.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -127,7 +124,7 @@ impl Site {
 
     /// Whether a spot is in a trench.
     pub(crate) fn is_in_a_trench(&self, spot: Spot) -> bool {
-        self.land.ground.away_from_trenches(self.point(spot)) <= HALF_A_TRENCH
+        self.land.ground.is_in_a_trench(self.point(spot))
     }
 }
 
