@@ -873,7 +873,7 @@ mod tests {
             let disobeyed = match day.deed {
                 Deed::Obeyed | Deed::MenRan => false,
                 Deed::Improvised => !day.reason_served,
-                Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
+                Deed::RefusedOpenly | Deed::DisobeyedInSecret | Deed::Ran | Deed::Wandered => true,
             };
             prop_assert_eq!(day.disobeyed(), disobeyed);
             prop_assert_eq!(day.offences(), day.lies + usize::from(disobeyed));
