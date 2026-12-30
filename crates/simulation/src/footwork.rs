@@ -78,7 +78,10 @@ pub(crate) struct March<'a> {
 
 /// Always the same number from 0 to 1 for these two.
 pub(crate) fn own(one: usize, other: usize) -> f32 {
-    let mixed = (one as u64 * 7_919 + other as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mut mixed = (one as u64 * 7_919 + other as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    // Without this, numbers in a row would always be the same distance apart.
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     (mixed >> 44) as f32 / (1 << 20) as f32
 }
 
@@ -380,3 +383,6 @@ impl Side {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

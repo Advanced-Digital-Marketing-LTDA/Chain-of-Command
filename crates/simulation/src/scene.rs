@@ -676,6 +676,61 @@ mod tests {
     }
 
     #[test]
+    fn squads_keep_together_and_apart_from_each_other_and_none_looks_like_the_next() {
+        for number in 0..20 {
+            let group = Formation {
+                number,
+                men: 60,
+                side: Side::Soviets,
+                ..PLATOON
+            };
+            let men: Vec<Point> = group.men_in_it().collect();
+            let squads: Vec<&[Point]> = men.chunks(12).collect();
+            let middle = |squad: &[Point]| {
+                let sum = squad
+                    .iter()
+                    .fold((0.0, 0.0), |it, man| (it.0 + man.east, it.1 + man.north));
+                let men = squad.len() as f32;
+                Point {
+                    east: sum.0 / men,
+                    north: sum.1 / men,
+                }
+            };
+            for (index, squad) in squads.iter().enumerate() {
+                assert!(squad.iter().all(|man| man.distance(middle(squad)) < 16.0));
+                for other in &squads[..index] {
+                    let apart = middle(squad).distance(middle(other));
+                    assert!((14.0..75.0).contains(&apart), "{number}: {apart}");
+                    // The same man of another squad stands somewhere else in it.
+                    let shape = |it: &[Point]| it[3].east - it[0].east;
+                    assert!((shape(squad) - shape(other)).abs() > 0.0001);
+                }
+            }
+            // No row is a straight line.
+            let row = &men[..4];
+            let slope = |a: Point, b: Point| (b.north - a.north) / (b.east - a.east);
+            assert!((slope(row[0], row[1]) - slope(row[1], row[2])).abs() > 0.0005);
+        }
+    }
+
+    #[test]
+    fn whoever_lies_in_a_fight_far_away_or_has_got_down_is_seen_so() {
+        assert_eq!(PLATOON.stance_of(3), Stance::Up);
+        let lies = Formation {
+            lies_down: true,
+            ..PLATOON
+        };
+        assert_eq!(lies.stance_of(3), Stance::Lies);
+        let mut kneels = PLATOON;
+        kneels.stand = PLATOON.ranks().collect();
+        kneels.stand[3].stance = Stance::Kneels;
+        assert_eq!(
+            (kneels.stance_of(3), kneels.stance_of(4)),
+            (Stance::Kneels, Stance::Up)
+        );
+    }
+
+    #[test]
     fn men_only_go_through_the_wire_where_it_is_open() {
         for ahead in [-20.0, -7.0, 0.0, 7.0, 20.0] {
             let wire = Wire { ahead, right: 9.0 };
@@ -708,7 +763,7 @@ mod tests {
             side: Side::Soviets,
             at: Point {
                 east: 1_000.0,
-                north: 1_950.0,
+                north: 1_965.0,
             },
             faces: 0.0,
             bunkers: 0,

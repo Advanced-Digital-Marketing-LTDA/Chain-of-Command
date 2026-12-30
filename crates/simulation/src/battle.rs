@@ -2981,6 +2981,7 @@ impl Fighter {
 mod tests {
     use super::*;
     use crate::Land;
+    use crate::footwork::FASTEST;
 
     #[test]
     fn a_squad_is_as_seasoned_as_its_own_men() {
@@ -3469,6 +3470,126 @@ mod tests {
         in_the_country.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         in_the_country.step(0, random);
         assert!(soviets(&in_the_country).all(|man| man.cuts.is_none()));
+    }
+
+    #[test]
+    fn attackers_dont_all_run_straight_ahead_and_none_lags_behind() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(50, 0, random);
+        battle.step(0, random);
+        let spots = |battle: &Battle| -> Vec<(usize, Spot)> {
+            let all = battle.fighters.iter().enumerate();
+            let its = all.filter(|(_, man)| man.role.is_soviet() && !man.fallen);
+            its.map(|(index, man)| (index, man.spot)).collect()
+        };
+        let start = spots(&battle);
+        for now in 1..=steps_in(12) {
+            battle.step(now, random);
+            for man in soviets(&battle) {
+                assert!(man.spot.distance(man.was) <= pace(FASTEST) + 0.001);
+            }
+        }
+        let end = spots(&battle);
+        let went = end.iter().filter_map(|(index, now)| {
+            let (_, was) = start.iter().find(|(it, _)| it == index)?;
+            Some((now.x - was.x, now.z - was.z))
+        });
+        let went: Vec<(f32, f32)> = went.collect();
+        assert!(went.len() > 30);
+        let aside = went.iter().filter(|(x, _)| x.abs() > 0.5).count();
+        assert!(aside * 2 > went.len(), "{aside} of {}", went.len());
+        let mean = went.iter().map(|(_, z)| z).sum::<f32>() / went.len() as f32;
+        // Some stop to shoot on the way.
+        assert!(mean > 5.0 && mean <= 12.0 * 1.45, "{mean}");
+    }
+
+    #[test]
+    fn whoever_goes_around_something_gets_ahead_as_fast_as_the_others() {
+        let random = &mut SeededRandom::new(1);
+        let mut battle = attacked(50, 0, random);
+        battle.step(0, random);
+        let mut man = *soviets(&battle).next().expect("they attack");
+        man.spot = Spot::new(0.0, -200.0);
+        let goal = Spot::new(0.0, 0.0);
+        for now in (0..40).map(|turn| turn * BOUND) {
+            man.picks_at = 0;
+            let (there, faster) = battle.finds_a_way(&mut man, goal, 0.1, now);
+            assert!(there.z > man.spot.z && there.x.abs() <= 7.1, "{there:?}");
+            let part = (there.z - man.spot.z) / there.distance(man.spot);
+            assert!(faster <= 0.1351 && faster >= 0.1);
+            assert!((faster * part - 0.1).abs() < 0.001 || faster > 0.1349);
+            assert_eq!((man.heads_for, man.picks_at), (there, now + BOUND));
+            // He keeps to it until it is time for another one.
+            let again = battle.finds_a_way(&mut man, goal, 0.1, now + BOUND - 1);
+            assert_eq!(again.0, there);
+        }
+        // Close to where he wants to be, he goes right there.
+        man.spot = Spot::new(1.0, -7.0);
+        assert_eq!(battle.finds_a_way(&mut man, goal, 0.1, 1), (goal, 0.1));
+        // In front of the barbed wire nobody is led into it.
+        man.spot = Spot::new(0.0, BARBED_WIRE.start() - 6.0);
+        for turn in 0..20 {
+            man.picks_at = 0;
+            let (there, _) = battle.finds_a_way(&mut man, goal, 0.1, turn * BOUND);
+            assert!(
+                there == goal
+                    || !battle.works.wire_is_ahead(man.spot)
+                    || there.z < BARBED_WIRE.start() - IN_FRONT_OF_IT
+            );
+        }
+    }
+
+    #[test]
+    fn whoever_stops_to_shoot_gets_down_and_whoever_goes_on_gets_up() {
+        let random = &mut SeededRandom::new(2);
+        let mut battle = attacked(50, 0, random);
+        let mut seen = [0; 2];
+        let shoots = |battle: &Battle| soviets(battle).any(|man| man.stops_to_shoot(0));
+        let begins = until(&mut battle, random, shoots);
+        for now in begins + 1..begins + steps_in(30) {
+            battle.step(now, random);
+            for man in soviets(&battle).filter(|man| !battle.lies_down(man)) {
+                let goes = man.spot != man.was;
+                let stance = battle.stance(man);
+                assert!(!goes || stance == Stance::Up);
+                if !goes && man.stops_to_shoot(now) {
+                    assert_ne!(stance, Stance::Up);
+                }
+                seen[usize::from(goes)] += 1;
+            }
+        }
+        assert!(seen.iter().all(|count| *count > 100), "{seen:?}");
+    }
+
+    #[test]
+    fn squads_on_the_move_go_apart_from_each_other_and_keep_no_line() {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        let line = crate::terrain::Point {
+            east: 3_000.0,
+            north: 2_300.0,
+        };
+        battle.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
+        battle.led = None;
+        battle.tasks.fill(Task::Follow);
+        let posts = |squad: usize| (0..size_of(squad)).map(move |man| (squad, man));
+        let all: Vec<Spot> = (0..4)
+            .flat_map(posts)
+            .map(|it| battle.post_of(it.0, it.1))
+            .collect();
+        for (index, one) in all.iter().enumerate() {
+            assert!(all[..index].iter().all(|it| it.distance(*one) > 0.8));
+        }
+        let middle = |squad: usize| battle.post_of(squad, size_of(squad) / 2);
+        for (one, other) in [(0, 1), (0, 2), (1, 3), (2, 3)] {
+            assert!(middle(one).distance(middle(other)) > 9.0, "{one} {other}");
+        }
+        // In an attack every other man is a little further back, so that all of them see as far.
+        battle.tasks.fill(Task::Attack(Spot::new(0.0, -20.0)));
+        let first = battle.post_of(1, 0);
+        for man in 0..size_of(1) {
+            let back = battle.post_of(1, man).z - first.z;
+            assert!((back - (man % 2) as f32 * 1.5).abs() < 0.001);
+        }
     }
 
     #[test]

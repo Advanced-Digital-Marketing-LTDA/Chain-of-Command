@@ -133,6 +133,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::Land;
     use crate::battle::Role;
+    use crate::footwork::Stance;
     use crate::morale::Morale;
     use crate::skill::Skills;
     use crate::tank::{Tank, TankState};
@@ -278,6 +279,44 @@ pub(crate) mod tests {
         let eye = battle.height_of(battle.player().spot) + battle.player_eyes();
         let pitch = ((battle.height_of(there) + 0.9 - eye) / 20.0).atan();
         (battle, looks(0.0, pitch), group)
+    }
+
+    #[test]
+    fn a_bullet_goes_over_whoever_kneels_or_lies_low_enough() {
+        // Level with the player's eyes, and so much lower where he is.
+        for (stance, low, high) in [
+            (Stance::Up, 1.6, 1.9),
+            (Stance::Kneels, 1.0, 1.2),
+            (Stance::Lies, 0.5, 0.7),
+        ] {
+            for (height, meets) in [(low, true), (high, false)] {
+                let (mut battle, _, mut group) = in_front_of(|_| {});
+                group.stand = group.ranks().collect();
+                group.stand[0].stance = stance;
+                let there = battle.player().spot;
+                let there = Spot::new(there.x, there.z - 20.0);
+                let eye = battle.height_of(battle.player().spot) + battle.player_eyes();
+                let pitch = ((battle.height_of(there) + height - eye) / 20.0).atan();
+                let line = Line {
+                    from: battle.player().spot,
+                    eye,
+                    heading: 0.0,
+                    pitch,
+                };
+                let (struck, _) = battle.first_on(&line, 0, &[group]);
+                assert_eq!(
+                    matches!(struck, Struck::Other(_)),
+                    meets,
+                    "{stance:?} {height}"
+                );
+                // The same for someone in the player's own fight.
+                let mut soviet = Fighter::new(Role::Soviet(0), there, 0);
+                (soviet.was, soviet.stops) = (there, stance);
+                battle.fighters.push(soviet);
+                let (feet, head) = battle.reaches_from_to(&soviet);
+                assert_eq!((low..high).contains(&(head - feet)), true, "{stance:?}");
+            }
+        }
     }
 
     #[test]
