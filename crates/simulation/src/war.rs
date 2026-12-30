@@ -705,6 +705,11 @@ impl War {
         match command {
             Command::Answer(answer) => {
                 post.answer = Some(answer);
+                if let Some(led) = self.battle.led {
+                    let squad = self.trace.squad(led);
+                    let order = self.trace.why(Thing::Order(squad));
+                    self.trace.decides(now, squad, What::Answers(answer), order);
+                }
                 if answer == Answer::Obey {
                     let task = post.order(now).task;
                     self.battle.passes_on(task.as_task());
@@ -1847,6 +1852,32 @@ pub(crate) const fn steps_in(seconds: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_order_that_a_newer_one_has_overtaken_is_not_why_the_squad_acts() {
+        let mut war = crate::Front::of_a_squad_leader(2).war;
+        let mut battle = war.battle.clone();
+        let squad = war.trace.squad(battle.led.unwrap());
+        let before = war.squad_mail();
+        for _ in 0..2 {
+            war.squad_post_mut().is_told(&mut battle, false, 0, false);
+        }
+        war.squad_has_mail(&before);
+        let before = war.squad_mail();
+        let mut why = Vec::new();
+        for (number, now) in [(2, 10), (1, 20)] {
+            war.steps = now;
+            let order = Message::ToTheSquad(number);
+            war.squad_post_mut().is_brought(order, now);
+            war.squad_has_mail(&before);
+            why.push(war.trace.why(Thing::Order(squad)));
+        }
+        let arrived = war.trace.all();
+        let arrived = arrived.filter(|(_, it)| matches!(it.what, What::SquadOrderArrives(_)));
+        let arrived: Vec<_> = arrived.map(|(id, _)| id).collect();
+        assert_eq!(arrived.len(), 2);
+        assert_eq!(why, [[arrived[0]], [arrived[0]]]);
+    }
 
     #[test]
     fn help_with_the_radio_arrives_even_if_more_is_asked_for_at_that_moment() {

@@ -1,0 +1,771 @@
+# What is monitored
+
+Everything that the game stores is on this list. Tests play battles as each Post, look at everything after every five seconds, and compare it with [the trace](causes.md). They fail as soon as
+
+- something is stored that isn't on the list,
+- something under "Noted" changes without one of its events, or
+- something under "Never changes" does.
+
+So whoever adds something to the game has to say here how it is monitored. If it matters to anyone in the War, it belongs under "Noted", with an event that says why it changed.
+
+`[]` stands for each one of many. A platoon that fights nearby stores the same as the player's own, and is listed once.
+
+## Noted
+
+- `sector.army.commander.mastery`: DayBegins
+- `sector.army.groups[].doing`: Moves, Joins
+- `sector.army.groups[].men`: Fares, Joins
+- `sector.army.groups[].tanks`: Fares, Joins
+- `sector.army.leaders`: DayBegins
+- `sector.army.prisoners`: Surrenders
+- `sector.army.tactics.feints`: DayBegins
+- `sector.army.tactics.keeps_tanks_with_infantry`: DayBegins
+- `sector.army.tactics.masses`: DayBegins
+- `sector.army.tactics.prepares_every_attack`: DayBegins
+- `sector.army.tactics.renews_with_full_groups`: DayBegins
+- `sector.arrived.men`: DepotsAreFilled
+- `sector.arrived.shells`: DepotsAreFilled
+- `sector.convoys.cut_off`: NoWayThrough
+- `sector.convoys.depots[].side`: DepotIsLost
+- `sector.convoys.priorities`: Prioritises
+- `sector.convoys.soviet_shells`: IsAttacked, SovietGunsFire, GunsAreSupplied, DepotsAreFilled, DayBegins
+- `sector.convoys.trucks[].is_lost`: TruckIsLost
+- `sector.ending`: DayEnds, DayBegins, Wins, LeaderFalls
+- `sector.general`: DayBegins
+- `sector.guns.finns_hit`: GunsFire
+- `sector.guns.shells`: CallsShells, GunsAreSupplied, DepotsAreFilled, DayBegins
+- `sector.holders.sides`: TakesPoint
+- `sector.leaders`: DayBegins
+- `sector.tank_guns[][].lost`: TankGunIsLost
+- `sector.units[].dispatches.answer`: OrderArrives, Obeys, Refuses
+- `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
+- `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
+- `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives
+- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied
+- `sector.units[].platoons[].away`: MenRun, Fares
+- `sector.units[].platoons[].is_beaten`: FightEnds, Runs, MenRun, GoesBack, OrderArrives, DayBegins, Fares, Withdraws
+- `sector.units[].platoons[].men`: Fares
+- `sector.units[].posts[].east`: Writes, OrderArrives, Withdraws
+- `sector.units[].posts[].north`: Writes, OrderArrives, Withdraws
+- `sector.units[].prisoners`: Surrenders
+- `sector.units[].regard.fear`: Fears, ReplacementArrives, Punishes
+- `sector.units[].regard.standing`: Stands, ReplacementArrives
+- `sector.units[].regard.trust`: Trusts, ReplacementArrives, Punishes
+- `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives
+- `sector.won`: Wins
+- `war.battle.fighters[].fallen`: Fares
+- `war.battle.tasks[]`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
+- `war.dispatches.answer`: OrderArrives, Obeys, Refuses, Commands, Writes
+- `war.ending`: DayEnds, DayBegins, Wins, LeaderFalls
+- `war.links.cut_at`: WireIsCut, WireIsMended
+- `war.links.cut_at.x`: WireIsCut, WireIsMended
+- `war.links.cut_at.z`: WireIsCut, WireIsMended
+- `war.relations.fear`: Fears
+- `war.relations.standing`: Stands
+- `war.relations.trust`: Trusts
+
+## Never changes
+
+- `bands[].site.is_built`
+- `bands[].site.land`
+- `general.tactics.defends_in_depth`
+- `general.tactics.guards_supplies`
+- `general.tactics.raids_at_night`
+- `general.tactics.saves_shells`
+- `general.tactics.sends_the_nearest`
+- `general.tactics.strikes_back_at_night`
+- `neighbours[].site.is_built`
+- `sector.army.commander.land`
+- `sector.army.groups[].land`
+- `sector.army.land`
+- `sector.convoys.depots[].at.east`
+- `sector.convoys.depots[].at.north`
+- `sector.holders.land`
+- `sector.known_holders.land`
+- `sector.land`
+- `sector.units[].dispatches.land`
+- `sector.units[].in_charge.officer.skills.judgement`
+- `sector.units[].in_charge.officer.skills.leading`
+- `sector.units[].in_charge.officer.skills.reporting`
+- `sector.units[].in_charge.officer.temperament`
+- `sector.units[].land`
+- `sector.units[].platoons[].land`
+- `site.is_built`
+- `site.land`
+- `war.battle.works.is_built`
+- `war.battle.works.land`
+- `war.battle.works.site.is_built`
+- `war.battle.works.site.land`
+- `war.battlefield.trees[].height`
+- `war.battlefield.trees[].x`
+- `war.battlefield.trees[].z`
+- `war.dispatches.land`
+- `war.links.location.has_wires`
+- `war.links.location.metres_to_headquarters`
+- `war.post`
+- `war.relations.harshness`
+- `war.relations.has_to_earn_it`
+
+## Not noted
+
+### Random numbers
+
+The trace uses none.
+
+- `general.random.state`
+- `random.state`
+- `sector.random.state`
+- `sector.units[].dispatches.random.state`
+- `war.battle.fighters[].rhythm`
+- `war.dispatches.random.state`
+- `war.random.state`
+
+### Slow changes
+
+They are noted for whoever they belong to as soon as they add up, or once something runs out.
+
+- `sector.army.groups[].digging`
+- `sector.army.groups[].morale.abroad`
+- `sector.army.groups[].morale.experience`
+- `sector.army.groups[].morale.left`
+- `sector.army.groups[].morale.met_tanks`
+- `sector.army.groups[].morale.nerve`
+- `sector.army.groups[].stores.cold`
+- `sector.army.groups[].stores.goods`
+- `sector.army.groups[].stores.hunger`
+- `sector.tank_guns[][].armor_piercing`
+- `sector.tank_guns[][].high_explosive`
+- `sector.units[].platoons[].digging`
+- `sector.units[].platoons[].fight.soviets.experience`
+- `sector.units[].platoons[].morale.abroad`
+- `sector.units[].platoons[].morale.experience`
+- `sector.units[].platoons[].morale.left`
+- `sector.units[].platoons[].morale.met_tanks`
+- `sector.units[].platoons[].morale.nerve`
+- `sector.units[].stores.cold`
+- `sector.units[].stores.goods`
+- `sector.units[].stores.hunger`
+- `war.battle.fighters[].leads.hard`
+- `war.battle.fighters[].leads.taught`
+- `war.battle.fighters[].morale.abroad`
+- `war.battle.fighters[].morale.experience`
+- `war.battle.fighters[].morale.left`
+- `war.battle.fighters[].morale.met_tanks`
+- `war.battle.fighters[].morale.nerve`
+- `war.battle.fighters[].skills.fieldcraft`
+- `war.battle.fighters[].skills.is_untrained`
+- `war.battle.fighters[].skills.shooting`
+- `war.battle.nerves.usual.abroad`
+- `war.battle.nerves.usual.experience`
+- `war.battle.nerves.usual.left`
+- `war.battle.nerves.usual.met_tanks`
+- `war.battle.nerves.usual.nerve`
+- `war.battle.rations.ours`
+- `war.battle.rations.theirs`
+- `war.battle.wave.experience`
+- `war.battle.works.tank_gun.armor_piercing`
+- `war.battle.works.tank_gun.high_explosive`
+- `war.gets_supplies`
+- `war.runs_short`
+
+### Close to the player, men stand for a group or a platoon
+
+What happens to them is noted for that one.
+
+- `bands[].chases`
+- `bands[].is_alarmed`
+- `bands[].looks_at[].x`
+- `bands[].looks_at[].z`
+- `bands[].looks_at[]`
+- `bands[].looks_at`
+- `bands[].site.facing`
+- `bands[].site.middle.east`
+- `bands[].site.middle.north`
+- `bands[].ways[][].x`
+- `bands[].ways[][].z`
+- `bands[].ways[][]`
+- `bands[].ways[]`
+- `bands[].ways`
+- `bands[].who`
+- `bands`
+- `characters[].brings[].fieldcraft`
+- `characters[].brings[].is_untrained`
+- `characters[].brings[].shooting`
+- `characters[].brings[]`
+- `characters[].seat`
+- `characters`
+- `close_by.groups[]`
+- `close_by.groups`
+- `close_by.news_at`
+- `fell_today`
+- `follows`
+- `guns_heard`
+- `is_lined_up`
+- `is_met`
+- `neighbours[].attacks`
+- `neighbours[].began_at`
+- `neighbours[].outcome`
+- `neighbours[].platoon`
+- `neighbours[].site.facing`
+- `neighbours[].site.middle.east`
+- `neighbours[].site.middle.north`
+- `neighbours[].storms`
+- `neighbours[].withdraws`
+- `neighbours`
+- `out_of_sight_until`
+- `ranks[].formation.at.east`
+- `ranks[].formation.at.north`
+- `ranks[].formation.bunkers`
+- `ranks[].formation.faces`
+- `ranks[].formation.fights`
+- `ranks[].formation.gaps`
+- `ranks[].formation.in_a_trench`
+- `ranks[].formation.lies_down`
+- `ranks[].formation.men`
+- `ranks[].formation.number`
+- `ranks[].formation.runs_back`
+- `ranks[].formation.shoots`
+- `ranks[].formation.side`
+- `ranks[].formation.stand`
+- `ranks[].formation.tanks_ahead`
+- `ranks[].formation.tanks_stand`
+- `ranks[].formation.tanks`
+- `ranks[].formation.wire`
+- `ranks[].is_seen`
+- `ranks[].men[].at.east`
+- `ranks[].men[].at.north`
+- `ranks[].men[].place`
+- `ranks[].men[].since`
+- `ranks[].men[].was.east`
+- `ranks[].men[].was.north`
+- `ranks[].tanks[].at.east`
+- `ranks[].tanks[].at.north`
+- `ranks[].tanks[].place`
+- `ranks[].tanks[].since`
+- `ranks[].tanks[].was.east`
+- `ranks[].tanks[].was.north`
+- `ranks[].tanks`
+- `ranks`
+
+### One man of many
+
+Who falls, runs or does what he is told is noted for his squad.
+
+- `war.battle.crouches`
+- `war.battle.down`
+- `war.battle.fighters[].breath`
+- `war.battle.fighters[].by_hand`
+- `war.battle.fighters[].charges`
+- `war.battle.fighters[].cuts`
+- `war.battle.fighters[].delivery`
+- `war.battle.fighters[].drill.places_the_gun`
+- `war.battle.fighters[].drill.spreads_out`
+- `war.battle.fighters[].drill.takes_turns`
+- `war.battle.fighters[].errand.back_at`
+- `war.battle.fighters[].errand.gone`
+- `war.battle.fighters[].errand.killed`
+- `war.battle.fighters[].errand.report`
+- `war.battle.fighters[].errand`
+- `war.battle.fighters[].flashes_until`
+- `war.battle.fighters[].flees`
+- `war.battle.fighters[].goal.x`
+- `war.battle.fighters[].goal.z`
+- `war.battle.fighters[].goes_home`
+- `war.battle.fighters[].heading`
+- `war.battle.fighters[].hunts`
+- `war.battle.fighters[].is_missed`
+- `war.battle.fighters[].kit.arm`
+- `war.battle.fighters[].kit.carries.pistol`
+- `war.battle.fighters[].kit.carries.rifle`
+- `war.battle.fighters[].kit.grenades`
+- `war.battle.fighters[].kit.loaded`
+- `war.battle.fighters[].kit.loading`
+- `war.battle.fighters[].leads.standing`
+- `war.battle.fighters[].next_throw_at`
+- `war.battle.fighters[].radio_man`
+- `war.battle.fighters[].ready_at`
+- `war.battle.fighters[].role`
+- `war.battle.fighters[].section`
+- `war.battle.fighters[].spot.x`
+- `war.battle.fighters[].spot.z`
+- `war.battle.fighters[].was.x`
+- `war.battle.fighters[].was.z`
+- `war.battle.fighters[].wounds.arm`
+- `war.battle.fighters[].wounds.bandaged_at`
+- `war.battle.fighters[].wounds.hits`
+- `war.battle.fighters[].wounds.leg`
+- `war.battle.holds_fire`
+- `war.battle.leader_down`
+- `war.battle.led`
+- `war.battle.shots[].at`
+- `war.battle.shots[].ends_above`
+- `war.battle.shots[].from.x`
+- `war.battle.shots[].from.z`
+- `war.battle.shots[].to.x`
+- `war.battle.shots[].to.z`
+- `war.battle.shots[].weapon`
+- `war.battle.shots`
+- `war.battle.tanks[].cannon_ready_at`
+- `war.battle.tanks[].goal.x`
+- `war.battle.tanks[].goal.z`
+- `war.battle.tanks[].gun_ready_at`
+- `war.battle.tanks[].heading`
+- `war.battle.tanks[].hull_gun_ready_at`
+- `war.battle.tanks[].model`
+- `war.battle.tanks[].spot.x`
+- `war.battle.tanks[].spot.z`
+- `war.battle.tanks[].state`
+- `war.battle.tanks[].stays`
+- `war.battle.tanks[].turret`
+- `war.battle.tanks[].was.x`
+- `war.battle.tanks[].was.z`
+- `war.battle.tanks`
+- `war.battle.walk.x`
+- `war.battle.walk.z`
+- `war.battle.walk_by_hand.x`
+- `war.battle.walk_by_hand.z`
+
+### Parts of a fight that is fought
+
+Who attacks whom, every loss and the end of it are noted.
+
+- `met`
+- `sector.army.groups[].fights`
+- `sector.army.groups[].has_a_barrage`
+- `sector.army.groups[].is_busy`
+- `sector.lost_bunkers[][].east`
+- `sector.lost_bunkers[][].north`
+- `sector.lost_bunkers[][]`
+- `sector.lost_bunkers`
+- `sector.units[].fights`
+- `sector.units[].in_charge.officer.fights`
+- `sector.units[].platoons[].attacks_alone`
+- `sector.units[].platoons[].fight.drill.goes_around`
+- `sector.units[].platoons[].fight.drill.holds_fire`
+- `sector.units[].platoons[].fight.drill.lets_tanks_pass`
+- `sector.units[].platoons[].fight.drill.strikes_back`
+- `sector.units[].platoons[].fight.finns`
+- `sector.units[].platoons[].fight.group`
+- `sector.units[].platoons[].fight.kind`
+- `sector.units[].platoons[].fight.soviets.behind_tanks`
+- `sector.units[].platoons[].fight.soviets.drill.blows_up_bunkers`
+- `sector.units[].platoons[].fight.soviets.drill.follows_the_barrage`
+- `sector.units[].platoons[].fight.soviets.drill.rushes`
+- `sector.units[].platoons[].fight.soviets.in_tanks.attack`
+- `sector.units[].platoons[].fight.soviets.in_tanks.hit`
+- `sector.units[].platoons[].fight.soviets.in_tanks.shells`
+- `sector.units[].platoons[].fight.soviets.men`
+- `sector.units[].platoons[].fight.soviets.on_foot.attack`
+- `sector.units[].platoons[].fight.soviets.on_foot.hit`
+- `sector.units[].platoons[].fight.soviets.on_foot.shells`
+- `sector.units[].platoons[].fight.soviets.tanks`
+- `sector.units[].platoons[].fight`
+- `war.battle.breakthrough`
+- `war.battle.brought.ours`
+- `war.battle.brought.theirs`
+- `war.battle.comes_from`
+- `war.battle.dark`
+- `war.battle.days[].judged`
+- `war.battle.days[].ran`
+- `war.battle.days[].stood`
+- `war.battle.destroyed_before`
+- `war.battle.destroyed_told`
+- `war.battle.engineers_were_here`
+- `war.battle.fallen_before`
+- `war.battle.in_the_sector`
+- `war.battle.is_hidden`
+- `war.battle.last_fire_at`
+- `war.battle.lost_before`
+- `war.battle.nerves.fear`
+- `war.battle.nerves.gone[].x`
+- `war.battle.nerves.gone[].z`
+- `war.battle.nerves.gone`
+- `war.battle.nerves.shells`
+- `war.battle.nerves`
+- `war.battle.next_wave_at`
+- `war.battle.old_wrecks`
+- `war.battle.on_the_way`
+- `war.battle.past_the_line`
+- `war.battle.soviets_bring`
+- `war.battle.tanks_come_from`
+- `war.battle.they_stay_at`
+- `war.battle.wanted`
+- `war.battle.wants_something_else`
+- `war.battle.wave.behind_tanks`
+- `war.battle.wave.drill.blows_up_bunkers`
+- `war.battle.wave.drill.follows_the_barrage`
+- `war.battle.wave.drill.rushes`
+- `war.battle.wave.in_tanks.attack`
+- `war.battle.wave.in_tanks.hit`
+- `war.battle.wave.in_tanks.shells`
+- `war.battle.wave.men`
+- `war.battle.wave.on_foot.attack`
+- `war.battle.wave.on_foot.hit`
+- `war.battle.wave.on_foot.shells`
+- `war.battle.wave.tanks`
+- `war.battle.wave_fighting`
+- `war.battle.waves_sent`
+- `war.battle.works.bunkers[].cache.arm`
+- `war.battle.works.bunkers[].cache.carries.pistol`
+- `war.battle.works.bunkers[].cache.carries.rifle`
+- `war.battle.works.bunkers[].cache.grenades`
+- `war.battle.works.bunkers[].cache.loaded`
+- `war.battle.works.bunkers[].cache.loading`
+- `war.battle.works.bunkers[].charges`
+- `war.battle.works.bunkers[].ready_at`
+- `war.battle.works.bunkers[].seen_until`
+- `war.battle.works.bunkers[].spot.x`
+- `war.battle.works.bunkers[].spot.z`
+- `war.battle.works.bunkers`
+- `war.battle.works.cuts[]`
+- `war.battle.works.cuts`
+- `war.battle.works.facing`
+- `war.battle.works.gaps`
+- `war.battle.works.middle.east`
+- `war.battle.works.middle.north`
+- `war.battle.works.site.facing`
+- `war.battle.works.site.middle.east`
+- `war.battle.works.site.middle.north`
+- `war.battle.works.tank_gun.is_missed`
+- `war.battle.works.tank_gun.lost`
+- `war.battle.works.tank_gun.ready_at`
+- `war.battle.works.tank_gun.seen_until`
+- `war.battle.works.tank_gun`
+
+### Messages under way
+
+Each one that is written, arrives or is lost is noted.
+
+- `sector.units[].asked_for_supplies`
+- `sector.units[].dispatches.engineers`
+- `sector.units[].dispatches.engineers.arrives_at`
+- `sector.units[].dispatches.engineers.sent_at`
+- `sector.units[].dispatches.men`
+- `sector.units[].dispatches.orders[].arrives_at`
+- `sector.units[].dispatches.orders[].carrier`
+- `sector.units[].dispatches.orders[].event`
+- `sector.units[].dispatches.orders[].leaves_at`
+- `sector.units[].dispatches.orders[].task`
+- `sector.units[].dispatches.orders[].written_at`
+- `sector.units[].dispatches.radio`
+- `sector.units[].dispatches.radio[]`
+- `sector.units[].dispatches.radio[].arrives_at`
+- `sector.units[].dispatches.radio[].sent_at`
+- `sector.units[].dispatches.reports`
+- `sector.units[].dispatches.reports[].arrives_at`
+- `sector.units[].dispatches.reports[].carrier`
+- `sector.units[].dispatches.reports[].counted`
+- `sector.units[].dispatches.reports[].event`
+- `sector.units[].dispatches.reports[].getting_through`
+- `sector.units[].dispatches.reports[].is_lie`
+- `sector.units[].dispatches.reports[].mistake`
+- `sector.units[].dispatches.reports[].read.claim`
+- `sector.units[].dispatches.reports[].read.losses`
+- `sector.units[].dispatches.reports[].true_losses`
+- `sector.units[].dispatches.reports[].written.claim`
+- `sector.units[].dispatches.reports[].written.losses`
+- `sector.units[].dispatches.reports[].written_at`
+- `sector.units[].dispatches.reserve`
+- `sector.units[].lost_runners`
+- `sector.units[].radio_request`
+- `sector.units[].radio_request.at`
+- `sector.units[].radio_request.by_runner`
+- `sector.units[].radio_request.help`
+- `sector.units[].whereabouts[].goods`
+- `sector.units[].whereabouts[].men`
+- `sector.units[].whereabouts[].platoons[]`
+- `sector.units[].whereabouts[].platoons[].east`
+- `sector.units[].whereabouts[].platoons[].north`
+- `sector.units[].whereabouts[].written_at`
+- `sector.units[].worked_on_a_bunker`
+- `war.dispatches.engineers`
+- `war.dispatches.engineers.arrives_at`
+- `war.dispatches.engineers.sent_at`
+- `war.dispatches.men`
+- `war.dispatches.orders[].arrives_at`
+- `war.dispatches.orders[].carrier`
+- `war.dispatches.orders[].event`
+- `war.dispatches.orders[].leaves_at`
+- `war.dispatches.orders[].task`
+- `war.dispatches.orders[].written_at`
+- `war.dispatches.radio`
+- `war.dispatches.radio[]`
+- `war.dispatches.radio[].arrives_at`
+- `war.dispatches.radio[].sent_at`
+- `war.dispatches.reports`
+- `war.dispatches.reports[].arrives_at`
+- `war.dispatches.reports[].carrier`
+- `war.dispatches.reports[].counted`
+- `war.dispatches.reports[].event`
+- `war.dispatches.reports[].getting_through`
+- `war.dispatches.reports[].is_lie`
+- `war.dispatches.reports[].mistake`
+- `war.dispatches.reports[].read.claim`
+- `war.dispatches.reports[].read.losses`
+- `war.dispatches.reports[].true_losses`
+- `war.dispatches.reports[].written.claim`
+- `war.dispatches.reports[].written.losses`
+- `war.dispatches.reports[].written_at`
+- `war.dispatches.reserve`
+- `war.hesitating`
+- `war.radio_request`
+- `war.squad_post`
+- `war.squad_post.answer`
+- `war.squad_post.due_at`
+- `war.squad_post.fallen_before`
+- `war.squad_post.left`
+- `war.squad_post.orders[].again_at`
+- `war.squad_post.orders[].arrives_at`
+- `war.squad_post.orders[].event`
+- `war.squad_post.orders[].shouted`
+- `war.squad_post.orders[].task`
+- `war.squad_post.orders[].written_at`
+- `war.squad_post.reports`
+- `war.squad_post.verdict`
+
+### What a side remembers or counts
+
+What it counts is noted itself.
+
+- `general.has_struck_back`
+- `general.helped[][].east`
+- `general.helped[][].north`
+- `general.helped[][]`
+- `general.helped`
+- `general.lost[].east`
+- `general.lost[].north`
+- `general.lost`
+- `general.posts[].east`
+- `general.posts[].north`
+- `general.posts[]`
+- `general.posts`
+- `general.seen[].at.east`
+- `general.seen[].at.north`
+- `general.seen[].men`
+- `general.seen[].seen_at`
+- `general.seen[].tanks`
+- `general.seen`
+- `general.sent_at`
+- `sector.army.commander.known[].beaten_at`
+- `sector.army.commander.known[].finns`
+- `sector.army.commander.known[].written_at`
+- `sector.army.commander.known[]`
+- `sector.army.commander.known`
+- `sector.army.commander.on_the_way[].arrives_at`
+- `sector.army.commander.on_the_way[].finns`
+- `sector.army.commander.on_the_way[].place`
+- `sector.army.commander.on_the_way[].written_at`
+- `sector.army.commander.on_the_way`
+- `sector.army.groups[].radio.men`
+- `sector.army.groups[].told`
+- `sector.army.lost_before`
+- `sector.army.men_behind`
+- `sector.army.men_came`
+- `sector.army.replacements.lost`
+- `sector.army.replacements.waiting`
+- `sector.army.tanks_behind`
+- `sector.army.tanks_came`
+- `sector.army.waits`
+- `sector.convoys.came`
+- `sector.convoys.depots[].men`
+- `sector.convoys.losses`
+- `sector.convoys.men_came`
+- `sector.convoys.report.came`
+- `sector.convoys.report.cut_off`
+- `sector.convoys.report.cut_roads`
+- `sector.convoys.report.depots`
+- `sector.convoys.report.full_roads`
+- `sector.convoys.report.lost`
+- `sector.convoys.report.men_came`
+- `sector.convoys.report.men_lost`
+- `sector.convoys.report.men_waiting`
+- `sector.convoys.report.short`
+- `sector.convoys.report.trucks_lost`
+- `sector.convoys.report.trucks`
+- `sector.convoys.report.written_at`
+- `sector.convoys.trucks[].men`
+- `sector.dead.all[].side`
+- `sector.dead.all`
+- `sector.dead.in_the_ranks[][]`
+- `sector.dead.in_the_ranks`
+- `sector.dead[].at.east`
+- `sector.dead[].at.north`
+- `sector.dead[].side`
+- `sector.dead`
+- `sector.guns.missions`
+- `sector.join_by_hand`
+- `sector.known_holders.sides`
+- `sector.morning.hit_by_our_guns`
+- `sector.morning.losses`
+- `sector.morning.majors`
+- `sector.morning.prisoners`
+- `sector.morning.soviet_losses`
+- `sector.morning.soviet_prisoners`
+- `sector.morning.standing`
+- `sector.morning.tanks_destroyed`
+- `sector.platoons_saw[][][].at.east`
+- `sector.platoons_saw[][][].at.north`
+- `sector.platoons_saw[][][].men`
+- `sector.platoons_saw[][][].seen_at`
+- `sector.platoons_saw[][][].tanks`
+- `sector.platoons_saw[][]`
+- `sector.replacements.lost`
+- `sector.replacements.waiting`
+- `sector.spotted[][][].at.east`
+- `sector.spotted[][][].at.north`
+- `sector.spotted[][][].men`
+- `sector.spotted[][][].seen_at`
+- `sector.spotted[][][].tanks`
+- `sector.spotted[][][]`
+- `sector.spotted[]`
+- `sector.tank_guns[][].is_missed`
+- `sector.units[].day_began`
+- `sector.units[].in_charge.afraid`
+- `sector.units[].in_charge.officer.offended`
+- `sector.units[].in_charge.officer.service_record`
+- `sector.units[].in_charge.refuses`
+- `sector.units[].in_charge.replacement_at`
+- `sector.units[].in_charge.since`
+- `sector.units[].lost_before`
+- `sector.units[].men`
+- `sector.units[].patrols`
+- `sector.verdict`
+- `war.caught_lying`
+- `war.hit_by_our_guns`
+- `war.leader_fell_at`
+- `war.left_line`
+- `war.men_ran`
+- `war.our_shell`
+- `war.parted`
+- `war.relations.day`
+- `war.relations.punishment`
+- `war.reserve_came`
+- `war.shelling.craters[].made_at`
+- `war.shelling.craters[].radius`
+- `war.shelling.craters[].x`
+- `war.shelling.craters[].z`
+- `war.shelling.craters`
+- `war.verdict`
+- `war.withdrawn`
+
+### Clocks
+
+- `sector.army.commander.waited`
+- `sector.army.groups[].radio.breaks_at`
+- `sector.army.groups[].radio.help_comes_at`
+- `sector.arrived`
+- `sector.convoys.held_up`
+- `sector.convoys.trucks[].arrives_at`
+- `sector.convoys.trucks[].due_back`
+- `sector.guns.missions[].begins_at`
+- `sector.nights_held`
+- `sector.quiet_until`
+- `sector.steps`
+- `sector.tank_guns[][].ready_at`
+- `sector.tank_guns[][].seen_until`
+- `sector.units[].disobeyed_at`
+- `sector.units[].radio_breaks_at`
+- `sector.units[].radio_man_comes_at`
+- `war.day.begins`
+- `war.day.ends`
+- `war.day.in_the_sector`
+- `war.due_at`
+- `war.led_since`
+- `war.links.radio_breaks_at`
+- `war.links.repaired_for`
+- `war.shelling.next_shell_at`
+- `war.shelling.shells_left`
+- `war.steps`
+
+### Where someone or something is and where it goes
+
+Every move that is decided is noted.
+
+- `at.east`
+- `at.north`
+- `home.east`
+- `home.north`
+- `platoon`
+- `post.east`
+- `post.north`
+- `seat`
+- `sector.army.groups[].aim.crosses_at.east`
+- `sector.army.groups[].aim.crosses_at.north`
+- `sector.army.groups[].aim.target.east`
+- `sector.army.groups[].aim.target.north`
+- `sector.army.groups[].at.east`
+- `sector.army.groups[].at.north`
+- `sector.army.groups[].beside`
+- `sector.army.groups[].by_night`
+- `sector.army.groups[].crosses_at.east`
+- `sector.army.groups[].crosses_at.north`
+- `sector.army.groups[].detachment`
+- `sector.army.groups[].gaps`
+- `sector.army.groups[].gathers_at.east`
+- `sector.army.groups[].gathers_at.north`
+- `sector.army.groups[].guards`
+- `sector.army.groups[].way[].east`
+- `sector.army.groups[].way[].north`
+- `sector.army.groups[].way`
+- `sector.convoys.trucks[].at.east`
+- `sector.convoys.trucks[].at.north`
+- `sector.convoys.trucks[].there.east`
+- `sector.convoys.trucks[].there.north`
+- `sector.convoys.trucks[].way[].east`
+- `sector.convoys.trucks[].way[].north`
+- `sector.convoys.trucks[].way`
+- `sector.cut_wires`
+- `sector.dead.all[].at.east`
+- `sector.dead.all[].at.north`
+- `sector.dead.in_the_ranks[][].east`
+- `sector.dead.in_the_ranks[][].north`
+- `sector.guns.missions[].at.east`
+- `sector.guns.missions[].at.north`
+- `sector.tank_guns[][].east`
+- `sector.tank_guns[][].north`
+- `sector.units[].platoons[].at.east`
+- `sector.units[].platoons[].at.north`
+- `sector.units[].platoons[].by_hand`
+- `sector.units[].platoons[].flees`
+- `sector.units[].platoons[].is_out_of_sight`
+- `sector.units[].platoons[].way[].east`
+- `sector.units[].platoons[].way[].north`
+- `sector.units[].platoons[].way`
+- `sector.units[].withdraws_to`
+- `site.facing`
+- `site.middle.east`
+- `site.middle.north`
+- `war.is_at_its_post`
+- `war.shelling.on_the_line`
+- `way`
+
+### Trucks and depots
+
+Each truck that is loaded, unloads or is lost is noted, and so is every depot that is filled or lost.
+
+- `sector.convoys.depots[].goods`
+- `sector.convoys.report`
+- `sector.convoys.trucks[].brought`
+- `sector.convoys.trucks[].depot`
+- `sector.convoys.trucks[].doing`
+- `sector.convoys.trucks[].event`
+- `sector.convoys.trucks[].goods`
+- `sector.convoys.trucks[].men_brought`
+- `sector.convoys.trucks[].side`
+- `sector.convoys.trucks[].to`
+
+### Radios
+
+One that breaks, works again or is lost with its men is noted.
+
+- `sector.army.groups[].radio.has_a_man`
+- `sector.units[].platoons[].radio_man`
+
+### The other Sectors
+
+Each of them has its own trace, which notes what happens there.
+
+- `others`
+- `sector.beyond.finns`
+- `sector.beyond.soviets`

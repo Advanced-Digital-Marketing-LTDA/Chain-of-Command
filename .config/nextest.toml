@@ -32,6 +32,7 @@ not (
     test(=lies_cost_standing_and_bring_the_next_punishment) |
     test(=low_standing_alone_can_lead_to_removal_but_not_execution) |
     test(=men_see_less_far_at_night) |
+    test(/^monitored::everything/) |
     test(=men_who_run_leave_the_line_and_do_not_fight) |
     test(=nobody_goes_forward_once_the_platoon_withdraws) |
     test(=one_lie_is_sometimes_forgiven) |

@@ -5,7 +5,7 @@ use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::runners::Message;
 use crate::trace::{EventId, Shape, Thing, What, Who};
-use crate::{Battle, Carrier, Claim, Relations, Role, SquadTask, War};
+use crate::{Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
 
 /// Something that a squad was told and what it told, before a step.
 pub(crate) struct SquadMail {
@@ -335,7 +335,12 @@ impl War {
                 let id = self.happens(platoon, What::TellsSquad(order.task), because);
                 self.squad_post_mut().order_is(number, id);
             } else if order.arrives_at == Some(now) && number > 0 {
-                self.squad_is_told(squad, order.task, order.event);
+                let id = self.happens(squad, What::SquadOrderArrives(order.task), order.event);
+                // One that a newer Order has overtaken changes nothing any more.
+                let has_come = |it: &SquadOrder| it.arrives_at.is_some_and(|at| at <= now);
+                if !orders[number + 1..].iter().any(has_come) {
+                    self.trace.is_because(Thing::Order(squad), [id]);
+                }
             }
         }
         for (number, report) in reports.iter().enumerate() {
@@ -378,11 +383,6 @@ impl War {
         self.happens(who, what, because);
     }
 
-    fn squad_is_told(&mut self, squad: Who, task: SquadTask, because: Option<EventId>) {
-        let id = self.happens(squad, What::SquadOrderArrives(task), because);
-        self.trace.is_because(Thing::Order(squad), [id]);
-    }
-
     /// The player's squad gets more men from the others.
     pub(crate) fn squad_is_helped(&mut self) {
         if let Some(led) = self.battle.led {
@@ -413,7 +413,7 @@ impl War {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
+    use crate::{Answer, Command, News, Post, Punishment, RadioHelp, Task, Verdict};
 
     const US: Who = Who::Platoon(0, 0);
 
@@ -696,6 +696,17 @@ mod tests {
             assert_eq!(told.len(), notes);
             let carried = events(&war, |what| matches!(what, What::CarriesOut(_)));
             assert!(carried.is_empty());
+        }
+    }
+
+    #[test]
+    fn what_the_squad_does_about_its_order_is_a_decision_of_the_player() {
+        let mut front = crate::Front::of_a_squad_leader(2);
+        for answer in [Answer::Obey, Answer::Improvise, Answer::Refuse] {
+            front.command(Command::Answer(answer));
+            let (_, event) = front.sector().trace().all().last().unwrap();
+            assert_eq!(event.what, What::Answers(answer));
+            assert!(event.by_the_player && matches!(event.who, Who::Squad(..)));
         }
     }
 

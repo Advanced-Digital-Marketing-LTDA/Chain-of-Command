@@ -122,7 +122,7 @@ pub struct Unit {
     /// When it last asked for supplies.
     asked_for_supplies: Option<u64>,
     /// Whether it still has to report that it got where it was sent.
-    is_expected: bool,
+    pub(crate) is_expected: bool,
 }
 
 /// What a company needs to know about the wires to write a Report.
@@ -355,12 +355,13 @@ impl Unit {
     }
 
     /// Its platoons calm down while they don't fight, and go back to their posts once they can be led
-    /// again.
-    pub(crate) fn rests(&mut self, steps: u64, general: Mastery) {
+    /// again. Returns those who do now.
+    pub(crate) fn rests(&mut self, steps: u64, general: Mastery) -> Vec<usize> {
+        let mut back = Vec::new();
         let usual = self.usual_morale(general);
         let fear = self.regard.fear;
         let steps = (steps as f32 * self.in_charge.leading()) as u64;
-        for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+        for (index, platoon) in self.platoons.iter_mut().enumerate() {
             if platoon.is_fighting() {
                 continue;
             }
@@ -368,9 +369,11 @@ impl Unit {
             let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
             if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
-                platoon.sets_out(post);
+                platoon.sets_out(self.posts[index]);
+                back.push(index);
             }
         }
+        back
     }
 
     /// One of its platoons is thrown back. If that was an attack, it stays there afterwards.
@@ -1170,7 +1173,8 @@ mod tests {
             unit.throws_back(1, 800.0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                unit.rests(1, Land::summa().finns.general_skill);
+                let general = Land::summa().finns.general_skill;
+                assert!(unit.rests(1, general).is_empty());
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.

@@ -3,8 +3,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Claim, Command, Ending, EventId, FightResult, Happening, Judgement, Move, Place, Priority,
-    Punishment, RadioHelp, Sector, Side, SquadTask, Task, Victory, What, Who,
+    Answer, Claim, Command, Ending, EventId, FightResult, Happening, Judgement, Move, Place,
+    Priority, Punishment, RadioHelp, Sector, Side, SquadTask, Task, Victory, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -65,6 +65,7 @@ fn matter(what: What) -> &'static str {
         | What::SergeantTakesOver
         | What::TellsSquad(_)
         | What::Commands(_)
+        | What::Answers(_)
         | What::CarriesOut(_)
         | What::Refuses(_)
         | What::Obeys(_)
@@ -106,6 +107,7 @@ fn matter(what: What) -> &'static str {
         What::Fares { .. }
         | What::MenRun(_)
         | What::Runs
+        | What::GoesBack
         | What::Surrenders(_)
         | What::LeaderFalls
         | What::ReplacementArrives
@@ -296,6 +298,9 @@ fn words(what: What) -> String {
         What::SergeantTakesOver => "a sergeant leads it from now on".into(),
         What::TellsSquad(task) => format!("the squad is told to {}", squad_order(task)),
         What::Commands(it) => command(it),
+        What::Answers(Answer::Obey) => "obeys its Order".into(),
+        What::Answers(Answer::Improvise) => "does it in another way than ordered".into(),
+        What::Answers(Answer::Refuse) => "refuses its Order".into(),
         What::CarriesOut(it) => format!("does it: the Platoon Leader {}", command(it)),
         What::OrderGoesByRunner(task) => format!("a Runner takes the Order to {}", order(task)),
         What::OrderArrives(task) => format!("gets the Order to {}", order(task)),
@@ -397,6 +402,7 @@ fn words(what: What) -> String {
         }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
         What::Plans => "makes a plan for the day".into(),
+        What::GoesBack => "is calm again and goes back to its post".into(),
         What::Arrives => "arrives".into(),
         What::GoesOver(to) => format!("goes over to Sector {}", to + 1),
         What::ComesOver { from, because } => format!(
