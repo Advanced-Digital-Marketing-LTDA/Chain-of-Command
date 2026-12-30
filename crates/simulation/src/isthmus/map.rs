@@ -98,7 +98,7 @@ impl Isthmus {
     }
 
     /// Light and shade on the hills. The further away, the steeper they look.
-    fn relief(&self, at: Point, metres: f32) -> f32 {
+    pub(super) fn relief(&self, at: Point, metres: f32) -> f32 {
         let apart = metres.max(20.0);
         let height = |east: f32, north: f32| {
             self.height(Point {
@@ -164,6 +164,39 @@ impl Drawing {
         for (byte, part) in bytes.iter_mut().zip(ink) {
             let was = f32::from(*byte);
             *byte = (was + (part * 255.0 - was) * covers).round() as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const SIDE: usize = 60;
+
+    proptest! {
+        /// Also when it is thinner than a pixel, and wherever it runs.
+        #[test]
+        fn a_line_is_as_wide_and_as_long_as_it_should_be(
+            degrees in 0i32..360, long in 20i32..50, wide in 4i32..40, metres in 1i32..100,
+        ) {
+            let (metres, long, wide) = (metres as f32, long as f32, wide as f32 / 10.0);
+            let from = Point { east: 70_000.0, north: 40_000.0 };
+            let sheet = Sheet { from, metres, width: SIDE, height: SIDE };
+            let bearing = (degrees as f32).to_radians();
+            let end = |along: f32| Point {
+                east: from.east + (30.0 + bearing.sin() * along) * metres,
+                north: from.north + (30.0 + bearing.cos() * along) * metres,
+            };
+            let mut drawing = Drawing { sheet, picture: vec![0; SIDE * SIDE * 3] };
+            drawing.draws(end(-long / 2.0), end(long / 2.0), wide, [1.0, 1.0, 1.0]);
+            let painted: f32 = drawing.picture.iter().map(|byte| f32::from(*byte) / 255.0 / 3.0).sum();
+            // Its ends are round.
+            let least = 0.9 * long * wide;
+            let most = 1.1 * (long + wide + 1.0) * wide;
+            prop_assert!((least..=most).contains(&painted), "{least} {painted} {most}");
         }
     }
 }

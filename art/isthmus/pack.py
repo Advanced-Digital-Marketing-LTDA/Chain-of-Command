@@ -10,7 +10,7 @@ from skimage.graph import MCP_Geometric
 from skimage.morphology import skeletonize
 from scipy.spatial import cKDTree
 
-OUT = Path(sys.argv[1])
+OUT = Path(__file__).parents[2] / "crates/simulation/isthmus"
 OUT.mkdir(exist_ok=True)
 H, W = DEEP // 10, WIDE // 10
 P = lambda pts: np.round([(e * 100, (92 - n) * 100) for e, n in pts]).astype(np.int32)

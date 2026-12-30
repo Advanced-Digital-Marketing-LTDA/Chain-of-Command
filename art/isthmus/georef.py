@@ -1,3 +1,5 @@
+"""Lays an economic map over the ground, by its shores and those of today."""
+
 import sys
 import numpy as np, cv2
 from grid import *
@@ -30,10 +32,9 @@ def terms(x, y, o):
 wc = np.load("g/wc10.npy")
 water = (wc == 80).astype(np.uint8)
 shore = cv2.subtract(water, cv2.erode(water, np.ones((3, 3), np.uint8), iterations=4))  # 40 m
-low = float(sys.argv[2]) if len(sys.argv) > 2 else 4
 
 
-def fit(key):
+def lay_over(key, low):
     L, T, R, B, l0, t0, l1, b0 = S[key]
     z = np.load(f"g/{key}.npz")
     dark = z["dark"].astype(np.uint8)
@@ -117,4 +118,6 @@ def fit(key):
     np.savez(f"g/geo_{key}.npz", C=C, order=order)
 
 
-fit(sys.argv[1])
+if __name__ == "__main__":
+    # The sheet of Kivennapa has little shore.
+    lay_over(sys.argv[1], 1 if sys.argv[1] == "II11" else 4)

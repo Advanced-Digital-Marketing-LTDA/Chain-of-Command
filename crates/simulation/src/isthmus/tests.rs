@@ -159,6 +159,61 @@ proptest! {
         }
     }
 
+    /// Its corner anywhere, also where the square lies only partly in Summa.
+    #[test]
+    fn summas_own_trees_stand_everywhere_but_in_its_brooks(at in in_summa(), aside in (0i32..=100, 0i32..=100)) {
+        let summa = &Land::summa().ground;
+        let step = |metres: i32| metres / 4 * 4;
+        let there: Place = at.into();
+        let own_corner = Place { east: step(there.east - aside.0), north: step(there.north - aside.1) };
+        let own = summa.trees(own_corner, 100).into_iter().map(|tree| Point { east: -tree.x, north: tree.z });
+        let expected = own.filter(|at| !summa.is_in_a_river(*at)).count();
+        let here = isthmus().here(own_corner.into());
+        let stand = isthmus().trees(here.into(), 100).into_iter();
+        let stand = stand.filter(|tree| isthmus().on_summas_map(Point { east: -tree.x, north: tree.z }).1 == 0.0);
+        prop_assert_eq!(stand.count(), expected);
+    }
+
+    #[test]
+    fn deep_woods_are_full_of_trees(at in places()) {
+        let corner = corner_of(at, 100);
+        let points = (0..26 * 26).map(|index| Point {
+            east: (corner.east + index % 26 * 4) as f32,
+            north: (corner.north + index / 26 * 4) as f32,
+        });
+        let wooded = points.filter(|at| isthmus().exactly(*at) == Surface::Ground(Ground::Woods)).count();
+        let trees = isthmus().trees(corner, 100).len();
+        // At least one for every 20 of the 676 places looked at.
+        prop_assert!(trees * 20 + 40 >= wooded, "{trees} {wooded}");
+    }
+
+    /// So no straight line shows where Summa ends.
+    #[test]
+    fn summas_woods_and_fields_go_on_over_its_edge(edge in 0..4, from in 0i32..100) {
+        let (width, depth) = (Terrain::WIDTH as f32, Terrain::DEPTH as f32);
+        let long = if edge < 2 { depth } else { width };
+        let mut same = 0;
+        let mut looked_at = 0;
+        for index in 0..100 {
+            let along = (index as f32 + from as f32 / 100.0) * long / 100.0;
+            let at = match edge {
+                0 => Point { east: -2.0, north: along },
+                1 => Point { east: width + 1.0, north: along },
+                2 => Point { east: along, north: -2.0 },
+                _ => Point { east: along, north: depth + 1.0 },
+            };
+            let here = isthmus().here(at);
+            if let Surface::Ground(ground) = isthmus().exactly(here)
+                && ground != Ground::Road
+                && !isthmus().is_cleared(here)
+            {
+                looked_at += 1;
+                same += i32::from(ground == Land::summa().ground.lies_here(Terrain::inside(at)));
+            }
+        }
+        prop_assert!(same * 10 >= looked_at * 9, "{same} of {looked_at}");
+    }
+
     /// No tree is lost or there twice where squares meet.
     #[test]
     fn a_square_has_the_trees_of_its_quarters(at in places()) {
@@ -217,6 +272,22 @@ proptest! {
         // Whoever starts in a house is put beside it.
         let pushed = 2.0 * 5.0;
         prop_assert!(from.distance(walk.at()) <= pace(Ground::Road) * seconds as f32 + pushed);
+    }
+
+    /// So the edges of woods bend, without a jump and without repeating themselves.
+    #[test]
+    fn what_wanders_does_so_smoothly(
+        at in places(), bearing in bearings(), bend in 5i32..60, which in any::<u64>(),
+    ) {
+        let bend = bend as f32;
+        let along = |bends: f32| wandering(beside(at, bearing, bends * bend), bend, which);
+        let steps: Vec<f32> = (0..400).map(|step| along(step as f32 / 20.0)).collect();
+        prop_assert!(steps.iter().all(|value| (0.0..=1.0).contains(value)));
+        // No bend is steeper than 1.5 to the east and 1.5 to the north.
+        prop_assert!(steps.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 0.13));
+        let low = steps.iter().copied().fold(f32::INFINITY, f32::min);
+        let high = steps.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        prop_assert!(high - low > 0.2, "{low} {high}");
     }
 
     /// The parts of the front have as many bunkers as they are said to, at the trench.
@@ -339,6 +410,54 @@ proptest! {
                 let rises_north = (piece.heights[index + points] - piece.heights[index - points]) / far;
                 prop_assert!((east - rises_east).abs() < 0.1 && (north - rises_north).abs() < 0.1);
             }
+        }
+    }
+
+    #[test]
+    fn the_map_shows_what_covers_the_ground(at in places(), metres in 1i32..120, kind in 0usize..5) {
+        let grounds = [Ground::Woods, Ground::Open, Ground::Swamp, Ground::Ice, Ground::Village];
+        let lines = [0.0, 1.0, 0.0];
+        let inks = Inks {
+            covers: std::array::from_fn(|index| [if index == kind { 1.0 } else { 0.0 }, 0.0, 0.0]),
+            nothing: lines, road: lines, river: lines, railway: lines, trench: lines, border: lines,
+        };
+        let sheet = sheet_around(at, metres as f32);
+        let picture = isthmus().map(sheet, &inks);
+        for (index, pixel) in picture.chunks(3).enumerate() {
+            let (column, row) = (index % sheet.width, sheet.height - 1 - index / sheet.width);
+            let there = Point {
+                east: sheet.from.east + (column as f32 + 0.5) * sheet.metres,
+                north: sheet.from.north + (row as f32 + 0.5) * sheet.metres,
+            };
+            // A line hides it.
+            if pixel[1] == 0 {
+                let is_summas = isthmus().on_summas_map(there).1 == 0.0;
+                let ground = if metres >= 40 {
+                    isthmus().mostly(there)
+                } else if is_summas {
+                    Land::summa().ground.lies_here(isthmus().on_summas_map(there).0)
+                } else {
+                    isthmus().covers.at(there)
+                };
+                let ground = if ground == Ground::Road { Ground::Open } else { ground };
+                prop_assert_eq!(pixel[0] > 0, ground == grounds[kind]);
+            }
+        }
+    }
+
+    /// The light comes from the north-west.
+    #[test]
+    fn hills_are_light_on_one_side_and_dark_on_the_other(at in places(), metres in 1i32..200) {
+        let metres = metres as f32;
+        let apart = metres.max(20.0);
+        let height = |east: f32, north: f32| {
+            isthmus().height(Point { east: at.east + east, north: at.north + north })
+        };
+        let falls = 2.0 * height(0.0, 0.0) - height(-apart, 0.0) - height(0.0, apart);
+        let light = isthmus().relief(at, metres);
+        // Falling this much is hardly a slope.
+        if falls.abs() > apart / 1_000.0 {
+            prop_assert_eq!(light > 1.0, falls > 0.0, "{} {}", light, falls);
         }
     }
 

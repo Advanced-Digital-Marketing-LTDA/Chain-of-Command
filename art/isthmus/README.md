@@ -11,7 +11,7 @@ They need Python with `numpy`, `scipy`, `opencv-python-headless`, `scikit-image`
 Make a folder `g` for what they pass on to each other. Then, in this order:
 
 1. `fetch.py dem` and `fetch.py cover`, which reads ESA WorldCover from its server.
-2. `classify.py <sheet>` and `georef.py <sheet>` for II10, II11, II12, III10 and III11, then `icp.py` and `mosaic.py`.
+2. `classify.py <sheet>` for II10, II11, II12, III10 and III11, and `georef.py <sheet>` for II11, III10 and III11. Copy `geo_II10.npz` from here into `g`: it says how II10 lies. Then `icp.py` and `mosaic.py`.
 3. `topo.py <name>` for each sheet in `dl/maps`, such as `4041_RAASULI`, then `topomerge.py` and `roads1.py`.
 4. `roads2.py`, `rails.py`, `areas.py` and `heights.py`.
-5. `houses.py` and `front.py`, then `pack.py <where to>`.
+5. `houses.py` and `front.py`, then `pack.py`.

@@ -1,8 +1,9 @@
-import sys
+"""Lays the sheet of Metsäpirtti over the ground. It has too little shore for georef.py."""
 
-sys.argv = ["x", "II12", "0.4"]
-src = open(__file__.replace("icp.py", "georef.py")).read().rsplit("fit(sys.argv[1])", 1)[0]
-exec(src.replace("(120,500,400),(40,300,250),(25,250,200)", ""))
+import numpy as np, cv2
+from grid import *
+from georef import F, S, terms, water
+
 L, T, R, B, l0, t0, l1, b0 = S["II12"]
 z = np.load("g/II12.npz")["dark"]
 z = cv2.morphologyEx(z.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))

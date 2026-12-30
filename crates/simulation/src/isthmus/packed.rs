@@ -184,6 +184,8 @@ fn unpack_heights(bytes: &[u8]) -> Box<[i16]> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use proptest::prelude::*;
 
     use super::*;
@@ -218,6 +220,39 @@ mod tests {
             heights in prop::collection::vec(-300i16..=3_000, SIDE * SIDE),
         ) {
             prop_assert_eq!(&*unpack_heights(&packs_heights(&heights)), &heights[..]);
+        }
+
+        /// Halfway between two squares one ground gives way to the other.
+        #[test]
+        fn every_square_has_its_own_cover_up_to_its_edge(
+            column in 0..Isthmus::WIDTH / PIXEL, row in 0..Isthmus::DEPTH / PIXEL,
+            aside in -4i32..=4, to_the_east in any::<bool>(),
+        ) {
+            static COVERS_PACKED: LazyLock<Covers> = LazyLock::new(Covers::packed);
+            let covers = &*COVERS_PACKED;
+            let its_own = COVERS[usize::from(covers.blocks.get(column, row))];
+            let middle = |square: i32| (square * PIXEL + PIXEL / 2) as f32;
+            let (east, north) = if to_the_east { (aside, 0) } else { (0, aside) };
+            let at = Point { east: middle(column) + east as f32, north: middle(row) + north as f32 };
+            prop_assert_eq!(covers.at(at), its_own);
+        }
+
+        #[test]
+        fn the_ground_lies_between_the_heights_around_it(
+            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH,
+        ) {
+            static HEIGHTS_PACKED: LazyLock<Heights> = LazyLock::new(Heights::packed);
+            let heights = &*HEIGHTS_PACKED;
+            let nearest = |metres: i32| (metres + NODE / 2) / NODE;
+            let around = (0..9).map(|index| {
+                let node = heights.blocks.get(nearest(east) + index % 3 - 1, nearest(north) + index / 3 - 1);
+                f32::from(node) / 10.0
+            });
+            let around: Vec<f32> = around.collect();
+            let low = around.iter().copied().fold(f32::INFINITY, f32::min);
+            let high = around.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let height = heights.at(Point { east: east as f32, north: north as f32 });
+            prop_assert!((low - 0.01..=high + 0.01).contains(&height), "{low} {height} {high}");
         }
     }
 }
