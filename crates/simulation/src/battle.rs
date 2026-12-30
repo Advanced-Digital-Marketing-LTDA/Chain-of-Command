@@ -3516,7 +3516,7 @@ mod tests {
             let (there, faster) = battle.finds_a_way(&mut man, goal, 0.1, now);
             assert!(there.z > man.spot.z && there.x.abs() <= 7.1, "{there:?}");
             let part = (there.z - man.spot.z) / there.distance(man.spot);
-            assert!(faster <= 0.1351 && faster >= 0.1);
+            assert!((0.1..=0.1351).contains(&faster));
             assert!((faster * part - 0.1).abs() < 0.001 || faster > 0.1349);
             assert_eq!((man.heads_for, man.picks_at), (there, now + BOUND));
             // He keeps to it until it is time for another one.

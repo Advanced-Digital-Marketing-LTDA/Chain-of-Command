@@ -314,7 +314,7 @@ pub(crate) mod tests {
                 (soviet.was, soviet.stops) = (there, stance);
                 battle.fighters.push(soviet);
                 let (feet, head) = battle.reaches_from_to(&soviet);
-                assert_eq!((low..high).contains(&(head - feet)), true, "{stance:?}");
+                assert!((low..high).contains(&(head - feet)), "{stance:?}");
             }
         }
     }
