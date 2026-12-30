@@ -15,8 +15,9 @@ pub(crate) const WANDERS_AFTER: u64 = steps_in(60);
 /// A job is done once he is this close to the place, and back once he is this close to his squad.
 const THERE_WITHIN: f32 = 5.0;
 const BACK_WITHIN: f32 = 15.0;
-/// How long the Squad Leader takes to have another job for someone.
+/// How long the Squad Leader takes to have another job for someone, in a fight and while it is quiet.
 const JOB_EVERY: std::ops::RangeInclusive<u64> = steps_in(3 * 60)..=steps_in(8 * 60);
+const QUIET_JOB_EVERY: std::ops::RangeInclusive<u64> = steps_in(3600)..=steps_in(3 * 3600);
 /// A tank this close is one to send someone after.
 const SENDS_AFTER_A_TANK_WITHIN: f32 = 150.0;
 /// How far behind the Platoon Leader the rounds are fetched from.
@@ -144,8 +145,17 @@ impl SoldierPost {
         }
         self.goes_on_the_job(battle, now, &mut news);
         self.is_missed_by_the_squad(battle, now, &mut news);
+        let is_a_fight = battle.attack_underway();
+        if is_a_fight {
+            self.next_job_at = self.next_job_at.min(now + JOB_EVERY.end());
+        }
         if now >= self.next_job_at {
-            self.next_job_at = now + random.pick(JOB_EVERY);
+            let every = if is_a_fight {
+                JOB_EVERY
+            } else {
+                QUIET_JOB_EVERY
+            };
+            self.next_job_at = now + random.pick(every);
             self.may_be_sent(battle, now, random, &mut news);
         }
         news
@@ -433,6 +443,26 @@ mod tests {
             };
             prop_assert!(!is_sent(higher) || is_sent(lower));
             prop_assert!(is_sent(0));
+        }
+
+        #[test]
+        fn jobs_come_less_often_in_a_quiet_hour_and_soon_again_once_the_enemy_comes(
+            mut battle in platoon(),
+            standing in 0..=MOST,
+            seed in any::<u64>(),
+        ) {
+            let looks_again_after = |battle: &mut Battle| {
+                let mut post = of_standing(standing, 0);
+                let now = post.next_job_at;
+                post.step(battle, now, &mut SeededRandom::new(seed));
+                (post.next_job_at - now, post, now)
+            };
+            let (quiet, mut post, now) = looks_again_after(&mut battle.clone());
+            battle.wave_fighting = true;
+            let (fighting, ..) = looks_again_after(&mut battle);
+            prop_assert!(quiet > fighting);
+            post.step(&mut battle, now + 1, &mut SeededRandom::new(seed));
+            prop_assert!(post.next_job_at - now < quiet);
         }
 
         #[test]
