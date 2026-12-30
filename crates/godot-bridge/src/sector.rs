@@ -398,7 +398,7 @@ fn task_with_a_place(task: &GString, to: Vector2i) -> Task {
 
 fn describe_point((point, held_by): (&'static StrategicPoint, Side)) -> VarDictionary {
     vdict! {
-        "name" => point.name,
+        "name" => point.name.as_str(),
         "at" => vector(point.place),
         "is_major" => point.is_major,
         "held_by" => side_name(held_by),

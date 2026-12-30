@@ -13,7 +13,7 @@ use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
-use crate::{Ground, Place, SeededRandom, Terrain};
+use crate::{Ground, Land, Place, SeededRandom, Terrain};
 
 /// How long a detachment gathers in the woods before it attacks.
 const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
@@ -28,6 +28,7 @@ const TRUST: i32 = 50;
 /// Fifty men, some with tanks, who move and fight as one until the tanks go on alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
+    pub(crate) land: Land,
     pub(crate) men: usize,
     pub(crate) tanks: usize,
     pub(crate) at: Point,
@@ -85,9 +86,10 @@ pub(crate) enum Doing {
 
 impl Group {
     /// Men who stay to guard this place.
-    pub(crate) fn guarding(men: usize, place: Point) -> Self {
+    pub(crate) fn guarding(land: Land, men: usize, place: Point) -> Self {
         let aim = Aim::directly(place.into());
         Self {
+            land,
             men,
             tanks: 0,
             at: place,
@@ -113,14 +115,14 @@ impl Group {
     }
 
     /// Men who have just arrived here, and wait for a plan.
-    pub(crate) fn arriving(men: usize, tanks: usize, at: Point) -> Self {
+    pub(crate) fn arriving(land: Land, men: usize, tanks: usize, at: Point) -> Self {
         Self {
             tanks,
             doing: Doing::Waiting(u64::MAX),
             guards: false,
             digging: Digging::default(),
             stores: Stores::full(men, tanks),
-            ..Self::guarding(men, at)
+            ..Self::guarding(land, men, at)
         }
     }
 
@@ -161,15 +163,30 @@ impl Group {
         self.set_out(self.crosses_at);
     }
 
+    /// The same group on the map of a neighbour, where it has no plan yet. `there` finds its places on it.
+    pub(crate) fn on_the_map_of(&self, land: Land, there: impl Fn(Point) -> Point) -> Self {
+        let at = there(self.at);
+        Self {
+            land,
+            at,
+            way: Vec::new(),
+            gathers_at: Terrain::inside(there(self.gathers_at)),
+            crosses_at: at,
+            aim: Aim::directly(at.into()),
+            told: None,
+            ..self.clone()
+        }
+    }
+
     /// Whether tanks can drive all the way.
     pub(crate) fn can_drive(&self, plan: &Plan) -> bool {
-        let terrain = Terrain::summa();
+        let terrain = &self.land.ground;
         let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
         drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.aim.target.into())
     }
 
     pub(crate) fn usual_morale(supply: f32) -> Morale {
-        Morale::usual(TRUST, supply)
+        Morale::usual(TRUST, supply).abroad()
     }
 
     /// Its men eat and keep warm for this long. Those who can't fall sick.
@@ -229,7 +246,7 @@ impl Group {
     }
 
     pub(crate) fn footing(&self) -> Footing {
-        Footing::of_infantry(self.at, self.digging)
+        Footing::of_infantry(self.land, self.at, self.digging)
     }
 
     /// How it reaches its commander.
@@ -258,7 +275,7 @@ impl Group {
             tanks: self.tanks,
             experience: self.morale.experience(),
             on_foot: self.footing(),
-            in_tanks: Footing::of_tanks(self.at),
+            in_tanks: Footing::of_tanks(self.land, self.at),
             behind_tanks: false,
             drill: SovietDrill::default(),
         }
@@ -292,7 +309,7 @@ impl Group {
             return None;
         }
         let target = self.aim.target.into();
-        let mut way = Terrain::summa().route(self.at, target, Mover::Tanks)?;
+        let mut way = self.land.ground.route(self.at, target, Mover::Tanks)?;
         way.reverse();
         Some(Self {
             men: 0,
@@ -316,12 +333,27 @@ impl Group {
     }
 
     /// Decides what to do next, and moves for this many seconds.
+    fn is_ready(&self, now: u64) -> bool {
+        self.morale.is_calm() && (self.by_night || !is_dark(now))
+    }
+
+    /// Whether nothing would come of going on now.
+    pub(crate) fn has_to_wait(&self, now: u64) -> bool {
+        let waits = match self.doing {
+            Doing::Waiting(_) | Doing::Gone => true,
+            Doing::Gathering(until) => now < until,
+            _ => false,
+        };
+        waits && self.way.is_empty()
+    }
+
     pub(crate) fn go_on(&mut self, now: u64, seconds: f32, random: &mut SeededRandom) {
-        let is_ready = self.morale.is_calm() && (self.by_night || !is_dark(now));
         let target = self.aim.target.into();
         match self.doing {
             // Whoever arrives late still waits for a moment.
-            Doing::Gathering(until) if now >= until && self.way.is_empty() && is_ready => {
+            Doing::Gathering(until)
+                if now >= until && self.way.is_empty() && self.is_ready(now) =>
+            {
                 self.doing = Doing::Attacking;
                 self.set_out(self.crosses_at);
             }
@@ -353,14 +385,20 @@ impl Group {
             1.0
         };
         if !self.is_only_tanks() || self.stores.has_fuel() {
-            self.at = advance(self.at, &mut self.way, Mover::Foot, seconds * faster);
+            self.at = advance(
+                self.land,
+                self.at,
+                &mut self.way,
+                Mover::Foot,
+                seconds * faster,
+            );
         }
     }
 
     /// Goes straight at these Finns.
     pub(crate) fn close_in(&mut self, on: Point, seconds: f32) {
         let mut way = vec![on];
-        self.at = advance(self.at, &mut way, Mover::Foot, seconds);
+        self.at = advance(self.land, self.at, &mut way, Mover::Foot, seconds);
         // Whatever comes after the fight begins from here.
         self.way.clear();
     }
@@ -400,7 +438,7 @@ impl Group {
     }
 
     fn set_out(&mut self, to: Point) {
-        let terrain = Terrain::summa();
+        let terrain = &self.land.ground;
         // Tanks that followed their men in among the trees go back out the same way.
         let drives = (self.tanks > 0)
             .then(|| terrain.route(self.at, to, Mover::Tanks))
@@ -413,13 +451,14 @@ impl Group {
 
 /// Where someone gets to in this many seconds along a way whose next point is last.
 pub(crate) fn advance(
+    land: Land,
     mut at: Point,
     way: &mut Vec<Point>,
     mover: Mover,
     mut seconds: f32,
 ) -> Point {
     while let Some(next) = way.last().copied() {
-        let ground: Ground = Terrain::summa().ground(at);
+        let ground: Ground = land.ground.ground(at);
         let pace = ground
             .pace(mover)
             .expect("nobody sets out where they can't go");
@@ -442,8 +481,13 @@ mod tests {
 
     #[test]
     fn an_order_to_defend_reaches_a_group_that_attacks_and_waits_for_the_end_of_its_fight() {
-        let place = Terrain::LAHDE;
-        let mut group = Group::arriving(50, 0, Point::from(Terrain::SUMMA_VILLAGE));
+        let place = Land::summa().setting().ground.towns[1];
+        let mut group = Group::arriving(
+            Land::summa(),
+            50,
+            0,
+            Point::from(Land::summa().ground.towns[0]),
+        );
         group.doing = Doing::Attacking;
         group.told = Some((10, place));
         let before = group.clone();
@@ -461,8 +505,8 @@ mod tests {
     fn tanks_without_fuel_stay_where_they_are_and_men_go_on() {
         for (men, tanks, fuel, goes) in [(0, 2, 0.0, false), (0, 2, 1.0, true), (50, 2, 0.0, true)]
         {
-            let at = Point::from(Terrain::LAHDE);
-            let mut group = Group::arriving(men, tanks, at);
+            let at = Point::from(Land::summa().ground.towns[1]);
+            let mut group = Group::arriving(Land::summa(), men, tanks, at);
             group.stores.goods[Good::Fuel] = fuel;
             group.way = vec![Point {
                 north: at.north + 500.0,
@@ -478,7 +522,12 @@ mod tests {
     fn soviets_without_food_fall_sick_unless_they_fight() {
         let random = &mut SeededRandom::new(1);
         let mut left = |food: f32, fights: bool| {
-            let mut group = Group::arriving(200, 0, Point::from(Terrain::LAHDE));
+            let mut group = Group::arriving(
+                Land::summa(),
+                200,
+                0,
+                Point::from(Land::summa().ground.towns[1]),
+            );
             group.stores.goods[Good::Food] = food;
             group.fights = fights;
             for _ in 0..3 * 24 * 60 {
@@ -493,14 +542,14 @@ mod tests {
 
     #[test]
     fn whoever_joins_brings_their_goods_and_tanks_that_leave_take_the_fuel() {
-        let at = Point::from(Terrain::LAHDE);
-        let mut group = Group::arriving(50, 0, at);
-        let mut others = Group::arriving(50, 2, at);
+        let at = Point::from(Land::summa().ground.towns[1]);
+        let mut group = Group::arriving(Land::summa(), 50, 0, at);
+        let mut others = Group::arriving(Land::summa(), 50, 2, at);
         group.is_joined_by(others.men, others.tanks, &mut others.stores);
         assert_eq!((group.men, group.tanks), (100, 2));
         assert_eq!(group.stores.goods, Goods::kept_by(100, 2));
         assert_eq!(others.stores.goods, Goods::default());
-        group.aim.target = Terrain::SUMMA_VILLAGE;
+        group.aim.target = Land::summa().ground.towns[0];
         let tanks = group.sends_its_tanks_on().unwrap();
         assert_eq!(tanks.stores.goods, Goods::kept_by(0, 2));
         assert_eq!(group.stores.goods, Goods::kept_by(100, 0));

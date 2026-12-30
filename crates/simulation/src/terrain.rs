@@ -1,13 +1,14 @@
-use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
+use crate::bearings::Bearings;
+use crate::footwork::Obstacles;
 use crate::unit::PLATOONS;
 
 /// A place on the map of the sector, in whole metres from its south-western corner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Place {
     pub east: i32,
     pub north: i32,
@@ -20,7 +21,7 @@ pub struct Point {
     pub north: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Ground {
     Open,
     Woods,
@@ -41,34 +42,79 @@ pub(crate) enum Mover {
     Trucks,
 }
 
+impl Mover {
+    const ALL: [Self; 4] = [Self::Skis, Self::Foot, Self::Tanks, Self::Trucks];
+}
+
 /// An area of one kind of ground, with straight sides.
+#[derive(Debug, Deserialize)]
 pub struct Area {
     pub ground: Ground,
-    pub corners: &'static [Place],
+    pub corners: Vec<Place>,
 }
 
-/// The ground around Summa and Lähde, simplified, with north at the top. The front ran for 4 km from
-/// the bend of the river Summajoki to the lake Summajärvi, and for 2 km from there to the swamp
-/// Munasuo. The support line lay about 1.5 km behind the main one.
+/// The ground of a Sector, with north at the top, and of its neighbours as far as it knows them.
+///
+/// North is always where the Soviets want to get to. The place of a Sector in the War says which way that
+/// really is.
+#[derive(Debug, Deserialize)]
 pub struct Terrain {
+    pub headquarters: Place,
+    /// Villages that everyone knows, the most important one first.
+    pub towns: Vec<Place>,
+    /// Places that have a name on the map.
+    pub names: Vec<(String, Place)>,
+    /// Later ones lie on top of earlier ones, and everything else is woods.
+    pub areas: Vec<Area>,
+    pub roads: Vec<Vec<Place>>,
+    pub rivers: Vec<Vec<Place>>,
+    /// Those of the main line come first, and so many of them there are.
+    pub trenches: Vec<Vec<Place>>,
+    main_trenches: usize,
+    /// The roads that the Soviets come along, by their number.
+    main_roads: [usize; 2],
+    /// Hills to see far from, with how far they reach.
+    pub hills: Vec<(Place, i32)>,
+    /// Places with a telephone wire to Headquarters.
+    pub telephones: Vec<Place>,
+    #[serde(skip)]
+    known: Known,
+}
+
+/// The squares of the ground that is known, from its south-western corner.
+#[derive(Clone, Copy, Debug, Default)]
+struct Squares {
+    from: Place,
+    columns: usize,
+    rows: usize,
+}
+
+/// What is worked out from the rest, once. The Sector's own roads and trenches come before those of its
+/// neighbours.
+#[derive(Debug, Default)]
+struct Known {
+    squares: Squares,
     grounds: Vec<Ground>,
-}
-
-const fn at(east: i32, north: i32) -> Place {
-    Place { east, north }
-}
-
-/// Places in a row, each written as metres to the east and to the north.
-macro_rules! places {
-    ($($east:literal $north:literal),+) => {
-        &[$(at($east, $north)),+]
-    };
+    /// How long it takes from each square to those around it, for each mover.
+    steps: [Vec<[u32; 8]>; Mover::ALL.len()],
+    roads: Vec<Vec<Point>>,
+    rivers: Vec<Vec<Point>>,
+    trenches: Vec<Vec<Point>>,
+    hills: Vec<(Point, i32)>,
+    /// The parts of each trench.
+    parts: Vec<Vec<Strongpoint>>,
+    /// Which trench each telephone is in.
+    trenches_with_telephones: Vec<Option<usize>>,
+    neighbours: Vec<(Bearings, Land)>,
+    obstacles: Obstacles,
 }
 
 /// Side of the squares that the ground is worked out in.
 const SQUARE: i32 = 100;
-const COLUMNS: usize = (Terrain::WIDTH / SQUARE) as usize;
-const ROWS: usize = (Terrain::DEPTH / SQUARE) as usize;
+/// Instead of how long it takes to a square that a mover can't go to.
+const NO_WAY: u32 = u32::MAX;
+/// How far a Sector knows the ground of its neighbours, in metres.
+pub(crate) const KNOWS_BEYOND: i32 = 2_000;
 /// Neighbouring platoons stand this far apart.
 const BETWEEN_PLATOONS: f32 = 125.0;
 /// A company goes into prepared trenches if they are this close to where it was sent.
@@ -81,11 +127,45 @@ const CLEARED_IN_FRONT: f32 = 52.0;
 const CLEARED_BEHIND: f32 = 4.0;
 /// Half the width of a road, and of a river.
 const HALF_A_ROAD: f32 = 3.0;
+/// How far a trench reaches to either side of the line that the map shows, in metres.
+const HALF_A_TRENCH: f32 = 2.5;
 const HALF_A_RIVER: f32 = 5.0;
 /// How far the hills rise above the ground around them.
 const HILLS_RISE: f32 = 15.0;
 /// How far a platoon looks for trees or houses to stand among.
 const COVER_WITHIN: i32 = 200;
+
+/// The smallest rectangle around some points.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Around {
+    from: Point,
+    to: Point,
+}
+
+impl Around {
+    /// Nothing if there are no points.
+    pub fn all(points: impl IntoIterator<Item = Point>) -> Option<Self> {
+        points.into_iter().fold(None, |around, at| {
+            let Self { from, to } = around.unwrap_or(Self { from: at, to: at });
+            Some(Self {
+                from: Point {
+                    east: from.east.min(at.east),
+                    north: from.north.min(at.north),
+                },
+                to: Point {
+                    east: to.east.max(at.east),
+                    north: to.north.max(at.north),
+                },
+            })
+        })
+    }
+
+    /// Whether any of the points could be this close.
+    pub fn is_within(self, metres: f32, at: Point) -> bool {
+        (self.from.east - metres..=self.to.east + metres).contains(&at.east)
+            && (self.from.north - metres..=self.to.north + metres).contains(&at.north)
+    }
+}
 
 /// A platoon's part of a trench.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,13 +179,8 @@ pub struct Strongpoint {
     pub faces: f32,
 }
 
-static PARTS: LazyLock<Vec<Vec<Strongpoint>>> = LazyLock::new(|| {
-    let trenches = Terrain::TRENCHES.iter();
-    trenches.map(|trench| divide(trench)).collect()
-});
-
 /// Divides each straight piece of a trench evenly among platoons.
-fn divide(trench: &[Place]) -> Vec<Strongpoint> {
+fn divide(trench: &[Point]) -> Vec<Strongpoint> {
     let mut parts = Vec::new();
     let mut before = 0.0;
     for (from, to) in legs(trench) {
@@ -128,159 +203,89 @@ fn divide(trench: &[Place]) -> Vec<Strongpoint> {
     parts
 }
 
-fn parts_of(trench: &[Place]) -> &'static [Strongpoint] {
-    let index = Terrain::TRENCHES.iter().position(|it| *it == trench);
-    &PARTS[index.expect("it is one of them")]
-}
-
-static TRENCHES_WITH_TELEPHONES: LazyLock<Vec<Option<usize>>> = LazyLock::new(|| {
-    let telephones = Terrain::TELEPHONES.iter();
-    telephones
-        .map(|at| Terrain::trench_at((*at).into()))
-        .collect()
-});
-
-static SUMMA: LazyLock<Terrain> = LazyLock::new(Terrain::build);
-
 impl Terrain {
+    /// Every Sector is this large, in metres.
     pub const WIDTH: i32 = 7_000;
     pub const DEPTH: i32 = 6_000;
-    pub const HEADQUARTERS: Place = at(3_700, 5_500);
-    pub const SUMMA_VILLAGE: Place = at(3_300, 2_650);
-    pub const LAHDE: Place = at(4_700, 4_050);
 
-    /// Places that have a name on the map.
-    pub const NAMES: &[(&str, Place)] = &[
-        ("Headquarters", Self::HEADQUARTERS),
-        ("Summa", Self::SUMMA_VILLAGE),
-        ("Lähde", Self::LAHDE),
-        ("Summajärvi", at(4_500, 2_800)),
-        ("Munasuo", at(6_700, 2_600)),
-        ("Hill 65.5", at(5_700, 2_400)),
-    ];
-
-    /// Later ones lie on top of earlier ones, and everything else is woods.
-    pub const AREAS: &[Area] = &[
-        // The fields around Summa, and those south of the line.
-        Area {
-            ground: Ground::Open,
-            corners: places![
-                2_000 3_050, 2_300 1_900, 2_900 1_450, 3_900 1_500, 4_100 2_300,
-                3_800 3_050, 2_900 3_300
-            ],
-        },
-        // The river meadows in the west.
-        Area {
-            ground: Ground::Open,
-            corners: places![300 2_900, 200 1_500, 900 1_300, 1_300 2_000, 1_100 2_700],
-        },
-        // The clearing before the Lähde road strongpoint.
-        Area {
-            ground: Ground::Open,
-            corners: places![
-                5_150 2_350, 5_250 1_600, 5_900 1_350, 6_250 1_700, 6_100 2_450,
-                5_500 2_750
-            ],
-        },
-        Area {
-            ground: Ground::Open,
-            corners: places![4_350 4_350, 4_300 3_850, 4_800 3_600, 5_150 3_900, 4_950 4_400],
-        },
-        // The valley of the Majajoki, south of the lake.
-        Area {
-            ground: Ground::Swamp,
-            corners: places![
-                4_250 2_250, 4_350 1_300, 4_250 500, 4_600 500, 4_750 1_300,
-                4_800 2_250
-            ],
-        },
-        // Munasuo.
-        Area {
-            ground: Ground::Swamp,
-            corners: places![6_450 3_300, 6_350 2_300, 6_550 1_300, 7_000 1_000, 7_000 3_500],
-        },
-        // Summajärvi.
-        Area {
-            ground: Ground::Ice,
-            corners: places![
-                4_150 2_500, 4_350 2_200, 4_700 2_200, 4_900 2_550, 4_850 3_050,
-                4_600 3_350, 4_300 3_200
-            ],
-        },
-        Area {
-            ground: Ground::Village,
-            corners: places![3_100 2_800, 3_100 2_500, 3_500 2_500, 3_500 2_800],
-        },
-    ];
-
-    /// The main road from Leningrad to Viipuri, the road to Lähde and on to Kämärä, and the lanes
-    /// between them.
-    pub const ROADS: &[&[Place]] = &[
-        places![
-            3_900 0, 3_650 900, 3_450 1_800, 3_300 2_650, 2_900 3_600,
-            2_300 4_700, 1_700 6_000
-        ],
-        places![
-            6_000 0, 5_850 900, 5_700 1_800, 5_500 2_600, 5_100 3_300,
-            4_700 4_050, 4_900 5_000, 5_100 6_000
-        ],
-        places![2_900 3_600, 3_800 3_800, 4_700 4_050, 3_700 5_500, 2_300 4_700],
-        places![0 700, 1_500 600, 3_700 700, 5_880 700, 7_000 600],
-    ];
-
-    pub const RIVERS: &[&[Place]] = &[
-        places![0 1_700, 300 2_300, 600 2_550, 500 3_100, 100 3_600],
-        places![4_500 2_200, 4_550 1_500, 4_400 800, 4_500 0],
-    ];
-
-    /// The main line west and east of the lake, and the support line.
-    pub const TRENCHES: &[&[Place]] = &[
-        places![700 2_350, 1_600 2_300, 2_600 2_250, 3_500 2_350, 4_050 2_500],
-        places![4_900 2_450, 5_600 2_350, 6_400 2_350],
-        places![1_600 3_800, 2_900 3_900, 3_700 3_700],
-        places![4_100 3_750, 4_900 3_750, 6_000 3_800],
-    ];
-
-    /// Hills to see far from, with how far they reach.
-    pub const HILLS: &[(Place, i32)] = &[
-        // Hill 65.5.
-        (at(5_700, 2_400), 300),
-        (at(5_050, 2_500), 250),
-        (at(2_300, 2_700), 300),
-        (at(3_200, 1_100), 250),
-    ];
-
-    /// Places with a telephone wire to Headquarters.
-    pub const TELEPHONES: &[Place] = places![
-        // In the trenches.
-        1_085 2_328, 1_975 2_281, 2_250 3_850, 2_855 2_277, 3_610 2_380,
-        3_243 3_815, 5_250 2_400, 6_000 2_350, 4_633 3_750,
-        // Summa, Lähde, and the supply points in the west and east.
-        3_300 2_650, 4_700 4_050, 1_700 5_900, 5_080 5_900
-    ];
-
-    pub fn summa() -> &'static Self {
-        &SUMMA
+    /// Works out what the rules need, for a Sector with these neighbours.
+    pub(crate) fn survey(&mut self, neighbours: Vec<(Bearings, Land)>) {
+        let line = |line: &Vec<Place>| line.iter().map(|at| Self::inside((*at).into())).collect();
+        let mut known = Known {
+            roads: self.roads.iter().map(line).collect(),
+            rivers: self.rivers.iter().map(line).collect(),
+            trenches: self.trenches.iter().map(line).collect(),
+            hills: self
+                .hills
+                .iter()
+                .map(|(at, far)| ((*at).into(), *far))
+                .collect(),
+            ..Known::default()
+        };
+        known.reaches_into(&neighbours);
+        known.takes_in(&neighbours);
+        known.parts = known.trenches.iter().map(|trench| divide(trench)).collect();
+        known.neighbours = neighbours;
+        self.known = known;
+        self.known.grounds = self.squares();
+        self.known.steps = Mover::ALL.map(|mover| {
+            let known = &self.known;
+            let steps = |square| known.squares.steps(square, mover, &known.grounds);
+            (0..known.grounds.len()).map(steps).collect()
+        });
+        self.known.trenches_with_telephones = self
+            .telephones
+            .iter()
+            .map(|at| self.trench_at((*at).into()))
+            .collect();
     }
 
-    fn build() -> Self {
-        let mut grounds = vec![Ground::Woods; COLUMNS * ROWS];
-        for (square, ground) in grounds.iter_mut().enumerate() {
-            let middle = middle_of(square);
-            let on_top = Self::AREAS.iter().rev().find(|area| area.contains(middle));
-            if let Some(area) = on_top {
-                *ground = area.ground;
-            }
-        }
-        for road in Self::ROADS {
-            for along in every_metres(road, 25.0) {
-                let square = square_at(along);
+    fn squares(&self) -> Vec<Ground> {
+        let known = &self.known;
+        let mut grounds: Vec<Ground> = (0..known.squares.columns * known.squares.rows)
+            .map(|square| self.lies_here(known.squares.middle_of(square)))
+            .collect();
+        for road in &known.roads {
+            for along in every_metres(road, 25.0).filter(|at| known.squares.contains(*at)) {
+                let square = known.squares.square_at(along);
                 if grounds[square] != Ground::Village {
                     grounds[square] = Ground::Road;
                 }
             }
         }
-        Self { grounds }
+        grounds
+    }
+
+    /// What the areas say about this point. Each Sector says it for its own ground.
+    fn lies_here(&self, point: Point) -> Ground {
+        if Self::inside(point) != point {
+            let theirs = self.known.neighbours.iter().find_map(|(bearings, land)| {
+                let there = bearings.there(point);
+                (Self::inside(there) == there).then(|| land.ground.lies_here(there))
+            });
+            if let Some(ground) = theirs {
+                return ground;
+            }
+        }
+        let on_top = self.areas.iter().rev().find(|area| area.contains(point));
+        on_top.map_or(Ground::Woods, |area| area.ground)
+    }
+
+    pub(crate) fn obstacles(&self) -> &Obstacles {
+        &self.known.obstacles
+    }
+
+    /// The nearest point that belongs to the Sector itself.
+    pub fn inside(point: Point) -> Point {
+        Point {
+            east: point.east.clamp(0.0, (Self::WIDTH - 1) as f32),
+            north: point.north.clamp(0.0, (Self::DEPTH - 1) as f32),
+        }
+    }
+
+    /// The nearest point of the ground that is known, which can be a neighbour's.
+    pub fn within(&self, point: Point) -> Point {
+        self.known.squares.within(point)
     }
 
     pub fn ground_at(&self, place: Place) -> Ground {
@@ -288,7 +293,7 @@ impl Terrain {
     }
 
     pub(crate) fn ground(&self, point: Point) -> Ground {
-        self.grounds[square_at(point)]
+        self.known.grounds[self.known.squares.square_at(point)]
     }
 
     /// What kind of ground a fight here is fought over. Men and tanks leave a road for what is beside
@@ -300,27 +305,27 @@ impl Terrain {
                     east: point.east - BESIDE_A_ROAD,
                     ..point
                 };
-                self.ground(beside.within_the_map())
+                self.ground(self.within(beside))
             }
             ground => ground,
         }
     }
 
     /// The ground at exactly this point, as the map draws it.
-    pub fn exactly(point: Point) -> Ground {
-        if Self::from_a_road(point) <= HALF_A_ROAD {
+    pub fn exactly(&self, point: Point) -> Ground {
+        let mut roads = self.known.roads.iter();
+        if roads.any(|road| is_near(road, point, HALF_A_ROAD)) {
             return Ground::Road;
         }
-        let on_top = Self::AREAS.iter().rev().find(|area| area.contains(point));
-        match on_top.map_or(Ground::Woods, |area| area.ground) {
-            Ground::Woods | Ground::Village if Self::is_cleared(point) => Ground::Open,
+        match self.lies_here(point) {
+            Ground::Woods | Ground::Village if self.is_cleared(point) => Ground::Open,
             ground => ground,
         }
     }
 
     /// Whether everything that could hide someone is gone here, in front of a trench.
-    fn is_cleared(point: Point) -> bool {
-        Self::TRENCHES.iter().any(|trench| {
+    fn is_cleared(&self, point: Point) -> bool {
+        self.known.trenches.iter().any(|trench| {
             legs(trench).any(|(from, to)| {
                 let leg = from.distance(to);
                 let (east, north) = ((to.east - from.east) / leg, (to.north - from.north) / leg);
@@ -335,22 +340,29 @@ impl Terrain {
     }
 
     /// Whether this is in a river or a brook.
-    pub fn is_in_a_river(point: Point) -> bool {
-        Self::RIVERS
+    pub fn is_in_a_river(&self, point: Point) -> bool {
+        self.known
+            .rivers
             .iter()
             .any(|river| along(river, point).1 <= HALF_A_RIVER)
     }
 
     /// How far it is from here to the middle of this road.
-    pub(crate) fn from_road(road: usize, point: Point) -> f32 {
-        along(Self::ROADS[road], point).1
+    pub(crate) fn away_from_road(&self, road: usize, point: Point) -> f32 {
+        along(&self.known.roads[road], point).1
     }
 
     /// The stretches of this road behind the main line that are this close to one of these places.
-    pub(crate) fn stretches_near(road: usize, places: &[Point], within: f32) -> Vec<[Place; 2]> {
+    pub(crate) fn stretches_near(
+        &self,
+        road: usize,
+        places: &[Point],
+        behind: f32,
+        within: f32,
+    ) -> Vec<[Place; 2]> {
         const LONG: f32 = 50.0;
-        let points: Vec<Point> = every_metres(Self::ROADS[road], LONG).collect();
-        let behind_the_line = |at: Point| at.north >= MAIN_LINE_NORTH;
+        let points: Vec<Point> = every_metres(&self.known.roads[road], LONG).collect();
+        let behind_the_line = |at: Point| at.north >= behind;
         let is_near = |at: Point| places.iter().any(|place| place.distance(at) <= within);
         let stretches = points.windows(2).filter(|ends| {
             ends.iter()
@@ -361,14 +373,14 @@ impl Terrain {
             .collect()
     }
 
-    pub(crate) fn from_a_road(point: Point) -> f32 {
-        let far = Self::ROADS.iter().map(|road| along(road, point).1);
+    pub(crate) fn away_from_roads(&self, point: Point) -> f32 {
+        let far = self.known.roads.iter().map(|road| along(road, point).1);
         far.fold(f32::INFINITY, f32::min)
     }
 
     /// The ground in front of each straight piece of a trench where trees and houses are gone.
-    pub fn cleared() -> Vec<[Point; 4]> {
-        let pieces = Self::TRENCHES.iter().flat_map(|trench| legs(trench));
+    pub fn cleared(&self) -> Vec<[Point; 4]> {
+        let pieces = self.known.trenches.iter().flat_map(|trench| legs(trench));
         let corners = pieces.map(|(from, to)| {
             let leg = from.distance(to);
             let (east, north) = ((to.east - from.east) / leg, (to.north - from.north) / leg);
@@ -387,95 +399,97 @@ impl Terrain {
         corners.collect()
     }
 
-    /// How far it is from here to the middle of the nearest trench.
-    pub(crate) fn from_a_trench(point: Point) -> f32 {
-        let far = Self::TRENCHES.iter().map(|trench| along(trench, point).1);
-        far.fold(f32::INFINITY, f32::min)
+    pub(crate) fn is_in_a_trench(&self, point: Point) -> bool {
+        let mut trenches = self.known.trenches.iter();
+        trenches.any(|trench| is_near(trench, point, HALF_A_TRENCH))
     }
 
     /// How high the ground is here, in metres above the plain.
-    pub fn height(point: Point) -> f32 {
-        let rises = |(top, reach): &(Place, i32)| {
-            let part = point.distance((*top).into()) / *reach as f32;
+    pub fn height(&self, point: Point) -> f32 {
+        let rises = |(top, reach): &(Point, i32)| {
+            let part = point.distance(*top) / *reach as f32;
             if part < 1.0 {
                 HILLS_RISE * (1.0 - part * part).powi(2)
             } else {
                 0.0
             }
         };
-        Self::HILLS.iter().map(rises).sum()
+        self.known.hills.iter().map(rises).sum()
     }
 
-    pub(crate) fn is_on_a_hill(point: Point) -> bool {
-        let on = |(top, reach): &(Place, i32)| point.distance((*top).into()) <= *reach as f32;
-        Self::HILLS.iter().any(on)
+    pub(crate) fn is_on_a_hill(&self, point: Point) -> bool {
+        let on = |(top, reach): &(Point, i32)| point.distance(*top) <= *reach as f32;
+        self.known.hills.iter().any(on)
     }
 
     /// Whether this is in a prepared trench.
-    pub(crate) fn is_entrenched(point: Point) -> bool {
-        let near = |trench: &&[Place]| along(trench, point).1 <= 30.0;
-        Self::TRENCHES.iter().any(near)
+    pub(crate) fn is_entrenched(&self, point: Point) -> bool {
+        let near = |trench: &Vec<Point>| along(trench, point).1 <= 30.0;
+        self.known.trenches.iter().any(near)
     }
 
     /// The closest place in a trench, if one is this near.
-    pub(crate) fn trench_near(point: Point, within: f32) -> Option<Point> {
-        let trenches = Self::TRENCHES
-            .iter()
-            .map(|trench| (along(trench, point), *trench));
+    pub(crate) fn trench_near(&self, point: Point, within: f32) -> Option<Point> {
+        let trenches = self.known.trenches.iter();
+        let trenches = trenches.map(|trench| (along(trench, point), trench));
         let nearest = trenches.min_by(|a, b| a.0.1.total_cmp(&b.0.1));
         nearest
             .filter(|((_, distance), _)| *distance <= within)
             .map(|((metres, _), trench)| walk_along(trench, metres))
     }
 
-    /// Where the platoons' parts of all trenches are.
-    pub fn strongpoints() -> impl Iterator<Item = Strongpoint> {
-        Self::TRENCHES
-            .iter()
-            .flat_map(|trench| parts_of(trench))
-            .copied()
+    /// Where the platoons' parts of all trenches are, the Sector's own first.
+    pub fn strongpoints(&self) -> impl Iterator<Item = Strongpoint> {
+        self.known.parts.iter().flatten().copied()
+    }
+
+    /// Only the Sector's own.
+    pub fn own_strongpoints(&self) -> impl Iterator<Item = Strongpoint> {
+        let own = &self.known.parts[..self.trenches.len()];
+        own.iter().flatten().copied()
     }
 
     /// The strongpoints of the main line that are closest to where the two main roads go through it.
-    pub(crate) fn by_the_main_roads() -> [Point; 2] {
-        let main_line = &Self::TRENCHES[..2];
-        [0, 1].map(|road| {
-            let away = |part: &&Strongpoint| along(Self::ROADS[road], part.at).1;
-            let parts = main_line.iter().flat_map(|trench| parts_of(trench));
+    pub(crate) fn by_the_main_roads(&self) -> [Point; 2] {
+        let main_line = &self.known.parts[..self.main_trenches];
+        self.main_roads.map(|road| {
+            let away = |part: &&Strongpoint| self.away_from_road(road, part.at);
+            let parts = main_line.iter().flatten();
             let nearest = parts.min_by(|a, b| away(a).total_cmp(&away(b)));
             nearest.expect("there are trenches").at
         })
     }
 
     /// Which way someone in the trench here looks, as a bearing in radians to the right of north.
-    pub(crate) fn trench_faces(point: Point) -> f32 {
+    pub(crate) fn trench_faces(&self, point: Point) -> f32 {
         let away = |part: &Strongpoint| part.at.distance(point);
-        let nearest = Self::strongpoints().min_by(|a, b| away(a).total_cmp(&away(b)));
+        let nearest = self
+            .strongpoints()
+            .min_by(|a, b| away(a).total_cmp(&away(b)));
         nearest.expect("there are trenches").faces
     }
 
     /// Which trench this is in or next to, if any.
-    pub(crate) fn trench_at(point: Point) -> Option<usize> {
-        let mut trenches = Self::TRENCHES.iter();
+    pub(crate) fn trench_at(&self, point: Point) -> Option<usize> {
+        let mut trenches = self.known.trenches.iter();
         trenches.position(|trench| along(trench, point).1 <= 100.0)
     }
 
     /// Which trench this telephone is in, if any.
-    pub(crate) fn trench_of_telephone(index: usize) -> Option<usize> {
-        TRENCHES_WITH_TELEPHONES[index]
+    pub(crate) fn trench_of_telephone(&self, index: usize) -> Option<usize> {
+        self.known.trenches_with_telephones[index]
     }
 
     /// Where the Staff puts the platoons of a company that is sent here: in a prepared trench
     /// if there is one, or else among trees or houses.
     pub(crate) fn positions(&self, place: Place) -> [Point; PLATOONS] {
         let middle = Point::from(place);
-        let nearest = Self::TRENCHES
-            .iter()
-            .map(|trench| (along(trench, middle), *trench))
+        let trenches = self.known.trenches.iter().zip(&self.known.parts);
+        let nearest = trenches
+            .map(|(trench, parts)| (along(trench, middle), parts))
             .min_by(|a, b| a.0.1.total_cmp(&b.0.1));
         match nearest {
-            Some(((metres, distance), trench)) if distance <= TRENCH_WITHIN => {
-                let parts = parts_of(trench);
+            Some(((metres, distance), parts)) if distance <= TRENCH_WITHIN => {
                 let off = |first: &usize| {
                     let its = &parts[*first..first + PLATOONS];
                     let middle = (its[0].along + its[PLATOONS - 1].along) / 2.0;
@@ -492,7 +506,7 @@ impl Terrain {
                     east: middle.east + from_the_middle * BETWEEN_PLATOONS,
                     ..middle
                 };
-                self.cover_near(spot.within_the_map())
+                self.cover_near(self.within(spot))
             }),
         }
     }
@@ -501,7 +515,9 @@ impl Terrain {
     pub(crate) fn position(&self, place: Place) -> Point {
         let spot = Point::from(place);
         let away = |part: &Strongpoint| part.at.distance(spot);
-        let nearest = Self::strongpoints().min_by(|a, b| away(a).total_cmp(&away(b)));
+        let nearest = self
+            .strongpoints()
+            .min_by(|a, b| away(a).total_cmp(&away(b)));
         match nearest {
             Some(part) if away(&part) <= BETWEEN_PLATOONS => part.at,
             _ => self.cover_near(spot),
@@ -520,7 +536,7 @@ impl Terrain {
         let mut distance = f32::INFINITY;
         for found in &mut spots {
             let away = found.distance(spot);
-            if found.within_the_map() == found
+            if self.within(found) == found
                 && matches!(self.ground(found), Ground::Woods | Ground::Village)
                 && away < distance
             {
@@ -543,27 +559,35 @@ impl Terrain {
         mover: Mover,
         is_avoided: impl Fn(Point) -> bool,
     ) -> Option<Vec<Point>> {
-        let (start, goal) = (square_at(from), square_at(to));
-        let mut cost = vec![u32::MAX; self.grounds.len()];
-        let mut before = vec![start; self.grounds.len()];
-        let mut open = BinaryHeap::from([(Reverse(0), start)]);
+        let squares = self.known.squares;
+        let (start, goal) = (squares.square_at(from), squares.square_at(to));
+        let steps = &self.known.steps[mover as usize];
+        let beside = squares.beside();
+        let mut cost = vec![u32::MAX; steps.len()];
+        let mut before = vec![start; steps.len()];
+        // The shortest first. One number for how long it takes and for the square is quicker to compare
+        // than two.
+        let first = |takes: u32, square: usize| u64::from(!takes) << 32 | square as u64;
+        let mut open = BinaryHeap::from([first(0, start)]);
         cost[start] = 0;
-        while let Some((Reverse(so_far), square)) = open.pop() {
+        while let Some(next) = open.pop() {
+            let (so_far, square) = (!((next >> 32) as u32), (next & 0xffff_ffff) as usize);
             if square == goal {
                 break;
             }
             if so_far > cost[square] {
                 continue;
             }
-            for (next, metres) in neighbours(square) {
-                let Some(pace) = self.grounds[next].pace(mover) else {
+            for (beside, takes) in beside.iter().zip(steps[square]) {
+                if takes == NO_WAY {
                     continue;
-                };
-                let there = so_far + (metres / pace * 10.0) as u32;
-                if there < cost[next] && !is_avoided(middle_of(next)) {
+                }
+                let next = square.wrapping_add_signed(*beside);
+                let there = so_far + takes;
+                if there < cost[next] && !is_avoided(squares.middle_of(next)) {
                     cost[next] = there;
                     before[next] = square;
-                    open.push((Reverse(there), next));
+                    open.push(first(there, next));
                 }
             }
         }
@@ -575,7 +599,7 @@ impl Terrain {
         while square != start {
             square = before[square];
             if square != start {
-                way.push(middle_of(square));
+                way.push(self.known.squares.middle_of(square));
             }
         }
         way.reverse();
@@ -602,11 +626,14 @@ impl Ground {
         }
     }
 
+    /// How far away men can be seen where nothing hides them, in metres.
+    pub(crate) const SEEN_FROM_AFAR: f32 = 800.0;
+
     /// From how far away men who stand here can be seen, in metres.
     pub(crate) fn seen_from(self) -> f32 {
         match self {
             Self::Woods | Self::Village => 500.0,
-            Self::Open | Self::Swamp | Self::Ice | Self::Road => 800.0,
+            Self::Open | Self::Swamp | Self::Ice | Self::Road => Self::SEEN_FROM_AFAR,
         }
     }
 }
@@ -633,18 +660,15 @@ impl Point {
         ((self.east - other.east).powi(2) + (self.north - other.north).powi(2)).sqrt()
     }
 
+    pub(crate) fn is_within(self, metres: f32, other: Self) -> bool {
+        self.distance(other) <= metres
+    }
+
     /// This far of the way to another point, from 0 to 1.
     pub fn towards(self, other: Self, part: f32) -> Self {
         Self {
             east: self.east + (other.east - self.east) * part,
             north: self.north + (other.north - self.north) * part,
-        }
-    }
-
-    pub fn within_the_map(self) -> Self {
-        Self {
-            east: self.east.clamp(0.0, (Terrain::WIDTH - 1) as f32),
-            north: self.north.clamp(0.0, (Terrain::DEPTH - 1) as f32),
         }
     }
 }
@@ -655,7 +679,6 @@ impl From<Place> for Point {
             east: place.east as f32,
             north: place.north as f32,
         }
-        .within_the_map()
     }
 }
 
@@ -668,50 +691,140 @@ impl From<Point> for Place {
     }
 }
 
-fn square_at(point: Point) -> usize {
-    let side = SQUARE as f32;
-    (point.north / side) as usize * COLUMNS + (point.east / side) as usize
-}
+impl Known {
+    /// Whatever the neighbours have on the ground that is known now.
+    fn takes_in(&mut self, neighbours: &[(Bearings, Land)]) {
+        let edges = self.squares;
+        let is_known = |at: &Point| edges.contains(*at);
+        for (bearings, land) in neighbours {
+            let theirs = &land.ground.known;
+            let lines = |lines: &[Vec<Point>]| -> Vec<Vec<Point>> {
+                let lines = lines.iter().map(|line| {
+                    let points = line.iter().map(|at| bearings.here(*at));
+                    points.collect::<Vec<_>>()
+                });
+                lines.filter(|line| line.iter().any(is_known)).collect()
+            };
+            let (roads, rivers) = (lines(&theirs.roads), lines(&theirs.rivers));
+            let trenches = lines(&theirs.trenches);
+            let hills = theirs
+                .hills
+                .iter()
+                .map(|(at, far)| (bearings.here(*at), *far));
+            self.hills.extend(hills);
+            self.roads.extend(roads);
+            self.rivers.extend(rivers);
+            self.trenches.extend(trenches);
+        }
+    }
 
-fn middle_of(square: usize) -> Point {
-    let middle = |index: usize| (index as f32 + 0.5) * SQUARE as f32;
-    Point {
-        east: middle(square % COLUMNS),
-        north: middle(square / COLUMNS),
+    /// Makes room for the ground of the neighbours, as far as it is known.
+    fn reaches_into(&mut self, neighbours: &[(Bearings, Land)]) {
+        let (mut from, mut to) = ((0, 0), (Terrain::WIDTH, Terrain::DEPTH));
+        for (bearings, _) in neighbours {
+            for corner in [
+                (0, 0),
+                (Terrain::WIDTH, 0),
+                (0, Terrain::DEPTH),
+                (Terrain::WIDTH, Terrain::DEPTH),
+            ] {
+                let corner = Point {
+                    east: corner.0 as f32,
+                    north: corner.1 as f32,
+                };
+                let Place { east, north } = bearings.here(corner).into();
+                from = (from.0.min(east), from.1.min(north));
+                to = (to.0.max(east), to.1.max(north));
+            }
+        }
+        let whole = |metres: i32| metres.div_euclid(SQUARE) * SQUARE;
+        let from = Place {
+            east: whole(from.0.max(-KNOWS_BEYOND)),
+            north: whole(from.1.max(-KNOWS_BEYOND)),
+        };
+        let east = to.0.min(Terrain::WIDTH + KNOWS_BEYOND);
+        let north = to.1.min(Terrain::DEPTH + KNOWS_BEYOND);
+        self.squares = Squares {
+            from,
+            columns: (whole(east - from.east) / SQUARE) as usize,
+            rows: (whole(north - from.north) / SQUARE) as usize,
+        };
     }
 }
 
-/// The squares around this one, and how far their middles are.
-fn neighbours(square: usize) -> impl Iterator<Item = (usize, f32)> {
-    let (column, row) = (square % COLUMNS, square / COLUMNS);
-    let columns = column.saturating_sub(1)..=(column + 1).min(COLUMNS - 1);
-    let rows = row.saturating_sub(1)..=(row + 1).min(ROWS - 1);
-    let around = rows.flat_map(move |row| columns.clone().map(move |column| (column, row)));
-    around
-        .filter(move |next| *next != (column, row))
-        .map(move |(next, up)| {
-            let diagonal = next != column && up != row;
+impl Squares {
+    fn within(&self, point: Point) -> Point {
+        let clamp = |metres: f32, from: i32, squares: usize| {
+            metres.clamp(from as f32, (from + squares as i32 * SQUARE - 1) as f32)
+        };
+        Point {
+            east: clamp(point.east, self.from.east, self.columns),
+            north: clamp(point.north, self.from.north, self.rows),
+        }
+    }
+
+    fn contains(&self, point: Point) -> bool {
+        self.within(point) == point
+    }
+
+    fn square_at(&self, point: Point) -> usize {
+        let point = self.within(point);
+        let square = |metres: f32, from: i32| ((metres - from as f32) / SQUARE as f32) as usize;
+        square(point.north, self.from.north) * self.columns + square(point.east, self.from.east)
+    }
+
+    fn middle_of(&self, square: usize) -> Point {
+        let middle = |index: usize, from: i32| from as f32 + (index as f32 + 0.5) * SQUARE as f32;
+        Point {
+            east: middle(square % self.columns, self.from.east),
+            north: middle(square / self.columns, self.from.north),
+        }
+    }
+
+    /// How far the squares around one are from it in a row of all of them.
+    fn beside(self) -> [isize; 8] {
+        let row = self.columns as isize;
+        [-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1]
+    }
+
+    /// How long it takes from this square to each of those around it, in tenths of a second.
+    fn steps(self, square: usize, mover: Mover, grounds: &[Ground]) -> [u32; 8] {
+        let (column, row) = (
+            (square % self.columns) as isize,
+            (square / self.columns) as isize,
+        );
+        let around = (-1..=1).flat_map(|up| (-1..=1).map(move |right| (right, up)));
+        let mut steps = around.filter(|step| *step != (0, 0)).map(|(right, up)| {
+            let there = (column + right, row + up);
+            let is_known = (0..self.columns as isize).contains(&there.0)
+                && (0..self.rows as isize).contains(&there.1);
+            let ground =
+                is_known.then(|| grounds[there.1 as usize * self.columns + there.0 as usize]);
+            let Some(pace) = ground.and_then(|ground| ground.pace(mover)) else {
+                return NO_WAY;
+            };
             let metres = SQUARE as f32
-                * if diagonal {
+                * if right != 0 && up != 0 {
                     std::f32::consts::SQRT_2
                 } else {
                     1.0
                 };
-            (up * COLUMNS + next, metres)
-        })
+            (metres / pace * 10.0) as u32
+        });
+        std::array::from_fn(|_| steps.next().expect("there are eight"))
+    }
 }
 
-fn legs(line: &[Place]) -> impl Iterator<Item = (Point, Point)> {
-    line.windows(2)
-        .map(|leg| (Point::from(leg[0]), Point::from(leg[1])))
+fn legs(line: &[Point]) -> impl Iterator<Item = (Point, Point)> {
+    line.windows(2).map(|leg| (leg[0], leg[1]))
 }
 
-fn length(line: &[Place]) -> f32 {
+fn length(line: &[Point]) -> f32 {
     legs(line).map(|(from, to)| from.distance(to)).sum()
 }
 
 /// The point after this many metres of the line.
-fn walk_along(line: &[Place], mut metres: f32) -> Point {
+fn walk_along(line: &[Point], mut metres: f32) -> Point {
     for (from, to) in legs(line) {
         let leg = from.distance(to);
         if metres <= leg {
@@ -719,19 +832,29 @@ fn walk_along(line: &[Place], mut metres: f32) -> Point {
         }
         metres -= leg;
     }
-    line[line.len() - 1].into()
+    line[line.len() - 1]
 }
 
-fn every_metres(line: &[Place], step: f32) -> impl Iterator<Item = Point> {
+fn every_metres(line: &[Point], step: f32) -> impl Iterator<Item = Point> {
     let steps = (length(line) / step) as usize;
     (0..=steps).map(move |index| walk_along(line, index as f32 * step))
 }
 
-/// Whatever is north of this is behind the main line of the Finns.
-const MAIN_LINE_NORTH: f32 = 2_500.0;
+/// Whether a point is this close to a line. Battles ask this for every man all the time, and most legs are
+/// so far away that a look at their ends is enough.
+fn is_near(line: &[Point], point: Point, within: f32) -> bool {
+    let reaches = |one: f32, other: f32, at: f32| {
+        at >= one.min(other) - within && at <= one.max(other) + within
+    };
+    line.windows(2).any(|leg| {
+        reaches(leg[0].east, leg[1].east, point.east)
+            && reaches(leg[0].north, leg[1].north, point.north)
+            && along(leg, point).1 <= within
+    })
+}
 
 /// How many metres along the line the nearest point of it is, and how far away.
-fn along(line: &[Place], point: Point) -> (f32, f32) {
+fn along(line: &[Point], point: Point) -> (f32, f32) {
     let mut before = 0.0;
     let mut nearest = (0.0, f32::INFINITY);
     for (from, to) in legs(line) {
@@ -746,4 +869,28 @@ fn along(line: &[Place], point: Point) -> (f32, f32) {
         before += leg;
     }
     nearest
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 2_000, ..Default::default() })]
+
+        #[test]
+        fn whoever_is_near_a_line_is_within_that_distance_of_it(
+            part in 0.0f32..1.0, east in -9.0f32..9.0, north in -9.0f32..9.0, within in 1.0f32..9.0,
+        ) {
+            let known = &Land::summa().ground.known;
+            for line in known.trenches.iter().chain(&known.roads) {
+                let on_it = walk_along(line, part * length(line));
+                let point = Point { east: on_it.east + east, north: on_it.north + north };
+                let is_near = is_near(line, point, within);
+                prop_assert_eq!(is_near, along(line, point).1 <= within);
+            }
+        }
+    }
 }

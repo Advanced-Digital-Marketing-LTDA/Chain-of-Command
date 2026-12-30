@@ -1,7 +1,7 @@
 //! How men get from one place to the next. Each goes in his own way, around trees and houses, and with
 //! enemies close by his squad runs from cover to cover while the others lie in the snow.
 
-use std::sync::{LazyLock, OnceLock};
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -63,6 +63,7 @@ pub(crate) struct Stride {
 
 /// What a man knows about where his group goes.
 pub(crate) struct March<'a> {
+    pub ground: &'a Terrain,
     pub formation: &'a Formation,
     /// Where the middle of the group was five seconds ago.
     pub from: Point,
@@ -96,20 +97,37 @@ fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
     }
 }
 
-static HOUSES: LazyLock<Vec<Point>> = LazyLock::new(Terrain::houses);
-
 const PATCHES_WIDE: i32 = Terrain::WIDTH / PATCH;
 const PATCHES_DEEP: i32 = Terrain::DEPTH / PATCH;
-static TREES: [OnceLock<Vec<Point>>; (PATCHES_WIDE * PATCHES_DEEP) as usize] =
-    [const { OnceLock::new() }; (PATCHES_WIDE * PATCHES_DEEP) as usize];
 
-fn trees_of(column: i32, row: i32) -> &'static [Point] {
-    TREES[(row * PATCHES_WIDE + column) as usize].get_or_init(|| {
+/// Trunks and houses, which are worked out once someone comes close to them.
+#[derive(Debug)]
+pub(crate) struct Obstacles {
+    houses: OnceLock<Vec<Point>>,
+    trees: Vec<OnceLock<Vec<Point>>>,
+}
+
+impl Default for Obstacles {
+    fn default() -> Self {
+        let patches = 0..PATCHES_WIDE * PATCHES_DEEP;
+        Self {
+            houses: OnceLock::new(),
+            trees: patches.map(|_| OnceLock::new()).collect(),
+        }
+    }
+}
+
+fn houses_on(ground: &Terrain) -> &[Point] {
+    ground.obstacles().houses.get_or_init(|| ground.houses())
+}
+
+fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
+    ground.obstacles().trees[(row * PATCHES_WIDE + column) as usize].get_or_init(|| {
         let corner = Place {
             east: column * PATCH,
             north: row * PATCH,
         };
-        let trees = Terrain::trees(corner, PATCH).into_iter();
+        let trees = ground.trees(corner, PATCH).into_iter();
         let on_the_map = trees.map(|tree| Point {
             east: -tree.x,
             north: tree.z,
@@ -119,7 +137,7 @@ fn trees_of(column: i32, row: i32) -> &'static [Point] {
 }
 
 /// The trunks this close to a place.
-fn trunks_near(at: Point, within: f32) -> impl Iterator<Item = Point> {
+fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
     let patches = |middle: f32, count: i32| {
         let patch = |metres: f32| (metres / PATCH as f32).floor() as i32;
         patch(middle - within).max(0)..=patch(middle + within).min(count - 1)
@@ -128,13 +146,13 @@ fn trunks_near(at: Point, within: f32) -> impl Iterator<Item = Point> {
     let rows = patches(at.north, PATCHES_DEEP);
     let trees = columns.flat_map(move |column| {
         let rows = rows.clone();
-        rows.flat_map(move |row| trees_of(column, row).iter().copied())
+        rows.flat_map(move |row| trees_of(ground, column, row).iter().copied())
     });
     trees.filter(move |tree| tree.distance(at) <= within)
 }
 
 /// The nearest place to this one that is in no trunk and in no house.
-fn free_place(at: Point) -> Point {
+fn free_place(ground: &Terrain, at: Point) -> Point {
     let out_of = |middle: Point, within: f32| {
         let away = middle.distance(at);
         let part = if away > 0.01 { within / away } else { 0.0 };
@@ -145,15 +163,15 @@ fn free_place(at: Point) -> Point {
             ..out
         }
     };
-    if let Some(house) = HOUSES.iter().find(|it| it.distance(at) < HOUSE) {
+    if let Some(house) = houses_on(ground).iter().find(|it| it.distance(at) < HOUSE) {
         return out_of(*house, HOUSE + 0.2);
     }
-    let trunk = trunks_near(at, TRUNK).next();
+    let trunk = trunks_near(ground, at, TRUNK).next();
     trunk.map_or(at, |trunk| out_of(trunk, TRUNK + 0.1))
 }
 
 /// Whether nothing stands on the straight way between these two.
-fn is_clear(from: Point, to: Point) -> bool {
+fn is_clear(ground: &Terrain, from: Point, to: Point) -> bool {
     let metres = from.distance(to);
     let middle = from.towards(to, 0.5);
     let is_in_the_way = |it: Point, within: f32| {
@@ -162,12 +180,14 @@ fn is_clear(from: Point, to: Point) -> bool {
         // Whoever already stands against it can only get away from it.
         nearest.distance(it) < within && from.distance(it) >= within
     };
-    HOUSES.iter().all(|it| !is_in_the_way(*it, HOUSE))
-        && trunks_near(middle, metres / 2.0 + TRUNK).all(|it| !is_in_the_way(it, TRUNK))
+    houses_on(ground)
+        .iter()
+        .all(|it| !is_in_the_way(*it, HOUSE))
+        && trunks_near(ground, middle, metres / 2.0 + TRUNK).all(|it| !is_in_the_way(it, TRUNK))
 }
 
 /// Where someone goes who wants to get there and finds a tree or a house in his way.
-pub(crate) fn way_around(from: Point, to: Point) -> Point {
+pub(crate) fn way_around(ground: &Terrain, from: Point, to: Point) -> Point {
     let metres = from.distance(to);
     if metres < 1.0 {
         return to;
@@ -175,12 +195,13 @@ pub(crate) fn way_around(from: Point, to: Point) -> Point {
     let bearing = crate::Site::bearing(from, to);
     let ways = ASIDE.iter().filter(|aside| aside.abs() <= metres);
     let mut ways = ways.map(|aside| beside(to, bearing, 0.0, *aside));
-    ways.find(|way| is_clear(from, *way)).unwrap_or(to)
+    ways.find(|way| is_clear(ground, from, *way)).unwrap_or(to)
 }
 
 /// The best place to hide close to this one from enemies in this direction: a shell hole, or behind a tree
 /// or the corner of a house. Everyone has his own place in a hole.
 pub(crate) fn cover_near(
+    ground: &Terrain,
     at: Point,
     enemy: f32,
     within: f32,
@@ -192,11 +213,11 @@ pub(crate) fn cover_near(
         let place = beside(*hole, who * std::f32::consts::TAU, IN_A_HOLE, 0.0);
         (place, Stance::Lies)
     });
-    let tree = trunks_near(at, within + BEHIND_A_TRUNK).map(|trunk| {
+    let tree = trunks_near(ground, at, within + BEHIND_A_TRUNK).map(|trunk| {
         let place = beside(trunk, enemy, -BEHIND_A_TRUNK, 0.0);
         (place, Stance::Kneels)
     });
-    let corner = HOUSES.iter().flat_map(|house| {
+    let corner = houses_on(ground).iter().flat_map(|house| {
         let corner = move |right| beside(*house, enemy, -3.5, right);
         [corner(-3.2), corner(3.2)].map(|place| (place, Stance::Kneels))
     });
@@ -221,7 +242,7 @@ impl March<'_> {
     pub(crate) fn stride(&self, (at, stance): (Point, Stance), place: Standing) -> Stride {
         let formation = self.formation;
         let straight = Stride::straight_to(if self.is_close {
-            free_place(place.at)
+            free_place(self.ground, place.at)
         } else {
             place.at
         });
@@ -257,7 +278,7 @@ impl March<'_> {
 
     fn around(&self, at: Point, to: Point) -> Point {
         if self.is_close {
-            way_around(at, to)
+            way_around(self.ground, at, to)
         } else {
             to
         }
@@ -268,7 +289,7 @@ impl March<'_> {
         let who = self.who(place.place);
         let cover = self.is_close.then(|| {
             let faces = self.formation.faces;
-            cover_near(place.at, faces, COVER_BESIDE, self.holes, who)
+            cover_near(self.ground, place.at, faces, COVER_BESIDE, self.holes, who)
         });
         let (to, then) = cover.flatten().unwrap_or((place.at, gets_down(who)));
         Stride {
@@ -323,7 +344,7 @@ impl March<'_> {
         let wants = beside(place.at, bearing, ahead, aside);
         let cover = self
             .is_close
-            .then(|| cover_near(wants, bearing, COVER_WITHIN, self.holes, who));
+            .then(|| cover_near(self.ground, wants, bearing, COVER_WITHIN, self.holes, who));
         let (to, then) = cover.flatten().unwrap_or((wants, gets_down(who)));
         let to = self.around(at, to);
         Stride {

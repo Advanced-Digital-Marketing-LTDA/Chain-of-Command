@@ -2,7 +2,9 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::terrain::Point;
+use crate::trace::EventId;
 use crate::war::steps_in;
 use crate::{Carrier, Place, RadioHelp, SeededRandom};
 
@@ -96,6 +98,8 @@ pub struct Order {
     pub carrier: Option<Carrier>,
     /// When it reaches the platoon. Nothing before it leaves, or if its runner was killed.
     pub arrives_at: Option<u64>,
+    /// The last thing in the trace that has happened to it.
+    pub(crate) event: Option<EventId>,
 }
 
 /// What the Platoon Leader tells their superior about an Order.
@@ -232,6 +236,8 @@ pub struct Report {
     pub arrives_at: u64,
     /// Runners who will get through, or one for a call.
     getting_through: usize,
+    /// The last thing in the trace that has happened to it.
+    pub(crate) event: Option<EventId>,
 }
 
 impl Order {
@@ -243,6 +249,7 @@ impl Order {
             leaves_at: now,
             carrier: Some(Carrier::Telephone),
             arrives_at: Some(now),
+            event: None,
         }
     }
 }
@@ -333,6 +340,7 @@ impl Conditions {
 /// Every Order, Report and request between the Branch General and the platoon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dispatches {
+    land: Land,
     random: SeededRandom,
     orders: Vec<Order>,
     reports: Vec<Report>,
@@ -347,9 +355,10 @@ pub struct Dispatches {
 
 impl Dispatches {
     /// The day starts with this Order already received.
-    pub(crate) fn new(seed: u64, task: Task, men: usize) -> Self {
+    pub(crate) fn new(land: Land, seed: u64, task: Task, men: usize) -> Self {
         let order = Order::already_there(task, 0);
         Self {
+            land,
             random: SeededRandom::new(seed),
             orders: vec![order],
             reports: Vec::new(),
@@ -359,6 +368,10 @@ impl Dispatches {
             radio: None,
             men,
         }
+    }
+
+    pub(crate) fn land(&self) -> Land {
+        self.land
     }
 
     /// A new day begins with this Order. Everything from the day before is settled.
@@ -384,6 +397,20 @@ impl Dispatches {
     /// Every Order so far, including those on their way or lost.
     pub fn orders(&self) -> &[Order] {
         &self.orders
+    }
+
+    /// This has happened to one of the Orders.
+    pub(crate) fn order_is(&mut self, number: usize, event: EventId) {
+        self.orders[number].event = Some(event);
+    }
+
+    pub(crate) fn newest_order_is(&mut self, event: EventId) {
+        self.order_is(self.orders.len() - 1, event);
+    }
+
+    /// This has happened to one of the Reports.
+    pub(crate) fn report_is(&mut self, number: usize, event: EventId) {
+        self.reports[number].event = Some(event);
     }
 
     /// The answer to the Order that counts.
@@ -511,6 +538,7 @@ impl Dispatches {
             leaves_at: now + takes as u64,
             carrier: None,
             arrives_at: None,
+            event: None,
         });
     }
 
@@ -587,7 +615,7 @@ impl Dispatches {
             .collect();
         let mistake = conditions.mistake(&mut self.random);
         let read = match mistake {
-            Some(_) => garble(written, counted, self.men, &mut self.random),
+            Some(_) => garble(self.land, written, counted, self.men, &mut self.random),
             None => written,
         };
         self.reports.push(Report {
@@ -606,6 +634,7 @@ impl Dispatches {
             } else {
                 1
             },
+            event: None,
         });
         killed
     }
@@ -621,7 +650,13 @@ impl Dispatches {
             let on_the_line =
                 report.carrier == Carrier::Telephone && now - report.written_at < CALL_TAKES;
             if on_the_line && report.mistake.is_none() {
-                report.read = garble(report.written, report.counted, self.men, &mut self.random);
+                report.read = garble(
+                    self.land,
+                    report.written,
+                    report.counted,
+                    self.men,
+                    &mut self.random,
+                );
                 report.mistake = (report.read != report.written).then_some(Mistake::CutWire);
             }
         }
@@ -667,9 +702,15 @@ impl Dispatches {
 
 /// What a Report says once something has gone wrong with it. Losses that were already counted stay
 /// right.
-fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) -> News {
+fn garble(
+    land: Land,
+    written: News,
+    counted: usize,
+    men: usize,
+    random: &mut SeededRandom,
+) -> News {
     if written.claim.sighting().is_some() {
-        let garbled = |sighting| garble_sighting(sighting, random);
+        let garbled = |sighting| garble_sighting(land, sighting, random);
         return News {
             claim: written.claim.with_sighting(garbled),
             ..written
@@ -712,11 +753,11 @@ fn garble(written: News, counted: usize, men: usize, random: &mut SeededRandom) 
     }
 }
 
-fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
+fn garble_sighting(land: Land, sighting: Sighting, random: &mut SeededRandom) -> Sighting {
     // Without any men, there are only the tanks to get wrong.
     match random.pick(0..=if sighting.is_only_tanks() { 1 } else { 2 }) {
         0 => Sighting {
-            at: misplace(sighting.at, random),
+            at: misplace(land, sighting.at, random),
             ..sighting
         },
         1 => Sighting {
@@ -733,14 +774,14 @@ fn garble_sighting(sighting: Sighting, random: &mut SeededRandom) -> Sighting {
 }
 
 /// Another place than the one that was meant, half a kilometre away or more.
-pub(crate) fn misplace(place: Place, random: &mut SeededRandom) -> Place {
+pub(crate) fn misplace(land: Land, place: Place, random: &mut SeededRandom) -> Place {
     let direction = random.between(0.0, std::f32::consts::TAU);
     let metres = random.between(500.0, 1_000.0);
     let to = Point {
         east: place.east as f32 + metres * direction.cos(),
         north: place.north as f32 + metres * direction.sin(),
     };
-    to.within_the_map().into()
+    land.ground.within(to).into()
 }
 
 /// Whether the later of two Reports was read with fewer losses than the earlier.

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Task};
 use crate::runners::Message;
+use crate::trace::EventId;
 use crate::war::steps_in;
 use crate::{Answer, Claim, Deed, News, Relations, RollCall, SeededRandom, Site, Spot, Verdict};
 
@@ -43,6 +44,8 @@ pub struct SquadOrder {
     pub shouted: bool,
     /// When it is sent again, if nobody has it.
     again_at: Option<u64>,
+    /// What the trace knows it as.
+    pub(crate) event: Option<EventId>,
 }
 
 /// What the player told the Platoon Leader.
@@ -56,6 +59,8 @@ pub struct SquadReport {
     pub shouted: bool,
     pub is_lie: bool,
     pub true_losses: usize,
+    /// What the trace knows it as.
+    pub(crate) event: Option<EventId>,
 }
 
 /// The player as the leader of a squad.
@@ -113,6 +118,7 @@ impl SquadPost {
             arrives_at: Some(now),
             shouted: true,
             again_at: None,
+            event: None,
         };
         let mut post = Self {
             relations,
@@ -150,6 +156,14 @@ impl SquadPost {
         &self.reports
     }
 
+    pub(crate) fn order_is(&mut self, number: usize, event: EventId) {
+        self.orders[number].event = Some(event);
+    }
+
+    pub(crate) fn report_is(&mut self, number: usize, event: EventId) {
+        self.reports[number].event = Some(event);
+    }
+
     pub fn answer(&self) -> Option<Answer> {
         self.answer
     }
@@ -170,6 +184,7 @@ impl SquadPost {
             arrives_at: None,
             shouted: false,
             again_at: None,
+            event: None,
         });
         self.sends_the_newest_order(battle, now, noisy);
     }
@@ -225,6 +240,7 @@ impl SquadPost {
             shouted,
             is_lie,
             true_losses,
+            event: None,
         });
     }
 

@@ -2,23 +2,21 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::PLATOON;
 use crate::day::HOUR;
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::soviets::advance;
 use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Priority, RUNS_SHORT_BELOW};
 use crate::terrain::{Mover, Point};
+use crate::trace::{EventId, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
-use crate::{
-    Feature, Ground, Guns, Place, Sector, SeededRandom, Side, StrategicPoint, Terrain, UnitBattle,
-};
+use crate::{Feature, Ground, Place, Sector, SeededRandom, Side, StrategicPoint, UnitBattle};
 
 /// What a truck of the time carries, in kg, and what a man weighs with everything he has on him.
 const CARRIES: f32 = 1_500.0;
 const A_MAN_WEIGHS: f32 = 75.0;
-/// Trucks of each side here, Finns first. Those that are lost are replaced one by one, each midnight.
-const TRUCKS: [usize; 2] = [12, 6];
 /// How long it takes to load a truck by hand or to unload it, and how many a depot can load at a time.
 const LOADS_FOR: u64 = steps_in(40 * 60);
 const LOADED_AT_A_TIME: usize = 6;
@@ -48,20 +46,10 @@ const WRITES_EVERY: u64 = 6 * HOUR;
 
 /// Shells that the guns of each side keep beside them, Finns first.
 const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
-/// Shells for the Soviet guns that come each midnight.
-const SOVIET_SHELLS_A_DAY: f32 = 1_000.0;
 /// Fire rations for each man that come each midnight.
 const FIRE_RATIONS_A_DAY: f32 = 2.0;
 /// Fuel for the trucks of a side that comes each midnight, in kg.
 const FUEL_FOR_TRUCKS: f32 = 600.0;
-/// Soviets on the map and their tanks, as those who send them their supplies count them.
-const SOVIETS_TO_FEED: usize = 3_700;
-const TANKS_TO_FUEL: usize = 60;
-
-const SOVIET_GUNS: Place = Place {
-    east: 2_600,
-    north: 640,
-};
 
 /// Where the goods of a side come in.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -111,7 +99,12 @@ pub struct Truck {
     /// When the Staff gives it up.
     due_back: u64,
     is_lost: bool,
+    /// Why it is on its way.
+    event: Option<EventId>,
 }
+
+/// A truck that was lost: whose it was, whom it was for, and why it was on its way.
+pub(crate) type LostTruck = (Side, Option<Who>, Option<EventId>);
 
 impl Truck {
     fn waiting(depot: usize, side: Side, at: Point) -> Self {
@@ -130,6 +123,7 @@ impl Truck {
             arrives_at: 0,
             due_back: 0,
             is_lost: false,
+            event: None,
         }
     }
 
@@ -159,6 +153,15 @@ impl Truck {
     pub fn goes_to(&self) -> Option<Point> {
         let moves = matches!(self.doing, Doing::Driving | Doing::Returning);
         self.way.last().copied().filter(|_| moves)
+    }
+
+    /// Whom it is for, or nobody if it is for the guns.
+    fn is_for(&self) -> Option<Who> {
+        match (self.to, self.side) {
+            (To::Guns, _) => None,
+            (To::Unit(unit), Side::Finns) => Some(Who::Company(unit)),
+            (To::Unit(group), Side::Soviets) => Some(Who::Soviets(group)),
+        }
     }
 
     /// Whether it is on its way to someone.
@@ -226,7 +229,7 @@ pub struct SupplyReport {
     pub short: Vec<(usize, Good)>,
     /// The companies that no truck can reach.
     pub cut_off: Vec<usize>,
-    /// Roads that are crowded and roads with enemies on them, by their number in `Terrain::ROADS`.
+    /// Roads that are crowded and roads with enemies on them, by their number in the Sector.
     pub full_roads: Vec<usize>,
     pub cut_roads: Vec<usize>,
 }
@@ -252,21 +255,31 @@ pub(crate) struct Convoys {
 }
 
 /// What comes for a side each midnight if it holds all its supply points.
-fn a_day_for(side: Side) -> Goods {
+fn a_day_for(land: Land, side: Side) -> Goods {
     let (mut goods, shells) = match side {
         Side::Finns => {
-            let men = crate::sector::COMPANIES * PLATOONS * PLATOON;
+            let men = land.finns.companies.len() * PLATOONS * PLATOON;
             let goods = Goods::for_a_day(men, 0, FIRE_RATIONS_A_DAY);
-            (goods, Guns::SHELLS_A_DAY as f32)
+            (goods, land.finns.shells_a_day as f32)
         }
         Side::Soviets => {
-            let goods = Goods::for_a_day(SOVIETS_TO_FEED, TANKS_TO_FUEL, FIRE_RATIONS_A_DAY);
-            (goods, SOVIET_SHELLS_A_DAY)
+            let goods = {
+                let forces = &land.soviets;
+                Goods::for_a_day(forces.men_to_feed, forces.tanks_to_fuel, FIRE_RATIONS_A_DAY)
+            };
+            (goods, land.soviets.shells_a_day)
         }
     };
     goods[Good::Fuel] += FUEL_FOR_TRUCKS;
     goods[Good::Shells] = shells * A_SHELL_WEIGHS;
     goods
+}
+
+fn trucks_of(land: Land, side: Side) -> usize {
+    match side {
+        Side::Finns => land.finns.trucks,
+        Side::Soviets => land.soviets.trucks,
+    }
 }
 
 fn number(side: Side) -> usize {
@@ -278,15 +291,17 @@ fn number(side: Side) -> usize {
 
 impl Convoys {
     /// Everyone has what they need, and the depots have enough for a day, except shells.
-    pub fn at_first(companies: usize) -> Self {
-        let depots: Vec<Depot> = StrategicPoint::ALL
+    pub fn at_first(land: Land) -> Self {
+        let companies = land.finns.companies.len();
+        let depots: Vec<Depot> = land
+            .points
             .iter()
             .filter(|point| is_a_depot(point))
             .map(|point| {
                 let own =
                     |it: &&StrategicPoint| is_a_depot(it) && it.belongs_to == point.belongs_to;
-                let share = 1.0 / StrategicPoint::ALL.iter().filter(own).count() as f32;
-                let mut goods = a_day_for(point.belongs_to).times(share);
+                let share = 1.0 / land.points.iter().filter(own).count() as f32;
+                let mut goods = a_day_for(land, point.belongs_to).times(share);
                 goods[Good::Shells] = 0.0;
                 Depot {
                     at: point.place.into(),
@@ -301,7 +316,7 @@ impl Convoys {
                 .filter(|index| depots[*index].side == side)
                 .collect();
             let depots = &depots;
-            (0..TRUCKS[number(side)]).map(move |truck| {
+            (0..trucks_of(land, side)).map(move |truck| {
                 let depot = own[truck % own.len()];
                 Truck::waiting(depot, side, depots[depot].at)
             })
@@ -311,8 +326,8 @@ impl Convoys {
             depots,
             priorities: vec![Priority::default(); companies],
             cut_off: vec![false; companies],
-            soviet_shells: SOVIET_SHELLS_A_DAY * A_SHELL_WEIGHS,
-            held_up: vec![0; Terrain::ROADS.len()],
+            soviet_shells: land.soviets.shells_a_day * A_SHELL_WEIGHS,
+            held_up: vec![0; land.ground.roads.len()],
             losses: Vec::new(),
             came: Goods::default(),
             men_came: 0,
@@ -335,14 +350,18 @@ impl Convoys {
         if held.is_empty() {
             return (0, 0);
         }
-        let came = a_day_for(side).times(holders.supply(side));
+        let came = a_day_for(holders.land(), side).times(holders.supply(side));
         for (place, &depot) in held.iter().enumerate() {
             let depot = &mut self.depots[depot];
             depot.goods += came.times(1.0 / held.len() as f32);
             depot.men += men / held.len() + usize::from(place < men % held.len());
         }
         let trucks = self.trucks.iter().filter(|truck| truck.side == side);
-        if trucks.count() < TRUCKS[number(side)] {
+        let enough = match side {
+            Side::Finns => holders.land().finns.trucks,
+            Side::Soviets => holders.land().soviets.trucks,
+        };
+        if trucks.count() < enough {
             let at = self.depots[held[0]].at;
             self.trucks.push(Truck::waiting(held[0], side, at));
         }
@@ -360,16 +379,22 @@ impl Convoys {
     }
 
     /// Shells land around a place.
-    pub fn are_shelled(&mut self, within: impl Fn(Point) -> bool, random: &mut SeededRandom) {
+    pub fn are_shelled(
+        &mut self,
+        within: impl Fn(Point) -> bool,
+        random: &mut SeededRandom,
+    ) -> Vec<LostTruck> {
         for truck in &mut self.trucks {
             if within(truck.at) && random.chance(IS_SHELLED) {
                 truck.is_lost = true;
             }
         }
-        self.miss_those_lost();
+        self.miss_those_lost()
     }
 
-    fn miss_those_lost(&mut self) {
+    fn miss_those_lost(&mut self) -> Vec<LostTruck> {
+        let lost = self.trucks.iter().filter(|truck| truck.is_lost);
+        let lost = lost.map(|it| (it.side, it.is_for(), it.event)).collect();
         let losses = &mut self.losses;
         self.trucks.retain(|truck| {
             if truck.is_lost && truck.side == Side::Finns {
@@ -381,6 +406,7 @@ impl Convoys {
             }
             !truck.is_lost
         });
+        lost
     }
 
     /// What is on its way to them already.
@@ -444,6 +470,7 @@ impl Sector {
             if self.holders.holder_at(depot.at) == depot.side {
                 continue;
             }
+            let had_any = depot.goods.weight() > 0.0 || depot.men > 0;
             depot.goods = Goods::default();
             let (at, side) = (depot.at, depot.side);
             let men = std::mem::take(&mut depot.men);
@@ -455,8 +482,11 @@ impl Sector {
                 let is_near = truck.at.distance(at) <= TAKEN_WITHIN;
                 truck.is_lost |= truck.side == side && is_there && is_near;
             }
+            let lost = self.convoys.miss_those_lost();
+            if had_any || !lost.is_empty() {
+                self.depot_is_lost(side, at, lost);
+            }
         }
-        self.convoys.miss_those_lost();
     }
 
     /// One piece of the battle for every truck.
@@ -513,7 +543,7 @@ impl Sector {
         if truck.way.is_empty() {
             return;
         }
-        let is_on_a_road = Terrain::summa().ground(from) == Ground::Road;
+        let is_on_a_road = self.land.ground.ground(from) == Ground::Road;
         // It is one of them itself.
         let near = |at: &&Point| at.distance(from) <= CROWDED_WITHIN;
         let others = on_the_move.iter().filter(near).count().saturating_sub(1);
@@ -524,13 +554,13 @@ impl Sector {
         };
         if slows > 1.0 && truck.side == Side::Finns {
             for (road, held_up) in self.convoys.held_up.iter_mut().enumerate() {
-                if Terrain::from_road(road, from) <= ON_A_ROAD {
+                if self.land.ground.away_from_road(road, from) <= ON_A_ROAD {
                     *held_up += UnitBattle::PIECE;
                 }
             }
         }
         let seconds = UnitBattle::SECONDS as f32 * self.holders.haste(truck.side, from) / slows;
-        truck.at = advance(from, &mut truck.way, Mover::Trucks, seconds);
+        truck.at = advance(self.land, from, &mut truck.way, Mover::Trucks, seconds);
     }
 
     /// Where they really are, if anyone is left.
@@ -572,7 +602,10 @@ impl Sector {
             let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
             !is_an_end && enemies.iter().any(|it| it.distance(at) <= AVOIDS_WITHIN)
         };
-        let way = Terrain::summa().route_around(from, to, Mover::Trucks, is_avoided)?;
+        let way = self
+            .land
+            .ground
+            .route_around(from, to, Mover::Trucks, is_avoided)?;
         let near = |at: &Point| at.distance(to) <= UNLOADS_WITHIN;
         let stops = way.iter().position(near).expect("it ends there");
         let mut way = way[..=stops].to_vec();
@@ -611,7 +644,11 @@ impl Sector {
             at.distance(from) > AVOIDS_WITHIN
                 && enemies.iter().any(|it| it.distance(at) <= AVOIDS_WITHIN)
         };
-        if let Some(mut way) = Terrain::summa().route_around(from, to, Mover::Trucks, is_avoided) {
+        if let Some(mut way) = self
+            .land
+            .ground
+            .route_around(from, to, Mover::Trucks, is_avoided)
+        {
             way.reverse();
             truck.way = way;
         }
@@ -631,6 +668,7 @@ impl Sector {
 
     fn is_unloaded(&mut self, truck: &mut Truck) {
         let before = truck.goods;
+        let mut for_whom = vec![truck.is_for()];
         match (truck.to, truck.side) {
             (To::Guns, Side::Finns) => {
                 let shells = truck.goods[Good::Shells] / A_SHELL_WEIGHS;
@@ -655,14 +693,22 @@ impl Sector {
             }
             (To::Unit(_), Side::Soviets) => {
                 let near = |at: Point| at.distance(truck.at) <= UNLOADS_WITHIN;
-                let groups = self.army.groups.iter_mut();
-                for group in groups.filter(|it| it.is_there() && near(it.at)) {
+                for_whom.clear();
+                let groups = self.army.groups.iter_mut().enumerate();
+                for (number, group) in groups.filter(|(_, it)| it.is_there() && near(it.at)) {
                     let (men, tanks) = (group.men, group.tanks);
+                    let left = truck.goods;
                     group.stores.takes_from(&mut truck.goods, men, tanks);
+                    if truck.goods != left {
+                        for_whom.push(Some(Who::Soviets(number)));
+                    }
                 }
             }
         }
         truck.brought = before.beyond(truck.goods);
+        for whom in for_whom {
+            self.truck_is_unloaded(truck.side, whom, truck.men_brought, truck.event);
+        }
     }
 
     /// Every minute: trucks set out, and enemies close to them may stop them.
@@ -697,11 +743,26 @@ impl Sector {
                 truck.is_lost = true;
             }
         }
-        self.convoys.miss_those_lost();
+        self.trucks_are_stopped();
+    }
+
+    fn trucks_are_stopped(&mut self) {
+        let trucks = self.convoys.trucks.iter().filter(|truck| truck.is_lost);
+        let places: Vec<(Side, Point)> = trucks.map(|truck| (truck.side, truck.at)).collect();
+        let lost = self.convoys.miss_those_lost();
+        for (lost, (side, at)) in lost.into_iter().zip(places) {
+            let because = match side {
+                Side::Finns => self.soviets_there(at),
+                Side::Soviets => self.finns_there(at),
+            };
+            self.trucks_are_lost(vec![lost], &because);
+        }
     }
 
     /// The Staff loads every truck that waits for whoever needs it most.
     fn sends_trucks(&mut self, side: Side) {
+        // Whoever has nothing to send from a depot now has nothing for the next truck there either.
+        let mut has_nothing = vec![false; self.convoys.depots.len()];
         for truck in 0..self.convoys.trucks.len() {
             let trucks = &self.convoys.trucks;
             let from = trucks[truck].depot;
@@ -709,13 +770,18 @@ impl Sector {
             let has_room = trucks.iter().filter(loads).count() < LOADED_AT_A_TIME;
             let waits = trucks[truck].side == side && trucks[truck].doing == Doing::Waiting;
             let is_held = self.holders.holder_at(self.convoys.depots[from].at) == side;
-            if waits && has_room && is_held {
-                self.sends_truck(truck, side);
+            if waits && has_room && is_held && !has_nothing[from] {
+                if self.sends_truck(truck, side) {
+                    has_nothing.fill(false);
+                } else {
+                    has_nothing[from] = true;
+                }
             }
         }
     }
 
-    fn sends_truck(&mut self, truck: usize, side: Side) {
+    /// Returns whether there was anything to send.
+    fn sends_truck(&mut self, truck: usize, side: Side) -> bool {
         let depot = self.convoys.depots[self.convoys.trucks[truck].depot];
         let mut needs = self.needs_of(side);
         for need in &mut needs {
@@ -735,11 +801,12 @@ impl Sector {
             let way = self.way_for_a_truck(side, depot.at, need.at);
             if let (To::Unit(unit), Side::Finns) = (need.to, side) {
                 self.convoys.cut_off[unit] = way.is_none();
+                self.is_cut_off_from_supply(unit, way.is_none());
             }
             let Some(way) = way else {
                 continue;
             };
-            let takes = steps_in(seconds_for(depot.at, &way) as u64);
+            let takes = steps_in(seconds_for(self.land, depot.at, &way) as u64);
             let metres = takes_metres(depot.at, &way);
             let burns = 2.0 * metres / 1_000.0 * BURNS_A_KM;
             if depot.goods[Good::Fuel] - goods[Good::Fuel] < burns {
@@ -751,7 +818,8 @@ impl Sector {
             depot.goods[Good::Fuel] -= burns;
             depot.men -= men;
             let now = self.steps;
-            let truck = &mut self.convoys.trucks[truck];
+            let number = truck;
+            let truck = &mut self.convoys.trucks[number];
             *truck = Truck {
                 way,
                 to: need.to,
@@ -764,8 +832,12 @@ impl Sector {
                 due_back: now + 3 * (LOADS_FOR + takes),
                 ..truck.clone()
             };
-            return;
+            let (men, for_whom) = (truck.men, truck.is_for());
+            let id = self.truck_is_loaded(side, for_whom, men);
+            self.convoys.trucks[number].event = Some(id);
+            return true;
         }
+        false
     }
 
     /// What everyone on a side lacks, as far as their Staff knows.
@@ -775,8 +847,11 @@ impl Sector {
             Side::Soviets => self.needs_of_the_soviets(),
         };
         let (at, shells) = match side {
-            Side::Finns => (Terrain::HEADQUARTERS, self.guns.shells() as f32),
-            Side::Soviets => (SOVIET_GUNS, self.convoys.soviet_shells / A_SHELL_WEIGHS),
+            Side::Finns => (self.land.ground.headquarters, self.guns.shells() as f32),
+            Side::Soviets => (
+                self.land.soviets.guns,
+                self.convoys.soviet_shells / A_SHELL_WEIGHS,
+            ),
         };
         let keeps = SHELLS_KEPT[number(side)];
         let of_shells = |shells: f32| Goods::of(Good::Shells, shells.max(0.0) * A_SHELL_WEIGHS);
@@ -816,14 +891,20 @@ impl Sector {
     /// Groups close to each other share a truck. Those who guard a place can wait.
     fn needs_of_the_soviets(&self) -> Vec<Need> {
         let all = self.army.groups.iter().enumerate();
-        let all: Vec<_> = all.filter(|(_, group)| group.is_there()).collect();
-        let needs = all.iter().map(|(index, group)| {
+        let all = all.filter(|(_, group)| group.is_there());
+        let all: Vec<_> = all
+            .map(|(index, group)| {
+                let keeps = Goods::kept_by(group.men, group.tanks);
+                (index, group, keeps.beyond(group.stores.goods), keeps)
+            })
+            .collect();
+        let needs = all.iter().map(|(index, group, ..)| {
             let (mut wants, mut kept) = (Goods::default(), Goods::default());
-            let near = |other: &crate::Group| other.at.distance(group.at) <= UNLOADS_WITHIN;
-            for (_, other) in all.iter().filter(|(_, other)| near(other)) {
-                let keeps = Goods::kept_by(other.men, other.tanks);
-                wants += keeps.beyond(other.stores.goods);
-                kept += keeps;
+            for (_, other, lacks, keeps) in &all {
+                if other.at.is_within(UNLOADS_WITHIN, group.at) {
+                    wants += *lacks;
+                    kept += *keeps;
+                }
             }
             Need {
                 to: To::Unit(*index),
@@ -844,9 +925,15 @@ impl Sector {
     /// The stretches of the roads that trucks of the Finns keep off, because enemies were reported there.
     pub fn cut_roads(&self) -> Vec<[Place; 2]> {
         let enemies = self.enemies_known_to(Side::Finns);
-        let roads = 0..Terrain::ROADS.len();
-        let stretches = roads.map(|road| Terrain::stretches_near(road, &enemies, AVOIDS_WITHIN));
+        let roads = 0..self.land.ground.roads.len();
+        let stretches = roads.map(|road| self.stretches_near(road, &enemies));
         stretches.flatten().collect()
+    }
+
+    fn stretches_near(&self, road: usize, enemies: &[Point]) -> Vec<[Place; 2]> {
+        let behind = self.land.front.main_line;
+        let ground = &self.land.ground;
+        ground.stretches_near(road, enemies, behind, AVOIDS_WITHIN)
     }
 
     fn writes_a_supply_report(&mut self) {
@@ -857,8 +944,8 @@ impl Sector {
         });
         let short = short.collect();
         let enemies = self.enemies_known_to(Side::Finns);
-        let cut_roads = (0..Terrain::ROADS.len())
-            .filter(|road| !Terrain::stretches_near(*road, &enemies, AVOIDS_WITHIN).is_empty())
+        let cut_roads = (0..self.land.ground.roads.len())
+            .filter(|road| !self.stretches_near(*road, &enemies).is_empty())
             .collect();
         let known = |loss: &mut Loss| loss.known_at <= now;
         let lost: Vec<Loss> = self.convoys.losses.extract_if(.., known).collect();
@@ -899,10 +986,10 @@ impl Sector {
     }
 }
 
-fn seconds_for(mut from: Point, way: &[Point]) -> f32 {
+fn seconds_for(land: Land, mut from: Point, way: &[Point]) -> f32 {
     let mut seconds = 0.0;
     for &to in way.iter().rev() {
-        let pace = Terrain::summa().ground(from).pace(Mover::Trucks);
+        let pace = land.ground.ground(from).pace(Mover::Trucks);
         seconds += from.distance(to) / pace.expect("trucks can go anywhere");
         from = to;
     }
@@ -921,6 +1008,7 @@ fn takes_metres(mut from: Point, way: &[Point]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trace::What;
     use crate::{Claim, Group, SectorCommand};
 
     const RIGHT: usize = 7;
@@ -934,7 +1022,7 @@ mod tests {
         sector
             .army
             .groups
-            .extend(at.map(|at| Group::arriving(50, 0, at)));
+            .extend(at.map(|at| Group::arriving(Land::summa(), 50, 0, at)));
         sector
     }
 
@@ -1129,6 +1217,7 @@ mod tests {
                 .unwrap()
                 .at;
             sector.army.groups = vec![Group::arriving(
+                Land::summa(),
                 50,
                 0,
                 Point {
@@ -1255,7 +1344,7 @@ mod tests {
         let (_, shells) = sector.depots_are_filled(0);
         assert_eq!(
             shells,
-            (Guns::SHELLS_A_DAY as f32 * supply).round() as usize
+            (sector.land.finns.shells_a_day as f32 * supply).round() as usize
         );
         assert_eq!(sector.convoys.depots[depot].goods, Goods::default());
         let came = in_the_depots(&sector, Side::Finns).beyond(before);
@@ -1266,7 +1355,9 @@ mod tests {
     fn nothing_comes_for_a_side_without_depots() {
         let mut sector = quiet(None);
         sector.holders.change(|side, point, _| {
-            let own = StrategicPoint::ALL
+            let own = Land::summa()
+                .setting()
+                .points
                 .iter()
                 .find(|it| Point::from(it.place) == point);
             side == Side::Soviets && own.unwrap().belongs_to == Side::Finns
@@ -1303,6 +1394,7 @@ mod tests {
         };
         let mut sector = quiet(Some(at));
         sector.army.groups.push(Group::arriving(
+            Land::summa(),
             0,
             2,
             Point {
@@ -1311,6 +1403,7 @@ mod tests {
             },
         ));
         sector.army.groups.push(Group::arriving(
+            Land::summa(),
             50,
             0,
             Point {
@@ -1337,6 +1430,13 @@ mod tests {
             near == [true; 2] && !far || near == [false; 2] && far,
             "{men:?} {tanks:?} {others:?}"
         );
+        let is_noted = [0, 1, 2].map(|group| {
+            let is_supplied = (Who::Soviets(group), What::IsSupplied { men: 0 });
+            let mut events = sector.trace.all();
+            events.any(|(_, it)| (it.who, it.what) == is_supplied)
+        });
+        assert_eq!(is_noted, [men, tanks, others].map(|it| it.weight() > 0.0));
+        assert!(is_noted.contains(&true));
         assert_eq!((men[Good::Fuel], tanks[Good::Ammunition]), (0.0, 0.0));
     }
 
@@ -1395,7 +1495,10 @@ mod tests {
             east: 2_300.0,
             north: 4_700.0,
         };
-        let near = Terrain::stretches_near(0, &[bend], 300.0);
+        let near =
+            Land::summa()
+                .ground
+                .stretches_near(0, &[bend], Land::summa().front.main_line, 300.0);
         // It passes within 300 m of it for 600 m, in pieces of 50 m.
         assert!((9..=12).contains(&near.len()), "{}", near.len());
         assert!(
@@ -1403,12 +1506,22 @@ mod tests {
                 .flatten()
                 .all(|end| Point::from(*end).distance(bend) <= 301.0)
         );
-        assert!(Terrain::from_road(0, bend) < 1.0);
+        assert!(Land::summa().ground.away_from_road(0, bend) < 1.0);
         let in_front = Point {
             east: 3_650.0,
             north: 900.0,
         };
-        assert!(Terrain::stretches_near(0, &[in_front], 300.0).is_empty());
-        assert!(Terrain::stretches_near(0, &[], 300.0).is_empty());
+        assert!(
+            Land::summa()
+                .ground
+                .stretches_near(0, &[in_front], Land::summa().front.main_line, 300.0)
+                .is_empty()
+        );
+        assert!(
+            Land::summa()
+                .ground
+                .stretches_near(0, &[], Land::summa().front.main_line, 300.0)
+                .is_empty()
+        );
     }
 }

@@ -45,11 +45,11 @@ A place within the Theater where the lower Posts fight in person.
 _Avoid_: Level, map, arena
 
 **Sector**:
-The part of the front that a Division General commands in the pilot: the ground around Summa and Lähde, its Units and their artillery.
+The part of the front that a Division General commands, with its ground, its Units and their artillery. The pilot has one, around Summa and Lähde. A whole front is many of them [side by side](docs/sectors.md).
 _Avoid_: Zone, region, area
 
 **Unit**:
-A company of three platoons that a Division General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
+A company of six platoons that a Division General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
 _Avoid_: Group, army, squad
 
 **Strategic Point**:
@@ -71,6 +71,10 @@ _Avoid_: Skill, XP
 **Report**:
 Information passed from a Post to the one above it in the chain of command. A Report may arrive late, be wrong, be a lie or never arrive.
 _Avoid_: Intel, update, notification
+
+**Trace**:
+Everything that has happened in a War, each with what caused it. It holds the truth, unlike Reports.
+_Avoid_: Log, history, event list
 
 **Headquarters**:
 The place that a platoon's Reports go to and its Orders come from. The Staff works there, and its distance decides how long a Runner takes.

@@ -124,7 +124,7 @@ One system carries every success and loss up and down the chain of command, whet
 
 ### Rules
 
-- Every effect names its cause. The player can ask why a number is what it is, and gets the list that their level could know about.
+- Every effect names its cause, in the [trace of causes and effects](causes.md). The player can ask why a number is what it is, and gets the list that their level could know about.
 - News travels by Reports, so a commander may feel an effect before they know the cause.
 - Two effects on the same thing add up, within a limit, so that no single trick wins the War.
 - Everyone uses the same system: both sides, the player and the AI.
@@ -159,6 +159,117 @@ Andrew added this on 29 December 2026.
 - The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
 - Until then, the pilot rebuilds bunkers out of sight at night.
 
+## Captured supplies
+
+Andrew asked for this on 29 December 2026. Whoever overruns a depot, a strong point, a town, a gun position or a convoy can take the enemy supplies left there.
+
+### One count for the whole map
+
+How much is left is never rolled by chance. It is what was really there, because every load is counted from the day it comes into the War until it is gone:
+
+> what a place had + what arrived + what was captured - what was used, sent on, destroyed or taken = what is there now
+
+- **Everywhere, all the time:** the count covers every depot, convoy and unit of both sides, also in the battles that the game [calculates out of sight](adr/0002-full-detail-only-near-the-player.md).
+- **Supplies come in** only by production, imports and the historical deliveries of each side. A capture moves goods from one side to the other and never makes new ones.
+- **It has to add up:** for each side and each of the [goods](logistics.md#the-goods), everything that came in equals what was used, destroyed, lost to the enemy and is still there. A test checks this over a whole War.
+
+So a depot that had just been filled is a rich prize, and one that had been cut off for a week is nearly empty.
+
+### What is left when a place falls
+
+1. **The defenders use it** until the last moment.
+2. **They take some along,** if they have the time and the trucks, horses or sleds.
+3. **They burn or blow up some,** if they have the time and an Order or a leader who thinks of it. Men who run leave everything.
+4. **The fight destroys some:** shells and fire hit what is stored there.
+5. **The rest is captured.** A surprise attack or a surrounded enemy leaves the most.
+
+The dead, the prisoners and the wounded leave what they carried, too.
+
+### Using it
+
+| Goods | For whoever captures it |
+| --- | --- |
+| Rifle ammunition | Works at once, for both sides |
+| Food, medical supplies and fuel | Work at once |
+| Winter equipment | Works at once |
+| Weapons | Rifles and machine guns work at once. Guns and tanks need a crew, and repair if they are damaged |
+| Shells | Only for guns that fire them. The game has to know which side's guns take which shells, which it doesn't track today |
+| Trucks, horses and sleds | Join the transport of the side that took them |
+
+- **It takes time and men.** A unit fills up its own stocks first. The rest is a depot like any other, and has to be guarded and driven away.
+- **It can be taken back,** or bombed, or blown up by a [special mission](#special-missions).
+- **The commander decides:** use it here, send it to the rear or destroy it. The Staff does the first if nobody says anything.
+- **The general learns of it by Report,** which can be late or wrong, or a lie by someone who keeps the best for themselves.
+
+### What really happened
+
+- On the Raate road, the Finns took [43 tanks, 71 guns, 29 anti-tank guns, 260 trucks and 1,170 horses](https://en.wikipedia.org/wiki/Battle_of_Raate_Road) by one count.
+- A reporter who was there in January 1940 saw [most of the tanks nearly whole](https://histdoc.net/history/US1940-01-17s1.html), many with only a broken track. Strong trucks hauled them to repair shops. Hundreds of horses were starving.
+- The Finns captured about [125 Soviet 45 mm anti-tank guns](https://jaegerplatoon.net/AT_GUNS2.htm) and quickly used them themselves.
+
+### What it changes
+
+- In the pilot, everything in a depot is [destroyed when it is taken](logistics.md#what-the-pilot-uses). That stays until this is built.
+- It builds on the trains, railheads and raids of [phase 2](winter-war-plan.md#8-trains-railheads-and-raids). The count has to be right there already, because this only adds a new way for goods to change hands.
+- Every capture is an event with a cause in the [consequences](#consequences-on-all-eight-levels), so a general can see which lost depot is feeding the enemy.
+
+## Motti and the war's other tactics
+
+Andrew asked for this on 29 December 2026: every tactic that was really used in this war, above all the Finnish motti. They happen on the wider map, while troops march to battles. A battle for a position keeps [the tactics it has](situation-map.md), because nobody can win one by sitting on the road.
+
+"Motti" is Finnish for a stack of firewood. The Finns cut a long column on a forest road into pieces, surrounded each piece and finished them one at a time.
+
+### Why columns are stuck on the road
+
+- **Few roads:** in the woods north of Lake Ladoga, one narrow road may have to carry a whole division. At Raate, the 44th Division was [strung out over nearly 20 miles](https://apps.dtic.mil/sti/pdfs/ADA528263.pdf), about 30 km, and could hardly use its 50 tanks.
+- **Tanks, trucks and guns** can't leave the road where the woods are thick or the snow is deep.
+- **Soldiers** without ski training stay within a few hundred metres of the road. The 44th Division had skis, but nobody had been trained to use them.
+- **The cold** kills and cripples whoever is off the road without a fire, a tent or winter equipment. Some Soviet units had [10% frostbite before they crossed the border](https://en.wikipedia.org/wiki/Winter_War).
+- **Ice** depends on how thick it is that day. It is too thin for tanks early in the winter. In March 1940 it [carried heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)) across Viipuri Bay, although the Finns sawed and blew it up.
+
+These are rules of the ground, the snow and the men's training, not a rule about Soviets. Troops who learn to ski, such as the [Dolin ski brigade](https://en.wikipedia.org/wiki/Dolin_Ski_Brigade), can leave the road.
+
+### How a motti goes
+
+1. **Scout:** [ski Patrols](https://www.thenomadtoday.com/articulo/finland/how-finns-used-motti-tactic-to-entrap-soviets-in-winter-war/20191215221904003769.html) find out how long the column is, where it has gaps, and where its guns, tanks and field kitchens are.
+2. **Block:** a roadblock stops the head of the column, and another one closes the road behind it.
+3. **Cut:** ski troops come out of the woods at several places at once and split the column into pieces.
+4. **Starve:** the pieces get no Supply. Raids go for field kitchens, fires and radios, so hunger, cold and lost sleep do the work.
+5. **Finish:** the smallest and weakest piece first. Strong ones, with dug-in tanks, are left to the cold.
+
+The player can order this as a Division General or above, for a road and a column on the Situation Map. As Platoon Leader, Squad Leader or Soldier, they fight one of its cuts, blocks or raids.
+
+### What the surrounded side can do
+
+- **Hold out,** with tanks dug in as bunkers. The 54th Division at Kuhmo held [a stretch of 28 miles until the peace](https://en.wikipedia.org/wiki/Battle_of_Kuhmo), about 45 km, supplied from the air.
+- **Break out** along the road or through the woods, and leave the heavy equipment behind.
+- **Be relieved** from outside. Both attempts at Kuhmo failed.
+- **Surrender,** once Morale breaks.
+
+Whatever is left behind goes to the [captured supplies](#captured-supplies).
+
+### When it isn't possible
+
+- On the Karelian Isthmus, with its many roads, open fields and unbroken line, there is rarely a column to cut.
+- Against a column that guards its flanks, clears the woods beside the road and keeps its pieces close together, a cut costs the Finns more than it brings. A skilled Soviet general does this more often.
+- A motti ties down Finnish troops, too. Every one that holds out keeps them away from the next battle.
+
+### The other tactics
+
+| Side | Tactic |
+| --- | --- |
+| Finns | Delay from the border: mines, trees felled across the road, burned villages and blown bridges |
+| Finns | Clear a [ski track or an ice road](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/) through the woods beside the enemy's road, and move and supply troops on it |
+| Finns | Hit a column [from the flank along its whole length](https://lonesentry.com/articles/ttt08/finnish-tactics.html), and be gone before it answers |
+| Finns | Keep the enemy from lighting fires, while the own men warm up in heated dugouts |
+| Soviets | March deep into Finland in long columns on every road there is, to cut the country in two |
+| Soviets | Go around the end of a line over the ice, once it is thick enough |
+| Soviets | From February 1940: long bombardments, then tanks, infantry and guns that [attack together](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/), again and again |
+
+As in the pilot, a general's skill decides how often they use the good ones. The numbers of men stay historical.
+
+Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) from their Supply. This adds the deliberate way of doing it, step by step and at every level.
+
 ## Order of work
 
 1. **Being seen and heard,** because special missions depend on it.
@@ -166,6 +277,8 @@ Andrew added this on 29 December 2026.
 3. **Special missions.**
 4. **Air command.**
 5. **Engineers who repair bunkers.**
+6. **Captured supplies.** They need only phase 2, so they can also come earlier.
+7. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
@@ -174,4 +287,8 @@ This order, the tables of who commands what and the size of each effect are prop
 - Whether these come before or after Germany's invasion of the Soviet Union within phase 5.
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
 - The real targets of the Finnish bombers for each day of the war.
+- How much a retreating unit really burned or took along, and how long that takes.
+- How thick the ice was in each month, and what it carried.
+- A complete list of tactics for each side and month of the war, with sources.
+- Which Finnish and Soviet guns could fire each other's shells.
 - Real distances for being heard in each stance, on snow and on bare ground.

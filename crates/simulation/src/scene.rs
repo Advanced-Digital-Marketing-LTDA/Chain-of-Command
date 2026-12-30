@@ -8,7 +8,7 @@ use crate::footwork::{Stance, own};
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::sector::Sector;
 use crate::site::{SOUTH, Site};
-use crate::terrain::{Point, Terrain};
+use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Model, Side, Weapon};
 
@@ -117,6 +117,29 @@ pub struct SeenShot {
 }
 
 impl Formation {
+    /// These men stand in the open and face north.
+    pub(crate) fn of(side: Side, number: usize, men: usize, at: Point) -> Self {
+        Self {
+            side,
+            number,
+            men,
+            tanks: 0,
+            at,
+            faces: 0.0,
+            in_a_trench: false,
+            tanks_ahead: 0.0,
+            wire: None,
+            bunkers: 0,
+            fights: None,
+            shoots: false,
+            lies_down: false,
+            runs_back: false,
+            gaps: Vec::new(),
+            stand: Vec::new(),
+            tanks_stand: Vec::new(),
+        }
+    }
+
     /// Where each of its men is. Whoever is left keeps his place when others fall.
     pub fn men_in_it(&self) -> impl Iterator<Item = Point> {
         (0..self.men).map(|man| self.place_of(man))
@@ -393,27 +416,14 @@ impl Sector {
         let in_a_trench = platoon.is_entrenched();
         let faces = match platoon.way.last() {
             Some(next) => Site::bearing(platoon.at, *next),
-            None if in_a_trench => Terrain::trench_faces(platoon.at),
+            None if in_a_trench => self.land.ground.trench_faces(platoon.at),
             None => SOUTH,
         };
+        let number = unit * crate::PLATOONS + index;
         let standing = Formation {
-            side: Side::Finns,
-            number: unit * crate::PLATOONS + index,
-            men: platoon.men,
-            tanks: 0,
-            at: platoon.at,
             faces,
             in_a_trench,
-            tanks_ahead: 0.0,
-            wire: None,
-            bunkers: 0,
-            fights: None,
-            shoots: false,
-            lies_down: false,
-            runs_back: false,
-            gaps: Vec::new(),
-            stand: Vec::new(),
-            tanks_stand: Vec::new(),
+            ..Formation::of(Side::Finns, number, platoon.men, platoon.at)
         };
         let Some(fight) = &platoon.fight else {
             return standing;
@@ -449,7 +459,7 @@ impl Sector {
         let platoon = self.platoon(which);
         let fight = platoon.fight.as_ref().expect("it fights");
         let there = Site::bearing(platoon.at, self.soviets()[fight.group].at);
-        let ahead = Terrain::trench_faces(platoon.at);
+        let ahead = self.land.ground.trench_faces(platoon.at);
         if platoon.is_entrenched() && (there - ahead).cos() > 0.5 {
             ahead
         } else {

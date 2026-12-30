@@ -1,0 +1,157 @@
+{
+  "notes": [
+    "The front ran for 4 km from the bend of the river Summajoki to the lake Summajärvi, and for 2 km from there to the swamp Munasuo. The support line lay about 1.5 km behind the main one.",
+    "The nine companies are Infantry Regiment 15 of the 5th Division. Each battalion has two in the main line and the third in the support line behind them.",
+    "The general's skill is that of Selim Isakson, who held Summa with the 5th Division. He had led regiments and districts since 1926 and taught other commanders, and his men knew the ground.",
+    "Finnish Platoon Leaders were reservists who had trained in these woods in winter.",
+    "Two divisions, the 123rd and the 138th, came at them, with nine battalions of 778 men each.",
+    "The real attack was strongest in tanks on the second day.",
+    "The Soviet commander's skill is that of Filipp Gorelenko, whose 50th Rifle Corps attacked Summa. He had fought in two wars and led a division for two years, but a corps only since August 1939, and its tanks, guns and infantry hardly worked together.",
+    "Many Soviet officers had been given their command only after the purges, and were told to keep to the plan."
+  ],
+  "ground": {
+    "headquarters": [3700, 5500],
+    "towns": [[3300, 2650], [4700, 4050]],
+    "names": [
+      ["Headquarters", [3700, 5500]],
+      ["Summa", [3300, 2650]],
+      ["Lähde", [4700, 4050]],
+      ["Summajärvi", [4500, 2800]],
+      ["Munasuo", [6700, 2600]],
+      ["Hill 65.5", [5700, 2400]]
+    ],
+    "areas": [
+      {
+        "name": "The fields around Summa, and those south of the line",
+        "ground": "Open",
+        "corners": [[2000, 3050], [2300, 1900], [2900, 1450], [3900, 1500], [4100, 2300], [3800, 3050], [2900, 3300]]
+      },
+      {
+        "name": "The river meadows in the west",
+        "ground": "Open",
+        "corners": [[300, 2900], [200, 1500], [900, 1300], [1300, 2000], [1100, 2700]]
+      },
+      {
+        "name": "The clearing before the Lähde road strongpoint",
+        "ground": "Open",
+        "corners": [[5150, 2350], [5250, 1600], [5900, 1350], [6250, 1700], [6100, 2450], [5500, 2750]]
+      },
+      {
+        "name": "The fields of Lähde",
+        "ground": "Open",
+        "corners": [[4350, 4350], [4300, 3850], [4800, 3600], [5150, 3900], [4950, 4400]]
+      },
+      {
+        "name": "The valley of the Majajoki, south of the lake",
+        "ground": "Swamp",
+        "corners": [[4250, 2250], [4350, 1300], [4250, 500], [4600, 500], [4750, 1300], [4800, 2250]]
+      },
+      {
+        "name": "Munasuo",
+        "ground": "Swamp",
+        "corners": [[6450, 3300], [6350, 2300], [6550, 1300], [7000, 1000], [7000, 3500]]
+      },
+      {
+        "name": "Summajärvi",
+        "ground": "Ice",
+        "corners": [[4150, 2500], [4350, 2200], [4700, 2200], [4900, 2550], [4850, 3050], [4600, 3350], [4300, 3200]]
+      },
+      {
+        "name": "Summa",
+        "ground": "Village",
+        "corners": [[3100, 2800], [3100, 2500], [3500, 2500], [3500, 2800]]
+      }
+    ],
+    "roads": [
+      [[3900, 0], [3650, 900], [3450, 1800], [3300, 2650], [2900, 3600], [2300, 4700], [1700, 6000]],
+      [[6000, 0], [5850, 900], [5700, 1800], [5500, 2600], [5100, 3300], [4700, 4050], [4900, 5000], [5100, 6000]],
+      [[2900, 3600], [3800, 3800], [4700, 4050], [3700, 5500], [2300, 4700]],
+      [[0, 700], [1500, 600], [3700, 700], [5880, 700], [7000, 600]]
+    ],
+    "rivers": [
+      [[0, 1700], [300, 2300], [600, 2550], [500, 3100], [100, 3600]],
+      [[4500, 2200], [4550, 1500], [4400, 800], [4500, 0]]
+    ],
+    "trenches": [
+      [[700, 2350], [1600, 2300], [2600, 2250], [3500, 2350], [4050, 2500]],
+      [[4900, 2450], [5600, 2350], [6400, 2350]],
+      [[1600, 3800], [2900, 3900], [3700, 3700]],
+      [[4100, 3750], [4900, 3750], [6000, 3800]]
+    ],
+    "main_trenches": 2,
+    "main_roads": [0, 1],
+    "hills": [
+      [[5700, 2400], 300],
+      [[5050, 2500], 250],
+      [[2300, 2700], 300],
+      [[3200, 1100], 250]
+    ],
+    "telephones": [
+      [1085, 2328], [1975, 2281], [2250, 3850], [2855, 2277], [3610, 2380],
+      [3243, 3815], [5250, 2400], [6000, 2350], [4633, 3750],
+      [3300, 2650], [4700, 4050], [1700, 5900], [5080, 5900]
+    ]
+  },
+  "points": [
+    { "name": "Summa", "place": [3300, 2650], "feature": "Village", "is_major": true, "belongs_to": "Finns" },
+    { "name": "Lähde road junction", "place": [4700, 4050], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns" },
+    { "name": "Soviet guns", "place": [2600, 640], "feature": "Guns", "is_major": true, "belongs_to": "Soviets" },
+    { "name": "Soviet supply road", "place": [5880, 700], "feature": "Road", "is_major": true, "belongs_to": "Soviets" },
+    { "name": "Hill 65.5", "place": [5700, 2400], "feature": "Hill", "is_major": false, "belongs_to": "Finns" },
+    { "name": "West hill", "place": [2300, 2700], "feature": "Hill", "is_major": false, "belongs_to": "Finns" },
+    { "name": "Summa crossroads", "place": [2900, 3600], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
+    { "name": "Rear crossroads", "place": [2300, 4700], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
+    { "name": "West supply point", "place": [1700, 5900], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+    { "name": "East supply point", "place": [5080, 5900], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+    { "name": "Soviet hill", "place": [3200, 1100], "feature": "Hill", "is_major": false, "belongs_to": "Soviets" },
+    { "name": "Soviet crossroads", "place": [3700, 700], "feature": "Crossroads", "is_major": false, "belongs_to": "Soviets" },
+    { "name": "Soviet supply point", "place": [3890, 60], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
+  ],
+  "front": {
+    "parts": 11,
+    "first_part": 1250,
+    "line": 2350,
+    "crossings": [
+      { "targets_west_of": 4000, "parts": [0, 5] },
+      { "targets_west_of": 7000, "parts": [8, 10] }
+    ],
+    "main_line": 2500
+  },
+  "finns": {
+    "companies": [
+      [1085, 2328], [1975, 2281], [2250, 3850],
+      [2855, 2277], [3610, 2380], [3243, 3815],
+      [5250, 2400], [6000, 2350], [4633, 3750]
+    ],
+    "posts": [
+      [3300, 2650], [4700, 4050], [3610, 2380], [5250, 2400], [2855, 2277],
+      [6000, 2350], [1975, 2281], [1085, 2328], [2250, 3850]
+    ],
+    "posts_behind_the_line": 2,
+    "posts_never_left": 6,
+    "player": [4, 0],
+    "behind": [[3300, 3800], [2300, 3850]],
+    "general_skill": 0.7,
+    "leaders_skill": 0.6,
+    "shells_a_day": 1200,
+    "trucks": 12
+  },
+  "soviets": {
+    "men": 14000,
+    "first_echelon": 3100,
+    "gives_up_below": 1500,
+    "groups_at_each_major_point": 6,
+    "tanks": 50,
+    "more_tanks_the_first_night": 11.0,
+    "tanks_a_night": 6.0,
+    "commander_skill": 0.4,
+    "leaders_skill": 0.3,
+    "arrive_between": [200.0, 800.0],
+    "gather_between": [1600.0, 1900.0],
+    "guns": [2600, 640],
+    "shells_a_day": 1000.0,
+    "men_to_feed": 3700,
+    "tanks_to_fuel": 60,
+    "trucks": 6
+  }
+}

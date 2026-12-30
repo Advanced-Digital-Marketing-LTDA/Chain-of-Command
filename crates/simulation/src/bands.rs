@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Land;
 use crate::battle::{
     ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, STORM,
     STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon, pace,
@@ -11,10 +12,11 @@ use crate::footwork::{FASTEST, March, gets_down, own};
 use crate::morale::Morale;
 use crate::neighbours::{Fight, Harm};
 use crate::nerves::Nerves;
-use crate::ranks::Places;
+use crate::ranks::{Places, left_in};
 use crate::squad_drill::Leads;
 use crate::tank::Tank;
 use crate::terrain::Point;
+use crate::trace::{self, Thing};
 use crate::war::steps_in;
 use crate::{
     Fighter, Formation, Front, PLATOONS, Role, SeededRandom, Side, Site, Spot, UnitBattle,
@@ -97,6 +99,7 @@ impl Band {
     }
 
     fn of_soviets(
+        land: Land,
         group: usize,
         formation: &Formation,
         morale: Morale,
@@ -107,7 +110,7 @@ impl Band {
         battle.fighters[0].is_nobody();
         let mut band = Self {
             who: Who::Soviets(group),
-            site: Site::in_the_country(formation.at, formation.faces),
+            site: Site::in_the_country(land, formation.at, formation.faces),
             battle,
             looks_at: None,
             is_alarmed: false,
@@ -120,6 +123,7 @@ impl Band {
     }
 
     fn of_finns(
+        land: Land,
         (unit, index): (usize, usize),
         formation: &Formation,
         nerves: Nerves,
@@ -128,7 +132,7 @@ impl Band {
         let morale = nerves.usual;
         let mut band = Self {
             who: Who::Finns(unit, index),
-            site: Site::in_the_country(formation.at, formation.faces),
+            site: Site::in_the_country(land, formation.at, formation.faces),
             battle: Battle::in_the_sector(formation.men, morale, nerves, random),
             looks_at: None,
             is_alarmed: false,
@@ -142,6 +146,14 @@ impl Band {
             (man.was, man.goal) = (man.spot, man.spot);
         }
         band
+    }
+
+    /// Who they are for whoever asks what caused something.
+    pub(crate) fn who(&self) -> trace::Who {
+        match self.who {
+            Who::Soviets(group) => trace::Who::Soviets(group),
+            Who::Finns(unit, platoon) => trace::Who::Platoon(unit, platoon),
+        }
     }
 
     /// Its men and tanks were already here.
@@ -196,6 +208,7 @@ impl Band {
         let first = self.first();
         let from = std::mem::replace(&mut self.was_at, formation.at);
         let march = March {
+            ground: &self.site.land().ground,
             formation,
             from,
             now: around.now,
@@ -431,33 +444,39 @@ impl Front {
 
     /// Whoever comes close to the player's men is real from now on.
     pub(crate) fn looks_for_bands(&mut self) {
-        for group in 0..self.sector.soviets().len() {
-            let who = Who::Soviets(group);
+        let groups = (0..self.sector.soviets().len()).map(Who::Soviets);
+        let platoons = self.sector.every_platoon();
+        let platoons = platoons.map(|(unit, index)| Who::Finns(unit, index));
+        for who in groups.chain(platoons).collect::<Vec<_>>() {
             if self.bands.iter().any(|band| band.who == who) {
                 continue;
             }
             let Some(formation) = self.free_formation(who, REAL_WITHIN) else {
                 continue;
             };
-            let morale = self.sector.soviets()[group].morale;
-            let mut new = Band::of_soviets(group, &formation, morale, &mut self.random);
-            new.was_at = self.was_at(new.name()).unwrap_or(formation.at);
-            new.begins_from(self.takes_from_the_ranks(new.name()));
-            new.follows(&formation, &self.around(&formation));
-            self.bands.push(new);
-        }
-        let platoons: Vec<_> = self.sector.every_platoon().collect();
-        for (unit, index) in platoons {
-            let who = Who::Finns(unit, index);
-            if self.bands.iter().any(|band| band.who == who) {
-                continue;
-            }
-            let Some(formation) = self.free_formation(who, REAL_WITHIN) else {
-                continue;
+            let mut new = match who {
+                Who::Soviets(group) => {
+                    let morale = self.sector.soviets()[group].morale;
+                    Band::of_soviets(
+                        self.sector.land,
+                        group,
+                        &formation,
+                        morale,
+                        &mut self.random,
+                    )
+                }
+                Who::Finns(unit, index) => {
+                    let company = &self.sector.units()[unit];
+                    let nerves = Nerves::new(company.platoons()[index].morale, company.regard.fear);
+                    Band::of_finns(
+                        self.sector.land,
+                        (unit, index),
+                        &formation,
+                        nerves,
+                        &mut self.random,
+                    )
+                }
             };
-            let company = &self.sector.units()[unit];
-            let nerves = Nerves::new(company.platoons()[index].morale, company.regard.fear);
-            let mut new = Band::of_finns((unit, index), &formation, nerves, &mut self.random);
             new.was_at = self.was_at(new.name()).unwrap_or(formation.at);
             new.begins_from(self.takes_from_the_ranks(new.name()));
             new.follows(&formation, &self.around(&formation));
@@ -565,6 +584,8 @@ impl Front {
         for index in 0..self.bands.len() {
             let who = self.bands[index].who;
             let first = self.bands[index].first();
+            let shells = Thing::Shelled(self.bands[index].who());
+            let shells = self.sector.trace.is_over(shells);
             for man in (first..self.bands[index].battle.fighters.len()).rev() {
                 let band = &mut self.bands[index];
                 if !band.battle.fighters[man].fallen {
@@ -575,8 +596,16 @@ impl Front {
                 }
                 let at = band.site.point(band.battle.fighters.remove(man).spot);
                 match who {
-                    Who::Soviets(group) => self.sector.soviet_falls(group, man - first, at),
-                    Who::Finns(unit, platoon) => self.sector.finn_falls((unit, platoon), at),
+                    Who::Soviets(group) => {
+                        let mut because = self.sector.finns_there(at);
+                        because.extend(&shells);
+                        self.sector.soviet_falls(group, man - first, at, &because);
+                    }
+                    Who::Finns(unit, platoon) => {
+                        let mut because = self.sector.soviets_there(at);
+                        because.extend(&shells);
+                        self.sector.finn_falls((unit, platoon), at, &because);
+                    }
                 }
             }
             let tanks = &mut self.bands[index].battle.tanks;
@@ -584,7 +613,8 @@ impl Front {
             tanks.retain(Tank::runs);
             let lost = before - tanks.len();
             if let Who::Soviets(group) = who {
-                self.sector.tanks_are_lost(group, lost);
+                let because = self.sector.finns_there(self.sector.soviets()[group].at);
+                self.sector.tanks_are_lost(group, lost, &because);
             }
         }
         let sector = &mut self.sector;
@@ -619,11 +649,12 @@ impl Front {
         if let Who::Soviets(group) = band.who {
             self.sector.is_busy(group, false);
         }
-        let men = band.battle.fighters[band.first()..].iter();
-        let men = men.map(|man| band.site.point(man.spot)).collect();
-        let tanks = band.battle.tanks.iter();
-        let tanks = tanks.map(|tank| band.site.point(tank.spot)).collect();
-        self.go_back_to_the_ranks(band.name(), (men, tanks));
+        let [soviets, finns] = left_in(&band.battle, &band.site);
+        let its = match band.who {
+            Who::Soviets(_) => soviets,
+            Who::Finns(..) => finns,
+        };
+        self.go_back_to_the_ranks(band.name(), its);
     }
 }
 
@@ -948,7 +979,7 @@ mod tests {
     fn nobody_jumps_when_the_platoon_begins_to_fight_a_band() {
         let mut front = behind_the_lines(1, 60.0);
         let there = Spot::new(0.0, LINE - 80.0);
-        front.bands[0].site = Site::in_the_country(front.site.point(there), 0.0);
+        front.bands[0].site = Site::in_the_country(Land::summa(), front.site.point(there), 0.0);
         let band = &front.bands[0];
         let men = band.battle.fighters[1..].iter();
         let before: Vec<Spot> = men

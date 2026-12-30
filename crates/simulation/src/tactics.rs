@@ -72,18 +72,6 @@ pub(crate) struct SovietDrill {
 }
 
 impl Mastery {
-    /// Filipp Gorelenko, whose 50th Rifle Corps attacked Summa. He had fought in two wars and led a
-    /// division for two years, but a corps only since August 1939, and its tanks, guns and infantry
-    /// hardly worked together.
-    pub const SOVIETS_AT_SUMMA: Self = Self(0.4);
-    /// Selim Isakson, who held Summa with the 5th Division. He had led regiments and districts since
-    /// 1926 and taught other commanders, and his men knew the ground.
-    pub const FINNS_AT_SUMMA: Self = Self(0.7);
-    /// Finnish Platoon Leaders were reservists who had trained in these woods in winter.
-    pub const FINNISH_PLATOONS: Self = Self(0.6);
-    /// Many Soviet officers had been given their command only after the purges, and were told to keep
-    /// to the plan.
-    pub const SOVIET_GROUPS: Self = Self(0.3);
     const AVERAGE: f32 = 0.5;
 
     /// How much longer than usual the Staff needs to pass an Order on.

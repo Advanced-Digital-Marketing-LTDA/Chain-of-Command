@@ -9,6 +9,7 @@ use crate::scene::Standing;
 use crate::sector::Sector;
 use crate::tank::DRIVE;
 use crate::terrain::Point;
+use crate::trace::{self, What};
 use crate::{Formation, Front, Hit, PLATOONS, Role, Side, Site, Spot, UnitBattle};
 
 /// Everyone this close to the player has a place of his own, in metres.
@@ -292,14 +293,14 @@ fn go(
 
 /// The Soviets and the men of the platoon who still stand in a battle.
 pub(crate) fn left_in(battle: &Battle, site: &Site) -> [Places; 2] {
-    let men = battle.fighters().iter();
-    let men = men.filter(|man| !man.fallen && man.is_here());
     let men_who = |is_its: fn(Role) -> bool| -> Vec<Point> {
-        let its = men.clone().filter(|man| is_its(man.role));
+        let its = battle.men_left().filter(|man| is_its(man.role));
         its.map(|man| site.point(man.spot)).collect()
     };
-    let tanks = battle.tanks().iter().filter(|it| it.runs());
-    let tanks = tanks.map(|tank| site.point(tank.spot)).collect();
+    let tanks = battle
+        .tanks_left()
+        .map(|tank| site.point(tank.spot))
+        .collect();
     [
         (men_who(Role::is_soviet), tanks),
         (men_who(Role::is_in_the_platoon), Vec::new()),
@@ -411,6 +412,7 @@ impl Front {
                 rank.goes_on(formation, now)
             } else {
                 let march = March {
+                    ground: &self.sector.land.ground,
                     from: rank.formation.at,
                     now,
                     in_danger: self.is_in_danger(&formation),
@@ -476,20 +478,23 @@ impl Front {
         formation.side == Side::Finns || stays || self.sector.any_finn_sees(formation.at)
     }
 
-    /// Those whose group has gone or has fewer men now go over to others, except for the fallen.
+    /// Those whose group has gone or has fewer men or tanks now go over to others, except for the fallen.
     fn who_goes_over(&mut self, before: &[Rank], there: &[Who], real: &[Who]) -> Joining {
         let now = self.sector.steps();
         let mut joining = Joining::default();
         let is_left = |who: &Who| there.contains(who) && real.contains(who);
         for rank in before.iter().filter(|rank| !is_left(&rank.who())) {
             let who = rank.who();
-            let mut left = Vec::new();
+            let (mut left, mut tanks_left) = (Vec::new(), Vec::new());
             if there.contains(&who) {
-                left.extend(self.formation(who).ranks().map(|it| it.place));
-            } else {
-                let tanks = rank.tanks.iter().map(|it| it.now(now, 0.0));
-                joining.of(who.0).1.extend(tanks);
+                let formation = self.formation(who);
+                left.extend(formation.ranks().map(|it| it.place));
+                tanks_left.extend(formation.tank_ranks().map(|it| it.place));
             }
+            let tanks = rank.tanks.iter();
+            let tanks = tanks.filter(|tank| !tanks_left.contains(&tank.place));
+            let tanks = tanks.map(|it| it.now(now, 0.0));
+            joining.of(who.0).1.extend(tanks);
             for man in rank.men.iter().filter(|man| !left.contains(&man.place)) {
                 let at = man.now(now, 0.0);
                 if !self.sector.fell_there(who, man.place, at) {
@@ -571,6 +576,10 @@ impl Front {
 
     /// The player has hit someone who is drawn in the ranks.
     pub(crate) fn others_lose(&mut self, hit: Hit) {
+        let shooter = trace::Who::Platoon(self.platoon.0, self.platoon.1);
+        self.sector.trace.acts_as_the_player();
+        let shot = self.sector.decides(shooter, What::ShootsAt(hit.number));
+        self.sector.trace.has_acted();
         let who = (Side::Soviets, hit.number);
         if let Some(rank) = self.ranks.iter_mut().find(|rank| rank.who() == who) {
             rank.men.retain(|man| man.place != hit.place);
@@ -587,7 +596,7 @@ impl Front {
             self.sector
                 .lie_where_they_fell(std::iter::once((true, hit.at)));
         } else {
-            self.sector.is_shot(hit);
+            self.sector.is_shot(hit, &[shot]);
         }
     }
 

@@ -705,6 +705,11 @@ impl Battle {
         self.count(|man| man.role.is_in_the_platoon() && !man.fallen)
     }
 
+    /// How many of both sides have not fallen.
+    pub(crate) fn standing(&self) -> usize {
+        self.count(|man| !man.fallen)
+    }
+
     /// Soviets from the sector attack at this time.
     pub(crate) fn will_be_attacked(&mut self, at: u64, attackers: Attackers) {
         self.next_wave_at = at;
@@ -1219,6 +1224,17 @@ impl Battle {
         let mut man = Fighter::new(role, spot, 0);
         man.is_a_finn(morale, random);
         self.fighters.push(man);
+    }
+
+    /// Whoever is here and still stands.
+    pub fn men_left(&self) -> impl Iterator<Item = &Fighter> {
+        let men = self.fighters.iter();
+        men.filter(|man| !man.fallen && man.is_here())
+    }
+
+    /// The tanks that still run.
+    pub fn tanks_left(&self) -> impl Iterator<Item = &Tank> {
+        self.tanks.iter().filter(|tank| tank.runs())
     }
 
     pub fn fighters(&self) -> &[Fighter] {
@@ -2160,8 +2176,9 @@ impl Battle {
             let there = self.works.site().map_or(wants, |site| {
                 let (from, to) = (site.point(fighter.spot), site.point(wants));
                 let enemy = Site::bearing(from, site.point(goal));
-                let cover = cover_near(to, enemy, COVER_WITHIN, &self.holes, who);
-                site.spot(way_around(from, cover.map_or(to, |it| it.0)))
+                let ground = &site.land().ground;
+                let cover = cover_near(ground, to, enemy, COVER_WITHIN, &self.holes, who);
+                site.spot(way_around(ground, from, cover.map_or(to, |it| it.0)))
             });
             // Nobody leaves the ground in front of the barbed wire, or runs into it.
             let is_in_front = |spot: Spot| !self.works.wire_is_ahead(spot);
@@ -2963,6 +2980,7 @@ impl Fighter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
 
     #[test]
     fn a_squad_is_as_seasoned_as_its_own_men() {
@@ -3044,7 +3062,7 @@ mod tests {
             east: 2_000.0,
             north: 2_000.0,
         };
-        battle.works = Works::on(Site::in_the_country(line, 0.0));
+        battle.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         let mut stopped = 0;
         for now in 0..steps_in(120) {
             let before = battle.fighters.clone();
@@ -3448,7 +3466,7 @@ mod tests {
             east: 3_000.0,
             north: 2_300.0,
         };
-        in_the_country.works = Works::on(Site::in_the_country(line, 0.0));
+        in_the_country.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
         in_the_country.step(0, random);
         assert!(soviets(&in_the_country).all(|man| man.cuts.is_none()));
     }

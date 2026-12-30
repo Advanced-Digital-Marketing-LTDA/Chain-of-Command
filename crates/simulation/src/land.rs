@@ -26,7 +26,7 @@ fn within(cell: i32, side: i32, margin: f32, random: &mut SeededRandom) -> f32 {
 impl Terrain {
     /// The trees in a square on the map, by its south-western corner. The corner and the sides are in
     /// steps of 4 metres, so that squares next to each other share no tree.
-    pub fn trees(corner: Place, side: i32) -> Vec<Tree> {
+    pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
         let cells = |from: i32| {
             assert!(from % CELL == 0 && side % CELL == 0, "{from} {side}");
             from / CELL..(from + side) / CELL
@@ -42,7 +42,7 @@ impl Terrain {
                 let heights = Battlefield::TREE_HEIGHTS;
                 let height = random.between(*heights.start(), *heights.end());
                 let grows = random.chance(TREE_CHANCE);
-                if grows && at.within_the_map() == at && Self::exactly(at) == Ground::Woods {
+                if grows && self.within(at) == at && self.exactly(at) == Ground::Woods {
                     trees.push(Tree {
                         x: -at.east,
                         z: at.north,
@@ -55,7 +55,7 @@ impl Terrain {
     }
 
     /// Where the houses of the villages stand.
-    pub fn houses() -> Vec<Point> {
+    pub fn houses(&self) -> Vec<Point> {
         let mut houses = Vec::new();
         for column in 0..Self::WIDTH / HOUSES_APART {
             for row in 0..Self::DEPTH / HOUSES_APART {
@@ -64,7 +64,7 @@ impl Terrain {
                     east: within(column, HOUSES_APART, 10.0, &mut random),
                     north: within(row, HOUSES_APART, 10.0, &mut random),
                 };
-                if Self::exactly(at) == Ground::Village && Self::from_a_road(at) > FROM_THE_ROAD {
+                if self.exactly(at) == Ground::Village && self.away_from_roads(at) > FROM_THE_ROAD {
                     houses.push(at);
                 }
             }
@@ -76,15 +76,19 @@ impl Terrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
 
     #[test]
     fn squares_next_to_each_other_share_all_their_trees_with_the_square_around_them() {
         let corner = |east, north| Place { east, north };
         let mut quarters: Vec<Tree> = Vec::new();
         for (east, north) in [(600, 1_200), (600, 1_300), (700, 1_200), (700, 1_300)] {
-            quarters.extend(Terrain::trees(corner(east, north), 100));
+            quarters.extend(Land::summa().ground.trees(corner(east, north), 100));
         }
-        let whole = Terrain::trees(corner(600, 1_200), 200);
+        let whole = Land::summa()
+            .setting()
+            .ground
+            .trees(corner(600, 1_200), 200);
         assert!(whole.len() > 300 && whole.len() == quarters.len());
         assert!(whole.iter().all(|tree| quarters.contains(tree)));
         for tree in &whole {
@@ -99,24 +103,24 @@ mod tests {
             east: 1_500,
             north: 2_100,
         };
-        let trees = Terrain::trees(corner, 600);
+        let trees = Land::summa().setting().ground.trees(corner, 600);
         assert!(!trees.is_empty());
         for tree in trees {
             let at = Point {
                 east: -tree.x,
                 north: tree.z,
             };
-            assert_eq!(Terrain::exactly(at), Ground::Woods);
+            assert_eq!(Land::summa().ground.exactly(at), Ground::Woods);
         }
     }
 
     #[test]
     fn houses_stand_in_the_village_and_beside_the_road() {
-        let houses = Terrain::houses();
+        let houses = Land::summa().setting().ground.houses();
         assert!((20..60).contains(&houses.len()), "{}", houses.len());
         for (index, house) in houses.iter().enumerate() {
-            assert_eq!(Terrain::exactly(*house), Ground::Village);
-            assert!(Terrain::from_a_road(*house) > FROM_THE_ROAD);
+            assert_eq!(Land::summa().ground.exactly(*house), Ground::Village);
+            assert!(Land::summa().ground.away_from_roads(*house) > FROM_THE_ROAD);
             assert!(houses[..index].iter().all(|it| it.distance(*house) >= 20.0));
         }
     }

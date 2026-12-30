@@ -15,6 +15,7 @@ use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
 use crate::ranks::left_in;
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
 use crate::terrain::Point;
+use crate::trace::{EventId, Thing, Who};
 use crate::unit_battle::ATTACKS_START_AT;
 use crate::war::steps_in;
 use crate::wounds::Part;
@@ -119,9 +120,7 @@ struct Bounds {
 
 impl Bounds {
     fn around(battle: &Battle) -> Self {
-        let men = battle.fighters().iter();
-        let men = men.filter(|man| !man.fallen && man.is_here());
-        let tanks = battle.tanks().iter().filter(|tank| tank.runs());
+        let (men, tanks) = (battle.men_left(), battle.tanks_left());
         let mut all = Self {
             from: Spot::new(0.0, 0.0),
             to: Spot::new(0.0, 0.0),
@@ -525,7 +524,7 @@ impl Front {
         let group = self.sector.whom_it_fights(platoon);
         let underway = self.sector.watches(platoon);
         let site = if underway.attacks {
-            Site::in_the_country(line, faces)
+            Site::in_the_country(self.sector.land, line, faces)
         } else {
             self.ground_facing(line, faces)
         };
@@ -740,19 +739,39 @@ impl Front {
             self.war.battle.is_seen_shelling(from, to, now);
             let Some(throws) = shell.bursts else { continue };
             for there in self.all_fights() {
-                let at = self.fight(there).1.spot(shell.to);
+                let (battle, its, _) = self.fight(there);
+                let at = its.spot(shell.to);
+                // The player's fight sees only in its next step whom the shell hits.
+                let is_close = battle.splinters_reach(at, throws);
+                let before = battle.standing();
                 self.strikes(there, Blow::Bursts(at, throws));
+                let falls = self.fight(there).0.standing() < before;
+                let (whom, is_hit) = match there {
+                    Fight::OfThePlayer => (Thing::UnderFire, is_close),
+                    Fight::Neighbour(index) => {
+                        let (unit, platoon) = self.neighbours[index].platoon;
+                        (Thing::Shelled(Who::Platoon(unit, platoon)), falls)
+                    }
+                    Fight::Band(index) => (Thing::Shelled(self.bands[index].who()), falls),
+                };
+                if is_hit {
+                    self.sector.trace.is_also_because(whom, shell.fired);
+                }
             }
         }
     }
 
     /// A shell of the Finnish guns lands here, among the neighbours too.
-    pub(crate) fn our_shell_lands_among_the_neighbours(&mut self, at: Point) {
+    pub(crate) fn our_shell_lands_among_the_neighbours(&mut self, at: Point, fires: EventId) {
         for it in &mut self.neighbours {
             let before = it.battle.alive();
             it.battle.shell_lands(it.site.spot(at), &mut self.random);
             let fallen = before - it.battle.alive();
             self.sector.hits_by_hand(it.platoon, fallen);
+            if fallen > 0 {
+                let shelled = Thing::Shelled(Who::Platoon(it.platoon.0, it.platoon.1));
+                self.sector.trace.is_also_because(shelled, fires);
+            }
         }
     }
 
@@ -767,14 +786,16 @@ impl Front {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
     use crate::battle::PLATOON;
     use crate::day::NOON;
     use crate::morale::Morale;
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
     use crate::tactics::FinnishDrill;
+    use crate::trace::{What, Who};
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
-    use crate::{Platoon, Seat, Terrain};
+    use crate::{Mission, Platoon, Seat, Side};
 
     const IN_THE_WOODS: Point = Point {
         east: 3_000.0,
@@ -786,9 +807,9 @@ mod tests {
         let at = if attacks {
             IN_THE_WOODS
         } else {
-            Terrain::by_the_main_roads()[0]
+            Land::summa().ground.by_the_main_roads()[0]
         };
-        let mut platoon = Platoon::new(PLATOON, at, Morale::usual(20, 1.0));
+        let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(20, 1.0));
         let drill = FinnishDrill::default();
         if attacks {
             let there = Point {
@@ -815,19 +836,28 @@ mod tests {
         }
     }
 
-    fn man_by_man(mut platoon: Platoon, begins: u64, random: &mut SeededRandom) -> Result {
-        let site = if platoon.is_entrenched() {
-            Site::strongpoint(platoon.at)
-        } else {
-            Site::in_the_country(platoon.at, SOUTH)
-        };
+    /// The fight of this platoon from now on, man by man.
+    fn watched(
+        platoon: &mut Platoon,
+        site: Site,
+        begins: u64,
+        random: &mut SeededRandom,
+    ) -> Neighbour {
         let men = platoon.men();
         let underway = platoon.fight.as_mut().unwrap().is_watched(men);
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
         let its = ((0, 0), 0, site);
-        let mut it =
-            Neighbour::begins(its, Works::on(site), (battle, underway), begins + 1, random);
+        Neighbour::begins(its, Works::on(site), (battle, underway), begins, random)
+    }
+
+    fn man_by_man(mut platoon: Platoon, begins: u64, random: &mut SeededRandom) -> Result {
+        let site = if platoon.is_entrenched() {
+            Site::strongpoint(Land::summa(), platoon.at)
+        } else {
+            Site::in_the_country(Land::summa(), platoon.at, SOUTH)
+        };
+        let mut it = watched(&mut platoon, site, begins + 1, random);
         for now in begins + 2.. {
             it.step(now, random);
             let now = it.goes();
@@ -898,12 +928,12 @@ mod tests {
     fn beside(metres: f32) -> (Battle, Battle, Site, Site) {
         let mut random = SeededRandom::new(1);
         let morale = Morale::usual(20, 1.0);
-        let here = Site::in_the_country(IN_THE_WOODS, SOUTH);
+        let here = Site::in_the_country(Land::summa(), IN_THE_WOODS, SOUTH);
         let there = Point {
             east: IN_THE_WOODS.east + metres,
             ..IN_THE_WOODS
         };
-        let there = Site::in_the_country(there, SOUTH);
+        let there = Site::in_the_country(Land::summa(), there, SOUTH);
         let mut platoon = |site| {
             let nerves = Nerves::new(morale, 0);
             let mut battle = Battle::in_the_sector(PLATOON, morale, nerves, &mut random);
@@ -1064,7 +1094,7 @@ mod tests {
         assert!(underway.distance < ATTACKS_START_AT - 10.0);
         let morale = platoon.morale;
         let battle = Battle::in_the_sector(men, morale, Nerves::new(morale, 0), &mut random);
-        let site = Site::strongpoint(platoon.at);
+        let site = Site::strongpoint(Land::summa(), platoon.at);
         let underway = Underway {
             left: (45, 0),
             ..underway
@@ -1155,6 +1185,42 @@ mod tests {
     }
 
     #[test]
+    fn a_bunker_that_is_lost_in_a_fight_close_by_stays_lost() {
+        let mut front = with_a_neighbour();
+        let (its, site) = (front.neighbours[0].platoon, front.neighbours[0].site);
+        let standing = |front: &Front| {
+            let all = front.bunkers().into_iter();
+            all.filter(|(at, _, stands)| **at == site && *stands)
+                .count()
+        };
+        let line = site.line();
+        let (before, lost) = (standing(&front), front.sector.bunkers_lost_at(line));
+        assert!(before >= 2);
+        let bunkers = front.neighbours[0].battle.works.bunkers_mut();
+        bunkers
+            .iter_mut()
+            .rfind(|it| !it.destroyed)
+            .unwrap()
+            .destroyed = true;
+        let now = steps_in(5) - 1 - front.sector.steps() % UnitBattle::PIECE;
+        front.sector.steps += now;
+        front.neighbours_tell_the_sector();
+        assert_eq!(front.sector.bunkers_lost_at(line), lost + 1);
+        assert_eq!(standing(&front), before - 1);
+        let whose = Who::Platoon(its.0, its.1);
+        let noted = |front: &Front| {
+            let all = front.sector.trace.all();
+            all.filter(|(_, it)| it.who == whose && it.what == What::BunkerIsLost)
+                .count()
+        };
+        assert_eq!(noted(&front), 1);
+        // It is only counted once, and nobody builds it again for free.
+        front.neighbours_tell_the_sector();
+        front.take(Seat::BranchGeneral);
+        assert_eq!((noted(&front), standing(&front)), (1, before - 1));
+    }
+
+    #[test]
     fn a_neighbour_who_is_told_to_leave_goes_to_the_rear() {
         let mut front = with_a_neighbour();
         let its = front.neighbours[0].platoon;
@@ -1177,14 +1243,27 @@ mod tests {
         let its = &front.neighbours[0];
         let (platoon, men) = (its.platoon, its.battle.alive());
         let before = front.sector.units()[platoon.0].hit_by_our_guns;
+        let mission = Mission {
+            at: its_man(&front, 0).into(),
+            begins_at: front.sector.steps(),
+        };
+        let fires = front.sector.guns_fire(mission);
         for man in 0..10 {
             let at = its_man(&front, man);
-            front.our_shell_lands_among_the_neighbours(at);
+            front.our_shell_lands_among_the_neighbours(at, fires);
         }
         let fallen = men - front.neighbours[0].battle.alive();
         assert!(fallen > 0);
         let hit = front.sector.units()[platoon.0].hit_by_our_guns;
         assert_eq!(hit - before, fallen);
+        // What becomes of the platoon is noted as the work of the guns.
+        let who = Who::Platoon(platoon.0, platoon.1);
+        while front.sector.trace.why(Thing::Shelled(who)) == [fires] {
+            front.step();
+        }
+        let trace = front.sector.trace();
+        let mut led_to = trace.all().filter(|(_, it)| it.causes.contains(&fires));
+        assert!(led_to.any(|(_, it)| it.who == who && matches!(it.what, What::Fares { .. })));
     }
 
     fn its_man(front: &Front, man: usize) -> Point {
@@ -1204,7 +1283,7 @@ mod tests {
             north: there.north + 40.0,
             ..there
         };
-        let site = Site::in_the_country(line, SOUTH);
+        let site = Site::in_the_country(Land::summa(), line, SOUTH);
         front.site = site;
         let mut works = Works::on(site);
         std::mem::swap(&mut front.war.battle.works, &mut works);
@@ -1230,12 +1309,8 @@ mod tests {
         let mut random = SeededRandom::new(2);
         let mut platoon = fights(true, Attackers::new(30, 0), &mut random);
         let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
-        let nerves = Nerves::new(platoon.morale, 0);
-        let battle = Battle::in_the_sector(men, platoon.morale, nerves, &mut random);
-        let site = Site::in_the_country(platoon.at, SOUTH);
-        let its = ((0, 0), 0, site);
-        let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), NOON, &mut random);
+        let site = Site::in_the_country(Land::summa(), platoon.at, SOUTH);
+        let mut it = watched(&mut platoon, site, NOON, &mut random);
         let there = it.goes_for();
         let first = |it: &Neighbour| {
             let men = it.battle.fighters().iter().filter(|man| man.holds());

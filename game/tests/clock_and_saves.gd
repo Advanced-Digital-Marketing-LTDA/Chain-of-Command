@@ -3,6 +3,7 @@ extends SceneTree
 
 const SAVE := "user://test-war.json"
 const LOG := "user://test-play-log.txt"
+const HISTORY := "user://test-history.txt"
 
 var _game: Node3D
 var _failed := false
@@ -17,6 +18,7 @@ func _run() -> void:
 	_game = (load("res://main.tscn") as PackedScene).instantiate()
 	_game.save_path = SAVE
 	_game.log_path = LOG
+	_game.history_path = HISTORY
 	_game.war = WarSession.start(7, "platoon_leader", true)
 	root.add_child(_game)
 	var war: WarSession = _game.war
@@ -46,10 +48,17 @@ func _run() -> void:
 	await _press(KEY_F5)
 	var saved := war.save()
 	_check(_message() == "War saved.", "F5 saves")
+	var history := FileAccess.get_file_as_string(HISTORY).strip_edges().split("\n")
+	_check(history.size() == war.event_count(), "saving writes down every event")
+	_check(history[-1].begins_with("#%d  " % (history.size() - 1)) and "because of #" in history[-1], "each with its causes")
 
 	await _press(KEY_EQUAL)
 	await _frames(60)
 	_check(war.save() != saved, "the war carries on after a save")
+	await _press(KEY_F5)
+	var longer := FileAccess.get_file_as_string(HISTORY).strip_edges().split("\n")
+	_check(longer.size() == war.event_count() and longer.slice(0, 5) == history.slice(0, 5), "the next save overwrites the same file")
+	FileAccess.open(SAVE, FileAccess.WRITE).store_string(saved)
 	await _press(KEY_F9)
 	war = _game.war
 	_check(war.save() == saved and war.is_paused(), "F9 brings back the saved war, paused")
@@ -70,6 +79,7 @@ func _run() -> void:
 	_check(written.count("made up by the test") == 2, "an error that keeps coming doesn't fill the log")
 
 	DirAccess.remove_absolute(LOG)
+	DirAccess.remove_absolute(HISTORY)
 	DirAccess.remove_absolute(SAVE)
 	if not _failed:
 		print("PASSED")

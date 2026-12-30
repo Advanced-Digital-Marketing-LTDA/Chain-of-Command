@@ -9,10 +9,9 @@ use crate::WarSession;
 const LOOKS: f32 = 1500.0;
 
 fn sides(battle: &Battle) -> String {
-    let here = battle.fighters().iter();
-    let here = here.filter(|man| !man.fallen && man.is_here());
-    let all = here.clone().count();
-    let soviets = here.filter(|man| man.role.is_soviet()).count();
+    let all = battle.men_left().count();
+    let soviets = battle.men_left().filter(|man| man.role.is_soviet());
+    let soviets = soviets.count();
     let finns = all - soviets;
     let shots = battle.shots().len();
     format!("{finns} Finns against {soviets} Soviets, {shots} shots in the air")
