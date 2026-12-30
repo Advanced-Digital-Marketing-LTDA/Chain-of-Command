@@ -569,7 +569,7 @@ impl Front {
                 .any(|man| !man.role.is_soviet() && man.spot.distance(from) < 1.0)
         };
         let new = battle.shots().iter().filter(|shot| {
-            let is_dug_in = battle.works().cover_at(shot.from).is_dug_in();
+            let is_dug_in = battle.works().is_dug_in(shot.from);
             shot.weapon != Weapon::Cannon && shot.at + 1 >= steps && !is_dug_in && ours(shot.from)
         });
         let near = new
@@ -602,7 +602,7 @@ impl Front {
                 let (person, at) = (fallen.person, band.site.point(fallen.spot));
                 match who {
                     Who::Soviets(group) => {
-                        let mut because = self.sector.finns_there(at);
+                        let mut because = self.sector.finns_who_meet(group, at);
                         because.extend(&shells);
                         self.sector
                             .soviet_falls(group, man - first, (person, at), &because);
@@ -624,7 +624,8 @@ impl Front {
             let lost = before - tanks.len();
             self.bands[index].battle.tanks = theirs;
             if let Who::Soviets(group) = who {
-                let because = self.sector.finns_there(self.sector.soviets()[group].at);
+                let at = self.sector.soviets()[group].at;
+                let because = self.sector.finns_who_meet(group, at);
                 self.sector.tanks_are_lost(group, lost, &because);
             }
         }

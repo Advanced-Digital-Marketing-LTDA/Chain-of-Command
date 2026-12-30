@@ -59,4 +59,4 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 
 ## Numbers to find
 
-The exact numbers of men, guns, anti-tank guns, anti-aircraft guns, tanks and aircraft of both sides, for every part of the front, with their sources and the dates when more arrived.
+The exact numbers of men, guns, anti-tank guns, anti-aircraft guns, tanks and aircraft of both sides, for every part of the front, with their sources and the dates when more arrived. They are in [real-forces.md](real-forces.md).

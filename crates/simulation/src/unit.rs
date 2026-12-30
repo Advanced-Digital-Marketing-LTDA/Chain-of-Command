@@ -83,7 +83,7 @@ pub struct Unit {
     pub(crate) platoons: Vec<Platoon>,
     pub(crate) stance: Stance,
     /// Where the Staff has put its platoons.
-    posts: [Point; PLATOONS],
+    pub(crate) posts: [Point; PLATOONS],
     /// Men it had when it took up those positions.
     pub(crate) men_here: usize,
     /// An Order to withdraw that its commander hasn't acted on yet.

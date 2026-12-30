@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests the game, builds it for Windows and Linux into build/, then starts the Linux one to check that it runs.
 # GODOT is the path of the Godot 4.8 editor. Its export templates must be installed.
+# --no-checks leaves out the game's checks, which every pull request has already run.
 set -euo pipefail
 : "${GODOT:?Set GODOT to the path of the Godot 4.8 editor}"
 cd "$(dirname "$0")/.."
@@ -25,14 +26,16 @@ for file in game/tests/*.gd; do
 		exit 1
 	fi
 done
-for test in "${checks[@]}"; do
-	log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1)
-	echo "$log"
-	if ! grep -qx "PASSED" <<<"$log"; then
-		echo "The $test test failed." >&2
-		exit 1
-	fi
-done
+if [[ "${1-}" != --no-checks ]]; then
+	for test in "${checks[@]}"; do
+		log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1)
+		echo "$log"
+		if ! grep -qx "PASSED" <<<"$log"; then
+			echo "The $test test failed." >&2
+			exit 1
+		fi
+	done
+fi
 "$GODOT" --headless --path game --export-release Linux
 "$GODOT" --headless --path game --export-release Windows
 

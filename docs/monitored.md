@@ -40,7 +40,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].dispatches.answer`: OrderArrives, Obeys, Refuses
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
 - `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
-- `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives
+- `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied
 - `sector.units[].platoons[].away`: MenRun, Fares
 - `sector.units[].platoons[].is_beaten`: FightEnds, Runs, MenRun, GoesBack, OrderArrives, DayBegins, Fares, Withdraws
@@ -48,10 +48,10 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].posts[].east`: Writes, OrderArrives, Withdraws
 - `sector.units[].posts[].north`: Writes, OrderArrives, Withdraws
 - `sector.units[].prisoners`: Surrenders
-- `sector.units[].regard.fear`: Fears, ReplacementArrives, Punishes
+- `sector.units[].regard.fear`: Fears, ReplacementArrives
 - `sector.units[].regard.standing`: Stands, ReplacementArrives
-- `sector.units[].regard.trust`: Trusts, ReplacementArrives, Punishes
-- `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives
+- `sector.units[].regard.trust`: Trusts, ReplacementArrives
+- `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.won`: Wins
 - `war.battle.fighters[].fallen`: Fares
 - `war.battle.tasks[]`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad

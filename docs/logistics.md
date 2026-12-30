@@ -78,7 +78,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 
 **Depots and trucks**
 
-- The Finns have five depots and the Soviets three: their own crossroads and supply points, and the Lähde road junction or the supply road. Goods come in at midnight, by the share of them that the side still holds, and are split between those it holds.
+- Each side has two depots: the Finns their western and eastern supply points, and the Soviets their supply point and supply road. Goods come in at midnight, by the share of them that the side still holds, and are split between those it holds.
 - When a depot is taken, everything in it is destroyed, with the trucks that stand there. New men who waited there come another night.
 - The Finns have 12 trucks and the Soviets 6. One lost truck a night is replaced.
 - A truck carries 1,500 kg, and a man counts for 75 kg of it. Loading and unloading take 40 minutes each. A depot loads six trucks at a time.

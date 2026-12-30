@@ -29,6 +29,17 @@ func play() -> void:
 	await press_button("Back")
 	check(reads(WarText.event(war.event(newest[0]))), "Back goes to the event before it")
 
+	await press_button("Every link")
+	check(reads("Working (") and reads("Without effect") and reads("Never happened"), "every link between the levels says how it does")
+	for link: Dictionary in war.links():
+		var told := "%s → %s" % [link.cause, link.effect]
+		if link.causes > 0:
+			told += " (%d of %d times)" % [link.led_on, link.causes]
+		if not reads(told):
+			check(false, "every link names both levels and how often it worked: " + told)
+	await press_button(WarText.event(war.event(newest[0])))
+	check(reads("What led to it"), "an event can be chosen again")
+
 	var everyone := war.events("", "", before, before)
 	check(everyone.size() == before, "every event is listed")
 	var beginnings: Array[int] = []
