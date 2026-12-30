@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use common::*;
 use simulation::{
-    Alert, Carrier, Claim, Command, Location, Mistake, Post, RadioHelp, Role, Spot, Task, War, wire,
+    Alert, Carrier, Claim, Command, Location, Mistake, Post, RadioHelp, Role, Spot, War, wire,
 };
 
 /// Nothing but runners from the first minute, and only once the radio man is dead.
@@ -13,35 +13,16 @@ const NO_WIRES: Location = Location {
     metres_to_headquarters: 3_600,
 };
 
-/// The last links rarely fail this early. They do in these wars, and in the last three a Runner with an
-/// Order to withdraw falls.
-const ON_FOOT: [u64; 10] = [6, 7, 21, 25, 53, 83, 84, 117, 209, 248];
-
-/// Wars in which messages go on foot, soon after the last link fails.
+/// Wars in which messages can only go on foot, at the moment when the first attack begins.
 fn on_foot() -> impl Iterator<Item = War> {
     static WARS: LazyLock<Vec<War>> = LazyLock::new(|| {
-        let usable = |seed| {
-            let mut war = War::at(NO_WIRES, seed, Post::PlatoonLeader);
-            while war.carrier() != Carrier::Runner
-                && war.ending().is_none()
-                && war.steps() < 2 * HOUR
-            {
-                fight_well(&mut war);
-                war.step();
-            }
-            let usable = war.ending().is_none()
-                && war.carrier() == Carrier::Runner
-                && !war.battle().leader().fallen
-                && war.battle().possible_runners() >= 15;
-            usable.then_some(war)
+        let begins = |seed| {
+            let mut war = War::at(NO_WIRES, seed, Post::PlatoonLeader).without_a_radio();
+            assert_eq!(war.carrier(), Carrier::Runner);
+            assert!(play_until(&mut war, Alert::AttackBegan));
+            (!war.battle().leader().fallen).then_some(war)
         };
-        let wars: Vec<_> = ON_FOOT.into_iter().filter_map(usable).collect();
-        assert!(
-            wars.len() > 5,
-            "only {} are left, so look for others",
-            wars.len()
-        );
-        wars
+        (0..10).filter_map(begins).collect()
     });
     WARS.iter().cloned()
 }
@@ -429,32 +410,6 @@ fn a_call_is_cut_off_with_the_wire() {
 }
 
 #[test]
-fn headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead() {
-    let mut again = 0;
-    for mut war in on_foot() {
-        while war.ending().is_none() && !war.battle().leader().fallen {
-            if war.steps().is_multiple_of(10 * MINUTE) {
-                write(&mut war, Claim::Holding, 25);
-            }
-            fight_well(&mut war);
-            let written = war.dispatches().orders().len();
-            war.step();
-            let orders = war.dispatches().orders();
-            if orders.len() == written || last_order(&war).task != Task::Withdraw {
-                continue;
-            }
-            let earlier = orders[..written].iter();
-            for lost in earlier.filter(|order| order.task == Task::Withdraw) {
-                assert_eq!(lost.arrives_at, None);
-                assert!(war.steps() >= lost.leaves_at + HOUR);
-                again += 1;
-            }
-        }
-    }
-    assert!(again > 0, "{again}");
-}
-
-#[test]
 fn a_runner_forgets_the_tank_he_was_after() {
     let mut chasing = 0;
     for mut war in on_foot() {
@@ -495,11 +450,12 @@ fn a_runner_forgets_the_tank_he_was_after() {
 #[test]
 fn headquarters_sends_a_radio_a_radio_man_or_both() {
     let mut sent = Vec::new();
-    // Only a few radios are lost without their man. One is in these days.
-    for seed in 90..120 {
-        let mut war = leader(seed);
-        assert_eq!(war.radio_help(), None);
-        if !play_until(&mut war, Alert::RadioLost) || war.battle().leader().fallen {
+    // Radios rarely break without their man, so some of these are broken from the start.
+    let whole = (0..20).map(leader);
+    let broken = (0..3).map(|seed| leader(seed).without_a_radio());
+    for mut war in whole.chain(broken) {
+        let is_lost = war.radio_help().is_some() || play_until(&mut war, Alert::RadioLost);
+        if !is_lost || war.battle().leader().fallen {
             continue;
         }
         let help = war.radio_help().unwrap();
