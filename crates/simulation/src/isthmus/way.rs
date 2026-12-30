@@ -162,3 +162,35 @@ fn beside(square: usize) -> impl Iterator<Item = usize> {
     rows.flat_map(move |row| columns.clone().map(move |column| row * COLUMNS + column))
         .filter(move |next| *next != square)
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 400, ..Default::default() })]
+
+        /// So no way is faster than a road in a straight line, which the search counts on.
+        #[test]
+        fn every_step_can_be_taken_back_and_none_is_faster_than_a_road(
+            on_a_road in any::<bool>(), which in any::<prop::sample::Index>(),
+        ) {
+            let isthmus = Isthmus::get();
+            let ways = isthmus.ways.get_or_init(|| Ways::new(isthmus));
+            let here = if on_a_road { SQUARES + which.index(ways.roads.len()) } else { which.index(SQUARES) };
+            let steps = ways.from(here);
+            // Every square has at least three others beside it, and every point of a road a next one.
+            let fewest = if on_a_road { 2 } else { 3 };
+            prop_assert!(steps.len() >= fewest);
+            for (there, seconds) in steps {
+                let away = ways.at(here).distance(ways.at(there));
+                prop_assert!(away <= 1.5 * SQUARE as f32, "{away}");
+                prop_assert!(seconds >= 0.999 * away / pace(Ground::Road));
+                let is_back = |(next, takes): &(usize, f32)| *next == here && (takes - seconds).abs() < 0.01;
+                prop_assert!(ways.from(there).iter().any(is_back));
+            }
+        }
+    }
+}

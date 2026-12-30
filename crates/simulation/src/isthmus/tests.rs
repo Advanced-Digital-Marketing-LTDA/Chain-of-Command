@@ -501,6 +501,21 @@ proptest! {
         prop_assert_eq!(&picture[middle..middle + 3], &[0, 0, 0]);
     }
 
+    /// Whoever stands at one end of a road needs no longer to its other end than the road takes. Two minutes
+    /// are for getting onto it and off it.
+    #[test]
+    fn marches_use_the_roads(which in any::<prop::sample::Index>(), turned in any::<bool>()) {
+        let road = &isthmus().roads()[which.index(isthmus().roads().len())];
+        let (mut from, mut to) = (road[0], road[road.len() - 1]);
+        if turned {
+            std::mem::swap(&mut from, &mut to);
+        }
+        let seconds = seconds_for(from, isthmus().way(from, to));
+        prop_assert!(seconds.is_some());
+        let on_the_road = length(road) / pace(Ground::Road);
+        prop_assert!(seconds.unwrap() <= 1.05 * on_the_road + 120.0, "{seconds:?} {on_the_road}");
+    }
+
     /// The way on the roads is no slower than straight over everything, and it leads there. Its squares make
     /// it a tenth longer at most, and its ends lie anywhere in theirs.
     #[test]
