@@ -202,7 +202,9 @@ impl Spot {
     }
 
     pub fn distance(self, other: Self) -> f32 {
-        (self.x - other.x).hypot(self.z - other.z)
+        // This is asked all day long, and `hypot` is many times slower. Working in `f64` gives the same result.
+        let (x, z) = (f64::from(self.x - other.x), f64::from(self.z - other.z));
+        (x * x + z * z).sqrt() as f32
     }
 
     pub(crate) fn among_trees(self) -> bool {
@@ -2428,7 +2430,7 @@ impl Battle {
     pub fn stance(&self, fighter: &Fighter) -> Stance {
         if self.lies_down(fighter) {
             Stance::Lies
-        } else if fighter.spot != fighter.was || self.works.cover_at(fighter.spot).is_dug_in() {
+        } else if fighter.spot != fighter.was || self.works.is_dug_in(fighter.spot) {
             Stance::Up
         } else {
             fighter.stops

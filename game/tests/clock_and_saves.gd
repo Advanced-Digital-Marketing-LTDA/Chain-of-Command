@@ -19,6 +19,7 @@ func _run() -> void:
 	_game.save_path = SAVE
 	_game.log_path = LOG
 	_game.history_path = HISTORY
+	_game.war_time_per_frame = INF
 	_game.war = WarSession.start(7, "platoon_leader", true)
 	root.add_child(_game)
 	var war: WarSession = _game.war
