@@ -12,7 +12,7 @@ Andrew settled these rules on 27 December 2026. [CONTEXT.md](../CONTEXT.md) defi
 
 - Soldiers have three: shooting, fieldcraft (staying hidden and using cover) and nerve (Morale falls more slowly).
 - Officers have three more: leading (keeps up their men's Morale), judgement (when to hold, fall back or ask for help) and reporting (fewer wrong numbers and places).
-- Later, jobs have their own. Radio men garble less, engineers repair faster and machine gunners hit more. They get better by doing the job.
+- Later, jobs have their own. Radio men garble less, engineers repair faster and machine gunners hit more. They get better by doing the job. A veteran is twice as good at his job as whoever replaces him. Andrew decided this on 30 December 2026.
 - The Finns start a little better in fieldcraft and nerve, because they know the woods and the cold. They also [shoot better](#shooting).
 
 ## Shooting

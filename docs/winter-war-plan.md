@@ -87,7 +87,8 @@ Built. [First person](first-person.md#the-soldier) has the rules for the Soldier
 
 ### 4. Weapons and jobs
 
-- Tanks that fight tanks: COC-72.
+- Tanks that fight tanks: COC-72. Finnish tanks appear only on their real dates, so none fight at Summa in December 1939. Andrew decided this on 30 December 2026. Their first fight in play comes with step 6.
+  - The Division General they are lent to gives them Orders, and higher Posts decide who gets them.
 - Skills for radio men, engineers and machine gunners: COC-57.
 - [Bullet drop](first-person.md#bullet-drop): COC-79.
 
@@ -109,17 +110,41 @@ The Karelian Isthmus from the border to Viipuri, one to one, made by a program f
 
 ### 6. The war on the Isthmus
 
-The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58, COC-93.
+The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58, COC-93, COC-100 to COC-103.
 
-- **Finland:** the Army of the Isthmus, with [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus). I Corps forms on 25 February 1940.
+- **Finland:** the Army of the Isthmus, with [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus). I Corps forms on 19 February 1940, [the date the forces table uses](real-forces.md#finnish-command).
 - **Soviet Union:** the [7th Army](https://en.wikipedia.org/wiki/7th_Army_(Soviet_Union)), later joined by the 13th Army.
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
-- **Retreat:** the war begins with a fighting withdrawal from the border to the main line, which the pilot doesn't have.
-- **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
+- **The start:** everyone begins where they really stood on 30 November 1939. The [covering groups](real-forces.md#finnish-smaller-units) stand between the border and the main line, with Orders to delay the Soviets. They answer straight to a Corps General and have no Post of their own, and the player can be any Platoon Leader, Squad Leader or Soldier in them.
+- **Where the player starts:** anywhere. They pick any Finnish character on the map, and switch to any other whenever they like.
+- **Retreat:** nobody is made to retreat on a date. It is a decision of the generals, AI or player. Behind the main line lie [an intermediate line and a rear line](https://fi.wikipedia.org/wiki/Mannerheim-linja), both weaker. The Finns stop at the border when they push the Soviets back, but their guns can fire across it.
+- **Building defenses:** both sides can. Holes take hours and a trench takes days. Concrete bunkers take as long as they really did: before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line).
+- **Attacks:** the Soviet generals choose when and where. They pause when they are too weak and wait for more men.
+- **The moving front:** a division's Sector moves with its men. The Corps General decides which ground each division has.
+- **Losses:** each side gets only as many replacements a day as it really got. After 13 March 1940 they go on at the rate of the last weeks. They trickle in, so a bloody week hurts for longer. This replaces the pilot's rule that every loss is back within four nights.
+- **Broken divisions:** a division that has lost most of its men can be pulled out at its general's request. It fills up behind the front and comes back. One that is surrounded and wiped out is gone for good.
+- **Changes of command** happen on their real dates. A player in that Post stays in it, as the new general with that man's real starting skill, Standing and Trust. If a general dies or is removed earlier, the next real one takes over early, and after the last one whoever is next in the chain of command. Once no real person is left, an invented officer with low skill follows. Much later, a switch can turn the historical dates off.
+- **Tanks break down** on long marches, on both sides. At Honkaniemi, [6 of 13 Finnish tanks](https://en.wikipedia.org/wiki/Battle_of_Honkaniemi) were left to attack.
+- **New units** arrive on their real dates. If the Soviets hold the place, they arrive at the nearest city, supply point or camp to it where Finnish troops are. The same goes for the Soviets. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
 - **Automation:** [a button](command-levels.md#automation) keeps the plans of the Corps Generals, Army Generals and Supreme Commander on the player's side as they are. Divisions and everyone below always run themselves.
-- **Until step 11,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).
+- **Orders from above:** the Division General now gets Orders from an AI Corps General, and can ignore them or retreat without asking. At every level, Standing goes up if that turns out well and down if it turns out badly. When it falls too low, Removal follows.
+- **The clock** goes back to normal speed when something important happens to the command the player has, and when any Strategic Point is lost, major or minor, anywhere on the front.
+- **Supply, until step 8:** each division's real daily amount appears at the nearest station that its side holds, and trucks take it from there.
+- **Ice, until step 7:** the lakes and Vyborg Bay freeze on fixed, realistic dates, first for men and later for tanks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
+- **Coastal forts:** [Koivisto and Kaarnajoki](https://en.wikipedia.org/wiki/Winter_War) have their real guns, which can't be moved. The generals nearby can ask them for fire. There are no ships.
+- **Surrender:** a Division General who surrenders gives up only their own division, and the War goes on. The player is then the nearest other Division General and starts from zero.
+- **Winning, until step 11:** the Soviets win by holding all of Viipuri for 24 hours. Finland wins if [no Soviets are left on its territory](whole-front.md#the-course-of-the-war) on 13 March 1940 or any day after it. Only the Isthmus counts until then. Until one of the two happens, the War goes on.
 
 **Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it. With automation off, a planned attack still goes ahead and no general above the division changes a plan.
+
+It is built in four parts. Each ends with a build to play, and the next one starts only when Andrew says so.
+
+| Part | What it brings | Task |
+| --- | --- | --- |
+| 1. The first days | The real forces and generals at their real places on 30 November, the covering groups, breakdowns of tanks, and the fight back to the main line | COC-100, COC-58 |
+| 2. The generals | Corps and Army Generals who plan on both sides, Orders to the Division General, a front that moves, and the automation button | COC-101, COC-93 |
+| 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, Supply at the stations, ice and coastal forts | COC-102 |
+| 4. Winning | Winning, losing and surrender, and whole Wars from start to end at full speed | COC-103 |
 
 ### 7. Weather and daylight
 
@@ -183,7 +208,7 @@ Whole Wars are played by AI generals, many times, and the skill, tactics and oth
 
 ## Rules for every step
 
-- **Two starts:** the Battle of Summa stays as a War of its own beside the full one. It shows whether a new step has broken something.
+- **One start:** from step 6 on, the player always starts the war on the whole Isthmus. Summa stays only as the place where tests check that every Post works. Andrew decided this on 30 December 2026.
 - **Both sides** follow every new rule, and the AI commanders know it.
 - **Tests:** functional, property and mutation tests, with the same goal of 80%. Whole Wars are too long for a pull request, so those tests run at night.
 - **Saves** from an older build can't be loaded, as in the pilot.
@@ -194,7 +219,7 @@ Whole Wars are played by AI generals, many times, and the skill, tactics and oth
 
 **The maps the ground is drawn from.** Both sources ask for a credit line, so the ground would be the one part of the game that isn't CC0. The Finnish map agency says that [maps older than 70 years may be published freely](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), and also that commercial use of its scans needs permission. The proposal is to use both, name them in the game, and get that permission before the game is sold.
 
-These are proposals too: Viipuri as the goal until step 11, Summa as a separate start, and 18 of 24.
+This is a proposal too: 18 of 24.
 
 ## Not in phase 2
 

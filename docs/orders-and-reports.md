@@ -63,6 +63,14 @@ Each AI Platoon Leader has one Temperament. A one-line service record hints at i
 | Steady | Obey | Write accurately |
 | Stubborn | Hold too long | Understate losses and ask for help late |
 
+| Temperament | Pull back at | Ask for help after an attack that cost | Losses they write |
+|---|---|---|---|
+| Cautious | 40% losses | 10% | 150%, and 2 more |
+| Steady | 60% | 25% | 100% |
+| Stubborn | 80%, and 40 minutes later | 50% | 50% |
+
+The better their judgement is, the closer all of them come to a steady one.
+
 ## Fear and punishment
 
 - Removals and Executions raise Fear. High Fear means fewer refusals and more lies.
