@@ -156,6 +156,18 @@ pub enum Victory {
     CalledOff,
 }
 
+/// How many shells of a shelling land in one piece of it, and on how large an area, in square metres.
+fn shells_in_a_piece() -> (f32, f32) {
+    let shells = Mission::SHELLS as f32 * UnitBattle::PIECE as f32 / Mission::LASTS as f32;
+    let area = std::f32::consts::PI * (Mission::REACH as f32).powi(2);
+    (shells, area)
+}
+
+/// Whether a place is hit by a shelling that is aimed at this one.
+fn is_hit_from(middle: Point) -> impl Fn(Point) -> bool {
+    move |at| at.distance(middle) <= Mission::REACH as f32
+}
+
 /// The sector's own artillery.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Guns {
@@ -1721,14 +1733,21 @@ impl Sector {
         self.correct_the_fire(index);
         let mission = self.guns.missions[index];
         let fires = self.guns_fire(mission);
-        let shells = Mission::SHELLS as f32 * UnitBattle::PIECE as f32 / Mission::LASTS as f32;
-        let reach = Mission::REACH as f32;
-        let area = std::f32::consts::PI * reach.powi(2);
         let middle = Point::from(mission.at);
-        let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
-        let within = |at: Point| at.distance(middle) <= reach;
-        let lost = self.convoys.are_shelled(within, &mut self.random);
+        let lost = self
+            .convoys
+            .are_shelled(is_hit_from(middle), &mut self.random);
         self.trucks_are_lost(lost, &[fires]);
+        self.shells_fall_on_the_finns(middle, fires);
+        self.shells_fall_on_the_soviets(middle, fires);
+    }
+
+    /// What one piece of a shelling does to the Finns around where it is aimed.
+    fn shells_fall_on_the_finns(&mut self, middle: Point, fires: EventId) {
+        let now = self.steps;
+        let (shells, area) = shells_in_a_piece();
+        let within = is_hit_from(middle);
+        let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         let (mut fell, mut hit) = (Vec::new(), Vec::new());
         for (number, unit) in self.units.iter_mut().enumerate() {
             let mut killed_here = [(0, 1); PLATOONS];
@@ -1763,6 +1782,13 @@ impl Sector {
         for which in hit {
             self.trace.is_also_because(Thing::Fight(who(which)), fires);
         }
+    }
+
+    /// What one piece of a shelling does to the Soviets around where it is aimed.
+    fn shells_fall_on_the_soviets(&mut self, middle: Point, fires: EventId) {
+        let (shells, area) = shells_in_a_piece();
+        let within = is_hit_from(middle);
+        let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         for index in 0..self.army.groups.len() {
             let group = &mut self.army.groups[index];
             if group.fights || !group.is_there() || !within(group.at) {
