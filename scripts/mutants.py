@@ -33,6 +33,7 @@ OUTCOMES = {"CaughtMutant": "caught", "MissedMutant": "survived", "Timeout": "ti
 JUDGED_LATER = (0, 2, 3, 124)
 # Where the steps find each other's work, and test-lock's judge.
 PLAN = Path("plan")
+SHARES = "shares.json"
 RESULTS = Path("results")
 JUDGE = Path("test-lock/plugins/test-lock/run.py")
 
@@ -74,16 +75,23 @@ def shares(count, machines, kind, seed):
     return shards, random.Random(seed).sample(range(shards), min(machines, shards))
 
 
+def mutated(folder, kind):
+    """What cargo-mutants is told to mutate: for a pull request, only the lines that it changes."""
+    changed = ["--in-diff", str(folder / "changes.diff")] if kind == "changed" else []
+    return ["--package", "simulation", *changed]
+
+
 def sharded(arguments, shard, shards):
     return [*arguments, "--sharding", "round-robin", "--shard", f"{shard}/{shards}"]
 
 
-def plan(folder, kind, machines, seed, run, arguments, listed=listed):
+def plan(folder, kind, machines, seed, run, listed=listed):
     """Write down every mutant that is going to be tested, and which machine tests which shard."""
+    arguments = mutated(folder, kind)
     count = len(listed(arguments))
     shards, taken = shares(count, machines, kind, seed)
     ids = [name for shard in taken for name in listed(sharded(arguments, shard, shards))]
-    save(folder / "shares.json", {"kind": kind, "arguments": arguments, "shards": shards, "taken": taken})
+    save(folder / SHARES, {"kind": kind, "shards": shards, "taken": taken})
     save(folder / "plan.json", {
         "format": 1, **run, "planned_at": now(), "jobs": {},
         "digests": {"Cargo.lock": hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest()},
@@ -97,12 +105,13 @@ def plan(folder, kind, machines, seed, run, arguments, listed=listed):
 
 def run(folder, machine, out):
     """Test the share of one machine, and note when it did."""
-    share = load(folder / "shares.json")
+    share = load(folder / SHARES)
     if machine >= len(share["taken"]):
         print("The other machines test every mutant of this run.")
         return 0
-    command = ["cargo", "mutants", *sharded(share["arguments"], share["taken"][machine], share["shards"]),
-               "--output", str(out)]
+    # The plan travels as a file, so only numbers are taken from it into the command.
+    shard, shards = int(share["taken"][machine]), int(share["shards"])
+    command = ["cargo", "mutants", *sharded(mutated(folder, share["kind"]), shard, shards), "--output", str(out)]
     environment = dict(os.environ)
     if share["kind"] == "changed":
         # The other jobs of the pull request run the tests without a mutation.
@@ -168,16 +177,14 @@ def main():
     if step == "run":
         return run(PLAN, int(os.environ["PART"]), RESULTS)
     if step == "score":
-        return score(PLAN, RESULTS, JUDGE, identity(load(PLAN / "shares.json")["kind"]))
+        return score(PLAN, RESULTS, JUDGE, identity(load(PLAN / SHARES)["kind"]))
     kind = os.environ["MUTANTS"]
-    arguments = ["--package", "simulation"]
     PLAN.mkdir()
     if kind == "changed":
-        diff = PLAN / "changes.diff"
-        diff.write_bytes(subprocess.run(["git", "diff", "HEAD^1", "HEAD"], check=True, capture_output=True).stdout)
-        arguments += ["--in-diff", str(diff)]
+        diff = subprocess.run(["git", "diff", "HEAD^1", "HEAD"], check=True, capture_output=True).stdout
+        (PLAN / "changes.diff").write_bytes(diff)
     # Every machine of a run reads the same shares, so the run's number only has to differ between runs.
-    plan(PLAN, kind, int(os.environ["MACHINES"]), os.environ["GITHUB_RUN_ID"], identity(kind), arguments)
+    plan(PLAN, kind, int(os.environ["MACHINES"]), os.environ["GITHUB_RUN_ID"], identity(kind))
     return 0
 
 

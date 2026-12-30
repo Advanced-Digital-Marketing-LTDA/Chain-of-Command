@@ -48,8 +48,8 @@ def a_run(kind, count, machines, seed):
             folder = Path("plan")
             folder.mkdir()
             with contextlib.redirect_stdout(io.StringIO()):
-                mutants.plan(folder, kind, machines, seed, RUN, ["--package", "simulation"], lister(count))
-            share = mutants.load(folder / "shares.json")
+                mutants.plan(folder, kind, machines, seed, RUN, lister(count))
+            share = mutants.load(folder / mutants.SHARES)
             shares = [lister(count)(mutants.sharded([], shard, share["shards"])) for shard in share["taken"]]
             yield folder, shares
         finally:
