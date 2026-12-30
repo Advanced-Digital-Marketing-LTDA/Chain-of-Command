@@ -129,6 +129,16 @@ impl Session {
     /// Plays this much real time. If something needs the player, it stops there and drops to normal
     /// speed. If the player falls, they are someone else at once, and the War waits until they are ready.
     pub fn advance(&mut self, real_seconds: f64) -> Vec<Alert> {
+        self.advance_while(real_seconds, || true)
+    }
+
+    /// The same, but it stops after any step once there is no more time to work on the War. What it hasn't
+    /// played by then is dropped, so a War that takes too long for its speed goes slower.
+    pub fn advance_while(
+        &mut self,
+        real_seconds: f64,
+        mut has_time: impl FnMut() -> bool,
+    ) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
             let alerts = self.front.step();
             if self.front.replaces_the_fallen() {
@@ -138,6 +148,9 @@ impl Session {
             if !alerts.is_empty() {
                 self.clock.slow_down();
                 return alerts;
+            }
+            if !has_time() {
+                break;
             }
         }
         Vec::new()

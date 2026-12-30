@@ -78,7 +78,7 @@ impl Line {
 
 impl Battle {
     pub(crate) fn floor(&self, spot: Spot) -> f32 {
-        if self.works.cover_at(spot) == Cover::Trench {
+        if self.works.dug_in_at(spot) == Some(Cover::Trench) {
             IN_A_TRENCH
         } else {
             0.0
