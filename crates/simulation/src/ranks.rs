@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{ATTACK, Battle, NEAREST_START, pace};
 use crate::footwork::{FASTEST, LOOKS_WITHIN, March, RUSHES_WITHIN, Stance, Stride};
+use crate::people::{Class, Event, Owner, Person, Sample, Seen};
 use crate::scene::Standing;
 use crate::sector::Sector;
 use crate::tank::DRIVE;
@@ -31,6 +32,7 @@ type Who = (Side, usize);
 /// A man or a tank on the way to the place where the sector has him.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Marcher {
+    person: Person,
     /// His place in the ranks.
     place: usize,
     was: Point,
@@ -48,6 +50,7 @@ struct Marcher {
 impl Marcher {
     fn stands(place: usize, at: Point, since: u64) -> Self {
         Self {
+            person: Person::default(),
             place,
             was: at,
             at,
@@ -158,8 +161,33 @@ pub struct Others {
     pub strides: Vec<(f32, f32)>,
 }
 
-/// Those of a fight or a group with where they are on the map.
-pub(crate) type Places = (Vec<Point>, Vec<Point>);
+/// Who is where on the map.
+pub(crate) type Placed = (Person, Point);
+/// The men and the tanks of a fight or a group.
+pub(crate) type Places = (Vec<Placed>, Vec<Placed>);
+
+/// Whose men and tanks, by their place in the ranks, are too far off to be told apart.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Held {
+    who: Who,
+    men: Vec<(usize, Person)>,
+    tanks: Vec<(usize, Person)>,
+}
+
+impl Held {
+    fn of(rank: &Rank) -> Self {
+        let places = |all: &[Marcher]| all.iter().map(|it| (it.place, it.person)).collect();
+        Self {
+            who: rank.who(),
+            men: places(&rank.men),
+            tanks: places(&rank.tanks),
+        }
+    }
+
+    fn everyone(&self) -> impl Iterator<Item = Person> {
+        self.men.iter().chain(&self.tanks).map(|one| one.1)
+    }
+}
 
 /// Those who go over to other groups, by their side.
 #[derive(Default)]
@@ -244,20 +272,23 @@ impl Rank {
     fn places(mut self, now: u64) -> Places {
         let all = |of: &mut Vec<Marcher>| {
             of.sort_by_key(|it| it.place);
-            of.iter().map(|it| it.now(now, 0.0)).collect()
+            of.iter().map(|it| (it.person, it.now(now, 0.0))).collect()
         };
         (all(&mut self.men), all(&mut self.tanks))
     }
 
     /// These join it where they are, and take the first free places.
     fn is_joined_by(&mut self, (men, tanks): Places, now: u64) {
-        let joins = |all: &mut Vec<Marcher>, new: Vec<Point>, gaps: &[usize]| {
-            for at in new {
+        let joins = |all: &mut Vec<Marcher>, new: Vec<Placed>, gaps: &[usize]| {
+            for (person, at) in new {
                 let is_free = |place: &usize| {
                     !gaps.contains(place) && all.iter().all(|it| it.place != *place)
                 };
                 let place = (0..).find(is_free).expect("there is always another place");
-                all.push(Marcher::stands(place, at, now));
+                all.push(Marcher {
+                    person,
+                    ..Marcher::stands(place, at, now)
+                });
             }
         };
         joins(&mut self.men, men, &self.formation.gaps);
@@ -269,7 +300,7 @@ impl Rank {
 fn go(
     before: &[Marcher],
     places: impl Iterator<Item = Standing>,
-    joining: &mut Vec<Point>,
+    joining: &mut Vec<Placed>,
     (furthest, stride): (f32, impl Fn((Point, Stance), Standing) -> Stride),
     now: u64,
 ) -> Vec<Marcher> {
@@ -277,13 +308,17 @@ fn go(
     let goes = |place: Standing| {
         let known = before.iter().find(|it| it.place == place.place).copied();
         let from = known.unwrap_or_else(|| {
-            let away = |it: &Point| it.distance(place.at);
+            let away = |it: &Placed| it.1.distance(place.at);
             let all = joining.iter().enumerate();
             let nearest = all.min_by(|a, b| away(a.1).total_cmp(&away(b.1)));
             let nearest = nearest.map(|(index, _)| index);
             let joins = nearest.map(|index| joining.swap_remove(index));
-            let from = joins.or(first).unwrap_or(place.at);
-            Marcher::stands(place.place, from, now)
+            let (person, from) =
+                joins.unwrap_or_else(|| (Person::default(), first.unwrap_or(place.at)));
+            Marcher {
+                person,
+                ..Marcher::stands(place.place, from, now)
+            }
         });
         let here = (from.now(now, 0.0), from.stance(now, 0.0));
         from.takes(stride(here, place), furthest, now)
@@ -293,13 +328,13 @@ fn go(
 
 /// The Soviets and the men of the platoon who still stand in a battle.
 pub(crate) fn left_in(battle: &Battle, site: &Site) -> [Places; 2] {
-    let men_who = |is_its: fn(Role) -> bool| -> Vec<Point> {
+    let men_who = |is_its: fn(Role) -> bool| -> Vec<Placed> {
         let its = battle.men_left().filter(|man| is_its(man.role));
-        its.map(|man| site.point(man.spot)).collect()
+        its.map(|man| (man.person, site.point(man.spot))).collect()
     };
     let tanks = battle
         .tanks_left()
-        .map(|tank| site.point(tank.spot))
+        .map(|tank| (tank.person, site.point(tank.spot)))
         .collect();
     [
         (men_who(Role::is_soviet), tanks),
@@ -310,8 +345,8 @@ pub(crate) fn left_in(battle: &Battle, site: &Site) -> [Places; 2] {
 /// Soviets who have left a battle, and in which direction they go on.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Departed {
-    pub men: Vec<(Spot, bool)>,
-    pub tanks: Vec<(Spot, bool)>,
+    pub men: Vec<(Person, Spot, bool)>,
+    pub tanks: Vec<(Person, Spot, bool)>,
 }
 
 impl Sector {
@@ -333,6 +368,57 @@ impl Sector {
 }
 
 impl Front {
+    /// Everyone in the ranks now, and everyone who is too far off to be told apart.
+    pub(crate) fn everyone_in_the_ranks(&self) -> impl Iterator<Item = Sample> {
+        let step = self.sector.steps();
+        let ranks = self.ranks.iter().flat_map(move |rank| {
+            let (side, number) = rank.who();
+            let seen = if rank.is_seen {
+                Seen::Drawn
+            } else {
+                Seen::Unseen
+            };
+            let sample = move |class| {
+                move |it: &Marcher| Sample {
+                    person: it.person,
+                    at: it.now(step, 0.0),
+                    class,
+                    fallen: false,
+                    owner: Owner::Ranks(side, number),
+                    seen,
+                }
+            };
+            let men = rank.men.iter().map(sample(Class::Man));
+            men.chain(rank.tanks.iter().map(sample(Class::Tank)))
+        });
+        let held = self.held.iter().flat_map(move |held| {
+            let (side, number) = held.who;
+            let at = self.sector.formation_by_name(held.who).at;
+            let sample = move |class| {
+                move |it: &(usize, Person)| Sample {
+                    person: it.1,
+                    at,
+                    class,
+                    fallen: false,
+                    owner: Owner::Ranks(side, number),
+                    seen: Seen::FarOff,
+                }
+            };
+            let men = held.men.iter().map(sample(Class::Man));
+            men.chain(held.tanks.iter().map(sample(Class::Tank)))
+        });
+        ranks.chain(held)
+    }
+
+    /// Those in the ranks who have no name yet are given one.
+    pub(crate) fn names_the_ranks(&mut self, mut name: impl FnMut(&mut Person)) {
+        for rank in &mut self.ranks {
+            for it in rank.men.iter_mut().chain(&mut rank.tanks) {
+                name(&mut it.person);
+            }
+        }
+    }
+
     /// Everyone near the player who is in no fight man by man, so far into this step.
     pub fn others(&self, part: f32) -> Vec<Others> {
         let step = self.sector.steps();
@@ -394,11 +480,30 @@ impl Front {
         let before = std::mem::take(&mut self.ranks);
         let mut joining = self.who_goes_over(&before, &there, &real);
         let holes = self.holes();
+        // Groups that are no more have nobody left to hold.
+        let held = std::mem::take(&mut self.held).into_iter();
+        let (held, gone): (Vec<_>, Vec<_>) = held.partition(|it| there.contains(&it.who));
+        self.held = held;
+        self.have_left(gone.iter().flat_map(Held::everyone));
         for who in there {
             let formation = self.formation(who);
             let known = before.iter().find(|rank| rank.who() == who);
             let is_real = real.contains(&who);
             if is_real && known.is_none() || formation.at.distance(here) > WITHIN {
+                match known {
+                    Some(rank) if !is_real => self.holds(Held::of(rank), &formation),
+                    Some(_) => {}
+                    // Those who are fought man by man from now on are others.
+                    None => {
+                        if let Some(held) = self.held_no_longer(who) {
+                            if is_real {
+                                self.have_left(held.everyone());
+                            } else {
+                                self.holds(held, &formation);
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             let rank = known.cloned().unwrap_or(Rank {
@@ -420,19 +525,70 @@ impl Front {
                     holes: &holes,
                     formation: &formation,
                 };
-                Rank {
+                let mut rank = Rank {
                     was_at: march.from,
                     ..rank.goes_after(joining.of(who.0), &march)
+                };
+                if known.is_none() {
+                    self.holds_no_more(&mut rank);
                 }
+                rank
             };
             let is_seen = is_real || self.is_in_sight(&new);
             self.ranks.push(Rank { is_seen, ..new });
         }
         for side in [Side::Finns, Side::Soviets] {
-            for there in std::mem::take(&mut joining.of(side).0) {
-                self.sector.fell_on_his_way(side, there);
+            for (person, there) in std::mem::take(&mut joining.of(side).0) {
+                self.sector.fell_on_his_way(side, person, there);
             }
         }
+    }
+
+    /// These are too far off now to be told apart. Whoever has no place any more has gone.
+    fn holds(&mut self, mut held: Held, formation: &Formation) {
+        let men: Vec<usize> = formation.ranks().map(|it| it.place).collect();
+        let tanks: Vec<usize> = formation.tank_ranks().map(|it| it.place).collect();
+        let mut gone = Vec::new();
+        for (all, places) in [(&mut held.men, men), (&mut held.tanks, tanks)] {
+            let (stays, goes): (Vec<_>, Vec<_>) =
+                all.iter().partition(|one| places.contains(&one.0));
+            *all = stays;
+            gone.extend(goes.iter().map(|one| one.1));
+        }
+        self.have_left(gone);
+        self.held.retain(|it| it.who != held.who);
+        self.held.push(held);
+    }
+
+    fn held_no_longer(&mut self, who: Who) -> Option<Held> {
+        let index = self.held.iter().position(|it| it.who == who)?;
+        Some(self.held.swap_remove(index))
+    }
+
+    /// These are gone for good.
+    fn have_left(&mut self, people: impl IntoIterator<Item = Person>) {
+        if let Some(log) = &mut self.log {
+            log.extend(people.into_iter().map(Event::Left));
+        }
+    }
+
+    /// Whoever was held is who they were.
+    fn holds_no_more(&mut self, rank: &mut Rank) {
+        let Some(held) = self.held_no_longer(rank.who()) else {
+            return;
+        };
+        let are = |all: &mut [Marcher], held: &[(usize, Person)]| {
+            for it in all.iter_mut().filter(|it| it.person == Person::default()) {
+                let known = held.iter().find(|one| one.0 == it.place);
+                it.person = known.map(|one| one.1).unwrap_or_default();
+            }
+        };
+        are(&mut rank.men, &held.men);
+        are(&mut rank.tanks, &held.tanks);
+        // Someone from another group may have their place by now.
+        let back = rank.men.iter().chain(&rank.tanks);
+        let back: Vec<Person> = back.map(|it| it.person).collect();
+        self.have_left(held.everyone().filter(|person| !back.contains(person)));
     }
 
     /// Where shells have left holes around the platoon, on the map.
@@ -493,12 +649,12 @@ impl Front {
             }
             let tanks = rank.tanks.iter();
             let tanks = tanks.filter(|tank| !tanks_left.contains(&tank.place));
-            let tanks = tanks.map(|it| it.now(now, 0.0));
+            let tanks = tanks.map(|it| (it.person, it.now(now, 0.0)));
             joining.of(who.0).1.extend(tanks);
             for man in rank.men.iter().filter(|man| !left.contains(&man.place)) {
                 let at = man.now(now, 0.0);
-                if !self.sector.fell_there(who, man.place, at) {
-                    joining.of(who.0).0.push(at);
+                if !self.sector.fell_there(who, man.place, man.person, at) {
+                    joining.of(who.0).0.push((man.person, at));
                 }
             }
         }
@@ -558,13 +714,14 @@ impl Front {
             return;
         }
         let who = (Side::Soviets, group);
-        let men = departed.men.iter().map(|(spot, _)| site.point(*spot));
-        let tanks = departed.tanks.iter().map(|(spot, _)| site.point(*spot));
+        let placed = |it: &(Person, Spot, bool)| (it.0, site.point(it.1));
+        let men = departed.men.iter().map(placed);
+        let tanks = departed.tanks.iter().map(placed);
         self.go_back_to_the_ranks(who, (men.collect(), tanks.collect()));
         let rank = self.ranks.last_mut().expect("they have just joined it");
-        let walk_on = |all: &mut [Marcher], departed: &[(Spot, bool)], pace: f32| {
+        let walk_on = |all: &mut [Marcher], departed: &[(Person, Spot, bool)], pace: f32| {
             let new = all.len() - departed.len();
-            for (it, (spot, goes_home)) in all[new..].iter_mut().zip(departed) {
+            for (it, (_, spot, goes_home)) in all[new..].iter_mut().zip(departed) {
                 let metres = pace * UnitBattle::PIECE as f32;
                 let on = if *goes_home { -metres } else { metres };
                 it.at = site.point(Spot::new(spot.x, spot.z + on));
@@ -581,8 +738,11 @@ impl Front {
         let shot = self.sector.decides(shooter, What::ShootsAt(hit.number));
         self.sector.trace.has_acted();
         let who = (Side::Soviets, hit.number);
-        if let Some(rank) = self.ranks.iter_mut().find(|rank| rank.who() == who) {
-            rank.men.retain(|man| man.place != hit.place);
+        let mut person = Person::default();
+        if let Some(rank) = self.ranks.iter_mut().find(|rank| rank.who() == who)
+            && let Some(index) = rank.men.iter().position(|man| man.place == hit.place)
+        {
+            person = rank.men.remove(index).person;
         }
         let of_a_neighbour = |it: &&mut crate::Neighbour| it.who().contains(&who);
         let battle = if self.met == Some(hit.number) && !self.awaits_a_wave() {
@@ -594,9 +754,9 @@ impl Front {
         if let Some(battle) = battle {
             battle.loses_one_who_left();
             self.sector
-                .lie_where_they_fell(std::iter::once((true, hit.at)));
+                .lie_where_they_fell(std::iter::once((true, person, hit.at)));
         } else {
-            self.sector.is_shot(hit, &[shot]);
+            self.sector.is_shot(hit, person, &[shot]);
         }
     }
 
@@ -619,7 +779,10 @@ impl Front {
         self.band_goes_back(group);
         self.counts_who_waits();
         if let Some((men, tanks)) = self.takes_from_the_ranks((Side::Soviets, group)) {
-            let spots = |all: Vec<Point>| all.into_iter().map(|at| self.site.spot(at)).collect();
+            let spots = |all: Vec<Placed>| {
+                let spot = |(person, at)| (person, self.site.spot(at));
+                all.into_iter().map(spot).collect()
+            };
             self.war.battle.comes_from = spots(men);
             self.war.battle.tanks_come_from = spots(tanks);
         }

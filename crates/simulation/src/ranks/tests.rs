@@ -1,5 +1,8 @@
+use proptest::prelude::*;
+
 use super::*;
 use crate::day::NOON;
+use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
 use crate::war::steps_in;
 use crate::{Answer, Command, Seat};
@@ -43,9 +46,13 @@ fn on_their_way() -> Front {
     front
 }
 
+/// Whether each of these has one of those at his place to himself.
 fn are_all_among(some: &[Point], all: &[Point]) -> bool {
-    let is_there = |it: &Point| all.iter().any(|other| other.distance(*it) < 0.1);
-    some.iter().all(is_there)
+    let mut free = all.to_vec();
+    some.iter().all(|it| {
+        let at = free.iter().position(|other| other.distance(*it) < 0.1);
+        at.map(|at| free.swap_remove(at)).is_some()
+    })
 }
 
 fn places(front: &Front, part: f32) -> Vec<Point> {
@@ -55,6 +62,7 @@ fn places(front: &Front, part: f32) -> Vec<Point> {
 }
 
 fn sum_of_ways(before: &[Point], after: &[Point]) -> f32 {
+    assert_eq!(before.len(), after.len());
     let ways = before.iter().zip(after).map(|(a, b)| a.distance(*b));
     ways.fold(0.0, f32::max)
 }
@@ -228,7 +236,8 @@ fn whoever_falls_as_a_fight_begins_lies_where_he_was() {
     let first = its.into_iter().find(|man| man.role.is_soviet());
     first.expect("they attack").fallen = true;
     let was: Vec<Spot> = (0..50).map(|man| Spot::new(man as f32, -90.0)).collect();
-    battle.begins_from(Side::Soviets, (&was, &[]));
+    let there: Vec<_> = was.iter().map(|at| (Person::default(), *at)).collect();
+    battle.begins_from(Side::Soviets, (&there, &[]));
     let men = battle.fighters.iter().filter(|man| man.role.is_soviet());
     assert!(men.map(|man| man.spot).eq(was));
 }
@@ -241,13 +250,13 @@ fn a_platoon_that_the_player_takes_over_begins_where_it_is_and_is_there_once() {
     let (_, number) = near.who();
     let mut men = near.clone().places(front.sector.steps()).0;
     for man in &mut men {
-        man.north -= 30.0;
+        man.1.north -= 30.0;
     }
     front.takes_from_the_ranks((Side::Finns, number));
     front.go_back_to_the_ranks((Side::Finns, number), (men.clone(), Vec::new()));
     front.take(Seat::Platoon(number / PLATOONS, number % PLATOONS));
     let leader = front.site.point(front.war.battle().leader().spot);
-    assert!(leader.distance(men[0]) < 0.1);
+    assert!(leader.distance(men[0].1) < 0.1);
     let is_drawn = |front: &Front, number: usize| {
         let all = front.others(0.0);
         let mut finns = all.iter().filter(|it| it.formation.side == Side::Finns);
@@ -328,8 +337,8 @@ fn with_departed() -> Front {
     front.war.step();
     assert!(places(&front, 0.0).is_empty());
     let gone = vec![
-        (Spot::new(3.0, -90.0), true),
-        (Spot::new(-3.0, 50.0), false),
+        (Person::default(), Spot::new(3.0, -90.0), true),
+        (Person::default(), Spot::new(-3.0, 50.0), false),
     ];
     let departed = Departed {
         men: gone.clone(),
@@ -385,7 +394,7 @@ fn soviets_near(front: &Front) -> (Vec<Point>, Vec<Point>) {
     let fights = front.neighbours().iter().map(|it| (it.battle(), it.site()));
     let own = (front.war().battle(), front.site());
     for (battle, site) in fights.chain(bands).chain([own]) {
-        alive.extend(left_in(battle, site)[0].0.clone());
+        alive.extend(left_in(battle, site)[0].0.iter().map(|it| it.1));
         let men = battle.fighters().iter().filter(|man| man.fallen);
         fallen.extend(men.map(|man| site.point(man.spot)));
     }
@@ -432,4 +441,186 @@ fn no_soviet_near_the_player_ever_vanishes_or_jumps() {
         all.map(|it| it.join().expect("nobody vanished"))
     });
     assert!(fought.iter().all(|seconds| *seconds > 60), "{fought:?}");
+}
+
+/// Every way in which the player can come to stand in front of a scene.
+#[derive(Clone, Copy, Debug)]
+enum Arrives {
+    AsANewPlatoonLeader,
+    AsANewSquadLeader,
+    FromTheSector,
+    /// So many leaders have fallen one after another, and the player is further off each time.
+    InsteadOfTheFallen(usize),
+    OnANewDay,
+}
+
+/// The player who has just arrived, unless nobody was left to be or the battle was over.
+fn arrives(seed: u64, how: Arrives) -> Option<Front> {
+    match how {
+        Arrives::AsANewPlatoonLeader => Some(Front::new(seed)),
+        Arrives::AsANewSquadLeader => Some(Front::of_a_squad_leader(seed)),
+        Arrives::FromTheSector => {
+            let mut front = Front::of_a_general(seed);
+            front.step();
+            front.take(Seat::Platoon(front.platoon.0, front.platoon.1));
+            Some(front)
+        }
+        Arrives::InsteadOfTheFallen(leaders) => {
+            let mut front = Front::new(seed);
+            for _ in 0..leaders {
+                front.war.battle.fighters[0].fallen = true;
+                if !front.replaces_the_fallen() {
+                    return None;
+                }
+            }
+            Some(front)
+        }
+        Arrives::OnANewDay => {
+            let mut front = Front::new(seed);
+            while front.war.ending().is_none() {
+                front.step();
+            }
+            let is_tomorrow = front.winner().is_none() && front.next_day();
+            (is_tomorrow && front.winner().is_none()).then_some(front)
+        }
+    }
+}
+
+/// The groups that are drawn, and how many men each has.
+fn drawn(front: &Front) -> Vec<(Who, usize)> {
+    let all = front.others(0.0).into_iter().map(|it| it.formation);
+    all.map(|it| ((it.side, it.number), it.men)).collect()
+}
+
+/// The groups that are close enough and can be seen, and so have a reason to be drawn.
+fn in_view(front: &Front) -> Vec<Who> {
+    let (here, real) = (front.player_at(), front.real_ones());
+    let all = front.sector.everyone_there().into_iter();
+    let all = all.filter(|who| !real.contains(who));
+    all.filter(|who| {
+        let at = front.formation(*who).at;
+        let is_seen = who.0 == Side::Finns || front.sector.any_finn_sees(at);
+        is_seen && at.distance(here) <= WITHIN
+    })
+    .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 20, ..Default::default() })]
+
+    /// Whoever is in view when the player arrives is drawn at once, and not when the sector goes on.
+    #[test]
+    fn nobody_appears_in_a_batch_after_the_player_has_arrived(
+        seed: u64,
+        how in prop_oneof![
+            Just(Arrives::AsANewPlatoonLeader),
+            Just(Arrives::AsANewSquadLeader),
+            Just(Arrives::FromTheSector),
+            (1..30_usize).prop_map(Arrives::InsteadOfTheFallen),
+            Just(Arrives::OnANewDay),
+        ],
+    ) {
+        let Some(mut front) = arrives(seed, how) else {
+            return Ok(());
+        };
+        let (before, could_be_drawn) = (drawn(&front), in_view(&front));
+        front.step();
+        while !front.sector.steps().is_multiple_of(PIECE) {
+            front.step();
+        }
+        for (who, men) in drawn(&front) {
+            if could_be_drawn.contains(&who) {
+                let was = before.iter().find(|it| it.0 == who).map_or(0, |it| it.1);
+                prop_assert!(men <= was, "{how:?}: {who:?} had {was} men and has {men}");
+            }
+        }
+    }
+}
+
+/// The names of the Soviets near the player who still stand, and whether each is fought man by man.
+fn names_of_the_soviets(front: &Front) -> Vec<(Person, bool)> {
+    let fought: Vec<Person> = front
+        .bands
+        .iter()
+        .flat_map(|it| it.battle().men_left().filter(|man| man.role.is_soviet()))
+        .map(|man| man.person)
+        .collect();
+    let in_ranks = front.ranks.iter().filter(|it| it.who().0 == Side::Soviets);
+    let in_ranks = in_ranks.flat_map(|it| it.men.iter().map(|man| (man.person, false)));
+    let mut all: Vec<_> = in_ranks
+        .chain(fought.into_iter().map(|person| (person, true)))
+        .collect();
+    all.sort();
+    all
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+    /// Whoever becomes real and goes back again is the same man all along.
+    #[test]
+    fn men_keep_their_names_when_they_become_real_and_go_back(
+        metres in 20.0..400.0f32,
+        men in 1usize..60,
+    ) {
+        let mut front = with_soviets(metres, men);
+        front.names_everyone();
+        let names = |all: &[(Person, bool)]| all.iter().map(|it| it.0).collect::<Vec<_>>();
+        let before = names_of_the_soviets(&front);
+        front.looks_for_bands();
+        let real = names_of_the_soviets(&front);
+        prop_assume!(real.iter().any(|it| it.1));
+        prop_assert_eq!(names(&real), names(&before));
+        front.leaves_the_bands();
+        prop_assert_eq!(names_of_the_soviets(&front), before);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+    /// Whoever is too far off to be told apart is who he was when he comes back, and whoever has no
+    /// place any more has left.
+    #[test]
+    fn whoever_comes_back_from_far_off_is_who_he_was(
+        metres in 20.0..400.0f32,
+        men in 1usize..60,
+        lost in 0usize..60,
+        far in 2_000.0..3_000.0f32,
+        is_noticed: bool,
+    ) {
+        let mut front = with_soviets(metres, men);
+        front.names_everyone();
+        front.watch();
+        let mut watch = Watch::default();
+        let mut look = |front: &mut Front, step| {
+            front.names_everyone();
+            let events = front.take_events();
+            let faults = watch.look(step, &front.everyone(), &events);
+            faults.into_iter().filter(|it| !matches!(it, Fault::Jumped(..))).collect::<Vec<_>>()
+        };
+        let soviets = |front: &Front| -> Vec<Person> {
+            let all = front.everyone_in_the_ranks();
+            let all = all.filter(|it| matches!(it.owner, Owner::Ranks(Side::Soviets, _)));
+            all.map(|it| it.person).collect()
+        };
+        let before = soviets(&front);
+        prop_assert_eq!(look(&mut front, 0), vec![]);
+        front.sector.army.groups[0].at.east += far;
+        front.ranks_go_on();
+        prop_assert_eq!(look(&mut front, 1), vec![]);
+        let left = men - lost.min(men);
+        front.sector.army.groups[0].men = left;
+        if is_noticed {
+            front.ranks_go_on();
+            prop_assert_eq!(look(&mut front, 2), vec![]);
+            prop_assert_eq!(soviets(&front).len(), left);
+        }
+        front.sector.army.groups[0].at.east -= far;
+        front.ranks_go_on();
+        prop_assert_eq!(look(&mut front, 3), vec![]);
+        let after = soviets(&front);
+        prop_assert_eq!(after.len(), left);
+        prop_assert!(after.iter().all(|it| before.contains(it)));
+    }
 }
