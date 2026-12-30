@@ -14,7 +14,7 @@ use crate::tank::{Model, STAYS_ENGAGED};
 use crate::terrain::Point;
 use crate::trace::{What, Who};
 use crate::war::steps_in;
-use crate::{Place, SeededRandom, Spot};
+use crate::{Place, SeededRandom, Side, Spot};
 
 /// A 37 mm shell with its case and its part of the crate, in kg.
 const ITS_SHELL_WEIGHS: f32 = 2.0;
@@ -24,12 +24,12 @@ const RELOAD: u64 = steps_in(5);
 /// distance.
 const STOPS: f32 = 0.15;
 /// How much of that is left against a T-28, with armor twice as thick.
-const AGAINST_A_MEDIUM_TANK: f32 = 0.6;
+pub(crate) const AGAINST_A_MEDIUM_TANK: f32 = 0.6;
 /// The same for tanks that the sector doesn't tell apart. Three of ten are medium ones.
-const AGAINST_ANY_TANK: f32 = 0.7 + 0.3 * AGAINST_A_MEDIUM_TANK;
+pub(crate) const AGAINST_ANY_TANK: f32 = 0.7 + 0.3 * AGAINST_A_MEDIUM_TANK;
 /// How far a high-explosive shell throws its splinters compared with one of 76 mm, and how far it falls
 /// from what it is aimed at, at most.
-const THROWS: f32 = 0.45;
+pub(crate) const THROWS: f32 = 0.45;
 const MISSES_BY: f32 = 5.0;
 /// Nobody this close to the gun or to a Finn is shelled, in metres.
 const TOO_CLOSE: f32 = 20.0;
@@ -104,7 +104,7 @@ impl TankGun {
 }
 
 /// Chance that a round stops a light tank this far away.
-fn stops_at(metres: f32) -> f32 {
+pub(crate) fn stops_at(metres: f32) -> f32 {
     STOPS * (1.0 - metres / FURTHEST_SHELL).max(0.0)
 }
 
@@ -132,12 +132,14 @@ impl Battle {
         let away = |spot: Spot| spot.distance(TankGun::SPOT);
         let is_ahead = |spot: Spot| spot.z < TankGun::SPOT.z && away(spot) <= sight;
         let own = self.tanks.iter().enumerate();
-        let own = own.filter(|(_, tank)| tank.runs());
+        let own = own.filter(|(_, tank)| tank.runs() && tank.is_soviet());
         let own = own.map(|(index, tank)| (None, index, tank.model, tank.spot));
         let far = self.crossfire.hard.iter();
         let far = far.filter_map(|(fight, what, spot)| match what {
-            Hard::Tank(index, model) => Some((Some(*fight), *index, *model, *spot)),
-            Hard::Gun => None,
+            Hard::Tank(index, model) if model.side() == Side::Soviets => {
+                Some((Some(*fight), *index, *model, *spot))
+            }
+            Hard::Tank(..) | Hard::Gun => None,
         });
         own.chain(far)
             .filter(|it| is_ahead(it.3))
@@ -151,11 +153,7 @@ impl Battle {
             gun.fires(now);
         }
         self.is_seen_shelling(TankGun::SPOT, spot, now);
-        let left = match model {
-            Model::T26 => 1.0,
-            Model::T28 => AGAINST_A_MEDIUM_TANK,
-        };
-        if !random.chance(stops_at(spot.distance(TankGun::SPOT)) * left) {
+        if !random.chance(stops_at(spot.distance(TankGun::SPOT)) * model.lets_through()) {
             return;
         }
         if fight.is_some() {
@@ -310,7 +308,7 @@ impl Sector {
                     self.duels(index, target, crew);
                 }
                 None if gun.high_explosive > 0
-                    && self.gun_shells_infantry(at, (MISSES_BY, THROWS), crew) =>
+                    && self.gun_shells_infantry(at, (MISSES_BY, THROWS), who(crew)) =>
                 {
                     self.tank_guns[index].1.high_explosive -= 1;
                     self.tank_guns[index].1.fires(now);
@@ -358,7 +356,7 @@ impl Sector {
     }
 
     /// One tank of this group is stopped, wherever it is.
-    fn loses_a_tank(&mut self, group: usize) {
+    pub(crate) fn loses_a_tank(&mut self, group: usize) {
         self.army.groups[group].tanks -= 1;
         for platoon in self.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
             platoon.sees_a_tank_stopped(group);
@@ -368,6 +366,8 @@ impl Sector {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Role;
     use crate::battle::Weapon;
@@ -736,5 +736,17 @@ mod tests {
         platoon.by_hand = true;
         sector.tank_guns_fire();
         assert!(sector.far_shells.is_empty());
+    }
+
+    proptest! {
+        #[test]
+        fn a_gun_never_fires_at_finnish_tanks(x in -40.0..40.0_f32, ahead in 1.0..900.0_f32, seed: u64) {
+            let fired = |model| {
+                let gun = duel(model, Spot::new(x, LINE - ahead), seed).0.works.tank_gun;
+                gun.unwrap().armor_piercing < TankGun::ARMOR_PIERCING
+            };
+            prop_assert!(!fired(Model::Vickers));
+            prop_assert!(fired(Model::T26));
+        }
     }
 }

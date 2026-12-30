@@ -36,6 +36,9 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.guns.shells`: CallsShells, GunsAreSupplied, DepotsAreFilled, DayBegins
 - `sector.holders.sides`: TakesPoint
 - `sector.leaders`: DayBegins
+- `sector.tank_companies[].dispatches.answer`: OrderArrives
+- `sector.tank_companies[].tanks`: Fares
+- `sector.tank_companies`: Arrives
 - `sector.tank_guns[][].lost`: TankGunIsLost
 - `sector.units[].dispatches.answer`: OrderArrives, Obeys, Refuses
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
@@ -88,6 +91,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.holders.land`
 - `sector.known_holders.land`
 - `sector.land`
+- `sector.tank_companies[].dispatches.land`
 - `sector.units[].dispatches.land`
 - `sector.units[].in_charge.officer.skills.judgement`
 - `sector.units[].in_charge.officer.skills.leading`
@@ -120,6 +124,7 @@ The trace uses none.
 - `general.random.state`
 - `random.state`
 - `sector.random.state`
+- `sector.tank_companies[].dispatches.random.state`
 - `sector.units[].dispatches.random.state`
 - `war.battle.fighters[].rhythm`
 - `war.dispatches.random.state`
@@ -512,6 +517,17 @@ Who attacks whom, every loss and the end of it are noted.
 
 Each one that is written, arrives or is lost is noted.
 
+- `sector.tank_companies[].dispatches.engineers`
+- `sector.tank_companies[].dispatches.men`
+- `sector.tank_companies[].dispatches.orders[].arrives_at`
+- `sector.tank_companies[].dispatches.orders[].carrier`
+- `sector.tank_companies[].dispatches.orders[].event`
+- `sector.tank_companies[].dispatches.orders[].leaves_at`
+- `sector.tank_companies[].dispatches.orders[].task`
+- `sector.tank_companies[].dispatches.orders[].written_at`
+- `sector.tank_companies[].dispatches.radio`
+- `sector.tank_companies[].dispatches.reports`
+- `sector.tank_companies[].dispatches.reserve`
 - `sector.units[].asked_for_supplies`
 - `sector.units[].dispatches.engineers`
 - `sector.units[].dispatches.engineers.arrives_at`
@@ -824,6 +840,11 @@ Every move that is decided is noted.
 - `sector.dead.in_the_ranks[][].north`
 - `sector.guns.missions[].at.east`
 - `sector.guns.missions[].at.north`
+- `sector.tank_companies[].at.east`
+- `sector.tank_companies[].at.north`
+- `sector.tank_companies[].way[].east`
+- `sector.tank_companies[].way[].north`
+- `sector.tank_companies[].way`
 - `sector.tank_guns[][].east`
 - `sector.tank_guns[][].north`
 - `sector.units[].platoons[].at.east`

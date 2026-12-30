@@ -35,6 +35,7 @@ fn name(who: Who) -> String {
             let platoon = name(Who::Platoon(unit, platoon));
             format!("{} Squad, {platoon}", ordinal(squad))
         }
+        Who::Tanks(company) => format!("{} Tank Company", ordinal(company)),
         Who::SovietCommander => "The Soviet commander".into(),
         Who::Soviets(group) => format!("Soviet group {}", group + 1),
     }
@@ -44,7 +45,7 @@ fn name(who: Who) -> String {
 fn level(who: Who) -> &'static str {
     match who {
         Who::General => "general",
-        Who::Company(_) => "companies",
+        Who::Company(_) | Who::Tanks(_) => "companies",
         Who::Platoon(..) => "platoons",
         Who::Squad(..) => "squads",
         Who::SovietCommander | Who::Soviets(_) => "soviets",
@@ -103,6 +104,7 @@ fn matter(what: What) -> &'static str {
         | What::TankGunFires
         | What::TankGunIsLost
         | What::TanksShell(_)
+        | What::TanksFireAt(_)
         | What::SovietGunsFire
         | What::ShootsAt(_)
         | What::BunkerIsLost
@@ -388,6 +390,7 @@ fn words(what: What) -> String {
         What::GunsFire(_) => "the Finnish guns fire at the ground {place}".into(),
         What::TankGunFires => "its anti-tank gun fires".into(),
         What::TankGunIsLost => "the anti-tank gun is lost".into(),
+        What::TanksFireAt(whom) => format!("its tanks fire at those of the {}", name(whom)),
         What::TanksShell(whom) => format!("its tanks shell the {}", name(whom)),
         What::SovietGunsFire => "the Soviet guns fire".into(),
         What::ShootsAt(group) => format!("shoots at {}", name(Who::Soviets(group))),

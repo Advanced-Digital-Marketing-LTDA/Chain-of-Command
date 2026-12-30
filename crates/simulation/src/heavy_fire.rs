@@ -193,7 +193,8 @@ impl Sector {
         for group in 0..self.army.groups.len() {
             let its = &self.army.groups[group];
             let is_ready = its.is_there() && !its.is_retreating() && !its.fights;
-            if !is_ready || its.tanks == 0 {
+            // Enemy tanks come first.
+            if !is_ready || its.tanks == 0 || self.finnish_tanks_before(group).is_some() {
                 continue;
             }
             let (from, tanks) = (its.at, its.tanks);
@@ -288,12 +289,12 @@ impl Sector {
         }
     }
 
-    /// The gun fires a high-explosive shell at the nearest Soviets on foot whom someone sees.
+    /// A gun or a tank fires a high-explosive shell at the nearest Soviets on foot whom someone sees.
     pub(crate) fn gun_shells_infantry(
         &mut self,
         from: Point,
         (misses_by, throws): (f32, f32),
-        crew: (usize, usize),
+        by: Who,
     ) -> bool {
         let sight = sight(self.steps());
         let away = |group: &usize| self.army.groups[*group].at.distance(from);
@@ -311,7 +312,10 @@ impl Sector {
         let ground = falls_over(misses_by, group.at.distance(from));
         let chance = hit_by_shells(cover, throws.powi(2), ground);
         let to = group.at;
-        let fires = self.tank_gun_shoots(crew, target);
+        let fires = match by {
+            Who::Platoon(unit, index) => self.tank_gun_shoots((unit, index), target),
+            _ => self.shells_soviets(by, target),
+        };
         self.far_shells.push(FarShell {
             from,
             to,
@@ -351,7 +355,7 @@ impl Sector {
 }
 
 /// How many shells a tank fires on average while the sector takes one step.
-fn shells_in_a_piece() -> f32 {
+pub(crate) fn shells_in_a_piece() -> f32 {
     let reload = (CANNON_RELOAD.start() + CANNON_RELOAD.end()) as f32 / 2.0;
     UnitBattle::PIECE as f32 / reload
 }
@@ -681,7 +685,10 @@ mod tests {
                 None => sector.army.groups[1].men,
             };
             for _ in 0..200 {
-                assert!(left(&sector) == 0 || sector.gun_shells_infantry(from, (5.0, 1.0), (0, 0)));
+                assert!(
+                    left(&sector) == 0
+                        || sector.gun_shells_infantry(from, (5.0, 1.0), Who::Platoon(0, 0))
+                );
             }
             assert!(left(&sector) < 50, "{fights}");
             assert_eq!(sector.army.groups[0].men, 100);
@@ -689,7 +696,7 @@ mod tests {
         let mut sector = sector(true, 1_500.0);
         sector.units[1].platoons[2].by_hand = true;
         let from = sector.tank_guns[0].0;
-        assert!(!sector.gun_shells_infantry(from, (5.0, 1.0), (0, 0)));
+        assert!(!sector.gun_shells_infantry(from, (5.0, 1.0), Who::Platoon(0, 0)));
     }
 
     #[test]

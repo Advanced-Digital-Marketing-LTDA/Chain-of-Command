@@ -67,6 +67,8 @@ pub enum Who {
     Platoon(usize, usize),
     /// A squad of the platoon that is fought man by man.
     Squad(usize, usize, usize),
+    /// A Finnish tank company that the Branch General was lent, by its number.
+    Tanks(usize),
     /// The commander of the Soviets in the sector.
     SovietCommander,
     /// A group of Soviets, by its number.
@@ -194,6 +196,8 @@ pub enum What {
     TankGunFires,
     TankGunIsLost,
     TanksShell(Who),
+    /// Tanks fire at tanks of the other side.
+    TanksFireAt(Who),
     SovietGunsFire,
     ShootsAt(usize),
     BunkerIsLost,
@@ -433,6 +437,7 @@ impl What {
             (Self::TankGunFires, Self::TankGunFires)
             | (Self::SovietGunsFire, Self::SovietGunsFire) => Some(self),
             (Self::TanksShell(before), Self::TanksShell(now)) if before == now => Some(self),
+            (Self::TanksFireAt(before), Self::TanksFireAt(now)) if before == now => Some(self),
             (Self::ShootsAt(before), Self::ShootsAt(now)) if before == now => Some(self),
             (Self::GunsFire(_), Self::GunsFire(_)) => Some(next),
             _ => None,

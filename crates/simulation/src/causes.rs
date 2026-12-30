@@ -989,6 +989,7 @@ impl Sector {
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
+            SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,
         }
     }
@@ -1103,6 +1104,13 @@ impl Sector {
         let posts = [Thing::Post(who(crew)), Thing::Post(Who::Soviets(group))];
         let because = self.trace.why_all(posts);
         self.happens(who(crew), What::TankGunFires, because)
+    }
+
+    /// Finnish tanks shell Soviets on foot.
+    pub(crate) fn shells_soviets(&mut self, by: Who, group: usize) -> EventId {
+        let soviets = Who::Soviets(group);
+        let because = self.trace.why_all([by, soviets].map(Thing::Post));
+        self.happens(by, What::TanksShell(soviets), because)
     }
 
     /// Shells of others land on a group that fights a platoon.

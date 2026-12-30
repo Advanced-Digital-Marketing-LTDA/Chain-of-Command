@@ -10,7 +10,7 @@ use crate::battle::{
 };
 use crate::footwork::{FASTEST, March, gets_down, own};
 use crate::morale::Morale;
-use crate::neighbours::{Fight, Harm};
+use crate::neighbours::{self, Fight, Harm};
 use crate::nerves::Nerves;
 use crate::ranks::{Places, left_in};
 use crate::squad_drill::Leads;
@@ -46,6 +46,25 @@ const LEAST: f32 = pace(0.2);
 enum Who {
     Soviets(usize),
     Finns(usize, usize),
+    /// A Finnish tank company, by its number and its number among all Finns.
+    Tanks(usize, usize),
+}
+
+impl Who {
+    /// Tanks reach far, so they are real as soon as the fights around the player are.
+    fn is_real_within(self) -> f32 {
+        match self {
+            Self::Tanks(..) => neighbours::REAL_WITHIN,
+            Self::Soviets(_) | Self::Finns(..) => REAL_WITHIN,
+        }
+    }
+
+    fn is_real_until(self) -> f32 {
+        match self {
+            Self::Tanks(..) => neighbours::REAL_UNTIL,
+            Self::Soviets(_) | Self::Finns(..) => REAL_UNTIL,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,6 +110,7 @@ impl Band {
         match self.who {
             Who::Soviets(group) => (Side::Soviets, group),
             Who::Finns(unit, index) => (Side::Finns, unit * PLATOONS + index),
+            Who::Tanks(_, number) => (Side::Finns, number),
         }
     }
 
@@ -153,6 +173,40 @@ impl Band {
         match self.who {
             Who::Soviets(group) => trace::Who::Soviets(group),
             Who::Finns(unit, platoon) => trace::Who::Platoon(unit, platoon),
+            Who::Tanks(company, _) => trace::Who::Tanks(company),
+        }
+    }
+
+    /// A band of tanks without any men.
+    fn of_tanks(land: Land, who: Who, formation: &Formation, random: &mut SeededRandom) -> Self {
+        let mut battle = Battle::new(random);
+        battle.fighters.truncate(1);
+        battle.fighters[0].is_nobody();
+        let mut band = Self {
+            who,
+            site: Site::in_the_country(land, formation.at, formation.faces),
+            battle,
+            looks_at: None,
+            is_alarmed: false,
+            ways: Vec::new(),
+            chases: false,
+            was_at: formation.at,
+        };
+        band.battle.works = crate::Works::on(band.site);
+        band.has_its_tanks(formation);
+        band
+    }
+
+    /// As many tanks are here as the sector has left.
+    fn has_its_tanks(&mut self, formation: &Formation) {
+        self.battle.tanks.truncate(formation.tanks);
+        let tanks = formation.tanks_in_it().map(|at| self.site.spot(at));
+        for spot in tanks.skip(self.battle.tanks.len()).collect::<Vec<_>>() {
+            let tank = Tank::that_stays(spot, 0);
+            self.battle.tanks.push(match self.who {
+                Who::Tanks(..) => tank.is_finnish(),
+                Who::Soviets(_) | Who::Finns(..) => tank,
+            });
         }
     }
 
@@ -173,7 +227,7 @@ impl Band {
 
     /// The first who is really there.
     fn first(&self) -> usize {
-        usize::from(matches!(self.who, Who::Soviets(_)))
+        usize::from(!matches!(self.who, Who::Finns(..)))
     }
 
     /// As many are here as the sector has left, each with his place there.
@@ -195,14 +249,7 @@ impl Band {
             soviet.is_a_soviet(man, (leads, led.drill(experience)), experience, random);
             self.battle.fighters.push(soviet);
         }
-        self.battle.tanks.truncate(formation.tanks);
-        let tanks: Vec<Spot> = formation
-            .tanks_in_it()
-            .map(|at| self.site.spot(at))
-            .collect();
-        for spot in tanks.into_iter().skip(self.battle.tanks.len()) {
-            self.battle.tanks.push(Tank::that_stays(spot, 0));
-        }
+        self.has_its_tanks(formation);
     }
 
     /// Everyone belongs where the sector has him now, and goes there in his own way.
@@ -452,11 +499,13 @@ impl Front {
         let groups = (0..self.sector.soviets().len()).map(Who::Soviets);
         let platoons = self.sector.every_platoon();
         let platoons = platoons.map(|(unit, index)| Who::Finns(unit, index));
-        for who in groups.chain(platoons).collect::<Vec<_>>() {
+        let tanks = self.sector.tanks_left();
+        let tanks = tanks.map(|it| Who::Tanks(it, self.sector.number_of_tanks(it)));
+        for who in groups.chain(platoons).chain(tanks).collect::<Vec<_>>() {
             if self.bands.iter().any(|band| band.who == who) {
                 continue;
             }
-            let Some(formation) = self.free_formation(who, REAL_WITHIN) else {
+            let Some(formation) = self.free_formation(who, who.is_real_within()) else {
                 continue;
             };
             let mut new = match who {
@@ -469,6 +518,9 @@ impl Front {
                         morale,
                         &mut self.random,
                     )
+                }
+                Who::Tanks(..) => {
+                    Band::of_tanks(self.sector.land, who, &formation, &mut self.random)
                 }
                 Who::Finns(unit, index) => {
                     let company = &self.sector.units()[unit];
@@ -491,7 +543,7 @@ impl Front {
 
     /// Goes on with a band as the sector has it now, or lets it go.
     fn keeps(&mut self, mut band: Band) {
-        let formation = self.free_formation(band.who, REAL_UNTIL);
+        let formation = self.free_formation(band.who, band.who.is_real_until());
         let is_busy = band.is_alarmed;
         if let Who::Soviets(group) = band.who {
             let waits = self.met == Some(group) && self.awaits_a_wave();
@@ -517,6 +569,10 @@ impl Front {
                 band.fills_up(&formation, morale, &mut self.random);
                 band.follows(&formation, &self.around(&formation));
             }
+            Who::Tanks(..) => {
+                band.has_its_tanks(&formation);
+                band.follows(&formation, &self.around(&formation));
+            }
             Who::Finns(..) if band.battle.fighters.len() < formation.men => {
                 self.is_let_go(&band);
                 return;
@@ -537,6 +593,10 @@ impl Front {
                 let waits = self.met == Some(group) && self.awaits_a_wave();
                 let is_free = its.is_there() && (!its.fights || waits);
                 is_free.then(|| self.formation((Side::Soviets, group)))?
+            }
+            Who::Tanks(company, _) => {
+                let is_left = self.sector.tank_companies[company].tanks > 0;
+                is_left.then(|| self.sector.formation_of_tanks(company))?
             }
             Who::Finns(unit, index) => {
                 let its = self.sector.platoon((unit, index));
@@ -610,6 +670,7 @@ impl Front {
                         self.sector
                             .soviet_falls(group, man - first, (person, at), &because);
                     }
+                    Who::Tanks(..) => {}
                     Who::Finns(unit, platoon) => {
                         let mut because = self.sector.soviets_there(at);
                         because.extend(&shells);
@@ -622,10 +683,17 @@ impl Front {
             let before = tanks.len();
             tanks.retain(Tank::runs);
             let lost = before - tanks.len();
-            if let Who::Soviets(group) = who {
-                let at = self.sector.soviets()[group].at;
-                let because = self.sector.finns_who_meet(group, at);
-                self.sector.tanks_are_lost(group, lost, &because);
+            match who {
+                Who::Soviets(group) => {
+                    let at = self.sector.soviets()[group].at;
+                    let mut because = self.sector.finns_who_meet(group, at);
+                    because.extend(&shells);
+                    self.sector.tanks_are_lost(group, lost, &because);
+                }
+                Who::Tanks(company, _) if lost > 0 => {
+                    self.sector.tank_company_loses(company, lost, &shells);
+                }
+                Who::Tanks(..) | Who::Finns(..) => {}
             }
         }
         let sector = &mut self.sector;
@@ -664,6 +732,7 @@ impl Front {
         let its = match band.who {
             Who::Soviets(_) => soviets,
             Who::Finns(..) => finns,
+            Who::Tanks(..) => soviets,
         };
         self.go_back_to_the_ranks(band.name(), its);
     }

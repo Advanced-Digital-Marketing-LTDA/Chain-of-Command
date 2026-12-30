@@ -22,7 +22,7 @@ const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
 const RESTS: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(30 * 60);
 const COMES_AGAIN: usize = 25;
 /// How much faster tanks are without their infantry.
-const FASTER_ALONE: f32 = 1.5;
+pub(crate) const FASTER_ALONE: f32 = 1.5;
 /// Trust in the Soviet officers.
 const TRUST: i32 = 50;
 

@@ -368,6 +368,33 @@ fn everything_that_changes_at_midnight_is_monitored() {
     plays(Front::of_a_general(1), as_general, 23, 800).finds_everything();
 }
 
+/// Sends lent tanks forward, and gives them back in the end.
+fn with_lent_tanks(front: &mut Front, piece: u64) {
+    match piece {
+        0 => {
+            let at = front.sector.land.ground.headquarters;
+            front.sector.is_lent_tanks(30, at);
+        }
+        1 => {
+            let place = PlaceOnTheMap {
+                east: 3_100,
+                north: 2_300,
+            };
+            let task = Task::Attack(place);
+            front.command_sector(SectorCommand::OrderTanks { company: 0, task });
+        }
+        700 => {
+            front.sector.gives_tanks_back(0);
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn everything_that_lent_tanks_change_is_monitored() {
+    plays(Front::of_a_general(3), with_lent_tanks, 9, 800).finds_everything();
+}
+
 #[test]
 fn whatever_changes_without_an_event_is_found() {
     let men = "sector.army.groups[].men";

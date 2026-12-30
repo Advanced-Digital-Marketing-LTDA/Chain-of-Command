@@ -1084,6 +1084,9 @@ impl Front {
     }
 
     fn step_the_sector(&mut self) {
+        if !self.sector.tank_companies.is_empty() {
+            self.sector.real = self.bands.iter().map(Band::name).collect();
+        }
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }

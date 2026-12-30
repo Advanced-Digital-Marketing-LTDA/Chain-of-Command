@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
+use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::battle::FURTHEST_SHOT;
 use crate::border::Beyond;
@@ -127,6 +128,11 @@ pub enum SectorCommand {
     },
     /// Sends the whole regiment, with its battalions side by side.
     OrderRegiment(Task),
+    /// Sends a tank company that was lent to a place, to attack, to defend it or to go back there.
+    OrderTanks {
+        company: usize,
+        task: Task,
+    },
     Shell(Place),
     SendEngineers(usize),
     /// Sends a company another radio, radio man or both.
@@ -252,6 +258,11 @@ pub struct Sector {
     lost_bunkers: Vec<(Point, usize)>,
     /// The regiment's anti-tank guns, by the strongpoints that they stand in.
     pub(crate) tank_guns: Vec<(Point, TankGun)>,
+    /// The Finnish tanks that higher Posts have lent it.
+    pub(crate) tank_companies: Vec<TankCompany>,
+    /// Who near the player is real, outside the platoons' fights.
+    #[serde(skip)]
+    pub(crate) real: Vec<(Side, usize)>,
     /// Shells that tanks and guns have just fired from afar, for whoever fights man by man there.
     #[serde(skip)]
     pub(crate) far_shells: Vec<FarShell>,
@@ -358,6 +369,8 @@ impl Sector {
             holders,
             lost_bunkers: Vec::new(),
             tank_guns: crate::tank_gun::at_first(land),
+            tank_companies: Vec::new(),
+            real: Vec::new(),
             far_shells: Vec::new(),
             cut_wires: vec![None; land.ground.telephones.len()],
             arrived: None,
@@ -406,6 +419,9 @@ impl Sector {
         self.those_who_wait_join();
         self.receive_supplies();
         self.tank_guns_are_counted();
+        for company in &mut self.tank_companies {
+            company.begins_a_day(self.steps);
+        }
         let before = self.soviets_before_a_plan();
         self.army
             .new_day(self.steps, &self.holders, &mut self.random);
@@ -517,6 +533,7 @@ impl Sector {
             }
             SectorCommand::Shell(at) => self.shell(at),
             _ if !has_an_effect => {}
+            SectorCommand::OrderTanks { company, task } => self.orders_tanks(company, task),
             SectorCommand::SendEngineers(unit) => {
                 self.units[unit].send_engineers(now);
                 let company = Who::Company(unit);
@@ -662,12 +679,15 @@ impl Sector {
                 self.has_reached(unit, &before);
             }
         }
+        self.tanks_receive();
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.move_everyone();
             self.convoys_go_on();
             self.hunt_lone_tanks();
             self.far_shells.clear();
             self.tank_guns_fire();
+            self.tanks_fight_tanks();
+            self.tank_companies_shell_infantry();
             self.tanks_fire_from_afar();
             self.begin_fights();
             self.fight();
@@ -808,7 +828,9 @@ impl Sector {
     fn next_event(&self) -> u64 {
         let next_piece = (self.steps / UnitBattle::PIECE + 1) * UnitBattle::PIECE;
         let events = self.units.iter().map(|unit| unit.next_event(self.steps));
-        events.fold(next_piece, u64::min)
+        let tanks = self.tank_companies.iter();
+        let tanks = tanks.map(|it| it.dispatches().next_event(self.steps));
+        events.chain(tanks).fold(next_piece, u64::min)
     }
 
     /// Whether a Report that arrives now has to interrupt the Branch General. A company that will do
@@ -847,6 +869,7 @@ impl Sector {
     fn move_everyone(&mut self) {
         let seconds = UnitBattle::SECONDS as f32;
         self.move_the_finns(seconds);
+        self.move_the_tank_companies(seconds);
         self.move_the_soviets(seconds);
     }
 
@@ -1005,6 +1028,9 @@ impl Sector {
             } else {
                 Meets::Nobody
             };
+            let fights_tanks = group.is_only_tanks()
+                && !group.is_retreating()
+                && self.finnish_tanks_before(index).is_some();
             let group = &mut self.army.groups[index];
             let (was_at, before) = (group.at, group.moves());
             let there = self.army.groups.len();
@@ -1020,6 +1046,8 @@ impl Sector {
                 // Its men have their hands full where they are.
                 Meets::Nobody if group.is_busy => {}
                 Meets::Nobody if group.has_to_wait(self.steps) => {}
+                // Only other tanks stop them.
+                Meets::Nobody if fights_tanks => {}
                 Meets::Nobody => {
                     group.go_on(self.steps, seconds * haste(was_at), &mut self.random);
                 }

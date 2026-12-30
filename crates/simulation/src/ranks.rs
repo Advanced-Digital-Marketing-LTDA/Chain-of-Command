@@ -353,7 +353,10 @@ impl Sector {
     fn formation_by_name(&self, (side, number): Who) -> Formation {
         match side {
             Side::Soviets => self.formation_of_soviets(number),
-            Side::Finns => self.formation_of((number / PLATOONS, number % PLATOONS)),
+            Side::Finns => match self.tanks_by_number(number) {
+                Some(company) => self.formation_of_tanks(company),
+                None => self.formation_of((number / PLATOONS, number % PLATOONS)),
+            },
         }
     }
 
@@ -363,7 +366,9 @@ impl Sector {
         let soviets = groups.map(|(number, _)| (Side::Soviets, number));
         let platoons = self.every_platoon().filter(|it| self.platoon(*it).men > 0);
         let finns = platoons.map(|(unit, index)| (Side::Finns, unit * PLATOONS + index));
-        soviets.chain(finns).collect()
+        let tanks = self.tanks_left();
+        let tanks = tanks.map(|company| (Side::Finns, self.number_of_tanks(company)));
+        soviets.chain(finns).chain(tanks).collect()
     }
 }
 

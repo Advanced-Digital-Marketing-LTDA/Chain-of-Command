@@ -25,8 +25,8 @@ use crate::wounds::Part;
 use crate::{Front, SeededRandom, Side, Site, Spot, UnitBattle, War, Works};
 
 /// Fights begin to be real this close to the player, and stop being it this far away, in metres.
-const REAL_WITHIN: f32 = 1_000.0;
-const REAL_UNTIL: f32 = 1_200.0;
+pub(crate) const REAL_WITHIN: f32 = 1_000.0;
+pub(crate) const REAL_UNTIL: f32 = 1_200.0;
 /// An attack that has got nowhere after this long is called off.
 const GIVES_UP_AFTER: u64 = steps_in(30 * 60);
 /// A platoon that attacks shoots from this far away, until this many Soviets for each of its men are
@@ -741,8 +741,37 @@ impl Front {
                     aimed if meant_for == Some(there) => aimed,
                     _ => continue,
                 };
+                if matches!(blow, Blow::StopsATank(_)) {
+                    self.a_tank_is_stopped(from, there);
+                }
                 self.strikes(there, blow);
             }
+        }
+    }
+
+    /// Whose tanks are in this fight, if there can be any.
+    fn tanks_in(&self, fight: Fight) -> Option<Who> {
+        match fight {
+            Fight::OfThePlayer => self.met.map(Who::Soviets),
+            Fight::Neighbour(index) => Some(Who::Soviets(self.neighbours[index].group)),
+            Fight::Band(index) => Some(self.bands[index].who()),
+        }
+    }
+
+    /// Tanks of one side have stopped one of the other, man by man.
+    fn a_tank_is_stopped(&mut self, from: Fight, there: Fight) {
+        let (Some(by), Some(whom)) = (self.tanks_in(from), self.tanks_in(there)) else {
+            return;
+        };
+        if ![by, whom].iter().any(|who| matches!(who, Who::Tanks(_))) {
+            return;
+        }
+        let id = self.sector.tanks_fire(by, whom);
+        match whom {
+            Who::Soviets(group) if !matches!(there, Fight::Band(_)) => {
+                self.sector.is_shelled_in_its_fight(group, id);
+            }
+            _ => self.sector.trace.is_also_because(Thing::Shelled(whom), id),
         }
     }
 

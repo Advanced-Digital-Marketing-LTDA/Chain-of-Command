@@ -1,6 +1,7 @@
 //! Every rule of the War. This crate never references Godot.
 
 mod aim;
+mod armour;
 mod arms;
 mod army;
 mod bands;
@@ -75,6 +76,7 @@ mod whole_front;
 mod wounds;
 
 pub use aim::Look;
+pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use bands::Band;
 pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};

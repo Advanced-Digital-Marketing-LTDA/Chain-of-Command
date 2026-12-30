@@ -51,7 +51,7 @@ impl WarSession {
         around: Vector2,
         within: f32,
     ) -> PackedFloat32Array {
-        let model = if medium { Model::T28 } else { Model::T26 };
+        // The Vickers is what the T-26 was built from.
         let mut parts = Vec::new();
         let own = (self.session.war().battle(), self.session.front().site());
         let close_by = self.real_ones_near(around, within);
@@ -62,7 +62,7 @@ impl WarSession {
                 } else {
                     tank.runs()
                 };
-                if shown && tank.model == model {
+                if shown && (tank.model == Model::T28) == medium {
                     let heading = if turret { tank.turret } else { tank.heading };
                     let at = vector(site.drawn(tank.drawn_at(self.session.part_of_step())));
                     let basis = Basis::from_axis_angle(Vector3::UP, heading + site.turn());
@@ -73,7 +73,7 @@ impl WarSession {
         if !destroyed {
             for it in self.near(around, within) {
                 let tanks = it.tanks_in_it().enumerate();
-                let tanks = tanks.filter(|(tank, _)| it.model_of(*tank) == model);
+                let tanks = tanks.filter(|(tank, _)| (it.model_of(*tank) == Model::T28) == medium);
                 parts.extend(
                     tanks.map(|(_, at)| Transform3D::new(facing(it.faces), drawn(at, 0.0))),
                 );
