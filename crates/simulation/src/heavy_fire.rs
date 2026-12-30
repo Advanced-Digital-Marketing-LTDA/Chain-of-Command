@@ -335,7 +335,7 @@ impl Sector {
         self.soviets_fall(target, fallen);
         self.group_fares(target, &[fires]);
         if has_had_enough {
-            self.goes_back_or_gives_up(target);
+            self.goes_back_or_gives_up(target, &[fires]);
         }
         true
     }

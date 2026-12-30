@@ -779,10 +779,11 @@ impl Sector {
             Side::Soviets => self.nearest_group(place).map(Who::Soviets),
         };
         let taker = taker.expect("someone has taken it");
-        let because = self.trace.why(Thing::Post(taker));
+        // Whoever takes it back does so because the others had taken it.
+        let number = Thing::Point(self.land.number_of(point));
+        let because = self.trace.why_all([Thing::Post(taker), number]);
         let id = self.happens(taker, What::TakesPoint(holder, point.place), because);
-        self.trace
-            .is_because(Thing::Point(self.land.number_of(point)), [id]);
+        self.trace.is_because(number, [id]);
         id
     }
 

@@ -1817,13 +1817,15 @@ impl Sector {
             self.soviets_fall(index, fallen);
             self.group_fares(index, &[fires]);
             if has_had_enough {
-                self.goes_back_or_gives_up(index);
+                self.goes_back_or_gives_up(index, &[fires]);
             }
         }
     }
 
-    pub(crate) fn goes_back_or_gives_up(&mut self, group: usize) {
-        let nerves = self.trace.why(Thing::Nerves(Who::Soviets(group)));
+    /// This was the last straw for a group.
+    pub(crate) fn goes_back_or_gives_up(&mut self, group: usize, because: &[EventId]) {
+        let mut nerves = self.trace.why(Thing::Nerves(Who::Soviets(group)));
+        nerves.extend(because);
         if self.is_group_cut_off(group) {
             let men = self.army.groups[group].surrenders();
             self.army.prisoners += men;
@@ -1857,7 +1859,7 @@ impl Sector {
         }
         self.group_fares(hit.number, because);
         if has_had_enough {
-            self.goes_back_or_gives_up(hit.number);
+            self.goes_back_or_gives_up(hit.number, because);
         }
     }
 
