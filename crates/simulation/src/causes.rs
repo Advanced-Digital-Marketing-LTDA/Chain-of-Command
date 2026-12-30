@@ -161,9 +161,9 @@ impl Sector {
         let changed = self.trace.fares(self.steps, who(which), shape, because);
         if let Some(id) = changed {
             self.trace.is_over(Thing::Shelled(who(which)));
-            let fills = self.trace.known(id).is_some_and(|event| {
-                matches!(event.what, What::Fares { from, men: 1.., .. } if from.men == 0)
-            });
+            let fills = self.trace.known(id).is_some_and(
+                |event| matches!(event.what, What::Fares { from, men: 1.., .. } if from.men == 0),
+            );
             // Nobody was left of it, so its new men are also why it is where it is.
             if fills {
                 self.trace.is_also_because(Thing::Post(who(which)), id);
