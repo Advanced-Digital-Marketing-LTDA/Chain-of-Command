@@ -71,8 +71,10 @@ def listed(arguments):
 
 def shares(count, machines, kind, seed):
     """Into how many shards the mutants are cut, and the one that each machine takes."""
-    shards = {"changed": math.ceil(count / SAMPLE), "half": 2 * machines, "all": machines}[kind]
-    return shards, random.Random(seed).sample(range(shards), min(machines, shards))
+    # No shard of a half or full run is empty, so that a half run of a few mutants still tests half of them.
+    shards = {"changed": math.ceil(count / SAMPLE), "half": min(2 * machines, count), "all": min(machines, count)}[kind]
+    wanted = math.ceil(shards / 2) if kind == "half" else min(machines, shards)
+    return shards, random.Random(seed).sample(range(shards), wanted)
 
 
 def mutated(folder, kind):
