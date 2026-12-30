@@ -31,6 +31,10 @@ OUTCOMES = {"CaughtMutant": "caught", "MissedMutant": "survived", "Timeout": "ti
 # 2 means some mutants survived, 3 that some ran out of time and 124 that this machine did. The score judges
 # what was recorded.
 JUDGED_LATER = (0, 2, 3, 124)
+# Where the steps find each other's work, and test-lock's judge.
+PLAN = Path("plan")
+RESULTS = Path("results")
+JUDGE = Path("test-lock/plugins/test-lock/run.py")
 
 
 def now():
@@ -158,31 +162,22 @@ def score(folder, results, judge, run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    steps = parser.add_subparsers(dest="step", required=True)
-    for name in ("plan", "run", "score"):
-        step = steps.add_parser(name)
-        step.add_argument("folder", type=Path, help="holds the plan")
-        if name == "run":
-            step.add_argument("out", type=Path, help="receives what cargo-mutants records")
-        if name == "score":
-            step.add_argument("results", type=Path, help="holds what every machine recorded")
-            step.add_argument("judge", type=Path, help="test-lock's run.py")
-    args = parser.parse_args()
+    parser.add_argument("step", choices=("plan", "run", "score"))
+    step = parser.parse_args().step
 
-    if args.step == "run":
-        return run(args.folder, int(os.environ["PART"]), args.out)
-    if args.step == "score":
-        kind = load(args.folder / "shares.json")["kind"]
-        return score(args.folder, args.results, args.judge, identity(kind))
+    if step == "run":
+        return run(PLAN, int(os.environ["PART"]), RESULTS)
+    if step == "score":
+        return score(PLAN, RESULTS, JUDGE, identity(load(PLAN / "shares.json")["kind"]))
     kind = os.environ["MUTANTS"]
     arguments = ["--package", "simulation"]
-    args.folder.mkdir(parents=True)
+    PLAN.mkdir()
     if kind == "changed":
-        diff = args.folder / "changes.diff"
+        diff = PLAN / "changes.diff"
         diff.write_bytes(subprocess.run(["git", "diff", "HEAD^1", "HEAD"], check=True, capture_output=True).stdout)
         arguments += ["--in-diff", str(diff)]
     # Every machine of a run reads the same shares, so the run's number only has to differ between runs.
-    plan(args.folder, kind, int(os.environ["MACHINES"]), os.environ["GITHUB_RUN_ID"], identity(kind), arguments)
+    plan(PLAN, kind, int(os.environ["MACHINES"]), os.environ["GITHUB_RUN_ID"], identity(kind), arguments)
     return 0
 
 
