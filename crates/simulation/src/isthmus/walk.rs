@@ -161,3 +161,64 @@ fn what_stands_around(at: Point) -> Vec<(Point, f32)> {
         .chain(bunkers.into_iter().map(|bunker| (bunker.at, BUNKER)))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn on_the_map() -> impl Strategy<Value = Point> {
+        (100..Isthmus::WIDTH - 100, 100..Isthmus::DEPTH - 100).prop_map(|(east, north)| Point {
+            east: east as f32,
+            north: north as f32,
+        })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 400, ..Default::default() })]
+
+        #[test]
+        fn whoever_skis_gets_where_they_look_as_fast_as_the_ground_allows(
+            from in on_the_map(), degrees in 0i32..360, tenths in 1i32..15,
+        ) {
+            let isthmus = Isthmus::get();
+            let mut walk = Walk::from(from);
+            let [east, north] = walk.east_and_north();
+            let ground = match isthmus.exactly(walk.at()) {
+                Surface::Ground(ground) => ground,
+                Surface::River => Ground::Ice,
+                Surface::Railway => Ground::Road,
+            };
+            let seconds = tenths as f32 / 10.0;
+            let far = f64::from(pace(ground) * seconds);
+            prop_assert!(far > 0.0);
+            let is_free = what_stands_around(walk.at()).is_empty()
+                && isthmus.trunks_around(walk.at()).is_empty();
+            walk.goes((degrees as f32).to_radians(), seconds);
+            // On one kind of ground, with nothing in the way.
+            if is_free && far < f64::from(STEP) {
+                let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+                let [now_east, now_north] = walk.east_and_north();
+                let off = (now_east - east - sin * far).hypot(now_north - north - cos * far);
+                prop_assert!(off < 0.01, "{off}");
+            }
+        }
+
+        #[test]
+        fn whoever_comes_too_close_is_put_at_the_edge_and_others_stay_where_they_are(
+            middle in on_the_map(), degrees in 0i32..360, away in 1i32..80, reach in 5i32..50,
+        ) {
+            let (away, reach) = (f64::from(away) / 10.0, reach as f32 / 10.0);
+            let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+            let (east, north) = (f64::from(middle.east), f64::from(middle.north));
+            let mut walk = Walk::from(middle);
+            walk.east = east + sin * away;
+            walk.north = north + cos * away;
+            walk.stays_outside(middle, reach);
+            let there = away.max(f64::from(reach));
+            let off = (walk.east - east - sin * there).hypot(walk.north - north - cos * there);
+            prop_assert!(off < 0.001, "{off}");
+        }
+    }
+}

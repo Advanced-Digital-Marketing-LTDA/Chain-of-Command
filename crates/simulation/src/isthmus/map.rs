@@ -193,9 +193,10 @@ mod tests {
             let mut drawing = Drawing { sheet, picture: vec![0; SIDE * SIDE * 3] };
             drawing.draws(end(-long / 2.0), end(long / 2.0), wide, [1.0, 1.0, 1.0]);
             let painted: f32 = drawing.picture.iter().map(|byte| f32::from(*byte) / 255.0 / 3.0).sum();
+            // A diagonal can run between the middles of the pixels, which costs or adds a third of a pixel.
+            let unsure = long * wide.min(1.0) / 3.0;
             // Its ends are round.
-            let least = 0.9 * long * wide;
-            let most = 1.1 * (long + wide + 1.0) * wide;
+            let (least, most) = (long * wide - unsure, (long + wide + 1.0) * wide + unsure);
             prop_assert!((least..=most).contains(&painted), "{least} {painted} {most}");
         }
     }
