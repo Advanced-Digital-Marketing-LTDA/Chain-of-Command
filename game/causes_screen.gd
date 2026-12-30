@@ -19,6 +19,12 @@ const MATTERS: Dictionary[String, String] = {
 	"fates": "Men and Morale",
 	"supply": "Supply",
 }
+## How the links between the levels have done, and what that says about them.
+const STATUSES: Dictionary[String, String] = {
+	"without effect": "Without effect: this happened, but nothing came of it",
+	"never happened": "Never happened so far",
+	"working": "Working",
+}
 const ON_A_PAGE := 60
 ## How many steps back and forward are shown at once, and how many events next to each other.
 const STEPS_SHOWN := 3
@@ -59,6 +65,7 @@ func _ready() -> void:
 	var title := Ui.label("What happened, and why", &"TitleLabel")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
+	heading.add_child(Ui.button("Every link", _show_every_link))
 	heading.add_child(Ui.button("Close", close))
 	stack.add_child(_choices(LEVELS, func(level: String) -> void: _level = level))
 	stack.add_child(_choices(MATTERS, func(matter: String) -> void: _matter = matter))
@@ -172,6 +179,23 @@ func _show_the_story() -> void:
 	_follow(event, "causes", "Nothing in the battle: you decided it." if event.by_the_player else "Nothing before it.")
 	_story.add_child(Ui.label("What came of it"))
 	_follow(event, "effects", "Nothing so far.")
+
+
+## Whatever should lead to something else, and whether it has in this War.
+func _show_every_link() -> void:
+	_chosen.clear()
+	_clear(_story)
+	_story_scroll.scroll_vertical = 0
+	_back.disabled = true
+	var links := _war.links()
+	for status in STATUSES:
+		var those := links.filter(func(link: Dictionary) -> bool: return link.status == status)
+		_story.add_child(_wrapped("%s (%d of %d)" % [STATUSES[status], those.size(), links.size()], &"TitleLabel"))
+		for link: Dictionary in those:
+			var told := "%s → %s" % [link.cause, link.effect]
+			if link.causes > 0:
+				told += " (%d of %d times)" % [link.led_on, link.causes]
+			_story.add_child(_wrapped(told, &"QuietLabel"))
 
 
 ## Lists where these events lead, each one only once.

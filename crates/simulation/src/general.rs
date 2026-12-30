@@ -5,7 +5,7 @@ use crate::day::{DAY, is_dark};
 use crate::relations::COMMANDER_REMOVED_BELOW;
 use crate::tactics::FinnishTactics;
 use crate::terrain::{Mover, Point};
-use crate::trace::Thing;
+use crate::trace::{Thing, Who};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
@@ -182,9 +182,14 @@ impl General {
     fn removes_commanders(&self, sector: &mut Sector) {
         for unit in 0..sector.units().len() {
             if sector.units()[unit].regard().standing < COMMANDER_REMOVED_BELOW {
+                let company = Who::Company(unit);
+                sector
+                    .trace
+                    .acts_on(sector.trace.why(Thing::Standing(company)));
                 sector.command(SectorCommand::RemoveCommander(unit));
             }
         }
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
     }
 
     /// Acts on the Reports that arrive now.
