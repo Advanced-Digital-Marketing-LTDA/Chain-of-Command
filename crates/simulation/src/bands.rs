@@ -160,11 +160,13 @@ impl Band {
     fn begins_from(&mut self, places: Option<Places>) {
         let Some((men, tanks)) = places else { return };
         let first = self.first();
-        for (man, at) in self.battle.fighters[first..].iter_mut().zip(men) {
+        for (man, (person, at)) in self.battle.fighters[first..].iter_mut().zip(men) {
+            man.person = person;
             man.spot = self.site.spot(at);
             man.was = man.spot;
         }
-        for (tank, at) in self.battle.tanks.iter_mut().zip(tanks) {
+        for (tank, (person, at)) in self.battle.tanks.iter_mut().zip(tanks) {
+            tank.person = person;
             *tank = tank.from(Some(&self.site.spot(at)));
         }
     }
@@ -503,7 +505,8 @@ impl Front {
         for (index, man) in men.skip(formation.men) {
             let place = formation.place_in_the_ranks(index);
             let there = band.site.point(man.spot);
-            self.sector.fell_there(band.name(), place, there);
+            self.sector
+                .fell_there(band.name(), place, man.person, there);
         }
         match band.who {
             Who::Soviets(group) => {
@@ -594,17 +597,20 @@ impl Front {
                 if man < band.ways.len() {
                     band.ways.remove(man);
                 }
-                let at = band.site.point(band.battle.fighters.remove(man).spot);
+                let fallen = band.battle.fighters.remove(man);
+                let (person, at) = (fallen.person, band.site.point(fallen.spot));
                 match who {
                     Who::Soviets(group) => {
                         let mut because = self.sector.finns_there(at);
                         because.extend(&shells);
-                        self.sector.soviet_falls(group, man - first, at, &because);
+                        self.sector
+                            .soviet_falls(group, man - first, (person, at), &because);
                     }
                     Who::Finns(unit, platoon) => {
                         let mut because = self.sector.soviets_there(at);
                         because.extend(&shells);
-                        self.sector.finn_falls((unit, platoon), at, &because);
+                        self.sector
+                            .finn_falls((unit, platoon), (person, at), &because);
                     }
                 }
             }

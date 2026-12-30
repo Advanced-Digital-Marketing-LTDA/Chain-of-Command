@@ -8,6 +8,7 @@ use crate::battle::{
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, sight, takes_longer};
 use crate::neighbours::Fight;
+use crate::people::Person;
 use crate::war::steps_in;
 use crate::{SeededRandom, Site, Spot, TankGun};
 
@@ -65,6 +66,7 @@ const RUNS_WITHIN: f32 = 45.0;
 /// A Soviet tank. Rifles and machine guns can't harm it, but a charge thrown from close by can.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tank {
+    pub(crate) person: Person,
     pub spot: Spot,
     /// Where it was a step ago, so that it can be drawn between steps.
     pub was: Spot,
@@ -106,6 +108,7 @@ impl Tank {
     pub(crate) fn new(x: f32, now: u64) -> Self {
         let spot = Spot::new(x, -EDGE);
         Self {
+            person: Person::default(),
             spot,
             was: spot,
             // It comes from -z, so it faces the other way.
@@ -124,6 +127,7 @@ impl Tank {
     /// One that stands here until its side is beaten.
     pub(crate) fn that_stays(spot: Spot, now: u64) -> Self {
         Self {
+            person: Person::default(),
             spot,
             was: spot,
             stays: true,
@@ -293,7 +297,7 @@ impl Battle {
                 } else if tank.state == TankState::Returning {
                     tank.state = TankState::Gone;
                     if self.in_the_sector {
-                        self.departed.tanks.push((tank.spot, true));
+                        self.departed.tanks.push((tank.person, tank.spot, true));
                     }
                 } else {
                     // Behind the line it drives about without a plan.

@@ -28,6 +28,26 @@ jobs:
               grep -qE -- "--test $(basename "$file" .rs)( |$)"
           done
 
+  # The rules of the mutation run: what it plans, and when what it records passes.
+  mutation-scorer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: Advanced-Digital-Marketing-LTDA/test-lock
+          ref: 1b7884475714e73e606ed29488851c58abdc8754
+          path: test-lock
+      - run: python3 -m venv "$RUNNER_TEMP/venv"
+      - run: '"$RUNNER_TEMP/venv/bin/pip" install hypothesis==6.179.0'
+      - run: '"$RUNNER_TEMP/venv/bin/python" scripts/test_mutants.py'
+        env:
+          TEST_LOCK: test-lock/plugins/test-lock/run.py
+          PYTHONDONTWRITEBYTECODE: "1"
+
   # The battles take a while, so several machines share them.
   tests:
     runs-on: ubuntu-24.04

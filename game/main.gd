@@ -599,6 +599,8 @@ func _begin() -> void:
 		_general.begin(war)
 	else:
 		_follows = true
+		# A new seat starts where the camera wants to be, without gliding over from the last one.
+		_ahead = _ahead_of_the_player()
 		_leader.begin(war)
 	_choose_the_view()
 	_sounds.begin(war)
@@ -702,6 +704,11 @@ func _zoom(by: float) -> void:
 	_camera.size = clampf(_camera.size * by, SHOWS_LEAST, SHOWS_MOST)
 
 
+## Where the camera that follows looks to, seen from the player.
+func _ahead_of_the_player() -> Vector2:
+	return war.along_the_line().rotated(-PI / 2.0) * LOOK_AHEAD
+
+
 func _show_war(delta: float) -> void:
 	var time := war.unix_time()
 	_daylight.show_time(time)
@@ -727,7 +734,9 @@ func _show_war(delta: float) -> void:
 		_sounds.listen(_eyes.global_transform)
 		_sounds.hear(war, _battlefield, delta)
 		return
-	_ahead = _ahead.lerp(war.along_the_line().rotated(-PI / 2.0) * LOOK_AHEAD, 0.1)
+	# It closes a tenth of the gap each sixtieth of a second, at every frame rate, and holds while paused.
+	if not war.is_paused():
+		_ahead = _ahead.lerp(_ahead_of_the_player(), 1.0 - pow(0.9, 60.0 * delta))
 	if _follows:
 		_looks_at = war.player_spot() + _ahead
 	_battlefield.show_moving(war, _present_chosen_squads(), _looks_at, _camera.size, false)
