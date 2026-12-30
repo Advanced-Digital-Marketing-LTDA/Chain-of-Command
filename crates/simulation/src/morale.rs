@@ -322,259 +322,451 @@ fn share(fear: i32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
-    const DRAWS: usize = 40_000;
+    /// Someone new, with average nerve, at home, whom no tank has frightened.
+    const NEW: Morale = Morale {
+        left: MOST,
+        experience: 0.0,
+        nerve: 1.0,
+        met_tanks: false,
+        abroad: false,
+    };
+    /// More than rounding can ever make of it.
+    const A_LITTLE: f32 = 0.001;
 
-    fn with(left: f32) -> Morale {
-        Morale {
-            left,
-            experience: 0.0,
-            nerve: 1.0,
-            met_tanks: false,
-            abroad: false,
-        }
+    fn near(one: f32, other: f32) -> bool {
+        (one - other).abs() < A_LITTLE
     }
 
-    fn after(mut morale: Morale, change: impl Fn(&mut Morale)) -> f32 {
-        change(&mut morale);
-        morale.left
+    /// Any part from 0 to 1, with both ends.
+    fn part() -> impl Strategy<Value = f32> {
+        prop_oneof![1 => Just(0.0), 1 => Just(1.0), 6 => 0.0..=1.0_f32]
     }
 
-    #[track_caller]
-    fn assert_near(is: f32, should_be: f32) {
-        assert!((is - should_be).abs() < 0.01, "{is} is not {should_be}");
+    /// Any Fear, Trust or other number from 0 to 100, with both ends.
+    fn percent() -> impl Strategy<Value = i32> {
+        prop_oneof![1 => Just(0), 1 => Just(100), 6 => 0..=100]
     }
 
-    /// How often something happens, which may be off by a sixth.
-    #[track_caller]
-    fn assert_happens(times: usize, share: f32) {
-        let is = times as f32 / DRAWS as f32;
-        assert!((is / share - 1.0).abs() < 0.17, "{is} is not {share}");
+    /// Two parts that clearly differ, the smaller one first.
+    fn less_and_more() -> impl Strategy<Value = (f32, f32)> {
+        (0.0..0.9_f32).prop_flat_map(|less| (Just(less), less + 0.1..=1.0))
     }
 
-    #[test]
-    fn trust_and_supply_make_morale() {
-        for (trust, supply, left) in [(0, 1.0, 50.0), (100, 1.0, 90.0), (100, 0.0, 63.0)] {
-            assert_near(Morale::usual(trust, supply).left, left);
-        }
-    }
-
-    #[test]
-    fn tanks_frighten_men_once_until_they_have_rested() {
-        for (nerve, left) in [(1.0, 59.5), (10.0, 63.0), (0.1, 56.0)] {
-            let mut morale = with(70.0).with_nerve(nerve);
-            for _ in 0..100 {
-                morale.meets_tanks();
-            }
-            assert_near(morale.left, left);
-            morale.rests(1, with(70.0), 0);
-            let shaken = morale.left;
-            morale.meets_tanks();
-            assert_near(morale.left, shaken);
-            morale.rests(2 * HOUR, with(70.0), 0);
-            assert_near(morale.left, 70.0);
-            morale.meets_tanks();
-            assert_near(morale.left, left);
-        }
-    }
-
-    #[test]
-    fn it_never_falls_as_far_at_home_as_abroad() {
-        let blows: [fn(&mut Morale); 4] = [
-            |it| it.falls(MOST),
-            |it| it.loses(40, 40),
-            |it| it.sees(9, 9, 9),
-            |it| (0..1_000).for_each(|_| it.is_shelled()),
+    /// Anyone at all, also with exactly as much left as the rules draw a line at.
+    fn anyone() -> impl Strategy<Value = Morale> {
+        let lines = [
+            0.0,
+            LEAST_AT_HOME,
+            AFRAID_BELOW - FEAR_HOLDS_THEM,
+            AFRAID_BELOW,
+            CALM_FROM,
+            STEADY_FROM,
+            MOST,
         ];
-        for blow in blows {
-            assert_near(after(with(70.0), blow), 20.0);
-            assert_near(after(with(70.0).abroad(), blow), 0.0);
-        }
-        // They can still run, whatever they fear.
-        for fear in [0, 100] {
-            assert!(with(20.0).fright(fear) > 0.0 && !with(20.0).is_calm());
-        }
-        let mut random = SeededRandom::new(1);
-        for (all, least) in [(with(20.0), 20.0), (with(0.0).abroad(), 0.0)] {
-            let mut men = (0..99).map(|_| all.of_one(&mut random));
-            assert!(men.all(|man| man.left >= least && man.abroad == all.abroad));
-            let mut frightened = all;
-            frightened.meets_tanks();
-            assert_near(frightened.left, least);
-            assert_eq!(Morale::of_all([all].into_iter()), Some(all));
+        let left = prop_oneof![1 => prop::sample::select(lines.to_vec()), 4 => 0.0..=MOST];
+        (left, part(), 0.8..=1.2_f32, any::<(bool, bool)>()).prop_map(
+            |(left, experience, nerve, (met_tanks, abroad))| {
+                let mut it = Morale {
+                    left,
+                    experience,
+                    nerve,
+                    met_tanks,
+                    abroad,
+                };
+                it.left = it.left.max(it.least());
+                it
+            },
+        )
+    }
+
+    /// Anything that can happen to them.
+    #[derive(Clone, Copy, Debug)]
+    enum Event {
+        Loses(usize, usize),
+        Shelled,
+        MeetsTanks,
+        Overrun(f32),
+        Raided,
+        SeesOthersRun,
+        Sees(usize, usize, usize),
+        Wins(f32),
+        TakesAPoint(bool),
+        Rallied(f32),
+        Steadied(f32),
+        Rests(u64, i32),
+    }
+
+    impl Event {
+        fn happens_to(self, it: &mut Morale, usual: Morale) {
+            match self {
+                Self::Loses(fallen, before) => it.loses(fallen, before),
+                Self::Shelled => it.is_shelled(),
+                Self::MeetsTanks => it.meets_tanks(),
+                Self::Overrun(losses) => it.is_overrun(losses),
+                Self::Raided => it.is_raided(),
+                Self::SeesOthersRun => it.sees_others_run(),
+                Self::Sees(fallen, gone, shells) => it.sees(fallen, gone, shells),
+                Self::Wins(losses) => it.wins(losses),
+                Self::TakesAPoint(is_major) => it.takes_a_point(is_major),
+                Self::Rallied(leading) => it.is_rallied(leading),
+                Self::Steadied(leading) => it.is_steadied(usual, leading),
+                Self::Rests(steps, fear) => it.rests(steps, usual, fear),
+            }
         }
     }
 
-    #[test]
-    fn a_platoon_has_met_tanks_if_most_of_its_men_have() {
-        for (met, most) in [(1, false), (2, false), (3, true)] {
-            let men = (0..4).map(|man| {
-                let mut morale = with(70.0);
-                if man < met {
-                    morale.meets_tanks();
-                }
-                morale
+    /// So many of them fall, and so many there were.
+    fn losses() -> impl Strategy<Value = (usize, usize)> {
+        (0..60_usize).prop_flat_map(|before| (0..=before, Just(before)))
+    }
+
+    /// Any blow, and what it takes from someone who has nothing to soften it.
+    fn blow() -> impl Strategy<Value = (Event, f32)> {
+        let few = 0..4_usize;
+        prop_oneof![
+            losses().prop_map(|(fallen, before)| {
+                let part = fallen as f32 / before.max(1) as f32;
+                (Event::Loses(fallen, before), ALL_LOST * part)
+            }),
+            Just((Event::Shelled, EVERY_PIECE_UNDER_SHELLS)),
+            part().prop_map(|losses| (Event::Overrun(losses), OVERRUN)),
+            Just((Event::Raided, RAIDED)),
+            Just((Event::SeesOthersRun, OTHERS_RUN)),
+            (few.clone(), few.clone(), few).prop_map(|(fallen, gone, shells)| {
+                let men = A_MAN_FALLS * fallen as f32 + A_MAN_IS_GONE * gone as f32;
+                let all = men + A_SHELL * shells as f32;
+                (Event::Sees(fallen, gone, shells), all)
+            }),
+        ]
+    }
+
+    /// Any success, and what it gives.
+    fn success() -> impl Strategy<Value = (Event, f32)> {
+        prop_oneof![
+            part().prop_map(|losses| (Event::Wins(losses), WON)),
+            Just((Event::TakesAPoint(false), TOOK_A_POINT)),
+            Just((Event::TakesAPoint(true), TOOK_A_MAJOR_POINT)),
+            (0.5..=1.5_f32).prop_map(|leading| (Event::Rallied(leading), RALLIES * leading)),
+        ]
+    }
+
+    fn anything() -> impl Strategy<Value = Event> {
+        prop_oneof![
+            blow().prop_map(|(event, _)| event),
+            success().prop_map(|(event, _)| event),
+            Just(Event::MeetsTanks),
+            (0.5..=1.5_f32).prop_map(Event::Steadied),
+            (0..=24 * HOUR, percent()).prop_map(|(steps, fear)| Event::Rests(steps, fear)),
+        ]
+    }
+
+    /// The same one, after this.
+    fn after(mut it: Morale, change: impl FnOnce(&mut Morale)) -> Morale {
+        change(&mut it);
+        it
+    }
+
+    proptest! {
+        #[test]
+        fn it_stays_between_what_defenders_keep_and_the_most_whatever_happens(
+            start in anyone(),
+            usual in anyone(),
+            events in prop::collection::vec(anything(), 0..40),
+        ) {
+            let usual = Morale { left: usual.left.max(start.least()), ..usual };
+            let mut it = start;
+            for event in events {
+                let before = it;
+                event.happens_to(&mut it, usual);
+                prop_assert!((it.least()..=MOST).contains(&it.left), "{event:?} {it:?}");
+                // Nobody forgets what they have been through, or changes who they are.
+                prop_assert!((before.experience..=1.0).contains(&it.experience), "{event:?}");
+                prop_assert_eq!((it.nerve, it.abroad), (before.nerve, before.abroad));
+            }
+            // Enough of it breaks anyone, but only an attacker can lose everything.
+            let broken = after(it, |it| (0..100).for_each(|_| it.is_overrun(1.0)));
+            prop_assert_eq!(broken.left, if it.abroad { 0.0 } else { LEAST_AT_HOME });
+            prop_assert!((0..=100).all(|fear| broken.fright(fear) > 0.0 && !broken.is_calm()));
+        }
+
+        #[test]
+        fn a_blow_costs_its_part_and_less_for_whoever_has_nerve_or_experience(
+            (blow, costs) in blow(), it in anyone(), (more_nerve, learns) in (0.0..0.5_f32, part()),
+        ) {
+            let lost = |by: Morale| by.left - after(by, |it| blow.happens_to(it, by)).left;
+            let whole = Morale { left: MOST, ..it };
+            // Nothing is lost beyond the least that they keep.
+            let softened = costs / (it.nerve * grown(it.experience));
+            prop_assert!(near(lost(whole), softened.min(MOST - it.least())), "{}", lost(whole));
+            prop_assert!(near(lost(it), softened.min(it.left - it.least())), "{}", lost(it));
+            let tougher = [
+                Morale { nerve: it.nerve + more_nerve, ..whole },
+                whole.with_experience(it.experience.max(learns)),
+            ];
+            for tougher in tougher {
+                prop_assert!(lost(tougher) <= lost(whole) + A_LITTLE);
+            }
+            let twice_the_nerve = lost(whole.with_nerve(it.nerve * 2.0));
+            prop_assert!(twice_the_nerve < lost(whole) || costs == 0.0);
+        }
+
+        #[test]
+        fn tanks_frighten_once_by_a_tenth_to_a_fifth_until_they_have_rested(
+            it in anyone(), more_nerve in 0.1..1.0_f32, rest in 1..=HOUR, times in 1..20,
+        ) {
+            let it = Morale { met_tanks: false, left: it.left.max(1.0), ..it };
+            let meet = |it: Morale| after(it, |it| (0..times).for_each(|_| it.meets_tanks()));
+            let met = meet(it);
+            let part = 1.0 - met.left / it.left;
+            let stays = met.left == it.least();
+            prop_assert!(part <= 0.2 + A_LITTLE && (part >= 0.1 - A_LITTLE || stays), "{part}");
+            prop_assert!(meet(it.with_nerve(it.nerve + more_nerve)).left >= met.left);
+            // Experience helps as much as the same nerve does, and only the nervous lose more than average.
+            let nerve = it.nerve * grown(it.experience);
+            let new = Morale { experience: 0.0, nerve, ..it };
+            prop_assert!(near(meet(new).left, met.left));
+            prop_assert!(nerve > 0.95 || part > TANKS_FRIGHTEN || stays);
+            prop_assert!(nerve < 1.05 || part < TANKS_FRIGHTEN);
+            // The average man without experience loses 15%.
+            let average = meet(Morale { left: MOST, ..NEW });
+            prop_assert!(near(average.left, MOST * (1.0 - TANKS_FRIGHTEN)));
+
+            // Whoever is still shaken has nothing more to fear from them, and whoever has rested does.
+            let usual = Morale { left: MOST, ..it };
+            let shaken = after(met, |it| it.rests(rest, usual, 0));
+            prop_assert_eq!(meet(shaken).left < shaken.left, shaken.left >= MOST);
+            let rested = after(met, |it| it.rests(100 * HOUR, usual, 100));
+            prop_assert!(meet(rested).left < rested.left);
+        }
+
+        #[test]
+        fn successes_lift_them_and_only_what_they_live_through_teaches(
+            it in anyone(), ((success, gives), (blow, _)) in (success(), blow()),
+            (losses, more) in (part(), part()), others in 0..40_usize,
+        ) {
+            let lifted = after(it, |it| success.happens_to(it, NEW));
+            prop_assert!(near(lifted.left, (it.left + gives).min(MOST)));
+
+            // An attack that is lost teaches as much as one that is won, and a hard one more.
+            let won = |losses| after(it, |it| it.wins(losses)).experience;
+            prop_assert_eq!(after(it, |it| it.is_overrun(losses)).experience, won(losses));
+            prop_assert!(near(won(losses), learned(it.experience, an_attack_teaches(losses))));
+            prop_assert!(won(losses.max(more)) >= won(losses));
+            // The first one teaches 12% of what there is to learn, and up to 42% if it costs everyone.
+            let first = after(NEW, |it| it.wins(losses)).experience;
+            prop_assert!(near(first, 0.12 + (0.42 - 0.12) * losses));
+            // Every shell teaches, each less than an attack does. Nothing else that they see does.
+            let shelled = after(it, Morale::is_shelled).experience;
+            let new = it.experience < 1.0;
+            prop_assert_eq!(shelled > it.experience, new);
+            prop_assert!(shelled <= won(0.0));
+            let learns = after(it, |it| blow.happens_to(it, NEW)).experience;
+            let teaches = match blow {
+                Event::Shelled | Event::Overrun(_) => true,
+                Event::Sees(_, _, shells) => shells > 0,
+                _ => false,
+            };
+            prop_assert_eq!(learns > it.experience, teaches && new);
+            if let Event::Sees(_, _, shells) = blow {
+                let all = learned(it.experience, A_SHELL_TEACHES * shells as f32);
+                prop_assert!(near(learns, all));
+            }
+            // New men bring none, so what there is belongs to more of them.
+            let joined = after(it, |it| it.is_joined(others));
+            let all = joined.experience * (others + 1) as f32;
+            prop_assert!(near(all, it.experience * others as f32));
+            let lived_through = it.with_experience(more);
+            prop_assert_eq!(lived_through, Morale { experience: more, ..it });
+            prop_assert_eq!((it.left(), it.experience()), (it.left, it.experience));
+        }
+
+        #[test]
+        fn rest_and_a_leader_bring_back_what_is_usual_and_no_more(
+            it in anyone(), usual in anyone(), (fear, more_fear) in (percent(), percent()),
+            steps in 0..=10 * HOUR, leading in 0.5..=1.5_f32,
+        ) {
+            let usual = Morale { left: usual.left.max(it.least()), ..usual };
+            let rested = |steps, fear| after(it, |it| it.rests(steps, usual, fear)).left;
+            let hours = steps as f32 / HOUR as f32;
+            let gains = RESTS * hours;
+            if it.left < usual.left {
+                // Whoever fears the most needs twice as long as whoever fears nothing.
+                prop_assert!(near(rested(steps, 0), (it.left + gains).min(usual.left)));
+                prop_assert!(near(rested(2 * steps, 100), rested(steps, 0)));
+                let (less, more) = (fear.min(more_fear), fear.max(more_fear));
+                prop_assert!(rested(steps, more) <= rested(steps, less));
+                prop_assert!(rested(steps, more) >= it.left);
+            } else {
+                // Joy goes slowly, whatever they fear.
+                prop_assert!(near(rested(steps, fear), (it.left - hours).max(usual.left)));
+            }
+            // It doesn't matter whether they are looked at in between.
+            let twice = after(it, |it| {
+                it.rests(steps, usual, fear);
+                it.rests(steps, usual, fear);
             });
-            assert_eq!(Morale::of_all(men).unwrap().met_tanks, most);
+            prop_assert!((twice.left - rested(2 * steps, fear)).abs() < 0.01);
+
+            let steadied = |leading| after(it, |it| it.is_steadied(usual, leading)).left;
+            let most = it.left.max(usual.left);
+            prop_assert!(near(steadied(leading), (it.left + STEADIES * leading).min(most)));
+        }
+
+        #[test]
+        fn the_less_is_left_the_worse_they_look_aim_and_run_and_fear_holds_them_for_longer(
+            (it, other) in (anyone(), anyone()), (fear, more_fear) in (percent(), percent()),
+            seed: u64,
+        ) {
+            let (low, high) = if it.left < other.left { (it, other) } else { (other, it) };
+            let (less, more) = (fear.min(more_fear), fear.max(more_fear));
+            let bad = |mood| match mood {
+                Mood::Steady => 0,
+                Mood::Shaken => 1,
+                Mood::Breaking => 2,
+            };
+            prop_assert!(low.fright(fear) >= high.fright(fear));
+            prop_assert!(bad(low.mood(fear)) >= bad(high.mood(fear)));
+            prop_assert!(low.steadiness() <= high.steadiness());
+            prop_assert!(it.fright(more) <= it.fright(less));
+            prop_assert!(!high.is_calm() || high.fright(fear) == 0.0);
+            prop_assert!(high.is_calm() || !low.is_calm());
+
+            // They begin to run below 40 without Fear, and below 25 with the most of it.
+            prop_assert_eq!(it.fright(0) > 0.0, it.left < 40.0);
+            prop_assert_eq!(it.fright(100) > 0.0, it.left < AFRAID_BELOW - FEAR_HOLDS_THEM);
+            prop_assert_eq!(it.is_calm(), it.left >= CALM_FROM);
+            let nothing = Morale { left: 0.0, ..it };
+            prop_assert_eq!((nothing.fright(fear), NEW.fright(fear)), (1.0, 0.0));
+            // In between it grows evenly.
+            let begins = AFRAID_BELOW - FEAR_HOLDS_THEM * share(fear);
+            let part = it.left / MOST;
+            let partly = Morale { left: part * begins, ..it };
+            prop_assert!(near(partly.fright(fear), 1.0 - part));
+            let runs = it.fright(fear) > 0.0;
+            prop_assert_eq!(it.mood(fear) == Mood::Breaking, runs);
+            prop_assert_eq!(it.mood(fear) == Mood::Steady, !runs && it.left >= STEADY_FROM);
+            prop_assert!((0.5..=1.0).contains(&it.steadiness()));
+            prop_assert_eq!(it.steadiness() == 1.0, it.left >= STEADY_FROM);
+            prop_assert_eq!(nothing.steadiness(), 0.5);
+
+            // With the same luck, whoever has less left runs whenever the others do, with as many.
+            let random = SeededRandom::new(seed);
+            let many = |it: Morale| match it.breaks(fear, &mut random.clone()) {
+                None => 0,
+                Some(Runs::Men(men)) => men,
+                Some(Runs::Everyone) => usize::MAX,
+            };
+            prop_assert!(many(low) >= many(high));
+            prop_assert!(low.a_man_runs(fear, &mut random.clone()) || !high.a_man_runs(fear, &mut random.clone()));
+            prop_assert!(runs || (many(it) == 0 && !it.a_man_runs(fear, &mut random.clone())));
+        }
+
+        #[test]
+        fn a_group_is_what_its_men_are_on_average(
+            men in prop::collection::vec(anyone(), 1..40), seed: u64,
+        ) {
+            let abroad = men[0].abroad;
+            let men: Vec<_> = men.into_iter().map(|it| Morale { abroad, left: it.left.max(NEW.least()), ..it }).collect();
+            let all = Morale::of_all(men.iter().copied()).expect("there are men");
+            let total = |of: fn(&Morale) -> f32| men.iter().map(of).sum::<f32>();
+            let of: [fn(&Morale) -> f32; 3] = [|it| it.left, |it| it.experience, |it| it.nerve];
+            for of in of {
+                prop_assert!((of(&all) * men.len() as f32 - total(of)).abs() < 0.05);
+            }
+            let met = men.iter().filter(|it| it.met_tanks).count();
+            prop_assert_eq!(all.met_tanks, met > men.len() - met);
+            prop_assert_eq!(all.abroad, abroad);
+            prop_assert_eq!(Morale::of_all(men.iter().take(0).copied()), None);
+
+            // Each of them differs from it by up to ten, to both sides, and in nothing else.
+            let random = &mut SeededRandom::new(seed);
+            let some: Vec<_> = (0..1_000).map(|_| all.of_one(random)).collect();
+            let away = some.iter().map(|it| it.left - all.left);
+            prop_assert!(away.clone().all(|it| it.abs() <= DIFFER + A_LITTLE));
+            let wide = 0.9 * DIFFER;
+            prop_assert!(all.left > MOST - DIFFER || away.clone().any(|it| it > wide));
+            prop_assert!(all.left < all.least() + DIFFER || away.clone().any(|it| it < -wide));
+            for one in some {
+                prop_assert!((all.least()..=MOST).contains(&one.left));
+                prop_assert_eq!(Morale { left: all.left, ..one }, all);
+            }
+        }
+
+        #[test]
+        fn trust_and_supplies_make_it_and_whoever_has_supplies_doesnt_think_of_running(
+            (trust, more_trust) in (percent(), percent()), (supply, more_supply) in (part(), part()),
+            fear in percent(),
+        ) {
+            let usual = |trust, supply| Morale::usual(trust, supply).left;
+            let it = Morale::usual(trust, supply);
+            prop_assert!((it.least()..=MOST).contains(&it.left));
+            prop_assert_eq!(it, Morale { left: it.left, ..NEW });
+            prop_assert_eq!(it.abroad(), Morale { abroad: true, ..it });
+            if more_trust > trust {
+                prop_assert!(usual(more_trust, supply) > it.left);
+            }
+            if more_supply > supply + A_LITTLE {
+                prop_assert!(usual(trust, more_supply) > it.left);
+            }
+            // Without supplies everyone loses the same part of it, however much they trust.
+            let kept = |trust| usual(trust, supply) / usual(trust, 1.0);
+            prop_assert!(near(kept(trust), kept(more_trust)));
+            let supplied = Morale::usual(trust, 1.0);
+            prop_assert!(supplied.is_calm() && supplied.fright(fear) == 0.0);
+        }
+
+        #[test]
+        fn a_better_commander_keeps_up_everyones(
+            it in anyone(), (skill, better) in less_and_more(),
+        ) {
+            let under = |skill: f32| {
+                let mastery = serde_json::from_value(skill.into()).expect("it is a number");
+                it.led_by(mastery)
+            };
+            let (poor, good) = (under(skill), under(better));
+            prop_assert!(poor.left < good.left || good.left == it.least() || poor.left == MOST);
+            // The average one changes nothing, and none changes anything else about them.
+            prop_assert!(near(under(0.5).left, it.left));
+            for it_now in [poor, good] {
+                prop_assert!((it.least()..=MOST).contains(&it_now.left));
+                prop_assert_eq!(Morale { left: it.left, ..it_now }, it);
+            }
         }
     }
 
-    #[test]
-    fn each_blow_costs_its_part() {
-        let of = with(70.0);
-        assert_near(after(of, |it| it.loses(10, 40)), 45.0);
-        assert_near(after(of, |it| it.loses(0, 0)), 70.0);
-        assert_near(after(of, Morale::is_shelled), 69.7);
-        assert_near(after(of, |it| it.is_overrun(0.5)), 45.0);
-        assert_near(after(of, Morale::sees_others_run), 58.0);
-        assert_near(after(of, |it| it.sees(1, 2, 3)), 40.0);
-        assert_near(after(with(25.0), |it| it.is_overrun(0.5)), 20.0);
-    }
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..ProptestConfig::default() })]
 
-    #[test]
-    fn each_success_lifts_them() {
-        let of = with(70.0);
-        assert_near(after(of, |it| it.wins(0.5)), 80.0);
-        assert_near(after(of, |it| it.takes_a_point(false)), 78.0);
-        assert_near(after(of, |it| it.takes_a_point(true)), 90.0);
-        assert_near(after(of, |it| it.is_rallied(1.0)), 74.0);
-        assert_near(after(of, |it| it.is_rallied(1.5)), 76.0);
-        assert_near(after(with(95.0), |it| it.wins(0.5)), 100.0);
-    }
-
-    #[test]
-    fn hard_fights_teach_more_and_lost_ones_teach_too() {
-        for (losses, experience) in [(0.0, 0.12), (0.5, 0.27), (1.0, 0.42)] {
-            let (mut won, mut lost) = (with(50.0), with(50.0));
-            won.wins(losses);
-            lost.is_overrun(losses);
-            assert_near(won.experience, experience);
-            assert_near(lost.experience, experience);
+        #[test]
+        fn they_run_as_often_as_their_fright_says_and_fear_makes_more_of_them_run_together(
+            left in 0.0..20.0_f32, fear in percent(), seed: u64,
+        ) {
+            const TRIES: usize = 100_000;
+            let random = &mut SeededRandom::new(seed);
+            let it = Morale { left, abroad: true, ..NEW };
+            let fright = it.fright(fear);
+            let together = 1.0 + 2.0 * share(fear);
+            let (platoon, squad) = (A_PLATOON_RUNS * fright * together, A_SQUAD_RUNS * fright * together);
+            let squad = (1.0 - platoon) * squad;
+            let man = (1.0 - platoon - squad) * A_MAN_RUNS * fright;
+            let ran: Vec<_> = (0..TRIES).filter_map(|_| it.breaks(fear, random)).collect();
+            let times = |who| ran.iter().filter(|it| **it == who).count();
+            let alone = (0..TRIES).filter(|_| it.a_man_runs(fear, random)).count();
+            for (times, share) in [
+                (times(Runs::Everyone), platoon),
+                (times(Runs::Men(A_SQUAD)), squad),
+                (times(Runs::Men(1)), man),
+                (alone, ONE_OF_THEM_RUNS * fright),
+            ] {
+                // Luck alone is off by more than this less than once in a billion times.
+                let should_be = share * TRIES as f32;
+                let off = (times as f32 - should_be).abs();
+                prop_assert!(off <= 7.0 * should_be.sqrt() + 10.0, "{times} is not {should_be}");
+            }
         }
-        let mut shelled = with(50.0);
-        shelled.is_shelled();
-        assert!(shelled.experience > 0.0 && shelled.experience < 0.12);
-        let mut close_by = with(50.0);
-        close_by.sees(1, 1, 0);
-        assert_eq!(close_by.experience, 0.0);
-        close_by.sees(0, 0, 4);
-        assert!((close_by.experience - 0.02).abs() < 1e-5);
-    }
-
-    #[test]
-    fn experience_and_nerve_soften_the_blows() {
-        let mut veteran = with(100.0).with_experience(1.0);
-        assert_near(after(veteran, Morale::sees_others_run), 92.0);
-        assert_near(
-            after(with(100.0).with_nerve(1.2), Morale::sees_others_run),
-            90.0,
-        );
-        assert_near(
-            after(with(100.0).with_nerve(0.8), Morale::sees_others_run),
-            85.0,
-        );
-        veteran.is_joined(3);
-        assert_near(veteran.experience, 0.75);
-    }
-
-    #[test]
-    fn rest_brings_back_what_is_usual() {
-        let usual = with(70.0);
-        let rested =
-            |left, hours, fear| after(with(left), |it| it.rests(hours * HOUR, usual, fear));
-        assert_near(rested(20.0, 2, 0), 40.0);
-        assert_near(rested(20.0, 2, 100), 30.0);
-        assert_near(rested(65.0, 2, 0), 70.0);
-        assert_near(rested(90.0, 2, 0), 88.0);
-        assert_near(rested(71.0, 2, 0), 70.0);
-    }
-
-    #[test]
-    fn a_leader_beside_them_steadies_them_up_to_what_is_usual() {
-        let steadied = |left| after(with(left), |it| it.is_steadied(with(70.0), 1.0));
-        assert_near(
-            after(with(50.0), |it| it.is_steadied(with(70.0), 1.5)),
-            50.3,
-        );
-        assert_near(steadied(50.0), 50.2);
-        assert_near(steadied(69.9), 70.0);
-        assert_near(steadied(90.0), 90.0);
-    }
-
-    #[test]
-    fn fear_holds_them_for_longer() {
-        for (left, fear, fright) in [
-            (40.0, 0, 0.0),
-            (20.0, 0, 0.5),
-            (0.0, 0, 1.0),
-            (25.0, 100, 0.0),
-            (20.0, 100, 0.2),
-        ] {
-            assert_near(with(left).fright(fear), fright);
-        }
-        assert!(with(45.0).is_calm() && !with(44.0).is_calm());
-    }
-
-    #[test]
-    fn a_squad_looks_shaken_before_it_breaks() {
-        for (left, fear, mood) in [
-            (39.0, 0, Mood::Breaking),
-            (39.0, 100, Mood::Shaken),
-            (40.0, 0, Mood::Shaken),
-            (54.0, 0, Mood::Shaken),
-            (55.0, 0, Mood::Steady),
-        ] {
-            assert_eq!(with(left).mood(fear), mood);
-        }
-    }
-
-    #[test]
-    fn more_run_at_once_the_more_they_are_afraid() {
-        let random = &mut SeededRandom::new(1);
-        for (left, fear, platoon, squad, man) in [
-            (0.0, 0, 0.02, 0.0294, 0.1141),
-            (20.0, 0, 0.01, 0.01485, 0.0585),
-            (0.0, 100, 0.06, 0.0846, 0.1033),
-        ] {
-            let ran: Vec<Runs> = (0..DRAWS)
-                .filter_map(|_| with(left).breaks(fear, random))
-                .collect();
-            let times = |who| ran.iter().filter(|runs| **runs == who).count();
-            assert_happens(times(Runs::Everyone), platoon);
-            assert_happens(times(Runs::Men(A_SQUAD)), squad);
-            assert_happens(times(Runs::Men(1)), man);
-        }
-        for _ in 0..DRAWS {
-            assert_eq!(with(40.0).breaks(0, random), None);
-        }
-    }
-
-    #[test]
-    fn a_frightened_man_runs_sooner() {
-        let random = &mut SeededRandom::new(1);
-        for (left, share) in [(0.0, 0.02), (20.0, 0.01)] {
-            let runs = (0..DRAWS).filter(|_| with(left).a_man_runs(0, random));
-            assert_happens(runs.count(), share);
-        }
-        assert!((0..DRAWS).all(|_| !with(40.0).a_man_runs(0, random)));
-    }
-
-    #[test]
-    fn a_group_has_the_average_of_its_men() {
-        let men = [(20.0, 0.0), (50.0, 0.3)]
-            .map(|(left, experience)| with(left).with_experience(experience));
-        let of_all = Morale::of_all(men.into_iter()).expect("there are men");
-        assert_near(of_all.left, 35.0);
-        assert_near(of_all.experience, 0.15);
-        assert_eq!(Morale::of_all(std::iter::empty()), None);
-    }
-
-    #[test]
-    fn men_differ_by_up_to_ten() {
-        let random = &mut SeededRandom::new(1);
-        let men: Vec<f32> = (0..1_000).map(|_| with(50.0).of_one(random).left).collect();
-        assert!(men.iter().all(|left| (40.0..=60.0).contains(left)));
-        assert!(men.iter().any(|left| *left < 41.0) && men.iter().any(|left| *left > 59.0));
     }
 }
