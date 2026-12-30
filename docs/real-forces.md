@@ -22,11 +22,16 @@ Phase 2, step 2 of [winter-war-plan.md](winter-war-plan.md) (COC-70). Both sides
 | Finnish aircraft, 30.11.39 | 114 fit for combat; 146 of all types; 270 | 114 | [en.wiki air][eAerialwarfareintheWinterWar] [ru.wiki][rСоветскофинляндскаявойна19391940] |
 | Finnish anti-tank guns, 30.11.39 | 98; 112 | 98 | [Jaeger Platoon][jpat] [Kolomiets][kol] |
 | Finnish anti-tank guns, whole war | 222; 235 (112 and 123 more) | 222 | [Jaeger Platoon][jpat] [Kolomiets][kol] |
+| Finnish anti-aircraft guns, 30.11.39, without the navy | 135; 120 at the start of 1939, then 125 Bofors and 60 German guns just before the war | 135 | [talvisota.fi][talv] [Shirokorad][shir2] |
+| Finnish anti-aircraft guns, whole war, without the navy | almost 300 | 300 | [talvisota.fi][talv] |
+| Finnish anti-aircraft machine guns, October 1939 | 125 | 125 | [talvisota.fi][talv] |
 | Soviet men, 30.11.39 | 400,000; 425,640 | 425,640 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
 | Soviet men, early March 1940 | 760,578 | 760,578 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
 | Soviet guns, 30.11.39 | 1,915; 2,876 with mortars | 1,915 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
 | Soviet tanks, 30.11.39 | 1,476; 2,289; 2,514 | 2,289 | [ru.wiki][rСоветскофинляндскаявойна19391940] [en.wiki][eWinterWar] |
 | Soviet aircraft, 30.11.39 | about 1,000; 2,446; about 2,500 | 1,000 at the start, 2,500 by March | [ru.wiki][rСоветскофинляндскаявойна19391940] [en.wiki air][eAerialwarfareintheWinterWar] |
+| Soviet 45 mm anti-tank guns, North-Western Front, 8.2.40 | 876 | 876 | [Shirokorad][shir7] |
+| Soviet anti-aircraft guns with the 7th and 13th Armies' front troops, 8.2.40 | 60 (15 batteries) | 60 | [Shirokorad][shir7] |
 | Soviet forces on the Isthmus, 11.2.40 | 460,000 men, 3,350 guns, 3,000 tanks, 1,300 aircraft | the same | [en.wiki][eWinterWar] |
 
 ### Soviet armies at the start
@@ -38,12 +43,23 @@ Phase 2, step 2 of [winter-war-plan.md](winter-war-plan.md) (COC-70). Both sides
 | 9th (middle) | not found | 273 of 76 to 152 mm; 408 with anti-tank | 191 | 39 | [Kilin][kbkarelia9] |
 | 18th and 168th Divisions (8th Army) | 29,521 | 119 | 46 | not found | [Kilin][kbkarelia8] |
 
+### Finnish anti-aircraft cover
+
+| Where | Anti-aircraft | Source |
+|---|---|---|
+| Army of the Isthmus, 30.11.39 | 1 heavy battery, 1 light battery, 2 machine gun companies | [talvisota.fi][talv] |
+| Viipuri, 30.11.39 | 3 heavy batteries, 2 machine gun platoons | [talvisota.fi][talv] |
+| North of Ladoga, mainly IV Corps, 30.11.39 | 1 machine gun company | [talvisota.fi][talv] |
+| North Finland Group | none on 30.11.39; 1 machine gun platoon in December | [talvisota.fi][talv] |
+| Swedish volunteers, Salla, January 1940 | 4 guns of 75 mm, 12 of 40 mm | [talvisota.fi][talv] |
+| Each division, from February 1940 | 2 guns of 20 mm, 2 machine guns | [talvisota.fi][talv] |
+
 ### Standard division
 
-|  | Men | Rifles | Submachine guns | Light machine guns | Heavy machine guns | Mortars | Anti-tank guns (37 to 48 mm) | Field guns (75 to 90 mm) | Heavy guns (105 to 152 mm) | Tanks | Source |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Soviet | 17,000 | 14,000 | 0 | 419 | 200 | 30 | 48 | 36 | 36 | 35 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
-| Finnish | 14,200 | 11,000 | 250 | 250 | 116 | 18 | 18 | 24 | 12 | 0 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
+|  | Men | Rifles | Submachine guns | Light machine guns | Heavy machine guns | Mortars | Quad anti-aircraft machine guns | Anti-tank guns (37 to 48 mm) | Field guns (75 to 90 mm) | Heavy guns (105 to 152 mm) | Tanks | Source |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Soviet | 17,000 | 14,000 | 0 | 419 | 200 | 30 | 8 | 48 | 36 | 36 | 35 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
+| Finnish | 14,200 | 11,000 | 250 | 250 | 116 | 18 | 0 | 18 | 24 | 12 | 0 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
 
 ## Soviet command
 
@@ -506,3 +522,6 @@ The 32 Vickers 6-ton tanks were ordered for one tank company; Finland also had 3
 [rТимошенкоСемёнКонстантинович]: https://ru.wikipedia.org/wiki/%D0%A2%D0%B8%D0%BC%D0%BE%D1%88%D0%B5%D0%BD%D0%BA%D0%BE%2C_%D0%A1%D0%B5%D0%BC%D1%91%D0%BD_%D0%9A%D0%BE%D0%BD%D1%81%D1%82%D0%B0%D0%BD%D1%82%D0%B8%D0%BD%D0%BE%D0%B2%D0%B8%D1%87
 [rШерстюкГавриилИгнатьевич]: https://ru.wikipedia.org/wiki/%D0%A8%D0%B5%D1%80%D1%81%D1%82%D1%8E%D0%BA%2C_%D0%93%D0%B0%D0%B2%D1%80%D0%B8%D0%B8%D0%BB_%D0%98%D0%B3%D0%BD%D0%B0%D1%82%D1%8C%D0%B5%D0%B2%D0%B8%D1%87
 [wh]: http://www.world-history.ru/events_about/2120.html
+[talv]: https://talvisota.fi/en/battles/aerial-warfare-and-air-defence/air-defence-forces-during-the-war/
+[shir2]: http://militera.lib.ru/h/shirokorad1/9_02.html
+[shir7]: http://militera.lib.ru/h/shirokorad1/9_07.html
