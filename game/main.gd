@@ -313,7 +313,7 @@ func start_next_day() -> void:
 func take_post(post: String) -> void:
 	if war == null or not post in _open_posts():
 		return
-	_become(post, war.own_platoon(), _squad_to_lead())
+	_become(post, war.own_platoon(), _squad_for(post))
 
 
 ## Becomes the leader of any platoon or squad, or the Branch General.
@@ -327,18 +327,17 @@ func _become(post: String, platoon: Vector2i, squad: int) -> void:
 
 ## The Posts that the player can take over now, in the order that Tab goes through them.
 func _open_posts() -> Array[String]:
-	var squad := _squad_to_lead()
-	return POSTS.filter(func(post: String) -> bool: return war.can_take(post, war.own_platoon(), squad))
+	return POSTS.filter(func(post: String) -> bool: return war.can_take(post, war.own_platoon(), _squad_for(post)))
 
 
-## The squad that the Platoon Leader has chosen, or the one that the player led last. If nobody is left of
-## it, the first one that has men.
-func _squad_to_lead() -> int:
+## The squad in which the player takes this Post: the one that the Platoon Leader has chosen, or the one that
+## the player was in last. If nobody there can have it, the first one where someone can.
+func _squad_for(post: String) -> int:
 	var wanted := _squad
 	if war.post() == "platoon_leader" and _leader.chosen_squads.size() == 1:
 		wanted = _leader.chosen_squads[0]
 	for squad: int in [wanted, 0, 1, 2, 3]:
-		if war.can_take("squad_leader", war.own_platoon(), squad):
+		if war.can_take(post, war.own_platoon(), squad):
 			return squad
 	return wanted
 
