@@ -211,3 +211,62 @@ impl<'de> Deserialize<'de> for Land {
         Self::named(&text).map_err(de::Error::custom)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terrain::Point;
+
+    fn beside(east: i32, north: i32, turned: i32) -> Bearings {
+        Bearings {
+            east,
+            north,
+            turned,
+        }
+    }
+
+    #[test]
+    fn the_same_sector_with_the_same_neighbours_is_the_same_land() {
+        let neighbours = [
+            (beside(7_000, 0, 0), Land::summa()),
+            (beside(-6_000, 6_000, 90), Land::summa()),
+        ];
+        let land = Land::summa().beside(&neighbours);
+        assert!(land == Land::summa().beside(&neighbours) && land != Land::summa());
+        let saved = serde_json::to_string(&land).unwrap();
+        assert!(serde_json::from_str::<Land>(&saved).unwrap() == land);
+        for wrong in [
+            "\"Atlantis\"",
+            "\"summa;summa\"",
+            "\"summa;summa@1,2\"",
+            "\"summa;summa@1,2,x\"",
+        ] {
+            assert!(serde_json::from_str::<Land>(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_sector_knows_the_ground_of_its_neighbour_up_to_two_kilometres_deep() {
+        let land = Land::summa().beside(&[(beside(7_000, 0, 0), Land::summa())]);
+        let at = |east: f32| Point {
+            east,
+            north: 2_600.0,
+        };
+        for east in [50.0, 700.0, 1_900.0] {
+            let there = land.ground.ground(at(7_000.0 + east));
+            assert_eq!(there, Land::summa().ground.ground(at(east)));
+        }
+        assert_eq!(land.ground.within(at(8_900.0)), at(8_900.0));
+        assert!(land.ground.within(at(9_200.0)).east < 9_100.0);
+        assert!(Land::summa().ground.within(at(7_100.0)).east < 7_000.0);
+    }
+
+    #[test]
+    fn the_towns_of_summa_are_the_village_and_the_junction() {
+        let ground = &Land::summa().ground;
+        for (town, wanted) in ground.towns.iter().zip(["Summa", "Lähde"]) {
+            let name = ground.names.iter().find(|(_, place)| place == town);
+            assert_eq!(name.expect("it has a name").0, wanted);
+        }
+    }
+}

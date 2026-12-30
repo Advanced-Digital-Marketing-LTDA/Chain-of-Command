@@ -219,28 +219,7 @@ impl Terrain {
             ..Known::default()
         };
         known.reaches_into(&neighbours);
-        let edges = known.squares;
-        let is_known = |at: &Point| edges.contains(*at);
-        for (bearings, land) in &neighbours {
-            let theirs = &land.ground.known;
-            let lines = |lines: &[Vec<Point>]| -> Vec<Vec<Point>> {
-                let lines = lines.iter().map(|line| {
-                    let points = line.iter().map(|at| bearings.here(*at));
-                    points.collect::<Vec<_>>()
-                });
-                lines.filter(|line| line.iter().any(is_known)).collect()
-            };
-            let (roads, rivers) = (lines(&theirs.roads), lines(&theirs.rivers));
-            let trenches = lines(&theirs.trenches);
-            let hills = theirs
-                .hills
-                .iter()
-                .map(|(at, far)| (bearings.here(*at), *far));
-            known.hills.extend(hills);
-            known.roads.extend(roads);
-            known.rivers.extend(rivers);
-            known.trenches.extend(trenches);
-        }
+        known.takes_in(&neighbours);
         known.parts = known.trenches.iter().map(|trench| divide(trench)).collect();
         known.neighbours = neighbours;
         self.known = known;
@@ -709,6 +688,32 @@ impl From<Point> for Place {
 }
 
 impl Known {
+    /// Whatever the neighbours have on the ground that is known now.
+    fn takes_in(&mut self, neighbours: &[(Bearings, Land)]) {
+        let edges = self.squares;
+        let is_known = |at: &Point| edges.contains(*at);
+        for (bearings, land) in neighbours {
+            let theirs = &land.ground.known;
+            let lines = |lines: &[Vec<Point>]| -> Vec<Vec<Point>> {
+                let lines = lines.iter().map(|line| {
+                    let points = line.iter().map(|at| bearings.here(*at));
+                    points.collect::<Vec<_>>()
+                });
+                lines.filter(|line| line.iter().any(is_known)).collect()
+            };
+            let (roads, rivers) = (lines(&theirs.roads), lines(&theirs.rivers));
+            let trenches = lines(&theirs.trenches);
+            let hills = theirs
+                .hills
+                .iter()
+                .map(|(at, far)| (bearings.here(*at), *far));
+            self.hills.extend(hills);
+            self.roads.extend(roads);
+            self.rivers.extend(rivers);
+            self.trenches.extend(trenches);
+        }
+    }
+
     /// Makes room for the ground of the neighbours, as far as it is known.
     fn reaches_into(&mut self, neighbours: &[(Bearings, Land)]) {
         let (mut from, mut to) = ((0, 0), (Terrain::WIDTH, Terrain::DEPTH));
