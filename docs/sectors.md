@@ -26,7 +26,7 @@ Between two meetings no Sector needs another, so each is calculated on whichever
 
 ## Try it
 
-The box "Fight 61 copies of Summa at once" on the first screen starts such a War. The player has the middle copy. The top of the screen and `play-log.txt` show how the others stand, the frame rate and the longest wait for the War in a frame. The usual start plays Summa alone.
+The box "Fight 61 copies of Summa at once" on the first screen starts such a War. The player has the middle copy. The bottom of the screen and `play-log.txt` show how the others stand, the frame rate and the longest wait for the War in a frame. The usual start plays Summa alone.
 
 To measure it without the game: `cargo run --release --example side_by_side 61 105`.
 

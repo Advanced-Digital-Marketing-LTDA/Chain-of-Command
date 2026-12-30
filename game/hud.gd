@@ -37,7 +37,6 @@ var _switches: Dictionary[String, Button] = {}
 @onready var _pause: Button = %Pause
 @onready var _speeds: HBoxContainer = %Speeds
 @onready var _sectors: Label = %Sectors
-@onready var _sectors_panel: Control = %SectorsPanel
 @onready var _message: Label = %Message
 @onready var _message_panel: Control = %MessagePanel
 @onready var _message_timer: Timer = %MessageTimer
@@ -88,7 +87,7 @@ func _process(_delta: float) -> void:
 func show_other_sectors(told: String, waited: float) -> void:
 	_wait = maxf(_wait, waited)
 	var longest := maxf(_wait, _waits.max()) if _waits else _wait
-	_sectors.text = "%s. Longest wait for the war in a frame: %.1f ms" % [told, longest]
+	_sectors.text = "%s. Longest wait for the War in a frame: %.1f ms" % [told, longest]
 
 
 ## Messages stay clear of the Branch General's Orders, which are on the right.
@@ -97,7 +96,7 @@ func keep_messages_left(left: bool) -> void:
 
 
 func has_other_sectors(there_are: bool) -> void:
-	_sectors_panel.visible = there_are
+	_sectors.visible = there_are
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:

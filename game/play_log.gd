@@ -67,7 +67,7 @@ func look(war: WarSession, sounds: Sounds) -> void:
 	_next_look = LOOKS_EVERY
 	tell("[%s] %d fps, sound to %s %.1f s ago, heard so far %s" % [_clock(war), Engine.get_frames_per_second(), AudioServer.output_device, AudioServer.get_time_since_last_mix(), sounds.heard])
 	if war.sectors() > 1:
-		tell("    %s. Longest wait for the war in a frame so far: %.1f ms" % [WarText.other_sectors(war), longest_wait])
+		tell("    %s. Longest wait for the War in a frame so far: %.1f ms" % [WarText.other_sectors(war), longest_wait])
 	for line in war.in_words():
 		tell("    " + line)
 
