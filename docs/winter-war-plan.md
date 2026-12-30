@@ -85,6 +85,7 @@ The player becomes any Finnish soldier at Summa, in first person. Tasks: COC-19,
 ### 4. Weapons and jobs
 
 - Tanks that fight tanks: COC-72. Finnish tanks appear only on their real dates, so none fight at Summa in December 1939. Andrew decided this on 30 December 2026. Their first fight in play comes with step 6.
+  - The Division General they are lent to gives them Orders, and higher Posts decide who gets them.
 - Skills for radio men, engineers and machine gunners: COC-57.
 - [Bullet drop](first-person.md#bullet-drop): COC-79.
 
@@ -112,6 +113,7 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Soviet Union:** the [7th Army](https://en.wikipedia.org/wiki/7th_Army_(Soviet_Union)), later joined by the 13th Army.
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
 - **Retreat:** the war begins with a fighting withdrawal from the border to the main line, which the pilot doesn't have.
+- **Tanks break down** on long marches, on both sides. At Honkaniemi, [6 of 13 Finnish tanks](https://en.wikipedia.org/wiki/Battle_of_Honkaniemi) were left to attack.
 - **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
 - **Automation:** [a button](command-levels.md#automation) keeps the plans of the Corps Generals, Army Generals and Supreme Commander on the player's side as they are. Divisions and everyone below always run themselves.
 - **Until step 11,** the Soviets win by taking Viipuri. Finland can't win in phase 2, [only hold out](whole-front.md#the-course-of-the-war).

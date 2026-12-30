@@ -66,6 +66,10 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 - **Flight:** a bullet moves through the air in every step, slows down and falls. It hits what is in its way then, so a running man has to be led.
 - **Sights:** the rear sight gets a range, which the player sets. The game never says how far away a target is, so the player judges it. Andrew decided this on 30 December 2026.
 - **Everyone:** the AI on both sides aims with the same bullets, and their skill includes judging the distance.
+- **Every weapon** that men carry follows this rule, not only the rifles.
+- **Friends:** a stray bullet hits whoever is in its way, on both sides. AI soldiers hold their fire while a friend is in the way.
+
+Andrew decided the last two on 30 December 2026.
 
 ## The real squad
 
