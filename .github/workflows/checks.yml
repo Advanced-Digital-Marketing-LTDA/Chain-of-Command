@@ -73,8 +73,7 @@ jobs:
     with:
       mutants: changed
 
-  # The check that main requires. It always reports: GitHub gives the job above another name when it
-  # is skipped, so that one can't be required itself.
+  # One result for the mutation tests on every pull request, also when there was nothing to mutate.
   mutation-goal:
     needs: [changed-code, mutation-tests]
     if: always() && github.event_name == 'pull_request'
