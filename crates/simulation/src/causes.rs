@@ -159,8 +159,15 @@ impl Sector {
         let shells = self.trace.why(Thing::Shelled(who(which)));
         let because = because.iter().copied().chain(shells);
         let changed = self.trace.fares(self.steps, who(which), shape, because);
-        if changed.is_some() {
+        if let Some(id) = changed {
             self.trace.is_over(Thing::Shelled(who(which)));
+            let fills = self.trace.known(id).is_some_and(|event| {
+                matches!(event.what, What::Fares { from, men: 1.., .. } if from.men == 0)
+            });
+            // Nobody was left of it, so its new men are also why it is where it is.
+            if fills {
+                self.trace.is_also_because(Thing::Post(who(which)), id);
+            }
         }
         changed
     }
@@ -482,6 +489,21 @@ impl Sector {
         why
     }
 
+    /// This fight uses the rounds of both sides.
+    pub(crate) fn rounds_are_fired(&mut self, which: Which, group: usize, ours: f32, theirs: f32) {
+        self.units[which.0].stores.fires(ours);
+        self.army.groups[group].stores.fires(theirs);
+        let why = self.trace.why(Thing::Fight(who(which)));
+        let sides = [(Who::Company(which.0), ours), (Who::Soviets(group), theirs)];
+        for (side, rounds) in sides {
+            if rounds > 0.0
+                && let Some(began) = why.first()
+            {
+                self.trace.is_also_because(Thing::Rounds(side), *began);
+            }
+        }
+    }
+
     /// A fight between these two begins because of where both are.
     pub(crate) fn fight_begins(&mut self, which: Which, group: usize, what: What) -> EventId {
         let posts = [Thing::Post(who(which)), Thing::Post(Who::Soviets(group))];
@@ -604,6 +626,10 @@ impl Sector {
         let posts = [group, other].map(|it| Thing::Post(Who::Soviets(it)));
         let because = self.trace.why_all(posts);
         let id = self.happens(Who::Soviets(other), What::Joins(group), because);
+        if !self.army.groups[other].is_there() {
+            self.trace
+                .is_because(Thing::Post(Who::Soviets(other)), [id]);
+        }
         self.group_fares(other, &[id]);
         self.group_fares(group, &[id]);
     }
@@ -882,7 +908,7 @@ impl Sector {
                 self.happens(who, What::HasEnough(good), because);
             } else {
                 if good == Good::Ammunition {
-                    because.extend(self.fights_of(who));
+                    because.extend(self.trace.why(Thing::Rounds(who)));
                 }
                 if let Who::Company(unit) = who {
                     because.extend(self.trace.why(Thing::CutOff(unit)));
@@ -901,24 +927,6 @@ impl Sector {
             self.trace.is_because(Thing::Comfort(who), [id]);
             self.trace.is_comfortable(who, comfort);
         }
-    }
-
-    /// The fights that someone has fired their rounds in.
-    fn fights_of(&self, who: Who) -> Vec<EventId> {
-        let platoons = match who {
-            Who::Company(unit) => (0..PLATOONS).map(|it| (unit, it)).collect(),
-            Who::Soviets(group) => {
-                let mut all = self.every_platoon();
-                let fights = |which: &Which| {
-                    let fight = self.platoon(*which).fight.as_ref();
-                    fight.is_some_and(|fight| fight.group == group)
-                };
-                Vec::from_iter(all.find(fights))
-            }
-            _ => Vec::new(),
-        };
-        let fights = platoons.into_iter().map(|it| Thing::Fight(self::who(it)));
-        self.trace.why_all(fights)
     }
 
     /// A radio or its man is lost, or works again without any help.
@@ -1049,6 +1057,7 @@ impl Sector {
         };
         let id = self.happens(to, What::IsSupplied { men }, because);
         self.trace.is_because(Thing::Goods(to), [id]);
+        self.trace.is_over(Thing::Rounds(to));
         if let Who::Company(unit) = to {
             for index in 0..PLATOONS {
                 if self.platoon((unit, index)).by_hand {

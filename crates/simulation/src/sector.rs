@@ -1382,9 +1382,8 @@ impl Sector {
                 let outcome = platoon.fights_on(now, fire, &mut self.random);
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (our_rounds, their_rounds) = fight.rounds_fired(platoon.men);
-                self.units[unit].stores.fires(our_rounds * fire.ours);
-                let soviets = &mut self.army.groups[group];
-                soviets.stores.fires(their_rounds * fire.theirs);
+                let (ours, theirs) = (our_rounds * fire.ours, their_rounds * fire.theirs);
+                self.rounds_are_fired((unit, index), group, ours, theirs);
                 let platoon = &mut self.units[unit].platoons[index];
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (men, tanks) = fight.soviets_left();
@@ -2257,10 +2256,13 @@ impl Sector {
     /// They have taken this many.
     pub(crate) fn takes_rounds(&mut self, (unit, index): (usize, usize), taken: Rations) {
         let company = &mut self.units[unit];
-        company.stores.fires(taken.ours as f32);
-        if let Some(fight) = &company.platoons[index].fight {
-            let group = &mut self.army.groups[fight.group];
-            group.stores.fires(taken.theirs as f32);
+        let (ours, theirs) = (taken.ours as f32, taken.theirs as f32);
+        match &company.platoons[index].fight {
+            Some(fight) => {
+                let group = fight.group;
+                self.rounds_are_fired((unit, index), group, ours, theirs);
+            }
+            None => company.stores.fires(ours),
         }
     }
 

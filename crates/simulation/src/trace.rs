@@ -295,6 +295,8 @@ pub(crate) enum Thing {
     Lacks(Who, usize),
     /// Why someone is as well fed and warm as they are.
     Comfort(Who),
+    /// The fights that have used their rounds since they were last supplied.
+    Rounds(Who),
     /// What someone thinks of whoever leads them.
     Regard(Who),
     /// What someone has answered, refused or written today that their superior judges them by.
@@ -639,6 +641,7 @@ impl Trace {
             Thing::Nerves(who),
             Thing::Goods(who),
             Thing::Comfort(who),
+            Thing::Rounds(who),
         ] {
             self.reasons.remove(&thing);
         }
