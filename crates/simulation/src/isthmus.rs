@@ -1,0 +1,439 @@
+//! The ground of the Karelian Isthmus as it was in 1939, from the Gulf of Finland to Lake Ladoga, one to
+//! one. The scripts in `art/isthmus` make it from maps and heights, and Summa keeps the ground it has.
+
+mod lines;
+mod packed;
+mod walk;
+mod way;
+
+use std::sync::{LazyLock, OnceLock};
+
+use serde::Deserialize;
+
+use crate::ground::LINE;
+use crate::land::trees_where;
+use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
+use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
+use lines::{Lines, Places};
+use packed::{Covers, Heights};
+
+pub use walk::Walk;
+
+/// What lies on the ground at one point, as the map draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Ground(Ground),
+    River,
+    Railway,
+}
+
+/// A place with a name on the map.
+#[derive(Debug, Deserialize)]
+pub struct Name {
+    pub name: String,
+    pub at: Place,
+    /// 2 is on every map, 1 on closer ones and 0 only on the closest.
+    pub size: u8,
+    pub kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Kind {
+    Place,
+    Water,
+    Swamp,
+}
+
+/// A piece of the Mannerheim Line, from corner to corner. The enemy is to the right of its way.
+#[derive(Debug, Deserialize)]
+struct Piece {
+    corners: Vec<Place>,
+    /// Concrete bunkers that stood here.
+    bunkers: usize,
+}
+
+/// What was put in by hand.
+#[derive(Debug, Deserialize)]
+struct ByHand {
+    /// The south-western corner of Summa's own ground.
+    summa: Place,
+    /// How high the plain of Summa lies above the sea, in metres.
+    summa_lies: f32,
+    names: Vec<Name>,
+    /// Between Finland and the Soviet Union.
+    border: Vec<Place>,
+    trenches: Vec<Piece>,
+}
+
+/// What was traced from the maps.
+#[derive(Debug, Deserialize)]
+struct Traced {
+    roads: Vec<Vec<Place>>,
+    railways: Vec<Vec<Place>>,
+    rivers: Vec<Vec<Place>>,
+    houses: Vec<Place>,
+}
+
+#[derive(Debug)]
+pub struct Isthmus {
+    by_hand: ByHand,
+    covers: Covers,
+    heights: Heights,
+    roads: Lines,
+    railways: Lines,
+    rivers: Lines,
+    trenches: Lines,
+    houses: Places,
+    bunkers: Vec<Stands>,
+    parts: Vec<Strongpoint>,
+    squares: OnceLock<Vec<Ground>>,
+}
+
+/// Where a bunker stands, and where its men look, as a bearing in radians to the right of north.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stands {
+    pub at: Point,
+    pub faces: f32,
+}
+
+/// Half the width of a railway.
+const HALF_A_RAILWAY: f32 = 2.5;
+/// Summa's own height goes over into the height around it within so many metres.
+const HEIGHTS_MEET_WITHIN: f32 = 500.0;
+/// Its woods and fields do so within these.
+const COVERS_MEET_WITHIN: f32 = 200.0;
+/// The edges of woods and fields wander by up to so many metres, in bends this long.
+const WANDERS: f32 = 5.0;
+const BEND: f32 = 14.0;
+const PATCH: f32 = 45.0;
+/// The bunkers of a strongpoint stand this far from its middle.
+const BUNKERS_BESIDE: f32 = 36.0;
+/// They stand this far ahead of the middle of the trench.
+const BUNKERS_AHEAD: f32 = 0.5;
+
+/// A number from 0 to 1 that wanders over the ground, in bends of so many metres.
+fn wandering(at: Point, bend: f32, which: u64) -> f32 {
+    let (x, y) = (at.east / bend, at.north / bend);
+    let (left, below) = (x.floor(), y.floor());
+    let smooth = |part: f32| part * part * (3.0 - 2.0 * part);
+    let (right, above) = (smooth(x - left), smooth(y - below));
+    let corner = |column: f32, row: f32| {
+        let place = (column as i64 * 1_000_003 + row as i64).cast_unsigned();
+        SeededRandom::new(place.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ which).unit()
+    };
+    let row = |row: f32| corner(left, row) * (1.0 - right) + corner(left + 1.0, row) * right;
+    row(below) * (1.0 - above) + row(below + 1.0) * above
+}
+
+impl Isthmus {
+    /// How far it reaches from west to east and from south to north, in metres.
+    pub const WIDTH: i32 = 140_000;
+    pub const DEPTH: i32 = 92_000;
+
+    pub fn get() -> &'static Self {
+        static ISTHMUS: LazyLock<Isthmus> = LazyLock::new(Isthmus::read);
+        &ISTHMUS
+    }
+
+    fn read() -> Self {
+        let by_hand = include_str!("../isthmus/isthmus.json");
+        let by_hand: ByHand = serde_json::from_str(by_hand).expect("the places can be read");
+        let traced = include_str!("../isthmus/lines.json");
+        let traced: Traced = serde_json::from_str(traced).expect("the lines can be read");
+        let line = |line: &Vec<Place>| line.iter().map(|at| Point::from(*at)).collect();
+        let lines = |all: &[Vec<Place>]| all.iter().map(line).collect::<Vec<Vec<Point>>>();
+        let corner = Point::from(by_hand.summa);
+        // Those of Summa come first.
+        let with_summas = |its_own: &[Vec<Place>], others: Vec<Vec<Point>>| {
+            let mut all = lines(its_own);
+            for at in all.iter_mut().flatten() {
+                *at = moved(*at, corner);
+            }
+            all.extend(others);
+            all
+        };
+        let summa = Self::summa();
+        let pieces: Vec<Vec<Point>> = by_hand
+            .trenches
+            .iter()
+            .map(|it| line(&it.corners))
+            .collect();
+        let summas_parts = summa.strongpoints().map(|mut part| {
+            part.at = moved(part.at, corner);
+            part
+        });
+        let summas_parts: Vec<Strongpoint> = summas_parts.collect();
+        let beside = |part: &Strongpoint| {
+            [-BUNKERS_BESIDE, BUNKERS_BESIDE]
+                .map(|aside| stands(part.at, part.faces, aside, BUNKERS_AHEAD))
+        };
+        let mut bunkers: Vec<Stands> = summas_parts.iter().flat_map(beside).collect();
+        for (piece, trench) in by_hand.trenches.iter().zip(&pieces) {
+            bunkers.extend(evenly(trench, piece.bunkers));
+        }
+        let mut parts = summas_parts;
+        parts.extend(pieces.iter().flat_map(|trench| divide(trench)));
+        Self {
+            covers: Covers::packed(),
+            heights: Heights::packed(),
+            roads: Lines::new(with_summas(&summa.roads, lines(&traced.roads))),
+            railways: Lines::new(lines(&traced.railways)),
+            rivers: Lines::new(lines(&traced.rivers)),
+            trenches: Lines::new(with_summas(&summa.trenches, pieces)),
+            houses: Places::new(traced.houses.iter().map(|at| (*at).into()).collect()),
+            bunkers,
+            parts,
+            squares: OnceLock::new(),
+            by_hand,
+        }
+    }
+
+    fn summa() -> &'static Terrain {
+        &Land::summa().setting().ground
+    }
+
+    /// Where a place on Summa's own map is on this one.
+    pub fn here(&self, summa: Point) -> Point {
+        moved(summa, self.by_hand.summa.into())
+    }
+
+    /// The same place on Summa's own map, and how far it is outside of it.
+    fn on_summas_map(&self, at: Point) -> (Point, f32) {
+        let corner = Point::from(self.by_hand.summa);
+        let there = Point {
+            east: at.east - corner.east,
+            north: at.north - corner.north,
+        };
+        (there, Terrain::inside(there).distance(there))
+    }
+
+    /// The nearest place that is on this map.
+    pub fn inside(at: Point) -> Point {
+        Point {
+            east: at.east.clamp(0.0, (Self::WIDTH - 1) as f32),
+            north: at.north.clamp(0.0, (Self::DEPTH - 1) as f32),
+        }
+    }
+
+    /// How high the ground is here, in metres above the sea.
+    pub fn height(&self, at: Point) -> f32 {
+        let (there, outside) = self.on_summas_map(at);
+        if outside >= HEIGHTS_MEET_WITHIN {
+            return self.heights.at(at);
+        }
+        let own = self.by_hand.summa_lies + Self::summa().height(there);
+        if outside == 0.0 {
+            return own;
+        }
+        let part = outside / HEIGHTS_MEET_WITHIN;
+        let part = part * part * (3.0 - 2.0 * part);
+        own + (self.heights.at(at) - own) * part
+    }
+
+    /// The ground at exactly this point, as the map draws it.
+    pub fn exactly(&self, at: Point) -> Surface {
+        let (there, outside) = self.on_summas_map(at);
+        if outside == 0.0 {
+            let ground = Self::summa().exactly(there);
+            let is_in_a_river = ground != Ground::Road && Self::summa().is_in_a_river(there);
+            return if is_in_a_river {
+                Surface::River
+            } else {
+                Surface::Ground(ground)
+            };
+        }
+        if self.roads.is_near(at, HALF_A_ROAD) {
+            return Surface::Ground(Ground::Road);
+        }
+        if self.railways.is_near(at, HALF_A_RAILWAY) {
+            return Surface::Railway;
+        }
+        if self.rivers.is_near(at, HALF_A_RIVER) {
+            return Surface::River;
+        }
+        let is_summas =
+            outside < COVERS_MEET_WITHIN && wandering(at, PATCH, 3) > outside / COVERS_MEET_WITHIN;
+        let cover = if is_summas {
+            Self::summa().lies_here(Terrain::inside(there))
+        } else {
+            let aside = |which| (wandering(at, BEND, which) - 0.5) * 2.0 * WANDERS;
+            self.covers.at(Point {
+                east: at.east + aside(1),
+                north: at.north + aside(2),
+            })
+        };
+        let ground = match cover {
+            Ground::Woods | Ground::Village if self.is_cleared(at) => Ground::Open,
+            ground => ground,
+        };
+        Surface::Ground(ground)
+    }
+
+    /// Whether everything that could hide someone is gone here, in front of a trench.
+    fn is_cleared(&self, at: Point) -> bool {
+        self.trenches
+            .legs_around(at)
+            .any(|leg| is_cleared_by(leg, at))
+    }
+
+    /// The trees in a square, by its south-western corner. The corner and the sides are in steps of 100
+    /// metres.
+    pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
+        let grows =
+            |at| Self::inside(at) == at && self.exactly(at) == Surface::Ground(Ground::Woods);
+        let mut trees = Vec::new();
+        for place in squares_in(corner, side) {
+            let its_own = Place {
+                east: place.east - self.by_hand.summa.east,
+                north: place.north - self.by_hand.summa.north,
+            };
+            if Terrain::inside(its_own.into()) == Point::from(its_own) {
+                trees.extend(
+                    Self::summa()
+                        .trees(its_own, SQUARE)
+                        .into_iter()
+                        .map(|tree| {
+                            let at = self.here(Point {
+                                east: -tree.x,
+                                north: tree.z,
+                            });
+                            Tree {
+                                x: -at.east,
+                                z: at.north,
+                                ..tree
+                            }
+                        }),
+                );
+            } else {
+                trees.extend(trees_where(place, SQUARE, grows));
+            }
+        }
+        trees
+    }
+
+    /// Where the houses in a square stand.
+    pub fn houses(&self, corner: Place, side: i32) -> Vec<Point> {
+        static SUMMAS: OnceLock<Vec<Point>> = OnceLock::new();
+        let summas = SUMMAS.get_or_init(|| {
+            let houses = Self::summa().houses().into_iter();
+            houses.map(|house| self.here(house)).collect()
+        });
+        let is_in = |at: &Point| is_in_square(*at, corner, side);
+        let own = summas.iter().copied().filter(is_in);
+        let others = self.houses.in_square(corner, side);
+        own.chain(others.filter(|at| !self.is_cleared(*at)))
+            .collect()
+    }
+
+    /// Where the bunkers in a square stand: those of Summa beside the middle of each strongpoint, as they
+    /// do in its battle, and elsewhere as many as there were.
+    pub fn bunkers(&self, corner: Place, side: i32) -> Vec<Stands> {
+        let all = self.bunkers.iter().copied();
+        all.filter(|bunker| is_in_square(bunker.at, corner, side))
+            .collect()
+    }
+
+    /// The parts of the trenches with their middle in a square.
+    pub fn strongpoints(&self, corner: Place, side: i32) -> Vec<Strongpoint> {
+        let all = self.parts.iter().copied();
+        all.filter(|part| is_in_square(part.at, corner, side))
+            .collect()
+    }
+
+    /// The middle of the field in front of a platoon's part of a trench, from which its barbed wire is
+    /// measured.
+    pub fn field(part: &Strongpoint) -> Point {
+        stands(part.at, part.faces, 0.0, LINE).at
+    }
+
+    /// Every trench, from corner to corner.
+    pub fn trenches(&self) -> &[Vec<Point>] {
+        self.trenches.all()
+    }
+
+    pub fn roads(&self) -> &[Vec<Point>] {
+        self.roads.all()
+    }
+
+    pub fn railways(&self) -> &[Vec<Point>] {
+        self.railways.all()
+    }
+
+    pub fn names(&self) -> &[Name] {
+        &self.by_hand.names
+    }
+
+    /// The border between Finland and the Soviet Union, from the Gulf of Finland to Lake Ladoga.
+    pub fn border(&self) -> Vec<Point> {
+        let border = self.by_hand.border.iter();
+        border.map(|at| (*at).into()).collect()
+    }
+
+    /// What covers most of the 50 metres around here, for maps from far away.
+    pub fn mostly(&self, at: Point) -> Ground {
+        let (there, outside) = self.on_summas_map(at);
+        if outside == 0.0 {
+            Self::summa().lies_here(there)
+        } else {
+            self.covers.mostly(at)
+        }
+    }
+}
+
+/// A place on a map whose south-western corner is here.
+fn moved(at: Point, corner: Point) -> Point {
+    Point {
+        east: corner.east + at.east,
+        north: corner.north + at.north,
+    }
+}
+
+/// Side of the squares that trees and ways are worked out in.
+const SQUARE: i32 = 100;
+
+fn squares_in(corner: Place, side: i32) -> impl Iterator<Item = Place> {
+    assert!(corner.east % SQUARE == 0 && corner.north % SQUARE == 0 && side % SQUARE == 0);
+    let steps = move || (0..side).step_by(SQUARE as usize);
+    steps().flat_map(move |east| {
+        steps().map(move |north| Place {
+            east: corner.east + east,
+            north: corner.north + north,
+        })
+    })
+}
+
+fn is_in_square(at: Point, corner: Place, side: i32) -> bool {
+    let within = |at: f32, from: i32| at >= from as f32 && at < (from + side) as f32;
+    within(at.east, corner.east) && within(at.north, corner.north)
+}
+
+/// What stands so far to the right of a place in a trench and ahead of it.
+fn stands(at: Point, faces: f32, aside: f32, ahead: f32) -> Stands {
+    let (sin, cos) = faces.sin_cos();
+    Stands {
+        at: Point {
+            east: at.east + ahead * sin + aside * cos,
+            north: at.north + ahead * cos - aside * sin,
+        },
+        faces,
+    }
+}
+
+/// So many bunkers along a trench, all as far apart.
+fn evenly(trench: &[Point], count: usize) -> Vec<Stands> {
+    let legs = || trench.windows(2).map(|leg| (leg[0], leg[1]));
+    let length: f32 = legs().map(|(from, to)| from.distance(to)).sum();
+    let bunkers = (0..count).map(|index| {
+        let mut along = (index as f32 + 0.5) / count as f32 * length;
+        for (from, to) in legs() {
+            let leg = from.distance(to);
+            if along <= leg {
+                let faces = Site::bearing(from, to) + std::f32::consts::FRAC_PI_2;
+                return stands(from.towards(to, along / leg), faces, 0.0, BUNKERS_AHEAD);
+            }
+            along -= leg;
+        }
+        unreachable!("the trench is as long as its legs")
+    });
+    bunkers.collect()
+}

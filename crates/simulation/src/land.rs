@@ -23,35 +23,41 @@ fn within(cell: i32, side: i32, margin: f32, random: &mut SeededRandom) -> f32 {
     (cell * side) as f32 + random.between(margin, side as f32 - margin)
 }
 
+/// The trees in a square of woods, by its south-western corner, where they can grow.
+pub(crate) fn trees_where(corner: Place, side: i32, can: impl Fn(Point) -> bool) -> Vec<Tree> {
+    let cells = |from: i32| {
+        assert!(from % CELL == 0 && side % CELL == 0, "{from} {side}");
+        from / CELL..(from + side) / CELL
+    };
+    let mut trees = Vec::new();
+    for column in cells(corner.east) {
+        for row in cells(corner.north) {
+            let mut random = random_in(column, row);
+            let at = Point {
+                east: within(column, CELL, CELL_MARGIN, &mut random),
+                north: within(row, CELL, CELL_MARGIN, &mut random),
+            };
+            let heights = Battlefield::TREE_HEIGHTS;
+            let height = random.between(*heights.start(), *heights.end());
+            if random.chance(TREE_CHANCE) && can(at) {
+                trees.push(Tree {
+                    x: -at.east,
+                    z: at.north,
+                    height,
+                });
+            }
+        }
+    }
+    trees
+}
+
 impl Terrain {
     /// The trees in a square on the map, by its south-western corner. The corner and the sides are in
     /// steps of 4 metres, so that squares next to each other share no tree.
     pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
-        let cells = |from: i32| {
-            assert!(from % CELL == 0 && side % CELL == 0, "{from} {side}");
-            from / CELL..(from + side) / CELL
-        };
-        let mut trees = Vec::new();
-        for column in cells(corner.east) {
-            for row in cells(corner.north) {
-                let mut random = random_in(column, row);
-                let at = Point {
-                    east: within(column, CELL, CELL_MARGIN, &mut random),
-                    north: within(row, CELL, CELL_MARGIN, &mut random),
-                };
-                let heights = Battlefield::TREE_HEIGHTS;
-                let height = random.between(*heights.start(), *heights.end());
-                let grows = random.chance(TREE_CHANCE);
-                if grows && self.within(at) == at && self.exactly(at) == Ground::Woods {
-                    trees.push(Tree {
-                        x: -at.east,
-                        z: at.north,
-                        height,
-                    });
-                }
-            }
-        }
-        trees
+        trees_where(corner, side, |at| {
+            self.within(at) == at && self.exactly(at) == Ground::Woods
+        })
     }
 
     /// Where the houses of the villages stand.

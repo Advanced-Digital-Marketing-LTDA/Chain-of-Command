@@ -26,6 +26,7 @@ mod grenades;
 mod ground;
 mod heavy_fire;
 mod in_charge;
+mod isthmus;
 mod land;
 mod links;
 #[cfg(test)]
@@ -84,6 +85,7 @@ pub use footwork::Stance;
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
+pub use isthmus::{Isthmus, Kind, Name, Stands, Surface, Walk};
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
 pub use neighbours::Neighbour;

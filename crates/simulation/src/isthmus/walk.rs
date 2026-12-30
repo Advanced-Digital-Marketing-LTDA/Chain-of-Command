@@ -1,0 +1,158 @@
+//! Someone who walks over the Isthmus on skis, by hand or along a way.
+
+use crate::{Ground, Isthmus, Place, Point, Site, Surface};
+
+use super::way::pace;
+
+/// Where the walker is, in metres. A step of a slow walk is smaller than what an `f32` can tell apart this
+/// far from the corner of the map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Walk {
+    east: f64,
+    north: f64,
+    /// The points still ahead on the way, the last one first.
+    way: Vec<Point>,
+}
+
+/// Nobody goes further than this without looking at the ground again, in metres.
+const STEP: f32 = 5.0;
+/// A point on the way counts as reached this close to it.
+const REACHED: f32 = 6.0;
+/// How far one can come to the middle of a house and of a bunker.
+const HOUSE: f32 = 5.0;
+const BUNKER: f32 = 3.5;
+
+impl Walk {
+    pub fn from(at: Point) -> Self {
+        let at = Isthmus::inside(at);
+        Self {
+            east: at.east.into(),
+            north: at.north.into(),
+            way: Vec::new(),
+        }
+    }
+
+    pub fn at(&self) -> Point {
+        Point {
+            east: self.east as f32,
+            north: self.north as f32,
+        }
+    }
+
+    /// The same, exactly.
+    pub fn east_and_north(&self) -> [f64; 2] {
+        [self.east, self.north]
+    }
+
+    /// The points still ahead on the way, the last one first.
+    pub fn way(&self) -> &[Point] {
+        &self.way
+    }
+
+    /// Starts to follow a way.
+    pub fn sets_out(&mut self, way: Vec<Point>) {
+        self.way = way;
+        self.way.reverse();
+    }
+
+    pub fn halts(&mut self) {
+        self.way.clear();
+    }
+
+    /// Goes for so many seconds along a bearing in radians to the right of north, as fast as the ground
+    /// lets it.
+    pub fn goes(&mut self, bearing: f32, seconds: f32) {
+        self.halts();
+        let mut left = seconds;
+        while left > 0.0 {
+            left -= self.steps(bearing, left, STEP);
+        }
+    }
+
+    /// Follows its way for so many seconds.
+    pub fn marches(&mut self, seconds: f32) {
+        let mut left = seconds;
+        while left > 0.0 {
+            let Some(next) = self.way.last().copied() else {
+                return;
+            };
+            let away = self.at().distance(next);
+            if away <= REACHED {
+                self.way.pop();
+                continue;
+            }
+            let bearing = Site::bearing(self.at(), next) + self.around_what_stands(next);
+            left -= self.steps(bearing, left, away.min(STEP));
+        }
+    }
+
+    /// Takes one step and says how many seconds it took.
+    fn steps(&mut self, bearing: f32, seconds: f32, longest: f32) -> f32 {
+        let ground = match Isthmus::get().exactly(self.at()) {
+            Surface::Ground(ground) => ground,
+            Surface::River => Ground::Ice,
+            Surface::Railway => Ground::Road,
+        };
+        let pace = pace(ground);
+        let takes = seconds.min(longest / pace);
+        let far = f64::from(pace * takes);
+        let (sin, cos) = f64::from(bearing).sin_cos();
+        self.east = (self.east + sin * far).clamp(0.0, f64::from(Isthmus::WIDTH - 1));
+        self.north = (self.north + cos * far).clamp(0.0, f64::from(Isthmus::DEPTH - 1));
+        self.stays_outside();
+        takes
+    }
+
+    /// Nobody walks through a house or a bunker.
+    fn stays_outside(&mut self) {
+        for (middle, reach) in what_stands_around(self.at()) {
+            let east = self.east - f64::from(middle.east);
+            let north = self.north - f64::from(middle.north);
+            let away = east.hypot(north).max(0.001);
+            let reach = f64::from(reach);
+            if away < reach {
+                self.east = f64::from(middle.east) + east / away * reach;
+                self.north = f64::from(middle.north) + north / away * reach;
+            }
+        }
+    }
+
+    /// How far to turn from the straight way there to get around what stands in it, in radians.
+    fn around_what_stands(&self, next: Point) -> f32 {
+        let here = self.at();
+        let straight = Site::bearing(here, next);
+        let turns = what_stands_around(here).into_iter().map(|(middle, reach)| {
+            let away = here.distance(middle);
+            let off = Site::bearing(here, middle) - straight;
+            let off = off.sin().atan2(off.cos());
+            // The edge of it, seen from here.
+            let half = ((reach + 0.5) / away).min(1.0).asin();
+            let is_before_it = away - reach < here.distance(next);
+            if is_before_it && off.abs() < half {
+                if off > 0.0 { off - half } else { off + half }
+            } else {
+                0.0
+            }
+        });
+        turns
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(0.0)
+    }
+}
+
+/// The middle of each house and bunker around here, and how close one can come to it.
+fn what_stands_around(at: Point) -> Vec<(Point, f32)> {
+    const AROUND: i32 = 12;
+    let Place { east, north } = at.into();
+    let corner = Place {
+        east: east - AROUND,
+        north: north - AROUND,
+    };
+    let isthmus = Isthmus::get();
+    let houses = isthmus.houses(corner, 2 * AROUND);
+    let bunkers = isthmus.bunkers(corner, 2 * AROUND);
+    let houses = houses.into_iter().map(|house| (house, HOUSE));
+    houses
+        .chain(bunkers.into_iter().map(|bunker| (bunker.at, BUNKER)))
+        .collect()
+}
