@@ -87,6 +87,8 @@ These come in phase 2. [The whole front](whole-front.md#aircraft) has the rules.
 
 The clock can be sped up at every level, in first person too. Everyone then runs and shoots faster. When something important happens, it goes back to normal speed. For a Platoon Leader or Squad Leader that includes Soviets whom any Finn sees within 300 metres of them, and again when another group comes that close more than two minutes later. For the Branch General it does not.
 
+In [the war on the Isthmus](winter-war-plan.md#6-the-war-on-the-isthmus), the clock also goes back to normal speed when either side loses a Strategic Point, wherever that is.
+
 ## Changing level
 
 The player can change the level they play at any time during a War. It stays the same War: the clock, the battles, the losses and the Orders carry on from where they are.

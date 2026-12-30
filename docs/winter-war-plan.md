@@ -107,7 +107,7 @@ The Karelian Isthmus from the border to Viipuri, one to one, made by a program f
 
 ### 6. The war on the Isthmus
 
-The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58, COC-93.
+The war starts on 30 November 1939 and runs by itself, with AI generals at every level on both sides. Tasks: COC-17, COC-58, COC-93, COC-100 to COC-103.
 
 - **Finland:** the Army of the Isthmus, with [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus). I Corps forms on 19 February 1940, [the date the forces table uses](real-forces.md#finnish-command).
 - **Soviet Union:** the [7th Army](https://en.wikipedia.org/wiki/7th_Army_(Soviet_Union)), later joined by the 13th Army.
@@ -124,9 +124,24 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Tanks break down** on long marches, on both sides. At Honkaniemi, [6 of 13 Finnish tanks](https://en.wikipedia.org/wiki/Battle_of_Honkaniemi) were left to attack.
 - **New units** arrive on their real dates. If the Soviets hold the place, they arrive at the nearest city, supply point or camp to it where Finnish troops are. The same goes for the Soviets. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
 - **Automation:** [a button](command-levels.md#automation) keeps the plans of the Corps Generals, Army Generals and Supreme Commander on the player's side as they are. Divisions and everyone below always run themselves.
+- **Orders from above:** the Division General now gets Orders from an AI Corps General, and can ignore them or retreat without asking. At every level, Standing goes up if that turns out well and down if it turns out badly. When it falls too low, Removal follows.
+- **The clock** goes back to normal speed when something important happens to the command the player has, and when any Strategic Point is lost, major or minor, anywhere on the front.
+- **Supply, until step 8:** each division's real daily amount appears at the nearest station that its side holds, and trucks take it from there.
+- **Ice, until step 7:** the lakes and Vyborg Bay freeze on fixed, realistic dates, first for men and later for tanks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
+- **Coastal forts:** [Koivisto and Kaarnajoki](https://en.wikipedia.org/wiki/Winter_War) have their real guns, which can't be moved. The generals nearby can ask them for fire. There are no ships.
+- **Surrender:** a Division General who surrenders gives up only their own division, and the War goes on. The player is then the nearest other Division General and starts from zero.
 - **Winning, until step 11:** the Soviets win by holding all of Viipuri for 24 hours. Finland wins if [no Soviets are left on its territory](whole-front.md#the-course-of-the-war) on 13 March 1940 or any day after it. Only the Isthmus counts until then. Until one of the two happens, the War goes on.
 
 **Done when:** a War with nobody at the controls runs from 30 November 1939 to 13 March 1940 or until the Soviets win, the front moves, and Andrew can take over a division, a platoon, a squad or a soldier anywhere in it. With automation off, a planned attack still goes ahead and no general above the division changes a plan.
+
+It is built in four parts. Each ends with a build to play, and the next one starts only when Andrew says so.
+
+| Part | What it brings | Task |
+| --- | --- | --- |
+| 1. The first days | The real forces and generals at their real places on 30 November, the covering groups, breakdowns of tanks, and the fight back to the main line | COC-100, COC-58 |
+| 2. The generals | Corps and Army Generals who plan on both sides, Orders to the Division General, a front that moves, and the automation button | COC-101, COC-93 |
+| 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, Supply at the stations, ice and coastal forts | COC-102 |
+| 4. Winning | Winning, losing and surrender, and whole Wars from start to end at full speed | COC-103 |
 
 ### 7. Weather and daylight
 
