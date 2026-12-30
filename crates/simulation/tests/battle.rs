@@ -282,7 +282,9 @@ fn a_shell_can_kill_the_leader_which_is_told_once() {
             told += usize::from(war.step().contains(&Alert::LeaderFell));
             // The leader runs to wherever the last shell fell, because the next ones fall there too.
             if let Some(crater) = war.craters().last() {
-                war.command(Command::Walk(Spot::new(crater.x, crater.z)));
+                let at = war.battle().leader().spot;
+                let way = Spot::new(crater.x - at.x, crater.z - at.z);
+                war.command(Command::Walk(way));
             }
         }
         assert_eq!(told, usize::from(war.battle().leader().fallen));
