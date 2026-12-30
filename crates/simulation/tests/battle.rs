@@ -275,15 +275,18 @@ fn an_undefended_line_is_given_up_and_an_absent_platoon_is_unhurt() {
 #[test]
 fn a_shell_can_kill_the_leader_which_is_told_once() {
     let mut killed = 0;
-    // Shells rarely hit the leader, but they do in these days.
-    for seed in 60..90 {
+    for seed in 0..30 {
         let mut war = leader_war(seed);
-        let alerts = play(&mut war, 20 * MINUTE);
-        let told = alerts
-            .iter()
-            .filter(|(_, alert)| *alert == Alert::LeaderFell);
-        assert_eq!(told.count(), usize::from(war.battle().leader().fallen));
-        killed += usize::from(war.battle().leader().fallen);
+        let mut told = 0;
+        for _ in 0..20 * MINUTE {
+            told += usize::from(war.step().contains(&Alert::LeaderFell));
+            // The leader runs to wherever the last shell fell, because the next ones fall there too.
+            if let Some(crater) = war.craters().last() {
+                war.command(Command::Walk(Spot::new(crater.x, crater.z)));
+            }
+        }
+        assert_eq!(told, usize::from(war.battle().leader().fallen));
+        killed += told;
     }
     assert!(killed > 0);
 }
@@ -349,17 +352,18 @@ fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
 #[test]
 fn a_lost_line_was_left_only_if_the_living_had_gone() {
     let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
-    for seed in (0..2).chain(4..12).chain(20..23) {
+    let days = (0..15).map(|seed| (seed, seed % 3));
+    for (seed, kind) in days {
         let mut war = leader_war(seed);
         // Squads in the open are wiped out.
-        if !(4..20).contains(&seed) {
+        if kind > 0 {
             for squad in 0..4 {
                 let x = (squad as f32 - 1.5) * 15.0;
                 war.command(Command::SendSquad(squad, Spot::new(x, -20.0)));
             }
         }
         // A leader who stands far to the side is not in anyone's way.
-        if seed >= 20 {
+        if kind == 2 {
             war.command(Command::Walk(Spot::new(1.0, 0.0)));
         }
         while war.ending().is_none() {

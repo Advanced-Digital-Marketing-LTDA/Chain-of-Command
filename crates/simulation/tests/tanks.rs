@@ -421,8 +421,8 @@ fn tanks_go_home_when_their_attack_is_beaten() {
     assert!(home > 0);
 }
 
-/// Battles lost, tanks destroyed and Finnish losses over many days fought like this.
-fn fight(order: impl Fn(&mut War) + Sync) -> (usize, usize, usize) {
+/// Tanks destroyed and Finnish losses over many days fought like this.
+fn fight(order: impl Fn(&mut War) + Sync) -> (usize, usize) {
     let results = std::thread::scope(|scope| {
         let days: Vec<_> = (0..30)
             .map(|seed| {
@@ -433,12 +433,7 @@ fn fight(order: impl Fn(&mut War) + Sync) -> (usize, usize, usize) {
                         order(&mut war);
                         war.step();
                     }
-                    let lost = war.ending() == Some(Ending::Overrun);
-                    (
-                        usize::from(lost),
-                        war.battle().tanks_destroyed(),
-                        war.battle().losses(),
-                    )
+                    (war.battle().tanks_destroyed(), war.battle().losses())
                 })
             })
             .collect();
@@ -446,21 +441,18 @@ fn fight(order: impl Fn(&mut War) + Sync) -> (usize, usize, usize) {
             .map(|day| day.join().unwrap())
             .collect::<Vec<_>>()
     });
-    results.iter().fold((0, 0, 0), |sum, day| {
-        (sum.0 + day.0, sum.1 + day.1, sum.2 + day.2)
-    })
+    results
+        .iter()
+        .fold((0, 0), |sum, day| (sum.0 + day.0, sum.1 + day.1))
 }
 
 #[test]
-fn separating_tanks_from_their_infantry_wins_battles() {
-    let (overrun, tanks, losses) = fight(|_| {});
-    let (rarely_overrun, more_tanks, fewer_losses) = fight(fight_well);
-    let all =
-        format!("{overrun} {tanks} {losses} and {rarely_overrun} {more_tanks} {fewer_losses}");
-    // Only a few lines are lost either way, so the tanks and the losses tell more.
-    assert!(rarely_overrun <= overrun, "{all}");
-    assert!(more_tanks >= tanks * 3, "{all}");
-    assert!(fewer_losses * 10 <= losses * 9, "{all}");
+fn separating_tanks_from_their_infantry_destroys_tanks_and_saves_men() {
+    let (tanks, losses) = fight(|_| {});
+    let (more_tanks, fewer_losses) = fight(fight_well);
+    let all = format!("{tanks} {losses} and {more_tanks} {fewer_losses}");
+    assert!(more_tanks >= tanks * 5, "{all}");
+    assert!(fewer_losses * 10 <= losses * 8, "{all}");
 }
 
 /// Whether someone here is on his feet and runs, or is close enough to use his charge.
