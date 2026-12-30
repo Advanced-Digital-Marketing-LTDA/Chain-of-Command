@@ -73,6 +73,25 @@ jobs:
     with:
       mutants: changed
 
+  # The check that main requires. It always reports: GitHub gives the job above another name when it
+  # is skipped, so that one can't be required itself.
+  mutation-goal:
+    needs: [changed-code, mutation-tests]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Pass when the mutants were killed or there were none to test
+        env:
+          CHANGED_CODE: ${{ needs.changed-code.result }}
+          SIMULATION: ${{ needs.changed-code.outputs.simulation }}
+          MUTATION_TESTS: ${{ needs.mutation-tests.result }}
+        run: |
+          echo "changed-code: $CHANGED_CODE, simulation changed: $SIMULATION, mutation-tests: $MUTATION_TESTS"
+          case "$CHANGED_CODE $SIMULATION $MUTATION_TESTS" in
+            "success true success" | "success false skipped") ;;
+            *) exit 1 ;;
+          esac
+
   builds:
     runs-on: ubuntu-24.04
     env:
