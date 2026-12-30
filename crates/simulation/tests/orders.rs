@@ -462,7 +462,8 @@ fn holding_until_noon_ends_the_promise_at_noon() {
         if left.written_at == 2 * HOUR {
             assert_eq!(roll_call.deed, Deed::Obeyed);
             on_time += 1;
-        } else if left.written_at + 2 * MINUTE < 2 * HOUR {
+        } else if left.written_at + 2 * MINUTE < 2 * HOUR && war.battle().holding() == 0 {
+            // Whoever is overrun while men still hold the line hasn't left it.
             assert_eq!(roll_call.deed, Deed::DisobeyedInSecret);
             early += 1;
         }

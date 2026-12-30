@@ -158,8 +158,10 @@ impl Battle {
     pub(crate) fn squad_leader(&self, squad: usize) -> Option<usize> {
         let can_lead = |man: &Fighter| man.role == Role::Finn(squad) && man.can_fight();
         let mut men = self.fighters.iter();
-        let player = men.position(|man| man.by_hand && can_lead(man));
-        player.or_else(|| self.fighters.iter().position(can_lead))
+        let player = men.position(|man| man.by_hand && self.led.is_some() && can_lead(man));
+        // A player who is only a soldier never leads.
+        let other = |man: &Fighter| can_lead(man) && !man.by_hand;
+        player.or_else(|| self.fighters.iter().position(other))
     }
 
     /// What the Platoon Leader thinks of whoever leads this squad, from 0 to 100, or nothing if nobody is
@@ -266,8 +268,9 @@ impl Battle {
             if !is_out || self.led == Some(squad) {
                 continue;
             }
-            let can_follow =
-                |man: &Fighter| man.role == Role::Finn(squad) && man.can_fight() && !man.radio_man;
+            let can_follow = |man: &Fighter| {
+                man.role == Role::Finn(squad) && man.can_fight() && !man.radio_man && !man.by_hand
+            };
             let after = self.fighters.iter().skip(leader + 1);
             if let Some(next) = after.clone().position(can_follow) {
                 self.fighters.swap(leader, leader + 1 + next);

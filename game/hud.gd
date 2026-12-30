@@ -14,6 +14,7 @@ const SWITCHES: Dictionary[String, String] = {
 	"general": "General",
 	"platoon_leader": "Platoon Leader",
 	"squad_leader": "Squad Leader",
+	"soldier": "Soldier",
 }
 const FRAME_RATE_SECONDS := 10
 const MONTHS: PackedStringArray = [

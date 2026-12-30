@@ -342,6 +342,27 @@ fn everything_a_squad_leader_can_change_is_monitored() {
     plays(Front::of_a_squad_leader(2), as_leader, 9, 200).finds_everything();
 }
 
+/// Everything that a soldier in the ranks can do.
+fn as_soldier(front: &mut Front, piece: u64) {
+    let step = if piece % 40 < 20 { -1.0 } else { 1.0 };
+    front.command(match piece % 3 {
+        0 => Command::Walk(Spot::new(0.0, step)),
+        1 => Command::Crouch(piece.is_multiple_of(2)),
+        _ => Command::Bandage,
+    });
+}
+
+#[test]
+fn everything_a_soldier_can_change_is_monitored() {
+    plays(
+        Front::at_a_post(2, crate::Post::Soldier),
+        as_soldier,
+        9,
+        200,
+    )
+    .finds_everything();
+}
+
 #[test]
 fn everything_that_changes_at_midnight_is_monitored() {
     plays(Front::of_a_general(1), as_general, 23, 800).finds_everything();

@@ -41,6 +41,7 @@ const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\n
 ## Whoever has more breath left than this doesn't think of it.
 const SHOWS_BREATH_BELOW := 80
 const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
+const KEYS_OF_A_SOLDIER := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nM  map\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
 const KEYS_OF_A_PLATOON_LEADER := "\n1-5, 6  choose a squad, or all\nK  praise the squad leader, L  blame him\nP  view from above"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3, 4]
@@ -89,7 +90,7 @@ func _ready() -> void:
 
 func begin(war: WarSession) -> void:
 	_war = war
-	var leads_a_squad := _leads_a_squad()
+	var leads_a_squad := _is_in_a_squad()
 	chosen_squads = [0, 1, 2, 3, 4]
 	if leads_a_squad:
 		chosen_squads = [war.own_squad()]
@@ -109,7 +110,7 @@ func begin(war: WarSession) -> void:
 	close_report()
 	_map_panel().hide()
 	_small_map_shows = []
-	if war.answer_given().is_empty():
+	if war.answer_given().is_empty() and not _is_a_soldier():
 		open_order()
 	else:
 		_panel(_order).hide()
@@ -133,12 +134,24 @@ func _leads_a_squad() -> bool:
 	return _war.post() == "squad_leader"
 
 
+func _is_a_soldier() -> bool:
+	return _war.post() == "soldier"
+
+
+## Whether the player is with one squad, as its leader or as one of its soldiers.
+func _is_in_a_squad() -> bool:
+	return _leads_a_squad() or _is_a_soldier()
+
+
 ## Whether the arrow keys move the target on the map instead of the camera.
 func uses_the_arrow_keys() -> bool:
 	return visible and _map_panel().visible
 
 
 func open_order() -> void:
+	# A soldier is told what to do, and answers to nobody in writing.
+	if _is_a_soldier():
+		return
 	close_report()
 	_map_panel().hide()
 	var order := _war.order()
@@ -156,7 +169,7 @@ func open_order() -> void:
 
 
 func open_report() -> void:
-	if waits_for_an_answer():
+	if waits_for_an_answer() or _is_a_soldier():
 		return
 	_untruth = 0
 	_two_runners.button_pressed = false
@@ -179,14 +192,14 @@ func show_keys(shows: bool) -> void:
 func show_or_hide_map() -> void:
 	close_report()
 	_map_panel().visible = not _map_panel().visible and not waits_for_an_answer()
-	_map.picks_a_place = _map_panel().visible and not _leads_a_squad()
-	if _map_panel().visible and _leads_a_squad():
+	_map.picks_a_place = _map_panel().visible and not _is_in_a_squad()
+	if _map_panel().visible and _is_in_a_squad():
 		_map.show_all_of(_places_of_the_platoon(), SQUAD_MAP_REACHES)
 
 
 ## Chooses one squad, or all of them with -1.
 func choose(squad: int) -> void:
-	if _leads_a_squad():
+	if _is_in_a_squad():
 		return
 	if squad == -1:
 		chosen_squads = [0, 1, 2, 3, 4]
@@ -208,12 +221,14 @@ func show_war(in_first_person: bool) -> void:
 	_keys_text.text = KEYS_FROM_ABOVE
 	if in_first_person:
 		_keys_text.text = KEYS_IN_PERSON + ("" if _leads_a_squad() else KEYS_OF_A_PLATOON_LEADER)
+	if _is_a_soldier():
+		_keys_text.text = KEYS_OF_A_SOLDIER
 	var lines: PackedStringArray = []
 	var strengths := _war.squad_strengths()
 	var moods := _war.squad_moods()
 	var seasonings := _war.squad_seasonings()
 	for squad in strengths.size():
-		if _leads_a_squad() and squad != _war.own_squad():
+		if _is_in_a_squad() and squad != _war.own_squad():
 			continue
 		var mark := "▸ " if squad in chosen_squads else "   "
 		var its_name := "Reserve" if squad == 4 else "Squad %d" % (squad + 1)
@@ -223,9 +238,9 @@ func show_war(in_first_person: bool) -> void:
 		var mood := ", %s, %s" % [seasonings[squad], moods[squad]] if moods[squad] else ""
 		var ran := ", %s ran" % WarText.men(_war.men_running(squad)) if _war.men_running(squad) else ""
 		lines.append("%s%s: %s%s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, holds_fire, hesitates])
-		if not _leads_a_squad() and strengths[squad]:
+		if not _is_in_a_squad() and strengths[squad]:
 			lines.append("      Its leader: " + WarText.squad_leader(_war.squad_leader(squad)))
-	if not _leads_a_squad():
+	if not _is_in_a_squad():
 		lines.append("   With you: %s" % _who_is_with_you())
 	var you := _war.player_state()
 	lines.append("You: %s, %s" % [you.seasoning, you.mood])
@@ -234,19 +249,27 @@ func show_war(in_first_person: bool) -> void:
 	if skills.breath < SHOWS_BREATH_BELOW:
 		lines.append("Your breath: %d of 100" % skills.breath)
 	var relations := _war.relations()
-	var superior := "Platoon Leader" if _leads_a_squad() else "Branch General"
-	lines.append("Trust of your %s: %d of 100" % ["squad" if _leads_a_squad() else "squads", relations.trust])
-	lines.append("Standing with the %s: %d of 100" % [superior, relations.standing])
+	if _is_a_soldier():
+		var duty := _war.duty()
+		lines.append("Your Squad Leader: " + WarText.squad_order(duty, _war.player_place()))
+		if "job" in duty:
+			lines.append("Your job: " + WarText.job(duty, _war.player_place()))
+		lines.append("Standing with your Squad Leader: %d of 100" % relations.standing)
+	else:
+		var superior := "Platoon Leader" if _leads_a_squad() else "Branch General"
+		lines.append("Trust of your %s: %d of 100" % ["squad" if _leads_a_squad() else "squads", relations.trust])
+		lines.append("Standing with the %s: %d of 100" % [superior, relations.standing])
 	lines.append("Your charges against tanks: %d" % _war.player_charges())
 	if not in_first_person:
 		lines.append("You carry %s, %d of %d rounds and %d more" % [WarText.ARMS[_war.arm()], _war.rounds(), _war.magazine(), _war.spare_rounds()])
 		if _war.wounds().leg or _war.wounds().arm:
 			lines.append("You bleed. Z bandages you.")
 	_squads.text = "\n".join(lines)
-	_link.visible = not _leads_a_squad()
+	_link.visible = not _is_in_a_squad()
 	_link.text = _links()
 	_show_map(in_first_person)
-	_show_report()
+	if not _is_a_soldier():
+		_show_report()
 	if _war.player_has_fallen() or _war.ending():
 		close_report()
 		_map_panel().hide()
@@ -283,7 +306,7 @@ func _march(to: Vector2i) -> void:
 ## Leader, with the enemies that they reported.
 func _show_map(in_first_person: bool) -> void:
 	_panel(_small_map.get_parent()).visible = not in_first_person and not _map_panel().visible
-	if _leads_a_squad():
+	if _is_in_a_squad():
 		if _map.is_visible_in_tree():
 			_show_the_platoon()
 		return
@@ -327,7 +350,7 @@ func _places_of_the_platoon() -> Array[Vector2]:
 
 func _show_the_platoon() -> void:
 	var now := _war.unix_time()
-	var order := _war.order()
+	var order := _war.duty() if _is_a_soldier() else _war.order()
 	var at := Vector2(_war.player_place())
 	_map.show_platoon(at, order.get("to", _war.player_place()), [])
 	var leader := _one_mark("Platoon Leader", "", _war.leader_place())
@@ -336,6 +359,8 @@ func _show_the_platoon() -> void:
 	for squad in _war.squad_places():
 		if squad.number != _war.own_squad():
 			marks.append(_one_mark("Squad %d" % (squad.number + 1), str(squad.number + 1), squad.at))
+	if "job_at" in order:
+		marks.append(_one_mark("Your job", "!", order.job_at))
 	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": []}, now)
 	_map.show_tank_guns(_war.tank_guns_here())
 

@@ -60,6 +60,16 @@ const SQUAD_PUNISHMENTS: Dictionary[String, String] = {
 	"removal": "The Platoon Leader has removed you.",
 	"execution": "The Platoon Leader has you executed.",
 }
+const SOLDIER_DEEDS: Dictionary[String, String] = {
+	"obeyed": "You did what your Squad Leader told you.",
+	"wandered": "You left your squad, or let a job be.",
+	"ran": "You ran from the enemy.",
+}
+const SOLDIER_PUNISHMENTS: Dictionary[String, String] = {
+	"warning": "Your Squad Leader warns you.",
+	"execution": "You are executed for running from the enemy.",
+}
+const SOLDIER_GOES_ON := "You go on as the nearest soldier, from zero."
 const GOES_ON := "You go on as the nearest leader at your level, from zero."
 const SERVED := ", and the reason for it was served."
 const NOT_SERVED := ", and the reason for it was not served."
@@ -115,6 +125,9 @@ func show_result(war: WarSession) -> void:
 
 func _show_platoon(war: WarSession) -> void:
 	_stack.add_child(Ui.label(RESULTS[war.ending()], &"TitleLabel"))
+	if war.post() == "soldier":
+		_show_soldier(war)
+		return
 	var order := war.order()
 	var leads_a_squad := war.post() == "squad_leader"
 	var told := WarText.squad_order(order, war.player_place()) if leads_a_squad else WarText.order(order)
@@ -228,6 +241,22 @@ func _punish(war: WarSession, punishment: Callable) -> void:
 
 
 ## What the day has done to what others think of the player.
+## What a soldier did today, and what their Squad Leader thinks of it.
+func _show_soldier(war: WarSession) -> void:
+	var roll_call := war.roll_call()
+	_stack.add_child(Ui.paragraph(SOLDIER_DEEDS[roll_call.deed], WIDTH))
+	_stack.add_child(Ui.label("Jobs done: %d.  Jobs you let be: %d." % [roll_call.jobs_done, roll_call.jobs_missed]))
+	_stack.add_child(Ui.label("%d of %d Finns and %d Soviets fell." % [war.losses(), war.finns(), war.soviet_losses()]))
+	if war.player_has_fallen():
+		_stack.add_child(Ui.label("You fell. " + SOLDIER_GOES_ON))
+		return
+	var verdict := war.verdict()
+	_stack.add_child(Ui.label("Standing with your Squad Leader: %s." % _changed(war.relations().standing, verdict.standing)))
+	if verdict.punishment:
+		var goes_on := " " + SOLDIER_GOES_ON if verdict.punishment == "execution" else ""
+		_stack.add_child(Ui.label(SOLDIER_PUNISHMENTS[verdict.punishment] + goes_on))
+
+
 func _add_relations_of_a_leader(war: WarSession) -> void:
 	if war.player_has_fallen():
 		_stack.add_child(Ui.label("You fell. " + GOES_ON))
