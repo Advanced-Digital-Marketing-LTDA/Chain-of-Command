@@ -69,7 +69,9 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 - **Every weapon** that men carry follows this rule, not only the rifles.
 - **Friends:** a stray bullet hits whoever is in its way, on both sides. AI soldiers hold their fire while a friend is in the way.
 
-Andrew decided the last two on 30 December 2026.
+- **Help for a private:** an AI Squad Leader calls out the distance with the Order to open fire. How close he gets depends on his skill, so he can be wrong.
+
+Andrew decided the last three on 30 December 2026.
 
 ## The real squad
 
