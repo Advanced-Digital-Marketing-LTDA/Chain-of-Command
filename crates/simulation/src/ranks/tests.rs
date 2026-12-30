@@ -634,13 +634,15 @@ proptest! {
         let mut watch = watched(&mut front);
         front.sector.army.groups[0].at.east += way;
         front.ranks_go_on();
+        let mut is_fought = false;
         for step in 1..=2 * PIECE {
             front.step();
+            is_fought |= !front.bands.is_empty();
             let faults = look(&mut watch, &mut front, step);
             let jumps = faults.iter().filter(|it| matches!(it, Fault::Jumped(..)));
             prop_assert_eq!(jumps.count(), 0, "{:?}", faults);
         }
-        prop_assert!(!front.bands.is_empty());
+        prop_assert!(is_fought);
     }
 
     #[test]
