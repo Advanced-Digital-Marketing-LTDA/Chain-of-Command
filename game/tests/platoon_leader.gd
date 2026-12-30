@@ -102,6 +102,9 @@ func play() -> void:
 	await _listen_to_the_fight()
 	_look_for_soviets_in_the_dark()
 
+	# An Order that has arrived in the meantime comes first.
+	if game.get_node("LeaderScreen").waits_for_an_answer():
+		await press_button("Obey")
 	var lied := false
 	var platoon := war.own_platoon()
 	if not war.player_has_fallen():
@@ -173,7 +176,11 @@ func _listen_to_the_fight() -> void:
 	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
 	game.play_at(1)
 	var fired := 0
-	for _frame in 240:
+	# A fight can begin every 5 seconds, and its shots need a moment to arrive.
+	for _frame in 360:
+		if game.get_node("LeaderScreen").waits_for_an_answer():
+			await press_button("Obey")
+			game.play_at(1)
 		await process_frame
 		fired += _just_fired(game._battlefield.gunfire, 1.0 / 60.0)
 	game.toggle_pause()

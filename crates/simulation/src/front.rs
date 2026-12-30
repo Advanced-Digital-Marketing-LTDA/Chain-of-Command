@@ -846,9 +846,10 @@ impl Front {
             self.war.has_a_tank_gun(self.sector.tank_gun_at(line));
         }
         self.far_shells_arrive();
-        self.player_sees_strangers();
         self.sector.soviets_are_close_to(self.platoon);
         self.wave_sets_out();
+        // A wave that sets out changes which fights there are, and shots find their targets by these.
+        self.player_sees_strangers();
         alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
         let departed = std::mem::take(&mut self.war.battle.departed);
@@ -901,7 +902,7 @@ impl Front {
         let now = self.sector.steps();
         let missions = self.sector.guns().missions().iter();
         let near = |it: &&Mission| self.fights_close_to(it.at.into(), HEARS_GUNS_WITHIN);
-        let Some(mission) = missions.filter(|it| it.is_firing(now)).find(near) else {
+        let Some(&mission) = missions.filter(|it| it.is_firing(now)).find(near) else {
             return;
         };
         let is_close = Point::from(mission.at).distance(self.site.line()) <= HEARS_GUNS_WITHIN;
@@ -910,10 +911,11 @@ impl Front {
             alerts.push(Alert::OurGunsFire);
         }
         if let Some(at) = mission.lands_a_shell(now, &mut self.random) {
+            let fires = self.sector.guns_fire(mission);
             if is_close {
                 self.war.our_shell_lands(self.site.spot(at));
             }
-            self.our_shell_lands_among_the_neighbours(at);
+            self.our_shell_lands_among_the_neighbours(at, fires);
         }
     }
 
@@ -1474,6 +1476,24 @@ mod tests {
             hit += front.sector.hit_by_our_guns();
         }
         assert!(hit > 3, "{hit}");
+    }
+
+    #[test]
+    fn the_first_shell_of_our_guns_is_noted_as_theirs() {
+        let mut front = Front::new(3);
+        front.step();
+        let at = front.site.line().into();
+        front.sector.command(SectorCommand::Shell(at));
+        let lands_at = front.sector.guns().missions()[0].begins_at;
+        assert!(!lands_at.is_multiple_of(UnitBattle::PIECE));
+        while front.sector.steps() < lands_at {
+            front.step();
+        }
+        let trace = front.sector.trace();
+        let why = trace.why(Thing::GunsFired);
+        assert_eq!(why.len(), 1);
+        assert_eq!(trace.get(why[0]).what, crate::What::GunsFire(at));
+        assert!(trace.get(why[0]).at == lands_at);
     }
 
     #[test]
