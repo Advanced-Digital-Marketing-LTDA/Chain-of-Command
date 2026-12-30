@@ -24,7 +24,8 @@ jobs:
       - name: Check that the groups below run every test file
         run: |
           for file in crates/*/tests/*.rs; do
-            grep -qE -- "--test $(basename "$file" .rs)( |$)" .github/workflows/checks.yml
+            grep -v '^ *#' .github/workflows/checks.yml |
+              grep -qE -- "--test $(basename "$file" .rs)( |$)"
           done
 
   # The battles take a while, so several machines share them.

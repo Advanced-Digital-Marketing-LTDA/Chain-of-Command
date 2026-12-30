@@ -457,6 +457,7 @@ fn separating_tanks_from_their_infantry_wins_battles() {
     let (rarely_overrun, more_tanks, fewer_losses) = fight(fight_well);
     let all =
         format!("{overrun} {tanks} {losses} and {rarely_overrun} {more_tanks} {fewer_losses}");
+    // Only a few lines are lost either way, so the tanks and the losses tell more.
     assert!(rarely_overrun <= overrun, "{all}");
     assert!(more_tanks >= tanks * 3, "{all}");
     assert!(fewer_losses * 10 <= losses * 9, "{all}");

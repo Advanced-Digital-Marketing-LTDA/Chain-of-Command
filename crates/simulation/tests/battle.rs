@@ -483,7 +483,7 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 3, max_shrink_iters: 0, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 6, max_shrink_iters: 0, ..Default::default() })]
 
     #[test]
     fn the_battle_follows_its_rules(seed: u64) {
