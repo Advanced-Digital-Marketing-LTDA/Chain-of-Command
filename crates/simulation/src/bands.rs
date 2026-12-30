@@ -740,12 +740,14 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::day::NOON;
     use crate::ground::LINE;
     use crate::soviets::Doing;
     use crate::terrain::Point;
-    use crate::{Command, Look};
+    use crate::{Command, Look, What};
 
     const SQUAD: usize = 1;
     const MINUTE: usize = steps_in(60) as usize;
@@ -1076,6 +1078,69 @@ mod tests {
         assert_eq!(men.len(), before.len());
         for (man, before) in men.iter().zip(before) {
             assert!(man.spot.distance(before) < 1.0);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 6, ..Default::default() })]
+
+        /// Close to the player tanks fight each other one by one, and further off they are calculated.
+        /// Either way the sector knows what comes of it, and why.
+        #[test]
+        fn real_tanks_stop_each_other_and_the_sector_knows_why(
+            seed: u64,
+            finns in 5..15_usize,
+            soviets in 5..15_usize,
+            metres in 50.0..500.0_f32,
+        ) {
+            let mut front = Front::of_a_squad_leader(seed).without_soviets_at(NOON);
+            front.step();
+            let player = front.war.battle().player().spot;
+            let ahead = |metres: f32| Spot::new(player.x, player.z - metres);
+            let at = front.site.point(ahead(100.0));
+            front.sector.is_lent_tanks(finns, at.into());
+            let there = front.site.point(ahead(100.0 + metres));
+            let group = &mut front.sector.army.groups[0];
+            (group.tanks, group.at) = (soviets, there);
+            (group.doing, group.guards) = (Doing::Waiting(u64::MAX), false);
+            front.sector.group_fares(0, &[]);
+            let left = |front: &Front| {
+                [front.sector.tank_companies[0].tanks, front.sector.army.groups[0].tanks]
+            };
+            let mut before = left(&front);
+            for _ in 0..60 {
+                for _ in 0..UnitBattle::PIECE {
+                    front.step();
+                }
+                let now = left(&front);
+                prop_assert!(now[0] <= before[0] && now[1] <= before[1]);
+                for (band, left) in [(Side::Finns, now[0]), (Side::Soviets, now[1])] {
+                    let number = if band == Side::Finns { front.sector.number_of_tanks(0) } else { 0 };
+                    let real = front.bands.iter().find(|it| it.name() == (band, number));
+                    let run = real.map(|it| it.battle.tanks.iter().filter(|tank| tank.runs()).count());
+                    // The sector counts them every five seconds.
+                    prop_assert!(run.is_none_or(|run| run <= left));
+                }
+                before = now;
+            }
+            prop_assert!(before[0] < finns || before[1] < soviets, "{:?}", before);
+            for by in [trace::Who::Tanks(0), trace::Who::Soviets(0)] {
+                let fires = |event: &trace::Happening| {
+                    event.who == by && matches!(event.what, What::TanksFireAt(_))
+                };
+                prop_assert!(front.sector.trace.all().any(|(_, event)| fires(event)), "{:?}", by);
+            }
+            // Everyone else was sent away without a reason to set this up.
+            let is_about_tanks = |event: &trace::Happening| {
+                let is_lost = matches!(event.what, What::Fares { tanks, .. } if tanks < 0);
+                let is_fire = matches!(event.what, What::TanksFireAt(_) | What::TanksShell(_));
+                is_lost && matches!(event.who, trace::Who::Soviets(0))
+                    || is_fire
+                    || matches!(event.who, trace::Who::Tanks(_))
+            };
+            let unexpected = crate::unexpected(&front.sector.trace);
+            let unexpected: Vec<_> = unexpected.filter(|it| is_about_tanks(it.1)).collect();
+            prop_assert!(unexpected.is_empty(), "{:?}", unexpected);
         }
     }
 }
