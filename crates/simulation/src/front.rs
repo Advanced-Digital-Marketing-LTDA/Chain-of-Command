@@ -1383,17 +1383,7 @@ impl Front {
         }
         self.fell_today.clear();
         if let Some((squad, number, character)) = squad {
-            self.characters.retain(|it| it.seat != character.seat);
-            let (unit, index) = self.platoon;
-            let seat = match number {
-                Some(number) => Seat::Soldier(unit, index, squad, number),
-                None => Seat::Squad(unit, index, squad),
-            };
-            self.characters.push(Character { seat, ..character });
-            self.seat = match number {
-                Some(number) => self.takes_a_man(squad, number, None),
-                None => self.takes_a_squad(squad, None),
-            };
+            self.goes_on_in_a_squad(squad, number, character);
             self.is_lined_up = false;
         } else {
             self.seat = Seat::Platoon(self.platoon.0, self.platoon.1);
@@ -1402,6 +1392,19 @@ impl Front {
         self.ranks_go_on();
         self.names_everyone();
         true
+    }
+
+    /// The player is in this squad again on a new day.
+    fn goes_on_in_a_squad(&mut self, squad: usize, number: Option<usize>, character: Character) {
+        let someone = Some((character.relations, character.brings));
+        let seat = match number {
+            Some(number) => self.takes_a_man(squad, number, someone),
+            None => self.takes_a_squad(squad, someone),
+        };
+        self.characters
+            .retain(|it| it.seat != character.seat && it.seat != seat);
+        self.characters.push(Character { seat, ..character });
+        self.seat = seat;
     }
 
     /// The squad that the player leads or serves in tomorrow, their number there if they serve, and who
@@ -1962,5 +1965,35 @@ mod tests {
             front.step();
         }
         assert_eq!(front.sector.priority(PLATOON.0), Priority::High);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn whoever_goes_on_in_a_squad_stays_the_same_man_even_if_he_gets_another_place(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            squad in 0..4_usize,
+            number in 0..14_usize,
+            fallen in proptest::collection::vec(0..38_usize, 0..12),
+            standing in 0..=100,
+            experience in 1.0..5.0_f32,
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut front = Front::at_a_post(seed, post);
+            for man in fallen {
+                if let Some(man) = front.war.battle.fighters.get_mut(man) {
+                    man.fallen = true;
+                }
+            }
+            let relations = Relations { standing, ..*front.war.player_relations() };
+            let brings = (Skills::OF_A_NEW_FINN, experience);
+            let character = Character { seat: front.seat(), relations, brings };
+            front.goes_on_in_a_squad(squad, serves.then_some(number), character);
+            proptest::prop_assert_eq!(front.war.player_relations().standing, standing);
+            proptest::prop_assert_eq!(front.war.battle.player_brings().1, experience);
+            proptest::prop_assert_eq!(front.character(front.seat), Some((relations, brings)));
+        }
     }
 }

@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc a545392842e628a417727d43fc98304f03253682fec70399f0fa8a6ac9c55802 # shrinks to seed = 208866
 cc 984ce77cec323fb5c4cdb4ad7396f2ac9ce77274b2f28cc43c06c848312f9b14 # shrinks to seed = 679286
+cc 95122224ad4c211e7cd4fa132fd9ac18d4002b4656ffe412ca75ab1b52a423a7 # shrinks to seed = 315171
+cc eb756cc1f70b7eaf031ade6e540eafbf6c1184d503135ec22da351e2935633fd # shrinks to seed = 701746

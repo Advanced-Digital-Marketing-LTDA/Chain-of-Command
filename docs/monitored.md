@@ -599,6 +599,8 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.reports[].written.losses`
 - `war.dispatches.reports[].written_at`
 - `war.dispatches.reserve`
+- `war.dispatches.reserve.arrives_at`
+- `war.dispatches.reserve.sent_at`
 - `war.hesitating`
 - `war.radio_request`
 - `war.radio_request.at`

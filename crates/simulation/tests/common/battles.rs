@@ -193,11 +193,7 @@ fn by_a_soldier(seed: u64, days: u32) -> Trace {
                 break;
             }
             let steps = front.sector().steps();
-            let way = match (seed + steps / five_minutes) % 3 {
-                0 => 1.0,
-                1 => -1.0,
-                _ => 0.0,
-            };
+            let way = [1.0, -1.0, 0.0][((seed + steps / five_minutes) % 3) as usize];
             if steps.is_multiple_of(five_minutes) {
                 front.command(Command::Walk(Spot::new(0.0, way)));
             } else if steps % five_minutes == HOUR / 120 {

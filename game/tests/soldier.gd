@@ -45,5 +45,6 @@ func play() -> void:
 
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	await frames(3)
-	check(reads("Jobs done: "), "the day ends with what the soldier did")
+	var roll_call := war.roll_call()
+	check(reads("Jobs done: %d.  Jobs you let be: %d." % [roll_call.jobs_done, roll_call.jobs_missed]), "the day ends with what the soldier did")
 	check(reads("You did what your Squad Leader told you.") or reads("You left your squad, or let a job be.") or reads("You ran from the enemy."), "in words")

@@ -2682,13 +2682,13 @@ impl Battle {
             let muzzle = self.muzzle_of(index);
             let in_reach =
                 |target: &usize| self.fighters[*target].spot.distance(fighter.spot) < reach;
-            let seen = self.nearest_enemy(fighter.role, fighter.spot);
-            let seen = seen.filter(in_reach);
+            let enemy = self.nearest_enemy(fighter.role, fighter.spot);
+            let seen = enemy.filter(in_reach);
             let blocked = |target: &usize| {
                 let there = self.fighters[*target].spot;
                 !self.has_a_clear_shot(&muzzle, there)
             };
-            let seen = if seen.as_ref().is_some_and(blocked) {
+            let (enemy, seen) = if seen.as_ref().is_some_and(blocked) {
                 // Someone of his own side is in the way, so he looks for another enemy.
                 let is_clear = |spot| {
                     fighter.spot.distance(spot) < reach && self.has_a_clear_shot(&muzzle, spot)
@@ -2698,19 +2698,16 @@ impl Battle {
                     self.fighters[index].ready_at = now + LOOKS_AGAIN;
                     continue;
                 }
-                other
+                (other, other)
             } else {
-                seen
+                (enemy, seen)
             };
             let seen = seen.map(|target| (target, 1.0));
-            let enemy = seen.map(|(it, _)| it);
             if let Some(runaway) = self.runaway_before(index, enemy, now) {
                 self.shoots_at_a_runaway(index, runaway, now, random);
                 continue;
             }
-            if let Some((stranger, _)) =
-                self.stranger_before(&fighter, seen.map(|(it, _)| it), &muzzle)
-            {
+            if let Some((stranger, _)) = self.stranger_before(&fighter, enemy, &muzzle) {
                 self.fires_at_a_stranger(index, stranger, now, random);
                 continue;
             }
