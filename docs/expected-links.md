@@ -4,12 +4,13 @@ What should lead to what, and whether it has in 33 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 33
+## Without effect: 34
 
 The cause happened, but nothing came of it.
 
 | What happens | What should come of it | Times |
 | --- | --- | --- |
+| Branch General: reads a Report | Company: no truck gets through | 0 of 42243 |
 | Company: is still hungry or cold | Platoon: men fall sick | 0 of 16 |
 | Platoon: is attacked | Company: runs short of rounds | 0 of 8356 |
 | Platoon: attacks | Company: runs short of rounds | 0 of 665 |
