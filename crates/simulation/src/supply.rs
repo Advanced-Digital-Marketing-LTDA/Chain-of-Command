@@ -304,78 +304,294 @@ impl Priority {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
-    const COMPANY: usize = 228;
+    /// In minutes.
+    const A_DAY: f32 = 1_440.0;
+    const FOR_MEN: [Good; 3] = [Good::Ammunition, Good::Food, Good::Winter];
 
-    #[test]
-    fn a_company_without_supplies_lasts_two_days_and_then_starves_and_freezes() {
-        let mut stores = Stores::full(COMPANY, 0);
-        for _ in 0..47 {
-            stores.last(60.0, COMPANY, 0);
+    /// Any amount of each, often none, in quarters of a kg so that sums are exact.
+    fn goods() -> impl Strategy<Value = Goods> {
+        let quarters = prop_oneof![1 => Just(0), 4 => 0..=4_000_u16];
+        prop::array::uniform5(quarters).prop_map(|all| Goods(all.map(|it| f32::from(it) / 4.0)))
+    }
+
+    fn stores() -> impl Strategy<Value = Stores> {
+        (goods(), 0..=8_u8, 0..=8_u8).prop_map(|(goods, hunger, cold)| Stores {
+            goods,
+            hunger: f32::from(hunger) / 4.0,
+            cold: f32::from(cold) / 4.0,
+        })
+    }
+
+    fn hundredths(range: std::ops::RangeInclusive<u8>) -> impl Strategy<Value = f32> {
+        range.prop_map(|it| f32::from(it) / 100.0)
+    }
+
+    fn is_close(one: f32, other: f32) -> bool {
+        (one - other).abs() <= 1e-4 * one.abs().max(other.abs()).max(1.0)
+    }
+
+    fn are_close(one: Goods, other: Goods) -> bool {
+        Good::ALL
+            .into_iter()
+            .all(|good| is_close(one[good], other[good]))
+    }
+
+    proptest! {
+        #[test]
+        fn goods_add_up_and_split_without_losing_any(
+            one in goods(), other in goods(), times in 0..=8_u8, which in 0..Good::ALL.len(),
+        ) {
+            let both = one.plus(other);
+            prop_assert_eq!(both.weight(), one.weight() + other.weight());
+            let mut left = both;
+            left -= other;
+            prop_assert_eq!(left, one);
+
+            let (shared, more) = (one.at_most(other), one.beyond(other));
+            prop_assert_eq!(shared.plus(more), one);
+            prop_assert_eq!(shared, other.at_most(one));
+            for good in Good::ALL {
+                prop_assert!(more[good] >= 0.0 && shared[good] <= other[good]);
+                prop_assert!(more[good] == 0.0 || other.beyond(one)[good] == 0.0);
+            }
+
+            let repeated = (0..times).fold(Goods::default(), |sum, _| sum.plus(one));
+            prop_assert_eq!(one.times(f32::from(times)), repeated);
+            let good = Good::ALL[which];
+            let alone = Goods::of(good, one[good]);
+            prop_assert_eq!((alone[good], alone.weight()), (one[good], one[good]));
         }
-        assert_eq!((stores.comfort(), stores.sickens(60.0)), (1.0, 0.0));
-        for _ in 0..14 {
-            stores.last(60.0, COMPANY, 0);
+
+        #[test]
+        fn everyone_keeps_and_needs_the_same_and_only_tanks_need_fuel(
+            men in 1..300_usize, more_men in 1..300_usize, tanks in 1..12_usize, more_tanks in 1..12_usize,
+            fire_rations in 1..=8_u8,
+        ) {
+            let fire_rations = f32::from(fire_rations);
+            let need = |men, tanks| Goods::for_a_day(men, tanks, fire_rations);
+            for of in [&Goods::kept_by as &dyn Fn(usize, usize) -> Goods, &need] {
+                let all = of(men + more_men, tanks + more_tanks);
+                prop_assert!(are_close(all, of(men, tanks).plus(of(more_men, more_tanks))));
+                for good in Good::ALL {
+                    prop_assert_eq!(of(men, 0)[good] > 0.0, FOR_MEN.contains(&good));
+                    prop_assert_eq!(of(0, tanks)[good] > 0.0, good == Good::Fuel);
+                }
+            }
+            prop_assert_eq!(Goods::for_a_day(men, tanks, 0.0)[Good::Ammunition], 0.0);
+
+            let kept = Goods::kept_by(men, tanks);
+            let days = Goods::for_a_day(men, tanks, FIRE_RATIONS_KEPT / DAYS_KEPT).times(DAYS_KEPT);
+            for good in FOR_MEN {
+                prop_assert!(is_close(kept[good], days[good]), "{good:?}");
+            }
+            prop_assert!(is_close(kept.rounds(), men as f32 * FIRE_RATIONS_KEPT * FIRE_RATION));
+            prop_assert!(is_close(kept.days_of_food(men), DAYS_KEPT));
+            prop_assert!(is_close(kept.days_of_food(2 * men), DAYS_KEPT / 2.0));
         }
-        // Hungry and cold for half a day.
-        assert!((0.4..0.55).contains(&stores.comfort()), "{stores:?}");
-        for _ in 0..24 {
-            stores.last(60.0, COMPANY, 0);
+
+        #[test]
+        fn units_use_up_what_they_need_as_far_as_they_have_it(
+            before in stores(), men in 0..300_usize, tanks in 0..12_usize, minutes in 1..3_000_u16,
+        ) {
+            let minutes = f32::from(minutes);
+            let mut after = before;
+            after.last(minutes, men, tanks);
+            let needs = Goods::for_a_day(men, tanks, 0.0).times(minutes / A_DAY);
+            prop_assert!(are_close(after.goods, before.goods.beyond(needs)));
+            for good in [Good::Ammunition, Good::Shells] {
+                prop_assert_eq!(after.goods[good], before.goods[good]);
+            }
+            prop_assert!(Good::ALL.iter().all(|&good| after.goods[good] >= 0.0));
+            prop_assert_eq!(after.has_fuel(), after.goods[Good::Fuel] > 0.0);
         }
-        assert_eq!((stores.comfort(), stores.goods[Good::Food]), (0.0, 0.0));
-        // One in ten falls sick every day then.
-        assert!((stores.sickens(DAY_IN_MINUTES) - 0.1).abs() < 0.001);
-        // Food alone makes up for half of it.
-        stores.goods[Good::Food] = 1_000.0;
-        for _ in 0..19 {
-            stores.last(60.0, COMPANY, 0);
+
+        #[test]
+        fn men_are_well_for_as_long_as_their_goods_last_and_not_a_day_longer(
+            men in 1..300_usize, tanks in 1..12_usize, part in hundredths(1..=99), steps in 1..20_u8,
+        ) {
+            let mut stores = Stores::full(men, tanks);
+            let lasts = DAYS_KEPT * A_DAY;
+            for _ in 0..steps {
+                stores.last(part * lasts / f32::from(steps), men, tanks);
+            }
+            prop_assert_eq!((stores.comfort(), stores.sickens(lasts)), (1.0, 0.0));
+            stores.last((1.0 - part) * lasts + 1.0, men, tanks);
+            prop_assert!(stores.comfort() < 1.0 && stores.sickens(1.0) > 0.0);
+
+            let mut stores = Stores::full(men, tanks);
+            let burns = TANK_HOLDS / TANK_BURNS_A_DAY * A_DAY;
+            stores.last(part * burns, men, tanks);
+            prop_assert!(stores.has_fuel());
+            stores.last((1.0 - part) * burns + 1.0, men, tanks);
+            prop_assert!(!stores.has_fuel());
         }
-        assert!((stores.comfort() - 0.5).abs() < 0.01, "{stores:?}");
+
+        #[test]
+        fn hunger_and_cold_weigh_the_same_and_add_up(
+            men in 1..300_usize, part in hundredths(1..=99), more in hundredths(1..=100),
+        ) {
+            let plenty = Goods::kept_by(men, 0).times(10.0);
+            let after = |has: &[Good], days: f32| {
+                let mut stores = Stores::full(men, 0);
+                stores.goods = Goods::default();
+                for &good in has {
+                    stores.goods[good] = plenty[good];
+                }
+                stores.last(days * A_DAY, men, 0);
+                stores.comfort()
+            };
+            prop_assert_eq!(after(&[Good::Food, Good::Winter], part), 1.0);
+            let (hungry, cold) = (after(&[Good::Winter], part), after(&[Good::Food], part));
+            prop_assert!(hungry == cold && hungry < 1.0);
+            prop_assert!(is_close(1.0 - after(&[], part), 2.0 * (1.0 - hungry)));
+            prop_assert!(after(&[], (part + more).min(1.0)) < after(&[], part));
+            prop_assert_eq!(after(&[], 1.0 + more), 0.0, "nobody can feel worse than after a day");
+            prop_assert!(after(&[Good::Food], 1.0 + more) > 0.0);
+        }
+
+        #[test]
+        fn men_recover_faster_than_they_suffered(
+            men in 1..300_usize, suffered in hundredths(10..=200), part in hundredths(1..=95),
+        ) {
+            let mut stores = Stores::full(men, 0);
+            stores.goods = Goods::default();
+            stores.last(suffered * A_DAY, men, 0);
+            let worst = stores.comfort();
+            stores.goods = Goods::kept_by(men, 0).times(10.0);
+            let recovers = suffered / RECOVERS * A_DAY;
+            stores.last(part * recovers, men, 0);
+            prop_assert!((worst..1.0).contains(&stores.comfort()));
+            stores.last((1.0 - part) * recovers + 1.0, men, 0);
+            prop_assert_eq!(stores.comfort(), 1.0);
+            prop_assert!(recovers < suffered * A_DAY);
+        }
+
+        #[test]
+        fn men_fall_sick_the_more_the_worse_they_feel(
+            stores in stores(), minutes in 1..=1_440_u16, longer in 1..1_000_u16,
+        ) {
+            let (minutes, longer) = (f32::from(minutes), f32::from(longer));
+            let worst = Stores { hunger: 1.0, cold: 1.0, ..stores };
+            let whole_day = worst.sickens(A_DAY);
+            prop_assert!(is_close(whole_day, 2.0 * SICK_IN_A_DAY));
+            let chance = stores.sickens(minutes);
+            let is_well = stores.comfort() == 1.0;
+            prop_assert_eq!(chance == 0.0, is_well);
+            prop_assert!(is_close(
+                1_000.0 * chance,
+                1_000.0 * whole_day * (1.0 - stores.comfort()) * minutes / A_DAY,
+            ));
+            prop_assert!(stores.sickens(minutes + longer) > chance || is_well);
+        }
+
+        #[test]
+        fn men_fire_less_once_they_run_short_and_make_the_last_rounds_last(
+            men in 2..300_usize, part in hundredths(0..=100), more in hundredths(1..=100),
+        ) {
+            let with = |part: f32| {
+                let mut stores = Stores::full(men, 0);
+                stores.goods = stores.goods.times(part);
+                stores
+            };
+            let fires = with(part).firepower(men);
+            prop_assert_eq!(fires == 1.0, part >= RUNS_SHORT_BELOW);
+            prop_assert_eq!(fires == 0.0, part == 0.0);
+            prop_assert!((0.0..=1.0).contains(&fires));
+            prop_assert!(with(part + more).firepower(men) > fires || fires == 1.0);
+            let fewer = with(part).firepower(men / 2);
+            prop_assert!(fewer > fires || fires == 1.0 || part == 0.0);
+            prop_assert_eq!(with(part).firepower(0), 1.0);
+            prop_assert_eq!(with(RUNS_SHORT_BELOW).firepower(men), 1.0);
+        }
+
+        #[test]
+        fn men_run_short_of_exactly_what_they_have_too_little_of(
+            men in 1..300_usize, tanks in 0..12_usize, parts in prop::array::uniform5(hundredths(0..=100)),
+            is_on_the_line: bool,
+        ) {
+            let line = |part| if is_on_the_line { RUNS_SHORT_BELOW } else { part };
+            let kept = Goods::kept_by(men, tanks);
+            let mut has = Goods(parts.map(line));
+            for good in Good::ALL {
+                has[good] *= kept[good];
+            }
+            let short: Vec<_> = has.runs_short(men).collect();
+            let too_little = FOR_MEN.into_iter().filter(|&it| line(parts[it as usize]) < RUNS_SHORT_BELOW);
+            prop_assert_eq!(short, too_little.collect::<Vec<_>>());
+            prop_assert_eq!(has.runs_short(0).count(), 0);
+
+            let listed: Vec<_> = has.parts_of(kept).collect();
+            let keeps = Good::ALL.into_iter().filter(|&good| kept[good] > 0.0);
+            prop_assert_eq!(listed.iter().map(|it| it.0).collect::<Vec<_>>(), keeps.collect::<Vec<_>>());
+            for (good, part) in listed {
+                prop_assert!(is_close(part, line(parts[good as usize])));
+            }
+            prop_assert!(kept.times(3.0).parts_of(kept).all(|(_, part)| part == 1.0));
+        }
+
+        #[test]
+        fn only_rounds_that_are_there_can_be_fired(before in stores(), tens in 0..5_000_u16) {
+            // Ten weigh a quarter of a kg, so that the sums are exact.
+            let rounds = 10.0 * f32::from(tens);
+            let mut after = before;
+            after.fires(rounds);
+            prop_assert_eq!(after.rounds(), (before.rounds() - rounds).max(0.0));
+            prop_assert_eq!(after.rounds(), after.goods.rounds());
+            after.goods[Good::Ammunition] = before.goods[Good::Ammunition];
+            prop_assert_eq!(after, before);
+        }
+
+        #[test]
+        fn units_fill_up_as_far_as_they_have_room_and_there_is_any(
+            before in stores(), offered in goods(), men in 0..300_usize, tanks in 0..5_usize,
+        ) {
+            let (mut after, mut left) = (before, offered);
+            after.takes_from(&mut left, men, tanks);
+            let kept = Goods::kept_by(men, tanks);
+            prop_assert!(are_close(after.goods.plus(left), before.goods.plus(offered)));
+            for good in Good::ALL {
+                let (had, has) = (before.goods[good], after.goods[good]);
+                prop_assert!(has >= had && left[good] >= 0.0);
+                let is_full = has >= kept[good] || is_close(has, kept[good]);
+                prop_assert!(is_full || left[good] == 0.0, "{good:?} is left, but there is room");
+                prop_assert!(has == had || has <= kept[good] || is_close(has, kept[good]));
+            }
+        }
+
+        #[test]
+        fn units_join_and_split_without_losing_goods(before in stores(), others in stores()) {
+            let (mut all, mut joined) = (before, others);
+            all.is_joined_by(&mut joined);
+            prop_assert_eq!(all.goods, before.goods.plus(others.goods));
+            prop_assert_eq!(joined.goods, Goods::default());
+
+            let mut men = all;
+            let tanks = men.splits_off_the_tanks();
+            prop_assert_eq!(men.goods.plus(tanks.goods), all.goods);
+            prop_assert_eq!(tanks.goods, Goods::of(Good::Fuel, all.goods[Good::Fuel]));
+            prop_assert!(!men.has_fuel());
+            prop_assert_eq!((men.comfort(), tanks.comfort()), (all.comfort(), all.comfort()));
+        }
+
+        #[test]
+        fn each_side_has_its_own_rounds(ours: u32, theirs: u32, new: u32) {
+            let before = Rations { ours, theirs };
+            let mut after = before;
+            *after.of(true) = new;
+            prop_assert_eq!(after, Rations { ours, theirs: new });
+            *after.of(false) = new;
+            prop_assert_eq!(after, Rations { ours: new, theirs: new });
+        }
     }
 
     #[test]
-    fn men_fire_less_once_they_run_short_of_rounds_and_nothing_without_any() {
-        let mut stores = Stores::full(COMPANY, 0);
-        let all = stores.rounds();
-        assert_eq!(all, 228.0 * 220.0);
-        stores.fires(all * 0.75);
-        assert_eq!(stores.firepower(COMPANY), 1.0);
-        assert_eq!(stores.goods.runs_short(COMPANY).count(), 0);
-        stores.fires(all * 0.125);
-        assert_eq!(stores.firepower(COMPANY), 0.5);
-        // Fewer men make them last longer.
-        assert_eq!(stores.firepower(COMPANY / 2), 1.0);
-        let short: Vec<_> = stores.goods.runs_short(COMPANY).collect();
-        assert_eq!(short, [Good::Ammunition]);
-        stores.fires(all);
-        assert_eq!((stores.rounds(), stores.firepower(COMPANY)), (0.0, 0.0));
-        assert_eq!(stores.firepower(0), 1.0);
-    }
-
-    #[test]
-    fn a_tank_without_fuel_stops_after_its_own_is_burnt() {
-        let mut stores = Stores::full(0, 3);
-        assert_eq!(stores.goods.weight(), 600.0);
-        stores.last(1.6 * DAY_IN_MINUTES, 0, 3);
-        assert!(stores.has_fuel());
-        stores.last(0.1 * DAY_IN_MINUTES, 0, 3);
-        assert!(!stores.has_fuel());
-    }
-
-    #[test]
-    fn goods_are_shared_out_without_losing_any() {
-        let mut men = Stores::full(50, 2);
-        let mut others = Stores::full(30, 0);
-        let all = men.goods.weight() + others.goods.weight();
-        men.is_joined_by(&mut others);
-        assert_eq!((men.goods.weight(), others.goods.weight()), (all, 0.0));
-        let tanks = men.splits_off_the_tanks();
-        assert_eq!((tanks.goods.weight(), men.has_fuel()), (400.0, false));
-        assert!(tanks.has_fuel());
-        assert_eq!(men.goods.weight(), all - 400.0);
-        let kept = Goods::kept_by(10, 0);
-        assert_eq!(kept.beyond(kept.times(0.25)), kept.times(0.75));
-        assert_eq!(kept.at_most(kept.times(2.0)), kept);
+    fn a_higher_priority_counts_for_more() {
+        let [low, normal, high] =
+            [Priority::Low, Priority::Normal, Priority::High].map(Priority::weighs);
+        assert!(0.0 < low && low < normal && normal < high);
     }
 }
