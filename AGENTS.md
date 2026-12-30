@@ -2,6 +2,8 @@
 
 ## Tests
 
+Before writing or changing any test, use the behavior-tests skill.
+
 Test core mechanics, not scenarios.
 
 - Test each mechanic in isolation with invariants (rules that always hold) and metamorphic properties (change one input, check the direction of the result) over generated inputs.
