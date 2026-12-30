@@ -705,6 +705,11 @@ impl War {
         match command {
             Command::Answer(answer) => {
                 post.answer = Some(answer);
+                if let Some(led) = self.battle.led {
+                    let squad = self.trace.squad(led);
+                    let order = self.trace.why(Thing::Order(squad));
+                    self.trace.decides(now, squad, What::Answers(answer), order);
+                }
                 if answer == Answer::Obey {
                     let task = post.order(now).task;
                     self.battle.passes_on(task.as_task());

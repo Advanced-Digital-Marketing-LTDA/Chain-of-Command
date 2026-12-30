@@ -670,10 +670,10 @@ impl Sector {
             self.runs_the_convoys();
             self.everyone_lives_on_what_they_have();
             self.army.rests(LOOKS_EVERY);
-            for unit in &mut self.units {
-                unit.rests(LOOKS_EVERY, self.general);
-            }
-            self.everyone_rests();
+            let units = self.units.iter_mut();
+            let back = units.map(|unit| unit.rests(LOOKS_EVERY, self.general));
+            let back: Vec<_> = back.collect();
+            self.everyone_rests(&back);
         }
         self.reports_have_arrived();
         let arriving = self
@@ -858,9 +858,15 @@ impl Sector {
                 }
                 platoon.digs(UnitBattle::PIECE);
             }
-            if self.units[index].takes_up_positions() {
-                let post = self.trace.why(Thing::Post(Who::Company(index)));
-                self.report(index, Claim::InPosition, &post);
+            let was_expected = self.units[index].is_expected;
+            let is_in_position = self.units[index].takes_up_positions();
+            if was_expected && !self.units[index].is_expected {
+                let company = Who::Company(index);
+                let post = self.trace.why(Thing::Post(company));
+                let arrival = self.happens(company, What::Arrives, post);
+                if is_in_position {
+                    self.report(index, Claim::InPosition, &[arrival]);
+                }
             }
             let haste = |at| seconds * self.holders.haste(Side::Finns, at);
             for patrol in self.units[index].patrols_go_on(self.steps, haste) {
@@ -1333,6 +1339,23 @@ impl Sector {
         lost.map(|(_, lost)| lost).sum()
     }
 
+    /// Around this platoon, this many bunkers are destroyed.
+    fn bunkers_fall(
+        &mut self,
+        which: (usize, usize),
+        destroyed: usize,
+        because: &mut Vec<EventId>,
+    ) {
+        if destroyed > 0 {
+            self.lost_bunkers.push((self.platoon(which).at, destroyed));
+        }
+        for _ in 0..destroyed {
+            let lost = self.happens(who(which), What::BunkerIsLost, because.clone());
+            self.trace.is_also_because(Thing::Fight(who(which)), lost);
+            because.push(lost);
+        }
+    }
+
     /// One piece of every fight.
     fn fight(&mut self) {
         let now = self.steps;
@@ -1359,17 +1382,8 @@ impl Sector {
                 let (men, tanks) = fight.soviets_left();
                 let fallen = before - platoon.men;
                 let destroyed = bunkers - fight.bunkers();
-                if destroyed > 0 {
-                    self.lost_bunkers.push((platoon.at, destroyed));
-                }
                 let mut because = self.fight_of((unit, index), group);
-                for _ in 0..destroyed {
-                    let why = because.clone();
-                    let lost = self.happens(who((unit, index)), What::BunkerIsLost, why);
-                    self.trace
-                        .is_also_because(Thing::Fight(who((unit, index))), lost);
-                    because.push(lost);
-                }
+                self.bunkers_fall((unit, index), destroyed, &mut because);
                 let platoon = &mut self.units[unit].platoons[index];
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let soviets_fallen = self.army.groups[group].men - men;
@@ -1378,6 +1392,9 @@ impl Sector {
                 let watched = fight.watched();
                 self.platoon_fares((unit, index), &because);
                 self.group_fares(group, &because);
+                if tanks > 0 {
+                    self.tanks_frighten((unit, index), group);
+                }
                 let platoon = &mut self.units[unit].platoons[index];
                 let runs = if platoon.by_hand {
                     None
@@ -2159,9 +2176,12 @@ impl Sector {
     ) {
         let platoon = &mut self.units[unit].platoons[index];
         if let Some(fight) = &mut platoon.fight {
+            let bunkers = fight.bunkers();
             fight.goes_man_by_man(now);
+            let destroyed = bunkers - fight.bunkers();
             platoon.morale = morale.unwrap_or(platoon.morale);
-            let because = self.trace.why(Thing::Fight(who((unit, index))));
+            let mut because = self.trace.why(Thing::Fight(who((unit, index))));
+            self.bunkers_fall((unit, index), destroyed, &mut because);
             self.platoon_fares((unit, index), &because);
         }
     }

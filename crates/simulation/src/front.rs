@@ -332,7 +332,8 @@ impl Front {
         let mut all = Vec::new();
         for (site, works) in self.strongpoints() {
             let lost = self.sector.bunkers_lost_at(site.line());
-            let is_its_own = self.site == *site;
+            let is_fought_here = self.neighbours.iter().any(|it| it.site() == site);
+            let is_its_own = self.site == *site || is_fought_here;
             for (index, bunker) in works.bunkers().iter().enumerate() {
                 let stands = !bunker.destroyed && (is_its_own || index >= lost);
                 all.push((site, bunker.spot, stands));
