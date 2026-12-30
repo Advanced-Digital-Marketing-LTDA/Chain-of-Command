@@ -112,11 +112,11 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Finland:** the Army of the Isthmus, with [II Corps and III Corps](https://en.wikipedia.org/wiki/Army_of_the_Isthmus). I Corps forms on 19 February 1940, [the date the forces table uses](real-forces.md#finnish-command).
 - **Soviet Union:** the [7th Army](https://en.wikipedia.org/wiki/7th_Army_(Soviet_Union)), later joined by the 13th Army.
 - **Division General:** commands a real division. That is three regiments, three times the pilot. The player can take over any Finnish division.
-- **The start:** everyone begins where they really stood on 30 November 1939. [Four covering groups](https://fi.wikipedia.org/wiki/Kannaksen_armeija) stand between the border and the main line, with Orders to delay the Soviets.
+- **The start:** everyone begins where they really stood on 30 November 1939. The [covering groups](real-forces.md#finnish-smaller-units) stand between the border and the main line, with Orders to delay the Soviets.
 - **Retreat:** nobody is made to retreat on a date. It is a decision of the generals, AI or player. Behind the main line lie [an intermediate line and a rear line](https://fi.wikipedia.org/wiki/Mannerheim-linja), both weaker.
 - **Attacks:** the Soviet generals choose when and where. They pause when they are too weak and wait for more men.
 - **The moving front:** a division's Sector moves with its men. The Corps General decides which ground each division has.
-- **Losses:** each side gets only as many replacements as it really got. They trickle in, so a bloody week hurts for longer. This replaces the pilot's rule that every loss is back within four nights.
+- **Losses:** each side gets only as many replacements a day as it really got. After 13 March 1940 they go on at the rate of the last weeks. They trickle in, so a bloody week hurts for longer. This replaces the pilot's rule that every loss is back within four nights.
 - **Changes of command** happen on their real dates. Much later, a switch can turn the historical dates off.
 - **Tanks break down** on long marches, on both sides. At Honkaniemi, [6 of 13 Finnish tanks](https://en.wikipedia.org/wiki/Battle_of_Honkaniemi) were left to attack.
 - **New units** arrive on their real dates. The [21st Division joined the army on 19 January and the 23rd on 7 February](https://www.oocities.org/finnmilpge/fmp_div39_40.html).
