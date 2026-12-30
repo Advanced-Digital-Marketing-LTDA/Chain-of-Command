@@ -329,7 +329,7 @@ impl Battle {
                 seen_within: self.is_seen_within(man),
                 exposed: self.exposed(man, now),
                 reaches: self.reaches_from_to(man),
-                is_dug_in: self.works.cover_at(man.spot).is_dug_in(),
+                is_dug_in: self.works.is_dug_in(man.spot),
                 wrestles: man.wrestles(),
             })
         })

@@ -91,6 +91,8 @@ func check(held: bool, what: String) -> void:
 
 func _run() -> void:
 	game = (load("res://main.tscn") as PackedScene).instantiate()
+	# The War goes the same way however fast the machine is.
+	game.war_time_per_frame = INF
 	root.add_child(game)
 	# After the game is loaded, because the engine takes random numbers for that.
 	seed(war_seed)

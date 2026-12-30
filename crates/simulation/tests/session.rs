@@ -108,6 +108,38 @@ proptest! {
     }
 
     #[test]
+    fn a_war_short_of_time_plays_what_it_has_time_for_and_drops_the_rest(
+        seed: u64,
+        speed in speeds(),
+        seconds in 0.0..0.5f64,
+        time_for in 1u64..6_000,
+        next in 0.0..0.25f64,
+    ) {
+        let mut all = Session::new(seed, Post::PlatoonLeader);
+        all.clock.set_speed(speed);
+        let mut short = all.clone();
+        all.advance(seconds);
+        let due = all.war().steps();
+        let mut worked = 0;
+        short.advance_while(seconds, || {
+            worked += 1;
+            worked < time_for
+        });
+        let played = short.war().steps();
+        prop_assert_eq!(played, due.min(time_for));
+        let mut stepped = Front::new(seed);
+        for _ in 0..played {
+            stepped.step();
+            stepped.replaces_the_fallen();
+        }
+        prop_assert!(short.front() == &stepped);
+        // Nothing is made up later.
+        all.advance(next);
+        short.advance(next);
+        prop_assert_eq!(short.war().steps() - played, all.war().steps() - due);
+    }
+
+    #[test]
     fn a_loaded_war_carries_on_exactly_as_the_original(
         seed: u64,
         frames_before in 0..750,
