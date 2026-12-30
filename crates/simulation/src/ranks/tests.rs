@@ -86,6 +86,62 @@ fn a_group_that_is_moved_far_goes_there_at_a_run() {
 }
 
 #[test]
+fn whoever_rushes_waits_for_his_moment_runs_and_gets_down() {
+    let at = |north| Point { east: 0.0, north };
+    let man = Marcher {
+        then: Stance::Kneels,
+        ..Marcher::stands(0, at(0.0), 0)
+    };
+    let stride = Stride {
+        to: at(12.0),
+        sets_off: 0.2,
+        arrives: 0.8,
+        then: Stance::Lies,
+    };
+    let goes = man.takes(stride, MAN_GETS, PIECE);
+    let then = |part: f32| {
+        let step = PIECE + (part * PIECE as f32) as u64;
+        (
+            goes.now(step, 0.0).north,
+            goes.speed(step, 0.0),
+            goes.stance(step, 0.0),
+        )
+    };
+    assert_eq!(then(0.1), (0.0, 0.0, Stance::Kneels));
+    let (north, speed, stance) = then(0.5);
+    assert!((north - 6.0).abs() < 0.01 && (speed - 4.0).abs() < 0.01);
+    assert_eq!(stance, Stance::Up);
+    let there = then(0.9);
+    assert!((there.0 - 12.0).abs() < 0.01);
+    assert_eq!((there.1, there.2), (0.0, Stance::Lies));
+    // Nobody runs faster than he can, however little time he has left himself.
+    let far = Stride {
+        to: at(100.0),
+        ..stride
+    };
+    let goes = man.takes(far, MAN_GETS, PIECE);
+    assert!((goes.at.north - 12.0).abs() < 0.01);
+    // Whoever stays where he is gets down at once.
+    let stays = Stride {
+        to: at(0.0),
+        ..stride
+    };
+    assert_eq!(
+        man.takes(stays, MAN_GETS, PIECE).stance(PIECE, 0.0),
+        Stance::Lies
+    );
+}
+
+#[test]
+fn only_men_with_enemies_close_by_are_in_danger() {
+    for (metres, is_close) in [(250.0, true), (320.0, false)] {
+        let front = with_soviets(metres, 30);
+        let group = front.formation((Side::Soviets, 0));
+        assert_eq!(front.is_in_danger(&group), is_close, "{metres}");
+    }
+}
+
+#[test]
 fn whoever_joins_another_group_walks_over_to_it() {
     let mut front = with_two_groups();
     let before = places(&front, 0.0);

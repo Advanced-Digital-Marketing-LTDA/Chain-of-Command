@@ -136,6 +136,10 @@ Within 1 km of the player, every soldier of both sides fights as a single man. F
 - Men shoot from one fight into the next when they see an enemy there. So Soviets who attack others shoot at the player, and the squad shoots at them.
 - Soviets and Finns whom nobody fights are real too, as soon as they come within 250 metres of one of the player's men, until they are 350 metres away. Anyone can shoot at anyone they see, wherever both are.
 - Nobody jumps or vanishes. Whoever takes a group over, in a fight or out of it, begins with its men where they are, and from there they walk, or run at up to 4 metres a second. Soviets who have been beaten back or have got past the trench stay in sight and walk on.
+- Nobody moves in a block. Each squad keeps together and apart from the others, and every man goes his own way and at his own moment.
+- With enemies within 300 metres, a squad runs while two others lie or kneel, and then the next one runs. A few men in each are always late.
+- Men run for shell craters, trunks and the corners of houses within 4 metres of their way, and get down there. They go around trees and houses instead of through them. How often the AI hits them stays the same, but a bullet from the player's rifle passes over whoever is low enough.
+- Attackers in a fight weave up to 3.5 metres to either side, and kneel or lie down where they stop to shoot.
 - Behind a barrage, attackers come up to about 100 metres from the trench in time, and set out from there.
 - Soviets who see an enemy need 2 to 8 seconds before they shoot. They go after him for up to 150 metres from where their group is. Half of them move while the others shoot, if their leader is good enough.
 - They look for a minute where shots have come from, if they can't see who fired. The shots have to be within 110 metres of them, and not from a trench.

@@ -467,7 +467,8 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
         } else if battle.fighters().iter().any(close) {
             2.5
         } else {
-            1.4
+            // They come forward at 1.4, and are faster while they go a little to the side.
+            1.4 * 1.35
         };
         assert!(step <= fastest / 20.0 + 0.001);
     }

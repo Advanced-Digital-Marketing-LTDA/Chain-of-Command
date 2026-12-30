@@ -5,15 +5,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{
-    ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, RUN_TO_CATCH_UP,
-    STORM, STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon,
+    ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, STORM,
+    STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon, pace,
 };
+use crate::footwork::{FASTEST, March, gets_down, own};
 use crate::morale::Morale;
 use crate::neighbours::{Fight, Harm};
 use crate::nerves::Nerves;
 use crate::ranks::{Places, left_in};
 use crate::squad_drill::Leads;
 use crate::tank::Tank;
+use crate::terrain::Point;
 use crate::trace::{self, Thing};
 use crate::war::steps_in;
 use crate::{
@@ -36,6 +38,8 @@ const LOOKS_EVERY_WHEN_CALM: u64 = steps_in(1);
 const REACTS_IN: std::ops::RangeInclusive<u64> = steps_in(2)..=steps_in(8);
 /// They stop this close to an enemy, and fight him there.
 const BESIDE: f32 = 1.5;
+/// Nobody goes slower than this until he is where he belongs.
+const LEAST: f32 = pace(0.2);
 
 /// A group of Soviets, or a platoon, that no fight has yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +62,15 @@ pub struct Band {
     ways: Vec<Option<(Spot, f32)>>,
     /// Whether its men go after enemies. Finns stay at their post, and Soviets who retreat go on.
     chases: bool,
+    /// Where the middle of them was when the sector went on last.
+    was_at: Point,
+}
+
+/// What a band knows about the ground, besides where it goes.
+struct Around {
+    now: u64,
+    in_danger: bool,
+    holes: Vec<Point>,
 }
 
 impl Band {
@@ -103,6 +116,7 @@ impl Band {
             is_alarmed: false,
             ways: Vec::new(),
             chases: true,
+            was_at: formation.at,
         };
         band.fills_up(formation, morale, random);
         band
@@ -124,11 +138,12 @@ impl Band {
             is_alarmed: false,
             ways: Vec::new(),
             chases: false,
+            was_at: formation.at,
         };
         band.battle.works = crate::Works::on(band.site);
-        band.follows(formation);
-        for man in &mut band.battle.fighters {
-            (man.spot, man.was) = (man.goal, man.goal);
+        for (man, at) in band.battle.fighters.iter_mut().zip(formation.men_in_it()) {
+            man.spot = band.site.spot(at);
+            (man.was, man.goal) = (man.spot, man.spot);
         }
         band
     }
@@ -186,16 +201,35 @@ impl Band {
         for spot in tanks.into_iter().skip(self.battle.tanks.len()) {
             self.battle.tanks.push(Tank::that_stays(spot, 0));
         }
-        self.follows(formation);
     }
 
-    /// Everyone belongs where the sector has him now.
-    fn follows(&mut self, formation: &Formation) {
+    /// Everyone belongs where the sector has him now, and goes there in his own way.
+    fn follows(&mut self, formation: &Formation, around: &Around) {
         let first = self.first();
+        let from = std::mem::replace(&mut self.was_at, formation.at);
+        let march = March {
+            ground: &self.site.land().ground,
+            formation,
+            from,
+            now: around.now,
+            in_danger: around.in_danger,
+            is_close: true,
+            holes: &around.holes,
+        };
+        self.battle.holes.clone_from(&around.holes);
         let heading = self.site.facing() - formation.faces;
-        let places = formation.men_in_it().map(|at| self.site.spot(at));
-        for (man, spot) in self.battle.fighters[first..].iter_mut().zip(places) {
+        for (man, place) in self.battle.fighters[first..]
+            .iter_mut()
+            .zip(formation.ranks())
+        {
+            let here = (self.site.point(man.spot), man.stops);
+            let stride = march.stride(here, place);
+            let spot = self.site.spot(stride.to);
+            let (sets_off, takes) = (stride.sets_off, stride.arrives - stride.sets_off);
             man.goal = spot;
+            man.stops = stride.then;
+            man.sets_off_at = around.now + (sets_off * UnitBattle::PIECE as f32) as u64;
+            man.strides = man.spot.distance(spot) / (takes * UnitBattle::PIECE as f32);
             if man.spot.distance(spot) < 0.1 && man.ready_at == 0 {
                 man.heading = heading;
             }
@@ -222,7 +256,7 @@ impl Band {
         if self.looks_around(now) {
             self.sees_who_is_there(now, random);
         }
-        self.battle.a_band_moves(&self.ways);
+        self.battle.a_band_moves(&self.ways, now);
         if self.looks_around(now) {
             let battle = &mut self.battle;
             battle.everyone_shoots(now, random);
@@ -304,22 +338,31 @@ impl Battle {
         self.fighters.iter().map(way).collect()
     }
 
-    fn a_band_moves(&mut self, ways: &[Option<(Spot, f32)>]) {
-        /// Everyone keeps up with a group that moves once in this many steps.
-        const KEEPS_UP: f32 = 1.0 / UnitBattle::PIECE as f32;
-        for (index, man) in self.fighters.iter_mut().enumerate() {
+    fn a_band_moves(&mut self, ways: &[Option<(Spot, f32)>], now: u64) {
+        for index in 0..self.fighters.len() {
+            let mut man = self.fighters[index];
             man.was = man.spot;
+            self.fighters[index] = man;
             if !man.can_fight() {
                 continue;
             }
-            let (goal, pace) = ways.get(index).copied().flatten().unwrap_or_else(|| {
-                let back = man.goal.distance(man.spot);
-                (man.goal, (back * KEEPS_UP).clamp(MARCH, RUN_TO_CATCH_UP))
-            });
+            let (goal, pace) = match ways.get(index).copied().flatten() {
+                Some((there, _)) if there == man.spot => {
+                    man.stops = gets_down(own(man.rhythm as usize, index));
+                    (there, MARCH)
+                }
+                Some((there, pace)) if pace == ATTACK => {
+                    self.finds_a_way(&mut man, there, pace, now)
+                }
+                Some(way) => way,
+                None if now < man.sets_off_at => (man.spot, MARCH),
+                None => (man.goal, man.strides.clamp(LEAST, pace(FASTEST))),
+            };
             let runs = pace > TIRES_FROM && goal != man.spot;
             let pace = if runs { man.out_of_breath(pace) } else { pace };
             man.breathes(runs);
             man.move_towards(goal, pace);
+            self.fighters[index] = man;
         }
         for tank in self.tanks.iter_mut().filter(|tank| tank.runs()) {
             tank.keeps_up(UnitBattle::PIECE as f32);
@@ -391,6 +434,14 @@ impl Front {
         }
     }
 
+    fn around(&self, formation: &Formation) -> Around {
+        Around {
+            now: self.sector.steps(),
+            in_danger: self.is_in_danger(formation),
+            holes: self.holes(),
+        }
+    }
+
     /// Whoever comes close to the player's men is real from now on.
     pub(crate) fn looks_for_bands(&mut self) {
         let groups = (0..self.sector.soviets().len()).map(Who::Soviets);
@@ -426,7 +477,9 @@ impl Front {
                     )
                 }
             };
+            new.was_at = self.was_at(new.name()).unwrap_or(formation.at);
             new.begins_from(self.takes_from_the_ranks(new.name()));
+            new.follows(&formation, &self.around(&formation));
             self.bands.push(new);
         }
     }
@@ -456,6 +509,7 @@ impl Front {
             Who::Soviets(group) => {
                 let morale = self.sector.soviets()[group].morale;
                 band.fills_up(&formation, morale, &mut self.random);
+                band.follows(&formation, &self.around(&formation));
             }
             Who::Finns(..) if band.battle.fighters.len() < formation.men => {
                 self.is_let_go(&band);
@@ -463,7 +517,7 @@ impl Front {
             }
             Who::Finns(..) => {
                 band.battle.fighters.truncate(formation.men);
-                band.follows(&formation);
+                band.follows(&formation, &self.around(&formation));
             }
         }
         self.bands.push(band);
@@ -685,7 +739,7 @@ mod tests {
         wreck.goes_with_its_men(Spot::new(50.0, 0.0));
         battle.tanks = vec![wreck, wreck];
         battle.tanks[1].is_stopped();
-        battle.a_band_moves(&[]);
+        battle.a_band_moves(&[], 0);
         let moved = battle.tanks.iter().map(|tank| tank.spot.x > 0.0);
         assert!(moved.eq([true, false]));
     }

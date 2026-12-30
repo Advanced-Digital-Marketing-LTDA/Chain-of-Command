@@ -1,7 +1,7 @@
 //! Everyone as they are drawn: where each man is, in which pose, and how fast he moves.
 
 use godot::prelude::*;
-use simulation::{Battle, Cover, Fighter, Others, Role, Side, Site, War};
+use simulation::{Battle, Cover, Fighter, Others, Role, Side, Site, Stance, War};
 
 use crate::land::{drawn, facing, point_under};
 use crate::others::IN_A_TRENCH;
@@ -197,8 +197,11 @@ impl WarSession {
         }
         let speed = fighter.was.distance(fighter.spot) * War::STEPS_PER_SECOND as f32;
         let moves = speed > STANDS;
-        let (pose, above) = if battle.lies_down(fighter) {
+        let stance = battle.stance(fighter);
+        let (pose, above) = if stance == Stance::Lies {
             (Pose::Prone, floor)
+        } else if stance == Stance::Kneels {
+            (Pose::Crouches, floor)
         } else if moves && dug_in {
             (Pose::Ready, IN_A_TRENCH)
         } else if battle.keeps_down(fighter) && !moves {
@@ -248,8 +251,10 @@ fn in_formation(others: &Others) -> Vec<Man> {
                 0.0
             };
             (Pose::Ready, above)
-        } else if formation.lies_down {
+        } else if formation.stance_of(index) == Stance::Lies {
             (Pose::Prone, 0.0)
+        } else if formation.stance_of(index) == Stance::Kneels {
+            (Pose::Crouches, 0.0)
         } else if formation.in_a_trench {
             (Pose::InTrench, FLOOR)
         } else if formation.shoots {

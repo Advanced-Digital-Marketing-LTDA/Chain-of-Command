@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::bearings::Bearings;
+use crate::footwork::Obstacles;
 use crate::unit::PLATOONS;
 
 /// A place on the map of the sector, in whole metres from its south-western corner.
@@ -105,6 +106,7 @@ struct Known {
     /// Which trench each telephone is in.
     trenches_with_telephones: Vec<Option<usize>>,
     neighbours: Vec<(Bearings, Land)>,
+    obstacles: Obstacles,
 }
 
 /// Side of the squares that the ground is worked out in.
@@ -267,6 +269,10 @@ impl Terrain {
         }
         let on_top = self.areas.iter().rev().find(|area| area.contains(point));
         on_top.map_or(Ground::Woods, |area| area.ground)
+    }
+
+    pub(crate) fn obstacles(&self) -> &Obstacles {
+        &self.known.obstacles
     }
 
     /// The nearest point that belongs to the Sector itself.
