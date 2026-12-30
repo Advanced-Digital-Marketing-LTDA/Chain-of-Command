@@ -372,16 +372,18 @@ mod tests {
         it
     }
 
+    /// So far away in this direction. Whole metres are measured along x, so that nothing is rounded.
     fn away(from: Spot, metres: f32, turn: f32) -> Spot {
+        let turn = if metres.fract() == 0.0 { 0.0 } else { turn };
         Spot::new(from.x + metres * turn.cos(), from.z + metres * turn.sin())
     }
 
-    /// A place that is clearly within this many metres, or clearly not.
+    /// A place within this many metres, also exactly so far away, or outside. In centimetres, so that
+    /// nobody is closer to the line than rounding can tell.
     fn place(within: f32) -> impl Strategy<Value = (f32, bool)> {
-        prop_oneof![
-            (0.0..within - 0.01).prop_map(|metres| (metres, true)),
-            (within + 0.01..2.0 * within).prop_map(|metres| (metres, false)),
-        ]
+        let line = (100.0 * within) as i32;
+        prop_oneof![1 => Just(line), 4 => 0..=line, 4 => line + 1..2 * line]
+            .prop_map(move |far| (far as f32 / 100.0, far <= line))
     }
 
     /// Everyone looks around once, in the middle of a fight that is somewhere else.
@@ -621,8 +623,8 @@ mod tests {
                    (man.spot, man.fallen, man.is_missed) = (away(HERE, metres, turn), fell, true);
                    if !fell && (leader == 0 || man.role == was.role) {
                        let leads = Some(grown(man.morale.experience()));
-                       rallies = better(rallies, leads.filter(|_| metres < RALLIES_WITHIN));
-                       steadies = better(steadies, leads.filter(|_| metres < STEADIES_WITHIN));
+                       rallies = better(rallies, leads.filter(|_| metres <= RALLIES_WITHIN));
+                       steadies = better(steadies, leads.filter(|_| metres <= STEADIES_WITHIN));
                    }
                }
                a_second_of_the_fight(&mut battle, &mut SeededRandom::new(seed));
