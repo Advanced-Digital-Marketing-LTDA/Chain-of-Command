@@ -20,6 +20,8 @@ pub(crate) struct Nerves {
     /// Where shells have landed in this second, and where men started to run in the last one.
     shells: Vec<Spot>,
     gone: Vec<Spot>,
+    /// Which squads were running a second ago, so that whoever is rallied from them can stay.
+    running: Vec<usize>,
 }
 
 impl Nerves {
@@ -29,6 +31,7 @@ impl Nerves {
             fear,
             shells: Vec::new(),
             gone: Vec::new(),
+            running: Vec::new(),
         }
     }
 
@@ -157,6 +160,9 @@ impl Battle {
                 gone.push(man.spot);
             }
         }
+        nerves.shells.clear();
+        nerves.gone = gone;
+        self.nerves = Some(nerves);
         self.it_spreads();
         if self.count(|man| man.flees) > 0 && ran_before == 0 {
             events.push(Event::MenRan);
@@ -168,9 +174,6 @@ impl Battle {
         }
         let squads = self.squads_running();
         events.extend((squads_before..squads).map(|_| Event::SquadRan));
-        nerves.shells.clear();
-        nerves.gone = gone;
-        self.nerves = Some(nerves);
     }
 
     /// Where Finns have fallen since this was last asked.
@@ -185,14 +188,20 @@ impl Battle {
         spots
     }
 
-    /// A squad runs once half of it has, and the platoon once most of its squads have.
+    /// A squad runs once half of it has, and the platoon once most of its squads have. That takes
+    /// everyone along only in the moment when it happens, so whoever is rallied later can stay.
     fn it_spreads(&mut self) {
+        let Some(nerves) = &mut self.nerves else {
+            return;
+        };
+        let ran_before = std::mem::take(&mut nerves.running);
         for squad in 0..self.squads() {
-            if self.is_running(squad) {
+            if self.is_running(squad) && !ran_before.contains(&squad) {
                 self.squad_runs(squad);
             }
         }
-        if self.squads_running() * 2 > self.squads() {
+        let are_most = |squads: usize| squads * 2 > self.squads();
+        if are_most(self.squads_running()) && !are_most(ran_before.len()) {
             for squad in 0..self.squads() {
                 self.squad_runs(squad);
             }
@@ -201,6 +210,11 @@ impl Battle {
             };
             let men = self.fighters.iter_mut().filter(with_the_leader);
             men.for_each(Fighter::runs);
+        }
+        let running = (0..self.squads()).filter(|squad| self.is_running(*squad));
+        let running = running.collect();
+        if let Some(nerves) = &mut self.nerves {
+            nerves.running = running;
         }
     }
 
@@ -287,6 +301,8 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::battle::PLATOON;
     use crate::tank::{Tank, TankState};
@@ -501,5 +517,55 @@ mod tests {
             |man: &&Fighter| man.morale.experience() == battle.leader().morale.experience();
         assert!(battle.leader().morale.experience() > 0.0);
         assert_eq!(battle.fighters.iter().filter(learned).count(), alive);
+    }
+
+    proptest! {
+        #[test]
+        fn whoever_a_leader_rallies_stays_while_the_others_run_on(
+            (trust, seed) in (50..=100, any::<u64>()),
+            squads_run in prop::collection::vec(any::<bool>(), 4),
+            close in prop::collection::vec(prop::bool::weighted(0.7), PLATOON),
+            metres in 0.0..RALLIES_WITHIN - 0.01, again in 0..4_usize,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = platoon(trust, 1.0);
+            for squad in (0..4).filter(|squad| squads_run[*squad]) {
+                some_run(&mut battle, squad, PLATOON);
+            }
+            let (leader, far) = (Spot::new(0.0, 200.0), Spot::new(0.0, 500.0));
+            // Shells fall somewhere else, so nobody comes back by himself.
+            let a_second = |battle: &mut Battle, random: &mut SeededRandom| {
+                battle.nerves.as_mut().unwrap().shell_lands(Spot::new(0.0, -500.0));
+                battle.feel(0, random, &mut Vec::new());
+            };
+            for man in &mut battle.fighters {
+                man.spot = far;
+            }
+            battle.fighters[0].spot = leader;
+            a_second(&mut battle, random);
+            let ran: Vec<bool> = battle.fighters.iter().map(|man| man.flees).collect();
+            // The Platoon Leader runs over to some of them, and then away again.
+            for (man, close) in battle.fighters.iter_mut().zip(&close).skip(1) {
+                man.spot = if *close { Spot::new(leader.x + metres, leader.z) } else { far };
+            }
+            a_second(&mut battle, random);
+            battle.fighters[0].spot = Spot::new(0.0, -200.0);
+            for _ in 0..5 {
+                for (index, man) in battle.fighters.iter().enumerate() {
+                    prop_assert_eq!(man.flees, ran[index] && !close[index], "{:?}", man.role);
+                }
+                a_second(&mut battle, random);
+            }
+            // Once half of a squad runs again, all of it does.
+            if !battle.is_running(again) {
+                while !battle.is_running(again) {
+                    let mut men = battle.fighters.iter_mut();
+                    let stands = |man: &&mut Fighter| man.role == Role::Finn(again) && !man.flees;
+                    men.find(stands).expect("some of them stand").runs();
+                }
+                battle.it_spreads();
+                prop_assert_eq!(battle.strength(again), 0);
+            }
+        }
     }
 }

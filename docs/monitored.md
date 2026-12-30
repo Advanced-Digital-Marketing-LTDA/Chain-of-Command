@@ -399,6 +399,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.nerves.gone`
 - `war.battle.nerves.gone[].x`
 - `war.battle.nerves.gone[].z`
+- `war.battle.nerves.running`
 - `war.battle.nerves.shells`
 - `war.battle.next_wave_at`
 - `war.battle.old_wrecks`
