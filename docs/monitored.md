@@ -121,6 +121,20 @@ The trace uses none.
 - `war.dispatches.random.state`
 - `war.random.state`
 
+### Who is who
+
+Everyone has a name of their own, so that a check can follow them. It changes nothing in the War.
+
+- `held`
+- `held[].men[]`
+- `held[].tanks`
+- `held[].who`
+- `names.given`
+- `ranks[].men[].person`
+- `ranks[].tanks[].person`
+- `sector.dead.all[].person`
+- `war.battle.fighters[].person`
+
 ### Slow changes
 
 They are noted for whoever they belong to as soon as they add up, or once something runs out.
