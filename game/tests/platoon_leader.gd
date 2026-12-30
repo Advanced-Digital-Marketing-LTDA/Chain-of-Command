@@ -4,11 +4,6 @@ extends "res://tests/playtest.gd"
 var _last_seen: Array[Transform3D] = []
 
 
-func _init() -> void:
-	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 14
-
-
 func play() -> void:
 	await press_button("Platoon Leader")
 	var war: WarSession = game.war
@@ -34,7 +29,9 @@ func play() -> void:
 	await press_key(KEY_3)
 	await _right_click(Vector2(800.0, 300.0))
 	await frames(120)
-	check(war.squad_transforms(0) == others, "squads that aren't chosen stay")
+	# They may still spread out along their part of the trench.
+	var strayed := func(man: int) -> bool: return war.squad_transforms(0)[man].origin.distance_to(others[man].origin) > 3.0
+	check(not range(others.size()).any(strayed), "squads that aren't chosen stay")
 	check(war.squad_transforms(2)[0].origin.distance_to(others[0].origin) > 1.0, "right click moves the chosen squad")
 
 	await fast_forward_until(_stands_still, 60)
@@ -61,6 +58,16 @@ func play() -> void:
 
 	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
+	# Not every attack comes with tanks, so this goes on in the first war where one does.
+	for _another in 20:
+		if not war.tank_transforms(false).is_empty():
+			break
+		game.start_war("platoon_leader", true)
+		war = game.war
+		await frames(2)
+		# The message about the last attack can still be on the screen.
+		await fast_forward_until(func() -> bool: return _is_attacked() and _sees_attackers() or war.ending() != "")
+		await press_key(KEY_3)
 	check(war.unix_time() % 86400 != 0 and not war.tank_transforms(false).is_empty(), "Soviets from the sector attack with tanks")
 	await frames(2)
 	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
@@ -236,6 +243,10 @@ func _is_attacked() -> bool:
 		press_button("Obey")
 		game.war.march(game.war.ordered_to())
 	return reads(game.ALERTS["attack_began"])
+
+
+func _sees_attackers() -> bool:
+	return not game.war.fighter_transforms("soviets", false).is_empty()
 
 
 ## Whether the third squad has got to where it was sent.
