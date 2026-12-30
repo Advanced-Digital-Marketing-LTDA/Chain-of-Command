@@ -87,6 +87,9 @@ fn check_sums(sector: &Sector, skipped: Option<(usize, usize)>) {
             if Some((unit, index)) != skipped {
                 let sum = sums[&Who::Platoon(unit, index)];
                 assert_eq!(sum.0, platoon.men() as i32, "{unit} {index}");
+                // Of 100 Morale, only changes below 0.05 aren't noted at once.
+                let missing = (sum.2 - platoon.morale()).abs();
+                assert!(platoon.men() == 0 || missing < 0.051, "{unit} {index}");
             }
         }
     }
