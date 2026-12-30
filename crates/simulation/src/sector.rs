@@ -840,24 +840,7 @@ impl Sector {
 
     pub(crate) fn move_the_finns(&mut self, seconds: f32) {
         for index in 0..self.units.len() {
-            let stance = self.units[index].stance;
-            let gives_up = self.units[index].may_withdraw(self.steps);
-            if gives_up || self.units[index].stance != stance {
-                let why = [Thing::Order(Who::Company(index)), Thing::Losses(index)];
-                let why = self
-                    .trace
-                    .why_all(why.into_iter().take(1 + usize::from(gives_up)));
-                let what = What::Withdraws {
-                    is_ordered: !gives_up,
-                };
-                let id = self.happens(Who::Company(index), what, why);
-                self.company_moves(index, id);
-                if gives_up {
-                    let deeds = Thing::Deeds(Who::Company(index));
-                    self.trace.is_also_because(deeds, id);
-                    self.report(index, Claim::Withdrawing, &[id]);
-                }
-            }
+            self.may_go_back(index);
             let waits = self.wait_for_the_others(index);
             for (platoon, waits) in self.units[index].platoons.iter_mut().zip(waits) {
                 if platoon.is_on_the_way() && !waits {
@@ -865,18 +848,7 @@ impl Sector {
                 }
                 platoon.digs(UnitBattle::PIECE);
             }
-            let was_expected = self.units[index].is_expected;
-            let is_in_position = self.units[index].takes_up_positions();
-            if was_expected && !self.units[index].is_expected {
-                let company = Who::Company(index);
-                let post = self.trace.why(Thing::Post(company));
-                if is_in_position {
-                    let arrival = self.happens(company, What::Arrives, post);
-                    self.report(index, Claim::InPosition, &[arrival]);
-                } else {
-                    self.stops_on_the_way(index, post);
-                }
-            }
+            self.may_arrive(index);
             let haste = |at| seconds * self.holders.haste(Side::Finns, at);
             for patrol in self.units[index].patrols_go_on(self.steps, haste) {
                 self.patrol_is_back(index, &patrol);
@@ -887,6 +859,46 @@ impl Sector {
                 let because = self.trace.why(Thing::Patrol(index));
                 self.report(index, Claim::PatrolMissing, &because);
             }
+        }
+    }
+
+    /// A company goes back when it is told to, or when it has had enough.
+    fn may_go_back(&mut self, index: usize) {
+        let stance = self.units[index].stance;
+        let gives_up = self.units[index].may_withdraw(self.steps);
+        if !gives_up && self.units[index].stance == stance {
+            return;
+        }
+        let company = Who::Company(index);
+        let why = [Thing::Order(company), Thing::Losses(index)];
+        let why = self
+            .trace
+            .why_all(why.into_iter().take(1 + usize::from(gives_up)));
+        let what = What::Withdraws {
+            is_ordered: !gives_up,
+        };
+        let id = self.happens(company, what, why);
+        self.company_moves(index, id);
+        if gives_up {
+            self.trace.is_also_because(Thing::Deeds(company), id);
+            self.report(index, Claim::Withdrawing, &[id]);
+        }
+    }
+
+    /// A company that was on its way takes up its positions, or is thrown back.
+    fn may_arrive(&mut self, index: usize) {
+        let was_expected = self.units[index].is_expected;
+        let is_in_position = self.units[index].takes_up_positions();
+        if !was_expected || self.units[index].is_expected {
+            return;
+        }
+        let company = Who::Company(index);
+        let post = self.trace.why(Thing::Post(company));
+        if is_in_position {
+            let arrival = self.happens(company, What::Arrives, post);
+            self.report(index, Claim::InPosition, &[arrival]);
+        } else {
+            self.stops_on_the_way(index, post);
         }
     }
 
@@ -2419,7 +2431,7 @@ impl Sector {
             platoon.runs(RUNS);
             let platoon = who((unit, index));
             let mut because = self.what_happened_to((unit, index));
-            because.extend(self.soviets_there(self.platoon((unit, index)).at));
+            because.extend(self.trace.why(Thing::InReach));
             let id = self.happens(platoon, What::Runs, because);
             self.trace.is_because(Thing::Post(platoon), [id]);
         }

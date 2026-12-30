@@ -103,30 +103,9 @@ fn every_hour(sector: &Sector, seed: u64, hour: u64) -> Vec<SectorCommand> {
         return Vec::new();
     };
     let at = sector.units()[unit].platoons()[0].place();
-    let to = |north: i32| Place {
-        north: at.north + north,
-        ..at
-    };
-    let help = [RadioHelp::Radio, RadioHelp::RadioMan, RadioHelp::Both];
-    let order = |unit: usize, task: Task| SectorCommand::Order { unit, task };
     let other = match hour % 10 {
-        0 => SectorCommand::Shell(target),
-        1 | 2 => order(unit, Task::Patrol(to(-900))),
-        3 => order(unit, Task::WithdrawTo(to(400))),
-        4 => SectorCommand::SendEngineers(unit),
-        5 => SectorCommand::SendRadio(unit, help[unit % 3]),
-        6 => SectorCommand::Prioritise(unit, Priority::High),
-        7 => SectorCommand::RemoveCommander(unit),
-        8 if hour % 40 == 8 => SectorCommand::ExecuteCommander(unit),
-        8 => order(unit, Task::SendReport),
-        _ => order(
-            unit,
-            Task::SendPlatoon {
-                platoon: 0,
-                to: to(-300),
-                attacks: true,
-            },
-        ),
+        4..=8 => for_the_company(unit, hour),
+        _ => on_the_ground(unit, at, target, hour),
     };
     let attacks = |unit: usize| {
         let task = match seed % 3 {
@@ -136,6 +115,44 @@ fn every_hour(sector: &Sector, seed: u64, hour: u64) -> Vec<SectorCommand> {
         order(unit % 9, task)
     };
     vec![attacks(unit + 1), attacks(unit + 4), other]
+}
+
+fn order(unit: usize, task: Task) -> SectorCommand {
+    SectorCommand::Order { unit, task }
+}
+
+/// What a General does for or to one company.
+fn for_the_company(unit: usize, hour: u64) -> SectorCommand {
+    let help = [RadioHelp::Radio, RadioHelp::RadioMan, RadioHelp::Both];
+    match hour % 10 {
+        4 => SectorCommand::SendEngineers(unit),
+        5 => SectorCommand::SendRadio(unit, help[unit % 3]),
+        6 => SectorCommand::Prioritise(unit, Priority::High),
+        7 => SectorCommand::RemoveCommander(unit),
+        _ if hour % 40 == 8 => SectorCommand::ExecuteCommander(unit),
+        _ => order(unit, Task::SendReport),
+    }
+}
+
+/// What a General has done somewhere near a company that is here, or at the target.
+fn on_the_ground(unit: usize, at: Place, target: Place, hour: u64) -> SectorCommand {
+    let to = |north: i32| Place {
+        north: at.north + north,
+        ..at
+    };
+    match hour % 10 {
+        0 => SectorCommand::Shell(target),
+        1 | 2 => order(unit, Task::Patrol(to(-900))),
+        3 => order(unit, Task::WithdrawTo(to(400))),
+        _ => order(
+            unit,
+            Task::SendPlatoon {
+                platoon: 0,
+                to: to(-300),
+                attacks: true,
+            },
+        ),
+    }
 }
 
 /// The player leads a platoon or a squad, and does something every ten minutes.
@@ -166,10 +183,30 @@ fn by_a_leader(mut front: Front, seed: u64, days: u32) -> Trace {
 /// on: they have to earn some Standing before they can lose it.
 fn as_leader(front: &Front, seed: u64, turn: u64) -> Command {
     let is_honest = seed.is_multiple_of(2) || turn < 24 * 6;
+    match turn % 12 {
+        4..=6 | 10 | 11 => with_the_squads(front, turn, is_honest),
+        _ => with_the_company(front, turn, is_honest),
+    }
+}
+
+/// What a leader says to the squads.
+fn with_the_squads(front: &Front, turn: u64, is_honest: bool) -> Command {
     let squad = match front.seat() {
         Seat::Squad(_, _, squad) => squad,
         _ => (turn % 5) as usize,
     };
+    match turn % 12 {
+        4 => Command::Judge(squad, Judgement::Praise),
+        5 => Command::Judge(squad, Judgement::Blame),
+        6 => Command::CallSquad(squad),
+        10 => Command::HuntTank(squad),
+        _ if is_honest => Command::KeepDown(squad, false),
+        _ => Command::SendSquad(squad, front.war().battle().player().spot),
+    }
+}
+
+/// What a leader answers and writes to the company.
+fn with_the_company(front: &Front, turn: u64, is_honest: bool) -> Command {
     let battle = front.war().battle();
     let losses = match front.war().squad_post() {
         Some(post) => post.losses(battle),
@@ -179,16 +216,12 @@ fn as_leader(front: &Front, seed: u64, turn: u64) -> Command {
         news: News { claim, losses },
         runners: 1,
     };
-    let here = battle.player().spot;
     match turn % 12 {
         0 if is_honest => Command::Answer(Answer::Obey),
         0 => Command::Answer(Answer::Refuse),
         1 if !is_honest => writes(Claim::Holding, losses),
         1..=3 if is_honest => writes(Claim::NeedHelp, losses),
         2 | 3 => writes(Claim::NeedHelp, losses + 9),
-        4 => Command::Judge(squad, Judgement::Praise),
-        5 => Command::Judge(squad, Judgement::Blame),
-        6 => Command::CallSquad(squad),
         7 if !is_honest || front.war().wire_cut_at().is_some() => {
             writes(Claim::NeedEngineers, losses)
         }
@@ -199,9 +232,7 @@ fn as_leader(front: &Front, seed: u64, turn: u64) -> Command {
             writes(needed.unwrap_or(Claim::NeedHelp), losses)
         }
         9 if !is_honest => writes(Claim::NeedSupplies, losses),
-        10 => Command::HuntTank(squad),
-        _ if is_honest => Command::KeepDown(squad, false),
-        _ => Command::SendSquad(squad, here),
+        _ => with_the_squads(front, turn, is_honest),
     }
 }
 

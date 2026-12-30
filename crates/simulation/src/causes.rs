@@ -1207,6 +1207,30 @@ mod tests {
         }
 
         #[test]
+        fn a_platoon_that_runs_from_its_line_blames_only_soviets_who_could_hit_it(
+            metres in 0..(2 * IN_REACH as u32),
+        ) {
+            let mut sector = sector();
+            sector.steps = UnitBattle::PIECE;
+            let group = sector.army.groups.iter().position(Group::is_there);
+            let group = group.expect("some have come");
+            let post = cause(&mut sector, Thing::Post(Who::Soviets(group)));
+            let here = sector.platoon((1, 2)).at;
+            for soviets in &mut sector.army.groups {
+                soviets.at.north = here.north - 3.0 * IN_REACH;
+            }
+            sector.army.groups[group].at = Point {
+                north: here.north - metres as f32,
+                ..here
+            };
+            sector.soviets_are_close_to((1, 2));
+            sector.loses_by_hand((1, 2));
+            let mut told = sector.trace.all();
+            let runs = told.find(|it| it.1.what == What::Runs).expect("it runs").1;
+            prop_assert_eq!(runs.causes.contains(&post), metres <= IN_REACH as u32);
+        }
+
+        #[test]
         fn a_group_that_joining_leaves_empty_is_gone_because_of_it(
             gives in prop_oneof![Just(0), 1..60_usize],
             takes in 1..60_usize,

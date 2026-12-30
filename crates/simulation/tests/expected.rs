@@ -56,7 +56,15 @@ proptest! {
     #[test]
     fn whatever_happens_was_expected(seed in 0..1_000_000_u64) {
         let seeds = seed..;
-        let led = [ByASquadLeader(1), ByNobody(5), ByNobody(5), ByAGeneral(4), ByAGeneral(4)];
+        let led = [
+            ByASquadLeader(1),
+            ByAPlatoonLeader(1),
+            ByNobody(5),
+            ByNobody(5),
+            ByAGeneral(4),
+            ByAGeneral(4),
+            SideBySide(1),
+        ];
         let battles: Vec<_> = led.into_iter().zip(seeds).collect();
         nothing_is_unexpected(&battles::play(&battles));
     }

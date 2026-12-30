@@ -665,6 +665,11 @@ impl Trace {
 
     /// The platoon that is fought man by man from now on.
     pub(crate) fn follows(&mut self, by_hand: (usize, usize)) {
+        if self.by_hand != by_hand {
+            // Whoever could hit the one before is nothing to this one.
+            self.is_over(Thing::Close);
+            self.is_over(Thing::InReach);
+        }
         self.by_hand = by_hand;
         self.knows_the_squads = false;
     }
@@ -969,6 +974,28 @@ mod tests {
         assert!(trace.knows_the_squads());
         trace.follows((4, 2));
         assert!(!trace.knows_the_squads());
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn who_could_hit_the_platoon_is_forgotten_only_when_another_is_followed(
+            unit in 0..8_usize,
+            index in 0..5_usize,
+            unit_by in 0..2_usize,
+            index_by in 0..2_usize,
+        ) {
+            let (before, after) = ((unit, index), (unit + unit_by, index + index_by));
+            let mut trace = Trace::default();
+            trace.follows(before);
+            let id = trace.happens(0, THEM, What::Plans, []);
+            trace.is_because(Thing::InReach, [id]);
+            trace.is_because(Thing::Close, [id]);
+            trace.follows(after);
+            for thing in [Thing::InReach, Thing::Close] {
+                let kept = if before == after { vec![id] } else { Vec::new() };
+                proptest::prop_assert_eq!(trace.why(thing), kept);
+            }
+        }
     }
 
     #[test]
