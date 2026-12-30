@@ -17,7 +17,7 @@ use crate::squad::{SquadNews, SquadPost, SquadTask};
 use crate::supply::Rations;
 use crate::trace::{EventId, Thing, Trace, What, Who};
 use crate::{
-    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Duty, Ending, Formation, Hit,
+    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Duty, Ending, Formation,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
     Report, SeededRandom, Site, Spot, TankGun, Temperament, Verdict, Works,
 };
@@ -57,6 +57,10 @@ pub enum Command {
     Shoot(Spot),
     /// Fills up the rifle.
     Reload,
+    /// Sets the rear sight of the player's weapon a notch further, or back.
+    SetSight {
+        further: bool,
+    },
     /// Whether the player crouches.
     Crouch(bool),
     /// Bandages the player's wounds, if they stand still for it.
@@ -756,6 +760,7 @@ impl War {
             Command::Walk(_)
                 | Command::Shoot(_)
                 | Command::Reload
+                | Command::SetSight { .. }
                 | Command::Crouch(_)
                 | Command::Bandage
                 | Command::TakeWeapon
@@ -853,22 +858,19 @@ impl War {
     }
 
     /// The player shoots at the Soviet nearest to where they aim, or throws a charge at a tank there.
-    /// Returns who was hit of these others, who don't fight the platoon.
-    pub(crate) fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
-        if self.ending.is_some() {
-            return None;
+    /// These others don't fight the platoon.
+    pub(crate) fn shoots(&mut self, aim: Spot, others: &[Formation]) {
+        if self.ending.is_none() {
+            self.battle
+                .player_shoots(aim, others, self.steps, &mut self.random);
         }
-        self.battle
-            .player_shoots(aim, others, self.steps, &mut self.random)
     }
 
     /// The same for a player who looks over their rifle.
-    pub(crate) fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
-        if self.ending.is_some() {
-            return None;
+    pub(crate) fn fires(&mut self, look: Look) {
+        if self.ending.is_none() {
+            self.battle.player_fires(look, self.steps, &mut self.random);
         }
-        self.battle
-            .player_fires(look, others, self.steps, &mut self.random)
     }
 
     /// When this squad has made up its mind about everything it was told so far.
@@ -921,6 +923,7 @@ impl War {
                 self.shoots(aim, &[]);
             }
             Command::Reload => self.battle.reload(self.steps),
+            Command::SetSight { further } => self.battle.player_sets_the_sight(further),
             Command::Crouch(crouches) => self.battle.crouch(crouches),
             Command::Bandage => self.battle.player_bandages(self.steps),
             Command::TakeWeapon => self.battle.player_takes(true, self.steps),

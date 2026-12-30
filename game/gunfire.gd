@@ -20,6 +20,15 @@ const THROWN_UP := 0.22
 const GRENADE_SIZE := 0.09
 ## Numbers for each shot.
 const ROW := 8
+## Numbers for each place where a bullet struck: where, how long ago, and 0 for snow, 1 for wood, 2 for steel.
+const LANDING := 5
+const SNOW := Color(0.95, 0.96, 1.0)
+const SPLINTERS := Color(0.45, 0.36, 0.26)
+const STEEL := 2
+## How long what a bullet throws up is seen, in seconds, and how high and wide it gets, in metres.
+const THROWS_UP_FOR := 0.7
+const THROWN_HIGH := 0.9
+const THROWN_WIDE := 0.35
 ## In seconds.
 const FLIES_FOR := 0.16
 const FLASH_LASTS := 0.07
@@ -58,7 +67,7 @@ func light_up(light: Color, haze: Vector2) -> void:
 
 
 ## Draws the shots as `WarSession.gunfire` gives them, for a camera that shows this many metres.
-func show_shots(shots: PackedFloat32Array, shown: float) -> void:
+func show_shots(shots: PackedFloat32Array, landings: PackedFloat32Array, shown: float) -> void:
 	var tracers: Array[Transform3D] = []
 	var grenades: Array[Transform3D] = []
 	var wide := shown * WIDE
@@ -99,9 +108,26 @@ func show_shots(shots: PackedFloat32Array, shown: float) -> void:
 				tracers.append(_tracer(from, end, since / FLIES_FOR, maxf(wide, 0.2 if is_cannon else 0.05)))
 		if is_cannon:
 			_burst(to, age - FLIES_FOR, 1.8)
+	for row in range(0, landings.size(), LANDING):
+		_strike(Vector3(landings[row], landings[row + 1], landings[row + 2]), landings[row + 3], int(landings[row + 4]), wide)
 	_place(_tracers.multimesh, tracers)
 	_puffs.show_them()
 	_place(_grenades.multimesh, grenades)
+
+
+## What a bullet throws up. Steel only sparks.
+func _strike(at: Vector3, since: float, into: int, wide: float) -> void:
+	var who := at.x * 0.7 + at.z * 0.3
+	if into == STEEL:
+		if since < FLASH_LASTS:
+			_puffs.add(at, Vector2.ONE * maxf(wide, 0.12), FLASH, who, 1.0)
+		return
+	if since >= THROWS_UP_FOR:
+		return
+	var part := since / THROWS_UP_FOR
+	var high := THROWN_HIGH * sqrt(part) if into == 0 else 0.0
+	var size := maxf(wide * 2.0, 0.12 + THROWN_WIDE * part)
+	_puffs.add(at + Vector3.UP * high / 2.0, Vector2(size, size + high / 2.0), Color(SNOW if into == 0 else SPLINTERS, 0.9 * (1.0 - part)), who)
 
 
 func _burst(at: Vector3, since: float, size: float) -> void:

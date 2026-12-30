@@ -449,7 +449,7 @@ impl WarSession {
     #[func]
     fn shoot(&mut self, aim: Vector2) {
         let aim = self.session.front().site().under(spot(aim));
-        self.shoots_among_others(|session, others| session.shoots(aim, others));
+        self.shoots_among_others(aim);
     }
 
     #[func]

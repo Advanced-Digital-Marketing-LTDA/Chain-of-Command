@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::arms::{Arm, Kit};
+use crate::bullet::{Body, Bullet, Landing, Muzzle, OwnHit};
 use crate::day::is_dark;
 use crate::footwork::{Stance, cover_near, own, way_around};
 use crate::grenades::FUSE;
@@ -123,6 +124,8 @@ const BLOWS_UP_A_BUNKER: f32 = 0.01;
 const BEHIND: f32 = 10.0;
 /// How long someone takes to work the bolt and aim again.
 pub(crate) const NEXT_ROUND: RangeInclusive<u64> = steps_in(3)..=steps_in(7);
+/// How long someone waits who has a friend in the way, until he looks again.
+const LOOKS_AGAIN: u64 = steps_in(1) / 2;
 /// A round from a rifle takes this long on average, with the time for new clips and to find the
 /// next target. That comes close to the 10 a minute of the Soviet manual.
 pub(crate) const RIFLE_TAKES: RangeInclusive<u64> = steps_in(4)..=steps_in(43) / 5;
@@ -514,6 +517,18 @@ pub struct Battle {
     /// The line is lost once this many are past it.
     breakthrough: usize,
     pub(crate) shots: Vec<Shot>,
+    /// What is in the air, and where bullets have just struck.
+    pub(crate) bullets: Vec<Bullet>,
+    pub(crate) landings: Vec<Landing>,
+    /// Everyone near who is in nobody's fight, while a bullet of the player's flies, and whom of them it has
+    /// hit.
+    #[serde(skip)]
+    pub(crate) others: Vec<Formation>,
+    #[serde(skip)]
+    pub(crate) hits_away: Vec<Hit>,
+    /// Who has just hit a man of his own side.
+    #[serde(skip)]
+    pub(crate) own_hits: Vec<OwnHit>,
     /// What decides who runs. In a battle on its own, without the sector, nobody does.
     pub(crate) nerves: Option<Nerves>,
     /// Rounds that those behind the fight can still bring, and those they have brought since that was last
@@ -577,6 +592,11 @@ impl Battle {
             past_the_line: 0,
             breakthrough: BREAKTHROUGH,
             shots: Vec::new(),
+            bullets: Vec::new(),
+            landings: Vec::new(),
+            others: Vec::new(),
+            hits_away: Vec::new(),
+            own_hits: Vec::new(),
             nerves: None,
             rations: Rations::PLENTY,
             brought: Rations::default(),
@@ -908,6 +928,12 @@ impl Battle {
         for grenade in &mut self.shots {
             grenade.from = from.moved(grenade.from, to);
             grenade.to = from.moved(grenade.to, to);
+        }
+        for bullet in &mut self.bullets {
+            bullet.is_measured_from(from, to);
+        }
+        for landing in &mut self.landings {
+            landing.is_measured_from(from, to);
         }
         let here = from.moved(Spot::new(0.0, 0.0), to);
         for walk in [&mut self.walk, &mut self.walk_by_hand] {
@@ -1845,28 +1871,28 @@ impl Battle {
     }
 
     /// The player throws a charge at a tank close by, or shoots at the Soviet nearest to
-    /// where they aim. Returns who was hit of those who fight others.
+    /// where they aim, also at one of these others who fight someone else.
     pub(crate) fn player_shoots(
         &mut self,
         aim: Spot,
         others: &[Formation],
         now: u64,
         random: &mut SeededRandom,
-    ) -> Option<Hit> {
+    ) {
         let player = self.player_index();
         let leader = self.fighters[player];
         if leader.fallen || leader.ready_at > now {
-            return None;
+            return;
         }
         let aimed_at = |tank: &usize| self.tanks[*tank].spot.distance(aim) <= LEADER_AIM_RADIUS;
         let tank =
             (0..self.tanks.len()).find(|tank| aimed_at(tank) && self.can_throw(player, *tank, now));
         if let Some(tank) = tank {
             self.throw(player, tank, now, random);
-            return None;
+            return;
         }
         if leader.rounds_left(now) == 0 {
-            return None;
+            return;
         }
         let target = self
             .nearest_enemy(leader.role, aim)
@@ -1878,29 +1904,39 @@ impl Battle {
         } else {
             1.0
         };
+        let muzzle = self.muzzle_of(player);
         let hits = LEADER_AIM / leader.kit.arm.kicks() * leader.shoots() * nerves;
         if let Some(target) = target {
-            self.shoot(leader.spot, target, hits, now, random);
-            return None;
+            self.shoot(&muzzle, target, hits, now, random);
+            return;
         }
         let stranger = self.nearest_soviet_stranger(aim);
         if let Some(stranger) = stranger.filter(|(_, away)| *away <= LEADER_AIM_RADIUS) {
-            self.shoots_at_a_stranger(leader.spot, stranger.0, hits, now);
-            return None;
+            self.shoots_at_a_stranger(&muzzle, stranger.0, hits, now, random);
+            return;
         }
         let other = self.nearest_of_the_others(aim, others);
-        let other = other.filter(|(spot, ..)| spot.distance(aim) <= LEADER_AIM_RADIUS);
+        let other = other.filter(|(body, _)| body.spot.distance(aim) <= LEADER_AIM_RADIUS);
         self.shots.push(Shot {
             from: leader.spot,
-            to: other.map_or(aim, |(spot, ..)| spot),
+            to: other.map_or(aim, |(body, _)| body.spot),
             weapon: Weapon::Rifle,
             at: now,
             ends_above: Shot::AT_THE_BELT,
         });
-        let (spot, group, hit) = other?;
-        let closeness = (1.0 - leader.spot.distance(spot) / FURTHEST_SHOT).max(0.0);
+        let Some((body, group)) = other else {
+            let ground = self.height_of(aim);
+            let nobody = Body {
+                spot: aim,
+                moves: Spot::new(0.0, 0.0),
+                reaches: (ground, ground),
+            };
+            self.lets_fly(&muzzle, &nobody, 0.0, now, random);
+            return;
+        };
+        let closeness = closeness(leader.spot.distance(body.spot));
         let exposed = if group.lies_down { LIES_DOWN } else { 1.0 };
-        random.chance(hits * closeness * exposed).then_some(hit)
+        self.lets_fly(&muzzle, &body, hits * closeness * exposed, now, random);
     }
 
     /// Whoever is close to where a shell lands may be hit, above all if he is on his feet.
@@ -1953,6 +1989,7 @@ impl Battle {
         }
         self.is_hit_from_other_fights(random);
         self.is_struck(random, &mut events);
+        self.bullets_fly(now, random);
         self.shots_fade(now);
         if now == self.next_wave_at {
             self.send_wave(now, random);
@@ -2370,7 +2407,11 @@ impl Battle {
             let nearest = self.nearest_enemy(fighter.role, fighter.spot);
             nearest.is_some_and(in_reach)
         };
-        let is_seen = || self.stranger_before(fighter, None).is_some() || own();
+        let is_seen = || {
+            self.nearest_stranger(fighter.role.is_soviet(), fighter.spot, |_| true)
+                .is_some()
+                || own()
+        };
         stops && fighter.can_fight() && is_his_turn && is_seen()
     }
 
@@ -2595,16 +2636,38 @@ impl Battle {
             } else {
                 tactics.opens_fire_within()
             };
+            let muzzle = self.muzzle_of(index);
             let in_reach =
                 |target: &usize| self.fighters[*target].spot.distance(fighter.spot) < reach;
             let seen = self.nearest_enemy(fighter.role, fighter.spot);
-            let seen = seen.filter(in_reach).map(|target| (target, 1.0));
+            let seen = seen.filter(in_reach);
+            let blocked = |target: &usize| {
+                let there = self.fighters[*target].spot;
+                !self.has_a_clear_shot(&muzzle, there)
+            };
+            let seen = if seen.as_ref().is_some_and(blocked) {
+                // Someone of his own side is in the way, so he looks for another enemy.
+                let is_clear = |spot| {
+                    fighter.spot.distance(spot) < reach && self.has_a_clear_shot(&muzzle, spot)
+                };
+                let other = self.nearest_enemy_in(fighter.role, fighter.spot, is_clear);
+                if other.is_none() {
+                    self.fighters[index].ready_at = now + LOOKS_AGAIN;
+                    continue;
+                }
+                other
+            } else {
+                seen
+            };
+            let seen = seen.map(|target| (target, 1.0));
             let enemy = seen.map(|(it, _)| it);
             if let Some(runaway) = self.runaway_before(index, enemy, now) {
                 self.shoots_at_a_runaway(index, runaway, now, random);
                 continue;
             }
-            if let Some((stranger, _)) = self.stranger_before(&fighter, seen.map(|(it, _)| it)) {
+            if let Some((stranger, _)) =
+                self.stranger_before(&fighter, seen.map(|(it, _)| it), &muzzle)
+            {
                 self.fires_at_a_stranger(index, stranger, now, random);
                 continue;
             }
@@ -2617,7 +2680,8 @@ impl Battle {
                     let away = man.spot.distance(fighter.spot);
                     shoots_blindly && man.holds() && away <= self.is_seen_within(man)
                 });
-                hidden.filter(in_reach).map(|target| (target, BLINDLY))
+                let hidden = hidden.filter(in_reach).filter(|target| !blocked(target));
+                hidden.map(|target| (target, BLINDLY))
             });
             if let Some((target, sees)) = target {
                 let there = self.fighters[target].spot;
@@ -2631,7 +2695,7 @@ impl Battle {
                     self.fighters[index].flashes_until = now + FLASHES;
                     self.fighters[index].heading = fighter.spot.heading_to(there);
                     let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
-                    self.fire_a_burst(fighter.spot, target, aim, now, random);
+                    self.fire_a_burst(&muzzle, target, aim, now, random);
                     self.changes_place(index, now);
                     continue;
                 }
@@ -2646,13 +2710,7 @@ impl Battle {
                 } else {
                     FINNISH_AIM / FINNS_SHOOT * AIMED
                 };
-                self.shoot(
-                    fighter.spot,
-                    target,
-                    aim * sees * fighter.shoots(),
-                    now,
-                    random,
-                );
+                self.shoot(&muzzle, target, aim * sees * fighter.shoots(), now, random);
                 self.changes_place(index, now);
             }
         }
@@ -2708,10 +2766,13 @@ impl Battle {
             if bunker.ready_at > now || !self.fighters.iter().any(crew) {
                 continue;
             }
-            let is_ahead = |spot: Spot| spot.z < bunker.spot.z;
-            let target = self
-                .nearest_enemy_in(Role::Leader, bunker.spot, is_ahead)
-                .filter(|target| self.fighters[*target].spot.distance(bunker.spot) < FURTHEST_SHOT);
+            let muzzle = self.muzzle_of_a_bunker(bunker.spot);
+            let is_ahead = |spot: Spot| {
+                spot.z < bunker.spot.z
+                    && spot.distance(bunker.spot) < FURTHEST_SHOT
+                    && self.has_a_clear_shot(&muzzle, spot)
+            };
+            let target = self.nearest_enemy_in(Role::Leader, bunker.spot, is_ahead);
             let away = |target: usize| self.fighters[target].spot.distance(bunker.spot);
             let stranger = self.nearest_stranger(false, bunker.spot, is_ahead);
             let stranger = stranger.filter(|(_, it)| target.is_none_or(|own| *it < away(own)));
@@ -2727,9 +2788,9 @@ impl Battle {
                 }
             }
             if let Some((stranger, _)) = stranger {
-                self.fires_a_burst_at_strangers(bunker.spot, stranger, FINNISH_AIM, now, random);
+                self.fires_a_burst_at_strangers(&muzzle, stranger, FINNISH_AIM, now, random);
             } else if let Some(target) = target {
-                self.fire_a_burst(bunker.spot, target, FINNISH_AIM, now, random);
+                self.fire_a_burst(&muzzle, target, FINNISH_AIM, now, random);
             }
         }
     }
@@ -2748,10 +2809,10 @@ impl Battle {
         let enemies = self.fighters.iter().enumerate().filter(|(_, other)| {
             !other.fallen
                 && other.is_here()
-                && in_reach(other.spot)
                 && other.role.is_soviet() != role.is_soviet()
                 && other.spot.distance(spot) <= self.is_seen_within(other)
                 && (!self.keeps_down(other) || other.spot.distance(spot) <= FINDS_HIDDEN_WITHIN)
+                && in_reach(other.spot)
         });
         enemies
             .min_by(|(_, a), (_, b)| a.spot.distance(spot).total_cmp(&b.spot.distance(spot)))
@@ -2760,39 +2821,38 @@ impl Battle {
 
     pub(crate) fn shoot(
         &mut self,
-        from: Spot,
+        from: &Muzzle,
         at: usize,
         aim: f32,
         now: u64,
         random: &mut SeededRandom,
     ) {
-        self.is_seen_firing(from, at, Weapon::Rifle, now);
+        self.is_seen_firing(from.spot, at, Weapon::Rifle, now);
         self.may_hit(from, at, aim, now, random);
     }
 
     /// A machine gun sweeps the target and whoever is close to it.
     pub(crate) fn fire_a_burst(
         &mut self,
-        from: Spot,
+        from: &Muzzle,
         at: usize,
         aim: f32,
         now: u64,
         random: &mut SeededRandom,
     ) {
-        self.is_seen_firing(from, at, Weapon::MachineGun, now);
+        self.is_seen_firing(from.spot, at, Weapon::MachineGun, now);
         let target = self.fighters[at];
         let swept = |man: &Fighter| {
             man.is_here()
                 && man.role.is_soviet() == target.role.is_soviet()
                 && man.spot.distance(target.spot) <= SWEPT
+                && (man.spot == target.spot || self.has_a_clear_shot(from, man.spot))
         };
         let men = 0..self.fighters.len();
         let swept: Vec<usize> = men.filter(|man| swept(&self.fighters[*man])).collect();
         for _ in 0..BURST {
             let man = swept[random.pick(0..=swept.len() as u64 - 1) as usize];
-            if !self.fighters[man].fallen {
-                self.may_hit(from, man, aim * SPRAYED, now, random);
-            }
+            self.may_hit(from, man, aim * SPRAYED, now, random);
         }
     }
 
@@ -2810,11 +2870,10 @@ impl Battle {
         }
     }
 
-    fn may_hit(&mut self, from: Spot, at: usize, aim: f32, now: u64, random: &mut SeededRandom) {
+    fn may_hit(&mut self, from: &Muzzle, at: usize, aim: f32, now: u64, random: &mut SeededRandom) {
         let target = self.fighters[at];
-        let closeness = (1.0 - from.distance(target.spot) / FURTHEST_SHOT).max(0.0);
-        let chance = aim * closeness * self.exposed(&target, now);
-        self.fighters[at].may_fall(chance, random);
+        let falls = aim * closeness(from.spot.distance(target.spot)) * self.exposed(&target, now);
+        self.lets_fly(from, &self.body_of(at), falls, now, random);
     }
 
     /// How much of the chance to be hit someone's cover leaves.
@@ -2914,6 +2973,11 @@ impl Battle {
 }
 
 /// How many men a squad has when nobody is missing. The reserve is the last one.
+/// How much of the chance to hit is left this far away.
+pub(crate) fn closeness(metres: f32) -> f32 {
+    (1.0 - metres / FURTHEST_SHOT).max(0.0)
+}
+
 pub(crate) fn size_of(squad: usize) -> usize {
     let size = SQUAD_SIZES.get(squad).copied();
     size.unwrap_or(MEN_IN_THE_RESERVE)
@@ -3243,7 +3307,8 @@ mod tests {
             let before = battle.fighters.clone();
             battle.step(now, random);
             for (man, before) in battle.fighters.iter().zip(&before) {
-                if man.role.is_soviet() && !man.fallen && man.spot == before.spot {
+                let is_he = man.rhythm == before.rhythm;
+                if is_he && man.role.is_soviet() && !man.fallen && man.spot == before.spot {
                     assert!(man.breath >= before.breath);
                     stopped += usize::from(before.breath < 1.0);
                 }

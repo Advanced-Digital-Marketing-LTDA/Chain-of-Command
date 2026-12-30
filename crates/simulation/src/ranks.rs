@@ -737,12 +737,17 @@ impl Front {
         self.sector.trace.acts_as_the_player();
         let shot = self.sector.decides(shooter, What::ShootsAt(hit.number));
         self.sector.trace.has_acted();
-        let who = (Side::Soviets, hit.number);
+        let who = (hit.side, hit.number);
         let mut person = Person::default();
         if let Some(rank) = self.ranks.iter_mut().find(|rank| rank.who() == who)
             && let Some(index) = rank.men.iter().position(|man| man.place == hit.place)
         {
             person = rank.men.remove(index).person;
+        }
+        if hit.side == Side::Finns {
+            let platoon = (hit.number / PLATOONS, hit.number % PLATOONS);
+            self.sector.finn_falls(platoon, (person, hit.at), &[shot]);
+            return;
         }
         let of_a_neighbour = |it: &&mut crate::Neighbour| it.who().contains(&who);
         let battle = if self.met == Some(hit.number) && !self.awaits_a_wave() {

@@ -261,6 +261,10 @@ func _input(event: InputEvent) -> void:
 		_eyes.fire(war)
 	elif click.button_index == MOUSE_BUTTON_RIGHT:
 		_eyes.over_the_sights = click.pressed
+	elif click.button_index == MOUSE_BUTTON_WHEEL_UP and click.pressed:
+		war.set_sight(true)
+	elif click.button_index == MOUSE_BUTTON_WHEEL_DOWN and click.pressed:
+		war.set_sight(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:

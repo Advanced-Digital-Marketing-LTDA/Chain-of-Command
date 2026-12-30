@@ -333,6 +333,7 @@ impl Battle {
             if !tank.runs() {
                 continue;
             }
+            let muzzle = self.muzzle_of_a_tank(&tank);
             let seen = self.seen_from(&tank, SEES_WITHIN);
             let seen = seen.map(|target| (target, 1.0));
             let target = seen.or_else(|| Some((self.hidden_from(&tank)?, BLINDLY)));
@@ -341,8 +342,10 @@ impl Battle {
             } else {
                 SEES_WITHIN
             };
-            let in_reach =
-                |spot: Spot| (BLIND_WITHIN..=furthest).contains(&spot.distance(tank.spot));
+            let in_reach = |spot: Spot| {
+                (BLIND_WITHIN..=furthest).contains(&spot.distance(tank.spot))
+                    && self.has_a_clear_shot(&muzzle, spot)
+            };
             let stranger = self.nearest_stranger(true, tank.spot, in_reach);
             if let Some((stranger, _)) = stranger.filter(|_| target.is_none())
                 && tank.gun_ready_at <= now
@@ -350,18 +353,21 @@ impl Battle {
                 let there = self.crossfire.strangers[stranger].spot;
                 self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
                 self.tanks[index].turret = tank.spot.heading_to(there);
-                self.fires_a_burst_at_strangers(tank.spot, stranger, GUN_AIM, now, random);
+                self.fires_a_burst_at_strangers(&muzzle, stranger, GUN_AIM, now, random);
             }
             if let Some((target, sees)) = target {
                 let spot = self.fighters[target].spot;
-                if tank.gun_ready_at <= now {
+                let hull_gun_fires = tank.hull_gun_ready_at <= now && tank.hull_guns_reach(spot);
+                let is_ready = tank.gun_ready_at <= now || hull_gun_fires;
+                let is_clear = is_ready && self.has_a_clear_shot(&muzzle, spot);
+                if is_clear && tank.gun_ready_at <= now {
                     self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
                     self.tanks[index].turret = tank.spot.heading_to(spot);
-                    self.fire_a_burst(tank.spot, target, GUN_AIM * sees, now, random);
+                    self.fire_a_burst(&muzzle, target, GUN_AIM * sees, now, random);
                 }
-                if tank.hull_gun_ready_at <= now && tank.hull_guns_reach(spot) {
+                if is_clear && hull_gun_fires {
                     self.tanks[index].hull_gun_ready_at = now + random.pick(GUN_RELOAD);
-                    self.fire_a_burst(tank.spot, target, HULL_GUN_AIM * sees, now, random);
+                    self.fire_a_burst(&muzzle, target, HULL_GUN_AIM * sees, now, random);
                 }
             }
             if tank.cannon_ready_at > now {

@@ -72,7 +72,9 @@ impl Battle {
                 continue;
             }
             let own = self.nearest_enemy(man.role, man.spot);
-            let stranger = self.stranger_before(&man, own).map(|(at, _)| at);
+            let stranger = self
+                .stranger_before(&man, own, &self.muzzle_of(index))
+                .map(|(at, _)| at);
             let there = match (stranger, own) {
                 (Some(stranger), _) => self.crossfire.strangers[stranger].spot,
                 (None, Some(enemy)) => self.fighters[enemy].spot,

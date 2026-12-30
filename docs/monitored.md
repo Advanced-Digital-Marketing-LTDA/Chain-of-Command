@@ -315,6 +315,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].kit.grenades`
 - `war.battle.fighters[].kit.loaded`
 - `war.battle.fighters[].kit.loading`
+- `war.battle.fighters[].kit.sight`
 - `war.battle.fighters[].leads.standing`
 - `war.battle.fighters[].moves_until`
 - `war.battle.fighters[].next_throw_at`
@@ -454,6 +455,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.works.bunkers[].cache.grenades`
 - `war.battle.works.bunkers[].cache.loaded`
 - `war.battle.works.bunkers[].cache.loading`
+- `war.battle.works.bunkers[].cache.sight`
 - `war.battle.works.bunkers[].charges`
 - `war.battle.works.bunkers[].ready_at`
 - `war.battle.works.bunkers[].seen_until`
@@ -551,6 +553,9 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.reserve`
 - `war.hesitating`
 - `war.radio_request`
+- `war.radio_request.at`
+- `war.radio_request.by_runner`
+- `war.radio_request.help`
 - `war.soldier`
 - `war.soldier.away_since`
 - `war.soldier.is_missed`

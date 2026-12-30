@@ -88,6 +88,7 @@ func _rounds(war: WarSession) -> String:
 		carries = "Loading"
 	elif rounds == 0:
 		carries = "%s, no rounds left" % WarText.ARMS[war.arm()]
+	carries += "\nSights set to %d m" % war.sight()
 	if war.grenades():
 		carries += ", " + WarText.grenades(war.grenades())
 	return carries

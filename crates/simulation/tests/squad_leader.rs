@@ -326,7 +326,9 @@ fn whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today() {
             pitch: 0.0,
             sights: true,
         };
-        assert_eq!(front.fires(look, &[]), None);
+        let rounds = front.war().battle().player().kit;
+        front.fires(look);
+        assert_eq!(front.war().battle().player().kit, rounds);
         if front.can_take(PLATOON) {
             front.take(PLATOON);
             assert!(!front.war().battle().leader().fallen);

@@ -19,6 +19,7 @@ mod day;
 mod deserters;
 mod dispatches;
 mod expected;
+mod flight;
 mod footing;
 mod footwork;
 mod front;
@@ -77,6 +78,7 @@ pub use bands::Band;
 pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
 pub use battlefield::{Battlefield, Tree};
 pub use bearings::Bearings;
+pub use bullet::{Into, Landing};
 pub use clock::{Clock, Speed};
 pub use convoys::{SupplyReport, Truck};
 pub use dispatches::{

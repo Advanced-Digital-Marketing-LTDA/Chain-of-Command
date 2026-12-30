@@ -1,10 +1,16 @@
-//! The way of a bullet from the player's rifle, and whom or what it meets on it.
+//! The way of a bullet, and whom or what it meets on it.
+
+use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Fighter, Spot};
+use crate::flight::{FURTHEST, Load};
 use crate::footwork::Stance;
+use crate::neighbours::Harm;
+use crate::people::Person;
 use crate::terrain::Point;
+use crate::war::steps_in;
 use crate::wounds::Part;
-use crate::{Cover, Formation, Hit, Place, Side};
+use crate::{Cover, Formation, Hit, Place, SeededRandom, Side, Site, Tank, War};
 
 /// How much lower the floor of a trench is.
 pub(crate) const IN_A_TRENCH: f32 = -0.5;
@@ -18,8 +24,36 @@ const TANK_REACHES: f32 = 2.4;
 const HALF_A_TRUNK: f32 = 0.25;
 /// Trees stand one to a square this wide.
 const TREES_APART: i32 = 4;
-/// How far the player's bullets fly, in metres.
-const REACH: f32 = 400.0;
+/// Nothing this close to the muzzle is hit, because that is the man who fires.
+const HIS_OWN: f32 = 0.1;
+/// How high up himself a man holds his weapon, and how high the guns of a bunker and a tank are, in metres.
+const AT_THE_SHOULDER: f32 = 0.85;
+const LOOPHOLE: f32 = 1.2;
+const TURRET: f32 = 1.9;
+/// Someone who keeps this close to a bullet's way isn't shot past, and neither is one this close behind
+/// whoever it is meant for.
+const TOO_CLOSE_BY: f32 = 0.4;
+const RIGHT_BEHIND: f32 = 3.0;
+/// How often a bullet that hits does it in the chest or the head, and where that is: how far up him, and for
+/// an arm how far to the side.
+const VITAL: f32 = 0.78;
+const CHEST: f32 = 0.7;
+const LEGS: f32 = 0.2;
+const ARM: f32 = 0.25;
+/// How many are hit for each who is meant to fall, because some are only wounded.
+const HITS: f32 = 1.5;
+/// How far past him a bullet goes at least that misses, and how much further at most for each metre that he
+/// is away, to the side and up or down.
+const PAST_HIM: f32 = 0.45;
+const WIDE: f32 = 0.06;
+const HIGH: f32 = 0.1;
+/// How often a bullet that was meant for someone else really hits whoever is in its way. Everyone uses folds
+/// in the ground that aren't drawn.
+const STRAYS: f32 = 0.15;
+/// Whoever is hit this close to where a bullet was meant to hit is the one it was meant for, in metres.
+const MEANT: f32 = 2.0;
+/// For how many steps it can be seen where a bullet has struck.
+const SHOWS_FOR: u64 = steps_in(1);
 
 /// What a bullet meets first.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,50 +63,210 @@ pub(crate) enum Struck {
     Stranger(usize, Part),
     /// Someone outside the platoon's own fight.
     Other(Hit),
-    /// The ground, a tree, a tank or nothing at all.
-    Nobody,
+    Tank,
+    Tree,
+    Ground,
 }
 
-/// A bullet's way, from the eyes of whoever fires it.
-#[derive(Clone, Copy)]
+/// What a bullet has struck.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Into {
+    Snow,
+    Wood,
+    Steel,
+    Body,
+}
+
+/// Where a bullet has struck.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Landing {
+    pub spot: Spot,
+    /// How high above the ground.
+    pub above: f32,
+    pub into: Into,
+    at: u64,
+}
+
+impl Landing {
+    /// How many steps ago that was.
+    pub fn age(&self, now: u64) -> u64 {
+        now - self.at
+    }
+}
+
+/// A bullet's way, from wherever it was fired.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Line {
-    pub from: Spot,
-    pub eye: f32,
-    pub heading: f32,
-    pub pitch: f32,
+    from: Spot,
+    eye: f32,
+    /// One metre that way.
+    ahead: Spot,
+    /// How much it would rise on each metre if it didn't fall.
+    rises: f32,
+    load: Load,
+}
+
+/// Who has fired a bullet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Shooter {
+    pub person: Person,
+    pub is_soviet: bool,
+    /// Whether the player is him.
+    pub by_hand: bool,
+}
+
+/// Where a bullet is fired from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Muzzle {
+    pub spot: Spot,
+    /// How high it is above everything.
+    pub height: f32,
+    pub load: Load,
+    pub by: Shooter,
+}
+
+/// Someone to shoot at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Body {
+    pub spot: Spot,
+    /// How far he gets in a step.
+    pub moves: Spot,
+    /// How high his feet and his head are above everything.
+    pub reaches: (f32, f32),
+}
+
+/// How a bullet was aimed.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+enum Aim {
+    /// Along a rifle. It strikes whatever is there.
+    ByEye,
+    /// By a man of the AI, at someone so many metres away. How often he hits has already been settled, with
+    /// everything that covers his target, so only men are in the way before that.
+    At(f32),
+    /// The same, but he misses.
+    Past(f32),
+}
+
+/// A bullet on its way.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Bullet {
+    line: Line,
+    aim: Aim,
+    pub by: Shooter,
+    fired_at: u64,
+}
+
+/// Someone has hit a man of his own side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct OwnHit {
+    pub by: Shooter,
+    /// How far away he was, in metres.
+    pub metres: f32,
 }
 
 impl Line {
+    /// From these eyes, in radians to the left of -z and up from the level.
+    pub(crate) fn new(from: Spot, eye: f32, (heading, pitch): (f32, f32), load: Load) -> Self {
+        let (sin, cos) = heading.sin_cos();
+        Self {
+            from,
+            eye,
+            ahead: Spot::new(-sin, -cos),
+            rises: pitch.tan(),
+            load,
+        }
+    }
+
+    /// Through this place, so high above everything.
+    fn through(muzzle: &Muzzle, there: Spot, height: f32) -> Self {
+        let metres = muzzle.spot.distance(there).max(HIS_OWN);
+        let rises = (height - muzzle.height + muzzle.load.falls(metres)) / metres;
+        let ways = (muzzle.spot.heading_to(there), rises.atan());
+        Self::new(muzzle.spot, muzzle.height, ways, muzzle.load)
+    }
+
+    /// The same way for a weapon whose sight is set to so many metres.
+    pub(crate) fn raised_for(self, metres: f32) -> Self {
+        Self {
+            rises: self.rises + self.load.raised_for(metres),
+            ..self
+        }
+    }
+
     pub(crate) fn at(&self, metres: f32) -> Spot {
-        let (sin, cos) = self.heading.sin_cos();
-        Spot::new(self.from.x - sin * metres, self.from.z - cos * metres)
+        let Self { from, ahead, .. } = self;
+        Spot::new(from.x + ahead.x * metres, from.z + ahead.z * metres)
     }
 
     pub(crate) fn height(&self, metres: f32) -> f32 {
-        self.eye + self.pitch.tan() * metres
+        self.eye + self.rises * metres - self.load.falls(metres)
+    }
+
+    /// Whether it goes by this close, however high.
+    fn passes(&self, spot: Spot, half: f32) -> bool {
+        let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
+        (x * self.ahead.z - z * self.ahead.x).abs() <= half
     }
 
     /// How far along something this wide and high is hit, if it is.
     fn meets(&self, spot: Spot, half: f32, (low, high): (f32, f32)) -> Option<f32> {
-        let (sin, cos) = self.heading.sin_cos();
+        if !self.passes(spot, half) {
+            return None;
+        }
         let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
-        let (along, aside) = (-sin * x - cos * z, cos * x - sin * z);
-        let height = self.height(along);
-        let is_hit = along > 0.0 && aside.abs() <= half && (low..=high).contains(&height);
+        let along = x * self.ahead.x + z * self.ahead.z;
+        let is_hit = along > HIS_OWN && (low..=high).contains(&self.height(along));
         is_hit.then_some(along)
     }
 
     /// Where a man there is hit who reaches from his feet to his head.
     pub(crate) fn strikes(&self, spot: Spot, metres: f32, (feet, head): (f32, f32)) -> Part {
         const HIPS: f32 = 0.45;
-        const CHEST: f32 = 0.2;
+        const HALF_A_CHEST: f32 = 0.2;
         if self.height(metres) < feet + (head - feet) * HIPS {
             Part::Leg
-        } else if self.at(metres).distance(spot) > CHEST {
+        } else if self.at(metres).distance(spot) > HALF_A_CHEST {
             Part::Arm
         } else {
             Part::Vital
         }
+    }
+}
+
+impl Bullet {
+    /// How far away it is meant to strike. Only men are in its way before that.
+    fn clears(&self) -> f32 {
+        match self.aim {
+            Aim::ByEye => 0.0,
+            Aim::At(metres) | Aim::Past(metres) => metres,
+        }
+    }
+
+    /// Whether it was meant to hit someone here. Nothing covers him any more.
+    fn is_meant_for(&self, metres: f32) -> bool {
+        match self.aim {
+            Aim::ByEye => true,
+            Aim::At(there) => (metres - there).abs() <= MEANT,
+            Aim::Past(_) => false,
+        }
+    }
+
+    /// How far it has come by this step.
+    fn gets(&self, now: u64) -> f32 {
+        let steps = now.saturating_sub(self.fired_at) as f32;
+        self.line.load.gets(steps / War::STEPS_PER_SECOND as f32)
+    }
+
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        let line = &mut self.line;
+        let (here, ahead) = (from.moved(line.from, to), from.moved(line.at(1.0), to));
+        (line.from, line.ahead) = (here, Spot::new(ahead.x - here.x, ahead.z - here.z));
+    }
+}
+
+impl Landing {
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        self.spot = from.moved(self.spot, to);
     }
 }
 
@@ -102,12 +296,245 @@ impl Battle {
             .map_or(0.0, |site| site.land().ground.height(site.here(spot)))
     }
 
+    /// The weapon of this man, as he holds it.
+    pub(crate) fn muzzle_of(&self, index: usize) -> Muzzle {
+        let man = &self.fighters[index];
+        let (feet, head) = self.reaches_from_to(man);
+        Muzzle {
+            spot: man.spot,
+            height: feet + (head - feet) * AT_THE_SHOULDER,
+            load: man.kit.arm.load(),
+            by: Shooter {
+                person: man.person,
+                is_soviet: man.role.is_soviet(),
+                by_hand: man.by_hand,
+            },
+        }
+    }
+
+    /// The machine gun of a bunker, where only Finns are.
+    pub(crate) fn muzzle_of_a_bunker(&self, spot: Spot) -> Muzzle {
+        Muzzle {
+            spot,
+            height: self.height_of(spot) + LOOPHOLE,
+            load: Load::Finnish,
+            by: Shooter {
+                person: Person::default(),
+                is_soviet: false,
+                by_hand: false,
+            },
+        }
+    }
+
+    /// A machine gun of this tank.
+    pub(crate) fn muzzle_of_a_tank(&self, tank: &Tank) -> Muzzle {
+        Muzzle {
+            spot: tank.spot,
+            height: self.height_of(tank.spot) + TURRET,
+            load: Load::Soviet,
+            by: Shooter {
+                person: tank.person,
+                is_soviet: true,
+                by_hand: false,
+            },
+        }
+    }
+
+    pub(crate) fn body_of(&self, index: usize) -> Body {
+        let man = &self.fighters[index];
+        Body {
+            spot: man.spot,
+            moves: Spot::new(man.spot.x - man.was.x, man.spot.z - man.was.z),
+            reaches: self.reaches_from_to(man),
+        }
+    }
+
+    /// Whether nobody of the shooter's own side is in the way of a bullet from there to someone here, or
+    /// right behind him.
+    pub(crate) fn has_a_clear_shot(&self, muzzle: &Muzzle, at: Spot) -> bool {
+        let line = Line::through(muzzle, at, self.height_of(at) + self.floor(at) + 1.0);
+        let up_to = muzzle.spot.distance(at) + RIGHT_BEHIND;
+        let is_in_the_way = |spot: Spot, (feet, head): (f32, f32)| {
+            let reaches = (feet - TOO_CLOSE_BY, head + TOO_CLOSE_BY);
+            let met = line.meets(spot, HALF_A_MAN + TOO_CLOSE_BY, reaches);
+            spot != at && spot != muzzle.spot && met.is_some_and(|metres| metres < up_to)
+        };
+        let is_soviet = muzzle.by.is_soviet;
+        let own = self.fighters.iter().filter(|man| {
+            man.role.is_soviet() == is_soviet
+                && !man.fallen
+                && man.is_here()
+                && line.passes(man.spot, HALF_A_MAN + TOO_CLOSE_BY)
+        });
+        let mut own = own.map(|man| (man.spot, self.reaches_from_to(man)));
+        let strangers = self.crossfire.strangers.iter();
+        let mut strangers = strangers.filter(|it| it.is_soviet == is_soviet);
+        !own.any(|(spot, reaches)| is_in_the_way(spot, reaches))
+            && !strangers.any(|it| is_in_the_way(it.spot, it.reaches))
+    }
+
+    /// A man of the AI fires at someone who falls with this chance. He aims ahead of whoever runs. Most
+    /// bullets go past him, and fly on.
+    pub(crate) fn lets_fly(
+        &mut self,
+        muzzle: &Muzzle,
+        at: &Body,
+        falls: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
+        let away = muzzle.spot.distance(at.spot);
+        let steps = muzzle.load.takes(away) * War::STEPS_PER_SECOND as f32;
+        let moved = (steps.ceil() - 1.0).max(0.0);
+        let there = Spot::new(
+            at.spot.x + at.moves.x * moved,
+            at.spot.z + at.moves.z * moved,
+        );
+        let metres = muzzle.spot.distance(there).max(HIS_OWN);
+        let hits = random.chance(falls * HITS);
+        let (feet, head) = at.reaches;
+        let up = |part: f32| feet + (head - feet) * part;
+        let side = if random.chance(0.5) { 1.0 } else { -1.0 };
+        let (aside, height) = if !hits {
+            let off = PAST_HIM + metres * random.between(0.0, WIDE);
+            (off, up(CHEST) + metres * random.between(-HIGH, HIGH))
+        } else if random.chance(VITAL) {
+            (0.0, up(CHEST))
+        } else if random.chance(0.5) {
+            (ARM, up(CHEST))
+        } else {
+            (0.0, up(LEGS))
+        };
+        let across = side * aside / metres;
+        let through = Spot::new(
+            there.x + (there.z - muzzle.spot.z) * across,
+            there.z - (there.x - muzzle.spot.x) * across,
+        );
+        self.bullets.push(Bullet {
+            line: Line::through(muzzle, through, height),
+            aim: if hits {
+                Aim::At(metres)
+            } else {
+                Aim::Past(metres)
+            },
+            by: muzzle.by,
+            fired_at: now,
+        });
+    }
+
+    /// The player fires along this line.
+    pub(crate) fn flies_along(&mut self, line: Line, by: Shooter, now: u64) {
+        self.bullets.push(Bullet {
+            line,
+            aim: Aim::ByEye,
+            by,
+            fired_at: now,
+        });
+    }
+
+    /// Whether a bullet of the player's is on its way, who can hit someone much further off than the AI.
+    pub(crate) fn player_has_fired(&self) -> bool {
+        self.bullets.iter().any(|bullet| bullet.by.by_hand)
+    }
+
+    pub fn bullets_in_the_air(&self) -> usize {
+        self.bullets.len()
+    }
+
+    /// Where bullets have just struck.
+    pub fn landings(&self) -> &[Landing] {
+        &self.landings
+    }
+
+    /// Every bullet gets as far as it does in this step, and strikes whatever is in its way there.
+    pub(crate) fn bullets_fly(&mut self, now: u64, random: &mut SeededRandom) {
+        self.landings
+            .retain(|it| now.saturating_sub(it.at) < SHOWS_FOR);
+        for bullet in std::mem::take(&mut self.bullets) {
+            let (from, to) = (bullet.gets(now - 1), bullet.gets(now));
+            match self.first_on(&bullet, (from, to)) {
+                Some((struck, metres)) => self.strikes(&bullet, struck, metres, now, random),
+                None if to >= FURTHEST => {}
+                None => self.bullets.push(bullet),
+            }
+        }
+        self.others.clear();
+    }
+
+    fn strikes(
+        &mut self,
+        bullet: &Bullet,
+        struck: Struck,
+        metres: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
+        let is_meant = bullet.is_meant_for(metres);
+        let mut into = Into::Body;
+        match struck {
+            Struck::Fighter(index, part) => {
+                let man = self.fighters[index];
+                if !is_meant && !random.chance(self.exposed(&man, now) * STRAYS) {
+                    into = Into::Snow;
+                } else {
+                    let is_his_own = man.role.is_soviet() == bullet.by.is_soviet;
+                    if is_his_own && !self.may_be_shot(index, now) {
+                        let by = bullet.by;
+                        self.own_hits.push(OwnHit { by, metres });
+                    }
+                    self.fighters[index].is_hit(part, random);
+                }
+            }
+            Struck::Stranger(at, part) => {
+                let it = self.crossfire.strangers[at];
+                if !is_meant && !random.chance(it.exposed * STRAYS) {
+                    into = Into::Snow;
+                } else {
+                    if it.is_soviet == bullet.by.is_soviet {
+                        let by = bullet.by;
+                        self.own_hits.push(OwnHit { by, metres });
+                    }
+                    self.crossfire.away.push((at, Harm::There(part)));
+                }
+            }
+            Struck::Other(hit) => {
+                if (hit.side == Side::Soviets) == bullet.by.is_soviet {
+                    let by = bullet.by;
+                    self.own_hits.push(OwnHit { by, metres });
+                }
+                self.hits_away.push(hit);
+            }
+            Struck::Tank => into = Into::Steel,
+            Struck::Tree => into = Into::Wood,
+            Struck::Ground => into = Into::Snow,
+        }
+        let spot = bullet.line.at(metres);
+        self.landings.push(Landing {
+            spot,
+            above: (bullet.line.height(metres) - self.height_of(spot)).max(0.0),
+            into,
+            at: now,
+        });
+        if !bullet.by.is_soviet && self.wave_is_near(spot) {
+            self.last_fire_at = now;
+        }
+    }
+
+    /// Bullets that strike this close to Soviets hold their tanks back.
+    fn wave_is_near(&self, spot: Spot) -> bool {
+        const NEAR: f32 = 10.0;
+        let soviets = self.fighters.iter().filter(|man| man.role.is_soviet());
+        soviets
+            .filter(|man| !man.fallen)
+            .any(|man| man.spot.distance(spot) <= NEAR)
+    }
+
     /// The Soviet nearest to this spot who fights others, with where he is and his group.
     pub(crate) fn nearest_of_the_others<'a>(
         &self,
         aim: Spot,
         others: &'a [Formation],
-    ) -> Option<(Spot, &'a Formation, Hit)> {
+    ) -> Option<(Body, &'a Formation)> {
         let site = self.works.site()?;
         let soviets = others.iter().filter(|group| group.side == Side::Soviets);
         let men = soviets.flat_map(|group| {
@@ -115,53 +542,61 @@ impl Battle {
             men.map(move |(man, at)| (site.spot(at), group, man))
         });
         let nearest = men.min_by(|a, b| a.0.distance(aim).total_cmp(&b.0.distance(aim)));
-        nearest.map(|(spot, group, man)| (spot, group, group.hit(man)))
+        nearest.map(|(spot, group, man)| {
+            let body = Body {
+                spot,
+                moves: Spot::new(0.0, 0.0),
+                reaches: self.reaches_in(group, man, spot),
+            };
+            (body, group)
+        })
     }
 
-    /// Whom or what of these others the bullet meets, and how far away. It harms only the Soviets.
-    fn meets_others(&self, line: &Line, others: &[Formation]) -> Vec<(Struck, f32)> {
+    /// How high the feet and the head are of this man of a group.
+    fn reaches_in(&self, group: &Formation, man: usize, spot: Spot) -> (f32, f32) {
+        let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
+        let feet = self.height_of(spot) + floor;
+        (feet, feet + height_in(group.stance_of(man)))
+    }
+
+    /// Whom or what of the others a bullet meets, and how far away.
+    fn meets_others(&self, line: &Line) -> Vec<(Struck, f32)> {
         const WIDEST: f32 = 150.0;
         let Some(site) = self.works.site() else {
             return Vec::new();
         };
         let mut met = Vec::new();
-        let near = |it: &&Formation| site.spot(it.at).distance(line.from) <= REACH + WIDEST;
-        for group in others.iter().filter(near) {
-            let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
+        let near = |it: &&Formation| site.spot(it.at).distance(line.from) <= FURTHEST + WIDEST;
+        for group in self.others.iter().filter(near) {
             for (man, at) in group.men_in_it().enumerate() {
                 let spot = site.spot(at);
-                let feet = self.height_of(spot) + floor;
-                let height = height_in(group.stance_of(man));
-                if let Some(metres) = line.meets(spot, HALF_A_MAN, (feet, feet + height)) {
-                    let struck = if group.side == Side::Soviets {
-                        Struck::Other(group.hit(man))
-                    } else {
-                        Struck::Nobody
-                    };
-                    met.push((struck, metres));
+                if line.passes(spot, HALF_A_MAN)
+                    && let Some(metres) =
+                        line.meets(spot, HALF_A_MAN, self.reaches_in(group, man, spot))
+                {
+                    met.push((Struck::Other(group.hit(man)), metres));
                 }
             }
             for at in group.tanks_in_it() {
                 let spot = site.spot(at);
                 let ground = self.height_of(spot);
                 let hull = line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES));
-                met.extend(hull.map(|metres| (Struck::Nobody, metres)));
+                met.extend(hull.map(|metres| (Struck::Tank, metres)));
             }
         }
         met
     }
 
-    /// Whom a bullet hits, if anyone, and how far it gets.
-    pub(crate) fn first_on(&self, line: &Line, but: usize, others: &[Formation]) -> (Struck, f32) {
-        let body = |man: &Fighter| {
+    /// Whom or what a bullet meets first between these two, if anything, and how far away.
+    fn first_on(&self, bullet: &Bullet, (from, to): (f32, f32)) -> Option<(Struck, f32)> {
+        let (line, clears) = (&bullet.line, bullet.clears());
+        let own = self.fighters.iter().enumerate();
+        let own = own
+            .filter(|(_, man)| !man.fallen && man.is_here() && line.passes(man.spot, HALF_A_MAN));
+        let men = own.filter_map(|(index, man)| {
             let reaches = self.reaches_from_to(man);
             let metres = line.meets(man.spot, HALF_A_MAN, reaches)?;
-            Some((line.strikes(man.spot, metres, reaches), metres))
-        };
-        let own = self.fighters.iter().enumerate();
-        let own = own.filter(|(index, man)| *index != but && !man.fallen && man.is_here());
-        let men = own.filter_map(|(index, man)| {
-            let (part, metres) = body(man)?;
+            let part = line.strikes(man.spot, metres, reaches);
             Some((Struck::Fighter(index, part), metres))
         });
         let hull = |spot: Spot| {
@@ -169,37 +604,37 @@ impl Battle {
             line.meets(spot, HALF_A_TANK, (ground, ground + TANK_REACHES))
         };
         let tanks = self.tanks.iter().filter_map(|tank| hull(tank.spot));
-        let tanks = tanks.map(|metres| (Struck::Nobody, metres));
+        let tanks = tanks.filter(|metres| *metres > clears);
+        let tanks = tanks.map(|metres| (Struck::Tank, metres));
         let strangers = self.crossfire.strangers.iter().enumerate();
         let strangers = strangers.filter_map(|(index, it)| {
             let metres = line.meets(it.spot, HALF_A_MAN, it.reaches)?;
             let part = line.strikes(it.spot, metres, it.reaches);
             Some((Struck::Stranger(index, part), metres))
         });
-        let all = men
-            .chain(tanks)
-            .chain(strangers)
-            .chain(self.meets_others(line, others));
-        let reach = self.reaches(line);
-        let first = all.filter(|(_, metres)| *metres < reach);
-        first
+        let others = if bullet.by.by_hand {
+            self.meets_others(line)
+        } else {
+            Vec::new()
+        };
+        let all = men.chain(tanks).chain(strangers).chain(others);
+        let all = all.filter(|(_, metres)| (from..to).contains(metres));
+        all.chain(self.stops_at(line, from.max(clears), to))
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap_or((Struck::Nobody, reach))
     }
 
-    /// How far a bullet gets before it strikes the ground or a tree.
-    fn reaches(&self, line: &Line) -> f32 {
+    /// Where a bullet strikes the ground or a tree between these two, if it does.
+    fn stops_at(&self, line: &Line, from: f32, to: f32) -> Option<(Struck, f32)> {
         const STEP: f32 = 0.5;
-        let Some(site) = self.works.site() else {
-            return REACH;
-        };
+        let site = self.works.site();
         let mut square = None;
-        for step in 1..(REACH / STEP) as u32 {
-            let metres = step as f32 * STEP;
+        for step in 1..=((to - from) / STEP).ceil().max(0.0) as u32 {
+            let metres = (from + step as f32 * STEP).min(to);
             let spot = line.at(metres);
             if line.height(metres) < self.height_of(spot) {
-                return metres;
+                return Some((Struck::Ground, metres));
             }
+            let Some(site) = site else { continue };
             let here = square_of_trees(site.here(spot));
             if square == Some(here) {
                 continue;
@@ -209,12 +644,12 @@ impl Battle {
                 let stands = site.under(Spot::new(tree.x, tree.z));
                 let ground = self.height_of(stands);
                 let trunk = line.meets(stands, HALF_A_TRUNK, (ground, ground + tree.height));
-                if let Some(metres) = trunk {
-                    return metres;
+                if let Some(metres) = trunk.filter(|metres| *metres > from) {
+                    return Some((Struck::Tree, metres));
                 }
             }
         }
-        REACH
+        None
     }
 }
 
@@ -236,48 +671,300 @@ fn square_of_trees(point: Point) -> Place {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::Works;
-    use crate::aim::tests::alone;
-    use crate::{Land, Site};
+    use proptest::prelude::*;
 
-    #[test]
-    fn hills_and_trees_stop_bullets() {
-        let mut battle = alone();
-        assert_eq!(
-            battle.first_on(&level(&battle, 0.0), 0, &[]),
-            (Struck::Nobody, REACH)
-        );
-        // Between the trees of the woods, nobody sees far.
-        let areas = Land::summa().setting().ground.areas.iter();
-        let mut middles =
-            areas.map(|area| Point::from(area.corners[0]).towards(area.corners[2].into(), 0.5));
-        let is_woods = |at: &Point| Land::summa().ground.exactly(*at) == crate::Ground::Woods;
-        let at = middles.find(is_woods).expect("there are woods");
-        battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
-        let mean = (0..40)
-            .map(|way| {
-                battle
-                    .first_on(&level(&battle, way as f32 * 0.157), 0, &[])
-                    .1
-            })
-            .sum::<f32>()
-            / 40.0;
-        assert!((5.0..150.0).contains(&mean), "{mean}");
-        // Down into the snow.
-        let down = Line {
-            pitch: -0.5,
-            ..level(&battle, 0.0)
-        };
-        assert!(battle.first_on(&down, 0, &[]).1 < 6.0);
+    use super::*;
+    use crate::aim::tests::alone;
+    use crate::battle::Role;
+    use crate::flight::tests::any_load;
+    use crate::neighbours::Stranger;
+    use crate::{Land, Works};
+
+    const FROM: Spot = Spot { x: 0.0, z: -10.0 };
+
+    fn muzzle(load: Load, is_soviet: bool) -> Muzzle {
+        Muzzle {
+            spot: FROM,
+            height: 1.5,
+            load,
+            by: Shooter {
+                person: Person::default(),
+                is_soviet,
+                by_hand: false,
+            },
+        }
     }
 
-    fn level(battle: &Battle, heading: f32) -> Line {
-        Line {
-            from: battle.player().spot,
-            eye: battle.height_of(battle.player().spot) + battle.player_eyes(),
-            heading,
-            pitch: 0.0,
+    /// Nobody but these men, who stand in the open, each so far away in this direction.
+    fn field(men: &[(bool, f32, f32)]) -> Battle {
+        let mut battle = alone();
+        battle.fighters[0].is_nobody();
+        for (is_soviet, metres, heading) in men {
+            let role = if *is_soviet {
+                Role::Soviet(0)
+            } else {
+                Role::Finn(0)
+            };
+            let spot = Line::new(FROM, 0.0, (*heading, 0.0), Load::Finnish).at(*metres);
+            battle.fighters.push(Fighter::new(role, spot, 0));
         }
+        battle
+    }
+
+    /// Lets every bullet fly to its end. Returns in which step the first one struck something.
+    fn all_fly(battle: &mut Battle) -> Option<u64> {
+        let random = &mut SeededRandom::new(1);
+        let mut struck = None;
+        for now in 1..200 {
+            battle.bullets_fly(now, random);
+            if !battle.landings.is_empty() {
+                struck = struck.or(Some(now));
+            }
+        }
+        assert!(battle.bullets_in_the_air() == 0);
+        struck
+    }
+
+    fn is_struck(battle: &Battle, man: usize) -> bool {
+        battle.fighters[man].fallen || battle.fighters[man].wounds.hits > 0
+    }
+
+    /// Where the player looks, straight at someone's belt so many metres away.
+    fn at_the_belt(metres: f32, load: Load) -> Line {
+        Line::new(FROM, 1.5, (0.0, (-0.6_f32 / metres).atan()), load)
+    }
+
+    proptest! {
+        #[test]
+        fn a_bullet_strikes_where_the_sights_point_only_at_the_distance_they_are_set_to(
+            load in any_load(),
+            notch in 1..5_u32,
+            other in 1..5_u32,
+        ) {
+            let metres = (notch * 100) as f32;
+            let line = at_the_belt(metres, load);
+            let sight = |set_to: u32| line.raised_for((set_to * 100) as f32).height(metres);
+            prop_assert!((sight(notch) - 0.9).abs() < 0.01);
+            prop_assert_eq!(sight(other) > sight(notch) + 0.01, other > notch);
+            prop_assert_eq!(sight(other) < sight(notch) - 0.01, other < notch);
+            let mut battle = field(&[(true, metres, 0.0)]);
+            battle.flies_along(line.raised_for(metres), muzzle(load, false).by, 0);
+            all_fly(&mut battle);
+            prop_assert!(is_struck(&battle, 1));
+        }
+
+        #[test]
+        fn a_bullet_takes_its_time_and_stops_at_whoever_is_first_in_its_way(
+            load in any_load(),
+            is_soviet in any::<bool>(),
+            men in prop::collection::vec((any::<bool>(), 10.0..200.0_f32), 1..5),
+        ) {
+            let line = at_the_belt(100.0, load).raised_for(100.0);
+            let reaches = |metres: f32| (0.0..1.75).contains(&line.height(metres));
+            prop_assume!(men.iter().all(|(_, metres)| reaches(*metres)));
+            let placed: Vec<_> = men.iter().map(|(side, metres)| (*side, *metres, 0.0)).collect();
+            let mut battle = field(&placed);
+            battle.flies_along(line, muzzle(load, is_soviet).by, 0);
+            let struck_at = all_fly(&mut battle).unwrap();
+            let away = |man: usize| men[man].1;
+            let first = (0..men.len()).min_by(|a, b| away(*a).total_cmp(&away(*b))).unwrap();
+            for man in 0..men.len() {
+                prop_assert_eq!(is_struck(&battle, man + 1), man == first);
+            }
+            let seconds = struck_at as f32 / War::STEPS_PER_SECOND as f32;
+            prop_assert!((0.0..=0.051).contains(&(seconds - load.takes(away(first)))));
+            // Whoever hits a man of his own side answers for it.
+            prop_assert_eq!(battle.own_hits.len(), usize::from(men[first].0 == is_soviet));
+        }
+
+        #[test]
+        fn the_ai_leads_whoever_runs_and_hits_as_often_as_it_should(
+            seed in any::<u64>(),
+            load in any_load(),
+            metres in 5.0..105.0_f32,
+            runs in (-0.17..0.17_f32, -0.17..0.17_f32),
+            hits in any::<bool>(),
+        ) {
+            let mut battle = field(&[(true, metres, 0.0)]);
+            battle.fighters[1].was =
+                Spot::new(battle.fighters[1].spot.x - runs.0, battle.fighters[1].spot.z - runs.1);
+            let random = &mut SeededRandom::new(seed);
+            let body = battle.body_of(1);
+            battle.lets_fly(&muzzle(load, false), &body, if hits { 1.0 } else { 0.0 }, 0, random);
+            for now in 1..40 {
+                battle.bullets_fly(now, random);
+                let man = &mut battle.fighters[1];
+                man.was = man.spot;
+                man.spot = Spot::new(man.spot.x + runs.0, man.spot.z + runs.1);
+            }
+            prop_assert_eq!(is_struck(&battle, 1), hits);
+        }
+
+        #[test]
+        fn nobody_fires_while_one_of_his_own_is_in_the_way(
+            load in any_load(),
+            is_soviet in any::<bool>(),
+            metres in 20.0..100.0_f32,
+            part in 0.1..0.9_f32,
+            aside in 1.0..10.0_f32,
+        ) {
+            let clear = |others_side: bool, away: f32, aside: f32| {
+                let mut battle = field(&[(!is_soviet, metres, 0.0), (others_side, away, 0.0)]);
+                battle.fighters[2].spot.x += aside;
+                let there = battle.fighters[1].spot;
+                battle.has_a_clear_shot(&muzzle(load, is_soviet), there)
+            };
+            prop_assert!(!clear(is_soviet, metres * part, 0.0));
+            prop_assert!(!clear(is_soviet, metres + 1.0, 0.0));
+            prop_assert!(clear(!is_soviet, metres * part, 0.0));
+            prop_assert!(clear(is_soviet, metres * part, aside));
+            prop_assert!(clear(is_soviet, metres + RIGHT_BEHIND + 1.0, 0.0));
+            // The same goes for men of other fights.
+            let mut battle = field(&[(!is_soviet, metres, 0.0)]);
+            let between = Spot::new(FROM.x, FROM.z - metres * part);
+            battle.crossfire.strangers = vec![Stranger::in_the_open(between, is_soviet)];
+            let there = battle.fighters[1].spot;
+            prop_assert!(!battle.has_a_clear_shot(&muzzle(load, is_soviet), there));
+        }
+
+        #[test]
+        fn a_stray_bullet_harms_only_as_much_as_cover_lets_it(
+            seed in any::<u64>(),
+            metres in 5.0..60.0_f32,
+            behind in 5.0..30.0_f32,
+            is_covered in any::<bool>(),
+            own_side in any::<bool>(),
+        ) {
+            let mut battle = field(&[]);
+            let there = Spot::new(FROM.x, FROM.z - metres - behind);
+            let mut stranger = Stranger::in_the_open(there, own_side);
+            stranger.exposed = if is_covered { 0.0 } else { 1.0 };
+            battle.crossfire.strangers = vec![stranger];
+            // It was meant for someone else, who isn't there any more.
+            battle.bullets.push(Bullet {
+                line: Line::through(&muzzle(Load::Soviet, true), there, 0.9),
+                aim: Aim::At(metres),
+                by: muzzle(Load::Soviet, true).by,
+                fired_at: 0,
+            });
+            let random = &mut SeededRandom::new(seed);
+            for now in 1..40 {
+                battle.bullets_fly(now, random);
+            }
+            prop_assert_eq!(battle.crossfire.away.len(), usize::from(!is_covered));
+            prop_assert_eq!(battle.own_hits.len(), usize::from(!is_covered && own_side));
+        }
+
+        #[test]
+        fn a_bullet_goes_over_whoever_keeps_low_enough(
+            metres in 10.0..90.0_f32,
+            height in 0.05..1.9_f32,
+            stance in prop::sample::select(vec![Stance::Up, Stance::Kneels, Stance::Lies]),
+        ) {
+            let mut battle = field(&[(true, metres, 0.0)]);
+            battle.fighters[1].stops = stance;
+            let (_, head) = battle.reaches_from_to(&battle.fighters[1]);
+            prop_assume!((height - head).abs() > 0.02);
+            let line = Line::through(&muzzle(Load::Finnish, false), battle.fighters[1].spot, height);
+            battle.flies_along(line, muzzle(Load::Finnish, false).by, 0);
+            all_fly(&mut battle);
+            prop_assert_eq!(is_struck(&battle, 1), height < head);
+        }
+
+        #[test]
+        fn hills_and_trees_stop_bullets(
+            east in 500..3_500_i32,
+            north in 500..3_500_i32,
+            heading in -3.0..3.0_f32,
+            pitch in -0.1..0.03_f32,
+        ) {
+            let land = Land::summa();
+            let at = Point { east: east as f32, north: north as f32 };
+            let mut battle = field(&[]);
+            battle.works = Works::on(Site::in_the_country(land, at, 0.0));
+            let eye = battle.height_of(FROM) + 1.5;
+            let line = Line::new(FROM, eye, (heading, pitch), Load::Finnish);
+            let bullet = Bullet {
+                line,
+                aim: Aim::ByEye,
+                by: muzzle(Load::Finnish, false).by,
+                fired_at: 0,
+            };
+            let gets = battle.first_on(&bullet, (0.0, FURTHEST));
+            let end = gets.map_or(FURTHEST, |(_, metres)| metres);
+            // Until then it was in the air.
+            for part in 1..100 {
+                let metres = end * part as f32 / 100.0 - 0.5;
+                prop_assert!(metres < 0.0 || line.height(metres) >= battle.height_of(line.at(metres)));
+            }
+            let over = line.height(end) - battle.height_of(line.at(end));
+            match gets {
+                Some((Struck::Ground, _)) => prop_assert!((-0.5..=0.0).contains(&over)),
+                Some((Struck::Tree, _)) => prop_assert!(over > -0.5),
+                Some(other) => prop_assert!(false, "{other:?}"),
+                None => {}
+            }
+            // Nothing gets past the trunk of a tree.
+            let site = *battle.works.site().unwrap();
+            let square = square_of_trees(site.here(line.at(20.0)));
+            for tree in land.ground.trees(square, TREES_APART) {
+                let stands = site.under(Spot::new(tree.x, tree.z));
+                let metres = stands.distance(FROM);
+                prop_assume!(metres > 1.0);
+                let line = Line::through(
+                    &Muzzle { height: eye, ..muzzle(Load::Finnish, false) },
+                    stands,
+                    battle.height_of(stands) + 1.0,
+                );
+                let stopped = battle.first_on(&Bullet { line, ..bullet }, (0.0, FURTHEST));
+                prop_assert!(stopped.unwrap().1 <= metres + 0.5);
+            }
+        }
+
+        #[test]
+        fn a_bullet_goes_on_the_same_way_when_the_ground_is_measured_anew(
+            turns in (-3.0..3.0_f32, -3.0..3.0_f32),
+            heading in -3.0..3.0_f32,
+            metres in 0.0..500.0_f32,
+        ) {
+            let site = |east: f32, turn: f32| {
+                Site::in_the_country(Land::summa(), Point { east, north: 2_000.0 }, turn)
+            };
+            let (here, there) = (site(2_000.0, turns.0), site(2_300.0, turns.1));
+            let mut bullet = Bullet {
+                line: Line::new(FROM, 1.5, (heading, 0.01), Load::Soviet),
+                aim: Aim::ByEye,
+                by: muzzle(Load::Soviet, true).by,
+                fired_at: 0,
+            };
+            let before = here.point(bullet.line.at(metres));
+            bullet.is_measured_from(&here, &there);
+            prop_assert!(there.point(bullet.line.at(metres)).distance(before) < 1.0);
+        }
+    }
+
+    #[test]
+    fn it_matters_where_a_bullet_hits() {
+        proptest!(|(
+            aside in -0.3..0.3_f32,
+            height in 0.0..1.0_f32,
+            feet in -1.0..3.0_f32,
+            tall in 0.6..1.75_f32,
+        )| {
+            prop_assume!((aside.abs() - 0.2).abs() > 0.01 && (height - 0.45).abs() > 0.01);
+            let there = Spot::new(FROM.x + aside, FROM.z - 20.0);
+            let through = Spot::new(FROM.x, FROM.z - 20.0);
+            let up = feet + tall * height;
+            let line = Line::through(&muzzle(Load::Finnish, false), through, up);
+            let part = line.strikes(there, 20.0, (feet, feet + tall));
+            let expected = if height < 0.45 {
+                Part::Leg
+            } else if aside.abs() > 0.2 {
+                Part::Arm
+            } else {
+                Part::Vital
+            };
+            prop_assert_eq!(part, expected);
+        });
     }
 }

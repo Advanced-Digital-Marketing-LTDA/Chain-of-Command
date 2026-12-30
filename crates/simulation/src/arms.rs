@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::SeededRandom;
 use crate::battle::BOLT;
+use crate::flight::NOTCH;
 use crate::war::steps_in;
 
 /// Rounds that a man carries besides those in his weapon: about one fire ration of the Finnish army for a
@@ -54,6 +55,8 @@ pub struct Kit {
     loading: u32,
     pub carries: Rounds,
     pub grenades: u32,
+    /// What the rear sight of his weapon is set to, in metres.
+    pub sight: u32,
 }
 
 impl Arm {
@@ -156,6 +159,7 @@ impl Kit {
             loading: 0,
             carries,
             grenades: 0,
+            sight: NOTCH,
         }
     }
 
@@ -228,9 +232,12 @@ impl Kit {
 
     /// He gets as many rounds again as he had, wherever they come from.
     pub(crate) fn is_supplied(&mut self) {
-        let grenades = self.grenades;
+        let Self {
+            grenades, sight, ..
+        } = *self;
         *self = Self {
             grenades,
+            sight,
             ..Self::with(self.arm)
         };
     }
@@ -282,6 +289,17 @@ impl Kit {
         }
         std::mem::swap(&mut self.arm, &mut with.arm);
         std::mem::swap(&mut self.loaded, &mut with.loaded);
+        std::mem::swap(&mut self.sight, &mut with.sight);
+    }
+
+    /// Moves the rear sight of his weapon one notch up or down, as far as it goes.
+    pub(crate) fn sets_the_sight(&mut self, further: bool) {
+        let notch = if further {
+            self.sight + NOTCH
+        } else {
+            self.sight - NOTCH
+        };
+        self.sight = notch.clamp(NOTCH, self.arm.sights_up_to());
     }
 
     pub(crate) fn has_nothing_to_take(&self) -> bool {

@@ -19,7 +19,7 @@ use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
 use crate::whole_front::WholeFront;
 use crate::{
-    Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
+    Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
     Priority, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task,
     Terrain, UnitBattle, War, Works,
 };
@@ -372,24 +372,16 @@ impl Front {
     }
 
     /// The player shoots at the Soviet nearest to where they aim. The others are everyone outside the
-    /// platoon's own fight where they are drawn now. Returns whom of them the player hit.
-    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
+    /// platoon's own fight where they are drawn now.
+    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) {
         self.player_sees_strangers();
-        let hit = self.war.shoots(aim, others);
+        self.war.shoots(aim, others);
         self.player_shots_arrive();
-        self.hits(hit)
     }
 
-    /// The same for a player who looks over their rifle.
-    pub fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
-        self.player_sees_strangers();
-        let hit = self.war.fires(look, others);
-        self.player_shots_arrive();
-        self.hits(hit)
-    }
-
-    fn hits(&mut self, hit: Option<Hit>) -> Option<Hit> {
-        hit.inspect(|hit| self.others_lose(*hit))
+    /// The player fires where they look over their weapon.
+    pub fn fires(&mut self, look: Look) {
+        self.war.fires(look);
     }
 
     pub fn command(&mut self, command: Command) {
@@ -949,8 +941,15 @@ impl Front {
         self.wave_sets_out();
         // A wave that sets out changes which fights there are, and shots find their targets by these.
         self.player_sees_strangers();
+        if self.war.battle().player_has_fired() {
+            let others = self.others(1.0).into_iter();
+            self.war.battle.others = others.map(|it| it.formation).collect();
+        }
         alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
+        for hit in std::mem::take(&mut self.war.battle.hits_away) {
+            self.others_lose(hit);
+        }
         let departed = std::mem::take(&mut self.war.battle.departed);
         if let Some(group) = self.met {
             self.departed_walk_on(group, departed, self.site);

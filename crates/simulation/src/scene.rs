@@ -87,10 +87,11 @@ pub struct Standing {
     pub stance: Stance,
 }
 
-/// A bullet of the player's has hit one of the Soviets who don't fight their platoon.
+/// A bullet of the player's has hit someone who is in no fight man by man.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
-    /// Which group he is from, and his place in its ranks.
+    pub side: Side,
+    /// Which group or platoon he is from, and his place in its ranks.
     pub number: usize,
     pub place: usize,
     pub at: Point,
@@ -237,6 +238,7 @@ impl Formation {
     /// One of its men is hit.
     pub(crate) fn hit(&self, man: usize) -> Hit {
         Hit {
+            side: self.side,
             number: self.number,
             place: self.place_in_the_ranks(man),
             at: self.place_of(man),

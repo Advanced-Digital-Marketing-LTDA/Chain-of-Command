@@ -254,6 +254,7 @@ impl Band {
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         self.battle.sees_the_clock(now);
+        self.battle.bullets_fly(now, random);
         self.battle.shots_fade(now);
         if self.looks_around(now) {
             self.sees_who_is_there(now, random);
@@ -549,7 +550,8 @@ impl Front {
         self.bands_lose_their_fallen();
         let now = self.sector.steps();
         for index in 0..self.bands.len() {
-            if self.bands[index].looks_around(now) {
+            let band = &self.bands[index];
+            if band.looks_around(now) || band.battle.bullets_in_the_air() > 0 {
                 self.sees_strangers(Fight::Band(index));
             }
             self.band_hears(index, now);
@@ -814,7 +816,7 @@ mod tests {
             pitch: 1.0,
             sights: true,
         };
-        front.fires(up, &[]);
+        front.fires(up);
         assert!(is_seen(&mut front));
     }
 
@@ -870,7 +872,7 @@ mod tests {
             pitch: 1.0,
             sights: true,
         };
-        front.fires(up, &[]);
+        front.fires(up);
         for _ in 0..MINUTE {
             front.step();
         }

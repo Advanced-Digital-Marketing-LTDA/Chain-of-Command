@@ -93,6 +93,7 @@ impl Battle {
         if from.role.is_soviet() {
             return None;
         }
+        let muzzle = self.muzzle_of(by);
         let away = |index: usize| self.fighters[index].spot.distance(from.spot);
         let closest = enemy.map_or(FURTHEST_SHOT, away);
         let runaways = (0..self.fighters.len()).filter(|index| {
@@ -100,6 +101,7 @@ impl Battle {
                 && away(*index) < closest
                 && away(*index) <= self.is_seen_within(&self.fighters[*index])
                 && self.may_be_shot(*index, now)
+                && self.has_a_clear_shot(&muzzle, self.fighters[*index].spot)
         });
         runaways.min_by(|a, b| away(*a).total_cmp(&away(*b)))
     }
@@ -119,7 +121,7 @@ impl Battle {
         self.fires(by, now, Some(next as u64));
         self.fighters[by].heading = fighter.spot.heading_to(self.fighters[at].spot);
         self.shoot(
-            fighter.spot,
+            &self.muzzle_of(by),
             at,
             FINNISH_AIM * fighter.shoots(),
             now,

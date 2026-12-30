@@ -1320,7 +1320,13 @@ impl Sector {
         if man < self.army.groups[group].men {
             let place = self.formation_of_soviets(group).hit(man).place;
             let number = group;
-            self.is_shot(Hit { number, place, at }, person, because);
+            let hit = Hit {
+                side: Side::Soviets,
+                number,
+                place,
+                at,
+            };
+            self.is_shot(hit, person, because);
         }
     }
 

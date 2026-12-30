@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{
     AIMED, BURST, Battle, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FLASHES, FURTHEST_SHOT, Fighter,
     MACHINE_GUN_RELOAD, NEXT_ROUND, REAR, SOVIET_AIM, SPRAYED, SWEPT, Shot, Weapon, along_the_line,
+    closeness,
 };
+use crate::bullet::{Body, Muzzle};
 use crate::day::is_dark;
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
@@ -43,6 +45,8 @@ pub(crate) struct Stranger {
     /// Which fight and who in it.
     who: (Fight, usize),
     pub spot: Spot,
+    /// How far he gets in a step.
+    pub moves: Spot,
     pub is_soviet: bool,
     /// Whether he can hardly be seen.
     pub keeps_down: bool,
@@ -64,6 +68,7 @@ impl Stranger {
         Self {
             who: (Fight::Neighbour(0), 0),
             spot,
+            moves: Spot::new(0.0, 0.0),
             is_soviet,
             keeps_down: false,
             seen_within: f32::INFINITY,
@@ -87,8 +92,6 @@ pub(crate) enum Fight {
 /// What a shot does to whoever it was meant for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Harm {
-    /// He is hit with this chance.
-    Perhaps(f32),
     There(Part),
     /// He has lost hand to hand.
     Falls,
@@ -207,10 +210,19 @@ impl Battle {
         &self,
         man: &Fighter,
         own: Option<usize>,
+        muzzle: &Muzzle,
     ) -> Option<(usize, f32)> {
         let own = own.map(|it| self.fighters[it].spot.distance(man.spot));
-        let nearest = self.nearest_stranger(man.role.is_soviet(), man.spot, |_| true);
-        nearest.filter(|(_, away)| own.is_none_or(|own| *away < own))
+        let is_closer = |(_, away): &(usize, f32)| own.is_none_or(|own| *away < own);
+        let is_clear = |spot| self.has_a_clear_shot(muzzle, spot);
+        let is_soviet = man.role.is_soviet();
+        let nearest = self.nearest_stranger(is_soviet, man.spot, |_| true);
+        let nearest = nearest.filter(is_closer)?;
+        if is_clear(self.crossfire.strangers[nearest.0].spot) {
+            return Some(nearest);
+        }
+        self.nearest_stranger(is_soviet, man.spot, is_clear)
+            .filter(is_closer)
     }
 
     /// He shoots at someone in another fight, as he would at anyone in his own.
@@ -222,6 +234,7 @@ impl Battle {
         random: &mut SeededRandom,
     ) {
         let man = self.fighters[index];
+        let muzzle = self.muzzle_of(index);
         let there = self.crossfire.strangers[at].spot;
         self.fighters[index].heading = man.spot.heading_to(there);
         if man.kit.arm.is_automatic() && there.distance(man.spot) <= man.drill.bursts_reach() {
@@ -231,7 +244,7 @@ impl Battle {
             self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
             self.fighters[index].flashes_until = now + FLASHES;
             let aim = FINNISH_AIM / FINNS_SHOOT * man.shoots();
-            self.fires_a_burst_at_strangers(man.spot, at, aim, now, random);
+            self.fires_a_burst_at_strangers(&muzzle, at, aim, now, random);
             return;
         }
         if !self.has_a_round(index, now) {
@@ -244,36 +257,45 @@ impl Battle {
         } else {
             FINNISH_AIM / FINNS_SHOOT * AIMED
         };
-        self.shoots_at_a_stranger(man.spot, at, aim * man.shoots(), now);
+        self.shoots_at_a_stranger(&muzzle, at, aim * man.shoots(), now, random);
     }
 
     /// A machine gun sweeps someone in another fight and whoever is close to him there.
     pub(crate) fn fires_a_burst_at_strangers(
         &mut self,
-        from: Spot,
+        from: &Muzzle,
         at: usize,
         aim: f32,
         now: u64,
         random: &mut SeededRandom,
     ) {
         let target = self.crossfire.strangers[at];
-        self.is_seen_firing_at(from, target.spot, Weapon::MachineGun, now);
+        self.is_seen_firing_at(from.spot, target.spot, Weapon::MachineGun, now);
         let all = self.crossfire.strangers.iter().enumerate();
         let swept = all.filter(|(_, it)| {
-            it.is_soviet == target.is_soviet && it.spot.distance(target.spot) <= SWEPT
+            it.is_soviet == target.is_soviet
+                && it.spot.distance(target.spot) <= SWEPT
+                && (it.spot == target.spot || self.has_a_clear_shot(from, it.spot))
         });
         let swept: Vec<usize> = swept.map(|(index, _)| index).collect();
         for _ in 0..BURST {
             let man = swept[random.pick(0..=swept.len() as u64 - 1) as usize];
-            self.may_hit_a_stranger(from, man, aim * SPRAYED);
+            self.may_hit_a_stranger(from, man, aim * SPRAYED, now, random);
         }
     }
 
     /// One aimed shot at someone in another fight.
-    pub(crate) fn shoots_at_a_stranger(&mut self, from: Spot, at: usize, aim: f32, now: u64) {
+    pub(crate) fn shoots_at_a_stranger(
+        &mut self,
+        from: &Muzzle,
+        at: usize,
+        aim: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
         let there = self.crossfire.strangers[at].spot;
-        self.is_seen_firing_at(from, there, Weapon::Rifle, now);
-        self.may_hit_a_stranger(from, at, aim);
+        self.is_seen_firing_at(from.spot, there, Weapon::Rifle, now);
+        self.may_hit_a_stranger(from, at, aim, now, random);
     }
 
     fn is_seen_firing_at(&mut self, from: Spot, to: Spot, weapon: Weapon, at: u64) {
@@ -286,11 +308,22 @@ impl Battle {
         });
     }
 
-    fn may_hit_a_stranger(&mut self, from: Spot, at: usize, aim: f32) {
+    fn may_hit_a_stranger(
+        &mut self,
+        from: &Muzzle,
+        at: usize,
+        aim: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
         let target = self.crossfire.strangers[at];
-        let closeness = (1.0 - from.distance(target.spot) / FURTHEST_SHOT).max(0.0);
-        let chance = Harm::Perhaps(aim * closeness * target.exposed);
-        self.crossfire.away.push((at, chance));
+        let falls = aim * closeness(from.spot.distance(target.spot)) * target.exposed;
+        let body = Body {
+            spot: target.spot,
+            moves: target.moves,
+            reaches: target.reaches,
+        };
+        self.lets_fly(from, &body, falls, now, random);
     }
 
     /// Whoever was shot at from other fights may be hit.
@@ -299,7 +332,6 @@ impl Battle {
             let man = &mut self.fighters[man];
             match harm {
                 _ if man.fallen => {}
-                Harm::Perhaps(chance) => man.may_fall(chance, random),
                 Harm::There(part) => man.is_hit(part, random),
                 Harm::Falls => man.fallen = true,
             }
@@ -321,9 +353,11 @@ impl Battle {
                 return None;
             }
             let spot = from.moved(man.spot, to);
+            let was = from.moved(man.was, to);
             near.contain(spot).then(|| Stranger {
                 who: (fight, index),
                 spot,
+                moves: Spot::new(spot.x - was.x, spot.z - was.z),
                 is_soviet,
                 keeps_down: self.keeps_down(man),
                 seen_within: self.is_seen_within(man),
@@ -651,7 +685,7 @@ impl Front {
 
     pub(crate) fn sees_strangers(&mut self, here: Fight) {
         let (battle, site, _) = self.fight(here);
-        let within = if battle.fires_far() {
+        let within = if battle.fires_far() || battle.player_has_fired() {
             FURTHEST_SHELL
         } else {
             FURTHEST_SHOT
@@ -790,6 +824,8 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Land;
     use crate::battle::PLATOON;
@@ -975,18 +1011,16 @@ mod tests {
                 .all(|it| here.point(it.spot).distance(at(it)) < 0.1)
         );
         one.crossfire.strangers = soviets.clone();
+        let mut shots = 0;
         for now in NOON + 900..NOON + 1_100 {
             one.step(now, &mut random);
+            for shot in one.shots().iter().filter(|shot| shot.age(now) == 0) {
+                let is_hit = |it: &Stranger| it.is_soviet && it.spot == shot.to;
+                assert!(soviets.iter().any(is_hit) && shot.from.distance(shot.to) < FURTHEST_SHOT);
+                shots += 1;
+            }
         }
-        let shots = one.crossfire.away.len();
-        assert!(shots > 20, "{shots}");
-        for shot in one.shots() {
-            let is_hit = |it: &Stranger| it.is_soviet && it.spot == shot.to;
-            assert!(soviets.iter().any(is_hit) && shot.from.distance(shot.to) < FURTHEST_SHOT);
-        }
-        for (_, harm) in &one.crossfire.away {
-            assert!(matches!(harm, Harm::Perhaps(chance) if (0.0..0.2).contains(chance)));
-        }
+        assert!(shots > 0);
     }
 
     #[test]
@@ -996,6 +1030,7 @@ mod tests {
         let stranger = |z, is_soviet, keeps_down| Stranger {
             who: (Fight::Neighbour(0), 0),
             spot: Spot::new(0.0, z),
+            moves: Spot::new(0.0, 0.0),
             is_soviet,
             keeps_down,
             seen_within: f32::INFINITY,
@@ -1022,63 +1057,64 @@ mod tests {
         assert_eq!(nearest(&one), Some((1, 24.0)));
         let mut man = *one.leader();
         man.spot = from;
+        // Nobody of his own side is in the way.
+        one.crossfire.strangers[0].spot.x = 5.0;
+        let muzzle = Muzzle {
+            spot: from,
+            ..one.muzzle_of(0)
+        };
         let own = one
             .fighters()
             .iter()
             .position(|it| it.spot.distance(from) > 30.0);
-        assert_eq!(one.stranger_before(&man, own), Some((1, 24.0)));
+        assert_eq!(one.stranger_before(&man, own, &muzzle), Some((1, 24.0)));
         let own = one
             .fighters()
             .iter()
             .position(|it| it.spot.distance(from) < 10.0);
-        assert_eq!(one.stranger_before(&man, own), None);
+        assert_eq!(one.stranger_before(&man, own, &muzzle), None);
     }
 
     #[test]
-    fn a_burst_sweeps_only_those_close_to_the_target() {
-        let (mut one, ..) = beside(100.0);
-        let stranger = |x, is_soviet| Stranger {
-            who: (Fight::Neighbour(0), 0),
-            spot: Spot::new(x, 0.0),
-            is_soviet,
-            keeps_down: false,
-            seen_within: f32::INFINITY,
-            exposed: 0.5,
-            reaches: (0.0, 1.75),
-            is_dug_in: false,
-            wrestles: 1.0,
-        };
-        let (near, far) = (SWEPT - 0.5, SWEPT + 0.5);
-        one.crossfire.strangers = vec![
-            stranger(0.0, true),
-            stranger(near, true),
-            stranger(far, true),
-            stranger(1.0, false),
-        ];
-        let mut random = SeededRandom::new(1);
-        let from = Spot::new(0.0, FURTHEST_SHOT / 2.0);
-        for _ in 0..10 {
-            one.fires_a_burst_at_strangers(from, 0, 0.4, 1, &mut random);
-        }
-        let away = &one.crossfire.away;
-        assert_eq!(away.len(), 10 * BURST);
-        assert!(away.iter().all(|(at, _)| *at <= 1) && away.iter().any(|(at, _)| *at == 1));
-        let straight = away.iter().find(|(at, _)| *at == 0).unwrap().1;
-        assert_eq!(straight, Harm::Perhaps(0.4 * SPRAYED * 0.5 * 0.5));
-        assert_eq!(
-            one.shots().last().map(|it| it.weapon),
-            Some(Weapon::MachineGun)
-        );
+    fn a_burst_sweeps_only_enemies_close_to_the_target() {
+        proptest!(|(
+            seed in any::<u64>(),
+            metres in 20.0..100.0_f32,
+            others in prop::collection::vec((prop_oneof![-8.0..-1.5_f32, 1.5..8.0_f32], any::<bool>()), 0..6),
+        )| {
+            let mut one = crate::aim::tests::alone();
+            let muzzle = one.muzzle_of(0);
+            one.fighters[0].is_nobody();
+            let z = muzzle.spot.z - metres;
+            let target = Stranger::in_the_open(Spot::new(0.0, z), true);
+            let all = others.iter().map(|(x, is_soviet)| {
+                Stranger::in_the_open(Spot::new(*x, z), *is_soviet)
+            });
+            one.crossfire.strangers = std::iter::once(target).chain(all).collect();
+            let random = &mut SeededRandom::new(seed);
+            // Whoever it is meant for is hit for certain.
+            let aim = 1.0 / (SPRAYED * closeness(metres));
+            one.fires_a_burst_at_strangers(&muzzle, 0, aim, 1, random);
+            prop_assert_eq!(one.bullets.len(), BURST);
+            prop_assert_eq!(one.shots().last().map(|it| it.weapon), Some(Weapon::MachineGun));
+            for now in 2..10 {
+                one.bullets_fly(now, random);
+            }
+            prop_assert_eq!(one.crossfire.away.len(), BURST);
+            for (at, _) in &one.crossfire.away {
+                let it = one.crossfire.strangers[*at];
+                prop_assert!(it.is_soviet && it.spot.x.abs() <= SWEPT + 0.6);
+            }
+        });
     }
 
     #[test]
     fn shots_from_other_fights_wound_and_kill() {
         let (mut one, ..) = beside(100.0);
         one.crossfire.comes = vec![
-            (0, Harm::Perhaps(1.0)),
-            (0, Harm::Perhaps(1.0)),
+            (0, Harm::Falls),
+            (0, Harm::Falls),
             (1, Harm::There(Part::Leg)),
-            (2, Harm::Perhaps(0.0)),
         ];
         let events = one.step(2, &mut SeededRandom::new(1));
         assert!(events.contains(&Event::LeaderFell));
@@ -1297,12 +1333,15 @@ mod tests {
             all.filter(|man| man.role.is_soviet() && (man.fallen || man.wounds.hits > 0))
                 .count()
         };
-        for shot in 1..200 {
+        for _ in 1..200 {
             front.war.battle.fighters[0].ready_at = 0;
             front.war.battle.fighters[0].kit = crate::Kit::with(crate::Arm::M27);
-            assert_eq!(front.shoots(site.spot(there), &[]), None);
+            let there = its_man(&front, target);
+            front.shoots(site.spot(there), &[]);
+            for _ in 0..5 {
+                front.step();
+            }
             if hits(&front) > 0 {
-                assert!(front.war.battle.shots().len() >= shot);
                 return;
             }
         }
