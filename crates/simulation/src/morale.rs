@@ -367,7 +367,9 @@ mod tests {
             STEADY_FROM,
             MOST,
         ];
-        let left = prop_oneof![1 => prop::sample::select(lines.to_vec()), 4 => 0.0..=MOST];
+        // In hundredths, so that nobody is closer to a line than rounding can tell.
+        let anything = (0..=10_000).prop_map(|hundredths| hundredths as f32 / 100.0);
+        let left = prop_oneof![1 => prop::sample::select(lines.to_vec()), 4 => anything];
         (left, part(), 0.8..=1.2_f32, any::<(bool, bool)>()).prop_map(
             |(left, experience, nerve, (met_tanks, abroad))| {
                 let mut it = Morale {
