@@ -207,32 +207,53 @@ fn with_the_squads(front: &Front, turn: u64, is_honest: bool) -> Command {
 
 /// What a leader answers and writes to the company.
 fn with_the_company(front: &Front, turn: u64, is_honest: bool) -> Command {
-    let battle = front.war().battle();
-    let losses = match front.war().squad_post() {
-        Some(post) => post.losses(battle),
-        None => battle.losses(),
-    };
-    let writes = |claim: Claim, losses: usize| Command::Report {
-        news: News { claim, losses },
-        runners: 1,
-    };
     match turn % 12 {
         0 if is_honest => Command::Answer(Answer::Obey),
         0 => Command::Answer(Answer::Refuse),
-        1 if !is_honest => writes(Claim::Holding, losses),
-        1..=3 if is_honest => writes(Claim::NeedHelp, losses),
-        2 | 3 => writes(Claim::NeedHelp, losses + 9),
-        7 if !is_honest || front.war().wire_cut_at().is_some() => {
-            writes(Claim::NeedEngineers, losses)
-        }
+        1..=3 => for_help(front, turn, is_honest),
+        _ => match for_things(front, turn, is_honest) {
+            Some(claim) => writes(claim, losses(front)),
+            None => with_the_squads(front, turn, is_honest),
+        },
+    }
+}
+
+/// The first three turns write about the fight itself.
+fn for_help(front: &Front, turn: u64, is_honest: bool) -> Command {
+    match (is_honest, turn % 12) {
+        (true, _) => writes(Claim::NeedHelp, losses(front)),
+        (false, 1) => writes(Claim::Holding, losses(front)),
+        (false, _) => writes(Claim::NeedHelp, losses(front) + 9),
+    }
+}
+
+/// What a leader asks for on this turn, if anything.
+fn for_things(front: &Front, turn: u64, is_honest: bool) -> Option<Claim> {
+    match turn % 12 {
+        7 if !is_honest || front.war().wire_cut_at().is_some() => Some(Claim::NeedEngineers),
         8 => {
             let help = front.war().radio_help();
             let lie = (!is_honest).then_some(RadioHelp::Both);
             let needed = help.or(lie).map(Claim::NeedRadio);
-            writes(needed.unwrap_or(Claim::NeedHelp), losses)
+            Some(needed.unwrap_or(Claim::NeedHelp))
         }
-        9 if !is_honest => writes(Claim::NeedSupplies, losses),
-        _ => with_the_squads(front, turn, is_honest),
+        9 if !is_honest => Some(Claim::NeedSupplies),
+        _ => None,
+    }
+}
+
+fn losses(front: &Front) -> usize {
+    let battle = front.war().battle();
+    match front.war().squad_post() {
+        Some(post) => post.losses(battle),
+        None => battle.losses(),
+    }
+}
+
+fn writes(claim: Claim, losses: usize) -> Command {
+    Command::Report {
+        news: News { claim, losses },
+        runners: 1,
     }
 }
 
