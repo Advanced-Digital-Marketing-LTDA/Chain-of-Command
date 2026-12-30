@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use simulation::{
-    Alert, Command, Deed, Ending, Fighter, Front, Mood, Place, Role, SectorCommand, Side, Spot,
-    Task, Unit, War,
+    Alert, Command, Deed, Ending, Fighter, Front, Mood, Place, Role, SectorCommand, Spot, Task,
+    Unit, War,
 };
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
