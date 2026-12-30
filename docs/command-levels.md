@@ -87,6 +87,8 @@ These come in phase 2. [The whole front](whole-front.md#aircraft) has the rules.
 
 The clock can be sped up at every level, in first person too. Everyone then runs and shoots faster. When something important happens, it goes back to normal speed. For a Platoon Leader or Squad Leader that includes Soviets whom any Finn sees within 300 metres of them, and again when another group comes that close more than two minutes later. For the Branch General it does not.
 
+In [the war on the Isthmus](winter-war-plan.md#6-the-war-on-the-isthmus), the clock also goes back to normal speed when either side loses a Strategic Point, wherever that is.
+
 ## Changing level
 
 The player can change the level they play at any time during a War. It stays the same War: the clock, the battles, the losses and the Orders carry on from where they are.
@@ -94,7 +96,7 @@ The player can change the level they play at any time during a War. It stays the
 - The player can take over anyone on their side, at any level.
 - One character at each level is always the player's own.
 - Standing, Trust and skills belong to each character. Whoever takes over a character takes on theirs.
-- When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. For a general, that is the successor in the same Post. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism.
+- When the player's character dies, or is removed or executed, the player is at once in the nearest living character at the same level. For a general, that is the successor in the same Post. That character starts with no Skills, experience, Standing or Trust. This is a punishment, not realism. A player whose general is replaced because the real one was on that date isn't punished: they become the new general, with his real starting skill.
 - What the player saw at another level doesn't matter. Nothing is hidden or reset because of it.
 
 ## Automation
