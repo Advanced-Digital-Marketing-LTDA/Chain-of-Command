@@ -3,7 +3,7 @@ mod common;
 use common::{HOUR, MINUTE, seeds};
 use proptest::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Ending, General, Ground, Mission, Place, Post, Relations,
+    Alert, Answer, Carrier, Claim, Ending, General, Ground, Land, Mission, Place, Post, Relations,
     Report, Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit, UnitBattle,
     Victory,
 };
@@ -435,9 +435,9 @@ fn soviets_standing(sector: &Sector) -> usize {
 
 #[test]
 fn the_map_has_the_real_ground_of_summa() {
-    let terrain = Terrain::summa();
+    let terrain = &Land::summa().setting().ground;
     for (place, ground) in [
-        (Terrain::SUMMA_VILLAGE, Ground::Village),
+        (Land::summa().ground.towns[0], Ground::Village),
         (at(4_500, 2_700), Ground::Ice),
         (at(6_800, 2_500), Ground::Swamp),
         (at(2_600, 2_000), Ground::Open),
@@ -512,7 +512,11 @@ fn companies_move_faster_on_a_road() {
     let takes = |to: Place| -> u64 {
         let days = (0..10).map(|seed| {
             let mut sector = Sector::new(seed);
-            order(&mut sector, RESERVE, Task::Defend(Terrain::LAHDE));
+            order(
+                &mut sector,
+                RESERVE,
+                Task::Defend(Land::summa().ground.towns[1]),
+            );
             let near = |sector: &Sector| has_written(sector, RESERVE, Claim::InPosition);
             assert!(play_until(&mut sector, near));
             order(&mut sector, RESERVE, Task::Defend(to));
@@ -803,7 +807,7 @@ fn the_dead_and_destroyed_are_counted_for_the_end_of_the_day() {
 fn only_news_interrupts_the_general() {
     let (mut interruptions, mut arrived) = (0, 0);
     let mut sector = Sector::new(3);
-    order(&mut sector, 5, Task::Defend(Terrain::SUMMA_VILLAGE));
+    order(&mut sector, 5, Task::Defend(Land::summa().ground.towns[0]));
     order(&mut sector, RESERVE, Task::SendReport);
     while sector.ending().is_none() {
         let alerts = sector.step().into_iter();
@@ -1156,7 +1160,7 @@ proptest! {
 
 #[test]
 fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
-    let ground = |place| Terrain::summa().ground_at(place);
+    let ground = |place| Land::summa().ground.ground_at(place);
     // Attacks and losses, in the open and in the woods.
     let mut attacks = [(0, 0); 2];
     for seed in 0..40 {

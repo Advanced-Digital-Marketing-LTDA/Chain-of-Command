@@ -59,6 +59,8 @@ The rules stop being written for Summa alone. The ground, the starting places, t
 
 This is the largest risk of phase 2, so everything else waits for it.
 
+Built, and described in [Sectors side by side](sectors.md) with what was measured.
+
 **Done when:** Summa still plays exactly as before, and 61 copies of it run side by side at 960× and 60 frames per second on Andrew's machine, within the limits in the table above. **This is the first point to stop or change the plan.**
 
 ### 2. The real forces

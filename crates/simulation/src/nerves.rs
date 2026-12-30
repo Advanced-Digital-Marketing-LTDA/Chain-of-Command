@@ -459,7 +459,7 @@ mod tests {
                 battle.fighters[index].spot = Spot::new(at.x + away, at.z);
             }
             battle.works.tank_gun = gun.map(|lost| {
-                let mut gun = crate::tank_gun::at_first()[0].1;
+                let mut gun = crate::tank_gun::at_first(crate::Land::summa())[0].1;
                 gun.lost = lost;
                 gun
             });

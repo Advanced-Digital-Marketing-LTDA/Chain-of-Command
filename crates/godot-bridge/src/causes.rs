@@ -4,7 +4,7 @@
 use godot::prelude::*;
 use simulation::{
     Answer, Claim, Command, Ending, EventId, FightResult, Happening, Judgement, Move, Place,
-    Priority, Punishment, RadioHelp, Side, SquadTask, Task, Victory, What, Who,
+    Priority, Punishment, RadioHelp, Sector, Side, SquadTask, Task, Victory, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -115,6 +115,8 @@ fn matter(what: What) -> &'static str {
         | What::Fears(..)
         | What::Stands(..)
         | What::Arrives
+        | What::GoesOver(_)
+        | What::ComesOver { .. }
         | What::Joins(_)
         | What::TanksGoOnFrom(_) => "fates",
         What::DepotsAreFilled { .. }
@@ -402,6 +404,12 @@ fn words(what: What) -> String {
         What::Plans => "makes a plan for the day".into(),
         What::GoesBack => "is calm again and goes back to its post".into(),
         What::Arrives => "arrives".into(),
+        What::GoesOver(to) => format!("goes over to Sector {}", to + 1),
+        What::ComesOver { from, because } => format!(
+            "comes over from Sector {}, where this was event #{}",
+            from + 1,
+            because.number()
+        ),
         What::Joins(group) => format!("goes on as part of {}", name(Who::Soviets(group))),
         What::TanksGoOnFrom(group) => format!("goes on without {}", name(Who::Soviets(group))),
         What::Sends(group, _) => format!(
@@ -448,6 +456,38 @@ fn claim(what: What) -> Option<Claim> {
     }
 }
 
+/// An event of another Sector in one line, such as
+/// "#214  day 1, 16:23  5th Company: gets supplies  because of #198".
+fn line(sector: &Sector, id: EventId, event: &Happening) -> String {
+    let mut what = words(event.what);
+    if let Some(place) = place(event.what) {
+        let at = format!("at {} m east, {} m north", place.east, place.north);
+        what = what.replace("{place}", &at);
+    }
+    if let Some(claim) = claim(event.what) {
+        what = what.replace("{claim}", &claim_name(claim).replace('_', " "));
+    }
+    if let What::RunsShort(good) | What::HasEnough(good) = event.what {
+        what = what.replace("{good}", supplies::good_name(good));
+    }
+    let minutes = sector.unix_time_at(event.at).div_euclid(60);
+    let day = minutes.div_euclid(24 * 60) - sector.unix_time_at(0).div_euclid(24 * 60 * 60) + 1;
+    let (hour, minute) = (
+        minutes.div_euclid(60).rem_euclid(24),
+        minutes.rem_euclid(60),
+    );
+    let who = name(event.who);
+    let mut line = format!(
+        "#{}  day {day}, {hour:02}:{minute:02}  {who}: {what}",
+        id.number()
+    );
+    for (index, cause) in event.causes.iter().enumerate() {
+        let before = if index == 0 { "  because of " } else { ", " };
+        line += &format!("{before}#{}", cause.number());
+    }
+    line + "\n"
+}
+
 fn number(id: EventId) -> i32 {
     i32::try_from(id.number()).expect("a War has fewer events than that")
 }
@@ -473,6 +513,29 @@ impl WarSession {
     #[func]
     fn event_count(&self) -> i32 {
         crate::count(self.session.sector().trace().len())
+    }
+
+    /// The number of the oldest event that is still known. In a whole front that is about a day ago.
+    #[func]
+    fn first_event(&self) -> i32 {
+        let first = self.session.sector().trace().all().next();
+        number(first.expect("a War begins with an event").0)
+    }
+
+    /// Everything that has happened lately in another Sector, a line for each event. Empty for the
+    /// player's own.
+    #[func]
+    fn history_of(&self, sector: i32) -> GString {
+        let others = self.session.front().other_sectors();
+        let others = others.expect("GDScript only asks if there are other Sectors");
+        let told = others.look_at(crate::whole(sector), |sector| {
+            let lines = sector
+                .trace()
+                .all()
+                .map(|(id, event)| line(sector, id, event));
+            lines.collect::<String>()
+        });
+        GString::from(&told.unwrap_or_default())
     }
 
     /// One event: when it began and ended, in words, what led to it and what came of it.
@@ -501,7 +564,8 @@ impl WarSession {
             ref causes,
             by_the_player,
         } = *event;
-        let causes: PackedInt32Array = causes.iter().copied().map(self::number).collect();
+        let known = causes.iter().filter(|cause| trace.known(**cause).is_some());
+        let causes: PackedInt32Array = known.copied().map(self::number).collect();
         let mut told = vdict! {
             "began" => self.time_at(at),
             "ended" => self.time_at(until),

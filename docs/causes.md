@@ -20,7 +20,7 @@ An example from a battle: Soviet tanks shell a platoon of the 5th Company, it lo
 | Companies | Orders that arrive or are lost, Runners, Reports, refusals, withdrawals, Patrols, wires, radios, Trust and Fear, Supply |
 | Platoons | Attacks and how they end, men and Morale lost or regained, men who run or surrender, bunkers, anti-tank guns, who leads it |
 | Squads of the platoon that is fought man by man | What they are told and whether they do it, men and Morale, running, Orders and Reports of the player's squad |
-| Soviets | Plans, moves, arrivals, losses, Morale, shells, Supply |
+| Soviets | Plans, moves, arrivals, going over to another Sector, losses, Morale, shells, Supply |
 
 The levels that aren't built yet join when they are.
 
@@ -32,3 +32,4 @@ The levels that aren't built yet join when they are.
 - The trace only watches. It uses no random numbers, and nothing in the battle depends on it.
 - Losses and shelling that go on for the same reason are one event until something comes of them.
 - The trace is part of the save.
+- A [whole front](sectors.md) keeps every event of the last day or two in every Sector, and forgets what is older. Its saves hold only the history of the player's own Sector. `history.txt` tells each Sector in turn.

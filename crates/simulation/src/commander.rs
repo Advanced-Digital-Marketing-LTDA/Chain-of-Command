@@ -10,7 +10,7 @@ use crate::points::{Holders, Side, StrategicPoint};
 use crate::tactics::Mastery;
 use crate::terrain::Point;
 use crate::war::steps_in;
-use crate::{Cover, Place, SeededRandom, Terrain};
+use crate::{Cover, Land, Place, SeededRandom};
 
 /// Soviets write about the Finns they see this often.
 pub(crate) const WRITES_EVERY: u64 = steps_in(10 * 60);
@@ -20,13 +20,8 @@ const RUNNER_IS_LOST: f32 = 0.1;
 /// back.
 pub(crate) const SCOUTS_LOOK_AT: u64 = 5 * HOUR;
 const SCOUTS_COME_BACK: f32 = 0.4;
-/// The front is thought of in parts this wide, from the river to the swamp.
-const PARTS: usize = 11;
-const FIRST_PART: f32 = 1_250.0;
+/// How wide each part of the front is.
 const PART: f32 = 500.0;
-const FRONT_LINE: f32 = 2_350.0;
-/// Whatever is farther west is reached past Summa, and the rest past Lähde, in metres east.
-const BETWEEN_THE_VILLAGES: i32 = 4_000;
 /// An attack on the front begins about this many metres before it.
 const ATTACKS_FROM: f32 = 110.0;
 /// Finns this close to a place are counted as being there.
@@ -79,6 +74,7 @@ impl Sender {
 /// attack, when to wait for more men, and what to defend.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Commander {
+    land: Land,
     /// What they believe about each part of the front, and then about each of their own major points and
     /// supply points.
     known: Vec<Option<Known>>,
@@ -122,8 +118,8 @@ pub(crate) struct Aim {
     pub crosses_at: Point,
 }
 
-fn own_points() -> impl Iterator<Item = &'static StrategicPoint> {
-    let all = StrategicPoint::ALL.iter();
+fn own_points(land: Land) -> impl Iterator<Item = &'static StrategicPoint> {
+    let all = land.setting().points.iter();
     all.filter(|point| point.belongs_to == Side::Soviets && matters(point))
 }
 
@@ -134,22 +130,25 @@ pub(crate) fn matters(point: &StrategicPoint) -> bool {
 
 /// How much harder than usual the ground in front of this part of the front makes an attack, and the
 /// cover there makes it to hit anyone who has dug in.
-fn ground_at(part: usize) -> f32 {
-    let middle = middle_of(part);
-    let line = Terrain::trench_near(middle, PART / 2.0).unwrap_or(middle);
+fn ground_at(land: Land, part: usize) -> f32 {
+    let middle = middle_of(land, part);
+    let line = land
+        .ground
+        .trench_near(middle, PART / 2.0)
+        .unwrap_or(middle);
     let in_front = Point {
         north: line.north - ATTACKS_FROM,
         ..line
     };
-    let footing = |at| Footing::of_infantry(at, Digging::DONE);
+    let footing = |at| Footing::of_infantry(land, at, Digging::DONE);
     let in_a_trench = 2.0 - Cover::Trench.chance_left();
     (2.0 - footing(line).hit) / in_a_trench / footing(in_front).attack
 }
 
-fn middle_of(part: usize) -> Point {
+fn middle_of(land: Land, part: usize) -> Point {
     Point {
-        east: FIRST_PART + part as f32 * PART,
-        north: FRONT_LINE,
+        east: land.front.first_part + part as f32 * PART,
+        north: land.front.line,
     }
 }
 
@@ -158,16 +157,18 @@ fn is_near(finns: Point, place: Point) -> bool {
 }
 
 /// Everywhere that the commander wants to know about.
-fn places() -> impl Iterator<Item = Point> {
-    let own = own_points().map(|point| point.place.into());
-    (0..PARTS).map(middle_of).chain(own)
+fn places(land: Land) -> impl Iterator<Item = Point> {
+    let own = own_points(land).map(|point| point.place.into());
+    let parts = 0..land.front.parts;
+    parts.map(move |part| middle_of(land, part)).chain(own)
 }
 
 impl Commander {
-    pub fn new(mastery: Mastery) -> Self {
+    pub fn new(land: Land, mastery: Mastery) -> Self {
         Self {
+            land,
             mastery,
-            known: vec![None; places().count()],
+            known: vec![None; places(land).count()],
             on_the_way: Vec::new(),
             waited: 0,
         }
@@ -175,9 +176,9 @@ impl Commander {
 
     /// Before dawn, scouts go up to each part of the front and count. Not all of them come back.
     pub fn scouts_report(&mut self, now: u64, finns: &[(Point, usize)], random: &mut SeededRandom) {
-        for part in 0..PARTS {
+        for part in 0..self.land.front.parts {
             if random.chance(SCOUTS_COME_BACK) {
-                let from = Sender::Runner(middle_of(part).north);
+                let from = Sender::Runner(middle_of(self.land, part).north);
                 self.counts(now, from, part, finns, random);
             }
         }
@@ -193,7 +194,7 @@ impl Commander {
         can_see: impl Fn(Point) -> bool,
         random: &mut SeededRandom,
     ) {
-        for (place, at) in places().enumerate() {
+        for (place, at) in places(self.land).enumerate() {
             if can_see(at) || seen.iter().any(|(finns, _)| is_near(*finns, at)) {
                 self.counts(now, from, place, seen, random);
             }
@@ -208,7 +209,9 @@ impl Commander {
         finns: &[(Point, usize)],
         random: &mut SeededRandom,
     ) {
-        let at = places().nth(place).expect("it is one of the places");
+        let at = places(self.land)
+            .nth(place)
+            .expect("it is one of the places");
         let near = finns.iter().filter(|(finns, _)| is_near(*finns, at));
         let men: usize = near.map(|(_, men)| men).sum();
         let guess = (men as f32 * random.between(0.7, 1.4)) as usize;
@@ -217,8 +220,8 @@ impl Commander {
 
     /// An attack on the Finns here was beaten back.
     pub fn is_beaten_back(&mut self, now: u64, from: Sender, at: Point, random: &mut SeededRandom) {
-        let away = |part: &usize| (middle_of(*part).east - at.east).abs();
-        let nearest = (0..PARTS).min_by(|a, b| away(a).total_cmp(&away(b)));
+        let away = |part: &usize| (middle_of(self.land, *part).east - at.east).abs();
+        let nearest = (0..self.land.front.parts).min_by(|a, b| away(a).total_cmp(&away(b)));
         self.write(now, from, nearest.expect("there is a front"), None, random);
     }
 
@@ -273,7 +276,7 @@ impl Commander {
             .filter(|known| lately(known.written_at))
             .map_or(EXPECTED, |known| known.finns as f32);
         let was_beaten = known.is_some_and(|known| known.beaten_at.is_some_and(lately));
-        finns * ground_at(part) + if was_beaten { BEATEN_BACK } else { 0.0 }
+        finns * ground_at(self.land, part) + if was_beaten { BEATEN_BACK } else { 0.0 }
     }
 
     /// Where they would send men from here who go for this target, and how hard they think it is.
@@ -286,7 +289,7 @@ impl Commander {
     ) -> (Aim, f32) {
         let mut weakest = None;
         for part in target.crossings.clone() {
-            let crosses_at = middle_of(part);
+            let crosses_at = middle_of(self.land, part);
             let aside = from.map_or(0.0, |from| (from.east - crosses_at.east).abs() / 1_000.0);
             let detour = (crosses_at.east - target.place.east as f32).abs() / 1_000.0;
             let hard = self.resistance(part, now)
@@ -340,7 +343,8 @@ impl Commander {
         random: &mut SeededRandom,
     ) -> Option<Aim> {
         let still_wanted = targets.iter().any(|target| target.place == aim.target);
-        let part = (0..PARTS).find(|part| middle_of(*part).east == aim.crosses_at.east);
+        let part = (0..self.land.front.parts)
+            .find(|part| middle_of(self.land, *part).east == aim.crosses_at.east);
         let hard = part.map_or(0.0, |part| self.resistance(part, now));
         let majors = targets.iter().filter(|target| target.is_major);
         let easiest = majors
@@ -368,7 +372,7 @@ impl Commander {
 
     /// One of their own points with Finns close to it, and how many those are.
     pub fn threatened(&self, now: u64) -> Option<(Place, usize)> {
-        let known = own_points().zip(&self.known[PARTS..]);
+        let known = own_points(self.land).zip(&self.known[self.land.front.parts..]);
         let threats = known.filter_map(|(point, known)| {
             let known = known.filter(|it| it.written_at + THREATENS_FOR > now)?;
             (known.finns >= A_THREAT).then_some((point.place, known.finns))
@@ -395,8 +399,7 @@ pub(crate) fn targets(holders: &Holders) -> Vec<Target> {
         place: point.place,
         is_major: point.is_major,
         crossings: match point.belongs_to {
-            Side::Finns if point.place.east < BETWEEN_THE_VILLAGES => 0..=5,
-            Side::Finns => 8..=10,
+            Side::Finns => holders.land().front.crossings_to(point.place),
             // Behind their own front.
             Side::Soviets => RangeInclusive::new(1, 0),
         },
@@ -407,9 +410,14 @@ pub(crate) fn targets(holders: &Holders) -> Vec<Target> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Land;
+
+    /// Summa's.
+    const PARTS: usize = 11;
+    const BETWEEN_THE_VILLAGES: i32 = 4_000;
 
     fn new_commander() -> Commander {
-        Commander::new(Mastery::SOVIETS_AT_SUMMA)
+        Commander::new(Land::summa(), Land::summa().soviets.commander_skill)
     }
 
     const NOW: u64 = 10 * HOUR;
@@ -427,14 +435,14 @@ mod tests {
     }
 
     fn all_targets() -> Vec<Target> {
-        targets(&Holders::at_first())
+        targets(&Holders::at_first(Land::summa()))
     }
 
     #[test]
     fn they_know_nothing_before_a_report_arrives() {
         let random = &mut SeededRandom::new(1);
         let mut commander = new_commander();
-        let at = middle_of(3);
+        let at = middle_of(Land::summa(), 3);
         for _ in 0..5 {
             commander.is_told(
                 NOW,
@@ -490,7 +498,7 @@ mod tests {
             let targets = all_targets();
             let target = commander.picks(&targets, NOW, random);
             let aim = commander.aims(target, None, NOW, random);
-            assert_eq!(aim.crosses_at.east, middle_of(weak).east);
+            assert_eq!(aim.crosses_at.east, middle_of(Land::summa(), weak).east);
             everywhere[weak].1 = 120;
         }
     }
@@ -500,8 +508,8 @@ mod tests {
         let random = &mut SeededRandom::new(3);
         let targets = &all_targets()[..1];
         let aim = Aim {
-            target: Terrain::SUMMA_VILLAGE,
-            crosses_at: middle_of(2),
+            target: Land::summa().ground.towns[0],
+            crosses_at: middle_of(Land::summa(), 2),
         };
         let mut finns: Vec<_> = (0..PARTS).map(|part| (part, 400)).collect();
         let again = |finns: &[(usize, usize)], random: &mut SeededRandom| {
@@ -511,7 +519,7 @@ mod tests {
         finns[3].1 = 10;
         assert_eq!(
             again(&finns, random).unwrap().crosses_at.east,
-            middle_of(3).east
+            middle_of(Land::summa(), 3).east
         );
     }
 
@@ -520,14 +528,17 @@ mod tests {
         let random = &mut SeededRandom::new(4);
         let mut commander = told(&[(3, 40)]);
         while commander.on_the_way.is_empty() {
-            commander.is_beaten_back(NOW, Sender::Radio, middle_of(3), random);
+            commander.is_beaten_back(NOW, Sender::Radio, middle_of(Land::summa(), 3), random);
         }
         commander.reads(NOW + HOUR);
         assert_eq!(
             commander.resistance(3, NOW + HOUR),
-            40.0 * ground_at(3) + BEATEN_BACK
+            40.0 * ground_at(Land::summa(), 3) + BEATEN_BACK
         );
-        assert_eq!(commander.resistance(3, NOW + DAY), EXPECTED * ground_at(3));
+        assert_eq!(
+            commander.resistance(3, NOW + DAY),
+            EXPECTED * ground_at(Land::summa(), 3)
+        );
     }
 
     #[test]
@@ -559,12 +570,13 @@ mod tests {
             assert_eq!(target.crossings.contains(&0), is_west);
         }
         // A plan that no longer makes sense changes to a major point.
-        let gone = Aim::directly(own_points().next().unwrap().place);
+        let gone = Aim::directly(own_points(Land::summa()).next().unwrap().place);
         let random = &mut SeededRandom::new(6);
-        let again = new_commander().thinks_again(gone, &targets, middle_of(3), NOW, random);
+        let again =
+            new_commander().thinks_again(gone, &targets, middle_of(Land::summa(), 3), NOW, random);
         let to = again.unwrap().target;
-        assert!([Terrain::SUMMA_VILLAGE, Terrain::LAHDE].contains(&to));
-        let hard = |part| ground_at(part);
+        assert!([Land::summa().ground.towns[0], Land::summa().ground.towns[1]].contains(&to));
+        let hard = |part| ground_at(Land::summa(), part);
         let grounds: Vec<f32> = (0..PARTS).map(hard).collect();
         assert!(
             grounds.iter().any(|it| (it - 1.0).abs() > 0.01),
@@ -582,7 +594,9 @@ mod tests {
         assert!(!commander.waits(FEWEST_TO_ATTACK - 1, &targets, NOW));
         let full: Vec<_> = (0..PARTS).map(|part| (part, 500)).collect();
         let parts = targets.iter().flat_map(|it| it.crossings.clone());
-        let easiest = parts.map(ground_at).fold(f32::INFINITY, f32::min);
+        let easiest = parts
+            .map(|part| ground_at(Land::summa(), part))
+            .fold(f32::INFINITY, f32::min);
         let needed = 750.0 * easiest;
         assert!(told(&full).waits(needed as usize - 1, &targets, NOW));
         assert!(!told(&full).waits(needed as usize + 1, &targets, NOW));
@@ -590,7 +604,7 @@ mod tests {
 
     #[test]
     fn finns_close_to_their_guns_are_a_threat_for_a_while() {
-        let guns = own_points().next().unwrap().place;
+        let guns = own_points(Land::summa()).next().unwrap().place;
         assert_eq!(told(&[(PARTS, 19)]).threatened(NOW), None);
         let commander = told(&[(PARTS, 40), (PARTS + 1, 30)]);
         assert_eq!(commander.threatened(NOW), Some((guns, 40)));

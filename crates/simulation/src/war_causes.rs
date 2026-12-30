@@ -5,7 +5,7 @@ use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::runners::Message;
 use crate::trace::{EventId, Shape, Thing, What, Who};
-use crate::{Battle, Carrier, Claim, Relations, Role, SquadTask, War};
+use crate::{Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
 
 /// Something that a squad was told and what it told, before a step.
 pub(crate) struct SquadMail {
@@ -335,7 +335,12 @@ impl War {
                 let id = self.happens(platoon, What::TellsSquad(order.task), because);
                 self.squad_post_mut().order_is(number, id);
             } else if order.arrives_at == Some(now) && number > 0 {
-                self.squad_is_told(squad, order.task, order.event);
+                let id = self.happens(squad, What::SquadOrderArrives(order.task), order.event);
+                // One that a newer Order has overtaken changes nothing any more.
+                let has_come = |it: &SquadOrder| it.arrives_at.is_some_and(|at| at <= now);
+                if !orders[number + 1..].iter().any(has_come) {
+                    self.trace.is_because(Thing::Order(squad), [id]);
+                }
             }
         }
         for (number, report) in reports.iter().enumerate() {
@@ -376,11 +381,6 @@ impl War {
         };
         let because = self.under_fire().into_iter().chain(event);
         self.happens(who, what, because);
-    }
-
-    fn squad_is_told(&mut self, squad: Who, task: SquadTask, because: Option<EventId>) {
-        let id = self.happens(squad, What::SquadOrderArrives(task), because);
-        self.trace.is_because(Thing::Order(squad), [id]);
     }
 
     /// The player's squad gets more men from the others.

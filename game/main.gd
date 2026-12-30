@@ -241,14 +241,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_zoom(ZOOM_STEP)
 
 
-func start_war(post: String, reloads: bool) -> void:
+## With more than one copy of Summa, they lie side by side.
+func start_war(post: String, reloads: bool, copies := 1) -> void:
 	var chance := randi()
-	war = WarSession.start(chance, post, reloads)
+	war = WarSession.start(chance, post, reloads) if copies == 1 else WarSession.start_side_by_side(chance, post, reloads, copies)
 	_squad = FIRST_SQUAD
 	_leads_in_person = false
 	war.set_paused(true)
 	_begin()
-	_log.tell("A new war from the number %d" % chance)
+	_log.tell("A new war from the number %d, Sectors: %d" % [chance, copies])
 
 
 func start_next_day() -> void:
@@ -593,6 +594,7 @@ func _begin() -> void:
 	_general.visible = war.is_general()
 	_battlefield.visible = not war.is_general()
 	_hud.keep_messages_left(war.is_general())
+	_hud.has_other_sectors(war.sectors() > 1)
 	if war.is_general():
 		_general.begin(war)
 	else:
@@ -706,6 +708,10 @@ func _show_war(delta: float) -> void:
 	_battlefield.light_up(_daylight.on_everything(), _daylight.haze())
 	_battlefield.sight = _daylight.sight()
 	_hud.show_clock(time, war.speed(), war.is_paused())
+	if war.sectors() > 1:
+		var waited := war.longest_wait()
+		_log.longest_wait = maxf(_log.longest_wait, waited)
+		_hud.show_other_sectors(WarText.other_sectors(war), waited)
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()
