@@ -492,7 +492,6 @@ impl Front {
         let real = self.real_ones();
         let there = self.sector.everyone_there();
         let before = std::mem::take(&mut self.ranks);
-        let looks = looks(&before);
         let mut joining = self.who_goes_over(&before, &there, &real);
         let holes = self.holes();
         // Groups that are no more have nobody left to hold.
@@ -552,10 +551,17 @@ impl Front {
             let is_seen = is_real || self.is_in_sight(&new);
             self.ranks.push(Rank { is_seen, ..new });
         }
+        self.nobody_takes(joining, &before);
+        self.runaways_run_on();
+    }
+
+    /// Those who are left over have fallen on their way or run, and their tanks stay where they are.
+    fn nobody_takes(&mut self, mut joining: Joining, before: &[Rank]) {
+        let looks = looks(before);
         for side in [Side::Finns, Side::Soviets] {
             for (person, there) in std::mem::take(&mut joining.of(side).0) {
                 if !self.sector.fell_on_his_way(side, person, there) {
-                    self.runs_off(&before, person, there);
+                    self.runs_off(before, person, there);
                 }
             }
             // No group has a use for these tanks any more.
@@ -570,7 +576,6 @@ impl Front {
                 self.sector.dead_mut().is_wrecked(wreck);
             }
         }
-        self.runaways_run_on();
     }
 
     /// Nobody of his side has fallen and no group has a use for him: he has run.
