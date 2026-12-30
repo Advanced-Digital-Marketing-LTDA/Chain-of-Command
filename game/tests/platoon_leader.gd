@@ -56,22 +56,6 @@ func play() -> void:
 	await press_key(KEY_L)
 	check(reads("You have had your say about this squad today.") and war.squad_leader(2).standing == 55, "a squad leader is judged once a day")
 
-	await fast_forward_until(_is_attacked)
-	check(war.speed() == 1, "an attack slows time")
-	# Not every attack comes with tanks, so this goes on in the first war where one does.
-	for _another in 20:
-		if not war.tank_transforms(false).is_empty():
-			break
-		game.start_war("platoon_leader", true)
-		war = game.war
-		await frames(2)
-		# The message about the last attack can still be on the screen.
-		await fast_forward_until(func() -> bool: return _is_attacked() and _sees_attackers() or war.ending() != "")
-		await press_key(KEY_3)
-	check(war.unix_time() % 86400 != 0 and not war.tank_transforms(false).is_empty(), "Soviets from the sector attack with tanks")
-	await frames(2)
-	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
-	check(hulls.call(false) >= war.tank_transforms(false).size() and hulls.call(true) == hulls.call(false), "the tanks are drawn with their turrets")
 	await _orders_with(KEY_C)
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
 	var feels := func(squad: int) -> bool: return war.squad_moods()[squad] == "" or reads(", %s, %s" % [war.squad_seasonings()[squad], war.squad_moods()[squad]])
@@ -84,8 +68,26 @@ func play() -> void:
 	check(range(4).all(func(squad: int) -> bool: return war.is_down(squad)), "C has every chosen squad keep down")
 	await _orders_with(KEY_C)
 	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
+
+	await fast_forward_until(_is_attacked)
+	check(war.speed() == 1, "an attack slows time")
+	# Not every attack comes with tanks, and shells can leave too few men to send after them, so this goes on
+	# in the first war with a tank and two men in each squad.
+	for _another in 20:
+		if not war.tank_transforms(false).is_empty() and range(4).all(func(squad: int) -> bool: return war.squad_strengths()[squad] >= 2):
+			break
+		game.start_war("platoon_leader", true)
+		war = game.war
+		await frames(2)
+		# The message about the last attack can still be on the screen.
+		await fast_forward_until(func() -> bool: return _is_attacked() and _sees_attackers() or war.ending() != "")
+		await press_key(KEY_6)
+	check(war.unix_time() % 86400 != 0 and not war.tank_transforms(false).is_empty(), "Soviets from the sector attack with tanks")
+	await frames(2)
+	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
+	check(hulls.call(false) >= war.tank_transforms(false).size() and hulls.call(true) == hulls.call(false), "the tanks are drawn with their turrets")
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
-	await fast_forward_until(_has_a_tank_close, 10)
+	await _obeys_until(_has_a_tank_close, 10)
 	game.play_at(1)
 	# The squad closest to it that has charges.
 	var tank := war.tank_transforms(false)[0].origin
@@ -95,7 +97,7 @@ func play() -> void:
 	var hunters: int = ready[0]
 	var before := war.squad_transforms(hunters)
 	await press_key(KEY_G)
-	await fast_forward_until(func() -> bool: return _have_gone(hunters, before) >= 2, 1)
+	await _obeys_until(func() -> bool: return _have_gone(hunters, before) >= 2, 1)
 	check(_have_gone(hunters, before) == 2, "G sends two men after the tank")
 	check(reads("WASD  run"), "the keys are listed")
 	check(not reads("Your company"), "the map stays closed")
@@ -106,7 +108,7 @@ func play() -> void:
 	check(not reads("Your company"), "M closes it again")
 	await press_key(KEY_H)
 	check(not reads("WASD  run"), "H hides the keys")
-	await fast_forward_until(func() -> bool: return war.soviet_losses() > 0)
+	await _obeys_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 	await _listen_to_the_fight()
 	_look_for_soviets_in_the_dark()
@@ -135,7 +137,7 @@ func play() -> void:
 	if war.ending() == "":
 		check(war.is_paused() and reads("written at"), "a new Order stops time")
 		await press_button("Obey")
-		await fast_forward_until(func() -> bool: return war.ending() != "")
+		await _obeys_until(func() -> bool: return war.ending() != "")
 	await frames(2)
 	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
 	check(reads("Soviet tanks destroyed: %d." % war.tanks_destroyed()), "the tanks are counted")
@@ -169,6 +171,15 @@ func _orders_with(key: Key) -> void:
 	await press_key(key)
 	await fast_forward_until(func() -> bool: return not range(4).any(game.war.hesitates), 1)
 	await frames(2)
+
+
+## Plays until this holds. An Order that arrives in between stops time until it is answered.
+func _obeys_until(done: Callable, speed := 960) -> void:
+	var obeys := func() -> bool:
+		if game.get_node("LeaderScreen").waits_for_an_answer():
+			press_button("Obey")
+		return done.call()
+	await fast_forward_until(obeys, speed)
 
 
 ## Each shot is heard once at normal speed, and none when time flies.
