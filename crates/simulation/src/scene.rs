@@ -110,6 +110,29 @@ pub struct SeenShot {
 }
 
 impl Formation {
+    /// These men stand in the open and face north.
+    pub(crate) fn of(side: Side, number: usize, men: usize, at: Point) -> Self {
+        Self {
+            side,
+            number,
+            men,
+            tanks: 0,
+            at,
+            faces: 0.0,
+            in_a_trench: false,
+            tanks_ahead: 0.0,
+            wire: None,
+            bunkers: 0,
+            fights: None,
+            shoots: false,
+            lies_down: false,
+            runs_back: false,
+            gaps: Vec::new(),
+            stand: Vec::new(),
+            tanks_stand: Vec::new(),
+        }
+    }
+
     /// Where each of its men is. Whoever is left keeps his place when others fall.
     pub fn men_in_it(&self) -> impl Iterator<Item = Point> {
         (0..self.men).map(|man| self.place_of(man))
@@ -360,24 +383,11 @@ impl Sector {
             None if in_a_trench => self.land.ground.trench_faces(platoon.at),
             None => SOUTH,
         };
+        let number = unit * crate::PLATOONS + index;
         let standing = Formation {
-            side: Side::Finns,
-            number: unit * crate::PLATOONS + index,
-            men: platoon.men,
-            tanks: 0,
-            at: platoon.at,
             faces,
             in_a_trench,
-            tanks_ahead: 0.0,
-            wire: None,
-            bunkers: 0,
-            fights: None,
-            shoots: false,
-            lies_down: false,
-            runs_back: false,
-            gaps: Vec::new(),
-            stand: Vec::new(),
-            tanks_stand: Vec::new(),
+            ..Formation::of(Side::Finns, number, platoon.men, platoon.at)
         };
         let Some(fight) = &platoon.fight else {
             return standing;

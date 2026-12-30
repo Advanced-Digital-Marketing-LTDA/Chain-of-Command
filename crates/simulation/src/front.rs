@@ -846,9 +846,10 @@ impl Front {
             self.war.has_a_tank_gun(self.sector.tank_gun_at(line));
         }
         self.far_shells_arrive();
-        self.player_sees_strangers();
         self.sector.soviets_are_close_to(self.platoon);
         self.wave_sets_out();
+        // A wave that sets out changes which fights there are, and shots find their targets by these.
+        self.player_sees_strangers();
         alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
         let departed = std::mem::take(&mut self.war.battle.departed);

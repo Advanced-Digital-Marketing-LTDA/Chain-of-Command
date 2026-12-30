@@ -239,14 +239,14 @@ fn go(
 
 /// The Soviets and the men of the platoon who still stand in a battle.
 pub(crate) fn left_in(battle: &Battle, site: &Site) -> [Places; 2] {
-    let men = battle.fighters().iter();
-    let men = men.filter(|man| !man.fallen && man.is_here());
     let men_who = |is_its: fn(Role) -> bool| -> Vec<Point> {
-        let its = men.clone().filter(|man| is_its(man.role));
+        let its = battle.men_left().filter(|man| is_its(man.role));
         its.map(|man| site.point(man.spot)).collect()
     };
-    let tanks = battle.tanks().iter().filter(|it| it.runs());
-    let tanks = tanks.map(|tank| site.point(tank.spot)).collect();
+    let tanks = battle
+        .tanks_left()
+        .map(|tank| site.point(tank.spot))
+        .collect();
     [
         (men_who(Role::is_soviet), tanks),
         (men_who(Role::is_in_the_platoon), Vec::new()),

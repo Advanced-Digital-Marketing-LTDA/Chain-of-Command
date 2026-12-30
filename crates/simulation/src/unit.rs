@@ -1173,8 +1173,7 @@ mod tests {
             unit.throws_back(1, 800.0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                let general = Land::summa().finns.general_skill;
-                assert!(unit.rests(1, general).is_empty());
+                assert!(unit.rests(1, Land::summa().finns.general_skill).is_empty());
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.

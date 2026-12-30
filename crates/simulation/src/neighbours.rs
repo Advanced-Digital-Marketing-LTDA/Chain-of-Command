@@ -120,9 +120,7 @@ struct Bounds {
 
 impl Bounds {
     fn around(battle: &Battle) -> Self {
-        let men = battle.fighters().iter();
-        let men = men.filter(|man| !man.fallen && man.is_here());
-        let tanks = battle.tanks().iter().filter(|tank| tank.runs());
+        let (men, tanks) = (battle.men_left(), battle.tanks_left());
         let mut all = Self {
             from: Spot::new(0.0, 0.0),
             to: Spot::new(0.0, 0.0),
@@ -797,7 +795,7 @@ mod tests {
     use crate::tactics::FinnishDrill;
     use crate::trace::{What, Who};
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
-    use crate::{Mission, Platoon, Seat};
+    use crate::{Mission, Platoon, Seat, Side};
 
     const IN_THE_WOODS: Point = Point {
         east: 3_000.0,
@@ -838,19 +836,28 @@ mod tests {
         }
     }
 
+    /// The fight of this platoon from now on, man by man.
+    fn watched(
+        platoon: &mut Platoon,
+        site: Site,
+        begins: u64,
+        random: &mut SeededRandom,
+    ) -> Neighbour {
+        let men = platoon.men();
+        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
+        let nerves = Nerves::new(platoon.morale, 0);
+        let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
+        let its = ((0, 0), 0, site);
+        Neighbour::begins(its, Works::on(site), (battle, underway), begins, random)
+    }
+
     fn man_by_man(mut platoon: Platoon, begins: u64, random: &mut SeededRandom) -> Result {
         let site = if platoon.is_entrenched() {
             Site::strongpoint(Land::summa(), platoon.at)
         } else {
             Site::in_the_country(Land::summa(), platoon.at, SOUTH)
         };
-        let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
-        let nerves = Nerves::new(platoon.morale, 0);
-        let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
-        let its = ((0, 0), 0, site);
-        let mut it =
-            Neighbour::begins(its, Works::on(site), (battle, underway), begins + 1, random);
+        let mut it = watched(&mut platoon, site, begins + 1, random);
         for now in begins + 2.. {
             it.step(now, random);
             let now = it.goes();
@@ -1302,12 +1309,8 @@ mod tests {
         let mut random = SeededRandom::new(2);
         let mut platoon = fights(true, Attackers::new(30, 0), &mut random);
         let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
-        let nerves = Nerves::new(platoon.morale, 0);
-        let battle = Battle::in_the_sector(men, platoon.morale, nerves, &mut random);
         let site = Site::in_the_country(Land::summa(), platoon.at, SOUTH);
-        let its = ((0, 0), 0, site);
-        let mut it = Neighbour::begins(its, Works::on(site), (battle, underway), NOON, &mut random);
+        let mut it = watched(&mut platoon, site, NOON, &mut random);
         let there = it.goes_for();
         let first = |it: &Neighbour| {
             let men = it.battle.fighters().iter().filter(|man| man.holds());

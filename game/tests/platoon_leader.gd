@@ -6,7 +6,7 @@ var _last_seen: Array[Transform3D] = []
 
 func _init() -> void:
 	# The Soviets attack the platoon with tanks on the first day.
-	war_seed = 1
+	war_seed = 14
 
 
 func play() -> void:
@@ -53,6 +53,11 @@ func play() -> void:
 	await press_key(KEY_V)
 	await frames(2)
 	check(game._looks_at.distance_to(watched) < 5.0, "V brings the camera back")
+	var trusted: int = war.relations().trust
+	await press_key(KEY_K)
+	check(reads("Its leader: 55 of 100") and war.relations().trust == trusted - 2, "praise before a squad has done anything looks like favouring someone")
+	await press_key(KEY_L)
+	check(reads("You have had your say about this squad today.") and war.squad_leader(2).standing == 55, "a squad leader is judged once a day")
 
 	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
@@ -64,11 +69,6 @@ func play() -> void:
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
 	check(reads("men, green, steady") and reads("You: green, "), "the list says how the squads feel and what they have been through")
 	check(reads("keeping down"), "the list says who keeps down")
-	var trusted: int = war.relations().trust
-	await press_key(KEY_K)
-	check(reads("Its leader: 55 of 100") and war.relations().trust == trusted - 2, "praise before a squad has done anything looks like favouring someone")
-	await press_key(KEY_L)
-	check(reads("You have had your say about this squad today.") and war.squad_leader(2).standing == 55, "a squad leader is judged once a day")
 	check(reads("Squad 4: ") and not reads("Reserve: ") and reads("With you: "), "the list has all four squads, the sergeant and the runners")
 	await press_key(KEY_6)
 	await press_key(KEY_C)

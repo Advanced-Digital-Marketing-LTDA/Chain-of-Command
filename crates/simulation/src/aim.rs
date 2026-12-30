@@ -263,23 +263,8 @@ pub(crate) mod tests {
         let mut battle = alone();
         let there = Spot::new(0.0, battle.player().spot.z - 20.0);
         let mut group = Formation {
-            side: Side::Soviets,
-            number: 7,
-            men: 1,
-            tanks: 0,
-            at: site.point(there),
-            faces: 0.0,
-            in_a_trench: false,
-            tanks_ahead: 0.0,
-            wire: None,
-            bunkers: 0,
-            fights: None,
             shoots: true,
-            lies_down: false,
-            runs_back: false,
-            gaps: Vec::new(),
-            stand: Vec::new(),
-            tanks_stand: Vec::new(),
+            ..Formation::of(Side::Soviets, 7, 1, site.point(there))
         };
         change(&mut group);
         battle.works = Works::on(site);
