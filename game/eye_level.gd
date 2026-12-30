@@ -117,7 +117,7 @@ func _found(war: WarSession) -> String:
 
 
 func _draw_view() -> void:
-	_draw_compass()
+	draw_compass(_view, _heading)
 	if _astray < 0.0:
 		return
 	var middle := _view.size / 2.0
@@ -126,20 +126,21 @@ func _draw_view() -> void:
 			_view.draw_line(middle + way * _astray, middle + way * (_astray + LINE), line[0], line[1])
 
 
-func _draw_compass() -> void:
-	var box := Rect2(Vector2((_view.size.x - COMPASS.x) / 2.0, BELOW_THE_BAR), COMPASS)
-	_view.draw_rect(box, Color(INK, 0.75))
+## For someone who looks this way, as a turn to the left from -z.
+static func draw_compass(on: Control, heading: float) -> void:
+	var box := Rect2(Vector2((on.size.x - COMPASS.x) / 2.0, BELOW_THE_BAR), COMPASS)
+	on.draw_rect(box, Color(INK, 0.75))
 	# South is towards -z, and turning left goes against the clock.
-	var bearing := 180.0 - rad_to_deg(_heading)
-	var font := _view.get_theme_default_font()
+	var bearing := 180.0 - rad_to_deg(heading)
+	var font := on.get_theme_default_font()
 	for degrees in range(0, 360, MARKS_APART):
 		var off := wrapf(degrees - bearing, -180.0, 180.0)
 		if absf(off) > COMPASS_SHOWS / 2.0 - 4.0:
 			continue
 		var x := box.get_center().x + off / COMPASS_SHOWS * COMPASS.x
 		if degrees % 45 == 0:
-			_view.draw_string(font, Vector2(x - 20.0, box.position.y + 23.0), POINTS[degrees / 45], HORIZONTAL_ALIGNMENT_CENTER, 40.0, SMALL, PAPER)
+			on.draw_string(font, Vector2(x - 20.0, box.position.y + 23.0), POINTS[degrees / 45], HORIZONTAL_ALIGNMENT_CENTER, 40.0, SMALL, PAPER)
 		else:
-			_view.draw_line(Vector2(x, box.position.y + 12.0), Vector2(x, box.position.y + 22.0), PAPER, 1.5)
+			on.draw_line(Vector2(x, box.position.y + 12.0), Vector2(x, box.position.y + 22.0), PAPER, 1.5)
 	var tip := Vector2(box.get_center().x, box.end.y)
-	_view.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-6.0, 8.0), tip + Vector2(6.0, 8.0)]), PAPER)
+	on.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-6.0, 8.0), tip + Vector2(6.0, 8.0)]), PAPER)

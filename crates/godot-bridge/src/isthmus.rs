@@ -1,0 +1,528 @@
+//! A walk over the whole Isthmus. Everything is measured from a point near the player, in metres with north
+//! towards +z and east towards -x, because far from it the numbers of the engine are too coarse.
+
+use std::collections::{HashSet, VecDeque};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+
+use godot::prelude::*;
+use simulation::{Inks, Isthmus, Kind, Paint, Piece, Place, Point, Sheet, Strongpoint, Walk};
+
+use crate::land::facing;
+use crate::map::place;
+use crate::{count, own_number, rows};
+
+/// The point that everything is measured from is always a multiple of this many metres, so that the pattern
+/// of the snow goes on where it was. It moves once the player is so far from it.
+const POINTS_APART: i32 = 5_000;
+const MOVES_BEYOND: f64 = 3_500.0;
+/// Threads that prepare the ground, besides the game's own.
+const WORKERS: usize = 3;
+
+/// What the workers have to do. The nearest piece comes first, and a newer wish replaces the older one.
+#[derive(Default)]
+struct Wishes {
+    way: Option<(Point, Point)>,
+    /// By the number of the map that asks.
+    maps: Vec<(i32, Sheet, Inks)>,
+    pieces: Vec<Place>,
+    colors: [Paint; 8],
+    is_over: bool,
+}
+
+enum Job {
+    Way(Point, Point),
+    Map(i32, Sheet, Inks),
+    Piece(Place, [Paint; 8]),
+}
+
+enum Done {
+    Way(Vec<Point>),
+    Map(i32, Sheet, Vec<u8>),
+    Piece(Piece),
+}
+
+impl Wishes {
+    fn next(&mut self) -> Option<Job> {
+        if let Some((from, to)) = self.way.take() {
+            return Some(Job::Way(from, to));
+        }
+        if let Some(piece) = self.pieces.pop() {
+            return Some(Job::Piece(piece, self.colors));
+        }
+        let (map, sheet, inks) = self.maps.pop()?;
+        Some(Job::Map(map, sheet, inks))
+    }
+}
+
+/// Threads that work out the ground while the game goes on.
+struct Workers {
+    wishes: Arc<(Mutex<Wishes>, Condvar)>,
+    done: Receiver<Done>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Workers {
+    fn new() -> Self {
+        let wishes = Arc::new((Mutex::new(Wishes::default()), Condvar::new()));
+        let (sends, done) = channel();
+        let threads = (0..WORKERS)
+            .map(|_| {
+                let (wishes, sends) = (Arc::clone(&wishes), sends.clone());
+                std::thread::spawn(move || works(&wishes, &sends))
+            })
+            .collect();
+        Self {
+            wishes,
+            done,
+            threads,
+        }
+    }
+
+    fn wish(&self, change: impl FnOnce(&mut Wishes)) {
+        let (wishes, comes) = &*self.wishes;
+        change(&mut wishes.lock().expect("no worker has failed"));
+        comes.notify_all();
+    }
+}
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        self.wish(|wishes| wishes.is_over = true);
+        for thread in self.threads.drain(..) {
+            thread.join().expect("no worker has failed");
+        }
+    }
+}
+
+fn works(wishes: &(Mutex<Wishes>, Condvar), sends: &Sender<Done>) {
+    let isthmus = Isthmus::get();
+    let (wishes, comes) = wishes;
+    loop {
+        let job = {
+            let mut wishes = wishes.lock().expect("no worker has failed");
+            loop {
+                if wishes.is_over {
+                    return;
+                }
+                if let Some(job) = wishes.next() {
+                    break job;
+                }
+                wishes = comes.wait(wishes).expect("no worker has failed");
+            }
+        };
+        let done = match job {
+            Job::Way(from, to) => Done::Way(isthmus.way(from, to)),
+            Job::Map(map, sheet, inks) => {
+                let picture = isthmus.map(sheet, &inks);
+                Done::Map(map, sheet, picture)
+            }
+            Job::Piece(corner, colors) => Done::Piece(Piece::new(corner, &colors)),
+        };
+        if sends.send(done).is_err() {
+            return;
+        }
+    }
+}
+
+/// Someone who walks over the Isthmus, and the ground around them.
+#[derive(GodotClass)]
+#[class(no_init, base = RefCounted)]
+struct IsthmusWalk {
+    walk: Walk,
+    /// Everything is measured from here.
+    from: Place,
+    workers: Workers,
+    /// Pieces that were asked for and haven't come yet.
+    awaited: HashSet<(i32, i32)>,
+    pieces: VecDeque<Piece>,
+    maps: Vec<(i32, Sheet, Vec<u8>)>,
+    /// Whether the way to where the player wants to go is still being looked for.
+    looks_for_a_way: bool,
+}
+
+fn paint(color: Color) -> Paint {
+    [color.r, color.g, color.b]
+}
+
+fn paints<const COUNT: usize>(colors: &PackedColorArray) -> [Paint; COUNT] {
+    std::array::from_fn(|index| paint(colors[index]))
+}
+
+/// A place on the map, in metres.
+fn on_the_map(at: Point) -> Vector2 {
+    Vector2::new(at.east, at.north)
+}
+
+fn point(at: Vector2) -> Point {
+    Point {
+        east: at.x,
+        north: at.y,
+    }
+}
+
+fn nearest_corner(metres: f64) -> i32 {
+    (metres / f64::from(POINTS_APART)).round() as i32 * POINTS_APART
+}
+
+impl IsthmusWalk {
+    /// Where a point on the map is drawn, on the ground.
+    fn drawn(&self, at: Point) -> Vector3 {
+        let height = Isthmus::get().drawn_height(at.east.into(), at.north.into());
+        let from = Point::from(self.from);
+        Vector3::new(from.east - at.east, height, at.north - from.north)
+    }
+
+    fn takes_what_is_done(&mut self) {
+        loop {
+            match self.workers.done.try_recv() {
+                Ok(Done::Way(way)) => {
+                    // A click after it asks for another one.
+                    if self.looks_for_a_way {
+                        self.walk.sets_out(way);
+                    }
+                    self.looks_for_a_way = false;
+                }
+                Ok(Done::Map(map, sheet, picture)) => self.maps.push((map, sheet, picture)),
+                Ok(Done::Piece(piece)) => self.pieces.push_back(piece),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => panic!("a worker has failed"),
+            }
+        }
+    }
+}
+
+#[godot_api]
+impl IsthmusWalk {
+    /// Starts at a place on the map.
+    #[func]
+    fn start(at: Vector2) -> Gd<Self> {
+        let at = point(at);
+        Gd::from_object(Self {
+            walk: Walk::from(at),
+            from: Place {
+                east: nearest_corner(at.east.into()),
+                north: nearest_corner(at.north.into()),
+            },
+            workers: Workers::new(),
+            awaited: HashSet::new(),
+            pieces: VecDeque::new(),
+            maps: Vec::new(),
+            looks_for_a_way: false,
+        })
+    }
+
+    /// How far the map reaches east and north, in metres.
+    #[func]
+    fn size() -> Vector2i {
+        Vector2i::new(Isthmus::WIDTH, Isthmus::DEPTH)
+    }
+
+    /// The side of a piece of ground, in metres.
+    #[func]
+    fn side() -> i32 {
+        Piece::SIDE
+    }
+
+    /// Where the player is on the map.
+    #[func]
+    fn place(&self) -> Vector2 {
+        on_the_map(self.walk.at())
+    }
+
+    /// Where the player is drawn, on the ground.
+    #[func]
+    fn at(&self) -> Vector3 {
+        let [east, north] = self.walk.east_and_north();
+        Vector3::new(
+            (f64::from(self.from.east) - east) as f32,
+            Isthmus::get().drawn_height(east, north),
+            (north - f64::from(self.from.north)) as f32,
+        )
+    }
+
+    /// The point on the map that everything is measured from now.
+    #[func]
+    fn measured_from(&self) -> Vector2i {
+        Vector2i::new(self.from.east, self.from.north)
+    }
+
+    /// Measures from somewhere closer once the player is far from it, and says how far everything that is
+    /// drawn has to move.
+    #[func]
+    fn come_closer(&mut self) -> Vector3 {
+        let [east, north] = self.walk.east_and_north();
+        let was = self.from;
+        for (from, at) in [(&mut self.from.east, east), (&mut self.from.north, north)] {
+            if (at - f64::from(*from)).abs() > MOVES_BEYOND {
+                *from = nearest_corner(at);
+            }
+        }
+        Vector3::new(
+            (self.from.east - was.east) as f32,
+            0.0,
+            (was.north - self.from.north) as f32,
+        )
+    }
+
+    /// Goes this way on the screen for so many seconds.
+    #[func]
+    fn go(&mut self, way: Vector2, seconds: f32) {
+        self.looks_for_a_way = false;
+        self.walk.goes((-way.x).atan2(way.y), seconds);
+    }
+
+    /// Looks for the fastest way to a place on the map, and follows it once it is found.
+    #[func]
+    fn march(&mut self, to: Vector2) {
+        self.walk.halts();
+        self.looks_for_a_way = true;
+        let ends = (self.walk.at(), point(to));
+        self.workers.wish(|wishes| wishes.way = Some(ends));
+    }
+
+    #[func]
+    fn halt(&mut self) {
+        self.looks_for_a_way = false;
+        self.walk.halts();
+    }
+
+    /// Follows the way for so many seconds.
+    #[func]
+    fn follow(&mut self, seconds: f32) {
+        self.takes_what_is_done();
+        self.walk.marches(seconds);
+    }
+
+    #[func]
+    fn is_marching(&self) -> bool {
+        self.looks_for_a_way || !self.walk.way().is_empty()
+    }
+
+    /// The way ahead on the map, from the next point on.
+    #[func]
+    fn way(&self) -> PackedVector2Array {
+        let way = self.walk.way().iter().rev();
+        way.map(|at| on_the_map(*at)).collect()
+    }
+
+    /// How high the ground is drawn at this place on the map.
+    #[func]
+    fn height(at: Vector2) -> f32 {
+        Isthmus::get().drawn_height(at.x.into(), at.y.into())
+    }
+
+    /// Asks for these pieces of ground, by their south-western corners, the nearest first. Those that were
+    /// asked for before and aren't among them don't come any more.
+    #[func]
+    fn ask_for(&mut self, corners: PackedVector2Array, colors: PackedColorArray) {
+        self.takes_what_is_done();
+        let corners = corners.as_slice().iter();
+        let wanted: Vec<Place> = corners.map(|at| point(*at).into()).collect();
+        let key = |at: &Place| (at.east, at.north);
+        let awaited = &mut self.awaited;
+        self.workers.wish(|wishes| {
+            // Nobody works on these yet.
+            for piece in wishes.pieces.drain(..) {
+                awaited.remove(&key(&piece));
+            }
+            let new = wanted.iter().rev().copied();
+            wishes.pieces = new.filter(|at| !awaited.contains(&key(at))).collect();
+            wishes.colors = paints(&colors);
+            awaited.extend(wishes.pieces.iter().map(key));
+        });
+    }
+
+    /// The next piece of ground that is ready, or nothing. Its places are measured from its own
+    /// south-western corner, and the trees are buffers of MultiMeshes for meshes one metre tall.
+    #[func]
+    fn next_piece(&mut self) -> VarDictionary {
+        self.takes_what_is_done();
+        let Some(piece) = self.pieces.pop_front() else {
+            return VarDictionary::new();
+        };
+        self.awaited
+            .remove(&(piece.corner.east, piece.corner.north));
+        let points = 0..piece.heights.len();
+        let vertices = points.map(|index| {
+            let (column, row) = (index as i32 % Piece::POINTS, index as i32 / Piece::POINTS);
+            let (east, north) = (column * Piece::APART, row * Piece::APART);
+            Vector3::new(-east as f32, piece.heights[index], north as f32)
+        });
+        let vertices: PackedVector3Array = vertices.collect();
+        let slopes = piece.slopes.iter();
+        let normals = slopes.map(|[east, north]| Vector3::new(*east, 1.0, -north).normalized());
+        let normals: PackedVector3Array = normals.collect();
+        let trees = |pines: bool| -> PackedFloat32Array {
+            let trees = piece.trees.iter().filter(|[east, north, ..]| {
+                let its_own = own_number(
+                    north + piece.corner.north as f32,
+                    -east - piece.corner.east as f32,
+                );
+                (its_own < ONE_PINE_IN) == pines
+            });
+            let numbers = trees.flat_map(|[east, north, ground, tall]| {
+                let turned = own_number(-east, *north) * std::f32::consts::TAU;
+                let basis = Basis::from_axis_angle(Vector3::UP, turned)
+                    * Basis::from_scale(Vector3::splat(*tall));
+                let at = Transform3D::new(basis, Vector3::new(-east, *ground, *north));
+                rows(at).into_iter().flatten()
+            });
+            numbers.collect()
+        };
+        let (spruces, pines) = (trees(false), trees(true));
+        let picture = PackedByteArray::from(piece.picture);
+        let mut made = VarDictionary::new();
+        made.set(
+            "corner",
+            Vector2i::new(piece.corner.east, piece.corner.north),
+        );
+        made.set("vertices", &vertices);
+        made.set("normals", &normals);
+        made.set("picture", &picture);
+        made.set("spruces", &spruces);
+        made.set("pines", &pines);
+        made
+    }
+
+    /// Where the houses in a square of the map are drawn.
+    #[func]
+    fn houses(&self, corner: Vector2i, side: i32) -> PackedVector3Array {
+        let houses = Isthmus::get().houses(place(corner), side).into_iter();
+        houses.map(|house| self.drawn(house)).collect()
+    }
+
+    /// One transform for each bunker in a square of the map.
+    #[func]
+    fn bunkers(&self, corner: Vector2i, side: i32) -> Array<Transform3D> {
+        let bunkers = Isthmus::get().bunkers(place(corner), side).into_iter();
+        bunkers
+            .map(|bunker| Transform3D::new(facing(bunker.faces), self.drawn(bunker.at)))
+            .collect()
+    }
+
+    /// Every trench, from corner to corner on the map.
+    #[func]
+    fn trenches() -> Array<PackedVector2Array> {
+        let trenches = Isthmus::get().trenches().iter();
+        trenches
+            .map(|line| {
+                line.iter()
+                    .map(|at| on_the_map(*at))
+                    .collect::<PackedVector2Array>()
+            })
+            .collect()
+    }
+
+    /// The middle of the field in front of each platoon's part of the trenches, on the map.
+    #[func]
+    fn fields() -> PackedVector2Array {
+        fields().map(|(field, _)| on_the_map(field)).collect()
+    }
+
+    /// Which way each of them faces, as a turn of what looks along -z.
+    #[func]
+    fn field_turns() -> Array<Basis> {
+        fields().map(|(_, part)| facing(part.faces)).collect()
+    }
+
+    /// How long each of those parts is.
+    #[func]
+    fn field_widths() -> PackedFloat32Array {
+        fields().map(|(_, part)| part.width).collect()
+    }
+
+    /// Asks for a picture of the map, from this south-western corner on. A newer wish of the same map
+    /// replaces the older one.
+    #[func]
+    fn ask_for_a_map(
+        &self,
+        map: i32,
+        from: Vector2,
+        metres: f32,
+        size: Vector2i,
+        inks: PackedColorArray,
+    ) {
+        let [
+            woods,
+            open,
+            swamp,
+            ice,
+            village,
+            nothing,
+            road,
+            river,
+            railway,
+            trench,
+            border,
+        ] = paints(&inks);
+        let sheet = Sheet {
+            from: point(from),
+            metres,
+            width: size.x as usize,
+            height: size.y as usize,
+        };
+        let inks = Inks {
+            covers: [woods, open, swamp, ice, village],
+            nothing,
+            road,
+            river,
+            railway,
+            trench,
+            border,
+        };
+        self.workers.wish(|wishes| {
+            wishes.maps.retain(|wish| wish.0 != map);
+            wishes.maps.push((map, sheet, inks));
+        });
+    }
+
+    /// The picture that this map asked for, or nothing if it isn't there yet.
+    #[func]
+    fn next_map(&mut self, map: i32) -> VarDictionary {
+        self.takes_what_is_done();
+        let mut made = VarDictionary::new();
+        if let Some(found) = self.maps.iter().rposition(|done| done.0 == map) {
+            let (_, sheet, picture) = self.maps.swap_remove(found);
+            self.maps.retain(|done| done.0 != map);
+            made.set("from", on_the_map(sheet.from));
+            made.set("metres", sheet.metres);
+            made.set(
+                "size",
+                Vector2i::new(count(sheet.width), count(sheet.height)),
+            );
+            made.set("picture", &PackedByteArray::from(picture));
+        }
+        made
+    }
+
+    /// The places with a name: what they are called, where they are on the map, how important they are from
+    /// 0 to 2, and what they are.
+    #[func]
+    fn names() -> Array<VarDictionary> {
+        let names = Isthmus::get().names().iter().map(|name| {
+            let mut made = VarDictionary::new();
+            made.set("name", &GString::from(name.name.as_str()));
+            made.set("at", on_the_map(name.at.into()));
+            made.set("size", i32::from(name.size));
+            let kind = match name.kind {
+                Kind::Place => "place",
+                Kind::Water => "water",
+                Kind::Swamp => "swamp",
+            };
+            made.set("kind", kind);
+            made
+        });
+        names.collect()
+    }
+}
+
+/// One tree in so many is a pine, as in Summa.
+const ONE_PINE_IN: f32 = 0.3;
+
+fn fields() -> impl Iterator<Item = (Point, Strongpoint)> {
+    let everywhere = Place { east: 0, north: 0 };
+    let parts = Isthmus::get().strongpoints(everywhere, Isthmus::WIDTH);
+    parts.into_iter().map(|part| (Isthmus::field(&part), part))
+}

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3b115d43457d92f27c2a2575bf450ec830145dc647dd5cf31293cb7cd097f5d4 # shrinks to from = Point { east: 41275.0, north: 47909.0 }, bearing = 2.7227137, far = 3076

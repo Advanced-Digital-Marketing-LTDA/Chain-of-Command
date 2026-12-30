@@ -3,7 +3,7 @@
 use crate::{Battlefield, Ground, Place, Point, SeededRandom, Terrain, Tree};
 
 /// Trees grow at most one to a square this wide.
-const CELL: i32 = 4;
+pub(crate) const CELL: i32 = 4;
 /// How far each one is from the edge of its square.
 const CELL_MARGIN: f32 = 0.5;
 const TREE_CHANCE: f32 = 0.45;

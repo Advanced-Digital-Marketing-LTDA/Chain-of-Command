@@ -21,6 +21,8 @@ const REACHED: f32 = 6.0;
 /// How far one can come to the middle of a house and of a bunker.
 const HOUSE: f32 = 5.0;
 const BUNKER: f32 = 3.5;
+/// The same for the trunk of a tree. Someone who follows a way finds their own way between the trees.
+const TRUNK: f32 = 0.7;
 
 impl Walk {
     pub fn from(at: Point) -> Self {
@@ -66,6 +68,9 @@ impl Walk {
         let mut left = seconds;
         while left > 0.0 {
             left -= self.steps(bearing, left, STEP);
+            for trunk in Isthmus::get().trunks_around(self.at()) {
+                self.stays_outside(trunk, TRUNK);
+            }
         }
     }
 
@@ -99,21 +104,21 @@ impl Walk {
         let (sin, cos) = f64::from(bearing).sin_cos();
         self.east = (self.east + sin * far).clamp(0.0, f64::from(Isthmus::WIDTH - 1));
         self.north = (self.north + cos * far).clamp(0.0, f64::from(Isthmus::DEPTH - 1));
-        self.stays_outside();
+        for (middle, reach) in what_stands_around(self.at()) {
+            self.stays_outside(middle, reach);
+        }
         takes
     }
 
-    /// Nobody walks through a house or a bunker.
-    fn stays_outside(&mut self) {
-        for (middle, reach) in what_stands_around(self.at()) {
-            let east = self.east - f64::from(middle.east);
-            let north = self.north - f64::from(middle.north);
-            let away = east.hypot(north).max(0.001);
-            let reach = f64::from(reach);
-            if away < reach {
-                self.east = f64::from(middle.east) + east / away * reach;
-                self.north = f64::from(middle.north) + north / away * reach;
-            }
+    /// Nobody walks through what stands here.
+    fn stays_outside(&mut self, middle: Point, reach: f32) {
+        let east = self.east - f64::from(middle.east);
+        let north = self.north - f64::from(middle.north);
+        let away = east.hypot(north).max(0.001);
+        let reach = f64::from(reach);
+        if away < reach {
+            self.east = f64::from(middle.east) + east / away * reach;
+            self.north = f64::from(middle.north) + north / away * reach;
         }
     }
 

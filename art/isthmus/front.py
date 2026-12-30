@@ -1,11 +1,12 @@
 """The lines of the front: a way over dry ground between points put in by hand."""
 import sys,json;sys.path.insert(0,'/tmp/work')
-import numpy as np,cv2; from grid import *; from hand import LINE,BEHIND
+import numpy as np,cv2; from grid import *; from hand import LINE,BEHIND,SUMMA
 from skimage.graph import route_through_array
 from scipy.ndimage import distance_transform_edt
 q=np.load('g/areas10.npy')[::2,::2]; g=np.load('g/ground20.npy')          # 20 m
 water=q==3; big=cv2.morphologyEx(water.astype(np.uint8),cv2.MORPH_OPEN,np.ones((15,15),np.uint8))>0; d=distance_transform_edt(~big)*20
 cost=np.where(water,60.,np.where(q==2,5.,2.)); cost=np.where((d>30)&(d<130)&~water,.8,cost); cost=np.where((d<=30)&~water,4.,cost)
+cost[(DEEP-SUMMA[1]-6060)//20:(DEEP-SUMMA[1]+60)//20,(SUMMA[0]-60)//20:(SUMMA[0]+7060)//20]=1e4    # Summa has its own trenches
 def way(p):
     out=[]
     for (e0,n0),(e1,n1) in zip(p,p[1:]):

@@ -21,7 +21,7 @@ const COVERS: [Ground; 5] = [
 /// One cover for each square of so many metres.
 const PIXEL: i32 = 10;
 /// The same in the overview.
-const WIDE_PIXEL: i32 = 50;
+pub(super) const WIDE_PIXEL: i32 = 50;
 /// One height for each square of so many metres.
 const NODE: i32 = 40;
 
@@ -180,4 +180,44 @@ fn unpack_heights(bytes: &[u8]) -> Box<[i16]> {
             .wrapping_sub(both);
     }
     heights.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const SIDE: usize = (BLOCK / NODE) as usize;
+
+    /// The same as `art/isthmus/pack.py` does.
+    fn packs_heights(heights: &[i16]) -> Vec<u8> {
+        let at = |east: Option<usize>, north: Option<usize>| match (east, north) {
+            (Some(east), Some(north)) => i32::from(heights[north * SIDE + east]),
+            _ => 0,
+        };
+        let folded = (0..heights.len()).map(|index| {
+            let (east, north) = (Some(index % SIDE), Some(index / SIDE));
+            let (west, south) = (east.unwrap().checked_sub(1), north.unwrap().checked_sub(1));
+            let differs = at(east, north) - at(west, north) - at(east, south) + at(west, south);
+            let folded = if differs < 0 {
+                -2 * differs - 1
+            } else {
+                2 * differs
+            };
+            (folded as u16).to_le_bytes()
+        });
+        let folded: Vec<[u8; 2]> = folded.collect();
+        let half = |byte: usize| folded.iter().map(move |both| both[byte]);
+        half(0).chain(half(1)).collect()
+    }
+
+    proptest! {
+        #[test]
+        fn heights_come_out_as_they_were_packed(
+            heights in prop::collection::vec(-300i16..=3_000, SIDE * SIDE),
+        ) {
+            prop_assert_eq!(&*unpack_heights(&packs_heights(&heights)), &heights[..]);
+        }
+    }
 }

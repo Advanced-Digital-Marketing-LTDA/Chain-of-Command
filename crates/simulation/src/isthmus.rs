@@ -2,7 +2,11 @@
 //! one. The scripts in `art/isthmus` make it from maps and heights, and Summa keeps the ground it has.
 
 mod lines;
+mod map;
 mod packed;
+mod piece;
+#[cfg(test)]
+mod tests;
 mod walk;
 mod way;
 
@@ -11,12 +15,14 @@ use std::sync::{LazyLock, OnceLock};
 use serde::Deserialize;
 
 use crate::ground::LINE;
-use crate::land::trees_where;
+use crate::land::{CELL, trees_where};
 use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
 use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
 use lines::{Lines, Places};
 use packed::{Covers, Heights};
 
+pub use map::{Inks, Sheet};
+pub use piece::{Paint, Piece};
 pub use walk::Walk;
 
 /// What lies on the ground at one point, as the map draws it.
@@ -46,7 +52,7 @@ pub enum Kind {
 
 /// A piece of the Mannerheim Line, from corner to corner. The enemy is to the right of its way.
 #[derive(Debug, Deserialize)]
-struct Piece {
+struct PieceOfLine {
     corners: Vec<Place>,
     /// Concrete bunkers that stood here.
     bunkers: usize,
@@ -62,7 +68,7 @@ struct ByHand {
     names: Vec<Name>,
     /// Between Finland and the Soviet Union.
     border: Vec<Place>,
-    trenches: Vec<Piece>,
+    trenches: Vec<PieceOfLine>,
 }
 
 /// What was traced from the maps.
@@ -276,39 +282,60 @@ impl Isthmus {
             .any(|leg| is_cleared_by(leg, at))
     }
 
-    /// The trees in a square, by its south-western corner. The corner and the sides are in steps of 100
+    /// The trees in a square, by its south-western corner. The corner and the sides are in steps of 4
     /// metres.
     pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
         let grows =
             |at| Self::inside(at) == at && self.exactly(at) == Surface::Ground(Ground::Woods);
-        let mut trees = Vec::new();
-        for place in squares_in(corner, side) {
-            let its_own = Place {
-                east: place.east - self.by_hand.summa.east,
-                north: place.north - self.by_hand.summa.north,
-            };
-            if Terrain::inside(its_own.into()) == Point::from(its_own) {
-                trees.extend(
-                    Self::summa()
-                        .trees(its_own, SQUARE)
-                        .into_iter()
-                        .map(|tree| {
-                            let at = self.here(Point {
-                                east: -tree.x,
-                                north: tree.z,
-                            });
-                            Tree {
-                                x: -at.east,
-                                z: at.north,
-                                ..tree
-                            }
-                        }),
-                );
-            } else {
-                trees.extend(trees_where(place, SQUARE, grows));
-            }
+        // Summa lies in steps of 4 metres too, but its trees grow as they do on its own map.
+        let summa = self.by_hand.summa;
+        let is_summas = |at: Point| self.on_summas_map(at).1 == 0.0;
+        let mut trees = trees_where(corner, side, |at| !is_summas(at) && grows(at));
+        let its_own = Place {
+            east: corner.east - summa.east,
+            north: corner.north - summa.north,
+        };
+        let far = Point {
+            east: (its_own.east + side) as f32,
+            north: (its_own.north + side) as f32,
+        };
+        let is_there = far.east > 0.0
+            && far.north > 0.0
+            && its_own.east < Terrain::WIDTH
+            && its_own.north < Terrain::DEPTH;
+        if is_there {
+            let own = Self::summa().trees(its_own, side).into_iter();
+            let here = own.map(|tree| {
+                let at = self.here(Point {
+                    east: -tree.x,
+                    north: tree.z,
+                });
+                (at, tree.height)
+            });
+            // None stands in a brook.
+            trees.extend(here.filter(|(at, _)| grows(*at)).map(|(at, height)| Tree {
+                x: -at.east,
+                z: at.north,
+                height,
+            }));
         }
         trees
+    }
+
+    /// Where the trees stand that are a few metres from here.
+    fn trunks_around(&self, at: Point) -> Vec<Point> {
+        let cell = |metres: f32| (metres as i32).div_euclid(CELL) * CELL - CELL;
+        let corner = Place {
+            east: cell(at.east),
+            north: cell(at.north),
+        };
+        let trees = self.trees(corner, 3 * CELL).into_iter();
+        trees
+            .map(|tree| Point {
+                east: -tree.x,
+                north: tree.z,
+            })
+            .collect()
     }
 
     /// Where the houses in a square stand.
@@ -388,19 +415,8 @@ fn moved(at: Point, corner: Point) -> Point {
     }
 }
 
-/// Side of the squares that trees and ways are worked out in.
+/// Side of the squares that ways are worked out in.
 const SQUARE: i32 = 100;
-
-fn squares_in(corner: Place, side: i32) -> impl Iterator<Item = Place> {
-    assert!(corner.east % SQUARE == 0 && corner.north % SQUARE == 0 && side % SQUARE == 0);
-    let steps = move || (0..side).step_by(SQUARE as usize);
-    steps().flat_map(move |east| {
-        steps().map(move |north| Place {
-            east: corner.east + east,
-            north: corner.north + north,
-        })
-    })
-}
 
 fn is_in_square(at: Point, corner: Place, side: i32) -> bool {
     let within = |at: f32, from: i32| at >= from as f32 && at < (from + side) as f32;

@@ -2,6 +2,7 @@
 
 mod causes;
 mod crowd;
+mod isthmus;
 mod land;
 mod map;
 mod others;
