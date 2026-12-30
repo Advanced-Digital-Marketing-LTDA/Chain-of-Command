@@ -45,7 +45,7 @@ These are the values that the game aims for. They can be tuned, so no test check
 | All of a group falls, or a part of it in proportion | -100% |
 | The Soviets break through | -25% |
 | The enemy raids them | -15% |
-| Others in the group run | -12% |
+| Another platoon of the company runs | -12% |
 | A man falls within 10 m | -12% |
 | A man within 10 m runs | -6% |
 | A shell lands within 20 m | -2% |
