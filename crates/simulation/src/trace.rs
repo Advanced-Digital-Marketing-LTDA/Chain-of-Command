@@ -225,6 +225,9 @@ pub enum What {
     TakesPoint(Side, Place),
     DepotIsLost(Side, Place),
 
+    /// A company goes no further, because it was thrown back on its way.
+    StopsOnTheWay,
+
     /// Soviets.
     Plans,
     Arrives,
@@ -272,6 +275,8 @@ pub(crate) enum Thing {
     /// What lands among its men now, and which Soviets are close to it.
     UnderFire,
     Close,
+    /// Who was last close enough to hit someone there.
+    InReach,
     SovietShells,
     /// The player has just fallen, or taken over somewhere.
     PlayerFell,
@@ -292,6 +297,10 @@ pub(crate) enum Thing {
     Comfort(Who),
     /// What someone thinks of whoever leads them.
     Regard(Who),
+    /// What someone has answered, refused or written today that their superior judges them by.
+    Deeds(Who),
+    /// What their superior thinks of them.
+    Standing(Who),
     /// Why this telephone is dead.
     Wire(usize),
     /// Why someone's radio is dead.

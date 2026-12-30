@@ -708,7 +708,8 @@ impl War {
                 if let Some(led) = self.battle.led {
                     let squad = self.trace.squad(led);
                     let order = self.trace.why(Thing::Order(squad));
-                    self.trace.decides(now, squad, What::Answers(answer), order);
+                    let id = self.trace.decides(now, squad, What::Answers(answer), order);
+                    self.trace.is_also_because(Thing::Deeds(squad), id);
                 }
                 if answer == Answer::Obey {
                     let task = post.order(now).task;
@@ -1238,7 +1239,12 @@ impl War {
     /// The AI Platoon Leader has the platoon go back.
     fn goes_back(&mut self, is_ordered: bool) {
         let platoon = self.trace.platoon();
-        let why = [Thing::Order(platoon), Thing::Fight(platoon), Thing::Blows];
+        let why = [
+            Thing::Order(platoon),
+            Thing::Fight(platoon),
+            Thing::Blows,
+            Thing::Nerves(platoon),
+        ];
         let because = self.trace.why_all(why);
         let what = What::Withdraws { is_ordered };
         let id = self.trace.happens(self.steps, platoon, what, because);

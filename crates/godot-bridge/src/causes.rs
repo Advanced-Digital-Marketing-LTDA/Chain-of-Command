@@ -115,6 +115,7 @@ fn matter(what: What) -> &'static str {
         | What::Fears(..)
         | What::Stands(..)
         | What::Arrives
+        | What::StopsOnTheWay
         | What::GoesOver(_)
         | What::ComesOver { .. }
         | What::Joins(_)
@@ -404,6 +405,7 @@ fn words(what: What) -> String {
         What::Plans => "makes a plan for the day".into(),
         What::GoesBack => "is calm again and goes back to its post".into(),
         What::Arrives => "arrives".into(),
+        What::StopsOnTheWay => "is thrown back and goes no further".into(),
         What::GoesOver(to) => format!("goes over to Sector {}", to + 1),
         What::ComesOver { from, because } => format!(
             "comes over from Sector {}, where this was event #{}",
@@ -508,6 +510,23 @@ impl WarSession {
         });
         let newest = events.take(crate::whole(count));
         newest.map(|(id, _)| number(id)).collect()
+    }
+
+    /// Every link that the rules promise, and how it has done in this War.
+    #[func]
+    fn links(&self) -> Array<VarDictionary> {
+        let times = simulation::followed(self.session.sector().trace());
+        let links = simulation::expected().iter().zip(times);
+        let told = links.map(|(link, times)| {
+            vdict! {
+                "status" => times.status().name(),
+                "cause" => format!("{}: {}", link.from.name(), link.cause),
+                "effect" => format!("{}: {}", link.to.name(), link.effect),
+                "causes" => crate::count(times.causes),
+                "led_on" => crate::count(times.led_on),
+            }
+        });
+        told.collect()
     }
 
     #[func]

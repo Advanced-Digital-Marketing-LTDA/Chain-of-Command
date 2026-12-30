@@ -17,6 +17,7 @@ mod convoys;
 mod crew;
 mod day;
 mod dispatches;
+mod expected;
 mod footing;
 mod front;
 mod general;
@@ -76,6 +77,7 @@ pub use convoys::{SupplyReport, Truck};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
+pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};

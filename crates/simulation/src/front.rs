@@ -617,6 +617,7 @@ impl Front {
             _ => {}
         }
         self.war.battle.departed = Default::default();
+        self.with_the_trace(War::knows_its_radio);
         if !was_led {
             self.ranks_go_on();
         }

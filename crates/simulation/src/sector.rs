@@ -385,6 +385,7 @@ impl Sector {
             let mut because = night.clone();
             because.extend(self.trace.is_over(Thing::Losses(number)));
             self.regard_changes(number, before, &because);
+            self.standing_changes(number, before.standing, &night);
         }
         let day = self.happens(Who::General, What::DayBegins, night);
         self.trace.is_because(Thing::Day, [day]);
@@ -610,7 +611,9 @@ impl Sector {
             company.regard.hears_of_a_punishment(punishment, guilty);
         }
         self.regards_change(&before, &[id]);
+        let standing = self.relations.standing;
         self.relations.answers_for(punishment, guilty);
+        self.general_is_judged(standing, self.relations.standing, &[id]);
         self.hear_the_commanders();
         if self.units[unit].in_charge.refuses {
             // Those who lead it now do what it was told.
@@ -758,7 +761,8 @@ impl Sector {
         };
         self.verdict = Some(verdict);
         let tomorrow = self.relations.after(verdict);
-        self.general_is_judged(self.relations.standing, tomorrow.standing);
+        let day = self.trace.why(Thing::Day);
+        self.general_is_judged(self.relations.standing, tomorrow.standing, &day);
     }
 
     /// The Soviet commander reads what has arrived and decides. Their men write what they see.
@@ -833,7 +837,7 @@ impl Sector {
         self.move_the_soviets(seconds);
     }
 
-    fn move_the_finns(&mut self, seconds: f32) {
+    pub(crate) fn move_the_finns(&mut self, seconds: f32) {
         for index in 0..self.units.len() {
             let stance = self.units[index].stance;
             let gives_up = self.units[index].may_withdraw(self.steps);
@@ -848,6 +852,8 @@ impl Sector {
                 let id = self.happens(Who::Company(index), what, why);
                 self.company_moves(index, id);
                 if gives_up {
+                    let deeds = Thing::Deeds(Who::Company(index));
+                    self.trace.is_also_because(deeds, id);
                     self.report(index, Claim::Withdrawing, &[id]);
                 }
             }
@@ -863,9 +869,11 @@ impl Sector {
             if was_expected && !self.units[index].is_expected {
                 let company = Who::Company(index);
                 let post = self.trace.why(Thing::Post(company));
-                let arrival = self.happens(company, What::Arrives, post);
                 if is_in_position {
+                    let arrival = self.happens(company, What::Arrives, post);
                     self.report(index, Claim::InPosition, &[arrival]);
+                } else {
+                    self.stops_on_the_way(index, post);
                 }
             }
             let haste = |at| seconds * self.holders.haste(Side::Finns, at);
@@ -1018,7 +1026,7 @@ impl Sector {
             }
         }
         for (number, at) in hunted {
-            let because = self.finns_there(at);
+            let because = self.finns_who_meet(number, at);
             self.group_fares(number, &because);
         }
     }
@@ -1735,7 +1743,7 @@ impl Sector {
         }
         for index in 0..self.army.groups.len() {
             let group = &mut self.army.groups[index];
-            if group.fights || !within(group.at) {
+            if group.fights || !group.is_there() || !within(group.at) {
                 continue;
             }
             let (chance, before) = (chance(group), group.men);
@@ -2397,7 +2405,8 @@ impl Sector {
         } else {
             platoon.runs(RUNS);
             let platoon = who((unit, index));
-            let because = self.what_happened_to((unit, index));
+            let mut because = self.what_happened_to((unit, index));
+            because.extend(self.soviets_there(self.platoon((unit, index)).at));
             let id = self.happens(platoon, What::Runs, because);
             self.trace.is_because(Thing::Post(platoon), [id]);
         }

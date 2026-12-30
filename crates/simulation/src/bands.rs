@@ -543,7 +543,7 @@ impl Front {
                 let at = band.site.point(band.battle.fighters.remove(man).spot);
                 match who {
                     Who::Soviets(group) => {
-                        let mut because = self.sector.finns_there(at);
+                        let mut because = self.sector.finns_who_meet(group, at);
                         because.extend(&shells);
                         self.sector.soviet_falls(group, man - first, at, &because);
                     }
@@ -559,7 +559,8 @@ impl Front {
             tanks.retain(Tank::runs);
             let lost = before - tanks.len();
             if let Who::Soviets(group) = who {
-                let because = self.sector.finns_there(self.sector.soviets()[group].at);
+                let at = self.sector.soviets()[group].at;
+                let because = self.sector.finns_who_meet(group, at);
                 self.sector.tanks_are_lost(group, lost, &because);
             }
         }

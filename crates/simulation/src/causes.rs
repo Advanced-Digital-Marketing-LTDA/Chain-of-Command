@@ -18,6 +18,8 @@ use crate::{
 const A_CHANGE_OF_COMFORT: u32 = 5;
 /// Somebody this close to a place is the reason why others go there, in metres.
 const NEAR: f32 = 600.0;
+/// Tanks fire this far, in metres, and nobody fires farther.
+const IN_REACH: f32 = 1_000.0;
 
 type Which = (usize, usize);
 
@@ -108,11 +110,11 @@ impl Sector {
         id
     }
 
-    /// What the day has done to the Branch General's Standing.
-    pub(crate) fn general_is_judged(&mut self, before: i32, now: i32) {
+    /// What the day or a punishment has done to the Branch General's Standing.
+    pub(crate) fn general_is_judged(&mut self, before: i32, now: i32, because: &[EventId]) {
         if before != now {
-            let day = self.trace.why(Thing::Day);
-            self.happens(Who::General, What::Stands(before, now), day);
+            let because = because.iter().copied();
+            self.happens(Who::General, What::Stands(before, now), because);
         }
     }
 
@@ -198,18 +200,18 @@ impl Sector {
                 let platoon = Who::Platoon(unit, index);
                 let had_run = self.trace.has(Thing::Running(platoon));
                 let changed = self.platoon_fares((unit, index), &because);
+                let mut calm = Vec::from_iter(changed);
                 if back[unit].contains(&index) {
                     let ran = self
                         .trace
                         .why_all([Thing::Running(platoon), Thing::Post(platoon)]);
-                    self.happens(platoon, What::GoesBack, ran.into_iter().chain(changed));
+                    let id = self.happens(platoon, What::GoesBack, ran.into_iter().chain(changed));
+                    calm = vec![id];
                 }
                 if had_run && !self.units[unit].platoons[index].flees {
-                    self.trace
-                        .is_over(Thing::Running(Who::Platoon(unit, index)));
-                    let post = Thing::Post(Who::Platoon(unit, index));
-                    self.trace
-                        .is_because(post, changed.into_iter().chain(because.clone()));
+                    self.trace.is_over(Thing::Running(platoon));
+                    calm.extend(because.iter().copied());
+                    self.trace.is_because(Thing::Post(platoon), calm);
                 }
             }
         }
@@ -257,6 +259,9 @@ impl Sector {
         if self.units[unit].in_charge.since == now && now > 0 {
             let why = self.trace.why(Thing::Replacement(company));
             let id = self.happens(company, What::ReplacementArrives, why);
+            // Nobody answers for what the one before them did.
+            self.trace.is_over(Thing::Deeds(company));
+            self.trace.is_because(Thing::Standing(company), [id]);
             self.regard_changes(unit, before.regard, &[id]);
         }
         let engineers = self.units[unit].dispatches().engineers();
@@ -331,6 +336,7 @@ impl Sector {
             let because = self.trace.why(Thing::Regard(company)).into_iter();
             let id = self.happens(company, What::Refuses(task), because.chain([id]));
             self.trace.is_also_because(Thing::Order(company), id);
+            self.trace.is_also_because(Thing::Deeds(company), id);
             return;
         }
         match task {
@@ -362,6 +368,15 @@ impl Sector {
         self.trace.is_over(Thing::Losses(unit));
     }
 
+    /// A company doesn't get to where it was sent, because of what has thrown its platoons back.
+    pub(crate) fn stops_on_the_way(&mut self, unit: usize, mut because: Vec<EventId>) {
+        for index in 0..PLATOONS {
+            let platoon = Who::Platoon(unit, index);
+            because.extend(self.trace.why(Thing::Post(platoon)));
+        }
+        self.happens(Who::Company(unit), What::StopsOnTheWay, because);
+    }
+
     /// A company has written this Report.
     pub(crate) fn has_written(&mut self, unit: usize, number: usize, because: &[EventId]) {
         let company = Who::Company(unit);
@@ -382,6 +397,9 @@ impl Sector {
         let id = self.happens(company, what, causes);
         self.units[unit].dispatches_mut().report_is(number, id);
         self.trace.is_because(Thing::Wrote(company), [id]);
+        if report.is_lie {
+            self.trace.is_also_because(Thing::Deeds(company), id);
+        }
         if report.is_lost() {
             self.happens(company, What::ReportIsLost(report.written.claim), [id]);
         }
@@ -406,6 +424,18 @@ impl Sector {
                     self.trace.is_also_because(Thing::Sightings, id);
                 }
             }
+        }
+    }
+
+    /// What a company's superior thinks of its commander after this day.
+    pub(crate) fn standing_changes(&mut self, unit: usize, before: i32, day: &[EventId]) {
+        let company = Who::Company(unit);
+        let deeds = self.trace.is_over(Thing::Deeds(company));
+        let now = self.units[unit].regard.standing;
+        if before != now {
+            let because = day.iter().copied().chain(deeds);
+            let id = self.happens(company, What::Stands(before, now), because);
+            self.trace.is_because(Thing::Standing(company), [id]);
         }
     }
 
@@ -811,6 +841,13 @@ impl Sector {
             .why_all(nearest.map(|which| Thing::Post(who(which))))
     }
 
+    /// Why this group and the Finns nearest to this place have met.
+    pub(crate) fn finns_who_meet(&self, group: usize, place: Point) -> Vec<EventId> {
+        let mut because = self.finns_there(place);
+        because.extend(self.trace.why(Thing::Post(Who::Soviets(group))));
+        because
+    }
+
     /// Every minute: who has begun to lack something or to suffer from it, or doesn't any more.
     pub(crate) fn everyone_counts_their_goods(&mut self) {
         for unit in 0..self.units.len() {
@@ -1070,18 +1107,27 @@ impl Sector {
             return;
         }
         let here = self.platoon(which).at;
-        let near = (0..self.army.groups.len()).filter(|group| {
-            let group = &self.army.groups[*group];
-            group.is_there() && group.at.distance(here) <= NEAR
-        });
-        let posts = near.map(|group| Thing::Post(Who::Soviets(group)));
-        let because = self.trace.why_all(posts);
-        self.trace.is_because(Thing::Close, because);
+        let within = |metres: f32| {
+            let near = (0..self.army.groups.len()).filter(|group| {
+                let group = &self.army.groups[*group];
+                group.is_there() && group.at.distance(here) <= metres
+            });
+            self.trace
+                .why_all(near.map(|group| Thing::Post(Who::Soviets(group))))
+        };
+        let (close, in_reach) = (within(NEAR), within(IN_REACH));
+        self.trace.is_because(Thing::Close, close);
+        if !in_reach.is_empty() {
+            self.trace.is_because(Thing::InReach, in_reach);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Land;
     use crate::{Priority, SectorCommand};
@@ -1254,7 +1300,108 @@ mod tests {
             sector.soviets_are_close_to((1, 2));
             let close = sector.trace.why(Thing::Close);
             assert_eq!(close.contains(&post), is_close);
+            assert!(sector.trace.why(Thing::InReach).contains(&post));
         }
+        for soviets in &mut sector.army.groups {
+            soviets.at.north = here.north - IN_REACH - 1.0;
+        }
+        sector.soviets_are_close_to((1, 2));
+        let was = sector.trace.why(Thing::InReach);
+        assert!(
+            was.contains(&post),
+            "they were the last ones who could hit it"
+        );
+    }
+
+    proptest! {
+        /// Whatever their Standing was and is, a change comes of the day and of what they did since the
+        /// last time they were judged.
+        #[test]
+        fn a_commander_answers_once_for_what_they_did(
+            days in vec((0..=100_i32, 0..4_usize), 1..8),
+        ) {
+            let mut sector = sector();
+            for (was, deeds) in days {
+                let day = cause(&mut sector, Thing::Day);
+                let mut because = vec![day];
+                for _ in 0..deeds {
+                    let deed = sector.happens(COMPANY, What::Refuses(Task::Hold), [day]);
+                    sector.trace.is_also_because(Thing::Deeds(COMPANY), deed);
+                    because.push(deed);
+                }
+                let is = sector.units[1].regard.standing;
+                let known = sector.trace.len();
+                sector.standing_changes(1, was, &[day]);
+                if was == is {
+                    prop_assert_eq!(sector.trace.len(), known);
+                } else {
+                    prop_assert_eq!(since(&sector, known), [(COMPANY, What::Stands(was, is))]);
+                    prop_assert_eq!(causes_of_last(&sector), because);
+                    let (last, _) = sector.trace.all().last().unwrap();
+                    prop_assert_eq!(sector.trace.why(Thing::Standing(COMPANY)), [last]);
+                }
+            }
+        }
+    }
+
+    proptest! {
+        /// A company arrives if everybody does. If anyone was thrown back, that is why it goes no further.
+        #[test]
+        fn a_company_arrives_unless_someone_is_thrown_back(beaten in vec(any::<bool>(), PLATOONS)) {
+            let mut sector = sector();
+            sector.army.groups.clear();
+            let order = cause(&mut sector, Thing::Post(COMPANY));
+            let mut because = vec![order];
+            for (index, is_beaten) in beaten.iter().enumerate() {
+                because.push(cause(&mut sector, Thing::Post(Who::Platoon(1, index))));
+                let post = sector.units[1].posts[index];
+                let platoon = &mut sector.units[1].platoons[index];
+                platoon.way.clear();
+                (platoon.at, platoon.is_beaten) = (post, *is_beaten);
+            }
+            sector.units[1].is_expected = true;
+            let known = sector.trace.len();
+            sector.move_the_finns(1.0);
+            let ends = |it: &(Who, What)| matches!(it.1, What::Arrives | What::StopsOnTheWay);
+            let told: Vec<_> = since(&sector, known).into_iter().filter(ends).collect();
+            if beaten.contains(&true) {
+                prop_assert_eq!(told, [(COMPANY, What::StopsOnTheWay)]);
+                let all = sector.trace.all();
+                let stops = all.map(|it| it.1).find(|it| it.what == What::StopsOnTheWay);
+                prop_assert_eq!(&stops.unwrap().causes, &because);
+            } else {
+                prop_assert_eq!(told, [(COMPANY, What::Arrives)]);
+            }
+        }
+    }
+
+    #[test]
+    fn tanks_are_hunted_because_both_sides_are_where_they_are() {
+        let mut sector = sector();
+        let place = sector.platoon((1, 2)).at;
+        let platoon = cause(&mut sector, Thing::Post(who((1, 2))));
+        let group = cause(&mut sector, Thing::Post(Who::Soviets(0)));
+        assert_eq!(sector.finns_who_meet(0, place), [platoon, group]);
+    }
+
+    #[test]
+    fn shells_do_not_make_a_destroyed_group_retreat() {
+        let mut sector = sector();
+        let at = sector.army.groups[0].at;
+        for group in &mut sector.army.groups {
+            (group.men, group.tanks, group.doing, group.at) = (0, 0, Doing::Holding, at);
+        }
+        sector.command(SectorCommand::Shell(at.into()));
+        let begins_at = sector.guns.missions()[0].begins_at;
+        let known = sector.trace.len();
+        while sector.steps < begins_at + 2 * UnitBattle::PIECE {
+            sector.step();
+        }
+        let told = since(&sector, known);
+        let fired = |it: &(Who, What)| matches!(it.1, What::GunsFire(_));
+        assert!(told.iter().any(fired), "{told:?}");
+        let moved = |it: &(Who, What)| matches!(it.1, What::Moves(..));
+        assert!(!told.iter().any(moved), "{told:?}");
     }
 
     #[test]
