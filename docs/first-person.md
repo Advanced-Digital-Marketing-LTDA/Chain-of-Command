@@ -69,9 +69,10 @@ The table is calculated for -20 °C at sea level with the G7 drag curve. The hea
 - **Every weapon** that men carry follows this rule, not only the rifles.
 - **Friends:** a stray bullet hits whoever is in its way, on both sides. AI soldiers hold their fire while a friend is in the way.
 
+- **Hitting your own men** costs some Trust if it looks like an accident. Doing it again, or from close by, counts as murder. It depends on what others saw, and holds for AI soldiers too.
 - **Help for a private:** an AI Squad Leader calls out the distance with the Order to open fire. How close he gets depends on his skill, so he can be wrong.
 
-Andrew decided the last three on 30 December 2026.
+Andrew decided the last four on 30 December 2026.
 
 ## The real squad
 
@@ -87,6 +88,7 @@ Andrew decided the last three on 30 December 2026.
 - Everyone can run out of rounds. Once a man's pockets are empty, others bring him more, as long as his company has any. Between attacks, the whole platoon fills its pockets. [Logistics](logistics.md#what-the-pilot-uses) has the rules.
 - A bunker on the line has a cache: a Suomi with its magazines, two grenades and two charges against tanks. It is gone when the bunker is destroyed.
 - When a machine gunner falls, the nearest man of his squad within 6 metres takes over the gun.
+- **Planned:** each machine gunner gets an assistant, one of the men the squad already has. He stays close, learns half as fast and takes over first. Andrew decided this on 30 December 2026.
 
 **Grenades**
 
