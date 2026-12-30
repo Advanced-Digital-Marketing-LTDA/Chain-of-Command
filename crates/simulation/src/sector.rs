@@ -156,13 +156,25 @@ pub enum Victory {
     CalledOff,
 }
 
+/// How many shells of a shelling land in one piece of it, and on how large an area, in square metres.
+fn shells_in_a_piece() -> (f32, f32) {
+    let shells = Mission::SHELLS as f32 * UnitBattle::PIECE as f32 / Mission::LASTS as f32;
+    let area = std::f32::consts::PI * (Mission::REACH as f32).powi(2);
+    (shells, area)
+}
+
+/// Whether a place is hit by a shelling that is aimed at this one.
+fn is_hit_from(middle: Point) -> impl Fn(Point) -> bool {
+    move |at| at.distance(middle) <= Mission::REACH as f32
+}
+
 /// The sector's own artillery.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Guns {
     /// What is left.
     shells: usize,
     /// What they are told to fire on, in turn.
-    missions: Vec<Mission>,
+    pub(crate) missions: Vec<Mission>,
     finns_hit: usize,
 }
 
@@ -386,6 +398,7 @@ impl Sector {
             let mut because = night.clone();
             because.extend(self.trace.is_over(Thing::Losses(number)));
             self.regard_changes(number, before, &because);
+            self.standing_changes(number, before.standing, &night);
         }
         let day = self.happens(Who::General, What::DayBegins, night);
         self.trace.is_because(Thing::Day, [day]);
@@ -611,7 +624,9 @@ impl Sector {
             company.regard.hears_of_a_punishment(punishment, guilty);
         }
         self.regards_change(&before, &[id]);
+        let standing = self.relations.standing;
         self.relations.answers_for(punishment, guilty);
+        self.general_is_judged(standing, self.relations.standing, &[id]);
         self.hear_the_commanders();
         if self.units[unit].in_charge.refuses {
             // Those who lead it now do what it was told.
@@ -759,7 +774,8 @@ impl Sector {
         };
         self.verdict = Some(verdict);
         let tomorrow = self.relations.after(verdict);
-        self.general_is_judged(self.relations.standing, tomorrow.standing);
+        let day = self.trace.why(Thing::Day);
+        self.general_is_judged(self.relations.standing, tomorrow.standing, &day);
     }
 
     /// The Soviet commander reads what has arrived and decides. Their men write what they see.
@@ -834,24 +850,9 @@ impl Sector {
         self.move_the_soviets(seconds);
     }
 
-    fn move_the_finns(&mut self, seconds: f32) {
+    pub(crate) fn move_the_finns(&mut self, seconds: f32) {
         for index in 0..self.units.len() {
-            let stance = self.units[index].stance;
-            let gives_up = self.units[index].may_withdraw(self.steps);
-            if gives_up || self.units[index].stance != stance {
-                let why = [Thing::Order(Who::Company(index)), Thing::Losses(index)];
-                let why = self
-                    .trace
-                    .why_all(why.into_iter().take(1 + usize::from(gives_up)));
-                let what = What::Withdraws {
-                    is_ordered: !gives_up,
-                };
-                let id = self.happens(Who::Company(index), what, why);
-                self.company_moves(index, id);
-                if gives_up {
-                    self.report(index, Claim::Withdrawing, &[id]);
-                }
-            }
+            self.may_go_back(index);
             let waits = self.wait_for_the_others(index);
             for (platoon, waits) in self.units[index].platoons.iter_mut().zip(waits) {
                 if platoon.is_on_the_way() && !waits {
@@ -859,16 +860,7 @@ impl Sector {
                 }
                 platoon.digs(UnitBattle::PIECE);
             }
-            let was_expected = self.units[index].is_expected;
-            let is_in_position = self.units[index].takes_up_positions();
-            if was_expected && !self.units[index].is_expected {
-                let company = Who::Company(index);
-                let post = self.trace.why(Thing::Post(company));
-                let arrival = self.happens(company, What::Arrives, post);
-                if is_in_position {
-                    self.report(index, Claim::InPosition, &[arrival]);
-                }
-            }
+            self.may_arrive(index);
             let haste = |at| seconds * self.holders.haste(Side::Finns, at);
             for patrol in self.units[index].patrols_go_on(self.steps, haste) {
                 self.patrol_is_back(index, &patrol);
@@ -879,6 +871,46 @@ impl Sector {
                 let because = self.trace.why(Thing::Patrol(index));
                 self.report(index, Claim::PatrolMissing, &because);
             }
+        }
+    }
+
+    /// A company goes back when it is told to, or when it has had enough.
+    fn may_go_back(&mut self, index: usize) {
+        let stance = self.units[index].stance;
+        let gives_up = self.units[index].may_withdraw(self.steps);
+        if !gives_up && self.units[index].stance == stance {
+            return;
+        }
+        let company = Who::Company(index);
+        let why = [Thing::Order(company), Thing::Losses(index)];
+        let why = self
+            .trace
+            .why_all(why.into_iter().take(1 + usize::from(gives_up)));
+        let what = What::Withdraws {
+            is_ordered: !gives_up,
+        };
+        let id = self.happens(company, what, why);
+        self.company_moves(index, id);
+        if gives_up {
+            self.trace.is_also_because(Thing::Deeds(company), id);
+            self.report(index, Claim::Withdrawing, &[id]);
+        }
+    }
+
+    /// A company that was on its way takes up its positions, or is thrown back.
+    fn may_arrive(&mut self, index: usize) {
+        let was_expected = self.units[index].is_expected;
+        let is_in_position = self.units[index].takes_up_positions();
+        if !was_expected || self.units[index].is_expected {
+            return;
+        }
+        let company = Who::Company(index);
+        let post = self.trace.why(Thing::Post(company));
+        if is_in_position {
+            let arrival = self.happens(company, What::Arrives, post);
+            self.report(index, Claim::InPosition, &[arrival]);
+        } else {
+            self.stops_on_the_way(index, post);
         }
     }
 
@@ -1019,7 +1051,7 @@ impl Sector {
             }
         }
         for (number, at) in hunted {
-            let because = self.finns_there(at);
+            let because = self.finns_who_meet(number, at);
             self.group_fares(number, &because);
         }
     }
@@ -1385,9 +1417,8 @@ impl Sector {
                 let outcome = platoon.fights_on(now, fire, &mut self.random);
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (our_rounds, their_rounds) = fight.rounds_fired(platoon.men);
-                self.units[unit].stores.fires(our_rounds * fire.ours);
-                let soviets = &mut self.army.groups[group];
-                soviets.stores.fires(their_rounds * fire.theirs);
+                let (ours, theirs) = (our_rounds * fire.ours, their_rounds * fire.theirs);
+                self.rounds_are_fired((unit, index), group, ours, theirs);
                 let platoon = &mut self.units[unit].platoons[index];
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (men, tanks) = fight.soviets_left();
@@ -1691,7 +1722,7 @@ impl Sector {
         }
     }
 
-    fn fire_the_guns(&mut self) {
+    pub(crate) fn fire_the_guns(&mut self) {
         let now = self.steps;
         let ended = |mission: &Mission| now >= mission.begins_at + Mission::LASTS;
         self.guns.missions.retain(|mission| !ended(mission));
@@ -1702,14 +1733,21 @@ impl Sector {
         self.correct_the_fire(index);
         let mission = self.guns.missions[index];
         let fires = self.guns_fire(mission);
-        let shells = Mission::SHELLS as f32 * UnitBattle::PIECE as f32 / Mission::LASTS as f32;
-        let reach = Mission::REACH as f32;
-        let area = std::f32::consts::PI * reach.powi(2);
         let middle = Point::from(mission.at);
-        let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
-        let within = |at: Point| at.distance(middle) <= reach;
-        let lost = self.convoys.are_shelled(within, &mut self.random);
+        let lost = self
+            .convoys
+            .are_shelled(is_hit_from(middle), &mut self.random);
         self.trucks_are_lost(lost, &[fires]);
+        self.shells_fall_on_the_finns(middle, fires);
+        self.shells_fall_on_the_soviets(middle, fires);
+    }
+
+    /// What one piece of a shelling does to the Finns around where it is aimed.
+    fn shells_fall_on_the_finns(&mut self, middle: Point, fires: EventId) {
+        let now = self.steps;
+        let (shells, area) = shells_in_a_piece();
+        let within = is_hit_from(middle);
+        let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         let (mut fell, mut hit) = (Vec::new(), Vec::new());
         for (number, unit) in self.units.iter_mut().enumerate() {
             let mut killed_here = [(0, 1); PLATOONS];
@@ -1744,9 +1782,16 @@ impl Sector {
         for which in hit {
             self.trace.is_also_because(Thing::Fight(who(which)), fires);
         }
+    }
+
+    /// What one piece of a shelling does to the Soviets around where it is aimed.
+    fn shells_fall_on_the_soviets(&mut self, middle: Point, fires: EventId) {
+        let (shells, area) = shells_in_a_piece();
+        let within = is_hit_from(middle);
+        let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         for index in 0..self.army.groups.len() {
             let group = &mut self.army.groups[index];
-            if group.fights || !within(group.at) {
+            if group.fights || !group.is_there() || !within(group.at) {
                 continue;
             }
             let (chance, before) = (chance(group), group.men);
@@ -2260,10 +2305,13 @@ impl Sector {
     /// They have taken this many.
     pub(crate) fn takes_rounds(&mut self, (unit, index): (usize, usize), taken: Rations) {
         let company = &mut self.units[unit];
-        company.stores.fires(taken.ours as f32);
-        if let Some(fight) = &company.platoons[index].fight {
-            let group = &mut self.army.groups[fight.group];
-            group.stores.fires(taken.theirs as f32);
+        let (ours, theirs) = (taken.ours as f32, taken.theirs as f32);
+        match &company.platoons[index].fight {
+            Some(fight) => {
+                let group = fight.group;
+                self.rounds_are_fired((unit, index), group, ours, theirs);
+            }
+            None => company.stores.fires(ours),
         }
     }
 
@@ -2408,7 +2456,8 @@ impl Sector {
         } else {
             platoon.runs(RUNS);
             let platoon = who((unit, index));
-            let because = self.what_happened_to((unit, index));
+            let mut because = self.what_happened_to((unit, index));
+            because.extend(self.trace.why(Thing::InReach));
             let id = self.happens(platoon, What::Runs, because);
             self.trace.is_because(Thing::Post(platoon), [id]);
         }

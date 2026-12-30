@@ -5,7 +5,7 @@ use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::runners::Message;
 use crate::trace::{EventId, Shape, Thing, What, Who};
-use crate::{Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
+use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
 
 /// Something that a squad was told and what it told, before a step.
 pub(crate) struct SquadMail {
@@ -86,6 +86,10 @@ impl War {
         let id = self.happens(who, What::Runs, because);
         self.trace.is_because(running, [id]);
         self.trace.is_also_because(Thing::Blows, id);
+        if self.battle.led == Some(number) {
+            // Its leader answers for it.
+            self.trace.is_also_because(Thing::Deeds(who), id);
+        }
     }
 
     pub(crate) fn player_falls(&mut self, who: Who) {
@@ -103,9 +107,16 @@ impl War {
         let Some(verdict) = self.player_verdict() else {
             return;
         };
-        let day = [Thing::Wrote(who), Thing::Caught, Thing::Blows, Thing::Day];
+        let day = [
+            Thing::Wrote(who),
+            Thing::Deeds(who),
+            Thing::Caught,
+            Thing::Blows,
+            Thing::Day,
+        ];
         let mut because = self.trace.why_all(day);
         self.trace.is_over(Thing::Caught);
+        self.trace.is_over(Thing::Deeds(who));
         let relations = *self.player_relations();
         let (before, now) = (relations.standing, relations.after(verdict).standing);
         if before != now {
@@ -119,7 +130,11 @@ impl War {
 
     /// Something happens to the platoon in this fight.
     pub(crate) fn is_hit(&mut self, who: Who, what: What) -> EventId {
-        let because = self.under_fire();
+        let mut because = self.under_fire();
+        because.extend(self.trace.why(Thing::InReach));
+        if matches!(what, What::MenRun(_)) {
+            because.extend(self.trace.why(Thing::Nerves(who)));
+        }
         self.happens(who, what, because)
     }
 
@@ -179,9 +194,24 @@ impl War {
             self.happens(platoon, What::RadioWorks, because);
         } else {
             let mut because = self.under_fire();
-            because.extend(self.trace.why_all([Thing::Radio(platoon), Thing::Day]));
+            let Who::Company(unit) = self.trace.company() else {
+                unreachable!("a platoon belongs to a company");
+            };
+            let losses = Thing::Losses(unit);
+            because.extend(
+                self.trace
+                    .why_all([Thing::Radio(platoon), losses, Thing::Day]),
+            );
             let id = self.happens(platoon, What::RadioIsLost, because);
             self.trace.is_because(lost, [id]);
+        }
+    }
+
+    /// Whether the radio of the platoon that the player has just taken over still works.
+    pub(crate) fn knows_its_radio(&mut self) {
+        let is_known = self.trace.has(Thing::RadioLost(self.trace.platoon()));
+        if !self.radio_works() && !is_known {
+            self.radio_changes(false);
         }
     }
 
@@ -255,6 +285,13 @@ impl War {
         let id = self.trace.decides(now, platoon, what, also);
         self.dispatches_mut().report_is(number, id);
         self.trace.is_because(Thing::Wrote(platoon), [id]);
+        let is_against_it = matches!(
+            report.written.claim,
+            Claim::Received(Answer::Refuse | Answer::Improvise)
+        );
+        if report.is_lie || is_against_it {
+            self.trace.is_also_because(Thing::Deeds(platoon), id);
+        }
         self.report_may_be_lost(number);
     }
 
@@ -353,6 +390,9 @@ impl War {
                 };
                 let id = self.trace.decides(now, squad, what, []);
                 self.squad_post_mut().report_is(number, id);
+                if report.is_lie {
+                    self.trace.is_also_because(Thing::Deeds(squad), id);
+                }
             } else if report.arrives_at == Some(now) {
                 let what = What::ReportArrives(squad, report.news.claim);
                 let id = self.happens(platoon, what, report.event);
@@ -412,8 +452,10 @@ impl War {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::{Answer, Command, News, Post, Punishment, RadioHelp, Task, Verdict};
+    use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
 
     const US: Who = Who::Platoon(0, 0);
 
@@ -510,6 +552,47 @@ mod tests {
         assert_eq!(flee(&mut war, true), 1);
         assert_eq!(flee(&mut war, false), 1);
         assert_eq!(flee(&mut war, true), 2);
+    }
+
+    proptest! {
+        /// Whoever leads a squad answers for it if it runs, and for no other.
+        #[test]
+        fn squad_leaders_answer_for_their_own_squad(
+            led in proptest::option::of(0..4_usize),
+            runs in proptest::collection::btree_set(0..4_usize, 0..4),
+        ) {
+            let mut war = war();
+            war.battle.led = led;
+            war.squads_fare(&[]);
+            for man in &mut war.battle.fighters {
+                man.flees |= matches!(man.role, Role::Finn(squad) if runs.contains(&squad));
+            }
+            war.squads_fare(&[]);
+            prop_assert_eq!(events(&war, |it| it == What::Runs).len(), runs.len());
+            for squad in 0..4 {
+                let deeds = war.trace.why(Thing::Deeds(Who::Squad(0, 0, squad)));
+                let answers = led == Some(squad) && runs.contains(&squad);
+                prop_assert_eq!(deeds.len(), usize::from(answers));
+                prop_assert!(deeds.iter().all(|id| war.trace.get(*id).what == What::Runs));
+            }
+        }
+
+        /// However often the player takes the platoon over, a lost radio is noted once and a working
+        /// one never.
+        #[test]
+        fn a_new_leader_knows_whether_the_radio_works(is_lost: bool, times in 1..5) {
+            let mut war = war();
+            let losses = cause(&mut war, Thing::Losses(0));
+            for man in &mut war.battle.fighters {
+                man.fallen |= is_lost && man.radio_man;
+            }
+            for _ in 0..times {
+                war.knows_its_radio();
+            }
+            let lost = events(&war, |it| it == What::RadioIsLost);
+            prop_assert_eq!(lost.len(), usize::from(is_lost));
+            prop_assert!(lost.iter().all(|id| war.trace.get(*id).causes == [losses]));
+        }
     }
 
     #[test]

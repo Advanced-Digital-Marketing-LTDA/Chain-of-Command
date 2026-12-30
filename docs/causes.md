@@ -12,6 +12,18 @@ It is a tool for checking the game. It shows the truth, not what the player's Po
 
 An example from a battle: Soviet tanks shell a platoon of the 5th Company, it loses men and Morale, and at midnight the company's commander trusts the Branch General less. The shelling goes back to the plan of the Soviet commander on the first morning.
 
+## Every expected link
+
+[The list](expected-links.md) says what should lead to what, between which levels, and whether it does. The rules are in `crates/simulation/src/expected.rs`. Each link is
+
+- **working** when something came of the cause at least once,
+- **without effect** when the cause happened and nothing came of it, or
+- **never happened** when there was no cause.
+
+"Every link" in the game's Causes screen shows the same for the War that is played.
+
+The list grows with the game. Tests play battles and fail as soon as something happens for a reason that isn't on it, so whoever adds something to the game either finds a mistake or adds the link. The list in the docs comes from 30 battles, in which nobody, a Branch General, a Platoon Leader or a Squad Leader is the player, on one Sector or three.
+
 ## What is noted
 
 | Level | Events |

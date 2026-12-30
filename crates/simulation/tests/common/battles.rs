@@ -1,0 +1,268 @@
+//! Battles in which the player uses everything that each Post can do.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+use simulation::{
+    Alert, Answer, Claim, Command, Front, General, Judgement, News, Place, Priority, RadioHelp,
+    Seat, Sector, SectorCommand, Side, Task, Trace, War, WholeFront,
+};
+
+const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
+
+/// Who commands the Finns in a battle, and for how many days.
+#[derive(Clone, Copy)]
+pub enum Led {
+    /// The AI does everything.
+    ByNobody(u32),
+    /// The player attacks as the Branch General, and is hard on their commanders.
+    ByAGeneral(u32),
+    ByAPlatoonLeader(u32),
+    ByASquadLeader(u32),
+    /// The AI, in three Sectors next to each other.
+    SideBySide(u32),
+}
+
+/// Plays all of them, as many at once as there are cores. Returns what has happened in each Sector.
+pub fn play(battles: &[(Led, u64)]) -> Vec<Trace> {
+    let cores = thread::available_parallelism().map_or(1, usize::from);
+    let next = AtomicUsize::new(0);
+    let plays = || {
+        let mut traces = Vec::new();
+        while let Some((led, seed)) = battles.get(next.fetch_add(1, Ordering::Relaxed)) {
+            traces.extend(plays_one(*led, *seed));
+        }
+        traces
+    };
+    thread::scope(|scope| {
+        let crew: Vec<_> = (0..cores).map(|_| scope.spawn(plays)).collect();
+        let traces = crew.into_iter().map(|one| one.join().expect("it plays"));
+        traces.flatten().collect()
+    })
+}
+
+fn plays_one(led: Led, seed: u64) -> Vec<Trace> {
+    match led {
+        Led::ByNobody(days) => vec![by_nobody(seed, days)],
+        Led::ByAGeneral(days) => vec![by_a_general(seed, days)],
+        Led::ByAPlatoonLeader(days) => vec![by_a_leader(Front::new(seed), seed, days)],
+        Led::ByASquadLeader(days) => vec![by_a_leader(Front::of_a_squad_leader(seed), seed, days)],
+        Led::SideBySide(days) => side_by_side(seed, days),
+    }
+}
+
+fn by_nobody(seed: u64, days: u32) -> Trace {
+    let mut sector = Sector::new(seed);
+    let mut general = General::new(&mut sector);
+    for _ in 0..days {
+        while sector.ending().is_none() {
+            if sector.step().contains(&Alert::ReportArrived) {
+                general.reads(&mut sector);
+            }
+        }
+        if !sector.next_day() {
+            break;
+        }
+        general.plan_the_day(&mut sector);
+    }
+    sector.trace().clone()
+}
+
+fn by_a_general(seed: u64, days: u32) -> Trace {
+    let mut front = Front::of_a_general(seed);
+    for _ in 0..days {
+        while front.sector().ending().is_none() {
+            let steps = front.sector().steps();
+            if steps % HOUR == HOUR / 2 {
+                for command in every_hour(front.sector(), seed, seed + steps / HOUR) {
+                    front.command_sector(command);
+                }
+            }
+            front.step();
+        }
+        if !front.next_day() {
+            break;
+        }
+    }
+    front.sector().trace().clone()
+}
+
+/// Two companies go for the front of the Soviets or for what supplies them, or everyone goes back as far
+/// as they can. One other thing happens too.
+fn every_hour(sector: &Sector, seed: u64, hour: u64) -> Vec<SectorCommand> {
+    let unit = (hour % 9) as usize;
+    let theirs = sector
+        .holders()
+        .filter(|(point, holder)| (point.belongs_to, *holder) == (Side::Soviets, Side::Soviets));
+    let targets: Vec<Place> = theirs.map(|(point, _)| point.place).collect();
+    let target = match seed % 3 {
+        0 => targets.first(),
+        _ => targets.last(),
+    };
+    let Some(&target) = target else {
+        return Vec::new();
+    };
+    let at = sector.units()[unit].platoons()[0].place();
+    let other = match hour % 10 {
+        4..=8 => for_the_company(unit, hour),
+        _ => on_the_ground(unit, at, target, hour),
+    };
+    let attacks = |unit: usize| {
+        let task = match seed % 3 {
+            2 => Task::WithdrawTo(Place { north: 5_500, ..at }),
+            _ => Task::Attack(target),
+        };
+        order(unit % 9, task)
+    };
+    vec![attacks(unit + 1), attacks(unit + 4), other]
+}
+
+fn order(unit: usize, task: Task) -> SectorCommand {
+    SectorCommand::Order { unit, task }
+}
+
+/// What a General does for or to one company.
+fn for_the_company(unit: usize, hour: u64) -> SectorCommand {
+    let help = [RadioHelp::Radio, RadioHelp::RadioMan, RadioHelp::Both];
+    match hour % 10 {
+        4 => SectorCommand::SendEngineers(unit),
+        5 => SectorCommand::SendRadio(unit, help[unit % 3]),
+        6 => SectorCommand::Prioritise(unit, Priority::High),
+        7 => SectorCommand::RemoveCommander(unit),
+        _ if hour % 40 == 8 => SectorCommand::ExecuteCommander(unit),
+        _ => order(unit, Task::SendReport),
+    }
+}
+
+/// What a General has done somewhere near a company that is here, or at the target.
+fn on_the_ground(unit: usize, at: Place, target: Place, hour: u64) -> SectorCommand {
+    let to = |north: i32| Place {
+        north: at.north + north,
+        ..at
+    };
+    match hour % 10 {
+        0 => SectorCommand::Shell(target),
+        1 | 2 => order(unit, Task::Patrol(to(-900))),
+        3 => order(unit, Task::WithdrawTo(to(400))),
+        _ => order(
+            unit,
+            Task::SendPlatoon {
+                platoon: 0,
+                to: to(-300),
+                attacks: true,
+            },
+        ),
+    }
+}
+
+/// The player leads a platoon or a squad, and does something every ten minutes.
+fn by_a_leader(mut front: Front, seed: u64, days: u32) -> Trace {
+    for _ in 0..days {
+        while front.war().ending().is_none() {
+            front.step();
+            if front.war().battle().player().fallen && !front.replaces_the_fallen() {
+                break;
+            }
+            let steps = front.sector().steps();
+            if steps.is_multiple_of(HOUR / 6) {
+                let command = as_leader(&front, seed, steps / (HOUR / 6));
+                front.command(command);
+            }
+        }
+        if front.loses_the_post() {
+            front.starts_over();
+        }
+        if !front.next_day() {
+            break;
+        }
+    }
+    front.sector().trace().clone()
+}
+
+/// Everyone is honest and does as they are told, except for leaders with an odd seed from their second day
+/// on: they have to earn some Standing before they can lose it.
+fn as_leader(front: &Front, seed: u64, turn: u64) -> Command {
+    let is_honest = seed.is_multiple_of(2) || turn < 24 * 6;
+    match turn % 12 {
+        4..=6 | 10 | 11 => with_the_squads(front, turn, is_honest),
+        _ => with_the_company(front, turn, is_honest),
+    }
+}
+
+/// What a leader says to the squads.
+fn with_the_squads(front: &Front, turn: u64, is_honest: bool) -> Command {
+    let squad = match front.seat() {
+        Seat::Squad(_, _, squad) => squad,
+        _ => (turn % 5) as usize,
+    };
+    match turn % 12 {
+        4 => Command::Judge(squad, Judgement::Praise),
+        5 => Command::Judge(squad, Judgement::Blame),
+        6 => Command::CallSquad(squad),
+        10 => Command::HuntTank(squad),
+        _ if is_honest => Command::KeepDown(squad, false),
+        _ => Command::SendSquad(squad, front.war().battle().player().spot),
+    }
+}
+
+/// What a leader answers and writes to the company.
+fn with_the_company(front: &Front, turn: u64, is_honest: bool) -> Command {
+    match turn % 12 {
+        0 if is_honest => Command::Answer(Answer::Obey),
+        0 => Command::Answer(Answer::Refuse),
+        1..=3 => for_help(front, turn, is_honest),
+        _ => match for_things(front, turn, is_honest) {
+            Some(claim) => writes(claim, losses(front)),
+            None => with_the_squads(front, turn, is_honest),
+        },
+    }
+}
+
+/// The first three turns write about the fight itself.
+fn for_help(front: &Front, turn: u64, is_honest: bool) -> Command {
+    match (is_honest, turn % 12) {
+        (true, _) => writes(Claim::NeedHelp, losses(front)),
+        (false, 1) => writes(Claim::Holding, losses(front)),
+        (false, _) => writes(Claim::NeedHelp, losses(front) + 9),
+    }
+}
+
+/// What a leader asks for on this turn, if anything.
+fn for_things(front: &Front, turn: u64, is_honest: bool) -> Option<Claim> {
+    match turn % 12 {
+        7 if !is_honest || front.war().wire_cut_at().is_some() => Some(Claim::NeedEngineers),
+        8 => {
+            let help = front.war().radio_help();
+            let lie = (!is_honest).then_some(RadioHelp::Both);
+            let needed = help.or(lie).map(Claim::NeedRadio);
+            Some(needed.unwrap_or(Claim::NeedHelp))
+        }
+        9 if !is_honest => Some(Claim::NeedSupplies),
+        _ => None,
+    }
+}
+
+fn losses(front: &Front) -> usize {
+    let battle = front.war().battle();
+    match front.war().squad_post() {
+        Some(post) => post.losses(battle),
+        None => battle.losses(),
+    }
+}
+
+fn writes(claim: Claim, losses: usize) -> Command {
+    Command::Report {
+        news: News { claim, losses },
+        runners: 1,
+    }
+}
+
+fn side_by_side(seed: u64, days: u32) -> Vec<Trace> {
+    const SECTORS: usize = 3;
+    let mut front = WholeFront::new(seed, &WholeFront::side_by_side(SECTORS), None);
+    front.go_on(24 * HOUR * u64::from(days));
+    let traces = (0..SECTORS).map(|it| front.look_at(it, |sector| sector.trace().clone()));
+    traces
+        .map(|trace| trace.expect("nobody leads it"))
+        .collect()
+}
