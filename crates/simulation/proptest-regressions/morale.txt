@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 997f69daa9e5450bd2cd01fbcc363ceff76b98f116e5f8b24a763ec8de33694a # shrinks to it = Morale { left: 20.0, experience: 0.9999887, nerve: 0.8, met_tanks: false, abroad: false }, ((success, gives), (blow, _)) = ((Wins(0.0), 10.0), (Loses(0, 0), 0.0)), (losses, more) = (0.0, 0.0), others = 0
