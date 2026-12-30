@@ -857,7 +857,7 @@ fn walk_along(line: &[Point], mut metres: f32) -> Point {
     line[line.len() - 1]
 }
 
-pub(crate) fn every_metres(line: &[Point], step: f32) -> impl Iterator<Item = Point> {
+fn every_metres(line: &[Point], step: f32) -> impl Iterator<Item = Point> {
     let steps = (length(line) / step) as usize;
     (0..=steps).map(move |index| walk_along(line, index as f32 * step))
 }

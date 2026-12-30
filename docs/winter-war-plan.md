@@ -95,7 +95,7 @@ They change how men and tanks fight, so they come before the war is built on tha
 
 ### 5. The ground of the Isthmus
 
-The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Task: COC-88.
+The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Task: COC-88. [What it is made from and how it works](isthmus.md).
 
 - **Heights** come from the [Copernicus elevation model](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), one point every 30 metres. It was measured from 2010 on and includes treetops, so woods have to be taken off.
 - **Woods, swamps, roads, railways and villages** come from the Finnish [1:100,000 maps of 1928-51](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), which cover the whole Isthmus and Ladoga Karelia. The game gets its own drawing of them, not the scans.

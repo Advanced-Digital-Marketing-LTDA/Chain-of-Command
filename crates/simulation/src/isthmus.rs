@@ -20,6 +20,7 @@ use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
 use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
 use lines::{Lines, Places};
 use packed::{Covers, Heights};
+use way::Ways;
 
 pub use map::{Inks, Sheet};
 pub use piece::{Paint, Piece};
@@ -92,7 +93,7 @@ pub struct Isthmus {
     houses: Places,
     bunkers: Vec<Stands>,
     parts: Vec<Strongpoint>,
-    squares: OnceLock<Vec<Ground>>,
+    ways: OnceLock<Ways>,
 }
 
 /// Where a bunker stands, and where its men look, as a bearing in radians to the right of north.
@@ -189,7 +190,7 @@ impl Isthmus {
             houses: Places::new(traced.houses.iter().map(|at| (*at).into()).collect()),
             bunkers,
             parts,
-            squares: OnceLock::new(),
+            ways: OnceLock::new(),
             by_hand,
         }
     }
@@ -414,9 +415,6 @@ fn moved(at: Point, corner: Point) -> Point {
         north: corner.north + at.north,
     }
 }
-
-/// Side of the squares that ways are worked out in.
-const SQUARE: i32 = 100;
 
 fn is_in_square(at: Point, corner: Place, side: i32) -> bool {
     let within = |at: f32, from: i32| at >= from as f32 && at < (from + side) as f32;

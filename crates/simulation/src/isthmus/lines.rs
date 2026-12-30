@@ -1,6 +1,6 @@
 //! Roads, trenches and houses, kept by where they are, so that only those around a point are looked at.
 
-use crate::terrain::{along, is_near};
+use crate::terrain::is_near;
 use crate::{Isthmus, Place, Point};
 
 use super::is_in_square;
@@ -102,18 +102,6 @@ impl Lines {
     pub fn is_near(&self, at: Point, within: f32) -> bool {
         self.legs_around(at).any(|leg| is_near(&leg, at, within))
     }
-
-    /// The nearest point of a line, if one could be within 60 metres.
-    pub fn nearest(&self, at: Point) -> Option<Point> {
-        let on_them = self.legs_around(at).map(|leg| {
-            let (metres, away) = along(&leg, at);
-            let part = metres / leg[0].distance(leg[1]);
-            (away, leg[0].towards(leg[1], part))
-        });
-        on_them
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, point)| point)
-    }
 }
 
 #[derive(Debug)]
@@ -151,6 +139,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::terrain::along;
 
     /// A corner of the map or the middle of it, where cells have all their neighbours or lack some.
     fn regions() -> impl Strategy<Value = Point> {
@@ -205,10 +194,6 @@ mod tests {
                 let away = |line: &Vec<Point>| along(line, at).1;
                 let nearest = all.iter().map(away).fold(f32::INFINITY, f32::min);
                 prop_assert_eq!(lines.is_near(at, within as f32), nearest <= within as f32);
-                if nearest <= 60.0 {
-                    let found = lines.nearest(at).expect("there is one").distance(at);
-                    prop_assert!((found - nearest).abs() < 0.1, "{} {}", found, nearest);
-                }
             }
         }
 

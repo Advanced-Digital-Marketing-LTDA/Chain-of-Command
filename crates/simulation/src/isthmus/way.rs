@@ -1,19 +1,20 @@
-//! The fastest way over the Isthmus for someone on skis.
+//! The fastest way over the Isthmus for someone on skis: along the roads, and over the ground between them.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 
-use crate::terrain::{Mover, every_metres};
+use crate::terrain::Mover;
 use crate::{Ground, Isthmus, Place, Point};
 
-use super::SQUARE;
-
+/// Side of the squares that the ground between the roads is looked at in, in metres.
+const SQUARE: i32 = 100;
 const COLUMNS: usize = (Isthmus::WIDTH / SQUARE) as usize;
 const ROWS: usize = (Isthmus::DEPTH / SQUARE) as usize;
+const SQUARES: usize = COLUMNS * ROWS;
 
 fn square_at(at: Point) -> usize {
-    let Place { east, north } = Isthmus::inside(at).into();
-    (north / SQUARE) as usize * COLUMNS + (east / SQUARE) as usize
+    let Point { east, north } = Isthmus::inside(at);
+    (north as i32 / SQUARE) as usize * COLUMNS + (east as i32 / SQUARE) as usize
 }
 
 fn middle_of(square: usize) -> Point {
@@ -28,75 +29,129 @@ pub(super) fn pace(ground: Ground) -> f32 {
     ground.pace(Mover::Skis).expect("skis go everywhere")
 }
 
-impl Isthmus {
-    /// What each square is mostly covered with, or a road if one goes through it.
-    fn squares(&self) -> &[Ground] {
-        self.squares.get_or_init(|| {
-            let mostly = |square| self.mostly(middle_of(square));
-            let mut squares: Vec<Ground> = (0..COLUMNS * ROWS).map(mostly).collect();
-            for road in self.roads.all() {
-                for at in every_metres(road, 25.0) {
-                    squares[square_at(at)] = Ground::Road;
+/// Where one can go from where. The squares come first, by their number, and then the points of the roads.
+#[derive(Debug, Default)]
+pub struct Ways {
+    /// How fast one is in each square, off the roads.
+    paces: Vec<f32>,
+    roads: Vec<Point>,
+    /// The next points on the road from each of its points.
+    along: Vec<Vec<usize>>,
+    /// The points in each square that has any.
+    in_square: HashMap<usize, Vec<usize>>,
+}
+
+impl Ways {
+    fn new(isthmus: &Isthmus) -> Self {
+        let pace_in = |square| pace(isthmus.mostly(middle_of(square)));
+        let mut ways = Self {
+            paces: (0..SQUARES).map(pace_in).collect(),
+            ..Self::default()
+        };
+        // Roads that meet have a point in common.
+        let mut numbers = HashMap::new();
+        let mut number = |ways: &mut Self, at: Point| {
+            let its_own = Place::from(at);
+            *numbers
+                .entry((its_own.east, its_own.north))
+                .or_insert_with(|| {
+                    let number = SQUARES + ways.roads.len();
+                    ways.roads.push(at);
+                    ways.along.push(Vec::new());
+                    ways.in_square
+                        .entry(square_at(at))
+                        .or_default()
+                        .push(number);
+                    number
+                })
+        };
+        for road in isthmus.roads.all() {
+            for leg in road.windows(2) {
+                let count = (leg[0].distance(leg[1]) / SQUARE as f32).ceil().max(1.0);
+                let mut before = number(&mut ways, leg[0]);
+                for step in 1..=count as usize {
+                    let next = number(&mut ways, leg[0].towards(leg[1], step as f32 / count));
+                    ways.along[before - SQUARES].push(next);
+                    ways.along[next - SQUARES].push(before);
+                    before = next;
                 }
             }
-            squares
-        })
+        }
+        ways
     }
 
-    /// The fastest way there, along the roads where there are any, ending exactly at `to`.
+    fn at(&self, number: usize) -> Point {
+        if number < SQUARES {
+            middle_of(number)
+        } else {
+            self.roads[number - SQUARES]
+        }
+    }
+
+    /// Everywhere one can go to from here at once, and how many seconds it takes.
+    fn from(&self, here: usize) -> Vec<(usize, f32)> {
+        let at = self.at(here);
+        let away = |there: usize| at.distance(self.at(there));
+        if here >= SQUARES {
+            let square = square_at(at);
+            let along = self.along[here - SQUARES].iter();
+            let along = along.map(|next| (*next, away(*next) / pace(Ground::Road)));
+            return along
+                .chain([(square, away(square) / self.paces[square])])
+                .collect();
+        }
+        let across = beside(here).map(|next| {
+            let half = away(next) / 2.0;
+            (next, half / self.paces[here] + half / self.paces[next])
+        });
+        let roads = self.in_square.get(&here).into_iter().flatten();
+        let roads = roads.map(|road| (*road, away(*road) / self.paces[here]));
+        across.chain(roads).collect()
+    }
+}
+
+impl Isthmus {
+    /// The fastest way there, along the roads where that is faster, ending exactly at `to`.
     pub fn way(&self, from: Point, to: Point) -> Vec<Point> {
-        let squares = self.squares();
+        let ways = self.ways.get_or_init(|| Ways::new(self));
         let to = Self::inside(to);
         let (start, goal) = (square_at(from), square_at(to));
-        let fastest = pace(Ground::Road);
         let end = middle_of(goal);
-        let left = |square| middle_of(square).distance(end) / fastest;
+        let left = |here| ways.at(here).distance(end) / pace(Ground::Road);
         // Times are never negative, and so their bits are in the same order as they are.
-        let first = |takes: f32, square: usize| Reverse((takes.to_bits(), square));
-        let mut takes = vec![f32::INFINITY; squares.len()];
-        let mut before = vec![start; squares.len()];
+        let first = |takes: f32, here: usize| Reverse((takes.to_bits(), here));
+        let count = SQUARES + ways.roads.len();
+        let mut takes = vec![f32::INFINITY; count];
+        let mut before = vec![start; count];
         let mut open = BinaryHeap::from([first(left(start), start)]);
-        let mut is_done = vec![false; squares.len()];
+        let mut is_done = vec![false; count];
         takes[start] = 0.0;
-        while let Some(Reverse((_, square))) = open.pop() {
-            if square == goal {
+        while let Some(Reverse((_, here))) = open.pop() {
+            if here == goal {
                 break;
             }
-            if std::mem::replace(&mut is_done[square], true) {
+            if std::mem::replace(&mut is_done[here], true) {
                 continue;
             }
-            for next in beside(square) {
-                let far = middle_of(square).distance(middle_of(next)) / 2.0;
-                let step = far / pace(squares[square]) + far / pace(squares[next]);
-                if takes[square] + step < takes[next] {
-                    takes[next] = takes[square] + step;
-                    before[next] = square;
+            for (next, step) in ways.from(here) {
+                if takes[here] + step < takes[next] {
+                    takes[next] = takes[here] + step;
+                    before[next] = here;
                     open.push(first(takes[next] + left(next), next));
                 }
             }
         }
+        // From the middle of one square to another, without those of the first and the last.
         let mut way = vec![to];
-        let mut square = goal;
-        while square != start {
-            square = before[square];
-            if square != start {
-                way.push(self.on_the_road(square));
+        let mut here = goal;
+        while here != start {
+            here = before[here];
+            if here != start {
+                way.push(ways.at(here));
             }
         }
         way.reverse();
         way
-    }
-
-    /// The middle of a square, or the road through it.
-    fn on_the_road(&self, square: usize) -> Point {
-        let middle = middle_of(square);
-        if self.squares()[square] != Ground::Road {
-            return middle;
-        }
-        let nearest = self.roads.nearest(middle);
-        nearest
-            .filter(|at| square_at(*at) == square)
-            .unwrap_or(middle)
     }
 }
 
