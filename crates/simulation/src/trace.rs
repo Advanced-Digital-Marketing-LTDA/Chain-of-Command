@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
 use crate::{
-    Answer, Claim, Command, Ending, Good, Place, Priority, Punishment, RadioHelp, Side, SquadTask,
-    Task, Victory,
+    Answer, Claim, Command, Ending, Good, JobKind, Place, Priority, Punishment, RadioHelp, Side,
+    SquadTask, Task, Victory,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -173,6 +173,13 @@ pub enum What {
     },
     Disobeys,
     LeaderFalls,
+    /// The player's Squad Leader sends them off on their own, and they do it or don't.
+    SendsOnAJob(JobKind),
+    DoesAJob(JobKind),
+    DodgesAJob(JobKind),
+    /// The player leaves their squad, or runs from the enemy.
+    Wanders,
+    RunsFromTheEnemy,
     SendsAPatrol(Place),
     PatrolRaids(usize),
     PatrolIsCaught(usize),

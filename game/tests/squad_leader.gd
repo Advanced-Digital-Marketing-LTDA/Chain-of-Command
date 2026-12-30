@@ -117,7 +117,9 @@ func play() -> void:
 	check(war.reports()[-1].is_lie and war.reports()[-1].written_losses == losses + 1, "a Report to the Platoon Leader can be a lie")
 
 	await press_key(KEY_TAB)
-	check(war.post() == "general", "Tab goes on to the General")
+	check(war.post() == "soldier" and war.own_squad() == own, "Tab goes on to a soldier of the same squad")
+	await press_key(KEY_TAB)
+	check(war.post() == "general", "and then to the General")
 	var time := war.unix_time()
 	await press_key(KEY_TAB)
 	check(war.post() == "platoon_leader" and war.unix_time() == time, "and then to the Platoon Leader")

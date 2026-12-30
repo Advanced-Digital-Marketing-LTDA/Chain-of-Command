@@ -4,6 +4,7 @@
 use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::runners::Message;
+use crate::soldier::SoldierNews;
 use crate::trace::{EventId, Shape, Thing, What, Who};
 use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
 
@@ -92,6 +93,31 @@ impl War {
         }
     }
 
+    /// What a soldier does about what is wanted of them, and what comes of it.
+    pub(crate) fn soldier_has_done(&mut self, news: SoldierNews) {
+        let Some(squad) = self.battle.served_in() else {
+            return;
+        };
+        let squad = self.trace.squad(squad);
+        if let SoldierNews::Sent(job) = news {
+            let day = self.trace.why(Thing::Day);
+            self.happens(squad, What::SendsOnAJob(job), day);
+            return;
+        }
+        let what = match news {
+            SoldierNews::Sent(_) => unreachable!("handled above"),
+            SoldierNews::Done(job) => What::DoesAJob(job),
+            SoldierNews::Dodged(job) => What::DodgesAJob(job),
+            SoldierNews::Wandered => What::Wanders,
+            SoldierNews::Ran => What::RunsFromTheEnemy,
+        };
+        // Whatever they do by themselves is their own choice.
+        self.trace.acts_as_the_player();
+        let id = self.trace.decides(self.steps(), squad, what, []);
+        self.trace.has_acted();
+        self.trace.is_also_because(Thing::Deeds(squad), id);
+    }
+
     pub(crate) fn player_falls(&mut self, who: Who) {
         let id = self.is_hit(who, What::LeaderFalls);
         self.trace.is_because(Thing::PlayerFell, [id]);
@@ -100,7 +126,7 @@ impl War {
     /// What the day has done to the player's Standing, and how they are punished.
     pub(crate) fn player_is_judged(&mut self) {
         let platoon = self.trace.platoon();
-        let (who, superior) = match self.battle.led {
+        let (who, superior) = match self.battle.players_squad() {
             Some(led) => (self.trace.squad(led), platoon),
             None => (platoon, Who::General),
         };

@@ -22,7 +22,7 @@ const TOO_AFRAID_TO_REFUSE: i32 = 50;
 const LIES_ABOVE: i32 = 20;
 
 /// Below this Standing, a superior may punish someone who did nothing wrong.
-const LOW: i32 = 40;
+pub(crate) const LOW: i32 = 40;
 const HIGH: i32 = 65;
 /// How much each lie or disobedience adds to the chance of the next punishment.
 const RISK_OF_AN_OFFENCE: f32 = 0.4;
@@ -397,6 +397,7 @@ impl Relations {
             Deed::Improvised => -16,
             Deed::RefusedOpenly => -12,
             Deed::DisobeyedInSecret => -22,
+            Deed::Ran | Deed::Wandered => unreachable!("only a soldier does that"),
         };
         let standing = deed - 8 * few(roll_call.lies) - 4 * few(roll_call.ignored_demands);
         let left = if self.has_to_earn_it {
@@ -472,6 +473,7 @@ impl RollCall {
     pub(crate) fn disobeyed(&self) -> bool {
         match self.deed {
             Deed::Obeyed | Deed::MenRan => false,
+            Deed::Ran | Deed::Wandered => true,
             Deed::Improvised => !self.reason_served,
             Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
         }
@@ -871,7 +873,7 @@ mod tests {
             let disobeyed = match day.deed {
                 Deed::Obeyed | Deed::MenRan => false,
                 Deed::Improvised => !day.reason_served,
-                Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
+                Deed::RefusedOpenly | Deed::DisobeyedInSecret | Deed::Ran | Deed::Wandered => true,
             };
             prop_assert_eq!(day.disobeyed(), disobeyed);
             prop_assert_eq!(day.offences(), day.lies + usize::from(disobeyed));
