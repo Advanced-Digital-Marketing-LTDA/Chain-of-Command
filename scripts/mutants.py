@@ -34,8 +34,8 @@ MACHINES = 256
 MACHINES_FOR_A_SAMPLE = 16
 # What moves people, names them, or takes them away.
 CRITICAL = re.compile(r"""
-    ^crates/simulation/src/(people|ranks|footwork)\.rs:
-    | (\ in\ |\ replace\ )(
+    (^crates/simulation/src/(people|ranks|footwork)\.rs:)
+    | ((\ in\ |\ replace\ )(
         Battle::(move_everyone|names|has_gone_on|loses_one_who_left|man_joins|a_band_moves)
         | Fighter::(move_towards|drawn_at)
         | Tank::(drawn_at|leaves)
@@ -45,7 +45,7 @@ CRITICAL = re.compile(r"""
         | TheDead::\w+
         | Front::(leaves_\w+|bands_lose_their_fallen|band_goes_back|replaces_the_fallen|wrecks|others_dead)
         | Sector::(wrecks|dead|dead_mut)
-    )\b""", re.VERBOSE)
+    )\b)""", re.VERBOSE)
 SURVIVORS = Path(".cargo/known-survivors.txt")
 # What cargo-mutants calls each result, and what the proof format calls it.
 OUTCOMES = {"CaughtMutant": "caught", "MissedMutant": "survived", "Timeout": "timeout", "Unviable": "build_error"}
@@ -60,6 +60,7 @@ JUDGE = Path("test-lock/plugins/test-lock/run.py")
 # Which test caught each mutant of the last nightly run, by the mutant's key.
 CAUGHT_BY = Path("caught-by.json")
 TEST_SETTINGS = ".config/nextest.toml"
+NAMES_A_TEST = re.compile(r"test\(=[\w:]+\)( \|)?")
 
 
 def now():
@@ -125,8 +126,12 @@ def source_of(test, read):
 
 
 def changed_tests(tests, before, after, settings):
-    """Those that are not what they were. `settings` are the lines of the tests' settings that have changed,
-    because those can leave a test out."""
+    """Those that are not what they were. `settings` are the lines that are new in the tests' settings. One that
+    only names a test changes that test, and any other can change every test."""
+    lines = [line[1:].strip() for line in settings.splitlines()]
+    if any(line and not line.startswith("#") and not NAMES_A_TEST.fullmatch(line) for line in lines):
+        return set(tests)
+
     def is_changed(test):
         name = re.escape(test.partition(" ")[2])
         return source_of(test, before) != source_of(test, after) or re.search(rf"=(simulation::)?{name}\)", settings)
@@ -141,7 +146,7 @@ def must_stay_caught(caught_by):
         return lambda path: git("show", f"{commit}:{path}") if path in files else ""
 
     diff = git("diff", "--unified=0", "HEAD^1", "HEAD", "--", TEST_SETTINGS)
-    settings = "\n".join(line for line in diff.splitlines() if line.startswith("+"))
+    settings = "\n".join(line for line in diff.splitlines() if re.match(r"\+(?!\+\+ )", line))
     changed = changed_tests(set(caught_by.values()), at("HEAD^1"), at("HEAD"), settings)
     return {key for key, test in caught_by.items() if test in changed}
 

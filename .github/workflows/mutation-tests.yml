@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  # To read which test caught each mutant of the last nightly run.
-  actions: read
 
 env:
   # Compiling a mutant takes 5 seconds this way instead of 60. Cargo compiles everything anew on GitHub unless
@@ -25,6 +23,10 @@ jobs:
   # Which mutants are going to be tested is written down before any of them is, and the run is judged
   # against that list.
   plan:
+    permissions:
+      contents: read
+      # To read which test caught each mutant of the last nightly run.
+      actions: read
     runs-on: ubuntu-24.04
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
@@ -155,9 +157,9 @@ jobs:
           path: results
       - run: ./scripts/mutants.py score | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
-      # Only a run on main is read by later pull requests.
+      # Only a run on main is read by later pull requests, and only one that passed leaves a record.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && inputs.mutants == 'all' }}
+        if: inputs.mutants == 'all'
         with:
           name: caught-by
           path: caught-by.json

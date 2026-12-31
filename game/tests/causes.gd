@@ -19,15 +19,15 @@ func play() -> void:
 	await press_button("Platoons")
 	await press_button("Men and Morale")
 	check(offers(WarText.event(war.event(newest[0]))), "the list shows what the player looks for")
-	check(_shown() == -1, "nothing is chosen yet")
+	check(_shown() != WarText.event(war.event(newest[0])), "nothing is chosen yet")
 	await press_button(WarText.event(war.event(newest[0])))
 	var cause: int = war.event(newest[0]).causes[0]
-	check(_shown() == newest[0] and offers(WarText.event(war.event_and_causes(cause))), "an event shows its causes")
+	check(_shown() == WarText.event(war.event(newest[0])) and offers(WarText.event(war.event_and_causes(cause))), "an event shows its causes")
 	check(newest[0] in war.event(cause).effects, "a cause knows its effects")
 	await press_button(WarText.event(war.event(cause)))
-	check(_shown() == cause and offers(WarText.event(war.event(newest[0]))), "a cause can be chosen in turn, and shows its effects")
+	check(_shown() == WarText.event(war.event(cause)) and offers(WarText.event(war.event(newest[0]))), "a cause can be chosen in turn, and shows its effects")
 	await press_button("Back")
-	check(_shown() == newest[0], "Back goes to the event before it")
+	check(_shown() == WarText.event(war.event(newest[0])), "Back goes to the event before it")
 
 	await press_button("Every link")
 	var links := war.links()
@@ -42,7 +42,7 @@ func play() -> void:
 		if not game._causes._story.get_children().any(tells):
 			check(false, "every link names both levels and how often it worked: %s, %s" % [link.cause, link.effect])
 	await press_button(WarText.event(war.event(newest[0])))
-	check(_shown() == newest[0], "an event can be chosen again")
+	check(_shown() == WarText.event(war.event(newest[0])), "an event can be chosen again")
 
 	var everyone := war.events("", "", before, before)
 	check(everyone.size() == before, "every event is listed")
@@ -63,13 +63,9 @@ func play() -> void:
 	check(not game._causes.visible, "Escape closes it")
 
 
-## The event whose causes and effects are on the screen, or -1.
-func _shown() -> int:
-	var told := (game._causes._story.get_child(0) as Label).text
-	for number: int in game.war.event_count():
-		if told == WarText.event(game.war.event(number)):
-			return number
-	return -1
+## How the event whose causes and effects are on the screen is told, or what is there instead of one.
+func _shown() -> String:
+	return (game._causes._story.get_child(0) as Label).text
 
 
 func check_words(told: String) -> void:

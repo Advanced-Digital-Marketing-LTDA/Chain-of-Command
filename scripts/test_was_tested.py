@@ -25,12 +25,13 @@ class Problems(unittest.TestCase):
     @given(proofs())
     def test_code_that_passed_every_check_is_proven(self, proof):
         tree, run, jobs = proof
-        self.assertEqual(was_tested.problems(tree, tree, run, jobs), [])
+        self.assertEqual(was_tested.problems(tree, {tree}, run, jobs), [])
 
-    @given(proofs(), trees)
-    def test_other_code_than_was_tested_is_never_proven(self, proof, other):
+    @given(proofs(), st.sets(trees))
+    def test_other_code_than_was_tested_is_never_proven(self, proof, others):
         tree, run, jobs = proof
-        self.assertEqual(was_tested.problems(other, tree, run, jobs) == [], other == tree)
+        self.assertNotEqual(was_tested.problems(tree, others - {tree}, run, jobs), [])
+        self.assertEqual(was_tested.problems(tree, others | {tree}, run, jobs), [])
 
     @given(proofs(), st.data())
     def test_a_check_that_did_not_pass_or_never_ran_is_named(self, proof, data):
@@ -42,7 +43,7 @@ class Problems(unittest.TestCase):
         else:
             broken = data.draw(st.sampled_from(its))
             jobs = [{**job, "conclusion": data.draw(bad)} if index == broken else job for index, job in enumerate(jobs)]
-        found = was_tested.problems(tree, tree, run, jobs)
+        found = was_tested.problems(tree, {tree}, run, jobs)
         self.assertEqual(len(found), 1)
         self.assertIn(needed, found[0])
 
@@ -50,7 +51,7 @@ class Problems(unittest.TestCase):
     def test_a_run_that_is_missing_unfinished_or_failed_proves_nothing(self, proof, conclusion, status):
         tree, _, jobs = proof
         for run in (None, {"status": status, "conclusion": None}, {"status": "completed", "conclusion": conclusion}):
-            self.assertNotEqual(was_tested.problems(tree, tree, run, jobs), [])
+            self.assertNotEqual(was_tested.problems(tree, {tree}, run, jobs), [])
 
 
 if __name__ == "__main__":

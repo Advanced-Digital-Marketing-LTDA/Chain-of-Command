@@ -224,6 +224,13 @@ class ChangedTests(unittest.TestCase):
         found = mutants.changed_tests({test}, lambda path: "same", lambda path: "same", settings)
         self.assertEqual(found == {test}, test.partition(" ")[2] == left_out.partition(" ")[2])
 
+    @given(st.sets(st.sampled_from(sorted(KILLERS))), st.sampled_from(["test(/^ranks::/) |", "binary(front) |",
+           "test(=ranks::one) | test(~two)", "fail-fast = false", 'slow-timeout = "1s"']), st.booleans())
+    def test_settings_that_do_more_than_name_a_test_change_every_test(self, tests, line, is_comment):
+        settings = f"+    {'# ' * is_comment}{line}"
+        found = mutants.changed_tests(tests, lambda path: "same", lambda path: "same", settings)
+        self.assertEqual(found, set() if is_comment else tests)
+
 
 class Score(unittest.TestCase):
     @settings(max_examples=60, deadline=None)
