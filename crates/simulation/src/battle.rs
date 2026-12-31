@@ -479,7 +479,7 @@ pub struct Battle {
     pub(crate) fighters: Vec<Fighter>,
     pub(crate) tanks: Vec<Tank>,
     pub(crate) works: Works,
-    tasks: Vec<Task>,
+    pub(crate) tasks: Vec<Task>,
     /// Which squads keep down instead of shooting.
     pub(crate) down: Vec<bool>,
     /// Which squads stay ready but don't shoot.

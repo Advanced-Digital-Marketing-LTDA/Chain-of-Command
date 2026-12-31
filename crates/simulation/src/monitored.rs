@@ -317,7 +317,9 @@ fn plays(mut front: Front, commands: fn(&mut Front, u64), hour: u64, pieces: u64
 
 fn goes_on(front: &mut Front) {
     front.step();
-    if front.sector.ending().is_some() {
+    // For a player, the day is also over once the own platoon has lost its line.
+    let is_over_for_the_player = front.is_led() && front.war().ending().is_some();
+    if front.sector.ending().is_some() || is_over_for_the_player {
         front.next_day();
     }
 }

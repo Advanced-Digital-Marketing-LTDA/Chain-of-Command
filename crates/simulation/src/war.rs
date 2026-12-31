@@ -552,7 +552,9 @@ impl War {
 
     /// The AI Platoon Leader has the platoon take up its line here.
     pub(crate) fn takes_up_the_line(&mut self) {
+        let before = self.battle.tasks.clone();
         self.battle.takes_up_the_line();
+        self.squads_are_told(&before);
     }
 
     /// The player as the leader of a squad, while they are one.

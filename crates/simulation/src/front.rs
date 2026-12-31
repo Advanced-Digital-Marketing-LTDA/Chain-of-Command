@@ -1261,7 +1261,7 @@ impl Front {
             if ground != self.site {
                 self.goes_to(ground);
             }
-            self.war.takes_up_the_line();
+            self.with_the_trace(War::takes_up_the_line);
             self.is_lined_up = true;
         }
     }

@@ -1,13 +1,14 @@
 //! What the platoon that is fought man by man writes into the trace. None of this changes anything in the
 //! battle.
 
+use crate::battle::Task;
 use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::own_men::OwnMan;
 use crate::runners::Message;
 use crate::soldier::SoldierNews;
 use crate::trace::{EventId, Shape, Thing, What, Who};
-use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
+use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, SquadTask, War};
 
 /// Something that a squad was told and what it told, before a step.
 pub(crate) struct SquadMail {
@@ -424,6 +425,22 @@ impl War {
         }
     }
 
+    /// The Platoon Leader has told the squads to do something else than this. It is noted once for all of them.
+    pub(crate) fn squads_are_told(&mut self, before: &[Task]) {
+        let now = self.battle.tasks.iter().zip(before);
+        let places = now.filter(|(now, before)| now != before);
+        let Some(there) = places.filter_map(|(now, _)| now.place()).next() else {
+            return;
+        };
+        let platoon = self.trace.platoon();
+        let because = self.trace.why_all([
+            Thing::Order(platoon),
+            Thing::Post(platoon),
+            Thing::Fight(platoon),
+        ]);
+        self.happens(platoon, What::TellsSquad(SquadTask::Hold(there)), because);
+    }
+
     /// Whatever has been said between the player's squad and its Platoon Leader since then.
     pub(crate) fn squad_has_mail(&mut self, before: &SquadMail) {
         let (Some(post), Some(led)) = (self.squad_post(), self.battle.led) else {
@@ -625,6 +642,28 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn squads_that_take_up_another_line_are_told_to_and_those_who_are_there_arent(
+            moved in proptest::collection::vec(any::<bool>(), 4),
+            (x, z) in (-20.0..20.0_f32, 1.0..20.0_f32),
+        ) {
+            let mut war = war();
+            war.takes_up_the_line();
+            let why = cause(&mut war, Thing::Order(US));
+            for (task, moved) in war.battle.tasks.iter_mut().zip(&moved) {
+                if let (true, Some(there)) = (moved, task.place()) {
+                    *task = crate::battle::Task::Hold(crate::Spot::new(there.x + x, there.z + z));
+                }
+            }
+            let told = |war: &War| events(war, |it| matches!(it, What::TellsSquad(_)));
+            let before = told(&war).len();
+            war.takes_up_the_line();
+            let (id, event) = last(&war);
+            let is_told = moved.contains(&true);
+            prop_assert_eq!(told(&war).len() - before, usize::from(is_told));
+            prop_assert!(!is_told || (told(&war).contains(&id) && event.causes == [why]));
+        }
+
         /// Whoever leads a squad answers for it if it runs, and for no other.
         #[test]
         fn squad_leaders_answer_for_their_own_squad(
