@@ -89,14 +89,6 @@ fn average(results: &[Result]) -> Result {
     }
 }
 
-/// How far the average of so few battles can be off by chance, in 19 of 20 cases.
-fn chance(results: &[Result], of: fn(&Result) -> f64) -> f64 {
-    let count = results.len() as f64;
-    let mean = results.iter().map(of).sum::<f64>() / count;
-    let squares: f64 = results.iter().map(|it| (of(it) - mean).powi(2)).sum();
-    2.0 * (squares / (count - 1.0) / count).sqrt()
-}
-
 #[test]
 fn both_methods_give_the_same_winner_and_losses() {
     const WARS: u64 = 28;
@@ -124,15 +116,12 @@ fn both_methods_give_the_same_winner_and_losses() {
         .map(|(seed, fight)| result(seed as u64, *fight))
         .collect();
     let simple = average(&simple);
-    // The losses may differ by 15%, and by what the few battles in full detail are off by chance.
-    let close = |of: fn(&Result) -> f64| {
-        (of(&full) - of(&simple)).abs() <= of(&full) * 0.15 + chance(&results, of)
-    };
+    let close = |full: f64, simple: f64| (full - simple).abs() <= full * 0.15;
     assert!(
         (full.held - simple.held).abs() <= 0.15
-            && close(|it| it.finns)
-            && close(|it| it.soviets)
-            && close(|it| it.tanks),
+            && close(full.finns, simple.finns)
+            && close(full.soviets, simple.soviets)
+            && close(full.tanks, simple.tanks),
         "{full:.2?} {simple:.2?}"
     );
 }
