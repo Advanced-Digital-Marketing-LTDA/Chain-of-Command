@@ -37,12 +37,8 @@ The dismissal of a character from their Post by a superior. The player continues
 _Avoid_: Firing, demotion, game over
 
 **Theater**:
-A region in which a War is fought, with its own countries, terrain and branches of the armed forces. The Winter War is the first Theater.
-_Avoid_: Map, front, expansion
-
-**Battlefield**:
-A place within the Theater where the lower Posts fight in person.
-_Avoid_: Level, map, arena
+A region in which a War is fought, with its own countries, terrain and branches of the armed forces. The Winter War is the first Theater. Its ground has no borders inside, so every Post fights on the same ground.
+_Avoid_: Battlefield, map, front, arena, expansion
 
 **Sector**:
 The part of the front that a Division General commands now, with its Units, their artillery and the ground they are on. It moves with the division when the front moves. A whole front is many of them [side by side](docs/sectors.md).

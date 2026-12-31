@@ -42,7 +42,7 @@ Build the simulation core: fixed time steps, a stored random seed, pause, fast-f
 
 ### 3. Drawing test
 
-Put 40 Finns, 150 Soviets and 5 tanks on a snowy, wooded Battlefield, all moving. Trees and other repeated scenery use [MultiMesh split into chunks](https://forum.godotengine.org/t/multimesh-vs-renderingserver-meshinstances-for-an-extremely-high-number-of-instances/143319), so the engine can skip what is off screen.
+Put 40 Finns, 150 Soviets and 5 tanks on a snowy, wooded piece of ground, all moving. Trees and other repeated scenery use [MultiMesh split into chunks](https://forum.godotengine.org/t/multimesh-vs-renderingserver-meshinstances-for-an-extremely-high-number-of-instances/143319), so the engine can skip what is off screen.
 
 **Done when:** it holds 60 frames per second on Andrew's machine.
 

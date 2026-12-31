@@ -154,7 +154,7 @@ A player who becomes someone else and then this soldier again on the same day st
 
 ## Runners you can see
 
-Runners are real men who run across the Battlefield: from Headquarters to the platoons, from a platoon to its squads, and back. The player sees them come and go, and sees when one is killed.
+Runners are real men who run across the Sector: from Headquarters to the platoons, from a platoon to its squads, and back. The player sees them come and go, and sees when one is killed.
 
 - One from Headquarters comes into sight 60 metres behind the Platoon Leader. Farther back, his way is [calculated](orders-and-reports.md).
 - One who has brought an Order waits 30 seconds for a Report to take back.

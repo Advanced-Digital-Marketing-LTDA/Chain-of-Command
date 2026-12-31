@@ -14,6 +14,7 @@ The pilot is being built one step at a time. So far you can play the battle for 
 - [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
+- [The ground of the Isthmus](docs/isthmus.md): what it is made from, and how to walk over it
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
 - [Models and sounds](docs/assets.md): every asset, with its source and license
@@ -90,6 +91,15 @@ As the Branch General:
 | Left click, or arrow keys and Enter | Pick the place |
 | Esc | Pick no place after all |
 
+On a walk over the Isthmus:
+
+| Key | Does |
+| --- | --- |
+| W, A, S, D | Ski |
+| M | Open or close the big map. A click on it starts a march there. So do the arrow keys and Enter; Page Up and Page Down zoom. |
+| `-`, `=` | Slow down or speed up time, from 1× to 240× |
+| Esc | Leave |
+
 Everything else has a button on screen.
 
 ## Build and run
@@ -103,4 +113,4 @@ You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/down
 
 Every pull request also builds both games, which can be downloaded from its Checks page.
 
-All rights reserved. Art and sound in this repo are CC0 (public domain) only.
+All rights reserved. Art and sound in this repo are CC0 (public domain) only. The ground of the Isthmus is made from maps and measurements of others, [named here](docs/isthmus.md#sources).
