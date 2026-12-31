@@ -111,7 +111,7 @@ The cause didn't happen in any of these battles.
 | Tank company: shell infantry | Soviet group: lose Morale | 0 of 0 |
 | Tank company: shell infantry | Soviet group: go back | 0 of 0 |
 
-## Working: 382
+## Working: 383
 
 Something came of it at least once.
 
@@ -244,8 +244,8 @@ Something came of it at least once.
 | Platoon: attacks | Platoon: loses men or Morale | 664 of 697 |
 | Platoon: attacks | Platoon: the fight ends | 665 of 697 |
 | Platoon: loses men | Platoon: men run | 4137 of 12102 |
-| Platoon: loses Morale | Platoon: men run | 7965 of 30786 |
-| Platoon: loses Morale | Platoon: surrenders when it is surrounded | 301 of 30786 |
+| Platoon: loses Morale | Platoon: men run | 7966 of 30791 |
+| Platoon: loses Morale | Platoon: surrenders when it is surrounded | 301 of 30791 |
 | Platoon: loses men | Company: goes back without an Order | 1828 of 12102 |
 | Platoon: loses men | Company: its commander's Trust changes | 1803 of 12102 |
 | Platoon: loses men | Company: writes how many | 7025 of 12102 |
@@ -302,11 +302,12 @@ Something came of it at least once.
 | Platoon: new men arrive | Platoon: there are more of them | 23 of 23 |
 | Platoon: new men arrive | Squad: gets some of them | 23 of 23 |
 | Platoon: goes back | Platoon: writes about it | 21 of 28 |
-| Squad: loses men | Platoon: loses them too | 686 of 686 |
-| Squad: loses Morale | Platoon: loses Morale too | 1461 of 3655 |
-| Squad: loses men or Morale | Squad: runs | 350 of 7156 |
-| Squad: loses men or Morale | Platoon: goes back | 19 of 7156 |
-| Squad: loses men or Morale | Platoon: writes about it | 190 of 7156 |
+| Squad: loses men | Platoon: loses them too | 693 of 693 |
+| Squad: loses Morale | Platoon: loses Morale too | 1478 of 3677 |
+| Squad: loses men or Morale | Squad: runs | 353 of 7193 |
+| Squad: loses men or Morale | Platoon: men run | 246 of 7193 |
+| Squad: loses men or Morale | Platoon: goes back | 19 of 7193 |
+| Squad: loses men or Morale | Platoon: writes about it | 190 of 7193 |
 | Squad: runs | Platoon: fewer are left to fight | 50 of 60 |
 | Squad: an Order arrives | Squad: its leader answers | 13 of 38 |
 | Squad: its leader answers | Squad: their Standing changes | 51 of 132 |
@@ -400,7 +401,7 @@ Something came of it at least once.
 | Company: writes a Report | Company: writes again when nothing new has happened | 34135 of 52923 |
 | Company: goes back | Platoon: those who ran come back to it | 69 of 277 |
 | Company: goes back | Platoon: its leader tells the squads | 5 of 277 |
-| Platoon: gains Morale | Platoon: goes back to its post | 1288 of 23368 |
+| Platoon: gains Morale | Platoon: goes back to its post | 1288 of 23372 |
 | Platoon: loses men | Platoon: the radio or its man is lost | 569 of 12102 |
 | Platoon: is attacked | Platoon: gains Morale while it holds | 685 of 9553 |
 | Platoon: is attacked | Platoon: men run | 1230 of 9553 |
@@ -418,7 +419,7 @@ Something came of it at least once.
 | Platoon: a fight ends | Soviet group: their tanks shell someone else | 88 of 9768 |
 | Platoon: surrenders | Platoon: others in the company lose Morale | 58 of 103 |
 | Platoon: another leader takes over | Squad: gets another leader too | 34 of 75 |
-| Squad: loses men or Morale, or recovers | Platoon: so does the platoon | 3612 of 7156 |
+| Squad: loses men or Morale, or recovers | Platoon: so does the platoon | 3647 of 7193 |
 | Platoon: its leader lies | Branch General: punishes them | 36 of 195 |
 | Squad: its leader lies | Platoon: punishes them | 17 of 94 |
 | Squad: its leader answers an Order | Platoon: punishes them | 7 of 132 |
@@ -458,7 +459,7 @@ Something came of it at least once.
 | Platoon: is attacked | Platoon: surrenders when it is surrounded | 50 of 9553 |
 | Platoon: loses men | Platoon: surrenders when it is surrounded | 245 of 12102 |
 | Platoon: loses men | Platoon: goes back | 100 of 12102 |
-| Platoon: loses Morale | Platoon: goes back | 99 of 30786 |
+| Platoon: loses Morale | Platoon: goes back | 99 of 30791 |
 | Platoon: is attacked | Platoon: goes back | 21 of 9553 |
 | Platoon: attacks | Platoon: goes back | 6 of 697 |
 | Soviet group: lose men or Morale | Soviet group: surrender when they are surrounded | 22 of 33893 |

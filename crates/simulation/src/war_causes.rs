@@ -230,6 +230,12 @@ impl War {
         because.extend(self.trace.why(Thing::InReach));
         if matches!(what, What::MenRun(_)) {
             because.extend(self.trace.why(Thing::Nerves(who)));
+            // What has just shaken their squads isn't noted for the whole platoon yet.
+            for number in 0..self.battle.squads() {
+                if self.battle.men_running(number) > 0 {
+                    because.extend(self.trace.why(Thing::Nerves(self.trace.squad(number))));
+                }
+            }
         }
         self.happens(who, what, because)
     }
@@ -691,6 +697,32 @@ mod tests {
     }
 
     proptest! {
+        /// Only what shook the platoon and the squads whose men run is why they do.
+        #[test]
+        fn men_run_because_of_what_shook_their_squads(
+            running in proptest::collection::vec(any::<bool>(), 4), shaken in proptest::collection::vec(any::<bool>(), 4),
+            is_platoon_shaken: bool,
+        ) {
+            let mut war = war();
+            war.squads_fare(&[]);
+            let mut expected = Vec::new();
+            if is_platoon_shaken {
+                expected.push(cause(&mut war, Thing::Nerves(US)));
+            }
+            for (squad, (runs, is_shaken)) in running.iter().zip(&shaken).enumerate() {
+                if *is_shaken {
+                    let id = cause(&mut war, Thing::Nerves(Who::Squad(0, 0, squad)));
+                    expected.extend(runs.then_some(id));
+                }
+                let his = Role::Finn(squad);
+                war.battle.fighters.iter_mut().find(|man| man.role == his).unwrap().flees = *runs;
+            }
+            let ran = war.is_hit(US, What::MenRun(1));
+            let mut causes = war.trace.get(ran).causes.clone();
+            causes.sort();
+            prop_assert_eq!(causes, expected);
+        }
+
         #[test]
         fn whoever_leads_a_platoon_or_squad_that_is_wiped_out_answers_for_the_lost_fight(
             squad in proptest::option::of(0..4_usize), seed: u64,
