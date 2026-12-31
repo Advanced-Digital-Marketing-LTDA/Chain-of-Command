@@ -418,11 +418,9 @@ impl Battle {
         let gets_there_in = |moved: f32| {
             muzzle.load.takes(muzzle.spot.distance(after(moved))) * War::STEPS_PER_SECOND as f32
         };
-        let mut moved = 0.0;
-        while gets_there_in(moved) > moved + 1.0 {
-            moved += 1.0;
-        }
-        let there = after(moved);
+        let mut steps = (0..=u16::MAX).map(f32::from);
+        let moved = steps.find(|moved| gets_there_in(*moved) <= moved + 1.0);
+        let there = after(moved.expect("no bullet flies for so long"));
         let metres = muzzle.spot.distance(there).max(HIS_OWN);
         let hits = random.chance(falls * HITS);
         let (feet, head) = at.reaches;
