@@ -1306,6 +1306,23 @@ mod tests {
             prop_assume!(front.player_at().distance(at) > REAL_WITHIN + 100.0);
             prop_assert_eq!(is_real, reaches);
         }
+
+        #[test]
+        fn once_the_player_commands_the_sector_it_works_out_everything_that_lent_tanks_do(
+            tanks in 1..20_usize,
+        ) {
+            let mut front = A_NEIGHBOUR.clone();
+            front.sector.is_lent_tanks(tanks, front.neighbours[0].site.line().into());
+            front.looks_for_bands();
+            front.step();
+            let is_real = |front: &Front| {
+                front.sector.real.contains(&(Side::Finns, front.sector.number_of_tanks(0)))
+            };
+            prop_assert!(is_real(&front));
+            front.take(Seat::BranchGeneral);
+            front.step();
+            prop_assert!(!is_real(&front));
+        }
     }
 
     proptest! {

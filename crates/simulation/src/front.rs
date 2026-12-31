@@ -1102,11 +1102,20 @@ impl Front {
         if self.sector.is_day_over() {
             return Vec::new();
         }
+        self.tells_who_is_real();
         let alerts = self.sector.step();
         self.others_go_along();
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
+    }
+
+    /// Tanks that are real fire man by man. The sector works out what the others do, also once the player has
+    /// gone.
+    fn tells_who_is_real(&mut self) {
+        if !self.sector.tank_companies.is_empty() {
+            self.sector.real = self.bands.iter().map(Band::name).collect();
+        }
     }
 
     /// The sector counts whoever has come to the platoon.
@@ -1164,9 +1173,7 @@ impl Front {
     }
 
     fn step_the_sector(&mut self) {
-        if !self.sector.tank_companies.is_empty() {
-            self.sector.real = self.bands.iter().map(Band::name).collect();
-        }
+        self.tells_who_is_real();
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }

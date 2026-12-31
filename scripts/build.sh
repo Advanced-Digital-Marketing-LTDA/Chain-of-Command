@@ -29,9 +29,10 @@ done
 if [[ "${1-}" != --no-checks ]]; then
 	for test in "${checks[@]}"; do
 		# A failed check exits with an error, and what it said has to be shown first.
-		log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1) || true
+		failed=
+		log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1) || failed=yes
 		echo "$log"
-		if ! grep -qx "PASSED" <<<"$log" || grep -q "SCRIPT ERROR" <<<"$log"; then
+		if [[ "$failed" ]] || ! grep -qx "PASSED" <<<"$log" || grep -q "SCRIPT ERROR" <<<"$log"; then
 			echo "The $test test failed." >&2
 			exit 1
 		fi
