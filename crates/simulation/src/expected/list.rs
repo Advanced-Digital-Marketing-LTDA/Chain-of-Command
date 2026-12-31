@@ -444,6 +444,7 @@ pub(super) static LINKS: &[Expected] = links![
     Platoon: "goes back to its post" (is!(What::GoesBack)) => Platoon: "attacks" (is!(What::Attacks(_)));
     Platoon: "goes back to its post" (is!(What::GoesBack)) => SovietCommander: "a truck is lost" (is!(What::TruckIsLost(_)));
     Company: "goes back" (is!(What::Withdraws { .. })) => SovietCommander: "a truck is lost" (is!(What::TruckIsLost(_)));
+    Platoon: "runs" (is!(What::Runs)) => SovietCommander: "a truck is lost where the men come to rest" (is!(What::TruckIsLost(_)));
     Platoon: "runs" (is!(What::Runs)) => Platoon: "takes a Strategic Point that is empty" (is!(What::TakesPoint(..)));
     Platoon: "gets supplies" (is!(What::IsSupplied { .. })) => Platoon: "its leader asks for more" (is!(What::Writes { .. }));
     Platoon: "attacks" (is!(What::Attacks(_))) => Platoon: "men run" (is!(What::MenRun(_) | What::Runs));

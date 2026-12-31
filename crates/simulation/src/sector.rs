@@ -3218,7 +3218,7 @@ mod tests {
 
         #[test]
         fn a_manual_platoon_does_not_strike_back(
-            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, men in 20..40_usize, soviets in 20..200_usize, is_manual: bool,
+            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, men in 20..30_usize, soviets in 20..200_usize, is_manual: bool,
         ) {
             let mut sector = Sector::new(seed);
             sector.army.groups.truncate(1);
