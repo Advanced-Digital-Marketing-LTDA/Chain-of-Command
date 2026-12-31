@@ -4219,6 +4219,104 @@ mod tests {
             proptest::prop_assert_eq!(spots(&battle.departed.tanks), tanks);
         }
 
+        /// Those who go on or never got here are as many as before, however many fell in earlier attacks.
+        #[test]
+        fn whoever_leaves_a_platoon_alone_is_still_as_strong(
+            seed in 0..64_u64,
+            attacks in proptest::collection::vec(
+                ((1..40_usize, 0..4_usize), 0..40_usize, 0..4_usize, proptest::prelude::any::<bool>()), 1..4,
+            ),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(1, 0, random);
+            for (now, ((men, tanks), fall, burn, gets_here)) in (0..).zip(attacks) {
+                battle.will_be_attacked(now, Attackers::new(men, tanks));
+                if gets_here {
+                    battle.step(now, random);
+                    let its = battle.fighters.iter_mut();
+                    let its = its.filter(|man| man.role.is_soviet() && !man.fallen);
+                    its.take(fall).for_each(|man| man.fallen = true);
+                    let its = battle.tanks.iter_mut().filter(|tank| tank.runs());
+                    its.take(burn).for_each(Tank::is_stopped);
+                }
+                let left = battle.wave_left();
+                battle.is_left_alone();
+                proptest::prop_assert_eq!(battle.wave_left(), left);
+                proptest::prop_assert!(!battle.is_attacked());
+            }
+        }
+
+        /// Soviets leave the battle behind the line or back in their woods, and nobody else does. They all
+        /// turn back once too many have fallen or nobody on foot is left, and the attack is beaten once
+        /// their tanks are gone too. Outside the sector a new wave comes then, until the last one has come.
+        #[test]
+        fn an_attack_goes_on_until_it_is_beaten_and_everyone_who_leaves_goes_on_elsewhere(
+            (seed, sent) in (0..64_u64, 1..WAVES + 1),
+            (men, tanks) in (1..30_usize, 0..3_usize),
+            all in proptest::collection::vec(
+                (proptest::prop_oneof![
+                    -EDGE - 5.0..-EDGE + 5.0,
+                    -EDGE..BEHIND_THE_LINE,
+                    BEHIND_THE_LINE - 5.0..BEHIND_THE_LINE + 10.0,
+                ], 0.0..1.0_f32, proptest::prelude::any::<bool>()),
+                100,
+            ),
+            falls in proptest::prop_oneof![0.0..1.0_f32, proptest::prelude::Just(1.0)],
+            tanks_are_gone in proptest::prelude::any::<bool>(),
+            in_the_sector in proptest::prelude::any::<bool>(),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(men, tanks, random);
+            battle.step(0, random);
+            (battle.in_the_sector, battle.waves_sent) = (in_the_sector, sent);
+            for (number, (man, (z, luck, goes_home))) in battle.fighters.iter_mut().zip(&all).enumerate() {
+                man.person = Person::of(number as u64);
+                man.spot.z = *z;
+                if man.role.is_soviet() {
+                    man.role = Role::Soviet(sent - 1);
+                    (man.fallen, man.goes_home) = (*luck < falls, *goes_home);
+                }
+            }
+            if tanks_are_gone {
+                battle.tanks.iter_mut().for_each(Tank::leaves);
+            }
+            let before = battle.clone();
+            let mut events = Vec::new();
+            battle.settle_wave(&mut events);
+
+            let its = before.fighters.iter().filter(|man| man.role.is_soviet());
+            let fallen = its.clone().filter(|man| man.fallen).count();
+            let is_broken = fallen * MEN_IN_A_WAVE >= men * WAVE_BREAKS_AT;
+            let is_past = |man: &Fighter| man.spot.z > BEHIND_THE_LINE;
+            let leaves = |man: &&Fighter| {
+                let is_home = (man.goes_home || is_broken) && man.spot.z <= -EDGE;
+                man.role.is_soviet() && !man.fallen && (is_past(man) || is_home)
+            };
+            let who = |man: &Fighter| (man.person, man.spot);
+            let stay = before.fighters.iter().filter(|man| !leaves(man)).map(who);
+            proptest::prop_assert!(battle.fighters.iter().map(who).eq(stay));
+            let left = before.fighters.iter().filter(leaves);
+            let left: Vec<_> = left
+                .filter(|_| in_the_sector)
+                .map(|man| (man.person, man.spot, man.goes_home || is_broken))
+                .collect();
+            proptest::prop_assert_eq!(&battle.departed.men, &left);
+            let past = its.filter(|man| !man.fallen && is_past(man)).count();
+            proptest::prop_assert_eq!(battle.past_the_line, past);
+
+            let nobody_is_left = soviets(&battle).count() == 0;
+            let turns_back = is_broken || nobody_is_left;
+            proptest::prop_assert!(!turns_back || soviets(&battle).all(|man| man.goes_home));
+            let running = battle.tanks.iter().filter(|tank| tank.runs());
+            proptest::prop_assert!(running.clone().all(|tank| tank.returns() == turns_back));
+            let is_beaten = nobody_is_left && running.count() == 0;
+            proptest::prop_assert_eq!(battle.wave_fighting, !is_beaten);
+            proptest::prop_assert_eq!(events.contains(&Event::AttackBeaten), is_beaten);
+            let is_next = is_beaten && !in_the_sector && sent < WAVES;
+            let next = if is_next { (MEN_IN_A_WAVE, TANKS[sent]) } else { (men, tanks) };
+            proptest::prop_assert_eq!((battle.wave.men, battle.wave.tanks), next);
+        }
+
         /// A man goes straight to where he wants to be, no further, and a wound in his leg slows him down.
         #[test]
         fn a_man_goes_straight_to_his_goal_and_more_slowly_with_a_wounded_leg(

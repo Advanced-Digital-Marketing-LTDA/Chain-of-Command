@@ -36,14 +36,15 @@ MACHINES_FOR_A_SAMPLE = 16
 CRITICAL = re.compile(r"""
     (^crates/simulation/src/(people|ranks|footwork)\.rs:)
     | ((\ in\ |\ replace\ )(
-        Battle::(move_everyone|names|has_gone_on|loses_one_who_left|man_joins|a_band_moves)
+        Battle::(move_everyone|names|has_gone_on|loses_one_who_left|man_joins|a_band_moves|is_left_alone|settle_wave
+            |drive_tanks)
         | Fighter::(move_towards|drawn_at)
         | Tank::(drawn_at|leaves)
         | Spot::between
         | Site::(point|spot)
         | Point::towards
         | TheDead::\w+
-        | Front::(leaves_\w+|bands_lose_their_fallen|band_goes_back|replaces_the_fallen|wrecks|others_dead)
+        | Front::(leaves?_\w+|neighbour_is_over|bands_lose_their_fallen|band_goes_back|replaces_the_fallen|wrecks|others_dead)
         | Sector::(wrecks|dead|dead_mut)
     )\b)""", re.VERBOSE)
 SURVIVORS = Path(".cargo/known-survivors.txt")

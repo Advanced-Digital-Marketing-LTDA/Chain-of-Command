@@ -837,6 +837,90 @@ mod tests {
         (battle, shots)
     }
 
+    /// Whatever a tank can do, and whether it already is where it wants to be.
+    fn any_tank() -> impl Strategy<Value = (Tank, bool)> {
+        let state = prop::sample::select(vec![
+            TankState::Attacking,
+            TankState::Attacking,
+            TankState::Returning,
+            TankState::Destroyed,
+            TankState::Gone,
+        ]);
+        let z = prop_oneof![-EDGE..LINE + 40.0, SUPPORTS_FROM..LINE];
+        let place = (-50.0..50.0_f32, z).prop_map(|(x, z)| Spot::new(x, z));
+        let stays = prop::bool::weighted(0.2);
+        let turns = (-3.0..3.0_f32, -3.0..3.0_f32);
+        let all = (state, place.clone(), place, any::<bool>(), stays, turns);
+        all.prop_map(|(state, spot, goal, is_there, stays, (heading, turret))| {
+            let goal = if is_there { spot } else { goal };
+            let tank = Tank {
+                state,
+                spot,
+                goal,
+                stays,
+                heading,
+                turret,
+                ..Tank::new(0.0, 0)
+            };
+            (tank, is_there)
+        })
+    }
+
+    proptest! {
+        /// A tank drives straight to where it wants to be, with its turret turned as it was. It stays
+        /// where it is if it can't drive or was told to stay, and under fire while it waits for its
+        /// infantry. Whoever is back in the woods is gone, and whoever is past the line drives about there.
+        #[test]
+        fn a_tank_drives_straight_to_its_goal_unless_it_has_to_wait(
+            seed in any::<u64>(),
+            (before, is_there) in any_tank(),
+            ago in prop_oneof![Just(STAYS_ENGAGED - 1), Just(STAYS_ENGAGED), 0..2 * STAYS_ENGAGED],
+            is_followed in any::<bool>(),
+        ) {
+            let mut battle = crate::aim::tests::alone();
+            (battle.in_the_sector, battle.tanks) = (true, vec![before]);
+            if is_followed {
+                battle.fighters.push(Fighter::new(Role::Soviet(0), Spot::new(0.0, -EDGE), 0));
+            }
+            battle.last_fire_at = NOON - ago;
+            let has_to_wait = ago < STAYS_ENGAGED && battle.waits_for_infantry(&before);
+            battle.drive_tanks(NOON, &mut SeededRandom::new(seed));
+            let tank = battle.tanks[0];
+            let away = before.spot.distance(before.goal);
+            prop_assert_eq!(tank.was, before.spot);
+            if !before.runs() || before.stays || has_to_wait {
+                prop_assert_eq!(tank, Tank { was: before.spot, ..before });
+            } else if !is_there {
+                let metres = tank.spot.distance(before.spot);
+                prop_assert!((metres - DRIVE.min(away)).abs() < 1e-3, "{metres} {away}");
+                prop_assert!((metres + tank.spot.distance(tank.goal) - away).abs() < 1e-3);
+                prop_assert_eq!(tank.heading, before.spot.heading_to(before.goal));
+                let turned = (tank.turret - tank.heading) - (before.turret - before.heading);
+                prop_assert!(turned.abs() < 1e-3);
+                prop_assert_eq!((tank.state, tank.goal), (before.state, before.goal));
+            } else if before.returns() {
+                prop_assert_eq!((tank.state, tank.spot), (TankState::Gone, before.spot));
+            } else {
+                prop_assert_eq!((tank.state, tank.spot), (before.state, before.spot));
+                prop_assert!(tank.goal.x.abs() < EDGE && (LINE..EDGE).contains(&tank.goal.z));
+            }
+            let has_gone = before.runs() && tank.state == TankState::Gone;
+            let departed = has_gone.then_some((tank.person, tank.spot, true));
+            prop_assert_eq!(&battle.departed.tanks, &Vec::from_iter(departed));
+        }
+
+        /// Tanks past the line drive about on both sides of it.
+        #[test]
+        fn tanks_past_the_line_drive_to_both_sides(seed in any::<u64>(), x in -50.0..50.0_f32) {
+            let mut battle = crate::aim::tests::alone();
+            let there = Spot::new(x, PAST_THE_LINE);
+            battle.tanks = vec![Tank { spot: there, goal: there, ..Tank::new(x, 0) }; 40];
+            battle.drive_tanks(NOON, &mut SeededRandom::new(seed));
+            let goes_right = battle.tanks.iter().filter(|it| it.goal.x > 0.0).count();
+            prop_assert!(0 < goes_right && goes_right < 40, "{goes_right}");
+        }
+    }
+
     #[test]
     fn a_tank_fires_all_its_guns_at_a_trench_in_which_it_sees_nobody() {
         for (model, bursts) in [(Model::T26, 120..190), (Model::T28, 260..360)] {

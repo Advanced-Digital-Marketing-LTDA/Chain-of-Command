@@ -509,7 +509,8 @@ proptest! {
         let house = *house.get(every_house());
         let places = [right, -right].map(|right| {
             let at = beside(house, enemy, -back, right);
-            let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &[], 0.5)?;
+            let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &[], 0.5)
+                .expect("the house is close enough");
             let has_trunk = trunks_near(ground(), place, 2.0 * BEHIND_A_TRUNK).next().is_some();
             let finds = cover_near(ground(), place, enemy, looks, &[], 0.5);
             let stays = finds.is_some_and(|(there, _)| there.distance(place) < 0.01);

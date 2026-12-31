@@ -1437,6 +1437,7 @@ mod tests {
                 front.sector.stops_watching(its);
             }
             let its_men = left_in(&front.neighbours[0].battle, &front.neighbours[0].site);
+            let finns: Vec<_> = its_men[1].0.iter().map(|it| it.0).collect();
             front.leaves_old_neighbours();
             let stays = !is_over && metres < REAL_UNTIL;
             prop_assert_eq!(front.neighbours.len(), usize::from(stays));
@@ -1450,6 +1451,10 @@ mod tests {
                 let same = everyone.iter().find(|it| it.person == person);
                 prop_assert!(same.is_some_and(|it| it.at.distance(at) < 0.1));
             }
+            // His men go on with their own platoon.
+            let own = (Side::Finns, its.0 * crate::PLATOONS + its.1);
+            let (men, _) = front.takes_from_the_ranks(own).expect("they are there");
+            prop_assert!(finns.iter().all(|person| men.iter().any(|it| it.0 == *person)));
         }
     }
 
