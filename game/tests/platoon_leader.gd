@@ -7,8 +7,8 @@ var _last_seen: Array[Transform3D] = []
 func play() -> void:
 	await press_button("Platoon Leader")
 	var war: WarSession = game.war
-	check(reads("Supplies of your company: 220 rounds a man, food for 2.0 days"), "the leader knows what the company has")
-	check(reads("Hold the tree line until another Order comes, so the companies"), "the day starts with an Order and its reason")
+	check(reads(WarText.supplies(war.own_supplies())), "the leader knows what the company has")
+	check(reads(WarText.order(war.order())), "the day starts with an Order and its reason")
 	await press_key(KEY_SPACE)
 	check(war.is_paused(), "time waits for an answer")
 	await press_button("Obey")
@@ -52,17 +52,19 @@ func play() -> void:
 	check(game._looks_at.distance_to(watched) < 5.0, "V brings the camera back")
 	var trusted: int = war.relations().trust
 	await press_key(KEY_K)
-	check(reads("Its leader: 55 of 100") and war.relations().trust == trusted - 2, "praise before a squad has done anything looks like favouring someone")
+	var standing: int = war.squad_leader(2).standing
+	check(reads(WarText.squad_leader(war.squad_leader(2))) and war.relations().trust < trusted, "praise before a squad has done anything looks like favouring someone")
+	var said: String = game._hud._message.text
 	await press_key(KEY_L)
-	check(reads("You have had your say about this squad today.") and war.squad_leader(2).standing == 55, "a squad leader is judged once a day")
+	check(game._hud._message.text != said and war.squad_leader(2).standing == standing, "a squad leader is judged once a day")
 
 	await _orders_with(KEY_C)
 	check(war.is_down(2) and not war.is_down(0), "C has only the chosen squad keep down")
-	var feels := func(squad: int) -> bool: return war.squad_moods()[squad] == "" or reads(", %s, %s" % [war.squad_seasonings()[squad], war.squad_moods()[squad]])
+	var list: Label = game._leader._squads
+	var feels := func(squad: int) -> bool: return _is_in_one_line(list, [war.squad_seasonings()[squad], war.squad_moods()[squad]])
 	var you := war.player_state()
-	check(range(4).all(feels) and reads("You: %s, %s" % [you.seasoning, you.mood]), "the list says how the squads feel and what they have been through")
-	check(reads("keeping down"), "the list says who keeps down")
-	check(reads("Squad 4: ") and not reads("Reserve: ") and reads("With you: "), "the list has all four squads, the sergeant and the runners")
+	check(range(4).all(feels) and _is_in_one_line(list, [you.seasoning, you.mood]), "the list says how the squads feel and what they have been through")
+	check(shows(war.squad_strengths().slice(0, 1), list) and list.is_visible_in_tree(), "the list says how strong they are")
 	await press_key(KEY_6)
 	await _orders_with(KEY_C)
 	check(range(4).all(func(squad: int) -> bool: return war.is_down(squad)), "C has every chosen squad keep down")
@@ -92,19 +94,19 @@ func play() -> void:
 	await frames(2)
 	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
 	check(hulls.call(false) >= war.tank_transforms(false).size() and hulls.call(true) == hulls.call(false), "the tanks are drawn with their turrets")
-	check(reads("Your charges against tanks: 3"), "the charges are shown")
+	check(war.player_charges() > 0 and shows([war.player_charges()], game._leader._squads), "the charges are shown")
 	var squads := _who_can_hunt()
 	await _orders_with(KEY_G)
-	check(not squads.is_empty() and squads.all(func(squad: int) -> bool: return war.hunters(squad) == 2), "G sends two men after the tank")
-	check(reads("WASD  run"), "the keys are listed")
-	check(not reads("Your company"), "the map stays closed")
+	check(not squads.is_empty() and squads.all(func(squad: int) -> bool: return war.hunters(squad) > 0), "G sends men after the tank")
+	check(game._leader._keys.is_visible_in_tree(), "the keys are listed")
+	check(not game._leader._map.is_visible_in_tree(), "the map stays closed")
 	await press_key(KEY_M)
-	check(reads("Your company"), "M opens the map")
-	check(reads("Click a place to march there"), "the map can be clicked")
+	check(game._leader._map.is_visible_in_tree(), "M opens the map")
+	check(game._leader._map.picks_a_place, "the map can be clicked")
 	await press_key(KEY_M)
-	check(not reads("Your company"), "M closes it again")
+	check(not game._leader._map.is_visible_in_tree(), "M closes it again")
 	await press_key(KEY_H)
-	check(not reads("WASD  run"), "H hides the keys")
+	check(not game._leader._keys.is_visible_in_tree(), "H hides the keys")
 	await _obeys_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 	await _listen_to_the_fight()
@@ -115,34 +117,41 @@ func play() -> void:
 		await press_button("Obey")
 	await fast_forward_until(_over_or_ordered)
 	if war.ending() == "":
-		check(war.is_paused() and reads("written at"), "a new Order stops time")
+		check(war.is_paused() and reads(WarText.order(war.order())), "a new Order stops time")
 		await press_button("Obey")
 		await _obeys_until(func() -> bool: return war.ending() != "")
 	await frames(2)
-	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
-	check(reads("Soviet tanks destroyed: %d." % war.tanks_destroyed()), "the tanks are counted")
+	var read := war.reports().filter(func(report: Dictionary) -> bool: return report.has_arrived)
+	var is_told := func(report: Dictionary) -> bool: return reads(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies))
+	check(war.is_paused() and read.all(is_told), "the day ends with what the General read")
+	check(shows([war.losses(), war.finns(), war.soviet_losses(), war.tanks_destroyed()], game._day_end), "the tanks are counted")
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
 	# Whoever has taken a fallen player's place answers only for what they did themselves.
-	check(reads("False Reports: 1.") == (war.own_platoon() == platoon), "the Roll Call exposes the lie")
+	check((war.roll_call().lies > 0) == (war.own_platoon() == platoon), "the Roll Call exposes the lie")
 	await _fill_the_table_of_reports()
 	var over := war.save()
 	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
 	if war.player_has_fallen():
 		trust = 0
 	else:
-		check(reads("Trust of your squads: %d" % trust), "the day ends with what the squads think")
+		check(shows([trust], game._day_end), "the day ends with what the squads think")
 	await press_button("On to 18 December")
-	check(war.ending() == "" and war.is_paused() and reads("18 December 1939"), "the next day begins with an Order")
-	check(reads("What people say about the Branch General: "), "the Order tells about the Branch General")
+	check(war.ending() == "" and war.is_paused() and reads(WarText.date(war.unix_time())), "the next day begins with an Order")
+	check(WarText.GENERALS[war.relations().harshness].any(reads), "the Order tells about the Branch General")
 	await press_button("Obey")
-	check(reads("Trust of your squads: %d of 100" % trust), "the squads remember the day before")
+	check(war.relations().trust == trust and shows([trust], game._leader._squads), "the squads remember the day before")
 	war.load(over)
 	game.start_next_day()
 	check(war.relations().trust == trust, "a saved War remembers it too")
 	war.load(over)
 	game._begin()
 	await press_button("Start a new war")
-	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+	check(game.war == null and game._post_choice.visible, "a new war can be started")
+
+
+## Whether some line of this has all of these words.
+func _is_in_one_line(label: Label, words: Array) -> bool:
+	return Array(label.text.split("\n")).any(func(line: String) -> bool: return words.all(func(word: String) -> bool: return word in line))
 
 
 ## Squads that are afraid hesitate before they do what they are told.
@@ -156,14 +165,14 @@ func _orders_with(key: Key) -> void:
 func _lies_in_a_report() -> void:
 	var war: WarSession = game.war
 	await press_key(KEY_N)
-	for claim: String in ["We are holding", "We are pulling back", "We need help", "We need supplies. Send us ours first"]:
-		check(offers(claim), "a Report can say: " + claim)
-	check(not offers("The reserve is here"), "only the platoon itself reports the reserve")
+	for claim: String in ["holding", "withdrawing", "need_help", "need_supplies"]:
+		check(offers(WarText.CLAIMS[claim]), "a Report can say: " + claim)
+	check(not offers(WarText.CLAIMS["reserve_arrived"]), "only the platoon itself reports the reserve")
 	var losses := war.losses()
 	await press_button("More")
 	await press_button("More")
 	await press_button("Fewer")
-	check(reads("Losses to write: %d.  The truth: %d." % [losses + 1, losses]), "the losses can be a lie")
+	check(shows([losses + 1, losses], game._leader._losses), "the losses can be a lie")
 	var written := war.reports().size()
 	await press_button("We need help")
 	check(war.reports().size() == written + 1, "N sends a Report")

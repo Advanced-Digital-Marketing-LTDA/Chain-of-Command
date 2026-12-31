@@ -27,8 +27,9 @@ func _run() -> void:
 
 	_game.get_node("LeaderScreen").begin(war)
 
+	var said := _message()
 	await _press(KEY_F9)
-	_check(_message() == "There is no saved war yet.", "loading without a save says so")
+	_check(_game.war == war and _message() != said, "loading without a save changes nothing, and says so")
 
 	await _press(KEY_SPACE)
 	var paused_at := war.unix_time()
@@ -46,12 +47,13 @@ func _run() -> void:
 	_check(_craters() > 0, "shells leave craters")
 
 	await _press(KEY_SPACE)
+	said = _message()
 	await _press(KEY_F5)
 	var saved := war.save()
-	_check(_message() == "War saved.", "F5 saves")
+	_check(FileAccess.get_file_as_string(SAVE) == saved and _message() != said, "F5 saves, and says so")
 	var history := FileAccess.get_file_as_string(HISTORY).strip_edges().split("\n")
 	_check(history.size() == war.event_count(), "saving writes down every event")
-	_check(history[-1].begins_with("#%d  " % (history.size() - 1)) and "because of #" in history[-1], "each with its causes")
+	_check(history[-1].begins_with("#%d  " % (history.size() - 1)) and history[-1].count("#") > 1, "each with its causes")
 
 	await _press(KEY_EQUAL)
 	await _frames(60)
@@ -67,8 +69,9 @@ func _run() -> void:
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
 	file.store_string(saved.left(100))
 	file.close()
+	said = _message()
 	await _press(KEY_F9)
-	_check(_message().begins_with("The saved war can't be opened."), "a damaged save says so")
+	_check(_message() != said, "a damaged save says so")
 	_check(_game.war == war and war.save() == saved, "a damaged save leaves the war alone")
 
 	for _time in 3:

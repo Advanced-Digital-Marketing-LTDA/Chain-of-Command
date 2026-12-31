@@ -6,6 +6,7 @@ extends SceneTree
 var war_seed := 7
 var game: Node3D
 var _failed := false
+var _number := RegEx.create_from_string("\\d+(\\.\\d+)?")
 
 
 func _initialize() -> void:
@@ -60,10 +61,28 @@ func is_on_screen(text: String) -> bool:
 	return false
 
 
+## Whether the player can read this. It takes what the game itself names and tells, not words of the test,
+## so that a check doesn't depend on how something is worded.
 func reads(text: String) -> bool:
 	for label: Label in root.find_children("*", "Label", true, false):
 		if label.is_visible_in_tree() and text in label.text:
 			return true
+	return false
+
+
+## Whether the player can read these numbers, one after another and in whatever words, in this part of the
+## screen.
+func shows(numbers: Array, inside: Node) -> bool:
+	var wanted := numbers.map(func(number: Variant) -> String: return str(number))
+	var parts := inside.find_children("*", "Label", true, false)
+	if inside is Label or inside is Button:
+		parts.append(inside)
+	for part: Control in parts:
+		if part.is_visible_in_tree():
+			var told := _number.search_all(part.text).map(func(found: RegExMatch) -> String: return found.get_string())
+			for first in told.size() - wanted.size() + 1:
+				if told.slice(first, first + wanted.size()) == wanted:
+					return true
 	return false
 
 

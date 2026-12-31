@@ -8,21 +8,21 @@ func play() -> void:
 	await press_button("Platoon Leader")
 	await press_button("Obey")
 	var war: WarSession = game.war
-	check(reads("You are 0.3 km south of Summa."), "the small map says where the platoon is")
+	check(reads(WarText.where(war.leader_place())), "the small map says where the platoon is")
 	await press_key(KEY_M)
 	await click_map(REAR)
 	check(war.marches_to() == [REAR] or Vector2(war.marches_to()[0]).distance_to(REAR) < 10.0, "a click on the map sends the platoon there")
-	check(not reads("Your company") and reads("On the march, "), "the map closes, and the way is shown")
+	check(not game._leader.uses_the_arrow_keys() and shows([_km_to(REAR)], game._leader._here), "the map closes, and the way is shown")
 	await fast_forward_until(_has_arrived)
 	check(Vector2(war.leader_place()).distance_to(REAR) < 60.0, "the platoon gets there")
-	check(reads("Your Order: "), "the small map says how far away the Order is")
-	check(reads("Telephone: no wires here"), "there is no telephone out there")
+	check(shows([_km_to(war.ordered_to())], game._leader._here), "the small map says how far away the Order is")
+	check(war.wire().is_empty(), "there is no telephone out there")
 
 	var time := war.unix_time()
 	var losses := war.losses()
 	var place := war.platoon_place()
 	await press_button("General")
-	check(war.is_general() and war.is_paused() and reads("1st Company, "), "the button changes to the Branch General")
+	check(war.is_general() and war.is_paused() and game._general.visible, "the button changes to the Branch General")
 	check(war.unix_time() == time and not game.get_node("Battlefield").visible, "the battle stands still meanwhile")
 	await press_key(KEY_5)
 	await press_key(KEY_D)
@@ -32,10 +32,14 @@ func play() -> void:
 	check(not war.is_general() and offers("General"), "Tab changes back")
 	check(Vector2(war.platoon_place()).distance_to(place) < 30.0 and war.losses() == losses, "the platoon is where it was")
 	await fast_forward_until(func() -> bool: return game.get_node("LeaderScreen").waits_for_an_answer())
-	check(reads("Hold the ground "), "the Order of the General reaches the platoon")
+	check(reads(WarText.order(war.order())), "the Order of the General reaches the platoon")
 	var saved := war.save()
 	war.load(saved)
 	check(war.save() == saved, "it can be saved anywhere")
+
+
+func _km_to(place: Vector2) -> String:
+	return "%.1f" % (Vector2(game.war.leader_place()).distance_to(place) / 1000.0)
 
 
 func _has_arrived() -> bool:
