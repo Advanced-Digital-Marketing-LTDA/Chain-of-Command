@@ -4481,11 +4481,13 @@ mod tests {
             (seed, led) in (0..64_u64, 0..3_usize),
             strayed in proptest::collection::vec((20.0..40.0_f32, 20.0..40.0_f32), 60),
             march in 0.5..1.5_f32,
+            breath in 0.1..0.9_f32,
         ) {
             let mut stays = quiet_platoon(&mut SeededRandom::new(seed));
             stays.led = Some(led);
             for (man, (x, z)) in stays.fighters[1..].iter_mut().zip(&strayed) {
                 man.spot = Spot::new(man.spot.x + x, man.spot.z + z);
+                man.breath = breath;
             }
             let mut marches = stays.clone();
             marches.marches_by_hand = Some(pace(march));
@@ -4495,7 +4497,7 @@ mod tests {
             for (man, other) in marches.fighters.iter().zip(&stays.fighters) {
                 let metres = man.spot.distance(man.was);
                 if man.role != Role::Finn(led) {
-                    proptest::prop_assert_eq!(man.spot, other.spot);
+                    proptest::prop_assert_eq!((man.spot, man.breath), (other.spot, other.breath));
                 } else if !man.assists {
                     proptest::prop_assert!(metres > pace(march) && metres < 2.0 * pace(march), "{metres}");
                 }
