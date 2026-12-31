@@ -152,6 +152,14 @@ impl Battle {
         });
     }
 
+    /// Whether a Soviet or one of their tanks here fired this.
+    pub(crate) fn is_from_a_soviet(&self, shot: &Shot) -> bool {
+        let is_there = |spot: Spot| spot.distance(shot.from) < 0.5;
+        let mut men = self.fighters.iter().filter(|man| man.role.is_soviet());
+        let mut tanks = self.tanks.iter().filter(|tank| tank.is_soviet());
+        men.any(|man| is_there(man.spot)) || tanks.any(|tank| is_there(tank.spot))
+    }
+
     /// What was fired from other fights arrives.
     pub(crate) fn is_struck(&mut self, random: &mut SeededRandom, events: &mut Vec<Event>) {
         for blow in std::mem::take(&mut self.crossfire.strikes) {
@@ -339,7 +347,7 @@ impl Sector {
         }
         let group = &mut self.army.groups[target];
         let before = group.men;
-        let has_had_enough = group.is_shelled(chance, &mut self.random);
+        let has_had_enough = group.is_shelled(chance, self.steps, &mut self.random);
         let fallen = before - group.men;
         self.soviets_fall(target, fallen);
         self.group_fares(target, &[fires]);
@@ -393,7 +401,7 @@ mod tests {
     /// A tank with its infantry around it and no Finn in its own fight.
     fn a_tank() -> Battle {
         let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.tanks = vec![Tank::that_stays(HERE, 0)];
+        battle.tanks = vec![Tank::that_stays(HERE, 0).with_a_crew_on_guard()];
         battle.fighters.truncate(4);
         for man in &mut battle.fighters {
             (man.role, man.spot, man.was) = (Role::Soviet(0), away(3.0), away(3.0));

@@ -1,7 +1,7 @@
 //! Who fights where on the Isthmus, and how the player gets from one division to another.
 
 use godot::prelude::*;
-use simulation::{Commander, Land, Post, Seat, Side};
+use simulation::{Commander, Land, Seat, Side};
 
 use crate::causes::company;
 use crate::{WarSession, count, whole};
@@ -73,14 +73,6 @@ impl WarSession {
     #[func]
     fn go_over_to(&mut self, division: i32) {
         self.session.take_in(whole(division), Seat::BranchGeneral);
-    }
-
-    /// Whether the player's company covers the main line. A general above the division commands it.
-    #[func]
-    fn covers_the_main_line(&self) -> bool {
-        let front = self.session.front();
-        let (unit, _) = front.platoon();
-        front.post() != Post::BranchGeneral && front.sector().units()[unit].is_covering()
     }
 
     /// The Strategic Points that the Soviets have just taken anywhere on the front: the name of each, and of

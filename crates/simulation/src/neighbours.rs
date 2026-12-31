@@ -25,7 +25,7 @@ use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
 use crate::unit_battle::ATTACKS_START_AT;
 use crate::war::steps_in;
-use crate::wounds::Part;
+use crate::wounds::{HitBy, Part};
 use crate::{Front, SeededRandom, Side, Site, Spot, UnitBattle, War, Works};
 
 /// Fights begin to be real this close to the player, and stop being it this far away, in metres.
@@ -337,8 +337,8 @@ impl Battle {
             let man = &mut self.fighters[man];
             match harm {
                 _ if man.fallen => {}
-                Harm::There(part) => man.is_hit(part, random),
-                Harm::Falls => man.fallen = true,
+                Harm::There(part) => man.is_hit(part, HitBy::Bullet, random),
+                Harm::Falls => man.loses_hand_to_hand(),
             }
         }
     }
@@ -840,8 +840,9 @@ impl Front {
     }
 
     /// Shells that tanks and guns outside the fights here have fired burst among whoever is there, one
-    /// after the other until the sector goes on.
-    pub(crate) fn far_shells_arrive(&mut self) {
+    /// after the other until the sector goes on. Returns where in the country they burst.
+    pub(crate) fn far_shells_arrive(&mut self) -> Vec<Point> {
+        let mut bursts = Vec::new();
         let now = self.war().steps();
         let left = UnitBattle::PIECE - self.sector.steps() % UnitBattle::PIECE;
         for shell in std::mem::take(&mut self.sector.far_shells) {
@@ -853,6 +854,7 @@ impl Front {
             let (from, to) = (site.spot(shell.from), site.spot(shell.to));
             self.war.battle.is_seen_shelling(from, to, now);
             let Some(throws) = shell.bursts else { continue };
+            bursts.push(shell.to);
             for there in self.all_fights() {
                 let (battle, its, _) = self.fight(there);
                 let at = its.spot(shell.to);
@@ -874,6 +876,7 @@ impl Front {
                 }
             }
         }
+        bursts
     }
 
     /// A shell of the Finnish guns lands here, among the neighbours too.

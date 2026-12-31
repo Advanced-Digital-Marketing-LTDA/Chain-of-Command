@@ -2,7 +2,7 @@ extends "res://tests/playtest.gd"
 ## Falls as a Platoon Leader in a war without reloading, and goes on as someone else.
 
 const SAVE := "user://test-death.json"
-const FELL := "You have fallen. You are the nearest Platoon Leader now, and start from zero"
+const FELL := "You are the nearest Platoon Leader now"
 
 
 func play() -> void:
@@ -24,7 +24,7 @@ func play() -> void:
 	check(war.is_paused() and reads(FELL), "time stands still, and the player hears who they are now")
 	check(war.post() == "platoon_leader" and war.own_platoon() != platoon and not war.player_has_fallen(), "they lead another platoon")
 	check(reads("Your Skills: aim 0, hiding 0, stamina 0 of 100"), "with no Skills")
-	check(reads("Trust of your squads: 0 of 100") and reads("Standing with the Branch General: 0 of 100"), "and nobody trusts them")
+	check(reads("Standing with the Branch General: 0 of 100") and not reads("Trust of your squads: 0 of 100"), "Headquarters doesn't know them, but the squads give them a chance")
 	check(not war.can_take("platoon_leader", platoon, 0), "the dead stay dead")
 	check(FileAccess.get_file_as_string(SAVE) == war.save(), "the save goes on with them too")
 

@@ -32,12 +32,11 @@ func _start(divisions: Array, title: String) -> void:
 	check(war.post() == POSTS[title] and war.division() == number and war.is_paused(), "a %s starts in the %s" % [title, division.name])
 	check(reads("30 November 1939"), "on the day that the war began")
 	if war.post() != "general":
-		check(war.covers_the_main_line() != stands_in_the_main_line, "in the main line, or in the group that covers it")
+		check(war.units()[war.own_platoon().x].covers != stands_in_the_main_line, "in the main line, or in the group that covers it")
 		await _check_the_ground()
 		var is_ordered := war.post() != "soldier"
 		if is_ordered and war.post() == "platoon_leader":
-			var above: Dictionary = division.general if stands_in_the_main_line else division.above[0]
-			check(reads("Order from %s" % above.name), "the Order comes from the general who commands the platoon")
+			check(reads("Order from %s" % division.general.name), "the Order comes from the general who commands the platoon")
 	game._choose_post()
 	await frames(2)
 

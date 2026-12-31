@@ -10,7 +10,7 @@ use crate::neighbours::Harm;
 use crate::people::Person;
 use crate::terrain::Point;
 use crate::war::steps_in;
-use crate::wounds::Part;
+use crate::wounds::{HitBy, Part};
 use crate::{Cover, Formation, Hit, Place, SeededRandom, Side, Site, Tank, War};
 
 /// How much lower the floor of a trench is.
@@ -513,7 +513,7 @@ impl Battle {
                         let by = bullet.by;
                         self.own_hits.push(OwnHit { by, metres });
                     }
-                    self.fighters[index].is_hit(part, random);
+                    self.fighters[index].is_hit(part, HitBy::Bullet, random);
                 }
             }
             Struck::Stranger(at, part) => {

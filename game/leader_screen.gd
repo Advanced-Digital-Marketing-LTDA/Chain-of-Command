@@ -187,12 +187,11 @@ func open_order() -> void:
 	_panel(_order).show()
 
 
-## The general whose Orders the platoon gets. Those above him command the companies that cover the main line.
+## The general whose Orders the platoon gets.
 func _who_commands() -> String:
 	if not WarText.is_the_isthmus:
 		return "the " + WarText.general
-	var forces := _war.own_forces()
-	return WarText.commander(forces.above[0] if _war.covers_the_main_line() else forces.general)
+	return WarText.commander(_war.own_forces().general)
 
 
 func open_report() -> void:

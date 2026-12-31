@@ -17,6 +17,7 @@ use crate::soldier::{SoldierNews, SoldierPost};
 use crate::squad::{SquadNews, SquadPost, SquadTask};
 use crate::supply::Rations;
 use crate::trace::{EventId, Thing, Trace, What, Who};
+use crate::wounds::HitBy;
 use crate::{
     Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Duty, Ending, Formation,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
@@ -235,7 +236,10 @@ pub enum Alert {
     /// The player has fallen.
     LeaderFell,
     /// The player has fallen, and is someone else now.
-    Replaced,
+    /// This hit them last.
+    Replaced(Option<HitBy>),
+    /// Someone who isn't in the player's fight shoots at them or close to them.
+    ShotAt,
     /// The Platoon Leader of the player's squad has fallen, and a sergeant has taken over.
     PlatoonLeaderFell,
     /// The Platoon Leader has sent the player's squad more men.
@@ -251,7 +255,11 @@ impl Alert {
     pub(crate) fn is_a_fight(&self) -> bool {
         matches!(
             self,
-            Self::ShellingBegan | Self::AttackBegan | Self::SovietsClose | Self::SovietsAhead
+            Self::ShellingBegan
+                | Self::AttackBegan
+                | Self::SovietsClose
+                | Self::SovietsAhead
+                | Self::ShotAt
         )
     }
 }
@@ -583,6 +591,13 @@ impl War {
         let squad = self.squad_post.as_ref().map(|post| &post.relations);
         let soldier = self.soldier.as_ref().map(|post| &post.relations);
         squad.or(soldier).unwrap_or(&self.relations)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn player_relations_mut(&mut self) -> &mut Relations {
+        let squad = self.squad_post.as_mut().map(|post| &mut post.relations);
+        let soldier = self.soldier.as_mut().map(|post| &mut post.relations);
+        squad.or(soldier).unwrap_or(&mut self.relations)
     }
 
     /// The player as a soldier, while they are one.

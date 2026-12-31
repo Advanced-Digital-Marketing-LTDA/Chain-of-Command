@@ -26,6 +26,11 @@ use crate::{
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
+/// The player notices shells that burst this close to them, and bullets that are meant for someone this
+/// close. It is news once nobody has shot at them for this long.
+const SHELLS_CLOSE: f32 = 60.0;
+const BULLETS_CLOSE: f32 = 15.0;
+const QUIET_FOR: u64 = steps_in(60);
 /// With fewer men than this, a Replacement leads another platoon. The Platoon Leader, the sergeant, two
 /// runners, the radio man and four Squad Leaders leave one whom the player can be as a soldier.
 pub(crate) const ENOUGH_TO_LEAD: usize = 10;
@@ -125,6 +130,8 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
+    /// When someone outside the player's own fight has last shot at them or close to them.
+    shot_at: Option<u64>,
     close_by: CloseBy,
     /// Fights close by, where everyone is real too.
     pub(crate) neighbours: Vec<Neighbour>,
@@ -277,6 +284,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
+            shot_at: None,
             close_by: CloseBy::default(),
             neighbours: Vec::new(),
             bands: Vec::new(),
@@ -677,13 +685,14 @@ impl Front {
         self.is_led() && self.war.battle().player().fallen && self.starts_over()
     }
 
-    /// The player is the nearest other leader of the same kind, whom nobody trusts yet and who has no
-    /// Skills or experience. Returns whether there was one.
+    /// The player is the nearest other leader of the same kind, whom the squads trust a little less than
+    /// the one before and who has no Skills or experience. Returns whether there was one.
     pub fn starts_over(&mut self) -> bool {
         let Some(seat) = self.nearest_like_the_player() else {
             return false;
         };
-        let relations = self.someone_new().starting_over();
+        let trusted = self.war.player_relations().trust;
+        let relations = self.someone_new().starting_over(trusted);
         self.becomes(seat, Some((relations, (Skills::NONE, 0.0))));
         true
     }
@@ -1137,7 +1146,8 @@ impl Front {
         if self.war.battle().works().tank_gun.is_some() {
             self.war.has_a_tank_gun(self.sector.tank_gun_at(line));
         }
-        self.far_shells_arrive();
+        let bursts = self.far_shells_arrive();
+        self.notices_shots(&bursts, &mut alerts);
         self.sector.soviets_are_close_to(self.platoon);
         self.wave_sets_out();
         // A wave that sets out changes which fights there are, and shots find their targets by these.
@@ -1196,6 +1206,41 @@ impl Front {
         }
         self.marches_on_after(&alerts);
         alerts
+    }
+
+    /// The player learns that they are shot at once it has been quiet for a while. In their own fight they
+    /// know it already.
+    fn notices_shots(&mut self, bursts: &[Point], alerts: &mut Vec<Alert>) {
+        let here = self.player_at();
+        let is_shelled = bursts.iter().any(|at| at.distance(here) <= SHELLS_CLOSE);
+        if !is_shelled && !self.is_shot_at() {
+            return;
+        }
+        let now = self.sector.steps();
+        let was_quiet = self.shot_at.is_none_or(|last| now >= last + QUIET_FOR);
+        self.shot_at = Some(now);
+        if was_quiet && !self.war.battle().is_attacked() {
+            alerts.push(Alert::ShotAt);
+        }
+    }
+
+    /// Whether Soviets outside the player's own fight have just fired at someone close to the player.
+    fn is_shot_at(&self) -> bool {
+        let now = self.sector.steps();
+        let here = self.player_at();
+        let bands = self.bands.iter().map(|it| (it.battle(), it.site()));
+        let neighbours = self.neighbours.iter().map(|it| (it.battle(), it.site()));
+        bands.chain(neighbours).any(|(battle, site)| {
+            let mut new = battle.shots().iter().filter(|shot| shot.at == now);
+            new.any(|shot| {
+                let close = if shot.weapon == crate::Weapon::Cannon {
+                    SHELLS_CLOSE
+                } else {
+                    BULLETS_CLOSE
+                };
+                site.point(shot.to).distance(here) <= close && battle.is_from_a_soviet(shot)
+            })
+        })
     }
 
     /// Only a fight stops whoever marches.
@@ -1981,8 +2026,30 @@ mod tests {
         )
     }
 
+    /// Whether Headquarters doesn't know the player, who has no Skills, while the squads give them a chance.
+    fn is_new(front: &Front) -> bool {
+        let (standing, trust, aim, stamina) = stats(front);
+        (standing, aim, stamina) == (0, 0.0, 0.0) && (30..50).contains(&trust)
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
+
+        #[test]
+        fn squads_trust_the_next_leader_a_bit_less_than_the_one_who_fell(
+            seed: u64, trust in 0..=100, leads_a_squad: bool,
+        ) {
+            let mut front = if leads_a_squad { Front::of_a_squad_leader(seed) } else { Front::new(seed) };
+            front.war.player_relations_mut().trust = trust;
+            falls(&mut front);
+            proptest::prop_assert!(front.replaces_the_fallen());
+            let next = front.war.player_relations().trust;
+            proptest::prop_assert!(next < trust.max(50) && next >= trust - 15, "{} {}", trust, next);
+        }
+    }
+
     #[test]
-    fn a_fallen_platoon_leader_is_the_nearest_other_one_at_once_and_starts_from_zero() {
+    fn a_fallen_platoon_leader_is_the_nearest_other_one_at_once() {
         let mut front = Front::new(1);
         assert!(!front.replaces_the_fallen());
         assert_eq!(stats(&front), (50, 50, 0.5, 0.5));
@@ -1993,7 +2060,7 @@ mod tests {
             panic!("they lead a platoon");
         };
         assert_ne!((unit, index), PLATOON);
-        assert_eq!(stats(&front), (0, 0, 0.0, 0.0));
+        assert!(is_new(&front));
         assert!(!front.war.battle().player().fallen);
         let away = |platoon| front.sector.platoon(platoon).at.distance(here);
         for (other, company) in front.sector.units().iter().enumerate() {
@@ -2030,7 +2097,7 @@ mod tests {
         assert_ne!(squad, 1);
         let nearest = others.into_iter().fold(f32::INFINITY, f32::min);
         assert_eq!(away(&front, squad), nearest);
-        assert_eq!(stats(&front), (0, 0, 0.0, 0.0));
+        assert!(is_new(&front));
         // What others think of the Platoon Leader hasn't changed.
         assert_eq!(*front.war.relations(), leaders);
     }
@@ -2044,7 +2111,7 @@ mod tests {
         assert!(front.replaces_the_fallen());
         assert!(matches!(front.seat(), Seat::Squad(..)));
         assert_ne!(front.platoon, PLATOON);
-        assert_eq!(stats(&front), (0, 0, 0.0, 0.0));
+        assert!(is_new(&front));
         // The Platoon Leader there is an ordinary one.
         assert_eq!(front.war.relations().standing, 50);
     }
@@ -2058,7 +2125,7 @@ mod tests {
         front.take(Seat::BranchGeneral);
         assert!(!front.loses_the_post() && !front.starts_over());
         front.take(seat);
-        assert_eq!(stats(&front), (0, 0, 0.0, 0.0));
+        assert!(is_new(&front));
     }
 
     #[test]
@@ -2682,6 +2749,7 @@ mod tests {
             ]), 0..4),
             fight in proptest::option::of(proptest::sample::select(vec![
                 Alert::ShellingBegan, Alert::AttackBegan, Alert::SovietsClose, Alert::SovietsAhead,
+                Alert::ShotAt,
             ])),
             is_first: bool,
         ) {
