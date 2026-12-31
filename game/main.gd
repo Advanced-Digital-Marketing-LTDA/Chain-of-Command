@@ -138,6 +138,8 @@ var _snow := FallingSnow.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
 var _causes := CausesScreen.new()
+## Nothing unless the player walks over the Isthmus.
+var _isthmus: IsthmusView
 
 @onready var _battlefield: BattlefieldView = $Battlefield
 @onready var _camera: Camera3D = $Camera
@@ -183,6 +185,7 @@ func _ready() -> void:
 	_hud.causes_pressed.connect(show_causes)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_war)
+	_post_choice.walks.connect(walk_the_isthmus)
 	_day_end.new_war.connect(_choose_post)
 	_day_end.next_day.connect(start_next_day)
 	_day_end.switched.connect(take_post.bind("general"))
@@ -201,6 +204,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _isthmus != null:
+		_hud.show_clock(IsthmusView.TIME, _isthmus.speed, _isthmus.is_paused)
 	if war == null:
 		return
 	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible)
@@ -389,12 +394,37 @@ func _surrender() -> void:
 	_day_end.show_result(war)
 
 
+## No war goes on there. Escape leads back to the choice of a Post.
+func walk_the_isthmus() -> void:
+	_post_choice.hide()
+	_battlefield.hide()
+	_isthmus = IsthmusView.new(_daylight)
+	_isthmus.sounded.connect(_sounds.play_own)
+	_isthmus.told.connect(_hud.announce)
+	_isthmus.left.connect(_choose_post)
+	add_child(_isthmus)
+	_hud.show_a_war(false)
+	_sounds.begin_a_walk()
+
+
+func _leave_the_isthmus() -> void:
+	if _isthmus != null:
+		_isthmus.queue_free()
+		_isthmus = null
+		_battlefield.show()
+		_hud.show_a_war(true)
+
+
 func toggle_pause() -> void:
+	if _isthmus != null:
+		_isthmus.is_paused = not _isthmus.is_paused
 	if _can_play():
 		war.set_paused(not war.is_paused())
 
 
 func play_at(speed: int) -> void:
+	if _isthmus != null:
+		_isthmus.go_at(speed)
 	if _can_play():
 		war.set_speed(speed)
 		war.set_paused(false)
@@ -628,6 +658,7 @@ func _choose_the_view() -> void:
 
 
 func _choose_post() -> void:
+	_leave_the_isthmus()
 	_hold_the_mouse(false)
 	_sounds.fall_silent()
 	war = null
@@ -639,6 +670,7 @@ func _choose_post() -> void:
 
 
 func _begin() -> void:
+	_leave_the_isthmus()
 	if log_path and not _log.path:
 		var error := _log.open(log_path)
 		if error != OK:

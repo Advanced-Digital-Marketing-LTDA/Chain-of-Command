@@ -26,17 +26,19 @@ const STEPS_IN_A_PIECE := 24
 ## of sight aren't drawn.
 static func build_trench(corners: PackedVector2Array) -> Array[ArrayMesh]:
 	var pieces: Array[ArrayMesh] = []
-	var middles := _steps(corners)
+	var middles := steps(corners)
 	for first in range(0, middles.size() - 1, STEPS_IN_A_PIECE):
-		pieces.append(_piece(middles, first, mini(first + STEPS_IN_A_PIECE, middles.size() - 1)))
+		pieces.append(build_piece(middles, first))
 	return pieces
 
 
-static func _piece(middles: PackedVector2Array, first: int, last: int) -> ArrayMesh:
+## The piece of a trench that begins at this step. `height` says how high the ground is where something is
+## drawn.
+static func build_piece(middles: PackedVector2Array, first: int, height := WarSession.ground_height) -> ArrayMesh:
 	var surface := LowPoly.begin()
-	var before := _across(middles, first)
-	for index in range(first + 1, last + 1):
-		var after := _across(middles, index)
+	var before := _across(middles, first, height)
+	for index in range(first + 1, mini(first + STEPS_IN_A_PIECE, middles.size() - 1) + 1):
+		var after := _across(middles, index, height)
 		for edge in TRENCH.size() - 1:
 			surface.set_color(TRENCH[edge][2])
 			for corner: Vector3 in [before[edge], after[edge + 1], after[edge], before[edge], before[edge + 1], after[edge + 1]]:
@@ -46,7 +48,7 @@ static func _piece(middles: PackedVector2Array, first: int, last: int) -> ArrayM
 
 
 ## The corners of a line, with more places between them.
-static func _steps(corners: PackedVector2Array) -> PackedVector2Array:
+static func steps(corners: PackedVector2Array) -> PackedVector2Array:
 	var places: PackedVector2Array = [corners[0]]
 	for index in corners.size() - 1:
 		var count := ceili(corners[index].distance_to(corners[index + 1]) / STEP)
@@ -56,7 +58,7 @@ static func _steps(corners: PackedVector2Array) -> PackedVector2Array:
 
 
 ## The edges of a trench at one place, as they are drawn. At a corner they run between both directions.
-static func _across(middles: PackedVector2Array, index: int) -> PackedVector3Array:
+static func _across(middles: PackedVector2Array, index: int, height: Callable) -> PackedVector3Array:
 	var into := middles[maxi(index - 1, 0)].direction_to(middles[maxi(index, 1)])
 	var out := middles[mini(index, middles.size() - 2)].direction_to(middles[mini(index + 1, middles.size() - 1)])
 	var along := (into + out).normalized()
@@ -67,22 +69,22 @@ static func _across(middles: PackedVector2Array, index: int) -> PackedVector3Arr
 		var at: Vector2 = middles[index] + ahead * edge[0]
 		var place := Vector2(-at.x, at.y)
 		var heaped := sin(at.x * 0.9 + at.y * 1.7) * HEAPED if absf(edge[0]) > 2.5 else 0.0
-		edges.append(Vector3(place.x, WarSession.ground_height(place) + edge[1] + heaped, place.y))
+		edges.append(Vector3(place.x, height.call(place) + edge[1] + heaped, place.y))
 	return edges
 
 
 ## Rows of posts where a platoon's part of a trench is, left out where there are gaps in the wire.
-static func build_posts(part: Transform3D, width: float, gaps: PackedFloat32Array) -> ArrayMesh:
+static func build_posts(part: Transform3D, width: float, gaps: PackedFloat32Array, height := WarSession.ground_height) -> ArrayMesh:
 	var surface := LowPoly.begin()
 	for at in posts(width, gaps):
-		LowPoly.add_box(surface, drawn(part, at, 0.5), Vector3(0.12, 1.0, 0.12), LOG)
+		LowPoly.add_box(surface, drawn(part, at, 0.5, height), Vector3(0.12, 1.0, 0.12), LOG)
 	return LowPoly.finish(surface)
 
 
 ## Where something in front of a part of a trench is drawn, this far above the ground.
-static func drawn(part: Transform3D, at: Vector2, above: float) -> Vector3:
+static func drawn(part: Transform3D, at: Vector2, above: float, height := WarSession.ground_height) -> Vector3:
 	var place := part * Vector3(at.x, 0.0, at.y)
-	return Vector3(place.x, WarSession.ground_height(Vector2(place.x, place.z)) + above, place.z)
+	return Vector3(place.x, height.call(Vector2(place.x, place.z)) + above, place.z)
 
 
 static func posts(width: float, gaps: PackedFloat32Array) -> PackedVector2Array:
