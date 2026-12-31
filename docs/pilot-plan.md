@@ -219,6 +219,28 @@ What a man can hide behind, walk into or be stopped by follows the same rules fo
 
 **Done when:** a village, a farm, a wood and a stretch of the line each look different from the next one, the player can tell where they are without the map, and the game stays at 60 frames per second on Andrew's machine.
 
+## Later: a command wheel for the squad
+
+**Plan only.** Andrew asked for this on 31 December 2026: a wheel that pops up, as in many shooters, in place of a long list of keys for the squad. It comes after [phase 4](command-levels.md#when-each-level-comes).
+
+The player holds one key and the wheel opens. It first shows categories, and picking one shows the options inside it. The [commands of today](first-person.md#commanding-the-squad) fit into these:
+
+| Category | Options |
+| --- | --- |
+| Move | Go there, follow me |
+| Attack | Attack there, go after the nearest tank |
+| Fire | Open fire, hold fire, keep down |
+| Squads, as the Platoon Leader | One squad, the reserve, every squad |
+| Squad Leader, as the Platoon Leader | Praise, blame |
+
+- **Place:** an Order that needs a place goes to where the player looked or pointed when the wheel opened.
+- **Both views:** the wheel works the same in first person and from above, for the Squad Leader and the Platoon Leader.
+- **Same rules:** an Order from the wheel is [shouted or carried by a Runner](first-person.md#orders-to-a-squad), like any other.
+- **Keys:** the wheel replaces the separate keys for squad commands. Moving, shooting and everything else the player does alone keep theirs.
+- **New commands** go into a category, not onto a new key.
+
+**Done when:** the player can give every squad command from the wheel, without knowing any other key for it.
+
 ## Left out of the pilot
 
 The other five Posts, Air Missions, weather, the economy, named AI officers, a playable air force, aerial reconnaissance and the rest of the front.
