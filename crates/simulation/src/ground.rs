@@ -326,11 +326,49 @@ impl Works {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+    use crate::Land;
+
+    /// From the worst to the best.
+    const COVERS: [Cover; 4] = [Cover::None, Cover::Trees, Cover::Trench, Cover::Bunker];
+
+    /// Quarters of a metre, so that some are exactly on every line of the works.
+    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
+        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
+    }
+
+    /// Along the works, and often close to where they end.
+    fn along() -> impl Strategy<Value = f32> {
+        let end = WORKS_END as i32;
+        prop_oneof![
+            2 => quarters(-end - 10, end + 10),
+            1 => quarters(end - 2, end + 2),
+            1 => quarters(-end - 2, 2 - end),
+        ]
+    }
+
+    /// From before the barbed wire to behind the trench.
+    fn deep() -> impl Strategy<Value = f32> {
+        prop_oneof![quarters(-5, 15), quarters(LINE as i32 - 5, LINE as i32 + 8),]
+    }
+
+    fn spot() -> impl Strategy<Value = Spot> {
+        (along(), deep()).prop_map(|(x, z)| Spot::new(x, z))
+    }
+
+    fn in_the_country() -> Works {
+        let at = crate::terrain::Point {
+            east: 3_000.0,
+            north: 3_000.0,
+        };
+        Works::on(Site::in_the_country(Land::summa(), at, 0.0))
+    }
 
     /// Square metres on which a shell hits everyone, if they stand evenly around it.
-    fn deadly(cover: Cover, on_his_feet: bool, within: f32) -> f32 {
-        let step = 0.05;
+    fn deadly(cover: Cover, on_his_feet: bool) -> f32 {
+        let (step, within) = (0.05, REACHES * ON_THEIR_FEET);
         let rings = (0..(within / step) as usize).map(|ring| (ring as f32 + 0.5) * step);
         let around = |metres| 2.0 * std::f32::consts::PI * metres * step;
         rings
@@ -338,78 +376,193 @@ mod tests {
             .sum()
     }
 
-    /// Splinters of a 76 mm shell hit half of the targets on 450 square metres.
-    #[test]
-    fn a_shell_hits_half_of_the_men_who_stand_close_to_it() {
-        let within = (450.0 / std::f32::consts::PI).sqrt();
-        let half = deadly(Cover::None, true, within) / 450.0;
-        assert!((0.47..0.53).contains(&half), "{half}");
-    }
-
-    #[test]
-    fn one_shell_hits_as_many_as_the_simplified_battle_says() {
-        for cover in [Cover::None, Cover::Trees, Cover::Trench] {
-            let one = hit_by_shells(cover.shells_left(), 1.0, 10_000.0) * 10_000.0;
-            let man_by_man = deadly(cover, false, 60.0);
-            assert!((man_by_man / one - 1.0).abs() < 0.02, "{man_by_man} {one}");
-        }
-    }
-
-    #[test]
-    fn a_shell_hits_fewer_men_further_away_and_behind_cover() {
-        for on_his_feet in [true, false] {
-            let chances = |cover: Cover| {
-                [0.5, 1.0, 3.0, 8.0, 40.0].map(|metres| cover.hit_by_a_shell(metres, on_his_feet))
-            };
-            let open = chances(Cover::None);
-            assert!(open.is_sorted_by(|near, far| near > far));
-            assert_eq!(open[4], 0.0);
-            for (more, fewer) in [
-                (Cover::None, Cover::Trees),
-                (Cover::Trees, Cover::Trench),
-                (Cover::Trench, Cover::Bunker),
-            ] {
-                assert!(
-                    chances(more)[..2]
-                        .iter()
-                        .zip(chances(fewer))
-                        .all(|(a, b)| *a > b)
-                );
+    proptest! {
+        #[test]
+        fn a_shell_hits_fewer_men_further_away_and_behind_cover(
+            tenths in 1..600_u16, further in 0.1..20.0_f32, on_his_feet: bool,
+        ) {
+            let metres = f32::from(tenths) / 10.0;
+            for cover in COVERS {
+                let chance = |metres| cover.hit_by_a_shell(metres, on_his_feet);
+                prop_assert!((0.0..=1.0).contains(&chance(metres)));
+                let less = chance(metres + further);
+                prop_assert!(less < chance(metres) || less == 0.0 && chance(metres) == 0.0);
+                prop_assert_eq!(chance(REACHES * ON_THEIR_FEET), 0.0);
+                prop_assert_eq!(chance(0.0) > 0.0, cover != Cover::Bunker);
+                // Whoever lies down is safer, but nobody stands higher than his trench.
+                let (stands, lies) = (cover.hit_by_a_shell(metres, true), cover.hit_by_a_shell(metres, false));
+                let is_low = matches!(cover, Cover::Trench | Cover::Bunker);
+                prop_assert!(stands >= lies);
+                prop_assert_eq!(stands == lies, is_low || stands == 0.0);
+            }
+            for pair in COVERS.windows(2) {
+                let [worse, better] = [pair[0], pair[1]].map(|it| it.hit_by_a_shell(metres, on_his_feet));
+                prop_assert!(worse > better || worse == 0.0 && better == 0.0);
+                prop_assert!(pair[0].chance_left() > pair[1].chance_left());
+                prop_assert!(pair[0].shells_left() > pair[1].shells_left());
             }
         }
-        assert_eq!(Cover::Bunker.hit_by_a_shell(0.0, false), 0.0);
-        let trench = |on_his_feet| Cover::Trench.hit_by_a_shell(1.0, on_his_feet);
-        assert_eq!(trench(true), trench(false));
-    }
 
-    #[test]
-    fn shells_close_to_the_wire_tear_it() {
-        for (z, tears) in [(3.9, false), (4.1, true), (9.9, true), (10.1, false)] {
+        #[test]
+        fn men_on_their_feet_are_hit_like_others_closer_by(part in 0.0..4.0_f32) {
+            let [stands, lies] = [(ON_THEIR_FEET, true), (IN_THE_OPEN, false)]
+                .map(|(reach, on_his_feet)| Cover::None.hit_by_a_shell(part * reach, on_his_feet));
+            prop_assert!((stands - lies).abs() < 1e-4 || (part - REACHES).abs() < 1e-3, "{stands} {lies}");
+        }
+
+        #[test]
+        fn one_shell_hits_as_many_as_the_simplified_battle_says(side in 50.0..500.0_f32) {
+            let area = side * side;
+            for cover in [Cover::None, Cover::Trees, Cover::Trench] {
+                let one = hit_by_shells(cover.shells_left(), 1.0, area) * area;
+                let man_by_man = deadly(cover, false);
+                prop_assert!((man_by_man / one - 1.0).abs() < 0.02, "{man_by_man} {one}");
+                prop_assert!(deadly(cover, true) >= man_by_man);
+            }
+        }
+
+        #[test]
+        fn a_trench_and_bunkers_hide_whoever_is_in_them(
+            spot in spot(), near in (quarters(-4, 4), quarters(-4, 4)), which in 0..BUNKERS.len(), lost: bool,
+        ) {
+            let at_a_bunker = Spot::new(BUNKERS[which].x + near.0, BUNKERS[which].z + near.1);
             let mut works = Works::new();
-            works.shell_lands(Spot::new(20.0, z));
-            assert_eq!(works.gaps().len(), usize::from(tears), "{z}");
-            assert_eq!(works.needs_a_gap(Spot::new(20.0, 0.0)), !tears);
+            works.bunkers_mut()[which].destroyed = lost;
+            for spot in [spot, at_a_bunker] {
+                let is_there = |it: &Bunker| !it.destroyed && it.spot.distance(spot) <= INSIDE_A_BUNKER;
+                let [front, rear] = Works::trench();
+                let in_the_trench =
+                    (front.x..=rear.x).contains(&spot.x) && (front.z..=rear.z).contains(&spot.z);
+                let expected = if works.bunkers().iter().any(is_there) {
+                    Cover::Bunker
+                } else if in_the_trench {
+                    Cover::Trench
+                } else if spot.among_trees() {
+                    Cover::Trees
+                } else {
+                    Cover::None
+                };
+                prop_assert_eq!(works.cover_at(spot), expected);
+                let is_low = matches!(expected, Cover::Trench | Cover::Bunker);
+                prop_assert_eq!(works.is_dug_in(spot), is_low);
+                // Trees had to go for a trench, and a bit around it.
+                let beside = |x: f32, z: f32| {
+                    (front.x - x..=rear.x + x).contains(&spot.x) && (front.z - z..=rear.z + z).contains(&spot.z)
+                };
+                prop_assert!(Works::cleared(spot.x, spot.z) || !beside(0.5, 0.5));
+                let far = spot.x < front.x - 2.0 || spot.x > rear.x + 2.0
+                    || spot.z < front.z - 2.0 || spot.z > rear.z + 2.0;
+                prop_assert!(!(far && Works::cleared(spot.x, spot.z)));
+            }
         }
-        let mut works = Works::new();
-        works.shell_lands(Spot::new(WORKS_END + 1.0, 7.0));
-        assert!(works.gaps().is_empty());
-        assert!(!works.needs_a_gap(Spot::new(WORKS_END + 1.0, 0.0)));
+
+        #[test]
+        fn wire_stops_men_until_a_tank_or_a_shell_opens_it(
+            spot in spot(), opened in spot(), beside in quarters(-4, 4), by_a_shell: bool,
+        ) {
+            let [front, rear] = Works::barbed_wire();
+            let is_along = |x: f32| (front.x..=rear.x).contains(&x);
+            let mut works = Works::new();
+            let is_in_it = |spot: Spot| is_along(spot.x) && (front.z..=rear.z).contains(&spot.z);
+            prop_assert_eq!(works.tangles(spot), is_in_it(spot));
+            prop_assert_eq!(works.wire_is_ahead(spot), is_along(spot.x) && spot.z <= rear.z);
+            prop_assert_eq!(works.needs_a_gap(spot), works.wire_is_ahead(spot));
+
+            let reaches = if by_a_shell { TORN_WITHIN } else { 0.0 };
+            let opens = is_along(opened.x) && (front.z - reaches..=rear.z + reaches).contains(&opened.z);
+            for _ in 0..2 {
+                if by_a_shell { works.shell_lands(opened) } else { works.flatten(opened) }
+                // A second one finds nothing left to open.
+                prop_assert_eq!(works.gaps(), if opens { &[opened.x][..] } else { &[] });
+            }
+            let close = Spot::new(opened.x + beside, spot.z);
+            for at in [spot, close] {
+                let is_open = opens && (at.x - opened.x).abs() <= Works::GAP_WIDTH / 2.0;
+                prop_assert_eq!(works.tangles(at), is_in_it(at) && !is_open);
+                prop_assert_eq!(works.needs_a_gap(at), works.wire_is_ahead(at) && !is_open);
+            }
+        }
+
+        #[test]
+        fn a_gap_takes_its_time_however_many_cut_it(
+            places in prop::collection::hash_set(-8..=8_i32, 1..4), men in 1..5_u32, stops: bool,
+        ) {
+            // So far apart that no gap opens the wire for another.
+            let places: Vec<f32> = places.into_iter().map(|it| it as f32 * 6.0).collect();
+            let mut works = Works::new();
+            let steps = CUTTING_TAKES.div_ceil(men);
+            let cut = |works: &mut Works, steps: u32| {
+                for _ in 0..steps * men {
+                    places.iter().for_each(|x| works.is_cut(*x));
+                }
+            };
+            cut(&mut works, steps - 1);
+            prop_assert!(works.gaps().is_empty());
+            if stops {
+                // Whoever mends the wire undoes all of it.
+                works.mend_the_wire();
+                cut(&mut works, steps - 1);
+                prop_assert!(works.gaps().is_empty());
+            }
+            cut(&mut works, 1);
+            prop_assert_eq!(works.gaps(), &places[..]);
+            let mut other = Works::new();
+            other.has_the_wire_of(&works);
+            prop_assert_eq!(&other, &works);
+            works.mend_the_wire();
+            prop_assert_eq!(works, Works::new());
+        }
+
+        #[test]
+        fn men_find_the_nearest_gap(gaps in prop::collection::vec(along(), 0..6), from in along()) {
+            let mut works = Works::new();
+            gaps.iter().for_each(|x| works.opens_at(*x));
+            let away = |gap: f32| (gap - from).abs();
+            match works.nearest_gap(from) {
+                None => prop_assert!(works.gaps().is_empty()),
+                Some(nearest) => {
+                    prop_assert!(works.gaps().contains(&nearest));
+                    prop_assert!(works.gaps().iter().all(|gap| away(nearest) <= away(*gap)));
+                }
+            }
+        }
+
+        #[test]
+        fn engineers_rebuild_one_bunker_at_a_time(left in 0..5_usize) {
+            let standing = |works: &Works| works.bunkers().iter().filter(|it| !it.destroyed).count();
+            let mut works = Works::new();
+            for left in [left, 0, left] {
+                works.has_bunkers(left);
+                prop_assert_eq!(standing(&works), left.min(BUNKERS.len()));
+            }
+            let before = standing(&works);
+            works.rebuild_a_bunker();
+            prop_assert_eq!(standing(&works), (before + 1).min(BUNKERS.len()));
+        }
+
+        #[test]
+        fn nothing_is_built_in_the_country(spot in spot()) {
+            let mut works = in_the_country();
+            prop_assert!(works.are_missing() && !Works::new().are_missing());
+            prop_assert!(works.bunkers().is_empty() && works.site().is_some());
+            prop_assert!(!works.tangles(spot) && !works.wire_is_ahead(spot) && !works.needs_a_gap(spot));
+            works.flatten(spot);
+            works.shell_lands(spot);
+            prop_assert!(works.gaps().is_empty());
+        }
     }
 
     #[test]
-    fn a_gap_takes_one_man_a_minute_to_cut() {
-        let mut works = Works::new();
-        for _ in 1..CUTTING_TAKES {
-            works.is_cut(-25.0);
-            works.is_cut(25.0);
-        }
-        assert!(works.gaps().is_empty());
-        works.is_cut(25.0);
-        assert_eq!(works.gaps(), [25.0]);
-        works.is_cut(-25.0);
-        assert_eq!(works.nearest_gap(-1.0), Some(-25.0));
-        assert_eq!(works.nearest_gap(1.0), Some(25.0));
-        works.mend_the_wire();
-        assert_eq!((works.nearest_gap(0.0), works.cuts.len()), (None, 0));
+    fn attackers_cross_the_field_and_the_wire_before_they_reach_the_trench() {
+        let [wire, behind_it] = Works::barbed_wire();
+        let [trench, rear] = Works::trench();
+        // The wire is out in the open, and the trench just inside the trees behind it.
+        assert!(!wire.among_trees() && !behind_it.among_trees());
+        assert!(wire.z < behind_it.z && behind_it.z < trench.z && trench.z < rear.z);
+        assert!(trench.among_trees() && rear.z < Battlefield::SIDE / 2.0);
+        // One bunker guards each half of the trench, from inside it.
+        let [left, right] = BUNKERS;
+        assert!(trench.x < left.x && left.x < 0.0 && 0.0 < right.x && right.x < rear.x);
+        assert!(BUNKERS.iter().all(|it| (trench.z..=rear.z).contains(&it.z)));
     }
 }

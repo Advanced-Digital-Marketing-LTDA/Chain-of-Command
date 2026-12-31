@@ -309,6 +309,8 @@ impl Kit {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     const ALL: [Arm; 6] = [
@@ -320,137 +322,244 @@ mod tests {
         Arm::Degtyarev,
     ];
 
-    /// Fires until nothing is left, and says after how many rounds and steps that was.
-    fn empties(kit: &mut Kit) -> (u32, u64) {
-        let (mut rounds, mut now, mut ready_at) = (0, 0, 0);
-        loop {
-            let left = kit.rounds_left(ready_at, now);
-            if left == 0 {
-                return (rounds, now);
+    fn arm() -> impl Strategy<Value = Arm> {
+        prop::sample::select(&ALL[..])
+    }
+
+    fn kit() -> impl Strategy<Value = Kit> {
+        (
+            arm(),
+            0..=100_u32,
+            0..=100_u32,
+            0..300_u32,
+            0..300_u32,
+            0..4_u32,
+        )
+            .prop_map(|(arm, loaded, loading, rifle, pistol, grenades)| {
+                let loaded = arm.magazine() * loaded / 100;
+                Kit {
+                    arm,
+                    loaded,
+                    loading: (arm.magazine() - loaded) * loading / 100,
+                    carries: Rounds { rifle, pistol },
+                    grenades,
+                }
+            })
+    }
+
+    /// Every round of both kinds, in his weapon and in his pockets.
+    fn rounds(kit: &Kit) -> [u32; 2] {
+        let mut all = kit.carries;
+        *all.of_the(kit.arm) += kit.loaded + kit.loading;
+        [all.rifle, all.pistol]
+    }
+
+    fn both(one: &Kit, other: &Kit) -> [u32; 3] {
+        let ([rifle, pistol], [more, others]) = (rounds(one), rounds(other));
+        [rifle + more, pistol + others, one.grenades + other.grenades]
+    }
+
+    proptest! {
+        #[test]
+        fn a_man_fires_every_round_he_has_and_then_no_more(mut kit in kit(), aims in prop::option::of(1..50_u64)) {
+            let (mut fired, mut ready_at) = (0, 0);
+            let had = kit.loaded + kit.loading + kit.spare();
+            // An empty weapon has to be loaded first.
+            if kit.loaded + kit.loading == 0 {
+                ready_at = kit.loads(0);
             }
-            rounds += 1;
-            ready_at = now + kit.fires(left, None);
-            now = ready_at;
+            while kit.rounds_left(ready_at, ready_at) > 0 {
+                let left = kit.rounds_left(ready_at, ready_at);
+                let takes = kit.fires(left, aims);
+                fired += 1;
+                prop_assert!(fired <= had);
+                // The last one in it is followed by all that fits, which takes longer than one round.
+                let loads = left == 1 && kit.loading > 0;
+                prop_assert_eq!(kit.is_loading(ready_at + takes, ready_at), loads);
+                let next = aims.unwrap_or_else(|| kit.arm.next_round(left - 1));
+                prop_assert_eq!(takes > next, loads);
+                prop_assert!(takes >= next);
+                ready_at += takes;
+            }
+            prop_assert_eq!(fired, had);
+            prop_assert_eq!((kit.spare(), kit.loads(0)), (0, 0));
         }
-    }
 
-    #[test]
-    fn a_man_fires_every_round_he_has_and_then_no_more() {
-        for arm in ALL {
-            let mut kit = Kit::with(arm);
-            let had = arm.magazine() + kit.spare();
-            assert_eq!(empties(&mut kit).0, had, "{arm:?}");
-            assert_eq!((kit.spare(), kit.loads(0)), (0, 0));
+        #[test]
+        fn automatic_weapons_keep_their_rate_and_others_wait_for_the_man(arm in arm(), some in 1..=100_u32) {
+            let rounds = (arm.magazine() * some).div_ceil(100);
+            let steps: u64 = (0..rounds).map(|left| arm.next_round(left)).sum();
+            match arm.rounds_a_minute() {
+                Some(rate) => {
+                    prop_assert!(arm.is_automatic());
+                    // As many steps as that part of a minute has, to within one.
+                    let exact = u64::from(rounds) * steps_in(60);
+                    prop_assert!(steps * rate <= exact && exact < (steps + 1) * rate);
+                    prop_assert!(steps < u64::from(rounds) * Arm::Svt38.next_round(0));
+                }
+                None => {
+                    prop_assert!(!arm.is_automatic());
+                    let is_by_hand = matches!(arm, Arm::M27 | Arm::Mosin);
+                    prop_assert_eq!(arm.next_round(rounds) == BOLT, is_by_hand);
+                    prop_assert!(is_by_hand || arm.next_round(rounds) < BOLT);
+                    prop_assert!(ALL.iter().all(|it| !it.is_automatic() || it.magazine() > arm.magazine()));
+                    prop_assert!(arm.next_round(rounds) > 0);
+                }
+            }
         }
-    }
 
-    #[test]
-    fn automatic_weapons_fire_as_fast_as_the_real_ones() {
-        for (arm, rate) in [
-            (Arm::Suomi, 850.0),
-            (Arm::LahtiSaloranta, 500.0),
-            (Arm::Degtyarev, 550.0),
-        ] {
-            assert!(arm.is_automatic());
-            let mut kit = Kit::with(arm);
-            kit.carries = Rounds::default();
-            let (rounds, steps) = empties(&mut kit);
-            let a_minute = rounds as f32 * steps_in(60) as f32 / steps as f32;
-            assert!((a_minute / rate - 1.0).abs() < 0.06, "{arm:?} {a_minute}");
+        #[test]
+        fn loading_fills_a_weapon_from_his_pockets_and_takes_time(mut kit in kit(), now in 0..100_u64) {
+            let left = kit.rounds_left(0, 0);
+            let before = kit;
+            let takes = kit.loads(left);
+            prop_assert_eq!(rounds(&kit), rounds(&before));
+            let fits = (kit.arm.magazine() - left).min(before.spare());
+            let full = left + fits;
+            prop_assert_eq!(kit.spare(), before.spare() - fits);
+            prop_assert_eq!(takes > 0, fits > 0);
+            let is_ready = now >= takes;
+            prop_assert_eq!(kit.rounds_left(takes, now), if is_ready { full } else { left });
+            prop_assert_eq!(kit.is_loading(takes, now), !is_ready);
+            // A clip goes into an empty rifle at once, and one round after another into any other.
+            // Magazines take as long whatever is left.
+            let expected = |one: Kit| match kit.arm {
+                Arm::M27 | Arm::Mosin if left == 0 => NEW_CLIP,
+                Arm::M27 | Arm::Mosin => u64::from(fits) * ONE_BY_ONE,
+                arm => {
+                    let mut empty = Kit { loaded: 0, loading: 0, ..one };
+                    empty.carries.of_the(arm).clone_from(&1);
+                    empty.loads(0)
+                }
+            };
+            prop_assert_eq!(takes, if fits > 0 { expected(before) } else { 0 });
         }
-        assert!(ALL[..3].iter().all(|arm| !arm.is_automatic()));
-    }
 
-    #[test]
-    fn loading_takes_as_long_as_what_is_missing() {
-        let mut kit = Kit::with(Arm::M27);
-        assert_eq!(kit.loads(3), 2 * ONE_BY_ONE);
-        assert_eq!((kit.rounds_left(9, 8), kit.rounds_left(9, 9)), (3, 5));
-        assert_eq!(kit.loads(0), NEW_CLIP);
-        assert_eq!(kit.spare(), FOR_A_RIFLE - 7);
-        kit.carries.rifle = 2;
-        assert_eq!(kit.loads(0), NEW_CLIP);
-        assert_eq!(kit.rounds_left(0, 0), 2);
-        assert_eq!(Kit::with(Arm::Suomi).loads(7), NEW_MAGAZINE);
-        assert_eq!(Kit::with(Arm::Degtyarev).loads(7), NEW_PAN);
-    }
+        #[test]
+        fn nothing_is_lost_when_men_take_from_each_other(mut man in kit(), mut other in kit(), swaps: bool) {
+            let (before, was) = (both(&man, &other), (man, other));
+            if swaps {
+                man.swaps_arms(&mut other);
+                for (gets, had) in [(man, was.1), (other, was.0)] {
+                    prop_assert_eq!((gets.arm, gets.rounds_left(1, 0)), (had.arm, had.loaded + had.loading));
+                    prop_assert!(!gets.is_loading(1, 0));
+                }
+                prop_assert_eq!((man.carries, man.grenades), (was.0.carries, was.0.grenades));
+                prop_assert_eq!((other.carries, other.grenades), (was.1.carries, was.1.grenades));
+            } else {
+                man.takes_rounds(&mut other);
+                prop_assert!(other.has_nothing_to_take());
+                prop_assert_eq!((other.arm, other.loaded, other.loading), (was.1.arm, was.1.loaded, was.1.loading));
+                prop_assert_eq!((man.arm, man.loaded, man.loading), (was.0.arm, was.0.loaded, was.0.loading));
+            }
+            prop_assert_eq!(both(&man, &other), before);
+            let is_empty = man.carries.rifle + man.carries.pistol + man.grenades == 0;
+            prop_assert_eq!(man.has_nothing_to_take(), is_empty);
+        }
 
-    #[test]
-    fn rounds_of_a_dead_soviet_fit_finnish_rifles_but_not_a_suomi() {
-        let (mut finn, mut soviet) = (Kit::with(Arm::M27), Kit::with(Arm::Mosin).of_a_leader());
-        finn.takes_rounds(&mut soviet);
-        assert_eq!((finn.spare(), finn.grenades), (2 * FOR_A_RIFLE, GRENADES));
-        assert!(soviet.has_nothing_to_take());
-        let mut gunner = Kit::with(Arm::Suomi);
-        gunner.takes_rounds(&mut Kit::with(Arm::Mosin));
-        assert_eq!(gunner.spare(), FOR_A_SUOMI);
-        assert_eq!(gunner.carries.rifle, FOR_A_RIFLE);
-    }
+        #[test]
+        fn only_a_suomi_fires_pistol_rounds(arm in arm(), pistol in 0..300_u32, rifle in 0..300_u32) {
+            let kit = Kit { carries: Rounds { rifle, pistol }, ..Kit::with(arm) };
+            prop_assert_eq!(kit.spare(), if arm == Arm::Suomi { pistol } else { rifle });
+            prop_assert_eq!(kit.carries.are_none(), pistol + rifle == 0);
+            // Whatever goes in or out of his pockets fits his weapon.
+            let mut other = kit;
+            other.gets(1);
+            let gained = if arm == Arm::Suomi { [0, 1] } else { [1, 0] };
+            let [had, has] = [rounds(&kit), rounds(&other)];
+            prop_assert_eq!([has[0] - had[0], has[1] - had[1]], gained);
+        }
 
-    #[test]
-    fn whoever_swaps_weapons_gets_one_as_it_is_loaded() {
-        let (mut finn, mut soviet) = (Kit::with(Arm::M27), Kit::with(Arm::Degtyarev));
-        soviet.fires(12, None);
-        // What he had just pushed in counts.
-        finn.loads(3);
-        assert!(finn.is_loading(9, 8) && !finn.is_loading(9, 9));
-        finn.swaps_arms(&mut soviet);
-        assert_eq!((finn.arm, finn.rounds_left(0, 0)), (Arm::Degtyarev, 11));
-        assert_eq!((soviet.arm, soviet.rounds_left(0, 0)), (Arm::M27, 5));
-        assert_eq!(
-            (finn.spare(), soviet.carries.rifle),
-            (FOR_A_RIFLE - 2, FOR_AN_AUTOMATIC)
-        );
-        finn.is_supplied();
-        assert_eq!(
-            (finn.rounds_left(0, 0), finn.spare()),
-            (47, FOR_AN_AUTOMATIC)
-        );
-    }
+        #[test]
+        fn a_man_spends_only_what_he_has_and_gets_what_he_lacks(mut kit in kit(), rounds in 0..400_u32) {
+            let had = kit.spare();
+            let could = kit.spends(rounds);
+            prop_assert_eq!(could, rounds <= had);
+            prop_assert_eq!(kit.spare(), if could { had - rounds } else { had });
+            let new = Kit::with(kit.arm);
+            let lacks = kit.lacks();
+            let spare = kit.spare();
+            kit.gets(lacks);
+            prop_assert_eq!((kit.spare(), kit.lacks()), (spare.max(new.spare()), 0));
+            prop_assert_eq!(kit.had(), new.loaded + new.spare());
 
-    #[test]
-    fn every_squad_has_one_automatic_and_a_leader_with_grenades() {
-        let random = &mut SeededRandom::new(1);
-        for squad in 0..4 {
-            let finns: Vec<_> = (0..13).map(|man| Kit::of_a_finn(squad, man)).collect();
-            let soviets: Vec<_> = (0..12).map(|man| Kit::of_a_soviet(man, random)).collect();
-            for men in [finns, soviets] {
+            let grenades = kit.grenades;
+            kit.is_supplied();
+            prop_assert_eq!(kit, Kit { grenades, ..new });
+            prop_assert!(new.loaded == new.arm.magazine() && new.loading == 0 && new.grenades == 0);
+            prop_assert!(new.spare() > 0);
+        }
+
+        #[test]
+        fn a_kit_can_be_down_to_any_part_of_what_it_was(
+            kit in kit(), part in 0..=100_u8, less in 0..=100_u8,
+        ) {
+            let down_to = |mut kit: Kit, percent: u8| {
+                kit.is_down_to(f32::from(percent) / 100.0);
+                kit
+            };
+            let (lower, part) = (part.min(less), part.max(less));
+            let left = down_to(kit, part);
+            let new = Kit::with(kit.arm);
+            for (is, was, first) in [
+                (left.loaded, kit.loaded, new.arm.magazine()),
+                (left.spare(), kit.spare(), new.spare()),
+            ] {
+                let most = f32::from(part) / 100.0 * first as f32;
+                prop_assert!(is <= was && (is as f32) < most + 1.0);
+                prop_assert!(is == was || is as f32 > most - 1e-3);
+            }
+            // Being told so again takes nothing more from him, and less only what is above that.
+            prop_assert_eq!(down_to(left, part), left);
+            prop_assert_eq!(down_to(left, lower), down_to(kit, lower));
+            prop_assert_eq!(down_to(new, 100), new);
+            let none = down_to(kit, 0);
+            prop_assert_eq!((none.loaded, none.spare()), (0, 0));
+        }
+
+        #[test]
+        fn every_squad_has_one_automatic_and_a_leader_with_grenades(squad in 0..10_usize, men in 7..14_usize, seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            let finns: Vec<_> = (0..men).map(|man| Kit::of_a_finn(squad, man)).collect();
+            let soviets: Vec<_> = (0..men).map(|man| Kit::of_a_soviet(man, random)).collect();
+            for men in [&finns, &soviets] {
                 let gunners = men.iter().filter(|kit| kit.arm.is_automatic());
-                assert_eq!(gunners.count(), 1);
-                let grenades: Vec<_> = men.iter().map(|kit| kit.grenades).collect();
-                assert_eq!((grenades[0], grenades.iter().sum()), (GRENADES, GRENADES));
+                prop_assert_eq!(gunners.count(), 1);
+                prop_assert_eq!(men[0].grenades, GRENADES);
+                prop_assert!(men[1..].iter().all(|kit| kit.grenades == 0));
             }
+            let theirs = [Arm::M27, Arm::Suomi, Arm::LahtiSaloranta];
+            prop_assert!(finns.iter().all(|kit| theirs.contains(&kit.arm)));
+            prop_assert!(soviets.iter().all(|kit| !theirs.contains(&kit.arm)));
+            // Every other squad has a submachine gun instead of its light machine gun.
+            let gun = |squad| Kit::of_a_finn(squad, 1).arm;
+            prop_assert!(gun(squad) != gun(squad + 1) && gun(squad) == gun(squad + 2));
         }
-        let leaders = (0..400).map(|_| Kit::of_a_soviet(0, random).arm);
-        let svts = leaders.filter(|arm| *arm == Arm::Svt38).count();
-        assert!((70..130).contains(&svts), "{svts}");
-        assert_eq!(Kit::of_a_finn(0, 1).arm, Arm::LahtiSaloranta);
-        assert_eq!(Kit::of_a_finn(1, 1).arm, Arm::Suomi);
+
+        #[test]
+        fn some_soviet_squad_leaders_have_a_self_loading_rifle(seed: u64) {
+            const LEADERS: usize = 2_000;
+            let random = &mut SeededRandom::new(seed);
+            let leaders = (0..LEADERS).map(|_| Kit::of_a_soviet(0, random).arm);
+            let part = leaders.filter(|arm| *arm == Arm::Svt38).count() as f32 / LEADERS as f32;
+            prop_assert!((part - HAS_AN_SVT).abs() < 0.06, "{part}");
+        }
     }
 
     #[test]
-    fn a_kit_can_be_emptied_in_part_and_filled_up_again() {
-        for arm in ALL {
-            let mut kit = Kit::with(arm);
-            let (spare, loaded) = (kit.spare(), kit.loaded);
-            assert_eq!(kit.had(), arm.magazine() + spare);
-            assert_eq!(kit.lacks(), 0);
-            assert!(kit.spends(spare - 1) && !kit.spends(2) && kit.spends(1) && !kit.spends(1));
-            assert_eq!((kit.spare(), kit.lacks()), (0, spare));
-            kit.gets(spare);
-            assert_eq!((kit.spare(), kit.lacks()), (spare, 0));
-            kit.is_down_to(1.0);
-            assert_eq!((kit.spare(), kit.loaded), (spare, loaded));
-            kit.is_down_to(0.5);
-            assert_eq!(
-                (kit.spare(), kit.loaded),
-                (spare.div_ceil(2), loaded.div_ceil(2))
-            );
-            // Being told so again takes nothing more from him.
-            kit.is_down_to(0.5);
-            assert_eq!(kit.spare(), spare.div_ceil(2));
-            kit.is_down_to(0.0);
-            assert_eq!((kit.spare(), kit.loaded, kit.lacks()), (0, 0, spare));
+    fn the_faster_a_weapon_fires_the_more_it_kicks() {
+        for one in ALL {
+            for other in ALL {
+                let faster = one.next_round(0) < other.next_round(0);
+                assert!(!faster || one.kicks() >= other.kicks());
+                assert!(
+                    !(one.is_automatic() && !other.is_automatic()) || one.kicks() > other.kicks()
+                );
+                // Nobody has to work the bolt between two rounds of the others.
+                let is_bolt = |arm: Arm| arm.next_round(0) == BOLT;
+                assert!(!(is_bolt(one) && !is_bolt(other)) || one.takes() > other.takes());
+                assert!(!(is_bolt(one) && !is_bolt(other)) || one.kicks() < other.kicks());
+            }
         }
     }
 }
