@@ -102,7 +102,8 @@ jobs:
   # One result for the mutation tests on every pull request, also when there was nothing to mutate.
   mutation-goal:
     needs: [changed-code, mutation-tests]
-    if: always() && github.event_name == 'pull_request'
+    # A run that a newer push replaced has no result.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Pass when the mutants were killed or there were none to test

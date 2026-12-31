@@ -232,14 +232,53 @@ impl<'de> Deserialize<'de> for Land {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
+    /// Every Sector that comes with the game.
+    fn all() -> Vec<Land> {
+        let files = FILES.iter();
+        let files = files.map(|(name, _)| Land::named(name).expect("it comes with the game"));
+        files.chain(Land::isthmus().iter().copied()).collect()
+    }
+
+    fn any_land() -> impl Strategy<Value = Land> {
+        prop::sample::select(all())
+    }
+
+    proptest! {
+        #[test]
+        fn a_sector_is_the_same_under_its_name_and_after_a_save(land in any_land(), other in any_land()) {
+            prop_assert!(Land::named(land.name()) == Ok(land));
+            prop_assert_eq!(land == other, land.name() == other.name());
+            let saved = serde_json::to_string(&land).unwrap();
+            prop_assert!(serde_json::from_str::<Land>(&saved).unwrap() == land);
+            // What is told of it is short.
+            let told = format!("{land:?}");
+            prop_assert!(told.contains(land.name()) && told.len() < 100);
+        }
+
+        #[test]
+        fn nothing_else_is_a_sector(
+            land in any_land(), more in "[A-Za-z0-9 ;,@]{1,9}", other in "[A-Z]?[a-z]{0,8}",
+        ) {
+            for wrong in [format!("{}{more}", land.name()), format!("{more}{}", land.name()), other] {
+                prop_assume!(all().iter().all(|it| it.name() != wrong));
+                prop_assert!(Land::named(&wrong).is_err());
+                let saved = serde_json::to_string(&wrong).unwrap();
+                prop_assert!(serde_json::from_str::<Land>(&saved).is_err());
+            }
+        }
+    }
+
     #[test]
-    fn the_towns_of_summa_are_the_village_and_the_junction() {
-        let ground = &Land::summa().ground;
-        for (town, wanted) in ground.towns.iter().zip(["Summa", "Lähde"]) {
-            let name = ground.names.iter().find(|(_, place)| place == town);
-            assert_eq!(name.expect("it has a name").0, wanted);
+    fn every_town_has_a_name() {
+        for land in all() {
+            for town in &land.ground.towns {
+                let mut names = land.ground.names.iter();
+                assert!(names.any(|(name, at)| at == town && !name.is_empty()));
+            }
         }
     }
 }

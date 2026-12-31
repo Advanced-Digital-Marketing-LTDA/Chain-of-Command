@@ -1,6 +1,7 @@
 //! The front of a Sector: which way its enemy is, its parts, and where it is crossed.
 
 use std::f32::consts::PI;
+use std::ops::RangeInclusive;
 
 use serde::Deserialize;
 
@@ -31,6 +32,16 @@ pub(crate) struct FrontLine {
 pub(crate) struct Crossing {
     pub targets_west_of: i32,
     pub parts: (usize, usize),
+}
+
+impl FrontLine {
+    /// Between which parts they cross it on the way to this target, where that is known.
+    fn only_way_to(&self, target: Place) -> RangeInclusive<usize> {
+        let mut crossings = self.crossings.iter();
+        let crossing = crossings.find(|it| target.east < it.targets_west_of);
+        let (first, last) = crossing.expect("the front reaches to the east").parts;
+        first..=last
+    }
 }
 
 impl Land {
@@ -89,10 +100,7 @@ impl Land {
     pub(crate) fn crossings_to(self, target: Place) -> Vec<usize> {
         let front = &self.setting().front;
         if !front.crossings.is_empty() {
-            let mut crossings = front.crossings.iter();
-            let crossing = crossings.find(|it| target.east < it.targets_west_of);
-            let (first, last) = crossing.expect("the front reaches to the east").parts;
-            return (first..=last).collect();
+            return front.only_way_to(target).collect();
         }
         if !self.is_behind_the_line(target.into()) {
             return Vec::new();
@@ -119,6 +127,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::Terrain;
 
     fn any_land() -> impl Strategy<Value = Land> {
         let mut lands = Land::isthmus().to_vec();
@@ -173,6 +182,46 @@ mod tests {
             let bases = || land.soviets.bases.iter().map(|base| Point::from(*base));
             prop_assert!(bases().any(|it| it == base));
             prop_assert!(bases().all(|it| it.distance(at) >= base.distance(at)));
+        }
+
+        #[test]
+        fn they_cross_where_the_target_is(
+            crossings in prop::collection::btree_map(0..7_000_i32, (0..5_usize, 0..5_usize), 1..5),
+            target in 0..7_000_i32, is_at_a_limit in prop::option::of(any::<prop::sample::Index>()),
+            further in 0..7_000_i32, north in 0..6_000_i32,
+        ) {
+            let limits: Vec<i32> = crossings.keys().copied().collect();
+            let target = is_at_a_limit.map_or(target, |it| *it.get(&limits));
+            let (last, _) = crossings.last_key_value().expect("there is one");
+            let [target, further] = [target, target + further].map(|it| it.min(last - 1));
+            let crossing = |(west_of, parts): (&i32, &(usize, usize))| Crossing {
+                targets_west_of: *west_of,
+                parts: (parts.0, parts.0 + parts.1),
+            };
+            let front = FrontLine {
+                rear: 0.0,
+                parts: Vec::new(),
+                crossings: crossings.iter().map(crossing).collect(),
+                behind: 0.0,
+            };
+            let crosses = |east| front.only_way_to(Place { east, north });
+            // The nearest limit to the east of the target counts.
+            let limit = crossings.keys().filter(|it| **it > target).min().expect("the last one");
+            let (first, more) = crossings[limit];
+            prop_assert_eq!(crosses(target), first..=first + more);
+            // The same goes for whoever is as far as that limit.
+            let is_between = crossings.keys().any(|it| (target + 1..=further).contains(it));
+            prop_assert!(is_between || crosses(further) == crosses(target));
+        }
+
+        #[test]
+        fn every_target_at_summa_can_be_reached(
+            east in 0..Terrain::WIDTH, north in 0..Terrain::DEPTH,
+        ) {
+            let land = Land::summa();
+            let crossings = land.crossings_to(Place { east, north });
+            prop_assert!(!crossings.is_empty());
+            prop_assert!(crossings.iter().all(|it| *it < land.front.parts.len()));
         }
     }
 }
