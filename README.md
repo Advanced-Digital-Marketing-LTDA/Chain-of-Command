@@ -107,7 +107,7 @@ Everything else has a button on screen.
 You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/) standard editor with its export templates, and `mingw-w64` for the Windows build.
 
 - **Play from the editor:** run `cargo build`, then open `game/project.godot` in Godot and press F5.
-- **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`.
+- **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`. One check looks at the picture and needs `xvfb-run`, which gives it a screen that nobody sees.
 - **Test:** run `cargo test`, and `cargo mutants -p simulation` for mutation testing, which also needs [cargo-nextest](https://nexte.st).
 - **Mutation goal:** the tests must kill at least 80% of the mutants, and every mutant of the code for movement, identity and disappearance. The few that no test can kill are listed with a reason in [.cargo/known-survivors.txt](.cargo/known-survivors.txt). The tests that take more than 5 seconds are left out, so that every machine is done within 5 minutes. A mutant that only makes a test run out of time is not killed. The run writes down its mutants before it tests any, and fails if one of them has no result. It also fails if a test fails without any mutant, because such a test would seem to kill all of them.
 - **On a pull request:** the run tests the critical mutants on the changed lines and up to 64 others from those lines. If the pull request changes a test, everything that this test killed in the last nightly run is tested again and must still be killed. The check also passes if all mutants of the changed lines were tested and none of them compiles. The `mutation-goal` check shows the result.

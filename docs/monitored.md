@@ -10,7 +10,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 
 Something under "Not noted" stands for all that it holds, as long as nothing of that is on the list.
 
-`[]` stands for each one of many. A platoon that fights nearby stores the same as the player's own, and is listed once.
+`[]` stands for each one of many. A platoon that fights nearby stores the same as the player's own, and is listed once. When its fight ends and the next one begins within five seconds, its squads have the tasks of the new fight, and FightEnds tells of that.
 
 ## Noted
 
