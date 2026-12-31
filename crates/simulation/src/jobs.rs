@@ -264,7 +264,7 @@ impl Battle {
         if post.z > man.spot.z + GOES_BACK {
             there.z = there.z.max(man.spot.z);
         }
-        Some(there.on_the_battlefield())
+        Some(self.on_the_ground(there))
     }
 }
 
@@ -274,6 +274,7 @@ mod tests {
 
     use super::*;
     use crate::SeededRandom;
+    use crate::arms::Arm;
     use crate::battle::PLATOON;
     use crate::morale::Morale;
     use crate::nerves::Nerves;
@@ -390,6 +391,22 @@ mod tests {
             let learned = [0, 1, 2].map(|man: usize| battle.fighters[man].craft.0 > 0.0);
             let sees_it = assists && is_in_his_squad && !has_fallen && metres < HELPS_WITHIN;
             prop_assert_eq!(learned, [false, true, sees_it]);
+        }
+
+        #[test]
+        fn an_assistant_goes_where_he_can_help_his_gunner_wherever_the_battle_is(
+            (x, z) in (-1_000.0..1_000.0_f32, -1_000.0..1_000.0_f32),
+            away in 0.0..200.0_f32,
+        ) {
+            let mut battle = crate::aim::tests::alone();
+            battle.in_the_sector = true;
+            let mut gunner = Fighter::new(Role::Finn(0), Spot::new(x, z), 0);
+            gunner.kit.arm = Arm::Suomi;
+            let mut other = Fighter::new(Role::Finn(0), Spot::new(x, z + away), 0);
+            other.assists = true;
+            battle.fighters.extend([gunner, other]);
+            let there = battle.beside_the_gunner(&other, gunner.spot).expect("he has a gunner");
+            prop_assert!(there.distance(gunner.spot) < HELPS_WITHIN);
         }
 
         #[test]
