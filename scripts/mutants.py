@@ -32,21 +32,21 @@ SECONDS = 225
 # GitHub starts at most 256 jobs from one list. A pull request takes this many for its sample.
 MACHINES = 256
 MACHINES_FOR_A_SAMPLE = 16
-# What moves people, names them, or takes them away.
-CRITICAL = re.compile(r"""
-    (^crates/simulation/src/(people|ranks|footwork)\.rs:)
-    | ((\ in\ |\ replace\ )(
-        Battle::(move_everyone|names|has_gone_on|loses_one_who_left|man_joins|a_band_moves|is_left_alone|settle_wave
-            |drive_tanks)
-        | Fighter::(move_towards|drawn_at)
-        | Tank::(drawn_at|leaves)
-        | Spot::between
-        | Site::(point|spot)
-        | Point::towards
-        | TheDead::\w+
-        | Front::(leaves?_\w+|neighbour_is_over|bands_lose_their_fallen|band_goes_back|replaces_the_fallen|wrecks|others_dead)
-        | Sector::(wrecks|dead|dead_mut)
-    )\b)""", re.VERBOSE)
+# What moves people, names them, or takes them away: all of these files, and these functions of others.
+CRITICAL_FILES = r"^crates/simulation/src/(people|ranks|footwork)\.rs:"
+CRITICAL_FUNCTIONS = (
+    *(f"Battle::{name}" for name in (
+        "move_everyone", "names", "has_gone_on", "loses_one_who_left", "man_joins", "a_band_moves", "is_left_alone",
+        "settle_wave", "drive_tanks")),
+    "Fighter::move_towards", "Fighter::drawn_at", "Tank::drawn_at", "Tank::leaves", "Spot::between", "Site::point",
+    "Site::spot", "Point::towards", r"TheDead::\w+",
+    *(f"Front::{name}" for name in (
+        r"leaves?_\w+", "neighbour_is_over", "bands_lose_their_fallen", "band_goes_back", "replaces_the_fallen",
+        "wrecks", "others_dead")),
+    "Sector::wrecks", "Sector::dead", "Sector::dead_mut",
+)
+IN = r"( in | replace )"
+CRITICAL = re.compile(rf"{CRITICAL_FILES}|{IN}({'|'.join(CRITICAL_FUNCTIONS)})\b")
 SURVIVORS = Path(".cargo/known-survivors.txt")
 # What cargo-mutants calls each result, and what the proof format calls it.
 OUTCOMES = {"CaughtMutant": "caught", "MissedMutant": "survived", "Timeout": "timeout", "Unviable": "build_error"}
@@ -98,6 +98,11 @@ def listed(arguments):
     found = subprocess.run(["cargo", "mutants", "--package", "simulation", "--list", "--json", *arguments],
                            check=True, stdout=subprocess.PIPE, text=True).stdout
     return [mutant["name"] for mutant in json.loads(found)] if found.strip() else []
+
+
+def without_mutants(every):
+    """The critical functions that none of these mutants is in, because someone renamed or removed them."""
+    return [name for name in CRITICAL_FUNCTIONS if not any(re.search(rf"{IN}{name}\b", it) for it in every)]
 
 
 def keys(names):
@@ -360,6 +365,9 @@ def main():
         (PLAN / "changes.diff").write_bytes(diff)
         caught_by = load(CAUGHT_BY)
         once_caught = must_stay_caught(caught_by)
+    gone = without_mutants(listed([]))
+    if gone:
+        raise SystemExit(f"No mutant is in {', '.join(gone)}. Name the code that does its work now in CRITICAL_FUNCTIONS.")
     machines = plan(PLAN, kind, os.environ["GITHUB_RUN_ID"], identity(kind), known_survivors(caught_by), once_caught)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         output.write(f"parts={json.dumps(list(range(machines)))}\n")

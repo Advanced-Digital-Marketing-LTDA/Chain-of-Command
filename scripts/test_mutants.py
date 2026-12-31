@@ -149,6 +149,15 @@ class Plan(unittest.TestCase):
         self.assertLessEqual(critical | caught, tested)
         self.assertEqual(must, {name for name in critical | caught if key[name] not in made["survivors"]})
 
+    @given(st.sets(st.sampled_from(mutants.CRITICAL_FUNCTIONS)), st.sampled_from(("replace {} with ()", "delete ! in {}")))
+    def test_a_critical_function_that_was_renamed_is_noticed(self, renamed, mutant):
+        names = {function: function.replace(r"\w+", "one").replace("?", "") for function in mutants.CRITICAL_FUNCTIONS}
+        every = [f"crates/simulation/src/x.rs:1:1: {mutant.format('Its' + name if function in renamed else name)}"
+                 for function, name in names.items()]
+        self.assertEqual(set(mutants.without_mutants(every)), renamed)
+        self.assertEqual({name for name in every if not mutants.CRITICAL.search(name)},
+                         {name for name, function in zip(every, names) if function in renamed})
+
     @given(st.integers(0, 2 * MOST), st.integers(0, 2 * MOST), kinds, seeds)
     def test_a_run_never_leaves_out_what_it_has_no_machines_for_without_saying_so(self, critical, others, kind, seed):
         every = [f"crates/simulation/src/{file}.rs:{line}:1: delete ! in own"
