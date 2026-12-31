@@ -177,11 +177,6 @@ impl Battle {
         }
     }
 
-    /// How good the machine gunners of the platoon are on average.
-    pub(crate) fn gunners(&self) -> Option<Craft> {
-        self.craft_of_gunners(|role| matches!(role, Role::Finn(_)))
-    }
-
     /// How good the machine gunners among these men are on average.
     pub(crate) fn craft_of_gunners(&self, is_its: fn(Role) -> bool) -> Option<Craft> {
         let men = self.fighters.iter().filter(|man| is_its(man.role));

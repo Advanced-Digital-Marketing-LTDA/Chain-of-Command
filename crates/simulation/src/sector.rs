@@ -12,7 +12,6 @@ use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
 use crate::heavy_fire::FarShell;
-use crate::jobs::Craft;
 use crate::morale::{Morale, Runs};
 use crate::patrol::{Patrol, SEES_FARTHER};
 use crate::people::Person;
@@ -33,8 +32,8 @@ use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
 use crate::{
     Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Priority,
-    Punishment, RadioHelp, Regard, Relations, Report, SeededRandom, Side, Sighting, StrategicPoint,
-    TankGun, Task, Terrain, Unit, UnitBattle, Verdict,
+    Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
+    StrategicPoint, TankGun, Task, Terrain, Unit, UnitBattle, Verdict,
 };
 
 /// Companies in each battalion.
@@ -1370,20 +1369,24 @@ impl Sector {
         self.army.groups[group].is_busy = is_busy;
     }
 
-    /// The machine gunners of these men have learned this where they were real.
-    pub(crate) fn gunners_know(&mut self, who: Who, craft: Craft) {
-        let (gunners, men) = match who {
+    /// The machine gunners of these men know as much as they do in this battle, where they are real.
+    pub(crate) fn gunners_know(&mut self, who: Who, battle: &Battle) {
+        let (gunners, men, is_its): (_, _, fn(Role) -> bool) = match who {
             Who::Soviets(group) => {
                 let its = &mut self.army.groups[group];
-                (&mut its.gunners, its.men)
+                (&mut its.gunners, its.men, Role::is_soviet)
             }
             Who::Platoon(unit, index) => {
                 let its = &mut self.units[unit].platoons[index];
-                (&mut its.gunners, its.men)
+                (&mut its.gunners, its.men, Role::is_in_the_platoon)
             }
-            _ => unreachable!("only platoons and groups of Soviets have machine gunners"),
+            _ => return,
         };
-        gunners.are_as_good_as(craft, men);
+        if let Some(craft) = battle.craft_of_gunners(is_its) {
+            // Whoever has just fallen here is no loss to them any more once the sector hears of him.
+            let stand = battle.count(|man| is_its(man.role) && !man.fallen);
+            gunners.are_as_good_as(craft, men.min(stand));
+        }
     }
 
     /// Finns have destroyed so many tanks of this group.
@@ -2451,14 +2454,16 @@ impl Sector {
         if platoon.radio_man {
             platoon.on_the_radio = battle.on_the_radio();
         }
-        if let Some(craft) = battle.gunners() {
-            platoon.gunners.are_as_good_as(craft, platoon.men);
-        }
         if let Some(morale) = battle.morale() {
             platoon.morale = morale;
         }
         if let (Some(fight), Some(left)) = (&mut platoon.fight, soviets) {
             fight.goes_by_hand(left);
+        }
+        let group = platoon.fight.as_ref().map(|fight| fight.group);
+        self.gunners_know(Who::Platoon(unit, index), battle);
+        if let Some(group) = group {
+            self.gunners_know(Who::Soviets(group), battle);
         }
         let because = self.what_happened_to((unit, index));
         self.platoon_fares((unit, index), &because);

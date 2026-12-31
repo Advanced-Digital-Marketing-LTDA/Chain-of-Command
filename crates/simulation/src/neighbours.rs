@@ -599,6 +599,9 @@ impl Front {
     fn neighbour_is_over(&mut self, index: usize) {
         let its = self.neighbours.remove(index);
         let (unit, platoon) = its.platoon;
+        for who in [Who::Platoon(unit, platoon), Who::Soviets(its.group)] {
+            self.sector.gunners_know(who, &its.battle);
+        }
         let number = unit * crate::PLATOONS + platoon;
         self.leave_the_fight(Some(its.group), number, left_in(&its.battle, &its.site));
         let fallen = its.battle.fighters().iter().filter(|man| man.fallen);
@@ -630,6 +633,12 @@ impl Front {
             it.battle.rations = self.sector.rounds_for(it.platoon);
             let morale = it.battle.morale().filter(|_| it.outcome.is_none());
             self.sector.goes_man_by_man(it.platoon, it.goes(), morale);
+            for who in [
+                Who::Platoon(it.platoon.0, it.platoon.1),
+                Who::Soviets(it.group),
+            ] {
+                self.sector.gunners_know(who, &it.battle);
+            }
         }
     }
 
@@ -865,6 +874,7 @@ mod tests {
     use crate::battle::PLATOON;
     use crate::day::NOON;
     use crate::heavy_fire::sight;
+    use crate::jobs::Craft;
     use crate::morale::Morale;
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
@@ -1265,6 +1275,39 @@ mod tests {
             let reaches = front.fights_close_to(at, sight(front.sector.steps()));
             prop_assume!(front.player_at().distance(at) > REAL_WITHIN + 100.0);
             prop_assert_eq!(is_real, reaches);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 16, ..Default::default() })]
+
+        #[test]
+        fn both_sides_know_what_their_gunners_have_learned_in_a_fight_close_to_the_player(
+            did in 0..200_usize, bursts in 1..200_usize, goes_on: bool,
+        ) {
+            let learn = |bursts: usize| {
+                let mut front = A_NEIGHBOUR.clone();
+                let (unit, platoon) = front.neighbours[0].platoon;
+                let group = front.neighbours[0].group;
+                let battle = &mut front.neighbours[0].battle;
+                for man in 0..battle.fighters.len() {
+                    if battle.fighters[man].kit.arm.is_automatic() {
+                        battle.fighters[man].craft = Craft::NEW;
+                        (0..did + bursts).for_each(|_| battle.gunner_learns(man));
+                    }
+                }
+                if goes_on {
+                    front.sector.steps = front.sector.steps.next_multiple_of(UnitBattle::PIECE) - 1;
+                    front.neighbours_tell_the_sector();
+                } else {
+                    front.leaves_the_neighbours();
+                }
+                let sector = &front.sector;
+                let finns = &sector.units()[unit].platoons()[platoon];
+                (finns.gunners.craft.does(), sector.soviets()[group].gunners.craft.does())
+            };
+            let (idle, busy) = (learn(0), learn(bursts));
+            prop_assert!(busy.0 > idle.0 && busy.1 > idle.1, "{:?} {:?}", idle, busy);
         }
     }
 

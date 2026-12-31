@@ -743,9 +743,7 @@ impl Front {
             self.sector.is_busy(group, false);
         }
         // Whatever their gunners have learned here they still know.
-        if let Some(craft) = band.battle.craft_of_gunners(|_| true) {
-            self.sector.gunners_know(band.who(), craft);
-        }
+        self.sector.gunners_know(band.who(), &band.battle);
         let [soviets, finns] = left_in(&band.battle, &band.site);
         let its = match band.who {
             Who::Soviets(_) => soviets,

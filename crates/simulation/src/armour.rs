@@ -205,7 +205,7 @@ impl Sector {
             if its.tanks == 0 || its.way.is_empty() {
                 continue;
             }
-            if !its.goes_back(self.steps) && self.soviet_tanks_before(company).is_some() {
+            if !its.goes_back(self.steps) && self.enemy_tanks_in_sight(company).next().is_some() {
                 continue;
             }
             let seconds = seconds * FASTER_ALONE * self.holders.haste(Side::Finns, its.at);
@@ -214,18 +214,21 @@ impl Sector {
         }
     }
 
-    /// The nearest Soviets with tanks whom this company can see, in no fight man by man.
-    fn soviet_tanks_before(&self, company: usize) -> Option<usize> {
+    /// The Soviets with tanks whom this company can see, and how far away they are.
+    fn enemy_tanks_in_sight(&self, company: usize) -> impl Iterator<Item = (usize, f32)> {
         let at = self.tank_companies[company].at;
+        let groups = self.army.groups.iter().enumerate();
+        let there = groups.filter(|(_, group)| group.is_there() && group.tanks > 0);
+        let there = there.map(move |(index, group)| (index, group.at.distance(at)));
+        there.filter(|(_, away)| *away <= sight(self.steps))
+    }
+
+    /// The nearest of them who are in no fight man by man.
+    fn soviet_tanks_before(&self, company: usize) -> Option<usize> {
         let met = self.fought_by_hand();
-        let away = |group: &usize| self.army.groups[*group].at.distance(at);
-        let there = (0..self.army.groups.len()).filter(|index| {
-            let group = &self.army.groups[*index];
-            group.is_there() && group.tanks > 0 && !met.contains(index)
-        });
-        there
-            .filter(|group| away(group) <= sight(self.steps))
-            .min_by(|a, b| away(a).total_cmp(&away(b)))
+        let free = self.enemy_tanks_in_sight(company);
+        let free = free.filter(|(group, _)| !met.contains(group));
+        free.min_by(|a, b| a.1.total_cmp(&b.1)).map(|it| it.0)
     }
 
     /// The nearest Finnish tanks that the tanks of this group can see.
@@ -365,8 +368,11 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::SeededRandom;
     use crate::day::NOON;
+    use crate::platoon::Attackers;
     use crate::soviets::Group;
+    use crate::tactics::FinnishDrill;
     use crate::war::steps_in;
 
     /// A sector with nothing but these tanks: Finns behind Summa, and Soviets this far south of them.
@@ -483,8 +489,16 @@ mod tests {
             north in 2_600..3_400_i32,
             is_met: bool,
             goes_back: bool,
+            is_fought_by_hand: bool,
         ) {
             let mut sector = duel(seed, NOON, 10, 0, 300.0);
+            if is_fought_by_hand {
+                let platoon = &mut sector.units[0].platoons[0];
+                platoon.by_hand = true;
+                let soviets = Attackers::new(100, 5);
+                let random = &mut SeededRandom::new(seed);
+                platoon.is_attacked_by(0, soviets, 0, false, FinnishDrill::default(), random);
+            }
             // Soviet infantry is there in any case, and doesn't matter.
             sector.army.groups[0].men = 100;
             sector.army.groups[0].tanks = if is_met { 5 } else { 0 };
