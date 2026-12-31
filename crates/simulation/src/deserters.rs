@@ -122,6 +122,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::arms::{Arm, Kit};
     use crate::battle::{PLATOON, Spot};
     use crate::morale::Morale;
     use crate::nerves::Nerves;
@@ -269,6 +270,54 @@ mod tests {
                 battle.fighters[index].on_a_job = true;
             }
             prop_assert!(!battle.runs_alone(index));
+        }
+
+        #[test]
+        fn the_next_round_at_a_runaway_comes_sooner_from_a_weapon_that_loads_itself(
+            (battle, index) in fight(),
+            metres in 30.0..60.0_f32,
+            now in 0..1000_u64,
+            seed in any::<u64>(),
+        ) {
+            let by = battle.men_of(SQUAD).next().unwrap();
+            let ready_in = |arm| {
+                let mut battle = battle.clone();
+                goes_back(&mut battle, index, metres);
+                battle.fighters[by].kit = Kit::with(arm);
+                battle.shoots_at_a_runaway(by, index, now, &mut SeededRandom::new(seed));
+                battle.fighters[by].ready_at - now
+            };
+            let (bolt, loads_itself) = (ready_in(Arm::M27), ready_in(Arm::Svt38));
+            prop_assert!(NEXT_ROUND.contains(&bolt));
+            // A good part sooner, and not only a moment.
+            prop_assert!(5 * loads_itself < 4 * bolt);
+        }
+
+        #[test]
+        fn a_better_shot_hits_a_runaway_more_often_and_who_cannot_shoot_never_does(
+            (battle, index) in fight(),
+            metres in 30.0..60.0_f32,
+            shooting in 0.5..1.0_f32,
+            seed in 0..u64::MAX / 2,
+        ) {
+            let by = battle.men_of(SQUAD).next().unwrap();
+            let hits = |shooting: f32| {
+                let hits = (seed..seed + 400).filter(|seed| {
+                    let mut battle = battle.clone();
+                    goes_back(&mut battle, index, metres);
+                    battle.fighters[by].skills.shooting = shooting;
+                    let before = battle.fighters[index];
+                    let random = &mut SeededRandom::new(*seed);
+                    battle.shoots_at_a_runaway(by, index, 0, random);
+                    // The bullet is there within a second.
+                    (0..=crate::war::steps_in(1)).for_each(|now| battle.bullets_fly(now, random));
+                    let man = battle.fighters[index];
+                    man.fallen || man.wounds != before.wounds
+                });
+                hits.count()
+            };
+            prop_assert_eq!(hits(0.0), 0);
+            prop_assert!(hits(5.0 * shooting) > hits(shooting));
         }
     }
 }

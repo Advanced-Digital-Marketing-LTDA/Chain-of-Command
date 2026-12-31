@@ -2170,5 +2170,27 @@ mod tests {
             let after = soldier.job().map(|job| job.to);
             proptest::prop_assert_eq!(after, Some(war.battle.tanks[0].spot));
         }
+
+        #[test]
+        fn a_platoon_leader_is_replaced_once_he_falls_or_is_removed_and_a_squad_only_sees_him_fall(
+            seed in 0..64_u64,
+            which in 0..3_usize,
+            fell in proptest::prelude::any::<bool>(),
+            harsh in 0..5_usize,
+        ) {
+            let post = [Post::PlatoonLeader, Post::SquadLeader, Post::Soldier][which];
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            let punishment = [
+                None,
+                Some(Punishment::Warning),
+                Some(Punishment::WorseSupport),
+                Some(Punishment::Removal),
+                Some(Punishment::Execution),
+            ][harsh];
+            war.verdict = Some(Verdict { punishment, ..Verdict::NOTHING });
+            war.battle.fighters[0].fallen = fell;
+            let is_removed = post == Post::PlatoonLeader && harsh >= 3;
+            proptest::prop_assert_eq!(war.is_followed_by_a_replacement(), fell || is_removed);
+        }
     }
 }
