@@ -181,7 +181,7 @@ impl Army {
             let seen: Vec<_> = seen.copied().collect();
             let can_see = |place| sees(group.at, place);
             self.commander
-                .is_told(now, group.sender(now, away), &seen, can_see, random);
+                .is_told(now, group.sender(away), &seen, can_see, random);
         }
     }
 
@@ -221,7 +221,7 @@ impl Army {
             // Whoever is on the map without a radio goes on with the plan they have.
             let away = self.commander.away_from_the_base(from);
             let can_be_told =
-                away <= NEAR_THE_BASE || self.groups[first].sender(now, away) == Sender::Radio;
+                away <= NEAR_THE_BASE || self.groups[first].sender(away) == Sender::Radio;
             let new = can_be_told
                 .then(|| {
                     self.commander
@@ -320,7 +320,7 @@ impl Army {
             };
             sent += nearest.men.max(1);
             let away = self.commander.away_from_the_base(nearest.at);
-            let takes = nearest.sender(now, away).takes(random) as f32;
+            let takes = nearest.sender(away).takes(random) as f32;
             let slows = self.commander.mastery.slows_the_staff();
             nearest.told = Some((now + (takes * slows) as u64, place));
         }

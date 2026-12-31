@@ -546,6 +546,8 @@ func _press(key: Key) -> void:
 			_follows = true
 		KEY_H:
 			_leader.show_or_hide_keys()
+		KEY_I:
+			_leader.show_or_hide_squads()
 		KEY_Q:
 			_send_squads(war.send_squad)
 		KEY_T:

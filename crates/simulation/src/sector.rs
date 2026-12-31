@@ -1304,7 +1304,7 @@ impl Sector {
         let began = self.fight_begins((unit, index), attacker, what);
         self.platoon_fares((unit, index), &[began]);
         let company = &mut self.units[unit];
-        company.loses(index, (fallen, before), self.steps, &mut self.random);
+        company.loses(index, (fallen, before), &mut self.random);
         self.falls((unit, index), fallen);
         let company = &mut self.units[unit];
         if company.stance == Stance::Withdrawing {
@@ -1358,7 +1358,6 @@ impl Sector {
         fell: (Person, Point),
         because: &[EventId],
     ) {
-        let now = self.steps;
         let company = &mut self.units[unit];
         let platoon = &mut company.platoons[index];
         let before = platoon.men;
@@ -1367,7 +1366,7 @@ impl Sector {
         }
         platoon.men -= 1;
         platoon.morale.loses(1, before);
-        company.loses(index, (1, before), now, &mut self.random);
+        company.loses(index, (1, before), &mut self.random);
         self.dead.lie_at(Side::Finns, [fell]);
         self.platoon_fares((unit, index), because);
     }
@@ -1542,7 +1541,7 @@ impl Sector {
                 }
                 let platoon = &self.units[unit].platoons[index];
                 let is_empty = platoon.men == 0 && before > fallen;
-                self.units[unit].loses(index, (fallen, before), now, &mut self.random);
+                self.units[unit].loses(index, (fallen, before), &mut self.random);
                 self.falls((unit, index), fallen);
                 if !self.platoon((unit, index)).by_hand && watched.is_none() {
                     self.soviets_fall(group, soviets_fallen);
@@ -1620,7 +1619,7 @@ impl Sector {
                 let away = self.army.commander.away_from_the_base(group.at);
                 self.army.commander.is_beaten_back(
                     self.steps,
-                    group.sender(self.steps, away),
+                    group.sender(away),
                     group.at,
                     &mut self.random,
                 );
@@ -1839,7 +1838,6 @@ impl Sector {
 
     /// What one piece of a shelling does to the Finns around where it is aimed.
     fn shells_fall_on_the_finns(&mut self, middle: Point, fires: EventId) {
-        let now = self.steps;
         let (shells, area) = shells_in_a_piece();
         let within = is_hit_from(middle);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
@@ -1863,7 +1861,7 @@ impl Sector {
                 }
             }
             for (index, killed) in killed_here.into_iter().enumerate() {
-                unit.loses(index, killed, now, &mut self.random);
+                unit.loses(index, killed, &mut self.random);
                 fell.push(((number, index), killed.0));
             }
             let fallen: usize = killed_here.iter().map(|(killed, _)| killed).sum();
@@ -3519,7 +3517,7 @@ mod tests {
         assert_eq!(sector.units[0].asks_for_radio(cut(now)), None);
         for help in [RadioHelp::Radio, RadioHelp::RadioMan, RadioHelp::Both] {
             let unit = &mut sector.units[0];
-            unit.loses_radio(help, now);
+            unit.loses_radio(help);
             assert_eq!(unit.carrier(cut(now)), Carrier::Runner);
             assert_eq!(unit.asks_for_radio(cut(now)), Some(help));
             assert_eq!(unit.asks_for_radio(cut(now + 1)), None);

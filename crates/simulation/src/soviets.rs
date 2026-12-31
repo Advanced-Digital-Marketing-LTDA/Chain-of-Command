@@ -250,8 +250,8 @@ impl Group {
     }
 
     /// How it reaches its commander.
-    pub(crate) fn sender(&self, now: u64, away_from_the_base: f32) -> Sender {
-        if self.radio.works(now) {
+    pub(crate) fn sender(&self, away_from_the_base: f32) -> Sender {
+        if self.radio.works() {
             Sender::Radio
         } else {
             Sender::Runner(away_from_the_base)

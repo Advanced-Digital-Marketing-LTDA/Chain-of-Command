@@ -44,13 +44,13 @@ const MARCHES_WITH: Dictionary[String, String] = {
 }
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_supplies", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
-const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-5, 6  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you\nC  squad keeps down, or opens fire, E  holds its fire\nG  squad sends two men after a tank\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person\nTab  next Post\nH  hide or show this list"
+const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-5, 6  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you, G  sends two men after a tank\nC  squad keeps down, or opens fire, E  holds its fire\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person, Tab  next Post"
 ## Whoever has more breath left than this doesn't think of it.
 const SHOWS_BREATH_BELOW := 80
 ## Whoever is with the Platoon Leader is in no squad.
 const NO_SQUAD := -1
-const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map, and click it to march there\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
-const KEYS_OF_A_SOLDIER := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nM  map, and click it to march there\nSpace  pause, which frees the mouse\nTab  switch to the next Post\nH  hide or show this list"
+const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map, and click it to march there\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post"
+const KEYS_OF_A_SOLDIER := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nM  map, and click it to march there\nSpace  pause, which frees the mouse\nTab  switch to the next Post"
 const KEYS_OF_A_PLATOON_LEADER := "\n1-5, 6  choose a squad, or all\nK  praise the squad leader, L  blame him\nP  view from above"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3, 4]
@@ -70,7 +70,11 @@ var _losses: Label
 var _untruth := 0
 var _two_runners: Button
 var _squads: Label
+## What the player has open stays open in every Post.
+var _shows_squads := true
+var _squads_button: Button
 var _keys: VBoxContainer
+var _keys_button: Button
 var _keys_text: Label
 var _report_title: Label
 var _map_title: Label
@@ -87,10 +91,14 @@ func _ready() -> void:
 	var squads := Ui.panel(self, Control.PRESET_BOTTOM_LEFT)
 	_squads = Ui.label("")
 	_link = Ui.label("", &"QuietLabel")
+	_squads_button = _opener(show_or_hide_squads)
+	squads.add_child(_squads_button)
 	squads.add_child(_squads)
 	squads.add_child(_link)
 	_keys = Ui.panel(self, Control.PRESET_BOTTOM_RIGHT)
 	_keys_text = Ui.label("", &"QuietLabel")
+	_keys_button = _opener(show_or_hide_keys)
+	_keys.add_child(_keys_button)
 	_keys.add_child(_keys_text)
 	_build_map()
 	_build_order()
@@ -201,11 +209,17 @@ func close_report() -> void:
 
 
 func show_or_hide_keys() -> void:
-	show_keys(not _panel(_keys).visible)
+	show_keys(not _keys_text.visible)
 
 
 func show_keys(shows: bool) -> void:
-	_panel(_keys).visible = shows
+	_keys_text.visible = shows
+	_keys_button.text = "Hide (H)" if shows else "Keys (H)"
+
+
+## Who is in the squads, how they are and what they have.
+func show_or_hide_squads() -> void:
+	_shows_squads = not _shows_squads
 
 
 func show_or_hide_map() -> void:
@@ -303,7 +317,11 @@ func show_war(in_first_person: bool) -> void:
 		if _war.wounds().leg or _war.wounds().arm:
 			lines.append("You bleed. Z bandages you.")
 	_squads.text = "\n".join(lines)
-	_link.visible = not _is_in_a_squad()
+	_squads.visible = _shows_squads
+	_squads_button.text = "Hide (I)" if _shows_squads else ("Your squad (I)" if _is_in_a_squad() else "Your platoon (I)")
+	_link.visible = _shows_squads and not _is_in_a_squad()
+	# In first person there is no mouse to press it with, and it would only be in the way.
+	_panel(_keys).visible = _keys_text.visible or not in_first_person
 	_link.text = _links()
 	_show_map(in_first_person)
 	if not _is_a_soldier():
@@ -312,6 +330,13 @@ func show_war(in_first_person: bool) -> void:
 		close_report()
 		_map_panel().hide()
 		_panel(_order).hide()
+
+
+## The button that opens and closes a panel, in its corner.
+func _opener(action: Callable) -> Button:
+	var made := Ui.button("", action)
+	made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return made
 
 
 func _build_map() -> void:

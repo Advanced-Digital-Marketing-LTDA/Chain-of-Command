@@ -59,6 +59,7 @@ As the Platoon Leader, from above or in first person, and as the Squad Leader:
 | O | Read the Order |
 | M | Open or close the map |
 | H | Hide or show the list of keys |
+| I | Hide or show your squads |
 | Tab | Take the next Post |
 
 In first person only:

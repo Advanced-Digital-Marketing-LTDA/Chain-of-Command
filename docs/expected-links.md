@@ -154,8 +154,6 @@ Something came of it at least once.
 | Branch General: a day begins | Branch General: the day ends | 79 of 96 |
 | Branch General: a day begins | Soviet commander: makes a plan | 96 of 96 |
 | Branch General: a day begins | Platoon: its men trust their leader differently | 11 of 96 |
-| Branch General: a day begins | Company: a radio breaks by itself | 78 of 96 |
-| Branch General: a day begins | Platoon: a radio breaks by itself | 11 of 96 |
 | Branch General: the depots are filled | Branch General: a truck is loaded | 79 of 96 |
 | Branch General: a truck is loaded | Company: gets supplies | 1924 of 2634 |
 | Branch General: a truck is loaded | Branch General: the guns get shells | 628 of 2634 |
@@ -383,7 +381,6 @@ Something came of it at least once.
 | Branch General: the War begins | Platoon: its Morale settles | 31 of 31 |
 | Branch General: the War begins | Squad: its Morale settles | 16 of 31 |
 | Branch General: the War begins | Company: writes for the first time | 31 of 31 |
-| Branch General: the War begins | Company: a radio breaks by itself | 28 of 31 |
 | Branch General: the War begins | Platoon: its leader tells the squads | 9 of 31 |
 | Branch General: the day ends | Branch General: punishes a Platoon Leader | 5 of 116 |
 | Branch General: the day ends | Platoon: its leader punishes a Squad Leader | 3 of 116 |
@@ -453,7 +450,6 @@ Something came of it at least once.
 | Soviet group: get supplies | Soviet group: have enough again | 1 of 12155 |
 | Soviet group: tanks go on alone | Soviet group: they take a Strategic Point | 1 of 172 |
 | Soviet group: tanks go on alone | Soviet group: their anti-tank gun is lost | 1 of 172 |
-| Branch General: the War begins | Platoon: a radio breaks by itself | 14 of 31 |
 | Soviet group: move | Platoon: men leave their line when they are too close | 395 of 27518 |
 | Platoon: a fight ends | Platoon: its leader tells the squads | 4 of 8100 |
 | Soviet group: move | Platoon: its anti-tank gun is lost | 24 of 27518 |

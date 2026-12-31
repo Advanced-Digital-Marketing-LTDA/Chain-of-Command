@@ -830,7 +830,6 @@ What it counts is noted itself.
 ### Clocks
 
 - `sector.army.commander.waited`
-- `sector.army.groups[].radio.breaks_at`
 - `sector.army.groups[].radio.help_comes_at`
 - `sector.arrived`
 - `sector.convoys.held_up`
@@ -844,14 +843,12 @@ What it counts is noted itself.
 - `sector.tank_guns[][].ready_at`
 - `sector.tank_guns[][].seen_until`
 - `sector.units[].disobeyed_at`
-- `sector.units[].radio_breaks_at`
 - `sector.units[].radio_man_comes_at`
 - `war.day.begins`
 - `war.day.ends`
 - `war.day.in_the_sector`
 - `war.due_at`
 - `war.led_since`
-- `war.links.radio_breaks_at`
 - `war.links.repaired_for`
 - `war.shelling.next_shell_at`
 - `war.shelling.shells_left`
@@ -957,7 +954,10 @@ Each truck that is loaded, unloads or is lost is noted, and so is every depot th
 One that breaks, works again or is lost with its men is noted.
 
 - `sector.army.groups[].radio.has_a_man`
+- `sector.army.groups[].radio.is_broken`
 - `sector.units[].platoons[].radio_man`
+- `sector.units[].radio_is_broken`
+- `war.links.radio_is_broken`
 
 ### The other Sectors of a whole front
 

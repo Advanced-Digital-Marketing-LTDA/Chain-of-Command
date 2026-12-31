@@ -8,7 +8,7 @@ use crate::dispatches::{Conditions, misplace};
 use crate::footing::Digging;
 use crate::in_charge::InCharge;
 use crate::jobs::Craft;
-use crate::links::{RADIO_IS_HIT_TOO, RADIO_LASTS_UP_TO, RadioHelp, RadioRequest};
+use crate::links::{RADIO_IS_HIT_TOO, RadioHelp, RadioRequest};
 use crate::morale::Morale;
 use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
 use crate::platoon::Platoon;
@@ -95,7 +95,7 @@ pub struct Unit {
     dispatches: Dispatches,
     /// One for the start of the day, and then one for each Report.
     whereabouts: Vec<Whereabouts>,
-    radio_breaks_at: u64,
+    radio_is_broken: bool,
     /// When the radio man of another platoon gets to the radio, if he had to take over.
     radio_man_comes_at: u64,
     radio_request: RadioRequest,
@@ -167,7 +167,7 @@ impl Unit {
             stands: Vec::new(),
             dispatches: Dispatches::new(land, random.next_u64(), Task::Defend(place), MEN),
             whereabouts: vec![start],
-            radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
+            radio_is_broken: false,
             radio_man_comes_at: 0,
             radio_request: RadioRequest::default(),
             lost_runners: Vec::new(),
@@ -581,7 +581,7 @@ impl Unit {
     }
 
     /// A radio man isn't counted among its men, like the engineers.
-    fn gets_radio_help(&mut self, help: RadioHelp, now: u64, random: &mut SeededRandom) {
+    fn gets_radio_help(&mut self, help: RadioHelp, now: u64) {
         if help.brings_a_man() {
             let with = self.leading_platoon();
             self.platoons[with].radio_man = true;
@@ -589,7 +589,7 @@ impl Unit {
             self.radio_man_comes_at = now;
         }
         if help.brings_a_radio() {
-            self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
+            self.radio_is_broken = false;
         }
     }
 
@@ -600,7 +600,7 @@ impl Unit {
         }
         self.finds_a_radio_man(lines.now);
         let has_a_man = self.platoons[self.leading_platoon()].radio_man;
-        let missing = RadioHelp::for_the_lack_of(lines.now >= self.radio_breaks_at, !has_a_man);
+        let missing = RadioHelp::for_the_lack_of(self.radio_is_broken, !has_a_man);
         let carrier = self.carrier(lines);
         // Whoever lacks nothing any more forgets what they asked for.
         let is_due = self.radio_request.is_due(missing, carrier, lines.now);
@@ -632,7 +632,7 @@ impl Unit {
 
     pub(crate) fn radio_works(&self, now: u64) -> bool {
         let man = self.platoons[self.leading_platoon()].has_a_radio_man();
-        man && now >= self.radio_man_comes_at && now < self.radio_breaks_at
+        man && now >= self.radio_man_comes_at && !self.radio_is_broken
     }
 
     /// Runners who should have been back by now are dead. Each came from a platoon that isn't
@@ -828,7 +828,7 @@ impl Unit {
         let engineers = self.dispatches.engineers();
         self.has_engineers |= engineers.is_some_and(|sent| sent.arrives_at == now);
         if let Some(help) = self.dispatches.radio_arriving(now) {
-            self.gets_radio_help(help, now, random);
+            self.gets_radio_help(help, now);
         }
         if !self.dispatches.orders_move(now) {
             return;
@@ -1066,7 +1066,6 @@ impl Unit {
         &mut self,
         index: usize,
         (fallen, before): (usize, usize),
-        now: u64,
         random: &mut SeededRandom,
     ) {
         let led = self.leading_among(|it| it == index || self.platoons[it].men > 0) == index;
@@ -1076,7 +1075,7 @@ impl Unit {
         }
         platoon.radio_man = false;
         if led && random.chance(RADIO_IS_HIT_TOO) {
-            self.radio_breaks_at = self.radio_breaks_at.min(now);
+            self.radio_is_broken = true;
         }
     }
 
@@ -1137,19 +1136,22 @@ fn misplace_together(
 
 #[cfg(test)]
 impl Unit {
-    pub(crate) fn loses_radio(&mut self, help: RadioHelp, now: u64) {
+    pub(crate) fn loses_radio(&mut self, help: RadioHelp) {
         for platoon in &mut self.platoons {
             platoon.radio_man = !help.brings_a_man();
         }
-        self.radio_breaks_at = if help.brings_a_radio() { now } else { u64::MAX };
+        self.radio_is_broken = help.brings_a_radio();
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Good;
     use crate::Sector;
+    use crate::day::DAY;
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -1343,7 +1345,6 @@ mod tests {
                 north: 1_900.0,
             };
         }
-        unit.radio_breaks_at = u64::MAX;
         unit
     }
 
@@ -1354,6 +1355,28 @@ mod tests {
         })
     }
 
+    proptest! {
+        #[test]
+        fn a_radio_works_until_its_platoon_loses_men(
+            passes in prop::collection::vec(0..DAY, 1..20), platoon in 0..PLATOONS, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut unit = on_the_radio();
+            let mut now = 0;
+            for time in passes {
+                now += time;
+                unit.loses(platoon, (0, 40), random);
+                prop_assert!(unit.radio_works(now));
+                prop_assert_eq!(unit.asks_for_radio(Lines { now, cut_wires: &[] }), None);
+            }
+            // All of its radio men fall, and it asks for whatever is missing.
+            (0..PLATOONS).for_each(|index| unit.loses(index, (40, 40), random));
+            prop_assert!(!unit.radio_works(now));
+            let help = unit.asks_for_radio(Lines { now, cut_wires: &[] });
+            prop_assert!(help.is_some_and(RadioHelp::brings_a_man));
+        }
+    }
+
     #[test]
     fn a_company_whose_new_radio_breaks_too_asks_for_another() {
         let mut unit = on_the_radio();
@@ -1362,9 +1385,9 @@ mod tests {
             cut_wires: &[],
         };
         let mut asks_once_it_breaks = || {
-            unit.radio_breaks_at = 0;
+            unit.radio_is_broken = true;
             let asks = [(); 2].map(|()| unit.asks_for_radio(lines));
-            unit.radio_breaks_at = u64::MAX;
+            unit.radio_is_broken = false;
             assert_eq!(unit.asks_for_radio(lines), None);
             asks
         };
@@ -1409,15 +1432,15 @@ mod tests {
         for seed in 0..200 {
             let random = &mut SeededRandom::new(seed);
             let mut unit = on_the_radio();
-            unit.loses(2, (0, 40), 5, random);
+            unit.loses(2, (0, 40), random);
             assert!(unit.platoons[2].radio_man);
-            unit.loses(0, (40, 40), 5, random);
+            unit.loses(0, (40, 40), random);
             assert!(!unit.platoons[0].radio_man && unit.platoons[2].radio_man);
             // The radio isn't with that platoon.
             assert_eq!(carrier(&unit, 5), Carrier::Radio);
-            unit.loses(2, (10, 40), 5, random);
+            unit.loses(2, (10, 40), random);
             lost += usize::from(!unit.platoons[2].radio_man);
-            hit += usize::from(unit.radio_breaks_at == 5);
+            hit += usize::from(unit.radio_is_broken);
             assert!(unit.platoons[2].radio_man || carrier(&unit, 5) == Carrier::Runner);
         }
         assert!((35..=65).contains(&lost), "{lost}");
@@ -1431,7 +1454,7 @@ mod tests {
             cut_wires: &[Some(0); TELEPHONES],
         };
         let mut unit = on_the_radio();
-        unit.radio_breaks_at = 0;
+        unit.radio_is_broken = true;
         let mut random = SeededRandom::new(1);
         for now in 1..=100 {
             unit.report(Claim::Holding, lines(now), &mut random);

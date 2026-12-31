@@ -77,8 +77,7 @@ impl WarSession {
         let seed = seed.cast_unsigned();
         let mut session = Session::on_the_isthmus(seed, post, whole(division));
         if in_the_main_line {
-            let seat = session.front().like_mine_in((0, 0));
-            session.take(seat);
+            session.begins_in_the_main_line();
         }
         Self::with(session, reloads)
     }
