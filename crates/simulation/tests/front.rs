@@ -369,7 +369,10 @@ fn the_ai_goes_on_with_whatever_post_the_player_leaves() {
 #[test]
 fn a_fallen_leader_cannot_lead_the_platoon_again_that_day() {
     let mut fell = 0;
-    for seed in 0..4 {
+    for seed in 0..30 {
+        if fell == 2 {
+            break;
+        }
         let mut front = Front::new(seed);
         if !play_until(&mut front, |front| front.war().battle().leader().fallen) {
             continue;

@@ -120,6 +120,8 @@ pub enum Trade {
 /// Where an assistant stays, to the right of his gunner and behind him, in metres.
 const BESIDE_HIM: f32 = 1.5;
 const BEHIND_HIM: f32 = 0.5;
+/// Whoever has his post this far behind him is on the way back to it.
+const GOES_BACK: f32 = 2.0;
 /// He learns nothing from further away than this.
 const HELPS_WITHIN: f32 = 10.0;
 
@@ -244,8 +246,9 @@ impl Battle {
         }
     }
 
-    /// Where an assistant belongs, while there is a gunner to help.
-    pub(crate) fn beside_the_gunner(&self, man: &Fighter) -> Option<Spot> {
+    /// Where an assistant belongs, while there is a gunner to help. On the way back to his post he waits for
+    /// his gunner instead of going towards the enemy again.
+    pub(crate) fn beside_the_gunner(&self, man: &Fighter, post: Spot) -> Option<Spot> {
         let is_his = |it: &&Fighter| {
             it.is_with(man) && it.can_fight() && it.is_here() && it.kit.arm.is_automatic()
         };
@@ -253,7 +256,10 @@ impl Battle {
             return None;
         }
         let gunner = self.fighters.iter().find(is_his)?;
-        let there = Spot::new(gunner.spot.x + BESIDE_HIM, gunner.spot.z + BEHIND_HIM);
+        let mut there = Spot::new(gunner.spot.x + BESIDE_HIM, gunner.spot.z + BEHIND_HIM);
+        if post.z > man.spot.z + GOES_BACK {
+            there.z = there.z.max(man.spot.z);
+        }
         Some(there.on_the_battlefield())
     }
 }

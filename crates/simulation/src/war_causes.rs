@@ -188,7 +188,10 @@ impl War {
         let (before, now) = (relations.standing, relations.after(verdict).standing);
         if before != now {
             let id = self.happens(who, What::Stands(before, now), because.iter().copied());
-            because = vec![id];
+            // Nobody is punished for rising. Then it is for what they did.
+            if now < before {
+                because = vec![id];
+            }
         }
         if let Some(punishment) = verdict.punishment {
             self.happens(superior, What::Punishes(who, punishment), because);

@@ -2279,7 +2279,7 @@ impl Battle {
                         Spot::new(fighter.spot.x, EDGE)
                     } else {
                         let post = self.post_of(squad, man);
-                        let post = self.beside_the_gunner(&fighter).unwrap_or(post);
+                        let post = self.beside_the_gunner(&fighter, post).unwrap_or(post);
                         Spot::new(post.x + fighter.aside, post.z)
                     };
                     let to_the_rear = Spot::new(fighter.spot.x, REAR);
