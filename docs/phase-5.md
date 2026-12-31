@@ -159,6 +159,57 @@ Andrew added this on 29 December 2026.
 - The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
 - Until then, the pilot rebuilds bunkers out of sight at night.
 
+## Requesting defenses
+
+Andrew asked for this on 31 December 2026. A commander can ask for a certain defense at a certain place, and it takes a realistic time to build. It builds on phase 2, where [both sides already dig in](winter-war-plan.md#6-the-war-on-the-isthmus).
+
+### What can be asked for
+
+- **Digging:** foxholes, trenches, dugouts and paths to the rear
+- **Positions:** for machine guns, anti-tank guns, mortars and artillery
+- **Bunkers:** log ones, and concrete ones far behind the front
+- **Obstacles:** barbed wire, mines, felled trees, tank ditches, and rows of stones or posts against tanks
+
+### Who asks for what
+
+| Level | Asks for |
+| --- | --- |
+| Supreme Commander | A whole defensive line or a fortified area, and which part of the front gets engineers and material first |
+| Army General and Corps General | A line or strongpoints in their own sector, and a second line behind the front |
+| Division General | Trenches, bunkers, obstacles and gun positions at places on the Situation Map |
+| Platoon Leader | One exact thing at one exact place, such as wire in front of the left squad or a log roof on the second machine gun position |
+| Squad Leader | The same for the squad's own piece of ground |
+
+- Andrew didn't name the Army General. That Post is in the table because it stands between two levels that can ask.
+- **From above,** the request is an Order. Engineers, soldiers and material are taken from what that commander really has.
+- **From below,** it goes up the chain like any other [Report](orders-and-reports.md): from the Squad Leader to the Platoon Leader, then to his company and the Division General. If one level can't decide or has nothing to give, it asks the next one.
+- **The answer** is yes, no, later or something smaller. It depends on what is there, how much danger that place is in, and the Standing of whoever asks. A request can be late or lost on the way.
+- **Without asking,** a platoon or squad can dig foxholes and trenches with its own shovels.
+
+### How long it takes
+
+Three times add up: until the request is answered, until men and material are there, and until the work is done.
+
+These working times from a [US Army engineer course](https://archive.org/download/MManuals/FieldFortificationsEn0065.pdf) are a start. They are for hand tools and good conditions, and are younger than the Winter War.
+
+| Work | Who | Time |
+| --- | --- | --- |
+| A piece of trench for two men, 90 cm deep, in ordinary soil | The two men | About 2 hours |
+| 300 metres of barbed wire fence | A platoon of 36 men | About 1.5 hours |
+| 75 metres of felled trees across a road | An engineer platoon | 8 hours |
+| A shelter with a roof against shells | A trained engineer squad | 18 to 20 hours |
+| A concrete bunker | Builders behind the front | Before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
+
+- **Slower:** frozen ground, deep snow, darkness, tired or cold men, and enemy fire, which can stop the work.
+- **Faster:** more men, up to what the place has room for, and engineers instead of ordinary soldiers.
+- **Material** such as wire, mines, logs and cement is a load that has to [come by Supply](logistics.md).
+- **The work can be seen.** A half-finished trench already gives some cover, and the player sees men working on it. The enemy can see it too, and shell it.
+- **Men who dig** don't rest, patrol or guard.
+
+Both sides follow the same rules, and AI commanders ask for defenses too.
+
+**Done when:** a Squad Leader asks for wire at one spot, the request goes up the chain and is granted or refused for a reason the player can find out, and the wire stands there after the time that the men, the ground and the distance call for.
+
 ## Captured supplies
 
 Andrew asked for this on 29 December 2026. Whoever overruns a depot, a strong point, a town, a gun position or a convoy can take the enemy supplies left there.
@@ -277,8 +328,9 @@ Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest
 3. **Special missions.**
 4. **Air command.**
 5. **Engineers who repair bunkers.**
-6. **Captured supplies.** They need only phase 2, so they can also come earlier.
-7. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
+6. **Requesting defenses,** which needs those engineers.
+7. **Captured supplies.** They need only phase 2, so they can also come earlier.
+8. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
@@ -292,3 +344,5 @@ This order, the tables of who commands what and the size of each effect are prop
 - A complete list of tactics for each side and month of the war, with sources.
 - Which Finnish and Soviet guns could fire each other's shells.
 - Real distances for being heard in each stance, on snow and on bare ground.
+- How long Finnish and Soviet troops really took to build each defense in the winter of 1939-40, with sources.
+- How many engineers, and how much wire, how many mines and how much cement each side had.
