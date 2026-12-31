@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 671ad87172dc6a31bbd1ae816d3ad3cce360b77a9c0c1d94a4d46d176de67fd8 # shrinks to drill = SquadDrill { spreads_out: false, takes_turns: false, places_the_gun: false }, squad = 0
