@@ -766,7 +766,7 @@ proptest! {
         prop_assert_eq!(march(&mut watch, &mut front, 1), vec![]);
     }
 
-    /// Whoever has run is on his feet in the open and faces the rear, whatever his group was doing.
+    /// Whoever has run is on his feet in the open and goes to the rear, whatever his group was doing.
     #[test]
     fn runaways_do_not_go_on_with_what_their_group_did(
         men in 2usize..30,
@@ -805,6 +805,7 @@ proptest! {
             prop_assert!(it.men > 0 && !it.in_a_trench && it.bunkers == 0);
             prop_assert!((0..it.men).all(|man| it.stance_of(man) == Stance::Up));
             prop_assert!(it.faces.cos() * to_the_rear > 0.99);
+            prop_assert!(rank.men.iter().all(|man| (man.at.north - man.was.north) * to_the_rear > 0.0));
             prop_assert!(it.fights.is_none() && !it.shoots);
         }
     }
