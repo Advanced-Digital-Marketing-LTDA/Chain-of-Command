@@ -265,16 +265,20 @@ func _check_a_march() -> void:
 	await _wait_until(_is_there_all_around)
 	view.walk.march(to)
 	view.go_at(IsthmusView.FASTEST)
-	var has_ground := true
-	var shows_where := true
+	# A lambda changes a copy of a number, but not of an array.
+	var without_ground: Array[Vector2] = []
+	var shown_elsewhere: Array[Vector2] = []
 	var arrives := await _wait_until(func() -> bool:
-		has_ground = has_ground and _stands_on_ground()
-		shows_where = shows_where and view._small.middle.distance_to(view.walk.place()) < ARRIVES_WITHIN
+		var here := view.walk.place()
+		if not _stands_on_ground():
+			without_ground.append(here)
+		if view._small.middle.distance_to(here) >= ARRIVES_WITHIN:
+			shown_elsewhere.append(here)
 		return not view.walk.is_marching())
 	view.go_at(1)
 	check(arrives and view.walk.place().distance_to(to) < ARRIVES_WITHIN, "a march arrives")
-	check(has_ground, "with ground under the player all the way")
-	check(shows_where, "and the small map shows where they are")
+	check(without_ground.is_empty(), "with ground under the player all the way")
+	check(shown_elsewhere.is_empty(), "and the small map shows where they are")
 
 
 func _stands_on_ground() -> bool:
