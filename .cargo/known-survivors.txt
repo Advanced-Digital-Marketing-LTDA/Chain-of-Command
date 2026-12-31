@@ -1,0 +1,1 @@
+# Critical mutants that no test catches, by the key that scripts/mutants.py gives them.

@@ -257,7 +257,7 @@ fn watched(seed: u64, steps: u64) -> Front {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 8, max_shrink_iters: 20, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 32, max_shrink_iters: 20, ..Default::default() })]
 
     /// Whatever fights begin and end, and whoever the player becomes, nobody jumps, vanishes, is in two
     /// places, is there without having arrived, stands up once dead or is handed on as someone else.
@@ -293,6 +293,8 @@ proptest! {
             before = now;
             prop_assert!(found.is_empty(), "seed {seed}, {as_a_squad_leader}, after {unwatched} steps and falls at {falls:?}: {step} {found:?}");
         }
+        // The nightly run counts these, to know that it has watched as many as it was told to.
+        println!("watched one war");
     }
 
     #[test]

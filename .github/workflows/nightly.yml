@@ -1,7 +1,10 @@
 name: Nightly mutation tests
 
-# Tests a random sample of all mutants, one on each of 256 machines.
+# Tests every critical mutant and a random sample of the others, 4 on each of 256 machines. What it records is
+# what pull requests must go on catching.
 on:
+  # For the first record, and for a new one when the last run left none.
+  workflow_dispatch:
   schedule:
     - cron: "17 5 * * *"
 
@@ -10,6 +13,31 @@ permissions:
 
 jobs:
   mutation-tests:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/mutation-tests.yml
     with:
       mutants: all
+
+  # Watches many more wars than a pull request does for anyone who jumps, vanishes or is two people.
+  continuity:
+    runs-on: ubuntu-24.04
+    env:
+      # This replaces the smaller number written in the test.
+      PROPTEST_CASES: 1500
+      PROPTEST_MAX_SHRINK_ITERS: 1000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Watch the wars
+        run: |
+          cargo test --locked --package simulation --lib -- --exact --nocapture \
+            people::tests::nobody_in_the_game_jumps_vanishes_is_doubled_comes_from_nowhere_or_rises | tee watched.txt
+        shell: bash
+      - name: Check that it watched as many as it was told to
+        run: |
+          watched=$(grep -c "watched one war" watched.txt)
+          echo "$watched wars watched, of $PROPTEST_CASES"
+          [ "$watched" -ge "$PROPTEST_CASES" ]

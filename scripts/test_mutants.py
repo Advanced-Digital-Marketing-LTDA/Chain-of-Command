@@ -2,8 +2,8 @@
 """The rules of the mutation run, over generated runs. TEST_LOCK is the path of test-lock's run.py."""
 import contextlib
 import io
-import math
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -17,58 +17,87 @@ import mutants
 JUDGE = Path(os.environ["TEST_LOCK"]).resolve()
 RUN = {"repo": "owner/name", "base": "b" * 40, "head": "h" * 40, "tested": "t" * 40, "policy": "p"}
 REAL_RUN = subprocess.run
+MOST = mutants.MACHINES * mutants.SHARE
 
 kinds = st.sampled_from(["changed", "all"])
-counts = st.integers(0, 60)
-machine_counts = st.integers(1, 20)
 seeds = st.integers()
 results = st.sampled_from(sorted(mutants.OUTCOMES))
+FILES = ("people", "ranks", "bullet", "supply")
+functions = st.sampled_from(["own", "Battle::move_everyone", "Supply::arrives", "Point::towards"])
+changes = st.sampled_from(["replace + with -", "replace < with <=", "delete !"])
 
 
-def lister(count):
-    """Stands in for cargo-mutants: this many mutants, cut into shards as it cuts them."""
-    names = [f"mutant {number}" for number in range(count)]
+@st.composite
+def codes(draw, least=0, most=60):
+    """Every mutant of some code, in the order in which cargo-mutants lists them."""
+    places = draw(st.sets(st.tuples(st.sampled_from(FILES), st.integers(1, 20), st.integers(1, 3), changes),
+                          min_size=least, max_size=most))
+    return [f"crates/simulation/src/{file}.rs:{line}:{column}: {change} in {draw(functions)}"
+            for file, line, column, change in sorted(places)]
 
-    def listed(arguments):
-        if "--shard" not in arguments:
-            return list(names)
-        shard, shards = map(int, arguments[arguments.index("--shard") + 1].split("/"))
-        return names[shard::shards]
 
-    return listed
+def some_of(draw, all_of):
+    return draw(st.sets(st.sampled_from(all_of))) if all_of else set()
+
+
+@st.composite
+def runs(draw, least=0):
+    """What a run has to go on: the code, the lines that changed, what is known to survive and what was caught
+    before."""
+    every = draw(codes(least))
+    kind = draw(kinds)
+    changed = some_of(draw, every) if kind == "changed" else set(every)
+    assume(len(changed) >= least)
+    named = sorted(mutants.keys(every).values())
+    return {"kind": kind, "every": every, "changed": [name for name in every if name in changed],
+            "survivors": some_of(draw, named), "once_caught": some_of(draw, named) if kind == "changed" else set(),
+            "seed": draw(seeds)}
 
 
 @contextlib.contextmanager
-def a_run(kind, count, machines, seed):
+def a_run(made):
     """A planned run in a folder of its own, and what each of its machines is to test."""
     before = os.getcwd()
     with tempfile.TemporaryDirectory() as place:
         os.chdir(place)
         try:
             Path("Cargo.lock").write_text("locked")
+            for file in FILES:
+                path = Path(f"crates/simulation/src/{file}.rs")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("".join(f"line {number} of {file}\n" for number in range(1, 201)))
             folder = Path("plan")
             folder.mkdir()
+
+            def listed(arguments):
+                return made["changed"] if "--in-diff" in arguments else made["every"]
+
             with contextlib.redirect_stdout(io.StringIO()):
-                mutants.plan(folder, kind, machines, seed, RUN, lister(count))
-            shards, taken = mutants.shares(count, machines, seed)
-            shares = [lister(count)(mutants.sharded([], shard, shards)) for shard in taken]
-            yield folder, shares
+                mutants.plan(folder, made["kind"], made["seed"], RUN, made["survivors"], made["once_caught"], listed)
+            yield folder, mutants.load(folder / mutants.SHARES)["shares"]
         finally:
             os.chdir(before)
 
 
-def record(shares, results_of):
-    """What the machines leave behind when each mutant of their share ends as given."""
+def log(status, test="ranks::tests::nobody_jumps"):
+    return f"    Starting 2 tests\n        PASS [   0.1s] (1/2) simulation a::b\n        {status} [   0.2s] (2/2) simulation {test}\n"
+
+
+def record(shares, results_of, slow=()):
+    """What the machines leave behind when each mutant of their share ends as given. In the log of the slow ones
+    a test ran out of time, which cargo-mutants calls caught."""
     out = Path("results")
     out.mkdir(exist_ok=True)
     for machine, share in enumerate(shares):
         part = out / f"mutants-{machine}"
-        part.mkdir(exist_ok=True)
+        (part / "log").mkdir(parents=True, exist_ok=True)
         planned = mutants.load("plan/plan.json")["planned_at"]
         mutants.save(part / "ran.json", {"started": planned, "ended": mutants.now()})
         outcomes = [{"scenario": "Baseline", "summary": "Success"}]
-        outcomes += [{"scenario": {"Mutant": {"name": name}}, "summary": results_of[name]}
-                     for name in share if name in results_of]
+        for number, name in enumerate(name for name in share if name in results_of):
+            (part / f"log/{number}.log").write_text(log("TIMEOUT" if name in slow else "FAIL"))
+            outcomes.append({"scenario": {"Mutant": {"name": name}}, "summary": results_of[name],
+                             "log_path": f"log/{number}.log"})
         mutants.save(part / "outcomes.json", {"outcomes": outcomes})
     return out
 
@@ -86,60 +115,126 @@ def judged(folder, out):
 @st.composite
 def finished_runs(draw, least=0):
     """A run in which every planned mutant was tested, with what became of each."""
-    kind, count = draw(kinds), draw(st.integers(least, 60))
-    machines, seed = draw(machine_counts), draw(seeds)
-    with a_run(kind, count, machines, seed) as (_, shares):
+    made = draw(runs(least))
+    with a_run(made) as (_, shares):
         names = [name for share in shares for name in share]
-    mostly_caught = st.one_of(st.just("CaughtMutant"), st.just("CaughtMutant"), st.just("CaughtMutant"), results)
-    each = draw(st.lists(draw(st.sampled_from([results, mostly_caught])), min_size=len(names), max_size=len(names)))
-    return (kind, count, machines, seed), dict(zip(names, each))
+    # Either anything became of them, or so many were caught that only one that had to be can fail the run.
+    if draw(st.booleans()):
+        return made, {name: draw(results) for name in names}
+    few = draw(st.lists(st.sampled_from(names), max_size=len(names) // 6)) if names else []
+    return made, {**dict.fromkeys(names, "CaughtMutant"), **{name: draw(results) for name in few}}
 
 
 class Plan(unittest.TestCase):
-    @given(kinds, counts, machine_counts, seeds)
-    def test_the_plan_is_what_the_machines_are_given(self, kind, count, machines, seed):
-        with a_run(kind, count, machines, seed) as (folder, shares):
+    @given(runs())
+    def test_the_plan_is_what_the_machines_are_given(self, made):
+        with a_run(made) as (folder, shares):
             breaks = mutants.load(folder / "plan.json")["breaks"]
-            names = [name for share in shares for name in share]
-            self.assertEqual(sorted(breaks["ids"]), sorted(names))
-            self.assertEqual(len(names), len(set(names)))
-            self.assertLessEqual(len(shares), machines)
-            self.assertEqual(breaks["may_be_empty"], kind == "changed" and count == 0)
-            self.assertEqual(bool(names), count > 0)
-            self.assertTrue(all(len(share) <= mutants.SAMPLE for share in shares))
-            # As many as the machines have time for.
-            self.assertEqual(len(shares), min(machines, math.ceil(count / mutants.SAMPLE)))
+        names = [name for share in shares for name in share]
+        self.assertEqual(sorted(breaks["ids"]), sorted(names))
+        self.assertEqual(len(names), len(set(names)))
+        self.assertLessEqual(set(names), set(made["every"]))
+        self.assertLessEqual(len(shares), mutants.MACHINES)
+        self.assertTrue(all(0 < len(share) <= mutants.SHARE for share in shares))
+        self.assertEqual(breaks["may_be_empty"], made["kind"] == "changed" and not names)
 
-    @given(kinds, counts, machine_counts, seeds, st.integers(0, 20), st.integers(0, 255))
-    def test_a_machine_tests_its_share_and_only_a_broken_run_stops_it(self, kind, count, machines, seed,
-                                                                      machine, code):
-        with a_run(kind, count, machines, seed) as (folder, shares):
-            ran = []
+    @given(runs(least=1))
+    def test_everything_critical_or_once_caught_is_tested_and_has_to_be_caught_unless_it_is_known(self, made):
+        with a_run(made) as (folder, shares):
+            must = set(mutants.load(folder / mutants.SHARES)["must"])
+        tested = {name for share in shares for name in share}
+        key = mutants.keys(made["every"])
+        critical = {name for name in made["changed"] if mutants.CRITICAL.search(name)}
+        caught = {name for name in made["every"] if key[name] in made["once_caught"]}
+        self.assertLessEqual(critical | caught, tested)
+        self.assertEqual(must, {name for name in critical | caught if key[name] not in made["survivors"]})
 
-            def cargo(command, **_):
-                ran.append(command)
-                return subprocess.CompletedProcess(command, code)
+    @given(st.integers(0, 2 * MOST), st.integers(0, 2 * MOST), kinds, seeds)
+    def test_a_run_never_leaves_out_what_it_has_no_machines_for_without_saying_so(self, critical, others, kind, seed):
+        every = [f"crates/simulation/src/{file}.rs:{line}:1: delete ! in own"
+                 for file, count in (("ranks", critical), ("supply", others)) for line in range(count)]
+        if critical > MOST:
+            with self.assertRaises(SystemExit):
+                mutants.choose(every, every, kind, set(), set(), seed)
+            return
+        names, must = mutants.choose(every, every, kind, set(), set(), seed)
+        self.assertEqual(len(must), critical)
+        sample = mutants.MACHINES_FOR_A_SAMPLE * mutants.SHARE if kind == "changed" else MOST
+        self.assertEqual(len(names) - critical, min(others, MOST - critical, sample))
 
-            with mock.patch.object(mutants.subprocess, "run", cargo), contextlib.redirect_stdout(io.StringIO()):
-                left = mutants.run(folder, kind, machines, seed, machine, Path("out"), lister(count))
-            if machine >= len(shares):
-                self.assertEqual((left, ran), (0, []))
-                return
-            self.assertEqual(lister(count)(ran[0]), shares[machine])
-            self.assertEqual(ran[0][0], "timeout")
-            self.assertLess(int(ran[0][3]), 5 * 60)
-            self.assertEqual(left == 0, code in mutants.JUDGED_LATER)
+    @given(codes(), st.integers(1, 500))
+    def test_a_mutant_keeps_its_key_when_its_lines_move(self, every, by):
+        moved = [re.sub(r":(\d+):", lambda line: f":{int(line[1]) + by}:", name, count=1) for name in every]
+        keys = mutants.keys(every)
+        self.assertEqual(len(set(keys.values())), len(every))
+        self.assertEqual([mutants.keys(moved)[name] for name in moved], [keys[name] for name in every])
+
+    @given(runs(least=1), st.integers(0, 255), st.data())
+    def test_a_machine_tests_its_share_and_only_a_broken_run_stops_it(self, made, code, data):
+        ran = []
+
+        def cargo(command, **_):
+            ran.append(command)
+            return subprocess.CompletedProcess(command, code)
+
+        with a_run(made) as (folder, shares):
+            machine = data.draw(st.integers(0, len(shares) - 1))
+            with mock.patch.object(mutants.subprocess, "run", cargo):
+                left = mutants.run(folder, machine, Path("out"))
+            diff = (folder / "share.diff").read_text()
+        chosen = [part.removeprefix("--re=") for part in ran[0] if part.startswith("--re=")]
+        tested = {name for name in made["every"] if any(re.search(one, name) for one in chosen)}
+        self.assertEqual(tested, set(shares[machine]))
+        # The diff has the line of each of them, as it is in the code.
+        lines = set(re.findall(r"^\+line (\d+) of (\w+)$", diff, re.MULTILINE))
+        self.assertEqual(lines, {re.search(r"(\w+)\.rs:(\d+)", name).group(2, 1) for name in tested})
+        self.assertEqual(ran[0][0], "timeout")
+        self.assertLess(int(ran[0][3]), 5 * 60)
+        self.assertEqual(left == 0, code in mutants.JUDGED_LATER)
+
+
+class ChangedTests(unittest.TestCase):
+    """A test counts as changed when anything it is made of does, and only then."""
+    KILLERS = {
+        "simulation supply::tests::one": ("src/supply.rs", "#[cfg(test)]\nmod tests {"),
+        "simulation expected::list::tests::one": ("src/expected/list.rs", "#[cfg(test)]\nmod tests {"),
+        "simulation ranks::tests::one": ("src/ranks/tests.rs", ""),
+        "simulation monitored::one": ("src/monitored.rs", ""),
+        "simulation::sector one": ("tests/sector.rs", ""),
+    }
+    words = st.text("abc \n", max_size=8)
+
+    @given(st.sampled_from(sorted(KILLERS)), words, words, words, words)
+    def test_a_test_is_changed_with_its_own_code_and_not_with_other_code(self, test, code, other_code, body, other_body):
+        path, begins = self.KILLERS[test]
+
+        def files(code, body):
+            whole = {f"crates/simulation/{path}": (code if begins else "") + begins + body,
+                     "crates/simulation/src/elsewhere.rs": code}
+            return lambda path: whole.get(path, "")
+
+        before = files(code, body)
+        changed = mutants.changed_tests({test}, before, files(other_code, other_body), "")
+        self.assertEqual(changed == {test}, body != other_body)
+        self.assertEqual(mutants.changed_tests({test}, before, lambda path: "", ""), {test} if body else set())
+
+    @given(st.sampled_from(sorted(KILLERS)), st.sampled_from(sorted(KILLERS)))
+    def test_a_test_that_the_settings_begin_to_leave_out_is_changed(self, test, left_out):
+        settings = f"+    test(={left_out.partition(' ')[2]}) |"
+        found = mutants.changed_tests({test}, lambda path: "same", lambda path: "same", settings)
+        self.assertEqual(found == {test}, test.partition(" ")[2] == left_out.partition(" ")[2])
 
 
 class Score(unittest.TestCase):
     @settings(max_examples=60, deadline=None)
-    @given(finished_runs())
-    def test_a_finished_run_passes_only_when_enough_of_what_counts_was_caught(self, made):
-        (kind, count, machines, seed), outcome = made
-        with a_run(kind, count, machines, seed) as (folder, shares):
+    @given(st.one_of(finished_runs(), finished_runs(least=12)))
+    def test_a_finished_run_passes_only_when_enough_was_caught_and_all_that_had_to_be(self, made):
+        plan, outcome = made
+        with a_run(plan) as (folder, shares):
             code, summary = judged(folder, record(shares, outcome))
+            must = mutants.load(folder / mutants.SHARES)["must"]
         counted = [result for result in outcome.values() if result != "Unviable"]
-        if count == 0 and kind == "changed":
+        if not outcome and plan["kind"] == "changed":
             wanted = "N/A"
         elif not counted:
             wanted = "INCOMPLETE"
@@ -148,7 +243,8 @@ class Score(unittest.TestCase):
         else:
             wanted = "PASS"
         self.assertEqual(summary["verdict"], wanted)
-        self.assertEqual(code == 0, wanted in ("PASS", "N/A"))
+        escaped = any(outcome[name] in ("MissedMutant", "Timeout") for name in must)
+        self.assertEqual(code == 0, wanted in ("PASS", "N/A") and not escaped)
         if summary.get("strict_score") is not None:
             self.assertEqual(summary["break_timeout"], list(outcome.values()).count("Timeout"))
             self.assertEqual(summary["break_build_error"], list(outcome.values()).count("Unviable"))
@@ -156,9 +252,9 @@ class Score(unittest.TestCase):
     @settings(max_examples=60, deadline=None)
     @given(finished_runs(least=1), st.data())
     def test_a_run_that_was_cut_off_anywhere_never_passes(self, made, data):
-        (kind, count, machines, seed), outcome = made
+        plan, outcome = made
         outcome = dict.fromkeys(outcome, "CaughtMutant")
-        with a_run(kind, count, machines, seed) as (folder, shares):
+        with a_run(plan) as (folder, shares):
             lost = data.draw(st.sets(st.sampled_from(sorted(outcome)), min_size=1))
             out = record(shares, {name: result for name, result in outcome.items() if name not in lost})
             # A machine that was cut off before its first result may leave nothing at all.
@@ -173,8 +269,8 @@ class Score(unittest.TestCase):
     @settings(max_examples=30, deadline=None)
     @given(finished_runs(least=1))
     def test_a_result_that_was_not_planned_is_refused(self, made):
-        (kind, count, machines, seed), outcome = made
-        with a_run(kind, count, machines, seed) as (folder, shares):
+        plan, outcome = made
+        with a_run(plan) as (folder, shares):
             extra = [[*shares[0], "another mutant"], *shares[1:]]
             code, summary = judged(folder, record(extra, {**outcome, "another mutant": "CaughtMutant"}))
         self.assertNotEqual(code, 0)
@@ -183,15 +279,20 @@ class Score(unittest.TestCase):
     @settings(max_examples=30, deadline=None)
     @given(finished_runs(least=1), st.data())
     def test_running_out_of_time_never_counts_as_caught(self, made, data):
-        (kind, count, machines, seed), outcome = made
+        plan, outcome = made
         caught = sorted(name for name, result in outcome.items() if result == "CaughtMutant")
         assume(caught)
         slow = data.draw(st.sets(st.sampled_from(caught), min_size=1))
+        by_the_tool, by_a_test = {**outcome, **dict.fromkeys(slow, "Timeout")}, outcome
         scores = []
-        for became in (outcome, {**outcome, **dict.fromkeys(slow, "Timeout")}):
-            with a_run(kind, count, machines, seed) as (folder, shares):
-                scores.append(judged(folder, record(shares, became))[1]["strict_score"])
+        for became, slow_tests in ((outcome, ()), (by_the_tool, ()), (by_a_test, slow)):
+            with a_run(plan) as (folder, shares):
+                scores.append(judged(folder, record(shares, became, slow_tests))[1]["strict_score"])
+                recorded = set(mutants.load(mutants.CAUGHT_BY))
+                keys = mutants.load(folder / mutants.SHARES)["keys"]
         self.assertLess(scores[1], scores[0])
+        self.assertEqual(scores[2], scores[1])
+        self.assertEqual(recorded, {keys[name] for name in caught if name not in slow})
 
 
 if __name__ == "__main__":
