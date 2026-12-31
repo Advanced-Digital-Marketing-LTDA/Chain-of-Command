@@ -1372,6 +1372,7 @@ mod tests {
             let fallen: Vec<_> = fallen.into_iter().map(|man| (1_000 + man as u64, at(man))).collect();
             let ranks: Vec<usize> = front.sector.formation_of_soviets(0).ranks().map(|it| it.place).collect();
             let dead = front.others_dead().len();
+            front.sector.is_busy(0, true);
             front.bands_lose_their_fallen();
             let mut now: Vec<_> = front.others_dead()[dead..].to_vec();
             now.sort_by_key(|it| it.person);

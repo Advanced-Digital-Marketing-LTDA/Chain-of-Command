@@ -366,4 +366,26 @@ proptest! {
         prop_assume!(!is_a_close_call);
         prop_assert_eq!(is_clear(ground(), from, to), !blocks);
     }
+
+    /// Whoever is almost there goes straight on. Anyone else goes around whatever stands in his way, but
+    /// never further to the side than he had to go anyway.
+    #[test]
+    fn whoever_has_something_in_his_way_goes_around_it(
+        trunk in any::<prop::sample::Index>(),
+        (ahead, aside) in (0.0..12.0_f32, -0.5..0.5_f32),
+        bearing in 0.0..std::f32::consts::TAU,
+        metres in prop_oneof![0.1..0.99_f32, 1.0..15.0_f32],
+    ) {
+        let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
+        let from = beside(*trunk.get(&trunks), bearing, -ahead.min(metres), aside);
+        let to = beside(from, bearing, metres, 0.0);
+        let goes = way_around(ground(), from, to);
+        if metres < 1.0 || is_clear(ground(), from, to) {
+            prop_assert_eq!(goes, to);
+        } else if goes != to {
+            let (on, aside) = seen_along(bearing, to, goes);
+            prop_assert!(on.abs() < 0.01 && aside.abs() <= metres + 0.01);
+            prop_assert!(is_clear(ground(), from, goes));
+        }
+    }
 }
