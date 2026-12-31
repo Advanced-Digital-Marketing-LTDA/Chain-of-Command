@@ -42,10 +42,10 @@ const WINNERS: Dictionary[String, String] = {
 	"soviets": "The Soviets have won the battle for Summa and Lähde",
 }
 const PUNISHMENTS: Dictionary[String, String] = {
-	"warning": "The Branch General warns you in writing.",
-	"worse_support": "The Branch General punishes you with worse support: no reserve and no engineers.",
-	"removal": "The Branch General has removed you.",
-	"execution": "The Branch General has you executed.",
+	"warning": "The %s warns you in writing.",
+	"worse_support": "The %s punishes you with worse support: no reserve and no engineers.",
+	"removal": "The %s has removed you.",
+	"execution": "The %s has you executed.",
 }
 ## The same for the leader of a squad.
 const SQUAD_DEEDS: Dictionary[String, String] = {
@@ -57,10 +57,10 @@ const SQUAD_DEEDS: Dictionary[String, String] = {
 	"murdered": "You murdered one of your own men",
 }
 const SQUAD_PUNISHMENTS: Dictionary[String, String] = {
-	"warning": "The Platoon Leader warns you.",
-	"worse_support": "The Platoon Leader punishes you with worse support: no more men.",
-	"removal": "The Platoon Leader has removed you.",
-	"execution": "The Platoon Leader has you executed.",
+	"warning": "The %s warns you.",
+	"worse_support": "The %s punishes you with worse support: no more men.",
+	"removal": "The %s has removed you.",
+	"execution": "The %s has you executed.",
 }
 const SOLDIER_DEEDS: Dictionary[String, String] = {
 	"obeyed": "You did what your Squad Leader told you.",
@@ -205,7 +205,7 @@ func _add_units(war: WarSession) -> void:
 	var known := war.units()
 	for unit in truths.size():
 		var truth := truths[unit]
-		table.add_child(Ui.label(WarText.UNITS[unit]))
+		table.add_child(Ui.label(WarText.units[unit]))
 		table.add_child(Ui.label(war.unit_temperament(unit).capitalize()))
 		table.add_child(Ui.label("%d lost, %d left" % [truth.losses, truth.standing]))
 		table.add_child(Ui.label(_last_read(war.unit_reports(unit))))
@@ -268,12 +268,13 @@ func _add_relations_of_a_leader(war: WarSession) -> void:
 	var relations := war.relations()
 	var verdict := war.verdict()
 	var leads_a_squad := war.post() == "squad_leader"
-	var regard := "Standing with the Platoon Leader: %s.  Trust of your squad: %s." if leads_a_squad else "Standing with the Branch General: %s.  Trust of your squads: %s."
-	_stack.add_child(Ui.label(regard % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust)]))
+	var superior := "Platoon Leader" if leads_a_squad else WarText.general
+	var regard := "Standing with the %s: %s.  Trust of your %s: %s."
+	_stack.add_child(Ui.label(regard % [superior, _changed(relations.standing, verdict.standing), "squad" if leads_a_squad else "squads", _changed(relations.trust, verdict.trust)]))
 	if verdict.punishment:
 		var replaced: bool = verdict.punishment in ["removal", "execution"]
 		var punishments := SQUAD_PUNISHMENTS if leads_a_squad else PUNISHMENTS
-		_stack.add_child(Ui.label(punishments[verdict.punishment] + (" " + GOES_ON if replaced else "")))
+		_stack.add_child(Ui.label(punishments[verdict.punishment] % superior + (" " + GOES_ON if replaced else "")))
 
 
 func _changed(from: int, by: int) -> String:
@@ -293,7 +294,7 @@ func _add_reports(reports: Array[Dictionary]) -> void:
 	var table := _table(headings)
 	for report in reports:
 		if by_unit:
-			table.add_child(Ui.label(WarText.UNITS[report.unit]))
+			table.add_child(Ui.label(WarText.units[report.unit]))
 		var written := WarText.unit_news(report.written_claim, report.written_losses, report.written_enemies)
 		var read := WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)
 		table.add_child(Ui.label(WarText.clock(report.written_at)))

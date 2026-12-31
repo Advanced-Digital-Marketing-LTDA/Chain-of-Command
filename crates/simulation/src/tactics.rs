@@ -12,8 +12,14 @@ const EXPERIENCE_HELPS: f32 = 0.3;
 
 /// How well a commander knows their trade, from 0 to 1. A general uses every good tactic with this
 /// chance each day, and a Platoon Leader in each fight.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Mastery(f32);
+
+impl From<f32> for Mastery {
+    fn from(from_0_to_1: f32) -> Self {
+        Self(from_0_to_1)
+    }
+}
 
 /// What the Soviet commander does well today.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

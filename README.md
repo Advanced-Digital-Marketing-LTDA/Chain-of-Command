@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the battle for Summa from 17 December 1939 until one side wins, in rough form, from three positions: a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader holding a trench, two bunkers and barbed wire against infantry and tanks with 38 men, or the Branch General who commands a regiment of nine companies on a map of the real ground, through Orders and Reports. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
+The pilot is being built one step at a time. So far you can play the war on the whole Karelian Isthmus from 30 November 1939, in rough form, in any of six Finnish divisions and from four positions: a Soldier or a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader with 38 men, or the general who commands a division on a map of the real ground, through Orders and Reports. The war can't be won yet. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
@@ -59,6 +59,7 @@ As the Platoon Leader, from above or in first person, and as the Squad Leader:
 | O | Read the Order |
 | M | Open or close the map |
 | H | Hide or show the list of keys |
+| I | Hide or show your squads |
 | Tab | Take the next Post |
 
 In first person only:

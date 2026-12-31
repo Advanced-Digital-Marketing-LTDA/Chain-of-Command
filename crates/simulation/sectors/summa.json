@@ -1,4 +1,6 @@
 {
+  "first_midnight": -948067200,
+  "can_be_won": true,
   "notes": [
     "The front ran for 4 km from the bend of the river Summajoki to the lake Summajärvi, and for 2 km from there to the swamp Munasuo. The support line lay about 1.5 km behind the main one.",
     "The nine companies are Infantry Regiment 15 of the 5th Division. Each battalion has two in the main line and the third in the support line behind them.",
@@ -108,14 +110,15 @@
     { "name": "Soviet supply point", "place": [3890, 60], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
   ],
   "front": {
-    "parts": 11,
-    "first_part": 1250,
-    "line": 2350,
+    "parts": [
+      [1250, 2350], [1750, 2350], [2250, 2350], [2750, 2350], [3250, 2350], [3750, 2350],
+      [4250, 2350], [4750, 2350], [5250, 2350], [5750, 2350], [6250, 2350]
+    ],
     "crossings": [
       { "targets_west_of": 4000, "parts": [0, 5] },
       { "targets_west_of": 7000, "parts": [8, 10] }
     ],
-    "main_line": 2500
+    "behind": 150
   },
   "finns": {
     "companies": [
@@ -129,9 +132,10 @@
     ],
     "posts_behind_the_line": 2,
     "posts_never_left": 6,
+    "regiments": ["Infantry Regiment 15"],
     "player": [4, 0],
     "behind": [[3300, 3800], [2300, 3850]],
-    "general_skill": 0.7,
+    "general": { "name": "Selim Isakson", "leads": "5th Division", "skill": 0.7 },
     "leaders_skill": 0.6,
     "shells_a_day": 1200,
     "trucks": 12
@@ -144,10 +148,9 @@
     "tanks": 50,
     "more_tanks_the_first_night": 11.0,
     "tanks_a_night": 6.0,
-    "commander_skill": 0.4,
+    "commander": { "name": "Filipp Gorelenko", "leads": "50th Rifle Corps", "skill": 0.4 },
     "leaders_skill": 0.3,
-    "arrive_between": [200.0, 800.0],
-    "gather_between": [1600.0, 1900.0],
+    "bases": [[1250, 500], [2250, 500], [3250, 500], [4250, 500], [5250, 500], [6250, 500]],
     "guns": [2600, 640],
     "shells_a_day": 1000.0,
     "men_to_feed": 3700,

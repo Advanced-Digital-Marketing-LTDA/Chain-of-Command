@@ -33,6 +33,10 @@ const POINTS_UP_TO := 600.0
 const STEP := 0.98
 ## In seconds, for each round that is loaded without a clip.
 const ONE_ROUND := 1.5
+## Seconds without the mouse until someone on the march looks where they go, and how fast they turn there, as
+## part of the way that is left in a second.
+const LOOKS_AHEAD_AFTER := 1.5
+const TURNS_AHEAD := 2.5
 
 var heading := 0.0
 var pitch := 0.0
@@ -45,6 +49,7 @@ var _eyes := 0.0
 var _drifted := 0.0
 var _was := Vector2.INF
 var _walked := 0.0
+var _since_turned := 0.0
 var _recoiled := 0.0
 var _bandages := 0.0
 ## How many sounds of loading are still to come.
@@ -70,10 +75,16 @@ func begin(war: WarSession) -> void:
 
 
 func turn(by: Vector2) -> void:
+	_since_turned = 0.0
 	# The closer the view, the slower it turns.
 	var turns := TURNS * fov / SEES
 	heading = wrapf(heading - by.x * turns, -PI, PI)
 	pitch = clampf(pitch - by.y * turns, -STEEPEST, STEEPEST)
+
+
+## Everything that is drawn has moved by this much, as x and z.
+func move_along(by: Vector2) -> void:
+	_was += by
 
 
 ## Fires along the middle of the view, drift included.
@@ -118,6 +129,10 @@ func show_war(war: WarSession, delta: float) -> void:
 	_walked += at.distance_to(_was) if _was.distance_to(at) < 5.0 else 0.0
 	if floori(_walked / STEP) > steps:
 		sounded.emit("step")
+	_since_turned += delta
+	if war.marches_to() and _since_turned > LOOKS_AHEAD_AFTER and at.distance_to(_was) > 0.001:
+		var ahead := atan2(_was.x - at.x, _was.y - at.y)
+		heading = lerp_angle(heading, ahead, 1.0 - exp(-TURNS_AHEAD * delta))
 	_was = at
 	var bob := sin(_walked * 3.2) * 0.02
 	position = Vector3(at.x, WarSession.ground_height(at) + _eyes + bob, at.y)

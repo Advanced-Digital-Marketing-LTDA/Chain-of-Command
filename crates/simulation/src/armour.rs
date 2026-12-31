@@ -15,7 +15,7 @@ use crate::tank_gun::{AGAINST_ANY_TANK, stops_at};
 use crate::terrain::{Mover, Point};
 use crate::trace::{EventId, Move, Shape, Thing, What, Who};
 use crate::unit_battle::hits;
-use crate::{Carrier, Dispatches, PLATOONS, Place, Side, Task};
+use crate::{Carrier, Dispatches, PLATOONS, Place, SeededRandom, Side, Task};
 
 /// Finnish tanks that move and fight as one, under the Orders of the Division General.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -26,6 +26,10 @@ pub struct TankCompany {
     pub(crate) way: Vec<Point>,
     pub(crate) dispatches: Dispatches,
 }
+
+/// The chance for each tank to break down on a kilometre of a march. The tanks of the time went a few
+/// hundred kilometres between repairs, and half of all that the Soviets lost in this war broke down.
+const BREAKS_DOWN_ON_A_KM: f32 = 0.003;
 
 impl TankCompany {
     pub fn tanks(&self) -> usize {
@@ -57,6 +61,14 @@ struct Volley {
     at: Who,
     stopped: usize,
     fired: EventId,
+}
+
+/// How many of these tanks break down on so many metres of a march.
+fn break_down(tanks: usize, driven: f32, random: &mut SeededRandom) -> usize {
+    if tanks == 0 || driven <= 0.0 {
+        return 0;
+    }
+    hits(tanks as f32, driven / 1_000.0 * BREAKS_DOWN_ON_A_KM, random)
 }
 
 impl Sector {
@@ -134,7 +146,7 @@ impl Sector {
     }
 
     fn way_for_tanks(&self, from: Point, to: Point) -> Option<Vec<Point>> {
-        self.land.ground.route(from, to, Mover::Tanks)
+        self.land.ground.route(from, to, Mover::Tanks, self.steps)
     }
 
     /// The Staff passes this on, and then a runner takes it there.
@@ -210,7 +222,34 @@ impl Sector {
             }
             let seconds = seconds * FASTER_ALONE * self.holders.haste(Side::Finns, its.at);
             let its = &mut self.tank_companies[company];
+            let from = its.at;
             its.at = advance(self.land, its.at, &mut its.way, Mover::Foot, seconds);
+            let driven = from.distance(its.at);
+            self.finnish_tanks_break_down(company, driven);
+        }
+    }
+
+    fn finnish_tanks_break_down(&mut self, company: usize, driven: f32) {
+        let tanks = self.tank_companies[company].tanks;
+        let broken = break_down(tanks, driven, &mut self.random);
+        if broken > 0 {
+            let because = self.trace.why(Thing::Post(Who::Tanks(company)));
+            let id = self.happens(Who::Tanks(company), What::TanksBreakDown(broken), because);
+            self.tank_company_loses(company, broken, &[id]);
+        }
+    }
+
+    /// Tanks of this group that break down on this many metres go back to where the others wait, and come
+    /// again with a new group once they are repaired.
+    pub(crate) fn soviet_tanks_break_down(&mut self, group: usize, driven: f32) {
+        let its = &mut self.army.groups[group];
+        let broken = break_down(its.tanks, driven, &mut self.random);
+        if broken > 0 {
+            its.tanks -= broken;
+            self.army.tanks_behind += broken;
+            let because = self.trace.why(Thing::Post(Who::Soviets(group)));
+            let id = self.happens(Who::Soviets(group), What::TanksBreakDown(broken), because);
+            self.group_fares(group, &[id]);
         }
     }
 
@@ -366,7 +405,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::SeededRandom;
     use crate::day::NOON;
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
@@ -593,6 +631,50 @@ mod tests {
                 prop_assert_eq!(sector.gives_tanks_back(number), 0);
                 prop_assert!(!sector.tanks_can(number, Task::Defend(at)));
             }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn the_more_and_the_further_tanks_drive_the_more_of_them_break_down(
+            seed: u64, tanks in 0..200_usize, metres in 0.0f32..50_000.0,
+        ) {
+            const OFTEN: usize = 400;
+            let broken = |tanks: usize, metres: f32| {
+                let random = &mut SeededRandom::new(seed);
+                let each = (0..OFTEN).map(|_| break_down(tanks, metres, random));
+                let each: Vec<usize> = each.collect();
+                assert!(each.iter().all(|broken| *broken <= tanks));
+                each.into_iter().sum::<usize>()
+            };
+            prop_assert_eq!(broken(tanks, 0.0), 0);
+            prop_assert_eq!(broken(0, metres), 0);
+            let some = broken(tanks + 100, metres + 5_000.0);
+            prop_assert!(some > 0);
+            prop_assert!(broken(3 * (tanks + 100), metres + 5_000.0) > some);
+            prop_assert!(broken(tanks + 100, 3.0 * (metres + 5_000.0)) > some);
+        }
+
+        #[test]
+        fn a_soviet_tank_that_breaks_down_waits_to_come_again_and_a_finnish_one_is_lost(
+            seed: u64, tanks in 0..200_usize, metres in 0.0f32..400_000.0,
+        ) {
+            let mut sector = duel(seed, NOON, tanks, tanks, 100.0);
+            let behind = sector.army.tanks_behind;
+            sector.soviet_tanks_break_down(0, metres);
+            sector.finnish_tanks_break_down(0, metres);
+            let told = |sector: &Sector, who: Who| -> usize {
+                let all = sector.trace.all().filter(|(_, event)| event.who == who);
+                all.map(|(_, event)| match event.what {
+                    What::TanksBreakDown(broken) => broken,
+                    _ => 0,
+                })
+                .sum()
+            };
+            let (finns, soviets) = (sector.tank_companies[0].tanks, sector.army.groups[0].tanks);
+            prop_assert_eq!(soviets + told(&sector, Who::Soviets(0)), tanks);
+            prop_assert_eq!(sector.army.tanks_behind - behind, tanks - soviets);
+            prop_assert_eq!(finns + told(&sector, Who::Tanks(0)), tanks);
         }
     }
 }

@@ -91,9 +91,8 @@ fn a_shell_near_the_wire_cuts_it() {
 }
 
 #[test]
-fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
-    let (mut with_its_man, mut by_itself, mut recovered) = (0, 0, 0);
-    // A radio rarely breaks by itself, but it does in these days.
+fn the_radio_fails_only_with_its_man_and_the_reserve_can_pick_it_up() {
+    let (mut with_its_man, mut recovered) = (0, 0);
     for seed in 120..150 {
         let mut war = general(seed);
         let mut worked = war.radio_works();
@@ -105,29 +104,22 @@ fn the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up() {
                 .filter(|man| man.radio_man && !man.fallen)
                 .count()
         };
-        let mut broken = false;
         while war.ending().is_none() {
             let men = man(&war);
             war.step();
             let works = war.radio_works();
             if worked && !works {
                 war.command(Command::SendReserve);
-                if man(&war) == 0 {
-                    with_its_man += 1;
-                } else {
-                    by_itself += 1;
-                    broken = true;
-                }
+                assert_eq!(man(&war), 0);
+                with_its_man += 1;
             } else if works && !worked {
-                assert!(men == 0 && man(&war) == 1 && !broken);
+                assert!(men == 0 && man(&war) == 1);
                 recovered += 1;
             }
             worked = works;
         }
     }
     assert!(with_its_man > 0 && recovered > 0);
-    // About one in four would break in a whole day, but these are shorter.
-    assert!((1..=8).contains(&by_itself), "{by_itself}");
 }
 
 #[test]
@@ -450,7 +442,7 @@ fn a_runner_forgets_the_tank_he_was_after() {
 #[test]
 fn headquarters_sends_a_radio_a_radio_man_or_both() {
     let mut sent = Vec::new();
-    // Radios rarely break without their man, so some of these are broken from the start.
+    // Radios never break without their man, so some of these are broken from the start.
     let whole = (0..20).map(leader);
     let broken = (0..3).map(|seed| leader(seed).without_a_radio());
     for mut war in whole.chain(broken) {

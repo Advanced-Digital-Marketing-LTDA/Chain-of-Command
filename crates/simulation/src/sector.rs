@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
@@ -8,7 +10,7 @@ use crate::border::Beyond;
 use crate::causes::who;
 use crate::commander::WRITES_EVERY;
 use crate::convoys::Convoys;
-use crate::day::{DAY, HOUR, is_dark, unix_time};
+use crate::day::{DAY, HOUR, is_dark};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
 use crate::heavy_fire::FarShell;
@@ -33,11 +35,13 @@ use crate::war::steps_in;
 use crate::{
     Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Priority,
     Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
-    StrategicPoint, TankGun, Task, Terrain, Unit, UnitBattle, Verdict,
+    StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict,
 };
 
 /// Companies in each battalion.
 pub const BATTALION: usize = 3;
+/// Battalions in each regiment.
+pub const REGIMENT: usize = 3;
 /// How wide a front the Staff gives a company and a battalion, and how far the third company of a
 /// battalion stays behind the two others, in metres.
 const FRONT_OF_A_COMPANY: f32 = 750.0;
@@ -127,7 +131,10 @@ pub enum SectorCommand {
         task: Task,
     },
     /// Sends the whole regiment, with its battalions side by side.
-    OrderRegiment(Task),
+    OrderRegiment {
+        regiment: usize,
+        task: Task,
+    },
     /// Sends a tank company that was lent to a place, to attack, to defend it or to go back there.
     OrderTanks {
         company: usize,
@@ -275,7 +282,7 @@ pub struct Sector {
     relations: Relations,
     verdict: Option<Verdict>,
     ending: Option<Ending>,
-    won: Option<(Side, Victory)>,
+    pub(crate) won: Option<(Side, Victory)>,
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
@@ -334,9 +341,13 @@ impl Sector {
     fn with(land: Land, mut random: SeededRandom, relations: Relations) -> Self {
         let companies = land.finns.companies.iter().copied();
         let units: Vec<Unit> = companies
-            .map(|start| {
+            .enumerate()
+            .map(|(number, start)| {
                 let officer = Officer::of_a_unit(&mut random);
-                Unit::new(land, start, officer, relations.regard(), &mut random)
+                let mut unit = Unit::new(land, start, officer, relations.regard(), &mut random);
+                let later = land.stands_of(number).iter().skip(1);
+                unit.stands = later.copied().collect();
+                unit
             })
             .collect();
         let holders = Holders::at_first(land);
@@ -379,7 +390,7 @@ impl Sector {
             ending: None,
             won: None,
             nights_held: 0,
-            general: land.finns.general_skill,
+            general: land.finns.general.skill,
             leaders: land.finns.leaders_skill,
             replacements: Replacements::default(),
             dead: TheDead::default(),
@@ -518,6 +529,9 @@ impl Sector {
         self.quiet_until = 0;
         let now = self.steps;
         let has_an_effect = self.ending.is_none() && self.has_an_effect(command);
+        if self.is_for_the_corps(command) {
+            return;
+        }
         match command {
             // Punishing can wait until the day is over.
             SectorCommand::RemoveCommander(unit) => self.punish(unit, Punishment::Removal),
@@ -527,8 +541,9 @@ impl Sector {
             SectorCommand::OrderBattalion { battalion, task } => {
                 self.orders_together(&[battalion], task);
             }
-            SectorCommand::OrderRegiment(task) => {
-                let battalions: Vec<usize> = (0..self.units.len() / BATTALION).collect();
+            SectorCommand::OrderRegiment { regiment, task } => {
+                let battalions = regiment * REGIMENT..(regiment + 1) * REGIMENT;
+                let battalions: Vec<usize> = battalions.collect();
                 self.orders_together(&battalions, task);
             }
             SectorCommand::Shell(at) => self.shell(at),
@@ -561,6 +576,10 @@ impl Sector {
         }
     }
 
+    pub(crate) fn companies_of(battalion: usize) -> Range<usize> {
+        battalion * BATTALION..(battalion + 1) * BATTALION
+    }
+
     fn gives(&mut self, unit: usize, task: Task) {
         self.units[unit].give(task, self.steps, self.general);
         let id = self.decides(Who::General, What::Orders(Who::Company(unit), task));
@@ -570,7 +589,7 @@ impl Sector {
     /// Every company of these battalions gets an Order for a place of its own around the one that is
     /// meant. Whoever is farthest west goes to the west, and whoever is farthest back stays behind.
     fn orders_together(&mut self, battalions: &[usize], task: Task) {
-        let companies = |battalion: usize| battalion * BATTALION..(battalion + 1) * BATTALION;
+        let companies = Self::companies_of;
         let now = self.steps;
         let Some(to) = task.place() else {
             for unit in battalions.iter().flat_map(|it| companies(*it)) {
@@ -579,31 +598,33 @@ impl Sector {
             return;
         };
         let at = |unit: usize| self.units[unit].believed_at(now).middle();
-        let east = |unit: &usize| at(*unit).map_or(0, |at| at.east);
-        let north = |unit: &usize| at(*unit).map_or(0, |at| at.north);
-        let mut from_the_west = battalions.to_vec();
-        from_the_west
-            .sort_by_key(|battalion| companies(*battalion).map(|it| east(&it)).sum::<i32>());
+        // How far to the right of the place it is, and how far behind it, in whole metres.
+        let from_there = |unit: usize| {
+            at(unit).map_or((0, 0), |at| {
+                let (right, back) = self.land.seen_from(to.into(), at.into());
+                (right as i32, back as i32)
+            })
+        };
+        let right = |unit: &usize| from_there(*unit).0;
+        let mut from_the_left = battalions.to_vec();
+        from_the_left
+            .sort_by_key(|battalion| companies(*battalion).map(|it| right(&it)).sum::<i32>());
         let half = FRONT_OF_A_BATTALION * battalions.len() as f32 / 2.0;
-        let middle = (to.east as f32).clamp(half, Terrain::WIDTH as f32 - half);
         let mut orders = Vec::new();
-        for (place, battalion) in from_the_west.into_iter().enumerate() {
-            let its_middle = middle - half + (place as f32 + 0.5) * FRONT_OF_A_BATTALION;
+        for (place, battalion) in from_the_left.into_iter().enumerate() {
+            let its_middle = (place as f32 + 0.5) * FRONT_OF_A_BATTALION - half;
             let mut its: Vec<usize> = companies(battalion).collect();
-            its.sort_by_key(north);
+            its.sort_by_key(|unit| from_there(*unit).1);
             let last = its.pop().expect("a battalion has companies");
-            its.sort_by_key(east);
+            its.sort_by_key(right);
             let spots = [
                 (its[0], -FRONT_OF_A_COMPANY / 2.0, 0.0),
                 (its[1], FRONT_OF_A_COMPANY / 2.0, 0.0),
                 (last, 0.0, THIRD_COMPANY_BEHIND),
             ];
-            orders.extend(spots.map(|(unit, east, north)| {
-                let spot = Point {
-                    east: its_middle + east,
-                    north: to.north as f32 + north,
-                };
-                (unit, Terrain::inside(spot).into())
+            orders.extend(spots.map(|(unit, right, back)| {
+                let spot = self.land.beside(to.into(), (its_middle + right, back));
+                (unit, self.land.ground.within(spot).into())
             }));
         }
         for (unit, to) in orders {
@@ -698,6 +719,7 @@ impl Sector {
         }
         if now.is_multiple_of(LOOKS_EVERY) {
             self.look_around();
+            self.covering_groups_look_around();
             self.platoons_look_around();
             self.patrols_look_around();
             self.lead_the_soviets();
@@ -707,7 +729,7 @@ impl Sector {
             self.everyone_lives_on_what_they_have();
             self.army.rests(LOOKS_EVERY);
             let units = self.units.iter_mut();
-            let back = units.map(|unit| unit.rests(LOOKS_EVERY, self.general));
+            let back = units.map(|unit| unit.rests(self.steps, LOOKS_EVERY, self.general));
             let back: Vec<_> = back.collect();
             self.everyone_rests(&back);
         }
@@ -720,7 +742,7 @@ impl Sector {
         let mut alerts: Vec<Alert> = news.map(|_| Alert::ReportArrived).collect();
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.everyone_is_accounted_for();
-            self.won = self.wins();
+            self.won = self.wins().filter(|_| self.land.setting().can_be_won);
         }
         if now.is_multiple_of(DAY) {
             self.count_the_nights();
@@ -750,7 +772,8 @@ impl Sector {
     fn count_the_nights(&mut self) {
         let holds_all = self.holders.holds_its_majors(Side::Finns);
         self.nights_held = if holds_all { self.nights_held + 1 } else { 0 };
-        if self.won.is_none() && self.nights_held >= CALLED_OFF_AFTER {
+        let can_be_won = self.land.setting().can_be_won;
+        if can_be_won && self.won.is_none() && self.nights_held >= CALLED_OFF_AFTER {
             self.won = Some((Side::Finns, Victory::CalledOff));
         }
     }
@@ -994,14 +1017,15 @@ impl Sector {
                 let mut raided = None;
                 if let Some((number, camp)) = camp {
                     let away = camp.at.distance(from);
-                    if let Some(fallen) = patrol.raids(away, dark, company, &mut self.random) {
+                    if let Some(fallen) = patrol.raids(away, self.steps, company, &mut self.random)
+                    {
                         camp.has_left(camp.men - fallen.min(camp.men), camp.tanks);
                         camp.morale.is_raided();
                         raided = Some(number);
                     }
                 }
                 patrol.keeps_away(nearest, self.steps, company);
-                patrol.may_be_caught(nearest, dark, hides, company, &mut self.random);
+                patrol.may_be_caught(nearest, self.steps, hides, company, &mut self.random);
                 let lost = men - patrol.men();
                 if raided.is_some() || lost > 0 {
                     self.patrol_meets_them(unit, from, raided, lost);
@@ -1031,16 +1055,18 @@ impl Sector {
             let fights_tanks = group.is_only_tanks()
                 && !group.is_retreating()
                 && self.finnish_tanks_before(index).is_some();
-            let group = &mut self.army.groups[index];
+            let group = &self.army.groups[index];
             let (was_at, before) = (group.at, group.moves());
+            let slowed = self.are_the_roads_mined(index);
+            let alone = self.do_tanks_go_on_alone(index);
             let there = self.army.groups.len();
             let group = &mut self.army.groups[index];
-            let haste = |at| self.holders.haste(Side::Soviets, at);
+            let haste = |at| self.holders.haste(Side::Soviets, at) * slowed;
             match meets {
                 Meets::Finns(at) => group.close_in(at, seconds * haste(was_at)),
-                Meets::ALineThatFights if self.army.tactics.keeps_tanks_with_infantry => {}
+                Meets::ALineThatFights if !alone => {}
                 Meets::ALineThatFights => {
-                    let tanks = group.sends_its_tanks_on();
+                    let tanks = group.sends_its_tanks_on(self.steps);
                     self.army.groups.extend(tanks);
                 }
                 // Its men have their hands full where they are.
@@ -1058,6 +1084,8 @@ impl Sector {
                 self.tanks_go_on(index, &[]);
             }
             self.group_changes(index, before, &[]);
+            let driven = was_at.distance(self.army.groups[index].at);
+            self.soviet_tanks_break_down(index, driven);
         }
     }
 
@@ -1097,13 +1125,14 @@ impl Sector {
         }
         let group = &self.army.groups[group];
         let from = group.at;
-        if group.doing != Doing::Attacking || Point::from(group.aim.target).north <= from.north {
+        let ahead = |at: Point| self.land.seen_from(from, at).1;
+        if group.doing != Doing::Attacking || ahead(group.aim.target.into()) <= 0.0 {
             return Meets::Nobody;
         }
         let units = self.units.iter();
         let units = units.filter(|unit| unit.stance != Stance::Withdrawing);
         let line = units.flat_map(Unit::platoons).filter(|platoon| {
-            platoon.at.north <= from.north + FURTHEST_SHOT
+            ahead(platoon.at) <= FURTHEST_SHOT
                 && platoon.at.distance(from) <= HOLDS_THE_LINE_WITHIN
                 && platoon.holds_a_line()
         });
@@ -1275,7 +1304,9 @@ impl Sector {
         let began = self.fight_begins((unit, index), attacker, what);
         self.platoon_fares((unit, index), &[began]);
         let company = &mut self.units[unit];
-        company.loses(index, (fallen, before), self.steps, &mut self.random);
+        if company.loses(index, (fallen, before), &mut self.random) {
+            self.a_radio_man_falls(unit);
+        }
         self.falls((unit, index), fallen);
         let company = &mut self.units[unit];
         if company.stance == Stance::Withdrawing {
@@ -1329,7 +1360,6 @@ impl Sector {
         fell: (Person, Point),
         because: &[EventId],
     ) {
-        let now = self.steps;
         let company = &mut self.units[unit];
         let platoon = &mut company.platoons[index];
         let before = platoon.men;
@@ -1338,9 +1368,12 @@ impl Sector {
         }
         platoon.men -= 1;
         platoon.morale.loses(1, before);
-        company.loses(index, (1, before), now, &mut self.random);
+        let had_the_radio = company.loses(index, (1, before), &mut self.random);
         self.dead.lie_at(Side::Finns, [fell]);
         self.platoon_fares((unit, index), because);
+        if had_the_radio {
+            self.a_radio_man_falls(unit);
+        }
     }
 
     /// The man in this place among those who are left of a group has fallen here.
@@ -1513,7 +1546,9 @@ impl Sector {
                 }
                 let platoon = &self.units[unit].platoons[index];
                 let is_empty = platoon.men == 0 && before > fallen;
-                self.units[unit].loses(index, (fallen, before), now, &mut self.random);
+                if self.units[unit].loses(index, (fallen, before), &mut self.random) {
+                    self.a_radio_man_falls(unit);
+                }
                 self.falls((unit, index), fallen);
                 if !self.platoon((unit, index)).by_hand && watched.is_none() {
                     self.soviets_fall(group, soviets_fallen);
@@ -1546,7 +1581,7 @@ impl Sector {
             && !self.is_cut_off(platoon.at)
         {
             let defenders = self.army.groups[group].as_attackers();
-            if self.units[unit].platoons[index].strikes_back(defenders) {
+            if self.units[unit].platoons[index].strikes_back(defenders, self.steps) {
                 self.fight_ends((unit, index), group, FightResult::StrikesBack);
                 return;
             }
@@ -1569,15 +1604,15 @@ impl Sector {
         let ended = self.fight_ends((unit, index), group, result);
         let before = self.soviets_do();
         let number = group;
+        let alone = self.do_tanks_go_on_alone(number);
         let group = &mut self.army.groups[number];
         group.fights = false;
-        let alone = !self.army.tactics.keeps_tanks_with_infantry;
         let tanks = if alone
             && outcome == Outcome::Won
             && had_infantry
             && group.doing == Doing::Attacking
         {
-            group.sends_its_tanks_on()
+            group.sends_its_tanks_on(self.steps)
         } else {
             None
         };
@@ -1588,14 +1623,15 @@ impl Sector {
                 self.soviets_give_up(number, men, &[ended]);
             }
             Outcome::Won => {
+                let away = self.army.commander.away_from_the_base(group.at);
                 self.army.commander.is_beaten_back(
                     self.steps,
-                    group.sender(self.steps),
+                    group.sender(away),
                     group.at,
                     &mut self.random,
                 );
                 group.morale.is_overrun(their_losses);
-                group.retreats();
+                group.retreats(self.steps);
             }
             Outcome::Overrun | Outcome::LetGo => group.morale.wins(their_losses),
         }
@@ -1626,7 +1662,7 @@ impl Sector {
                     .happens(self.steps, who((unit, index)), gave_up, [ended]),
             );
         } else if outcome == Outcome::Overrun || is_beaten_back {
-            company.throws_back(index, RUNS);
+            company.throws_back(index, RUNS, self.steps);
         }
         if !company.is_fighting() {
             company.has_fought();
@@ -1654,7 +1690,7 @@ impl Sector {
     fn is_cut_off(&self, at: Point) -> bool {
         let groups = self.army.groups.iter().chain(&self.beyond.soviets);
         let soviets = groups.filter(|it| it.is_there() && !it.is_retreating() && it.men > 0);
-        is_cut_off(at, 1.0, soviets.map(|group| group.at))
+        is_cut_off(soviets.map(|group| self.land.seen_from(at, group.at)))
     }
 
     fn is_group_cut_off(&self, group: usize) -> bool {
@@ -1662,7 +1698,10 @@ impl Sector {
         let finns = platoons.filter(|platoon| platoon.men > 0 && !platoon.flees);
         let at = self.army.groups[group].at;
         let beyond = self.beyond.finns.iter().map(|(at, _)| *at);
-        is_cut_off(at, -1.0, finns.map(|platoon| platoon.at).chain(beyond))
+        is_cut_off(finns.map(|platoon| platoon.at).chain(beyond).map(|finn| {
+            let (right, back) = self.land.seen_from(at, finn);
+            (-right, -back)
+        }))
     }
 
     /// The part of the group that this fight has cost so far, from 0 to 1.
@@ -1710,7 +1749,7 @@ impl Sector {
             What::Surrenders(men)
         } else {
             company.platoons[index].flees = true;
-            company.platoons[index].runs(RUNS);
+            company.platoons[index].runs(RUNS, self.steps);
             What::Runs
         };
         let id = self.happens(platoon, what, why);
@@ -1806,7 +1845,6 @@ impl Sector {
 
     /// What one piece of a shelling does to the Finns around where it is aimed.
     fn shells_fall_on_the_finns(&mut self, middle: Point, fires: EventId) {
-        let now = self.steps;
         let (shells, area) = shells_in_a_piece();
         let within = is_hit_from(middle);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
@@ -1830,16 +1868,19 @@ impl Sector {
                 }
             }
             for (index, killed) in killed_here.into_iter().enumerate() {
-                unit.loses(index, killed, now, &mut self.random);
-                fell.push(((number, index), killed.0));
+                let had_the_radio = unit.loses(index, killed, &mut self.random);
+                fell.push(((number, index), killed.0, had_the_radio));
             }
             let fallen: usize = killed_here.iter().map(|(killed, _)| killed).sum();
             unit.hit_by_our_guns += fallen;
             self.guns.finns_hit += fallen;
         }
-        for (which, fallen) in fell {
+        for (which, fallen, had_the_radio) in fell {
             self.falls(which, fallen);
             self.platoon_fares(which, &[fires]);
+            if had_the_radio {
+                self.a_radio_man_falls(which.0);
+            }
         }
         for which in hit {
             self.trace.is_also_because(Thing::Fight(who(which)), fires);
@@ -1877,7 +1918,7 @@ impl Sector {
             self.soviets_give_up(group, men, &nerves);
         } else {
             let before = self.army.groups[group].moves();
-            self.army.groups[group].retreats();
+            self.army.groups[group].retreats(self.steps);
             self.group_changes(group, before, &nerves);
         }
     }
@@ -2085,7 +2126,7 @@ impl Sector {
     }
 
     /// The bodies of enemies that this company really sees.
-    fn seen_by(&self, unit: usize) -> Vec<Sighting> {
+    pub(crate) fn seen_by(&self, unit: usize) -> Vec<Sighting> {
         let dark = is_dark(self.steps);
         self.bodies(|group| {
             let platoons = self.units[unit].platoons.iter();
@@ -2403,7 +2444,7 @@ impl Sector {
         }
         let platoon = &mut self.units[unit].platoons[index];
         (platoon.by_hand, platoon.is_out_of_sight) = (false, false);
-        platoon.sets_out(post);
+        platoon.sets_out(post, self.steps);
     }
 
     /// The platoon with the most men.
@@ -2447,7 +2488,9 @@ impl Sector {
         let platoon = &mut self.units[unit].platoons[index];
         platoon.at = at;
         platoon.men = battle.alive();
+        let had_the_radio = platoon.radio_man;
         platoon.radio_man = battle.radio_man_stands();
+        let falls = had_the_radio && !platoon.radio_man;
         if platoon.radio_man {
             platoon.on_the_radio = battle.on_the_radio();
         }
@@ -2464,6 +2507,9 @@ impl Sector {
         }
         let because = self.what_happened_to((unit, index));
         self.platoon_fares((unit, index), &because);
+        if falls {
+            self.a_radio_man_falls(unit);
+        }
     }
 
     /// So many are left of those who will attack the player's platoon.
@@ -2533,7 +2579,7 @@ impl Sector {
             self.group_fares(group, &because);
             self.end_fight(unit, index, group, Outcome::Overrun);
         } else {
-            platoon.runs(RUNS);
+            platoon.runs(RUNS, self.steps);
             let platoon = who((unit, index));
             let mut because = self.what_happened_to((unit, index));
             because.extend(self.trace.why(Thing::InReach));
@@ -2582,11 +2628,16 @@ impl Sector {
 
     /// Local time after this many steps.
     pub fn unix_time_at(&self, steps: u64) -> i64 {
-        unix_time(steps)
+        self.land.unix_time(steps)
     }
 
     pub fn units(&self) -> &[Unit] {
         &self.units
+    }
+
+    /// Where it is, and who fights there.
+    pub fn land(&self) -> Land {
+        self.land
     }
 
     /// The truth about the enemy, which the Branch General sees only once the day is over.
@@ -2729,13 +2780,12 @@ fn can_see(land: Land, from: Point, at: Point, dark: bool, farther: f32) -> bool
     within(far) || within(far * FROM_A_HILL) && land.ground.is_on_a_hill(from)
 }
 
-/// Whether there are enemies close behind someone and others close in front of them. `back` is 1 if
-/// their rear is in the north and -1 if it is in the south.
-fn is_cut_off(at: Point, back: f32, enemies: impl Iterator<Item = Point>) -> bool {
+/// Whether there are enemies close behind someone and others close in front of them. They are this far to
+/// the right and to the rear of whom it is about.
+fn is_cut_off(enemies: impl Iterator<Item = (f32, f32)>) -> bool {
     let (mut behind, mut in_front) = (false, false);
-    for enemy in enemies {
-        let distance = at.distance(enemy);
-        let to_the_rear = (enemy.north - at.north) * back;
+    for (right, to_the_rear) in enemies {
+        let distance = right.hypot(to_the_rear);
         if distance <= CUT_OFF_WITHIN {
             // Within 60 degrees of the way back.
             behind |= to_the_rear > distance / 2.0 && distance > ON_THE_SPOT;
@@ -2772,6 +2822,9 @@ fn lost_bunker_of(unit: &Unit, lost: &[(Point, usize)]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+
     use super::*;
     use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
@@ -2779,80 +2832,6 @@ mod tests {
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
-
-    /// A Sector with another Summa to the east of it, and nobody close to the border.
-    fn with_a_neighbour(seed: u64) -> Sector {
-        let bearings = crate::Bearings {
-            east: Terrain::WIDTH,
-            ..crate::Bearings::default()
-        };
-        let mut sector = Sector::at(Land::summa().beside(&[(bearings, Land::summa())]), seed);
-        for group in &mut sector.army.groups {
-            group.at.east = group.at.east.min(2_000.0);
-        }
-        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
-            platoon.at.east = platoon.at.east.min(2_000.0);
-        }
-        sector
-    }
-
-    #[test]
-    fn those_beyond_the_border_see_and_are_seen() {
-        let mut sector = with_a_neighbour(1);
-        let border = Point {
-            east: Terrain::WIDTH as f32 - 50.0,
-            north: 2_500.0,
-        };
-        let beside = |east: f32, north: f32| Point {
-            east: border.east + east,
-            north: border.north + north,
-        };
-        assert!(!sector.any_finn_sees(border) && !sector.is_cut_off(border));
-        sector.beyond.finns = vec![(beside(100.0, 0.0), 30)];
-        assert!(sector.any_finn_sees(border));
-        // Soviets of the neighbour behind and in front of someone cut them off.
-        let mut group = sector.army.groups[0].clone();
-        assert!(group.is_there() && group.men > 0);
-        group.at = beside(100.0, 300.0);
-        sector.beyond.soviets = vec![group.clone()];
-        assert!(!sector.is_cut_off(border));
-        group.at = beside(100.0, -300.0);
-        sector.beyond.soviets.push(group);
-        assert!(sector.is_cut_off(border));
-        // So do its Finns to a group.
-        sector.army.groups[0].at = border;
-        assert!(!sector.is_group_cut_off(0));
-        sector.beyond.finns = vec![(beside(0.0, 300.0), 30), (beside(0.0, -300.0), 30)];
-        assert!(sector.is_group_cut_off(0));
-    }
-
-    #[test]
-    fn a_company_goes_across_the_border_when_it_is_ordered_to() {
-        let mut sector = with_a_neighbour(2);
-        sector.army.groups.clear();
-        let place = Place {
-            east: Terrain::WIDTH + 500,
-            north: 3_500,
-        };
-        sector.command(SectorCommand::Order {
-            unit: 0,
-            task: Task::Defend(place),
-        });
-        let is_across = |sector: &Sector| {
-            let platoons = &sector.units[0].platoons;
-            platoons
-                .iter()
-                .any(|it| it.at.distance(place.into()) < 400.0)
-        };
-        for _ in 0..crate::war::steps_in(5 * 60 * 60) {
-            sector.step();
-            if is_across(&sector) {
-                break;
-            }
-        }
-        let at: Vec<Point> = sector.units[0].platoons.iter().map(|it| it.at).collect();
-        assert!(is_across(&sector), "{at:?}");
-    }
 
     #[test]
     fn soviets_who_break_under_shells_give_up_if_they_are_surrounded() {
@@ -3019,25 +2998,32 @@ mod tests {
         assert_eq!(sector.units[1].standing(), sector.units[1].men());
     }
 
-    #[test]
-    fn whoever_has_enemies_in_front_and_on_the_way_back_is_cut_off() {
-        let at = |east: f32, north: f32| Point { east, north };
-        let here = at(1_000.0, 1_000.0);
-        let is_cut_off = |back, enemies: &[Point]| is_cut_off(here, back, enemies.iter().copied());
-        let (front, rear) = (at(1_000.0, 900.0), at(1_100.0, 1_500.0));
-        assert!(is_cut_off(1.0, &[front, rear]));
-        // The other side looks the other way, where both are just as close.
-        assert!(is_cut_off(-1.0, &[front, rear]));
-        assert!(!is_cut_off(1.0, &[front]) && !is_cut_off(1.0, &[rear]));
-        assert!(!is_cut_off(1.0, &[]));
-        // Beside them, there is still a way out.
-        assert!(!is_cut_off(1.0, &[front, at(1_300.0, 1_100.0)]));
-        // Too far away to matter.
-        assert!(!is_cut_off(1.0, &[front, at(1_000.0, 1_601.0)]));
-        assert!(!is_cut_off(1.0, &[at(1_000.0, 399.0), rear]));
-        // Whoever has just stormed the place is on it, not behind it.
-        assert!(!is_cut_off(1.0, &[front, at(1_000.0, 1_049.0)]));
-        assert!(is_cut_off(1.0, &[front, at(1_000.0, 1_051.0)]));
+    proptest::proptest! {
+        #[test]
+        fn only_enemies_on_both_sides_cut_someone_off(
+            enemies in proptest::collection::vec((-900.0f32..900.0, -900.0f32..900.0), 0..6),
+        ) {
+            let cut_off = is_cut_off(enemies.iter().copied());
+            // Left and right are the same to them.
+            let mirrored = enemies.iter().map(|(right, back)| (-right, *back));
+            proptest::prop_assert_eq!(cut_off, is_cut_off(mirrored));
+            // Nobody is cut off by those who are far away.
+            let far = enemies.iter().map(|(right, back)| (*right, back + 2_000.0 * back.signum()));
+            proptest::prop_assert!(!is_cut_off(far));
+            for one_way in [true, false] {
+                let some = enemies.iter().filter(|(_, back)| (*back > 0.0) == one_way);
+                proptest::prop_assert!(!is_cut_off(some.copied()));
+            }
+            // Another enemy never opens a way out.
+            for left_out in 0..enemies.len() {
+                let mut fewer = enemies.clone();
+                fewer.remove(left_out);
+                proptest::prop_assert!(cut_off || !is_cut_off(fewer.into_iter()));
+            }
+            // Those straight ahead and straight behind do cut the way.
+            let both = [(0.0, 100.0), (0.0, -100.0)];
+            proptest::prop_assert!(is_cut_off(enemies.into_iter().chain(both)));
+        }
     }
 
     #[test]
@@ -3177,6 +3163,41 @@ mod tests {
         assert!(!follows(400.0, 450.0, true));
         assert!(!follows(200.0, 300.0, true));
         assert!(!follows(1_500.0, 300.0, true));
+    }
+
+    proptest! {
+        #[test]
+        fn a_side_wins_once_it_holds_every_major_point_of_the_other(
+            finnish in vec(any::<bool>(), Land::summa().points.len()),
+            all_of in prop::option::of(prop_oneof![Just(Side::Finns), Just(Side::Soviets)]),
+        ) {
+            let mut sector = Sector::new(1);
+            let points = &Land::summa().points;
+            // One side may have lost everything, however the rest is divided.
+            let holder = |point: usize| match all_of {
+                Some(side) if points[point].belongs_to == side => match side {
+                    Side::Finns => Side::Soviets,
+                    Side::Soviets => Side::Finns,
+                },
+                _ if finnish[point] => Side::Finns,
+                _ => Side::Soviets,
+            };
+            for (point, its) in points.iter().enumerate() {
+                let place = Point::from(its.place);
+                sector.holders.change(|side, at, _| side == holder(point) && at == place);
+            }
+            let holds_a_major = |side: Side| {
+                (0..points.len()).any(|it| {
+                    points[it].is_major && points[it].belongs_to == side && holder(it) == side
+                })
+            };
+            let expected = match [Side::Finns, Side::Soviets].map(holds_a_major) {
+                [false, _] => Some((Side::Soviets, Victory::Points)),
+                [true, false] => Some((Side::Finns, Victory::Points)),
+                [true, true] => None,
+            };
+            prop_assert_eq!(sector.wins(), expected);
+        }
     }
 
     #[test]
@@ -3518,9 +3539,9 @@ mod tests {
                 north: finns.north + behind,
                 ..finns
             };
-            last.sets_out(at);
+            last.sets_out(at, 0);
             sector.units[1].men_here = 80;
-            sector.units[1].platoons[2].sets_out(at);
+            sector.units[1].platoons[2].sets_out(at, 0);
             sector.begin_fights();
             assert_eq!(sector.units[1].is_fighting(), !waits);
             assert_eq!(
@@ -3549,7 +3570,7 @@ mod tests {
         assert_eq!(sector.units[0].asks_for_radio(cut(now)), None);
         for help in [RadioHelp::Radio, RadioHelp::RadioMan, RadioHelp::Both] {
             let unit = &mut sector.units[0];
-            unit.loses_radio(help, now);
+            unit.loses_radio(help);
             assert_eq!(unit.carrier(cut(now)), Carrier::Runner);
             assert_eq!(unit.asks_for_radio(cut(now)), Some(help));
             assert_eq!(unit.asks_for_radio(cut(now + 1)), None);

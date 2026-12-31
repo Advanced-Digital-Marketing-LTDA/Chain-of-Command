@@ -556,7 +556,7 @@ impl Sector {
             }
             // Whoever had this number before has gone home.
             let soviets = Who::Soviets(group);
-            if went_back.flatten().is_some_and(|men| men > 0) {
+            if went_back.flatten().is_some_and(|left| left > 0) {
                 let mut because = self.trace.why(Thing::Post(soviets));
                 because.push(plan);
                 self.happens(soviets, What::WaitsBehind, because);
@@ -590,6 +590,10 @@ impl Sector {
         let id = self.happens(Who::Soviets(new), what, because);
         self.group_is_there_because(new, id);
         self.group_fares(new, &[id]);
+        let soviets = Who::Soviets(new);
+        let (moves, to) = self.army.groups[new].moves();
+        let id = self.happens(soviets, What::Moves(moves, to), [id]);
+        self.trace.is_because(Thing::Post(soviets), [id]);
     }
 
     fn group_is_there_because(&mut self, group: usize, id: EventId) {
@@ -817,7 +821,11 @@ impl Sector {
         groups
             .map(|group| {
                 let (moves, to) = group.moves();
-                (moves, to, group.is_gone().then_some(group.men))
+                (
+                    moves,
+                    to,
+                    group.is_gone().then_some(group.men + group.tanks),
+                )
             })
             .collect()
     }
@@ -935,7 +943,16 @@ impl Sector {
         }
     }
 
-    /// A radio or its man is lost, or works again without any help.
+    /// A platoon of this company has lost its radio man among those who fell last. Its radio may only be
+    /// missed later, once that platoon leads the company.
+    pub(crate) fn a_radio_man_falls(&mut self, unit: usize) {
+        for id in self.trace.why(Thing::Losses(unit)) {
+            self.trace.is_also_because(Thing::RadioMen(unit), id);
+        }
+        self.radio_is_looked_after(unit);
+    }
+
+    /// A radio or its man is lost with the men of a platoon, or works again without any help.
     pub(crate) fn radio_is_looked_after(&mut self, unit: usize) {
         let company = Who::Company(unit);
         let lost = Thing::RadioLost(company);
@@ -947,8 +964,7 @@ impl Sector {
             let why = self.trace.is_over(lost);
             self.happens(company, What::RadioWorks, why);
         } else {
-            let losses = [Thing::Losses(unit), Thing::Radio(company), Thing::Day];
-            let because = self.trace.why_all(losses);
+            let because = self.trace.why(Thing::RadioMen(unit));
             let id = self.happens(company, What::RadioIsLost, because);
             self.trace.is_because(lost, [id]);
         }
@@ -1178,21 +1194,23 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_plan_leaves_men_behind_the_front_only_where_a_group_with_men_has_gone_back(
-            gone in vec(proptest::option::of(prop_oneof![Just(0), 1..500_usize]), 1..8),
+        fn a_plan_leaves_behind_the_front_whoever_is_left_of_a_group_that_has_gone_back(
+            gone in vec(proptest::option::of((prop_oneof![Just(0), 1..500_usize], 0..3_usize)), 1..8),
         ) {
             let mut sector = sector();
             let known = sector.trace.len();
-            let mut before = sector.soviets_before_a_plan();
-            let groups = before.len();
-            for (was, gone) in before.iter_mut().zip(&gone) {
-                was.2 = *gone;
+            for (group, gone) in sector.army.groups.iter_mut().zip(&gone) {
+                if let Some((men, tanks)) = *gone {
+                    (group.men, group.tanks, group.doing) = (men, tanks, Doing::Gone);
+                }
             }
+            let before = sector.soviets_before_a_plan();
+            let groups = before.len();
             sector.soviets_have_a_plan(&before);
             let told = since(&sector, known);
             for (group, gone) in gone.iter().enumerate().take(groups) {
                 let waits = told.contains(&(Who::Soviets(group), What::WaitsBehind));
-                prop_assert_eq!(waits, gone.is_some_and(|men| men > 0));
+                prop_assert_eq!(waits, gone.is_some_and(|left| left != (0, 0)));
             }
         }
 
@@ -1386,6 +1404,28 @@ mod tests {
         assert_eq!(guns.1.what, What::GunsAreSupplied(Side::Soviets));
         let why = sector.trace.why(Thing::GunsSupplied(Who::SovietCommander));
         assert_eq!(why, [guns.0]);
+    }
+
+    proptest! {
+        /// Another platoon may only lead the company later, and find that it has no radio man.
+        #[test]
+        fn a_lost_radio_is_put_down_to_the_men_who_fell_with_it(
+            unit in 0..9_usize, falls: bool, moves: bool,
+        ) {
+            let mut sector = sector();
+            let fell = cause(&mut sector, Thing::Losses(unit));
+            if falls {
+                sector.a_radio_man_falls(unit);
+            }
+            if moves {
+                sector.company_moves(unit, fell);
+            }
+            sector.units[unit].loses_radio(crate::RadioHelp::Both);
+            sector.radio_is_looked_after(unit);
+            let (_, event) = sector.trace.all().last().unwrap();
+            prop_assert_eq!((event.who, event.what), (Who::Company(unit), What::RadioIsLost));
+            prop_assert_eq!(event.causes.contains(&fell), falls);
+        }
     }
 
     #[test]

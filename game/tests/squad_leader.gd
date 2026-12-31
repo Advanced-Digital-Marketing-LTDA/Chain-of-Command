@@ -8,7 +8,7 @@ func _init() -> void:
 
 
 func play() -> void:
-	await press_button("Squad Leader")
+	await begin_in_summa("squad_leader")
 	var war: WarSession = game.war
 	var eyes: FirstPerson = game.get_node("FirstPerson")
 	check(war.post() == "squad_leader" and eyes.is_current(), "a Squad Leader sees through their own eyes")

@@ -11,7 +11,7 @@ func _init() -> void:
 
 
 func play() -> void:
-	await press_button("Branch General")
+	await begin_in_summa("general")
 	var war: WarSession = game.war
 	check(war.is_paused() and reads("None yet."), "the day starts paused, with no Reports")
 	check(not game.get_node("Battlefield").visible, "the battlefield is out of sight")
@@ -130,7 +130,7 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
 	await press_button("Start a new war")
-	await press_button("Branch General")
+	await begin_in_summa("general")
 	war = game.war
 	await fast_forward_until(func() -> bool: return war.units().any(_needs_a_radio))
 	var asks := war.units().find_custom(_needs_a_radio)
