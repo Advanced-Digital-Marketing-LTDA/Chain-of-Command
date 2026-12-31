@@ -141,10 +141,15 @@ func _check_the_ground_far_away() -> void:
 
 
 func _is_there_up_to_the_haze() -> bool:
-	for _spot in MANY_TRIES:
-		var there := view.walk.place() + _away(0.0, view._daylight.haze().y)
-		if Vector2i((there / IsthmusWalk.far_side()).floor()) * IsthmusWalk.far_side() not in view._far:
-			return false
+	var here := view.walk.place()
+	var side := IsthmusWalk.far_side()
+	var around := ceili(view._daylight.haze().y / side) + 1
+	for column in range(-around, around + 1):
+		for row in range(-around, around + 1):
+			var corner := (Vector2i((here / side).floor()) + Vector2i(column, row)) * side
+			var closest := here.clamp(Vector2(corner), Vector2(corner) + Vector2.ONE * side)
+			if here.distance_to(closest) < view._daylight.haze().y and corner not in view._far:
+				return false
 	return true
 
 

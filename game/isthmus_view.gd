@@ -261,7 +261,8 @@ func _load_around(here: Vector2) -> void:
 		if _from_square(made.corner, IsthmusWalk.side(), here) <= KEEPS_WITHIN:
 			_add_piece(made)
 	var far := walk.next_far()
-	if not far.is_empty():
+	var far_side := IsthmusWalk.far_side()
+	if not far.is_empty() and _from_square(far.corner, far_side, here) <= _far_within() + far_side:
 		_add_far(far)
 	if not _to_build.is_empty():
 		var nearest: int = _to_build.pop_back()
@@ -346,6 +347,8 @@ static func pieces_end() -> Vector2:
 
 
 static func far_material(picture: Image, drifts: Texture2D) -> ShaderMaterial:
+	# Without smaller copies, it would flicker in the distance.
+	picture.generate_mipmaps()
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://far_ground.gdshader")
 	material.set_shader_parameter("ground", ImageTexture.create_from_image(picture))
