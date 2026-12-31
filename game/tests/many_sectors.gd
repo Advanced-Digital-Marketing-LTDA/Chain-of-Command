@@ -245,6 +245,8 @@ func _check_the_end_of_the_day() -> void:
 	check(reads("Standing with the generals above you: "), "the day ends with what the generals above think")
 	await press_button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())))
 	check(war.ending() == "" and not war.order_from_above().is_empty(), "and the last Order still counts on the next one")
+	var stations := war.supply_station()
+	check(stations.size() == 1 and reads(WarText.where(stations[0])), "the general reads where the division's supplies come in")
 
 
 func _check_a_save() -> void:

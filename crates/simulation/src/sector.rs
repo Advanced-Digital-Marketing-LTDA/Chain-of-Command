@@ -2468,6 +2468,11 @@ impl Sector {
             .change(|side, at, _| side == holder && at == place);
     }
 
+    /// The station that the supplies come to, once the first ones have come to a single one.
+    pub fn supplies_come_to(&self) -> Option<Place> {
+        self.convoys.station(Side::Finns).map(Place::from)
+    }
+
     /// How many of its own supply points, supply roads and crossroads a side held at the last midnight,
     /// and how many it has.
     pub fn known_supply_points(&self, side: Side) -> (usize, usize) {

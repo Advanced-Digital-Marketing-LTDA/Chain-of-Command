@@ -437,6 +437,13 @@ impl WarSession {
         vdict! { "finns" => of(Side::Finns), "soviets" => of(Side::Soviets) }
     }
 
+    /// The station that the supplies of the division come to, or nothing before the first ones have come.
+    #[func]
+    fn supply_station(&self) -> Array<Vector2i> {
+        let station = self.session.sector().supplies_come_to();
+        station.into_iter().map(vector).collect()
+    }
+
     /// How well the Branch General knows their trade, in percent.
     #[func]
     fn general_skill(&self) -> i32 {

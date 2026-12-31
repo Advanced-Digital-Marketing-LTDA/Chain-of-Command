@@ -4,7 +4,11 @@ extends Node3D
 
 const FLAME := Color(1.0, 0.55, 0.18, 0.85)
 const SMOKE := Color(0.16, 0.15, 0.15)
-const FLAMES := 6
+## Flames come out of the windows on both long sides, and out of the roof.
+const AT_THE_WALLS := 6
+const ON_THE_ROOF := 5
+const WALL := 3.0
+const RIDGE := 5.0
 const SMOKE_PUFFS := 9
 ## Only houses this close are drawn as they burn, in metres.
 const SEEN_WITHIN := 600.0
@@ -38,11 +42,15 @@ func show_fires(houses: PackedVector3Array, around: Vector2, seconds: float) -> 
 			var color := SMOKE
 			color.a = 0.6 * minf(part * 8.0, 1.0) * (1.0 - part)
 			_puffs.add(house + Vector3.UP * (HIGH + RISES * part) + DRIFTS * part * part, Vector2.ONE * (2.0 + 7.0 * part) * (0.8 + 0.4 * own), color, own)
-		for flame in FLAMES:
+		for flame in AT_THE_WALLS + ON_THE_ROOF:
 			var own := fposmod(who + flame * 0.618, 1.0)
 			var flickers := 0.7 + 0.3 * sin(seconds * (7.0 + 5.0 * own) + own * TAU)
-			var aside := Vector3(lerpf(-2.8, 2.8, own), 0.0, 1.8 if flame % 2 else -1.8)
-			_puffs.add(house + aside + Vector3.UP * (1.2 + 2.2 * own * flickers), Vector2(1.0, 1.7) * flickers, FLAME, own, 1.0)
+			var along := lerpf(-3.0, 3.0, own)
+			if flame < AT_THE_WALLS:
+				var from_the_window := Vector3(along, 1.4 + flickers, WALL if flame % 2 else -WALL)
+				_puffs.add(house + from_the_window, Vector2(1.2, 2.2) * flickers, FLAME, own, 1.0)
+			else:
+				_puffs.add(house + Vector3(along, RIDGE + flickers, 0.0), Vector2(2.4, 3.4) * flickers, FLAME, own, 1.0)
 	_puffs.show_them()
 
 

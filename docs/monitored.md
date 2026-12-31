@@ -30,7 +30,6 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.land`: MovesTheFront
 - `sector.army.leaders`: DayBegins
 - `sector.army.prisoners`: Surrenders
-- `sector.army.replaced`: GetsNewMen
 - `sector.army.tactics.feints`: DayBegins
 - `sector.army.tactics.keeps_tanks_with_infantry`: DayBegins
 - `sector.army.tactics.masses`: DayBegins
@@ -762,6 +761,7 @@ What it counts is noted itself.
 - `sector.army.lost_before`
 - `sector.army.men_behind`
 - `sector.army.men_came`
+- `sector.army.replaced`
 - `sector.army.replacements.lost`
 - `sector.army.replacements.waiting`
 - `sector.army.tanks_behind`

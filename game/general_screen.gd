@@ -480,7 +480,10 @@ func show_war() -> void:
 		_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
 	var leaders := _war.leaders_skill()
 	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
-	_relations.text += "\n" + WarText.supply(_war.supply_points())
+	if not WarText.is_the_isthmus:
+		_relations.text += "\n" + WarText.supply(_war.supply_points())
+	for station in _war.supply_station():
+		_relations.text += "\nYour supplies come in %s." % WarText.where(station)
 
 
 func _show_the_defenses() -> void:
