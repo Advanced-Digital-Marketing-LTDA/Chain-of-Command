@@ -447,7 +447,8 @@ fn check_new_wave(battle: &Battle, wave: usize) {
     let in_wave = |man: &&Fighter| man.role == Role::Soviet(wave);
     assert_eq!(battle.fighters().iter().filter(in_wave).count(), 50);
     for soviet in standing(battle, is_soviet) {
-        assert!(soviet.spot.z < -70.0 && soviet.spot.x.abs() <= 50.0);
+        // They have already taken a step from where they appeared.
+        assert!(soviet.was.z < -70.0 && soviet.was.x.abs() <= 50.0);
     }
 }
 
