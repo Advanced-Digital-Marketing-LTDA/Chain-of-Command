@@ -3240,6 +3240,41 @@ mod tests {
         assert_eq!(work(&mut sector, takes), []);
     }
 
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn a_cut_wire_leaves_the_radio_or_a_runner_until_engineers_mend_it(
+            seed: u64, which in any::<prop::sample::Index>(), waits in 0..3 * HOUR, has_a_radio: bool,
+        ) {
+            let mut sector = Sector::new(seed);
+            sector.army.groups.clear();
+            let has_one = |unit: &usize| sector.units[*unit].telephone().is_some();
+            let with_one: Vec<usize> = (0..sector.units.len()).filter(has_one).collect();
+            let unit = *which.get(&with_one);
+            prop_assert_eq!(sector.carrier(unit), Carrier::Telephone);
+            sector.cut_wires[sector.units[unit].telephone().unwrap()] = Some(0);
+            if !has_a_radio {
+                sector.units[unit].loses_radio(RadioHelp::Both);
+            }
+            let other = if has_a_radio { Carrier::Radio } else { Carrier::Runner };
+            for _ in 0..waits {
+                sector.army.groups.clear();
+                sector.step();
+                prop_assert_eq!(sector.carrier(unit), other);
+            }
+            sector.command(SectorCommand::SendEngineers(unit));
+            let sent = sector.steps;
+            while sector.carrier(unit) != Carrier::Telephone {
+                sector.army.groups.clear();
+                sector.step();
+                prop_assert!(sector.steps - sent < 3 * HOUR, "nobody mends it");
+            }
+            // They need five minutes for the wire itself, or a bit less if they are good at it.
+            prop_assert!(sector.steps - sent > HOUR / 4, "{}", sector.steps - sent);
+        }
+    }
+
     #[test]
     fn engineers_stay_with_a_company_until_everything_is_repaired() {
         let mut sector = Sector::new(1);
