@@ -2619,42 +2619,55 @@ impl Battle {
                 hidden.filter(in_reach).map(|target| (target, BLINDLY))
             });
             if let Some((target, sees)) = target {
-                let there = self.fighters[target].spot;
-                if fighter.kit.arm.is_automatic()
-                    && there.distance(fighter.spot) <= fighter.drill.bursts_reach()
-                {
-                    if !self.has_a_burst(index) {
-                        continue;
-                    }
-                    self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
-                    self.fighters[index].flashes_until = now + FLASHES;
-                    self.fighters[index].heading = fighter.spot.heading_to(there);
-                    let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
-                    self.fire_a_burst(fighter.spot, target, aim, now, random);
-                    self.changes_place(index, now);
-                    continue;
-                }
-                if !self.has_a_round(index, now) {
-                    continue;
-                }
-                let next = random.pick(NEXT_ROUND) as f32 * fighter.kit.arm.takes();
-                self.fires(index, now, Some(next as u64));
-                self.fighters[index].heading = fighter.spot.heading_to(self.fighters[target].spot);
-                let aim = if fighter.role.is_soviet() {
-                    SOVIET_AIM / SOVIETS_SHOOT
-                } else {
-                    FINNISH_AIM / FINNS_SHOOT * AIMED
-                };
-                self.shoot(
-                    fighter.spot,
-                    target,
-                    aim * sees * fighter.shoots(),
-                    now,
-                    random,
-                );
-                self.changes_place(index, now);
+                self.shoots_at_an_enemy(index, target, sees, now, random);
             }
         }
+    }
+
+    /// He shoots at an enemy whom he sees this well, if he has the rounds for it.
+    fn shoots_at_an_enemy(
+        &mut self,
+        index: usize,
+        target: usize,
+        sees: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
+        let fighter = self.fighters[index];
+        let there = self.fighters[target].spot;
+        if fighter.kit.arm.is_automatic()
+            && there.distance(fighter.spot) <= fighter.drill.bursts_reach()
+        {
+            if !self.has_a_burst(index) {
+                return;
+            }
+            self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
+            self.fighters[index].flashes_until = now + FLASHES;
+            self.fighters[index].heading = fighter.spot.heading_to(there);
+            let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
+            self.fire_a_burst(fighter.spot, target, aim, now, random);
+            self.changes_place(index, now);
+            return;
+        }
+        if !self.has_a_round(index, now) {
+            return;
+        }
+        let next = random.pick(NEXT_ROUND) as f32 * fighter.kit.arm.takes();
+        self.fires(index, now, Some(next as u64));
+        self.fighters[index].heading = fighter.spot.heading_to(self.fighters[target].spot);
+        let aim = if fighter.role.is_soviet() {
+            SOVIET_AIM / SOVIETS_SHOOT
+        } else {
+            FINNISH_AIM / FINNS_SHOOT * AIMED
+        };
+        self.shoot(
+            fighter.spot,
+            target,
+            aim * sees * fighter.shoots(),
+            now,
+            random,
+        );
+        self.changes_place(index, now);
     }
 
     /// Whether an enemy is close enough to see him even though he keeps down.

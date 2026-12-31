@@ -8,6 +8,8 @@ Everything that the game stores is on this list. Tests play battles as each Post
 
 So whoever adds something to the game has to say here how it is monitored. If it matters to anyone in the War, it belongs under "Noted", with an event that says why it changed.
 
+Something under "Not noted" stands for all that it holds, as long as nothing of that is on the list.
+
 `[]` stands for each one of many. A platoon that fights nearby stores the same as the player's own, and is listed once.
 
 ## Noted
@@ -41,7 +43,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
 - `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
 - `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
-- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied
+- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied, Fares
 - `sector.units[].platoons[].away`: MenRun, Fares
 - `sector.units[].platoons[].is_beaten`: FightEnds, Runs, MenRun, GoesBack, OrderArrives, DayBegins, Fares, Withdraws
 - `sector.units[].platoons[].men`: Fares
@@ -131,6 +133,7 @@ The trace uses none.
 Everyone has a name of their own, so that a check can follow them. It changes nothing in the War.
 
 - `held`
+- `held[].men`
 - `held[].men[]`
 - `held[].tanks`
 - `held[].tanks[]`
@@ -698,6 +701,7 @@ What it counts is noted itself.
 - `war.hit_by_our_guns`
 - `war.leader_fell_at`
 - `war.left_line`
+- `war.left_line[]`
 - `war.men_ran`
 - `war.our_shell`
 - `war.parted`

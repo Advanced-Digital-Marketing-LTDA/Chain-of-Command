@@ -111,9 +111,9 @@ def run(folder, machine, out):
         return 0
     # The plan travels as a file, so only numbers are taken from it into the command.
     shard, shards = int(share["taken"][machine]), int(share["shards"])
+    command = ["cargo", "mutants", *sharded(mutated(folder, share["kind"]), shard, shards), "--output", str(out)]
     # The checks of every pull request run the tests without a mutation.
-    command = ["timeout", "--signal", "INT", str(SECONDS),
-               "cargo", "mutants", *sharded(mutated(folder, share["kind"]), shard, shards), "--output", str(out),
+    command = ["timeout", "--signal", "INT", str(SECONDS), *command,
                "--jobs", "1", "--baseline", "skip", "--timeout", "180"]
     started = now()
     code = subprocess.run(command, env={**os.environ, "NEXTEST_PROFILE": "mutants"}).returncode

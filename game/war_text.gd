@@ -243,7 +243,8 @@ const JOBS: Dictionary[String, String] = {
 
 ## The job that a soldier has been sent on, with where it is and when it has to be done.
 static func job(duty: Dictionary, from: Vector2i) -> String:
-	return "%s, %s, by %s." % [JOBS[duty.job], a_short_way(duty.job_at - from), clock(duty.job_due_at)]
+	var task: String = "Go back to your squad" if duty.job_is_there else JOBS[duty.job]
+	return "%s, %s, by %s." % [task, a_short_way(duty.job_at - from), clock(duty.job_due_at)]
 
 
 ## A few metres in words, such as "40 m north of you".

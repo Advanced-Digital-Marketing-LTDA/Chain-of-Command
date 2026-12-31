@@ -190,6 +190,23 @@ fn listed() -> BTreeMap<&'static str, Monitored> {
     listed
 }
 
+/// How the changes of a value with this name are monitored. If it isn't on the list, something there may
+/// stand for all that it holds, because nothing of what it holds is on the list and it isn't noted.
+fn found<'a>(listed: &'a BTreeMap<&str, Monitored>, name: &str) -> Option<&'a Monitored> {
+    let inside = |of: &str, name: &str| {
+        let rest = name.strip_prefix(of);
+        rest.is_some_and(|rest| rest.starts_with(['.', '[']))
+    };
+    let stands_for_it = || {
+        let mut holders = listed.iter().filter(|(holder, _)| inside(holder, name));
+        holders.find_map(|(holder, how)| {
+            let is_told_apart = listed.keys().any(|other| inside(holder, other));
+            (*how == Monitored::Otherwise && !is_told_apart).then_some(how)
+        })
+    };
+    listed.get(name).or_else(stands_for_it)
+}
+
 /// What the list doesn't account for.
 #[derive(Debug, Default, PartialEq)]
 struct Missing {
@@ -232,7 +249,7 @@ impl Monitor {
         let late = std::mem::take(&mut self.late);
         for (place, value) in &now {
             let name = known_as(&place.0);
-            let Some(monitored) = self.listed.get(name.as_str()) else {
+            let Some(monitored) = found(&self.listed, &name) else {
                 self.missing.unknown.insert(name);
                 continue;
             };
@@ -403,4 +420,27 @@ fn whatever_changes_without_an_event_is_found() {
     monitor.listed.remove(men);
     monitor.looks(&mut front);
     assert_eq!(monitor.missing.unknown, BTreeSet::from([men.to_string()]));
+}
+
+proptest::proptest! {
+    #[test]
+    fn only_a_value_that_is_not_noted_and_stands_alone_stands_for_what_it_holds(
+        (holder, field, other) in ("[a-z]{1,8}", "[a-z]{1,8}", "[a-z]{1,8}"),
+        is_a_list in proptest::prelude::any::<bool>(),
+        is_noted in proptest::prelude::any::<bool>(),
+        is_told_apart in proptest::prelude::any::<bool>(),
+    ) {
+        proptest::prop_assume!(field != other);
+        let part = |name: &str| format!("{holder}{}.{name}", if is_a_list { "[]" } else { "" });
+        let (inside, sibling, neighbour) = (part(&field), part(&other), format!("{holder}{field}"));
+        let how = if is_noted { Monitored::By(vec!["Fares"]) } else { Monitored::Otherwise };
+        let mut listed = BTreeMap::from([(holder.as_str(), how)]);
+        if is_told_apart {
+            listed.insert(&sibling, Monitored::Otherwise);
+        }
+        proptest::prop_assert_eq!(found(&listed, &inside).is_some(), !is_noted && !is_told_apart);
+        proptest::prop_assert!(found(&listed, &neighbour).is_none());
+        listed.insert(&inside, Monitored::Fixed);
+        proptest::prop_assert_eq!(found(&listed, &inside), Some(&Monitored::Fixed));
+    }
 }

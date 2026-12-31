@@ -342,6 +342,7 @@ impl WarSession {
         }
         if let Some(job) = duty.job {
             described.set("job", job_name(job.kind));
+            described.set("job_is_there", job.is_there);
             described.set("job_at", self.on_the_map(job.to));
             described.set("job_due_at", war.unix_time_at(job.due_at));
         }
