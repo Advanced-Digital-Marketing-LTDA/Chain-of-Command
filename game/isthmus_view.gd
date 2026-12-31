@@ -334,18 +334,26 @@ func _ground(made: Dictionary, uvs: PackedVector2Array, indices: PackedInt32Arra
 func _add_far(made: Dictionary) -> void:
 	var pixels := IsthmusWalk.far_pixels()
 	var picture := Image.create_from_data(pixels, pixels, false, Image.FORMAT_RGB8, made.picture)
+	var far := _ground(made, _far_uvs, _far_indices, far_material(picture, _drifts))
+	_far[made.corner] = far
+	_still.add_child(far)
+
+
+## The pieces are there without a gap up to `x`, in metres from the player, and there are none beyond `y`.
+static func pieces_end() -> Vector2:
+	var corner_away := IsthmusWalk.side() / sqrt(2.0) + LOOKS_AFTER
+	return Vector2(LOADS_WITHIN - corner_away, KEEPS_WITHIN + corner_away)
+
+
+static func far_material(picture: Image, drifts: Texture2D) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://far_ground.gdshader")
 	material.set_shader_parameter("ground", ImageTexture.create_from_image(picture))
-	material.set_shader_parameter("drifts", _drifts)
-	# The pieces are there without a gap up to here, and there are none beyond the other.
-	var corner_away := IsthmusWalk.side() / sqrt(2.0) + LOOKS_AFTER
-	material.set_shader_parameter("sinks_within", LOADS_WITHIN - corner_away)
-	material.set_shader_parameter("rises_beyond", KEEPS_WITHIN + corner_away)
+	material.set_shader_parameter("drifts", drifts)
+	material.set_shader_parameter("sinks_within", pieces_end().x)
+	material.set_shader_parameter("rises_beyond", pieces_end().y)
 	material.set_shader_parameter("sinks_by", FAR_SINKS_BY)
-	var far := _ground(made, _far_uvs, _far_indices, material)
-	_far[made.corner] = far
-	_still.add_child(far)
+	return material
 
 
 func _add_piece(made: Dictionary) -> void:

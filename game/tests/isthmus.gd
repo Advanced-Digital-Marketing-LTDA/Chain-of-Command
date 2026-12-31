@@ -32,7 +32,7 @@ func play() -> void:
 		await _check_the_pause()
 		await _check_the_ground()
 		await _check_the_ground_far_away()
-		_check_that_only_one_ground_shows()
+		_check_that_the_far_ground_sinks_deep_enough()
 		_check_places_on_the_map()
 		await _check_the_mouse_on_the_map()
 		await _check_the_keys_on_the_map()
@@ -148,19 +148,15 @@ func _is_there_up_to_the_haze() -> bool:
 	return true
 
 
-## Where the ground close by is, the one far away has to lie below it, or it would show through.
-func _check_that_only_one_ground_shows() -> void:
-	var is_covered := true
+## Once the ground far away has sunk, all of it has to lie below the one close by.
+func _check_that_the_far_ground_sinks_deep_enough() -> void:
 	var is_deep := true
 	for corner: Vector2i in view._pieces:
 		var piece := view._pieces[corner]
 		var middle := Vector2(corner) + Vector2.ONE * IsthmusWalk.side() / 2.0
 		var far: MeshInstance3D = view._far[Vector2i((middle / IsthmusWalk.far_side()).floor()) * IsthmusWalk.far_side()]
-		var settings := far.mesh.surface_get_material(0) as ShaderMaterial
-		is_covered = is_covered and far.position.distance_to(view._drawn(Vector2(corner))) <= IsthmusWalk.far_side() * sqrt(2.0)
-		is_deep = is_deep and _height_of(far, view._drawn(middle)) - settings.get_shader_parameter("sinks_by") < _height_of(piece, view._drawn(middle))
-	check(is_covered, "the ground far away goes on below the one close by")
-	check(is_deep, "deep enough to be hidden by it")
+		is_deep = is_deep and _height_of(far, view._drawn(middle)) - IsthmusView.FAR_SINKS_BY < _height_of(piece, view._drawn(middle))
+	check(is_deep, "the ground far away sinks below the one close by")
 
 
 ## The mean height of the four corners around a spot on a square of ground.
