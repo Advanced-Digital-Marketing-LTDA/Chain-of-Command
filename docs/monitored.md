@@ -30,6 +30,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.land`: MovesTheFront
 - `sector.army.leaders`: DayBegins
 - `sector.army.prisoners`: Surrenders
+- `sector.army.replaced`: GetsNewMen
 - `sector.army.tactics.feints`: DayBegins
 - `sector.army.tactics.keeps_tanks_with_infantry`: DayBegins
 - `sector.army.tactics.masses`: DayBegins
@@ -44,6 +45,9 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.convoys.trucks[].is_lost`: TruckIsLost
 - `sector.directives`: Directs, IsDirected, DayEnds
 - `sector.ending`: DayEnds, DayBegins, Wins, LeaderFalls
+- `sector.fieldworks.bunkers`: BunkerIsBuilt
+- `sector.fieldworks.trenches`: DigsATrench
+- `sector.forts`: AsksAFort
 - `sector.general`: DayBegins
 - `sector.guns.finns_hit`: GunsFire
 - `sector.guns.shells`: CallsShells, GunsAreSupplied, DepotsAreFilled, DayBegins
@@ -53,6 +57,16 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.known_holders.land`: MovesTheFront
 - `sector.land`: MovesTheFront
 - `sector.leaders`: DayBegins
+- `sector.roll.above`: ReplacementArrives
+- `sector.roll.general.leads`: ReplacementArrives
+- `sector.roll.general.name`: ReplacementArrives
+- `sector.roll.general.skill`: ReplacementArrives
+- `sector.roll.served`: ReplacementArrives
+- `sector.roll.soviet_divisions`: ReplacementArrives
+- `sector.roll.soviets.leads`: ReplacementArrives
+- `sector.roll.soviets.name`: ReplacementArrives
+- `sector.roll.soviets.skill`: ReplacementArrives
+- `sector.roll.soviets_above`: ReplacementArrives
 - `sector.tank_companies[].dispatches.answer`: OrderArrives
 - `sector.tank_companies[].dispatches.land`: MovesTheFront
 - `sector.tank_companies[].tanks`: Fares
@@ -153,6 +167,9 @@ Everyone has a name of their own, so that a check can follow them. It changes no
 - `runaways[].tanks[].person`
 - `sector.dead.all[].person`
 - `sector.dead.wrecks[].person`
+- `sector.roll.companies`
+- `sector.roll.name`
+- `sector.roll.regiments`
 - `war.battle.fighters[].person`
 - `war.battle.tanks[].person`
 
@@ -171,6 +188,7 @@ They are noted for whoever they belong to as soon as they add up, or once someth
 - `sector.army.groups[].stores.cold`
 - `sector.army.groups[].stores.goods`
 - `sector.army.groups[].stores.hunger`
+- `sector.fieldworks.buildings`
 - `sector.tank_guns[][].armor_piercing`
 - `sector.tank_guns[][].high_explosive`
 - `sector.units[].platoons[].digging`
@@ -567,8 +585,10 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.works.bunkers[].seen_until`
 - `war.battle.works.bunkers[].spot.x`
 - `war.battle.works.bunkers[].spot.z`
+- `war.battle.works.burnt`
 - `war.battle.works.cuts`
 - `war.battle.works.cuts[]`
+- `war.battle.works.dug`
 - `war.battle.works.facing`
 - `war.battle.works.gaps`
 - `war.battle.works.middle.east`
@@ -705,6 +725,7 @@ Each one that is written, arrives or is lost is noted.
 
 What it counts is noted itself.
 
+- `fieldworks_known`
 - `general.has_struck_back`
 - `general.helped[][].east`
 - `general.helped[][].north`
@@ -746,7 +767,9 @@ What it counts is noted itself.
 - `sector.army.tanks_behind`
 - `sector.army.tanks_came`
 - `sector.army.waits`
+- `sector.asks_for_relief`
 - `sector.convoys.came`
+- `sector.convoys.depots[].lent`
 - `sector.convoys.depots[].men`
 - `sector.convoys.losses`
 - `sector.convoys.men_came`
@@ -763,11 +786,14 @@ What it counts is noted itself.
 - `sector.convoys.report.trucks_lost`
 - `sector.convoys.report.trucks`
 - `sector.convoys.report.written_at`
+- `sector.convoys.stations`
 - `sector.convoys.trucks[].men`
 - `sector.dead[].at.east`
 - `sector.dead[].at.north`
 - `sector.dead[].side`
 - `sector.dead`
+- `sector.fieldworks.to_burn`
+- `sector.guns.missions[].fort`
 - `sector.guns.missions`
 - `sector.join_by_hand`
 - `sector.known_holders.sides`
@@ -847,6 +873,7 @@ What it counts is noted itself.
 - `sector.convoys.no_way`
 - `sector.convoys.trucks[].arrives_at`
 - `sector.convoys.trucks[].due_back`
+- `sector.fieldworks.fires`
 - `sector.guns.missions[].begins_at`
 - `sector.nights_held`
 - `sector.quiet_until`
