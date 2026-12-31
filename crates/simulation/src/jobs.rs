@@ -253,10 +253,8 @@ impl Battle {
             return None;
         }
         let gunner = self.fighters.iter().find(is_his)?;
-        Some(Spot::new(
-            gunner.spot.x + BESIDE_HIM,
-            gunner.spot.z + BEHIND_HIM,
-        ))
+        let there = Spot::new(gunner.spot.x + BESIDE_HIM, gunner.spot.z + BEHIND_HIM);
+        Some(there.on_the_battlefield())
     }
 }
 

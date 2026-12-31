@@ -217,7 +217,7 @@ impl Spot {
         self.z.abs() > FIELD_EDGE
     }
 
-    fn on_the_battlefield(self) -> Self {
+    pub(crate) fn on_the_battlefield(self) -> Self {
         Self::new(self.x.clamp(-EDGE, EDGE), self.z.clamp(-EDGE, EDGE))
     }
 

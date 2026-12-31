@@ -30,7 +30,7 @@ const CUTS_THE_WIRE_FOR: u32 =
 // methods agree over 4,000 days, and have to be chosen again if the rules of combat change.
 
 /// How much of the platoon's fire counts, because men aim at the same few attackers.
-pub(crate) const PLATOON_FIRE: f32 = 0.98;
+pub(crate) const PLATOON_FIRE: f32 = 0.95;
 /// How much of that is left against attackers who run back.
 const AT_THEIR_BACKS: f32 = 0.8;
 /// The attackers' fire counts for more, because the nearest of them are closest to the line.

@@ -144,6 +144,7 @@ Everyone has a name of their own, so that a check can follow them. It changes no
 - `ranks[].tanks[].person`
 - `sector.dead.all[].person`
 - `war.battle.fighters[].person`
+- `war.battle.tanks[].person`
 
 ### Slow changes
 

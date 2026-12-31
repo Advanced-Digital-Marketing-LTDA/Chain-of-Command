@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{
     ATTACK, BURST, FINNISH_AIM, FURTHEST_SHOT, MACHINE_GUN_RELOAD, RIFLE_TAKES, SOVIET_AIM,
 };
+use crate::day::is_dark;
 use crate::footing::{Digging, Footing};
 use crate::ground::hit_by_shells;
 use crate::jobs::{Craft, Gunners};
@@ -20,8 +21,10 @@ pub(crate) const ATTACK_BREAKS_AT: f32 = 0.4;
 const DEFENCE_BREAKS_AT: f32 = 0.6;
 /// How well both sides and the tanks hit in such a fight, compared with one shot aimed at one man. With
 /// these it goes about the way it does man by man.
-const ON_THE_ATTACK: f32 = 0.97;
-const AT_ATTACKERS: f32 = 2.55;
+const ON_THE_ATTACK: f32 = 0.9;
+const AT_ATTACKERS: f32 = 2.7;
+/// How much of the attackers' fire counts at night, because they only see where the others' shots flash.
+const ATTACKS_AT_FLASHES: f32 = 0.93;
 const TANKS_AT_ATTACKERS: f32 = 9.0;
 
 /// Finns under a company commander, who move and fight as one.
@@ -528,7 +531,7 @@ impl Platoon {
                 }
             }
             Kind::Attack(assault) => {
-                let outcome = assault.goes_on(fight.soviets.men, fire, random);
+                let outcome = assault.goes_on(fight.soviets.men, is_dark(now), fire, random);
                 self.men = assault.finns;
                 outcome
             }
@@ -746,6 +749,7 @@ impl Assault {
     fn goes_on(
         &mut self,
         soviets_before: usize,
+        dark: bool,
         fire: Odds,
         random: &mut SeededRandom,
     ) -> Option<Outcome> {
@@ -756,7 +760,9 @@ impl Assault {
         let is_close = self.distance <= 0.0;
         self.distance -= metres(ATTACK) / 2.0;
         let closeness = 1.0 - self.distance.max(0.0) / FURTHEST_SHOT;
+        let seen = if dark { ATTACKS_AT_FLASHES } else { 1.0 };
         let ours = ON_THE_ATTACK
+            * seen
             * FINNISH_AIM
             * closeness
             * self.soviets_cover
