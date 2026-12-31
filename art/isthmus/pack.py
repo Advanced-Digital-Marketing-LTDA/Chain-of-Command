@@ -1,6 +1,6 @@
 """Packs the ground for the game: covers, heights, lines and places."""
 
-import sys, json, zlib
+import json, zlib
 import numpy as np, cv2
 from pathlib import Path
 from grid import *

@@ -350,6 +350,7 @@ func walk_the_isthmus() -> void:
 	_isthmus.told.connect(_hud.announce)
 	_isthmus.left.connect(_choose_post)
 	add_child(_isthmus)
+	_hud.show_a_war(false)
 	_sounds.begin_a_walk()
 
 
@@ -358,6 +359,7 @@ func _leave_the_isthmus() -> void:
 		_isthmus.queue_free()
 		_isthmus = null
 		_battlefield.show()
+		_hud.show_a_war(true)
 
 
 func toggle_pause() -> void:

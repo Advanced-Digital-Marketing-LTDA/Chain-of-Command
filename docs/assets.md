@@ -33,7 +33,7 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 | `rifle_bolt.glb` | Bolt of the two bolt action rifles | `art/models.py` | CC0 |
 | `rifle_clip.glb` | Clip of five rounds | `art/models.py` | CC0 |
 
-The ground, the trench, the barbed wire, the sky, the falling snow and the smoke have no files. The game builds them while it runs.
+The ground of the Summa battle, the trench, the barbed wire, the sky, the falling snow and the smoke have no files. The game builds them while it runs.
 
 The ground of the Karelian Isthmus is made from maps and measurements of others: [its sources](isthmus.md#sources).
 

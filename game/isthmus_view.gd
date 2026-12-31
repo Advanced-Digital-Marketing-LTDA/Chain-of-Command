@@ -48,7 +48,7 @@ const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_S: Vector2.DOWN,
 	KEY_D: Vector2.RIGHT,
 }
-const KEYS := "WASD skis, M opens the map to march, - and = change the speed, Space pauses, Esc leaves."
+const KEYS := "WASD skis, M opens the map to march (click, or arrows and Enter), - and = change the speed, Space pauses, Esc leaves."
 
 var walk := IsthmusWalk.start(STARTS_AT)
 ## Seconds that pass in a real one.
@@ -183,6 +183,7 @@ func _show_the_big_map(shows: bool) -> void:
 	_small.visible = not shows
 	if shows:
 		_big.middle = walk.place()
+		_big.grab_focus()
 	_hold_the_mouse()
 
 

@@ -30,6 +30,7 @@ var _wait := 0.0
 var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
 var _switches: Dictionary[String, Button] = {}
+var _causes := Ui.button("Causes", causes_pressed.emit)
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
@@ -47,9 +48,8 @@ func _ready() -> void:
 	(%Save as Button).pressed.connect(save_pressed.emit)
 	(%Load as Button).pressed.connect(load_pressed.emit)
 	(%Sound as Button).toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
-	var causes := Ui.button("Causes", causes_pressed.emit)
-	causes.tooltip_text = "What has happened, and why. Key F6."
-	(%Sound as Button).add_sibling(causes)
+	_causes.tooltip_text = "What has happened, and why. Key F6."
+	(%Sound as Button).add_sibling(_causes)
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
@@ -106,6 +106,15 @@ func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 	_pause.set_pressed_no_signal(paused)
 	for button_speed in _speed_buttons:
 		_speed_buttons[button_speed].set_pressed_no_signal(button_speed == speed and not paused)
+
+
+## Without a war there is nothing to save, to explain or to take over.
+func show_a_war(there_is_one: bool) -> void:
+	(%Save as Button).visible = there_is_one
+	_causes.visible = there_is_one
+	if not there_is_one:
+		for post in _switches:
+			_switches[post].hide()
 
 
 ## The buttons that take over another Post in the same battle. Only those in `open` can be taken now.

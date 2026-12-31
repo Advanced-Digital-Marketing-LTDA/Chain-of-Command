@@ -1,103 +1,304 @@
 extends "res://tests/playtest.gd"
-## Walks over the Isthmus: the ground is there wherever the player goes, the maps show where they are, and
-## everything stays where it is when it is measured from somewhere else.
+## Checks each part of the walk over the Isthmus by itself, from places anywhere on it. It prints the number
+## that everything is drawn from, to run it again.
 
-const ACROSS := Vector2(6000.0, -4000.0)
+const TRIES := 4
+## For what needs no ground.
+const MANY_TRIES := 60
+const MAP_TRIES := 10
+## In metres.
+const CLOSE := 0.05
+## A little more than what counts as reached.
+const ARRIVES_WITHIN := 7.0
+## No place is drawn from closer to the edge than this.
+const FROM_THE_EDGE := 3000.0
+const PATIENCE := 2000
 
 var view: IsthmusView
 
 
+func _init() -> void:
+	randomize()
+	war_seed = OS.get_environment("ISTHMUS_SEED").to_int() if OS.has_environment("ISTHMUS_SEED") else randi()
+
+
 func play() -> void:
-	await press_button("Walk the Isthmus")
-	view = game._isthmus
-	check(view != null, "the walk begins")
-	check(await _ground_comes(), "the ground around the player comes")
-	check(_trees() > 0 or _houses() > 0, "something stands on it")
-
-	var from := view.walk.place()
-	await press_key(KEY_W)
-	await frames(60)
-	await release_key(KEY_W)
-	var went := view.walk.place() - from
-	check(went.length() > 0.5, "W moves the player")
-	var looks := Vector2(sin(view._heading), -cos(view._heading))
-	check(went.normalized().dot(looks) > 0.9, "to where they look")
-	from = view.walk.place()
-	await frames(20)
-	check(view.walk.place() == from, "and they stop when it is let go")
-
-	await press_key(KEY_SPACE)
-	await press_key(KEY_W)
-	await frames(20)
-	check(view.walk.place() == from, "nobody moves while time stands still")
-	await release_key(KEY_W)
-
-	await press_key(KEY_M)
-	check(view._big.visible, "M opens the big map")
-	await _click_on_the_map(from + ACROSS)
-	check(not view._big.visible and view.walk.is_marching(), "a click on it begins a march")
-	await press_button("240×")
-	var far_off := 0.0
-	var shifts := 0
-	for _frame in 6000:
-		if not view.walk.is_marching():
-			break
-		var measured_from: Vector2i = view.walk.measured_from()
-		var fixed := _where_pieces_are()
-		await process_frame
-		if view.walk.measured_from() != measured_from:
-			shifts += 1
-			var now := _where_pieces_are()
-			for corner: Vector2i in fixed:
-				if corner in now:
-					far_off = maxf(far_off, now[corner].distance_to(fixed[corner]))
-		if not _stands_on_ground():
-			check(false, "there is ground under the player at %s" % view.walk.place())
-			break
-		# The ground is prepared in real time, while a frame of a test takes almost none.
-		OS.delay_msec(2)
-	check(view.walk.place().distance_to(from + ACROSS) < 20.0, "the player arrives where the click was")
-	check(shifts > 0 and far_off < 0.01, "everything stays where it is on the map when it is measured from closer by")
-	check(view.walk.at().length() < 6000.0, "the player is never drawn far from zero")
-	check(view._small.middle.distance_to(view.walk.place()) < 1.0, "the small map shows where the player is")
-	check(await _ground_comes(), "the ground there comes")
-	check(view._pieces.keys().all(func(corner: Vector2i) -> bool: return view._from_piece(corner, view.walk.place()) <= IsthmusView.KEEPS_WITHIN + IsthmusView.LOOKS_AFTER), "and what is far away goes")
-
-	for at: Vector2 in [Vector2.ZERO, Vector2(500.0, 300.0), view._big.size]:
-		var there := view._big.place(at)
-		check(view._big.spot(there).distance_to(at) < 0.1, "the big map finds the place under a click")
-
-	await press_key(KEY_ESCAPE)
-	check(game._isthmus == null and offers("Squad Leader"), "Escape leads back to the choice of a Post")
-	await press_button("Platoon Leader")
-	check(game.war != null and game.get_node("Battlefield").visible, "a war can begin after a walk")
+	print("Drawn from ISTHMUS_SEED=", war_seed)
+	await _check_the_menu()
+	_check_that_names_stay_on_the_map()
+	for _try in TRIES:
+		await _begin_at(_anywhere())
+		await _check_the_keys()
+		await _check_the_pause()
+		await _check_the_ground()
+		_check_places_on_the_map()
+		await _check_the_mouse_on_the_map()
+		await _check_the_keys_on_the_map()
+		await _check_the_pictures_of_the_map()
+		await _check_a_new_destination()
+		await _check_a_march()
+		await _check_the_ground()
+		await _check_measuring_from_closer()
+	_end()
 
 
-## Waits until every piece near the player is there.
-func _ground_comes() -> bool:
-	for _try in 1000:
-		await process_frame
-		if _is_there_within(IsthmusView.LOADS_WITHIN - IsthmusView.LOOKS_AFTER):
+func _anywhere() -> Vector2:
+	var far := Vector2(IsthmusWalk.size()) - Vector2.ONE * FROM_THE_EDGE
+	return Vector2(randf_range(FROM_THE_EDGE, far.x), randf_range(FROM_THE_EDGE, far.y))
+
+
+func _away(least: float, most: float) -> Vector2:
+	return Vector2.from_angle(randf_range(-PI, PI)) * randf_range(least, most)
+
+
+func _begin_at(place: Vector2) -> void:
+	_end()
+	view = IsthmusView.new(game._daylight)
+	view.walk = IsthmusWalk.start(place)
+	view._heading = randf_range(-PI, PI)
+	root.add_child(view)
+	await frames(1)
+
+
+func _end() -> void:
+	if view != null:
+		view.free()
+		view = null
+
+
+## The ground is prepared in real time, while a frame here takes almost none.
+func _wait_until(done: Callable) -> bool:
+	for _frame in PATIENCE:
+		if done.call():
 			return true
-		OS.delay_msec(5)
+		OS.delay_msec(3)
+		await process_frame
 	return false
 
 
-func _is_there_within(metres: float) -> bool:
+func _check_the_menu() -> void:
+	await press_button("Walk the Isthmus")
+	check(game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
+	await press_key(KEY_ESCAPE)
+	await release_key(KEY_ESCAPE)
+	check(game._isthmus == null and offers("Walk the Isthmus"), "Escape leads back to the choice of a Post")
+
+
+## Someone else goes the same way without keys and has to come to the same place.
+func _check_the_keys() -> void:
+	view.set_process(false)
+	var agrees := true
+	for key: Key in IsthmusView.RUN_KEYS:
+		view._heading = randf_range(-PI, PI)
+		var ahead := Vector2(-sin(view._heading), -cos(view._heading))
+		var goes: Vector2 = {KEY_W: ahead, KEY_S: -ahead, KEY_D: Vector2(-ahead.y, ahead.x), KEY_A: Vector2(ahead.y, -ahead.x)}[key]
+		var seconds := randf_range(0.5, 20.0)
+		var other := IsthmusWalk.start(view.walk.place())
+		other.go(goes, seconds)
+		await press_key(key)
+		view._ski(seconds)
+		await release_key(key)
+		agrees = agrees and view.walk.place().distance_to(other.place()) < 0.1
+	check(agrees, "each key moves the player to its side of where they look")
+	view.set_process(true)
+	var to := view.walk.place()
+	await frames(5)
+	check(view.walk.place() == to, "and they stop when it is let go")
+
+
+func _check_the_pause() -> void:
+	view.is_paused = true
+	var from := view.walk.place()
+	var key: Key = IsthmusView.RUN_KEYS.keys().pick_random()
+	await press_key(key)
+	await frames(randi_range(5, 40))
+	check(view.walk.place() == from, "nobody moves while time stands still")
+	await release_key(key)
+	view.is_paused = false
+
+
+func _check_the_ground() -> void:
+	check(await _wait_until(_is_there_all_around), "the ground around the player comes")
+	var is_near := func(corner: Vector2i) -> bool: return view._from_piece(corner, view.walk.place()) <= IsthmusView.KEEPS_WITHIN + IsthmusView.LOOKS_AFTER
+	check(view._pieces.keys().all(is_near), "and none is kept far away")
+
+
+func _is_there_all_around() -> bool:
 	var here := view.walk.place()
 	var side := IsthmusWalk.side()
-	var around := ceili(metres / side) + 1
+	var within := IsthmusView.LOADS_WITHIN - IsthmusView.LOOKS_AFTER
+	var around := ceili(within / side) + 1
 	for column in range(-around, around + 1):
 		for row in range(-around, around + 1):
 			var corner := (Vector2i((here / side).floor()) + Vector2i(column, row)) * side
-			if view._from_piece(corner, here) <= metres and corner not in view._pieces:
+			if view._from_piece(corner, here) <= within and corner not in view._pieces:
 				return false
 	return true
+
+
+func _shuffle_the_map() -> void:
+	view._big.middle = _anywhere()
+	view._big.metres = randf_range(IsthmusMap.CLOSEST, 100.0)
+
+
+func _spot_on_the_map() -> Vector2:
+	return Vector2(randf(), randf()) * view._big.size
+
+
+func _check_places_on_the_map() -> void:
+	var is_back := true
+	var is_north_up := true
+	for _try in MANY_TRIES:
+		_shuffle_the_map()
+		var at := _spot_on_the_map()
+		var there := view._big.place(at)
+		is_back = is_back and view._big.spot(there).distance_to(at) < 0.5
+		var north := view._big.place(at + Vector2.UP * 10.0) - there
+		var east := view._big.place(at + Vector2.RIGHT * 10.0) - there
+		is_north_up = is_north_up and north.y > absf(north.x) and east.x > absf(east.y)
+	check(is_back, "every spot on the map leads to a place and back")
+	check(is_north_up, "with north at the top and east to the right")
+
+
+func _check_that_names_stay_on_the_map() -> void:
+	var map := IsthmusMap.new(null, 0, [])
+	var stays := true
+	for _try in MANY_TRIES:
+		map.size = Vector2(randf_range(200.0, 2000.0), randf_range(200.0, 1000.0))
+		var box := map._name_box(Vector2(randf(), randf()) * map.size, Vector2(randf_range(5.0, 190.0), randf_range(5.0, 30.0)), randf() < 0.5)
+		stays = stays and Rect2(Vector2.ZERO, map.size).grow(CLOSE).encloses(box)
+	map.free()
+	check(stays, "no name leaves the map")
+
+
+func _open_the_map() -> void:
+	if not view._big.visible:
+		await press_key(KEY_M)
+		await release_key(KEY_M)
+	check(view._big.visible, "M opens the big map")
+
+
+func _check_the_mouse_on_the_map() -> void:
+	await _open_the_map()
+	_shuffle_the_map()
+	view._big.middle = view.walk.place()
+	var spot := _spot_on_the_map()
+	var there := view._big.place(spot).clamp(Vector2.ZERO, IsthmusWalk.size())
+	var picked: Array[Vector2] = []
+	view._big.picked.connect(func(at: Vector2) -> void: picked.append(at))
+	for pressed: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = spot
+		view._big._gui_input(click)
+	check(picked.size() == 1 and picked[0].distance_to(there) < CLOSE, "a click picks the place under it")
+	check(not view._big.visible and view.walk.is_marching(), "and a march begins")
+	view.walk.halt()
+
+
+func _check_the_keys_on_the_map() -> void:
+	await _open_the_map()
+	view._big.middle = Vector2(IsthmusWalk.size()) / 2.0
+	view._big.metres = randf_range(IsthmusMap.CLOSEST, 50.0)
+	var ways := {KEY_UP: Vector2(0.0, 1.0), KEY_DOWN: Vector2(0.0, -1.0), KEY_LEFT: Vector2(-1.0, 0.0), KEY_RIGHT: Vector2(1.0, 0.0)}
+	var moves := true
+	var key: Key = KEY_NONE
+	for _press in randi_range(1, 6):
+		key = ways.keys().pick_random()
+		var was := view._big.middle
+		await press_key(key)
+		await release_key(key)
+		moves = moves and (view._big.middle - was).normalized().dot(ways[key]) > 0.9
+	check(moves, "the arrow keys move the big map")
+	var aims_at := view._big.middle
+	var picked: Array[Vector2] = []
+	view._big.picked.connect(func(at: Vector2) -> void: picked.append(at))
+	await press_key(KEY_ENTER)
+	await release_key(KEY_ENTER)
+	check(picked == [aims_at] and not view._big.visible, "and Enter picks the place in its middle")
+	view.walk.halt()
+
+
+## The workers can finish an older picture after a newer one.
+func _check_the_pictures_of_the_map() -> void:
+	await _open_the_map()
+	var is_newest := func() -> bool: return view._big._pictured.is_equal_approx(view._big._asked)
+	var comes := true
+	var stays := true
+	for _try in MAP_TRIES:
+		for _ask in randi_range(2, 4):
+			_shuffle_the_map()
+			await frames(2)
+			OS.delay_msec(randi_range(0, 10))
+		comes = comes and await _wait_until(is_newest)
+		for _frame in 20:
+			OS.delay_msec(5)
+			await process_frame
+			stays = stays and is_newest.call()
+		stays = stays and view._big._pictured.grow(1.0).encloses(view._big._shown())
+	check(comes, "the picture that was asked for last comes")
+	check(stays, "and stays, and covers the map")
+	await press_key(KEY_M)
+	await release_key(KEY_M)
+
+
+## The way to the first one can be found after the player has changed their mind, or before.
+func _check_a_new_destination() -> void:
+	var here := view.walk.place()
+	view.walk.march((here + _away(1000.0, 40000.0)).clamp(Vector2.ZERO, IsthmusWalk.size()))
+	OS.delay_msec(randi_range(0, 30))
+	var to := (here + _away(1000.0, 40000.0)).clamp(Vector2.ZERO, IsthmusWalk.size())
+	view.walk.march(to)
+	check(await _wait_until(func() -> bool: return not view.walk.way().is_empty()), "a way is found")
+	var leads_there := true
+	for _frame in 40:
+		OS.delay_msec(5)
+		await process_frame
+		leads_there = leads_there and view.walk.way()[-1].distance_to(to) < ARRIVES_WITHIN
+	check(leads_there, "and it leads to where the player wanted to go last")
+	view.walk.halt()
+
+
+func _check_a_march() -> void:
+	var to := (view.walk.place() + _away(900.0, 1500.0)).clamp(Vector2.ZERO, IsthmusWalk.size())
+	await _wait_until(_is_there_all_around)
+	view.walk.march(to)
+	view.go_at(IsthmusView.FASTEST)
+	var has_ground := true
+	var shows_where := true
+	var arrives := await _wait_until(func() -> bool:
+		has_ground = has_ground and _stands_on_ground()
+		shows_where = shows_where and view._small.middle.distance_to(view.walk.place()) < ARRIVES_WITHIN
+		return not view.walk.is_marching())
+	view.go_at(1)
+	check(arrives and view.walk.place().distance_to(to) < ARRIVES_WITHIN, "a march arrives")
+	check(has_ground, "with ground under the player all the way")
+	check(shows_where, "and the small map shows where they are")
 
 
 func _stands_on_ground() -> bool:
 	var side := IsthmusWalk.side()
 	return Vector2i((view.walk.place() / side).floor()) * side in view._pieces
+
+
+## Someone far from where everything is measured from goes on until it is measured from closer by.
+func _check_measuring_from_closer() -> void:
+	var outwards: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT].pick_random()
+	var corner := Vector2(randi_range(2, 25), randi_range(2, 15)) * 5000.0
+	await _begin_at(corner + outwards * randf_range(2480.0, 2499.0) + Vector2(outwards.y, outwards.x) * randf_range(-2000.0, 2000.0))
+	await _wait_until(_is_there_all_around)
+	var measured_from: Vector2i = view.walk.measured_from()
+	var before := _where_pieces_are()
+	var seconds := 0
+	while view.walk.measured_from() == measured_from and seconds < 5000:
+		view.walk.go(Vector2(-outwards.x, outwards.y), 1.0)
+		view._measure_from_closer()
+		seconds += 1
+	check(view.walk.measured_from() != measured_from, "everything is measured from closer by after a while")
+	var after := _where_pieces_are()
+	check(not before.is_empty() and before.keys().all(func(piece: Vector2i) -> bool: return after[piece].distance_to(before[piece]) < CLOSE), "and stays where it is on the map")
+	check(view.walk.at().length() < 5000.0, "and the player is drawn close to zero")
 
 
 ## Where the pieces are drawn, as places on the map.
@@ -108,24 +309,3 @@ func _where_pieces_are() -> Dictionary:
 		var at := view._pieces[corner].position
 		places[corner] = Vector2(from.x - at.x, from.y + at.z)
 	return places
-
-
-func _trees() -> int:
-	var count := 0
-	for trees: MultiMeshInstance3D in view._still.find_children("*", "MultiMeshInstance3D", true, false):
-		count += trees.multimesh.instance_count
-	return count
-
-
-func _houses() -> int:
-	return view._still.find_children("*", "MeshInstance3D", true, false).filter(func(it: MeshInstance3D) -> bool: return it.mesh == view._house).size()
-
-
-func _click_on_the_map(place: Vector2) -> void:
-	for pressed: bool in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = pressed
-		click.position = view._big.spot(place)
-		view._big._gui_input(click)
-	await frames(2)

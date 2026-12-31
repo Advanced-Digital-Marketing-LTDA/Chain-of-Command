@@ -189,6 +189,10 @@ pub(crate) fn divide(trench: &[Point]) -> Vec<Strongpoint> {
     let mut before = 0.0;
     for (from, to) in legs(trench) {
         let leg = from.distance(to);
+        // The same point twice in a row.
+        if leg == 0.0 {
+            continue;
+        }
         let count = (leg / BETWEEN_PLATOONS).round().max(1.0);
         let width = leg / count;
         parts.extend((0..count as usize).map(|part| {
@@ -913,6 +917,20 @@ mod tests {
                 let is_near = is_near(line, point, within);
                 prop_assert_eq!(is_near, along(line, point).1 <= within);
             }
+        }
+
+        #[test]
+        fn a_point_that_is_there_twice_changes_no_strongpoint(
+            corners in prop::collection::vec((-400i32..400, -400i32..400, 1usize..4), 2..6),
+        ) {
+            let trench = |repeats: bool| -> Vec<Point> {
+                let points = corners.iter().flat_map(|&(east, north, times)| {
+                    let point = Point { east: east as f32, north: north as f32 };
+                    std::iter::repeat_n(point, if repeats { times } else { 1 })
+                });
+                points.collect()
+            };
+            prop_assert_eq!(divide(&trench(true)), divide(&trench(false)));
         }
     }
 }

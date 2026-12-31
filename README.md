@@ -96,7 +96,7 @@ On a walk over the Isthmus:
 | Key | Does |
 | --- | --- |
 | W, A, S, D | Ski |
-| M | Open or close the big map. A click on it starts a march there. |
+| M | Open or close the big map. A click on it starts a march there. So do the arrow keys and Enter; Page Up and Page Down zoom. |
 | `-`, `=` | Slow down or speed up time, from 1× to 240× |
 | Esc | Leave |
 

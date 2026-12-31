@@ -23,10 +23,20 @@ const ZOOM_STEP := 1.25
 ## From how many metres for each pixel on names of size 1 and 0 are left out.
 const LEAVES_OUT: Array[float] = [16.0, 70.0, INF]
 const NAME_HEIGHTS: Array[int] = [14, 15, 19]
+## So many pixels from its place.
+const BESIDE := 7.0
 ## The picture reaches this far beyond what is shown, as part of it, so that the map can move at once.
 const BEYOND := 0.2
 const LENGTHS: Array[int] = [20000, 10000, 5000, 2000, 1000, 500, 200, 100]
 const LONGEST_SCALE := 160.0
+## An arrow key moves the map by so many pixels, and Enter picks the place in the middle.
+const KEY_STEP := 40.0
+const ARROWS: Dictionary[Key, Vector2] = {
+	KEY_UP: Vector2.UP,
+	KEY_DOWN: Vector2.DOWN,
+	KEY_LEFT: Vector2.LEFT,
+	KEY_RIGHT: Vector2.RIGHT,
+}
 ## A click that moves less than this many pixels picks a place.
 const HOLDS_STILL := 5.0
 
@@ -41,7 +51,10 @@ var metres := FIRST:
 		metres = new_metres
 		queue_redraw()
 ## Whether the mouse moves it, comes closer and picks places. Otherwise the player stays in the middle.
-var can_be_moved := false
+var can_be_moved := false:
+	set(can):
+		can_be_moved = can
+		focus_mode = Control.FOCUS_ALL if can else Control.FOCUS_NONE
 
 var _walk: IsthmusWalk
 var _number: int
@@ -55,6 +68,8 @@ var _asked_metres := 0.0
 var _player := Vector2.ZERO
 var _heading := 0.0
 var _dragged := 0.0
+## Whether the keys moved it last, so that the middle is marked.
+var _aims := false
 
 
 func _init(walk: IsthmusWalk, number: int, names: Array[Dictionary]) -> void:
@@ -92,7 +107,13 @@ func place(at: Vector2) -> Vector2:
 func _gui_input(event: InputEvent) -> void:
 	if not can_be_moved:
 		return
+	var pressed := event as InputEventKey
+	if pressed:
+		if pressed.pressed:
+			_press(pressed.keycode)
+		return
 	accept_event()
+	_aims = false
 	var moved := event as InputEventMouseMotion
 	if moved and moved.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_dragged += moved.relative.length()
@@ -110,6 +131,21 @@ func _gui_input(event: InputEvent) -> void:
 			_zoom(1.0 / ZOOM_STEP, click.position)
 		MOUSE_BUTTON_WHEEL_DOWN when click.pressed:
 			_zoom(ZOOM_STEP, click.position)
+
+
+func _press(key: Key) -> void:
+	if key in ARROWS:
+		_aims = true
+		middle = place(size / 2.0 + ARROWS[key] * KEY_STEP)
+	elif key == KEY_PAGEUP:
+		_zoom(1.0 / ZOOM_STEP, size / 2.0)
+	elif key == KEY_PAGEDOWN:
+		_zoom(ZOOM_STEP, size / 2.0)
+	elif key in [KEY_ENTER, KEY_KP_ENTER] and _aims:
+		picked.emit(middle)
+	else:
+		return
+	accept_event()
 
 
 ## Keeps the place under the mouse where it is.
@@ -158,6 +194,8 @@ func _draw() -> void:
 	_draw_names()
 	_draw_player()
 	_draw_scale()
+	if _aims:
+		_draw_the_aim()
 
 
 func _draw_names() -> void:
@@ -171,7 +209,7 @@ func _draw_names() -> void:
 		var high := NAME_HEIGHTS[named.size]
 		var wide := font.get_string_size(named.name, HORIZONTAL_ALIGNMENT_LEFT, -1, high).x
 		var is_a_place: bool = named.kind == "place"
-		var box := Rect2(at + (Vector2(7.0, -high * 0.6) if is_a_place else Vector2(-wide, -high) / 2.0), Vector2(wide, high))
+		var box := _name_box(at, Vector2(wide, high), is_a_place)
 		if written.any(func(other: Rect2) -> bool: return other.intersects(box)):
 			continue
 		written.append(box)
@@ -180,6 +218,23 @@ func _draw_names() -> void:
 		var left := box.position + Vector2(0.0, high * 0.9)
 		draw_string_outline(font, left, named.name, HORIZONTAL_ALIGNMENT_LEFT, -1, high, 5, Color(PAPER, 0.8))
 		draw_string(font, left, named.name, HORIZONTAL_ALIGNMENT_LEFT, -1, high, NAME_INKS[named.kind])
+
+
+## To the right of a place, or to the left if it would leave the map there. Other names are written on what they name.
+func _name_box(at: Vector2, long: Vector2, is_a_place: bool) -> Rect2:
+	var corner := at - long / 2.0
+	if is_a_place:
+		var is_left := at.x + BESIDE + long.x > size.x
+		corner = at + Vector2(-BESIDE - long.x if is_left else BESIDE, -long.y * 0.6)
+	return Rect2(corner.clamp(Vector2.ZERO, size - long), long)
+
+
+func _draw_the_aim() -> void:
+	var at := size / 2.0
+	for line: Array in [[PAPER, 6.0], [INK, 2.0]]:
+		draw_arc(at, 12.0, 0.0, TAU, 32, line[0], line[1], true)
+		for way: Vector2 in ARROWS.values():
+			draw_line(at + way * 6.0, at + way * 20.0, line[0], line[1])
 
 
 ## An arrow that points where the player looks.

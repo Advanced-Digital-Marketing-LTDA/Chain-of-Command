@@ -27,7 +27,7 @@ The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and
 - **Size:** all of it is in the game and takes 7 MB. It is packed in squares of 2 km, which are unpacked when someone first comes near.
 - **Loading:** three threads prepare the ground in pieces of 100 m, the nearest first, up to 660 m around the player. Haze hides everything farther away. So there is no loading screen, even at 240 times the normal speed.
 - **Exact places:** everything is drawn from a point near the player. The point moves along once the player is 3.5 km from it.
-- **Marching:** a click on the big map finds the fastest way on skis, along the roads where that is faster. Summa to Taipale takes 15 hours, which are 4 minutes at 240 times the normal speed.
+- **Marching:** a click on the big map, or the arrow keys and Enter, finds the fastest way on skis, along the roads where that is faster. Summa to Taipale takes 15 hours, which are 4 minutes at 240 times the normal speed.
 - Nobody walks through houses, bunkers or trees.
 
 The rules are in `crates/simulation/src/isthmus`, and the scripts that made the ground are in [art/isthmus](../art/isthmus/README.md).

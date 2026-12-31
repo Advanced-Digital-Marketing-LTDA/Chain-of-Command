@@ -1,7 +1,7 @@
 //! A walk over the whole Isthmus. Everything is measured from a point near the player, in metres with north
 //! towards +z and east towards -x, because far from it the numbers of the engine are too coarse.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -20,39 +20,42 @@ const MOVES_BEYOND: f64 = 3_500.0;
 /// Threads that prepare the ground, besides the game's own.
 const WORKERS: usize = 3;
 
+/// Which wish this is. Workers can finish a newer one first.
+type Wish = u64;
+
 /// What the workers have to do. The nearest piece comes first, and a newer wish replaces the older one.
 #[derive(Default)]
 struct Wishes {
-    way: Option<(Point, Point)>,
+    way: Option<(Wish, Point, Point)>,
     /// By the number of the map that asks.
-    maps: Vec<(i32, Sheet, Inks)>,
+    maps: Vec<(Wish, i32, Sheet, Inks)>,
     pieces: Vec<Place>,
     colors: [Paint; 8],
     is_over: bool,
 }
 
 enum Job {
-    Way(Point, Point),
-    Map(i32, Sheet, Inks),
+    Way(Wish, Point, Point),
+    Map(Wish, i32, Sheet, Inks),
     Piece(Place, [Paint; 8]),
 }
 
 enum Done {
-    Way(Vec<Point>),
-    Map(i32, Sheet, Vec<u8>),
+    Way(Wish, Vec<Point>),
+    Map(Wish, i32, Sheet, Vec<u8>),
     Piece(Piece),
 }
 
 impl Wishes {
     fn next(&mut self) -> Option<Job> {
-        if let Some((from, to)) = self.way.take() {
-            return Some(Job::Way(from, to));
+        if let Some((wish, from, to)) = self.way.take() {
+            return Some(Job::Way(wish, from, to));
         }
         if let Some(piece) = self.pieces.pop() {
             return Some(Job::Piece(piece, self.colors));
         }
-        let (map, sheet, inks) = self.maps.pop()?;
-        Some(Job::Map(map, sheet, inks))
+        let (wish, map, sheet, inks) = self.maps.pop()?;
+        Some(Job::Map(wish, map, sheet, inks))
     }
 }
 
@@ -113,10 +116,10 @@ fn works(wishes: &(Mutex<Wishes>, Condvar), sends: &Sender<Done>) {
             }
         };
         let done = match job {
-            Job::Way(from, to) => Done::Way(isthmus.way(from, to)),
-            Job::Map(map, sheet, inks) => {
+            Job::Way(wish, from, to) => Done::Way(wish, isthmus.way(from, to)),
+            Job::Map(wish, map, sheet, inks) => {
                 let picture = isthmus.map(sheet, &inks);
-                Done::Map(map, sheet, picture)
+                Done::Map(wish, map, sheet, picture)
             }
             Job::Piece(corner, colors) => Done::Piece(Piece::new(corner, &colors)),
         };
@@ -138,8 +141,12 @@ struct IsthmusWalk {
     awaited: HashSet<(i32, i32)>,
     pieces: VecDeque<Piece>,
     maps: Vec<(i32, Sheet, Vec<u8>)>,
-    /// Whether the way to where the player wants to go is still being looked for.
-    looks_for_a_way: bool,
+    /// How many wishes there were for ways and maps.
+    wishes: Wish,
+    /// The wish that each map's newest picture came from.
+    newest: HashMap<i32, Wish>,
+    /// The way to where the player wants to go, while it is still being looked for.
+    awaited_way: Option<Wish>,
 }
 
 fn paint(color: Color) -> Paint {
@@ -177,14 +184,20 @@ impl IsthmusWalk {
     fn takes_what_is_done(&mut self) {
         loop {
             match self.workers.done.try_recv() {
-                Ok(Done::Way(way)) => {
+                Ok(Done::Way(wish, way)) => {
                     // A click after it asks for another one.
-                    if self.looks_for_a_way {
+                    if self.awaited_way == Some(wish) {
                         self.walk.sets_out(way);
+                        self.awaited_way = None;
                     }
-                    self.looks_for_a_way = false;
                 }
-                Ok(Done::Map(map, sheet, picture)) => self.maps.push((map, sheet, picture)),
+                Ok(Done::Map(wish, map, sheet, picture)) => {
+                    let newest = self.newest.entry(map).or_default();
+                    if wish > *newest {
+                        *newest = wish;
+                        self.maps.push((map, sheet, picture));
+                    }
+                }
                 Ok(Done::Piece(piece)) => self.pieces.push_back(piece),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => panic!("a worker has failed"),
@@ -209,7 +222,9 @@ impl IsthmusWalk {
             awaited: HashSet::new(),
             pieces: VecDeque::new(),
             maps: Vec::new(),
-            looks_for_a_way: false,
+            wishes: 0,
+            newest: HashMap::new(),
+            awaited_way: None,
         })
     }
 
@@ -269,7 +284,7 @@ impl IsthmusWalk {
     /// Goes this way on the screen for so many seconds.
     #[func]
     fn go(&mut self, way: Vector2, seconds: f32) {
-        self.looks_for_a_way = false;
+        self.awaited_way = None;
         self.walk.goes((-way.x).atan2(way.y), seconds);
     }
 
@@ -277,14 +292,15 @@ impl IsthmusWalk {
     #[func]
     fn march(&mut self, to: Vector2) {
         self.walk.halts();
-        self.looks_for_a_way = true;
-        let ends = (self.walk.at(), point(to));
-        self.workers.wish(|wishes| wishes.way = Some(ends));
+        self.wishes += 1;
+        self.awaited_way = Some(self.wishes);
+        let way = (self.wishes, self.walk.at(), point(to));
+        self.workers.wish(|wishes| wishes.way = Some(way));
     }
 
     #[func]
     fn halt(&mut self) {
-        self.looks_for_a_way = false;
+        self.awaited_way = None;
         self.walk.halts();
     }
 
@@ -297,7 +313,7 @@ impl IsthmusWalk {
 
     #[func]
     fn is_marching(&self) -> bool {
-        self.looks_for_a_way || !self.walk.way().is_empty()
+        self.awaited_way.is_some() || !self.walk.way().is_empty()
     }
 
     /// The way ahead on the map, from the next point on.
@@ -437,7 +453,7 @@ impl IsthmusWalk {
     /// replaces the older one.
     #[func]
     fn ask_for_a_map(
-        &self,
+        &mut self,
         map: i32,
         from: Vector2,
         metres: f32,
@@ -472,9 +488,11 @@ impl IsthmusWalk {
             trench,
             border,
         };
+        self.wishes += 1;
+        let wish = self.wishes;
         self.workers.wish(|wishes| {
-            wishes.maps.retain(|wish| wish.0 != map);
-            wishes.maps.push((map, sheet, inks));
+            wishes.maps.retain(|asked| asked.1 != map);
+            wishes.maps.push((wish, map, sheet, inks));
         });
     }
 
