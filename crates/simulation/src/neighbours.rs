@@ -1212,7 +1212,7 @@ mod tests {
                 let there = Spot::new(0.0, metres);
                 battle.crossfire.strangers = vec![Stranger::in_the_open(there, !is_soviet)];
                 let random = &mut SeededRandom::new(seed);
-                for shot in 0..200 {
+                for shot in 0..800 {
                     let now = shot * steps_in(10);
                     battle.fighters[1].kit.is_supplied();
                     battle.fires_at_a_stranger(1, 0, now, random);
