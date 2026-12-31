@@ -136,6 +136,11 @@ impl Leads {
         self.taught = self.taught.max(trained);
     }
 
+    /// How well he judges distances with this much experience, from 0 to 1.
+    pub fn judges_distances(&self, experience: f32) -> f32 {
+        (self.taught + EXPERIENCE_HELPS * experience).min(1.0)
+    }
+
     /// What his squad does well with this much experience, from 0 to 1.
     pub fn drill(&self, experience: f32) -> SquadDrill {
         let respect = (self.standing - START) as f32 / (MOST - START) as f32;
@@ -282,6 +287,11 @@ impl Battle {
 impl Fighter {
     fn leads_like(&self) -> SquadDrill {
         self.leads.drill(self.morale.experience())
+    }
+
+    /// How well he judges how far away an enemy is, from 0 to 1.
+    pub(crate) fn judges_distances(&self) -> f32 {
+        self.leads.judges_distances(self.morale.experience())
     }
 }
 
@@ -541,6 +551,19 @@ mod tests {
     }
 
     proptest::proptest! {
+        #[test]
+        fn whoever_has_been_through_more_judges_distances_better(
+            taught in 0.0..=1.0_f32, (less, more) in (0.0..=1.0_f32, 0.0..=1.0_f32),
+        ) {
+            proptest::prop_assume!(more - less > 0.001);
+            let leads = Leads { taught, ..Leads::WELL };
+            let [worse, better] = [less, more].map(|it| leads.judges_distances(it));
+            proptest::prop_assert!(better > worse || worse == 1.0, "{worse} {better}");
+            proptest::prop_assert!((0.0..=1.0).contains(&better));
+            // Nobody judges them perfectly without all the training or any experience.
+            proptest::prop_assert!(leads.judges_distances(0.0) < 1.0 || taught == 1.0);
+        }
+
         #[test]
         fn a_player_who_is_only_a_soldier_never_gets_the_squad_of_a_leader_who_loses_it(
             number in 1..size_of(SQUAD),

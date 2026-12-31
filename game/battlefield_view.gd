@@ -176,7 +176,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 			chosen.append(Transform3D(Basis.IDENTITY, _on_the_ground(man.origin, 0.1)))
 	_place(_chosen.multimesh, chosen)
 	gunfire = war.gunfire(around, PEOPLE_WITHIN, in_first_person)
-	_gunfire.show_shots(gunfire, shown)
+	_gunfire.show_shots(gunfire, war.landings(around, PEOPLE_WITHIN), shown)
 	var cuts: Array[Transform3D] = []
 	for cut in war.wire_cuts():
 		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))

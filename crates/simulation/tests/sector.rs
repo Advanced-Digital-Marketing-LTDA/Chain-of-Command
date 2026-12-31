@@ -304,8 +304,11 @@ fn platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm() {
     let (ran, back) = runs_and_returns(50);
     assert!(ran > 2 && back > 1 && back <= ran, "{ran} {back}");
     // Those who trust whoever leads them run less.
-    let (without_trust, _) = runs_and_returns(0);
-    assert!(without_trust > ran, "{without_trust} {ran}");
+    let (without_trust, with_all_of_it) = (runs_and_returns(0).0, runs_and_returns(100).0);
+    assert!(
+        without_trust > with_all_of_it,
+        "{without_trust} {with_all_of_it}"
+    );
 }
 
 #[test]

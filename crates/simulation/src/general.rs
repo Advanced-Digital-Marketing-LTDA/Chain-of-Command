@@ -201,6 +201,7 @@ impl General {
                 match report.read.claim {
                     Claim::Spotted(seen) | Claim::PatrolSaw(seen) => {
                         self.shells(sector, seen);
+                        sends_tanks(sector, seen);
                         self.seen.push(seen);
                         self.guards_the_supplies(sector, seen);
                     }
@@ -404,6 +405,34 @@ impl General {
         let unit = &sector.units()[unit];
         let (men, _) = unit.told_strength(now);
         !is_needed && men >= FIT_TO_HELP
+    }
+}
+
+/// The nearest lent tanks that can get there go after enemy tanks, unless they are already on their way to
+/// them.
+fn sends_tanks(sector: &mut Sector, seen: Sighting) {
+    if seen.tanks == 0 {
+        return;
+    }
+    let task = Task::Attack(seen.at);
+    let away = |company: &usize| distance(sector.tank_companies()[*company].place(), seen.at);
+    let is_sent_there = |company: &usize| {
+        let last = sector.tank_companies()[*company]
+            .dispatches()
+            .orders()
+            .last();
+        let to = last.and_then(|order| match order.task {
+            // Its runner may not have got through.
+            Task::Attack(to) if sector.steps() < order.written_at + HELPS_AGAIN_AFTER => Some(to),
+            _ => None,
+        });
+        to.is_some_and(|to| distance(to, seen.at) < SAME_PLACE)
+    };
+    let all = 0..sector.tank_companies().len();
+    let can_go = all.filter(|company| sector.tanks_can(*company, task));
+    let nearest = can_go.min_by(|a, b| away(a).total_cmp(&away(b)));
+    if let Some(company) = nearest.filter(|it| !is_sent_there(it)) {
+        sector.command(SectorCommand::OrderTanks { company, task });
     }
 }
 

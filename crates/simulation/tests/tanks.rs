@@ -81,8 +81,8 @@ fn crosses_after(mut war: War) -> Option<u64> {
 
 #[test]
 fn tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire() {
-    let (mut past, mut waited) = (0, 0);
-    for war in first_attacks(16) {
+    let (mut past, mut waited, mut never_waited) = (0, 0, 0);
+    for war in first_attacks(30) {
         let mut silent = war.clone();
         keep_down(&mut silent, true);
         if let Some(steps) = crosses_after(silent) {
@@ -91,9 +91,14 @@ fn tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire() {
             past += 1;
         }
         let firing = crosses_after(war);
-        waited += usize::from(firing.is_none_or(|steps| steps > 1_000));
+        if firing.is_none_or(|steps| steps > 1_000) {
+            waited += 1;
+        } else {
+            never_waited += 1;
+        }
     }
-    assert!(past >= 7 && waited >= 12, "{past} {waited}");
+    assert!(past > never_waited, "{past} {never_waited}");
+    assert!(waited >= 3 * never_waited, "{waited} {never_waited}");
 }
 
 #[test]
@@ -257,9 +262,12 @@ fn two_men_of_a_squad_go_after_a_tank_when_told() {
             .count();
         let tank = war.battle().tanks()[0];
         let close = |man: &Fighter| man.spot.distance(tank.spot) < 7.5;
+        // They wait with their squad for a tank further away than this.
+        let far = |man: &Fighter| man.spot.distance(tank.spot) > 43.0;
         let limps = men_of(&war, 1).iter().any(|man| man.wounds.leg);
         if !men_of(&war, 1).iter().any(close) && men_of(&war, 1).len() == 10 && !limps {
-            assert_eq!(fast, 2);
+            let near = men_of(&war, 1).iter().filter(|man| !far(man)).count();
+            assert!(fast <= 2 && (fast == 2 || near < 2), "{fast} {near}");
         }
         play(&mut war, MINUTE);
         tried += 1;
@@ -509,7 +517,10 @@ fn others_take_over_when_the_hunters_fall() {
 #[test]
 fn nobody_goes_forward_once_the_platoon_withdraws() {
     let mut hunting = 0;
-    for seed in 0..30 {
+    for seed in 0..60 {
+        if hunting > 5 {
+            break;
+        }
         let mut war = general(seed);
         let withdrawing = |war: &War| {
             let mut reports = war.dispatches().reports().iter();

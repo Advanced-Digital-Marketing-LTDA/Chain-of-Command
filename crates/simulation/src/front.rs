@@ -20,15 +20,16 @@ use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
 use crate::whole_front::WholeFront;
 use crate::{
-    Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
+    Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
     Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
     TankGun, Task, Terrain, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
-/// With fewer men than this, a Replacement leads another platoon.
-const ENOUGH_TO_LEAD: usize = 8;
+/// With fewer men than this, a Replacement leads another platoon. The Platoon Leader, the sergeant, two
+/// runners, the radio man and four Squad Leaders leave one whom the player can be as a soldier.
+pub(crate) const ENOUGH_TO_LEAD: usize = 10;
 
 /// The platoon is at a place once it is this close, in metres.
 const AT_A_PLACE: f32 = 200.0;
@@ -383,24 +384,16 @@ impl Front {
     }
 
     /// The player shoots at the Soviet nearest to where they aim. The others are everyone outside the
-    /// platoon's own fight where they are drawn now. Returns whom of them the player hit.
-    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
+    /// platoon's own fight where they are drawn now.
+    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) {
         self.player_sees_strangers();
-        let hit = self.war.shoots(aim, others);
+        self.war.shoots(aim, others);
         self.player_shots_arrive();
-        self.hits(hit)
     }
 
-    /// The same for a player who looks over their rifle.
-    pub fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
-        self.player_sees_strangers();
-        let hit = self.war.fires(look, others);
-        self.player_shots_arrive();
-        self.hits(hit)
-    }
-
-    fn hits(&mut self, hit: Option<Hit>) -> Option<Hit> {
-        hit.inspect(|hit| self.others_lose(*hit))
+    /// The player fires where they look over their weapon.
+    pub fn fires(&mut self, look: Look) {
+        self.war.fires(look);
     }
 
     pub fn command(&mut self, command: Command) {
@@ -1041,8 +1034,15 @@ impl Front {
         self.wave_sets_out();
         // A wave that sets out changes which fights there are, and shots find their targets by these.
         self.player_sees_strangers();
+        if self.war.battle().player_has_fired() {
+            let others = self.others(1.0).into_iter();
+            self.war.battle.others = others.map(|it| it.formation).collect();
+        }
         alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
+        for hit in std::mem::take(&mut self.war.battle.hits_away) {
+            self.others_lose(hit);
+        }
         let departed = std::mem::take(&mut self.war.battle.departed);
         if let Some(group) = self.met {
             self.departed_walk_on(group, departed, self.site);
@@ -1115,11 +1115,20 @@ impl Front {
         if self.sector.is_day_over() {
             return Vec::new();
         }
+        self.tells_who_is_real();
         let alerts = self.sector.step();
         self.others_go_along();
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
+    }
+
+    /// Tanks that are real fire man by man. The sector works out what the others do, also once the player has
+    /// gone.
+    fn tells_who_is_real(&mut self) {
+        if !self.sector.tank_companies.is_empty() {
+            self.sector.real = self.bands.iter().map(Band::name).collect();
+        }
     }
 
     /// The sector counts whoever has come to the platoon.
@@ -1171,10 +1180,13 @@ impl Front {
     /// The platoon that the player takes over has no more rounds than its company can give it.
     fn starts_with_what_there_is(&mut self) {
         self.war.battle.has_only(self.sector.fire_of(self.platoon));
+        let its = self.sector.platoon(self.platoon);
+        (self.war.battle).knows_its_jobs(its.gunners.craft, its.on_the_radio);
         self.counts_the_rounds();
     }
 
     fn step_the_sector(&mut self) {
+        self.tells_who_is_real();
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }
@@ -1349,7 +1361,7 @@ impl Front {
             if ground != self.site {
                 self.goes_to(ground);
             }
-            self.war.takes_up_the_line();
+            self.with_the_trace(War::takes_up_the_line);
             self.is_lined_up = true;
         }
     }
@@ -2146,12 +2158,16 @@ mod tests {
 
     fn a_day() -> impl proptest::strategy::Strategy<Value = crate::SoldierDay> {
         use proptest::prelude::*;
-        (0..4_usize, 0..4_usize, 0..4_usize, any::<bool>()).prop_map(
-            |(done, dodged, wandered, ran)| crate::SoldierDay {
+        let times = || 0..4_usize;
+        let day = (times(), times(), times(), times(), any::<(bool, bool)>());
+        day.prop_map(
+            |(done, dodged, wandered, accidents, (ran, murdered))| crate::SoldierDay {
                 done,
                 dodged,
                 wandered,
+                accidents,
                 ran,
+                murdered,
             },
         )
     }

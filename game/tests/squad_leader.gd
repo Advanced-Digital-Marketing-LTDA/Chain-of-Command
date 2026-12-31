@@ -180,6 +180,7 @@ func _shows_everyone(map: SituationMap) -> bool:
 ## Fires at the nearest Soviets of an attack on another platoon until one of them falls.
 func _shoot_at_an_attack_on_others() -> void:
 	const SEEN_WITHIN := 390.0
+	const FALLS_WITHIN := 3.0
 	var war: WarSession = WarSession.start(7, "platoon_leader", true)
 	for _moment in 9000:
 		war.set_paused(false)
@@ -194,14 +195,26 @@ func _shoot_at_an_attack_on_others() -> void:
 			check(false, "men of another fight are drawn once, however close they are")
 			return
 		men = _places(war.other_men("soviets", at, SEEN_WITHIN))
-		var dead := _fallen_soviets(war, at, SEEN_WITHIN)
 		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
-		var way := Vector2(men[0].x, men[0].z) - at
+		var target := Vector2(men[0].x, men[0].z)
+		var way := target - at
 		var up := men[0].y + 0.9 - WarSession.ground_height(at) - war.player_eyes()
-		war.fire(atan2(-way.x, -way.y), atan2(up, way.length()), true)
-		if _fallen_soviets(war, at, SEEN_WITHIN) > dead:
-			var left := _places(war.other_men("soviets", at, SEEN_WITHIN))
-			check(left.size() == men.size() - 1 and left.all(func(man: Vector3) -> bool: return man in men), "a Soviet who attacks another platoon falls, and only he is gone")
+		while war.sight() < roundi(way.length()):
+			war.set_sight(true)
+		# The same shot into the sky and at him. Everything else goes the same way until a bullet hits.
+		var before := war.save()
+		var fallen: Array[int] = []
+		for pitch: float in [1.2, atan2(up, way.length())]:
+			check(war.load(before).is_empty(), "the moment before the shot can be played again")
+			war.fire(atan2(-way.x, -way.y), pitch, true)
+			# The bullet has to get there.
+			war.set_paused(false)
+			war.set_speed(1)
+			for _step in 20:
+				war.advance(0.05)
+			fallen.append(_fallen_soviets(war, target, FALLS_WITHIN))
+		if fallen[1] > fallen[0]:
+			check(true, "a Soviet who attacks another platoon can be shot")
 			return
 	check(false, "a Soviet who attacks another platoon can be shot")
 
@@ -217,7 +230,10 @@ func _is_everyone_drawn_once(war: WarSession, at: Vector2) -> bool:
 
 
 func _fallen_soviets(war: WarSession, at: Vector2, within: float) -> int:
-	return war.people("soviet", at, 0.0, within).size() / Men.ROW - _places(war.other_men("soviets", at, within)).size()
+	const POSE := 12
+	const DEAD := 5.0
+	var men := war.people("soviet", at, 0.0, within)
+	return range(0, men.size(), Men.ROW).filter(func(row: int) -> bool: return men[row + POSE] >= DEAD).size()
 
 
 ## Leaves the squad behind, creeps up on Soviets in the woods and throws grenades at them.

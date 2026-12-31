@@ -23,11 +23,8 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
 - **Air force, anti-aircraft guns, weather and daylight:** [The whole front](whole-front.md#aircraft) has the rules.
 - **Aerial reconnaissance** for the generals.
-- **Skills for jobs:** [radio men, engineers and machine gunners](skill-and-experience.md#skills) get better by doing their job.
-- **Tanks that fight tanks.**
 - **Logistics beyond trucks:** [trains, railheads, repair crews and raids](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
-- **[Bullet drop](first-person.md#bullet-drop):** bullets that fly, slow down and fall, for the Finnish rifles and the Soviet Mosin-Nagant.
 
 **Phase 3**
 

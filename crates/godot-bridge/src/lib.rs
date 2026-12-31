@@ -449,7 +449,7 @@ impl WarSession {
     #[func]
     fn shoot(&mut self, aim: Vector2) {
         let aim = self.session.front().site().under(spot(aim));
-        self.shoots_among_others(|session, others| session.shoots(aim, others));
+        self.shoots_among_others(aim);
     }
 
     #[func]
@@ -734,8 +734,8 @@ impl WarSession {
         i32::try_from(self.session.war().service_record() % lines).expect("it is less than lines")
     }
 
-    /// The truth once the day is over: what the platoon did (obeyed, men_ran, improvised, refused_openly
-    /// or disobeyed_in_secret), whether the Order's reason was served, and the lies and ignored demands.
+    /// The truth once the day is over: what the platoon did (obeyed, men_ran, improvised, refused_openly,
+    /// disobeyed_in_secret or murdered, if the player murdered an own man), whether the Order's reason was served, and the lies and ignored demands.
     #[func]
     fn roll_call(&self) -> VarDictionary {
         let Some(roll_call) = self.session.war().roll_call() else {
@@ -749,6 +749,7 @@ impl WarSession {
             Deed::DisobeyedInSecret => "disobeyed_in_secret",
             Deed::Ran => "ran",
             Deed::Wandered => "wandered",
+            Deed::Murdered => "murdered",
         };
         let mut described = vdict! {
             "deed" => deed,
@@ -963,6 +964,9 @@ fn alert_name(alert: Alert) -> GString {
         Alert::JobDone => "job_done",
         Alert::JobMissed => "job_missed",
         Alert::GetBack => "get_back",
+        Alert::ToldToFire => "told_to_fire",
+        Alert::OwnManHit => "own_man_hit",
+        Alert::OwnManMurdered => "own_man_murdered",
     };
     name.into()
 }
