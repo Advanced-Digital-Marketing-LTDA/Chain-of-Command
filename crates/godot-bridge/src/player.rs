@@ -2,13 +2,11 @@
 
 use godot::prelude::*;
 use simulation::{
-    Arm, Command, JobKind, Kit, Look, Post, Seat, Spot, SquadPost, SquadReport, SquadTask, Terrain,
-    War, Weapon,
+    Arm, Command, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost, SquadReport, SquadTask,
+    Terrain, Trade, War,
 };
 
-use crate::{
-    WarSession, claim_name, count, land, map, mood_name, on_the_ground, seasoning_name, spot, whole,
-};
+use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, spot, whole};
 
 pub const POSTS: [Post; 4] = [
     Post::BranchGeneral,
@@ -127,27 +125,32 @@ impl WarSession {
         }
     }
 
-    /// Fires where the player looks, from their eyes. Returns where the bullet struck, or nothing if the
-    /// rifle wasn't ready or the player threw a charge instead.
+    /// Fires where the player looks, from their eyes. Returns whether a bullet has left the barrel. It
+    /// hasn't if the weapon wasn't ready or the player threw a charge instead.
     #[func]
-    fn fire(&mut self, heading: f32, pitch: f32, sights: bool) -> PackedVector3Array {
+    fn fire(&mut self, heading: f32, pitch: f32, sights: bool) -> bool {
         let heading = heading - self.session.front().site().turn();
         let look = Look {
             heading,
             pitch,
             sights,
         };
-        let was_ready = self.seconds_until_ready() == 0.0;
-        self.shoots_among_others(|session, others| session.fires(look, others));
-        let war = self.session.war();
-        let player = war.battle().player();
-        let mut shots = war.battle().shots().iter().rev();
-        let shot = shots.find(|shot| {
-            shot.weapon == Weapon::Rifle && shot.from == player.spot && shot.age(war.steps()) == 0
-        });
-        let struck = shot.filter(|_| was_ready);
-        let place = |shot: &simulation::Shot| on_the_ground(self.drawn(shot.to), shot.ends_above);
-        struck.map(place).into_iter().collect()
+        let shots = |session: &Session| session.war().battle().bullets_in_the_air();
+        let before = shots(&self.session);
+        self.session.fires(look);
+        shots(&self.session) > before
+    }
+
+    /// What the rear sight of the player's weapon is set to, in metres.
+    #[func]
+    fn sight(&self) -> i32 {
+        self.kit().sight.cast_signed()
+    }
+
+    /// Sets it a notch further, or back.
+    #[func]
+    fn set_sight(&mut self, further: bool) {
+        self.session.command(Command::SetSight { further });
     }
 
     #[func]
@@ -340,6 +343,9 @@ impl WarSession {
         if let Some(to) = duty.task.place() {
             described.set("to", self.on_the_map(to));
         }
+        if let Some(metres) = duty.fires_at {
+            described.set("fires_at", metres);
+        }
         if let Some(job) = duty.job {
             described.set("job", job_name(job.kind));
             described.set("job_is_there", job.is_there);
@@ -347,6 +353,34 @@ impl WarSession {
             described.set("job_due_at", war.unix_time_at(job.due_at));
         }
         described
+    }
+
+    /// Everyone of the platoon with a job that only some men have: which one (machine_gunner, assistant,
+    /// radio_man or engineer), his squad unless he is in none, and whether he is green, seasoned or a
+    /// veteran at it.
+    #[func]
+    fn specialists(&self) -> Array<VarDictionary> {
+        let specialists = self.session.war().battle().specialists();
+        let described = specialists.into_iter().map(|(squad, trade, seasoning)| {
+            let mut described = vdict! {
+                "trade" => trade_name(trade),
+                "seasoning" => seasoning_name(seasoning),
+            };
+            if let Some(squad) = squad {
+                described.set("squad", count(squad));
+            }
+            described
+        });
+        described.collect()
+    }
+}
+
+fn trade_name(trade: Trade) -> &'static str {
+    match trade {
+        Trade::MachineGunner => "machine_gunner",
+        Trade::Assistant => "assistant",
+        Trade::RadioMan => "radio_man",
+        Trade::Engineer => "engineer",
     }
 }
 

@@ -25,7 +25,7 @@ impl Battle {
                 continue;
             }
             let man = self.fighters[index];
-            if man.halted_at.is_some() || !self.is_seen_by_his_own(index) {
+            if man.halted_at.is_some() || !self.his_own_see_him(index) {
                 continue;
             }
             self.fighters[index].halted_at = Some(now);
@@ -60,19 +60,6 @@ impl Battle {
         others.is_some_and(|others| man.spot.z - others.z > RUNS_FROM)
     }
 
-    fn is_seen_by_his_own(&self, index: usize) -> bool {
-        let man = &self.fighters[index];
-        let within = self.is_seen_within(man).min(FURTHEST_SHOT);
-        self.fighters.iter().enumerate().any(|(other, it)| {
-            let is_his_own = it.role == Role::Leader || it.role.is_led();
-            other != index
-                && is_his_own
-                && it.can_fight()
-                && !it.flees
-                && it.spot.distance(man.spot) <= within
-        })
-    }
-
     /// Whether he has had his time and still isn't coming back.
     pub(crate) fn may_be_shot(&self, index: usize, now: u64) -> bool {
         let man = &self.fighters[index];
@@ -93,6 +80,7 @@ impl Battle {
         if from.role.is_soviet() {
             return None;
         }
+        let muzzle = self.muzzle_of(by);
         let away = |index: usize| self.fighters[index].spot.distance(from.spot);
         let closest = enemy.map_or(FURTHEST_SHOT, away).min(FURTHEST_SHOT);
         let runaways = (0..self.fighters.len()).filter(|index| {
@@ -100,6 +88,7 @@ impl Battle {
                 && away(*index) < closest
                 && away(*index) <= self.is_seen_within(&self.fighters[*index])
                 && self.may_be_shot(*index, now)
+                && self.has_a_clear_shot(&muzzle, self.fighters[*index].spot)
         });
         runaways.min_by(|a, b| away(*a).total_cmp(&away(*b)))
     }
@@ -119,7 +108,7 @@ impl Battle {
         self.fires(by, now, Some(next as u64));
         self.fighters[by].heading = fighter.spot.heading_to(self.fighters[at].spot);
         self.shoot(
-            fighter.spot,
+            &self.muzzle_of(by),
             at,
             FINNISH_AIM * fighter.shoots(),
             now,
@@ -318,7 +307,10 @@ mod tests {
                     goes_back(&mut battle, index, metres);
                     battle.fighters[by].skills.shooting = shooting;
                     let before = battle.fighters[index];
-                    battle.shoots_at_a_runaway(by, index, 0, &mut SeededRandom::new(*seed));
+                    let random = &mut SeededRandom::new(*seed);
+                    battle.shoots_at_a_runaway(by, index, 0, random);
+                    // The bullet is there within a second.
+                    (1..=crate::war::steps_in(1)).for_each(|now| battle.bullets_fly(now, random));
                     let man = battle.fighters[index];
                     man.fallen || man.wounds != before.wounds
                 });

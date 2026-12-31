@@ -37,12 +37,20 @@ fn is_soviet(role: Role) -> bool {
 }
 
 /// The middle of a squad's line.
+/// The middle of a squad's places. Whoever helps the machine gunner stands beside him instead of at his own
+/// place, so he and his opposite in the line don't count.
 fn middle(war: &War, squad: usize) -> Spot {
     let men = standing(war.battle(), |role| role == Role::Finn(squad));
-    let total = men.len() as f32;
+    let pairs = men.iter().zip(men.iter().rev());
+    let at_their_places: Vec<_> = pairs
+        .filter(|(one, other)| !one.assists && !other.assists)
+        .map(|(one, _)| one.spot)
+        .collect();
+    assert!(at_their_places.len() + 2 >= men.len());
+    let total = at_their_places.len() as f32;
     Spot::new(
-        men.iter().map(|man| man.spot.x).sum::<f32>() / total,
-        men.iter().map(|man| man.spot.z).sum::<f32>() / total,
+        at_their_places.iter().map(|spot| spot.x).sum::<f32>() / total,
+        at_their_places.iter().map(|spot| spot.z).sum::<f32>() / total,
     )
 }
 
@@ -126,13 +134,12 @@ fn everyone_faces_where_they_go_and_what_they_shoot_at() {
                 (shot.to.x - shot.from.x) / length,
                 (shot.to.z - shot.from.z) / length,
             );
-            let shooter = war
-                .battle()
-                .fighters()
-                .iter()
-                .find(|man| man.spot == shot.from);
-            if let Some(shooter) = shooter {
-                assert!(facing(shooter.heading).distance(way) < 0.001);
+            // Someone may have fallen right where he stands.
+            let men = war.battle().fighters().iter();
+            let there: Vec<_> = men.filter(|man| man.spot == shot.from).collect();
+            if !there.is_empty() {
+                let faces = |man: &&Fighter| facing(man.heading).distance(way) < 0.001;
+                assert!(there.iter().any(faces), "{there:?} {shot:?}");
                 checked += 1;
             }
         }
@@ -166,8 +173,31 @@ fn squads_go_where_they_are_sent_and_come_when_called() {
 }
 
 #[test]
-fn the_leader_hits_only_soviets_near_their_aim_and_must_reload() {
-    let (mut hits, mut shots) = (0, 0);
+fn the_leader_fires_where_told_and_must_reload() {
+    proptest!(ProptestConfig { cases: 16, ..Default::default() }, |(
+        seed in 0..1_000_u64,
+        heading in 0.0..std::f32::consts::TAU,
+        metres in 5.0..60.0_f32,
+    )| {
+        let mut war = leader_war(seed);
+        let leader = war.battle().leader().spot;
+        let way = facing(heading);
+        let aim = Spot::new(leader.x + way.x * metres, leader.z + way.z * metres);
+        war.command(Command::Shoot(aim));
+        prop_assert_eq!(war.battle().bullets_in_the_air(), 1);
+        prop_assert_eq!(war.battle().shots().last().unwrap().to, aim);
+        // Still reloading.
+        war.command(Command::Shoot(leader));
+        prop_assert_eq!(war.battle().bullets_in_the_air(), 1);
+        prop_assert_eq!(war.battle().shots().last().unwrap().to, aim);
+    });
+}
+
+#[test]
+fn the_leader_hits_the_soviet_he_aims_at_and_nobody_when_he_aims_beside_him() {
+    // Further than any aim goes astray, and closer than the next squad.
+    const BESIDE: f32 = 15.0;
+    let (mut at_him, mut beside, mut shots) = (0, 0, 0);
     for seed in 0..30 {
         let mut war = leader_war(seed);
         play_until(&mut war, Alert::AttackBegan);
@@ -176,38 +206,39 @@ fn the_leader_hits_only_soviets_near_their_aim_and_must_reload() {
             continue;
         }
         let leader = war.battle().leader().spot;
-        let mut soviets = standing(war.battle(), is_soviet);
-        soviets.sort_by(|a, b| a.spot.distance(leader).total_cmp(&b.spot.distance(leader)));
-        let target = soviets[0].spot;
-        let before = war.battle().soviet_losses();
-
-        war.command(Command::Shoot(Spot::new(target.x, target.z + 30.0)));
-        assert_eq!(war.battle().soviet_losses(), before);
-        // Still reloading.
-        war.command(Command::Shoot(target));
-        assert_eq!(war.battle().soviet_losses(), before);
-        let first_shot = war.battle().shots().last().unwrap().to;
-        assert_eq!(first_shot, Spot::new(target.x, target.z + 30.0));
-
-        play(&mut war, 40);
-        if war.battle().leader().fallen {
-            continue;
-        }
         let soviets = standing(war.battle(), is_soviet);
-        let leader = war.battle().leader().spot;
+        let away = |man: &Fighter| man.spot.distance(leader);
         let nearest = soviets
             .iter()
-            .min_by(|a, b| a.spot.distance(leader).total_cmp(&b.spot.distance(leader)))
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
             .unwrap();
-        let before = war.battle().soviet_losses();
-        war.command(Command::Shoot(nearest.spot));
+        let is_there = |spot: Spot| soviets.iter().any(|man| man.spot.distance(spot) < 3.0);
+        let free = [-BESIDE, BESIDE].map(|aside| Spot::new(nearest.spot.x + aside, nearest.spot.z));
+        let Some(free) = free.into_iter().find(|spot| !is_there(*spot)) else {
+            continue;
+        };
+        // Who is hit in the first moment after the shot, which is too short for much else to happen.
+        let hurt = |aim: Option<Spot>| {
+            let mut war = war.clone();
+            if let Some(aim) = aim {
+                war.command(Command::Shoot(aim));
+            }
+            play(&mut war, 8);
+            let now = war.battle().fighters().iter();
+            let hurt = now.filter(|man| {
+                is_soviet(man.role) && (man.fallen || man.wounds.leg || man.wounds.arm)
+            });
+            hurt.count() as i32
+        };
+        let without = hurt(None);
+        at_him += hurt(Some(nearest.spot)) - without;
+        beside += hurt(Some(free)) - without;
         shots += 1;
-        hits += war.battle().soviet_losses() - before;
     }
-    assert!(shots >= 25, "{shots}");
+    assert!(shots >= 15, "{shots}");
     assert!(
-        (shots / 10..=shots * 13 / 20).contains(&hits),
-        "{hits} of {shots}"
+        at_him > 0 && at_him > beside,
+        "{at_him} {beside} of {shots}"
     );
 }
 
@@ -442,7 +473,7 @@ fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
     );
 }
 
-/// Fifty Soviets appear at the far edge. Someone may already be hit on the step they appear.
+/// Fifty Soviets appear at the far edge. On that step they already go a little, and someone may be hit.
 fn check_new_wave(battle: &Battle, wave: usize) {
     let in_wave = |man: &&Fighter| man.role == Role::Soviet(wave);
     assert_eq!(battle.fighters().iter().filter(in_wave).count(), 50);

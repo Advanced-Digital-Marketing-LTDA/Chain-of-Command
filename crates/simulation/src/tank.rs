@@ -9,8 +9,9 @@ use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, sight, takes_longer};
 use crate::neighbours::Fight;
 use crate::people::Person;
+use crate::tank_gun::{AGAINST_A_MEDIUM_TANK, THROWS, stops_at};
 use crate::war::steps_in;
-use crate::{SeededRandom, Site, Spot, TankGun};
+use crate::{SeededRandom, Side, Site, Spot, TankGun};
 
 /// Tanks in each of the attacks.
 pub(crate) const TANKS: [usize; 3] = [1, 2, 2];
@@ -63,7 +64,7 @@ const HUNTS_WITHIN: f32 = 30.0;
 /// Hunters wait until a tank is this close, because nobody gets much further across open ground.
 const RUNS_WITHIN: f32 = 45.0;
 
-/// A Soviet tank. Rifles and machine guns can't harm it, but a charge thrown from close by can.
+/// A tank. Rifles and machine guns can't harm it, but a charge thrown from close by can.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tank {
     pub(crate) person: Person,
@@ -84,7 +85,7 @@ pub struct Tank {
     cannon_ready_at: u64,
 }
 
-/// The tanks that came to Summa in December 1939. Both have a cannon with a machine gun beside it in the
+/// The tanks of both sides. Each has a cannon with a machine gun beside it in the
 /// turret.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Model {
@@ -92,6 +93,34 @@ pub enum Model {
     T26,
     /// A medium tank with a 76 mm gun, and two more machine guns in small turrets on its hull.
     T28,
+    /// The Finnish Vickers 6-ton with a 37 mm gun, the model that the T-26 was built from.
+    Vickers,
+}
+
+impl Model {
+    pub fn side(self) -> Side {
+        match self {
+            Self::T26 | Self::T28 => Side::Soviets,
+            Self::Vickers => Side::Finns,
+        }
+    }
+
+    /// How much of the chance to stop a light tank its armor leaves to a shell.
+    pub(crate) fn lets_through(self) -> f32 {
+        match self {
+            Self::T26 | Self::Vickers => 1.0,
+            Self::T28 => AGAINST_A_MEDIUM_TANK,
+        }
+    }
+
+    /// How far its shells throw their splinters, compared with one of 76 mm.
+    pub(crate) fn throws(self) -> f32 {
+        match self {
+            Self::T26 => SMALL_SHELL,
+            Self::T28 => 1.0,
+            Self::Vickers => THROWS,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,6 +169,16 @@ impl Tank {
         }
     }
 
+    /// One of the Finns, who came from the other side.
+    pub(crate) fn is_finnish(self) -> Self {
+        Self {
+            model: Model::Vickers,
+            heading: 0.0,
+            turret: 0.0,
+            ..self
+        }
+    }
+
     /// Its cannon isn't ready the moment it gets here.
     pub(crate) fn still_loads(mut self, now: u64, random: &mut SeededRandom) -> Self {
         self.cannon_ready_at = now + random.pick(0..=*CANNON_RELOAD.end());
@@ -169,6 +208,10 @@ impl Tank {
             self.heading = self.spot.heading_to(self.goal);
             self.spot = self.spot.between(self.goal, (gets / away).min(1.0));
         }
+    }
+
+    pub(crate) fn is_soviet(&self) -> bool {
+        self.model.side() == Side::Soviets
     }
 
     /// Whether it is on its way back.
@@ -245,6 +288,8 @@ pub enum CantHunt {
 
 /// What a tank turns its cannon on.
 enum CannonTarget {
+    /// One of the other side, in another fight.
+    Tank(Fight, usize, Model),
     Gun,
     /// One in another fight.
     FarGun(Fight),
@@ -284,6 +329,14 @@ impl Battle {
                 && soviet.spot.distance(tank.spot) <= ESCORTS_WITHIN
         };
         self.fighters.iter().filter(escorts).count() < ESCORT
+    }
+
+    /// Whether anyone on foot points out targets to its crew, also from another fight.
+    fn has_eyes(&self, tank: &Tank) -> bool {
+        let escorts = self.crossfire.strangers.iter().filter(|it| {
+            it.is_soviet == tank.is_soviet() && it.spot.distance(tank.spot) <= ESCORTS_WITHIN
+        });
+        !self.is_alone(tank) || escorts.count() >= ESCORT
     }
 
     pub(crate) fn drive_tanks(&mut self, now: u64, random: &mut SeededRandom) {
@@ -338,35 +391,42 @@ impl Battle {
             if !tank.runs() {
                 continue;
             }
+            let muzzle = self.muzzle_of_a_tank(&tank);
             let seen = self.seen_from(&tank, SEES_WITHIN);
             let seen = seen.map(|target| (target, 1.0));
             let target = seen.or_else(|| Some((self.hidden_from(&tank)?, BLINDLY)));
-            let furthest = if self.is_alone(&tank) {
+            let is_soviet = tank.is_soviet();
+            let furthest = if !self.has_eyes(&tank) {
                 SEES_ALONE_WITHIN
             } else {
                 SEES_WITHIN
             };
-            let in_reach =
-                |spot: Spot| (BLIND_WITHIN..=furthest).contains(&spot.distance(tank.spot));
-            let stranger = self.nearest_stranger(true, tank.spot, in_reach);
+            let in_reach = |spot: Spot| {
+                (BLIND_WITHIN..=furthest).contains(&spot.distance(tank.spot))
+                    && self.has_a_clear_shot(&muzzle, spot)
+            };
+            let stranger = self.nearest_stranger(is_soviet, tank.spot, in_reach);
             if let Some((stranger, _)) = stranger.filter(|_| target.is_none())
                 && tank.gun_ready_at <= now
             {
                 let there = self.crossfire.strangers[stranger].spot;
                 self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
                 self.tanks[index].turret = tank.spot.heading_to(there);
-                self.fires_a_burst_at_strangers(tank.spot, stranger, GUN_AIM, now, random);
+                self.fires_a_burst_at_strangers(&muzzle, stranger, GUN_AIM, now, random);
             }
             if let Some((target, sees)) = target {
                 let spot = self.fighters[target].spot;
-                if tank.gun_ready_at <= now {
+                let hull_gun_fires = tank.hull_gun_ready_at <= now && tank.hull_guns_reach(spot);
+                let is_ready = tank.gun_ready_at <= now || hull_gun_fires;
+                let is_clear = is_ready && self.has_a_clear_shot(&muzzle, spot);
+                if is_clear && tank.gun_ready_at <= now {
                     self.tanks[index].gun_ready_at = now + random.pick(GUN_RELOAD);
                     self.tanks[index].turret = tank.spot.heading_to(spot);
-                    self.fire_a_burst(tank.spot, target, GUN_AIM * sees, now, random);
+                    self.fire_a_burst(&muzzle, target, GUN_AIM * sees, now, random);
                 }
-                if tank.hull_gun_ready_at <= now && tank.hull_guns_reach(spot) {
+                if is_clear && hull_gun_fires {
                     self.tanks[index].hull_gun_ready_at = now + random.pick(GUN_RELOAD);
-                    self.fire_a_burst(tank.spot, target, HULL_GUN_AIM * sees, now, random);
+                    self.fire_a_burst(&muzzle, target, HULL_GUN_AIM * sees, now, random);
                 }
             }
             if tank.cannon_ready_at > now {
@@ -380,6 +440,15 @@ impl Battle {
             self.tanks[index].cannon_ready_at = now + takes as u64;
             self.tanks[index].turret = tank.spot.heading_to(at);
             match what {
+                CannonTarget::Tank(fight, which, model) => {
+                    self.is_seen_shelling(tank.spot, at, now);
+                    let stops = stops_at(tank.spot.distance(at)) * model.lets_through();
+                    if random.chance(stops) {
+                        self.crossfire
+                            .heavy
+                            .push((Some(fight), Blow::StopsATank(which)));
+                    }
+                }
                 CannonTarget::Gun => self.shell_the_tank_gun(tank.spot, now, random, events),
                 CannonTarget::FarGun(fight) => {
                     self.is_seen_shelling(tank.spot, at, now);
@@ -395,7 +464,7 @@ impl Battle {
         }
     }
 
-    /// Guns that can stop it come first, then bunkers, then men. Whoever is close comes before anyone
+    /// Enemy tanks come first, then guns that can stop it, then bunkers, then men. Whoever is close comes before anyone
     /// far away.
     fn cannon_target(
         &self,
@@ -403,24 +472,35 @@ impl Battle {
         close: Option<Spot>,
         now: u64,
     ) -> Option<(Spot, CannonTarget)> {
-        if self.sees_the_tank_gun(tank, now) {
+        let sight = sight(now);
+        let enemy = |what: Hard, spot: Spot| {
+            matches!(what, Hard::Tank(_, model) if model.side() != tank.model.side())
+                && spot.distance(tank.spot) <= sight
+        };
+        if let Some((fight, Hard::Tank(which, model), spot)) =
+            self.nearest_hard_target(tank.spot, enemy)
+        {
+            return Some((spot, CannonTarget::Tank(fight, which, model)));
+        }
+        let is_soviet = tank.is_soviet();
+        if is_soviet && self.sees_the_tank_gun(tank, now) {
             return Some((TankGun::SPOT, CannonTarget::Gun));
         }
-        let sight = sight(now);
-        let is_gun =
-            |what: Hard, spot: Spot| what == Hard::Gun && spot.distance(tank.spot) <= sight;
+        let is_gun = |what: Hard, spot: Spot| {
+            is_soviet && what == Hard::Gun && spot.distance(tank.spot) <= sight
+        };
         if let Some((fight, _, spot)) = self.nearest_hard_target(tank.spot, is_gun) {
             return Some((spot, CannonTarget::FarGun(fight)));
         }
-        if let Some(bunker) = self.bunker_ahead_of(tank, now) {
+        if let Some(bunker) = self.bunker_ahead_of(tank, now).filter(|_| is_soviet) {
             let spot = self.works.bunkers()[bunker].spot;
             return Some((spot, CannonTarget::Bunker(bunker)));
         }
         let far = || {
             // Without infantry to point out targets, it sees nobody so far away.
             let within = BLIND_WITHIN..=sight;
-            (!self.is_alone(tank))
-                .then(|| self.nearest_soft_target(tank.spot, true, within))
+            self.has_eyes(tank)
+                .then(|| self.nearest_soft_target(tank.spot, is_soviet, within))
                 .flatten()
         };
         close.or_else(far).map(|spot| (spot, CannonTarget::Men))
@@ -470,14 +550,11 @@ impl Battle {
     /// A shell from its cannon lands close to where it was aimed. Like any other shell, it hits whoever
     /// is there, also its own side.
     fn shell_men(&mut self, tank: &Tank, at: Spot, now: u64, random: &mut SeededRandom) {
-        let throws = match tank.model {
-            Model::T26 => SMALL_SHELL,
-            Model::T28 => 1.0,
-        };
-        self.fires_a_shell((tank.spot, at), (CANNON_MISSES_BY, throws), now, random);
+        let falls = (CANNON_MISSES_BY, tank.model.throws());
+        self.fires_a_shell((tank.spot, at), falls, now, random);
     }
 
-    /// The nearest Finn the crew can see and aim at.
+    /// The nearest enemy the crew can see and aim at.
     pub(crate) fn seen_from(&self, tank: &Tank, within: f32) -> Option<usize> {
         let furthest = if self.is_alone(tank) {
             SEES_ALONE_WITHIN
@@ -486,8 +563,8 @@ impl Battle {
         };
         let mut nearest = None;
         for (index, finn) in self.fighters.iter().enumerate() {
-            let is_a_target = !finn.role.is_soviet() && !finn.fallen && finn.is_here();
-            if !is_a_target || tank.is_crept_up_on_by(finn) {
+            let is_an_enemy = finn.role.is_soviet() != tank.is_soviet();
+            if !is_an_enemy || finn.fallen || !finn.is_here() || tank.is_crept_up_on_by(finn) {
                 continue;
             }
             let distance = finn.spot.distance(tank.spot);
@@ -724,6 +801,8 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Command;
     use crate::day::NOON;
@@ -883,7 +962,53 @@ mod tests {
         assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoTank));
     }
 
-    proptest::proptest! {
+    fn model() -> impl Strategy<Value = Model> {
+        prop::sample::select(vec![Model::T26, Model::T28, Model::Vickers])
+    }
+
+    fn around() -> impl Strategy<Value = Spot> {
+        (-1_200.0..1_200.0_f32, -1_200.0..1_200.0_f32).prop_map(|(x, z)| Spot::new(x, z))
+    }
+
+    proptest! {
+        /// The nearest enemy tank in sight comes before any gun, man or bunker, for both sides.
+        #[test]
+        fn a_tank_fires_at_the_nearest_enemy_tank_before_anything_else(
+            ours in model(),
+            tanks in prop::collection::vec((model(), around()), 0..6),
+            gun in around(),
+            man in around(),
+            now in prop::sample::select(vec![0, NOON]),
+        ) {
+            let mut battle = Battle::new(&mut SeededRandom::new(1));
+            let mut tank = Tank::that_stays(Spot::new(0.0, 0.0), 0);
+            tank.model = ours;
+            let fight = Fight::Neighbour(1);
+            battle.crossfire.hard = vec![(fight, Hard::Gun, gun)];
+            let hard = tanks.iter().enumerate();
+            let hard = hard.map(|(which, (model, spot))| (fight, Hard::Tank(which, *model), *spot));
+            battle.crossfire.hard.extend(hard);
+            let enemies = tanks.iter().filter(|(model, spot)| {
+                model.side() != ours.side() && spot.distance(tank.spot) <= sight(now)
+            });
+            let away = |spot: &Spot| spot.distance(tank.spot);
+            let nearest = enemies.map(|(_, spot)| away(spot)).min_by(f32::total_cmp);
+            let target = battle.cannon_target(&tank, Some(man), now);
+            match (&target, nearest) {
+                (Some((spot, CannonTarget::Tank(_, which, model))), Some(nearest)) => {
+                    prop_assert!((away(spot) - nearest).abs() < 0.01);
+                    prop_assert_eq!(tanks[*which], (*model, *spot));
+                    prop_assert!(model.side() != ours.side());
+                }
+                (Some((_, CannonTarget::Tank(..))), None) => prop_assert!(false, "nobody is there"),
+                (_, nearest) => prop_assert_eq!(nearest, None),
+            }
+            // The only anti-tank guns are Finnish.
+            if let Some((_, CannonTarget::Gun | CannonTarget::FarGun(_))) = target {
+                prop_assert!(ours.side() == Side::Soviets);
+            }
+        }
+
         #[test]
         fn a_tank_never_catches_up_faster_than_it_drives(
             east in -500.0..500.0f32,
@@ -893,7 +1018,7 @@ mod tests {
             let mut tank = Tank::that_stays(Spot::new(0.0, 0.0), 0);
             tank.goes_with_its_men(Spot::new(east, north));
             tank.keeps_up(steps);
-            proptest::prop_assert!(tank.was.distance(tank.spot) <= DRIVE + 1e-4);
+            prop_assert!(tank.was.distance(tank.spot) <= DRIVE + 1e-4);
         }
     }
 }

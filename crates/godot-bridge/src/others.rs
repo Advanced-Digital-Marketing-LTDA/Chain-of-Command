@@ -2,8 +2,7 @@
 
 use godot::prelude::*;
 use simulation::{
-    Battle, Formation, Hit, Model, Others, Point, Session, Shot, Side, Site, Spot, TankState, War,
-    Weapon,
+    Battle, Formation, Into, Model, Others, Point, Shot, Side, Site, Spot, TankState, War, Weapon,
 };
 
 use crate::land::{drawn, facing};
@@ -52,7 +51,7 @@ impl WarSession {
         around: Vector2,
         within: f32,
     ) -> PackedFloat32Array {
-        let model = if medium { Model::T28 } else { Model::T26 };
+        // The Vickers is what the T-26 was built from.
         let mut parts = Vec::new();
         let own = (self.session.war().battle(), self.session.front().site());
         let close_by = self.real_ones_near(around, within);
@@ -63,7 +62,7 @@ impl WarSession {
                 } else {
                     tank.runs()
                 };
-                if shown && tank.model == model {
+                if shown && (tank.model == Model::T28) == medium {
                     let heading = if turret { tank.turret } else { tank.heading };
                     let at = vector(site.drawn(tank.drawn_at(self.session.part_of_step())));
                     let basis = Basis::from_axis_angle(Vector3::UP, heading + site.turn());
@@ -74,7 +73,7 @@ impl WarSession {
         if !destroyed {
             for it in self.near(around, within) {
                 let tanks = it.tanks_in_it().enumerate();
-                let tanks = tanks.filter(|(tank, _)| it.model_of(*tank) == model);
+                let tanks = tanks.filter(|(tank, _)| (it.model_of(*tank) == Model::T28) == medium);
                 parts.extend(
                     tanks.map(|(_, at)| Transform3D::new(facing(it.faces), drawn(at, 0.0))),
                 );
@@ -82,10 +81,39 @@ impl WarSession {
         } else {
             let under = crate::land::point_under(around.x, around.y);
             let all = self.session.front().wrecks().iter();
-            let near = all.filter(|it| it.model == model && it.at.distance(under) <= within);
+            let near = all
+                .filter(|it| (it.model == Model::T28) == medium && it.at.distance(under) <= within);
             parts.extend(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))));
         }
         buffer(parts.into_iter())
+    }
+
+    /// Where bullets have just struck something hard or the snow, five numbers each: where, how many seconds
+    /// ago, and 0 for snow, 1 for wood and 2 for steel.
+    #[func]
+    fn landings(&self, around: Vector2, within: f32) -> PackedFloat32Array {
+        let part = self.session.part_of_step();
+        let front = self.session.front();
+        let war = self.session.war();
+        let own = std::iter::once((war.battle(), front.site(), war.steps()));
+        let steps = self.session.sector().steps();
+        let near = self.real_ones_near(around, within);
+        let all = own.chain(near.map(|(battle, site)| (battle, site, steps)));
+        let rows = all.flat_map(|(battle, site, now)| {
+            let struck = battle.landings().iter().filter_map(move |it| {
+                let into = match it.into {
+                    Into::Snow => 0.0,
+                    Into::Wood => 1.0,
+                    Into::Steel => 2.0,
+                    Into::Body => return None,
+                };
+                let at = on_the_ground(vector(site.drawn(it.spot)), it.above);
+                let age = (it.age(now) as f32 + part) / War::STEPS_PER_SECOND as f32;
+                Some([at.x, at.y, at.z, age, into])
+            });
+            struck.collect::<Vec<_>>()
+        });
+        rows.flatten().collect()
     }
 
     /// Every shot that can be seen now, eight numbers each: from where, to where, how many seconds ago,
@@ -203,12 +231,9 @@ impl WarSession {
         self.session.front().others(self.session.part_of_step())
     }
 
-    /// Has the player shoot in some way at everyone where they are drawn now.
-    pub fn shoots_among_others(
-        &mut self,
-        shoots: impl FnOnce(&mut Session, &[Formation]) -> Option<Hit>,
-    ) {
+    /// Has the player shoot from above at whoever is drawn there now.
+    pub fn shoots_among_others(&mut self, aim: Spot) {
         let others: Vec<Formation> = self.others_now().collect();
-        shoots(&mut self.session, &others);
+        self.session.shoots(aim, &others);
     }
 }

@@ -1,12 +1,14 @@
 //! What the platoon that is fought man by man writes into the trace. None of this changes anything in the
 //! battle.
 
+use crate::battle::Task;
 use crate::dispatches::Order;
 use crate::morale::Morale;
+use crate::own_men::OwnMan;
 use crate::runners::Message;
 use crate::soldier::SoldierNews;
 use crate::trace::{EventId, Shape, Thing, What, Who};
-use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, Verdict, War};
+use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, SquadTask, Verdict, War};
 
 /// Something that a squad was told and what it told, before a step.
 pub(crate) struct SquadMail {
@@ -104,8 +106,13 @@ impl War {
             self.happens(squad, What::SendsOnAJob(job), day);
             return;
         }
+        if let SoldierNews::ToldToFire(metres) = news {
+            let because = self.under_fire();
+            self.happens(squad, What::TellsToFireAt(metres), because);
+            return;
+        }
         let what = match news {
-            SoldierNews::Sent(_) => unreachable!("handled above"),
+            SoldierNews::Sent(_) | SoldierNews::ToldToFire(_) => unreachable!("handled above"),
             SoldierNews::Done(job) => What::DoesAJob(job),
             SoldierNews::Dodged(job) => What::DodgesAJob(job),
             SoldierNews::Wandered => What::Wanders,
@@ -118,9 +125,54 @@ impl War {
         self.trace.is_also_because(Thing::Deeds(squad), id);
     }
 
+    /// Someone has been seen to hit a man of his own side.
+    pub(crate) fn own_man_was_hit(
+        &mut self,
+        by_the_player: bool,
+        role: Role,
+        what: OwnMan,
+    ) -> Option<EventId> {
+        let who = match role {
+            Role::Finn(squad) => self.trace.squad(squad),
+            // What Soviets do to each other is noted with what becomes of them.
+            Role::Soviet(_) => return None,
+            _ => self.trace.platoon(),
+        };
+        let happened = match what {
+            OwnMan::Accident => What::HitsAnOwnMan,
+            OwnMan::Murder => What::MurdersAnOwnMan,
+        };
+        let id = if by_the_player {
+            self.trace.acts_as_the_player();
+            let id = self.trace.decides(self.steps(), who, happened, []);
+            self.trace.has_acted();
+            id
+        } else {
+            let because = self
+                .trace
+                .why_all([Thing::Fight(self.trace.platoon()), Thing::Day]);
+            self.happens(who, happened, because)
+        };
+        self.trace.is_also_because(Thing::Blows, id);
+        if by_the_player || role == Role::Leader {
+            self.trace.is_also_because(Thing::Deeds(who), id);
+        }
+        Some(id)
+    }
+
     pub(crate) fn player_falls(&mut self, who: Who) {
         let id = self.is_hit(who, What::LeaderFalls);
         self.trace.is_because(Thing::PlayerFell, [id]);
+    }
+
+    /// The player's day ends with the fight that brought the platoon to this.
+    pub(crate) fn answers_for_the_lost_fight(&mut self) {
+        let platoon = self.trace.platoon();
+        let who = self.battle.players_squad();
+        let who = who.map_or(platoon, |squad| self.trace.squad(squad));
+        for id in self.trace.why(Thing::Post(platoon)) {
+            self.trace.is_also_because(Thing::Deeds(who), id);
+        }
     }
 
     /// What the day has done to the player's Standing, and how they are punished.
@@ -156,7 +208,10 @@ impl War {
         let (before, now) = (relations.standing, relations.after(verdict).standing);
         if before != now {
             let id = self.happens(who, What::Stands(before, now), because.iter().copied());
-            because = vec![id];
+            // Nobody is punished for rising. Then it is for what they did.
+            if now < before {
+                because = vec![id];
+            }
         }
         if let Some(punishment) = verdict.punishment {
             self.happens(superior, What::Punishes(who, punishment), because);
@@ -389,6 +444,22 @@ impl War {
         }
     }
 
+    /// The Platoon Leader has told the squads to do something else than this. It is noted once for all of them.
+    pub(crate) fn squads_are_told(&mut self, before: &[Task]) {
+        let now = self.battle.tasks.iter().zip(before);
+        let places = now.filter(|(now, before)| now != before);
+        let Some(there) = places.filter_map(|(now, _)| now.place()).next() else {
+            return;
+        };
+        let platoon = self.trace.platoon();
+        let because = self.trace.why_all([
+            Thing::Order(platoon),
+            Thing::Post(platoon),
+            Thing::Fight(platoon),
+        ]);
+        self.happens(platoon, What::TellsSquad(SquadTask::Hold(there)), because);
+    }
+
     /// Whatever has been said between the player's squad and its Platoon Leader since then.
     pub(crate) fn squad_has_mail(&mut self, before: &SquadMail) {
         let (Some(post), Some(led)) = (self.squad_post(), self.battle.led) else {
@@ -590,6 +661,49 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn whoever_leads_a_platoon_or_squad_that_is_wiped_out_answers_for_the_lost_fight(
+            squad in proptest::option::of(0..4_usize), seed: u64,
+        ) {
+            let mut war = War::new(seed, Post::PlatoonLeader);
+            if let Some(squad) = squad {
+                war.is_followed_by_a_squad(squad, *war.relations(), None);
+            }
+            let who = war.battle.led.map_or(US, |led| Who::Squad(0, 0, led));
+            let lost = cause(&mut war, Thing::Post(US));
+            war.is_wiped_out();
+            let is_theirs = |it: What| matches!(it, What::Stands(..));
+            for id in events(&war, is_theirs) {
+                let stands = war.trace.get(id);
+                prop_assert_eq!(stands.who, who);
+                prop_assert!(stands.causes.contains(&lost));
+            }
+            let has_changed = war.player_verdict().is_some_and(|it| it.standing != 0);
+            prop_assert_eq!(!events(&war, is_theirs).is_empty(), has_changed);
+        }
+
+        #[test]
+        fn squads_that_take_up_another_line_are_told_to_and_those_who_are_there_arent(
+            moved in proptest::collection::vec(any::<bool>(), 4),
+            (x, z) in (-20.0..20.0_f32, 1.0..20.0_f32),
+        ) {
+            let mut war = war();
+            war.takes_up_the_line();
+            let why = cause(&mut war, Thing::Order(US));
+            for (task, moved) in war.battle.tasks.iter_mut().zip(&moved) {
+                if let (true, Some(there)) = (moved, task.place()) {
+                    *task = crate::battle::Task::Hold(crate::Spot::new(there.x + x, there.z + z));
+                }
+            }
+            let told = |war: &War| events(war, |it| matches!(it, What::TellsSquad(_)));
+            let before = told(&war).len();
+            war.takes_up_the_line();
+            let (id, event) = last(&war);
+            let is_told = moved.contains(&true);
+            prop_assert_eq!(told(&war).len() - before, usize::from(is_told));
+            prop_assert!(!is_told || (told(&war).contains(&id) && event.causes == [why]));
+        }
+
         /// Whoever leads a squad answers for it if it runs, and for no other.
         #[test]
         fn squad_leaders_answer_for_their_own_squad(

@@ -334,6 +334,7 @@ impl SquadPost {
     pub(crate) fn roll_call(&self, battle: &Battle, reason_served: bool) -> RollCall {
         let squad = battle.led.expect("the player leads a squad");
         let deed = match self.left {
+            _ if battle.player().has_murdered => Deed::Murdered,
             _ if battle.squad_has_run(squad) => Deed::MenRan,
             None => Deed::Obeyed,
             Some((_, Some(Answer::Improvise))) => Deed::Improvised,

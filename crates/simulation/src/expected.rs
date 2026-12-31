@@ -31,6 +31,7 @@ pub enum Level {
     Company,
     Platoon,
     Squad,
+    Tanks,
     SovietCommander,
     Soviets,
 }
@@ -56,6 +57,7 @@ impl Level {
             Who::Company(_) => Self::Company,
             Who::Platoon(..) => Self::Platoon,
             Who::Squad(..) => Self::Squad,
+            Who::Tanks(_) => Self::Tanks,
             Who::SovietCommander => Self::SovietCommander,
             Who::Soviets(_) => Self::Soviets,
         }
@@ -67,6 +69,7 @@ impl Level {
             Self::Company => "Company",
             Self::Platoon => "Platoon",
             Self::Squad => "Squad",
+            Self::Tanks => "Tank company",
             Self::SovietCommander => "Soviet commander",
             Self::Soviets => "Soviet group",
         }

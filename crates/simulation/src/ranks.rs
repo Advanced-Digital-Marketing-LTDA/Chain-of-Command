@@ -365,7 +365,10 @@ impl Sector {
     fn formation_by_name(&self, (side, number): Who) -> Formation {
         match side {
             Side::Soviets => self.formation_of_soviets(number),
-            Side::Finns => self.formation_of((number / PLATOONS, number % PLATOONS)),
+            Side::Finns => match self.tanks_by_number(number) {
+                Some(company) => self.formation_of_tanks(company),
+                None => self.formation_of((number / PLATOONS, number % PLATOONS)),
+            },
         }
     }
 
@@ -375,7 +378,9 @@ impl Sector {
         let soviets = groups.map(|(number, _)| (Side::Soviets, number));
         let platoons = self.every_platoon().filter(|it| self.platoon(*it).men > 0);
         let finns = platoons.map(|(unit, index)| (Side::Finns, unit * PLATOONS + index));
-        soviets.chain(finns).collect()
+        let tanks = self.tanks_left();
+        let tanks = tanks.map(|company| (Side::Finns, self.number_of_tanks(company)));
+        soviets.chain(finns).chain(tanks).collect()
     }
 }
 
@@ -848,9 +853,13 @@ impl Front {
     pub(crate) fn others_lose(&mut self, hit: Hit) {
         let shooter = trace::Who::Platoon(self.platoon.0, self.platoon.1);
         self.sector.trace.acts_as_the_player();
-        let shot = self.sector.decides(shooter, What::ShootsAt(hit.number));
+        let what = match hit.side {
+            Side::Finns => What::HitsAnOwnMan,
+            Side::Soviets => What::ShootsAt(hit.number),
+        };
+        let shot = self.sector.decides(shooter, what);
         self.sector.trace.has_acted();
-        let who = (Side::Soviets, hit.number);
+        let who = (hit.side, hit.number);
         let mut person = Person::default();
         let all = if hit.had_run {
             &mut self.runaways
@@ -865,8 +874,14 @@ impl Front {
         if hit.had_run {
             // His group has lost him already.
             self.runaways.retain(|rank| !rank.men.is_empty());
+            let is_soviet = hit.side == Side::Soviets;
             self.sector
-                .lie_where_they_fell(std::iter::once((true, person, hit.at)));
+                .lie_where_they_fell(std::iter::once((is_soviet, person, hit.at)));
+            return;
+        }
+        if hit.side == Side::Finns {
+            let platoon = (hit.number / PLATOONS, hit.number % PLATOONS);
+            self.sector.finn_falls(platoon, (person, hit.at), &[shot]);
             return;
         }
         let of_a_neighbour = |it: &&mut crate::Neighbour| it.who().contains(&who);

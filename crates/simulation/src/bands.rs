@@ -5,12 +5,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{
-    ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, STORM,
+    ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, REAR, STORM,
     STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon, pace,
 };
 use crate::footwork::{FASTEST, March, gets_down, own};
+use crate::heavy_fire::sight;
+use crate::jobs::Craft;
 use crate::morale::Morale;
-use crate::neighbours::{Fight, Harm};
+use crate::neighbours::{self, Fight, Harm};
 use crate::nerves::Nerves;
 use crate::ranks::{Places, left_in};
 use crate::squad_drill::Leads;
@@ -46,6 +48,26 @@ const LEAST: f32 = pace(0.2);
 enum Who {
     Soviets(usize),
     Finns(usize, usize),
+    /// A Finnish tank company, by its number and its number among all Finns.
+    Tanks(usize, usize),
+}
+
+impl Who {
+    /// Tanks reach far, so they are real as soon as the fights around the player are. They also are
+    /// wherever they can reach one of those fights.
+    fn is_real_within(self) -> f32 {
+        match self {
+            Self::Tanks(..) => neighbours::REAL_WITHIN,
+            Self::Soviets(_) | Self::Finns(..) => REAL_WITHIN,
+        }
+    }
+
+    fn is_real_until(self) -> f32 {
+        match self {
+            Self::Tanks(..) => neighbours::REAL_UNTIL,
+            Self::Soviets(_) | Self::Finns(..) => REAL_UNTIL,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,6 +113,7 @@ impl Band {
         match self.who {
             Who::Soviets(group) => (Side::Soviets, group),
             Who::Finns(unit, index) => (Side::Finns, unit * PLATOONS + index),
+            Who::Tanks(_, number) => (Side::Finns, number),
         }
     }
 
@@ -102,7 +125,7 @@ impl Band {
         land: Land,
         group: usize,
         formation: &Formation,
-        morale: Morale,
+        (morale, gunners): (Morale, Craft),
         random: &mut SeededRandom,
     ) -> Self {
         let mut battle = Battle::new(random);
@@ -118,7 +141,7 @@ impl Band {
             chases: true,
             was_at: formation.at,
         };
-        band.fills_up(formation, morale, random);
+        band.fills_up(formation, (morale, gunners), random);
         band
     }
 
@@ -153,6 +176,40 @@ impl Band {
         match self.who {
             Who::Soviets(group) => trace::Who::Soviets(group),
             Who::Finns(unit, platoon) => trace::Who::Platoon(unit, platoon),
+            Who::Tanks(company, _) => trace::Who::Tanks(company),
+        }
+    }
+
+    /// A band of tanks without any men.
+    fn of_tanks(land: Land, who: Who, formation: &Formation, random: &mut SeededRandom) -> Self {
+        let mut battle = Battle::new(random);
+        battle.fighters.truncate(1);
+        battle.fighters[0].is_nobody();
+        let mut band = Self {
+            who,
+            site: Site::in_the_country(land, formation.at, formation.faces),
+            battle,
+            looks_at: None,
+            is_alarmed: false,
+            ways: Vec::new(),
+            chases: false,
+            was_at: formation.at,
+        };
+        band.battle.works = crate::Works::on(band.site);
+        band.has_its_tanks(formation);
+        band
+    }
+
+    /// As many tanks are here as the sector has left.
+    fn has_its_tanks(&mut self, formation: &Formation) {
+        self.battle.tanks.truncate(formation.tanks);
+        let tanks = formation.tanks_in_it().map(|at| self.site.spot(at));
+        for spot in tanks.skip(self.battle.tanks.len()).collect::<Vec<_>>() {
+            let tank = Tank::that_stays(spot, 0);
+            self.battle.tanks.push(match self.who {
+                Who::Tanks(..) => tank.is_finnish(),
+                Who::Soviets(_) | Who::Finns(..) => tank,
+            });
         }
     }
 
@@ -172,13 +229,18 @@ impl Band {
     }
 
     /// The first who is really there.
-    /// Where its men begin. A band of Soviets has a leader who is nobody.
+    /// Where its men begin. A band of Soviets or tanks has a leader who is nobody.
     pub(crate) fn first(&self) -> usize {
-        usize::from(matches!(self.who, Who::Soviets(_)))
+        usize::from(!matches!(self.who, Who::Finns(..)))
     }
 
     /// As many are here as the sector has left, each with his place there.
-    fn fills_up(&mut self, formation: &Formation, morale: Morale, random: &mut SeededRandom) {
+    fn fills_up(
+        &mut self,
+        formation: &Formation,
+        (morale, gunners): (Morale, Craft),
+        random: &mut SeededRandom,
+    ) {
         let first = self.first();
         self.battle.works = crate::Works::on(self.site);
         self.battle.fighters.truncate(first + formation.men);
@@ -194,16 +256,12 @@ impl Band {
             }
             let mut soviet = Fighter::new(Role::Soviet(0), spot, 0);
             soviet.is_a_soviet(man, (leads, led.drill(experience)), experience, random);
+            if soviet.kit.arm.is_automatic() {
+                soviet.craft = gunners;
+            }
             self.battle.fighters.push(soviet);
         }
-        self.battle.tanks.truncate(formation.tanks);
-        let tanks: Vec<Spot> = formation
-            .tanks_in_it()
-            .map(|at| self.site.spot(at))
-            .collect();
-        for spot in tanks.into_iter().skip(self.battle.tanks.len()) {
-            self.battle.tanks.push(Tank::that_stays(spot, 0));
-        }
+        self.has_its_tanks(formation);
     }
 
     /// Everyone belongs where the sector has him now, and goes there in his own way.
@@ -255,6 +313,8 @@ impl Band {
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         self.battle.sees_the_clock(now);
+        self.battle.bullets_fly(now, random);
+        self.battle.own_men_were_hit(&mut Vec::new());
         self.battle.shots_fade(now);
         if self.looks_around(now) {
             self.sees_who_is_there(now, random);
@@ -272,6 +332,7 @@ impl Band {
             battle.fight_strangers_hand_to_hand(LOOKS_EVERY, now, random);
             battle.squad_leaders_throw(now, random);
             battle.tend_the_wounded(now);
+            battle.gunners_get_assistants();
         }
         self.battle.grenades_burst(now, random);
     }
@@ -346,6 +407,11 @@ impl Battle {
             let mut man = self.fighters[index];
             man.was = man.spot;
             self.fighters[index] = man;
+            if man.is_led_away() && !man.fallen {
+                man.move_towards(Spot::new(man.spot.x, man.goal.z + REAR), MARCH);
+                self.fighters[index] = man;
+                continue;
+            }
             if !man.can_fight() {
                 continue;
             }
@@ -450,34 +516,38 @@ impl Front {
         let groups = (0..self.sector.soviets().len()).map(Who::Soviets);
         let platoons = self.sector.every_platoon();
         let platoons = platoons.map(|(unit, index)| Who::Finns(unit, index));
-        for who in groups.chain(platoons).collect::<Vec<_>>() {
+        let tanks = self.sector.tanks_left();
+        let tanks = tanks.map(|it| Who::Tanks(it, self.sector.number_of_tanks(it)));
+        for who in groups.chain(platoons).chain(tanks).collect::<Vec<_>>() {
             if self.bands.iter().any(|band| band.who == who) {
                 continue;
             }
-            let Some(formation) = self.free_formation(who, REAL_WITHIN) else {
+            let Some(formation) = self.free_formation(who, who.is_real_within()) else {
                 continue;
             };
             let mut new = match who {
                 Who::Soviets(group) => {
-                    let morale = self.sector.soviets()[group].morale;
-                    Band::of_soviets(
-                        self.sector.land,
-                        group,
-                        &formation,
-                        morale,
-                        &mut self.random,
-                    )
+                    let its = &self.sector.soviets()[group];
+                    let knows = (its.morale, its.gunners.craft);
+                    Band::of_soviets(self.sector.land, group, &formation, knows, &mut self.random)
+                }
+                Who::Tanks(..) => {
+                    Band::of_tanks(self.sector.land, who, &formation, &mut self.random)
                 }
                 Who::Finns(unit, index) => {
                     let company = &self.sector.units()[unit];
-                    let nerves = Nerves::new(company.platoons()[index].morale, company.regard.fear);
-                    Band::of_finns(
+                    let its = &company.platoons()[index];
+                    let nerves = Nerves::new(its.morale, company.regard.fear);
+                    let mut band = Band::of_finns(
                         self.sector.land,
                         (unit, index),
                         &formation,
                         nerves,
                         &mut self.random,
-                    )
+                    );
+                    band.battle
+                        .knows_its_jobs(its.gunners.craft, its.on_the_radio);
+                    band
                 }
             };
             new.was_at = self.was_at(new.name()).unwrap_or(formation.at);
@@ -489,7 +559,7 @@ impl Front {
 
     /// Goes on with a band as the sector has it now, or lets it go.
     fn keeps(&mut self, mut band: Band) {
-        let formation = self.free_formation(band.who, REAL_UNTIL);
+        let formation = self.free_formation(band.who, band.who.is_real_until());
         let is_busy = band.is_alarmed;
         if let Who::Soviets(group) = band.who {
             let waits = self.met == Some(group) && self.awaits_a_wave();
@@ -511,8 +581,13 @@ impl Front {
         }
         match band.who {
             Who::Soviets(group) => {
-                let morale = self.sector.soviets()[group].morale;
-                band.fills_up(&formation, morale, &mut self.random);
+                let its = &self.sector.soviets()[group];
+                let knows = (its.morale, its.gunners.craft);
+                band.fills_up(&formation, knows, &mut self.random);
+                band.follows(&formation, &self.around(&formation));
+            }
+            Who::Tanks(..) => {
+                band.has_its_tanks(&formation);
                 band.follows(&formation, &self.around(&formation));
             }
             Who::Finns(..) if band.battle.fighters.len() < formation.men => {
@@ -536,6 +611,10 @@ impl Front {
                 let is_free = its.is_there() && (!its.fights || waits);
                 is_free.then(|| self.formation((Side::Soviets, group)))?
             }
+            Who::Tanks(company, _) => {
+                let is_left = self.sector.tank_companies[company].tanks > 0;
+                is_left.then(|| self.sector.formation_of_tanks(company))?
+            }
             Who::Finns(unit, index) => {
                 let its = self.sector.platoon((unit, index));
                 let is_free = its.men > 0 && !its.by_hand && !its.is_fighting() && !its.flees;
@@ -543,14 +622,18 @@ impl Front {
                 needed.then(|| self.sector.formation_of((unit, index)))?
             }
         };
-        (self.away_from_the_player(&formation) <= within).then_some(formation)
+        // Tanks shoot at whoever fights man by man, and only real ones can hit him or be hit by him.
+        let shoots_there = matches!(who, Who::Tanks(..))
+            && self.fights_close_to(formation.at, sight(self.sector.steps()));
+        (shoots_there || self.away_from_the_player(&formation) <= within).then_some(formation)
     }
 
     pub(crate) fn bands_go_on(&mut self) {
         self.bands_lose_their_fallen();
         let now = self.sector.steps();
         for index in 0..self.bands.len() {
-            if self.bands[index].looks_around(now) {
+            let band = &self.bands[index];
+            if band.looks_around(now) || band.battle.bullets_in_the_air() > 0 {
                 self.sees_strangers(Fight::Band(index));
             }
             self.band_hears(index, now);
@@ -607,6 +690,7 @@ impl Front {
                         self.sector
                             .soviet_falls(group, man - first, (person, at), &because);
                     }
+                    Who::Tanks(..) => {}
                     Who::Finns(unit, platoon) => {
                         let mut because = self.sector.soviets_there(at);
                         because.extend(&shells);
@@ -623,10 +707,17 @@ impl Front {
             tanks.retain(Tank::runs);
             let lost = before - tanks.len();
             self.bands[index].battle.tanks = theirs;
-            if let Who::Soviets(group) = who {
-                let at = self.sector.soviets()[group].at;
-                let because = self.sector.finns_who_meet(group, at);
-                self.sector.tanks_are_lost(group, lost, &because);
+            match who {
+                Who::Soviets(group) => {
+                    let at = self.sector.soviets()[group].at;
+                    let mut because = self.sector.finns_who_meet(group, at);
+                    because.extend(&shells);
+                    self.sector.tanks_are_lost(group, lost, &because);
+                }
+                Who::Tanks(company, _) if lost > 0 => {
+                    self.sector.tank_company_loses(company, lost, &shells);
+                }
+                Who::Tanks(..) | Who::Finns(..) => {}
             }
         }
         let sector = &mut self.sector;
@@ -661,10 +752,13 @@ impl Front {
         if let Who::Soviets(group) = band.who {
             self.sector.is_busy(group, false);
         }
+        // Whatever their gunners have learned here they still know.
+        self.sector.gunners_know(band.who(), &band.battle);
         let [soviets, finns] = left_in(&band.battle, &band.site);
         let its = match band.who {
             Who::Soviets(_) => soviets,
             Who::Finns(..) => finns,
+            Who::Tanks(..) => soviets,
         };
         self.go_back_to_the_ranks(band.name(), its);
     }
@@ -672,12 +766,14 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::day::NOON;
     use crate::ground::LINE;
     use crate::soviets::Doing;
     use crate::terrain::Point;
-    use crate::{Command, Look};
+    use crate::{Command, Look, What};
 
     const SQUAD: usize = 1;
     const MINUTE: usize = steps_in(60) as usize;
@@ -819,7 +915,7 @@ mod tests {
             pitch: 1.0,
             sights: true,
         };
-        front.fires(up, &[]);
+        front.fires(up);
         assert!(is_seen(&mut front));
     }
 
@@ -875,7 +971,7 @@ mod tests {
             pitch: 1.0,
             sights: true,
         };
-        front.fires(up, &[]);
+        front.fires(up);
         for _ in 0..MINUTE {
             front.step();
         }
@@ -1008,6 +1104,159 @@ mod tests {
         assert_eq!(men.len(), before.len());
         for (man, before) in men.iter().zip(before) {
             assert!(man.spot.distance(before) < 1.0);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 6, ..Default::default() })]
+
+        #[test]
+        fn only_whoever_has_murdered_one_of_his_own_is_led_to_the_rear(
+            seed in 0..1_000_u64,
+            who in any::<prop::sample::Index>(),
+            minutes in 1..5_usize,
+        ) {
+            let mut front = behind_the_lines(seed, 200.0);
+            let band = &mut front.bands[0];
+            let looks = band.site.facing();
+            let who = band.first() + who.index(band.battle.fighters.len() - band.first());
+            band.battle.fighters[who].has_murdered = true;
+            let ahead = |band: &Band, man: usize| {
+                let at = band.site.point(band.battle.fighters[man].spot);
+                at.east * looks.sin() + at.north * looks.cos()
+            };
+            let men = band.first()..band.battle.fighters.len();
+            for man in men.clone() {
+                let man = &mut band.battle.fighters[man];
+                man.goal = man.spot;
+            }
+            let before: Vec<f32> = men.clone().map(|man| ahead(band, man)).collect();
+            for now in 0..(minutes * MINUTE) as u64 {
+                band.battle.a_band_moves(&[], now);
+            }
+            for (man, before) in men.zip(before) {
+                let back = before - ahead(band, man);
+                prop_assert_eq!(back > 10.0, man == who, "man {} went {} metres back", man, back);
+            }
+        }
+
+        #[test]
+        fn machine_gunners_know_their_job_as_well_as_their_group_does(
+            seed in 0..1_000_u64,
+            (some, more) in (10..40_usize, 1..50_usize),
+            did in (0..200_usize, 0..200_usize),
+        ) {
+            let craft = |bursts: usize| {
+                let mut craft = Craft::NEW;
+                (0..bursts).for_each(|_| craft.fires_a_burst());
+                craft
+            };
+            let (at_first, later) = (craft(did.0), craft(did.1));
+            let mut front = behind_the_lines(seed, 60.0);
+            front.bands.clear();
+            let group = &mut front.sector.army.groups[0];
+            (group.men, group.gunners.craft) = (some, at_first);
+            front.looks_for_bands();
+            let gunners = |front: &Front| -> Vec<Craft> {
+                let men = front.bands[0].battle.fighters.iter();
+                let men = men.filter(|man| man.role.is_soviet() && man.kit.arm.is_automatic());
+                men.map(|man| man.craft).collect()
+            };
+            let first = gunners(&front);
+            prop_assert!(!first.is_empty() && first.iter().all(|craft| *craft == at_first));
+            // Whoever joins them knows what the group knows by then.
+            let group = &mut front.sector.army.groups[0];
+            (group.men, group.gunners.craft) = (some + more, later);
+            let band = front.bands.remove(0);
+            front.keeps(band);
+            let now = gunners(&front);
+            prop_assert_eq!(&now[..first.len()], &first[..]);
+            prop_assert!(now[first.len()..].iter().all(|craft| *craft == later));
+        }
+
+        #[test]
+        fn a_group_knows_what_its_machine_gunners_have_learned_close_to_the_player(
+            seed in 0..1_000_u64,
+            did in 0..200_usize,
+            bursts in 1..200_usize,
+        ) {
+            let front = behind_the_lines(seed, 60.0);
+            let mut before = Craft::NEW;
+            (0..did).for_each(|_| before.fires_a_burst());
+            let goes_back = |bursts: usize| {
+                let mut front = front.clone();
+                let battle = &mut front.bands[0].battle;
+                let gunners = (0..battle.fighters.len())
+                    .filter(|man| battle.fighters[*man].kit.arm.is_automatic());
+                for gunner in gunners.collect::<Vec<_>>() {
+                    battle.fighters[gunner].craft = before;
+                    (0..bursts).for_each(|_| battle.gunner_learns(gunner));
+                }
+                front.band_goes_back(0);
+                front.sector.army.groups[0].gunners.craft
+            };
+            let (idle, busy) = (goes_back(0), goes_back(bursts));
+            prop_assert!((idle.does() - before.does()).abs() < 0.001);
+            prop_assert!(busy > idle);
+        }
+
+        /// Close to the player tanks fight each other one by one, and further off they are calculated.
+        /// Either way the sector knows what comes of it, and why.
+        #[test]
+        fn real_tanks_stop_each_other_and_the_sector_knows_why(
+            seed: u64,
+            finns in 5..15_usize,
+            soviets in 5..15_usize,
+            metres in 50.0..500.0_f32,
+        ) {
+            let mut front = Front::of_a_squad_leader(seed).without_soviets_at(NOON);
+            front.step();
+            let player = front.war.battle().player().spot;
+            let ahead = |metres: f32| Spot::new(player.x, player.z - metres);
+            let at = front.site.point(ahead(100.0));
+            front.sector.is_lent_tanks(finns, at.into());
+            let there = front.site.point(ahead(100.0 + metres));
+            let group = &mut front.sector.army.groups[0];
+            (group.tanks, group.at) = (soviets, there);
+            (group.doing, group.guards) = (Doing::Waiting(u64::MAX), false);
+            front.sector.group_fares(0, &[]);
+            let left = |front: &Front| {
+                [front.sector.tank_companies[0].tanks, front.sector.army.groups[0].tanks]
+            };
+            let mut before = left(&front);
+            for _ in 0..60 {
+                for _ in 0..UnitBattle::PIECE {
+                    front.step();
+                }
+                let now = left(&front);
+                prop_assert!(now[0] <= before[0] && now[1] <= before[1]);
+                for (band, left) in [(Side::Finns, now[0]), (Side::Soviets, now[1])] {
+                    let number = if band == Side::Finns { front.sector.number_of_tanks(0) } else { 0 };
+                    let real = front.bands.iter().find(|it| it.name() == (band, number));
+                    let run = real.map(|it| it.battle.tanks.iter().filter(|tank| tank.runs()).count());
+                    // The sector counts them every five seconds.
+                    prop_assert!(run.is_none_or(|run| run <= left));
+                }
+                before = now;
+            }
+            prop_assert!(before[0] < finns || before[1] < soviets, "{:?}", before);
+            for by in [trace::Who::Tanks(0), trace::Who::Soviets(0)] {
+                let fires = |event: &trace::Happening| {
+                    event.who == by && matches!(event.what, What::TanksFireAt(_))
+                };
+                prop_assert!(front.sector.trace.all().any(|(_, event)| fires(event)), "{:?}", by);
+            }
+            // Everyone else was sent away without a reason to set this up.
+            let is_about_tanks = |event: &trace::Happening| {
+                let is_lost = matches!(event.what, What::Fares { tanks, .. } if tanks < 0);
+                let is_fire = matches!(event.what, What::TanksFireAt(_) | What::TanksShell(_));
+                is_lost && matches!(event.who, trace::Who::Soviets(0))
+                    || is_fire
+                    || matches!(event.who, trace::Who::Tanks(_))
+            };
+            let unexpected = crate::unexpected(&front.sector.trace);
+            let unexpected: Vec<_> = unexpected.filter(|it| is_about_tanks(it.1)).collect();
+            prop_assert!(unexpected.is_empty(), "{:?}", unexpected);
         }
     }
 }

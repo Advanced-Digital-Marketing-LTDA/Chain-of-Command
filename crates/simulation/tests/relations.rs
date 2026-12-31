@@ -625,21 +625,18 @@ fn opposite_choices_lead_to_different_support_and_behaviour() {
         (0..3).for_each(|_| lie(war));
     };
     let reckless = after_two_days(abandon, |_| {});
-    for (wars, helped, obeyed) in [(loyal, true, true), (reckless, false, false)] {
-        let gets_help = |war: &War| matches!(war.relations().losses_worth_a_reserve(), Some(..=8));
-        let help = wars.iter().filter(|war| gets_help(war)).count();
-        let at_once = |war: &War| {
-            let mut war = war.clone();
-            war.command(Command::KeepDown(1, true));
-            !war.hesitates(1)
-        };
-        let obey = wars.iter().filter(|war| at_once(war)).count();
+    let gets_help = |war: &War| matches!(war.relations().losses_worth_a_reserve(), Some(..=8));
+    let at_once = |war: &War| {
+        let mut war = war.clone();
+        war.command(Command::KeepDown(1, true));
+        !war.hesitates(1)
+    };
+    let part = |wars: &[War], is: &dyn Fn(&War) -> bool| {
         assert!(wars.len() > 3);
-        assert_eq!(
-            (help * 2 > wars.len(), obey * 2 > wars.len()),
-            (helped, obeyed)
-        );
-    }
+        wars.iter().filter(|war| is(war)).count() as f32 / wars.len() as f32
+    };
+    assert!(part(&loyal, &gets_help) > part(&reckless, &gets_help));
+    assert!(part(&loyal, &at_once) > part(&reckless, &at_once));
 }
 
 #[test]

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Spot, pace};
+use crate::own_men::OwnMan;
 use crate::relations::{LOW, MOST};
 use crate::tank::DRIVE;
 use crate::war::steps_in;
@@ -32,6 +33,8 @@ const DOES_A_JOB: i32 = 5;
 const DODGES_A_JOB: i32 = -10;
 const WANDERS: i32 = -5;
 const RUNS: i32 = -20;
+const HITS_AN_OWN_MAN: i32 = -5;
+const MURDERS: i32 = -30;
 const STAYED_AND_OBEYED: i32 = 5;
 
 /// A job that a Squad Leader gives one man.
@@ -60,7 +63,10 @@ pub struct SoldierDay {
     pub done: usize,
     pub dodged: usize,
     pub wandered: usize,
+    /// Men of his own side he was seen to hit by accident.
+    pub accidents: usize,
     pub ran: bool,
+    pub murdered: bool,
 }
 
 /// The player as a soldier.
@@ -73,8 +79,31 @@ pub struct SoldierPost {
     /// Whether this time away has been counted.
     is_missed: bool,
     pub(crate) day: SoldierDay,
+    /// What the Squad Leader has called out last about the enemy he has them fire at.
+    called: Option<Call>,
     pub(crate) verdict: Option<Verdict>,
 }
+
+/// How far away the Squad Leader thinks the enemy is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Call {
+    /// What he said, in metres.
+    metres: i32,
+    /// How far it really was.
+    was: f32,
+    at: u64,
+}
+
+/// A Squad Leader has his men fire at enemies up to this far away, and is heard this far, in metres.
+const FIRES_WITHIN: f32 = 400.0;
+const HEARD_WITHIN: f32 = 40.0;
+/// How far wrong someone is at most who can't judge distances at all, as a share of the distance.
+const MISJUDGES: f32 = 0.5;
+/// He says it in steps of so many metres.
+const IN_STEPS_OF: i32 = 50;
+/// He says it again once the enemy is this much closer or further away, but no sooner than this.
+const SOMEWHERE_ELSE: f32 = 75.0;
+const CALLS_AGAIN_AFTER: u64 = steps_in(15);
 
 /// What happened to a soldier on a step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +113,15 @@ pub(crate) enum SoldierNews {
     Dodged(JobKind),
     Wandered,
     Ran,
+    /// Told to fire at an enemy who is about so many metres away.
+    ToldToFire(i32),
+}
+
+/// What a Squad Leader who judges distances this well, from 0 to 1, says about an enemy so far away.
+fn calls_out(metres: f32, judges: f32, random: &mut SeededRandom) -> i32 {
+    let wrong_by = MISJUDGES * (1.0 - judges) * random.between(-1.0, 1.0);
+    let steps = (metres * (1.0 + wrong_by) / IN_STEPS_OF as f32).round() as i32;
+    steps.max(1) * IN_STEPS_OF
 }
 
 /// The chance that a job falls to the player rather than to another man. Those in bad standing get them.
@@ -106,6 +144,7 @@ impl SoldierPost {
             away_since: None,
             is_missed: false,
             day: SoldierDay::default(),
+            called: None,
             verdict: None,
         }
     }
@@ -134,6 +173,11 @@ impl SoldierPost {
         self.day
     }
 
+    /// How far away the enemy is, as the Squad Leader has called it out, while he sees one.
+    pub fn told_to_fire_at(&self) -> Option<i32> {
+        self.called.map(|call| call.metres)
+    }
+
     pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
         if let Some(job) = &mut self.job {
             job.to = from.moved(job.to, to);
@@ -146,13 +190,17 @@ impl SoldierPost {
             done,
             dodged,
             wandered,
+            accidents,
             ran,
+            murdered,
         } = self.day;
         let times = |many: usize, each: i32| many.min(MOST as usize) as i32 * each;
         let did = times(done, DOES_A_JOB)
             + times(dodged, DODGES_A_JOB)
             + times(wandered, WANDERS)
-            + if ran { RUNS } else { 0 };
+            + times(accidents, HITS_AN_OWN_MAN)
+            + if ran { RUNS } else { 0 }
+            + if murdered { MURDERS } else { 0 };
         (self.relations.standing + did).clamp(0, MOST)
     }
 
@@ -174,6 +222,7 @@ impl SoldierPost {
         }
         self.goes_on_the_job(battle, now, &mut news);
         self.is_missed_by_the_squad(battle, now, &mut news);
+        self.is_told_to_fire(battle, now, random, &mut news);
         let is_a_fight = battle.attack_underway();
         if is_a_fight {
             self.next_job_at = self.next_job_at.min(now + JOB_EVERY.end());
@@ -188,6 +237,14 @@ impl SoldierPost {
             self.may_be_sent(battle, now, random, &mut news);
         }
         news
+    }
+
+    /// The others have seen him hit a man of his own side.
+    pub(crate) fn has_hit_an_own_man(&mut self, what: OwnMan) {
+        match what {
+            OwnMan::Accident => self.day.accidents += 1,
+            OwnMan::Murder => self.day.murdered = true,
+        }
     }
 
     fn goes_on_the_job(&mut self, battle: &mut Battle, now: u64, news: &mut Vec<SoldierNews>) {
@@ -237,6 +294,34 @@ impl SoldierPost {
         } else {
             self.job = Some(job);
         }
+    }
+
+    /// The Squad Leader has his men fire at an enemy, and calls out how far away he thinks they are. He does
+    /// it again once they are somewhere else.
+    fn is_told_to_fire(
+        &mut self,
+        battle: &Battle,
+        now: u64,
+        random: &mut SeededRandom,
+        news: &mut Vec<SoldierNews>,
+    ) {
+        let Some((metres, judges)) = battle.squad_leader_fires_at() else {
+            self.called = None;
+            return;
+        };
+        let is_news = |call: Call| {
+            now >= call.at + CALLS_AGAIN_AFTER && (metres - call.was).abs() >= SOMEWHERE_ELSE
+        };
+        if !self.called.is_none_or(is_news) {
+            return;
+        }
+        let said = calls_out(metres, judges, random);
+        self.called = Some(Call {
+            metres: said,
+            was: metres,
+            at: now,
+        });
+        news.push(SoldierNews::ToldToFire(said));
     }
 
     fn is_missed_by_the_squad(&mut self, battle: &Battle, now: u64, news: &mut Vec<SoldierNews>) {
@@ -311,15 +396,17 @@ impl SoldierPost {
         battle.player_is_on_a_job(false);
     }
 
-    /// The day is over. Only a day with a fault is punished, and only in bad standing. Whoever ran may then
-    /// be executed for it.
+    /// The day is over. Only a day with a fault is punished, and only in bad standing. Whoever ran or
+    /// murdered someone may then be executed for it.
     pub(crate) fn is_judged(&mut self, random: &mut SeededRandom) -> Verdict {
         let clean = self.roll_call().deed == Deed::Obeyed;
         let bonus = if clean { STAYED_AND_OBEYED } else { 0 };
         let after = (self.standing() + bonus).clamp(0, MOST);
         let punishment = if clean || after >= LOW {
             None
-        } else if self.day.ran && random.chance((LOW - after) as f32 / LOW as f32) {
+        } else if (self.day.ran || self.day.murdered)
+            && random.chance((LOW - after) as f32 / LOW as f32)
+        {
             Some(Punishment::Execution)
         } else {
             Some(Punishment::Warning)
@@ -334,7 +421,9 @@ impl SoldierPost {
     }
 
     pub(crate) fn roll_call(&self) -> RollCall {
-        let deed = if self.day.ran {
+        let deed = if self.day.murdered {
+            Deed::Murdered
+        } else if self.day.ran {
             Deed::Ran
         } else if self.day.wandered > 0 || self.day.dodged > 0 {
             Deed::Wandered
@@ -372,6 +461,8 @@ pub struct Duty {
     pub task: SquadTask,
     pub keeps_down: bool,
     pub holds_fire: bool,
+    /// How far away the enemy is at whom they should fire, as the Squad Leader judges it, in metres.
+    pub fires_at: Option<i32>,
 }
 
 impl Battle {
@@ -388,6 +479,23 @@ impl Battle {
 
     pub(crate) fn others_of_the_players_squad(&self) -> Option<Spot> {
         self.others_of(self.players_squad()?, self.player_index())
+    }
+
+    /// How far away the enemy is at whom the player's Squad Leader has them fire, if he sees one and is close
+    /// enough to be heard, and how well he judges it.
+    fn squad_leader_fires_at(&self) -> Option<(f32, f32)> {
+        let squad = self.players_squad()?;
+        let leader = self.fighters[self.squad_leader(squad)?];
+        let is_heard = leader.spot.distance(self.player().spot) <= HEARD_WITHIN;
+        if self.holds_fire[squad] || self.down[squad] || !is_heard {
+            return None;
+        }
+        let own = self.nearest_enemy(leader.role, leader.spot);
+        let own = own.map(|enemy| self.fighters[enemy].spot.distance(leader.spot));
+        let stranger = self.nearest_stranger(false, leader.spot, |_| true);
+        let nearest = own.into_iter().chain(stranger.map(|(_, away)| away));
+        let nearest = nearest.min_by(f32::total_cmp)?;
+        (nearest <= FIRES_WITHIN).then(|| (nearest, leader.judges_distances()))
     }
 
     /// The tank that still runs nearest to this place.
@@ -749,6 +857,63 @@ mod tests {
         }
 
         #[test]
+        fn the_better_a_squad_leader_judges_the_closer_he_comes(
+            metres in 100.0..FIRES_WITHIN,
+            (worse, better) in (0.0..=1.0_f32, 0.0..=1.0_f32).prop_map(|(a, b)| (a.min(b), a.max(b))),
+            seed in any::<u64>(),
+        ) {
+            let rounding = IN_STEPS_OF as f32 / 2.0 + 0.1;
+            let wrong_by = |judges| {
+                let said = calls_out(metres, judges, &mut SeededRandom::new(seed));
+                prop_assert!(said > 0 && said % IN_STEPS_OF == 0);
+                Ok((said as f32 - metres).abs())
+            };
+            prop_assert!(wrong_by(1.0)? <= rounding);
+            prop_assert!(wrong_by(better)? <= wrong_by(worse)? + 2.0 * rounding);
+            prop_assert!(wrong_by(worse)? <= metres * MISJUDGES * (1.0 - worse) + rounding);
+            // Someone who can't judge at all is sometimes far off.
+            let said = (0..200).map(|seed| calls_out(metres, 0.0, &mut SeededRandom::new(seed)));
+            prop_assert!(said.into_iter().any(|it| (it as f32 - metres).abs() > metres * 0.2 - rounding));
+        }
+
+        #[test]
+        fn he_calls_out_only_while_they_fire_at_someone_and_he_is_heard(
+            battle in platoon(),
+            metres in 50.0..600.0_f32,
+            leader_stands in 0.0..80.0_f32,
+            (holds_fire, keeps_down, comes_closer) in any::<(bool, bool, bool)>(),
+        ) {
+            prop_assume!((metres - FIRES_WITHIN).abs() > 1.0 && (leader_stands - HEARD_WITHIN).abs() > 1.0);
+            let calls = |battle: &Battle, post: &mut SoldierPost, now| {
+                let news = post.step(&mut battle.clone(), now, &mut SeededRandom::new(now));
+                news.iter().filter(|it| matches!(it, SoldierNews::ToldToFire(_))).count()
+            };
+            let mut post = of_standing(MOST, 0);
+            post.next_job_at = u64::MAX;
+            let mut battle = battle;
+            let leader = battle.squad_leader(SQUAD).expect("he has just come");
+            battle.fighters[leader].spot = away(leader_stands);
+            // Nobody is there yet.
+            prop_assert_eq!(calls(&battle, &mut post, 0), 0);
+            let there = |metres| Spot::new(away(leader_stands).x, HERE.z - metres);
+            battle.fighters.push(crate::Fighter::new(Role::Soviet(0), there(metres), 0));
+            (battle.holds_fire[SQUAD], battle.down[SQUAD]) = (holds_fire, keeps_down);
+            let fires = metres < FIRES_WITHIN && leader_stands < HEARD_WITHIN && !holds_fire && !keeps_down;
+            prop_assert_eq!(calls(&battle, &mut post, 1), usize::from(fires));
+            prop_assert_eq!(post.told_to_fire_at().is_some(), fires);
+            // He says it again only once it isn't true any more, and not at once.
+            let enemy = battle.fighters.len() - 1;
+            let moved = if comes_closer { SOMEWHERE_ELSE + 1.0 } else { SOMEWHERE_ELSE / 2.0 };
+            battle.fighters[enemy].spot = there((metres - moved).abs());
+            prop_assume!(metres > 2.0 * SOMEWHERE_ELSE);
+            if fires {
+                prop_assert_eq!(calls(&battle, &mut post, 2), 0);
+                let later = 1 + CALLS_AGAIN_AFTER;
+                prop_assert_eq!(calls(&battle, &mut post, later), usize::from(comes_closer));
+            }
+        }
+
+        #[test]
         fn nobody_is_sent_who_has_a_job_already_or_whose_squad_has_no_leader(
             mut battle in platoon(),
             has_a_job in any::<bool>(),
@@ -845,15 +1010,18 @@ mod tests {
         fn a_roll_call_finds_no_reason_only_for_a_day_with_a_fault(
             seed in any::<u64>(),
             done in 0..4_usize,
-            (dodged, wandered, ran) in (0..3_usize, 0..3_usize, any::<bool>()),
+            (dodged, wandered, accidents) in (0..3_usize, 0..3_usize, 0..3_usize),
+            (ran, murdered) in any::<(bool, bool)>(),
         ) {
             let mut post = of_standing(50, seed);
-            post.day = SoldierDay { done, dodged, wandered, ran };
+            post.day = SoldierDay { done, dodged, wandered, accidents, ran, murdered };
             let RollCall { deed, reason_served, .. } = post.roll_call();
-            let is_clean = dodged + wandered == 0 && !ran;
+            // An accident costs him Trust, but he hasn't disobeyed.
+            let is_clean = dodged + wandered == 0 && !ran && !murdered;
             prop_assert_eq!(reason_served, is_clean);
             prop_assert_eq!(deed == Deed::Obeyed, is_clean);
-            prop_assert_eq!(deed == Deed::Ran, ran);
+            prop_assert_eq!(deed == Deed::Murdered, murdered);
+            prop_assert_eq!(deed == Deed::Ran, ran && !murdered);
         }
 
         /// One to three hours in quiet times, and three to eight minutes in a fight.

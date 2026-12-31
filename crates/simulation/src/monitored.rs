@@ -308,7 +308,7 @@ impl Monitor {
 }
 
 /// Plays on from this hour with these commands, and looks at everything after every five seconds.
-fn plays(mut front: Front, commands: fn(&mut Front, u64), hour: u64, pieces: u64) -> Monitor {
+fn plays(mut front: Front, commands: impl Fn(&mut Front, u64), hour: u64, pieces: u64) -> Monitor {
     while front.sector.steps() < hour * HOUR {
         goes_on(&mut front);
     }
@@ -325,7 +325,9 @@ fn plays(mut front: Front, commands: fn(&mut Front, u64), hour: u64, pieces: u64
 
 fn goes_on(front: &mut Front) {
     front.step();
-    if front.sector.ending().is_some() {
+    // For a player, the day is also over once the own platoon has lost its line.
+    let is_over_for_the_player = front.is_led() && front.war().ending().is_some();
+    if front.sector.ending().is_some() || is_over_for_the_player {
         front.next_day();
     }
 }
@@ -404,6 +406,34 @@ proptest::proptest! {
 #[test]
 fn everything_that_changes_at_midnight_is_monitored() {
     plays(Front::of_a_general(1), as_general, 23, 800).finds_everything();
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { max_shrink_iters: 0, ..proptest::prelude::ProptestConfig::with_cases(2) })]
+
+    #[test]
+    fn everything_that_lent_tanks_change_is_monitored(
+        seed in 0..1_000_u64,
+        hour in 7..13_u64,
+        tanks in 1..40_usize,
+        place in (2_500..3_500_i32, 2_000..3_400_i32),
+        goes_back in proptest::prelude::any::<bool>(),
+        given_back in 100..800_u64,
+    ) {
+        let place = PlaceOnTheMap { east: place.0, north: place.1 };
+        let task = if goes_back { Task::WithdrawTo(place) } else { Task::Attack(place) };
+        let with_lent_tanks = |front: &mut Front, piece: u64| {
+            if piece == 0 {
+                let at = front.sector.land.ground.headquarters;
+                front.sector.is_lent_tanks(tanks, at);
+            } else if piece == 1 {
+                front.command_sector(SectorCommand::OrderTanks { company: 0, task });
+            } else if piece == given_back {
+                front.sector.gives_tanks_back(0);
+            }
+        };
+        plays(Front::of_a_general(seed), with_lent_tanks, hour, 800).finds_everything();
+    }
 }
 
 #[test]
