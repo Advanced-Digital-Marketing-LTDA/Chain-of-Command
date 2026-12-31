@@ -36,6 +36,9 @@ var _sky := ShaderMaterial.new()
 var _is_hazy := false
 var _sight := SEES_BY_DAY
 
+## How far men see by day here, in metres.
+var sees_by_day := SEES_BY_DAY
+
 @onready var _light: DirectionalLight3D = $Light
 @onready var _environment: Environment = ($World as WorldEnvironment).environment
 
@@ -72,7 +75,7 @@ func show_time(unix_time: int) -> void:
 	_environment.ambient_light_energy = lerpf(0.85, 0.62, day)
 	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON.lerp(Color(0.88, 0.74, 0.66), 0.55 * low), day)
 	_environment.fog_light_color = horizon
-	_sight = lerpf(SEES_BY_NIGHT, SEES_BY_DAY, day)
+	_sight = lerpf(SEES_BY_NIGHT, sees_by_day, day)
 	var hazy := haze()
 	_environment.fog_depth_begin = hazy.x
 	_environment.fog_depth_end = hazy.y
