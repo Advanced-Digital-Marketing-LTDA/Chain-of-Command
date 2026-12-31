@@ -521,7 +521,7 @@ mod tests {
         #[test]
         fn a_crewed_gun_fires_at_the_nearest_tank_ahead_or_else_at_men(
             gun in gun(), is_night: bool, seed: u64,
-            tanks in prop::collection::vec((model(), any::<bool>(), prop_oneof![1 => about(500.0), 3 => quarters(-60, 900)], prop::sample::select(vec![
+            tanks in prop::collection::vec((model(), any::<bool>(), prop_oneof![1 => Just(0.0), 2 => about(500.0), 5 => quarters(-60, 900)], prop::sample::select(vec![
                 TankState::Attacking, TankState::Attacking, TankState::Returning, TankState::Destroyed,
             ])), 0..4),
             men in prop::option::weighted(0.8, prop_oneof![1 => about(500.0), 2 => about(TOO_CLOSE), 1 => quarters(-60, 60)]),
@@ -603,7 +603,7 @@ mod tests {
         fn a_gun_holds_its_fire_near_its_own_side(
             men in 30..200_i32, seed: u64, others in prop::collection::vec((about(TOO_CLOSE), rarely(), rarely(), rarely()), 0..3),
         ) {
-            let men = Spot::new(TankGun::SPOT.x, TankGun::SPOT.z - men as f32);
+            let men = Spot::new(TankGun::SPOT.x.round(), (TankGun::SPOT.z - men as f32).round());
             let others = others.iter().map(|(away, fallen, is_away, is_soviet)| {
                 let role = if *is_soviet { Role::Soviet(0) } else { Role::Sergeant };
                 let mut man = Fighter::new(role, Spot::new(men.x + away, men.z), 0);
