@@ -1597,7 +1597,7 @@ mod tests {
         fn whatever_is_destroyed_next_door_stays_on_the_ground(
             destroyed in prop::collection::vec(any::<bool>(), 1..6),
         ) {
-            let mut front = with_a_neighbour();
+            let mut front = A_NEIGHBOUR.clone();
             let spot = Spot::new(0.0, 0.0);
             let tanks = destroyed.iter().map(|_| Tank::that_stays(spot, 0));
             front.neighbours[0].battle_mut().tanks = tanks.collect();
