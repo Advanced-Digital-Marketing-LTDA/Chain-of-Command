@@ -214,59 +214,156 @@ impl<'de> Deserialize<'de> for Land {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::terrain::Point;
+    use crate::terrain::{KNOWS_BEYOND, Point};
 
-    fn beside(east: i32, north: i32, turned: i32) -> Bearings {
-        Bearings {
-            east,
-            north,
-            turned,
+    /// Every Sector that comes with the game.
+    fn all() -> impl Iterator<Item = Land> {
+        FILES
+            .iter()
+            .map(|(name, _)| Land::named(name).expect("it comes with the game"))
+    }
+
+    fn any_land() -> impl Strategy<Value = Land> {
+        prop::sample::select(all().collect::<Vec<_>>())
+    }
+
+    fn neighbours() -> impl Strategy<Value = Vec<(Bearings, Land)>> {
+        let bearings =
+            (-20_000..20_000, -20_000..20_000, -360..360).prop_map(|(east, north, turned)| {
+                Bearings {
+                    east,
+                    north,
+                    turned,
+                }
+            });
+        prop::collection::vec((bearings, any_land()), 0..3)
+    }
+
+    /// What stands for no Sector and its neighbours, because something is missing, too much or wrong.
+    fn wrong() -> impl Strategy<Value = String> {
+        let numbers = |many| prop::collection::vec("-?[1-9][0-9]{0,3}", many);
+        let (few, many) = (numbers(0..3), numbers(4..6));
+        let no_number =
+            (numbers(3..4), 0..3_usize, "[a-z]{0,3}").prop_map(|(mut it, which, no)| {
+                it[which] = no;
+                it
+            });
+        let bearings = prop_oneof![few, many, no_number].prop_map(|it| it.join(","));
+        let unknown = "[A-Z][a-z]{0,8}";
+        prop_oneof![
+            unknown,
+            bearings.prop_map(|it| format!("summa;summa@{it}")),
+            unknown.prop_map(|it| format!("summa;{it}@1,2,3")),
+            "[a-z0-9,]{0,9}".prop_map(|it| format!("summa;{it}")),
+        ]
+    }
+
+    proptest! {
+        // Every new land is kept for good and takes a lot of memory, so there are only a few.
+        #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases.div_ceil(64)))]
+
+        #[test]
+        fn the_same_sector_with_the_same_neighbours_is_the_same_land(
+            land in any_land(), neighbours in neighbours(), others in neighbours(),
+        ) {
+            let [beside, others_beside] = [&neighbours, &others].map(|it| land.beside(it));
+            prop_assert!(beside == land.beside(&neighbours));
+            prop_assert_eq!(beside == others_beside, neighbours == others);
+            prop_assert_eq!(beside == land, neighbours.is_empty());
+            prop_assert_eq!(beside.name(), land.name());
+            let saved = serde_json::to_string(&beside).unwrap();
+            prop_assert!(serde_json::from_str::<Land>(&saved).unwrap() == beside);
+        }
+
+        #[test]
+        fn a_sector_knows_the_ground_of_its_neighbours_as_far_as_it_may(
+            land in any_land(), theirs in any::<prop::sample::Index>(), asides in prop::array::uniform4(-20..20_i32),
+            places in prop::collection::vec((0..4_usize, 0..=100_i32, prop_oneof![
+                Just(0), Just(KNOWS_BEYOND - 1), Just(KNOWS_BEYOND), 0..KNOWS_BEYOND, 0..2 * KNOWS_BEYOND,
+            ]), 1..200),
+        ) {
+            let (width, depth) = (Terrain::WIDTH, Terrain::DEPTH);
+            let neighbour = *theirs.get(&all().collect::<Vec<_>>());
+            // One on each side, shifted along the edge.
+            let [right, left, above, below] = asides.map(|it| it * 100);
+            let corners = [(width, right), (-width, left), (above, depth), (below, -depth)];
+            let bearings = corners.map(|(east, north)| Bearings { east, north, turned: 0 });
+            let beside = land.beside(&bearings.map(|it| (it, neighbour)));
+            for (side, along, beyond) in places {
+                let [across, up] = [width, depth].map(|long| ((long - 1) * along / 100) as f32);
+                let far = beyond as f32;
+                let at = [
+                    Point { east: width as f32 + far, north: up },
+                    Point { east: -1.0 - far, north: up },
+                    Point { east: across, north: depth as f32 + far },
+                    Point { east: across, north: -1.0 - far },
+                ][side];
+                let nearest = beside.ground.within(at);
+                prop_assert_eq!(nearest.distance(at), (beyond - KNOWS_BEYOND + 1).max(0) as f32);
+                // Without a neighbour, nothing is known there.
+                prop_assert_eq!(land.ground.within(at), Terrain::inside(at));
+                let there = bearings[side].there(at);
+                if nearest == at && Terrain::inside(there) == there {
+                    prop_assert_eq!(beside.ground.ground(at), neighbour.ground.ground(there));
+                }
+                // Its own ground stays what it was.
+                let inside = Terrain::inside(at);
+                prop_assert_eq!(beside.ground.lies_here(inside), land.ground.lies_here(inside));
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn nothing_else_is_a_sector(wrong in wrong()) {
+            prop_assert!(Land::named(&wrong).is_err());
+            let saved = serde_json::to_string(&wrong).unwrap();
+            prop_assert!(serde_json::from_str::<Land>(&saved).is_err());
+        }
+
+        #[test]
+        fn they_cross_where_the_target_is(
+            crossings in prop::collection::btree_map(0..7_000_i32, (0..5_usize, 0..5_usize), 1..5),
+            target in 0..7_000_i32, further in 0..7_000_i32, north in 0..6_000_i32,
+        ) {
+            let (last, _) = crossings.last_key_value().expect("there is one");
+            let [target, further] = [target, target + further].map(|it| it.min(last - 1));
+            let crossing = |(west_of, parts): (&i32, &(usize, usize))| Crossing {
+                targets_west_of: *west_of,
+                parts: (parts.0, parts.0 + parts.1),
+            };
+            let front = FrontLine {
+                parts: 10, first_part: 0.0, line: 0.0, crossings: crossings.iter().map(crossing).collect(), main_line: 0.0,
+            };
+            let crosses = |east| front.crossings_to(Place { east, north });
+            // The nearest limit to the east of the target counts.
+            let (first, more) = crossings[crossings.keys().filter(|it| **it > target).min().expect("the last one")];
+            prop_assert_eq!(crosses(target), first..=first + more);
+            // The same goes for whoever is as far as that limit.
+            let is_between = crossings.keys().any(|it| (target + 1..=further).contains(it));
+            prop_assert!(is_between || crosses(further) == crosses(target));
+        }
+
+        #[test]
+        fn every_target_of_every_sector_can_be_reached(
+            land in any_land(), east in 0..Terrain::WIDTH, north in 0..Terrain::DEPTH,
+        ) {
+            let crossings = land.front.crossings_to(Place { east, north });
+            prop_assert!(!crossings.is_empty() && *crossings.end() < land.front.parts);
         }
     }
 
     #[test]
-    fn the_same_sector_with_the_same_neighbours_is_the_same_land() {
-        let neighbours = [
-            (beside(7_000, 0, 0), Land::summa()),
-            (beside(-6_000, 6_000, 90), Land::summa()),
-        ];
-        let land = Land::summa().beside(&neighbours);
-        assert!(land == Land::summa().beside(&neighbours) && land != Land::summa());
-        let saved = serde_json::to_string(&land).unwrap();
-        assert!(serde_json::from_str::<Land>(&saved).unwrap() == land);
-        for wrong in [
-            "\"Atlantis\"",
-            "\"summa;summa\"",
-            "\"summa;summa@1,2\"",
-            "\"summa;summa@1,2,x\"",
-        ] {
-            assert!(serde_json::from_str::<Land>(wrong).is_err(), "{wrong}");
-        }
-    }
-
-    #[test]
-    fn a_sector_knows_the_ground_of_its_neighbour_up_to_two_kilometres_deep() {
-        let land = Land::summa().beside(&[(beside(7_000, 0, 0), Land::summa())]);
-        let at = |east: f32| Point {
-            east,
-            north: 2_600.0,
-        };
-        for east in [50.0, 700.0, 1_900.0] {
-            let there = land.ground.ground(at(7_000.0 + east));
-            assert_eq!(there, Land::summa().ground.ground(at(east)));
-        }
-        assert_eq!(land.ground.within(at(8_900.0)), at(8_900.0));
-        assert!(land.ground.within(at(9_200.0)).east < 9_100.0);
-        assert!(Land::summa().ground.within(at(7_100.0)).east < 7_000.0);
-    }
-
-    #[test]
-    fn the_towns_of_summa_are_the_village_and_the_junction() {
-        let ground = &Land::summa().ground;
-        for (town, wanted) in ground.towns.iter().zip(["Summa", "Lähde"]) {
-            let name = ground.names.iter().find(|(_, place)| place == town);
-            assert_eq!(name.expect("it has a name").0, wanted);
+    fn every_town_has_a_name() {
+        for land in all() {
+            assert!(!land.ground.towns.is_empty());
+            for town in &land.ground.towns {
+                let mut names = land.ground.names.iter();
+                assert!(names.any(|(name, at)| at == town && !name.is_empty()));
+            }
         }
     }
 }
