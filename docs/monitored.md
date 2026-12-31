@@ -69,7 +69,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.won`: Wins
 - `war.battle.fighters[].fallen`: Fares
-- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad, IsSupplied
 - `war.battle.tasks[]`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
 - `war.battlefield.trees[].height`: DayBegins

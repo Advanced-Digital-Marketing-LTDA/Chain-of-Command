@@ -1,0 +1,66 @@
+# Critical mutants that no test catches, by the key that scripts/mutants.py gives them.
+
+# Two amounts are never exactly equal here, so it makes no difference which side that case is on.
+crates/simulation/src/bands.rs: replace > with >= in Battle::a_band_moves #1
+crates/simulation/src/battle.rs: replace > with >= in Battle::move_everyone #1
+crates/simulation/src/battle.rs: replace > with >= in Battle::move_everyone #2
+crates/simulation/src/footwork.rs: replace < with <= in March<'_>::stride #1
+crates/simulation/src/footwork.rs: replace < with <= in gets_down #1
+crates/simulation/src/footwork.rs: replace < with <= in is_clear #1
+crates/simulation/src/footwork.rs: replace < with <= in way_around #1
+crates/simulation/src/footwork.rs: replace > with >= in March<'_>::rushes #1
+crates/simulation/src/footwork.rs: replace > with >= in March<'_>::rushes #2
+crates/simulation/src/footwork.rs: replace > with >= in March<'_>::stride #1
+crates/simulation/src/footwork.rs: replace > with >= in free_place #1
+crates/simulation/src/footwork.rs: replace > with >= in free_place #2
+crates/simulation/src/neighbours.rs: replace > with >= in Front::leaves_old_neighbours #1
+crates/simulation/src/people.rs: replace > with >= in Watch::look #1
+crates/simulation/src/ranks.rs: replace > with >= in Front::formation #1
+crates/simulation/src/ranks.rs: replace > with >= in Front::ranks_go_on #1
+crates/simulation/src/ranks.rs: replace > with >= in Front::runaways_run_on #1
+
+# The case that is added does nothing: a man without a way of his own, no tank lost, a man who has
+# stopped, a platoon without men.
+crates/simulation/src/bands.rs: replace < with <= in Front::bands_lose_their_fallen #1
+crates/simulation/src/bands.rs: replace > with >= in Front::bands_lose_their_fallen #1
+crates/simulation/src/bands.rs: replace match guard lost > 0 with true in Front::bands_lose_their_fallen #1
+crates/simulation/src/battle.rs: replace < with <= in Battle::move_everyone #1
+crates/simulation/src/ranks.rs: replace > with >= in Sector::everyone_there #1
+
+# Everyone still always gets the same number of his own.
+crates/simulation/src/footwork.rs: replace + with * in own #1
+crates/simulation/src/footwork.rs: replace ^ with & in own #1
+crates/simulation/src/footwork.rs: replace ^ with & in own #2
+crates/simulation/src/footwork.rs: replace ^ with | in own #1
+crates/simulation/src/footwork.rs: replace ^ with | in own #2
+
+# More trees and houses are looked at, or more room is kept for them. The same ones are found, only slower.
+crates/simulation/src/footwork.rs: replace * with + #3
+crates/simulation/src/footwork.rs: replace / with * in Obstacles::on #1
+crates/simulation/src/footwork.rs: replace / with * in Obstacles::on #2
+crates/simulation/src/footwork.rs: replace / with * in is_clear #2
+crates/simulation/src/footwork.rs: replace / with * in is_clear #3
+
+# The other side of the house or the trunk is as near.
+crates/simulation/src/footwork.rs: replace + with - in free_place #1
+
+# Squads and men drift in another way, but no further and no faster.
+crates/simulation/src/footwork.rs: replace * with + in March<'_>::drifts #1
+crates/simulation/src/footwork.rs: replace + with * in March<'_>::drifts #3
+crates/simulation/src/footwork.rs: replace + with - in March<'_>::drifts #4
+crates/simulation/src/footwork.rs: replace + with - in March<'_>::drifts #5
+crates/simulation/src/footwork.rs: replace - with + in March<'_>::drifts #1
+crates/simulation/src/footwork.rs: replace - with + in March<'_>::drifts #2
+crates/simulation/src/footwork.rs: replace - with / in March<'_>::drifts #1
+crates/simulation/src/footwork.rs: replace - with / in March<'_>::drifts #2
+
+# Tuned amounts: who is too fast to take turns or far behind, and to which side he goes on his way.
+crates/simulation/src/footwork.rs: replace * with + #1
+crates/simulation/src/footwork.rs: replace * with + in March<'_>::rushes #1
+crates/simulation/src/footwork.rs: replace + with - in March<'_>::rushes #4
+
+# Half a turn to the left is half a turn to the right.
+crates/simulation/src/ranks.rs: replace + with - in Front::formation #3
+
+# A group that is fought man by man is never that far from the player.
+crates/simulation/src/ranks.rs: replace match guard !is_real with true in Front::ranks_go_on #1

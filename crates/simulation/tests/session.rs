@@ -168,6 +168,36 @@ proptest! {
         prop_assert!(resumed == original);
     }
 
+    /// Otherwise everyone would jump back to where they were at the last step.
+    #[test]
+    fn a_loaded_war_is_drawn_where_it_was_saved_and_goes_on_in_time_with_the_original(
+        seed: u64,
+        before in prop::collection::vec((0.0..0.25f64, speeds()), 1..40),
+        after in prop::collection::vec((0.0..0.25f64, speeds()), 1..20),
+    ) {
+        let mut original = Session::new(seed, Post::PlatoonLeader);
+        original.command(Command::Walk(Spot::new(1.0, 0.5)));
+        for (seconds, speed) in before {
+            original.clock.set_speed(speed);
+            original.advance(seconds);
+        }
+        let mut loaded = Session::load(&original.save()).unwrap();
+        loaded.clock.set_paused(original.clock.paused());
+        let drawn = |session: &Session| -> Vec<Spot> {
+            let battle = session.war().battle();
+            battle.fighters().iter().map(|man| man.drawn_at(session.part_of_step())).collect()
+        };
+        prop_assert_eq!(drawn(&loaded), drawn(&original));
+        for (seconds, speed) in after {
+            for session in [&mut original, &mut loaded] {
+                session.clock.set_speed(speed);
+                session.advance(seconds);
+            }
+            prop_assert_eq!(loaded.war().steps(), original.war().steps());
+            prop_assert_eq!(drawn(&loaded), drawn(&original));
+        }
+    }
+
     #[test]
     fn a_battle_loaded_partway_through_ends_the_same_way(seed in 0u64..1_000) {
         let command = |session: &mut Session| {

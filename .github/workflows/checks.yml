@@ -31,6 +31,19 @@ jobs:
             grep -v '^ *#' .github/workflows/checks.yml |
               grep -qE -- "--test $(basename "$file" .rs)( |$)"
           done
+      # The checks run on the pull request merged into main. Once it is merged, this shows whether main is that.
+      - id: tested
+        if: github.event_name == 'pull_request'
+        run: |
+          tree=$(git rev-parse "HEAD^{tree}")
+          echo "$tree" > tested-tree.txt
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: tested-tree-${{ steps.tested.outputs.tree }}
+          path: tested-tree.txt
+          overwrite: true
 
   # The rules of the mutation run: what it plans, and when what it records passes.
   mutation-scorer:
@@ -52,6 +65,25 @@ jobs:
         env:
           TEST_LOCK: test-lock/plugins/test-lock/run.py
           PYTHONDONTWRITEBYTECODE: "1"
+      - run: '"$RUNNER_TEMP/venv/bin/python" scripts/test_was_tested.py'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+
+  # Main isn't tested again, so its green check says that its pull request was tested, as exactly this code.
+  tested-in-its-pull-request:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/was_tested.py
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # The battles take a while, so several machines share them.
   tests:
@@ -88,12 +120,15 @@ jobs:
           fetch-depth: 2
       - id: diff
         run: |
-          files=$(git diff --name-only HEAD^1 HEAD -- crates/simulation/src)
+          files=$(git diff --name-only HEAD^1 HEAD -- crates/simulation .config .cargo)
           echo "simulation=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  # Pull requests that leave the simulation's code alone have nothing to mutate.
+  # Pull requests that leave the simulation and its tests alone have nothing to mutate.
   mutation-tests:
     needs: changed-code
+    permissions:
+      contents: read
+      actions: read
     if: needs.changed-code.outputs.simulation == 'true'
     uses: ./.github/workflows/mutation-tests.yml
     with:

@@ -4,20 +4,32 @@ on:
   workflow_call:
     inputs:
       mutants:
-        description: "Which mutants the random sample is taken from: changed or all"
+        description: "changed for a pull request, or all"
         required: true
         type: string
 
 permissions:
   contents: read
 
+env:
+  # Compiling a mutant takes 5 seconds this way instead of 60. Cargo compiles everything anew on GitHub unless
+  # it is told otherwise. Every job needs the same settings, or what the first one compiles is no use to the
+  # others.
+  CARGO_INCREMENTAL: "1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_DEV_LTO: "off"
+
 jobs:
   # Which mutants are going to be tested is written down before any of them is, and the run is judged
   # against that list.
   plan:
+    permissions:
+      contents: read
+      # To read which test caught each mutant of the last nightly run.
+      actions: read
     runs-on: ubuntu-24.04
     outputs:
-      parts: ${{ steps.machines.outputs.parts }}
+      parts: ${{ steps.plan.outputs.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,15 +40,25 @@ jobs:
         with:
           tool: cargo-mutants@27.1.0,cargo-nextest@0.9.154
           fallback: none
-      # GitHub starts at most 256 jobs from one list.
-      - id: machines
+      # A pull request must not lose what the tests on main have caught.
+      - name: Find what caught each mutant of the last nightly run
+        if: inputs.mutants == 'changed'
         env:
-          MACHINES: ${{ inputs.mutants == 'changed' && 16 || 256 }}
-        run: echo "parts=$(seq 0 $((MACHINES - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest='[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main"
+            and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id'
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=caught-by&per_page=100" --jq "$newest")
+          if [ -z "$id" ]; then
+            echo "::error::No nightly mutation run on main has left a record yet. Start one from the Actions tab."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/caught-by.zip"
+          unzip -q "$RUNNER_TEMP/caught-by.zip" -d .
       - name: Plan the mutants
+        id: plan
         env:
           MUTANTS: ${{ inputs.mutants }}
-          MACHINES: ${{ inputs.mutants == 'changed' && 16 || 256 }}
         run: ./scripts/mutants.py plan
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -44,8 +66,34 @@ jobs:
           path: plan
           if-no-files-found: error
 
-  part:
+  # Compiles everything once, so that each machine only has to compile its mutants. A test that fails without
+  # any mutant would seem to catch all of them, so every test has to pass here first.
+  compile:
     needs: plan
+    if: needs.plan.outputs.parts != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-nextest@0.9.154
+          fallback: none
+      - run: cargo nextest run --profile mutants --locked --package simulation
+      - run: tar --zstd -cf target.tar.zst target
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-target
+          path: target.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  part:
+    needs: [plan, compile]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     strategy:
@@ -67,19 +115,19 @@ jobs:
         with:
           name: mutation-plan
           path: plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-target
+      - run: tar --zstd -xf target.tar.zst && rm target.tar.zst
       - name: Test the mutants
         env:
-          MUTANTS: ${{ inputs.mutants }}
-          MACHINES: ${{ inputs.mutants == 'changed' && 16 || 256 }}
           PART: ${{ matrix.part }}
         run: ./scripts/mutants.py run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants-${{ matrix.part }}
           path: results/mutants.out
-          # A small pull request leaves some machines with nothing to test. The score knows from the
-          # plan what has to be there.
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   score:
     needs: [plan, part]
@@ -109,3 +157,11 @@ jobs:
           path: results
       - run: ./scripts/mutants.py score | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
+      # Only a run on main is read by later pull requests, and only one that passed leaves a record.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.mutants == 'all'
+        with:
+          name: caught-by
+          path: caught-by.json
+          retention-days: 90
+          if-no-files-found: error

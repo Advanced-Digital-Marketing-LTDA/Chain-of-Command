@@ -173,14 +173,14 @@ impl Session {
     }
 
     pub fn save(&self) -> String {
-        save::write(self.rules, &self.front)
+        save::write(self.rules, self.clock.part_of_step(), &self.front)
     }
 
     /// Opens a saved War, paused so the player can get their bearings.
     pub fn load(text: &str) -> Result<Self, SaveError> {
-        let (rules, front) = save::read(text)?;
+        let (rules, part_of_step, front) = save::read(text)?;
         Ok(Self {
-            clock: Clock::new(true),
+            clock: Clock::stopped_at(part_of_step),
             rules,
             front: Box::new(front),
         })

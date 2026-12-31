@@ -21,6 +21,9 @@ jobs:
       - run: cargo test --locked --package simulation --no-fail-fast
 
   mutation-tests:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/mutation-tests.yml
     with:
       mutants: all
