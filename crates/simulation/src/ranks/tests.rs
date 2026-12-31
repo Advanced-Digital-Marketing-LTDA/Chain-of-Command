@@ -1221,4 +1221,21 @@ proptest! {
         front.others_lose(theirs.hit(man.index(theirs.men)));
         prop_assert_eq!(left(&front), expected);
     }
+
+    /// Whoever sees a group counts those who are there, whatever the sector knows by now.
+    #[test]
+    fn a_group_is_as_large_as_those_who_are_in_it(
+        men in 0usize..30,
+        tanks in 0usize..5,
+        known in (0usize..30, 0usize..5),
+    ) {
+        let mut rank = with_soviets(350.0, 30).ranks[0].clone();
+        let at = rank.formation.at;
+        let stand = |all: usize| (0..all).map(|place| Marcher::stands(place, at, 0)).collect();
+        (rank.men, rank.tanks) = (stand(men), stand(tanks));
+        (rank.formation.men, rank.formation.tanks) = known;
+        let seen = rank.at(0, 0.0).formation;
+        prop_assert_eq!((seen.men, seen.tanks), (men, tanks));
+        prop_assert_eq!((seen.stand.len(), seen.tanks_stand.len()), (men, tanks));
+    }
 }
