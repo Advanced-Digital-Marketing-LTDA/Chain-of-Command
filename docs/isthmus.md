@@ -2,7 +2,7 @@
 
 The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and 92 km from south to north, from the Gulf of Finland to Lake Ladoga, with Viipuri and the old border. This is step 5 of [the full Winter War](winter-war-plan.md).
 
-"Walk the Isthmus" on the first screen leads there. The war comes to it in step 6.
+The [war](sectors.md) is fought on it. "Walk the Isthmus" on the first screen leads there without the war.
 
 ## What is on it
 
@@ -18,7 +18,8 @@ The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and
 | Names | 183 | The army's maps |
 
 - **Summa keeps the ground it has**, trees and houses included. Its roads lead on into those around it, and its height goes over into the real height within 500 m.
-- **Water is frozen everywhere**, the sea and Lake Ladoga too, until step 6 brings the [dates on which it froze](winter-war-plan.md#6-the-war-on-the-isthmus).
+- **Water freezes on fixed days**, [listed below](#ice), in the war. On the walk it is frozen everywhere.
+- **Thirty-one short roads and one strait** are put in by hand, where the maps leave a gap between a town and its road or draw water as land.
 - **Lakes lie as high as they do today.**
 - In front of every trench, trees and houses are gone for 52 m, as in Summa.
 
@@ -32,6 +33,20 @@ The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and
 - Nobody walks through houses, bunkers or trees.
 
 The rules are in `crates/simulation/src/isthmus`, and the scripts that made the ground are in [art/isthmus](../art/isthmus/README.md).
+
+## Ice
+
+Nobody crosses open water. Each kind of water freezes on one day for men, and on a later one for tanks and trucks:
+
+| Water | Bears men from | Bears tanks and trucks from |
+| --- | --- | --- |
+| Lakes | 15 December 1939 | 1 January 1940 |
+| The Vuoksi, Suvanto and the Taipale, where the current is | 25 December 1939 | 20 January 1940 |
+| The Gulf of Finland, the Bay of Viipuri and Lake Ladoga | 15 January 1940 | 23 February 1940 |
+
+- **What the sources say:** the Soviets [crossed the ice of Suvanto at Kelja](https://en.wikipedia.org/wiki/Battle_of_Kelja) on 25 December. The sea [began to freeze at the end of December](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War). In late February the ice of the Bay of Viipuri [bore heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)).
+- **What is set by the game:** the days for the lakes, the day on which the sea bears men, and the day on which the Vuoksi bears tanks.
+- **Bridges:** the Finns blow them up behind them, so only the Finns get over open water. So the Soviets can't attack over the Taipale before 25 December.
 
 ## Sources
 

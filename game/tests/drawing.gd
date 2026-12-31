@@ -32,7 +32,7 @@ func _run() -> void:
 	_check(own.call(0.0, 40.0) + own.call(40.0, 150.0) == own.call(0.0, 150.0), "and everyone once, close by or far off")
 	_check((_battlefield.get_node("Ruins") as MultiMeshInstance3D).multimesh.instance_count == 0, "no bunker is a ruin yet")
 	var bunkers := (_battlefield.get_node("Bunkers") as MultiMeshInstance3D).multimesh
-	_check(bunkers.instance_count == 2 * WarSession.strongpoints().size(), "every strongpoint of the map has its two bunkers")
+	_check(bunkers.instance_count == 2 * game.war.strongpoints().size(), "every strongpoint of the map has its two bunkers")
 	_check(_battlefield._tank_guns.multimesh.instance_count == 2, "the regiment has two anti-tank guns")
 	for corner: Vector2i in _battlefield._pieces:
 		if _trees_on(_battlefield._pieces[corner]) != WarSession.tree_places(corner, LandMesh.SIDE).size():
@@ -45,7 +45,7 @@ func _run() -> void:
 		light.show_time(int(hour * 3600))
 		_check(is_equal_approx(light.sight(), Daylight.SEES_BY_NIGHT), "and only as far as the AI at %.2f" % hour)
 
-	var width := WarSession.strongpoint_widths()[0]
+	var width: float = game.war.strongpoint_widths()[0]
 	var whole := WorksMesh.posts(width, []).size()
 	_check(WorksMesh.posts(width, [0.0]).size() < whole, "flattened barbed wire has fewer posts")
 	_check(WorksMesh.strands(width, [0.0]).size() < WorksMesh.strands(width, []).size(), "and fewer strands")

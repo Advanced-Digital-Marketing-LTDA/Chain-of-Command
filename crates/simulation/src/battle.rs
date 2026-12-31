@@ -182,6 +182,8 @@ pub(crate) const ATTACK: f32 = pace(1.4);
 pub(crate) const STORM: f32 = pace(2.5);
 const LEADER_RUN: f32 = pace(3.5);
 const HUNT: f32 = pace(3.0);
+/// Whoever is further from the Platoon Leader than this isn't with the platoon, in metres.
+const STAYS_WITHIN: f32 = 300.0;
 const FLEES: f32 = pace(3.0);
 /// Whoever is faster than this loses their breath, and gets it back otherwise.
 pub(crate) const TIRES_FROM: f32 = pace(2.0);
@@ -527,6 +529,8 @@ pub struct Battle {
     they_stay_at: Option<Spot>,
     /// How far men get on skis in one step here, while the platoon is on its way over the country.
     pub(crate) on_the_way: Option<f32>,
+    /// The same for a player who marches without the platoon, and for the squad that they lead.
+    pub(crate) marches_by_hand: Option<f32>,
     pub(crate) wave_fighting: bool,
     past_the_line: usize,
     /// The line is lost once this many are past it.
@@ -603,6 +607,7 @@ impl Battle {
             engineers_were_here: false,
             they_stay_at: None,
             on_the_way: None,
+            marches_by_hand: None,
             wave_fighting: false,
             past_the_line: 0,
             breakthrough: BREAKTHROUGH,
@@ -900,9 +905,19 @@ impl Battle {
         }
     }
 
-    /// Where the platoon is: the middle of everyone who is left.
+    /// Whether he is the player, or a man of the squad that they lead.
+    fn goes_with_the_player(&self, man: &Fighter) -> bool {
+        man.by_hand || self.led.is_some_and(|squad| man.role == Role::Finn(squad))
+    }
+
+    /// Where the platoon is: the middle of everyone who is left. Whoever marches off with the player isn't
+    /// with it.
     pub(crate) fn middle(&self) -> Spot {
-        let men = self.fighters.iter();
+        let leader = self.leader().spot;
+        let is_off = |man: &&Fighter| {
+            self.goes_with_the_player(man) && man.spot.distance(leader) > STAYS_WITHIN
+        };
+        let men = self.fighters.iter().filter(|man| !is_off(man));
         let men = men.filter(|man| man.role.is_in_the_platoon() && !man.fallen && man.is_here());
         let (mut x, mut z, mut count) = (0.0, 0.0, 0);
         for man in men {
@@ -2288,10 +2303,15 @@ impl Battle {
                     men_seen[squad] += 1;
                     let walk = self.walk_by_hand;
                     let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
-                    let pace = self.on_the_way.unwrap_or(LEADER_RUN);
+                    let pace = self.marches_by_hand.or(self.on_the_way);
+                    let pace = pace.unwrap_or(LEADER_RUN);
                     (self.on_the_ground(ahead), pace * self.slowed())
                 }
                 Role::Finn(squad) => {
+                    let march = match self.marches_by_hand {
+                        Some(pace) if self.led == Some(squad) => pace * 1.2,
+                        _ => march,
+                    };
                     let man = men_seen[squad];
                     men_seen[squad] += 1;
                     let goal = if fighter.errand.is_some() {
@@ -2358,7 +2378,9 @@ impl Battle {
                 fighter.stops = if shoots { Stance::Kneels } else { Stance::Up };
             }
             // Nobody runs on the march.
-            let runs = self.on_the_way.is_none() && pace > MARCH && !stands;
+            let marches = self.on_the_way.is_some()
+                || self.marches_by_hand.is_some() && self.goes_with_the_player(&fighter);
+            let runs = !marches && pace > MARCH && !stands;
             let pace = if runs {
                 fighter.out_of_breath(pace)
             } else {

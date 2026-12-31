@@ -3,7 +3,7 @@ extends "res://tests/playtest.gd"
 
 
 func play() -> void:
-	await press_button("Branch General")
+	await begin_in_summa("general")
 	var war: WarSession = game.war
 	await fast_forward_until(func() -> bool: return not war.events("platoons", "fights", war.event_count(), 1).is_empty())
 	# So that the fight has cost men, and nobody has written about it yet.
@@ -52,7 +52,7 @@ func play() -> void:
 	await press_key(KEY_F6)
 	check(not reads("What happened, and why") and not war.is_paused(), "F6 closes it, and time goes on")
 
-	await press_button("Squad Leader")
+	await begin_in_summa("squad_leader")
 	await press_key(KEY_F6)
 	check(reads("What happened, and why") and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "F6 opens it in first person, with the mouse")
 	await press_key(KEY_ESCAPE)

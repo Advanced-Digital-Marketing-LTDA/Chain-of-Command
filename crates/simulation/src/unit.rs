@@ -8,7 +8,7 @@ use crate::dispatches::{Conditions, misplace};
 use crate::footing::Digging;
 use crate::in_charge::InCharge;
 use crate::jobs::Craft;
-use crate::links::{RADIO_IS_HIT_TOO, RADIO_LASTS_UP_TO, RadioHelp, RadioRequest};
+use crate::links::{RADIO_IS_HIT_TOO, RadioHelp, RadioRequest};
 use crate::morale::Morale;
 use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
 use crate::platoon::Platoon;
@@ -89,10 +89,13 @@ pub struct Unit {
     pub(crate) men_here: usize,
     /// An Order to withdraw that its commander hasn't acted on yet.
     withdraws_to: Option<(Place, u64)>,
+    /// Where it makes its next stands, if it covers the ground before the main line. The last one is
+    /// behind it.
+    pub(crate) stands: Vec<Place>,
     dispatches: Dispatches,
     /// One for the start of the day, and then one for each Report.
     whereabouts: Vec<Whereabouts>,
-    radio_breaks_at: u64,
+    radio_is_broken: bool,
     /// When the radio man of another platoon gets to the radio, if he had to take over.
     radio_man_comes_at: u64,
     radio_request: RadioRequest,
@@ -161,9 +164,10 @@ impl Unit {
             posts,
             men_here: MEN,
             withdraws_to: None,
+            stands: Vec::new(),
             dispatches: Dispatches::new(land, random.next_u64(), Task::Defend(place), MEN),
             whereabouts: vec![start],
-            radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
+            radio_is_broken: false,
             radio_man_comes_at: 0,
             radio_request: RadioRequest::default(),
             lost_runners: Vec::new(),
@@ -328,7 +332,7 @@ impl Unit {
                 platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
             if self.stance == Stance::Defending && is_led {
                 platoon.is_beaten = false;
-                platoon.sets_out(post);
+                platoon.sets_out(post, now);
             }
         }
     }
@@ -360,7 +364,7 @@ impl Unit {
 
     /// Its platoons calm down while they don't fight, and go back to their posts once they can be led
     /// again. Returns those who do now.
-    pub(crate) fn rests(&mut self, steps: u64, general: Mastery) -> Vec<usize> {
+    pub(crate) fn rests(&mut self, now: u64, steps: u64, general: Mastery) -> Vec<usize> {
         let mut back = Vec::new();
         let usual = self.usual_morale(general);
         let fear = self.regard.fear;
@@ -373,7 +377,7 @@ impl Unit {
             let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
             if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
-                platoon.sets_out(self.posts[index]);
+                platoon.sets_out(self.posts[index], now);
                 back.push(index);
             }
         }
@@ -381,12 +385,12 @@ impl Unit {
     }
 
     /// One of its platoons is thrown back. If that was an attack, it stays there afterwards.
-    pub(crate) fn throws_back(&mut self, index: usize, metres: f32) {
+    pub(crate) fn throws_back(&mut self, index: usize, metres: f32, now: u64) {
         if self.platoons[index].by_hand {
             // The player decides where theirs goes.
             return;
         }
-        self.platoons[index].runs(metres);
+        self.platoons[index].runs(metres, now);
         if self.attacks(index) {
             self.posts[index] = self.platoons[index].goes_to();
         }
@@ -577,7 +581,7 @@ impl Unit {
     }
 
     /// A radio man isn't counted among its men, like the engineers.
-    fn gets_radio_help(&mut self, help: RadioHelp, now: u64, random: &mut SeededRandom) {
+    fn gets_radio_help(&mut self, help: RadioHelp, now: u64) {
         if help.brings_a_man() {
             let with = self.leading_platoon();
             self.platoons[with].radio_man = true;
@@ -585,7 +589,7 @@ impl Unit {
             self.radio_man_comes_at = now;
         }
         if help.brings_a_radio() {
-            self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
+            self.radio_is_broken = false;
         }
     }
 
@@ -596,7 +600,7 @@ impl Unit {
         }
         self.finds_a_radio_man(lines.now);
         let has_a_man = self.platoons[self.leading_platoon()].radio_man;
-        let missing = RadioHelp::for_the_lack_of(lines.now >= self.radio_breaks_at, !has_a_man);
+        let missing = RadioHelp::for_the_lack_of(self.radio_is_broken, !has_a_man);
         let carrier = self.carrier(lines);
         // Whoever lacks nothing any more forgets what they asked for.
         let is_due = self.radio_request.is_due(missing, carrier, lines.now);
@@ -628,7 +632,7 @@ impl Unit {
 
     pub(crate) fn radio_works(&self, now: u64) -> bool {
         let man = self.platoons[self.leading_platoon()].has_a_radio_man();
-        man && now >= self.radio_man_comes_at && now < self.radio_breaks_at
+        man && now >= self.radio_man_comes_at && !self.radio_is_broken
     }
 
     /// Runners who should have been back by now are dead. Each came from a platoon that isn't
@@ -824,7 +828,7 @@ impl Unit {
         let engineers = self.dispatches.engineers();
         self.has_engineers |= engineers.is_some_and(|sent| sent.arrives_at == now);
         if let Some(help) = self.dispatches.radio_arriving(now) {
-            self.gets_radio_help(help, now, random);
+            self.gets_radio_help(help, now);
         }
         if !self.dispatches.orders_move(now) {
             return;
@@ -899,7 +903,7 @@ impl Unit {
         if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
             platoon.is_beaten = false;
             platoon.attacks_alone = Some(attacks);
-            platoon.sets_out(self.posts[index]);
+            platoon.sets_out(self.posts[index], lines.now);
         }
         self.is_expected = true;
         self.report(Claim::Received(Answer::Obey), lines, random);
@@ -921,10 +925,10 @@ impl Unit {
     fn does(&mut self, task: Task, now: u64) {
         self.withdraws_to = None;
         match task {
-            Task::Defend(place) => self.goes_to(place, Stance::Defending),
-            Task::Attack(place) => self.goes_to(place, Stance::Attacking),
+            Task::Defend(place) => self.goes_to(place, Stance::Defending, now),
+            Task::Attack(place) => self.goes_to(place, Stance::Attacking, now),
             Task::WithdrawTo(place) if self.stance == Stance::Withdrawing => {
-                self.goes_to(place, Stance::Withdrawing);
+                self.goes_to(place, Stance::Withdrawing, now);
             }
             Task::WithdrawTo(place) => self.withdraws_to = Some((place, now)),
             Task::HoldUntilDark
@@ -937,7 +941,7 @@ impl Unit {
         }
     }
 
-    fn goes_to(&mut self, place: Place, stance: Stance) {
+    fn goes_to(&mut self, place: Place, stance: Stance, now: u64) {
         self.posts = self.land.ground.positions(place);
         self.stance = stance;
         self.is_expected = true;
@@ -946,7 +950,7 @@ impl Unit {
             platoon.attacks_alone = None;
             if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
-                platoon.sets_out(post);
+                platoon.sets_out(post, now);
             }
         }
     }
@@ -982,26 +986,42 @@ impl Unit {
         {
             return false;
         }
+        if self.is_covering() {
+            self.leaves_its_stand(now);
+            return false;
+        }
         let ordered = self.withdraws_to.take();
         let place = ordered.map_or_else(
             || {
-                let from = self.command_post();
-                let back = Point {
-                    north: from.north + FALLS_BACK,
-                    ..from
-                };
-                self.land.ground.within(back).into()
+                self.land
+                    .behind(self.command_post(), FALLS_BACK, now)
+                    .into()
             },
             |(place, _)| place,
         );
-        self.goes_to(place, Stance::Withdrawing);
-        for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
-            platoon.breaks_off(now);
-        }
+        self.goes_back_to(place, now);
         if ordered.is_none() {
             self.disobeyed_at = Some(now);
         }
         ordered.is_none()
+    }
+
+    fn goes_back_to(&mut self, place: Place, now: u64) {
+        self.goes_to(place, Stance::Withdrawing, now);
+        for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
+            platoon.breaks_off(now);
+        }
+    }
+
+    /// Goes back to where it makes its next stand, as its Corps General has told it to. Whoever goes back
+    /// to the last one belongs to the division from then on.
+    pub(crate) fn leaves_its_stand(&mut self, now: u64) {
+        let next = self.stands.remove(0);
+        self.goes_back_to(next, now);
+    }
+
+    pub(crate) fn is_on_the_way_back(&self) -> bool {
+        self.stance == Stance::Withdrawing
     }
 
     /// Whether everyone who is left has just stopped where they were sent. A platoon that was thrown
@@ -1041,23 +1061,23 @@ impl Unit {
     }
 
     /// So many of the men whom a platoon had before have fallen. Its radio man can be among them. The
-    /// radio is with the platoon that led the company.
+    /// radio is with the platoon that led the company. Returns whether the radio man was among them.
     pub(crate) fn loses(
         &mut self,
         index: usize,
         (fallen, before): (usize, usize),
-        now: u64,
         random: &mut SeededRandom,
-    ) {
+    ) -> bool {
         let led = self.leading_among(|it| it == index || self.platoons[it].men > 0) == index;
         let platoon = &mut self.platoons[index];
         if fallen == 0 || !platoon.radio_man || !random.chance(fallen as f32 / before as f32) {
-            return;
+            return false;
         }
         platoon.radio_man = false;
         if led && random.chance(RADIO_IS_HIT_TOO) {
-            self.radio_breaks_at = self.radio_breaks_at.min(now);
+            self.radio_is_broken = true;
         }
+        true
     }
 
     /// The men it has left and those it has lost, as far as Headquarters knows. The Roll Call at
@@ -1117,20 +1137,22 @@ fn misplace_together(
 
 #[cfg(test)]
 impl Unit {
-    pub(crate) fn loses_radio(&mut self, help: RadioHelp, now: u64) {
+    pub(crate) fn loses_radio(&mut self, help: RadioHelp) {
         for platoon in &mut self.platoons {
             platoon.radio_man = !help.brings_a_man();
         }
-        self.radio_breaks_at = if help.brings_a_radio() { now } else { u64::MAX };
+        self.radio_is_broken = help.brings_a_radio();
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Good;
     use crate::Sector;
-    use crate::Terrain;
+    use crate::day::DAY;
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -1181,15 +1203,18 @@ mod tests {
             let mut unit = Sector::new(1).units()[1].clone();
             unit.stance = stance;
             let post = unit.platoons[1].at;
-            unit.throws_back(1, 800.0);
+            unit.throws_back(1, 800.0, 0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                assert!(unit.rests(1, Land::summa().finns.general_skill).is_empty());
+                assert!(
+                    unit.rests(0, 1, Land::summa().finns.general.skill)
+                        .is_empty()
+                );
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
-            unit.rests(1, Land::summa().finns.general_skill);
+            unit.rests(0, 1, Land::summa().finns.general.skill);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
         }
@@ -1234,7 +1259,7 @@ mod tests {
                 }
                 for at in wrong {
                     let at = Point::from(at);
-                    assert_eq!(Terrain::inside(at), at);
+                    assert_eq!(Land::summa().ground.within(at), at);
                 }
             }
         }
@@ -1321,7 +1346,6 @@ mod tests {
                 north: 1_900.0,
             };
         }
-        unit.radio_breaks_at = u64::MAX;
         unit
     }
 
@@ -1332,6 +1356,30 @@ mod tests {
         })
     }
 
+    proptest! {
+        #[test]
+        fn a_radio_works_until_its_platoon_loses_men(
+            passes in prop::collection::vec(0..DAY, 1..20), platoon in 0..PLATOONS, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut unit = on_the_radio();
+            let mut now = 0;
+            for time in passes {
+                now += time;
+                unit.loses(platoon, (0, 40), random);
+                prop_assert!(unit.radio_works(now));
+                prop_assert_eq!(unit.asks_for_radio(Lines { now, cut_wires: &[] }), None);
+            }
+            // All of its radio men fall, and it asks for whatever is missing.
+            for index in 0..PLATOONS {
+                unit.loses(index, (40, 40), random);
+            }
+            prop_assert!(!unit.radio_works(now));
+            let help = unit.asks_for_radio(Lines { now, cut_wires: &[] });
+            prop_assert!(help.is_some_and(RadioHelp::brings_a_man));
+        }
+    }
+
     #[test]
     fn a_company_whose_new_radio_breaks_too_asks_for_another() {
         let mut unit = on_the_radio();
@@ -1340,9 +1388,9 @@ mod tests {
             cut_wires: &[],
         };
         let mut asks_once_it_breaks = || {
-            unit.radio_breaks_at = 0;
+            unit.radio_is_broken = true;
             let asks = [(); 2].map(|()| unit.asks_for_radio(lines));
-            unit.radio_breaks_at = u64::MAX;
+            unit.radio_is_broken = false;
             assert_eq!(unit.asks_for_radio(lines), None);
             asks
         };
@@ -1387,15 +1435,16 @@ mod tests {
         for seed in 0..200 {
             let random = &mut SeededRandom::new(seed);
             let mut unit = on_the_radio();
-            unit.loses(2, (0, 40), 5, random);
+            assert!(!unit.loses(2, (0, 40), random));
             assert!(unit.platoons[2].radio_man);
-            unit.loses(0, (40, 40), 5, random);
+            assert!(unit.loses(0, (40, 40), random));
             assert!(!unit.platoons[0].radio_man && unit.platoons[2].radio_man);
             // The radio isn't with that platoon.
             assert_eq!(carrier(&unit, 5), Carrier::Radio);
-            unit.loses(2, (10, 40), 5, random);
+            let is_lost = unit.loses(2, (10, 40), random);
+            assert_eq!(is_lost, !unit.platoons[2].radio_man);
             lost += usize::from(!unit.platoons[2].radio_man);
-            hit += usize::from(unit.radio_breaks_at == 5);
+            hit += usize::from(unit.radio_is_broken);
             assert!(unit.platoons[2].radio_man || carrier(&unit, 5) == Carrier::Runner);
         }
         assert!((35..=65).contains(&lost), "{lost}");
@@ -1409,7 +1458,7 @@ mod tests {
             cut_wires: &[Some(0); TELEPHONES],
         };
         let mut unit = on_the_radio();
-        unit.radio_breaks_at = 0;
+        unit.radio_is_broken = true;
         let mut random = SeededRandom::new(1);
         for now in 1..=100 {
             unit.report(Claim::Holding, lines(now), &mut random);
@@ -1555,13 +1604,13 @@ mod tests {
     fn men_without_food_and_warmth_lose_morale_and_fall_sick_unless_the_player_leads_them() {
         let mut unit = Sector::new(1).units()[1].clone();
         let random = &mut SeededRandom::new(1);
-        let usual = unit.usual_morale(Land::summa().finns.general_skill);
+        let usual = unit.usual_morale(Land::summa().finns.general.skill);
         unit.platoons[0].by_hand = true;
         unit.stores.goods = Goods::default();
         for _ in 0..24 * 60 {
             unit.lives_on_its_stores(1.0, random);
         }
-        assert!(unit.usual_morale(Land::summa().finns.general_skill).left() + 0.1 < usual.left());
+        assert!(unit.usual_morale(Land::summa().finns.general.skill).left() + 0.1 < usual.left());
         let [first, others @ ..] = &unit.platoons[..] else {
             panic!("a company has platoons");
         };

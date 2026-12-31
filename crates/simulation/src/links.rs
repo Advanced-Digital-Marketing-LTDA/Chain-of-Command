@@ -13,8 +13,6 @@ const WIRE_STARTS: f32 = 33.0;
 /// A shell this close to the wire cuts it.
 const SHELL_CUTS_WITHIN: f32 = 6.0;
 const REPAIR_TAKES: u64 = steps_in(5 * 60);
-/// A radio breaks by itself at some point in this time, so about one in four fails during the day.
-pub(crate) const RADIO_LASTS_UP_TO: u64 = steps_in(4 * 24 * 60 * 60);
 /// Whoever still has no radio after a Runner went to ask for one sends another after this long.
 const ASKS_AGAIN_AFTER: u64 = steps_in(3 * 60 * 60);
 
@@ -92,8 +90,7 @@ impl RadioRequest {
 /// The radio of a group of Soviets, the man who carries it, and what is on the way to replace them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct GroupRadio {
-    /// When it breaks by itself. Nothing yet for a group that hasn't used it.
-    breaks_at: Option<u64>,
+    is_broken: bool,
     has_a_man: bool,
     help_comes_at: Option<u64>,
     /// How many men the group had when this was last looked at.
@@ -103,7 +100,7 @@ pub(crate) struct GroupRadio {
 impl GroupRadio {
     pub fn new(men: usize) -> Self {
         Self {
-            breaks_at: None,
+            is_broken: false,
             has_a_man: true,
             help_comes_at: None,
             men,
@@ -115,8 +112,8 @@ impl GroupRadio {
         self.men += men;
     }
 
-    pub fn works(&self, now: u64) -> bool {
-        self.has_a_man && self.breaks_at.is_none_or(|at| now < at)
+    pub fn works(&self) -> bool {
+        self.has_a_man && !self.is_broken
     }
 
     /// The radio man falls as easily as anyone. A runner then goes to the base to ask for what is
@@ -128,20 +125,15 @@ impl GroupRadio {
         now: u64,
         random: &mut SeededRandom,
     ) {
-        let breaks_at = self
-            .breaks_at
-            .get_or_insert_with(|| now + random.pick(1..=RADIO_LASTS_UP_TO));
         let fallen = self.men.saturating_sub(men) as f32 / self.men.max(1) as f32;
         self.men = men;
         if self.has_a_man && random.chance(fallen) {
             self.has_a_man = false;
-            if random.chance(RADIO_IS_HIT_TOO) {
-                *breaks_at = now.min(*breaks_at);
-            }
+            self.is_broken = random.chance(RADIO_IS_HIT_TOO);
         }
         if self.help_comes_at.is_some_and(|at| now >= at) {
             *self = Self::new(men);
-        } else if !self.works(now) && self.help_comes_at.is_none() {
+        } else if !self.works() && self.help_comes_at.is_none() {
             let there_and_back = 2 * runner_takes(metres_to_the_base);
             self.help_comes_at = Some(now + there_and_back + random.pick(STAFF_TAKES));
         }
@@ -187,16 +179,17 @@ pub(crate) struct Links {
     pub location: Location,
     pub cut_at: Option<Spot>,
     repaired_for: u64,
-    radio_breaks_at: u64,
+    /// Only a hit breaks it.
+    pub radio_is_broken: bool,
 }
 
 impl Links {
-    pub fn new(location: Location, random: &mut SeededRandom) -> Self {
+    pub fn new(location: Location) -> Self {
         Self {
             location,
             cut_at: None,
             repaired_for: 0,
-            radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
+            radio_is_broken: false,
         }
     }
 
@@ -208,30 +201,22 @@ impl Links {
         };
     }
 
-    pub fn carrier(&self, now: u64, radio_man_stands: bool) -> Carrier {
+    pub fn carrier(&self, radio_man_stands: bool) -> Carrier {
         if self.location.has_wires && self.cut_at.is_none() {
             Carrier::Telephone
-        } else if self.radio_works(now, radio_man_stands) {
+        } else if self.radio_works(radio_man_stands) {
             Carrier::Radio
         } else {
             Carrier::Runner
         }
     }
 
-    pub fn gets_a_radio(&mut self, now: u64, random: &mut SeededRandom) {
-        self.radio_breaks_at = now + random.pick(1..=RADIO_LASTS_UP_TO);
+    pub fn radio_help(&self, radio_man_stands: bool) -> Option<RadioHelp> {
+        RadioHelp::for_the_lack_of(self.radio_is_broken, !radio_man_stands)
     }
 
-    pub fn radio_is_hit(&mut self, now: u64) {
-        self.radio_breaks_at = self.radio_breaks_at.min(now);
-    }
-
-    pub fn radio_help(&self, now: u64, radio_man_stands: bool) -> Option<RadioHelp> {
-        RadioHelp::for_the_lack_of(now >= self.radio_breaks_at, !radio_man_stands)
-    }
-
-    pub fn radio_works(&self, now: u64, radio_man_stands: bool) -> bool {
-        radio_man_stands && now < self.radio_breaks_at
+    pub fn radio_works(&self, radio_man_stands: bool) -> bool {
+        radio_man_stands && !self.radio_is_broken
     }
 
     /// Returns whether this shell cut a wire that was whole.
@@ -345,25 +330,23 @@ mod tests {
 
         #[test]
         fn a_group_without_a_working_radio_gets_another_when_a_runner_has_been_to_the_base(
-            men in 1..200_usize, joined in 0..50_usize, all_fall: bool, metres in 0..20_000_u16,
+            men in 1..200_usize, joined in 0..50_usize, lost_after in 0..100 * FEW, metres in 0..20_000_u16,
             now in 0..FEW, looks in prop::collection::vec(0..=1_000_u64, 0..5), seed: u64,
         ) {
             let random = &mut SeededRandom::new(seed);
             let metres = f32::from(metres);
             let mut radio = GroupRadio::new(men);
-            prop_assert!(radio.works(now));
             radio.is_looked_after(men, metres, now, random);
             radio.is_joined_by(joined);
-            radio.is_looked_after(men + joined, metres, now, random);
-            // Nobody fell, so it works until it breaks by itself.
-            prop_assert!(radio.has_a_man && radio.works(now));
-            let breaks_at = radio.breaks_at.expect("it is in use");
-            prop_assert!((now + 1..=now + RADIO_LASTS_UP_TO).contains(&breaks_at));
-            prop_assert!(radio.works(breaks_at - 1) && !radio.works(breaks_at));
+            // As long as nobody falls, it works.
+            for later in [0, lost_after / 2, lost_after] {
+                radio.is_looked_after(men + joined, metres, now + later, random);
+                prop_assert!(radio.works() && radio.help_comes_at.is_none());
+            }
 
-            let (lost_at, left) = if all_fall { (now, 0) } else { (breaks_at, men + joined) };
+            let (lost_at, left) = (now + lost_after, 0);
             radio.is_looked_after(left, metres, lost_at, random);
-            prop_assert!(!radio.works(lost_at));
+            prop_assert!(!radio.works());
             let way = 2 * runner_takes(metres);
             let earliest = lost_at + way + STAFF_TAKES.start();
             // Looking at it more often brings nothing sooner or later.
@@ -371,11 +354,11 @@ mod tests {
             looks.sort_unstable();
             for at in looks.into_iter().chain([earliest - 1]) {
                 radio.is_looked_after(left, metres, at, random);
-                prop_assert!(!radio.works(at));
+                prop_assert!(!radio.works());
             }
             let latest = lost_at + way + STAFF_TAKES.end();
             radio.is_looked_after(left, metres, latest, random);
-            prop_assert!(radio.works(latest));
+            prop_assert!(radio.works());
         }
 
         #[test]
@@ -399,59 +382,32 @@ mod tests {
         }
 
         #[test]
-        fn a_radio_can_break_at_any_time(percent in 0..=100_u64, now in 0..FEW, seed: u64) {
-            const RADIOS: usize = 2_000;
-            let random = &mut SeededRandom::new(seed);
-            let later = now + RADIO_LASTS_UP_TO * percent / 100;
-            let mut works = [0; 3];
-            for _ in 0..RADIOS {
-                let mut of_a_group = GroupRadio::new(1);
-                of_a_group.is_looked_after(1, 0.0, now, random);
-                let mut links = Links::new(Location::SUMMA, random);
-                works[0] += usize::from(of_a_group.works(later));
-                works[1] += usize::from(links.radio_works(later - now, true));
-                links.gets_a_radio(now, random);
-                works[2] += usize::from(links.radio_works(later, true));
-            }
-            let share = 1.0 - percent as f32 / 100.0;
-            prop_assert!(works.iter().all(|many| is_about(*many, RADIOS, share)), "{works:?}");
-        }
-
-        #[test]
         fn a_message_takes_the_first_link_that_works(
             location in location(), shell in prop::option::of(-50..50_i32), man_stands: bool,
-            hit_at in prop::option::of(0..FEW), now in 0..FEW, seed: u64,
+            is_hit: bool,
         ) {
-            let random = &mut SeededRandom::new(seed);
-            let mut links = Links::new(location, random);
-            links.gets_a_radio(now, random);
-            let lasts_until = links.radio_breaks_at;
-            if let Some(at) = hit_at {
-                links.radio_is_hit(at);
-                // Another hit breaks nothing that is broken.
-                links.radio_is_hit(at + 1);
-            }
+            let mut links = Links::new(location);
+            prop_assert!(links.radio_works(true));
+            links.radio_is_broken = is_hit;
             if let Some(north) = shell {
                 links.shell_lands(Spot::new(WIRE_X, WIRE_STARTS + north as f32));
             }
-            let radio_works = hit_at.is_none_or(|at| now < at);
+            let radio_works = !is_hit;
             let is_whole = location.has_wires && shell.is_none_or(|north| north < 0);
             let carrier = match (is_whole, radio_works && man_stands) {
                 (true, _) => Carrier::Telephone,
                 (false, true) => Carrier::Radio,
                 (false, false) => Carrier::Runner,
             };
-            prop_assert_eq!(links.carrier(now, man_stands), carrier);
-            prop_assert_eq!(links.radio_works(now, man_stands), radio_works && man_stands);
-            prop_assert!(!links.radio_works(lasts_until, man_stands));
+            prop_assert_eq!(links.carrier(man_stands), carrier);
+            prop_assert_eq!(links.radio_works(man_stands), radio_works && man_stands);
             let help = RadioHelp::for_the_lack_of(!radio_works, !man_stands);
-            prop_assert_eq!(links.radio_help(now, man_stands), help);
+            prop_assert_eq!(links.radio_help(man_stands), help);
 
-            links.gets_a_radio(now, random);
-            prop_assert!(links.radio_works(now, true));
+            links.radio_is_broken = false;
             // Elsewhere there is no wire.
             links.go_elsewhere(location.metres_to_headquarters + 1);
-            prop_assert_eq!(links.carrier(now, true), Carrier::Radio);
+            prop_assert_eq!(links.carrier(true), Carrier::Radio);
             prop_assert_eq!(links.location.metres_to_headquarters, location.metres_to_headquarters + 1);
         }
 
@@ -461,9 +417,9 @@ mod tests {
                 prop::sample::select(vec![-SHELL_CUTS_WITHIN, SHELL_CUTS_WITHIN]), (-2_000..2_000_i32).prop_map(|it| it as f32 / 100.0),
             ],
             north in prop_oneof![Just(0.0), (-5_000..15_000_i32).prop_map(|it| it as f32 / 100.0)],
-            location in location(), craft in craft(), is_repaired_a_little: bool, seed: u64,
+            location in location(), craft in craft(), is_repaired_a_little: bool,
         ) {
-            let mut links = Links::new(location, &mut SeededRandom::new(seed));
+            let mut links = Links::new(location);
             let shell = Spot::new(WIRE_X + aside, WIRE_STARTS + north);
             let hits = location.has_wires && aside.abs() <= SHELL_CUTS_WITHIN && north >= 0.0;
             prop_assert_eq!(links.shell_lands(shell), hits);
