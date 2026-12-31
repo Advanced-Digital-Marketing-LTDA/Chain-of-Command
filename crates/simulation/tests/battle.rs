@@ -194,6 +194,55 @@ fn the_leader_fires_where_told_and_must_reload() {
 }
 
 #[test]
+fn the_leader_hits_the_soviet_he_aims_at_and_nobody_when_he_aims_beside_him() {
+    // Further than any aim goes astray, and closer than the next squad.
+    const BESIDE: f32 = 15.0;
+    let (mut at_him, mut beside, mut shots) = (0, 0, 0);
+    for seed in 0..30 {
+        let mut war = leader_war(seed);
+        play_until(&mut war, Alert::AttackBegan);
+        play(&mut war, 75 * 20);
+        if war.battle().leader().fallen {
+            continue;
+        }
+        let leader = war.battle().leader().spot;
+        let soviets = standing(war.battle(), is_soviet);
+        let away = |man: &Fighter| man.spot.distance(leader);
+        let nearest = soviets
+            .iter()
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .unwrap();
+        let is_there = |spot: Spot| soviets.iter().any(|man| man.spot.distance(spot) < 3.0);
+        let free = [-BESIDE, BESIDE].map(|aside| Spot::new(nearest.spot.x + aside, nearest.spot.z));
+        let Some(free) = free.into_iter().find(|spot| !is_there(*spot)) else {
+            continue;
+        };
+        // Who is hit in the first moment after the shot, which is too short for much else to happen.
+        let hurt = |aim: Option<Spot>| {
+            let mut war = war.clone();
+            if let Some(aim) = aim {
+                war.command(Command::Shoot(aim));
+            }
+            play(&mut war, 8);
+            let now = war.battle().fighters().iter();
+            let hurt = now.filter(|man| {
+                is_soviet(man.role) && (man.fallen || man.wounds.leg || man.wounds.arm)
+            });
+            hurt.count() as i32
+        };
+        let without = hurt(None);
+        at_him += hurt(Some(nearest.spot)) - without;
+        beside += hurt(Some(free)) - without;
+        shots += 1;
+    }
+    assert!(shots >= 15, "{shots}");
+    assert!(
+        at_him > 0 && at_him > beside,
+        "{at_him} {beside} of {shots}"
+    );
+}
+
+#[test]
 fn a_fallen_leader_no_longer_acts() {
     let mut fell = 0;
     for seed in 0..12 {

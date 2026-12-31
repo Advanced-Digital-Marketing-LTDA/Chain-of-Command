@@ -341,13 +341,18 @@ impl Battle {
 
     /// A machine gun of this tank.
     pub(crate) fn muzzle_of_a_tank(&self, tank: &Tank) -> Muzzle {
+        let is_soviet = tank.is_soviet();
         Muzzle {
             spot: tank.spot,
             height: self.height_of(tank.spot) + TURRET,
-            load: Load::Soviet,
+            load: if is_soviet {
+                Load::Soviet
+            } else {
+                Load::Finnish
+            },
             by: Shooter {
                 person: tank.person,
-                is_soviet: true,
+                is_soviet,
                 by_hand: false,
             },
         }
@@ -702,7 +707,7 @@ mod tests {
     use crate::battle::Role;
     use crate::flight::tests::any_load;
     use crate::neighbours::Stranger;
-    use crate::{Land, Works};
+    use crate::{Land, Model, Works};
 
     const FROM: Spot = Spot { x: 0.0, z: -10.0 };
 
@@ -849,6 +854,20 @@ mod tests {
             battle.crossfire.strangers = vec![Stranger::in_the_open(between, is_soviet)];
             let there = battle.fighters[1].spot;
             prop_assert!(!battle.has_a_clear_shot(&muzzle(load, is_soviet), there));
+        }
+
+        #[test]
+        fn a_tank_holds_its_fire_only_for_men_of_its_own_side(
+            model in prop::sample::select(vec![Model::T26, Model::T28, Model::Vickers]),
+            metres in 30.0..100.0_f32,
+            is_soviet in any::<bool>(),
+        ) {
+            let mut tank = Tank::that_stays(FROM, 0);
+            tank.model = model;
+            // One of them stands right in front of the other.
+            let battle = field(&[(!tank.is_soviet(), metres, 0.0), (is_soviet, metres - 1.5, 0.0)]);
+            let clear = battle.has_a_clear_shot(&battle.muzzle_of_a_tank(&tank), battle.fighters[1].spot);
+            prop_assert_eq!(clear, is_soviet != tank.is_soviet());
         }
 
         #[test]

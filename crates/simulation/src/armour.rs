@@ -54,9 +54,9 @@ impl TankCompany {
 
 /// Those who fire at tanks, and what has become of the tanks.
 struct Volley {
-    by: Who,
     at: Who,
     stopped: usize,
+    fired: EventId,
 }
 
 impl Sector {
@@ -278,17 +278,17 @@ impl Sector {
                 volleys.extend(self.fire_at_tanks(sides, tanks, (from, to), left));
             }
         }
-        for Volley { by, at, stopped } in volleys {
-            let id = self.tanks_fire(by, at);
-            match at {
+        for volley in volleys {
+            let Volley { stopped, fired, .. } = volley;
+            match volley.at {
                 Who::Tanks(company) if stopped > 0 => {
-                    self.tank_company_loses(company, stopped, &[id]);
+                    self.tank_company_loses(company, stopped, &[fired]);
                 }
                 Who::Soviets(group) if stopped > 0 => {
                     for _ in 0..stopped.min(self.army.groups[group].tanks) {
                         self.loses_a_tank(group);
                     }
-                    self.group_fares(group, &[id]);
+                    self.group_fares(group, &[fired]);
                 }
                 _ => {}
             }
@@ -317,7 +317,7 @@ impl Sector {
             fired,
         }));
         let stopped = hits(shells as f32, stops_at(away) * left, &mut self.random);
-        Some(Volley { by, at, stopped })
+        Some(Volley { at, stopped, fired })
     }
 
     /// Tanks of one side fire at tanks of the other, because of where both are.

@@ -251,12 +251,14 @@ func show_war(in_first_person: bool) -> void:
 		lines.append("%s%s: %s%s%s%s%s%s" % [mark, its_name, WarText.men(strengths[squad]), mood, ran, keeps_down, holds_fire, hesitates])
 		if not _is_in_a_squad() and strengths[squad]:
 			lines.append("      Its leader: " + WarText.squad_leader(_war.squad_leader(squad)))
-		if not _is_a_soldier() and _specialists(squad):
-			lines.append("      " + _specialists(squad))
+		var specialists := "" if _is_a_soldier() else _specialists(squad)
+		if specialists:
+			lines.append("      " + specialists)
 	if not _is_in_a_squad():
 		lines.append("   With you: %s" % _who_is_with_you())
-		if _specialists(NO_SQUAD):
-			lines.append("      " + _specialists(NO_SQUAD))
+		var others := _specialists(NO_SQUAD)
+		if others:
+			lines.append("      " + others)
 	var you := _war.player_state()
 	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var skills := _war.player_skills()
