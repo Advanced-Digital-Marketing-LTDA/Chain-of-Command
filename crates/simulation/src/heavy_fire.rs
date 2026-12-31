@@ -499,6 +499,12 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn nobody_sees_as_far_in_the_dark(now in 0..2 * NOON) {
+            prop_assert!(sight(now) > 0.0 && sight(now) <= FURTHEST_SHELL);
+            prop_assert_eq!(sight(now) < FURTHEST_SHELL, is_dark(now));
+        }
+
         /// Up to some distance it makes no difference, and beyond the furthest shot it gets no worse.
         #[test]
         fn further_away_shells_stray_more_and_take_longer(near in quarters(0, 1_200), further in quarters(1, 300), misses_by in quarters(1, 20)) {
@@ -670,6 +676,7 @@ mod tests {
         #[test]
         fn a_shot_belongs_to_whoever_stands_where_it_was_fired(
             tanks in tanks(), men in prop::collection::vec((spot(), any::<bool>()), 0..5), which in 0..10_usize, nobody in spot(),
+            off in prop::sample::select(vec![0.0, 0.25, 0.5]),
         ) {
             let men = men.iter().map(|(spot, is_soviet)| {
                 Fighter::new(if *is_soviet { Role::Soviet(0) } else { Role::Finn(0) }, *spot, 0)
@@ -677,7 +684,7 @@ mod tests {
             let battle = battle_of(men, tanks);
             let all = battle.fighters.iter().map(|man| (man.spot, man.role.is_soviet()));
             let all: Vec<_> = all.chain(battle.tanks.iter().map(|tank| (tank.spot, tank.is_soviet()))).collect();
-            let from = all.get(which).map_or(nobody, |(spot, _)| *spot);
+            let from = all.get(which).map_or(nobody, |(spot, _)| Spot::new(spot.x + off, spot.z));
             let shot = Shot { from, to: FAR, weapon: Weapon::Cannon, at: NOON, ends_above: Shot::AT_THE_BELT };
             let is_soviet = all.iter().any(|(spot, is_soviet)| *is_soviet && spot.distance(from) < 0.5);
             prop_assert_eq!(battle.is_from_a_soviet(&shot), is_soviet);
@@ -721,6 +728,9 @@ mod tests {
             };
             let share = shells_in_a_piece() / takes_longer(away);
             prop_assert!(share > 0.0 && share < 1.0);
+            // Close by it takes as long as where men fight one by one.
+            let takes = (UnitBattle::PIECE as f32 / shells_in_a_piece()) as u64;
+            prop_assert!(CANNON_RELOAD.contains(&takes));
             let shells = sector.far_shells.len();
             prop_assert!(is_about(shells, PIECES * tanks, share), "{} {}", shells, share);
             let (wide, deep) = lands_within(CANNON_MISSES_BY, away);
@@ -742,7 +752,7 @@ mod tests {
         /// It doesn't matter how many come. A gun by the platoon takes the fear away.
         #[test]
         fn tanks_frighten_a_platoon_without_a_gun_once(
-            gun in prop::option::of((about(PART_OF_A_TRENCH), rarely())), by_hand in rarely(), times in 1..4_usize,
+            gun in prop::option::weighted(0.8, (prop_oneof![1 => Just(PART_OF_A_TRENCH), 3 => about(PART_OF_A_TRENCH)], rarely())), by_hand in rarely(), times in 1..4_usize,
         ) {
             let mut sector = sector([(40, 0.0, true), (0, 0.0, false)], 3);
             let at = sector.units[FIRST.0].platoons[FIRST.1].at;
@@ -808,6 +818,9 @@ mod tests {
                 sector.army.groups.push(Group::arriving(Land::summa(), 50, 0, at));
             }
             sector.units[FIRST.0].platoons[FIRST.1].by_hand = by_hand;
+            // Nobody is left of a platoon that fought them before.
+            let fight = sector.units[FIRST.0].platoons[FIRST.1].fight.clone();
+            sector.units[SECOND.0].platoons[SECOND.1].fight = fight;
             let is_busy = fights && by_hand;
             let seen = [(1, 100.0)].into_iter().filter(|_| !is_busy).chain(other.map(|away| (2, away as f32)));
             let target = seen.min_by(|a, b| a.1.total_cmp(&b.1));
@@ -841,6 +854,8 @@ mod tests {
                 if !(fights && group == 1) {
                     let share = hit_by_shells(whole[group].footing().shells, 9.0, falls_over(misses_by, away));
                     prop_assert!(is_about(fallen, TIMES * 50, share), "{} {}", fallen, share);
+                    // Each of them lies there.
+                    prop_assert_eq!(sector.dead().len(), fallen);
                 }
                 prop_assert!(fallen > 0);
             }
