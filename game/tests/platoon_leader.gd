@@ -59,7 +59,7 @@ func play() -> void:
 	await fast_forward_until(_is_attacked)
 	check(war.speed() == 1, "an attack slows time")
 	# Not every attack comes with tanks, so this goes on in the first war where one does.
-	for _another in 20:
+	for _another in 60:
 		if not war.tank_transforms(false).is_empty():
 			break
 		game.start_war("platoon_leader", true)
@@ -86,14 +86,15 @@ func play() -> void:
 	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
 	# Not every tank gets this far, so this goes on in the first war where one does.
-	for _another in 20:
-		await fast_forward_until(func() -> bool: return _can_hunt_a_tank() or war.tank_transforms(false).is_empty(), 10)
+	for _another in 60:
+		await fast_forward_until(func() -> bool: return _can_hunt_a_tank() or _nobody_can_hunt() or war.ending() != "" or (war.tank_transforms(false).is_empty() and not _is_attacked()), 10)
 		if _can_hunt_a_tank():
 			break
 		game.start_war("platoon_leader", true)
 		war = game.war
 		await frames(2)
 		await fast_forward_until(func() -> bool: return _is_attacked() and _sees_attackers() or war.ending() != "")
+	check(_can_hunt_a_tank(), "a tank comes close to a squad with charges")
 	game.play_at(1)
 	# The squad closest to it that has charges.
 	var tank := war.tank_transforms(false)[0].origin
@@ -285,6 +286,10 @@ func _has_a_tank_close() -> bool:
 
 func _can_hunt_a_tank() -> bool:
 	return _has_a_tank_close() and range(4).any(_can_send_two)
+
+
+func _nobody_can_hunt() -> bool:
+	return range(4).all(func(squad: int) -> bool: return game.war.cannot_hunt(squad) == "no_charge")
 
 
 func _can_send_two(squad: int) -> bool:
