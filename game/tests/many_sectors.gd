@@ -15,6 +15,8 @@ func play() -> void:
 	await _check_the_divisions(divisions)
 	await _check_a_march()
 	await _check_the_front()
+	await _check_the_defenses(divisions)
+	_check_the_news_of_who_commands()
 	await _check_who_is_automatic()
 	await _check_the_orders_from_above()
 	await _check_a_save()
@@ -133,6 +135,59 @@ func _check_the_front() -> void:
 	check(not "{" in history, "in plain words")
 
 
+## A general can have villages burnt anywhere, and hears why no fort fires or no bunker is built at a place.
+func _check_the_defenses(divisions: Array) -> void:
+	var war: WarSession = game.war
+	game.take_post("general")
+	var screen: GeneralScreen = game.get_node("GeneralScreen")
+	var others := range(divisions.size()).filter(war.can_go_over_to)
+	var with_a_fort := others.filter(func(number: int) -> bool:
+		war.go_over_to(number)
+		return not war.forts().is_empty())
+	check(not with_a_fort.is_empty(), "the coastal forts can help some divisions")
+	game.go_over_to(with_a_fort.pick_random())
+	war.set_paused(true)
+	await frames(2)
+	var own: Vector2i = war.units().pick_random().platoons.filter(func(at: Variant) -> bool: return at != null)[0]
+	await press_key(KEY_B)
+	screen._pick(own)
+	await frames(2)
+	check(own in war.fieldworks().to_burn, "a village is burnt where the general says")
+	var tasks: Dictionary[String, Callable] = {
+		GeneralScreen.FORT: war.a_fort_can_fire_at, GeneralScreen.BUNKER: war.can_build_a_bunker_at,
+	}
+	var fort: Vector2i = war.forts()[0].at
+	var left := func() -> int: return war.forts().reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
+	for task: String in tasks:
+		for place: Vector2i in [own, fort + Vector2i(90_000, 90_000)]:
+			var can_be_done: bool = tasks[task].call(place)
+			var shells: int = left.call()
+			screen.pick_a_place_for(task)
+			screen._pick(place)
+			await frames(2)
+			check(reads(GeneralScreen.NOT_THERE[task]) != can_be_done, "the general is told when it can't be done there")
+			check(screen._picking == ("" if can_be_done else task), "and may choose another place")
+			check((left.call() < shells) == (can_be_done and task == GeneralScreen.FORT), "only a fort that fires uses shells")
+			screen.pick_a_place_for("")
+
+
+## Whatever changes about the player's division and those above it is told, and nothing else.
+func _check_the_news_of_who_commands() -> void:
+	var before: Array[Dictionary] = game.war.divisions_now()
+	var own := randi_range(0, before.size() - 1)
+	for is_the_general: bool in [false, true]:
+		check(WarText.who_commands_now(before, before, own, is_the_general) == "", "nothing new is no news")
+		for number in before.size():
+			var now: Array[Dictionary] = before.duplicate(true)
+			now[number].general.name = "Someone New"
+			now[number].name = "New Division"
+			var told := WarText.who_commands_now(before, now, own, is_the_general)
+			check(("Someone New" in told and "New Division" in told) == (number == own), "a new general and name are told to their own division")
+		var more: Array[Dictionary] = before.duplicate(true)
+		more.append(before[own].merged({"name": "Late Division"}, true))
+		check("Late Division" in WarText.who_commands_now(before, more, own, is_the_general), "everyone hears of a new division")
+
+
 ## Any Post can make anyone and every level automatic or manual, and sees where both are mixed.
 func _check_who_is_automatic() -> void:
 	var war: WarSession = game.war
@@ -188,6 +243,8 @@ func _check_the_end_of_the_day() -> void:
 	check(reads("Standing with the generals above you: "), "the day ends with what the generals above think")
 	await press_button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())))
 	check(war.ending() == "" and not war.order_from_above().is_empty(), "and the last Order still counts on the next one")
+	var stations := war.supply_station()
+	check(stations.size() == 1 and reads(WarText.where(stations[0])), "the general reads where the division's supplies come in")
 
 
 func _check_a_save() -> void:

@@ -43,12 +43,18 @@ var _walk: IsthmusWalk
 var _drifts := NoiseShapes.texture(512, 7.0, true)
 var _tree_models: Array[Mesh] = [Models.mesh("spruce"), Models.mesh("spruce_far"), Models.mesh("pine"), Models.mesh("pine_far")]
 var _house := Models.mesh("house")
+var _burnt_house := WorksMesh.build_burnt_house()
 var _bunker := Models.mesh("bunker")
 ## They are the same for every piece.
 var _uvs := LandMesh.uvs()
 var _indices := LandMesh.indices()
 var _colors := PackedColorArray(LandMesh.COLORS + [RAILWAY])
 var _pieces: Dictionary[Vector2i, MeshInstance3D] = {}
+## The houses on each of them.
+var _houses: Dictionary[Vector2i, Array] = {}
+## The squares of the map whose houses burn or have burnt, and whether they still do.
+var _fires: Dictionary[Vector2i, bool] = {}
+var _fire_width := 1
 var _far_uvs := LandMesh.uvs(IsthmusWalk.far_side() / IsthmusWalk.far_apart() + 1)
 ## For woods, open ground, swamp, ice and villages.
 var _far_colors := PackedColorArray([FAR_WOODS] + LandMesh.COLORS.slice(1, 5))
@@ -57,8 +63,11 @@ var _far: Dictionary[Vector2i, MeshInstance3D] = {}
 ## Trenches and barbed wire: where the middle of each is on the map, how to build it, and those that are built.
 var _works_at: PackedVector2Array = []
 var _works: Array[Callable] = []
-## The barbed wire comes after the trenches.
+## The barbed wire comes after the trenches of the map, and then the trenches that were dug during the war.
 var _first_field := 0
+var _first_dug := 0
+## Both ends of each of those.
+var _dug: PackedVector2Array = []
 var _built: Dictionary[int, Node3D] = {}
 var _to_build: Array[int] = []
 var _looked_at := Vector2.INF
@@ -87,11 +96,65 @@ func leave_to_others(fields: PackedVector2Array) -> void:
 	drawn_by_others = fields
 	for piece: MeshInstance3D in _pieces.values():
 		piece.queue_free()
+	_houses.clear()
 	for work: Node3D in _built.values():
 		work.queue_free()
 	_pieces.clear()
 	_built.clear()
 	_to_build.clear()
+	_looked_at = Vector2.INF
+
+
+## Shows what men have changed since the war began, as `WarSession.fieldworks()` describes it.
+func show_fieldworks(works: Dictionary) -> void:
+	if works.trenches != _dug:
+		_plan_the_dug_trenches(works.trenches)
+	_fire_width = works.fire_width
+	var fires: Dictionary[Vector2i, bool] = {}
+	for index: int in works.fires.size():
+		fires[_fire_square(works.fires[index])] = index < works.burning
+	if fires == _fires:
+		return
+	_fires = fires
+	for houses: Array in _houses.values():
+		for house: MeshInstance3D in houses:
+			house.mesh = _house_at(house.get_meta("at"))
+
+
+## Where every house stands that burns now.
+func burning_houses() -> PackedVector3Array:
+	var burning: PackedVector3Array = []
+	if not _fires.values().has(true):
+		return burning
+	for corner in _houses:
+		for house: MeshInstance3D in _houses[corner]:
+			if _fires.get(_fire_square(house.get_meta("at")), false):
+				burning.append(_pieces[corner].position + house.position)
+	return burning
+
+
+func _fire_square(at: Vector2) -> Vector2i:
+	return Vector2i((at / _fire_width).floor())
+
+
+## Only ruins are left where a fire has gone out.
+func _house_at(at: Vector2) -> Mesh:
+	return _house if _fires.get(_fire_square(at), true) else _burnt_house
+
+
+## The trenches that were dug before stay as they are, unless this is another war.
+func _plan_the_dug_trenches(trenches: PackedVector2Array) -> void:
+	if trenches.slice(0, _dug.size()) != _dug:
+		for index: int in _built.keys():
+			if index >= _first_dug:
+				_built[index].queue_free()
+				_built.erase(index)
+		_works_at.resize(_first_dug)
+		_works.resize(_first_dug)
+		_dug.clear()
+	for end in range(_dug.size(), trenches.size(), 2):
+		_plan_a_trench([trenches[end], trenches[end + 1]])
+	_dug = trenches
 	_looked_at = Vector2.INF
 
 
@@ -154,6 +217,8 @@ func _leave_behind(squares: Dictionary[Vector2i, MeshInstance3D], side: int, her
 		if _from_square(corner, side, here) > kept_within:
 			squares[corner].queue_free()
 			squares.erase(corner)
+			if squares == _pieces:
+				_houses.erase(corner)
 
 
 ## The corners of the squares around here that aren't there yet, the nearest first.
@@ -226,10 +291,15 @@ func _add_piece(made: Dictionary) -> void:
 	var piece := _ground(made, _uvs, _indices, LandMesh.material(made.picture, _drifts))
 	for index in _tree_models.size():
 		piece.add_child(_trees(index, made.pines if index >= 2 else made.spruces))
+	var from := _walk.measured_from()
+	_houses[corner] = []
 	for house in _walk.houses(corner, IsthmusWalk.side()):
-		piece.add_child(_standing(_house, Transform3D(Basis.IDENTITY, house - piece.position)))
+		var at := Vector2(from.x - house.x, from.y + house.z)
+		var one := _standing(_house_at(at), Transform3D(Basis.IDENTITY, house - piece.position))
+		one.set_meta("at", at)
+		_houses[corner].append(one)
+		piece.add_child(one)
 	for bunker in _walk.bunkers(corner, IsthmusWalk.side()):
-		var from := _walk.measured_from()
 		if _is_drawn_by_others(Vector2(from.x - bunker.origin.x, from.y + bunker.origin.z)):
 			continue
 		piece.add_child(_standing(_bunker, Transform3D(bunker.basis, bunker.origin - piece.position)))
@@ -269,15 +339,7 @@ func _standing(mesh: Mesh, at: Transform3D) -> MeshInstance3D:
 ## Trenches and barbed wire are measured from their own first corner, and built once someone comes near.
 func _plan_the_works() -> void:
 	for trench: PackedVector2Array in IsthmusWalk.trenches():
-		var from := trench[0]
-		var middles := WorksMesh.steps(Transform2D(0.0, -from) * trench)
-		for first in range(0, middles.size() - 1, WorksMesh.STEPS_IN_A_PIECE):
-			_works_at.append(from + middles[mini(first + WorksMesh.STEPS_IN_A_PIECE / 2, middles.size() - 1)])
-			_works.append(func() -> Node3D:
-				var piece := MeshInstance3D.new()
-				piece.mesh = WorksMesh.build_piece(middles, first, _height_from(from))
-				piece.position = _drawn(from)
-				return piece)
+		_plan_a_trench(trench)
 	_first_field = _works.size()
 	var fields := IsthmusWalk.fields()
 	var turns := IsthmusWalk.field_turns()
@@ -285,6 +347,20 @@ func _plan_the_works() -> void:
 	for index in fields.size():
 		_works_at.append(fields[index])
 		_works.append(_build_wire.bind(fields[index], turns[index], widths[index]))
+	_first_dug = _works.size()
+
+
+## From corner to corner on the map.
+func _plan_a_trench(trench: PackedVector2Array) -> void:
+	var from := trench[0]
+	var middles := WorksMesh.steps(Transform2D(0.0, -from) * trench)
+	for first in range(0, middles.size() - 1, WorksMesh.STEPS_IN_A_PIECE):
+		_works_at.append(from + middles[mini(first + WorksMesh.STEPS_IN_A_PIECE / 2, middles.size() - 1)])
+		_works.append(func() -> Node3D:
+			var piece := MeshInstance3D.new()
+			piece.mesh = WorksMesh.build_piece(middles, first, _height_from(from))
+			piece.position = _drawn(from)
+			return piece)
 
 
 ## How high the ground is, for something that is drawn so far from a place on the map.
@@ -329,6 +405,6 @@ func _plan_what_to_build(here: Vector2) -> void:
 	for index in _works_at.size():
 		if _works_at[index].distance_to(here) > WORKS_WITHIN or index in _built:
 			continue
-		if index < _first_field or not _is_drawn_by_others(_works_at[index]):
+		if index < _first_field or index >= _first_dug or not _is_drawn_by_others(_works_at[index]):
 			_to_build.append(index)
 	_to_build.sort_custom(func(one: int, other: int) -> bool: return _works_at[one].distance_to(here) > _works_at[other].distance_to(here))

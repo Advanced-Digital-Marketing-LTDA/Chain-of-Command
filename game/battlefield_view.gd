@@ -33,6 +33,7 @@ var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
 var _bursts := ShellBursts.new()
 var _gunfire := Gunfire.new()
+var _house_fires := HouseFires.new()
 var _people: Dictionary[String, Men] = {}
 var _tank_guns := MultiMeshInstance3D.new()
 var _trucks: Dictionary[String, MultiMeshInstance3D] = {"finns": MultiMeshInstance3D.new(), "soviets": MultiMeshInstance3D.new()}
@@ -55,6 +56,8 @@ var _widths: PackedFloat32Array = []
 ## Whoever looks at the Isthmus and the ground around them, or nothing in Summa.
 var walk: IsthmusWalk
 var _isthmus: IsthmusGround
+## The minute of the war whose fieldworks are drawn on the Isthmus.
+var _works_of := -1
 ## The barbed wire in front of the strongpoints around, and the gaps it is drawn with.
 var _barbed_wire: Dictionary[int, Node3D] = {}
 var _gaps_drawn: Dictionary = {}
@@ -93,7 +96,7 @@ func _ready() -> void:
 	_blood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
-	for shown: Node3D in [_wire, _cuts, _bursts, _gunfire, _tank_guns, _blood]:
+	for shown: Node3D in [_wire, _cuts, _bursts, _gunfire, _house_fires, _tank_guns, _blood]:
 		add_child(shown)
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * SNOW_REACHES
@@ -121,6 +124,7 @@ func _begin_in_summa() -> void:
 		_isthmus.queue_free()
 		_isthmus = null
 		walk = null
+		_house_fires.show_fires([], Vector2.ZERO, 0.0)
 	for corners: PackedVector2Array in WarSession.terrain().trenches:
 		for piece in WorksMesh.build_trench(corners):
 			var trench := MeshInstance3D.new()
@@ -150,6 +154,7 @@ func _begin_on_the_isthmus(war: WarSession) -> void:
 	for part in war.strongpoints():
 		fields.append(WarSession.place_under(Vector2(part.origin.x, part.origin.z)))
 	_isthmus.leave_to_others(fields)
+	_works_of = -1
 
 
 ## Numbers far from zero are too coarse to draw with, so on the Isthmus everything is measured from somewhere
@@ -174,6 +179,7 @@ func come_closer(war: WarSession, looked_at: Vector2) -> Vector2:
 func light_up(light: Color, haze: Vector2) -> void:
 	_bursts.light_up(light, haze)
 	_gunfire.light_up(light, haze)
+	_house_fires.light_up(light, haze)
 
 
 ## Loads the ground around a place that the camera looks at, by its x and z.
@@ -212,6 +218,8 @@ func show_ground(around: Vector2) -> void:
 func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, shown: float, in_first_person: bool) -> void:
 	_show_branches(BRANCHES_WITHIN if in_first_person else FROM_ABOVE)
 	show_ground(around)
+	if walk != null:
+		_show_fieldworks(war, around)
 	_show_barbed_wire(war.gaps(), around)
 	_draw_lines(_wire, war.wire(), 0.6)
 	_place(_craters.multimesh, war.crater_transforms())
@@ -247,6 +255,15 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 	for cut in war.wire_cuts():
 		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))
 	_place(_cuts.multimesh, cuts)
+
+
+## Nobody digs or burns anything faster than from one minute to the next.
+func _show_fieldworks(war: WarSession, around: Vector2) -> void:
+	var minute := war.unix_time() / 60
+	if minute != _works_of:
+		_works_of = minute
+		_isthmus.show_fieldworks(war.fieldworks())
+	_house_fires.show_fires(_isthmus.burning_houses(), around, war.seconds())
 
 
 ## How far a place on the map is from the middle of a piece.

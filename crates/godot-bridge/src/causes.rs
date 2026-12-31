@@ -4,8 +4,8 @@
 use godot::prelude::*;
 use simulation::{
     Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
-    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Sector, Side, SquadTask,
-    Task, Victory, What, Who,
+    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side,
+    SquadTask, Task, Victory, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -22,15 +22,15 @@ pub(crate) fn ordinal(index: usize) -> String {
 }
 
 /// What a company is called. Where there are several regiments, it says which one it belongs to.
-pub fn company(land: Land, unit: usize) -> String {
+pub fn company(land: Land, roll: &Roll, unit: usize) -> String {
     let setting = land.setting();
-    let (regiments, commanded) = (setting.regiments(), setting.companies());
+    let (regiments, commanded) = (&roll.regiments, setting.companies());
     if unit >= commanded {
         let group = setting.covering_group();
         let group = group.expect("it covers the main line");
         return format!("{} Company of {group}", ordinal(unit - commanded));
     }
-    if let [_] = regiments {
+    if let [_] = regiments[..] {
         return format!("{} Company", ordinal(unit));
     }
     let companies = commanded / regiments.len();
@@ -43,24 +43,24 @@ pub fn company(land: Land, unit: usize) -> String {
     format!("{} Company of {the}{regiment}", ordinal(unit % companies))
 }
 
-fn name(land: Land, who: Who) -> String {
+fn name(sector: &Sector, who: Who) -> String {
+    let (land, roll) = (sector.land(), sector.roll());
     match who {
         Who::Above(number) => {
-            let above = land.setting().above();
-            format!("The General of the {}", above[number].leads)
+            format!("The General of the {}", roll.above[number].leads)
         }
         Who::General if land == Land::summa() => "The Branch General".into(),
         Who::General => "The Division General".into(),
-        Who::Company(unit) => company(land, unit),
+        Who::Company(unit) => company(land, roll, unit),
         Who::Platoon(unit, platoon) => {
             format!(
                 "{} Platoon of the {}",
                 ordinal(platoon),
-                company(land, unit)
+                company(land, roll, unit)
             )
         }
         Who::Squad(unit, platoon, squad) => {
-            let platoon = name(land, Who::Platoon(unit, platoon));
+            let platoon = name(sector, Who::Platoon(unit, platoon));
             format!("{} Squad, {platoon}", ordinal(squad))
         }
         Who::Tanks(company) => format!("{} Tank Company", ordinal(company)),
@@ -110,7 +110,11 @@ fn matter(what: What) -> &'static str {
         | What::SendsOnAJob(_)
         | What::TellsToFireAt(_)
         | What::DoesAJob(_)
-        | What::DodgesAJob(_) => "commands",
+        | What::DodgesAJob(_)
+        | What::AsksForRelief
+        | What::OrdersABunker(_)
+        | What::OrdersToBurn(_)
+        | What::AsksAFort(_) => "commands",
         What::IsDirected(_)
         | What::OrderGoesByRunner(_)
         | What::OrderArrives(_)
@@ -142,10 +146,15 @@ fn matter(what: What) -> &'static str {
         | What::ShootsAt(_)
         | What::BunkerIsLost
         | What::BunkerIsRebuilt
+        | What::BunkerIsBuilt(_)
+        | What::DigsATrench(_)
+        | What::HousesBurn(_)
         | What::TakesPoint(..) => "fights",
         What::Fares { .. }
         | What::MovesTheFront(_)
         | What::GetsMen(_)
+        | What::IsReinforced(_)
+        | What::GetsNewMen(_)
         | What::MenRun(_)
         | What::Runs
         | What::GoesBack
@@ -318,6 +327,8 @@ pub fn goal(goal: Goal) -> String {
     match goal {
         Goal::Hold(line) => format!("hold {line}"),
         Goal::Attack(_) => "attack the Soviets {place}".into(),
+        Goal::Relieve(land) => format!("take over {} of the {}", land.line(), land.division()),
+        Goal::FillUp(_) => "leave the front and fill up {place}".into(),
     }
 }
 
@@ -330,6 +341,9 @@ pub fn reason(reason: Reason) -> &'static str {
         Reason::CanBeTakenBack => "what was lost can be taken back",
         Reason::EnemyIsWeak => "the enemy is weak",
         Reason::HelpsANeighbour => "another division needs help",
+        Reason::Arrives => "it has just come to the front",
+        Reason::IsBroken => "it has lost too many men to stay there",
+        Reason::OneIsBroken => "the division there has lost too many men",
     }
 }
 
@@ -343,7 +357,7 @@ fn effort(effort: Effort) -> &'static str {
 }
 
 /// What has happened, with `{place}` for where, and the claim or the like that GDScript has words for.
-fn words(land: Land, what: What) -> String {
+fn words(sector: &Sector, what: What) -> String {
     match what {
         What::Begins => "the battle begins".into(),
         What::DayBegins => "a new day begins".into(),
@@ -373,24 +387,36 @@ fn words(land: Land, what: What) -> String {
             )
         }
         What::IsDirected(what) => format!("gets the Order from above to {}", goal(what)),
+        What::AsksForRelief => "asks those above to pull the broken division out".into(),
+        What::DigsATrench(_) => "has dug a trench {place}".into(),
+        What::OrdersABunker(_) => "orders a concrete bunker {place}".into(),
+        What::BunkerIsBuilt(_) => "a new concrete bunker is ready {place}".into(),
+        What::OrdersToBurn(_) => "orders the houses {place} to be burnt".into(),
+        What::HousesBurn(_) => "houses burn {place}".into(),
+        What::AsksAFort(_) => "asks a coastal fort to fire at the ground {place}".into(),
         What::MovesTheFront(line) => format!("the front is at {line} from now on"),
         What::IsToldTo(what) => format!("is told to {}", effort(what)),
         What::SendsMenAway(number) => format!("sends {} to another division", men(number)),
         What::GetsMen(number) => format!("gets {} from another division", men(number)),
-        What::Orders(whom, task) => format!("orders the {} to {}", name(land, whom), order(task)),
+        What::IsReinforced(number) => format!("a new division of {} arrives", men(number)),
+        What::GetsNewMen(number) => format!("gets {} for those who have fallen", men(number)),
+        What::Orders(whom, task) => format!("orders the {} to {}", name(sector, whom), order(task)),
         What::CallsShells(_) => "calls for shells on the Soviets {place}".into(),
-        What::SendsEngineers(whom) => format!("sends engineers to the {}", name(land, whom)),
+        What::SendsEngineers(whom) => format!("sends engineers to the {}", name(sector, whom)),
         What::SendsRadio(whom, help) => {
-            format!("sends {} to the {}", radio(help), name(land, whom))
+            format!("sends {} to the {}", radio(help), name(sector, whom))
         }
-        What::SendsTheReserve(whom) => format!("sends more men to the {}", name(land, whom)),
+        What::SendsTheReserve(whom) => format!("sends more men to the {}", name(sector, whom)),
         What::Prioritises(unit, priority) => {
             let when = match priority {
                 Priority::High => "first",
                 Priority::Normal => "as usual",
                 Priority::Low => "last",
             };
-            format!("has the {} supplied {when}", name(land, Who::Company(unit)))
+            format!(
+                "has the {} supplied {when}",
+                name(sector, Who::Company(unit))
+            )
         }
         What::Punishes(whom, punishment) => {
             let does = match punishment {
@@ -399,7 +425,7 @@ fn words(land: Land, what: What) -> String {
                 Punishment::Removal => "removes",
                 Punishment::Execution => "executes",
             };
-            format!("{does} the leader of the {}", name(land, whom))
+            format!("{does} the leader of the {}", name(sector, whom))
         }
         What::TakesOver => "the player leads it from now on".into(),
         What::SergeantTakesOver => "a sergeant leads it from now on".into(),
@@ -432,17 +458,17 @@ fn words(land: Land, what: What) -> String {
         What::ReportArrives(from, _) => {
             format!(
                 "reads the Report \"{{claim}}\" from the {}",
-                name(land, from)
+                name(sector, from)
             )
         }
         What::ReportIsLost(_) => "the Report \"{claim}\" is lost".into(),
-        What::CatchesALie(whom) => format!("catches the {} in a lie", name(land, whom)),
+        What::CatchesALie(whom) => format!("catches the {} in a lie", name(sector, whom)),
         What::Fares { .. } => fares(what),
         What::IsAttacked { by, barrage } => {
             let after = if barrage { " after a barrage" } else { "" };
-            format!("is attacked by {}{after}", name(land, Who::Soviets(by)))
+            format!("is attacked by {}{after}", name(sector, Who::Soviets(by)))
         }
-        What::Attacks(group) => format!("attacks {}", name(land, Who::Soviets(group))),
+        What::Attacks(group) => format!("attacks {}", name(sector, Who::Soviets(group))),
         What::FightEnds(result) => match result {
             FightResult::Won => "wins its fight",
             FightResult::Overrun => "is overrun",
@@ -466,16 +492,18 @@ fn words(land: Land, what: What) -> String {
         What::MurdersAnOwnMan => "one of them murders an own man".into(),
         What::LeaderFalls => "its leader falls".into(),
         What::SendsAPatrol(_) => "sends a Patrol to look {place}".into(),
-        What::PatrolRaids(group) => format!("its Patrol raids {}", name(land, Who::Soviets(group))),
+        What::PatrolRaids(group) => {
+            format!("its Patrol raids {}", name(sector, Who::Soviets(group)))
+        }
         What::PatrolIsCaught(lost) => format!("its Patrol is caught and loses {}", men(lost)),
         What::GunsFire(_) => "the Finnish guns fire at the ground {place}".into(),
         What::TankGunFires => "its anti-tank gun fires".into(),
         What::TanksBreakDown(number) => format!("{number} of its tanks break down"),
         What::TankGunIsLost => "the anti-tank gun is lost".into(),
-        What::TanksFireAt(whom) => format!("its tanks fire at those of the {}", name(land, whom)),
-        What::TanksShell(whom) => format!("its tanks shell the {}", name(land, whom)),
+        What::TanksFireAt(whom) => format!("its tanks fire at those of the {}", name(sector, whom)),
+        What::TanksShell(whom) => format!("its tanks shell the {}", name(sector, whom)),
         What::SovietGunsFire => "the Soviet guns fire".into(),
-        What::ShootsAt(group) => format!("shoots at {}", name(land, Who::Soviets(group))),
+        What::ShootsAt(group) => format!("shoots at {}", name(sector, Who::Soviets(group))),
         What::BunkerIsLost => "loses a bunker".into(),
         What::BunkerIsRebuilt => "a bunker is repaired".into(),
         What::WireIsCut => "its telephone wire is cut".into(),
@@ -497,8 +525,8 @@ fn words(land: Land, what: What) -> String {
             men: more,
         } => {
             let to = to.map_or("the guns".into(), |to| match to {
-                Who::Soviets(_) => name(land, to),
-                _ => format!("the {}", name(land, to)),
+                Who::Soviets(_) => name(sector, to),
+                _ => format!("the {}", name(sector, to)),
             });
             let with = if more == 0 {
                 String::new()
@@ -532,13 +560,13 @@ fn words(land: Land, what: What) -> String {
             from + 1,
             because.number()
         ),
-        What::Joins(group) => format!("goes on as part of {}", name(land, Who::Soviets(group))),
+        What::Joins(group) => format!("goes on as part of {}", name(sector, Who::Soviets(group))),
         What::TanksGoOnFrom(group) => {
-            format!("goes on without {}", name(land, Who::Soviets(group)))
+            format!("goes on without {}", name(sector, Who::Soviets(group)))
         }
         What::Sends(group, _) => format!(
             "sends {} to the ground {{place}}",
-            name(land, Who::Soviets(group))
+            name(sector, Who::Soviets(group))
         ),
         What::Moves(does, _) => match does {
             Move::Waits => "waits {place}",
@@ -560,8 +588,14 @@ fn place(what: What) -> Option<Place> {
         | What::OrderIsLost(task)
         | What::Refuses(task)
         | What::Obeys(task) => task.place(),
-        What::Directs(Goal::Attack(place), _)
-        | What::IsDirected(Goal::Attack(place))
+        What::Directs(Goal::Attack(place) | Goal::FillUp(place), _)
+        | What::IsDirected(Goal::Attack(place) | Goal::FillUp(place))
+        | What::DigsATrench(place)
+        | What::OrdersABunker(place)
+        | What::BunkerIsBuilt(place)
+        | What::OrdersToBurn(place)
+        | What::HousesBurn(place)
+        | What::AsksAFort(place)
         | What::CallsShells(place)
         | What::SendsAPatrol(place)
         | What::GunsFire(place)
@@ -585,7 +619,7 @@ fn claim(what: What) -> Option<Claim> {
 /// An event of another Sector in one line, such as
 /// "#214  day 1, 16:23  5th Company: gets supplies  because of #198".
 fn line(sector: &Sector, id: EventId, event: &Happening) -> String {
-    let mut what = words(sector.land(), event.what);
+    let mut what = words(sector, event.what);
     if let Some(place) = place(event.what) {
         let at = format!("at {} m east, {} m north", place.east, place.north);
         what = what.replace("{place}", &at);
@@ -602,7 +636,7 @@ fn line(sector: &Sector, id: EventId, event: &Happening) -> String {
         minutes.div_euclid(60).rem_euclid(24),
         minutes.rem_euclid(60),
     );
-    let who = name(sector.land(), event.who);
+    let who = name(sector, event.who);
     let mut line = format!(
         "#{}  day {day}, {hour:02}:{minute:02}  {who}: {what}",
         id.number()
@@ -697,7 +731,7 @@ impl WarSession {
     #[func]
     fn event_and_causes(&self, number: i32) -> VarDictionary {
         let sector = self.session.sector();
-        let (trace, land) = (sector.trace(), sector.land());
+        let trace = sector.trace();
         let found = trace.numbered(crate::whole(number));
         let (_, event) = found.expect("GDScript only asks for events that there are");
         let Happening {
@@ -713,9 +747,9 @@ impl WarSession {
         let mut told = vdict! {
             "began" => self.time_at(at),
             "ended" => self.time_at(until),
-            "who" => name(land, who),
+            "who" => name(sector, who),
             "level" => level(who),
-            "what" => words(land, what),
+            "what" => words(sector, what),
             "by_the_player" => by_the_player,
             "causes" => &causes,
         };

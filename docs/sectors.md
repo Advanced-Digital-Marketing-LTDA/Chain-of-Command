@@ -15,6 +15,8 @@ The War starts on 30 November 1939 with every Finnish division on the Isthmus, e
 | 8th | Claës Winell | Group Rautu, 9 companies | 7,002 men, 469 tanks |
 | 10th | Viljo Kauppila | Group Metsäpirtti, 3 companies | 11,315 men, 70 tanks |
 
+[The long war](long-war.md) says who comes later, who takes over from whom, and how new men and supplies come.
+
 - **The player** picks a division, a Post, and whether to begin in the main line or in the covering group.
 - **Any other character:** they can go over to any Finnish character in any division at any time. They are there within a minute of the War. If this one can't be played any more by then, they are someone with the same Post in the strongest platoon that has one. The division they leave goes on under its AI general, and whoever they were there waits for them.
 - **At most 6,000 Soviets** come at a division at a time. The others wait behind them.

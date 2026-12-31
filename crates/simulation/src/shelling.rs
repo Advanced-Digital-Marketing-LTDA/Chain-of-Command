@@ -16,6 +16,8 @@ pub(crate) const SHELLS_BEFORE_AN_ATTACK: u64 = 40;
 const TO_EACH_SIDE: f32 = 60.0;
 const BEFORE_THE_LINE: f32 = 20.0;
 const BEHIND_THE_LINE: f32 = 30.0;
+/// How far from the middle of the line they fall at most.
+pub(crate) const SHELLED_WITHIN: f32 = TO_EACH_SIDE;
 /// In square metres.
 pub(crate) const SHELLED_AREA: f32 = 2.0 * TO_EACH_SIDE * (BEFORE_THE_LINE + BEHIND_THE_LINE);
 /// Fresh snow hides a crater after a day.

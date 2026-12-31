@@ -119,6 +119,18 @@ pub enum What {
     /// A general above orders the division to do this. Then the Order arrives.
     Directs(Goal, Reason),
     IsDirected(Goal),
+    /// The general of a broken division asks to be pulled out.
+    AsksForRelief,
+    /// A trench is ready that men have dug where they stay.
+    DigsATrench(Place),
+    /// The general orders a concrete bunker in a trench, and long after that it is ready.
+    OrdersABunker(Place),
+    BunkerIsBuilt(Place),
+    /// The general orders a village to be burnt. Houses there begin to burn, or because of shells.
+    OrdersToBurn(Place),
+    HousesBurn(Place),
+    /// The general asks a coastal fort to fire at this place.
+    AsksAFort(Place),
     /// Most of the division is at another of its lines, which is its front from now on.
     MovesTheFront(Line),
 
@@ -275,6 +287,9 @@ pub enum What {
     /// So many who waited behind the front leave for another division, or come from one.
     SendsMenAway(usize),
     GetsMen(usize),
+    /// A new division of so many men comes, or men for those who have fallen.
+    IsReinforced(usize),
+    GetsNewMen(usize),
     /// The commander sends a group to defend a place.
     Sends(usize, Place),
     Moves(Move, Place),
@@ -298,6 +313,10 @@ pub struct Happening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Thing {
     Day,
+    /// Why a division is pulled out.
+    Relief,
+    /// Why a village is burnt.
+    Fire,
     /// What the generals above have ordered last.
     Directive,
     /// Why someone is where they are and does what they do.
