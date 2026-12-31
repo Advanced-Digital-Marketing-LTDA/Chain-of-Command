@@ -204,7 +204,7 @@ def run(folder, machine, out):
     # In place, so that what an earlier job has compiled can be used.
     command = ["timeout", "--signal", "INT", str(SECONDS), "cargo", "mutants", "--in-place", "--package", "simulation",
                "--in-diff", str(folder / "share.diff"), *chosen, "--output", str(out),
-               # The checks of every pull request run the tests without a mutation.
+               # The job that compiles for all machines has run the tests without a mutation.
                "--baseline", "skip", "--timeout", "180"]
     started = now()
     code = subprocess.run(command, env={**os.environ, "NEXTEST_PROFILE": "mutants"}).returncode

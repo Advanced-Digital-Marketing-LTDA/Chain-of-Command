@@ -64,7 +64,8 @@ jobs:
           path: plan
           if-no-files-found: error
 
-  # Compiles everything once, so that each machine only has to compile its mutants.
+  # Compiles everything once, so that each machine only has to compile its mutants. A test that fails without
+  # any mutant would seem to catch all of them, so every test has to pass here first.
   compile:
     needs: plan
     if: needs.plan.outputs.parts != '[]'
@@ -79,7 +80,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.154
           fallback: none
-      - run: cargo nextest run --no-run --locked --package simulation
+      - run: cargo nextest run --profile mutants --locked --package simulation
       - run: tar --zstd -cf target.tar.zst target
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
