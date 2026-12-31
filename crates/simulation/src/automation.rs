@@ -545,12 +545,16 @@ mod tests {
 
         #[test]
         fn a_manual_platoon_that_ran_waits_where_it_is(
-            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, metres in 100..800_u16, is_manual: bool,
+            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, metres in 100..800_u16,
+            (is_manual, whole_company) in any::<(bool, bool)>(),
         ) {
             let mut sector = Sector::new(seed);
             let mastery = sector.general_mastery();
             let company = &mut sector.units[unit];
             company.platoons[index].is_manual = is_manual;
+            // The player has given a manual company the posts that it goes back to.
+            company.is_manual = whole_company;
+            let waits = is_manual && !whole_company;
             company.throws_back(index, f32::from(metres), 0);
             let there = company.platoons[index].goes_to();
             company.platoons[index].at = there;
@@ -559,8 +563,8 @@ mod tests {
             let back = company.rests(DAY / 2, DAY / 4, mastery);
             let platoon = &company.platoons[index];
             prop_assert!(!platoon.is_beaten);
-            prop_assert_eq!(back.contains(&index), !is_manual);
-            prop_assert_eq!(platoon.goes_to() == there, is_manual);
+            prop_assert_eq!(back.contains(&index), !waits);
+            prop_assert_eq!(platoon.goes_to() == there, waits);
         }
     }
 }
