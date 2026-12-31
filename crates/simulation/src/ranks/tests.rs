@@ -996,4 +996,32 @@ proptest! {
         prop_assert_eq!(is_one, fallen > 0 && !goes_on);
         prop_assert_eq!(front.others_dead().iter().any(|it| it.person == person && it.at == there), is_one);
     }
+
+    /// Whoever is left behind goes on the same way as far as he had meant to go, evenly and upright, and
+    /// from where he is.
+    #[test]
+    fn a_man_goes_on_from_where_he_is_the_way_he_went(
+        (east, north) in (-9.0..9.0f32, 1.0..9.0f32),
+        (sets_off, takes) in (0.0..0.4f32, 0.2..0.6f32),
+        (steps, later) in (0..PIECE, 0..PIECE),
+    ) {
+        let was = Point { east: 2_000.0, north: 2_000.0 };
+        let at = Point { east: was.east + east, north: was.north + north };
+        let man = Marcher {
+            at,
+            sets_off,
+            arrives: sets_off + takes,
+            before: Stance::Kneels,
+            then: Stance::Lies,
+            ..Marcher::stands(0, was, 0)
+        };
+        let here = man.now(steps, 0.0);
+        let on = man.goes_on(steps);
+        let now = on.now(steps + later, 0.0);
+        let part = later as f32 / PIECE as f32;
+        prop_assert!((now.east - here.east - part * east).abs() < 0.01);
+        prop_assert!((now.north - here.north - part * north).abs() < 0.01);
+        prop_assert_eq!(on.stance(steps + later, 0.0), Stance::Up);
+        prop_assert_eq!(on.stance(steps + PIECE, 0.0), Stance::Up);
+    }
 }
