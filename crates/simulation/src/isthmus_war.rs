@@ -96,8 +96,13 @@ struct Attackers {
 
 /// So many points along a line, all as far apart, and half of that from its ends.
 fn evenly(line: &[Point], count: usize) -> Vec<Point> {
+    evenly_where(line, count, |_| true)
+}
+
+/// The same for those parts of the line where someone can be.
+fn evenly_where(line: &[Point], count: usize, can_be: impl Fn(&Point) -> bool) -> Vec<Point> {
     const FINE: f32 = 10.0;
-    let fine: Vec<Point> = every_metres(line, FINE).collect();
+    let fine: Vec<Point> = every_metres(line, FINE).filter(can_be).collect();
     let at = |index: usize| fine[(2 * index + 1) * fine.len() / (2 * count)];
     (0..count).map(at).collect()
 }
@@ -165,7 +170,8 @@ impl Division {
         let (sin, cos) = self.rear.to_radians().sin_cos();
         let plain = Terrain::of_the_isthmus();
         // Two companies of each battalion in the line, and the third behind them.
-        let in_line = evenly(&line, COMPANIES / BATTALION * 2);
+        let is_dry = |at: &Point| plain.shore(*at, 0) == *at;
+        let in_line = evenly_where(&line, COMPANIES / BATTALION * 2, is_dry);
         let behind = evenly(&line, COMPANIES / BATTALION).into_iter().map(|at| {
             let there = Point {
                 east: at.east + sin * RESERVE_BEHIND,
@@ -280,5 +286,71 @@ impl Land {
                 .collect()
         });
         &DIVISIONS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::day::DAY;
+    use crate::terrain::Mover;
+
+    fn a_division() -> impl Strategy<Value = Land> {
+        prop::sample::select(Land::isthmus())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        /// Nobody of a division begins on water, and everyone can get to its headquarters.
+        #[test]
+        fn a_division_can_get_to_all_of_its_places(
+            land in a_division(), which in any::<prop::sample::Index>(),
+        ) {
+            let finns = &land.finns;
+            let ground = &land.ground;
+            let places = finns.companies.iter().chain(&finns.posts).chain(&finns.behind);
+            let places: Vec<Place> = places.chain(finns.covering.iter().flatten()).copied().collect();
+            let place = Point::from(*which.get(&places));
+            prop_assert!(!ground.is_open_water(place, 0));
+            let headquarters = ground.shore(ground.headquarters.into(), 0);
+            prop_assert!(ground.route(headquarters, place, Mover::Skis, 0).is_some());
+            // The same goes for where the Staff puts the platoons of a company there.
+            for at in ground.positions(place.into()) {
+                prop_assert!(!ground.is_open_water(at, 0));
+            }
+        }
+
+        #[test]
+        fn the_soviets_get_to_everyone_who_covers_the_border(
+            land in a_division(), which in any::<prop::sample::Index>(), day in 0..60_u64,
+        ) {
+            prop_assume!(land.soviets.men > 0 && !land.finns.covering.is_empty());
+            let first = Point::from(which.get(&land.finns.covering)[0]);
+            let base = land.ground.shore(land.base_near(first), 0);
+            prop_assert!(land.ground.route(base, first, Mover::Foot, day * DAY).is_some());
+        }
+
+        #[test]
+        fn a_line_is_divided_evenly(
+            corners in prop::collection::vec((0..9_000_i32, 0..9_000_i32), 2..6), count in 1..40_usize,
+        ) {
+            let corners: Vec<Point> = corners
+                .into_iter()
+                .map(|(east, north)| Place { east, north }.into())
+                .collect();
+            prop_assume!(length(&corners) > 10.0 * 20.0 * count as f32);
+            let parts = evenly(&corners, count);
+            prop_assert_eq!(parts.len(), count);
+            let apart = length(&corners) / count as f32;
+            for two in parts.windows(2) {
+                // Around a corner they are closer in a straight line.
+                prop_assert!(two[0].distance(two[1]) <= apart + 40.0);
+            }
+            prop_assert!(parts[0].distance(corners[0]) <= apart / 2.0 + 40.0);
+            prop_assert!(parts[count - 1].distance(*corners.last().unwrap()) <= apart / 2.0 + 40.0);
+        }
     }
 }

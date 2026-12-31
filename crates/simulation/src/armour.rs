@@ -633,4 +633,48 @@ mod tests {
             }
         }
     }
+
+    proptest! {
+        #[test]
+        fn the_more_and_the_further_tanks_drive_the_more_of_them_break_down(
+            seed: u64, tanks in 0..200_usize, metres in 0.0f32..50_000.0,
+        ) {
+            const OFTEN: usize = 400;
+            let broken = |tanks: usize, metres: f32| {
+                let random = &mut SeededRandom::new(seed);
+                let each = (0..OFTEN).map(|_| break_down(tanks, metres, random));
+                let each: Vec<usize> = each.collect();
+                assert!(each.iter().all(|broken| *broken <= tanks));
+                each.into_iter().sum::<usize>()
+            };
+            prop_assert_eq!(broken(tanks, 0.0), 0);
+            prop_assert_eq!(broken(0, metres), 0);
+            let some = broken(tanks + 100, metres + 5_000.0);
+            prop_assert!(some > 0);
+            prop_assert!(broken(3 * (tanks + 100), metres + 5_000.0) > some);
+            prop_assert!(broken(tanks + 100, 3.0 * (metres + 5_000.0)) > some);
+        }
+
+        #[test]
+        fn a_soviet_tank_that_breaks_down_waits_to_come_again_and_a_finnish_one_is_lost(
+            seed: u64, tanks in 0..200_usize, metres in 0.0f32..400_000.0,
+        ) {
+            let mut sector = duel(seed, NOON, tanks, tanks, 100.0);
+            let behind = sector.army.tanks_behind;
+            sector.soviet_tanks_break_down(0, metres);
+            sector.finnish_tanks_break_down(0, metres);
+            let told = |sector: &Sector, who: Who| -> usize {
+                let all = sector.trace.all().filter(|(_, event)| event.who == who);
+                all.map(|(_, event)| match event.what {
+                    What::TanksBreakDown(broken) => broken,
+                    _ => 0,
+                })
+                .sum()
+            };
+            let (finns, soviets) = (sector.tank_companies[0].tanks, sector.army.groups[0].tanks);
+            prop_assert_eq!(soviets + told(&sector, Who::Soviets(0)), tanks);
+            prop_assert_eq!(sector.army.tanks_behind - behind, tanks - soviets);
+            prop_assert_eq!(finns + told(&sector, Who::Tanks(0)), tanks);
+        }
+    }
 }

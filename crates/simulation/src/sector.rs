@@ -2984,9 +2984,12 @@ mod tests {
             enemies in proptest::collection::vec((-900.0f32..900.0, -900.0f32..900.0), 0..6),
         ) {
             let cut_off = is_cut_off(enemies.iter().copied());
-            // From the other side, front and rear change places, and so it is just as bad.
-            let turned = enemies.iter().map(|(right, back)| (-right, -back));
-            proptest::prop_assert_eq!(cut_off, is_cut_off(turned));
+            // Left and right are the same to them.
+            let mirrored = enemies.iter().map(|(right, back)| (-right, *back));
+            proptest::prop_assert_eq!(cut_off, is_cut_off(mirrored));
+            // Nobody is cut off by those who are far away.
+            let far = enemies.iter().map(|(right, back)| (*right, back + 2_000.0 * back.signum()));
+            proptest::prop_assert!(!is_cut_off(far));
             for one_way in [true, false] {
                 let some = enemies.iter().filter(|(_, back)| (*back > 0.0) == one_way);
                 proptest::prop_assert!(!is_cut_off(some.copied()));

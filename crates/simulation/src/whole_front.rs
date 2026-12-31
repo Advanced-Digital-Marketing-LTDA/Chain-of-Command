@@ -317,3 +317,125 @@ impl<'de> Deserialize<'de> for WholeFront {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::Unit;
+    use crate::day::DAY;
+    use crate::terrain::Point;
+
+    /// So many Sectors on the same ground, and a crew of this many for them.
+    fn front(seed: u64, sectors: usize, own: Option<usize>, cores: usize) -> WholeFront {
+        let lands = vec![Land::summa(); sectors];
+        WholeFront::with(seed, &lands, own, Arc::new(Crew::of(cores)))
+    }
+
+    fn change<T>(front: &WholeFront, number: usize, change: impl FnOnce(&mut Sector) -> T) -> T {
+        change(&mut front.quarters[number].as_ref().unwrap().look().sector)
+    }
+
+    /// Soviets take this point in this Sector.
+    fn is_taken(sector: &mut Sector, point: usize) {
+        let place = Point::from(sector.land.points[point].place);
+        sector.holders.change(|side, at, _| side == Side::Soviets && at == place);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 8, ..Default::default() })]
+
+        #[test]
+        fn the_same_seed_gives_the_same_war_on_any_number_of_cores(
+            seed: u64, sectors in 1..4_usize, cores in 2..5_usize, minutes in 0..90_u64,
+        ) {
+            let played = |cores| {
+                let mut front = front(seed, sectors, None, cores);
+                front.go_on(minutes * MEETS_EVERY);
+                front
+            };
+            prop_assert!(played(1) == played(cores));
+        }
+
+        #[test]
+        fn a_saved_front_goes_on_as_it_was_without_its_history(
+            seed: u64, before in 1..60_u64, after in 0..60_u64,
+        ) {
+            let mut front = front(seed, 2, None, 2);
+            front.go_on(before * MEETS_EVERY);
+            let known = |front: &WholeFront| {
+                change(front, 0, |sector| sector.trace().all().count())
+            };
+            let history = known(&front);
+            let text = serde_json::to_string(&front).unwrap();
+            // Saving takes nothing away from the War that goes on.
+            prop_assert_eq!(known(&front), history);
+            let mut loaded: WholeFront = serde_json::from_str(&text).unwrap();
+            prop_assert_eq!(known(&loaded), 0);
+            for front in [&mut front, &mut loaded] {
+                front.go_on((before + after) * MEETS_EVERY);
+            }
+            for number in 0..2 {
+                // The numbers of new events differ. Where men are and what they do is the same.
+                let now = |front: &WholeFront| {
+                    change(front, number, |sector| {
+                        let platoons = sector.units.iter().flat_map(Unit::platoons).cloned();
+                        (sector.army.clone(), platoons.collect::<Vec<_>>())
+                    })
+                };
+                prop_assert!(now(&front) == now(&loaded));
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn a_point_is_lost_once_and_only_when_the_soviets_take_it(
+            seed: u64, sector in 0..3_usize, point in any::<prop::sample::Index>(),
+        ) {
+            let mut front = front(seed, 3, Some(1), 2);
+            let mut own = Sector::at(Land::summa(), seed);
+            prop_assert!(!front.go_along(&mut own));
+            let point = point.index(own.land.points.len());
+            if sector == 1 {
+                is_taken(&mut own, point);
+            } else {
+                change(&front, sector, |sector| is_taken(sector, point));
+            }
+            // They don't meet before it is time to.
+            prop_assert!(!front.go_along(&mut own));
+            own.steps = front.next_meeting();
+            let was_ours = own.land.points[point].belongs_to == Side::Finns;
+            prop_assert_eq!(front.go_along(&mut own), was_ours);
+            let taken = Taken { sector, point, by: Side::Soviets };
+            let expected: &[Taken] = if was_ours { &[taken] } else { &[] };
+            prop_assert_eq!(front.taken(), expected);
+            let now = front.holders(sector).nth(point).unwrap().1;
+            prop_assert_eq!(now, Side::Soviets);
+            // Once everyone has heard of it, it is no news any more.
+            let holders = front.holders.clone();
+            own.steps = front.next_meeting();
+            front.go_along(&mut own);
+            let news = front.taken().iter().any(|it| (it.sector, it.point) == (sector, point));
+            prop_assert_eq!(news, front.holders[sector] != holders[sector]
+                && front.holders(sector).nth(point).unwrap().1 != now);
+        }
+
+        #[test]
+        fn a_whole_front_remembers_its_last_day_only(
+            seed: u64, days in 1..5_u64, ago in 0..3 * DAY,
+        ) {
+            let mut sector = Sector::at(Land::summa(), seed);
+            sector.steps = days * DAY;
+            let ago = ago.min(sector.steps);
+            let at = sector.steps - ago;
+            let event = crate::What::Plans;
+            let id = sector.trace.happens(at, crate::Who::General, event, []);
+            sector.forgets_all_but_the_last_day();
+            let is_known = sector.trace().all().any(|(it, _)| it == id);
+            prop_assert_eq!(is_known, ago <= DAY);
+        }
+    }
+}

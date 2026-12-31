@@ -315,6 +315,12 @@ impl Terrain {
             self.known.waters = Arc::clone(&country.waters);
             self.known.mainland = Arc::clone(&country.mainland);
             self.known.joined = Arc::clone(&country.joined);
+            // Some trenches go on behind a lake or a bay, but nobody stands in the water.
+            let mut parts = std::mem::take(&mut self.known.parts);
+            for parts in &mut parts {
+                parts.retain(|part| self.shore(part.at, 0) == part.at);
+            }
+            self.known.parts = parts;
         } else {
             self.known.grounds = self.squares().into();
         }
@@ -600,7 +606,9 @@ impl Terrain {
         let trenches = self.known.trenches.iter().zip(&self.known.around_trenches);
         let trenches = trenches.zip(&self.known.parts);
         let nearest = trenches
-            .filter(|((_, around), _)| around.is_within(TRENCH_WITHIN, middle))
+            .filter(|((_, around), parts)| {
+                parts.len() >= PLATOONS && around.is_within(TRENCH_WITHIN, middle)
+            })
             .map(|((trench, _), parts)| (along(trench, middle), parts))
             .min_by(|a, b| a.0.1.total_cmp(&b.0.1));
         match nearest {
@@ -612,7 +620,7 @@ impl Terrain {
                 };
                 let first = (0..=parts.len() - PLATOONS)
                     .min_by(|a, b| off(a).total_cmp(&off(b)))
-                    .expect("a company fits into every trench");
+                    .expect("a company fits into it");
                 std::array::from_fn(|index| parts[first + index].at)
             }
             _ => std::array::from_fn(|index| {
@@ -1247,6 +1255,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::day::DAY;
     use crate::Land;
 
     proptest! {
@@ -1277,6 +1286,110 @@ mod tests {
                 points.collect()
             };
             prop_assert_eq!(divide(&trench(true)), divide(&trench(false)));
+        }
+    }
+
+    /// Any place on the Isthmus where someone can stand at first.
+    fn on_the_isthmus() -> impl Strategy<Value = Point> {
+        let (wide, deep) = Terrain::of_the_isthmus().size();
+        (0..wide, 0..deep).prop_map(|(east, north)| {
+            let ground = Terrain::of_the_isthmus();
+            ground.shore(Place { east, north }.into(), 0)
+        })
+    }
+
+    /// Another place that is this far from it at most.
+    fn close_to(from: Point, (east, north): (f32, f32)) -> Point {
+        let ground = Terrain::of_the_isthmus();
+        let there = Point { east: from.east + east, north: from.north + north };
+        ground.shore(there, 0)
+    }
+
+    fn a_mover() -> impl Strategy<Value = Mover> {
+        prop::sample::select(vec![
+            Mover::Skis,
+            Mover::Foot,
+            Mover::Tanks,
+            Mover::Trucks,
+            Mover::SovietTrucks,
+        ])
+    }
+
+    fn aside() -> impl Strategy<Value = (f32, f32)> {
+        (-6_000.0f32..6_000.0, -6_000.0f32..6_000.0)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 200, ..Default::default() })]
+
+        /// The ice has to bear whoever goes over it, and only the Finns have bridges.
+        #[test]
+        fn no_way_leads_over_water_that_does_not_bear_them(
+            from in on_the_isthmus(), aside in aside(), mover in a_mover(), day in 0..90_u64,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let way = ground.route(from, close_to(from, aside), mover, day * DAY);
+            let needs = match mover {
+                Mover::Skis | Mover::Foot => Ice::Men,
+                Mover::Tanks | Mover::Trucks | Mover::SovietTrucks => Ice::Tanks,
+            };
+            let mut before = from;
+            for at in way.into_iter().flatten() {
+                let has_a_bridge = mover.has_bridges() && ground.ground(at) != Ground::Ice;
+                prop_assert!(ground.bears(at, day * DAY) >= needs || has_a_bridge, "{:?}", at);
+                // It goes from one square to the next.
+                prop_assert!(before.distance(at) <= 2.0 * SQUARE as f32 * std::f32::consts::SQRT_2);
+                before = at;
+            }
+        }
+
+        #[test]
+        fn a_way_that_is_there_stays_there_when_it_gets_colder(
+            from in on_the_isthmus(), aside in aside(), mover in a_mover(),
+            day in 0..90_u64, later in 0..90_u64,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let to = close_to(from, aside);
+            // However far the way around the water is, it isn't further than this.
+            let is_there = |day| ground.route(from, to, mover, day * DAY).is_some();
+            prop_assert!(!is_there(day) || is_there(day + later));
+        }
+
+        #[test]
+        fn whoever_can_go_there_can_come_back(
+            from in on_the_isthmus(), aside in aside(), day in 0..90_u64,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let to = close_to(from, aside);
+            for mover in [Mover::Skis, Mover::Foot] {
+                let there = ground.route(from, to, mover, day * DAY).is_some();
+                prop_assert_eq!(there, ground.route(to, from, mover, day * DAY).is_some());
+            }
+        }
+
+        /// The Finns get wherever the Soviets do, because they have the bridges too.
+        #[test]
+        fn a_bridge_never_closes_a_way(
+            from in on_the_isthmus(), aside in aside(), day in 0..90_u64,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let to = close_to(from, aside);
+            let is_there = |mover| ground.route(from, to, mover, day * DAY).is_some();
+            prop_assert!(!is_there(Mover::Foot) || is_there(Mover::Skis));
+        }
+
+        #[test]
+        fn the_shore_bears_men_and_is_no_further_once_the_water_freezes(
+            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH,
+            day in 0..90_u64, later in 0..90_u64,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let at = Point::from(Place { east, north });
+            let shore = ground.shore(at, day * DAY);
+            prop_assert!(!ground.is_open_water(shore, day * DAY));
+            prop_assert_eq!(ground.shore(shore, day * DAY), shore);
+            let later = ground.shore(at, (day + later) * DAY);
+            prop_assert!(later.distance(at) <= shore.distance(at));
         }
     }
 }

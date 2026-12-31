@@ -523,6 +523,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.next_wave_at`
 - `war.battle.old_wrecks`
 - `war.battle.on_the_way`
+- `war.battle.marches_by_hand`
 - `war.battle.past_the_line`
 - `war.battle.soviets_bring`
 - `war.battle.tanks_come_from`
@@ -833,6 +834,7 @@ What it counts is noted itself.
 - `sector.army.groups[].radio.help_comes_at`
 - `sector.arrived`
 - `sector.convoys.held_up`
+- `sector.convoys.no_way`
 - `sector.convoys.trucks[].arrives_at`
 - `sector.convoys.trucks[].due_back`
 - `sector.guns.missions[].begins_at`
@@ -923,6 +925,7 @@ Every move that is decided is noted.
 - `sector.units[].platoons[].way`
 - `sector.units[].platoons[].way[].east`
 - `sector.units[].platoons[].way[].north`
+- `sector.units[].stands`
 - `sector.units[].withdraws_to`
 - `site.facing`
 - `site.middle.east`
@@ -932,6 +935,7 @@ Every move that is decided is noted.
 - `war.links.location.metres_to_headquarters`
 - `war.shelling.on_the_line`
 - `way`
+- `own_way`
 
 ### Trucks and depots
 
@@ -957,8 +961,9 @@ One that breaks, works again or is lost with its men is noted.
 
 ### The other Sectors of a whole front
 
-Each of them is stored like the player's Sector and has a trace of its own. A Sector knows where men are beyond its borders, which is noted there.
+Each of them is stored like the player's Sector and has a trace of its own. What the player leaves behind in a division waits there unchanged. A Sector knows where men are beyond its borders, which is noted there.
 
 - `others`
+- `elsewhere`
 - `sector.beyond.finns`
 - `sector.beyond.soviets`

@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use crate::isthmus::Isthmus;
+use crate::isthmus::{Isthmus, Surface};
 use crate::terrain::{Joined, Squares, every_metres};
 use crate::{Ground, Land, Place, Point, Water};
 
@@ -53,6 +53,18 @@ impl Country {
             }
         }
         let waters = waters(squares, &grounds);
+        // The trenches on a shore are dry, but only the Finns in them can come and go before it freezes.
+        for trench in isthmus.trenches() {
+            for along in every_metres(trench, 25.0) {
+                let square = squares.square_at(along);
+                if let Surface::Ground(dry) = isthmus.exactly(along)
+                    && dry != Ground::Ice
+                    && grounds[square] == Ground::Ice
+                {
+                    grounds[square] = dry;
+                }
+            }
+        }
         for road in isthmus.roads() {
             for along in every_metres(road, 25.0) {
                 let square = squares.square_at(along);

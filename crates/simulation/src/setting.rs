@@ -2,6 +2,7 @@
 //! are the same everywhere. Each Sector has a file of its own in `sectors/`.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::ops::Deref;
 use std::sync::{LazyLock, Mutex};
 
@@ -141,7 +142,7 @@ impl Commander {
 
 /// A Sector's setting, which never changes and is kept once however many need it. A save only holds its
 /// name.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Land(&'static Setting);
 
 static LANDS: LazyLock<Mutex<HashMap<String, Land>>> = LazyLock::new(Mutex::default);
@@ -194,6 +195,13 @@ impl Deref for Land {
 
     fn deref(&self) -> &'static Setting {
         self.0
+    }
+}
+
+/// Only its name, because its ground alone would fill a book.
+impl fmt::Debug for Land {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(to, "Land({})", self.name())
     }
 }
 

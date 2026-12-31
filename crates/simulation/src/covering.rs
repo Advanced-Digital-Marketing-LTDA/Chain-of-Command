@@ -16,7 +16,7 @@ const A_TANK_COUNTS: f32 = 10.0;
 /// these had gone back to the main line by 6 December.
 const MINES_LEAVE: f32 = 0.35;
 /// It also goes back when the enemy holds a Strategic Point behind it that is no further aside than this,
-/// in metres.
+/// in metres. The further behind it that is, the further aside it can be.
 const PASSED_WITHIN: f32 = 10_000.0;
 
 impl Land {
@@ -83,7 +83,7 @@ impl Sector {
             holder == Side::Soviets
                 && point.belongs_to == Side::Finns
                 && back > 0.0
-                && aside.abs() <= PASSED_WITHIN
+                && aside.abs() <= PASSED_WITHIN + back
         })
     }
 
@@ -122,6 +122,162 @@ impl Sector {
             | SectorCommand::OrderTanks { .. }
             | SectorCommand::Shell(_)
             | SectorCommand::Surrender => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::day::NOON;
+    use crate::{Group, Priority, RadioHelp, Task};
+
+    /// A division with a covering group, on the first day.
+    fn a_division() -> impl Strategy<Value = Sector> {
+        let covered = |land: &&Land| !land.finns.covering.is_empty();
+        let lands: Vec<Land> = Land::isthmus().iter().filter(covered).copied().collect();
+        (prop::sample::select(lands), any::<u64>()).prop_map(|(land, seed)| {
+            let mut sector = Sector::at(land, seed);
+            sector.steps = NOON;
+            sector
+        })
+    }
+
+    fn who_covers(sector: &Sector) -> Vec<usize> {
+        let units = 0..sector.units.len();
+        units.filter(|unit| sector.units[*unit].is_covering()).collect()
+    }
+
+    /// Only so many Soviets with so many tanks are there, next to this company.
+    fn are_met(sector: &mut Sector, unit: usize, men: usize, tanks: usize) {
+        let at = sector.units[unit].command_post();
+        sector.army.groups = vec![Group::arriving(sector.land, men, tanks, at)];
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+        #[test]
+        fn a_covering_group_goes_back_line_by_line_and_then_belongs_to_the_division(
+            sector in a_division(), which in any::<prop::sample::Index>(),
+        ) {
+            let mut sector = sector;
+            let unit = *which.get(&who_covers(&sector));
+            let stands = sector.land.stands_of(unit);
+            let mut at = Point::from(stands[0]);
+            for (left, stand) in stands[1..].iter().enumerate() {
+                prop_assert!(sector.units[unit].is_covering());
+                are_met(&mut sector, unit, 6_000, 0);
+                sector.covering_groups_look_around();
+                prop_assert!(sector.units[unit].is_on_the_way_back());
+                prop_assert_eq!(sector.units[unit].stands.len(), stands.len() - left - 2);
+                // Nobody goes back twice before they are there.
+                let before = sector.units[unit].clone();
+                sector.covering_groups_look_around();
+                prop_assert!(sector.units[unit] == before);
+                // Each line is closer to the main line than the one before.
+                let next = Point::from(*stand);
+                prop_assert!(sector.land.from_here(at, next).1 > 0.0);
+                at = next;
+                let its = &mut sector.units[unit];
+                its.stance = crate::unit::Stance::Defending;
+                for platoon in &mut its.platoons {
+                    (platoon.at, platoon.way) = (at, Vec::new());
+                }
+            }
+            prop_assert!(!sector.units[unit].is_covering());
+        }
+
+        #[test]
+        fn the_more_enemies_there_are_the_sooner_they_leave(
+            sector in a_division(), which in any::<prop::sample::Index>(),
+            men in 0..600_usize, tanks in 0..30_usize, more in 0..600_usize, stronger: bool,
+        ) {
+            let unit = *which.get(&who_covers(&sector));
+            let leaves = |men, tanks| {
+                let mut sector = sector.clone();
+                are_met(&mut sector, unit, men, tanks);
+                sector.covering_groups_look_around();
+                sector.units[unit].is_on_the_way_back()
+            };
+            let (more_men, more_tanks) = if stronger { (men + more, tanks) } else { (men, tanks + more) };
+            prop_assert!(!leaves(men, tanks) || leaves(more_men, more_tanks));
+            prop_assert!(!leaves(sector.units[unit].standing(), 0));
+            prop_assert!(leaves(2 * sector.units[unit].standing(), 0));
+        }
+
+        #[test]
+        fn they_leave_when_the_enemy_is_behind_them(
+            sector in a_division(), which in any::<prop::sample::Index>(),
+            point in any::<prop::sample::Index>(),
+        ) {
+            let mut sector = sector;
+            sector.army.groups.clear();
+            let unit = *which.get(&who_covers(&sector));
+            let points = &sector.land.points;
+            let lost = point.index(points.len());
+            let place = Point::from(points[lost].place);
+            sector.holders.change(|side, at, _| side == Side::Soviets && at == place);
+            let (aside, back) = sector.land.from_here(sector.units[unit].command_post(), place);
+            let is_behind = back > 0.0 && aside.abs() <= PASSED_WITHIN + back;
+            let was_ours = points[lost].belongs_to == Side::Finns;
+            sector.covering_groups_look_around();
+            prop_assert_eq!(sector.units[unit].is_on_the_way_back(), is_behind && was_ours);
+        }
+
+        #[test]
+        fn the_general_of_the_division_commands_only_companies_of_their_own(
+            sector in a_division(), which in any::<prop::sample::Index>(), kind in 0..6_usize,
+        ) {
+            let command = |unit: usize| match kind {
+                0 => SectorCommand::Order {
+                    unit,
+                    task: Task::Attack(sector.land.points[0].place),
+                },
+                1 => SectorCommand::RemoveCommander(unit),
+                2 => SectorCommand::ExecuteCommander(unit),
+                3 => SectorCommand::SendEngineers(unit),
+                4 => SectorCommand::SendRadio(unit, RadioHelp::Radio),
+                _ => SectorCommand::Prioritise(unit, Priority::High),
+            };
+            let covers = who_covers(&sector);
+            let its_own = |unit: &usize| !covers.contains(unit);
+            let its_own: Vec<usize> = (0..sector.units.len()).filter(its_own).collect();
+            let after = |unit: usize| {
+                let mut after = sector.clone();
+                after.command(command(unit));
+                after
+            };
+            // An Order for nobody wakes the General up, too.
+            let mut same = sector.clone();
+            same.command(SectorCommand::Prioritise(covers[0], Priority::Normal));
+            prop_assert!(after(*which.get(&covers)) == same);
+            prop_assert_eq!(sector.is_for_the_corps(command(*which.get(&its_own))), false);
+            // Sending engineers or a radio does nothing for a company that lacks nothing.
+            prop_assert!((3..5).contains(&kind) || after(*which.get(&its_own)) != same);
+        }
+
+        #[test]
+        fn roads_are_mined_only_before_places_that_the_covering_groups_still_hold(
+            sector in a_division(), point in any::<prop::sample::Index>(), is_lost: bool,
+        ) {
+            let mut sector = sector;
+            let land = sector.land;
+            let point = point.get(&land.points);
+            let place = Point::from(point.place);
+            if is_lost {
+                sector.holders.change(|side, at, _| side == Side::Soviets && at == place);
+            }
+            are_met(&mut sector, 0, 100, 0);
+            sector.army.groups[0].aim.target = point.place;
+            let is_held = sector.holders.holder_at(place) == Side::Finns;
+            let pace = sector.are_the_roads_mined(0);
+            prop_assert!(pace > 0.0 && pace <= 1.0);
+            prop_assert_eq!(pace < 1.0, is_held && sector.land.is_covered(point));
+            // On the march to the main line, tanks wait for their infantry.
+            prop_assert!(!sector.land.is_covered(point) || !sector.do_tanks_go_on_alone(0));
         }
     }
 }

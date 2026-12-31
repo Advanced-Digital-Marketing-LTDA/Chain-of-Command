@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 
-use battles::Led::{ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, SideBySide};
+use battles::Led::{ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, OnTheIsthmus};
 use proptest::prelude::*;
 use simulation::{Expected, Status, Times, Trace, expected, followed, unexpected};
 
@@ -64,7 +64,7 @@ proptest! {
             ByNobody(5),
             ByAGeneral(4),
             ByAGeneral(4),
-            SideBySide(1),
+            OnTheIsthmus(1),
         ];
         let battles: Vec<_> = led.into_iter().zip(seeds).collect();
         nothing_is_unexpected(&battles::play(&battles));
@@ -84,7 +84,7 @@ fn every_link_is_in_the_docs() {
 #[test]
 #[ignore = "takes four minutes, and writes the list in the docs"]
 fn writes_the_list() {
-    let mut battles = vec![(SideBySide(6), 1), (SideBySide(6), 2)];
+    let mut battles = vec![(OnTheIsthmus(2), 1), (OnTheIsthmus(2), 2)];
     battles.extend((0..7).map(|seed| (ByAPlatoonLeader(2), seed)));
     battles.extend((0..6).map(|seed| (ByASquadLeader(2), seed)));
     battles.extend((0..3).map(|seed| (BySoldier(2), seed)));

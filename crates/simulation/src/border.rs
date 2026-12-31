@@ -192,3 +192,157 @@ impl Sector {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::{Land, Side};
+
+    fn somewhere() -> impl Strategy<Value = Point> {
+        (-2_000.0f32..2_000.0, -2_000.0f32..2_000.0).prop_map(|(east, north)| Point { east, north })
+    }
+
+    fn finns() -> impl Strategy<Value = Vec<Prey>> {
+        let one = (somewhere(), prop::bool::weighted(0.1));
+        let one = one.prop_map(|(at, by_the_player)| Prey { at, by_the_player });
+        prop::collection::vec(one, 0..4)
+    }
+
+    /// The men and tanks on the map, and how many have ever come.
+    fn counts(sector: &Sector) -> [usize; 4] {
+        let groups = &sector.army.groups;
+        [
+            groups.iter().map(|it| it.men).sum(),
+            groups.iter().map(|it| it.tanks).sum(),
+            sector.army.men_came,
+            sector.army.tanks_came,
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn nobody_goes_back_and_forth(from in somewhere(), own in finns(), theirs in finns()) {
+            // Only one platoon is the player's.
+            prop_assume!(own.iter().chain(&theirs).filter(|it| it.by_the_player).count() <= 1);
+            let goes = belongs_there(from, &own, &theirs);
+            prop_assert!(!goes || !belongs_there(from, &theirs, &own));
+            // Nobody goes where no Finns are.
+            prop_assert!(!belongs_there(from, &own, &[]));
+        }
+
+        #[test]
+        fn finns_draw_soviets_to_their_own_sector(
+            from in somewhere(), own in finns(), theirs in finns(), new in finns(),
+        ) {
+            let with = |some: &[Prey]| [some, &new].concat();
+            let goes = belongs_there(from, &own, &theirs);
+            prop_assert!(!goes || belongs_there(from, &own, &with(&theirs)));
+            prop_assert!(goes || !belongs_there(from, &with(&own), &theirs));
+        }
+
+        #[test]
+        fn soviets_close_to_the_player_stay_with_them(
+            from in somewhere(), own in finns(), theirs in finns(), player in somewhere(),
+        ) {
+            let player = Prey { at: player, by_the_player: true };
+            let ai = |some: &[Prey]| -> Vec<Prey> {
+                some.iter().map(|it| Prey { by_the_player: false, ..*it }).collect()
+            };
+            let (own, theirs) = (ai(&own), ai(&theirs));
+            let is_close = player.at.distance(from) <= CLOSE_TO_THE_PLAYER;
+            let with = |some: &[Prey]| [some, &[player]].concat();
+            prop_assert!(!is_close || !belongs_there(from, &with(&own), &theirs));
+            prop_assert!(!is_close || belongs_there(from, &own, &with(&theirs)));
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+        #[test]
+        fn a_group_keeps_its_men_when_it_goes_over(
+            seed: u64, group in any::<prop::sample::Index>(), number in 0..8_usize,
+        ) {
+            let mut from = Sector::at(Land::summa(), seed);
+            let mut to = Sector::at(Land::summa(), seed.wrapping_add(1));
+            let group = group.index(from.army.groups.len());
+            let (men, tanks) = (from.army.groups[group].men, from.army.groups[group].tanks);
+            let at = from.army.groups[group].at;
+            let before = (counts(&from), counts(&to));
+
+            let gone = from.goes_over(group, number);
+            let left = gone.1;
+            to.comes_over(number, gone);
+
+            let moved = [men, tanks, men, tanks];
+            for (index, moved) in moved.into_iter().enumerate() {
+                prop_assert_eq!(counts(&from)[index], before.0[index] - moved);
+                prop_assert_eq!(counts(&to)[index], before.1[index] + moved);
+            }
+            prop_assert!(!from.army.groups[group].is_there());
+            let new = to.army.groups.last().unwrap();
+            prop_assert_eq!(new.at, at);
+            // It goes for something that the Finns hold there.
+            prop_assert_eq!(to.holders.holder_at(new.aim.target.into()), Side::Finns);
+            // Both sides of the border know why.
+            let last = |sector: &Sector, wanted: What| {
+                let mut all = sector.trace().all();
+                all.any(|(_, it)| it.what == wanted && it.causes.len() > 0)
+            };
+            prop_assert!(last(&from, What::GoesOver(number)));
+            let came = What::ComesOver { from: number, because: left };
+            prop_assert!(last(&to, came));
+        }
+
+        #[test]
+        fn only_those_who_attack_and_have_nothing_else_to_do_go_over(
+            seed: u64, which in any::<prop::sample::Index>(), holds in 0..5_usize,
+        ) {
+            let mut sector = Sector::at(Land::summa(), seed);
+            let index = which.index(sector.army.groups.len());
+            let group = &mut sector.army.groups[index];
+            (group.doing, group.fights, group.is_busy) = (Doing::Attacking, false, false);
+            let theirs = [Prey { at: group.at, by_the_player: false }];
+            match holds {
+                1 => group.fights = true,
+                2 => group.is_busy = true,
+                3 => group.doing = Doing::Waiting(0),
+                4 => (group.men, group.tanks) = (0, 0),
+                _ => {}
+            }
+            let goes = sector.who_goes_over(&[], &theirs).contains(&index);
+            prop_assert_eq!(goes, holds == 0);
+        }
+
+        #[test]
+        fn a_sector_knows_everyone_who_is_close_to_its_people(
+            seed: u64, one in somewhere(), other in somewhere(),
+        ) {
+            let mut sector = Sector::at(Land::summa(), seed);
+            let middle = Point { east: 3_000.0, north: 2_500.0 };
+            let there = |at: Point| Point {
+                east: middle.east + at.east,
+                north: middle.north + at.north,
+            };
+            let area = Area::around([there(one), there(other)].into_iter()).unwrap();
+            sector.army.groups[0].at = there(one);
+            let mut beyond = Beyond::default();
+            sector.known_to(area, &mut beyond);
+            let is_close = |at: Point| {
+                let (east, north) = (
+                    at.east.clamp(area.from.east, area.to.east),
+                    at.north.clamp(area.from.north, area.to.north),
+                );
+                (at.east - east).abs() <= KNOWS_WITHIN && (at.north - north).abs() <= KNOWS_WITHIN
+            };
+            let platoons = sector.units.iter().flat_map(Unit::platoons);
+            let finns = platoons.filter(|it| it.men > 0 && is_close(it.at)).count();
+            prop_assert_eq!(beyond.finns.len(), finns);
+            let groups = sector.army.groups.iter();
+            let soviets = groups.filter(|it| it.is_there() && is_close(it.at)).count();
+            prop_assert_eq!(beyond.soviets.len(), soviets);
+            prop_assert!(soviets > 0);
+        }
+    }
+}

@@ -689,10 +689,10 @@ mod tests {
             .collect()
     }
 
-    /// Groups set out side by side from the base that is closest to where they cross the front.
+    /// Groups set out side by side from one of the bases.
     fn is_at_a_base(group: &Group) -> bool {
-        let base = Land::summa().base_near(group.crosses_at);
-        group.at.distance(base) <= SIDE_BY_SIDE + 1.0
+        let mut bases = group.land.soviets.bases.iter();
+        bases.any(|base| group.at.distance((*base).into()) <= SIDE_BY_SIDE + 1.0)
     }
 
     /// In minutes after midnight.

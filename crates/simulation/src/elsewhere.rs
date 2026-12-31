@@ -123,3 +123,108 @@ impl Front {
         self.sector.player_takes_over(Who::General);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use crate::whole_front::MEETS_EVERY;
+    use crate::{Front, Land, Post, Seat, Sector};
+
+    const DIVISIONS: usize = 3;
+
+    fn front(seed: u64, own: usize, post: Post) -> Front {
+        Front::of_many(seed, post, &[Land::summa(); DIVISIONS], own)
+    }
+
+    fn a_post() -> impl Strategy<Value = Post> {
+        prop::sample::select(vec![
+            Post::BranchGeneral,
+            Post::PlatoonLeader,
+            Post::SquadLeader,
+            Post::Soldier,
+        ])
+    }
+
+    fn a_seat() -> impl Strategy<Value = Seat> {
+        let unit = 0..Land::summa().finns.companies.len();
+        let one = (0..4_usize, unit, 0..crate::PLATOONS, 0..4_usize, 1..8_usize);
+        one.prop_map(|(post, unit, index, squad, number)| match post {
+            0 => Seat::BranchGeneral,
+            1 => Seat::Platoon(unit, index),
+            2 => Seat::Squad(unit, index, squad),
+            _ => Seat::Soldier(unit, index, squad, number),
+        })
+    }
+
+    fn men(front: &Front) -> [usize; 2] {
+        let counts = |sector: &Sector| {
+            let soviets = sector.soviets().iter().map(|group| group.men()).sum();
+            [sector.units().iter().map(|unit| unit.men()).sum(), soviets]
+        };
+        let others = front.other_sectors().unwrap();
+        let mut all = counts(front.sector());
+        for number in 0..others.sectors() {
+            let some = others.look_at(number, counts).unwrap_or_default();
+            all = [all[0] + some[0], all[1] + some[1]];
+        }
+        all
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn the_player_is_who_they_chose_in_the_division_they_chose_within_a_minute(
+            seed: u64, own in 0..DIVISIONS, to in 0..DIVISIONS, post in a_post(), seat in a_seat(),
+            steps in 0..3 * MEETS_EVERY,
+        ) {
+            let mut front = front(seed, own, post);
+            (0..steps).for_each(|_| { front.step(); });
+            prop_assume!(front.can_take_in(to, seat));
+            let (before, now) = (men(&front), front.sector().steps());
+            front.take_in(to, seat);
+            prop_assert_eq!(front.division(), Some(to));
+            prop_assert_eq!(front.seat(), seat);
+            let waited = front.sector().steps() - now;
+            prop_assert!(waited <= MEETS_EVERY && (own != to || waited == 0));
+            // Nobody is there twice, and nobody is gone. Some may fall in the last seconds.
+            let after = men(&front);
+            for side in 0..2 {
+                prop_assert!(after[side].abs_diff(before[side]) * 20 <= before[side]);
+            }
+            // The War goes on everywhere.
+            (0..2 * MEETS_EVERY).for_each(|_| { front.step(); });
+            let others = front.other_sectors().unwrap();
+            for number in (0..DIVISIONS).filter(|it| *it != to) {
+                let there = others.look_at(number, Sector::steps);
+                prop_assert_eq!(there, Some(others.next_meeting()));
+                prop_assert!(others.next_meeting() - front.sector().steps() <= MEETS_EVERY);
+            }
+        }
+
+        #[test]
+        fn whoever_the_player_was_in_a_division_waits_there_for_them(
+            seed: u64, own in 0..DIVISIONS, further in 1..DIVISIONS, post in a_post(), seat in a_seat(),
+        ) {
+            let to = (own + further) % DIVISIONS;
+            let mut front = front(seed, own, post);
+            front.step();
+            // Someone who has fallen today can't be taken before tomorrow.
+            let fallen = Seat::Platoon(1, 0);
+            front.fell_today.push(fallen);
+            if front.is_led() {
+                front.take(Seat::BranchGeneral);
+            }
+            let known = front.characters.clone();
+            prop_assume!(front.can_take_in(to, seat));
+            front.take_in(to, seat);
+            prop_assert!(front.fell_today.is_empty());
+            prop_assert!(!front.can_take_in(own, fallen));
+            front.take_in(own, Seat::BranchGeneral);
+            prop_assert!(front.characters == known);
+            prop_assert_eq!(&front.fell_today, &[fallen]);
+            prop_assert!(!front.can_take_in(own, fallen));
+        }
+    }
+}

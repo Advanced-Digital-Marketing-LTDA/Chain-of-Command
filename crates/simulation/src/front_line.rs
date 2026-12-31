@@ -113,3 +113,66 @@ impl Land {
         nearest.expect("they come from somewhere")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn any_land() -> impl Strategy<Value = Land> {
+        let mut lands = Land::isthmus().to_vec();
+        lands.push(Land::summa());
+        prop::sample::select(lands)
+    }
+
+    fn metres() -> impl Strategy<Value = f32> {
+        -5_000.0f32..5_000.0
+    }
+
+    proptest! {
+        #[test]
+        fn whoever_goes_aside_and_back_is_as_far_aside_and_back(
+            land in any_land(), right in metres(), back in metres(), part in any::<prop::sample::Index>(),
+        ) {
+            let from = Point::from(*part.get(&land.front.parts));
+            let there = land.beside(from, (right, back));
+            let found = land.from_here(from, there);
+            prop_assert!((found.0 - right).abs() < 0.1 && (found.1 - back).abs() < 0.1);
+            prop_assert!((from.distance(there) - right.hypot(back)).abs() < 0.1);
+            // The enemy is on the other side.
+            let (sin, cos) = land.faces().sin_cos();
+            let ahead = Point { east: from.east + sin * 100.0, north: from.north + cos * 100.0 };
+            prop_assert!(land.from_here(from, ahead).1 < 0.0);
+        }
+
+        #[test]
+        fn they_cross_the_front_near_whatever_is_behind_it(
+            land in prop::sample::select(Land::isthmus()), right in metres(), back in metres(),
+            part in any::<prop::sample::Index>(),
+        ) {
+            let from = Point::from(*part.get(&land.front.parts));
+            let target = Place::from(land.beside(from, (right, back)));
+            let crossings = land.crossings_to(target);
+            prop_assert_eq!(crossings.is_empty(), !land.is_behind_the_line(target.into()));
+            let away = |part: usize| Point::from(land.front.parts[part]).distance(target.into());
+            let nearest = (0..land.front.parts.len()).map(away).fold(f32::INFINITY, f32::min);
+            for part in 0..land.front.parts.len() {
+                let is_near = away(part) <= nearest + CROSSES_WITHIN;
+                prop_assert_eq!(crossings.contains(&part), is_near && !crossings.is_empty());
+            }
+        }
+
+        #[test]
+        fn no_other_base_is_nearer_than_the_one_they_come_from(
+            land in any_land(), right in metres(), back in metres(),
+            part in any::<prop::sample::Index>(),
+        ) {
+            let at = land.beside((*part.get(&land.front.parts)).into(), (right, back));
+            let base = land.base_near(at);
+            let bases = || land.soviets.bases.iter().map(|base| Point::from(*base));
+            prop_assert!(bases().any(|it| it == base));
+            prop_assert!(bases().all(|it| it.distance(at) >= base.distance(at)));
+        }
+    }
+}

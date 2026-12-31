@@ -2537,4 +2537,84 @@ mod tests {
             proptest::prop_assert_eq!(front.war.battle.player().person == man, !executed);
         }
     }
+
+    /// The player as a Squad Leader or a soldier early on the first day, and a place this far away.
+    fn someone_who_marches(seed: u64, leads: bool, (east, north): (i32, i32)) -> (Front, Place) {
+        let post = if leads { Post::SquadLeader } else { Post::Soldier };
+        let front = Front::at_a_post(seed, post);
+        let from = front.player_place();
+        let to = Place { east: from.east + east, north: from.north + north };
+        (front, to)
+    }
+
+    fn aside() -> impl proptest::strategy::Strategy<Value = (i32, i32)> {
+        use proptest::strategy::Strategy;
+        // The Soviets are in the south.
+        (-900..900_i32, 0..900_i32).prop_filter("far enough", |(east, north)| {
+            f64::from(*east).hypot(f64::from(*north)) > 200.0
+        })
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn whoever_marches_alone_gets_there_and_only_a_squad_leader_takes_men_along(
+            seed in 0..64_u64, leads: bool, aside in aside(),
+        ) {
+            let (mut front, to) = someone_who_marches(seed, leads, aside);
+            let platoon = front.sector.platoon(front.platoon).at;
+            let squad = match front.seat() {
+                Seat::Squad(.., squad) | Seat::Soldier(_, _, squad, _) => squad,
+                _ => unreachable!(),
+            };
+            let away = |place: Place| f64::from(place.east - to.east).hypot(f64::from(place.north - to.north));
+            front.command(Command::March(to));
+            proptest::prop_assert_eq!(front.marches_to(), Some(to));
+            let mut arrived = false;
+            // Nobody needs longer than this through the deepest snow.
+            for _ in 0..crate::war::steps_in(60 * 60) {
+                let alerts = front.step();
+                arrived |= alerts.contains(&Alert::PlaceReached);
+                proptest::prop_assume!(arrived || !alerts.iter().any(|it| it.is_a_fight()));
+                if arrived {
+                    break;
+                }
+            }
+            proptest::prop_assert!(arrived);
+            proptest::prop_assert!(away(front.player_place()) <= 10.0);
+            proptest::prop_assert_eq!(front.marches_to(), None);
+            proptest::prop_assert_eq!(front.sector.platoon(front.platoon).at, platoon);
+            let its = front.squad_place(squad).unwrap();
+            proptest::prop_assert_eq!(away(its) < 100.0, leads);
+        }
+
+        #[test]
+        fn a_step_by_hand_or_a_fight_ends_a_march(
+            seed in 0..64_u64, leads: bool, aside in aside(), by_hand: bool, steps in 0..600_u64,
+        ) {
+            let (mut front, to) = someone_who_marches(seed, leads, aside);
+            front.command(Command::March(to));
+            for _ in 0..steps {
+                front.step();
+            }
+            proptest::prop_assume!(front.marches_to().is_some());
+            // Letting go of the keys doesn't stop anyone.
+            front.command(Command::Walk(Spot::new(0.0, 0.0)));
+            proptest::prop_assert!(front.marches_to().is_some());
+            if by_hand {
+                front.command(Command::Walk(Spot::new(0.0, 1.0)));
+            } else {
+                // Soviets are right there.
+                let at = Point::from(front.player_place());
+                front.sector.army.groups[0].at = Point { north: at.north - 60.0, ..at };
+                for _ in 0..crate::war::steps_in(60) {
+                    if front.step().iter().any(|it| it.is_a_fight()) {
+                        break;
+                    }
+                }
+            }
+            proptest::prop_assert_eq!(front.marches_to(), None);
+        }
+    }
 }
