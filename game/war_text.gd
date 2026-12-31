@@ -504,6 +504,14 @@ static func judged(order: Dictionary) -> String:
 
 
 ## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."
+## What is wrong at which companies, as their Reports have just told.
+static func troubles(told: Array[Dictionary]) -> String:
+	var lines: PackedStringArray = []
+	for trouble in told:
+		lines.append("The %s: %s." % [units[trouble.unit], CLAIMS[trouble.claim]])
+	return " ".join(lines)
+
+
 static func points_lost(lost: Array[Dictionary]) -> String:
 	var points: PackedStringArray = []
 	for point in lost:

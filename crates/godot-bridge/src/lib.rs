@@ -961,6 +961,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::NewMenArrived => "new_men_arrived",
         Alert::Directed => "directed",
         Alert::ReportArrived => "report_arrived",
+        Alert::TroubleReported => "trouble_reported",
         Alert::PointLost => "point_lost",
         Alert::BattleOver => "battle_over",
         Alert::Halt => "halt",

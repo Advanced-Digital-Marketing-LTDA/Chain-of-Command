@@ -10,7 +10,7 @@ use simulation::{
 
 use crate::{WarSession, claim_name, map, supplies};
 
-fn ordinal(index: usize) -> String {
+pub(crate) fn ordinal(index: usize) -> String {
     let number = index + 1;
     let ending = match number {
         1 => "st",

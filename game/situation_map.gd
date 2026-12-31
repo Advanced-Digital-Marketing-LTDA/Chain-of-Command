@@ -131,7 +131,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 		labels.append("%d/%d" % [WarText.number_of(unit), platoon + 1])
 	return {
 		"name": WarText.units[unit], "label": str(WarText.number_of(unit)), "size": "I", "labels": labels,
-		"platoons": known.platoons, "written_at": known.written_at,
+		"platoons": known.platoons, "written_at": known.written_at, "located_at": known.located_at,
 	}
 
 
@@ -361,7 +361,9 @@ func _get_tooltip(at: Vector2) -> String:
 	var mark := _marks[near]
 	if "men" not in mark:
 		return mark.name
-	return "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
+	var told := "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
+	var located_at := _last_located(mark)
+	return told if located_at <= mark.written_at else "%s. Other Finns saw it here at %s" % [told, WarText.clock(located_at)]
 
 
 func _draw_own() -> void:
@@ -511,11 +513,11 @@ func _draw_mark(mark: Dictionary) -> void:
 		draw_dashed_line(spot(mark.platoons[mark.platoons.size() / 2]), goal, FINNISH, 1.5, 3.0)
 		_draw_box("patrol", _around(goal, ENEMY), FINNISH)
 		_write_below(goal + Vector2(0.0, ENEMY.y / 2.0 + SMALL), "Patrol of the %s, ordered %s" % [mark.name, WarText.clock(mark.patrol.written_at)], FINNISH)
-	var fill := PAPER.lerp(FINNISH, _left_after(mark.written_at, UNIT_FADES))
 	var is_chosen: bool = mark.get("chosen", false)
 	var its_size := (Vector2.ONE * _ground.pixels(FRONT)).clamp(PLATOON_AT_LEAST, PLATOON)
 	for index: int in mark.platoons.size():
 		var box := Rect2(spot(mark.platoons[index]) - its_size / 2.0, its_size)
+		var fill := _fades_after(mark.located_at[index])
 		if is_chosen:
 			draw_rect(box.grow(3.5), INK)
 			draw_rect(box.grow(2.0), CHOSEN)
@@ -526,7 +528,17 @@ func _draw_mark(mark: Dictionary) -> void:
 		if its_size == PLATOON:
 			_number(Vector2(box.get_center().x, box.end.y + SMALL), mark.labels[index], HORIZONTAL_ALIGNMENT_CENTER)
 	if _has_a_sign(mark):
-		_draw_sign(mark, fill)
+		_draw_sign(mark, _fades_after(_last_located(mark)))
+
+
+## When Headquarters last heard where any part of it is.
+func _last_located(mark: Dictionary) -> int:
+	var times: PackedInt64Array = mark.located_at
+	return mark.written_at if times.is_empty() else Array(times).max()
+
+
+func _fades_after(located_at: int) -> Color:
+	return PAPER.lerp(FINNISH, _left_after(located_at, UNIT_FADES))
 
 
 ## A box with a line to its platoons, and the bars of its size on top.

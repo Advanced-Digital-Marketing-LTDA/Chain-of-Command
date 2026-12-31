@@ -687,7 +687,7 @@ mod tests {
             (x, z) in (-20.0..20.0_f32, 1.0..20.0_f32),
         ) {
             let mut war = war();
-            war.takes_up_the_line();
+            war.takes_up_the_line(&[]);
             let why = cause(&mut war, Thing::Order(US));
             for (task, moved) in war.battle.tasks.iter_mut().zip(&moved) {
                 if let (true, Some(there)) = (moved, task.place()) {
@@ -696,7 +696,7 @@ mod tests {
             }
             let told = |war: &War| events(war, |it| matches!(it, What::TellsSquad(_)));
             let before = told(&war).len();
-            war.takes_up_the_line();
+            war.takes_up_the_line(&[]);
             let (id, event) = last(&war);
             let is_told = moved.contains(&true);
             prop_assert_eq!(told(&war).len() - before, usize::from(is_told));

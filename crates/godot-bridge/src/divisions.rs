@@ -1,10 +1,12 @@
 //! Who fights where on the Isthmus, and how the player gets from one division to another.
 
-use godot::prelude::*;
-use simulation::{Commander, Goal, Land, Line, Seat, Side};
+use std::collections::BTreeMap;
 
-use crate::causes::{self, company};
-use crate::{WarSession, count, whole};
+use godot::prelude::*;
+use simulation::{Commander, Goal, Land, Leader, Line, Mixture, Rung, Seat, Side, Whom};
+
+use crate::causes::{self, company, ordinal};
+use crate::{WarSession, claim_name, count, whole};
 
 fn describe(commander: &Commander) -> VarDictionary {
     vdict! {
@@ -156,16 +158,153 @@ impl WarSession {
         shown.map(describe).collect()
     }
 
-    /// Whether the Finnish generals above the divisions plan by themselves.
+    /// What is wrong at which companies, as Headquarters has just read.
     #[func]
-    fn generals_plan(&self) -> bool {
-        let others = self.session.front().other_sectors();
-        others.is_some_and(|others| others.is_automatic())
+    fn troubles(&self) -> Array<VarDictionary> {
+        let sector = self.session.sector();
+        let describe = |(unit, claim)| {
+            vdict! {
+                "unit" => count(unit),
+                "claim" => claim_name(claim),
+            }
+        };
+        sector.troubles().map(describe).collect()
     }
 
-    /// They plan from now on, or don't.
+    /// Everyone who leads on the front, whoever is above first: what they lead, on which level, who does if
+    /// that is known, and the place in this list of whoever is above them, or -1.
     #[func]
-    fn let_generals_plan(&mut self, they_do: bool) {
-        self.session.plans_by_itself(they_do);
+    fn leaders(&self) -> Array<VarDictionary> {
+        let front = self.session.front();
+        let own = [front.sector().land()];
+        let lands = front.other_sectors().map_or(&own[..], |it| it.lands());
+        let everyone = front.everyone_who_leads();
+        let mut places = BTreeMap::new();
+        let mut leaders = Array::new();
+        for (place, chain) in everyone.iter().enumerate() {
+            let (above, leads, name) = describe_leader(lands, chain);
+            let above = places.get(above).copied();
+            leaders.push(&vdict! {
+                "leads" => leads.as_str(),
+                "name" => name.as_str(),
+                "level" => rung_name(chain[chain.len() - 1].rung()),
+                "above" => above.map_or(-1, count),
+            });
+            places.insert(chain.as_slice(), place);
+        }
+        leaders
     }
+
+    /// How each of the `leaders()` acts together with everyone below them: "automatic", "manual" or "mixed", or
+    /// "you" if there is nobody but the player.
+    #[func]
+    fn who_is_automatic(&self) -> PackedStringArray {
+        let front = self.session.front();
+        let mixtures = front.mixtures();
+        let everyone = front.everyone_who_leads().into_iter();
+        let each = everyone.map(|it| mixture_name(mixtures.get(&Whom::One(it))));
+        each.map(GString::from).collect()
+    }
+
+    /// Whether this one of the `leaders()` acts by themselves, and whether it is the player.
+    #[func]
+    fn how_a_leader_acts(&self, leader: i32) -> VarDictionary {
+        let front = self.session.front();
+        let chain = &front.everyone_who_leads()[whole(leader)];
+        vdict! {
+            "is_automatic" => front.is_automatic(chain),
+            "is_the_player" => front.is_led_in_person(chain),
+        }
+    }
+
+    /// The same as `who_is_automatic()` for everyone on each level, for the levels that there are.
+    #[func]
+    fn levels(&self) -> VarDictionary {
+        let mixtures = self.session.front().mixtures();
+        let mut levels = VarDictionary::new();
+        for rung in RUNGS {
+            if let Some(mixture) = mixtures.get(&Whom::All(rung)) {
+                levels.set(rung_name(rung), mixture_name(Some(mixture)));
+            }
+        }
+        levels
+    }
+
+    /// This one of the `leaders()` and everyone below them act by themselves from now on, or don't.
+    #[func]
+    fn automate(&mut self, leader: i32, is_automatic: bool) {
+        let mut everyone = self.session.front().everyone_who_leads();
+        let whom = Whom::One(everyone.swap_remove(whole(leader)));
+        self.session.automates(whom, is_automatic);
+    }
+
+    /// The same for everyone on this level.
+    #[func]
+    fn automate_all(&mut self, level: GString, is_automatic: bool) {
+        let rung = RUNGS.into_iter().find(|it| level == rung_name(*it));
+        let rung = rung.expect("it is a level");
+        self.session.automates(Whom::All(rung), is_automatic);
+    }
+}
+
+const RUNGS: [Rung; 6] = [
+    Rung::Army,
+    Rung::Corps,
+    Rung::Division,
+    Rung::Company,
+    Rung::Platoon,
+    Rung::Squad,
+];
+
+fn rung_name(rung: Rung) -> &'static str {
+    match rung {
+        Rung::Army => "army",
+        Rung::Corps => "corps",
+        Rung::Division => "division",
+        Rung::Company => "company",
+        Rung::Platoon => "platoon",
+        Rung::Squad => "squad",
+    }
+}
+
+fn mixture_name(mixture: Option<&Mixture>) -> &'static str {
+    match mixture {
+        Some(Mixture::Automatic) => "automatic",
+        Some(Mixture::Manual) => "manual",
+        Some(Mixture::Mixed) => "mixed",
+        None => "you",
+    }
+}
+
+/// Everyone above the last one of these, and what this one leads and is called, if anyone knows.
+fn describe_leader<'a>(lands: &[Land], chain: &'a [Leader]) -> (&'a [Leader], String, String) {
+    let (last, above) = chain.split_last().expect("someone leads");
+    let land = chain.iter().find_map(|it| match it {
+        Leader::Division(number) => Some(lands[*number]),
+        _ => None,
+    });
+    let (leads, name) = match last {
+        Leader::Army(leads) | Leader::Corps(leads) => {
+            let mut generals = lands.iter().flat_map(|it| it.setting().above());
+            let general = generals.find(|it| it.leads == *leads);
+            (
+                leads.clone(),
+                general.expect("someone leads it").name.clone(),
+            )
+        }
+        Leader::Division(number) => {
+            let land = lands[*number];
+            (
+                land.division().to_string(),
+                land.setting().general().name.clone(),
+            )
+        }
+        Leader::Company(unit) => {
+            let land = land.expect("a company is in a division");
+            (company(land, *unit), String::new())
+        }
+        Leader::Platoon(index) => (format!("{} Platoon", ordinal(*index)), String::new()),
+        Leader::Squad(index) => (format!("{} Squad", ordinal(*index)), String::new()),
+    };
+    (above, leads, name)
 }

@@ -58,7 +58,7 @@ A division goes one line at a time. The AI Division Generals carry these Orders 
 
 **The Soviets.** The Army General picks one division for the main attack: many Soviets for each Finn, and close to Viipuri. A quarter of the men and tanks who wait behind the other divisions leave for it every night and get there a day later. The main attack doesn't wait for anything. Elsewhere they attack once they are strong enough, stay with fewer men than the Finns have, and go back to what they hold with fewer than 0.6 for each Finn.
 
-[The automation button](command-levels.md#automation) stops the planning of the Finnish generals. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
+A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 
 ## On the march
 

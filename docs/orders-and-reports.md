@@ -129,8 +129,8 @@ The rules above hold for the nine companies of a Sector too, with a few differen
 
 - **Orders:** defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, or report now. The Staff turns each into Orders for the company's six platoons.
 - **Runners** take longer the farther they go, about 30 minutes to the front.
-- **Where a company is:** the Situation Map shows where its platoons last reported, with the time. The markers fade as they get old.
+- **Where a company is:** the Situation Map shows where its platoons last reported, with the time. While Finns of another company or division can see a platoon, its place stays up to date without a Report. How many men and goods a company has still comes only from its Reports. Markers fade as the news of them gets old.
 - **Commanders** each have their own Temperament, Standing, Trust and Fear, and can be removed or executed one by one. The 54 platoon leaders stay under them.
 - **Sightings** can be wrong by accident or on purpose. A frightened commander may report too many enemies to get help, or hide that enemies got through.
 - **Skill and experience** reduce the errors in a commander's Reports.
-- **A promise to obey** doesn't slow time. Every other Report does.
+- **Trouble slows time:** a company that needs help, was broken through, pulls back, has men who ran or surrendered, failed in an attack, or refuses an Order. The same company does so once an hour at most. All other Reports arrive quietly, in the list and on the map.

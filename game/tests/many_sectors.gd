@@ -15,7 +15,7 @@ func play() -> void:
 	await _check_the_divisions(divisions)
 	await _check_a_march()
 	await _check_the_front()
-	await _check_the_button_for_the_generals()
+	await _check_who_is_automatic()
 	await _check_the_orders_from_above()
 	await _check_a_save()
 	await _check_the_end_of_the_day()
@@ -133,16 +133,37 @@ func _check_the_front() -> void:
 	check(not "{" in history, "in plain words")
 
 
-## Any Post can stop the plans of the generals above the divisions, and let them go on.
-func _check_the_button_for_the_generals() -> void:
+## Any Post can make anyone and every level automatic or manual, and sees where both are mixed.
+func _check_who_is_automatic() -> void:
 	var war: WarSession = game.war
-	check(war.generals_plan(), "the generals above the divisions plan by themselves at first")
+	var screen: AutomationScreen = game._automation
 	for post: String in ["platoon_leader", "general"]:
 		game.take_post(post)
-		for plans: bool in [false, true]:
-			await press_button("Generals plan")
-			check(war.generals_plan() == plans, "a %s can %s that" % [post, "turn on" if plans else "stop"])
-			check(reads("plan again" if plans else "plan nothing more"), "and is told so")
+		await press_button("Automation")
+		check(screen.visible and war.is_paused(), "a %s sees who is automatic, while time stands still" % post)
+		var leaders := war.leaders()
+		var top := leaders.find_custom(func(leader: Dictionary) -> bool: return leader.above < 0)
+		var levels := war.levels().keys()
+		for state: String in ["manual", "automatic"]:
+			var row: Control = screen._levels[leaders[top].level].mixed.get_parent()
+			(row.get_child(0 if state == "automatic" else 2) as Button).pressed.emit()
+			await frames(2)
+			check(levels.all(func(level: String) -> bool: return war.levels()[level] == state), "whoever is at the top takes everyone below along")
+			var number := randi_range(0, leaders.size() - 1)
+			while leaders[number].level != "platoon":
+				number = (number + 1) % leaders.size()
+			war.automate(number, state != "automatic")
+			screen._show_states()
+			await frames(2)
+			var above: int = leaders[number].above
+			while above >= 0:
+				check(war.who_is_automatic()[above] == "mixed" and screen._items[above].is_indeterminate(1), "everyone above someone different is mixed")
+				above = leaders[above].above
+			check(row.get_children().any(func(button: Button) -> bool: return button.text == "Mixed" and button.visible and button.button_pressed), "and the whole level shows it")
+			check(war.levels().squad == "mixed", "also the levels below")
+		war.automate_all(leaders[top].level, true)
+		await press_key(KEY_F7)
+		check(not screen.visible, "F7 closes it")
 
 
 func _check_the_orders_from_above() -> void:

@@ -101,14 +101,19 @@ The player can change the level they play at any time during a War. It stays the
 
 ## Automation
 
-Andrew's decision of 29 December 2026, for phase 2. A button decides whether the generals above the divisions keep planning on their own. A player in a low Post can then keep the plan as it is, so that no AI general spoils it. It is built for the Corps Generals and the General of the Army of the Isthmus.
+Andrew's decision of 31 December 2026, which replaces the button for the higher generals. The player can make anyone automatic or manual, and every level at once. The Automation button or F7 opens the list from any Post. Time stands still meanwhile.
 
-- **Whom it covers:** the Corps Generals, Army Generals and Supreme Commander on the player's side. The enemy's generals always plan.
-- **On,** as every War starts: they plan and change their plans as the War goes.
-- **Off:** what is already planned still happens, such as an attack or a move to a new part of the line. After that they change nothing.
-- **When:** the player can switch it at any time, from any level, with "Generals plan" at the top of the screen.
-- **By hand:** a player who takes over one of these generals can still change the plan. With the button off, it then stays as the player left it.
-- **Always automated:** Division Generals, Platoon Leaders and Squad Leaders whom the player isn't playing. They go on fighting for the last objectives they were given.
+- **Automatic,** as everyone starts: they act by themselves, as the AI.
+- **Manual:** they only go where the player sends them. Their men still fight, and still run when their Morale breaks.
+- **Passed down, never up:** a choice also counts for everyone below. Automating a division automates its companies, platoons and squads. Automating one platoon changes nothing for its company or division. The last choice about someone counts.
+- **Every level at once:** each level has "All automatic" and "All manual". Between them, "Mixed" appears once some of them, or of those below them, are automatic and some are manual. Everyone in the list with such a mix below them is marked too.
+- **Generals above the divisions:** a manual one plans nothing. What they have already ordered still happens. In the game so far these are the Corps Generals and the General of the Army of the Isthmus. The Supreme Commander and the Leader join on top once they are built.
+- **Division General:** no AI commands a manual division. The player gives its companies Orders by taking it over, and Orders from above still arrive. Who takes over a division leads it by hand, unless they have made it automatic. The AI then leads on, the player can still give Orders, and trouble no longer slows time.
+- **Company:** a manual one gets no Orders from the AI, and never goes back by itself.
+- **Platoon:** a manual one doesn't go along with its automatic company, only where the player sends that platoon. It doesn't strike back or return to its post by itself.
+- **Squad:** a manual one keeps its task when the AI Platoon Leader puts the platoon back in its line.
+- **The player** always leads the platoon or squad they play in person. The list shows it as "You", and it doesn't make a level mixed.
+- The enemy's generals always plan.
 
 The Leader has [switches of their own](leader.md#automation) in phase 4.
 

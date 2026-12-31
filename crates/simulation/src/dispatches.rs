@@ -153,6 +153,22 @@ pub enum Claim {
 }
 
 impl Claim {
+    /// Whether the Branch General may have to act on it at once.
+    pub(crate) fn is_trouble(self) -> bool {
+        matches!(
+            self,
+            Self::NeedHelp
+                | Self::BrokenThrough
+                | Self::Withdrawing
+                | Self::MenRan
+                | Self::Surrendered
+                | Self::AttackFailed
+                | Self::NoMenForAPatrol
+                | Self::RefusesAPatrol
+                | Self::Received(Answer::Improvise | Answer::Refuse)
+        )
+    }
+
     /// The enemies it is about, if any.
     pub fn sighting(self) -> Option<Sighting> {
         match self {

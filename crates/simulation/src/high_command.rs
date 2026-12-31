@@ -67,8 +67,6 @@ struct March {
 /// The plans of all these generals.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct HighCommand {
-    /// Whether the Finnish ones plan at all.
-    pub is_automatic: bool,
     random: SeededRandom,
     /// Which line each division held last evening, and for how many evenings in a row the enemy has been
     /// behind it.
@@ -292,7 +290,6 @@ impl Sector {
 impl HighCommand {
     pub fn new(sectors: usize, seed: u64) -> Self {
         Self {
-            is_automatic: true,
             random: SeededRandom::new(seed),
             breached_for: vec![(Line::Main, 0); sectors],
             marches: Vec::new(),
@@ -314,7 +311,7 @@ impl HighCommand {
         if now % DAY != PLANS_AT {
             return;
         }
-        // Whoever plans nothing still draws the same chances, so that the button changes nothing else.
+        // Whoever plans nothing still draws the same chances, so that nothing else changes.
         let mut situations = Vec::new();
         for (number, sector) in sectors.iter().enumerate() {
             let miscounts = self.miscounts(sector.land.finns.above[0].skill);
@@ -332,7 +329,7 @@ impl HighCommand {
         for (sector, plan) in sectors.iter_mut().zip(plans(&situations)) {
             let slows = sector.land.finns.above[0].skill.slows_the_staff();
             let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
-            if self.is_automatic && sector.winner().is_none() {
+            if !sector.gets_nothing_from_above() && sector.winner().is_none() {
                 sector.is_directed(0, plan, takes as u64);
             }
         }
@@ -391,7 +388,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::Land;
+    use crate::{Automation, Chain, Land, Whom};
 
     fn hundredths(range: std::ops::Range<u16>) -> impl Strategy<Value = f32> {
         range.prop_map(|it| f32::from(it) / 100.0)
@@ -584,6 +581,15 @@ mod tests {
         command.goes_on(now, &mut all);
     }
 
+    /// The player chooses this general above the divisions.
+    fn are_chosen(sectors: &mut [Sector], who: &Chain, is_automatic: bool) {
+        let mut automation = Automation::default();
+        automation.choose(Whom::One(who.clone()), is_automatic);
+        for (number, sector) in sectors.iter_mut().enumerate() {
+            sector.is_automated_as(&automation, number);
+        }
+    }
+
     fn written(sectors: &[Sector]) -> usize {
         sectors.iter().map(|it| it.directives.len()).sum()
     }
@@ -611,26 +617,32 @@ mod tests {
             prop_assert_eq!(men(&sectors), before);
         }
 
-        /// The button takes nothing back and changes nothing for the enemy.
+        /// A manual general takes nothing back and changes nothing for the enemy.
         #[test]
         fn generals_who_may_not_plan_write_nothing_and_plan_as_before_later(
-            seed: u64, left in prop::collection::vec(0..5_u8, 6),
+            seed: u64, left in prop::collection::vec(0..5_u8, 6), who: prop::sample::Index, high: bool,
         ) {
             let mut sectors = an_evening(seed, &left);
             let mut command = HighCommand::new(sectors.len(), seed);
-            prop_assert!(command.is_automatic);
+            let mut who = who.get(&sectors).land.chain_above();
+            who.truncate(if high { 1 } else { who.len() });
             goes_on(&mut command, PLANS_AT, &mut sectors);
             prop_assert_eq!(written(&sectors), sectors.len());
             let (mut others, mut silent) = (sectors.clone(), command.clone());
-            silent.is_automatic = false;
+            are_chosen(&mut others, &who, false);
             goes_on(&mut command, PLANS_AT + DAY, &mut sectors);
             goes_on(&mut silent, PLANS_AT + DAY, &mut others);
             prop_assert_eq!(written(&sectors), 2 * sectors.len());
             for (silent, sector) in others.iter().zip(&sectors) {
-                prop_assert_eq!(silent.directives.as_slice(), &sector.directives[..1]);
+                // Those under other generals get the same as ever.
+                let is_under = sector.land.chain_above().starts_with(&who);
+                let written = if is_under { 1 } else { 2 };
+                prop_assert_eq!(silent.directives.len(), written);
+                let told = |it: &Sector| Vec::from_iter(it.directives.iter().map(|it| (it.goal, it.arrives_at)));
+                prop_assert_eq!(told(silent), &told(sector)[..written]);
                 prop_assert!(silent.army == sector.army);
             }
-            silent.is_automatic = true;
+            are_chosen(&mut others, &who, true);
             goes_on(&mut command, PLANS_AT + 2 * DAY, &mut sectors);
             goes_on(&mut silent, PLANS_AT + 2 * DAY, &mut others);
             for (silent, sector) in others.iter().zip(&sectors) {

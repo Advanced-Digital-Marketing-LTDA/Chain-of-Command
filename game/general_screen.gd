@@ -523,11 +523,11 @@ func _company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Several companies as one, as old as the oldest news of them.
 func _together(companies: Array[Dictionary], its_name: String, label: String) -> Dictionary:
-	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at}
+	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array()}
 	for company in companies:
 		all.men += company.men
 		all.losses += company.losses
-		for part: String in ["platoons", "labels", "ways"]:
+		for part: String in ["platoons", "labels", "ways", "located_at"]:
 			all[part].append_array(company[part])
 		all.written_at = mini(all.written_at, company.written_at)
 	return all
@@ -538,7 +538,7 @@ func _one_platoon(unit: int, company: Dictionary, index: int, number: int) -> Di
 	var at: Vector2i = company.platoons[index]
 	var mark := {
 		"name": "%s of the %s" % [WarText.PLATOONS[number], company.name], "label": company.labels[index],
-		"platoons": [at] as Array[Vector2i], "labels": [company.labels[index]] as Array[String], "written_at": company.written_at, "ways": [],
+		"platoons": [at] as Array[Vector2i], "labels": [company.labels[index]] as Array[String], "written_at": company.written_at, "located_at": PackedInt64Array([company.located_at[index]]), "ways": [],
 	}
 	for order in _war.unit_orders(unit):
 		if order.task in PLACE_TASKS:

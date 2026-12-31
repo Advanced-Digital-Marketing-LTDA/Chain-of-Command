@@ -38,7 +38,6 @@ const ALERTS: Dictionary[String, String] = {
 	"leader_fell": "You have been hit. Your men fight on without you. Press Tab to become someone else.",
 	"platoon_leader_fell": "The Platoon Leader has fallen. A sergeant leads the platoon now.",
 	"help_arrived": "The Platoon Leader has sent more men to your squad.",
-	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
 	"halt": "“Halt! Get back here!” Turn back, or they shoot.",
 	"job_given": "Your Squad Leader sends you on a job.",
@@ -156,6 +155,7 @@ var _snow := FallingSnow.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
 var _causes := CausesScreen.new()
+var _automation := AutomationScreen.new()
 ## Nothing unless the player walks over the Isthmus.
 var _isthmus: IsthmusView
 
@@ -194,6 +194,7 @@ func _ready() -> void:
 	add_child(_snow)
 	add_child(_sounds)
 	add_child(_causes)
+	add_child(_automation)
 	_eyes.sounded.connect(_sounds.play_own)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
@@ -201,7 +202,7 @@ func _ready() -> void:
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
 	_hud.causes_pressed.connect(show_causes)
-	_hud.generals_plan_pressed.connect(_switch_the_plans)
+	_hud.automation_pressed.connect(show_automation)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_on_the_isthmus)
 	_post_choice.walks.connect(walk_the_isthmus)
@@ -228,7 +229,7 @@ func _process(delta: float) -> void:
 		_hud.show_clock(IsthmusView.TIME, _isthmus.speed, _isthmus.is_paused)
 	if war == null:
 		return
-	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible)
+	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible and not _automation.visible)
 	if _in_first_person():
 		_lead_in_person()
 	elif not war.is_general():
@@ -255,6 +256,9 @@ func _process(delta: float) -> void:
 func _announce(alert: String) -> void:
 	if alert == "point_lost":
 		_hud.announce(WarText.points_lost(war.points_lost()))
+		return
+	if alert == "trouble_reported":
+		_hud.announce(WarText.troubles(war.troubles()))
 		return
 	if alert == "told_to_fire":
 		_hud.announce(WarText.told_to_fire(war.duty()))
@@ -363,13 +367,6 @@ func start_next_day() -> void:
 		_start_over("You have lost your Post.")
 	else:
 		_begin()
-
-
-## The generals above the divisions plan by themselves, or don't.
-func _switch_the_plans() -> void:
-	var they_do := not war.generals_plan()
-	war.let_generals_plan(they_do)
-	_hud.announce("The generals above the divisions plan again." if they_do else "The generals above the divisions plan nothing more. Their last Orders go on.")
 
 
 ## Takes over another Post in the same battle.
@@ -488,6 +485,12 @@ func show_causes() -> void:
 		_causes.open(war)
 
 
+## Who acts by themselves. Time stands still meanwhile.
+func show_automation() -> void:
+	if war != null:
+		_automation.open(war)
+
+
 func save_war() -> void:
 	if war == null:
 		return
@@ -535,9 +538,15 @@ func _press(key: Key) -> void:
 		if key in [KEY_F6, KEY_ESCAPE]:
 			_causes.close()
 		return
+	if _automation.visible:
+		if key in [KEY_F7, KEY_ESCAPE]:
+			_automation.close()
+		return
 	match key:
 		KEY_F6:
 			show_causes()
+		KEY_F7:
+			show_automation()
 		KEY_SPACE:
 			toggle_pause()
 		KEY_EQUAL, KEY_KP_ADD:
@@ -866,7 +875,6 @@ func _show_war(delta: float) -> void:
 		var waited := war.longest_wait()
 		_log.longest_wait = maxf(_log.longest_wait, waited)
 		_hud.show_the_front(WarText.whole_front(war), waited)
-		_hud.show_whether_generals_plan(war.generals_plan())
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()

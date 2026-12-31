@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::armour::TankCompany;
 use crate::army::Army;
+use crate::automation::Automation;
 use crate::battle::FURTHEST_SHOT;
 use crate::border::Beyond;
 use crate::causes::who;
@@ -83,6 +84,8 @@ const WROTE_WITHIN: u64 = steps_in(60 * 60);
 const MANY_MORE: usize = 2;
 /// Headquarters already knows of enemies that were reported this recently.
 const REPORTED_WITHIN: u64 = steps_in(30 * 60);
+/// The Branch General isn't interrupted twice by the same company within this time.
+const TROUBLE_AGAIN_AFTER: u64 = steps_in(60 * 60);
 /// How long a reported enemy stays on the map.
 const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
@@ -256,6 +259,9 @@ pub struct Sector {
     pub(crate) steps: u64,
     pub(crate) random: SeededRandom,
     pub(crate) units: Vec<Unit>,
+    /// Who here acts by themselves, as the player wants it, and the number of the division on the front.
+    pub(crate) automation: Automation,
+    pub(crate) number: usize,
     pub(crate) army: Army,
     pub(crate) guns: Guns,
     pub(crate) convoys: Convoys,
@@ -376,6 +382,8 @@ impl Sector {
             },
             convoys: Convoys::at_first(land),
             join_by_hand: 0,
+            automation: Automation::default(),
+            number: 0,
             units,
             guns: Guns {
                 shells: land.finns.shells_a_day,
@@ -757,6 +765,7 @@ impl Sector {
             self.covering_groups_look_around();
             self.platoons_look_around();
             self.patrols_look_around();
+            self.companies_see_each_other();
             self.lead_the_soviets();
             self.take_points();
             self.goes_with_its_men();
@@ -776,6 +785,9 @@ impl Sector {
             .flat_map(|unit| unit.dispatches().arriving(now));
         let news = arriving.filter(|report| self.is_news(report));
         let mut alerts: Vec<Alert> = news.map(|_| Alert::ReportArrived).collect();
+        if self.troubles().next().is_some() {
+            alerts.push(Alert::TroubleReported);
+        }
         if now.is_multiple_of(LOOKS_EVERY) {
             alerts.extend(self.directives_arrive());
         }
@@ -918,6 +930,27 @@ impl Sector {
             }
             _ => true,
         }
+    }
+
+    /// What is wrong at which companies, as Headquarters has just read. Whoever has been in trouble for a while
+    /// isn't among them.
+    pub fn troubles(&self) -> impl Iterator<Item = (usize, Claim)> {
+        let now = self.steps;
+        let units = self.units.iter().enumerate();
+        units.filter_map(move |(unit, company)| {
+            let reports = company.dispatches().reports().iter();
+            let mut troubles = reports.filter(|it| it.read.claim.is_trouble());
+            let lately = |it: &Report| {
+                it.has_arrived(now)
+                    && it.arrives_at < now
+                    && now < it.arrives_at + TROUBLE_AGAIN_AFTER
+            };
+            if troubles.clone().any(lately) {
+                return None;
+            }
+            let new = troubles.find(|it| it.has_arrived(now) && it.arrives_at == now)?;
+            Some((unit, new.read.claim))
+        })
     }
 
     /// Has a company write a Report.
@@ -1625,6 +1658,7 @@ impl Sector {
         // The player decides that for themselves.
         if outcome == Outcome::Overrun
             && !platoon.by_hand
+            && !platoon.is_manual
             && stance != Stance::Withdrawing
             && !self.is_cut_off(platoon.at)
         {
@@ -2170,6 +2204,30 @@ impl Sector {
                 }));
                 saw.retain(|seen| self.steps < seen.seen_at + ON_THE_MAP_FOR);
                 *saw = the_newest(std::mem::take(saw));
+            }
+        }
+    }
+
+    /// Headquarters always knows where a platoon is while Finns of another company or division see it.
+    fn companies_see_each_other(&mut self) {
+        let dark = is_dark(self.steps);
+        let platoons = self.units.iter().enumerate().flat_map(|(unit, company)| {
+            let its = company.platoons.iter().filter(|it| it.men > 0);
+            its.map(move |it| (Some(unit), it.at))
+        });
+        let beyond = self.beyond.finns.iter().map(|(at, _)| (None, *at));
+        let finns: Vec<(Option<usize>, Point)> = platoons.chain(beyond).collect();
+        for unit in 0..self.units.len() {
+            for index in 0..PLATOONS {
+                let platoon = &self.units[unit].platoons[index];
+                let sees = |(whose, from): &(Option<usize>, Point)| {
+                    *whose != Some(unit)
+                        && from.distance(platoon.at) <= SEEN_AT_MOST
+                        && can_see(self.land, *from, platoon.at, dark, 1.0)
+                };
+                if platoon.men > 0 && finns.iter().any(sees) {
+                    self.units[unit].is_seen(index, self.steps);
+                }
             }
         }
     }
@@ -2887,6 +2945,131 @@ mod tests {
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
 
+    fn a_claim() -> impl Strategy<Value = Claim> {
+        prop::sample::select(vec![
+            Claim::Holding,
+            Claim::InPosition,
+            Claim::NeedSupplies,
+            Claim::AllQuiet,
+            Claim::Received(Answer::Obey),
+            Claim::NeedHelp,
+            Claim::MenRan,
+            Claim::BrokenThrough,
+            Claim::Received(Answer::Refuse),
+        ])
+    }
+
+    /// Who is close to a platoon that has gone somewhere else.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Company {
+        ItsOwn,
+        Another,
+        AnotherDivision,
+        Fallen,
+        Nobody,
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        #[test]
+        fn the_general_hears_of_every_trouble_once_an_hour(
+            seed: u64, written in vec((0..3_usize, a_claim(), 1..steps_in(40 * 60)), 1..20),
+        ) {
+            let mut sector = Sector::new(seed);
+            sector.steps = DAY / 3;
+            for (unit, claim, wait) in written {
+                sector.steps += wait;
+                sector.report(unit, claim, &[]);
+            }
+            let arrived = |sector: &Sector, unit: usize| -> Vec<(u64, bool)> {
+                let reports = sector.units[unit].dispatches().reports().iter();
+                let reports = reports.filter(|it| it.has_arrived(u64::MAX - 1));
+                let mut arrived: Vec<_> = reports.map(|it| (it.arrives_at, it.read.claim.is_trouble())).collect();
+                arrived.sort_unstable();
+                arrived
+            };
+            for unit in 0..3 {
+                let reports = arrived(&sector, unit);
+                let mut told_at = Vec::new();
+                for (now, _) in &reports {
+                    sector.steps = *now;
+                    if sector.troubles().any(|(who, claim)| who == unit && claim.is_trouble()) {
+                        told_at.push(*now);
+                    }
+                }
+                told_at.dedup();
+                for (now, is_trouble) in &reports {
+                    // Trouble that goes on keeps the general from being told again.
+                    let mut others = reports.iter().filter(|(at, trouble)| *trouble && at < now);
+                    let goes_on = others.any(|(at, _)| now - at < TROUBLE_AGAIN_AFTER);
+                    if *is_trouble {
+                        prop_assert_eq!(told_at.contains(now), !goes_on);
+                    }
+                }
+                for at in &told_at {
+                    prop_assert!(reports.contains(&(*at, true)));
+                }
+            }
+        }
+
+        #[test]
+        fn a_platoon_is_known_to_be_where_finns_of_another_company_see_it(
+            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, hour in 0..24_u64,
+            to in 0..Land::summa().finns.posts.len(), away in 0..40_u8,
+            beside in prop::sample::select(vec![
+                Company::ItsOwn, Company::Another, Company::AnotherDivision, Company::Fallen, Company::Nobody,
+            ]),
+        ) {
+            let mut sector = Sector::new(seed);
+            sector.steps = hour * HOUR + LOOKS_EVERY;
+            let to = Point::from(sector.land.finns.posts[to]);
+            let near = Point { east: to.east + f32::from(away), ..to };
+            for platoon in sector.units.iter_mut().flat_map(|it| &mut it.platoons) {
+                platoon.men = 0;
+            }
+            let platoon = &mut sector.units[unit].platoons[index];
+            (platoon.men, platoon.at) = (30, to);
+            let men = 10;
+            match beside {
+                Company::ItsOwn => {
+                    let other = &mut sector.units[unit].platoons[(index + 1) % PLATOONS];
+                    (other.men, other.at) = (men, near);
+                }
+                Company::Another | Company::Fallen => {
+                    let other = &mut sector.units[(unit + 1) % 9].platoons[index];
+                    (other.men, other.at) = (if beside == Company::Another { men } else { 0 }, near);
+                }
+                Company::AnotherDivision => sector.beyond.finns = vec![(near, men)],
+                Company::Nobody => {}
+            }
+            let before = sector.units[unit].believed_at(sector.steps);
+            sector.companies_see_each_other();
+            let is_seen = matches!(beside, Company::Another | Company::AnotherDivision);
+            let seen_at = sector.steps;
+            // It goes on alone, and nobody hears of that.
+            sector.beyond.finns.clear();
+            sector.units[(unit + 1) % 9].platoons[index].men = 0;
+            sector.units[unit].platoons[index].at.north += 300.0;
+            sector.steps += LOOKS_EVERY;
+            sector.companies_see_each_other();
+            let company = &sector.units[unit];
+            let after = company.believed_at(sector.steps);
+            let expected = if is_seen { Some(Place::from(to)) } else { before.platoons[index] };
+            prop_assert_eq!(after.platoons[index], expected);
+            let located_at = if is_seen { seen_at } else { before.written_at };
+            prop_assert_eq!(company.located_at(sector.steps, index), located_at);
+            prop_assert_eq!((after.men, after.written_at), (before.men, before.written_at));
+            // A newer Report counts more than what others saw before it.
+            sector.report(unit, Claim::Holding, &[]);
+            let reports = sector.units[unit].dispatches().reports();
+            let arrives_at = reports.last().unwrap().arrives_at;
+            prop_assume!(arrives_at < u64::MAX && reports.last().unwrap().has_arrived(arrives_at));
+            let written = sector.steps;
+            prop_assert_eq!(sector.units[unit].located_at(arrives_at, index), written);
+        }
+    }
+
     #[test]
     fn soviets_who_break_under_shells_give_up_if_they_are_surrounded() {
         for (behind, gives_up) in [(-300.0, true), (300.0, false)] {
@@ -3028,6 +3211,26 @@ mod tests {
         sector.runs_or_gives_up(0, 2, &[]);
         assert_eq!(sector.units[0].platoons[2].experience(), 0.0);
         assert_eq!(fights(&sector), (1, 1));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        #[test]
+        fn a_manual_platoon_does_not_strike_back(
+            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, men in 20..40_usize, soviets in 20..200_usize, is_manual: bool,
+        ) {
+            let mut sector = Sector::new(seed);
+            sector.army.groups.truncate(1);
+            sector.army.groups[0].men = soviets;
+            let drill = FinnishDrill { strikes_back: true, ..FinnishDrill::default() };
+            let as_attackers = sector.army.groups[0].as_attackers();
+            let platoon = &mut sector.units[unit].platoons[index];
+            (platoon.men, platoon.is_manual) = (men, is_manual);
+            platoon.is_attacked_by(0, as_attackers, 0, false, drill, &mut sector.random);
+            sector.end_fight(unit, index, 0, Outcome::Overrun);
+            prop_assert_eq!(sector.units[unit].platoons[index].is_fighting(), !is_manual);
+        }
     }
 
     #[test]

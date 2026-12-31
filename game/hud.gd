@@ -6,12 +6,12 @@ signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
 signal causes_pressed
-signal generals_plan_pressed
+signal automation_pressed
 signal post_pressed(post: String)
 signal announced(message: String)
 
 const MESSAGE_SECONDS := 6.0
-## How far the button for the generals is from the bottom, above the line that tells how the front stands.
+## How far the Automation button is from the bottom, above the line that tells how the front stands.
 const ABOVE_THE_FRONT := 28
 ## And how far to the left, where the general's Reports are not.
 const LEFT_OF_THE_MIDDLE := 90.0
@@ -37,7 +37,7 @@ var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
 var _switches: Dictionary[String, Button] = {}
 var _causes := Ui.button("Causes", causes_pressed.emit)
-var _generals_plan := Ui.button("Generals plan", generals_plan_pressed.emit)
+var _automation := Ui.button("Automation", automation_pressed.emit)
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
@@ -57,10 +57,9 @@ func _ready() -> void:
 	(%Sound as Button).toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
 	_causes.tooltip_text = "What has happened, and why. Key F6."
 	(%Sound as Button).add_sibling(_causes)
-	_generals_plan.toggle_mode = true
-	_generals_plan.tooltip_text = "The Corps and Army Generals plan every evening at 21:00. Without this, the last Orders go on and no new ones come."
-	add_child(_generals_plan)
-	_generals_plan.hide()
+	_automation.tooltip_text = "Who acts by themselves, and who only does what you tell them. Key F7."
+	add_child(_automation)
+	_automation.hide()
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
@@ -101,21 +100,16 @@ func show_the_front(told: String, waited: float) -> void:
 	_sectors.text = "%s. Longest wait for the War in a frame: %.1f ms" % [told, longest]
 
 
-## Messages and the button for the generals stay clear of the Branch General's Orders, which are on the right.
+## Messages and the Automation button stay clear of the Branch General's Orders, which are on the right.
 func keep_messages_left(left: bool) -> void:
-	_generals_plan.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, ABOVE_THE_FRONT)
+	_automation.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, ABOVE_THE_FRONT)
 	if left:
-		_generals_plan.position.x -= LEFT_OF_THE_MIDDLE
+		_automation.position.x -= LEFT_OF_THE_MIDDLE
 	_message_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
 
 
 func has_a_front(there_are: bool) -> void:
 	_sectors.visible = there_are
-	_generals_plan.visible = there_are
-
-
-func show_whether_generals_plan(they_do: bool) -> void:
-	_generals_plan.set_pressed_no_signal(they_do)
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
@@ -131,8 +125,8 @@ func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 func show_a_war(there_is_one: bool) -> void:
 	(%Save as Button).visible = there_is_one
 	_causes.visible = there_is_one
+	_automation.visible = there_is_one
 	if not there_is_one:
-		_generals_plan.hide()
 		for post in _switches:
 			_switches[post].hide()
 

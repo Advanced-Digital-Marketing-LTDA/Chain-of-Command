@@ -245,6 +245,8 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
+    /// A company of the player's division has written that something is wrong.
+    TroubleReported,
     /// A general above the division wants something else from it.
     Directed,
     /// The Soviets have taken a Strategic Point somewhere on the front.
@@ -253,6 +255,11 @@ pub enum Alert {
 }
 
 impl Alert {
+    /// Whether the player reads of it whenever they like, and time goes on as fast as before.
+    pub(crate) fn can_wait(self) -> bool {
+        self == Self::ReportArrived
+    }
+
     /// Whether nobody marches on after this.
     pub(crate) fn is_a_fight(&self) -> bool {
         matches!(
@@ -577,9 +584,10 @@ impl War {
     }
 
     /// The AI Platoon Leader has the platoon take up its line here.
-    pub(crate) fn takes_up_the_line(&mut self) {
+    /// Every squad has its part of the line again, except for those that only the player sends anywhere.
+    pub(crate) fn takes_up_the_line(&mut self, manual: &[bool]) {
         let before = self.battle.tasks.clone();
-        self.battle.takes_up_the_line();
+        self.battle.takes_up_the_line(manual);
         self.squads_are_told(&before);
     }
 

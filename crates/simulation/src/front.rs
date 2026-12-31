@@ -19,15 +19,15 @@ use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
 use crate::whole_front::WholeFront;
 use crate::{
-    Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
-    Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
+    Alert, Automation, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place,
+    Post, Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
     TankGun, Task, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
 /// The player notices shells that burst this close to them, and bullets that are meant for someone this
-/// close to them or to a man of their squad. It is news once nobody has shot at them for this long.
+/// close. It is news once nobody has shot at them for this long.
 const SHELLS_CLOSE: f32 = 60.0;
 const BULLETS_CLOSE: f32 = 15.0;
 const QUIET_FOR: u64 = steps_in(60);
@@ -205,6 +205,7 @@ impl Front {
         let others = WholeFront::new(seed, lands, Some(own));
         let mut front = Self::at_a_post_on(lands[own], seed, post);
         front.others = Some(others);
+        front.sector.is_automated_as(&Automation::default(), own);
         front.others_go_along();
         front
     }
@@ -212,14 +213,6 @@ impl Front {
     /// Every other Sector, if the whole front is played.
     pub fn other_sectors(&self) -> Option<&WholeFront> {
         self.others.as_ref()
-    }
-
-    /// The Finnish generals above the divisions plan by themselves from now on, or don't. Any Post can turn
-    /// that on and off at any time. In Summa there are none.
-    pub fn plans_by_itself(&mut self, is_automatic: bool) {
-        if let Some(others) = &mut self.others {
-            others.is_automatic_from_now_on(is_automatic);
-        }
     }
 
     /// The history of a whole front would grow without end, so only its last day is kept.
@@ -1232,30 +1225,21 @@ impl Front {
         }
     }
 
-    /// Whether Soviets outside the player's own fight have just fired at someone close to the player or
-    /// their squad.
+    /// Whether Soviets outside the player's own fight have just fired at someone close to the player.
     fn is_shot_at(&self) -> bool {
         let now = self.sector.steps();
         let here = self.player_at();
-        let battle = self.war.battle();
-        let squad = battle.players_squad().into_iter();
-        let squad = squad.flat_map(|squad| battle.men_of(squad));
-        let squad = squad.map(|man| &battle.fighters()[man]);
-        let squad = squad.filter(|man| !man.fallen);
-        let squad: Vec<_> = squad.map(|man| self.site().point(man.spot)).collect();
         let bands = self.bands.iter().map(|it| (it.battle(), it.site()));
         let neighbours = self.neighbours.iter().map(|it| (it.battle(), it.site()));
         bands.chain(neighbours).any(|(battle, site)| {
             let mut new = battle.shots().iter().filter(|shot| shot.at == now);
             new.any(|shot| {
-                let to = site.point(shot.to);
-                let is_close = if shot.weapon == crate::Weapon::Cannon {
-                    to.distance(here) <= SHELLS_CLOSE
+                let close = if shot.weapon == crate::Weapon::Cannon {
+                    SHELLS_CLOSE
                 } else {
-                    let mut men = squad.iter().chain([&here]);
-                    men.any(|man| to.distance(*man) <= BULLETS_CLOSE)
+                    BULLETS_CLOSE
                 };
-                is_close && battle.is_from_a_soviet(shot)
+                site.point(shot.to).distance(here) <= close && battle.is_from_a_soviet(shot)
             })
         })
     }
@@ -1296,6 +1280,11 @@ impl Front {
         }
         self.tells_who_is_real();
         let mut alerts = self.sector.step();
+        if self.general_is_the_ai() {
+            self.general.acts_on(&alerts, &mut self.sector);
+            // The AI deals with it.
+            alerts.retain(|it| *it != Alert::TroubleReported);
+        }
         self.goes_with_the_sector();
         alerts.extend(self.others_go_along().then_some(Alert::PointLost));
         let news = self.with_the_trace(War::goes_on_without_the_player);
@@ -1369,7 +1358,9 @@ impl Front {
     fn step_the_sector(&mut self) -> bool {
         self.tells_who_is_real();
         let alerts = self.sector.step();
-        self.general.acts_on(&alerts, &mut self.sector);
+        if self.general_is_the_ai() {
+            self.general.acts_on(&alerts, &mut self.sector);
+        }
         self.goes_with_the_sector();
         self.others_go_along()
     }
@@ -1522,6 +1513,10 @@ impl Front {
             self.is_lined_up = false;
             return;
         }
+        let (unit, index) = self.platoon;
+        if self.sector.units()[unit].leaves_alone(index) {
+            return;
+        }
         if !self.way.is_empty() {
             return;
         }
@@ -1541,7 +1536,10 @@ impl Front {
             if ground != self.site {
                 self.goes_to(ground);
             }
-            self.with_the_trace(War::takes_up_the_line);
+            let manual: Vec<bool> = (0..self.war.battle().squads())
+                .map(|squad| self.sector.is_a_manual_squad(self.platoon, squad))
+                .collect();
+            self.with_the_trace(|war| war.takes_up_the_line(&manual));
             self.is_lined_up = true;
         }
     }
@@ -1659,7 +1657,7 @@ impl Front {
         }
         self.others_mend_their_wire();
         self.forgets_what_is_long_over();
-        self.general.plan_the_day(&mut self.sector);
+        self.the_ai_plans_the_day();
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
         if let Some((.., player)) = &squad
@@ -1737,6 +1735,12 @@ impl Front {
         ))
     }
 
+    fn the_ai_plans_the_day(&mut self) {
+        if self.general_is_the_ai() {
+            self.general.plan_the_day(&mut self.sector);
+        }
+    }
+
     /// The platoon goes on wherever the AI has got to with it. Whoever fell today is followed by a
     /// Replacement.
     fn next_day_of_the_general(&mut self) -> bool {
@@ -1747,6 +1751,7 @@ impl Front {
         }
         self.others_mend_their_wire();
         self.forgets_what_is_long_over();
+        self.the_ai_plans_the_day();
         let before = self.platoon;
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();

@@ -795,6 +795,7 @@ What it counts is noted itself.
 - `sector.spotted[][][]`
 - `sector.spotted[]`
 - `sector.tank_guns[][].is_missed`
+- `sector.units[].seen`
 - `sector.units[].day_began`
 - `sector.units[].in_charge.afraid`
 - `sector.units[].in_charge.officer.offended`
@@ -968,6 +969,15 @@ One that breaks, works again or is lost with its men is noted.
 - `sector.units[].platoons[].radio_man`
 - `sector.units[].radio_is_broken`
 - `war.links.radio_is_broken`
+
+### What the player has chosen
+
+Who is [automatic or manual](command-levels.md#automation). It isn't something that happens in the War. Whatever they do because of it is noted.
+
+- `sector.automation`
+- `sector.number`
+- `sector.units[].is_manual`
+- `sector.units[].platoons[].is_manual`
 
 ### The other Sectors of a whole front
 

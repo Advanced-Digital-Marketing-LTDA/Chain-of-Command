@@ -1,6 +1,6 @@
 use crate::{
     Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector,
-    SectorCommand, Spot, War,
+    SectorCommand, Spot, War, Whom,
     save::{self, Rules},
 };
 
@@ -101,9 +101,9 @@ impl Session {
         self.clock = Clock::new(true);
     }
 
-    /// The generals above the divisions plan by themselves, or don't. `Front::plans_by_itself` has the details.
-    pub fn plans_by_itself(&mut self, is_automatic: bool) {
-        self.front.plans_by_itself(is_automatic);
+    /// Some leaders act by themselves, or only as the player tells them. `Front::automates` has the details.
+    pub fn automates(&mut self, whom: Whom, is_automatic: bool) {
+        self.front.automates(whom, is_automatic);
     }
 
     /// The Platoon Leader's War.
@@ -162,7 +162,8 @@ impl Session {
         mut has_time: impl FnMut() -> bool,
     ) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
-            let alerts = self.front.step();
+            let mut alerts = self.front.step();
+            alerts.retain(|alert| !alert.can_wait());
             let hit_by = self.war().battle().player().wounds.hit_by;
             if self.front.replaces_the_fallen() {
                 self.clock = Clock::new(true);

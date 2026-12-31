@@ -170,7 +170,7 @@ impl General {
         );
         let units = sector.units().iter().enumerate();
         let mut free: Vec<(usize, Place)> = units
-            .filter(|(_, unit)| goes_back || !unit.is_covering())
+            .filter(|(_, unit)| !unit.is_manual && (goes_back || !unit.is_covering()))
             .filter_map(|(number, unit)| Some((number, middle(&unit.believed_at(now))?)))
             .collect();
         let lost_supplies: Vec<Place> = sector
@@ -198,7 +198,13 @@ impl General {
         let moves = goes_back || goes_ahead;
         let others = finns.behind.iter().cycle();
         let others = others.take(if moves { free.len() } else { 0 });
-        let posts = posts.chain(others);
+        // The player's companies hold what they stand at.
+        let manual = sector.units().iter().filter(|unit| unit.is_manual);
+        let held: Vec<Place> = manual
+            .filter_map(|unit| middle(&unit.believed_at(now)))
+            .collect();
+        let is_free = |post: &&Place| held.iter().all(|at| distance(*at, **post) > AT_ITS_POST);
+        let posts = posts.chain(others).filter(is_free);
         let posts: Vec<Place> = posts.copied().take(free.len()).collect();
         // Nobody leaves a post that someone else would have to go to.
         let stays = |post: &Place| {
@@ -334,7 +340,7 @@ impl General {
                 continue;
             }
             let away = |unit: &usize| {
-                if sector.units()[*unit].is_covering() {
+                if sector.units()[*unit].is_covering() || sector.units()[*unit].is_manual {
                     return None;
                 }
                 let (men, _) = sector.units()[*unit].told_strength(now);
@@ -466,7 +472,7 @@ impl General {
         });
         let unit = &sector.units()[unit];
         let (men, _) = unit.told_strength(now);
-        !is_needed && !unit.is_covering() && men >= FIT_TO_HELP
+        !is_needed && !unit.is_covering() && !unit.is_manual && men >= FIT_TO_HELP
     }
 }
 

@@ -13,7 +13,7 @@ use crate::crew::{Crew, Look, Shared};
 use crate::high_command::HighCommand;
 use crate::points::Holders;
 use crate::war::steps_in;
-use crate::{General, Land, Sector, SeededRandom, Side, StrategicPoint};
+use crate::{Automation, General, Land, Sector, SeededRandom, Side, StrategicPoint};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -78,12 +78,28 @@ impl Quarter {
     fn goes_on(&mut self, until: u64) {
         let is_over = self.sector.ending().is_some();
         if is_over && self.sector.next_day() {
-            self.general.plan_the_day(&mut self.sector);
+            if self.is_led_by_the_ai() {
+                self.general.plan_the_day(&mut self.sector);
+            }
             self.sector.forgets_all_but_the_last_day();
         }
         while self.sector.steps() < until && self.sector.ending().is_none() {
             let alerts = self.sector.step();
-            self.general.acts_on(&alerts, &mut self.sector);
+            if self.is_led_by_the_ai() {
+                self.general.acts_on(&alerts, &mut self.sector);
+            }
+        }
+    }
+
+    fn is_led_by_the_ai(&self) -> bool {
+        self.sector.chosen_for_the_general() != Some(false)
+    }
+
+    pub(crate) fn is_automated_as(&mut self, automation: &Automation, division: usize) {
+        let was_led = self.is_led_by_the_ai();
+        self.sector.is_automated_as(automation, division);
+        if !was_led && self.is_led_by_the_ai() {
+            self.general.takes_over(&self.sector);
         }
     }
 }
@@ -124,17 +140,6 @@ impl WholeFront {
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
-    }
-
-    /// Whether the Finnish generals above the divisions plan. If they don't, whatever they have ordered
-    /// still goes ahead.
-    pub fn is_automatic(&self) -> bool {
-        self.high_command.is_automatic
-    }
-
-    /// The player turns their plans on or off.
-    pub fn is_automatic_from_now_on(&mut self, is_automatic: bool) {
-        self.high_command.is_automatic = is_automatic;
     }
 
     /// Every division in the line that it holds now.
@@ -219,6 +224,14 @@ impl WholeFront {
     fn meets(&mut self, own: Option<&mut Sector>) -> Vec<Holders> {
         let mut quarters = all(&self.quarters);
         let mut own = own;
+        if let Some(own) = &own {
+            for (division, quarter) in quarters.iter_mut().enumerate() {
+                let quarter = quarter.as_mut();
+                if let Some(quarter) = quarter.filter(|it| it.sector.automation != own.automation) {
+                    quarter.is_automated_as(&own.automation, division);
+                }
+            }
+        }
         let mut sectors: Vec<&mut Sector> = quarters
             .iter_mut()
             .map(|quarter| match quarter {
