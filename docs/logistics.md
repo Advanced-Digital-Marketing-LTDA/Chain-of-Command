@@ -37,7 +37,7 @@ Each kind is tracked separately, but calibers are not.
 
 The vast majority of this is calculated in the background and reported to the player, as in Gary Grigsby's games. In [War in the East 2](https://dornshuld.chemistry.msstate.edu/rules/wite2/25-0.html), the player sets priorities for headquarters and depots, the game moves the freight by itself, and reports and logs show the result.
 
-- The simulation moves every load as numbers. Trains and convoys are only drawn when they are on the Battlefield the player is on.
+- The simulation moves every load as numbers. Trains and convoys are only drawn when they are near the player.
 - The player sets priorities, reads the results and steps in when something goes wrong. Nobody has to send trucks one by one.
 - Each general gets a regular Supply Report about their own sector: what arrived, what was lost on the way, what is running short, and which roads and railways are full or cut.
 
@@ -111,7 +111,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 - **Division General:** sets high, normal or low priority for each regiment, battalion or company on the map. Every six hours the Staff writes a Supply Report: what came, what was lost, who runs short, who is cut off, and which roads are full or cut. The map marks the cut roads.
 - **Platoon Leader and Squad Leader:** see what the company still has, and can report that it needs supplies. If the Division General agrees, it gets them first. A leader who is punished with worse support is ignored, but the company's commander asks too.
 - **Commanders** write when their company runs short. Those with a Trust below 30 write that it has 60% of what it has. Those who are afraid write that it has at least 60% of what it needs.
-- Trucks can be seen on the Battlefield around the player.
+- Trucks can be seen on the ground around the player.
 
 An AI General for the Finns wins 144 of 192 battles with these numbers.
 

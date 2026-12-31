@@ -100,11 +100,11 @@ Built. [First person](first-person.md#bullet-drop) has the rules for bullets, an
 
 ### 5. The ground of the Isthmus
 
-The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Task: COC-88.
+The Karelian Isthmus from the border to Viipuri, one to one, made by a program from real data and corrected by hand where the fighting was. Task: COC-88. [What it is made from and how it works](isthmus.md).
 
 - **Heights** come from the [Copernicus elevation model](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), one point every 30 metres. It was measured from 2010 on and includes treetops, so woods have to be taken off.
 - **Woods, swamps, roads, railways and villages** come from the Finnish [1:100,000 maps of 1928-51](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf), which cover the whole Isthmus and Ladoga Karelia. The game gets its own drawing of them, not the scans.
-- **Trenches, bunkers and wires** follow the Mannerheim Line. Summa keeps the ground it has.
+- **Trenches, bunkers and wires** follow the Mannerheim Line. Each bunker stands where it really stood if a source gives the spot, and the others are spread evenly along their part of the line. Summa keeps the ground it has.
 - The ground loads around the player, who can walk from one end to the other.
 - Everything has to be drawn from a point near the player. Today it is drawn from the corner of the map. At 100 km from there, places come only in steps of 8 millimetres, and the rifle in the player's hands would shake.
 
@@ -121,6 +121,8 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Where the player starts:** anywhere. They pick any Finnish character on the map, and switch to any other whenever they like.
 - **Retreat:** nobody is made to retreat on a date. It is a decision of the generals, AI or player. Behind the main line lie [an intermediate line and a rear line](https://fi.wikipedia.org/wiki/Mannerheim-linja), both weaker. The Finns stop at the border when they push the Soviets back, but their guns can fire across it.
 - **Building defenses:** both sides can. Holes take hours and a trench takes days. Concrete bunkers take as long as they really did: before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line).
+- **Marching:** a click on the big map sends the player there, as Platoon Leader, Squad Leader or Soldier, and time can be sped up. Those they lead come along. The march stops when the clock slows down for a fight.
+- **Houses can burn**, from shells or because a general orders it before a retreat. A burned house gives no cover and no shelter.
 - **Attacks:** the Soviet generals choose when and where. They pause when they are too weak and wait for more men.
 - **The moving front:** a division's Sector moves with its men. The Corps General decides which ground each division has.
 - **Losses:** each side gets only as many replacements a day as it really got. After 13 March 1940 they go on at the rate of the last weeks. They trickle in, so a bloody week hurts for longer. This replaces the pilot's rule that every loss is back within four nights.
@@ -132,7 +134,7 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Orders from above:** the Division General now gets Orders from an AI Corps General, and can ignore them or retreat without asking. At every level, Standing goes up if that turns out well and down if it turns out badly. When it falls too low, Removal follows.
 - **The clock** goes back to normal speed when something important happens to the command the player has, and when any Strategic Point is lost, major or minor, anywhere on the front.
 - **Supply, until step 8:** each division's real daily amount appears at the nearest station that its side holds, and trucks take it from there.
-- **Ice, until step 7:** the lakes and Vyborg Bay freeze on fixed, realistic dates, first for men and later for tanks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
+- **Ice, until step 7:** the lakes, the rivers and Vyborg Bay freeze on fixed, realistic dates, first for men and later for tanks. Until then nobody crosses open water, so it decides where the Soviets can go in the first weeks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
 - **Coastal forts:** [Koivisto and Kaarnajoki](https://en.wikipedia.org/wiki/Winter_War) have their real guns, which can't be moved. The generals nearby can ask them for fire. There are no ships.
 - **Surrender:** a Division General who surrenders gives up only their own division, and the War goes on. The player is then the nearest other Division General and starts from zero.
 - **Winning, until step 11:** the Soviets win by holding all of Viipuri for 24 hours. Finland wins if [no Soviets are left on its territory](whole-front.md#the-course-of-the-war) on 13 March 1940 or any day after it. Only the Isthmus counts until then. Until one of the two happens, the War goes on.
@@ -143,9 +145,9 @@ It is built in four parts. Each ends with a build to play, and the next one star
 
 | Part | What it brings | Task |
 | --- | --- | --- |
-| 1. The first days | The real forces and generals at their real places on 30 November, the covering groups, breakdowns of tanks, and the fight back to the main line | COC-100, COC-58 |
+| 1. The first days | The real forces and generals at their real places on 30 November, the covering groups, open water and the dates on which it freezes, marches with a click on the map, breakdowns of tanks, and the fight back to the main line | COC-100, COC-58 |
 | 2. The generals | Corps and Army Generals who plan on both sides, Orders to the Division General, a front that moves, and the automation button | COC-101, COC-93 |
-| 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, Supply at the stations, ice and coastal forts | COC-102 |
+| 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, burning houses, Supply at the stations and coastal forts | COC-102 |
 | 4. Winning | Winning, losing and surrender, and whole Wars from start to end at full speed | COC-103 |
 
 ### 7. Weather and daylight

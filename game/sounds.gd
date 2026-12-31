@@ -124,6 +124,13 @@ func begin(war: WarSession) -> void:
 	_own.play()
 
 
+## Without a war, only the wind is always there.
+func begin_a_walk() -> void:
+	fall_silent()
+	_always[ALWAYS.keys().find("wind")].play()
+	_own.play()
+
+
 func fall_silent() -> void:
 	_under_way.clear()
 	for voice in _voices:

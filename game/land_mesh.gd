@@ -25,26 +25,44 @@ static func build(corner: Vector2i, drifts: Texture2D) -> ArrayMesh:
 	var heights := WarSession.ground_heights(corner, APART, count)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var on_the_picture := uvs()
 	for north in count:
 		for east in count:
-			var part := Vector2(east, north) / (count - 1)
-			surface.set_uv(Vector2(part.x, 1.0 - part.y))
+			surface.set_uv(on_the_picture[north * count + east])
 			surface.add_vertex(Vector3(-corner.x - east * APART, heights[north * count + east], corner.y + north * APART))
-	for north in count - 1:
-		for east in count - 1:
-			var here := north * count + east
-			for index: int in [here, here + count, here + 1, here + 1, here + count, here + count + 1]:
-				surface.add_index(index)
+	for index in indices():
+		surface.add_index(index)
 	surface.generate_normals()
-	surface.set_material(_material(corner, drifts))
+	surface.set_material(material(WarSession.ground_picture(corner, SIDE, PackedColorArray(COLORS)), drifts))
 	return surface.commit()
 
 
-static func _material(corner: Vector2i, drifts: Texture2D) -> ShaderMaterial:
-	var pixels := WarSession.ground_picture(corner, SIDE, PackedColorArray(COLORS))
+## Snow over a picture of the ground with one pixel for each metre.
+static func material(pixels: PackedByteArray, drifts: Texture2D) -> ShaderMaterial:
 	var picture := Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGB8, pixels)
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://snow.gdshader")
-	material.set_shader_parameter("ground", ImageTexture.create_from_image(picture))
-	material.set_shader_parameter("drifts", drifts)
-	return material
+	var snow := ShaderMaterial.new()
+	snow.shader = preload("res://snow.gdshader")
+	snow.set_shader_parameter("ground", ImageTexture.create_from_image(picture))
+	snow.set_shader_parameter("drifts", drifts)
+	return snow
+
+
+## Where each corner of a piece is on its picture.
+static func uvs() -> PackedVector2Array:
+	var count := SIDE / APART + 1
+	var places: PackedVector2Array = []
+	for north in count:
+		for east in count:
+			places.append(Vector2(east, count - 1 - north) / (count - 1))
+	return places
+
+
+## The corners of its triangles.
+static func indices() -> PackedInt32Array:
+	var count := SIDE / APART + 1
+	var corners: PackedInt32Array = []
+	for north in count - 1:
+		for east in count - 1:
+			var here := north * count + east
+			corners.append_array([here, here + count, here + 1, here + 1, here + count, here + count + 1])
+	return corners

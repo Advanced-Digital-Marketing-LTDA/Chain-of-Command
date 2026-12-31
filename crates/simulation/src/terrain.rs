@@ -130,10 +130,10 @@ const BESIDE_A_ROAD: f32 = 100.0;
 const CLEARED_IN_FRONT: f32 = 52.0;
 const CLEARED_BEHIND: f32 = 4.0;
 /// Half the width of a road, and of a river.
-const HALF_A_ROAD: f32 = 3.0;
+pub(crate) const HALF_A_ROAD: f32 = 3.0;
 /// How far a trench reaches to either side of the line that the map shows, in metres.
 const HALF_A_TRENCH: f32 = 2.5;
-const HALF_A_RIVER: f32 = 5.0;
+pub(crate) const HALF_A_RIVER: f32 = 5.0;
 /// How far the hills rise above the ground around them.
 const HILLS_RISE: f32 = 15.0;
 /// How far a platoon looks for trees or houses to stand among.
@@ -184,12 +184,16 @@ pub struct Strongpoint {
 }
 
 /// Divides each straight piece of a trench evenly among platoons.
-fn divide(trench: &[Point]) -> Vec<Strongpoint> {
+pub(crate) fn divide(trench: &[Point]) -> Vec<Strongpoint> {
     let mut parts = Vec::new();
     let mut before = 0.0;
     for (from, to) in legs(trench) {
         let leg = from.distance(to);
-        let count = (leg / BETWEEN_PLATOONS).round();
+        // The same point twice in a row.
+        if leg == 0.0 {
+            continue;
+        }
+        let count = (leg / BETWEEN_PLATOONS).round().max(1.0);
         let width = leg / count;
         parts.extend((0..count as usize).map(|part| {
             let along = (part as f32 + 0.5) * width;
@@ -205,6 +209,17 @@ fn divide(trench: &[Point]) -> Vec<Strongpoint> {
         before += leg;
     }
     parts
+}
+
+/// Whether everything that could hide someone is gone here because of this leg of a trench.
+pub(crate) fn is_cleared_by([from, to]: [Point; 2], point: Point) -> bool {
+    let leg = from.distance(to);
+    let (east, north) = ((to.east - from.east) / leg, (to.north - from.north) / leg);
+    let there = (point.east - from.east, point.north - from.north);
+    let along = there.0 * east + there.1 * north;
+    // To the south, where the Soviets come from.
+    let ahead = there.0 * north - there.1 * east;
+    (0.0..=leg).contains(&along) && (-CLEARED_BEHIND..=CLEARED_IN_FRONT).contains(&ahead)
 }
 
 impl Terrain {
@@ -269,7 +284,7 @@ impl Terrain {
     }
 
     /// What the areas say about this point. Each Sector says it for its own ground.
-    fn lies_here(&self, point: Point) -> Ground {
+    pub(crate) fn lies_here(&self, point: Point) -> Ground {
         if Self::inside(point) != point {
             let theirs = self.known.neighbours.iter().find_map(|(bearings, land)| {
                 let there = bearings.there(point);
@@ -339,18 +354,8 @@ impl Terrain {
 
     /// Whether everything that could hide someone is gone here, in front of a trench.
     fn is_cleared(&self, point: Point) -> bool {
-        self.trenches_within(CLEARED_IN_FRONT, point).any(|trench| {
-            legs(trench).any(|(from, to)| {
-                let leg = from.distance(to);
-                let (east, north) = ((to.east - from.east) / leg, (to.north - from.north) / leg);
-                let there = (point.east - from.east, point.north - from.north);
-                let along = there.0 * east + there.1 * north;
-                // To the south, where the Soviets come from.
-                let ahead = there.0 * north - there.1 * east;
-                (0.0..=leg).contains(&along)
-                    && (-CLEARED_BEHIND..=CLEARED_IN_FRONT).contains(&ahead)
-            })
-        })
+        self.trenches_within(CLEARED_IN_FRONT, point)
+            .any(|trench| legs(trench).any(|(from, to)| is_cleared_by([from, to], point)))
     }
 
     /// Whether this is in a river or a brook.
@@ -863,7 +868,7 @@ fn every_metres(line: &[Point], step: f32) -> impl Iterator<Item = Point> {
 
 /// Whether a point is this close to a line. Battles ask this for every man all the time, and most legs are
 /// so far away that a look at their ends is enough.
-fn is_near(line: &[Point], point: Point, within: f32) -> bool {
+pub(crate) fn is_near(line: &[Point], point: Point, within: f32) -> bool {
     let reaches = |one: f32, other: f32, at: f32| {
         at >= one.min(other) - within && at <= one.max(other) + within
     };
@@ -875,7 +880,7 @@ fn is_near(line: &[Point], point: Point, within: f32) -> bool {
 }
 
 /// How many metres along the line the nearest point of it is, and how far away.
-fn along(line: &[Point], point: Point) -> (f32, f32) {
+pub(crate) fn along(line: &[Point], point: Point) -> (f32, f32) {
     let mut before = 0.0;
     let mut nearest = (0.0, f32::INFINITY);
     for (from, to) in legs(line) {
@@ -912,6 +917,20 @@ mod tests {
                 let is_near = is_near(line, point, within);
                 prop_assert_eq!(is_near, along(line, point).1 <= within);
             }
+        }
+
+        #[test]
+        fn a_point_that_is_there_twice_changes_no_strongpoint(
+            corners in prop::collection::vec((-400i32..400, -400i32..400, 1usize..4), 2..6),
+        ) {
+            let trench = |repeats: bool| -> Vec<Point> {
+                let points = corners.iter().flat_map(|&(east, north, times)| {
+                    let point = Point { east: east as f32, north: north as f32 };
+                    std::iter::repeat_n(point, if repeats { times } else { 1 })
+                });
+                points.collect()
+            };
+            prop_assert_eq!(divide(&trench(true)), divide(&trench(false)));
         }
     }
 }
