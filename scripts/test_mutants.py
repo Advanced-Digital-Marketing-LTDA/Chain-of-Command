@@ -209,14 +209,30 @@ class ChangedTests(unittest.TestCase):
         path, begins = self.KILLERS[test]
 
         def files(code, body):
-            whole = {f"crates/simulation/{path}": (code if begins else "") + begins + body,
+            whole = {f"crates/simulation/{path}": (code + "\n" if begins else "") + begins + body,
                      "crates/simulation/src/elsewhere.rs": code}
             return lambda path: whole.get(path, "")
 
         before = files(code, body)
         changed = mutants.changed_tests({test}, before, files(other_code, other_body), "")
         self.assertEqual(changed == {test}, body != other_body)
-        self.assertEqual(mutants.changed_tests({test}, before, lambda path: "", ""), {test} if body else set())
+        self.assertEqual(mutants.changed_tests({test}, before, lambda path: "", ""), {test} if begins + body else set())
+
+    PARENTS = {"simulation ranks::tests::one": "src/ranks.rs", "simulation monitored::one": "src/lib.rs"}
+
+    @given(st.sampled_from(sorted(PARENTS)), st.lists(st.sampled_from(["#[cfg(test)]\n", "#[cfg(any())]\n", "#[ignore]\n"])),
+           st.lists(st.sampled_from(["#[cfg(test)]\n", "#[cfg(any())]\n", "#[ignore]\n"])), words, words, st.booleans())
+    def test_a_test_is_changed_when_its_module_is_declared_in_another_way(self, test, attributes, others, code, other_code, stays):
+        name = test.partition(" ")[2].split("::")[-2]
+
+        def files(code, declaration):
+            whole = {f"crates/simulation/{self.PARENTS[test]}": f"{code}\n{declaration}mod other;\n"}
+            return lambda path: whole.get(path, "the same tests")
+
+        before = files(code, f"{''.join(attributes)}mod {name};\n")
+        after = files(other_code, f"{''.join(others)}mod {name};\n" if stays else "")
+        found = mutants.changed_tests({test}, before, after, "")
+        self.assertEqual(found == {test}, not stays or attributes != others)
 
     @given(st.sets(st.sampled_from(FILES)), st.sets(st.sampled_from(FILES)))
     def test_a_mutant_that_a_test_has_caught_is_never_excused(self, excused, caught):

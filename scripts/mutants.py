@@ -112,6 +112,11 @@ def known_survivors(caught_by):
     return {line for line in lines if line and not line.startswith("# ")} - set(caught_by)
 
 
+def declared(module, text):
+    """What makes a file's module part of the program, with every attribute that decides when it is."""
+    return re.findall(rf"^(?:#\[.*\]\n)*(?:pub(?:\(.*\))? )?mod {module}\b *[;{{]", text, re.MULTILINE)
+
+
 def source_of(test, read):
     """The code that a test is made of, with everything next to it. `read` gives the text of a file, or nothing
     if there is no such file."""
@@ -121,9 +126,9 @@ def source_of(test, read):
         return [read(f"{folder}/{path}") for path in (binary.split("::")[1] + ".rs", "common/mod.rs", "common/battles.rs")]
     *module, last = name.split("::")[:-1]
     inside = "/".join(["crates/simulation/src", *module])
-    if last != "tests":
-        return [read(f"{inside}/{last}.rs")]
-    return [read(f"{inside}.rs").partition("#[cfg(test)]\nmod tests {")[2], read(f"{inside}/tests.rs")]
+    parent = read(f"{inside}.rs" if module else f"{inside}/lib.rs")
+    found = [declared(last, parent), read(f"{inside}/{last}.rs")]
+    return found if last != "tests" else [*found, parent.partition("#[cfg(test)]\nmod tests {")[2]]
 
 
 def changed_tests(tests, before, after, settings):
