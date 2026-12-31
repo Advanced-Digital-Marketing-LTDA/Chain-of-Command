@@ -758,6 +758,7 @@ proptest! {
             let fallen = &front.others_dead()[dead..];
             prop_assert_eq!(fallen.len(), 1);
             prop_assert_eq!((fallen[0].person, fallen[0].at), (him, hit.at));
+            prop_assert_eq!(fallen[0].side, Side::Soviets);
             prop_assert_eq!(front.sector.soviets()[0].men, left);
             prop_assert_eq!(runaways(&front).map_or(0, |it| it.men), theirs.men - 1);
         }
@@ -829,5 +830,49 @@ proptest! {
         }
         front.ranks_go_on();
         prop_assert!(are_drawn(&front));
+    }
+}
+
+proptest! {
+    /// Everyone stands until he sets off, goes evenly to his place and stays there. Whoever sets off at once
+    /// is on his way from the first moment.
+    #[test]
+    fn a_man_goes_evenly_from_where_he_was_to_his_place(
+        sets_off in prop_oneof![Just(0), 1..8_u64],
+        takes in 4..12_u64,
+        east in -900..900_i32,
+        north in 1..900_i32,
+        since in 0..1_000_u64,
+        steps in 0..2 * PIECE,
+        part in 0..100_u8,
+    ) {
+        let was = Point { east: 2_000.0, north: 2_000.0 };
+        let at = Point { east: 2_000.0 + east as f32 / 100.0, north: 2_000.0 + north as f32 / 100.0 };
+        let (sets_off, arrives) = (sets_off as f32 / 20.0, (sets_off + takes) as f32 / 20.0);
+        let man = Marcher {
+            at,
+            sets_off,
+            arrives,
+            before: Stance::Kneels,
+            then: Stance::Lies,
+            ..Marcher::stands(0, was, since)
+        };
+        let (step, part) = (since + steps, f32::from(part) / 100.0);
+        let passed = (steps as f32 + part) / PIECE as f32;
+        prop_assume!((passed - arrives).abs() > 0.001);
+        prop_assume!((passed - sets_off).abs() > 0.001 || sets_off == 0.0);
+        let (here, speed, stance) = (man.now(step, part), man.speed(step, part), man.stance(step, part));
+        if passed < sets_off {
+            prop_assert_eq!((here, speed, stance), (was, 0.0, Stance::Kneels));
+        } else if passed > arrives {
+            prop_assert!(here.distance(at) < 0.01);
+            prop_assert_eq!((speed, stance), (0.0, Stance::Lies));
+        } else {
+            let seconds = (passed - sets_off) * UnitBattle::SECONDS as f32;
+            prop_assert!(speed > 0.0 && stance == Stance::Up);
+            prop_assert!((was.distance(here) - speed * seconds).abs() < 0.01);
+            let left = (arrives - passed) * UnitBattle::SECONDS as f32;
+            prop_assert!((here.distance(at) - speed * left).abs() < 0.01);
+        }
     }
 }

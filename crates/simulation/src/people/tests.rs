@@ -93,6 +93,24 @@ proptest! {
         prop_assert_eq!(faults(&order, |_| Vec::new()), []);
     }
 
+    /// Men can't go faster than a man runs, nor tanks faster than one drives over a field.
+    #[test]
+    fn only_whoever_is_faster_than_his_kind_can_be_has_jumped(
+        class in prop::sample::select(vec![Class::Man, Class::Tank]),
+        part in prop_oneof![0.0..0.95f32, 1.2..5.0f32],
+        bearing in 0.0..std::f32::consts::TAU,
+        steps in 2usize..20,
+    ) {
+        let fastest = match class {
+            Class::Man => FASTEST / War::STEPS_PER_SECOND as f32,
+            Class::Tank => DRIVE,
+        };
+        let part = part * fastest / class.furthest_in_a_step();
+        let scene = scene(&[Walker { class, steps: vec![(part, bearing); steps] }]);
+        let jumps = faults(&scene, |_| Vec::new()).len();
+        prop_assert_eq!(jumps, if part * class.furthest_in_a_step() > fastest { steps - 1 } else { 0 });
+    }
+
     #[test]
     fn whatever_nobody_can_do_is_found_when_it_happens(
         mut scene in scenes(),

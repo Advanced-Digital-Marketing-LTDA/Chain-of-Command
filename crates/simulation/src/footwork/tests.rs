@@ -1,3 +1,5 @@
+use proptest::prelude::*;
+
 use super::*;
 use crate::{Ground, Land, Site};
 
@@ -296,5 +298,37 @@ fn bearings_and_places_fit_together() {
         assert!((ahead - 6.0).abs() < 0.001 && (right + 2.0).abs() < 0.001);
         let ahead = beside(at, bearing, 6.0, 0.0);
         assert!((Site::bearing(at, ahead) - bearing).abs() < 0.001);
+    }
+}
+
+proptest! {
+    /// Also at the edge of the map, and beyond it.
+    #[test]
+    fn the_trunks_near_a_place_are_all_those_that_stand_there(
+        side in 0..5_usize,
+        along in 0.0..1.0_f32,
+        off in -30..30_i32,
+        within in 1..60_i32,
+    ) {
+        let (wide, deep) = (Terrain::WIDTH as f32, Terrain::DEPTH as f32);
+        let off = off as f32;
+        let at = match side {
+            0 => Point { east: off, north: along * deep },
+            1 => Point { east: wide + off, north: along * deep },
+            2 => Point { east: along * wide, north: off },
+            3 => Point { east: along * wide, north: deep + off },
+            _ => Point { east: along * wide, north: along * deep },
+        };
+        let within = within as f32;
+        let patch = PATCH as f32;
+        let around = |middle: f32, patches: i32| {
+            let is_near = move |it: &i32| (*it as f32 * patch + patch / 2.0 - middle).abs() <= within + patch;
+            (0..patches).filter(is_near)
+        };
+        let rows = || around(at.north, PATCHES_DEEP);
+        let all = around(at.east, PATCHES_WIDE).flat_map(|column| rows().map(move |row| (column, row)));
+        let there = all.flat_map(|(column, row)| trees_of(ground(), column, row));
+        let there = there.filter(|tree| tree.distance(at) <= within).count();
+        prop_assert_eq!(trunks_near(ground(), at, within).count(), there);
     }
 }
