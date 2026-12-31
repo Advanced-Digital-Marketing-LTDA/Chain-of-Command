@@ -259,15 +259,24 @@ fn watched(seed: u64, steps: u64) -> Front {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 8, max_shrink_iters: 20, ..Default::default() })]
 
-    /// Whatever fights begin and end, and whoever the player becomes, nobody is in two places, nobody is
-    /// there without having arrived, no dead man stands up and nobody is handed on as someone else.
+    /// Whatever fights begin and end, and whoever the player becomes, nobody jumps, vanishes, is in two
+    /// places, is there without having arrived, stands up once dead or is handed on as someone else.
     #[test]
-    fn nobody_in_the_game_is_doubled_or_comes_from_nowhere_or_rises(
+    fn nobody_in_the_game_jumps_vanishes_is_doubled_comes_from_nowhere_or_rises(
         seed: u64,
         unwatched in 0u64..6_000,
         falls in prop::collection::vec(0u64..1_200, 0..4),
+        as_a_squad_leader: bool,
     ) {
-        let mut front = watched(seed, unwatched);
+        let mut front = if as_a_squad_leader {
+            Front::of_a_squad_leader(seed)
+        } else {
+            Front::new(seed)
+        };
+        front.watch();
+        for _ in 0..unwatched {
+            front.step();
+        }
         let mut watch = Watch::default();
         front.take_events();
         let mut before = front.everyone();
@@ -279,14 +288,10 @@ proptest! {
             front.step();
             let now = front.everyone();
             let others = renamed(&before, &now);
-            prop_assert!(others.is_empty(), "seed {seed}, after {unwatched} steps and falls at {falls:?}: {step} {others:?}");
+            prop_assert!(others.is_empty(), "seed {seed}, {as_a_squad_leader}, after {unwatched} steps and falls at {falls:?}: {step} {others:?}");
             let found = watch.look(step, &now, &front.take_events());
             before = now;
-            let wrong: Vec<_> = found
-                .into_iter()
-                .filter(|it| matches!(it, Fault::Twice(_) | Fault::Appeared(_) | Fault::Rose(_)))
-                .collect();
-            prop_assert!(wrong.is_empty(), "seed {seed}, after {unwatched} steps and falls at {falls:?}: {step} {wrong:?}");
+            prop_assert!(found.is_empty(), "seed {seed}, {as_a_squad_leader}, after {unwatched} steps and falls at {falls:?}: {step} {found:?}");
         }
     }
 

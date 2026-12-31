@@ -100,7 +100,7 @@ pub use random::SeededRandom;
 pub use ranks::Others;
 pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength, Verdict};
 pub use save::SaveError;
-pub use scene::{Dead, Formation, Hit, SeenShot, Standing, Wire};
+pub use scene::{Dead, Formation, Hit, SeenShot, Standing, Wire, Wreck};
 pub use sector::{
     Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
 };

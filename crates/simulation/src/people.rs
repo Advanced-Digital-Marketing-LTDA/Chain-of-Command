@@ -134,12 +134,14 @@ impl Front {
     /// Every man and tank of the Battlefield and around it, whether drawn or not.
     pub fn everyone(&self) -> Vec<Sample> {
         let mut all: Vec<Sample> = self.everyone_in_the_ranks().collect();
-        let own = (self.war.battle(), self.site());
-        let neighbours = self.neighbours.iter().map(|it| (it.battle(), it.site()));
-        let bands = self.bands.iter().map(|it| (it.battle(), it.site()));
-        for (battle, site) in std::iter::once(own).chain(neighbours).chain(bands) {
+        let own = (self.war.battle(), self.site(), 0);
+        let neighbours = self.neighbours.iter();
+        let neighbours = neighbours.map(|it| (it.battle(), it.site(), 0));
+        let bands = self.bands.iter();
+        let bands = bands.map(|it| (it.battle(), it.site(), it.first()));
+        for (battle, site, first) in std::iter::once(own).chain(neighbours).chain(bands) {
             let seen = |is_here| if is_here { Seen::Drawn } else { Seen::Away };
-            all.extend(battle.fighters().iter().map(|man| Sample {
+            all.extend(battle.fighters().iter().skip(first).map(|man| Sample {
                 person: man.person,
                 at: site.point(man.spot),
                 class: Class::Man,
@@ -161,6 +163,14 @@ impl Front {
                 seen: Seen::Drawn,
             }));
         }
+        all.extend(self.sector.wrecks().iter().map(|it| Sample {
+            person: it.person,
+            at: it.at,
+            class: Class::Tank,
+            fallen: true,
+            owner: Owner::Ground,
+            seen: Seen::Drawn,
+        }));
         all.extend(self.sector.dead().iter().map(|it| Sample {
             person: it.person,
             at: it.at,
