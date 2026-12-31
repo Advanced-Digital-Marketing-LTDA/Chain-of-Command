@@ -680,7 +680,7 @@ impl Battle {
                 let stands = site.under(Spot::new(tree.x, tree.z));
                 let ground = self.height_of(stands);
                 let trunk = line.meets(stands, HALF_A_TRUNK, (ground, ground + tree.height));
-                if let Some(metres) = trunk.filter(|metres| *metres > from) {
+                if let Some(metres) = trunk.filter(|metres| *metres > from && *metres <= to) {
                     return Some((Struck::Tree, metres));
                 }
             }
@@ -1027,6 +1027,32 @@ mod tests {
                 );
                 let stopped = battle.first_on(&Bullet { line, ..bullet }, (0.0, FURTHEST));
                 prop_assert!(stopped.unwrap().1 <= metres + 0.5);
+            }
+        }
+
+        #[test]
+        fn a_tree_stops_a_bullet_only_once_it_has_got_there(
+            (east, north) in (500..3_500_i32, 500..3_500_i32), step in 1.0..60.0_f32,
+        ) {
+            let mut battle = field(&[]);
+            let at = Point { east: east as f32, north: north as f32 };
+            battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
+            let eye = battle.height_of(FROM) + 1.5;
+            let site = *battle.works.site().unwrap();
+            for tree in site.land().ground.trees(square_of_trees(site.here(FROM)), TREES_APART) {
+                let stands = site.under(Spot::new(tree.x, tree.z));
+                prop_assume!(stands.distance(FROM) > 1.0);
+                let from = Muzzle { height: eye, ..muzzle(Load::Finnish, false) };
+                let line = Line::through(&from, stands, battle.height_of(stands) + 1.0);
+                let there = line.along(stands);
+                for part in 0..20 {
+                    let (from, to) = (part as f32 * step / 10.0, (part + 1) as f32 * step / 10.0);
+                    let met = battle.stops_at(&line, from, to);
+                    prop_assert!(met.is_none_or(|(_, at)| from < at && at <= to), "{met:?} {from} {to}");
+                    if to < there - HALF_A_TRUNK {
+                        prop_assert!(!matches!(met, Some((Struck::Tree, _))));
+                    }
+                }
             }
         }
 

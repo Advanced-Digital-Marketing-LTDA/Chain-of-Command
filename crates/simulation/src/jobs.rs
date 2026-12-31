@@ -144,9 +144,14 @@ impl Battle {
     /// Everyone of the platoon who has a job and can still do it, with his squad, if he is in one, and how
     /// much he has done of it.
     pub fn specialists(&self) -> Vec<(Option<usize>, Trade, Seasoning)> {
-        let men = self.fighters.iter().filter(|man| {
-            !man.role.is_soviet() && !man.by_hand && man.can_fight() && man.is_here()
-        });
+        // Engineers don't fight, but they work.
+        let can_do_it = |man: &Fighter| {
+            man.can_fight() || man.role == Role::Engineer && !man.fallen && !man.flees
+        };
+        let men = self
+            .fighters
+            .iter()
+            .filter(|man| !man.role.is_soviet() && !man.by_hand && can_do_it(man) && man.is_here());
         let specialists = men.filter_map(|man| {
             let squad = match man.role {
                 Role::Finn(squad) => Some(squad),
@@ -339,6 +344,29 @@ mod tests {
                 prop_assert!(assistants.clone().all(|man| is_free(&man)));
                 prop_assert_eq!(assistants.count(), gunners.min(free).min(1));
             }
+        }
+
+        #[test]
+        fn engineers_are_among_those_with_a_job_until_they_fall(
+            seed: u64, falls in prop::collection::vec(any::<bool>(), 2),
+        ) {
+            let usual = Morale::usual(50, 1.0);
+            let nerves = Nerves::new(usual, 0);
+            let mut battle = Battle::in_the_sector(PLATOON, usual, nerves, &mut SeededRandom::new(seed));
+            let engineers = |battle: &Battle| {
+                let all = battle.specialists().into_iter();
+                all.filter(|(_, trade, _)| *trade == Trade::Engineer).count()
+            };
+            prop_assert_eq!(engineers(&battle), 0);
+            let others = battle.specialists().len();
+            battle.engineers_arrive();
+            let came = battle.fighters.iter_mut().filter(|man| man.role == Role::Engineer);
+            for (man, falls) in came.zip(&falls) {
+                man.fallen = *falls;
+            }
+            let stand = falls.iter().filter(|falls| !**falls).count();
+            prop_assert_eq!(engineers(&battle), stand);
+            prop_assert_eq!(battle.specialists().len(), others + stand);
         }
 
         #[test]

@@ -88,6 +88,9 @@ fn belongs_to((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Vec<O
         (&["neighbours[].platoon"], vec![numbers[0]])
     } else if name.starts_with("bands[]") {
         (&["bands[].who"], vec![numbers[0]])
+    } else if name.starts_with("war.battle.fighters[]") {
+        // Whoever leaves a fight alive gives his number to the next man.
+        (&["war.battle.fighters[].person"], vec![numbers[0]])
     } else if on_the_ground.iter().any(|it| name.starts_with(it)) {
         // Away from the strongpoints, the ground goes along with the player, and places are measured from it.
         let ground = &["site.middle.east", "site.middle.north", "site.facing"];
