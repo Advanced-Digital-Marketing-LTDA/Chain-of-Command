@@ -72,6 +72,12 @@ struct ByHand {
     trenches: Vec<PieceOfLine>,
 }
 
+/// A bunker whose place is known.
+#[derive(Debug, Deserialize)]
+struct Known {
+    at: Place,
+}
+
 /// What was traced from the maps.
 #[derive(Debug, Deserialize)]
 struct Traced {
@@ -147,6 +153,8 @@ impl Isthmus {
         let by_hand: ByHand = serde_json::from_str(by_hand).expect("the places can be read");
         let traced = include_str!("../isthmus/lines.json");
         let traced: Traced = serde_json::from_str(traced).expect("the lines can be read");
+        let known = include_str!("../isthmus/bunkers.json");
+        let known: Vec<Known> = serde_json::from_str(known).expect("the bunkers can be read");
         let line = |line: &Vec<Place>| line.iter().map(|at| Point::from(*at)).collect();
         let lines = |all: &[Vec<Place>]| all.iter().map(line).collect::<Vec<Vec<Point>>>();
         let corner = Point::from(by_hand.summa);
@@ -178,6 +186,10 @@ impl Isthmus {
         for (piece, trench) in by_hand.trenches.iter().zip(&pieces) {
             bunkers.extend(evenly(trench, piece.bunkers));
         }
+        bunkers.extend(known.iter().map(|bunker| Stands {
+            at: bunker.at.into(),
+            faces: looks_from(&pieces, bunker.at.into()),
+        }));
         let mut parts = summas_parts;
         parts.extend(pieces.iter().flat_map(|trench| divide(trench)));
         Self {
@@ -432,6 +444,15 @@ fn stands(at: Point, faces: f32, aside: f32, ahead: f32) -> Stands {
         },
         faces,
     }
+}
+
+/// Where the men look in the closest leg of these trenches: to the right of the way from west to east.
+fn looks_from(trenches: &[Vec<Point>], at: Point) -> f32 {
+    let legs = trenches.iter().flat_map(|trench| trench.windows(2));
+    let away = |leg: &&[Point]| crate::terrain::along(leg, at).1;
+    let closest = legs.min_by(|one, other| away(one).total_cmp(&away(other)));
+    let leg = closest.expect("the line has trenches");
+    Site::bearing(leg[0], leg[1]) + std::f32::consts::FRAC_PI_2
 }
 
 /// So many bunkers along a trench, all as far apart.

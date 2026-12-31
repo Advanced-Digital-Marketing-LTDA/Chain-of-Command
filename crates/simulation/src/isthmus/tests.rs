@@ -333,6 +333,42 @@ proptest! {
     }
 }
 
+proptest! {
+    /// Whichever side of its trench a bunker stands on, its men look where those in the trench do.
+    #[test]
+    fn a_bunker_looks_where_the_closest_trench_does(
+        bearing in bearings(), along in 100i32..900, aside in -80i32..=80, apart in 200i32..2_000,
+        turned in bearings(), is_first in any::<bool>(),
+    ) {
+        let from = Point { east: 50_000.0, north: 50_000.0 };
+        let to = beside(from, bearing, 1_000.0);
+        let right = bearing + std::f32::consts::FRAC_PI_2;
+        let at = beside(beside(from, bearing, along as f32), right, aside as f32);
+        // Another trench further off in front, whichever way it goes.
+        let middle = beside(at, right, (aside.abs() + apart) as f32);
+        let other = vec![middle, beside(middle, turned, 1.0)];
+        let mut trenches = vec![vec![from, to], other];
+        if !is_first {
+            trenches.reverse();
+        }
+        let faces = looks_from(&trenches, at);
+        prop_assert!((faces - right).cos() > 0.999);
+        // Seen the other way round, the enemy is on the other side.
+        prop_assert!((looks_from(&[vec![to, from]], at) - right).cos() < -0.999);
+    }
+
+    /// Two bunkers never stand in each other, and none stands in water.
+    #[test]
+    fn bunkers_have_room(one in any::<prop::sample::Index>()) {
+        let bunkers = &isthmus().bunkers;
+        let one = one.index(bunkers.len());
+        let at = bunkers[one].at;
+        let mut others = bunkers[..one].iter().chain(&bunkers[one + 1..]);
+        prop_assert!(others.all(|other| at.distance(other.at) > 7.0));
+        prop_assert!(isthmus().exactly(at) != Surface::Ground(Ground::Ice));
+    }
+}
+
 /// White for the kinds of surface whose number is this, and black for all others.
 fn only(kind: usize) -> [Paint; 8] {
     std::array::from_fn(|index| [if index == kind { 1.0 } else { 0.0 }; 3])

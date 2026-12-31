@@ -13,8 +13,8 @@ The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and
 | Roads | 2,677 km | The army's maps |
 | Railways | 321 km | The army's maps |
 | Houses | 17,401 | The army's maps |
-| Trenches | 134 km, besides Summa's | Points put in by hand along the Mannerheim Line. Between them a program looks for dry ground. |
-| Bunkers | 83, besides Summa's | As many in each part of the line as are known, spread along its trenches |
+| Trenches | 139 km, besides Summa's | Points put in by hand along the Mannerheim Line. Between them a program looks for dry ground. |
+| Bunkers | 81 on their real spots and 19 more, besides Summa's | The spots are from OpenStreetMap. The 19 are known to have stood in a part of the line and are spread along its trenches |
 | Names | 183 | The army's maps |
 
 - **Summa keeps the ground it has**, trees and houses included. Its roads lead on into those around it, and its height goes over into the real height within 500 m.
@@ -37,4 +37,5 @@ The rules are in `crates/simulation/src/isthmus`, and the scripts that made the 
 - **Maps:** Topografinen kartta and Taloudellinen kartta 1:100,000 of [Maanmittauslaitos](https://vanhatpainetutkartat.maanmittauslaitos.fi/karjalankartat/info_lueminut.pdf). It asks for this text: "Tämän karttatuotteen digitoimisen ovat rahoittaneet Karjalan Kulttuurisäätiö, Genimap Oy, Maanmittauslaitos, Lappeenrannan kaupunki, Imatran kaupunki ja Joutsenon kunta. Skannaustyön ovat suorittaneet Imitsi Oy ja Topografikunta. ©Maanmittauslaitos ja Puolustusvoimien Tiedustelulaitos." Selling a game made with them needs its permission.
 - **Heights:** [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - **Today's land cover:** [ESA WorldCover 2021](https://esa-worldcover.org/), CC BY 4.0. © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
-- **The line and its bunkers:** [Mannerheim-linja](https://fi.wikipedia.org/wiki/Mannerheim-linja).
+- **The line and how many bunkers it had:** [Mannerheim-linja](https://fi.wikipedia.org/wiki/Mannerheim-linja).
+- **Where the bunkers stand:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `crates/simulation/isthmus/bunkers.json` is taken from it and is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

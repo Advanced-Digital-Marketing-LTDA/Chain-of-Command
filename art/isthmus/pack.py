@@ -274,6 +274,7 @@ blocks(
     "heights.bin", [hb(node[y : y + 50, x : x + 50]) for y in range(0, 2300, 50) for x in range(0, 3500, 50)]
 )
 front = json.load(open("g/front.json"))
+(OUT / "bunkers.json").write_text(open("g/bunkers.json").read())
 I = lambda l: [[int(round(a)), int(round(b))] for a, b in l]
 (OUT / "lines.json").write_text(
     json.dumps(

@@ -14,4 +14,4 @@ Make a folder `g` for what they pass on to each other. Then, in this order:
 2. `classify.py <sheet>` for II10, II11, II12, III10 and III11, and `georef.py <sheet>` for II11, III10 and III11. Copy `geo_II10.npz` from here into `g`: it says how II10 lies. Then `icp.py` and `mosaic.py`.
 3. `topo.py <name>` for each sheet in `dl/maps`, such as `4041_RAASULI`, then `topomerge.py` and `roads1.py`.
 4. `roads2.py`, `rails.py`, `areas.py` and `heights.py`.
-5. `houses.py` and `front.py`, then `pack.py`.
+5. `houses.py`, `front.py` and `bunkers.py`, which asks a server of OpenStreetMap, then `pack.py`.
