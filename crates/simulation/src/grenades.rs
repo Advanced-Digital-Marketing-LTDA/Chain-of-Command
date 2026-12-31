@@ -484,12 +484,14 @@ mod tests {
             let enemy = Spot::new(0.0, -metres);
             let mut battle = scene(Spot::new(0.0, 90.0), &[(Role::Finn(0), Spot::new(0.0, 0.0)), (Role::Soviet(0), enemy)]);
             battle.fighters[MAN].kit.grenades = THROWS as u32;
-            let mut now = 0;
-            while battle.shots().len() < THROWS {
+            // Twice as long as it takes him on average.
+            let seconds = (2.0 * THROWS as f32 / super::THROWS) as u64;
+            for second in 0..seconds {
+                let now = second * SECOND;
                 battle.fighters[MAN].ready_at = now;
                 battle.squad_leaders_throw(now, random);
-                now += SECOND;
             }
+            prop_assert_eq!(battle.shots().len(), THROWS);
             let most = MISSES_BY * metres / THROWS_WITHIN;
             for misses in [|to: Spot, at: Spot| to.x - at.x, |to: Spot, at: Spot| to.z - at.z] {
                 let off = battle.shots().iter().map(|shot| misses(shot.to, enemy) / most);
