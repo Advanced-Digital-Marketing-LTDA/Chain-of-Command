@@ -1529,6 +1529,46 @@ mod tests {
             }
         }
 
+        /// Whatever it is that the crew sees, only a crew on guard fires at once. Its machine guns don't fire past
+        /// its own men, and without infantry around it, it only fires at men who are close.
+        #[test]
+        fn only_a_crew_on_guard_fires_at_once(
+            model in prop::sample::select(vec![Model::T26, Model::T28]), kind in 0..3, is_calm: bool, seed: u64,
+            away in prop_oneof![
+                Just(BLIND_WITHIN), Just(BLIND_WITHIN - 0.25), about(SEES_ALONE_WITHIN), about(SEES_WITHIN), about(FURTHEST_SHELL),
+            ],
+            has_eyes: bool, is_blocked: bool,
+        ) {
+            let (here, there) = (Spot::new(0.0, 0.0), Spot::new(away, 0.0));
+            let mut tank = Tank { model, ..at(here) };
+            tank.on_guard_until = NOON + u64::from(!is_calm);
+            let soviet = |x: f32| Fighter::new(Role::Soviet(0), Spot::new(x, 0.0), 0);
+            let escorts = vec![soviet(-5.0); if has_eyes { ESCORT } else { 0 }];
+            let in_the_way = is_blocked.then(|| soviet(away / 2.0));
+            let mut battle = battle_of(escorts.into_iter().chain(in_the_way), vec![tank]);
+            match kind {
+                0 => battle.fighters.push(Fighter::new(Role::Finn(0), there, 0)),
+                1 => battle.crossfire.strangers = vec![crate::neighbours::Stranger::in_the_open(there, false)],
+                _ => battle.crossfire.hard = vec![(Fight::Neighbour(0), Hard::Tank(0, Model::Vickers), there)],
+            }
+            let furthest = if has_eyes { SEES_WITHIN } else { SEES_ALONE_WITHIN };
+            let is_near = kind < 2 && (BLIND_WITHIN..=furthest).contains(&away);
+            let is_far = has_eyes && (BLIND_WITHIN..=FURTHEST_SHELL).contains(&away);
+            let cannon = match kind {
+                0 => is_near || is_far,
+                1 => is_far,
+                _ => away <= FURTHEST_SHELL,
+            };
+            let guns = is_near && !is_blocked;
+            battle.tanks_shoot(NOON, &mut SeededRandom::new(seed), &mut Vec::new());
+            let has_fired = |weapon| battle.shots.iter().any(|shot| shot.weapon == weapon);
+            prop_assert_eq!(has_fired(Weapon::MachineGun), guns && !is_calm);
+            prop_assert_eq!(has_fired(Weapon::Cannon), cannon && !is_calm);
+            // From now on it is on guard for a while, if there is anyone.
+            let until = if guns || cannon { NOON + ON_GUARD_FOR } else { tank.on_guard_until };
+            prop_assert_eq!(battle.tanks[0].on_guard_until, until);
+        }
+
         /// A crew that hasn't seen anyone for a while needs some time, and then stays on guard.
         #[test]
         fn a_calm_crew_needs_time_before_any_gun_fires(
