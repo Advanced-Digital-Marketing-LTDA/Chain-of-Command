@@ -143,6 +143,7 @@ fn came_back(runs_after_them: bool) -> (usize, usize) {
         ran += running(&front).count();
         for _ in 0..3 * MINUTE {
             let before = running(&front).count();
+            let fallen = front.war().battle().losses();
             let leader = front.war().battle().leader().spot;
             let goal = running(&front).next().map(|man| man.spot);
             if runs_after_them && let Some(to) = goal {
@@ -150,7 +151,9 @@ fn came_back(runs_after_them: bool) -> (usize, usize) {
             }
             front.step();
             let fell = front.war().battle().leader().fallen;
-            back += before.saturating_sub(running(&front).count());
+            // Whoever falls while he runs doesn't come back.
+            let fallen = front.war().battle().losses() - fallen;
+            back += before.saturating_sub(running(&front).count() + fallen);
             if fell || front.war().ending().is_some() {
                 break;
             }
