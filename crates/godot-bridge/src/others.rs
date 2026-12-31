@@ -2,7 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Battle, Formation, Hit, Model, Others, Session, Shot, Side, Site, Spot, TankState, War, Weapon,
+    Battle, Formation, Hit, Model, Others, Point, Session, Shot, Side, Site, Spot, TankState, War,
+    Weapon,
 };
 
 use crate::land::{drawn, facing};
@@ -144,6 +145,13 @@ impl WarSession {
     }
 }
 
+/// Whether anyone of these or their middle is this close by. Its last men can be far behind the first ones.
+pub fn is_near(group: &Formation, around: Point, within: f32) -> bool {
+    let middle = std::iter::once(group.at);
+    let mut all = middle.chain(group.men_in_it()).chain(group.tanks_in_it());
+    all.any(|at| at.distance(around) <= within)
+}
+
 /// How high the middle of someone lies who has fallen.
 pub const LIES_AT: f32 = 0.2;
 
@@ -160,7 +168,7 @@ impl WarSession {
     fn near(&self, around: Vector2, within: f32) -> impl Iterator<Item = Formation> {
         let around = crate::land::point_under(around.x, around.y);
         let all = self.others_now();
-        all.filter(move |it| it.at.distance(around) <= within)
+        all.filter(move |it| is_near(it, around, within))
     }
 
     /// The fights this close by, and everyone else who is real.

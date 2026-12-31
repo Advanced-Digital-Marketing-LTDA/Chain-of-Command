@@ -1,10 +1,10 @@
 //! Everyone as they are drawn: where each man is, in which pose, and how fast he moves.
 
 use godot::prelude::*;
-use simulation::{Battle, Cover, Fighter, Others, Point, Role, Side, Site, Stance, War};
+use simulation::{Battle, Cover, Fighter, Others, Role, Side, Site, Stance, War};
 
 use crate::land::{drawn, facing, point_under};
-use crate::others::IN_A_TRENCH;
+use crate::others::{IN_A_TRENCH, is_near};
 use crate::{WarSession, buffer, on_the_ground, rows, vector};
 
 /// The poses in the order that art/men.py gives them.
@@ -27,7 +27,7 @@ const STANDS: f32 = 0.15;
 /// How far around a dead man the snow is red, in metres, at least and at most.
 const BLEEDS: [f32; 2] = [0.35, 0.65];
 
-/// Nobody is further from the middle of his fight or his platoon than this, in metres.
+/// How much further off than asked for a fight or a group is still looked through, in metres.
 const SPREADS: f32 = 250.0;
 
 /// One man, ready to be drawn.
@@ -231,13 +231,8 @@ impl WarSession {
     /// The groups this close by, and how each of their men moves.
     fn near_with_strides(&self, around: Vector2, within: f32) -> impl Iterator<Item = Others> {
         let around = point_under(around.x, around.y);
-        // Its last men can be far behind the first ones.
         let all = self.others_with_strides().into_iter();
-        all.filter(move |it| {
-            let formation = &it.formation;
-            let is_near = |at: Point| at.distance(around) <= within;
-            is_near(formation.at) || formation.men_in_it().any(is_near)
-        })
+        all.filter(move |it| is_near(&it.formation, around, within))
     }
 }
 
