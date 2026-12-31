@@ -2169,21 +2169,46 @@ mod tests {
             seed in 0..64_u64,
             which in 0..3_usize,
             (keeps_down, holds_fire) in proptest::prelude::any::<(bool, bool)>(),
-            done in 0..3_usize,
+            (has_a_job, leaves) in proptest::prelude::any::<(bool, bool)>(),
+            place in proptest::option::of((-50.0_f32..50.0, -50.0_f32..50.0)),
         ) {
+            use crate::battle::Task as SquadIs;
+            let place = place.map(|(x, z)| Spot::new(x, z));
             let post = [Post::PlatoonLeader, Post::SquadLeader, Post::Soldier][which];
             let mut war = crate::Front::at_a_post(seed, post).war;
-            war.battle.down.fill(keeps_down);
-            war.battle.holds_fire.fill(holds_fire);
+            // The other squads are told the opposite.
+            war.battle.down.fill(!keeps_down);
+            war.battle.holds_fire.fill(!holds_fire);
+            for squad in 0..crate::battle::SQUADS {
+                war.battle.wants(squad, place.map_or(SquadIs::Hold(Spot::new(99.0, 99.0)), |_| SquadIs::Follow));
+            }
+            war.withdrawn = leaves;
+            if let Some(squad) = war.battle.served_in() {
+                (war.battle.down[squad], war.battle.holds_fire[squad]) = (keeps_down, holds_fire);
+                war.battle.wants(squad, place.map_or(SquadIs::Follow, SquadIs::Hold));
+            }
             if let Some(soldier) = &mut war.soldier {
-                soldier.day.done = done;
+                let random = &mut SeededRandom::new(seed);
+                for _ in 0..200 {
+                    if has_a_job && soldier.job().is_none() {
+                        soldier.next_job_at = war.steps;
+                        soldier.step(&mut war.battle, war.steps, random);
+                    }
+                }
             }
             let duty = war.duty();
             proptest::prop_assert_eq!(duty.is_some(), post == Post::Soldier);
             if let Some(duty) = duty {
                 let soldier = war.soldier_post().unwrap();
                 proptest::prop_assert_eq!(duty.standing, soldier.standing());
+                proptest::prop_assert_eq!(duty.job.is_some(), has_a_job);
                 proptest::prop_assert_eq!(duty.job, soldier.job().copied());
+                let task = match place {
+                    Some(place) if leaves => SquadTask::Withdraw(place),
+                    Some(place) => SquadTask::Hold(place),
+                    None => SquadTask::Follow,
+                };
+                proptest::prop_assert_eq!(duty.task, task);
                 proptest::prop_assert_eq!((duty.keeps_down, duty.holds_fire), (keeps_down, holds_fire));
             }
         }
