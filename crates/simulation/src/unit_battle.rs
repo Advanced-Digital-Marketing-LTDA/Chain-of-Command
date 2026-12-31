@@ -985,6 +985,10 @@ mod tests {
             prop_assert_eq!(attack.wire_holds_for > 0, wire);
             // Whoever follows the shells is closer, and the platoon still keeps down.
             prop_assert_eq!(attack.front > NEAREST_START, follows);
+            prop_assert!(attack.front < LINE);
+            let battle = platoon(5, 0, 0);
+            let scene = UnitBattle { attack: Some(attack), ..battle }.scene().unwrap();
+            prop_assert_eq!(scene.distance == ATTACKS_START_AT, !follows);
             prop_assert_eq!(attack.surprises_for > 0, follows);
             prop_assert!(!attack.beaten);
             // The last of them start at the edge.
