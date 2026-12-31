@@ -124,7 +124,7 @@ Everyone from Platoon Leader down is fictional.
 
 ## Graphics
 
-The first-person levels stay basic: simple models and few textures, well below a modern first-person shooter.
+Until phase 4 is done, the first-person levels stay basic: simple models and few textures. After it come [better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map).
 
 ## The right names
 

@@ -36,7 +36,8 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **After phase 4, once all eight command levels work**
 
-- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more.
+- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more and made with free tools. Ground, trees, buildings and light get better too.
+- **[A more detailed map](pilot-plan.md#later-a-more-detailed-map):** real villages, farms, roads, woods and trench systems in place of small houses dotted around a trench.
 
 **Phase 5**
 
@@ -44,6 +45,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **[Special missions](phase-5.md#special-missions):** commanders send small teams behind the lines, as each side really did.
 - **[Air command](phase-5.md#air-command):** strategic targets for the Supreme Commander, and tactical ones for the generals below.
 - **[Consequences on all eight levels](phase-5.md#consequences-on-all-eight-levels):** one system of Modifiers carries every success and loss up and down the chain of command.
+- **[Requesting defenses](phase-5.md#requesting-defenses):** every commander from the Supreme Commander down to the Squad Leader can ask for trenches, wire, bunkers and gun positions, which take a realistic time to build.
 - **[Captured supplies](phase-5.md#captured-supplies):** whoever overruns a depot, strong point, town or convoy takes what is really left there.
 - **[Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics):** columns stuck on forest roads are blocked, cut into pieces, starved and finished one by one.
 - **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
