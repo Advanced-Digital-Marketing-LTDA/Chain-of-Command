@@ -81,13 +81,13 @@ fn known_as(name: &str) -> String {
 }
 
 /// What a value belongs to. Another one of these has values of its own, so they can't be compared.
-fn belongs_to((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Vec<Option<Value>> {
+fn belongs_to((name, all): &Place, stored: &BTreeMap<Place, Value>) -> Vec<Option<Value>> {
     let on_the_ground = ["site.", "war.battle.works.site.", "war.battle.tasks[]"];
     let (whose, numbers): (&[&str], _) = if name.starts_with("neighbours[]") {
         // Fights close to the player come and go, and another one takes the number of one that is over.
-        (&["neighbours[].platoon"], vec![numbers[0]])
+        (&["neighbours[].platoon"], vec![all[0]])
     } else if name.starts_with("bands[]") {
-        (&["bands[].who"], vec![numbers[0]])
+        (&["bands[].who"], vec![all[0]])
     } else if on_the_ground.iter().any(|it| name.starts_with(it)) {
         // Away from the strongpoints, the ground goes along with the player, and places are measured from it.
         let ground = &["site.middle.east", "site.middle.north", "site.facing"];
@@ -96,9 +96,17 @@ fn belongs_to((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Vec<O
         (&[], Vec::new())
     };
     let whose = whose.iter();
-    whose
+    let mut whose: Vec<_> = whose
         .map(|it| stored.get(&(it.to_string(), numbers.clone())).cloned())
-        .collect()
+        .collect();
+    // Whoever leaves a fight makes room, and the men after him move up.
+    let men = "battle.fighters[]";
+    if let Some(at) = name.find(men) {
+        let his = &name[..at + men.len()];
+        let number = all[..his.matches("[]").count()].to_vec();
+        whose.push(stored.get(&(format!("{his}.person"), number)).cloned());
+    }
+    whose
 }
 
 /// Whether an event of theirs can tell of a change there, while the player is with this platoon.

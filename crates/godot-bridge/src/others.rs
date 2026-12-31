@@ -2,7 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Battle, Formation, Hit, Model, Others, Session, Shot, Side, Site, Spot, TankState, War, Weapon,
+    Battle, Formation, Hit, Model, Others, Point, Session, Shot, Side, Site, Spot, TankState, War,
+    Weapon,
 };
 
 use crate::land::{drawn, facing};
@@ -78,6 +79,11 @@ impl WarSession {
                     tanks.map(|(_, at)| Transform3D::new(facing(it.faces), drawn(at, 0.0))),
                 );
             }
+        } else {
+            let under = crate::land::point_under(around.x, around.y);
+            let all = self.session.front().wrecks().iter();
+            let near = all.filter(|it| it.model == model && it.at.distance(under) <= within);
+            parts.extend(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))));
         }
         buffer(parts.into_iter())
     }
@@ -139,6 +145,13 @@ impl WarSession {
     }
 }
 
+/// Whether anyone of these or their middle is this close by. Its last men can be far behind the first ones.
+pub fn is_near(group: &Formation, around: Point, within: f32) -> bool {
+    let middle = std::iter::once(group.at);
+    let mut all = middle.chain(group.men_in_it()).chain(group.tanks_in_it());
+    all.any(|at| at.distance(around) <= within)
+}
+
 /// How high the middle of someone lies who has fallen.
 pub const LIES_AT: f32 = 0.2;
 
@@ -155,7 +168,7 @@ impl WarSession {
     fn near(&self, around: Vector2, within: f32) -> impl Iterator<Item = Formation> {
         let around = crate::land::point_under(around.x, around.y);
         let all = self.others_now();
-        all.filter(move |it| it.at.distance(around) <= within)
+        all.filter(move |it| is_near(it, around, within))
     }
 
     /// The fights this close by, and everyone else who is real.
@@ -168,8 +181,15 @@ impl WarSession {
         let front = self.session.front();
         let fights = front.neighbours().iter().map(|it| (it.battle(), it.site()));
         let bands = front.bands().iter().map(|it| (it.battle(), it.site()));
-        let is_near = move |site: &Site| site.point(Spot::new(0.0, 0.0)).distance(around) <= within;
-        fights.chain(bands).filter(move |(_, site)| is_near(site))
+        // Men and tanks go on far from where their fight began.
+        let is_near = move |(battle, site): &(&Battle, &Site)| {
+            let men = battle.fighters().iter().map(|man| man.spot);
+            let tanks = battle.tanks().iter().map(|tank| tank.spot);
+            let middle = std::iter::once(Spot::new(0.0, 0.0));
+            let mut all = middle.chain(men).chain(tanks);
+            all.any(|spot| site.point(spot).distance(around) <= within)
+        };
+        fights.chain(bands).filter(is_near)
     }
 
     fn others_now(&self) -> impl Iterator<Item = Formation> {

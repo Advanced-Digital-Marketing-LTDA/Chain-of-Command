@@ -17,7 +17,7 @@ use crate::people::Person;
 use crate::platoon::{Attackers, Fight, Outcome, Platoon, Underway, Watched};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
-use crate::scene::{Dead, TheDead};
+use crate::scene::{Dead, TheDead, Wreck};
 use crate::shelling::SHELLS_BEFORE_AN_ATTACK;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::soviets::{Doing, Group};
@@ -1318,9 +1318,8 @@ impl Sector {
         because: &[EventId],
     ) {
         if man < self.army.groups[group].men {
-            let place = self.formation_of_soviets(group).hit(man).place;
-            let number = group;
-            self.is_shot(Hit { number, place, at }, person, because);
+            let hit = self.formation_of_soviets(group).hit(man);
+            self.is_shot(Hit { at, ..hit }, person, because);
         }
     }
 
@@ -1348,8 +1347,8 @@ impl Sector {
     }
 
     /// The same for someone who was joining another group.
-    pub(crate) fn fell_on_his_way(&mut self, side: Side, person: Person, there: Point) {
-        self.dead.fell_on_his_way(side, person, there);
+    pub(crate) fn fell_on_his_way(&mut self, side: Side, person: Person, there: Point) -> bool {
+        self.dead.fell_on_his_way(side, person, there)
     }
 
     pub(crate) fn soviets_fall(&mut self, group: usize, fallen: usize) {
@@ -1357,6 +1356,10 @@ impl Sector {
             let left = self.formation_of_soviets(group);
             self.dead.fell(&left, fallen);
         }
+    }
+
+    pub(crate) fn wrecks(&self) -> &[Wreck] {
+        self.dead.wrecks()
     }
 
     pub(crate) fn dead_mut(&mut self) -> &mut TheDead {
