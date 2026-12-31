@@ -298,6 +298,23 @@ mod tests {
         }
 
         #[test]
+        fn several_men_are_as_good_as_their_average_and_nobody_has_none(
+            all in prop::collection::vec(craft(), 0..10),
+            joins in craft(),
+        ) {
+            let average = |all: &[Craft]| Craft::of_all(all.iter().copied()).map(|it| it.0);
+            prop_assert_eq!(average(&all).is_none(), all.is_empty());
+            prop_assert_eq!(average(&[joins]), Some(joins.0));
+            if let Some(before) = average(&all) {
+                let after = average(&[&all[..], &[joins]].concat()).unwrap();
+                // Whoever joins draws the average towards himself, and not past him.
+                let (low, high) = (before.min(joins.0) - 1e-5, before.max(joins.0) + 1e-5);
+                prop_assert!((low..=high).contains(&after));
+                prop_assert!((before - joins.0).abs() < 1e-3 || after != before);
+            }
+        }
+
+        #[test]
         fn an_assistant_learns_half_as_fast_as_his_gunner(bursts in 1..20_usize) {
             let (mut gunner, mut assistant) = (Craft::NEW, Craft::NEW);
             for _ in 0..bursts {
