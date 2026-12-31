@@ -727,5 +727,50 @@ mod tests {
             prop_assert!(!executed(ran.0) || executed(judged(lower, 0, true).0));
             prop_assert!(executed(judged(0, 0, true).0));
         }
+
+        #[test]
+        fn nobody_is_sent_who_has_a_job_already_or_whose_squad_has_no_leader(
+            mut battle in platoon(),
+            has_a_job in any::<bool>(),
+            seed in any::<u64>(),
+        ) {
+            let mut post = of_standing(0, seed);
+            if has_a_job {
+                post = sent_on(&mut battle, seed);
+            } else {
+                let me = battle.player_index();
+                let others: Vec<usize> = battle.men_of(SQUAD).filter(|it| *it != me).collect();
+                for other in others {
+                    battle.fighters[other].fallen = true;
+                }
+            }
+            let before = post.job().copied();
+            prop_assert_eq!(before.is_some(), has_a_job);
+            prop_assert!(looks_for_a_man(&mut post, &mut battle, seed ^ 1).is_empty());
+            prop_assert_eq!(post.job().copied(), before);
+        }
+
+        #[test]
+        fn a_squad_leader_who_takes_the_squad_again_is_the_same_man_and_a_soldier_isnt_its_leader(
+            mut battle in platoon(),
+            away in 1..4_usize,
+            leads in any::<bool>(),
+        ) {
+            let men: Vec<usize> = battle.men_of(SQUAD).collect();
+            if leads {
+                // Those before him ran, and are back when he takes the squad again.
+                for man in &men[..away] {
+                    battle.fighters[*man].flees = true;
+                }
+                battle.is_led_in_person(SQUAD, None);
+                for man in &men[..away] {
+                    battle.fighters[*man].flees = false;
+                }
+            }
+            let before = battle.player_index();
+            battle.is_led_in_person(SQUAD, None);
+            let same_man = battle.player_index() == before;
+            prop_assert_eq!(same_man, leads);
+        }
     }
 }
