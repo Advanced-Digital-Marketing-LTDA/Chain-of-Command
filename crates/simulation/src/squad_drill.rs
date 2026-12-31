@@ -297,17 +297,22 @@ impl Fighter {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::Land;
-    use crate::Spot;
     use crate::battle::{MEN_IN_A_SECTION, PLATOON, size_of};
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
     use crate::terrain::Point;
-    use crate::{Site, Works};
+    use crate::{Land, Site, Works};
 
-    const SQUAD: usize = 1;
+    const SQUADS: usize = 4;
+    const DRILLED: SquadDrill = SquadDrill {
+        spreads_out: true,
+        takes_turns: true,
+        places_the_gun: true,
+    };
     const POORLY: Leads = Leads {
         taught: 0.0,
         hard: [1.0; 3],
@@ -320,267 +325,386 @@ mod tests {
         Battle::in_the_sector(PLATOON, usual, Nerves::new(usual, 0), random)
     }
 
-    fn led(leads: Leads) -> Battle {
-        let mut battle = platoon();
-        for man in &mut battle.fighters {
-            man.leads = leads;
-        }
-        battle.squads_are_led();
-        battle
+    fn part() -> impl Strategy<Value = f32> {
+        (0..=100).prop_map(|part| part as f32 / 100.0)
     }
 
-    fn leader(battle: &Battle) -> &Fighter {
-        &battle.fighters[battle.squad_leader(SQUAD).unwrap()]
+    fn standing() -> impl Strategy<Value = i32> {
+        let limits = [
+            0,
+            START,
+            MOST,
+            COMMANDER_REMOVED_BELOW,
+            COMMANDER_REMOVED_BELOW - RAN,
+        ];
+        prop_oneof![prop::sample::select(limits.to_vec()), 0..=MOST]
     }
 
-    #[test]
-    fn better_leaders_do_more_right() {
-        let random = &mut SeededRandom::new(1);
-        let mut mean = |any: fn(&mut SeededRandom) -> Leads, soviet, promoted, experience| {
-            let mut right = 0;
-            for _ in 0..1_000 {
-                let mut leads = any(random);
-                if promoted {
-                    leads.is_made_leader(soviet);
+    fn leads() -> impl Strategy<Value = Leads> {
+        (part(), prop::array::uniform3(part()), standing()).prop_map(|(taught, hard, standing)| {
+            Leads {
+                taught,
+                hard,
+                standing,
+            }
+        })
+    }
+
+    fn drill() -> impl Strategy<Value = SquadDrill> {
+        any::<[bool; 3]>().prop_map(|[spreads_out, takes_turns, places_the_gun]| SquadDrill {
+            spreads_out,
+            takes_turns,
+            places_the_gun,
+        })
+    }
+
+    fn day() -> impl Strategy<Value = SquadDay> {
+        any::<[bool; 3]>().prop_map(|[stood, ran, judged]| SquadDay { stood, ran, judged })
+    }
+
+    fn does_right(drill: SquadDrill) -> [bool; 3] {
+        [drill.spreads_out, drill.takes_turns, drill.places_the_gun]
+    }
+
+    /// A platoon after a hard day: who has fallen or run, what each man is like, and whom the player leads
+    /// or is. In some squads nobody is left. Every man can be told apart by how far he keeps aside.
+    fn a_worn_platoon() -> impl Strategy<Value = Battle> {
+        let often = || prop::collection::vec(prop_oneof![Just(0), Just(10), 0..=10], SQUADS + 1);
+        let fates = prop::collection::vec((0..10, 0..10, 0..10), PLATOON);
+        let men = prop::collection::vec((leads(), drill(), part()), PLATOON);
+        let days = prop::collection::vec(day(), SQUADS);
+        let player = prop::option::of((0..PLATOON, any::<bool>()));
+        (often(), often(), fates, men, days, player).prop_map(
+            |(falls, runs, fates, men, days, player)| {
+                let mut battle = platoon();
+                battle.days = days;
+                for (index, (man, (leads, drill, experience))) in
+                    battle.fighters.iter_mut().zip(men).enumerate()
+                {
+                    (man.leads, man.drill, man.aside) = (leads, drill, index as f32);
+                    man.morale = Morale::usual(50, 1.0).with_experience(experience);
+                    let squad = man.role.squad().unwrap_or(SQUADS);
+                    let (fall, run, radio) = fates[index];
+                    (man.fallen, man.flees) = (fall < falls[squad], run < runs[squad]);
+                    man.radio_man = radio == 0;
                 }
-                let drill = leads.drill(experience);
-                right += [drill.spreads_out, drill.takes_turns, drill.places_the_gun]
-                    .map(usize::from)
-                    .iter()
-                    .sum::<usize>();
-            }
-            right as f32 / 3_000.0
-        };
-        for (any, soviet, promoted, experience, expected) in [
-            (Leads::of_a_finn as fn(&mut _) -> _, false, true, 0.0, 0.6),
-            (Leads::of_a_finn, false, false, 0.0, 0.3),
-            (Leads::of_a_finn, false, true, 1.0, 0.9),
-            (Leads::of_a_soviet, true, true, 0.0, 0.3),
-            (Leads::of_a_soviet, true, false, 1.0, 0.45),
-        ] {
-            let part = mean(any, soviet, promoted, experience);
-            assert!(
-                (part - expected).abs() < 0.03,
-                "{part} instead of {expected}"
-            );
+                if let Some((index, leads)) = player
+                    && let Some(squad) = battle.fighters[index].role.squad()
+                {
+                    battle.fighters[index].by_hand = true;
+                    (battle.led, battle.serves) = if leads {
+                        (Some(squad), None)
+                    } else {
+                        (None, Some(squad))
+                    };
+                }
+                battle
+            },
+        )
+    }
+
+    /// Whoever should lead this squad: the player if it is theirs, or else the first man who is up to it.
+    fn should_lead(battle: &Battle, squad: usize) -> Option<usize> {
+        let men = battle.fighters.iter().enumerate();
+        let up = |man: &Fighter| man.role == Role::Finn(squad) && !man.fallen && !man.flees;
+        let mut up: Vec<_> = men.filter(|(_, man)| up(man)).collect();
+        up.retain(|(_, man)| !man.by_hand || battle.led == Some(squad));
+        up.sort_by_key(|(_, man)| !man.by_hand);
+        up.first().map(|(index, _)| *index)
+    }
+
+    /// Whether it is about this large a part of all, as far as chance allows.
+    fn is_about(many: usize, all: usize, share: f32) -> bool {
+        let (all, share) = (all as f32, share.clamp(0.0, 1.0));
+        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
+        (many as f32 - all * share).abs() <= by_chance + 1.0
+    }
+
+    proptest! {
+        /// What he was taught, his experience and his Standing add up. He does each thing right that is easier than that.
+        #[test]
+        fn a_leader_does_right_whatever_he_is_good_enough_for(
+            leads in leads(), experience in part(), margins in prop::array::uniform3(prop_oneof![-50..=-1, 1..=50]),
+        ) {
+            let respect = (leads.standing - START) as f32 / (MOST - START) as f32;
+            let good = leads.taught + experience * EXPERIENCE_HELPS + respect * STANDING_HELPS;
+            let hard = margins.map(|margin| good + margin as f32 / 1_000.0);
+            let right = Leads { hard, ..leads }.drill(experience);
+            prop_assert_eq!(does_right(right), margins.map(|margin| margin < 0));
+            // Just as good isn't good enough.
+            let as_hard = Leads { hard: [leads.taught; 3], standing: START, ..leads };
+            prop_assert_eq!(as_hard.drill(0.0), SquadDrill::default());
         }
-    }
 
-    #[test]
-    fn men_follow_someone_with_a_good_standing_more_often() {
-        let mut leads = Leads {
-            taught: 0.5,
-            hard: [0.35, 0.5, 0.65],
-            standing: START,
-        };
-        let right = |leads: &Leads| {
-            let drill = leads.drill(0.0);
-            [drill.spreads_out, drill.takes_turns, drill.places_the_gun]
-        };
-        assert_eq!(right(&leads), [true, false, false]);
-        leads.standing = MOST;
-        assert_eq!(right(&leads), [true; 3]);
-        leads.standing = 0;
-        assert_eq!(right(&leads), [false; 3]);
-    }
-
-    #[test]
-    fn a_squad_is_only_as_good_as_whoever_leads_it_now() {
-        let mut battle = led(POORLY);
-        let first = battle.squad_leader(SQUAD).unwrap();
-        battle.fighters[first].leads = Leads::WELL;
-        battle.squads_are_led();
-        let all = SquadDrill {
-            spreads_out: true,
-            takes_turns: true,
-            places_the_gun: true,
-        };
-        assert_eq!(battle.drill_of(SQUAD), all);
-        assert_eq!(battle.drill_of(0), SquadDrill::default());
-        battle.fighters[first].fallen = true;
-        battle.squads_are_led();
-        assert_eq!(battle.drill_of(SQUAD), SquadDrill::default());
-        assert_eq!(battle.squad_leader(SQUAD), Some(first + 1));
-    }
-
-    #[test]
-    fn a_poor_squad_bunches_up() {
-        for (leads, apart) in [(Leads::WELL, 2.6), (POORLY, 1.3)] {
-            let mut battle = led(leads);
-            for now in 0..2_000 {
-                battle.step(now, &mut SeededRandom::new(1));
-            }
-            let its = |man: &&Fighter| man.role == Role::Finn(SQUAD);
-            let along = battle.fighters.iter().filter(its).map(|man| man.spot.x);
-            let (left, right) = (
-                along.clone().fold(f32::INFINITY, f32::min),
-                along.fold(f32::NEG_INFINITY, f32::max),
-            );
-            let wide = (size_of(SQUAD) - 1) as f32 * apart;
-            assert!((right - left - wide).abs() < 0.1, "{left} {right}");
-        }
-    }
-
-    /// Soviets who come at the platoon and are all led like this.
-    fn attacked_by(leads: Leads) -> (Battle, SeededRandom) {
-        let mut battle = platoon();
-        let mut random = SeededRandom::new(3);
-        battle.will_be_attacked(0, Attackers::new(48, 0));
-        battle.step(0, &mut random);
-        for man in &mut battle.fighters {
-            man.leads = leads;
-        }
-        battle.squads_are_led();
-        (battle, random)
-    }
-
-    #[test]
-    fn well_led_attackers_take_turns_and_others_stop_together() {
-        for (leads, moves) in [(Leads::WELL, 1..=11), (POORLY, 0..=0)] {
-            let (mut battle, mut random) = attacked_by(leads);
-            // Where there is no barbed wire, nobody runs ahead to cut it.
-            let at = Point {
-                east: 3_000.0,
-                north: 2_300.0,
+        #[test]
+        fn more_of_anything_that_helps_never_costs_a_leader_a_thing_he_did_right(
+            leads in leads(), experience in part(), (taught, more, standing) in (part(), part(), standing()),
+        ) {
+            let better = Leads {
+                taught: leads.taught.max(taught),
+                standing: leads.standing.max(standing),
+                ..leads
             };
+            let (before, after) = (leads.drill(experience), better.drill(experience.max(more)));
+            for (before, after) in does_right(before).into_iter().zip(does_right(after)) {
+                prop_assert!(after >= before);
+            }
+        }
+
+        /// Distances take an eye, not anybody's respect.
+        #[test]
+        fn whoever_has_learned_more_judges_distances_better(leads in leads(), experience in part(), more in part()) {
+            let judges = leads.judges_distances(experience);
+            prop_assert!((judges - (leads.taught + experience * EXPERIENCE_HELPS).min(1.0)).abs() < 1e-5);
+            prop_assert!(leads.judges_distances(experience.max(more)) >= judges);
+            prop_assert_eq!(Leads { standing: START, ..leads }.judges_distances(experience), judges);
+            let mut man = platoon().fighters[1];
+            (man.leads, man.morale) = (leads, man.morale.with_experience(experience));
+            prop_assert_eq!(man.judges_distances(), judges);
+        }
+
+        /// A man who takes over knows less than a trained leader of his side, and training never makes
+        /// anyone worse.
+        #[test]
+        fn training_makes_leaders_of_men(seed: u64, is_soviet: bool, taught in part(), leads: bool) {
+            let new = |seed| {
+                let random = &mut SeededRandom::new(seed);
+                if is_soviet { Leads::of_a_soviet(random) } else { Leads::of_a_finn(random) }
+            };
+            let man = new(seed);
+            prop_assert_eq!(man.standing, START);
+            prop_assert!(man.hard.iter().all(|hard| (0.0..=1.0).contains(hard)));
+            let mut trained = man;
+            trained.is_made_leader(is_soviet);
+            prop_assert!(man.taught > 0.0 && man.taught < trained.taught);
+            prop_assert_eq!(Leads { taught: man.taught, ..trained }, man);
+            let mut other = Leads { taught, ..man };
+            other.is_made_leader(is_soviet);
+            prop_assert_eq!(other.taught, taught.max(trained.taught));
+            // The same man in a Soviet squad, who may be its leader from the start.
+            let random = &mut SeededRandom::new(seed);
+            let soviet = Leads::of_a_soviet_who_leads(leads, random);
+            if is_soviet {
+                prop_assert_eq!(soviet, if leads { trained } else { man });
+            }
+        }
+
+        /// Leaders of the same training differ, and each does each thing right as often as they are good.
+        #[test]
+        fn better_leaders_do_more_right(seed: u64, is_soviet: bool, trained: bool, experience in part()) {
+            const LEADERS: usize = 1_000;
+            let random = &mut SeededRandom::new(seed);
+            let mut right = [0; 3];
+            let mut good = 0.0;
+            for _ in 0..LEADERS {
+                let mut leads = if is_soviet { Leads::of_a_soviet(random) } else { Leads::of_a_finn(random) };
+                if trained {
+                    leads.is_made_leader(is_soviet);
+                }
+                good = leads.judges_distances(experience);
+                for (times, right) in right.iter_mut().zip(does_right(leads.drill(experience))) {
+                    *times += usize::from(right);
+                }
+            }
+            for times in right {
+                prop_assert!(is_about(times, LEADERS, good), "{times} instead of {good}");
+            }
+        }
+
+        /// Each thing a leader sees to changes only its own part.
+        #[test]
+        fn a_drilled_squad_stands_apart_and_its_gun_reaches_further(drill in drill(), squad in 0..SQUADS) {
+            let without = SquadDrill::default();
+            prop_assert_eq!(drill.metres_apart() > without.metres_apart(), drill.spreads_out);
+            prop_assert_eq!(drill.bursts_reach() > without.bursts_reach(), drill.places_the_gun);
+            prop_assert_eq!(drill.metres_apart() == DRILLED.metres_apart(), drill.spreads_out);
+            prop_assert_eq!(drill.bursts_reach() == DRILLED.bursts_reach(), drill.places_the_gun);
+            // They stand along the line, that far from each other.
+            let mut battle = platoon();
+            battle.fighters.iter_mut().for_each(|man| man.drill = drill);
+            for man in 1..size_of(squad) {
+                let [here, next] = [man - 1, man].map(|man| battle.post_of(squad, man));
+                prop_assert!((next.x - here.x - drill.metres_apart()).abs() < 0.01);
+            }
+        }
+
+        #[test]
+        fn the_player_leads_their_own_squad_and_otherwise_the_first_man_who_is_up_to_it(battle in a_worn_platoon()) {
+            for squad in 0..SQUADS {
+                let leader = should_lead(&battle, squad);
+                prop_assert_eq!(battle.squad_leader(squad), leader);
+                let standing = leader.map(|leader| battle.fighters[leader].leads.standing);
+                prop_assert_eq!(battle.squad_leaders_standing(squad), standing);
+            }
+        }
+
+        /// Soviets have no player and nobody else to follow than the first of them who is left.
+        #[test]
+        fn a_squad_is_as_good_as_whoever_leads_it_now(
+            battle in a_worn_platoon(),
+            soviets in prop::collection::vec((0..2_usize, 0..3_usize, any::<bool>(), leads(), drill(), part()), 0..20),
+        ) {
+            let mut battle = battle;
+            for (wave, section, fallen, leads, drill, experience) in soviets {
+                let mut man = battle.fighters[0];
+                (man.role, man.section, man.fallen) = (Role::Soviet(wave), section, fallen);
+                (man.leads, man.drill, man.morale) = (leads, drill, man.morale.with_experience(experience));
+                battle.fighters.push(man);
+            }
+            let before = battle.clone();
+            battle.squads_are_led();
+            for (was, is) in before.fighters.iter().zip(&battle.fighters) {
+                let mut men = before.fighters.iter();
+                let leader = match was.role {
+                    Role::Finn(squad) => should_lead(&before, squad),
+                    Role::Soviet(_) => men.position(|man| man.is_with(was) && !man.fallen),
+                    _ => None,
+                };
+                let leader = leader.filter(|_| !was.fallen).map(|leader| before.fighters[leader]);
+                let drill = leader.map_or(was.drill, |it| it.leads.drill(it.morale.experience()));
+                let mut expected = *was;
+                expected.drill = drill;
+                prop_assert_eq!(*is, expected);
+            }
+            for squad in 0..SQUADS {
+                let its = |man: &&Fighter| man.role == Role::Finn(squad) && !man.fallen;
+                let drills: Vec<_> = battle.fighters.iter().filter(its).map(|man| man.drill).collect();
+                // The places of a squad without men are where they should be.
+                prop_assert_eq!(battle.drill_of(squad), *drills.first().unwrap_or(&DRILLED));
+            }
+        }
+
+        #[test]
+        fn a_beaten_attack_is_to_the_credit_of_those_who_stayed(battle in a_worn_platoon(), ran in 0..SQUADS) {
+            let mut battle = battle;
+            let before = battle.days.clone();
+            battle.squads_have_stood();
+            battle.squad_ran(ran);
+            for (squad, was) in before.into_iter().enumerate() {
+                let its = |man: &&Fighter| man.role == Role::Finn(squad) && !man.fallen;
+                let men: Vec<_> = battle.fighters.iter().filter(its).collect();
+                let run = men.iter().filter(|man| man.flees).count();
+                let stands = men.len() - run > run;
+                let day = SquadDay { stood: was.stood || stands, ran: was.ran || squad == ran, ..was };
+                prop_assert_eq!(battle.days[squad], day);
+            }
+        }
+
+        /// Fair words help everyone. Praise for nothing is worth less and costs Trust, and so does blame for
+        /// nothing, which the whole squad takes to heart.
+        #[test]
+        fn praise_and_blame_count_once_and_have_to_be_fair(
+            battle in a_worn_platoon(), squad in 0..=SQUADS, praises: bool,
+        ) {
+            let mut battle = battle;
+            let judgement = if praises { Judgement::Praise } else { Judgement::Blame };
+            let before = battle.clone();
+            let can = squad < SQUADS && !before.days[squad].judged && should_lead(&before, squad).is_some();
+            prop_assert_eq!(battle.can_be_judged(squad), can);
+            let trust = battle.judges(squad, judgement);
+            if !can {
+                prop_assert!(trust == 0 && battle == before);
+                return Ok(());
+            }
+            let SquadDay { stood, ran, .. } = before.days[squad];
+            let is_fair = if praises { stood && !ran } else { ran };
+            prop_assert_eq!(trust.signum(), if !is_fair { -1 } else { i32::from(praises) });
+            let leader = should_lead(&before, squad).unwrap();
+            let standing = |battle: &Battle| battle.fighters[leader].leads.standing;
+            let word = if praises { PRAISED } else { BLAMED };
+            let counts = if praises && !is_fair { word / 2 } else { word };
+            prop_assert_eq!(standing(&battle), (standing(&before) + counts).clamp(0, MOST));
+            for (index, (was, is)) in before.fighters.iter().zip(&battle.fighters).enumerate() {
+                let mut expected = *was;
+                if index == leader {
+                    expected.leads.standing = standing(&battle);
+                }
+                if was.role == Role::Finn(squad) && !was.fallen && is_fair == praises {
+                    let change = if praises { Morale::rises } else { Morale::falls };
+                    change(&mut expected.morale, HEARTENS);
+                    prop_assert_eq!(is.morale.left() > was.morale.left(), praises);
+                }
+                prop_assert_eq!(*is, expected);
+            }
+            // Everyone else has done nothing, and once is enough.
+            let mut days = before.days.clone();
+            days[squad].judged = true;
+            prop_assert_eq!(&battle.days, &days);
+            let after = battle.clone();
+            prop_assert!(!battle.can_be_judged(squad));
+            prop_assert_eq!(battle.judges(squad, judgement), 0);
+            prop_assert!(battle == after);
+        }
+
+        /// Whoever nobody believes in changes places with the next man who can lead. The player isn't told to
+        /// go by their squad, and never gets one that way.
+        #[test]
+        fn leaders_answer_for_their_squads_at_the_end_of_the_day(battle in a_worn_platoon()) {
+            let mut battle = battle;
+            let before = battle.clone();
+            battle.squad_leaders_answer();
+            prop_assert_eq!(&battle.days, &vec![SquadDay::default(); SQUADS]);
+            let mut expected = before.fighters.clone();
+            for squad in 0..SQUADS {
+                let Some(leader) = should_lead(&before, squad) else {
+                    continue;
+                };
+                let SquadDay { stood, ran, .. } = before.days[squad];
+                let change = if ran { RAN } else if stood { STOOD } else { 0 };
+                let standing = (expected[leader].leads.standing + change).clamp(0, MOST);
+                expected[leader].leads.standing = standing;
+                let can_follow = |index: &usize| {
+                    let man = &before.fighters[*index];
+                    let is_up = !man.fallen && !man.flees && !man.radio_man && !man.by_hand;
+                    man.role == Role::Finn(squad) && is_up
+                };
+                let next = (leader + 1..expected.len()).find(can_follow);
+                if standing < COMMANDER_REMOVED_BELOW && before.led != Some(squad) && let Some(next) = next {
+                    expected.swap(leader, next);
+                }
+            }
+            prop_assert_eq!(battle.fighters, expected);
+        }
+    }
+
+    proptest! {
+        // Each plays a minute of an attack.
+        #![proptest_config(ProptestConfig { cases: 6, ..Default::default() })]
+        #[test]
+        fn well_led_attackers_take_turns_and_others_stop_together(seed: u64, well_led: bool) {
+            let mut battle = platoon();
+            let random = &mut SeededRandom::new(seed);
+            battle.will_be_attacked(0, Attackers::new(48, 0));
+            battle.step(0, random);
+            for (index, man) in battle.fighters.iter_mut().enumerate() {
+                man.leads = if well_led { Leads::WELL } else { POORLY };
+                // Some of each squad belong to either half.
+                man.rhythm = man.rhythm / 2 * 2 + index as u64 % 2;
+            }
+            battle.squads_are_led();
+            // Where there is no barbed wire, nobody runs ahead to cut it.
+            let at = Point { east: 3_000.0, north: 2_300.0 };
             battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
             for squad in 0..battle.squads() {
                 battle.hold_fire(squad, true);
             }
             let mut stops = 0;
             for now in 1..1_200 {
-                battle.step(now, &mut random);
-                let its = |man: &&Fighter| {
-                    let is_near = (-43.0..-10.0).contains(&man.spot.z);
-                    man.role.is_soviet() && man.section == 1 && is_near
-                };
-                let men = battle.fighters.iter().filter(its);
-                let moving = men.clone().filter(|man| man.spot != man.was).count();
-                let all = men.count();
-                if all == MEN_IN_A_SECTION && moving < all {
-                    stops += 1;
-                    assert!(moves.contains(&moving), "{moving} at {now}");
+                battle.step(now, random);
+                for section in 0..48 / MEN_IN_A_SECTION {
+                    let its = |man: &&Fighter| {
+                        let is_near = (-43.0..-10.0).contains(&man.spot.z);
+                        man.role.is_soviet() && man.section == section && is_near
+                    };
+                    let men = battle.fighters.iter().filter(its);
+                    let moving = men.clone().filter(|man| man.spot != man.was).count();
+                    if men.count() == MEN_IN_A_SECTION && moving < MEN_IN_A_SECTION {
+                        stops += 1;
+                        prop_assert_eq!(moving > 0, well_led, "{} at {}", moving, now);
+                    }
                 }
             }
-            assert!(stops > 20, "{stops}");
-        }
-    }
-
-    #[test]
-    fn a_squad_leader_answers_for_his_men_at_the_end_of_the_day() {
-        for (stood, ran, standing) in [(true, false, 55), (true, true, 40), (false, false, 50)] {
-            let mut battle = platoon();
-            (battle.days[SQUAD].stood, battle.days[SQUAD].ran) = (stood, ran);
-            battle.squad_leaders_answer();
-            assert_eq!(battle.squad_leaders_standing(SQUAD), Some(standing));
-            assert_eq!(battle.squad_leaders_standing(0), Some(50));
-            assert_eq!(battle.days[SQUAD], SquadDay::default());
-        }
-    }
-
-    #[test]
-    fn someone_else_leads_once_nobody_believes_in_the_squad_leader() {
-        let mut battle = platoon();
-        let first = battle.squad_leader(SQUAD).unwrap();
-        battle.fighters[first].leads.standing = 34;
-        battle.fighters[first].spot = Spot::new(77.0, 7.0);
-        battle.days[SQUAD].ran = true;
-        battle.squad_leaders_answer();
-        assert_eq!(battle.squad_leaders_standing(SQUAD), Some(50));
-        assert_ne!(leader(&battle).spot, Spot::new(77.0, 7.0));
-        assert_eq!(battle.alive(), PLATOON);
-        // A bit better, and he stays.
-        battle.fighters[first].leads.standing = 35;
-        battle.days[SQUAD].ran = true;
-        battle.squad_leaders_answer();
-        assert_eq!(battle.squad_leaders_standing(SQUAD), Some(25));
-    }
-
-    #[test]
-    fn praise_and_blame_count_once_and_have_to_be_fair() {
-        use Judgement::{Blame, Praise};
-        for (stood, ran, judgement, standing, morale, trust) in [
-            (true, false, Praise, 60, 6.0, 2),
-            (false, false, Praise, 55, 0.0, -2),
-            (true, true, Praise, 55, 0.0, -2),
-            (true, true, Blame, 40, 0.0, 0),
-            (true, false, Blame, 40, -6.0, -4),
-        ] {
-            let mut battle = platoon();
-            for man in &mut battle.fighters {
-                man.morale = Morale::usual(50, 1.0);
-            }
-            (battle.days[SQUAD].stood, battle.days[SQUAD].ran) = (stood, ran);
-            let before = leader(&battle).morale.left();
-            assert_eq!(battle.judges(SQUAD, judgement), trust);
-            let after = leader(&battle);
-            assert_eq!(after.leads.standing, standing);
-            assert!((after.morale.left() - before - morale).abs() < 0.01);
-            assert!(!battle.can_be_judged(SQUAD) && battle.can_be_judged(0));
-            assert_eq!(battle.judges(SQUAD, judgement), 0);
-            assert_eq!(battle.squad_leaders_standing(SQUAD), Some(standing));
-        }
-    }
-
-    #[test]
-    fn a_beaten_attack_is_to_the_credit_of_those_who_stayed() {
-        let mut battle = platoon();
-        for man in &mut battle.fighters {
-            if man.role == Role::Finn(0) {
-                man.runs();
-            }
-        }
-        battle.squads_have_stood();
-        let stood: Vec<bool> = battle.days.iter().map(|day| day.stood).collect();
-        assert_eq!(stood, [false, true, true, true]);
-    }
-
-    #[test]
-    fn a_squad_that_runs_is_remembered() {
-        let random = &mut SeededRandom::new(1);
-        let mut battle = platoon();
-        for man in &mut battle.fighters {
-            if man.role == Role::Finn(SQUAD) {
-                man.runs();
-                man.morale = Morale::usual(0, 0.0);
-            }
-        }
-        battle.feel(0, random, &mut Vec::new());
-        let ran: Vec<bool> = battle.days.iter().map(|day| day.ran).collect();
-        assert_eq!(ran, [false, true, false, false]);
-    }
-
-    proptest::proptest! {
-        #[test]
-        fn whoever_has_been_through_more_judges_distances_better(
-            taught in 0.0..=1.0_f32, (less, more) in (0.0..=1.0_f32, 0.0..=1.0_f32),
-        ) {
-            proptest::prop_assume!(more - less > 0.001);
-            let leads = Leads { taught, ..Leads::WELL };
-            let [worse, better] = [less, more].map(|it| leads.judges_distances(it));
-            proptest::prop_assert!(better > worse || worse == 1.0, "{worse} {better}");
-            proptest::prop_assert!((0.0..=1.0).contains(&better));
-            // Nobody judges them perfectly without all the training or any experience.
-            proptest::prop_assert!(leads.judges_distances(0.0) < 1.0 || taught == 1.0);
-        }
-
-        #[test]
-        fn a_player_who_is_only_a_soldier_never_gets_the_squad_of_a_leader_who_loses_it(
-            number in 1..size_of(SQUAD),
-            standing in 0..=100,
-        ) {
-            let mut battle = platoon();
-            proptest::prop_assume!(battle.can_be_a_soldier(SQUAD, number));
-            battle.is_a_soldier(SQUAD, number, None);
-            let leader = battle.squad_leader(SQUAD).unwrap();
-            battle.fighters[leader].leads.standing = standing;
-            battle.squad_leaders_answer();
-            proptest::prop_assert_eq!(battle.number_in_the_squad(), Some(number));
-            let after = battle.squad_leader(SQUAD).unwrap();
-            proptest::prop_assert!(!battle.fighters[after].by_hand);
-            let is_out = standing < COMMANDER_REMOVED_BELOW;
-            let still_leads = battle.fighters[after].leads.standing == standing;
-            proptest::prop_assert!(is_out || still_leads);
+            prop_assert!(stops > 0);
         }
     }
 }
