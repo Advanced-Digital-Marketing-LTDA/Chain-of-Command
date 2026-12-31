@@ -60,7 +60,8 @@ impl Front {
     }
 
     /// The player is this one in this division from now on. In another division, they are there within a
-    /// minute of the War. If too few men are left of the platoon by then, they join the strongest one.
+    /// minute of the War. If this one can't be played any more by then, they are someone with the same Post
+    /// in the strongest platoon that has one, or the general if nobody else is left.
     pub fn take_in(&mut self, division: usize, seat: Seat) {
         assert!(self.can_take_in(division, seat), "there is someone to be");
         let Some(own) = self.division().filter(|own| *own != division) else {
@@ -71,18 +72,41 @@ impl Front {
             self.take(Seat::BranchGeneral);
         }
         self.goes_over_to(own, division);
-        if seat != Seat::BranchGeneral {
-            self.take(if self.can_take(seat) {
-                seat
-            } else {
-                let (unit, index) = self.sector.strongest_platoon();
-                match seat {
-                    Seat::Squad(..) => Seat::Squad(unit, index, 0),
-                    Seat::Soldier(..) => Seat::Soldier(unit, index, 1, 1),
-                    _ => Seat::Platoon(unit, index),
-                }
-            });
+        if seat != Seat::BranchGeneral
+            && let Some(seat) = self.someone_like(seat)
+        {
+            self.take(seat);
         }
+    }
+
+    /// This one, if the player can be them, or else someone with the same Post in the strongest platoon
+    /// that has one.
+    fn someone_like(&self, seat: Seat) -> Option<Seat> {
+        if self.can_take(seat) {
+            return Some(seat);
+        }
+        let companies = self.sector.units().iter().enumerate();
+        let platoons = companies.flat_map(|(unit, company)| {
+            let platoons = company.platoons().iter().enumerate();
+            platoons.map(move |(index, platoon)| ((unit, index), platoon.everyone()))
+        });
+        let has_one = platoons.filter_map(|((unit, index), men)| {
+            let squads = 0..SQUADS;
+            let seat = match seat {
+                Seat::BranchGeneral => None,
+                Seat::Platoon(..) => Some(Seat::Platoon(unit, index)),
+                Seat::Squad(..) => squads
+                    .map(|squad| Seat::Squad(unit, index, squad))
+                    .find(|seat| self.can_take(*seat)),
+                Seat::Soldier(..) => squads
+                    .filter_map(|squad| self.a_soldier_to_take((unit, index), squad))
+                    .next(),
+            };
+            let seat = seat.filter(|seat| self.can_take(*seat))?;
+            Some((men, seat))
+        });
+        let strongest = has_one.max_by_key(|(men, _)| *men);
+        strongest.map(|(_, seat)| seat)
     }
 
     /// The Division General of one division becomes that of another one.
@@ -128,6 +152,8 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use std::mem::discriminant;
+
     use proptest::prelude::*;
 
     use crate::whole_front::MEETS_EVERY;
@@ -203,6 +229,26 @@ mod tests {
                 prop_assert_eq!(there, Some(others.next_meeting()));
                 prop_assert!(others.next_meeting() - front.sector().steps() <= MEETS_EVERY);
             }
+        }
+
+        #[test]
+        fn whoever_cannot_be_played_is_replaced_by_someone_with_the_same_post(
+            seed: u64, seat in a_seat(), fallen in prop::collection::vec(a_seat(), 0..200),
+        ) {
+            prop_assume!(seat != Seat::BranchGeneral);
+            let mut front = front(seed, 0, Post::BranchGeneral);
+            // The strongest platoon has lost its leaders, too.
+            let (unit, index) = front.sector.strongest_platoon();
+            front.fell_today = fallen;
+            front.fell_today.push(seat);
+            front.fell_today.extend([
+                Seat::Platoon(unit, index),
+                Seat::Squad(unit, index, 0),
+                Seat::Soldier(unit, index, 1, 1),
+            ]);
+            let found = front.someone_like(seat);
+            prop_assert!(found.is_some_and(|it| front.can_take(it)));
+            prop_assert!(found.is_some_and(|it| discriminant(&it) == discriminant(&seat)));
         }
 
         #[test]

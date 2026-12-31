@@ -1061,22 +1061,23 @@ impl Unit {
     }
 
     /// So many of the men whom a platoon had before have fallen. Its radio man can be among them. The
-    /// radio is with the platoon that led the company.
+    /// radio is with the platoon that led the company. Returns whether the radio man was among them.
     pub(crate) fn loses(
         &mut self,
         index: usize,
         (fallen, before): (usize, usize),
         random: &mut SeededRandom,
-    ) {
+    ) -> bool {
         let led = self.leading_among(|it| it == index || self.platoons[it].men > 0) == index;
         let platoon = &mut self.platoons[index];
         if fallen == 0 || !platoon.radio_man || !random.chance(fallen as f32 / before as f32) {
-            return;
+            return false;
         }
         platoon.radio_man = false;
         if led && random.chance(RADIO_IS_HIT_TOO) {
             self.radio_is_broken = true;
         }
+        true
     }
 
     /// The men it has left and those it has lost, as far as Headquarters knows. The Roll Call at
@@ -1370,7 +1371,9 @@ mod tests {
                 prop_assert_eq!(unit.asks_for_radio(Lines { now, cut_wires: &[] }), None);
             }
             // All of its radio men fall, and it asks for whatever is missing.
-            (0..PLATOONS).for_each(|index| unit.loses(index, (40, 40), random));
+            for index in 0..PLATOONS {
+                unit.loses(index, (40, 40), random);
+            }
             prop_assert!(!unit.radio_works(now));
             let help = unit.asks_for_radio(Lines { now, cut_wires: &[] });
             prop_assert!(help.is_some_and(RadioHelp::brings_a_man));
@@ -1432,13 +1435,14 @@ mod tests {
         for seed in 0..200 {
             let random = &mut SeededRandom::new(seed);
             let mut unit = on_the_radio();
-            unit.loses(2, (0, 40), random);
+            assert!(!unit.loses(2, (0, 40), random));
             assert!(unit.platoons[2].radio_man);
-            unit.loses(0, (40, 40), random);
+            assert!(unit.loses(0, (40, 40), random));
             assert!(!unit.platoons[0].radio_man && unit.platoons[2].radio_man);
             // The radio isn't with that platoon.
             assert_eq!(carrier(&unit, 5), Carrier::Radio);
-            unit.loses(2, (10, 40), random);
+            let is_lost = unit.loses(2, (10, 40), random);
+            assert_eq!(is_lost, !unit.platoons[2].radio_man);
             lost += usize::from(!unit.platoons[2].radio_man);
             hit += usize::from(unit.radio_is_broken);
             assert!(unit.platoons[2].radio_man || carrier(&unit, 5) == Carrier::Runner);

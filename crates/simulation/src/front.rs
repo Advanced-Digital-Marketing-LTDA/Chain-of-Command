@@ -1187,8 +1187,8 @@ impl Front {
         } else if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.tell_the_sector();
             self.is_supplied(&mut alerts);
-            self.notices_soviets(&mut alerts);
             self.meets_soviets(&mut alerts);
+            self.notices_soviets(&mut alerts);
             self.follows_orders();
             if self.is_led_by_the_ai() {
                 self.the_ai_leads_on();

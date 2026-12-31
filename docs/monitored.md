@@ -17,7 +17,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.commander.mastery`: DayBegins
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].men`: Fares, Joins, WaitsBehind
-- `sector.army.groups[].tanks`: Fares, Joins, WaitsBehind
+- `sector.army.groups[].tanks`: Fares, Joins, TanksBreakDown, WaitsBehind
 - `sector.army.leaders`: DayBegins
 - `sector.army.prisoners`: Surrenders
 - `sector.army.tactics.feints`: DayBegins

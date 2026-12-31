@@ -275,10 +275,13 @@ impl Sector {
         let killed = platoon.is_shelled(full, ground, &mut self.random);
         platoon.morale.loses(killed, before);
         platoon.morale.is_shelled();
-        company.loses(index, (killed, before), &mut self.random);
+        let had_the_radio = company.loses(index, (killed, before), &mut self.random);
         self.falls(which, killed);
         let because = self.shells_of_tanks(which, group);
         self.platoon_fares(which, &because);
+        if had_the_radio {
+            self.a_radio_man_falls(unit);
+        }
     }
 
     /// Any place where a shell from there can fall that is meant for this platoon.

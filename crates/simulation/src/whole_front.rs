@@ -253,6 +253,10 @@ fn pairs(sectors: usize) -> impl Iterator<Item = (usize, usize)> {
 fn soviets_go_over(sectors: &mut [&mut Sector]) {
     let prey: Vec<Vec<Prey>> = sectors.iter().map(|sector| sector.prey()).collect();
     for (from, to) in pairs(sectors.len()) {
+        // Nobody goes to or from where it is all over.
+        if [from, to].iter().any(|it| sectors[*it].winner().is_some()) {
+            continue;
+        }
         for group in sectors[from].who_goes_over(&prey[from], &prey[to]) {
             let gone = sectors[from].goes_over(group, to);
             sectors[to].comes_over(from, gone);
@@ -326,6 +330,8 @@ mod tests {
     use super::*;
     use crate::Unit;
     use crate::day::DAY;
+    use crate::sector::Victory;
+    use crate::soviets::Doing;
     use crate::terrain::Point;
 
     /// So many Sectors on the same ground, and a crew of this many for them.
@@ -393,7 +399,41 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn every_sector_meets_every_other_one_once(sectors in 0..12_usize) {
+            let mut all: Vec<_> = pairs(sectors).collect();
+            prop_assert!(all.iter().all(|(one, other)| one != other && one.max(other) < &sectors));
+            all.sort();
+            all.dedup();
+            prop_assert_eq!(all.len(), sectors * sectors.saturating_sub(1));
+        }
+    }
+
+    proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn soviets_go_over_only_between_sectors_that_are_not_over(
+            seed: u64, over in prop::sample::subsequence(vec![0, 1], 0..=2),
+        ) {
+            let mut both = [0, 1].map(|_| Sector::at(Land::summa(), seed));
+            // Nobody but a group is in the first one, right beside a platoon of the second one.
+            let there = both[1].prey()[0].at;
+            for unit in &mut both[0].units {
+                unit.platoons.iter_mut().for_each(|platoon| platoon.men = 0);
+            }
+            let group = &mut both[0].army.groups[0];
+            group.at = there;
+            (group.doing, group.fights, group.is_busy) = (Doing::Attacking, false, false);
+            for sector in &over {
+                both[*sector].won = Some((Side::Finns, Victory::Points));
+            }
+            let groups = both[1].army.groups.len();
+            let [one, other] = &mut both;
+            soviets_go_over(&mut [one, other]);
+            prop_assert_eq!(both[0].army.groups[0].is_there(), !over.is_empty());
+            prop_assert_eq!(both[1].army.groups.len() > groups, over.is_empty());
+        }
 
         #[test]
         fn a_point_is_lost_once_and_only_when_the_soviets_take_it(

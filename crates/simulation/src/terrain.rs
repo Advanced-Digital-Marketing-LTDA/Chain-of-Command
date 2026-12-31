@@ -599,7 +599,7 @@ impl Terrain {
     }
 
     /// Where the Staff puts the platoons of a company that is sent here: in a prepared trench
-    /// if there is one, or else among trees or houses.
+    /// if there is one, or else among trees or houses. Nobody is put on water.
     pub(crate) fn positions(&self, place: Place) -> [Point; PLATOONS] {
         let middle = Point::from(place);
         let trenches = self.known.trenches.iter().zip(&self.known.around_trenches);
@@ -628,7 +628,7 @@ impl Terrain {
                     east: middle.east + from_the_middle * BETWEEN_PLATOONS,
                     ..middle
                 };
-                self.cover_near(self.within(spot))
+                self.shore(self.cover_near(self.within(spot)), 0)
             }),
         }
     }

@@ -16,7 +16,7 @@ The War starts on 30 November 1939 with every Finnish division on the Isthmus, e
 | 10th | Viljo Kauppila | Group Metsäpirtti, 3 companies | 11,315 men, 70 tanks |
 
 - **The player** picks a division, a Post, and whether to begin in the main line or in the covering group.
-- **Any other character:** they can go over to any Finnish character in any division at any time. They are there within a minute of the War. The division they leave goes on under its AI general, and whoever they were there waits for them.
+- **Any other character:** they can go over to any Finnish character in any division at any time. They are there within a minute of the War. If this one can't be played any more by then, they are someone with the same Post in the strongest platoon that has one. The division they leave goes on under its AI general, and whoever they were there waits for them.
 - **At most 6,000 Soviets** come at a division at a time. The others wait behind them.
 
 ## Covering groups
@@ -44,7 +44,7 @@ The roads and trenches, the Strategic Points, the starting places, the units and
 They meet once in every minute of the War:
 
 - **Seeing:** each learns who is within 2 km of its own people. Finns see and report Soviets there, and Soviets see Finns. Those men count when it is decided who holds a place, who is cut off, and whether shells would hit their own side.
-- **Moving:** Soviets who attack go over to another Sector if its Finns are the nearest ones within 1 km, and at least 200 m nearer than any other. A group takes its men, tanks, Morale and Supply along.
+- **Moving:** Soviets who attack go over to another Sector if its Finns are the nearest ones within 1 km, and at least 200 m nearer than any other. A group takes its men, tanks, Morale and Supply along. Nobody goes to or from a Sector that is won.
 - **Around the player:** Soviets within 1,300 m of the player's platoon belong to the player's Sector, so everyone there is real.
 - **A lost Strategic Point** anywhere slows the clock, and the player is told which one it was.
 

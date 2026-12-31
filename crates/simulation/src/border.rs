@@ -130,7 +130,7 @@ impl Sector {
             return Vec::new();
         };
         let groups = self.army.groups.iter().enumerate();
-        let near = groups.filter(|(_, group)| there.is_near(group.at, GOES_FOR));
+        let near = groups.filter(|(_, group)| there.is_near(group.at, CLOSE_TO_THE_PLAYER));
         let going = near
             .filter(|(_, group)| group.can_change_over() && belongs_there(group.at, own, theirs));
         going.map(|(number, _)| number).collect()
@@ -313,6 +313,29 @@ mod tests {
             }
             let goes = sector.who_goes_over(&[], &theirs).contains(&index);
             prop_assert_eq!(goes, holds == 0);
+        }
+
+        #[test]
+        fn everyone_goes_over_who_belongs_there(
+            seed: u64, which in any::<prop::sample::Index>(), away in somewhere(), own in finns(),
+            by_the_player: bool,
+        ) {
+            let mut sector = Sector::at(Land::summa(), seed);
+            let index = which.index(sector.army.groups.len());
+            let group = &mut sector.army.groups[index];
+            (group.doing, group.fights, group.is_busy) = (Doing::Attacking, false, false);
+            let at = group.at;
+            let from_the_group = |by: Point| Point {
+                east: at.east + by.east,
+                north: at.north + by.north,
+            };
+            let theirs = [Prey { at: from_the_group(away), by_the_player }];
+            let own: Vec<Prey> = own
+                .iter()
+                .map(|it| Prey { at: from_the_group(it.at), by_the_player: false })
+                .collect();
+            let goes = sector.who_goes_over(&own, &theirs).contains(&index);
+            prop_assert_eq!(goes, belongs_there(at, &own, &theirs));
         }
 
         #[test]

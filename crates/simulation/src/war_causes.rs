@@ -287,10 +287,9 @@ impl War {
             let Who::Company(unit) = self.trace.company() else {
                 unreachable!("a platoon belongs to a company");
             };
-            let losses = Thing::Losses(unit);
             because.extend(
                 self.trace
-                    .why_all([Thing::Radio(platoon), losses, Thing::Day]),
+                    .why_all([Thing::Losses(unit), Thing::RadioMen(unit)]),
             );
             let id = self.happens(platoon, What::RadioIsLost, because);
             self.trace.is_because(lost, [id]);

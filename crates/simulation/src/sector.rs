@@ -282,7 +282,7 @@ pub struct Sector {
     relations: Relations,
     verdict: Option<Verdict>,
     ending: Option<Ending>,
-    won: Option<(Side, Victory)>,
+    pub(crate) won: Option<(Side, Victory)>,
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
@@ -1304,7 +1304,9 @@ impl Sector {
         let began = self.fight_begins((unit, index), attacker, what);
         self.platoon_fares((unit, index), &[began]);
         let company = &mut self.units[unit];
-        company.loses(index, (fallen, before), &mut self.random);
+        if company.loses(index, (fallen, before), &mut self.random) {
+            self.a_radio_man_falls(unit);
+        }
         self.falls((unit, index), fallen);
         let company = &mut self.units[unit];
         if company.stance == Stance::Withdrawing {
@@ -1366,9 +1368,12 @@ impl Sector {
         }
         platoon.men -= 1;
         platoon.morale.loses(1, before);
-        company.loses(index, (1, before), &mut self.random);
+        let had_the_radio = company.loses(index, (1, before), &mut self.random);
         self.dead.lie_at(Side::Finns, [fell]);
         self.platoon_fares((unit, index), because);
+        if had_the_radio {
+            self.a_radio_man_falls(unit);
+        }
     }
 
     /// The man in this place among those who are left of a group has fallen here.
@@ -1541,7 +1546,9 @@ impl Sector {
                 }
                 let platoon = &self.units[unit].platoons[index];
                 let is_empty = platoon.men == 0 && before > fallen;
-                self.units[unit].loses(index, (fallen, before), &mut self.random);
+                if self.units[unit].loses(index, (fallen, before), &mut self.random) {
+                    self.a_radio_man_falls(unit);
+                }
                 self.falls((unit, index), fallen);
                 if !self.platoon((unit, index)).by_hand && watched.is_none() {
                     self.soviets_fall(group, soviets_fallen);
@@ -1861,16 +1868,19 @@ impl Sector {
                 }
             }
             for (index, killed) in killed_here.into_iter().enumerate() {
-                unit.loses(index, killed, &mut self.random);
-                fell.push(((number, index), killed.0));
+                let had_the_radio = unit.loses(index, killed, &mut self.random);
+                fell.push(((number, index), killed.0, had_the_radio));
             }
             let fallen: usize = killed_here.iter().map(|(killed, _)| killed).sum();
             unit.hit_by_our_guns += fallen;
             self.guns.finns_hit += fallen;
         }
-        for (which, fallen) in fell {
+        for (which, fallen, had_the_radio) in fell {
             self.falls(which, fallen);
             self.platoon_fares(which, &[fires]);
+            if had_the_radio {
+                self.a_radio_man_falls(which.0);
+            }
         }
         for which in hit {
             self.trace.is_also_because(Thing::Fight(who(which)), fires);
@@ -2478,7 +2488,9 @@ impl Sector {
         let platoon = &mut self.units[unit].platoons[index];
         platoon.at = at;
         platoon.men = battle.alive();
+        let had_the_radio = platoon.radio_man;
         platoon.radio_man = battle.radio_man_stands();
+        let falls = had_the_radio && !platoon.radio_man;
         if platoon.radio_man {
             platoon.on_the_radio = battle.on_the_radio();
         }
@@ -2495,6 +2507,9 @@ impl Sector {
         }
         let because = self.what_happened_to((unit, index));
         self.platoon_fares((unit, index), &because);
+        if falls {
+            self.a_radio_man_falls(unit);
+        }
     }
 
     /// So many are left of those who will attack the player's platoon.
@@ -2807,6 +2822,9 @@ fn lost_bunker_of(unit: &Unit, lost: &[(Point, usize)]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+
     use super::*;
     use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
@@ -3145,6 +3163,41 @@ mod tests {
         assert!(!follows(400.0, 450.0, true));
         assert!(!follows(200.0, 300.0, true));
         assert!(!follows(1_500.0, 300.0, true));
+    }
+
+    proptest! {
+        #[test]
+        fn a_side_wins_once_it_holds_every_major_point_of_the_other(
+            finnish in vec(any::<bool>(), Land::summa().points.len()),
+            all_of in prop::option::of(prop_oneof![Just(Side::Finns), Just(Side::Soviets)]),
+        ) {
+            let mut sector = Sector::new(1);
+            let points = &Land::summa().points;
+            // One side may have lost everything, however the rest is divided.
+            let holder = |point: usize| match all_of {
+                Some(side) if points[point].belongs_to == side => match side {
+                    Side::Finns => Side::Soviets,
+                    Side::Soviets => Side::Finns,
+                },
+                _ if finnish[point] => Side::Finns,
+                _ => Side::Soviets,
+            };
+            for (point, its) in points.iter().enumerate() {
+                let place = Point::from(its.place);
+                sector.holders.change(|side, at, _| side == holder(point) && at == place);
+            }
+            let holds_a_major = |side: Side| {
+                (0..points.len()).any(|it| {
+                    points[it].is_major && points[it].belongs_to == side && holder(it) == side
+                })
+            };
+            let expected = match [Side::Finns, Side::Soviets].map(holds_a_major) {
+                [false, _] => Some((Side::Soviets, Victory::Points)),
+                [true, false] => Some((Side::Finns, Victory::Points)),
+                [true, true] => None,
+            };
+            prop_assert_eq!(sector.wins(), expected);
+        }
     }
 
     #[test]

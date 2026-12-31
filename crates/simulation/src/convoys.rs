@@ -80,9 +80,10 @@ enum Doing {
     Returning,
 }
 
-/// Someone whom no truck could get to and back when the Staff last looked.
+/// Someone whom no truck from this depot could get to and back when the Staff last looked.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct NoWay {
+    depot: usize,
     side: Side,
     to: To,
     until: u64,
@@ -797,7 +798,8 @@ impl Sector {
 
     /// Returns whether there was anything to send.
     fn sends_truck(&mut self, truck: usize, side: Side) -> bool {
-        let depot = self.convoys.depots[self.convoys.trucks[truck].depot];
+        let from = self.convoys.trucks[truck].depot;
+        let depot = self.convoys.depots[from];
         let mut needs = self.needs_of(side);
         for need in &mut needs {
             let (goods, men) = self.convoys.underway(side, need);
@@ -813,12 +815,13 @@ impl Sector {
             if load < 1.0 || load < WORTH_A_TRIP && shortage <= 1.0 - RUNS_SHORT_BELOW {
                 continue;
             }
-            let had_no_way = |it: &NoWay| (it.side, it.to) == (side, need.to);
+            let had_no_way = |it: &NoWay| (it.depot, it.side, it.to) == (from, side, need.to);
             if self.convoys.no_way.iter().any(had_no_way) {
                 continue;
             }
             let way = self.way_for_a_truck(side, depot.at, need.at);
             let looks_again = NoWay {
+                depot: from,
                 side,
                 to: need.to,
                 until: self.steps + LOOKS_AGAIN_AFTER,
@@ -841,7 +844,7 @@ impl Sector {
                 self.convoys.no_way.push(looks_again);
                 continue;
             }
-            let depot = &mut self.convoys.depots[self.convoys.trucks[truck].depot];
+            let depot = &mut self.convoys.depots[from];
             depot.goods -= goods;
             depot.goods[Good::Fuel] -= burns;
             depot.men -= men;
@@ -1042,6 +1045,8 @@ fn takes_metres(mut from: Point, way: &[Point]) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::trace::What;
     use crate::{Claim, Group, SectorCommand};
@@ -1173,6 +1178,27 @@ mod tests {
             );
             drive_on(&mut sector, 1);
             assert_eq!(sector.trucks()[0].to, To::Unit(first));
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// Whom one depot can't get to can still be supplied from another one.
+        #[test]
+        fn a_depot_without_fuel_does_not_hold_up_another_one(unit in 0..RESERVE) {
+            let mut sector = quiet(None);
+            let truck = own_trucks(&sector)[0].clone();
+            let mut other = sector.convoys.depots[truck.depot];
+            other.goods[Good::Fuel] += 100.0;
+            sector.convoys.depots[truck.depot].goods[Good::Fuel] = 0.0;
+            sector.convoys.depots.push(other);
+            let from = sector.convoys.depots.len() - 1;
+            sector.convoys.trucks = vec![truck.clone(), Truck { depot: from, ..truck }];
+            has_nothing(&mut sector, unit);
+            sector.runs_the_convoys();
+            let went = [0, 1].map(|it| sector.convoys.trucks[it].doing != Doing::Waiting);
+            prop_assert_eq!(went, [false, true]);
         }
     }
 
