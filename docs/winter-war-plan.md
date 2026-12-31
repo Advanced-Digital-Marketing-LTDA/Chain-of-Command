@@ -94,6 +94,8 @@ Built. [First person](first-person.md#the-soldier) has the rules for the Soldier
 
 They change how men and tanks fight, so they come before the war is built on that. Task: COC-87, with these three under it.
 
+Built. [First person](first-person.md#bullet-drop) has the rules for bullets, and [Skill and experience](skill-and-experience.md#skills) those for jobs.
+
 **Done when:** each works at every Post it touches.
 
 ### 5. The ground of the Isthmus

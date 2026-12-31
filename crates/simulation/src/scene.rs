@@ -89,10 +89,11 @@ pub struct Standing {
     pub stance: Stance,
 }
 
-/// A bullet of the player's has hit one of the Soviets who don't fight their platoon.
+/// A bullet of the player's has hit someone who is in no fight man by man.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
-    /// Which group he is from, and his place in its ranks.
+    pub side: Side,
+    /// Which group or platoon he is from, and his place in its ranks.
     pub number: usize,
     pub place: usize,
     pub at: Point,
@@ -225,7 +226,9 @@ impl Formation {
 
     /// Every third tank is a T-28.
     pub fn model_of(&self, tank: usize) -> Model {
-        if (self.number + tank).is_multiple_of(3) {
+        if self.side == Side::Finns {
+            Model::Vickers
+        } else if (self.number + tank).is_multiple_of(3) {
             Model::T28
         } else {
             Model::T26
@@ -242,6 +245,7 @@ impl Formation {
     /// One of its men is hit.
     pub(crate) fn hit(&self, man: usize) -> Hit {
         Hit {
+            side: self.side,
             number: self.number,
             place: self.place_in_the_ranks(man),
             at: self.place_of(man),
@@ -464,6 +468,22 @@ impl TheDead {
 }
 
 impl Sector {
+    /// How a lent tank company stands or goes.
+    pub(crate) fn formation_of_tanks(&self, company: usize) -> Formation {
+        let its = &self.tank_companies[company];
+        let next = its.way.last();
+        Formation {
+            tanks: its.tanks,
+            faces: next.map_or(SOUTH, |next| Site::bearing(its.at, *next)),
+            ..Formation::of(Side::Finns, self.number_of_tanks(company), 0, its.at)
+        }
+    }
+
+    /// The tank companies that aren't lost, by their numbers.
+    pub(crate) fn tanks_left(&self) -> impl Iterator<Item = usize> {
+        (0..self.tank_companies.len()).filter(|it| self.tank_companies[*it].tanks > 0)
+    }
+
     /// How the platoon stands or goes.
     pub(crate) fn formation_of(&self, (unit, index): (usize, usize)) -> Formation {
         let platoon = self.platoon((unit, index));
@@ -637,6 +657,7 @@ impl Sector {
             platoon.men > 0 && !platoon.by_hand && !platoon.is_watched()
         });
         let mut all: Vec<_> = finns.map(|which| self.formation_of(which)).collect();
+        all.extend(self.tanks_left().map(|it| self.formation_of_tanks(it)));
         let by_hand = self.every_platoon().map(|which| self.platoon(which));
         let by_hand = by_hand.filter(|platoon| platoon.by_hand || platoon.is_watched());
         let met = by_hand.filter_map(|platoon| platoon.fight.as_ref().map(|fight| fight.group));

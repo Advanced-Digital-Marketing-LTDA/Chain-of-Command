@@ -29,7 +29,6 @@ const RECOVERS := 0.05
 const BANDAGES_AT := -0.5
 ## How far off the player can point at the ground, in metres.
 const POINTS_UP_TO := 600.0
-const PUFF_LASTS := 0.6
 ## In metres.
 const STEP := 0.98
 ## In seconds, for each round that is loaded without a clip.
@@ -41,8 +40,6 @@ var over_the_sights := false
 var through_binoculars := false
 
 var _rifle := Rifle.new()
-var _puff := MeshInstance3D.new()
-var _since_struck := INF
 var _since_fired := INF
 var _eyes := 0.0
 var _drifted := 0.0
@@ -59,18 +56,6 @@ func _init() -> void:
 	far = 900.0
 	fov = SEES
 	add_child(_rifle)
-	var snow := SphereMesh.new()
-	snow.radius = 0.25
-	snow.height = 0.5
-	snow.radial_segments = 6
-	snow.rings = 3
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color(0.95, 0.96, 1.0)
-	snow.material = white
-	_puff.mesh = snow
-	_puff.top_level = true
-	_puff.hide()
-	add_child(_puff)
 
 
 ## Looks where the player faces.
@@ -81,7 +66,6 @@ func begin(war: WarSession) -> void:
 	through_binoculars = false
 	_eyes = war.player_eyes()
 	_was = war.player_spot()
-	_since_struck = INF
 	make_current()
 
 
@@ -96,8 +80,7 @@ func turn(by: Vector2) -> void:
 func fire(war: WarSession) -> void:
 	if through_binoculars:
 		return
-	var struck := war.fire(rotation.y, rotation.x, over_the_sights)
-	if struck.is_empty():
+	if not war.fire(rotation.y, rotation.x, over_the_sights):
 		return
 	_rifle.kick()
 	sounded.emit("rifle" if _rifle.has_a_bolt() else "round")
@@ -105,8 +88,6 @@ func fire(war: WarSession) -> void:
 		sounded.emit("bolt")
 	_since_fired = 0.0
 	_recoiled += RECOILS if war.is_automatic() else 0.0
-	_puff.position = struck[0]
-	_since_struck = 0.0
 
 
 ## Throws a grenade along the middle of the view. The higher it is, the further the grenade flies.
@@ -143,7 +124,6 @@ func show_war(war: WarSession, delta: float) -> void:
 	if not war.is_paused():
 		_drifted += delta * DRIFTS_FAST
 		_since_fired += delta
-		_since_struck += delta
 	var drifts := war.goes_astray(true) * DRIFTS
 	var drift := Vector2(sin(_drifted * 1.3), sin(_drifted * 2.1 + 1.0)) * drifts
 	var kicked := KICKS_UP * maxf(0.0, 1.0 - _since_fired / KICKS_FOR)
@@ -163,8 +143,6 @@ func show_war(war: WarSession, delta: float) -> void:
 	var moves := 0.0 if war.is_paused() else delta
 	_rifle.show_it(moves, over_the_sights, war.seconds_until_ready(), Vector2(bob, absf(bob)) * 0.4)
 	_hear_the_loading(war)
-	_puff.visible = _since_struck < PUFF_LASTS
-	_puff.scale = Vector3.ONE * (0.4 + 2.0 * minf(_since_struck, PUFF_LASTS))
 
 
 ## A magazine and a clip are heard once, single rounds one by one.

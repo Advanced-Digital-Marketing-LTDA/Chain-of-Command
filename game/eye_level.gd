@@ -90,7 +90,7 @@ func _rounds(war: WarSession) -> String:
 		carries = "%s, no rounds left" % WarText.ARMS[war.arm()]
 	if war.grenades():
 		carries += ", " + WarText.grenades(war.grenades())
-	return carries
+	return carries + "\nSights set to %d m" % war.sight()
 
 
 func _wounds(war: WarSession) -> String:

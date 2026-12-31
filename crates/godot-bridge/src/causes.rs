@@ -35,6 +35,7 @@ fn name(who: Who) -> String {
             let platoon = name(Who::Platoon(unit, platoon));
             format!("{} Squad, {platoon}", ordinal(squad))
         }
+        Who::Tanks(company) => format!("{} Tank Company", ordinal(company)),
         Who::SovietCommander => "The Soviet commander".into(),
         Who::Soviets(group) => format!("Soviet group {}", group + 1),
     }
@@ -44,7 +45,7 @@ fn name(who: Who) -> String {
 fn level(who: Who) -> &'static str {
     match who {
         Who::General => "general",
-        Who::Company(_) => "companies",
+        Who::Company(_) | Who::Tanks(_) => "companies",
         Who::Platoon(..) => "platoons",
         Who::Squad(..) => "squads",
         Who::SovietCommander | Who::Soviets(_) => "soviets",
@@ -76,6 +77,7 @@ fn matter(what: What) -> &'static str {
         | What::Sends(..)
         | What::Moves(..)
         | What::SendsOnAJob(_)
+        | What::TellsToFireAt(_)
         | What::DoesAJob(_)
         | What::DodgesAJob(_) => "commands",
         What::OrderGoesByRunner(_)
@@ -102,6 +104,7 @@ fn matter(what: What) -> &'static str {
         | What::TankGunFires
         | What::TankGunIsLost
         | What::TanksShell(_)
+        | What::TanksFireAt(_)
         | What::SovietGunsFire
         | What::ShootsAt(_)
         | What::BunkerIsLost
@@ -122,9 +125,12 @@ fn matter(what: What) -> &'static str {
         | What::GoesOver(_)
         | What::ComesOver { .. }
         | What::Joins(_)
+        | What::WaitsBehind
         | What::TanksGoOnFrom(_)
         | What::Wanders
-        | What::RunsFromTheEnemy => "fates",
+        | What::RunsFromTheEnemy
+        | What::HitsAnOwnMan
+        | What::MurdersAnOwnMan => "fates",
         What::DepotsAreFilled { .. }
         | What::TruckIsLoaded { .. }
         | What::TruckIsLost(_)
@@ -369,11 +375,14 @@ fn words(what: What) -> String {
         What::Withdraws { is_ordered: true } => "goes back, as ordered".into(),
         What::Withdraws { is_ordered: false } => "goes back without an Order".into(),
         What::Disobeys => "won't do what it was told".into(),
+        What::TellsToFireAt(metres) => format!("the Squad Leader says to fire at {metres} m"),
         What::SendsOnAJob(job) => format!("sends you to {}", job_words(job)),
         What::DoesAJob(job) => format!("you {}", job_done(job)),
         What::DodgesAJob(job) => format!("you don't {}", job_words(job)),
         What::Wanders => "you leave the squad".into(),
         What::RunsFromTheEnemy => "you run from the enemy".into(),
+        What::HitsAnOwnMan => "one of them hits an own man by accident".into(),
+        What::MurdersAnOwnMan => "one of them murders an own man".into(),
         What::LeaderFalls => "its leader falls".into(),
         What::SendsAPatrol(_) => "sends a Patrol to look {place}".into(),
         What::PatrolRaids(group) => format!("its Patrol raids {}", name(Who::Soviets(group))),
@@ -381,6 +390,7 @@ fn words(what: What) -> String {
         What::GunsFire(_) => "the Finnish guns fire at the ground {place}".into(),
         What::TankGunFires => "its anti-tank gun fires".into(),
         What::TankGunIsLost => "the anti-tank gun is lost".into(),
+        What::TanksFireAt(whom) => format!("its tanks fire at those of the {}", name(whom)),
         What::TanksShell(whom) => format!("its tanks shell the {}", name(whom)),
         What::SovietGunsFire => "the Soviet guns fire".into(),
         What::ShootsAt(group) => format!("shoots at {}", name(Who::Soviets(group))),
@@ -430,6 +440,7 @@ fn words(what: What) -> String {
         }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
         What::Plans => "makes a plan for the day".into(),
+        What::WaitsBehind => "waits behind the front with those who are left".into(),
         What::GoesBack => "is calm again and goes back to its post".into(),
         What::Arrives => "arrives".into(),
         What::StopsOnTheWay => "is thrown back and goes no further".into(),

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::dispatches::STAFF_TAKES;
+use crate::jobs::Craft;
 use crate::war::steps_in;
 use crate::{Battlefield, SeededRandom, Spot, War};
 
@@ -245,9 +246,9 @@ impl Links {
     }
 
     /// One more step of work on the cut. Returns whether the wire is whole again.
-    pub fn repair(&mut self) -> bool {
+    pub fn repair(&mut self, by: Craft) -> bool {
         self.repaired_for += 1;
-        let done = self.repaired_for == REPAIR_TAKES;
+        let done = self.repaired_for >= by.takes(REPAIR_TAKES);
         if done {
             self.cut_at = None;
         }

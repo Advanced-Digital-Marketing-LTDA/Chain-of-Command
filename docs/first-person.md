@@ -37,13 +37,9 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 - **Enemies:** the Squad Leader's map shows those the platoon has seen in the last hour. The Platoon Leader's map adds those in their company's Reports, once these arrive.
 - Both show the Order too. Flags, guns, other companies and what they report are only on the General's map.
 
-## What is left
-
-[Bullet drop](#bullet-drop) comes later.
-
 ## Bullet drop
 
-**Plan only.** Bullets fly straight and arrive at once in the game today. This is what replaces that.
+Built. Bullets fly, slow down and fall.
 
 | | Finnish rifles (M/27, M/28-30) | Soviet Mosin-Nagant 1891/30 |
 | --- | --- | --- |
@@ -64,10 +60,10 @@ How far a bullet falls below the line of the barrel, and how long it flies:
 The table is calculated for -20 °C at sea level with the G7 drag curve. The heavy Finnish bullet starts slower and falls more, but keeps its speed better.
 
 - **Flight:** a bullet moves through the air in every step, slows down and falls. It hits what is in its way then, so a running man has to be led.
-- **Sights:** the rear sight gets a range, which the player sets. The game never says how far away a target is, so the player judges it. Andrew decided this on 30 December 2026.
+- **Sights:** the rear sight gets a range, which the player sets with the mouse wheel, 100 metres at a time. Each bullet throws up snow where it lands, so the player sees how far off it was. The game never says how far away a target is, so the player judges it. Andrew decided this on 30 December 2026.
 - **Everyone:** the AI on both sides aims with the same bullets, and their skill includes judging the distance.
 - **Every weapon** that men carry follows this rule, not only the rifles.
-- **Friends:** a stray bullet hits whoever is in its way, on both sides. AI soldiers hold their fire while a friend is in the way.
+- **Friends:** a stray bullet can hit whoever is in its way, on both sides. One in 20 does, because everyone uses folds in the ground that the game doesn't draw. AI soldiers hold their fire while a friend is in the way.
 
 - **Hitting your own men** costs some Trust if it looks like an accident. Doing it again, or from close by, counts as murder. It depends on what others saw, and holds for AI soldiers too.
 - **Help for a private:** an AI Squad Leader calls out the distance with the Order to open fire. How close he gets depends on his skill, so he can be wrong.
@@ -87,8 +83,8 @@ Andrew decided the last four on 30 December 2026.
 - Someone with a rifle carries 55 rounds besides the 5 in it, about [one Finnish ration](https://www.oocities.org/finnmilpge/fmp_tuliannokset.html). An automatic weapon has 160 to 180 more.
 - Everyone can run out of rounds. Once a man's pockets are empty, others bring him more, as long as his company has any. Between attacks, the whole platoon fills its pockets. [Logistics](logistics.md#what-the-pilot-uses) has the rules.
 - A bunker on the line has a cache: a Suomi with its magazines, two grenades and two charges against tanks. It is gone when the bunker is destroyed.
-- When a machine gunner falls, the nearest man of his squad within 6 metres takes over the gun.
-- **Planned:** each machine gunner gets an assistant, one of the men the squad already has. He stays close, learns half as fast and takes over first. Andrew decided this on 30 December 2026.
+- Each machine gunner has an assistant, one of the men the squad already has. He stays close, learns half as fast and takes over first. Andrew decided this on 30 December 2026.
+- When both fall, the nearest man of the squad within 6 metres takes over the gun.
 
 **Grenades**
 

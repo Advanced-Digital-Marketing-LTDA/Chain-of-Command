@@ -233,6 +233,12 @@ static func squad_order(given: Dictionary, from: Vector2i) -> String:
 	return "%s, %s." % [task, REASONS[given.task]]
 
 
+const TRADES: Dictionary[String, String] = {
+	"machine_gunner": "Gunner",
+	"assistant": "Assistant",
+	"radio_man": "Radio man",
+	"engineer": "Engineer",
+}
 ## A job that a Squad Leader gives one soldier.
 const JOBS: Dictionary[String, String] = {
 	"carry_word": "Carry word to the Platoon Leader",
@@ -245,6 +251,11 @@ const JOBS: Dictionary[String, String] = {
 static func job(duty: Dictionary, from: Vector2i) -> String:
 	var task: String = "Go back to your squad" if duty.job_is_there else JOBS[duty.job]
 	return "%s, %s, by %s." % [task, a_short_way(duty.job_at - from), clock(duty.job_due_at)]
+
+
+## What a Squad Leader calls out to his men, with the distance as he judges it.
+static func told_to_fire(duty: Dictionary) -> String:
+	return "Your Squad Leader: “Enemy at %d metres. Fire!”" % duty.fires_at
 
 
 ## A few metres in words, such as "40 m north of you".

@@ -543,18 +543,24 @@ impl Sector {
     }
 
     /// Their commander has a plan for the day. Some go home, others come, and everyone else goes on.
-    pub(crate) fn soviets_have_a_plan(&mut self, before: &[(Move, Place, bool)]) {
+    pub(crate) fn soviets_have_a_plan(&mut self, before: &[(Move, Place, Option<usize>)]) {
         let because = self.trace.why_all([Thing::Day, Thing::Plan]);
         let plan = self.happens(Who::SovietCommander, What::Plans, because);
         self.trace.is_because(Thing::Plan, [plan]);
         for group in 0..self.army.groups.len() {
             let was = before.get(group);
-            if was.is_some_and(|(.., is_gone)| !is_gone) {
+            let went_back = was.map(|(.., went_back)| *went_back);
+            if went_back == Some(None) {
                 self.group_fares(group, &[plan]);
                 continue;
             }
             // Whoever had this number before has gone home.
             let soviets = Who::Soviets(group);
+            if went_back.flatten().is_some_and(|men| men > 0) {
+                let mut because = self.trace.why(Thing::Post(soviets));
+                because.push(plan);
+                self.happens(soviets, What::WaitsBehind, because);
+            }
             self.trace.forgets(soviets);
             if self.army.groups[group].is_there() {
                 let id = self.happens(soviets, What::Arrives, [plan]);
@@ -773,10 +779,11 @@ impl Sector {
             Side::Soviets => self.nearest_group(place).map(Who::Soviets),
         };
         let taker = taker.expect("someone has taken it");
-        let because = self.trace.why(Thing::Post(taker));
+        // Whoever takes it back does so because the others had taken it.
+        let number = Thing::Point(self.land.number_of(point));
+        let because = self.trace.why_all([Thing::Post(taker), number]);
         let id = self.happens(taker, What::TakesPoint(holder, point.place), because);
-        self.trace
-            .is_because(Thing::Point(self.land.number_of(point)), [id]);
+        self.trace.is_because(number, [id]);
         id
     }
 
@@ -804,12 +811,13 @@ impl Sector {
         }
     }
 
-    pub(crate) fn soviets_before_a_plan(&self) -> Vec<(Move, Place, bool)> {
+    /// What every group did, and how many of it have gone back, if it has.
+    pub(crate) fn soviets_before_a_plan(&self) -> Vec<(Move, Place, Option<usize>)> {
         let groups = self.army.groups.iter();
         groups
             .map(|group| {
                 let (moves, to) = group.moves();
-                (moves, to, group.is_gone())
+                (moves, to, group.is_gone().then_some(group.men))
             })
             .collect()
     }
@@ -981,6 +989,7 @@ impl Sector {
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
+            SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,
         }
     }
@@ -1097,6 +1106,13 @@ impl Sector {
         self.happens(who(crew), What::TankGunFires, because)
     }
 
+    /// Finnish tanks shell Soviets on foot.
+    pub(crate) fn shells_soviets(&mut self, by: Who, group: usize) -> EventId {
+        let soviets = Who::Soviets(group);
+        let because = self.trace.why_all([by, soviets].map(Thing::Post));
+        self.happens(by, What::TanksShell(soviets), because)
+    }
+
     /// Shells of others land on a group that fights a platoon.
     pub(crate) fn is_shelled_in_its_fight(&mut self, group: usize, shells: EventId) {
         let platoons = self.every_platoon().filter(|which| {
@@ -1161,6 +1177,25 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn a_plan_leaves_men_behind_the_front_only_where_a_group_with_men_has_gone_back(
+            gone in vec(proptest::option::of(prop_oneof![Just(0), 1..500_usize]), 1..8),
+        ) {
+            let mut sector = sector();
+            let known = sector.trace.len();
+            let mut before = sector.soviets_before_a_plan();
+            let groups = before.len();
+            for (was, gone) in before.iter_mut().zip(&gone) {
+                was.2 = *gone;
+            }
+            sector.soviets_have_a_plan(&before);
+            let told = since(&sector, known);
+            for (group, gone) in gone.iter().enumerate().take(groups) {
+                let waits = told.contains(&(Who::Soviets(group), What::WaitsBehind));
+                prop_assert_eq!(waits, gone.is_some_and(|men| men > 0));
+            }
+        }
+
         #[test]
         fn running_short_of_rounds_names_the_fights_since_the_last_truck(
             unit in 0..9_usize,

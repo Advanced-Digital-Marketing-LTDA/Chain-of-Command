@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::commander::{Aim, Sender};
 use crate::day::is_dark;
 use crate::footing::{Digging, Footing};
+use crate::jobs::Gunners;
 use crate::links::GroupRadio;
 use crate::morale::Morale;
 use crate::platoon::Attackers;
@@ -21,7 +22,7 @@ const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
 const RESTS: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(30 * 60);
 const COMES_AGAIN: usize = 25;
 /// How much faster tanks are without their infantry.
-const FASTER_ALONE: f32 = 1.5;
+pub(crate) const FASTER_ALONE: f32 = 1.5;
 /// Trust in the Soviet officers.
 const TRUST: i32 = 50;
 
@@ -53,6 +54,7 @@ pub struct Group {
     /// Whether it stays behind to guard its target.
     pub(crate) guards: bool,
     pub(crate) radio: GroupRadio,
+    pub(crate) gunners: Gunners,
     /// Where its commander wants it to go and defend, and when it hears of it.
     pub(crate) told: Option<(u64, Place)>,
     pub(crate) digging: Digging,
@@ -106,6 +108,7 @@ impl Group {
             by_night: false,
             guards: true,
             radio: GroupRadio::new(men),
+            gunners: Gunners::trained(men),
             told: None,
             digging: Digging::DONE,
             gaps: Vec::new(),
@@ -278,6 +281,7 @@ impl Group {
             in_tanks: Footing::of_tanks(self.land, self.at),
             behind_tanks: false,
             drill: SovietDrill::default(),
+            gunners: self.gunners.craft,
         }
     }
 

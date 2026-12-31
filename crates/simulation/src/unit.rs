@@ -7,6 +7,7 @@ use crate::battle::PLATOON;
 use crate::dispatches::{Conditions, misplace};
 use crate::footing::Digging;
 use crate::in_charge::InCharge;
+use crate::jobs::Craft;
 use crate::links::{RADIO_IS_HIT_TOO, RADIO_LASTS_UP_TO, RadioHelp, RadioRequest};
 use crate::morale::Morale;
 use crate::patrol::{LEAVES_BEHIND, MEN as MEN_IN_A_PATROL};
@@ -98,6 +99,8 @@ pub struct Unit {
     /// When each runner who was killed should have been back.
     lost_runners: Vec<u64>,
     pub(crate) has_engineers: bool,
+    /// How good the engineers are whom it gets.
+    pub(crate) engineers: Craft,
     /// How long its engineers have worked on a destroyed bunker.
     pub(crate) worked_on_a_bunker: u64,
     /// Everyone who has ever been in it.
@@ -165,6 +168,7 @@ impl Unit {
             radio_request: RadioRequest::default(),
             lost_runners: Vec::new(),
             has_engineers: false,
+            engineers: Craft::TRAINED,
             worked_on_a_bunker: 0,
             men: MEN,
             day_began: 0,
@@ -577,6 +581,7 @@ impl Unit {
         if help.brings_a_man() {
             let with = self.leading_platoon();
             self.platoons[with].radio_man = true;
+            self.platoons[with].on_the_radio = Craft::NEW;
             self.radio_man_comes_at = now;
         }
         if help.brings_a_radio() {
@@ -617,6 +622,7 @@ impl Unit {
             self.radio_man_comes_at = now + trip(distance(&from) as u32);
             self.platoons[from].radio_man = false;
             self.platoons[to].radio_man = true;
+            self.platoons[to].on_the_radio = self.platoons[from].on_the_radio;
         }
     }
 
@@ -739,6 +745,7 @@ impl Unit {
             shelling: attack,
             attack,
             care: self.care(),
+            on_the_radio: self.platoons[self.leading_platoon()].on_the_radio,
         }
     }
 
@@ -764,6 +771,10 @@ impl Unit {
         news.losses = (counted + news.losses).min(self.men);
         let is_lie = self.in_charge.lies_about(claim, new);
         let conditions = self.conditions(lines);
+        if conditions.carrier == Carrier::Radio {
+            let leading = self.leading_platoon();
+            self.platoons[leading].on_the_radio.sends_a_message();
+        }
         let killed = (self.dispatches).report(news, counted + new, counted, is_lie, 1, conditions);
         if killed.contains(&true) {
             let back_at = lines.now + self.location().runner_overdue();

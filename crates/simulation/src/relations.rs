@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::own_men::OwnMan;
 use crate::skill::grown;
 use crate::temperament::Temperament;
 use crate::war::{Deed, RollCall};
@@ -37,6 +38,9 @@ const DID_WELL: i32 = 5;
 const DISOBEYED: i32 = -15;
 const LIED: i32 = -8;
 const HIT_BY_OWN_GUNS: i32 = -10;
+/// What it costs someone in the trust of those who follow them when they are seen to hit one of their own.
+const AN_ACCIDENT: i32 = -5;
+const A_MURDER: i32 = -25;
 
 /// How an AI Branch General punishes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,6 +359,17 @@ impl Relations {
         self.punishment < Some(Punishment::WorseSupport) && self.standing >= LOW
     }
 
+    /// Those who follow someone have seen what they did to a man of their own.
+    pub(crate) fn has_hit_an_own_man(&mut self, what: OwnMan) {
+        self.trust = within(
+            self.trust
+                + match what {
+                    OwnMan::Accident => AN_ACCIDENT,
+                    OwnMan::Murder => A_MURDER,
+                },
+        );
+    }
+
     /// The squads have heard whom the Platoon Leader praised or blamed.
     pub(crate) fn squads_hear_of_it(&mut self, trust: i32) {
         self.trust = within(self.trust + trust);
@@ -396,7 +411,7 @@ impl Relations {
             Deed::Improvised if served => 14,
             Deed::Improvised => -16,
             Deed::RefusedOpenly => -12,
-            Deed::DisobeyedInSecret => -22,
+            Deed::DisobeyedInSecret | Deed::Murdered => -22,
             Deed::Ran | Deed::Wandered => unreachable!("only a soldier does that"),
         };
         let standing = deed - 8 * few(roll_call.lies) - 4 * few(roll_call.ignored_demands);
@@ -475,7 +490,7 @@ impl RollCall {
             Deed::Obeyed | Deed::MenRan => false,
             Deed::Ran | Deed::Wandered => true,
             Deed::Improvised => !self.reason_served,
-            Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
+            Deed::RefusedOpenly | Deed::DisobeyedInSecret | Deed::Murdered => true,
         }
     }
 }
@@ -873,7 +888,8 @@ mod tests {
             let disobeyed = match day.deed {
                 Deed::Obeyed | Deed::MenRan => false,
                 Deed::Improvised => !day.reason_served,
-                Deed::RefusedOpenly | Deed::DisobeyedInSecret | Deed::Ran | Deed::Wandered => true,
+                Deed::RefusedOpenly | Deed::DisobeyedInSecret => true,
+                Deed::Ran | Deed::Wandered | Deed::Murdered => true,
             };
             prop_assert_eq!(day.disobeyed(), disobeyed);
             prop_assert_eq!(day.offences(), day.lies + usize::from(disobeyed));

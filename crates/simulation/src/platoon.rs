@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{
     ATTACK, BURST, FINNISH_AIM, FURTHEST_SHOT, MACHINE_GUN_RELOAD, RIFLE_TAKES, SOVIET_AIM,
 };
+use crate::day::is_dark;
 use crate::footing::{Digging, Footing};
 use crate::ground::hit_by_shells;
+use crate::jobs::{Craft, Gunners};
 use crate::morale::Morale;
 use crate::skill::Seasoning;
 use crate::soviets::advance;
@@ -21,6 +23,8 @@ const DEFENCE_BREAKS_AT: f32 = 0.6;
 /// these it goes about the way it does man by man.
 const ON_THE_ATTACK: f32 = 0.9;
 const AT_ATTACKERS: f32 = 2.7;
+/// How much of the attackers' fire counts at night, because they only see where the others' shots flash.
+const ATTACKS_AT_FLASHES: f32 = 0.93;
 const TANKS_AT_ATTACKERS: f32 = 9.0;
 
 /// Finns under a company commander, who move and fight as one.
@@ -47,6 +51,9 @@ pub struct Platoon {
     /// Whether it has just got away from the Soviets, who have lost sight of it.
     pub(crate) is_out_of_sight: bool,
     pub(crate) radio_man: bool,
+    /// How good he is, and its machine gunners.
+    pub(crate) on_the_radio: Craft,
+    pub(crate) gunners: Gunners,
     pub(crate) digging: Digging,
 }
 
@@ -91,6 +98,8 @@ pub(crate) struct Attackers {
     pub behind_tanks: bool,
     /// What their leader does well.
     pub drill: SovietDrill,
+    /// How good their machine gunners are at that.
+    pub gunners: Craft,
 }
 
 impl Attackers {
@@ -104,6 +113,7 @@ impl Attackers {
             in_tanks: Footing::EVEN,
             behind_tanks: false,
             drill: SovietDrill::default(),
+            gunners: Craft::TRAINED,
         }
     }
 }
@@ -193,6 +203,8 @@ impl Platoon {
             attacks_alone: None,
             is_out_of_sight: false,
             radio_man: men > 0,
+            on_the_radio: Craft::TRAINED,
+            gunners: Gunners::trained(men),
             digging: Digging::DONE,
         }
     }
@@ -519,7 +531,7 @@ impl Platoon {
                 }
             }
             Kind::Attack(assault) => {
-                let outcome = assault.goes_on(fight.soviets.men, fire, random);
+                let outcome = assault.goes_on(fight.soviets.men, is_dark(now), fire, random);
                 self.men = assault.finns;
                 outcome
             }
@@ -737,6 +749,7 @@ impl Assault {
     fn goes_on(
         &mut self,
         soviets_before: usize,
+        dark: bool,
         fire: Odds,
         random: &mut SeededRandom,
     ) -> Option<Outcome> {
@@ -747,7 +760,9 @@ impl Assault {
         let is_close = self.distance <= 0.0;
         self.distance -= metres(ATTACK) / 2.0;
         let closeness = 1.0 - self.distance.max(0.0) / FURTHEST_SHOT;
+        let seen = if dark { ATTACKS_AT_FLASHES } else { 1.0 };
         let ours = ON_THE_ATTACK
+            * seen
             * FINNISH_AIM
             * closeness
             * self.soviets_cover

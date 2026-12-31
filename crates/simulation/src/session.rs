@@ -1,6 +1,6 @@
 use crate::{
-    Alert, Clock, Command, Formation, Front, Hit, Look, Post, SaveError, Seat, Sector,
-    SectorCommand, Spot, War, WholeFront,
+    Alert, Clock, Command, Formation, Front, Look, Post, SaveError, Seat, Sector, SectorCommand,
+    Spot, War, WholeFront,
     save::{self, Rules},
 };
 
@@ -112,13 +112,13 @@ impl Session {
     }
 
     /// The player shoots from above. `Front::shoots` has the details.
-    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) -> Option<Hit> {
-        self.front.shoots(aim, others)
+    pub fn shoots(&mut self, aim: Spot, others: &[Formation]) {
+        self.front.shoots(aim, others);
     }
 
     /// The player fires over their rifle. `Front::fires` has the details.
-    pub fn fires(&mut self, look: Look, others: &[Formation]) -> Option<Hit> {
-        self.front.fires(look, others)
+    pub fn fires(&mut self, look: Look) {
+        self.front.fires(look);
     }
 
     /// Has the sector do something. A Platoon Leader has none to command.

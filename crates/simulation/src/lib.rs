@@ -1,6 +1,7 @@
 //! Every rule of the War. This crate never references Godot.
 
 mod aim;
+mod armour;
 mod arms;
 mod army;
 mod bands;
@@ -19,6 +20,7 @@ mod day;
 mod deserters;
 mod dispatches;
 mod expected;
+mod flight;
 mod footing;
 mod footwork;
 mod front;
@@ -28,6 +30,7 @@ mod ground;
 mod heavy_fire;
 mod in_charge;
 mod isthmus;
+mod jobs;
 mod land;
 mod links;
 #[cfg(test)]
@@ -35,6 +38,7 @@ mod monitored;
 mod morale;
 mod neighbours;
 mod nerves;
+mod own_men;
 mod patrol;
 mod people;
 mod platoon;
@@ -73,11 +77,13 @@ mod whole_front;
 mod wounds;
 
 pub use aim::Look;
+pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use bands::Band;
 pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
 pub use battlefield::{Battlefield, Tree};
 pub use bearings::Bearings;
+pub use bullet::{Into, Landing};
 pub use clock::{Clock, Speed};
 pub use convoys::{SupplyReport, Truck};
 pub use dispatches::{
@@ -89,6 +95,7 @@ pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use isthmus::{Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk};
+pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
 pub use neighbours::Neighbour;
