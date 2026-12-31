@@ -1261,4 +1261,24 @@ proptest! {
         prop_assert_eq!((seen.men, seen.tanks), (men, tanks));
         prop_assert_eq!((seen.stand.len(), seen.tanks_stand.len()), (men, tanks));
     }
+
+    /// Not even if the second had the place in his group that the first had before him.
+    #[test]
+    fn two_who_ran_from_one_group_never_have_the_same_place(
+        place in 0usize..50,
+        further in 0usize..10,
+    ) {
+        let mut front = with_soviets(350.0, 30);
+        let mut before = front.ranks[..1].to_vec();
+        let at = before[0].formation.at;
+        for (number, place) in [(1, place + further), (2, place)] {
+            let person = Person::of(number);
+            before[0].men = vec![Marcher { person, ..Marcher::stands(place, at, 0) }];
+            front.runs_off(&before, person, at);
+        }
+        let ran = front.runaways.iter().flat_map(|it| &it.men);
+        let ran: BTreeSet<(Person, usize)> = ran.map(|it| (it.person, it.place)).collect();
+        let places: BTreeSet<usize> = ran.iter().map(|it| it.1).collect();
+        prop_assert_eq!((ran.len(), places.len()), (2, 2));
+    }
 }

@@ -145,6 +145,11 @@ not (
 )
 """
 
+# Without these, the first test that notices that someone gets a place that isn't free never ends.
+[[profile.mutants.overrides]]
+filter = "test(=ranks::tests::whoever_joins_a_group_gets_a_free_place) | test(=ranks::tests::two_who_ran_from_one_group_never_have_the_same_place)"
+priority = 100
+
 # These find most mutations of how men and tanks move, so they go first. A game that never ends because of the
 # mutation would otherwise keep them waiting until it has run out of time.
 [[profile.mutants.overrides]]
