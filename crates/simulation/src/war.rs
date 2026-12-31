@@ -519,7 +519,7 @@ impl War {
             self.a_sergeant_takes_over();
         }
         let soldier = match today {
-            Some(today) => today.goes_on(&mut self.battle),
+            Some(today) => today.goes_on(&mut self.battle, self.steps),
             None => SoldierPost::new(relations, self.steps, &mut self.random),
         };
         (self.squad_post, self.soldier) = (None, Some(soldier));

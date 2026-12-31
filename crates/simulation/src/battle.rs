@@ -1354,6 +1354,13 @@ impl Battle {
         men.position(|index| self.fighters[index].by_hand)
     }
 
+    /// This man is executed.
+    pub(crate) fn loses_to_the_court(&mut self, person: Person) {
+        for man in &mut self.fighters {
+            man.fallen |= man.person == person;
+        }
+    }
+
     /// The squad of this man and his number in it, if he hasn't fallen.
     pub(crate) fn place_of(&self, person: Person) -> Option<(usize, usize)> {
         let index = self

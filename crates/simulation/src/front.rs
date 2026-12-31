@@ -786,7 +786,7 @@ impl Front {
             let Seat::Soldier(unit, index, squad, _) = it.seat else {
                 return true;
             };
-            let Some((_, today)) = &mut it.serves else {
+            let Some((person, today)) = &mut it.serves else {
                 return true;
             };
             let Some(mut today) = today.take() else {
@@ -797,7 +797,11 @@ impl Front {
             let before = it.relations;
             self.with_the_trace(|war| war.someone_is_judged(who, &before, verdict));
             it.relations = before.after(verdict);
-            verdict.punishment < Some(Punishment::Removal)
+            let stays = verdict.punishment < Some(Punishment::Removal);
+            if !stays && (unit, index) == self.platoon {
+                self.war.battle.loses_to_the_court(*person);
+            }
+            stays
         });
         self.characters = characters;
     }
@@ -1453,6 +1457,12 @@ impl Front {
         self.general.plan_the_day(&mut self.sector);
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
+        if let Some((.., player)) = &squad
+            && let Some((person, _)) = player.serves
+            && self.war.loses_the_squad()
+        {
+            self.war.battle.loses_to_the_court(person);
+        }
         if stays && self.sector.platoon(self.platoon).men() >= ENOUGH_TO_LEAD {
             let men = self.sector.platoon(self.platoon).men();
             let usual = usual_morale(&relations, &self.sector, self.platoon.0);
@@ -2160,6 +2170,7 @@ mod tests {
             day in a_day(),
             standing in 0..=100,
             away in 0..3_usize,
+            is_sent in proptest::prelude::any::<bool>(),
         ) {
             let mut front = Front::at_a_post(seed, Post::Soldier);
             let seats = soldiers_to_take(&front);
@@ -2167,10 +2178,20 @@ mod tests {
             let man = front.war.battle.player().person;
             let post = front.war.soldier_mut();
             (post.day, post.relations.standing) = (day, standing);
+            if is_sent {
+                // The worst soldier of all gets the next job.
+                post.day = crate::SoldierDay::default();
+                (post.relations.standing, post.next_job_at) = (0, 0);
+            }
             front.step();
             let before = *front.war.soldier_post().unwrap();
+            proptest::prop_assert!(before.job().is_some() || !is_sent);
             let away = someone_else(&front, away);
             front.take(away);
+            // The day isn't over yet.
+            if away == Seat::BranchGeneral {
+                proptest::prop_assert!(!front.next_day());
+            }
             proptest::prop_assert!(front.war.battle.player().person != man);
             fall(&mut front, fallen, man);
             let seat = seat_of(&front, man).unwrap();
@@ -2229,14 +2250,15 @@ mod tests {
             let did = post.standing();
             let away = someone_else(&front, away);
             front.take(away);
-            // Midnight comes only once.
-            if away == Seat::BranchGeneral {
-                proptest::prop_assert!(!front.next_day());
-            }
             fall(&mut front, fallen, man);
             stays_up(&mut front);
             proptest::prop_assert!(front.next_day());
+            let trace = front.sector.trace.all();
+            let executed = trace.map(|(_, event)| event.what).any(|what| {
+                matches!(what, crate::What::Punishes(_, Punishment::Execution))
+            });
             let seat = seat_of(&front, man);
+            proptest::prop_assert!(!(executed && seat.is_some()), "he is dead");
             proptest::prop_assume!(seat.is_some_and(|it| front.can_take(it)));
             let is_known = front.character(seat.unwrap()).is_some();
             front.take(seat.unwrap());
@@ -2350,6 +2372,28 @@ mod tests {
             let is_any = open.iter().any(|it| !matches!(it, Seat::Soldier(.., 0)));
             proptest::prop_assert_eq!(offered.is_some(), is_any);
             proptest::prop_assert!(offered.is_none_or(|it| open.contains(&it)));
+        }
+
+        #[test]
+        fn a_soldier_who_is_executed_is_gone_the_next_day_and_whoever_lives_is_not(
+            seed in 0..64_u64,
+            (which, _) in men(),
+            ran in proptest::prelude::any::<bool>(),
+        ) {
+            let mut front = a_soldier_before_midnight(seed);
+            let seats = soldiers_to_take(&front);
+            front.take(seats[which.index(seats.len())]);
+            let man = front.war.battle.player().person;
+            let post = front.war.soldier_mut();
+            (post.day.ran, post.relations.standing) = (ran, 0);
+            stays_up(&mut front);
+            proptest::prop_assume!(!front.war.battle.player().fallen);
+            let verdict = front.war.player_verdict().unwrap();
+            let executed = verdict.punishment == Some(Punishment::Execution);
+            proptest::prop_assert_eq!(executed, ran, "nobody has a lower Standing");
+            proptest::prop_assert!(front.next_day());
+            proptest::prop_assert_eq!(seat_of(&front, man).is_none(), executed);
+            proptest::prop_assert_eq!(front.war.battle.player().person == man, !executed);
         }
     }
 }

@@ -68,7 +68,7 @@ pub struct SoldierDay {
 pub struct SoldierPost {
     pub(crate) relations: Relations,
     job: Option<Job>,
-    next_job_at: u64,
+    pub(crate) next_job_at: u64,
     away_since: Option<u64>,
     /// Whether this time away has been counted.
     is_missed: bool,
@@ -91,6 +91,12 @@ pub(crate) fn is_picked(standing: i32) -> f32 {
     1.0 - 0.9 * standing as f32 / MOST as f32
 }
 
+/// When someone has to be back who sets out from here now.
+fn has_until(now: u64, from: Spot, to: Spot) -> u64 {
+    let there_and_back = 2.0 * from.distance(to);
+    now + (there_and_back / pace(HAS_TO_GO)) as u64 + TIME_TO_SET_OUT
+}
+
 impl SoldierPost {
     pub(crate) fn new(relations: Relations, now: u64, random: &mut SeededRandom) -> Self {
         Self {
@@ -105,14 +111,15 @@ impl SoldierPost {
     }
 
     /// The player is him again, on the same day. Nobody has missed him meanwhile, and a hunt goes on after
-    /// whichever tank is nearest by now.
-    pub(crate) fn goes_on(mut self, battle: &mut Battle) -> Self {
+    /// whichever tank is nearest by now, with the time that it takes to get there.
+    pub(crate) fn goes_on(mut self, battle: &mut Battle, now: u64) -> Self {
         (self.away_since, self.is_missed, self.verdict) = (None, false, None);
         if let Some(job) = &mut self.job {
             let player = battle.player();
             job.charges = player.charges;
             if job.kind == JobKind::HuntTank {
                 job.to = battle.tank_near(player.spot).unwrap_or(job.to);
+                job.due_at = job.due_at.max(has_until(now, player.spot, job.to));
             }
         }
         battle.player_is_on_a_job(self.job.is_some());
@@ -288,12 +295,10 @@ impl SoldierPost {
         let Some(to) = tank.or_else(|| kind.place(battle)) else {
             return;
         };
-        let there_and_back = 2.0 * at.distance(to);
-        let due_at = now + (there_and_back / pace(HAS_TO_GO)) as u64 + TIME_TO_SET_OUT;
         self.job = Some(Job {
             kind,
             to,
-            due_at,
+            due_at: has_until(now, at, to),
             is_there: false,
             charges,
         });
@@ -814,6 +819,26 @@ mod tests {
             let there = JobKind::FetchRounds.place(&battle).unwrap();
             prop_assert_eq!(there.x, x);
             prop_assert!((there.z - z - ROUNDS_BEHIND).abs() < 0.001);
+        }
+
+        #[test]
+        fn whoever_goes_on_with_a_hunt_has_the_time_to_get_there_and_back(
+            mut battle in platoon(),
+            seed in any::<u64>(),
+            now in 1..100_000_u64,
+            (near, far) in (20.0..80.0_f32, 100.0..800.0_f32),
+        ) {
+            let mut tank = Tank::new(0.0, 0);
+            tank.spot = Spot::new(0.0, HERE.z - near);
+            battle.tanks.push(tank);
+            let before = sent_on(&mut battle, seed);
+            prop_assert_eq!(before.job().unwrap().kind, JobKind::HuntTank);
+            battle.tanks[0].spot.z = HERE.z - far;
+            let after = *before.goes_on(&mut battle, now).job().unwrap();
+            prop_assert_eq!(after.to, battle.tanks[0].spot);
+            prop_assert!(after.due_at >= before.job().unwrap().due_at);
+            let steps = (after.due_at - now) as f32;
+            prop_assert!(steps * pace(HAS_TO_GO) >= 2.0 * far);
         }
     }
 }
