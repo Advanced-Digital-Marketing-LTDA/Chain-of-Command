@@ -102,7 +102,6 @@ not (
     test(/^monitored::everything/) |
     test(=temperament_shapes_what_a_leader_writes_and_when_they_leave) |
     test(=neighbours::tests::both_sides_know_what_their_gunners_have_learned_in_a_fight_close_to_the_player) |
-    test(=neighbours::tests::whatever_is_destroyed_next_door_stays_on_the_ground) |
     test(=session::tests::anyone_can_begin_in_the_main_line_of_every_division) |
     test(=neighbours::tests::a_bunker_that_is_lost_in_a_fight_close_by_stays_lost) |
     test(=neighbours::tests::a_fight_ends_about_the_same_whether_someone_watches_or_not) |
