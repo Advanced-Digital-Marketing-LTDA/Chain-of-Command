@@ -8,7 +8,7 @@ use crate::footwork::free_place;
 use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
 use crate::war::steps_in;
-use crate::{Seat, TankState, Terrain};
+use crate::{Fighter, Seat, TankState, Terrain};
 
 const PIECE: u64 = UnitBattle::PIECE;
 
@@ -895,9 +895,21 @@ proptest! {
         metres in 60.0..150.0f32,
         men in 1usize..60,
         has_begun: bool,
-        to in 0..PLATOONS,
+        which in any::<prop::sample::Index>(),
+        to in any::<prop::sample::Index>(),
     ) {
         let mut front = with_soviets(metres, men);
+        let takes = |front: &mut Front, which: prop::sample::Index| {
+            let platoons = front.sector.every_platoon();
+            let seats = platoons.map(|(unit, index)| Seat::Platoon(unit, index));
+            let seats: Vec<_> = seats.filter(|seat| front.can_take(*seat)).collect();
+            front.take(seats[which.index(seats.len())]);
+        };
+        // Whichever platoon it is that the player leaves.
+        takes(&mut front, which);
+        let line = front.site.line();
+        front.sector.army.groups[0].at = Point { north: line.north - metres, ..line };
+        front.ranks_go_on();
         front.met = Some(0);
         let soviets = front.sector.soviets()[0].as_attackers();
         front.war.is_attacked_by(soviets, false);
@@ -912,7 +924,17 @@ proptest! {
             everyone.iter().filter(|it| it.at.distance(front.player_at()) < WITHIN / 2.0).count()
         };
         prop_assert!(count(&front) > men);
-        front.take(Seat::Platoon(front.platoon.0, to));
+        let fights = |it: &&Fighter| !it.role.is_soviet() && !it.fallen;
+        let fighters = front.war.battle().fighters().iter().filter(fights);
+        let theirs: Vec<Person> = fighters.map(|it| it.person).collect();
+        let left = (Side::Finns, front.platoon.0 * PLATOONS + front.platoon.1);
+        takes(&mut front, to);
+        // They are in the same platoon, near the player or too far off to be told apart.
+        let near = front.ranks.iter().filter(|it| it.who() == left);
+        let near = near.flat_map(|it| &it.men).map(|it| it.person);
+        let far = front.held.iter().filter(|it| it.who == left);
+        let stay: Vec<Person> = near.chain(far.flat_map(Held::everyone)).collect();
+        prop_assert!(!stay.is_empty() && stay.iter().all(|it| theirs.contains(it)));
         prop_assert_eq!(look(&mut watch, &mut front, 1), vec![]);
     }
 }
@@ -1089,14 +1111,15 @@ proptest! {
         (metres, right) in (20.0..400.0f32, -100.0..100.0f32),
         (barrage, stays) in (any::<bool>(), prop::bool::weighted(0.2)),
         seconds in 1u64..600,
-        attacks: bool,
+        (attacks, follows) in any::<(bool, bool)>(),
     ) {
         let mut front = with_soviets(metres, 50);
         let at = front.site.point(Spot::new(right, front.site.spot(front.site.line()).z - metres));
         front.sector.army.groups[0].at = at;
         // Another group may be the one that attacks.
         front.met = Some(usize::from(!attacks));
-        let soviets = front.sector.soviets()[0].as_attackers();
+        let mut soviets = front.sector.soviets()[0].as_attackers();
+        soviets.drill.follows_the_barrage = follows;
         front.war.is_attacked_by(soviets, barrage);
         if stays {
             let next = front.war.battle().next_wave_at();
