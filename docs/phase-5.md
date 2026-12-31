@@ -182,7 +182,7 @@ Andrew asked for this on 31 December 2026. A commander can ask for a certain def
 
 - Andrew didn't name the Army General. That Post is in the table because it stands between two levels that can ask.
 - **From above,** the request is an Order. Engineers, soldiers and material are taken from what that commander really has.
-- **From below,** it goes up the chain like any other [Report](orders-and-reports.md): from the Squad Leader to the Platoon Leader, then to his company and the Division General. If one level can't decide or has nothing to give, it asks the next one.
+- **From below,** it goes up the chain like any other [Report](orders-and-reports.md): from the Squad Leader to the Platoon Leader, then through the commanders of the company, battalion and regiment to the Division General. If one level can't decide or has nothing to give, it asks the next one.
 - **The answer** is yes, no, later or something smaller. It depends on what is there, how much danger that place is in, and the Standing of whoever asks. A request can be late or lost on the way.
 - **Without asking,** a platoon or squad can dig foxholes and trenches with its own shovels.
 
@@ -198,7 +198,7 @@ These working times from a [US Army engineer course](https://archive.org/downloa
 | 300 metres of barbed wire fence | A platoon of 36 men | About 1.5 hours |
 | 75 metres of felled trees across a road | An engineer platoon | 8 hours |
 | A shelter with a roof against shells | A trained engineer squad | 18 to 20 hours |
-| A concrete bunker | Builders behind the front | Before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
+| A concrete bunker | Builders behind the front | Still to be found. Before the war, Finland built only [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
 
 - **Slower:** frozen ground, deep snow, darkness, tired or cold men, and enemy fire, which can stop the work.
 - **Faster:** more men, up to what the place has room for, and engineers instead of ordinary soldiers.
