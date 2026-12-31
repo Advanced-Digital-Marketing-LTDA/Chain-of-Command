@@ -206,6 +206,9 @@ func _listen_to_the_fight() -> void:
 			is_silent = is_silent and _shots_heard(sounds) == before
 		before = _shots_heard(sounds)
 	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
+	# Between two fights nobody shoots.
+	await _obeys_until(func() -> bool: return _just_fired(game._battlefield.gunfire, 1.0 / 60.0) > 0, 10)
+	before = _shots_heard(sounds)
 	game.play_at(1)
 	var fired := 0
 	# A fight can begin every 5 seconds, and its shots need a moment to arrive.
