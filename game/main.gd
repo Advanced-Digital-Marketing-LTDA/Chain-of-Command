@@ -375,6 +375,8 @@ func _start(new_war: WarSession, chance: int) -> void:
 
 ## The player becomes the general of another division in the same war.
 func go_over_to(division: int) -> void:
+	if division == war.division():
+		return
 	war.go_over_to(division)
 	_begin()
 	_hud.announce("You are %s now." % WarText.commander(war.own_forces().general))

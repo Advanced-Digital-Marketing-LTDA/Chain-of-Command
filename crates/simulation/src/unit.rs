@@ -371,13 +371,15 @@ impl Unit {
         self.in_charge.sleeps_on_it(self.regard, random);
         self.radio_request = RadioRequest::default();
         self.men_here = self.believed();
-        for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+        for index in 0..PLATOONS {
+            let (stays, post) = (self.leaves_alone(index), self.posts[index]);
+            let platoon = &mut self.platoons[index];
             platoon.morale.learns(skill::A_DAY_TEACHES);
             let is_led =
                 platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
             if self.stance == Stance::Defending && is_led {
                 platoon.is_beaten = false;
-                if !platoon.is_manual {
+                if !stays {
                     platoon.sets_out(post, now);
                 }
             }
@@ -416,7 +418,9 @@ impl Unit {
         let usual = self.usual_morale(general);
         let fear = self.regard.fear;
         let steps = (steps as f32 * self.in_charge.leading()) as u64;
-        for (index, platoon) in self.platoons.iter_mut().enumerate() {
+        for index in 0..PLATOONS {
+            let stays = self.leaves_alone(index);
+            let platoon = &mut self.platoons[index];
             if platoon.is_fighting() {
                 continue;
             }
@@ -424,7 +428,7 @@ impl Unit {
             let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
             if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
-                if platoon.is_manual {
+                if stays {
                     // It waits for the player where it has got to.
                     self.posts[index] = platoon.at;
                     continue;

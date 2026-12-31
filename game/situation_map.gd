@@ -138,6 +138,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 	return {
 		"name": WarText.units[unit], "label": str(WarText.number_of(unit)), "size": "I", "labels": labels,
 		"platoons": known.platoons, "written_at": known.written_at, "located_at": known.located_at,
+		"seen_at": _last_seen(known.located_at, known.written_at),
 	}
 
 
@@ -408,8 +409,7 @@ func _get_tooltip(at: Vector2) -> String:
 	if "men" not in mark:
 		return mark.name
 	var told := "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
-	var located_at := _last_located(mark)
-	return told if located_at <= mark.written_at else "%s. Other Finns saw it here at %s" % [told, WarText.clock(located_at)]
+	return told if mark.seen_at == 0 else "%s. Other Finns saw it here at %s" % [told, WarText.clock(mark.seen_at)]
 
 
 func _draw_own() -> void:
@@ -575,6 +575,11 @@ func _draw_mark(mark: Dictionary) -> void:
 			_number(Vector2(box.get_center().x, box.end.y + SMALL), mark.labels[index], HORIZONTAL_ALIGNMENT_CENTER)
 	if _has_a_sign(mark):
 		_draw_sign(mark, _fades_after(_last_located(mark)))
+
+
+## When other Finns last saw any part of it after its own Report, or 0.
+static func _last_seen(located_at: PackedInt64Array, written_at: int) -> int:
+	return Array(located_at).reduce(func(last: int, at: int) -> int: return maxi(last, at) if at > written_at else last, 0)
 
 
 ## When Headquarters last heard where any part of it is.

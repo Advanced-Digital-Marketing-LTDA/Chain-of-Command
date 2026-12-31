@@ -380,6 +380,7 @@ func _show_map(in_first_person: bool) -> void:
 	if is_left >= 0:
 		company.labels.remove_at(is_left)
 		company.platoons.remove_at(is_left)
+		company.located_at.remove_at(is_left)
 	var places: Array[Vector2] = [place]
 	for platoon: Vector2i in company.platoons:
 		places.append(platoon)

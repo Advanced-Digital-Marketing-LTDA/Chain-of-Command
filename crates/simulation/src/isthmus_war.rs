@@ -210,6 +210,8 @@ impl Division {
     /// Where its covering group makes its stands. There are no trenches.
     fn stands_ahead(&self) -> Vec<Stand> {
         let lines = self.covering.iter().flat_map(|covering| &covering.lines);
+        // Two lines close to the same Strategic Point still need a name each.
+        let mut unnamed: Vec<&StrategicPoint> = self.points.iter().collect();
         let ahead = lines.enumerate().map(|(number, corners)| {
             let corners = points(corners);
             let middle = evenly(&corners, 1)[0];
@@ -218,11 +220,12 @@ impl Division {
                 east: middle.east + sin * HEADQUARTERS_BEHIND,
                 north: middle.north + cos * HEADQUARTERS_BEHIND,
             };
-            let near = self.points.iter().min_by(|a, b| {
-                let away = |it: &StrategicPoint| Point::from(it.place).distance(middle);
-                away(a).total_cmp(&away(b))
+            let near = (0..unnamed.len()).min_by(|a, b| {
+                let away = |it: usize| Point::from(unnamed[it].place).distance(middle);
+                away(*a).total_cmp(&away(*b))
             });
-            let near = &near.expect("every division has Strategic Points").name;
+            let near = near.expect("every division has more Strategic Points than lines");
+            let near = &unnamed.swap_remove(near).name;
             Stand {
                 line: Line::Ahead(number),
                 name: format!("the line at {near}"),
@@ -514,6 +517,17 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        #[test]
+        fn every_line_of_a_division_can_be_told_from_the_others(
+            land in a_division(), which in any::<prop::sample::Index>(),
+        ) {
+            let lines = land.lines();
+            let one = *which.get(&lines);
+            prop_assert_eq!(land.at_line(one.line()).name(), one.name());
+            prop_assert_eq!(lines.iter().filter(|it| it.name() == one.name()).count(), 1);
+            prop_assert_eq!(lines.iter().filter(|it| it.line() == one.line()).count(), 1);
+        }
 
         /// Nobody of a division begins on water, and everyone can get to its headquarters.
         #[test]

@@ -140,7 +140,6 @@ func _check_the_defenses(divisions: Array) -> void:
 	var war: WarSession = game.war
 	game.take_post("general")
 	var screen: GeneralScreen = game.get_node("GeneralScreen")
-	var home := war.division()
 	var others := range(divisions.size()).filter(war.can_go_over_to)
 	var with_a_fort := others.filter(func(number: int) -> bool:
 		war.go_over_to(number)
@@ -170,7 +169,6 @@ func _check_the_defenses(divisions: Array) -> void:
 			check(screen._picking == ("" if can_be_done else task), "and may choose another place")
 			check((left.call() < shells) == (can_be_done and task == GeneralScreen.FORT), "only a fort that fires uses shells")
 			screen.pick_a_place_for("")
-	game.go_over_to(home)
 
 
 ## Whatever changes about the player's division and those above it is told, and nothing else.

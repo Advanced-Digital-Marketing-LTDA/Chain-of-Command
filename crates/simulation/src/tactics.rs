@@ -80,6 +80,11 @@ pub(crate) struct SovietDrill {
 impl Mastery {
     const AVERAGE: f32 = 0.5;
 
+    #[cfg(test)]
+    pub(crate) fn of(skill: f32) -> Self {
+        Self(skill)
+    }
+
     /// How much longer than usual the Staff needs to pass an Order on.
     pub fn slows_the_staff(self) -> f32 {
         1.0 + Self::AVERAGE - self.0

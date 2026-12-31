@@ -388,7 +388,8 @@ impl Army {
                 continue;
             };
             let sender = group.sender(self.commander.away_from_the_base(group.at));
-            group.told = Some((midnight + sender.takes(random), *place));
+            let takes = sender.takes(random) as f32 * self.commander.mastery.slows_the_staff();
+            group.told = Some((midnight + takes as u64, *place));
         }
     }
 
@@ -965,6 +966,27 @@ mod tests {
             let held: Vec<Place> = held.map(|(point, _)| point.place).collect();
             for told in army.groups.iter().filter_map(|group| group.told) {
                 proptest::prop_assert!(goes_back && held.contains(&told.1));
+            }
+        }
+
+        #[test]
+        fn a_better_staff_tells_them_sooner_to_go_back(
+            division in 0usize..6, seed: u64, skill in 0.1f32..0.9,
+        ) {
+            let land = Land::isthmus()[division];
+            let told_by = |mastery| {
+                let mut army = Army::new(land, &mut SeededRandom::new(seed));
+                army.commander.mastery = mastery;
+                let free: Vec<usize> = (0..army.groups.len()).collect();
+                let holders = Holders::at_first(land);
+                army.goes_back(&free, &holders, DAY, &mut SeededRandom::new(seed));
+                let told = army.groups.iter().filter_map(|group| group.told);
+                told.map(|(at, _)| at).collect::<Vec<u64>>()
+            };
+            let (good, poor) = (told_by(Mastery::of(skill + 0.1)), told_by(Mastery::of(skill)));
+            proptest::prop_assert_eq!(good.len(), poor.len());
+            for (good, poor) in good.into_iter().zip(poor) {
+                proptest::prop_assert!(DAY < good && good < poor);
             }
         }
 
