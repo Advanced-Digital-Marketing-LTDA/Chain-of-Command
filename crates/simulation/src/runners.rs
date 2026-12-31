@@ -227,127 +227,203 @@ mod tests {
         }
     }
 
-    /// Plays until something happens to a message, and says when.
-    fn until_news(battle: &mut Battle, from: u64) -> (u64, Vec<Event>) {
-        for now in from.. {
-            let events = battle.step(now, &mut SeededRandom::new(1));
-            if !events.is_empty() {
-                return (now, events);
+    fn spot() -> impl Strategy<Value = Spot> {
+        (-120..=120_i32, -60..=60_i32).prop_map(|(x, z)| Spot::new(x as f32 / 4.0, z as f32 / 4.0))
+    }
+
+    fn message() -> impl Strategy<Value = Message> {
+        (0..3, 0..9_u64).prop_map(|(kind, number)| match kind {
+            0 => Message::FromHeadquarters(number),
+            1 => Message::ToTheSquad(number as usize),
+            _ => Message::ToThePlatoon(number as usize),
+        })
+    }
+
+    /// Whom a message is for, and who carries it.
+    fn from_and_to(battle: &Battle, message: Message) -> (Role, Spot) {
+        let (leader, player) = (battle.leader().spot, battle.player().spot);
+        match message {
+            Message::FromHeadquarters(_) => (Role::Runner, leader),
+            Message::ToTheSquad(_) => (Role::PlatoonRunner, player),
+            Message::ToThePlatoon(_) => (Role::Finn(SQUAD), leader),
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn a_message_is_handed_over_once_he_is_there_or_lost_with_him(
+            message in message(), away in (-16..=16_i32, prop_oneof![Just(0), -16..=16_i32]),
+            [fallen, flees, delivered] in [0.2, 0.2, 0.5].map(prop::bool::weighted),
+            ago in prop_oneof![Just(0), Just(WAITS - 1), Just(WAITS), 0..2 * WAITS],
+        ) {
+            const NOW: u64 = 10_000;
+            let mut battle = led(100.0);
+            let (role, to) = from_and_to(&battle, message);
+            let spot = Spot::new(to.x + away.0 as f32 / 4.0, to.z + away.1 as f32 / 4.0);
+            let delivery = Delivery { message, delivered_at: delivered.then_some(NOW - ago) };
+            let goal = Spot::new(spot.x, spot.z + 1.0);
+            let mut man = Fighter::new(role, spot, 0);
+            (man.fallen, man.flees, man.goal, man.delivery) = (fallen, flees, goal, Some(delivery));
+            battle.fighters.push(man);
+            let (before, mut events) = (battle.fighters.clone(), Vec::new());
+            battle.messages_arrive(NOW, &mut events);
+
+            let is_there = spot.distance(to) <= HANDS_OVER;
+            let carries = |delivered_at| Some(Delivery { message, delivered_at });
+            let waits = match message {
+                Message::FromHeadquarters(_) => true,
+                Message::ToTheSquad(_) => ago < WAITS,
+                Message::ToThePlatoon(_) => false,
+            };
+            let (event, after) = match (delivered, fallen || flees, is_there) {
+                (false, true, _) => (Some(Event::MessageLost(message)), None),
+                (false, false, true) => (Some(Event::Delivered(message)), carries(Some(NOW))),
+                (false, false, false) => (None, man.delivery),
+                (true, ..) => (None, man.delivery.filter(|_| waits && !fallen)),
+            };
+            prop_assert_eq!(events, Vec::from_iter(event));
+            let mut is = *battle.fighters.last().unwrap();
+            prop_assert_eq!(is.delivery, after);
+            if event == Some(Event::Delivered(message)) {
+                prop_assert_eq!(is.goal, Spot::new(spot.x, spot.z + COMES_IN_SIGHT));
             }
-            assert!(now < from + steps_in(120), "nothing happens");
+            (is.delivery, is.goal) = (man.delivery, goal);
+            prop_assert_eq!(is, man);
+            // Nobody else has anything to do with it.
+            prop_assert_eq!(&battle.fighters[..before.len() - 1], &before[..before.len() - 1]);
         }
-        unreachable!()
-    }
 
-    fn runner(battle: &Battle) -> Option<&Fighter> {
-        battle.fighters.iter().find(|man| man.delivery.is_some())
-    }
+        #[test]
+        fn runners_from_headquarters_belong_to_nobody_here(
+            runners in prop::collection::vec((0..1_000_u64, any::<[bool; 2]>()), 0..5), leader in spot(),
+            message in message(),
+        ) {
+            let mut battle = led(100.0);
+            battle.in_the_sector = true;
+            battle.fighters[0].spot = leader;
+            // Someone of the platoon is on his way too.
+            battle.fighters[1].delivery = Delivery::of(message);
+            let platoon = battle.fighters.clone();
+            let strength = |battle: &Battle| (battle.finns(), battle.holding(), battle.losses());
+            let before = strength(&battle);
+            let (mut coming, mut bodies) = (Vec::new(), Vec::new());
+            for (written_at, [fallen, delivered]) in runners {
+                battle.a_runner_comes(written_at, 5);
+                let runner = battle.fighters.last_mut().unwrap();
+                prop_assert_eq!(runner.delivery, Delivery::of(Message::FromHeadquarters(written_at)));
+                prop_assert_eq!(runner.role, Role::Runner);
+                prop_assert_eq!(runner.spot, Spot::new(leader.x, leader.z + COMES_IN_SIGHT));
+                runner.fallen = fallen;
+                if delivered {
+                    runner.delivery.as_mut().unwrap().delivered_at = Some(6);
+                }
+                if fallen {
+                    bodies.push(*runner);
+                } else if !delivered {
+                    coming.push(written_at);
+                }
+            }
+            prop_assert_eq!(strength(&battle), before);
+            let mut free = battle.clone();
+            prop_assert_eq!(battle.runners_leave_sight(), coming);
+            prop_assert_eq!(&battle.fighters, &[&platoon[..], &bodies].concat());
 
-    #[test]
-    fn a_runner_from_headquarters_is_seen_coming_and_goes_back() {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        let men = (battle.finns(), battle.holding());
-        battle.a_runner_comes(77, 0);
-        let away = |battle: &Battle| {
-            let spot = runner(battle).unwrap().spot;
-            spot.distance(battle.leader().spot)
-        };
-        assert_eq!(away(&battle), 60.0);
-        assert_eq!((battle.finns(), battle.holding()), men);
-        let (at, events) = until_news(&mut battle, 1);
-        assert_eq!(events, [Event::Delivered(Message::FromHeadquarters(77))]);
-        assert!(at <= IN_SIGHT && at > IN_SIGHT * 9 / 10, "{at}");
-        assert!(battle.runners_leave_sight().is_empty());
-        battle.a_runner_comes(78, at);
-        until_news(&mut battle, at + 1);
-        for now in at..at + 3 * IN_SIGHT {
-            battle.step(now, &mut SeededRandom::new(1));
+            // Those from Headquarters go on when the squad needs no Runners any more.
+            let all = free.fighters.clone();
+            free.the_squads_runners_are_free();
+            for (was, is) in all.iter().zip(&free.fighters) {
+                let mut expected = *was;
+                expected.delivery = was.delivery.filter(|_| was.role == Role::Runner);
+                prop_assert_eq!(*is, expected);
+            }
         }
-        assert!(runner(&battle).is_none());
-        assert_eq!(battle.fighters.len(), men.0);
-    }
 
-    #[test]
-    fn orders_get_lost_with_the_runner_who_falls() {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.a_runner_comes(77, 0);
-        battle.step(1, &mut SeededRandom::new(1));
-        battle.fighters.last_mut().unwrap().fallen = true;
-        let lost = Event::MessageLost(Message::FromHeadquarters(77));
-        assert_eq!(battle.step(2, &mut SeededRandom::new(1)), [lost]);
-        assert_eq!(battle.step(3, &mut SeededRandom::new(1)), []);
-        // He wasn't one of the platoon.
-        assert_eq!(battle.losses(), 0);
-        assert!(battle.runners_leave_sight().is_empty());
-    }
-
-    #[test]
-    fn orders_on_their_way_are_known_when_the_player_looks_away() {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.a_runner_comes(77, 0);
-        assert_eq!(battle.runners_leave_sight(), [77]);
-        assert!(runner(&battle).is_none());
-    }
-
-    #[test]
-    fn whoever_brings_an_order_takes_a_report_back() {
-        let mut battle = led(100.0);
-        let strength = |battle: &Battle| [0, 1, 2, 3].map(|squad| battle.strength(squad));
-        let before = strength(&battle);
-        assert!(battle.sends_to_the_squad(0));
-        let away = runner(&battle).unwrap().spot.distance(battle.player().spot);
-        let role = runner(&battle).unwrap().role;
-        assert_eq!(role, Role::PlatoonRunner);
-        let (at, events) = until_news(&mut battle, 1);
-        assert_eq!(events, [Event::Delivered(Message::ToTheSquad(0))]);
-        // All but the last three metres, at 3.5 metres a second.
-        let steps = (away - 3.0) / 3.5 * 20.0;
-        assert!((at as f32 - steps).abs() < 5.0, "{at} {steps}");
-        assert!(battle.sends_to_the_platoon(4));
-        assert_eq!(runner(&battle).unwrap().role, role);
-        let (_, events) = until_news(&mut battle, at + 1);
-        assert_eq!(events, [Event::Delivered(Message::ToThePlatoon(4))]);
-        battle.step(at + steps_in(60), &mut SeededRandom::new(1));
-        assert!(runner(&battle).is_none());
-        assert_eq!(strength(&battle), before);
-    }
-
-    #[test]
-    fn whoever_brings_an_order_waits_half_a_minute_for_a_report() {
-        let mut battle = led(100.0);
-        battle.sends_to_the_squad(0);
-        let (at, _) = until_news(&mut battle, 1);
-        for now in at + 1..at + WAITS {
-            battle.step(now, &mut SeededRandom::new(1));
-            assert!(runner(&battle).is_some());
+        #[test]
+        fn an_order_goes_with_the_nearest_runner_or_else_with_any_man_who_can_go(
+            men in prop::collection::vec((prop::bool::weighted(0.3), prop::bool::weighted(0.3), spot()), 60),
+            runners_are_there: bool,
+        ) {
+            let mut battle = led(100.0);
+            for (man, (fallen, limps, spot)) in battle.fighters.iter_mut().skip(1).zip(men) {
+                (man.fallen, man.wounds.leg, man.spot) = (fallen, limps, spot);
+                man.fallen |= man.role == Role::PlatoonRunner && !runners_are_there;
+                man.hunts = Some(0);
+            }
+            let from = battle.leader().spot;
+            let away = |man: &Fighter| man.spot.distance(from);
+            let men = || battle.fighters.iter().filter(|man| man.can_run());
+            let nearest = |it: &dyn Fn(&Fighter) -> bool| {
+                men().filter(|man| it(man)).map(away).min_by(f32::total_cmp)
+            };
+            let runner = nearest(&|man| man.role == Role::PlatoonRunner);
+            let who = runner.or_else(|| nearest(&|man| man.role != Role::Finn(SQUAD)));
+            let before = battle.clone();
+            prop_assert_eq!(battle.sends_to_the_squad(7), who.is_some());
+            let changed = before.fighters.iter().zip(&battle.fighters).filter(|(was, is)| was != is);
+            let sent: Vec<_> = changed.collect();
+            prop_assert_eq!(sent.len(), usize::from(who.is_some()));
+            for (was, is) in sent {
+                prop_assert!(was.can_run() && was.role != Role::Finn(SQUAD));
+                prop_assert_eq!(was.role == Role::PlatoonRunner, runner.is_some());
+                prop_assert_eq!(Some(away(was)), who);
+                // He does nothing else on the way.
+                let mut expected = *was;
+                (expected.delivery, expected.hunts) = (Delivery::of(Message::ToTheSquad(7)), None);
+                prop_assert_eq!(*is, expected);
+            }
         }
-        battle.step(at + WAITS, &mut SeededRandom::new(1));
-        assert!(runner(&battle).is_none());
-        // Now one of the player's own men has to go.
-        battle.sends_to_the_platoon(0);
-        assert_eq!(runner(&battle).unwrap().role, Role::Finn(SQUAD));
     }
 
-    #[test]
-    fn a_man_who_runs_away_takes_the_message_with_him() {
-        let mut battle = led(100.0);
-        battle.sends_to_the_platoon(3);
-        let its = |man: &&mut Fighter| man.delivery.is_some();
-        battle.fighters.iter_mut().find(its).unwrap().runs();
-        let events = battle.step(1, &mut SeededRandom::new(1));
-        assert_eq!(events, [Event::MessageLost(Message::ToThePlatoon(3))]);
-    }
+    proptest! {
+        // Every case plays a minute or more.
+        #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases.div_ceil(8)))]
 
-    #[test]
-    fn nobody_is_sent_if_nobody_can_go() {
-        let mut battle = led(100.0);
-        for man in &mut battle.fighters {
-            let squad = man.role.squad();
-            man.fallen = man.role == Role::PlatoonRunner || squad.is_some_and(|its| its != SQUAD);
+        #[test]
+        fn a_runner_goes_straight_there_and_whoever_is_done_goes_back(
+            message in message(), away in 20..=100_i32, seed: u64,
+        ) {
+            let mut battle = led(away as f32);
+            let random = &mut SeededRandom::new(seed);
+            let strength = |battle: &Battle| (0..battle.squads()).map(|it| battle.strength(it)).collect::<Vec<_>>();
+            let before = (battle.fighters.len(), strength(&battle));
+            match message {
+                Message::FromHeadquarters(at) => battle.a_runner_comes(at, 0),
+                Message::ToTheSquad(order) => prop_assert!(battle.sends_to_the_squad(order)),
+                Message::ToThePlatoon(report) => prop_assert!(battle.sends_to_the_platoon(report)),
+            }
+            let runner = |battle: &Battle| battle.fighters.iter().position(|man| man.delivery.is_some());
+            let who = runner(&battle).unwrap();
+            let (_, to) = from_and_to(&battle, message);
+            let far = battle.fighters[who].spot.distance(to);
+            let takes = ((far - HANDS_OVER) / RUN).max(0.0);
+            let mut now = 0;
+            let events = loop {
+                now += 1;
+                let events = battle.step(now, random);
+                if !events.is_empty() {
+                    break events;
+                }
+                prop_assert!((now as f32) < takes + 5.0, "{now} {takes}");
+            };
+            prop_assert_eq!(events, [Event::Delivered(message)]);
+            prop_assert!(now as f32 > takes - 5.0, "{now} {takes}");
+            if matches!(message, Message::FromHeadquarters(_)) {
+                prop_assert!(now <= IN_SIGHT);
+            }
+            if matches!(message, Message::ToTheSquad(_)) {
+                let there = battle.fighters[who].spot;
+                for now in now + 1..now + WAITS {
+                    battle.step(now, random);
+                    prop_assert_eq!(battle.fighters[who].spot, there);
+                }
+                prop_assert_eq!(runner(&battle), Some(who));
+            }
+            now += WAITS + IN_SIGHT;
+            for now in now..=now + IN_SIGHT {
+                battle.step(now, random);
+            }
+            prop_assert_eq!(runner(&battle), None);
+            prop_assert_eq!((battle.fighters.len(), strength(&battle)), before);
         }
-        assert!(!battle.sends_to_the_squad(0));
-        assert!(battle.sends_to_the_platoon(0));
-        battle.the_squads_runners_are_free();
-        assert!(runner(&battle).is_none());
     }
 }

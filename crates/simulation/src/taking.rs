@@ -160,144 +160,294 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::arms::Rounds;
     use crate::{SeededRandom, Spot};
 
-    /// The player next to a dead Soviet with a machine gun, away from any bunker.
-    fn next_to_a_gunner() -> Battle {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.fighters.truncate(1);
-        battle.fighters[0].spot = Spot::new(0.0, 0.0);
-        let mut soviet = Fighter::new(Role::Soviet(0), Spot::new(2.0, 0.0), 0);
-        soviet.kit = Kit::with(Arm::Degtyarev);
-        (soviet.kit.grenades, soviet.charges) = (1, 2);
-        soviet.fallen = true;
-        battle.fighters.push(soviet);
-        battle
+    const NOW: u64 = 1_000;
+
+    /// Quarters of a metre, so that some things are exactly as far away as someone reaches.
+    fn offset(metres: i32) -> impl Strategy<Value = Spot> {
+        let quarters = move || (-4 * metres..=4 * metres).prop_map(|it| it as f32 / 4.0);
+        prop_oneof![
+            (quarters(), quarters()).prop_map(|(x, z)| Spot::new(x, z)),
+            quarters().prop_map(|x| Spot::new(x, 0.0)),
+        ]
     }
 
-    #[test]
-    fn the_player_takes_a_dead_mans_weapon_and_all_he_had() {
-        let mut battle = next_to_a_gunner();
-        let found = Found {
-            arm: Arm::Degtyarev,
-            has_more: true,
-            is_a_cache: false,
-        };
-        assert_eq!(battle.found(), Some(found));
-        let before = *battle.player();
-        let there = battle.fighters[1].kit.carries.rifle;
-        battle.player_takes(true, 1);
-        let player = battle.player();
-        assert_eq!(
-            (player.kit.arm, player.rounds_left(1 + TAKES)),
-            (Arm::Degtyarev, 47)
-        );
-        assert_eq!(player.kit.spare(), before.kit.spare() + there);
-        assert_eq!(
-            (player.kit.grenades, player.charges),
-            (1, before.charges + 2)
-        );
-        assert_eq!(player.ready_at, 1 + TAKES);
-        let body = battle.fighters[1];
-        assert_eq!((body.kit.arm, body.charges), (Arm::M27, 0));
-        let left = Found {
-            arm: Arm::M27,
-            has_more: false,
-            is_a_cache: false,
-        };
-        assert_eq!(battle.found(), Some(left));
+    fn arm() -> impl Strategy<Value = Arm> {
+        prop::sample::select(vec![
+            Arm::M27,
+            Arm::Mosin,
+            Arm::Svt38,
+            Arm::Suomi,
+            Arm::LahtiSaloranta,
+            Arm::Degtyarev,
+        ])
     }
 
-    #[test]
-    fn the_player_can_take_only_the_rounds_and_keep_their_rifle() {
-        let mut battle = next_to_a_gunner();
-        battle.player_takes(false, 1);
-        assert_eq!(battle.player().kit.arm, Arm::M27);
-        assert_eq!(battle.fighters[1].kit.carries, Rounds::default());
-        // Nothing is left, so there is nothing to wait for.
-        battle.player_takes(false, 500);
-        assert_eq!(battle.player().ready_at, 1 + TAKES);
+    /// A weapon that is full, partly empty or being loaded, and often nothing else.
+    fn kit() -> impl Strategy<Value = Kit> {
+        let some = || prop_oneof![Just(0), 0..200_u32];
+        (arm(), 0..=5_u32, some(), some(), some(), 1..8_u32).prop_map(
+            |(arm, left, rifle, pistol, grenades, sight)| {
+                let mut kit = Kit::with(arm);
+                kit.loads(left);
+                kit.carries = Rounds { rifle, pistol };
+                (kit.grenades, kit.sight) = (grenades, sight * 100);
+                kit
+            },
+        )
     }
 
-    #[test]
-    fn nothing_can_be_taken_from_afar_from_the_living_or_with_full_hands() {
-        for change in [
-            |battle: &mut Battle| battle.fighters[1].spot.x = 2.6,
-            |battle: &mut Battle| battle.fighters[1].fallen = false,
-            |battle: &mut Battle| battle.fighters[0].fallen = true,
-        ] {
-            let mut battle = next_to_a_gunner();
-            change(&mut battle);
-            assert_eq!(battle.found(), None);
-            battle.player_takes(true, 1);
-            assert_eq!(battle.player().kit.arm, Arm::M27);
+    /// Where a body lies from the player, what he has, and whether he is dead and an engineer.
+    fn body() -> impl Strategy<Value = (Spot, Kit, u32, bool, bool)> {
+        let is_dead = prop::bool::weighted(0.8);
+        (
+            offset(3),
+            kit(),
+            0..3_u32,
+            is_dead,
+            prop::bool::weighted(0.2),
+        )
+    }
+
+    prop_compose! {
+        /// The player among bodies and bunkers.
+        fn among_the_dead()(
+            here in offset(20), has in kit(), charges in 0..3_u32,
+            bodies in prop::collection::vec(body(), 0..4),
+            bunkers in prop::collection::vec((offset(5), kit(), 0..3_u32, prop::bool::weighted(0.7)), 2),
+        ) -> Battle {
+            let mut battle = Battle::new(&mut SeededRandom::new(1));
+            battle.fighters.truncate(1);
+            let player = &mut battle.fighters[0];
+            (player.spot, player.kit, player.charges) = (here, has, charges);
+            let there = |away: Spot| Spot::new(here.x + away.x, here.z + away.z);
+            for (away, kit, charges, fallen, is_an_engineer) in bodies {
+                let role = if is_an_engineer { Role::Engineer } else { Role::Soviet(0) };
+                let mut body = Fighter::new(role, there(away), 0);
+                (body.kit, body.charges, body.fallen) = (kit, charges, fallen);
+                battle.fighters.push(body);
+            }
+            for (bunker, (away, cache, charges, destroyed)) in battle.works.bunkers_mut().iter_mut().zip(bunkers) {
+                (bunker.spot, bunker.cache) = (there(away), cache);
+                (bunker.charges, bunker.destroyed) = (charges, destroyed);
+            }
+            battle
         }
-        let mut battle = next_to_a_gunner();
-        battle.fighters[0].ready_at = 2;
-        battle.player_takes(true, 1);
-        assert_eq!(battle.player().kit.arm, Arm::M27);
     }
 
-    #[test]
-    fn a_bunker_has_a_cache_until_it_is_emptied_or_destroyed() {
-        let mut battle = next_to_a_gunner();
-        let bunker = battle.works.bunkers()[0];
-        battle.fighters[0].spot = bunker.spot;
-        let found = battle.found().expect("a cache");
-        assert_eq!(
-            (found.arm, found.has_more, found.is_a_cache),
-            (Arm::Suomi, true, true)
-        );
-        let charges = battle.player().charges;
-        battle.player_takes(true, 1);
-        assert_eq!(battle.player().kit.arm, Arm::Suomi);
-        assert!(battle.player().kit.grenades > 0 && battle.player().charges > charges);
-        let found = battle.found().expect("the rifle they left");
-        assert_eq!((found.arm, found.has_more), (Arm::M27, false));
-        battle.works.bunkers_mut()[0].destroyed = true;
-        assert_eq!(battle.found(), None);
+    /// What the player should find: any cache within reach, or else the nearest body.
+    fn should_find(battle: &Battle) -> Vec<Lies> {
+        let away = |spot: Spot| spot.distance(battle.fighters[0].spot);
+        let bunkers = battle.works.bunkers().iter().enumerate();
+        let caches = bunkers.filter(|(_, it)| !it.destroyed && away(it.spot) <= WITHIN_REACH);
+        let caches: Vec<_> = caches.map(|(which, _)| Lies::In(which)).collect();
+        if !caches.is_empty() {
+            return caches;
+        }
+        let bodies = battle.fighters.iter().enumerate().skip(1);
+        let bodies = bodies.filter(|(_, it)| it.fallen && it.role != Role::Engineer);
+        let bodies: Vec<_> = bodies.map(|(which, it)| (which, away(it.spot))).collect();
+        let nearest = bodies.iter().map(|it| it.1).fold(WITHIN_REACH, f32::min);
+        let bodies = bodies.into_iter().filter(|it| it.1 <= nearest);
+        bodies.map(|(which, _)| Lies::With(which)).collect()
     }
 
-    fn gunners(battle: &Battle, squad: usize) -> Vec<usize> {
-        let men = 0..battle.fighters.len();
-        let its = |man: &usize| {
-            let man = &battle.fighters[*man];
-            man.role == Role::Finn(squad) && man.can_fight() && man.kit.arm.is_automatic()
-        };
-        men.filter(its).collect()
+    /// Everything he has, but for his weapon and what is in it.
+    fn loose((kit, charges): (Kit, u32)) -> [u32; 4] {
+        [kit.carries.rifle, kit.carries.pistol, kit.grenades, charges]
     }
 
-    #[test]
-    fn the_next_man_takes_over_from_a_gunner_who_falls_but_only_if_he_is_near() {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        let [first] = gunners(&battle, 0)[..] else {
-            panic!("one gunner");
+    fn sum(mine: [u32; 4], theirs: [u32; 4]) -> [u32; 4] {
+        std::array::from_fn(|which| mine[which] + theirs[which])
+    }
+
+    fn weapon(kit: Kit) -> (Arm, u32, u32) {
+        (kit.arm, kit.rounds_left(0, 0), kit.sight)
+    }
+
+    proptest! {
+        #[test]
+        fn the_player_takes_everything_within_reach_and_nothing_is_lost(
+            mut battle in among_the_dead(), the_weapon_too: bool,
+            fallen in prop::bool::weighted(0.1), ready_in in prop_oneof![Just(0), Just(1), 0..100_u64],
+        ) {
+            let lies = battle.lies_within_reach();
+            let should_find = should_find(&battle);
+            prop_assert_eq!(lies.is_some(), !should_find.is_empty());
+            prop_assert!(lies.is_none_or(|it| should_find.contains(&it)));
+            (battle.fighters[0].fallen, battle.fighters[0].ready_at) = (fallen, NOW + ready_in);
+            let before = battle.clone();
+            battle.player_takes(the_weapon_too, NOW);
+            let Some(lies) = lies.filter(|_| !fallen) else {
+                prop_assert_eq!(before.found(), None);
+                prop_assert!(battle == before);
+                return Ok(());
+            };
+            let has = |battle: &Battle| (battle.fighters[0].kit, battle.fighters[0].charges);
+            let (mine, theirs) = (has(&before), before.what_lies(lies));
+            let has_more = loose(theirs) != [0; 4];
+            let found = Found { arm: theirs.0.arm, has_more, is_a_cache: matches!(lies, Lies::In(_)) };
+            prop_assert_eq!(before.found(), Some(found));
+            if ready_in > 0 || !has_more && !the_weapon_too {
+                prop_assert!(battle == before);
+                return Ok(());
+            }
+            let (got, left) = (has(&battle), battle.what_lies(lies));
+            prop_assert_eq!(loose(got), sum(loose(mine), loose(theirs)));
+            prop_assert!(left.0.has_nothing_to_take() && left.1 == 0);
+            let weapons = if the_weapon_too { (theirs, mine) } else { (mine, theirs) };
+            prop_assert_eq!((weapon(got.0), weapon(left.0)), (weapon(weapons.0.0), weapon(weapons.1.0)));
+            prop_assert_eq!(battle.fighters[0].ready_at, NOW + TAKES);
+            // Nobody else has anything less or more.
+            let mut rest = before.clone();
+            rest.fighters[0] = battle.fighters[0];
+            match lies {
+                Lies::With(body) => rest.fighters[body] = battle.fighters[body],
+                Lies::In(bunker) => rest.works.bunkers_mut()[bunker] = battle.works.bunkers()[bunker],
+            }
+            prop_assert!(battle == rest);
+        }
+    }
+
+    /// How things stand with a man of a squad.
+    #[derive(Clone, Copy, Debug)]
+    struct State {
+        fallen: bool,
+        flees: bool,
+        radio_man: bool,
+        assists: bool,
+        is_a_gunner: bool,
+        at: Spot,
+    }
+
+    fn state() -> impl Strategy<Value = State> {
+        let states = [0.5, 0.2, 0.1, 0.2, 0.15].map(prop::bool::weighted);
+        (states, offset(8)).prop_map(|([fallen, flees, radio_man, assists, is_a_gunner], at)| {
+            State {
+                fallen,
+                flees,
+                radio_man,
+                assists,
+                is_a_gunner,
+                at,
+            }
+        })
+    }
+
+    prop_compose! {
+        /// A platoon in any state, one of whom may be the player.
+        fn platoon()(states in prop::collection::vec(state(), 60), player in 1..60_usize) -> Battle {
+            let mut battle = Battle::new(&mut SeededRandom::new(1));
+            for (number, (man, state)) in battle.fighters.iter_mut().zip(states).enumerate() {
+                if man.role.squad().is_none() {
+                    continue;
+                }
+                (man.fallen, man.flees, man.radio_man) = (state.fallen, state.flees, state.radio_man);
+                (man.assists, man.spot, man.craft) = (state.assists, state.at, Craft::TRAINED);
+                man.by_hand = number == player;
+                man.kit = Kit::with(if state.is_a_gunner { Arm::Suomi } else { Arm::M27 });
+            }
+            battle
+        }
+    }
+
+    fn of_squad(battle: &Battle, squad: usize) -> Vec<Fighter> {
+        let men = battle.fighters.iter();
+        men.filter(|man| man.role == Role::Finn(squad))
+            .copied()
+            .collect()
+    }
+
+    /// Those who could take over from this gunner: his assistants if any is near enough, or else the others.
+    fn next_to(gunner: &Fighter, men: &[Fighter]) -> Vec<usize> {
+        let away = |man: &Fighter| man.spot.distance(gunner.spot);
+        let can = |man: &Fighter| {
+            man.can_fight() && !man.by_hand && !man.radio_man && away(man) <= TAKES_OVER_WITHIN
         };
-        let gun = battle.fighters[first].kit.arm;
-        battle.fighters[first].fallen = true;
-        battle.guns_are_taken_over();
-        let [next] = gunners(&battle, 0)[..] else {
-            panic!("one gunner");
-        };
-        assert_eq!(
-            (
-                battle.fighters[next].kit.arm,
-                battle.fighters[first].kit.arm
-            ),
-            (gun, Arm::M27)
-        );
-        let apart = battle.fighters[next]
-            .spot
-            .distance(battle.fighters[first].spot);
-        assert!(apart <= 3.5, "{apart}");
-        battle.fighters[next].fallen = true;
-        battle.fighters[next].spot.z += 10.0;
-        battle.guns_are_taken_over();
-        assert!(gunners(&battle, 0).is_empty());
-        assert_eq!(gunners(&battle, 1).len(), 1);
-        battle.is_equipped();
-        assert_eq!(gunners(&battle, 0).len(), 1);
+        let has_an_assistant = men.iter().any(|man| can(man) && man.assists);
+        let can: Vec<_> = (0..men.len())
+            .filter(|it| can(&men[*it]) && men[*it].assists == has_an_assistant)
+            .collect();
+        let nearest = can
+            .iter()
+            .map(|it| away(&men[*it]))
+            .fold(f32::INFINITY, f32::min);
+        can.into_iter()
+            .filter(|it| away(&men[*it]) <= nearest)
+            .collect()
+    }
+
+    proptest! {
+        #[test]
+        fn the_nearest_man_takes_over_the_gun_and_the_assistant_before_anyone_else(mut battle in platoon()) {
+            let before = battle.clone();
+            battle.guns_are_taken_over();
+            for squad in 0..battle.squads() {
+                let [was, is] = [&before, &battle].map(|it| of_squad(it, squad));
+                let has_a_gun = was.iter().any(|man| man.can_fight() && man.kit.arm.is_automatic());
+                let left = (0..was.len()).filter(|it| was[*it].fallen && was[*it].kit.arm.is_automatic());
+                let mut left = left.map(|it| (it, next_to(&was[it], &was)));
+                let taken = left.find(|(_, next)| !has_a_gun && !next.is_empty());
+                let changed: Vec<_> = (0..was.len()).filter(|it| was[*it] != is[*it]).collect();
+                let Some((gunner, next)) = taken else {
+                    prop_assert!(changed.is_empty());
+                    continue;
+                };
+                prop_assert_eq!(changed.len(), 2);
+                prop_assert!(changed.contains(&gunner));
+                let taker = changed[usize::from(changed[0] == gunner)];
+                prop_assert!(next.contains(&taker));
+                let (mine, theirs) = ((was[taker].kit, 0), (was[gunner].kit, 0));
+                let (got, left) = ((is[taker].kit, 0), (is[gunner].kit, 0));
+                prop_assert_eq!((weapon(got.0), weapon(left.0)), (weapon(theirs.0), weapon(mine.0)));
+                prop_assert_eq!(loose(got), sum(loose(mine), loose(theirs)));
+                prop_assert!(left.0.has_nothing_to_take());
+                // Only an assistant knows the gun.
+                let mut expected = was[taker];
+                expected.craft = if expected.assists { Craft::TRAINED } else { Craft::NEW };
+                (expected.kit, expected.assists) = (got.0, false);
+                prop_assert_eq!(is[taker], expected);
+            }
+        }
+
+        #[test]
+        fn a_squad_that_is_equipped_has_a_leader_with_grenades_and_a_gunner(mut battle in platoon()) {
+            let before = battle.clone();
+            battle.is_equipped();
+            for squad in 0..battle.squads() {
+                let [was, is] = [&before, &battle].map(|it| of_squad(it, squad));
+                let guns = |men: &[Fighter]| {
+                    let men = men.iter().enumerate();
+                    let up = men.filter(|(_, man)| !man.fallen && man.kit.arm.is_automatic());
+                    up.map(|(which, _)| which).collect::<Vec<_>>()
+                };
+                let mut up = (0..was.len()).filter(|it| !was[*it].fallen);
+                let Some(leader) = up.next() else {
+                    prop_assert!(guns(&is).is_empty());
+                    continue;
+                };
+                prop_assert_eq!(is[leader].kit, was[leader].kit.of_a_leader());
+                let mut trained = was[leader].leads;
+                trained.is_made_leader(false);
+                prop_assert_eq!(is[leader].leads, trained);
+                let could: Vec<_> = up.filter(|it| !was[*it].radio_man).collect();
+                let (had, has) = (guns(&was), guns(&is));
+                if !had.is_empty() || could.is_empty() {
+                    prop_assert_eq!(had, has);
+                    continue;
+                }
+                prop_assert_eq!(has.len(), 1);
+                let gunner = has[0];
+                let has_an_assistant = could.iter().any(|it| was[*it].assists);
+                prop_assert!(could.contains(&gunner) && was[gunner].assists == has_an_assistant);
+                prop_assert_eq!(is[gunner].kit, Kit::of_a_finn(squad, 1));
+                prop_assert!(!is[gunner].assists);
+            }
+        }
     }
 }

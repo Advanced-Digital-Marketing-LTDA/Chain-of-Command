@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc b02292582d4a906f9f80737fdf880441c7f40ad36d06d92096e1a2f412af01c4 # shrinks to news = [Sighting { at: Place { east: 600, north: 0 }, men: 10, tanks: 0, seen_at: 0 }, Sighting { at: Place { east: 1000, north: 400 }, men: 20, tanks: 1, seen_at: 0 }, Sighting { at: Place { east: 600, north: 100 }, men: 10, tanks: 0, seen_at: 0 }, Sighting { at: Place { east: 0, north: 0 }, men: 0, tanks: 0, seen_at: 0 }], together = 1
+cc f624fcf1a5c64576e9ae7b3b914e39028e67c16a3693be49a045376a2d5c2ef7 # shrinks to home = Point { east: 3700.0, north: 3179.0 }, there = Point { east: 3037.0, north: 3237.0 }, moves_to = None, seconds = 20, start = 0
