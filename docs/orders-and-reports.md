@@ -7,7 +7,7 @@ How Orders travel down and Reports travel up, and what happens when someone diso
 A platoon uses the first Link that works where it is:
 
 1. **Telephone**, where there is something to run a wire to: trenches, towns and supply points. Out in the field there is none. Battle can cut the wires. The Platoon Leader can ask Headquarters for Engineers in a Report, which has to go by radio or Runner. Two arrive the way the reserve does, and repair the wire under fire. That takes five minutes at the cut. Then they walk back to Headquarters, and the player can ask for them again.
-2. **Radio**, if the Radio Man is alive and the radio works. A radio can break by itself. Half the time, whatever kills the Radio Man breaks the radio too. The platoon or company then asks Headquarters for a radio, a Radio Man or both, whichever it lacks, by telephone or Runner. Whoever asked by Runner asks again after 3 hours without help, because the Runner may never have got there. Help arrives 20 to 35 minutes after Headquarters sends it.
+2. **Radio**, if the Radio Man is alive and the radio works. It never breaks by itself, only in a fight. Half the time, whatever kills the Radio Man breaks the radio too. The platoon or company then asks Headquarters for a radio, a Radio Man or both, whichever it lacks, by telephone or Runner. Whoever asked by Runner asks again after 3 hours without help, because the Runner may never have got there. Help arrives 20 to 35 minutes after Headquarters sends it.
 3. **Runner**. The player [sees Runners](first-person.md#runners-you-can-see) cross the Sector. One who carries a Report comes from the platoon and costs it a rifle, and two can carry the same Report. Headquarters sends its Orders with its own.
 
 All of this holds at every level of command. The Division General's companies follow the same rules, worked out in the background.
@@ -16,7 +16,7 @@ Every platoon starts with one Radio Man. A company uses the one in the platoon t
 
 A company's Runner takes as long as the way to Headquarters is, at 2 metres a second. He dies on the way 15% of the time, or 40% while the company fights. His message is lost then, and he counts as lost once he should have been back. The Division General sees how messages reach each company, how long a Runner takes, and how many men the company has left by its last Report.
 
-A radio breaks by itself within four days. Every location has its own wires and its own distance to Headquarters.
+Every location has its own wires and its own distance to Headquarters.
 
 | | Time |
 |---|---|

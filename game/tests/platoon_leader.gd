@@ -5,7 +5,7 @@ var _last_seen: Array[Transform3D] = []
 
 
 func play() -> void:
-	await press_button("Platoon Leader")
+	await begin_in_summa("platoon_leader")
 	var war: WarSession = game.war
 	check(reads(WarText.supplies(war.own_supplies())), "the leader knows what the company has")
 	check(reads(WarText.order(war.order())), "the day starts with an Order and its reason")
@@ -105,8 +105,19 @@ func play() -> void:
 	check(game._leader._map.picks_a_place, "the map can be clicked")
 	await press_key(KEY_M)
 	check(not game._leader._map.is_visible_in_tree(), "M closes it again")
+	var panels := {KEY_H: [game._leader._keys_text, game._leader._keys_button], KEY_I: [game._leader._squads, game._leader._squads_button]}
+	for key: Key in panels:
+		var text: Label = panels[key][0]
+		var opener: Button = panels[key][1]
+		await press_key(key)
+		check(not text.is_visible_in_tree() and opener.is_visible_in_tree(), "%s closes a panel" % OS.get_keycode_string(key))
+		await press_button(opener.text)
+		check(text.is_visible_in_tree(), "a click opens it")
+		await press_button(opener.text)
+		check(not text.is_visible_in_tree(), "and closes it")
+		await press_key(key)
+		check(text.is_visible_in_tree(), "and the key opens it again")
 	await press_key(KEY_H)
-	check(not game._leader._keys.is_visible_in_tree(), "H hides the keys")
 	await _obeys_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 	await _listen_to_the_fight()
@@ -128,7 +139,8 @@ func play() -> void:
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
 	# Whoever has taken a fallen player's place answers only for what they did themselves.
 	check((war.roll_call().lies > 0) == (war.own_platoon() == platoon), "the Roll Call exposes the lie")
-	check(_lies_shown() == war.roll_call().lies, "and the player reads how many lies it exposed")
+	var faults := [war.roll_call().lies, war.roll_call().ignored_demands].filter(func(count: int) -> bool: return count > 0)
+	check(_faults_shown() == faults, "and the player reads how many lies it exposed, and how many demands they left unanswered")
 	await _fill_the_table_of_reports()
 	var over := war.save()
 	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
@@ -208,6 +220,9 @@ func _listen_to_the_fight() -> void:
 			is_silent = is_silent and _shots_heard(sounds) == before
 		before = _shots_heard(sounds)
 	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
+	# Between two fights nobody shoots.
+	await _obeys_until(func() -> bool: return _just_fired(game._battlefield.gunfire, 1.0 / 60.0) > 0, 10)
+	before = _shots_heard(sounds)
 	game.play_at(1)
 	var fired := 0
 	# A fight can begin every 5 seconds, and its shots need a moment to arrive.
@@ -294,15 +309,19 @@ func _over_or_ordered() -> bool:
 
 
 ## Adds 40 more Reports, and checks that everything still fits on the screen.
-## How many lies the end of the day tells of, right after what the Roll Call says that the leader did.
-func _lies_shown() -> int:
+## The only number of each line that has just one and comes right after what the Roll Call says that the leader did.
+func _faults_shown() -> Array:
 	var end: DayEnd = game._day_end
 	var told := end._stack.get_children().filter(func(it: Node) -> bool: return it is Label)
 	var deed: String = end.DEEDS[game.war.roll_call().deed]
 	var is_deed := func(it: Label) -> bool: return it.text.begins_with(deed)
-	var next: Label = told[told.find_custom(is_deed) + 1]
-	var numbers := _number.search_all(next.text)
-	return int(numbers[0].get_string()) if numbers.size() == 1 else 0
+	var shown := []
+	for line: Label in told.slice(told.find_custom(is_deed) + 1):
+		var numbers := _number.search_all(line.text)
+		if numbers.size() != 1:
+			break
+		shown.append(int(numbers[0].get_string()))
+	return shown
 
 
 func _fill_the_table_of_reports() -> void:

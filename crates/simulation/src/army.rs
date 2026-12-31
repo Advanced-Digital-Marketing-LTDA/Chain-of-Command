@@ -24,6 +24,8 @@ const NEAR_THE_BASE: f32 = 800.0;
 const ATTACKS_AS_ONE_WITHIN: f32 = 500.0;
 /// How far from the middle of its part of the front a detachment can cross it.
 const TO_EITHER_SIDE: f32 = 150.0;
+/// How far before the front a detachment gathers, in metres.
+const GATHERS_BEFORE_IT: RangeInclusive<f32> = 450.0..=750.0;
 /// When each wave sets out for the woods in front of the line.
 const FIRST_LIGHT: u64 = 7 * HOUR + HOUR / 3;
 const WAVES_SET_OUT: [RangeInclusive<u64>; 3] = [
@@ -53,7 +55,7 @@ pub(crate) struct Army {
     /// Whether nobody attacks today.
     waits: bool,
     men_behind: usize,
-    tanks_behind: usize,
+    pub(crate) tanks_behind: usize,
     /// Everyone and every tank that ever came.
     pub(crate) men_came: usize,
     /// How many had fallen when the day began, and who comes for them.
@@ -78,7 +80,13 @@ impl Army {
             land,
             men_came: groups.len() * MEN_IN_A_WAVE,
             groups,
-            commander: Commander::new(land, forces.commander_skill),
+            commander: Commander::new(
+                land,
+                forces
+                    .commander
+                    .as_ref()
+                    .map_or_else(Mastery::default, |it| it.skill),
+            ),
             leaders: forces.leaders_skill,
             tactics: SovietTactics::default(),
             waits: false,
@@ -167,19 +175,19 @@ impl Army {
             self.commander.scouts_report(now, finns, random);
         }
         for group in self.groups.iter_mut().filter(|group| group.is_there()) {
-            group
-                .radio
-                .is_looked_after(group.men, group.at.north, now, random);
+            let away = self.commander.away_from_the_base(group.at);
+            group.radio.is_looked_after(group.men, away, now, random);
             let seen = finns.iter().filter(|(at, _)| sees(group.at, *at));
             let seen: Vec<_> = seen.copied().collect();
             let can_see = |place| sees(group.at, place);
             self.commander
-                .is_told(now, group.sender(now), &seen, can_see, random);
+                .is_told(now, group.sender(away), &seen, can_see, random);
         }
     }
 
     /// The commander reads what has come in, and tells whoever waits what to do now.
     pub fn is_led(&mut self, now: u64, holders: &Holders, random: &mut SeededRandom) {
+        self.commander.follows_the_front(holders);
         self.commander.reads(now);
         if let Some((place, finns)) = self.commander.threatened(now) {
             self.defend(place, finns, now, random);
@@ -211,8 +219,9 @@ impl Army {
             let from = self.groups[first].at;
             let aim = self.groups[first].aim;
             // Whoever is on the map without a radio goes on with the plan they have.
+            let away = self.commander.away_from_the_base(from);
             let can_be_told =
-                from.north <= NEAR_THE_BASE || self.groups[first].sender(now) == Sender::Radio;
+                away <= NEAR_THE_BASE || self.groups[first].sender(away) == Sender::Radio;
             let new = can_be_told
                 .then(|| {
                     self.commander
@@ -223,7 +232,7 @@ impl Army {
             for index in detachment {
                 let group = &mut self.groups[index];
                 if let Some(route) = &route {
-                    group.follows(route.plan(group.beside));
+                    group.follows(route.plan(group.beside, now));
                 }
                 group.has_a_barrage |= self.tactics.prepares_every_attack;
                 // Without fuel, the tanks stay behind.
@@ -310,7 +319,8 @@ impl Army {
                 return;
             };
             sent += nearest.men.max(1);
-            let takes = nearest.sender(now).takes(random) as f32;
+            let away = self.commander.away_from_the_base(nearest.at);
+            let takes = nearest.sender(away).takes(random) as f32;
             let slows = self.commander.mastery.slows_the_staff();
             nearest.told = Some((now + (takes * slows) as u64, place));
         }
@@ -319,10 +329,12 @@ impl Army {
     /// New men set out from the base. Everyone else goes on from where they are.
     fn plan_the_day(&mut self, midnight: u64, holders: &Holders, random: &mut SeededRandom) {
         self.go_home();
+        self.commander.follows_the_front(holders);
         self.commander.reads(midnight);
         self.tactics = self.commander.mastery.soviet_tactics(random);
         let targets = targets(holders);
-        if targets.iter().all(|target| !target.is_major) {
+        let advances = targets.iter().any(|target| target.is_covered);
+        if !advances && targets.iter().all(|target| !target.is_major) {
             return;
         }
         let mut free: Vec<usize> = (0..self.groups.len())
@@ -346,6 +358,10 @@ impl Army {
         }
         let old = free.len();
         free.extend(self.form_groups(new));
+        if advances {
+            self.advances(&free, old, &targets, midnight, random);
+            return;
+        }
         let detachments = free.len().div_ceil(IN_A_DETACHMENT);
         let (majors, supplies): (Vec<Target>, Vec<Target>) =
             targets.iter().cloned().partition(|target| target.is_major);
@@ -380,7 +396,7 @@ impl Army {
             let aim = self.commander.aims(target, from, midnight, random);
             let route = Route::draw(self.land, aim, random);
             for (beside, index) in groups.iter().enumerate() {
-                self.sends(*index, is_new(beside), &route, beside);
+                self.sends(*index, is_new(beside), (&route, beside), midnight);
                 let group = &mut self.groups[*index];
                 group.has_a_barrage = true;
                 (group.detachment, group.beside) = (number, beside);
@@ -389,13 +405,51 @@ impl Army {
         }
     }
 
+    /// While there is still something to take before the main line, every detachment goes for whatever is
+    /// closest to it, and all of them set out in the morning. The first `old` groups are on the map.
+    fn advances(
+        &mut self,
+        free: &[usize],
+        old: usize,
+        targets: &[Target],
+        midnight: u64,
+        random: &mut SeededRandom,
+    ) {
+        let mut sent = Vec::new();
+        for (number, groups) in free.chunks(IN_A_DETACHMENT).enumerate() {
+            let is_new = |beside| number * IN_A_DETACHMENT + beside >= old;
+            let from = if is_new(0) {
+                self.land.soviets.bases[number % self.land.soviets.bases.len()].into()
+            } else {
+                self.groups[groups[0]].at
+            };
+            let commander = &self.commander;
+            let target = commander.advances_on(targets, &sent, from, midnight, random);
+            sent.push(target.place);
+            let aim = commander.aims(target, Some(from), midnight, random);
+            let route = Route::draw(self.land, aim, random);
+            let sets_out = random.pick(WAVES_SET_OUT[0].clone());
+            for (beside, index) in groups.iter().enumerate() {
+                self.sends(*index, is_new(beside), (&route, beside), midnight);
+                let group = &mut self.groups[*index];
+                group.has_a_barrage = !target.is_covered;
+                if target.is_covered {
+                    // They can meet Finns anywhere on the way, so they march ready to fight.
+                    group.gathers_at = group.at;
+                }
+                (group.detachment, group.beside) = (number, beside);
+                group.waits_until(midnight + sets_out, false);
+            }
+        }
+    }
+
     /// Has a group go with its detachment. A new one appears at the base.
-    fn sends(&mut self, group: usize, is_new: bool, route: &Route, beside: usize) {
+    fn sends(&mut self, group: usize, is_new: bool, (route, beside): (&Route, usize), now: u64) {
         let group = &mut self.groups[group];
-        let plan = route.plan(beside);
+        let plan = route.plan(beside, now);
         if is_new {
-            group.at = route.start(beside);
-            if group.tanks > 0 && !group.can_drive(&plan) {
+            group.at = route.start(beside, now);
+            if group.tanks > 0 && !group.can_drive(&plan, now) {
                 self.tanks_behind += std::mem::take(&mut group.tanks);
             }
         }
@@ -413,7 +467,7 @@ impl Army {
     /// A detachment stays in a place that was taken, and the others there go on.
     fn not_needed_where_they_are(&self, targets: &[Target]) -> Vec<usize> {
         let taken = self.land.setting().points.iter().filter(|point| {
-            matters(point) && targets.iter().all(|target| target.place != point.place)
+            matters(self.land, point) && targets.iter().all(|target| target.place != point.place)
         });
         let others = taken.flat_map(|point| {
             let there =
@@ -451,42 +505,46 @@ impl Army {
 
 /// How a detachment gets to its target. Its groups go side by side.
 struct Route {
+    land: Land,
     aim: Aim,
-    /// The middle of the detachment, in metres east.
-    crossing: f32,
-    starts: f32,
+    /// How far to the right of its aim the middle of the detachment crosses the front, and how far before
+    /// it they gather.
+    aside: f32,
     gathers: f32,
 }
 
 impl Route {
     fn draw(land: Land, aim: Aim, random: &mut SeededRandom) -> Self {
-        let (soonest, latest) = land.soviets.arrive_between;
-        let (south, north) = land.soviets.gather_between;
-        let aside = random.between(-TO_EITHER_SIDE, TO_EITHER_SIDE);
         Self {
+            land,
             aim,
-            crossing: aim.crosses_at.east + aside,
-            starts: random.between(soonest, latest),
-            gathers: random.between(south, north),
+            aside: random.between(-TO_EITHER_SIDE, TO_EITHER_SIDE),
+            gathers: random.between(*GATHERS_BEFORE_IT.start(), *GATHERS_BEFORE_IT.end()),
         }
     }
 
-    fn point(&self, beside: usize, north: f32) -> Point {
-        Point {
-            east: self.crossing + (beside as f32 - 1.0) * SIDE_BY_SIDE,
-            north,
-        }
+    /// The place of a group so many metres before this point.
+    fn point(&self, from: Point, beside: usize, before: f32, now: u64) -> Point {
+        let aside = (beside as f32 - 1.0) * SIDE_BY_SIDE;
+        let there = self.land.beside(from, (aside, -before));
+        self.land.ground.shore(there, now)
     }
 
-    fn start(&self, beside: usize) -> Point {
-        self.point(beside, self.starts)
+    fn crossing(&self) -> Point {
+        self.land.beside(self.aim.crosses_at, (self.aside, 0.0))
     }
 
-    fn plan(&self, beside: usize) -> Plan {
+    /// Where a new group comes from.
+    fn start(&self, beside: usize, now: u64) -> Point {
+        let base = self.land.base_near(self.crossing());
+        self.point(base, beside, 0.0, now)
+    }
+
+    fn plan(&self, beside: usize, now: u64) -> Plan {
         Plan {
             aim: self.aim,
-            gathers_at: self.point(beside, self.gathers),
-            crosses_at: self.point(beside, self.aim.crosses_at.north),
+            gathers_at: self.point(self.crossing(), beside, self.gathers, now),
+            crosses_at: self.point(self.crossing(), beside, 0.0, now),
         }
     }
 }
@@ -533,7 +591,7 @@ mod tests {
         let there = army.groups.iter_mut();
         there
             .filter(|group| group.told.is_some())
-            .for_each(Group::retreats);
+            .for_each(|group| group.retreats(0));
         army.defend(place, guards, 0, random);
         assert!(sent(&army) >= 2 * guards);
     }
@@ -631,6 +689,12 @@ mod tests {
             .collect()
     }
 
+    /// Groups set out side by side from one of the bases.
+    fn is_at_a_base(group: &Group) -> bool {
+        let mut bases = group.land.soviets.bases.iter();
+        bases.any(|base| group.at.distance((*base).into()) <= SIDE_BY_SIDE + 1.0)
+    }
+
     /// In minutes after midnight.
     fn sets_out(group: &Group, midnight: u64) -> u64 {
         let Doing::Waiting(until) = group.doing else {
@@ -666,8 +730,7 @@ mod tests {
                     assert_eq!(group.doing, middle.doing);
                     assert_eq!(group.gathers_at.east, middle.gathers_at.east + beside);
                     assert_eq!(group.gathers_at.north, middle.gathers_at.north);
-                    assert_eq!(group.at.east, group.gathers_at.east);
-                    assert!((200.0..=800.0).contains(&group.at.north));
+                    assert!(is_at_a_base(group));
                     assert!(!group.by_night);
                 }
             }
@@ -737,7 +800,7 @@ mod tests {
             );
             assert!(army.groups.len() > old.len());
             for group in &army.groups[old.len()..] {
-                assert!((200.0..=800.0).contains(&group.at.north));
+                assert!(is_at_a_base(group));
             }
             let detachments = detachments(&army);
             assert!(

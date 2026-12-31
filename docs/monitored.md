@@ -17,7 +17,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.commander.mastery`: DayBegins
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].men`: Fares, Joins, WaitsBehind
-- `sector.army.groups[].tanks`: Fares, Joins, WaitsBehind
+- `sector.army.groups[].tanks`: Fares, Joins, TanksBreakDown, WaitsBehind
 - `sector.army.leaders`: DayBegins
 - `sector.army.prisoners`: Surrenders
 - `sector.army.tactics.feints`: DayBegins
@@ -523,6 +523,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.next_wave_at`
 - `war.battle.old_wrecks`
 - `war.battle.on_the_way`
+- `war.battle.marches_by_hand`
 - `war.battle.past_the_line`
 - `war.battle.soviets_bring`
 - `war.battle.tanks_come_from`
@@ -713,6 +714,8 @@ What it counts is noted itself.
 - `general.seen[].tanks`
 - `general.seen`
 - `general.sent_at`
+- `sector.army.commander.holds[].east`
+- `sector.army.commander.holds[].north`
 - `sector.army.commander.known[].beaten_at`
 - `sector.army.commander.known[].finns`
 - `sector.army.commander.known[].written_at`
@@ -827,10 +830,10 @@ What it counts is noted itself.
 ### Clocks
 
 - `sector.army.commander.waited`
-- `sector.army.groups[].radio.breaks_at`
 - `sector.army.groups[].radio.help_comes_at`
 - `sector.arrived`
 - `sector.convoys.held_up`
+- `sector.convoys.no_way`
 - `sector.convoys.trucks[].arrives_at`
 - `sector.convoys.trucks[].due_back`
 - `sector.guns.missions[].begins_at`
@@ -840,14 +843,12 @@ What it counts is noted itself.
 - `sector.tank_guns[][].ready_at`
 - `sector.tank_guns[][].seen_until`
 - `sector.units[].disobeyed_at`
-- `sector.units[].radio_breaks_at`
 - `sector.units[].radio_man_comes_at`
 - `war.day.begins`
 - `war.day.ends`
 - `war.day.in_the_sector`
 - `war.due_at`
 - `war.led_since`
-- `war.links.radio_breaks_at`
 - `war.links.repaired_for`
 - `war.shelling.next_shell_at`
 - `war.shelling.shells_left`
@@ -921,6 +922,7 @@ Every move that is decided is noted.
 - `sector.units[].platoons[].way`
 - `sector.units[].platoons[].way[].east`
 - `sector.units[].platoons[].way[].north`
+- `sector.units[].stands`
 - `sector.units[].withdraws_to`
 - `site.facing`
 - `site.middle.east`
@@ -930,6 +932,7 @@ Every move that is decided is noted.
 - `war.links.location.metres_to_headquarters`
 - `war.shelling.on_the_line`
 - `way`
+- `own_way`
 
 ### Trucks and depots
 
@@ -951,12 +954,16 @@ Each truck that is loaded, unloads or is lost is noted, and so is every depot th
 One that breaks, works again or is lost with its men is noted.
 
 - `sector.army.groups[].radio.has_a_man`
+- `sector.army.groups[].radio.is_broken`
 - `sector.units[].platoons[].radio_man`
+- `sector.units[].radio_is_broken`
+- `war.links.radio_is_broken`
 
 ### The other Sectors of a whole front
 
-Each of them is stored like the player's Sector and has a trace of its own. A Sector knows where men are beyond its borders, which is noted there.
+Each of them is stored like the player's Sector and has a trace of its own. What the player leaves behind in a division waits there unchanged. A Sector knows where men are beyond its borders, which is noted there.
 
 - `others`
+- `elsewhere`
 - `sector.beyond.finns`
 - `sector.beyond.soviets`

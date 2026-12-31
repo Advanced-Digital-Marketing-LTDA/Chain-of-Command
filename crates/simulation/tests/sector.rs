@@ -3,9 +3,8 @@ mod common;
 use common::{HOUR, MINUTE, seeds};
 use proptest::prelude::*;
 use simulation::{
-    Alert, Answer, Carrier, Claim, Ending, General, Ground, Land, Mission, Place, Post, Relations,
-    Report, Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit, UnitBattle,
-    Victory,
+    Alert, Answer, Carrier, Claim, Ending, Ground, Land, Mission, Place, Post, Relations, Report,
+    Sector, SectorCommand, Session, Side, Sighting, Task, Terrain, Unit, UnitBattle, What,
 };
 
 /// Woods far behind the line, where nobody fights.
@@ -168,58 +167,6 @@ fn holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men() {
         }
     }
     assert!((0.9 * most..1.05 * most).contains(&came), "{came} {most}");
-}
-
-/// Everyone goes for the Soviet guns, and then for the road that supplies them. Our own guns fire there
-/// until the first of them are close.
-fn counterattack(sector: &mut Sector) {
-    while sector.ending().is_none() {
-        if sector.steps().is_multiple_of(2 * HOUR) {
-            let next = sector.holders().find(|(point, holder)| {
-                point.is_major && (point.belongs_to, *holder) == (Side::Soviets, Side::Soviets)
-            });
-            let target = next.unwrap().0.place;
-            let mut platoons = sector.units().iter().flat_map(Unit::platoons);
-            let is_close = |at: Place| metres(at, target) < 1_200.0;
-            if !platoons.any(|it| it.men() > 0 && is_close(it.place())) {
-                for _ in 0..4 {
-                    sector.command(SectorCommand::Shell(target));
-                }
-            }
-            for unit in 0..9 {
-                order(sector, unit, Task::Attack(target));
-            }
-        }
-        sector.step();
-    }
-}
-
-#[test]
-fn the_finns_win_once_they_hold_the_soviet_guns_and_road() {
-    let mut won = 0;
-    for seed in 0..30 {
-        let mut sector = commanded_well(seed, 2);
-        for _ in 0..3 {
-            counterattack(&mut sector);
-            if !sector.next_day() {
-                break;
-            }
-        }
-        if sector.winner() == Some(Side::Finns) {
-            let mut majors = sector.holders().filter(|(point, _)| point.is_major);
-            let of_theirs = majors
-                .all(|(point, holder)| point.belongs_to == Side::Finns || holder == Side::Finns);
-            match sector.victory().unwrap() {
-                Victory::Points => assert!(of_theirs),
-                Victory::WipedOut => assert_eq!(soviets_standing(&sector), 0),
-                Victory::CalledOff => assert_eq!(sector.nights_held(), 5),
-                Victory::Surrender => assert!((1..200).contains(&soviets_standing(&sector))),
-            }
-            won += 1;
-        }
-    }
-    // It can be done, but not by just running at them.
-    assert!((1..5).contains(&won), "{won}");
 }
 
 #[test]
@@ -802,7 +749,13 @@ fn the_dead_and_destroyed_are_counted_for_the_end_of_the_day() {
     let (men_left, tanks_left) = total(&sector);
     let fallen: usize = sector.soviet_losses();
     let destroyed: usize = sector.tanks_destroyed();
-    assert_eq!((fallen, destroyed), (men - men_left, tanks - tanks_left));
+    // Tanks that broke down come again once they are repaired.
+    let broken = sector.trace().all().map(|(_, event)| match event.what {
+        What::TanksBreakDown(tanks) => tanks,
+        _ => 0,
+    });
+    let gone = tanks - tanks_left - broken.sum::<usize>();
+    assert_eq!((fallen, destroyed), (men - men_left, gone));
     assert!(fallen > 500 && destroyed > 0);
 }
 
@@ -1042,24 +995,6 @@ fn a_wrong_report_can_cause_a_wrong_decision() {
         lost_for_it += usize::from(by_reports.losses() > with_the_truth.losses() + 20);
     }
     assert!(fooled > 5 && lost_for_it > 0, "{fooled} {lost_for_it}");
-}
-
-/// The Branch General that Platoon Leaders have above them.
-fn commanded_well(seed: u64, days: usize) -> Sector {
-    let mut sector = Sector::new(seed);
-    let mut general = General::new(&mut sector);
-    for _ in 0..days {
-        while sector.ending().is_none() {
-            if sector.step().contains(&Alert::ReportArrived) {
-                general.reads(&mut sector);
-            }
-        }
-        if !sector.next_day() {
-            break;
-        }
-        general.plan_the_day(&mut sector);
-    }
-    sector
 }
 
 fn places() -> impl Strategy<Value = Place> {

@@ -68,10 +68,16 @@ const POSTS: Array[String] = ["general", "platoon_leader", "squad_leader", "sold
 ## How far a soldier's squad has to be sent before they are told so again, in metres.
 const A_NEW_PLACE := 20
 const TAKEN: Dictionary[String, String] = {
-	"general": "You are the Branch General now. The AI leads your platoon.",
+	"general": "You are the %s now. The AI leads your platoon.",
 	"platoon_leader": "You lead your platoon now. The AI commands the sector.",
 	"squad_leader": "You lead your squad now. The AI leads the platoon.",
 	"soldier": "You are a soldier in a squad now. Your Squad Leader gives you your Orders.",
+}
+## What the player hears when they set out on the march alone, with their squad, or with their platoon.
+const MARCHES: Dictionary[String, String] = {
+	"platoon_leader": "The whole platoon is on its way %s. Press WASD to stop.",
+	"squad_leader": "Your squad is on its way %s. Press WASD to stop.",
+	"soldier": "You are on your way %s. Press WASD to stop.",
 }
 ## The squad that the player leads unless they choose another one: the middle one.
 const FIRST_SQUAD := 1
@@ -184,7 +190,7 @@ func _ready() -> void:
 	_hud.load_pressed.connect(load_war)
 	_hud.causes_pressed.connect(show_causes)
 	_hud.post_pressed.connect(take_post)
-	_post_choice.chosen.connect(start_war)
+	_post_choice.chosen.connect(start_on_the_isthmus)
 	_post_choice.walks.connect(walk_the_isthmus)
 	_day_end.new_war.connect(_choose_post)
 	_day_end.next_day.connect(start_next_day)
@@ -193,6 +199,7 @@ func _ready() -> void:
 	_leader.marched.connect(_on_marched)
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
+	_general.goes_over.connect(go_over_to)
 	if OS.has_feature("template"):
 		var here := OS.get_executable_path().get_base_dir()
 		log_path = here.path_join("play-log.txt")
@@ -233,6 +240,9 @@ func _process(delta: float) -> void:
 
 
 func _announce(alert: String) -> void:
+	if alert == "point_lost":
+		_hud.announce(WarText.points_lost(war.points_lost()))
+		return
 	if alert == "told_to_fire":
 		_hud.announce(WarText.told_to_fire(war.duty()))
 		return
@@ -302,15 +312,33 @@ func _unhandled_input(event: InputEvent) -> void:
 				_zoom(ZOOM_STEP)
 
 
-## With more than one copy of Summa, they lie side by side.
-func start_war(post: String, reloads: bool, copies := 1) -> void:
+## Starts the battle for Summa by itself, where the checks play every Post.
+func start_war(post: String, reloads: bool) -> void:
 	var chance := randi()
-	war = WarSession.start(chance, post, reloads) if copies == 1 else WarSession.start_side_by_side(chance, post, reloads, copies)
+	_start(WarSession.start(chance, post, reloads), chance)
+
+
+## Starts the war on the whole Isthmus on 30 November 1939, in this division, and in its main line or in the
+## group that covers it.
+func start_on_the_isthmus(post: String, reloads: bool, division: int, in_the_main_line: bool) -> void:
+	var chance := randi()
+	_start(WarSession.start_on_the_isthmus(chance, post, reloads, division, in_the_main_line), chance)
+
+
+func _start(new_war: WarSession, chance: int) -> void:
+	war = new_war
 	_squad = FIRST_SQUAD
 	_leads_in_person = false
 	war.set_paused(true)
 	_begin()
-	_log.tell("A new war from the number %d, Sectors: %d" % [chance, copies])
+	_log.tell("A new war from the number %d, Sectors: %d" % [chance, war.sectors()])
+
+
+## The player becomes the general of another division in the same war.
+func go_over_to(division: int) -> void:
+	war.go_over_to(division)
+	_begin()
+	_hud.announce("You are %s now." % WarText.commander(war.own_forces().general))
 
 
 func start_next_day() -> void:
@@ -337,7 +365,7 @@ func _become(post: String, platoon: Vector2i, squad: int) -> void:
 	if post in ["squad_leader", "soldier"]:
 		_squad = war.own_squad()
 	_begin()
-	_hud.announce(TAKEN[post])
+	_hud.announce(TAKEN[post] % WarText.general if "%s" in TAKEN[post] else TAKEN[post])
 
 
 ## The Posts that the player can take over now, in the order that Tab goes through them.
@@ -412,7 +440,6 @@ func _leave_the_isthmus() -> void:
 		_isthmus.queue_free()
 		_isthmus = null
 		_battlefield.show()
-		_hud.show_a_war(true)
 
 
 func toggle_pause() -> void:
@@ -519,6 +546,8 @@ func _press(key: Key) -> void:
 			_follows = true
 		KEY_H:
 			_leader.show_or_hide_keys()
+		KEY_I:
+			_leader.show_or_hide_squads()
 		KEY_Q:
 			_send_squads(war.send_squad)
 		KEY_T:
@@ -666,11 +695,16 @@ func _choose_post() -> void:
 	_day_end.hide()
 	_leader.hide()
 	_general.hide()
+	_hud.show_a_war(false)
 	_post_choice.show()
 
 
 func _begin() -> void:
 	_leave_the_isthmus()
+	_hud.show_a_war(true)
+	war.is_drawn()
+	WarText.begin(war)
+	_battlefield.begin(war)
 	if log_path and not _log.path:
 		var error := _log.open(log_path)
 		if error != OK:
@@ -682,14 +716,14 @@ func _begin() -> void:
 	_general.visible = war.is_general()
 	_battlefield.visible = not war.is_general()
 	_hud.keep_messages_left(war.is_general())
-	_hud.has_other_sectors(war.sectors() > 1)
+	_hud.has_a_front(war.sectors() > 1)
 	if war.is_general():
-		_general.begin(war)
+		_general.begin(war, _battlefield.walk)
 	else:
 		_follows = true
 		# A new seat starts where the camera wants to be, without gliding over from the last one.
 		_ahead = _ahead_of_the_player()
-		_leader.begin(war)
+		_leader.begin(war, _battlefield.walk)
 	_choose_the_view()
 	_sounds.begin(war)
 	_show_war(0.0)
@@ -706,7 +740,7 @@ func _on_marched(to: Vector2i) -> void:
 		_hud.announce("You can't march off in the middle of a fight. Run back with WASD to get away.")
 		return
 	war.march(to)
-	_hud.announce("The whole platoon is on its way %s. Press WASD to stop." % WarText.where(to))
+	_hud.announce(MARCHES[war.post()] % WarText.where(to))
 
 
 ## Time stands still while the Order waits for an answer, and once the day is over.
@@ -784,8 +818,8 @@ func _look_around(by: Vector2) -> void:
 	_follows = false
 	# The camera looks down at an angle, so the ground is longer than it looks from top to bottom.
 	by.y /= CAMERA_SIDE.y
-	var size := Vector2(WarSession.map_size())
-	_looks_at = (_looks_at + by.rotated(SCREEN_TO_GROUND)).clamp(Vector2(-size.x, 0.0), Vector2(0.0, size.y))
+	var place := WarSession.place_under(_looks_at + by.rotated(SCREEN_TO_GROUND))
+	_looks_at = WarSession.drawn_at(place.clamp(Vector2.ZERO, WarSession.map_size()))
 
 
 func _zoom(by: float) -> void:
@@ -806,12 +840,13 @@ func _show_war(delta: float) -> void:
 	if war.sectors() > 1:
 		var waited := war.longest_wait()
 		_log.longest_wait = maxf(_log.longest_wait, waited)
-		_hud.show_other_sectors(WarText.other_sectors(war), waited)
+		_hud.show_the_front(WarText.whole_front(war), waited)
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()
 		return
 	var in_person := _in_first_person()
+	_measure_from_closer(war.player_spot() if in_person or _follows else _looks_at)
 	_leader.show_war(in_person)
 	if in_person:
 		_eyes.show_war(war, delta)
@@ -831,6 +866,15 @@ func _show_war(delta: float) -> void:
 	_aim_the_camera()
 	_sounds.listen(Transform3D(_camera.basis, _on_the_ground(_looks_at) + Vector3.UP * _camera.size * HEARS_FROM))
 	_sounds.hear(war, _battlefield, delta)
+
+
+## On the Isthmus everything is drawn from a point near what the player looks at, which moves on with it.
+func _measure_from_closer(looked_at: Vector2) -> void:
+	var by := _battlefield.come_closer(war, looked_at)
+	if by != Vector2.ZERO:
+		_looks_at += by
+		_eyes.move_along(by)
+		_snow.restart()
 
 
 func _aim_the_camera() -> void:

@@ -67,14 +67,14 @@ func look(war: WarSession, sounds: Sounds) -> void:
 	_next_look = LOOKS_EVERY
 	tell("[%s] %d fps, sound to %s %.1f s ago, heard so far %s" % [_clock(war), Engine.get_frames_per_second(), AudioServer.output_device, AudioServer.get_time_since_last_mix(), sounds.heard])
 	if war.sectors() > 1:
-		tell("    %s. Longest wait for the War in a frame so far: %.1f ms" % [WarText.other_sectors(war), longest_wait])
+		tell("    %s. Longest wait for the War in a frame so far: %.1f ms" % [WarText.whole_front(war), longest_wait])
 	for line in war.in_words():
 		tell("    " + line)
 
 
 func _clock(war: WarSession) -> String:
 	var time := Time.get_datetime_dict_from_unix_time(war.unix_time())
-	return "%d December %02d:%02d:%02d" % [time.day, time.hour, time.minute, time.second]
+	return "%s %02d:%02d:%02d" % [WarText.date(war.unix_time()), time.hour, time.minute, time.second]
 
 
 ## The same error is written the 1st, 2nd, 4th, 8th time and so on, because some come with every frame.

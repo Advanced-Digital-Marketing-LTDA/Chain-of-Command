@@ -506,6 +506,14 @@ impl Neighbour {
         self.attacks || self.battle.middle().z >= REAR - LEADS_FROM
     }
 
+    /// It breaks off, once.
+    fn goes_back(&mut self) {
+        if !self.withdraws {
+            self.withdraws = true;
+            self.battle.withdraw();
+        }
+    }
+
     /// What the sector has to know of it.
     fn goes(&self) -> Watched {
         let (men, tanks) = self.battle.wave_left();
@@ -543,10 +551,8 @@ impl Front {
             } else if it.site.line().distance(here) > REAL_UNTIL {
                 self.sector.stops_watching(it.platoon);
                 self.neighbour_is_over(index);
-            } else if self.sector.is_told_to_leave(it.platoon) && !it.withdraws {
-                let its = &mut self.neighbours[index];
-                its.withdraws = true;
-                its.battle.withdraw();
+            } else if self.sector.is_told_to_leave(it.platoon) {
+                self.neighbours[index].goes_back();
             }
         }
     }
@@ -595,6 +601,9 @@ impl Front {
                 let (men, tanks): (Vec<_>, Vec<_>) = (spots(men).collect(), spots(tanks).collect());
                 new.battle.begins_from(who.0, (&men, &tanks));
             }
+        }
+        if self.sector.is_told_to_leave(platoon) {
+            new.goes_back();
         }
         self.neighbours.push(new);
     }

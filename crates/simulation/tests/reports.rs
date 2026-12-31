@@ -118,7 +118,11 @@ fn headquarters_sends_help_to_whoever_claims_enough_losses() {
                     assert!(war.dispatches().reserve().is_none());
                     war.step();
                 }
-                let worth_it = report.read.claim == Claim::NeedHelp && report.read.losses >= 8;
+                // A wire that was cut meanwhile may have garbled it.
+                let report = last_report(&war);
+                let enough = war.relations().losses_worth_a_reserve();
+                let worth_it = report.read.claim == Claim::NeedHelp
+                    && enough.is_some_and(|enough| report.read.losses >= enough);
                 let expected = worth_it && answer != Answer::Refuse;
                 assert_eq!(war.dispatches().reserve().is_some(), expected);
                 helped += usize::from(expected);

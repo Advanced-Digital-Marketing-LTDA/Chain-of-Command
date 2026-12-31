@@ -241,7 +241,19 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
+    /// The Soviets have taken a Strategic Point somewhere on the front.
+    PointLost,
     BattleOver,
+}
+
+impl Alert {
+    /// Whether nobody marches on after this.
+    pub(crate) fn is_a_fight(&self) -> bool {
+        matches!(
+            self,
+            Self::ShellingBegan | Self::AttackBegan | Self::SovietsClose | Self::SovietsAhead
+        )
+    }
 }
 
 /// What the platoon did about its Order.
@@ -304,7 +316,7 @@ impl War {
         let battlefield = Battlefield::generate(random.next_u64());
         let shelling = Shelling::new(&mut random);
         let battle = Battle::new(&mut random);
-        let links = Links::new(location, &mut random);
+        let links = Links::new(location);
         let dispatches = Dispatches::new(
             land,
             random.next_u64(),
@@ -377,7 +389,6 @@ impl War {
         war.battle = Battle::in_the_sector(men, morale, nerves, &mut war.random);
         war.battle.leader_is(leader);
         war.shelling = Shelling::from(now, &mut war.random);
-        war.links.gets_a_radio(now, &mut war.random);
         war.begins_a_day(Task::Hold);
         war
     }
@@ -660,6 +671,12 @@ impl War {
     /// How far men get in one step while the platoon is on its way, or nothing while it isn't.
     pub(crate) fn is_on_the_way(&mut self, pace: Option<f32>) {
         self.battle.on_the_way = pace;
+    }
+
+    /// The same for a player who goes without the platoon, and the direction that they go in.
+    pub(crate) fn player_marches(&mut self, pace: Option<f32>, direction: Spot) {
+        self.battle.marches_by_hand = pace;
+        self.battle.walk(direction);
     }
 
     /// The battle for the sector is over, and so is this day.
@@ -1218,14 +1235,14 @@ impl War {
     /// The same War with a radio that is already broken.
     #[must_use]
     pub fn without_a_radio(mut self) -> Self {
-        self.links.radio_is_hit(0);
+        self.links.radio_is_broken = true;
         self
     }
 
     /// One step of the battle, and of what it does to the links with Headquarters.
     pub(crate) fn fight(&mut self, shell: Option<Spot>, alerts: &mut Vec<Alert>) {
         let now = self.steps;
-        let radio_worked = self.radio_works_at(now - 1);
+        let radio_worked = self.radio_works();
         let radio_man_stood = self.battle.radio_man_stands();
         let mut events = self.battle.step(now, &mut self.random);
         let ours = self.our_shell.take();
@@ -1333,9 +1350,9 @@ impl War {
         }
         let radio_man_fell = radio_man_stood && !self.battle.radio_man_is_alive();
         if radio_man_fell && self.random.chance(RADIO_IS_HIT_TOO) {
-            self.links.radio_is_hit(now);
+            self.links.radio_is_broken = true;
         }
-        if radio_worked && !self.radio_works_at(now) {
+        if radio_worked && !self.radio_works() {
             self.radio_changes(false);
             alerts.push(Alert::RadioLost);
         }
@@ -1645,7 +1662,7 @@ impl War {
             arrives_now(self.dispatches.reserve()),
             arrives_now(self.dispatches.engineers()),
         );
-        let had_radio = self.radio_works_at(self.steps);
+        let had_radio = self.radio_works();
         if reserve {
             self.reserve_came = self.battle.reserve_arrives(&mut self.random);
             let men = self.reserve_came;
@@ -1669,10 +1686,10 @@ impl War {
                 alerts.push(Alert::RadioManArrived);
             }
             if help.brings_a_radio() {
-                self.links.gets_a_radio(self.steps, &mut self.random);
+                self.links.radio_is_broken = false;
             }
         }
-        if !had_radio && self.radio_works_at(self.steps) {
+        if !had_radio && self.radio_works() {
             self.radio_changes(true);
             alerts.push(Alert::RadioRecovered);
         }
@@ -1868,7 +1885,7 @@ impl War {
     /// Local time after this many steps of this day.
     pub fn unix_time_at(&self, steps: u64) -> i64 {
         if self.day.in_the_sector {
-            crate::day::unix_time(steps)
+            self.dispatches.land().unix_time(steps)
         } else {
             unix_time(self.relations.day, steps)
         }
@@ -1936,22 +1953,16 @@ impl War {
 
     /// What would carry a Report right now.
     pub fn carrier(&self) -> Carrier {
-        self.links
-            .carrier(self.steps, self.battle.radio_man_stands())
+        self.links.carrier(self.battle.radio_man_stands())
     }
 
     /// What it takes to get the radio working, if it doesn't.
     pub fn radio_help(&self) -> Option<RadioHelp> {
-        self.links
-            .radio_help(self.steps, self.battle.radio_man_stands())
+        self.links.radio_help(self.battle.radio_man_stands())
     }
 
     pub fn radio_works(&self) -> bool {
-        self.radio_works_at(self.steps)
-    }
-
-    fn radio_works_at(&self, now: u64) -> bool {
-        self.links.radio_works(now, self.battle.radio_man_stands())
+        self.links.radio_works(self.battle.radio_man_stands())
     }
 
     /// Where the telephone wire is cut, if it is.
@@ -2111,7 +2122,7 @@ mod tests {
     #[test]
     fn help_with_the_radio_arrives_even_if_more_is_asked_for_at_that_moment() {
         let mut war = War::new(1, Post::PlatoonLeader);
-        war.links.radio_is_hit(0);
+        war.links.radio_is_broken = true;
         war.dispatches.send_radio(RadioHelp::Radio, 0);
         let (sent, _) = war.dispatches.radio().unwrap();
         // One of these Reports is read on the step on which the radio arrives.

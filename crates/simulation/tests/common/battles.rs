@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use simulation::{
-    Alert, Answer, Claim, Command, Front, General, Judgement, News, Place, Post, Priority,
+    Alert, Answer, Claim, Command, Front, General, Judgement, Land, News, Place, Post, Priority,
     RadioHelp, Seat, Sector, SectorCommand, Side, Spot, Task, Trace, War, WholeFront,
 };
 
@@ -22,7 +22,7 @@ pub enum Led {
     /// The player is a soldier who stays, walks off and runs as he likes.
     BySoldier(u32),
     /// The AI, in three Sectors next to each other.
-    SideBySide(u32),
+    OnTheIsthmus(u32),
 }
 
 /// Plays all of them, as many at once as there are cores. Returns what has happened in each Sector.
@@ -50,7 +50,7 @@ fn plays_one(led: Led, seed: u64) -> Vec<Trace> {
         Led::ByAPlatoonLeader(days) => vec![by_a_leader(Front::new(seed), seed, days)],
         Led::ByASquadLeader(days) => vec![by_a_leader(Front::of_a_squad_leader(seed), seed, days)],
         Led::BySoldier(days) => vec![by_a_soldier(seed, days)],
-        Led::SideBySide(days) => side_by_side(seed, days),
+        Led::OnTheIsthmus(days) => on_the_isthmus(seed, days),
     }
 }
 
@@ -288,11 +288,10 @@ fn writes(claim: Claim, losses: usize) -> Command {
     }
 }
 
-fn side_by_side(seed: u64, days: u32) -> Vec<Trace> {
-    const SECTORS: usize = 3;
-    let mut front = WholeFront::new(seed, &WholeFront::side_by_side(SECTORS), None);
+fn on_the_isthmus(seed: u64, days: u32) -> Vec<Trace> {
+    let mut front = WholeFront::new(seed, Land::isthmus(), None);
     front.go_on(24 * HOUR * u64::from(days));
-    let traces = (0..SECTORS).map(|it| front.look_at(it, |sector| sector.trace().clone()));
+    let traces = (0..front.sectors()).map(|it| front.look_at(it, |sector| sector.trace().clone()));
     traces
         .map(|trace| trace.expect("nobody leads it"))
         .collect()

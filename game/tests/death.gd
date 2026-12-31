@@ -10,7 +10,7 @@ var _first_platoon: Vector2i
 func play() -> void:
 	DirAccess.remove_absolute(SAVE)
 	game.save_path = SAVE
-	await press_button("Platoon Leader")
+	await begin_in_summa("platoon_leader")
 	await press_button("Obey")
 	var war: WarSession = game.war
 	check(not war.reloads(), "it is, unless the player chooses otherwise")

@@ -25,7 +25,7 @@ func _run() -> void:
 	var war: WarSession = _game.war
 	war.answer("obey")
 
-	_game.get_node("LeaderScreen").begin(war)
+	_game.get_node("LeaderScreen").begin(war, null)
 
 	var said := _message()
 	await _press(KEY_F9)

@@ -5,14 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{PLATOON, SQUADS, size_of};
-use crate::bearings::Bearings;
 use crate::close_by::{CLOSE_BY, CloseBy};
+use crate::elsewhere::LeftBehind;
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
 use crate::people::{Event, Names, Person};
 use crate::ranks::{Held, Rank, left_in};
-use crate::site::SOUTH;
 use crate::skill::Skills;
 use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
@@ -22,7 +21,7 @@ use crate::whole_front::WholeFront;
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
     Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
-    TankGun, Task, Terrain, UnitBattle, War, Works, Wreck,
+    TankGun, Task, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
@@ -73,7 +72,7 @@ pub enum Seat {
 
 /// Someone the player has been. What others think of them and what they have learned is theirs alone.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-struct Character {
+pub(crate) struct Character {
     seat: Seat,
     relations: Relations,
     brings: (Skills, f32),
@@ -91,9 +90,11 @@ pub struct Front {
     pub(crate) random: SeededRandom,
     pub(crate) war: War,
     pub(crate) sector: Sector,
-    general: General,
+    pub(crate) general: General,
     /// The Sectors beside this one, if the whole front is played.
-    others: Option<WholeFront>,
+    pub(crate) others: Option<WholeFront>,
+    /// What the player has left behind in each division they have been in.
+    pub(crate) elsewhere: Vec<LeftBehind>,
     /// The platoon's company, and which of its platoons it is.
     pub(crate) platoon: (usize, usize),
     at: Point,
@@ -102,7 +103,7 @@ pub struct Front {
     /// The ground that the platoon is on.
     pub(crate) site: Site,
     /// Every strongpoint of the sector, as the platoon left it.
-    strongpoints: Vec<(Site, Works)>,
+    pub(crate) strongpoints: Vec<(Site, Works)>,
     /// Where the platoon was when the player took it over, or when it last took up a line. Its telephone
     /// wire ends there.
     home: Point,
@@ -112,12 +113,14 @@ pub struct Front {
     follows: Option<u64>,
     /// The way that the player has chosen on the map, with the next point last.
     way: Vec<Point>,
+    /// The same for a player who marches without the platoon.
+    own_way: Vec<Point>,
     out_of_sight_until: u64,
     /// Who the player is. The AI does what the others do.
     seat: Seat,
-    characters: Vec<Character>,
+    pub(crate) characters: Vec<Character>,
     /// Whom the player has lost today. Nobody takes their place before tomorrow.
-    fell_today: Vec<Seat>,
+    pub(crate) fell_today: Vec<Seat>,
     /// Whether the AI Platoon Leader has the platoon in its line.
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
@@ -191,9 +194,9 @@ impl Front {
     }
 
     /// The player's battle is one of many that go on side by side, at this place in their line.
-    pub fn of_many(seed: u64, post: Post, line: &[Bearings], own: usize) -> Self {
-        let others = WholeFront::new(seed, line, Some(own));
-        let mut front = Self::at_a_post_on(others.land(own), seed, post);
+    pub fn of_many(seed: u64, post: Post, lands: &[Land], own: usize) -> Self {
+        let others = WholeFront::new(seed, lands, Some(own));
+        let mut front = Self::at_a_post_on(lands[own], seed, post);
         front.others = Some(others);
         front.others_go_along();
         front
@@ -211,16 +214,29 @@ impl Front {
         }
     }
 
-    /// The rest of the front gets as far as the player's Sector has.
-    pub(crate) fn others_go_along(&mut self) {
-        if let Some(others) = &mut self.others {
-            others.go_along(&mut self.sector);
-        }
+    /// The rest of the front gets as far as the player's Sector has. Returns whether a Strategic Point has
+    /// been lost anywhere.
+    pub(crate) fn others_go_along(&mut self) -> bool {
+        let others = self.others.as_mut();
+        others.is_some_and(|others| others.go_along(&mut self.sector))
     }
 
-    fn with(mut random: SeededRandom, sector: Sector, general: General, seat: Seat) -> Self {
+    fn with(random: SeededRandom, sector: Sector, general: General, seat: Seat) -> Self {
+        let mut front = Self::without_names(random, sector, general, seat);
+        front.names_everyone();
+        front
+    }
+
+    pub(crate) fn without_names(
+        mut random: SeededRandom,
+        sector: Sector,
+        general: General,
+        seat: Seat,
+    ) -> Self {
         let land = sector.land;
-        let player = land.finns.player;
+        let player = Some(land.finns.player);
+        let player = player.filter(|it| sector.platoon(*it).everyone() >= ENOUGH_TO_LEAD);
+        let player = player.unwrap_or_else(|| sector.strongest_platoon());
         let at = sector.platoon(player).at;
         let relations = Relations::new(random.next_u64());
         let platoon = sector.platoon(player);
@@ -229,8 +245,8 @@ impl Front {
         let war = War::in_the_sector(
             land,
             random.next_u64(),
-            0,
-            platoon.men(),
+            sector.steps(),
+            platoon.everyone(),
             morale,
             relations,
             new,
@@ -244,6 +260,7 @@ impl Front {
             war,
             general,
             others: None,
+            elsewhere: Vec::new(),
             platoon: player,
             at,
             met: None,
@@ -253,6 +270,7 @@ impl Front {
             post: sector.units()[player.0].post(player.1),
             follows: None,
             way: Vec::new(),
+            own_way: Vec::new(),
             out_of_sight_until: 0,
             seat,
             characters: Vec::new(),
@@ -270,11 +288,14 @@ impl Front {
             sector,
         };
         front.starts_with_what_there_is();
-        front.settles_at(at);
+        if land.ground.is_entrenched(at) {
+            front.settles_at(at);
+        } else {
+            front.goes_on_from(at);
+        }
         if front.is_led() {
             front.ranks_go_on();
         }
-        front.names_everyone();
         front
     }
 
@@ -298,19 +319,30 @@ impl Front {
 
     /// Where the Platoon Leader is on the map.
     pub fn leader_place(&self) -> Place {
-        Terrain::inside(self.leader_at()).into()
+        self.within(self.leader_at()).into()
     }
 
     /// Where the player is on the map, if they lead a platoon or a squad.
     pub fn player_place(&self) -> Place {
         let spot = self.war.battle().player().spot;
-        Terrain::inside(self.site.point(spot)).into()
+        self.within(self.site.point(spot)).into()
     }
 
     /// Where the middle of this squad is on the map, if anyone is left of it.
     pub fn squad_place(&self, squad: usize) -> Option<Place> {
         let middle = self.war.battle().middle_of(squad)?;
-        Some(Terrain::inside(self.site.point(middle)).into())
+        Some(self.within(self.site.point(middle)).into())
+    }
+
+    /// The nearest place to this one that is on the map.
+    fn within(&self, at: Point) -> Point {
+        self.sector.land.ground.within(at)
+    }
+
+    /// The way of the platoon from one place to another.
+    fn way_from(&self, from: Point, to: Point) -> Vec<Point> {
+        let ground = &self.sector.land.ground;
+        ground.way_for_men(from, to, Mover::Skis, self.sector.steps())
     }
 
     fn leader_at(&self) -> Point {
@@ -322,9 +354,14 @@ impl Front {
         self.belongs_at().into()
     }
 
-    /// Where the platoon is on its way to, if the player has chosen a place on the map.
+    /// Where the player and whoever they lead are on their way to, if the player has chosen a place on the map.
     pub fn marches_to(&self) -> Option<Place> {
-        self.way.first().map(|end| (*end).into())
+        let way = if self.is_led_by_the_ai() {
+            &self.own_way
+        } else {
+            &self.way
+        };
+        way.first().map(|end| (*end).into())
     }
 
     /// Everyone else who can be seen, as the sector knows them.
@@ -398,9 +435,13 @@ impl Front {
 
     pub fn command(&mut self, command: Command) {
         match command {
-            // Where the platoon goes isn't for one of its men to say.
-            Command::March(_) if self.is_led_by_the_ai() => {}
-            Command::Walk(_) if self.is_led_by_the_ai() => self.war.command(command),
+            // Where the platoon goes isn't for one of its men to say, but they can go themselves.
+            Command::March(place) if self.is_led_by_the_ai() => self.marches_alone(place.into()),
+            Command::Walk(way) if way == Spot::new(0.0, 0.0) && !self.own_way.is_empty() => {}
+            Command::Walk(_) if self.is_led_by_the_ai() => {
+                self.stops_marching();
+                self.war.command(command);
+            }
             Command::March(place) => self.marches(place.into()),
             Command::Walk(way) if way == Spot::new(0.0, 0.0) && !self.way.is_empty() => {}
             Command::Walk(_) => {
@@ -424,17 +465,62 @@ impl Front {
         if battle.is_attacked() || battle.leader().fallen || self.war.ending().is_some() {
             return;
         }
-        let from = Terrain::inside(self.leader_at());
-        let way = self
-            .sector
-            .land
-            .ground
-            .route(from, Terrain::inside(to), Mover::Skis);
-        self.way = way.expect("skiers can go anywhere");
+        let from = self.within(self.leader_at());
+        self.way = self.way_from(from, to);
         self.way.reverse();
         for squad in 0..self.war.battle().squads() {
             self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
         }
+    }
+
+    /// A Squad Leader takes their squad along, and a soldier goes by himself.
+    fn marches_alone(&mut self, to: Point) {
+        if self.war.battle().player().fallen || self.war.ending().is_some() {
+            return;
+        }
+        self.own_way = self.way_from(self.player_place().into(), to);
+        self.own_way.reverse();
+        if let Seat::Squad(.., squad) = self.seat {
+            self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
+        }
+    }
+
+    /// Whoever leads the platoon or marches without it stays where they are.
+    fn stops_marching(&mut self) {
+        let stand = Spot::new(0.0, 0.0);
+        if self.is_led_by_the_ai() {
+            self.own_way.clear();
+            self.war.player_marches(None, stand);
+        } else if !self.way.is_empty() {
+            self.way.clear();
+            self.war.command(Command::Walk(stand));
+        }
+    }
+
+    /// Goes on to the next point of the way without the platoon.
+    fn player_marches_on(&mut self, alerts: &mut Vec<Alert>) {
+        let here: Point = self.site.point(self.war.battle().player().spot);
+        let Some(next) = self.own_way.last() else {
+            return;
+        };
+        if self.war.battle().player().fallen {
+            self.stops_marching();
+            return;
+        }
+        if here.distance(*next) <= 3.0 {
+            self.own_way.pop();
+        }
+        let Some(ahead) = self.own_way.last().map(|next| self.site.spot(*next)) else {
+            self.stops_marching();
+            alerts.push(Alert::PlaceReached);
+            return;
+        };
+        let spot = self.war.battle().player().spot;
+        let pace = self.sector.land.ground.ground(here).pace(Mover::Skis);
+        self.war.player_marches(
+            pace.map(crate::battle::pace),
+            Spot::new(ahead.x - spot.x, ahead.z - spot.z),
+        );
     }
 
     /// Who has won the battle for the sector, once it is over.
@@ -543,6 +629,16 @@ impl Front {
     }
 
     /// Whether the player can go from the sector to their platoon or back now.
+    /// The same Post as the player has now, in this platoon.
+    pub fn like_mine_in(&self, (unit, index): (usize, usize)) -> Seat {
+        match self.seat {
+            Seat::BranchGeneral => Seat::BranchGeneral,
+            Seat::Platoon(..) => Seat::Platoon(unit, index),
+            Seat::Squad(.., squad) => Seat::Squad(unit, index, squad),
+            Seat::Soldier(.., squad, number) => Seat::Soldier(unit, index, squad, number),
+        }
+    }
+
     pub fn can_switch(&self) -> bool {
         self.can_take(self.other_post())
     }
@@ -643,6 +739,8 @@ impl Front {
     fn becomes(&mut self, seat: Seat, someone: Option<Someone>) {
         assert!(self.can_take(seat), "there is someone to be");
         let was_led = self.is_led();
+        self.own_way.clear();
+        self.war.player_marches(None, Spot::new(0.0, 0.0));
         self.leaves_the_neighbours();
         self.follows_the_soldiers();
         self.remembers_the_player();
@@ -873,6 +971,7 @@ impl Front {
         }
         self.met = None;
         self.way.clear();
+        self.own_way.clear();
         self.war.is_led_by_the_player();
         self.war.is_on_the_way(None);
     }
@@ -923,7 +1022,7 @@ impl Front {
         self.starts_with_what_there_is();
         self.home = self.sector.units()[platoon.0].post(platoon.1);
         (self.post, self.follows) = (self.home, None);
-        self.site = Site::in_the_country(self.sector.land, at, SOUTH);
+        self.site = Site::in_the_country(self.sector.land, at, self.sector.land.faces());
         self.goes_on_from(at);
         let who = (Side::Finns, platoon.0 * crate::PLATOONS + platoon.1);
         if let Some((men, _)) = self.takes_from_the_ranks(who) {
@@ -955,7 +1054,7 @@ impl Front {
             self.strongpoints.push((site, Works::on(site)));
             site
         } else {
-            Site::in_the_country(self.sector.land, at, SOUTH)
+            Site::in_the_country(self.sector.land, at, self.sector.land.faces())
         }
     }
 
@@ -971,6 +1070,13 @@ impl Front {
         }
         self.names_everyone();
         alerts
+    }
+
+    fn forgets_who_fell_today(&mut self) {
+        self.fell_today.clear();
+        for left in &mut self.elsewhere {
+            left.fell_today.clear();
+        }
     }
 
     /// Where Soviets attack other platoons in a trench, they leave gaps in the barbed wire.
@@ -1006,7 +1112,7 @@ impl Front {
         // A fight that begins now counts only those who are still there.
         self.bands_lose_their_fallen();
         self.counts_who_waits();
-        self.step_the_sector();
+        let is_a_point_lost = self.step_the_sector();
         let is_time_to_look = self.sector.steps().is_multiple_of(UnitBattle::PIECE);
         if is_time_to_look {
             self.leaves_old_neighbours();
@@ -1022,7 +1128,9 @@ impl Front {
             self.looks_for_neighbours();
         }
         let mut alerts = Vec::new();
+        alerts.extend(is_a_point_lost.then_some(Alert::PointLost));
         self.goes_along(&mut alerts);
+        self.player_marches_on(&mut alerts);
         self.is_shelled_by_our_guns(&mut alerts);
         // The gun next to the platoon may also fire at others.
         let line = self.site.line();
@@ -1052,7 +1160,8 @@ impl Front {
         }
         let site = self.site;
         self.war.stays_within(|spot| {
-            let (point, nearest) = (site.point(spot), Terrain::inside(site.point(spot)));
+            let point = site.point(spot);
+            let nearest = site.land().ground.within(point);
             if point == nearest {
                 spot
             } else {
@@ -1078,12 +1187,15 @@ impl Front {
         } else if self.sector.steps().is_multiple_of(UnitBattle::PIECE) {
             self.tell_the_sector();
             self.is_supplied(&mut alerts);
-            self.notices_soviets(&mut alerts);
             self.meets_soviets(&mut alerts);
+            self.notices_soviets(&mut alerts);
             self.follows_orders();
             if self.is_led_by_the_ai() {
                 self.the_ai_leads_on();
             }
+        }
+        if alerts.iter().any(|alert| alert.is_a_fight()) {
+            self.stops_marching();
         }
         alerts
     }
@@ -1116,8 +1228,8 @@ impl Front {
             return Vec::new();
         }
         self.tells_who_is_real();
-        let alerts = self.sector.step();
-        self.others_go_along();
+        let mut alerts = self.sector.step();
+        alerts.extend(self.others_go_along().then_some(Alert::PointLost));
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
@@ -1185,12 +1297,13 @@ impl Front {
         self.counts_the_rounds();
     }
 
-    fn step_the_sector(&mut self) {
+    /// Returns whether a Strategic Point has been lost anywhere on the front.
+    fn step_the_sector(&mut self) -> bool {
         self.tells_who_is_real();
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }
-        self.others_go_along();
+        self.others_go_along()
     }
 
     /// The sector knows where the platoon is, and how many are left on both sides.
@@ -1200,7 +1313,7 @@ impl Front {
         self.at = if holds_a_strongpoint {
             self.site.line()
         } else {
-            Terrain::inside(self.site.point(battle.middle()))
+            self.within(self.site.point(battle.middle()))
         };
         let soviets = self.met.map(|_| battle.wave_left());
         self.sector
@@ -1307,7 +1420,7 @@ impl Front {
             }
         }
         let is_on_the_way = !self.site.is_built || !self.way.is_empty();
-        let ground = self.sector.land.ground.ground(Terrain::inside(here));
+        let ground = self.sector.land.ground.ground(here);
         let pace = ground.pace(Mover::Skis).filter(|_| is_on_the_way);
         self.war.is_on_the_way(pace.map(crate::battle::pace));
         let is_off = if self.site.is_built {
@@ -1344,7 +1457,7 @@ impl Front {
         if !self.way.is_empty() {
             return;
         }
-        let (post, here) = (self.belongs_at(), Terrain::inside(self.leader_at()));
+        let (post, here) = (self.belongs_at(), self.within(self.leader_at()));
         // Nobody leaves their line because Soviets come closer.
         let there = if here.distance(post) <= TAKES_UP_WITHIN {
             post
@@ -1352,8 +1465,7 @@ impl Front {
             self.free_line(post)
         };
         if here.distance(there) > TAKES_UP_THE_LINE_WITHIN {
-            let way = self.sector.land.ground.route(here, there, Mover::Skis);
-            self.way = way.expect("skiers can go anywhere");
+            self.way = self.way_from(here, there);
             self.way.reverse();
             self.is_lined_up = false;
         } else if !self.is_lined_up {
@@ -1445,8 +1557,7 @@ impl Front {
         if self.follows != Some(written_at) {
             self.follows = Some(written_at);
             if !is_there {
-                let way = self.sector.land.ground.route(self.at, there, Mover::Skis);
-                let way = way.expect("skiers can go anywhere");
+                let way = self.way_from(self.at, there);
                 let takes = steps_in(seconds_for(self.sector.land, self.at, &way) as u64);
                 self.war.has_time_until(now + 2 * takes + TIME_TO_SET_OUT);
             }
@@ -1498,7 +1609,7 @@ impl Front {
         } else {
             self.takes_up_a_line(relations);
         }
-        self.fell_today.clear();
+        self.forgets_who_fell_today();
         if let Some((squad, number, character)) = squad {
             // Whoever fell ahead of him has left the squad, and he is still the same man.
             let person = character.serves.map(|(person, _)| person);
@@ -1582,7 +1693,7 @@ impl Front {
             self.follows_the_soldiers();
         }
         self.follows = None;
-        self.fell_today.clear();
+        self.forgets_who_fell_today();
         true
     }
 
@@ -1641,7 +1752,7 @@ impl Front {
         self.way.clear();
         self.follows = None;
         // The battle there has begun with works as good as new.
-        self.site = Site::in_the_country(self.sector.land, at, SOUTH);
+        self.site = Site::in_the_country(self.sector.land, at, self.sector.land.faces());
         self.goes_to(site);
     }
 }
@@ -1803,7 +1914,10 @@ mod tests {
     #[test]
     fn a_leader_can_go_as_far_as_the_map_does() {
         let (west, south) = (0.0, 0.0);
-        let (east, north) = ((Terrain::WIDTH - 1) as f32, (Terrain::DEPTH - 1) as f32);
+        let (east, north) = (
+            (crate::Terrain::WIDTH - 1) as f32,
+            (crate::Terrain::DEPTH - 1) as f32,
+        );
         for (way, reaches) in [
             ((0.0, 1.0), |at: Point, edge: [f32; 4]| at.north - edge[3]),
             ((-1.0, 0.0), |at: Point, edge: [f32; 4]| at.east - edge[0]),
@@ -2424,6 +2538,93 @@ mod tests {
             proptest::prop_assert!(front.next_day());
             proptest::prop_assert_eq!(seat_of(&front, man).is_none(), executed);
             proptest::prop_assert_eq!(front.war.battle.player().person == man, !executed);
+        }
+    }
+
+    /// The player as a Squad Leader or a soldier early on the first day, and a place this far away.
+    fn someone_who_marches(seed: u64, leads: bool, (east, north): (i32, i32)) -> (Front, Place) {
+        let post = if leads {
+            Post::SquadLeader
+        } else {
+            Post::Soldier
+        };
+        let front = Front::at_a_post(seed, post);
+        let from = front.player_place();
+        let to = Place {
+            east: from.east + east,
+            north: from.north + north,
+        };
+        (front, to)
+    }
+
+    fn aside() -> impl proptest::strategy::Strategy<Value = (i32, i32)> {
+        use proptest::strategy::Strategy;
+        // The Soviets are in the south.
+        (-900..900_i32, 0..900_i32).prop_filter("far enough", |(east, north)| {
+            f64::from(*east).hypot(f64::from(*north)) > 200.0
+        })
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn whoever_marches_alone_gets_there_and_only_a_squad_leader_takes_men_along(
+            seed in 0..64_u64, leads: bool, aside in aside(),
+        ) {
+            let (mut front, to) = someone_who_marches(seed, leads, aside);
+            let platoon = front.sector.platoon(front.platoon).at;
+            let squad = match front.seat() {
+                Seat::Squad(.., squad) | Seat::Soldier(_, _, squad, _) => squad,
+                _ => unreachable!(),
+            };
+            let away = |place: Place| f64::from(place.east - to.east).hypot(f64::from(place.north - to.north));
+            front.command(Command::March(to));
+            proptest::prop_assert_eq!(front.marches_to(), Some(to));
+            let mut arrived = false;
+            // Nobody needs longer than this through the deepest snow.
+            for _ in 0..crate::war::steps_in(60 * 60) {
+                let alerts = front.step();
+                arrived |= alerts.contains(&Alert::PlaceReached);
+                proptest::prop_assume!(arrived || !alerts.iter().any(|it| it.is_a_fight()));
+                if arrived {
+                    break;
+                }
+            }
+            proptest::prop_assert!(arrived);
+            proptest::prop_assert!(away(front.player_place()) <= 10.0);
+            proptest::prop_assert_eq!(front.marches_to(), None);
+            proptest::prop_assert_eq!(front.sector.platoon(front.platoon).at, platoon);
+            let its = front.squad_place(squad).unwrap();
+            proptest::prop_assert_eq!(away(its) < 100.0, leads);
+        }
+
+        #[test]
+        fn a_step_by_hand_or_a_fight_ends_a_march(
+            seed in 0..64_u64, leads: bool, aside in aside(), by_hand: bool, steps in 0..600_u64,
+        ) {
+            let (mut front, to) = someone_who_marches(seed, leads, aside);
+            front.command(Command::March(to));
+            for _ in 0..steps {
+                front.step();
+            }
+            proptest::prop_assume!(front.marches_to().is_some());
+            // Letting go of the keys doesn't stop anyone.
+            front.command(Command::Walk(Spot::new(0.0, 0.0)));
+            proptest::prop_assert!(front.marches_to().is_some());
+            if by_hand {
+                front.command(Command::Walk(Spot::new(0.0, 1.0)));
+            } else {
+                // Soviets are right there.
+                let at = Point::from(front.player_place());
+                front.sector.army.groups[0].at = Point { north: at.north - 60.0, ..at };
+                for _ in 0..crate::war::steps_in(60) {
+                    if front.step().iter().any(|it| it.is_a_fight()) {
+                        break;
+                    }
+                }
+            }
+            proptest::prop_assert_eq!(front.marches_to(), None);
         }
     }
 }

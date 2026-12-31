@@ -18,6 +18,12 @@ func play() -> void:
 	pass
 
 
+## The battle for Summa in this Post. Its ground is small, and every Post has something to do there.
+func begin_in_summa(post: String) -> void:
+	game.start_war(post, false)
+	await frames(2)
+
+
 func press_key(key: Key) -> void:
 	var event := InputEventKey.new()
 	event.keycode = key

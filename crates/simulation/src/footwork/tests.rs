@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use proptest::prelude::*;
 
 use super::*;
@@ -8,6 +10,14 @@ const NORTH: f32 = 0.0;
 
 fn ground() -> &'static Terrain {
     &Land::summa().setting().ground
+}
+
+fn every_house() -> &'static [Point] {
+    static ALL: LazyLock<Vec<Point>> = LazyLock::new(|| {
+        let corner = Place { east: 0, north: 0 };
+        ground().houses(corner, Terrain::WIDTH.max(Terrain::DEPTH))
+    });
+    &ALL
 }
 
 /// A place on the map with this ground for so many metres around it.
@@ -207,7 +217,10 @@ fn everyone_goes_around_houses_and_trunks() {
     let trunks = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0);
     let trunks: Vec<_> = trunks.map(|it| (it, TRUNK)).collect();
     assert!(trunks.len() > 20);
-    let houses = houses_on(ground()).iter().map(|it| (*it, HOUSE));
+    let houses = ground()
+        .houses(Place::default(), 7_000)
+        .into_iter()
+        .map(|it| (it, HOUSE));
     for (thing, within) in houses.chain(trunks) {
         for way in 0..8 {
             let bearing = way as f32 * 0.785;
@@ -263,7 +276,7 @@ fn men_hide_in_the_nearest_hole_or_behind_a_trunk() {
         assert!(trunks_near(ground(), trunk, 0.05).next().is_some());
     }
     // Next to a house he is at one of its corners.
-    let house = houses_on(ground())[0];
+    let house = ground().houses(Place::default(), 7_000)[0];
     let beside_it = beside(house, NORTH, -3.5, 3.0);
     let (corner, stance) = cover_near(ground(), beside_it, NORTH, 1.0, &[], 0.5).expect("a corner");
     assert_eq!(stance, Stance::Kneels);
@@ -325,11 +338,24 @@ proptest! {
             let is_near = move |it: &i32| (*it as f32 * patch + patch / 2.0 - middle).abs() <= within + patch;
             (0..patches).filter(is_near)
         };
-        let rows = || around(at.north, PATCHES_DEEP);
-        let all = around(at.east, PATCHES_WIDE).flat_map(|column| rows().map(move |row| (column, row)));
+        let rows = || around(at.north, Terrain::DEPTH / PATCH);
+        let all = around(at.east, Terrain::WIDTH / PATCH).flat_map(|column| rows().map(move |row| (column, row)));
         let there = all.flat_map(|(column, row)| trees_of(ground(), column, row));
         let there = there.filter(|tree| tree.distance(at) <= within).count();
         prop_assert_eq!(trunks_near(ground(), at, within).count(), there);
+    }
+
+    /// Also far away from them, and beyond the edge of the map.
+    #[test]
+    fn the_houses_near_a_place_are_all_those_that_stand_there(
+        house in any::<prop::sample::Index>(),
+        (bearing, metres) in (0.0..std::f32::consts::TAU, 0.0..2_000.0_f32),
+        within in 1..2_500_i32,
+    ) {
+        let at = beside(*house.get(every_house()), bearing, metres, 0.0);
+        let within = within as f32;
+        let there = every_house().iter().filter(|it| it.distance(at) <= within).count();
+        prop_assert_eq!(houses_near(ground(), at, within).count(), there);
     }
 
     /// A way is clear only if it keeps out of every trunk and house, except those that he stands against
@@ -344,7 +370,7 @@ proptest! {
         const CLOSE_CALL: f32 = 0.01;
         let from = match house {
             Some(house) => {
-                let house = house.get(houses_on(ground()));
+                let house = house.get(every_house());
                 Point { east: house.east + 30.0 * (east - 0.5), north: house.north + 30.0 * (north - 0.5) }
             }
             None => Point {
@@ -354,7 +380,7 @@ proptest! {
         };
         let to = beside(from, bearing, metres, 0.0);
         let trunks = trunks_near(ground(), from, metres + 1.0).map(|it| (it, TRUNK));
-        let things = trunks.chain(houses_on(ground()).iter().map(|it| (*it, HOUSE)));
+        let things = trunks.chain(every_house().iter().map(|it| (*it, HOUSE)));
         let (mut blocks, mut is_a_close_call) = (false, false);
         for (thing, within) in things {
             let (ahead, right) = seen_along(bearing, from, thing);
@@ -378,7 +404,7 @@ proptest! {
         metres in prop_oneof![1 => 0.1..0.99_f32, 5 => 1.0..15.0_f32],
     ) {
         let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
-        let (all, size) = if is_house { (houses_on(ground()), HOUSE) } else { (&trunks[..], TRUNK) };
+        let (all, size) = if is_house { (every_house(), HOUSE) } else { (&trunks[..], TRUNK) };
         let from = beside(*thing.get(all), bearing, -ahead.min(metres), aside * size);
         let to = beside(from, bearing, metres, 0.0);
         let goes = way_around(ground(), from, to);
@@ -407,7 +433,7 @@ proptest! {
     ) {
         const BESIDE: f32 = 0.3;
         let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
-        let (all, size) = if is_house { (houses_on(ground()), HOUSE) } else { (&trunks[..], TRUNK) };
+        let (all, size) = if is_house { (every_house(), HOUSE) } else { (&trunks[..], TRUNK) };
         let thing = *thing.get(all);
         let at = beside(thing, bearing, away * size, 0.0);
         let others = trunks_near(ground(), at, TRUNK).filter(|it| *it != thing).count();
@@ -417,7 +443,7 @@ proptest! {
         if at.distance(thing) < size {
             prop_assert!((size..size + BESIDE).contains(&goes.distance(thing)));
             prop_assert!(goes.distance(at) < size + BESIDE - at.distance(thing));
-        } else if is_free && houses_on(ground()).iter().all(|it| it.distance(at) >= HOUSE) {
+        } else if is_free && every_house().iter().all(|it| it.distance(at) >= HOUSE) {
             prop_assert_eq!(goes, at);
         }
     }
@@ -478,7 +504,7 @@ proptest! {
         enemy in 0.0..std::f32::consts::TAU,
         (back, right) in (HOUSE..2.0 * HOUSE, 0.5..HOUSE),
     ) {
-        let house = *house.get(houses_on(ground()));
+        let house = *house.get(every_house());
         let places = [right, -right].map(|right| {
             let at = beside(house, enemy, -back, right);
             let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &[], 0.5)?;

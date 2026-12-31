@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ground::LINE;
 use crate::terrain::Point;
-use crate::{Ground, Land, Spot, Strongpoint};
+use crate::{Ground, Land, Place, Spot, Strongpoint};
 
 /// The piece of ground that a platoon fights on, and which way it faces. Spots in a `Battle` are
 /// measured from its middle, with the enemy towards -z.
@@ -98,16 +98,38 @@ impl Site {
 
     /// Where a spot is drawn. All ground is drawn as one, with north towards +z and east towards -x.
     pub fn drawn(&self, spot: Spot) -> Spot {
-        let point = self.point(spot);
-        Spot::new(-point.east, point.north)
+        self.drawn_from(Place::default(), spot)
     }
 
     /// The spot that is drawn here.
     pub fn under(&self, drawn: Spot) -> Spot {
-        self.spot(Point {
+        self.under_from(Place::default(), drawn)
+    }
+
+    /// Where a spot is drawn if everything is measured from this place. That is exact only close to it.
+    pub fn drawn_from(&self, from: Place, spot: Spot) -> Spot {
+        let point = self.measured_from(from).point(spot);
+        Spot::new(-point.east, point.north)
+    }
+
+    /// The spot that is drawn here if everything is measured from this place.
+    pub fn under_from(&self, from: Place, drawn: Spot) -> Spot {
+        self.measured_from(from).spot(Point {
             east: -drawn.x,
             north: drawn.z,
         })
+    }
+
+    /// The same ground on a map that begins at this place.
+    fn measured_from(&self, from: Place) -> Self {
+        let from = Point::from(from);
+        Self {
+            middle: Point {
+                east: self.middle.east - from.east,
+                north: self.middle.north - from.north,
+            },
+            ..*self
+        }
     }
 
     /// A direction on the screen as a direction here.

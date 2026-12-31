@@ -1,6 +1,7 @@
 //! How men get from one place to the next. Each goes in his own way, around trees and houses, and with
 //! enemies close by his squad runs from cover to cover while the others lie in the snow.
 
+use std::ops::RangeInclusive;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -100,32 +101,77 @@ fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
     }
 }
 
-const PATCHES_WIDE: i32 = Terrain::WIDTH / PATCH;
-const PATCHES_DEEP: i32 = Terrain::DEPTH / PATCH;
+/// So many patches to each side are kept in one block, which is there once someone comes close to it.
+const PATCHES: i32 = 25;
+const BLOCK: i32 = PATCH * PATCHES;
+/// Everything closer than this to a wall counts as the same house.
+const ALL_OF_A_HOUSE: f32 = 10.0;
 
-/// Trunks and houses, which are worked out once someone comes close to them.
+/// The trunks in a patch, by where they stand.
+type Patch = OnceLock<Vec<Point>>;
+
 #[derive(Debug)]
-pub(crate) struct Obstacles {
-    houses: OnceLock<Vec<Point>>,
-    trees: Vec<OnceLock<Vec<Point>>>,
+struct Block {
+    houses: Vec<Point>,
+    trees: Vec<Patch>,
 }
 
-impl Default for Obstacles {
-    fn default() -> Self {
-        let patches = 0..PATCHES_WIDE * PATCHES_DEEP;
+/// Trunks and houses, which are worked out once someone comes close to them.
+#[derive(Debug, Default)]
+pub(crate) struct Obstacles {
+    columns: i32,
+    rows: i32,
+    blocks: Vec<OnceLock<Block>>,
+}
+
+impl Obstacles {
+    /// On a map this large, in metres.
+    pub fn on(wide: i32, deep: i32) -> Self {
+        let (columns, rows) = (wide / BLOCK, deep / BLOCK);
         Self {
-            houses: OnceLock::new(),
-            trees: patches.map(|_| OnceLock::new()).collect(),
+            columns,
+            rows,
+            blocks: (0..columns * rows).map(|_| OnceLock::new()).collect(),
         }
     }
 }
 
-fn houses_on(ground: &Terrain) -> &[Point] {
-    ground.obstacles().houses.get_or_init(|| ground.houses())
+/// The numbers of the squares this wide that are so close to a place, without those off the map.
+fn squares_near(middle: f32, within: f32, side: i32, count: i32) -> RangeInclusive<i32> {
+    let square = |metres: f32| (metres / side as f32).floor() as i32;
+    square(middle - within).max(0)..=square(middle + within).min(count - 1)
+}
+
+fn block(ground: &Terrain, column: i32, row: i32) -> &Block {
+    let all = ground.obstacles();
+    all.blocks[(row * all.columns + column) as usize].get_or_init(|| {
+        let corner = Place {
+            east: column * BLOCK,
+            north: row * BLOCK,
+        };
+        Block {
+            houses: ground.houses(corner, BLOCK),
+            trees: (0..PATCHES * PATCHES).map(|_| Patch::new()).collect(),
+        }
+    })
+}
+
+/// The middle of each house this close to a place.
+fn houses_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
+    let all = ground.obstacles();
+    let columns = squares_near(at.east, within, BLOCK, all.columns);
+    let rows = squares_near(at.north, within, BLOCK, all.rows);
+    let blocks = columns.flat_map(move |column| rows.clone().map(move |row| (column, row)));
+    let houses = blocks.flat_map(move |(column, row)| block(ground, column, row).houses.iter());
+    houses
+        .copied()
+        .filter(move |house| house.distance(at) <= within)
 }
 
 fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
-    ground.obstacles().trees[(row * PATCHES_WIDE + column) as usize].get_or_init(|| {
+    let its_block = block(ground, column / PATCHES, row / PATCHES);
+    let patch = row % PATCHES * PATCHES + column % PATCHES;
+    its_block.trees[patch as usize].get_or_init(|| {
         let corner = Place {
             east: column * PATCH,
             north: row * PATCH,
@@ -141,12 +187,9 @@ fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
 
 /// The trunks this close to a place.
 fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
-    let patches = |middle: f32, count: i32| {
-        let patch = |metres: f32| (metres / PATCH as f32).floor() as i32;
-        patch(middle - within).max(0)..=patch(middle + within).min(count - 1)
-    };
-    let columns = patches(at.east, PATCHES_WIDE);
-    let rows = patches(at.north, PATCHES_DEEP);
+    let all = ground.obstacles();
+    let columns = squares_near(at.east, within, PATCH, all.columns * PATCHES);
+    let rows = squares_near(at.north, within, PATCH, all.rows * PATCHES);
     let trees = columns.flat_map(move |column| {
         let rows = rows.clone();
         rows.flat_map(move |row| trees_of(ground, column, row).iter().copied())
@@ -166,8 +209,8 @@ pub(crate) fn free_place(ground: &Terrain, at: Point) -> Point {
             ..out
         }
     };
-    if let Some(house) = houses_on(ground).iter().find(|it| it.distance(at) < HOUSE) {
-        return out_of(*house, HOUSE + 0.2);
+    if let Some(house) = houses_near(ground, at, HOUSE).next() {
+        return out_of(house, HOUSE + 0.2);
     }
     let trunk = trunks_near(ground, at, TRUNK).next();
     trunk.map_or(at, |trunk| out_of(trunk, TRUNK + 0.1))
@@ -183,9 +226,7 @@ fn is_clear(ground: &Terrain, from: Point, to: Point) -> bool {
         // Whoever already stands against it can only get away from it.
         nearest.distance(it) < within && from.distance(it) >= within
     };
-    houses_on(ground)
-        .iter()
-        .all(|it| !is_in_the_way(*it, HOUSE))
+    houses_near(ground, middle, metres / 2.0 + HOUSE).all(|it| !is_in_the_way(it, HOUSE))
         && trunks_near(ground, middle, metres / 2.0 + TRUNK).all(|it| !is_in_the_way(it, TRUNK))
 }
 
@@ -220,8 +261,8 @@ pub(crate) fn cover_near(
         let place = beside(trunk, enemy, -BEHIND_A_TRUNK, 0.0);
         (place, Stance::Kneels)
     });
-    let corner = houses_on(ground).iter().flat_map(|house| {
-        let corner = move |right| beside(*house, enemy, -3.5, right);
+    let corner = houses_near(ground, at, within + ALL_OF_A_HOUSE).flat_map(move |house| {
+        let corner = move |right| beside(house, enemy, -3.5, right);
         [corner(-3.2), corner(3.2)].map(|place| (place, Stance::Kneels))
     });
     let near = |all: &mut dyn Iterator<Item = (Point, Stance)>| {

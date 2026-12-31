@@ -11,14 +11,14 @@ func _init() -> void:
 
 
 func play() -> void:
-	await press_button("Branch General")
+	await begin_in_summa("general")
 	var war: WarSession = game.war
 	check(war.is_paused() and _arrived().is_empty(), "the day starts paused, with no Reports")
 	check(not game.get_node("Battlefield").visible, "the battlefield is out of sight")
 	var platoons := 0
 	for unit in war.units():
 		platoons += unit.platoons.size()
-	check(platoons == 54 and _has_chosen(WarText.UNITS[0]), "all 54 platoons of the regiment are there, and one company is chosen")
+	check(platoons == 54 and _has_chosen(WarText.units[0]), "all 54 platoons of the regiment are there, and one company is chosen")
 	check(not war.strategic_points().is_empty() and game._general._map._points == war.strategic_points(), "the Strategic Points are on the map")
 	check(war.known_tank_guns().size() == 2 and game.get_node("GeneralScreen")._map._tank_guns == war.known_tank_guns(), "both anti-tank guns are on the map")
 	check(WarText.SERVICE_RECORDS[war.unit_temperament(0)].any(reads), "the commander's service record is shown")
@@ -26,9 +26,9 @@ func play() -> void:
 	check(war.unit_truths().is_empty() and war.sector_truth().is_empty(), "the truth stays hidden")
 
 	await click_map(war.units()[5].platoons[0])
-	check(_has_chosen(WarText.UNITS[5]), "clicking a platoon on the map chooses its company")
+	check(_has_chosen(WarText.units[5]), "clicking a platoon on the map chooses its company")
 	await click_map(QUIET)
-	check(_has_chosen(WarText.UNITS[5]) and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
+	check(_has_chosen(WarText.units[5]) and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
 	await _check_levels(war)
 	await _check_zoom()
 	await _check_priorities(war)
@@ -40,11 +40,11 @@ func play() -> void:
 
 	var before := range(9).map(func(unit: int) -> int: return war.unit_orders(unit).size())
 	await press_key(KEY_5)
-	check(_has_chosen(WarText.UNITS[4]), "a number chooses a company")
+	check(_has_chosen(WarText.units[4]), "a number chooses a company")
 	await press_button("Send engineers")
 	check(war.units()[4].engineers_sent and not war.units()[5].engineers_sent, "engineers go to the chosen company")
 	await press_button("Defend")
-	check(_asks_for_a_place("defend", WarText.UNITS[4]), "the game asks for a place")
+	check(_asks_for_a_place("defend", WarText.units[4]), "the game asks for a place")
 	await press_key(KEY_ESCAPE)
 	await click_map(QUIET)
 	check(war.unit_orders(4).size() == before[4], "an Order that was called off isn't sent")
@@ -76,7 +76,7 @@ func play() -> void:
 	check(shows([company.standing, company.trust, company.fear, company.fights], game._general._regard), "each commander has their own Standing, Trust and Fear")
 	await press_key(KEY_6)
 	await press_key(KEY_P)
-	check(_asks_for_a_place("patrol", WarText.UNITS[5]), "the game asks where a Patrol should go")
+	check(_asks_for_a_place("patrol", WarText.units[5]), "the game asks where a Patrol should go")
 	await click_map(QUIET)
 	order = war.unit_orders(5).back()
 	check(order.task == "patrol" and Vector2(order.to).distance_to(QUIET) < 10.0, "a Patrol is sent to the place that was clicked")
@@ -133,7 +133,7 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
 	await press_button("Start a new war")
-	await press_button("Branch General")
+	await begin_in_summa("general")
 	war = game.war
 	await fast_forward_until(func() -> bool: return war.units().any(_needs_a_radio))
 	var asks := war.units().find_custom(_needs_a_radio)
@@ -153,7 +153,7 @@ func play() -> void:
 ## One Order for the regiment, a battalion or a platoon.
 func _check_levels(war: WarSession) -> void:
 	await press_button("Regiment")
-	check(_has_chosen(WarText.REGIMENT) and shows([_men_of(war, 0, 9)], game._general._strength), "the regiment can be chosen")
+	check(_has_chosen(WarText.regiments[0]) and shows([_men_of(war, 0, 9)], game._general._strength), "the regiment can be chosen")
 	check(not offers("Remove commander"), "and has no company commander to punish")
 	await press_button("Attack")
 	await click_map(SUMMA)
@@ -170,7 +170,7 @@ func _check_levels(war: WarSession) -> void:
 	check(_companies_ordered(war, "withdraw_to") == [3, 4, 5], "an Order goes to its three companies")
 	await press_button("Platoons")
 	await click_map(war.units()[2].platoons[4])
-	check(_has_chosen(WarText.PLATOONS[4]) and WarText.UNITS[2] in game._general._name.text, "a click chooses a platoon")
+	check(_has_chosen(WarText.PLATOONS[4]) and WarText.units[2] in game._general._name.text, "a click chooses a platoon")
 	await press_button("Send to")
 	await click_map(SUMMA)
 	var order: Dictionary = war.unit_orders(2).back()
