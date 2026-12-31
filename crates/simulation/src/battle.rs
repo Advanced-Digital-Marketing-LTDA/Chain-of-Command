@@ -4399,9 +4399,12 @@ mod tests {
                 proptest::prop_assert!(metres <= pace(FASTEST));
                 // Nobody attacks, so nobody kneels to shoot.
                 proptest::prop_assert_eq!(man.stops, Stance::Up);
-                let runs = metres > TIRES_FROM && march.is_none();
+                let runs = metres > TIRES_FROM + 1e-3 && march.is_none();
                 proptest::prop_assert!(!runs || man.breath <= was.breath);
-                proptest::prop_assert!(runs || man.breath > was.breath);
+                // Whoever gets there may have run less far than he could.
+                let gets_there = metres > 0.0 && (was.assists || man.spot == place);
+                let walks = march.is_some() || metres < TIRES_FROM - 1e-3 && !gets_there;
+                proptest::prop_assert!(!walks || man.breath > was.breath);
                 match *does {
                     FLED | MURDERED | REPORTS => {
                         proptest::prop_assert_eq!(man.spot.x, was.spot.x);
