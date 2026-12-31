@@ -1,6 +1,7 @@
 //! The ground of the Karelian Isthmus as it was in 1939, from the Gulf of Finland to Lake Ladoga, one to
 //! one. The scripts in `art/isthmus` make it from maps and heights, and Summa keeps the ground it has.
 
+mod far;
 mod lines;
 mod map;
 mod packed;
@@ -22,6 +23,7 @@ use lines::{Lines, Places};
 use packed::{Covers, Heights};
 use way::Ways;
 
+pub use far::Far;
 pub use map::{Inks, Sheet};
 pub use piece::{Paint, Piece};
 pub use walk::Walk;
