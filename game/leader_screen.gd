@@ -493,9 +493,9 @@ func _build_report() -> void:
 func _links() -> String:
 	var lines: PackedStringArray = []
 	if _war.wire().is_empty():
-		lines.append("Telephone: no wires here")
+		lines.append(WarText.TELEPHONE.none)
 	else:
-		lines.append("Telephone: %s" % ("working" if _war.wire_cuts().is_empty() else "wire cut"))
+		lines.append(WarText.TELEPHONE.works if _war.wire_cuts().is_empty() else WarText.TELEPHONE.is_cut)
 	lines.append("Radio: %s" % ("working" if _war.radio_works() else "lost"))
 	var supplies := _war.own_supplies()
 	if supplies:

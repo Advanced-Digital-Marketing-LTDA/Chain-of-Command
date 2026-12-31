@@ -9,6 +9,7 @@ func play() -> void:
 	await press_button("Obey")
 	var war: WarSession = game.war
 	check(reads(WarText.where(war.leader_place())), "the small map says where the platoon is")
+	check(not war.wire().is_empty() and not reads(WarText.TELEPHONE.none), "there is a telephone in the strongpoint")
 	await press_key(KEY_M)
 	await click_map(REAR)
 	check(war.marches_to() == [REAR] or Vector2(war.marches_to()[0]).distance_to(REAR) < 10.0, "a click on the map sends the platoon there")
@@ -16,7 +17,7 @@ func play() -> void:
 	await fast_forward_until(_has_arrived)
 	check(Vector2(war.leader_place()).distance_to(REAR) < 60.0, "the platoon gets there")
 	check(shows([_km_to(war.ordered_to())], game._leader._here), "the small map says how far away the Order is")
-	check(war.wire().is_empty(), "there is no telephone out there")
+	check(war.wire().is_empty() and reads(WarText.TELEPHONE.none), "there is no telephone out there, and the player can read that")
 
 	var time := war.unix_time()
 	var losses := war.losses()
