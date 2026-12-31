@@ -62,8 +62,8 @@ Between two meetings no Sector needs another, so each is calculated on whichever
 | --- | --- | --- |
 | The slowest day | 90 s | 61 s, the fourth |
 | The other days | 90 s | 11 to 40 s |
-| 99 of 100 frames of a general at 960× | 4 ms | 2.8 ms |
-| The longest frame of a general at 960× | 4 ms | 5.1 ms |
+| 99 of 100 frames of a general at 960× | 8 ms | 2.8 ms |
+| The longest frame of a general at 960× | 8 ms | 5.1 ms |
 | A saved game | 50 MB | 3.2 MB |
 
 The covering groups were back at the main line after four days. The real ones were [by 6 December](https://en.wikipedia.org/wiki/Winter_War).
