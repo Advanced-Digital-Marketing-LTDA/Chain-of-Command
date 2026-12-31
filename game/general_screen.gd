@@ -44,7 +44,6 @@ var _divisions: HBoxContainer
 var _generals: Label
 var _groups: HBoxContainer
 ## What only those are for whom the general commands.
-var _for_the_commanded: Array[Control] = []
 var _covers: Label
 var _levels: Array[Button] = []
 var _level := Level.COMPANY
@@ -189,7 +188,7 @@ func _build_unit(side: VBoxContainer) -> void:
 	side.add_child(_strength)
 	_regard = Ui.paragraph("", SIDE_WIDTH)
 	side.add_child(_regard)
-	_covers = Ui.paragraph("", SIDE_WIDTH)
+	_covers = Ui.paragraph("It delays the Soviets from line to line, until you order it somewhere else.", SIDE_WIDTH)
 	side.add_child(_covers)
 	var tasks := HBoxContainer.new()
 	for task in PLACE_TASKS:
@@ -220,7 +219,6 @@ func _build_unit(side: VBoxContainer) -> void:
 		punish.add_child(button)
 	side.add_child(punish)
 	_for_a_company.append_array([_record, _regard, _engineers, _radio, punish])
-	_for_the_commanded = [tasks, news, support, _supply_row, punish]
 	_leads = VBoxContainer.new()
 	var as_leader := HBoxContainer.new()
 	_offer(as_leader, "Lead this platoon", "platoon_leader", 0)
@@ -307,7 +305,7 @@ func _group() -> int:
 	return WarText.group_of(_chosen)
 
 
-## Whether a general above the player commands whoever is chosen.
+## Whether whoever is chosen belongs to the group that covers the main line.
 func _covers_the_main_line() -> bool:
 	return _chosen >= WarText.commanded
 
@@ -531,8 +529,6 @@ func _is_near(platoons: Array, place: Vector2i) -> bool:
 func _show_unit(units: Array[Dictionary]) -> void:
 	_show_choices()
 	var unit := units[_chosen]
-	for control in _for_the_commanded:
-		control.show()
 	for control in _for_a_company:
 		control.visible = _level == Level.COMPANY
 	_leads.visible = _level == Level.PLATOON
@@ -545,11 +541,7 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	_place_buttons["withdraw_to"].visible = _level != Level.PLATOON
 	_place_buttons["defend"].text = WarText.UNIT_TASKS["send_platoon" if _level == Level.PLATOON else "defend"]
 	var platoons: Array[Vector2i] = unit.platoons
-	_covers.visible = _covers_the_main_line()
-	if _covers.visible:
-		_covers.text = "It covers the main line on the Orders of %s." % WarText.commander(_war.own_forces().above[0])
-		for control in _for_the_commanded:
-			control.hide()
+	_covers.visible = _companies().any(func(company: int) -> bool: return units[company].covers)
 	if _level != Level.COMPANY:
 		_show_more_or_less(units)
 		return
@@ -592,8 +584,7 @@ func _show_more_or_less(units: Array[Dictionary]) -> void:
 		var orders := _latest_orders(_since_dawn(company)).get_slice("\n", 0)
 		lines.append("%s: %s. %s" % [WarText.units[company], WarText.men(units[company].men), orders])
 	_strength.text = "%s left, %d lost." % [WarText.men(men), losses]
-	if not _covers_the_main_line():
-		_strength.text += " One Order goes to all of its companies, and they line up side by side with a third of them behind."
+	_strength.text += " One Order goes to all of its companies, and they line up side by side with a third of them behind."
 	_orders.text = "\n".join(lines)
 
 

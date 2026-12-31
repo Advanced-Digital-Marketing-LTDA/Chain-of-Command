@@ -150,12 +150,46 @@ fn whoever_rushes_waits_for_his_moment_runs_and_gets_down() {
     );
 }
 
-#[test]
-fn only_men_with_enemies_close_by_are_in_danger() {
-    for (metres, is_close) in [(250.0, true), (320.0, false)] {
-        let front = with_soviets(metres, 30);
-        let group = front.formation((Side::Soviets, 0));
-        assert_eq!(front.is_in_danger(&group), is_close, "{metres}");
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn soviets_walk_until_they_attack_or_someone_shoots_at_them(
+        metres in 50.0..600.0_f32, fights: bool, chance in 0.0..0.5_f32, seed: u64,
+        shelled: bool, later in 0..steps_in(600),
+    ) {
+        let mut front = with_soviets(metres, 30);
+        let now = front.sector.steps;
+        let is_in_danger = |front: &Front| front.is_in_danger(&front.formation((Side::Soviets, 0)));
+        proptest::prop_assert!(!is_in_danger(&front));
+        let group = &mut front.sector.army.groups[0];
+        group.fights = fights;
+        if shelled {
+            group.is_shelled(chance, now, &mut crate::SeededRandom::new(seed));
+            proptest::prop_assert!(is_in_danger(&front));
+        }
+        front.sector.steps = now + later;
+        let still = is_in_danger(&front);
+        // They don't get up at once, and nobody lies in the snow for ever.
+        proptest::prop_assert!(still || !fights && (!shelled || later > steps_in(30)));
+        proptest::prop_assert!(!still || fights || shelled && later < steps_in(300));
+    }
+
+    #[test]
+    fn finns_keep_down_once_soviets_are_close(metres in 50.0..600.0_f32) {
+        let mut front = with_soviets(metres, 30);
+        let platoon = front.sector.formation_of(front.platoon);
+        front.sector.army.groups[0].at = Point { north: platoon.at.north - metres, ..platoon.at };
+        proptest::prop_assert_eq!(front.is_in_danger(&platoon), metres <= RUSHES_WITHIN);
+    }
+
+    #[test]
+    fn a_man_who_is_shot_makes_his_group_take_cover(man in 0..30_usize) {
+        let mut front = with_soviets(350.0, 30);
+        let formation = front.formation((Side::Soviets, 0));
+        let hit = formation.hit(man);
+        front.sector.is_shot(hit, Default::default(), &[]);
+        proptest::prop_assert!(front.is_in_danger(&front.formation((Side::Soviets, 0))));
     }
 }
 
@@ -1199,28 +1233,6 @@ proptest! {
         prop_assert_eq!(front.is_in_sight(&rank), was_seen && is_close);
         rank.formation.side = Side::Finns;
         prop_assert!(front.is_in_sight(&rank));
-    }
-
-    /// Soviets are in danger close to the player and to any platoon that has men left.
-    #[test]
-    fn a_platoon_is_a_danger_only_while_it_has_men(
-        which in any::<prop::sample::Index>(),
-        away in 0.0..2.0 * RUSHES_WITHIN,
-        bearing in 0.0..std::f32::consts::TAU,
-        is_empty: bool,
-    ) {
-        let mut front = with_soviets(1_000.0, 30);
-        let platoons: Vec<_> = front.sector.every_platoon().collect();
-        let (unit, index) = platoons[which.index(platoons.len())];
-        let (here, theirs) = (front.player_at(), front.sector.platoon((unit, index)).at);
-        let at = at_bearing(theirs, bearing, away);
-        let is_near = |it: Point| it.distance(at) <= RUSHES_WITHIN;
-        for it in front.sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
-            it.men = 0;
-        }
-        front.sector.units[unit].platoons[index].men = usize::from(!is_empty);
-        let group = Formation { at, ..front.formation((Side::Soviets, 0)) };
-        prop_assert_eq!(front.is_in_danger(&group), is_near(here) || !is_empty && is_near(theirs));
     }
 
     /// A shot at someone in the ranks takes him from his own platoon and from no other.

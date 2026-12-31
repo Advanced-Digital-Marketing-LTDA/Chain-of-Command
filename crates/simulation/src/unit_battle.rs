@@ -27,14 +27,14 @@ const CUTS_THE_WIRE_FOR: u32 =
     (CUTTING_TAKES as u64).div_ceil(CUTTERS as u64 * UnitBattle::PIECE) as u32;
 
 // Full detail knows where everyone stands. These make up for that. They were chosen so that both
-// methods agree over 4,000 days, and have to be chosen again if the rules of combat change.
+// methods agree, and have to be chosen again if the rules of combat change.
 
-/// How much of the platoon's fire counts, because men aim at the same few attackers.
-pub(crate) const PLATOON_FIRE: f32 = 0.95;
+/// What the platoon's fire counts for.
+pub(crate) const PLATOON_FIRE: f32 = 1.3;
 /// How much of that is left against attackers who run back.
 const AT_THEIR_BACKS: f32 = 0.8;
 /// The attackers' fire counts for more, because the nearest of them are closest to the line.
-pub(crate) const ATTACKERS_FIRE: f32 = 1.32;
+pub(crate) const ATTACKERS_FIRE: f32 = 2.0;
 /// How much of that is left at night, because they only see where the platoon's shots flash.
 const AT_FLASHES: f32 = 0.8;
 /// How much more of the platoon's fire counts then, because each man aims at whoever is closest to him.
@@ -42,16 +42,16 @@ const AT_THE_NEAREST: f32 = 1.6;
 /// How much of everyone's fire is left once the platoon has withdrawn into the trees.
 const AFTER_WITHDRAWING: f32 = 0.57;
 /// A tank's fire counts for more than one round of its machine gun, because it fires bursts and shells.
-pub(crate) const TANK_FIRE: f32 = 3.5;
+pub(crate) const TANK_FIRE: f32 = 3.7;
 /// Chances for each piece of the battle: that a tank on its own is destroyed, that one with its
 /// infantry is, and that a tank destroys a bunker.
-pub(crate) const LONE_TANK_DESTROYED: f32 = 0.13;
+pub(crate) const LONE_TANK_DESTROYED: f32 = 0.18;
 const ESCORTED_TANK_DESTROYED: f32 = 0.017;
 const BUNKER_DESTROYED: f32 = 0.017;
 /// Chance that a man is lost between two attacks, as a Runner or to a stray shell.
 const LOST_BETWEEN_ATTACKS: f32 = 0.55;
 /// Chance for each piece that an attacker in the trench takes a man out there, and that he falls himself.
-const MEETS_SOMEONE: f32 = 0.03;
+const MEETS_SOMEONE: f32 = 0.045;
 /// A platoon that holds its fire waits until the attackers are this close. Before that they hardly know
 /// where to shoot, and then its first shots come as a surprise for a few pieces of the battle.
 const HOLDS_FIRE_UNTIL: f32 = 50.0;
@@ -687,7 +687,8 @@ impl Attack {
     /// Takes out whoever got past the line in this piece, and says how many.
     fn gets_through(&mut self) -> usize {
         let now = self.part_past(BEHIND_THE_LINE);
-        let before = self.part_past(BEHIND_THE_LINE + metres(ATTACK) / 2.0);
+        // Past the wire, they storm.
+        let before = self.part_past(BEHIND_THE_LINE + metres(STORM));
         if now <= before {
             return 0;
         }
@@ -728,7 +729,31 @@ pub(crate) fn hits(tries: f32, chance: f32, random: &mut SeededRandom) -> usize 
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        #[test]
+        fn everyone_who_is_not_stopped_gets_past_the_line(
+            men in 1..1_000_usize, tanks in 0..5_usize, entrenched: bool, falls in prop::collection::vec(0..4_usize, 400),
+        ) {
+            let mut attack = Attack::by(Attackers::new(men, tanks), entrenched);
+            let (mut through, mut fallen) = (0, 0);
+            for falls in falls {
+                attack.moves();
+                let falls = falls.min(attack.men);
+                (attack.men, fallen) = (attack.men - falls, fallen + falls);
+                let now = attack.gets_through();
+                through += now;
+                prop_assert_eq!(attack.men + fallen + through, men);
+                // The first of them are there before the last.
+                prop_assert!(now == 0 || attack.front > BEHIND_THE_LINE);
+                prop_assert!(attack.men == 0 || attack.front < BEHIND_THE_LINE + DEPTH);
+            }
+            prop_assert_eq!(attack.men, 0);
+        }
+    }
 
     #[test]
     fn whoever_has_been_through_more_hits_more_and_is_hit_less() {

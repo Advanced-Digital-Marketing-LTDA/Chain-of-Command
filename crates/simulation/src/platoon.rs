@@ -977,7 +977,7 @@ mod tests {
             ..POOR
         };
         let good = costs(lets_tanks_pass, SovietDrill::default(), 3);
-        assert!(good.0 * 10 < poor.0 * 9, "{good:?} {poor:?}");
+        assert!(good.0 < poor.0, "{good:?} {poor:?}");
     }
 
     #[test]

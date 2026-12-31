@@ -273,7 +273,7 @@ impl Band {
             formation,
             from,
             now: around.now,
-            in_danger: around.in_danger,
+            in_danger: around.in_danger || self.is_alarmed,
             is_close: true,
             holes: &around.holes,
         };
@@ -463,7 +463,7 @@ impl Battle {
             let theirs = soviet.wrestles() * (1.0 - better_placed);
             let finn_wins = random.chance(ours / (ours + theirs));
             let (from, to) = if finn_wins {
-                self.fighters[index].fallen = true;
+                self.fighters[index].loses_hand_to_hand();
                 (finn.spot, soviet.spot)
             } else {
                 self.crossfire.away.push((at, Harm::Falls));
@@ -839,6 +839,36 @@ mod tests {
             fallen += 50 - soviets(&front);
         }
         assert!(finns > 12 && fallen > 12, "{finns} {fallen}");
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 0, ..Default::default() })]
+
+        #[test]
+        fn nobody_of_the_squad_is_hit_before_the_player_is_told_of_the_shots(
+            seed: u64, metres in 40.0..120.0_f32, tanks in 0..4_usize, is_there: bool,
+        ) {
+            let mut front = behind_the_lines(seed, if is_there { metres } else { 2_000.0 });
+            front.sector.army.groups[0].tanks = tanks;
+            let hits = |front: &Front| {
+                let men = front.war().battle().fighters().iter();
+                let men = men.filter(|man| man.role == Role::Finn(SQUAD));
+                men.map(|man| man.wounds.hits as usize + usize::from(man.fallen)).sum::<usize>()
+            };
+            let before = hits(&front);
+            let mut told = Vec::new();
+            for step in 0..3 * MINUTE as u64 {
+                if front.step().contains(&crate::Alert::ShotAt) {
+                    told.push(step);
+                }
+                if front.war().battle().is_attacked() {
+                    break;
+                }
+                prop_assert!(!told.is_empty() || hits(&front) == before, "{}", step);
+            }
+            prop_assert!(is_there || told.is_empty());
+            prop_assert!(told.windows(2).all(|two| two[1] - two[0] >= steps_in(60)), "{:?}", told);
+        }
     }
 
     #[test]

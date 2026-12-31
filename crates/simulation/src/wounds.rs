@@ -29,10 +29,23 @@ pub(crate) enum Part {
     Leg,
 }
 
+/// What has hit someone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HitBy {
+    Bullet,
+    /// Its splinters.
+    Shell,
+    Grenade,
+    /// An enemy, hand to hand.
+    Hand,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Wounds {
     /// How many times he has been hit.
     pub hits: u32,
+    /// What hit him last.
+    pub hit_by: Option<HitBy>,
     /// Whether these still bleed.
     pub leg: bool,
     pub arm: bool,
@@ -49,6 +62,7 @@ impl Wounds {
     pub(crate) fn bandaged(self) -> Self {
         Self {
             hits: self.hits,
+            hit_by: self.hit_by,
             ..Self::default()
         }
     }
@@ -63,8 +77,15 @@ impl Wounds {
 }
 
 impl Fighter {
+    /// He has lost hand to hand.
+    pub(crate) fn loses_hand_to_hand(&mut self) {
+        self.wounds.hit_by = Some(HitBy::Hand);
+        self.fallen = true;
+    }
+
     /// A bullet or a splinter hits him there.
-    pub(crate) fn is_hit(&mut self, part: Part, random: &mut SeededRandom) {
+    pub(crate) fn is_hit(&mut self, part: Part, by: HitBy, random: &mut SeededRandom) {
+        self.wounds.hit_by = Some(by);
         let part = match part {
             Part::Vital if random.chance(KILLS) => {
                 self.fallen = true;
@@ -81,11 +102,12 @@ impl Fighter {
     }
 
     /// He falls with this chance, and is wounded with one that belongs to it.
-    pub(crate) fn may_fall(&mut self, chance: f32, random: &mut SeededRandom) {
+    pub(crate) fn may_fall(&mut self, chance: f32, by: HitBy, random: &mut SeededRandom) {
         if chance <= 0.0 {
             return;
         }
         if random.chance(chance) {
+            self.wounds.hit_by = Some(by);
             self.fallen = true;
         } else if random.chance((chance * FOR_EACH_WHO_FALLS).min(1.0)) {
             let part = if random.chance(0.5) {
@@ -93,7 +115,7 @@ impl Fighter {
             } else {
                 Part::Arm
             };
-            self.is_hit(part, random);
+            self.is_hit(part, by, random);
         }
     }
 
@@ -181,11 +203,21 @@ mod tests {
         (hits, any::<bool>(), any::<bool>(), bandaged_at).prop_map(
             |(hits, leg, arm, bandaged_at)| Wounds {
                 hits,
+                hit_by: None,
                 leg,
                 arm,
                 bandaged_at,
             },
         )
+    }
+
+    fn hit_by() -> impl Strategy<Value = HitBy> {
+        prop::sample::select(vec![
+            HitBy::Bullet,
+            HitBy::Shell,
+            HitBy::Grenade,
+            HitBy::Hand,
+        ])
     }
 
     fn limb() -> impl Strategy<Value = Part> {
@@ -195,12 +227,13 @@ mod tests {
     proptest! {
         #[test]
         fn a_hit_to_a_limb_wounds_it_and_the_last_one_is_too_many(
-            before in wounds(0..=TOO_MANY - 1), part in limb(), seed: u64,
+            before in wounds(0..=TOO_MANY - 1), part in limb(), by in hit_by(), seed: u64,
         ) {
             let mut man = with(before);
-            man.is_hit(part, &mut SeededRandom::new(seed));
+            man.is_hit(part, by, &mut SeededRandom::new(seed));
             let expected = Wounds {
                 hits: before.hits + 1,
+                hit_by: Some(by),
                 leg: before.leg || part == Part::Leg,
                 arm: before.arm || part == Part::Arm,
                 // Whoever is hit has to begin again.
@@ -212,16 +245,16 @@ mod tests {
 
         #[test]
         fn a_hit_to_the_chest_usually_kills_and_is_one_to_the_arm_otherwise(
-            before in wounds(0..=TOO_MANY - 1), seed: u64,
+            before in wounds(0..=TOO_MANY - 1), by in hit_by(), seed: u64,
         ) {
             let random = &mut SeededRandom::new(seed);
             let mut arm = with(before);
-            arm.is_hit(Part::Arm, random);
+            arm.is_hit(Part::Arm, by, random);
             let mut killed = 0;
             for _ in 0..TRIES {
                 let mut man = with(before);
-                man.is_hit(Part::Vital, random);
-                if man.wounds == before {
+                man.is_hit(Part::Vital, by, random);
+                if man.wounds == (Wounds { hit_by: Some(by), ..before }) {
                     prop_assert!(man.fallen);
                     killed += 1;
                 } else {
@@ -248,13 +281,15 @@ mod tests {
 
         #[test]
         fn men_fall_and_are_wounded_as_often_as_the_danger_says(
-            chance in (1..=100_u8).prop_map(|it| f32::from(it) / 100.0), seed: u64,
+            chance in (1..=100_u8).prop_map(|it| f32::from(it) / 100.0), by in hit_by(), seed: u64,
         ) {
             let random = &mut SeededRandom::new(seed);
             let [mut fell, mut legs, mut arms] = [0.0_f32; 3];
             for _ in 0..TRIES {
                 let mut man = man();
-                man.may_fall(chance, random);
+                man.may_fall(chance, by, random);
+                let is_hit = man.fallen || man.wounds.hits > 0;
+                prop_assert_eq!(man.wounds.hit_by, is_hit.then_some(by));
                 prop_assert!(!(man.fallen && man.wounds.bleed()) && man.wounds.hits <= 1);
                 fell += f32::from(u8::from(man.fallen));
                 legs += f32::from(u8::from(man.wounds.leg));
@@ -273,7 +308,7 @@ mod tests {
         ) {
             let after = |chance| {
                 let mut man = with(wounds);
-                man.may_fall(chance, &mut SeededRandom::new(seed));
+                man.may_fall(chance, HitBy::Shell, &mut SeededRandom::new(seed));
                 man
             };
             prop_assert!(after(chance + more).fallen || !after(chance).fallen || after(chance).wounds != wounds);
@@ -364,6 +399,7 @@ mod tests {
 
     fn bleeding() -> impl Strategy<Value = Wounds> {
         (1..TOO_MANY, limb()).prop_map(|(hits, part)| Wounds {
+            hit_by: None,
             hits,
             leg: part == Part::Leg,
             arm: part == Part::Arm,

@@ -23,6 +23,8 @@ const RESTS: RangeInclusive<u64> = steps_in(10 * 60)..=steps_in(30 * 60);
 const COMES_AGAIN: usize = 25;
 /// How much faster tanks are without their infantry.
 pub(crate) const FASTER_ALONE: f32 = 1.5;
+/// How long its men run from cover to cover after someone has shot at them.
+const TAKES_COVER_FOR: u64 = steps_in(120);
 /// Trust in the Soviet officers.
 const TRUST: i32 = 50;
 
@@ -47,6 +49,8 @@ pub struct Group {
     pub(crate) has_a_barrage: bool,
     /// Whether it is in a fight.
     pub(crate) fights: bool,
+    /// When someone has last shot at it outside a fight.
+    shot_at: Option<u64>,
     /// Whether its men shoot at Finns close to the player, or look for them.
     pub(crate) is_busy: bool,
     /// Whether it attacks in the dark.
@@ -104,6 +108,7 @@ impl Group {
             doing: Doing::Holding,
             has_a_barrage: false,
             fights: false,
+            shot_at: None,
             is_busy: false,
             by_night: false,
             guards: true,
@@ -411,7 +416,8 @@ impl Group {
     }
 
     /// Shells hit each of its men with this chance. Returns whether those who are left break.
-    pub(crate) fn is_shelled(&mut self, chance: f32, random: &mut SeededRandom) -> bool {
+    pub(crate) fn is_shelled(&mut self, chance: f32, now: u64, random: &mut SeededRandom) -> bool {
+        self.is_under_fire(now);
         let fallen = hits(self.men as f32, chance, random);
         self.has_left(self.men - fallen, self.tanks);
         self.morale.is_shelled();
@@ -423,6 +429,19 @@ impl Group {
     pub(crate) fn surrenders(&mut self) -> usize {
         self.tanks = 0;
         std::mem::take(&mut self.men)
+    }
+
+    /// Someone has just shot at it.
+    pub(crate) fn is_under_fire(&mut self, now: u64) {
+        self.shot_at = Some(now);
+    }
+
+    /// Whether it runs from cover to cover. Until it attacks or someone shoots at it, it walks.
+    pub(crate) fn keeps_its_head_down(&self, now: u64) -> bool {
+        self.fights
+            || self
+                .shot_at
+                .is_some_and(|last| now < last + TAKES_COVER_FOR)
     }
 
     pub(crate) fn retreats(&mut self, now: u64) {

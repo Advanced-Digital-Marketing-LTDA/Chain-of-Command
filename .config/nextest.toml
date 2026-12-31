@@ -17,7 +17,6 @@ not (
     test(=a_company_that_attacks_kills_soviets_who_gather_in_the_woods) |
     test(=a_company_that_is_beaten_back_says_so_and_is_not_in_position) |
     test(=a_company_whose_men_ran_says_so_and_its_commander_is_not_guilty) |
-    test(=a_cut_wire_leaves_the_radio_until_engineers_mend_it) |
     test(=a_day_is_lost_when_a_major_point_is) |
     test(=a_destroyed_tank_stays_where_it_is_and_is_told_once) |
     test(=a_fallen_leader_cannot_lead_the_platoon_again_that_day) |
@@ -33,7 +32,6 @@ not (
     test(=a_patrol_finds_an_attack_before_it_comes) |
     test(=a_patrol_that_is_caught_is_missed_only_later) |
     test(=a_place_without_wires_starts_on_the_radio_and_never_loses_a_wire) |
-    test(=a_platoon_leader_who_goes_after_men_who_run_brings_them_back) |
     test(=a_platoon_on_its_own_asks_for_engineers_when_the_wire_is_cut) |
     test(=a_platoon_on_its_own_sends_reports_that_make_sense) |
     test(=a_platoon_that_is_beaten_back_does_not_attack_again_by_itself) |
@@ -74,7 +72,6 @@ not (
     test(=front::tests::whoever_the_platoon_has_killed_stays_dead_when_its_leader_leaves_a_fight) |
     test(=the_ai_general_acts_on_reports) |
     test(=the_battle_follows_its_rules) |
-    test(=the_battle_goes_on_the_next_day_until_a_side_wins) |
     test(=the_finns_win_once_they_hold_the_soviet_guns_and_road) |
     test(=the_guilty_can_be_executed_at_a_lower_price) |
     test(=the_leader_hits_only_soviets_near_their_aim_and_must_reload) |
@@ -83,7 +80,6 @@ not (
     test(=the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it) |
     test(=the_next_day_goes_on_exactly_where_the_last_one_ended) |
     test(=the_next_day_remembers_the_last_one) |
-    test(=the_platoon_can_go_for_soviets_who_hold_a_place) |
     test(=the_platoon_is_one_of_the_fifty_four_on_the_map) |
     test(=the_platoon_reports_when_the_reserve_arrives) |
     test(=the_platoon_that_is_fought_man_by_man_has_causes_too) |
@@ -101,13 +97,15 @@ not (
     test(=holding_until_noon_ends_the_promise_at_noon) |
     test(=sightings_are_near_real_soviets_but_not_exact) |
     test(=session::tests::a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over) |
-    test(=session::tests::whoever_has_lost_the_post_by_midnight_goes_on_as_someone_else) |
     test(=lies_cost_standing_and_bring_the_next_punishment) |
     test(=low_standing_alone_can_lead_to_removal_but_not_execution) |
     test(=men_see_less_far_at_night) |
     test(=men_who_run_leave_the_line_and_do_not_fight) |
     test(/^monitored::everything/) |
     test(=temperament_shapes_what_a_leader_writes_and_when_they_leave) |
+    test(=neighbours::tests::both_sides_know_what_their_gunners_have_learned_in_a_fight_close_to_the_player) |
+    test(=neighbours::tests::whatever_is_destroyed_next_door_stays_on_the_ground) |
+    test(=session::tests::anyone_can_begin_in_the_main_line_of_every_division) |
     test(=neighbours::tests::a_bunker_that_is_lost_in_a_fight_close_by_stays_lost) |
     test(=neighbours::tests::a_fight_ends_about_the_same_whether_someone_watches_or_not) |
     test(=neighbours::tests::a_neighbour_who_is_told_to_leave_goes_to_the_rear) |
@@ -126,7 +124,6 @@ not (
     test(=speed_pauses_and_frame_rate_never_change_the_war) |
     test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
     test(=platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods) |
-    test(=squads_that_keep_down_hold_their_fire) |
     test(=ranks::tests::no_soviet_near_the_player_ever_vanishes_or_jumps) |
     test(=ranks::tests::nobody_appears_in_a_batch_after_the_player_has_arrived) |
     test(=relations_stay_in_range) |

@@ -3,6 +3,7 @@
 use crate::battle::{Battle, Shot, Spot, Weapon};
 use crate::heavy_fire::Blow;
 use crate::war::steps_in;
+use crate::wounds::HitBy;
 use crate::{Fighter, Look, SeededRandom};
 
 /// How long the fuse of a stick grenade burns.
@@ -142,7 +143,7 @@ impl Battle {
                 REACHES
             };
             let chance = (-(man.spot.distance(at) / reach).powi(2)).exp();
-            man.may_fall(chance, random);
+            man.may_fall(chance, HitBy::Grenade, random);
         }
     }
 
@@ -164,7 +165,7 @@ impl Battle {
             let cover = self.works.cover_at(man.spot);
             let on_his_feet = man.spot != man.was;
             let chance = cover.hit_by_a_shell(man.spot.distance(at) / throws, on_his_feet);
-            man.may_fall(chance, random);
+            man.may_fall(chance, HitBy::Shell, random);
         }
     }
 }

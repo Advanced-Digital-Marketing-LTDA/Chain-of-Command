@@ -13,6 +13,7 @@ const ALERTS: Dictionary[String, String] = {
 	"attack_over": "The attack is over. Press N to send a Report.",
 	"overrun": "The Soviets have broken through you and gone on. Get your men somewhere safe, or strike them from behind.",
 	"got_away": "You have got away from the Soviets, and they have lost sight of you.",
+	"shot_at": "You are being shot at! Time is back to normal speed.",
 	"soviets_ahead": "Soviets ahead! They are holding their ground.",
 	"place_reached": "You have arrived.",
 	"tank_destroyed": "A Soviet tank has been destroyed.",
@@ -58,7 +59,16 @@ const SOLDIER_ALERTS: Dictionary[String, String] = {
 }
 ## The keys that give commands and write Reports, which a soldier does not.
 const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_E, KEY_F, KEY_G, KEY_N, KEY_O, KEY_Q, KEY_T]
-const REPLACED := "%s You are the nearest %s now, and start from zero: no Skills, no experience, and nobody trusts you yet."
+const REPLACED := "%s You are the nearest %s now, with no Skills and no experience. Your squads trust you a little less than the leader before you."
+const REPLACED_SOLDIER := "%s You are the nearest soldier now, with no Skills and no experience."
+## What the player hears once they have fallen, by what hit them.
+const FELL: Dictionary[String, String] = {
+	"replaced": "You have fallen.",
+	"replaced_by_bullet": "A bullet has killed you.",
+	"replaced_by_shell": "A shell has killed you.",
+	"replaced_by_grenade": "A hand grenade has killed you.",
+	"replaced_by_hand": "A Soviet has killed you hand to hand.",
+}
 const LEADERS: Dictionary[String, String] = {
 	"platoon_leader": "Platoon Leader",
 	"squad_leader": "Squad Leader",
@@ -222,8 +232,8 @@ func _process(delta: float) -> void:
 		_lead()
 		_pan(delta)
 	for alert in war.advance_within(delta, war_time_per_frame):
-		if alert == "replaced":
-			_start_over("You have fallen.")
+		if alert in FELL:
+			_start_over(FELL[alert])
 			continue
 		_announce(alert)
 		if alert == "order_arrived":
@@ -399,7 +409,10 @@ func _start_over(why: String) -> void:
 	if war.post() in ["squad_leader", "soldier"]:
 		_squad = war.own_squad()
 	_begin()
-	_hud.announce(REPLACED % [why, LEADERS[war.post()]])
+	if war.post() == "soldier":
+		_hud.announce(REPLACED_SOLDIER % why)
+	else:
+		_hud.announce(REPLACED % [why, LEADERS[war.post()]])
 	if not war.reloads():
 		_save_over_this_war()
 

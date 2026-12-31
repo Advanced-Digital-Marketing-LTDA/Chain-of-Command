@@ -196,7 +196,7 @@ impl General {
     pub fn reads(&mut self, sector: &mut Sector) {
         let now = sector.steps();
         for unit in 0..sector.units().len() {
-            let is_ours = !sector.units()[unit].is_covering();
+            let covers = sector.units()[unit].is_covering();
             for report in sector.units()[unit].dispatches().arriving(now) {
                 sector.trace.acts_on(report.event);
                 match report.read.claim {
@@ -206,8 +206,6 @@ impl General {
                         self.seen.push(seen);
                         self.guards_the_supplies(sector, seen);
                     }
-                    // The rest is for its Corps General.
-                    _ if !is_ours => {}
                     Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
                     Claim::NeedSupplies => {
                         sector.command(SectorCommand::Prioritise(unit, Priority::High));
@@ -218,6 +216,10 @@ impl General {
                     | Claim::Withdrawing
                     | Claim::MenRan
                     | Claim::Surrendered => {
+                        // Whoever covers the main line goes back by itself, and nobody holds its line.
+                        if covers {
+                            continue;
+                        }
                         let post = self.posts[unit].filter(|post| !self.lost.contains(post));
                         if report.read.claim != Claim::NeedHelp {
                             if let Some(post) = post {

@@ -529,9 +529,6 @@ impl Sector {
         self.quiet_until = 0;
         let now = self.steps;
         let has_an_effect = self.ending.is_none() && self.has_an_effect(command);
-        if self.is_for_the_corps(command) {
-            return;
-        }
         match command {
             // Punishing can wait until the day is over.
             SectorCommand::RemoveCommander(unit) => self.punish(unit, Punishment::Removal),
@@ -542,8 +539,7 @@ impl Sector {
                 self.orders_together(&[battalion], task);
             }
             SectorCommand::OrderRegiment { regiment, task } => {
-                let battalions = regiment * REGIMENT..(regiment + 1) * REGIMENT;
-                let battalions: Vec<usize> = battalions.collect();
+                let battalions = self.battalions_of(regiment);
                 self.orders_together(&battalions, task);
             }
             SectorCommand::Shell(at) => self.shell(at),
@@ -574,6 +570,19 @@ impl Sector {
                 self.end_the_day();
             }
         }
+    }
+
+    /// The battalions of a regiment. After the last regiment comes the group that covers the main line, however
+    /// many it has.
+    fn battalions_of(&self, regiment: usize) -> Vec<usize> {
+        let first = regiment * REGIMENT;
+        let covers = regiment == self.land.setting().regiments().len();
+        let last = if covers {
+            self.units.len() / BATTALION
+        } else {
+            first + REGIMENT
+        };
+        (first..last).collect()
     }
 
     pub(crate) fn companies_of(battalion: usize) -> Range<usize> {
@@ -1898,7 +1907,7 @@ impl Sector {
                 continue;
             }
             let (chance, before) = (chance(group), group.men);
-            let has_had_enough = group.is_shelled(chance, &mut self.random);
+            let has_had_enough = group.is_shelled(chance, self.steps, &mut self.random);
             let fallen = before - group.men;
             self.soviets_fall(index, fallen);
             self.group_fares(index, &[fires]);
@@ -1930,6 +1939,7 @@ impl Sector {
             return;
         }
         group.has_left(group.men - 1, group.tanks);
+        group.is_under_fire(self.steps);
         group.gaps.push(hit.place);
         let (fights, is_spent) = (group.fights, group.is_spent());
         let has_had_enough = !fights && is_spent && !group.is_retreating();
@@ -3238,6 +3248,41 @@ mod tests {
         assert_eq!(work(&mut sector, takes), [(at, 1)]);
         sector.steps = 0;
         assert_eq!(work(&mut sector, takes), []);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn a_cut_wire_leaves_the_radio_or_a_runner_until_engineers_mend_it(
+            seed: u64, which in any::<prop::sample::Index>(), waits in 0..3 * HOUR, has_a_radio: bool,
+        ) {
+            let mut sector = Sector::new(seed);
+            sector.army.groups.clear();
+            let has_one = |unit: &usize| sector.units[*unit].telephone().is_some();
+            let with_one: Vec<usize> = (0..sector.units.len()).filter(has_one).collect();
+            let unit = *which.get(&with_one);
+            prop_assert_eq!(sector.carrier(unit), Carrier::Telephone);
+            sector.cut_wires[sector.units[unit].telephone().unwrap()] = Some(0);
+            if !has_a_radio {
+                sector.units[unit].loses_radio(RadioHelp::Both);
+            }
+            let other = if has_a_radio { Carrier::Radio } else { Carrier::Runner };
+            for _ in 0..waits {
+                sector.army.groups.clear();
+                sector.step();
+                prop_assert_eq!(sector.carrier(unit), other);
+            }
+            sector.command(SectorCommand::SendEngineers(unit));
+            let sent = sector.steps;
+            while sector.carrier(unit) != Carrier::Telephone {
+                sector.army.groups.clear();
+                sector.step();
+                prop_assert!(sector.steps - sent < 3 * HOUR, "nobody mends it");
+            }
+            // They need five minutes for the wire itself, or a bit less if they are good at it.
+            prop_assert!(sector.steps - sent > HOUR / 4, "{}", sector.steps - sent);
+        }
     }
 
     #[test]

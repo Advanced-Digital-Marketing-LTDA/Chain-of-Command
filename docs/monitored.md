@@ -14,6 +14,12 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 
 ## Noted
 
+- `general.tactics.defends_in_depth`: DayBegins
+- `general.tactics.guards_supplies`: DayBegins
+- `general.tactics.raids_at_night`: DayBegins
+- `general.tactics.saves_shells`: DayBegins
+- `general.tactics.sends_the_nearest`: DayBegins
+- `general.tactics.strikes_back_at_night`: DayBegins
 - `sector.army.commander.mastery`: DayBegins
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].men`: Fares, Joins, WaitsBehind
@@ -38,13 +44,17 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.guns.shells`: CallsShells, GunsAreSupplied, DepotsAreFilled, DayBegins
 - `sector.holders.sides`: TakesPoint
 - `sector.leaders`: DayBegins
+- `sector.tank_companies`: Arrives
 - `sector.tank_companies[].dispatches.answer`: OrderArrives
 - `sector.tank_companies[].tanks`: Fares
-- `sector.tank_companies`: Arrives
 - `sector.tank_guns[][].lost`: TankGunIsLost
 - `sector.units[].dispatches.answer`: OrderArrives, Obeys, Refuses
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
 - `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
+- `sector.units[].in_charge.officer.skills.judgement`: ReplacementArrives, DayBegins
+- `sector.units[].in_charge.officer.skills.leading`: ReplacementArrives, DayBegins
+- `sector.units[].in_charge.officer.skills.reporting`: ReplacementArrives, DayBegins
+- `sector.units[].in_charge.officer.temperament`: ReplacementArrives, DayBegins
 - `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied, Fares
 - `sector.units[].platoons[].away`: MenRun, Fares
@@ -62,6 +72,9 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad, IsSupplied
 - `war.battle.tasks[]`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
+- `war.battlefield.trees[].height`: DayBegins
+- `war.battlefield.trees[].x`: DayBegins
+- `war.battlefield.trees[].z`: DayBegins
 - `war.dispatches.answer`: OrderArrives, Obeys, Refuses, Commands, Writes
 - `war.ending`: DayEnds, DayBegins, Wins, LeaderFalls
 - `war.links.cut_at`: WireIsCut, WireIsMended
@@ -78,12 +91,6 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 
 - `bands[].site.is_built`
 - `bands[].site.land`
-- `general.tactics.defends_in_depth`
-- `general.tactics.guards_supplies`
-- `general.tactics.raids_at_night`
-- `general.tactics.saves_shells`
-- `general.tactics.sends_the_nearest`
-- `general.tactics.strikes_back_at_night`
 - `neighbours[].site.is_built`
 - `neighbours[].site.land`
 - `sector.army.commander.land`
@@ -96,10 +103,6 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.land`
 - `sector.tank_companies[].dispatches.land`
 - `sector.units[].dispatches.land`
-- `sector.units[].in_charge.officer.skills.judgement`
-- `sector.units[].in_charge.officer.skills.leading`
-- `sector.units[].in_charge.officer.skills.reporting`
-- `sector.units[].in_charge.officer.temperament`
 - `sector.units[].land`
 - `sector.units[].platoons[].land`
 - `site.is_built`
@@ -108,9 +111,6 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `war.battle.works.land`
 - `war.battle.works.site.is_built`
 - `war.battle.works.site.land`
-- `war.battlefield.trees[].height`
-- `war.battlefield.trees[].x`
-- `war.battlefield.trees[].z`
 - `war.dispatches.land`
 - `war.post`
 - `war.relations.harshness`
@@ -245,6 +245,7 @@ What happens to them is noted for that one.
 - `fell_today`
 - `follows`
 - `guns_heard`
+- `shot_at`
 - `is_lined_up`
 - `met`
 - `neighbours[].attacks`
@@ -423,6 +424,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].was.z`
 - `war.battle.fighters[].wounds.arm`
 - `war.battle.fighters[].wounds.bandaged_at`
+- `war.battle.fighters[].wounds.hit_by`
 - `war.battle.fighters[].wounds.hits`
 - `war.battle.fighters[].wounds.leg`
 - `war.battle.holds_fire`
@@ -447,6 +449,10 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.tanks[].goal.x`
 - `war.battle.tanks[].goal.z`
 - `war.battle.tanks[].gun_ready_at`
+- `war.battle.tanks[].has_the_range_of`
+- `war.battle.tanks[].has_the_range_of.x`
+- `war.battle.tanks[].has_the_range_of.z`
+- `war.battle.tanks[].on_guard_until`
 - `war.battle.tanks[].heading`
 - `war.battle.tanks[].hull_gun_ready_at`
 - `war.battle.tanks[].model`
@@ -470,6 +476,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `sector.army.groups[].fights`
 - `sector.army.groups[].has_a_barrage`
 - `sector.army.groups[].is_busy`
+- `sector.army.groups[].shot_at`
 - `sector.lost_bunkers`
 - `sector.lost_bunkers[][]`
 - `sector.lost_bunkers[][].east`

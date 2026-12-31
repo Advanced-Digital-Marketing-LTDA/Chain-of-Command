@@ -724,19 +724,15 @@ impl Front {
         self.war.battle.holes = holes;
     }
 
-    /// Whether anyone of the other side is close to these.
+    /// Whether these keep their heads down. Finns do as soon as Soviets are close. Soviets walk until they
+    /// attack or are shot at.
     pub(crate) fn is_in_danger(&self, formation: &Formation) -> bool {
         let at = formation.at;
         match formation.side {
             Side::Finns => self.sector.soviets_within(RUSHES_WITHIN, at),
             Side::Soviets => {
-                let is_near = |it: &Point| it.distance(at) <= RUSHES_WITHIN;
-                let mut platoons = self
-                    .sector
-                    .every_platoon()
-                    .map(|it| self.sector.platoon(it));
-                is_near(&self.player_at())
-                    || platoons.any(|platoon| platoon.men > 0 && is_near(&platoon.at))
+                let group = &self.sector.soviets()[formation.number];
+                group.keeps_its_head_down(self.sector.steps())
             }
         }
     }

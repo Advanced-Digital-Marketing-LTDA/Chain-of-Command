@@ -156,9 +156,10 @@ impl Session {
     ) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
             let alerts = self.front.step();
+            let hit_by = self.war().battle().player().wounds.hit_by;
             if self.front.replaces_the_fallen() {
                 self.clock = Clock::new(true);
-                return vec![Alert::Replaced];
+                return vec![Alert::Replaced(hit_by)];
             }
             if !alerts.is_empty() {
                 self.clock.slow_down();
@@ -215,35 +216,34 @@ mod tests {
     fn the_war_waits_once_a_fallen_player_is_someone_else() {
         let mut session = Session::new(1, Post::PlatoonLeader);
         session.front.war.battle.fighters[0].fallen = true;
-        assert_eq!(session.advance(0.25), [Alert::Replaced]);
+        assert_eq!(session.advance(0.25), [Alert::Replaced(None)]);
         assert!(session.clock.paused());
         assert_eq!(session.war().player_relations().standing, 0);
         assert_eq!(session.advance(0.25), []);
     }
 
-    #[test]
-    fn whoever_has_lost_the_post_by_midnight_goes_on_as_someone_else() {
-        let mut fell = 0;
-        for seed in 0..12 {
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn whoever_has_lost_the_post_by_midnight_goes_on_as_someone_else(seed: u64, falls: bool) {
             let mut session = Session::new(seed, Post::PlatoonLeader);
-            let front = &mut session.front;
+            // A quiet front, so that nobody else decides who falls.
+            let before_midnight = crate::day::DAY - 20;
+            let front = session.front.clone().without_soviets_at(before_midnight);
+            *session.front = front;
+            session.front.war.battle.fighters[0].fallen = falls;
             // Without the session, the fallen stay who they are until midnight.
-            while front.war().ending().is_none() {
-                front.step();
+            while session.war().ending().is_none() {
+                session.front.step();
             }
-            let (loses, before) = (front.loses_the_post(), front.platoon());
-            fell += usize::from(front.war().battle().player().fallen);
-            if session.sector().winner().is_some() {
-                continue;
-            }
-            let is_someone_else = session.next_day();
-            if session.sector().winner().is_none() {
-                assert_eq!(is_someone_else, loses);
-                let standing = session.war().player_relations().standing;
-                assert_eq!(standing == 0, loses, "{seed}: {before:?} {standing}");
-            }
+            prop_assume!(session.front.war.battle.fighters[0].fallen == falls);
+            prop_assert_eq!(session.front.loses_the_post(), falls);
+            prop_assert_eq!(session.next_day(), falls);
+            let standing = session.war().player_relations().standing;
+            prop_assert_eq!(standing == 0, falls, "{}", standing);
+            prop_assert!(!session.war().battle().player().fallen);
         }
-        assert!((1..12).contains(&fell), "{fell}");
     }
 
     #[test]
