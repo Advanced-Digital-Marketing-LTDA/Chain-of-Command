@@ -154,14 +154,10 @@ impl Patrol {
     /// Remembers these enemies. Newer news of the same ones takes the place of older.
     pub(crate) fn sees(&mut self, enemies: Vec<Sighting>) {
         for new in enemies {
-            let is_new = |old: &Sighting| {
-                !old.is_same_kind_near(new, SAME_ENEMIES) || old.is_stronger_than(new)
-            };
-            self.seen.retain(is_new);
-            let is_known = |old: &Sighting| {
-                old.is_same_kind_near(new, SAME_ENEMIES) && old.is_stronger_than(new)
-            };
+            let is_same = |old: &Sighting| old.is_same_kind_near(new, SAME_ENEMIES);
+            let is_known = |old: &Sighting| is_same(old) && old.is_stronger_than(new);
             if !self.seen.iter().any(is_known) {
+                self.seen.retain(|old| !is_same(old));
                 self.seen.push(new);
             }
         }
@@ -225,6 +221,8 @@ pub(crate) fn seconds_for(land: Land, mut from: Point, way: &[Point]) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     const HOME: Point = Point {
@@ -238,6 +236,44 @@ mod tests {
 
     fn on_its_way() -> Patrol {
         Patrol::new(Land::summa(), HOME, THERE, 0)
+    }
+
+    fn sighting() -> impl Strategy<Value = Sighting> {
+        let near = || (0..12).prop_map(|it| it * 100);
+        (near(), near(), 0..4_usize, 0..3_usize, 0..100_u64).prop_map(
+            |(east, north, men, tanks, seen_at)| Sighting {
+                at: Place { east, north },
+                men: men * 10,
+                tanks,
+                seen_at,
+            },
+        )
+    }
+
+    proptest! {
+        #[test]
+        fn it_forgets_enemies_only_for_newer_news_of_the_same(
+            news in prop::collection::vec(sighting(), 1..15), together in 1..4_usize,
+        ) {
+            let mut patrol = on_its_way();
+            let mut expected: Vec<Sighting> = Vec::new();
+            for enemies in news.chunks(together) {
+                for new in enemies {
+                    let is_same = |old: &Sighting| {
+                        let (east, north) = (old.at.east - new.at.east, old.at.north - new.at.north);
+                        (old.men == 0) == (new.men == 0)
+                            && f64::from(east).hypot(f64::from(north)) <= f64::from(SAME_ENEMIES)
+                    };
+                    let is_stronger = |old: &Sighting| (old.men, old.tanks) > (new.men, new.tanks);
+                    if !expected.iter().any(|old| is_same(old) && is_stronger(old)) {
+                        expected.retain(|old| !is_same(old));
+                        expected.push(*new);
+                    }
+                }
+                patrol.sees(enemies.to_vec());
+                prop_assert_eq!(patrol.seen(), &expected[..]);
+            }
+        }
     }
 
     /// Goes on by a minute at a time, and says when it has come this far.
