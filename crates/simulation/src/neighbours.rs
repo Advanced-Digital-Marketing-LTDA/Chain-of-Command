@@ -1635,22 +1635,31 @@ mod tests {
         #[test]
         fn whatever_is_destroyed_next_door_stays_on_the_ground(
             destroyed in prop::collection::vec(any::<bool>(), 1..6),
+            way in 0.0..std::f32::consts::TAU,
         ) {
             let mut front = A_NEIGHBOUR.clone();
             let spot = Spot::new(0.0, 0.0);
+            let ahead = Spot::new(way.sin(), way.cos());
             let tanks = destroyed.iter().map(|_| Tank::that_stays(spot, 0));
             front.neighbours[0].battle_mut().tanks = tanks.collect();
             front.names_everyone();
             let mut lost = Vec::new();
             let tanks = front.neighbours[0].battle_mut().tanks.iter_mut();
             for (tank, is_destroyed) in tanks.zip(&destroyed) {
+                tank.heading = spot.heading_to(ahead);
                 if *is_destroyed {
                     tank.state = TankState::Destroyed;
                     lost.push(tank.person);
                 }
             }
             let before = front.wrecks().len();
+            let site = front.neighbours[0].site;
             front.neighbour_is_over(0);
+            // It looks where it looked before.
+            let faces = Site::bearing(site.point(spot), site.point(ahead));
+            for wreck in &front.wrecks()[before..] {
+                prop_assert!((wreck.faces - faces).cos() > 0.999);
+            }
             let wrecks: Vec<_> = front.wrecks()[before..].iter().map(|it| it.person).collect();
             prop_assert_eq!(wrecks, lost);
         }

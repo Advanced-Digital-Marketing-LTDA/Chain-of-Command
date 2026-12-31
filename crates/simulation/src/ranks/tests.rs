@@ -4,6 +4,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::day::NOON;
+use crate::footwork::free_place;
 use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
 use crate::war::steps_in;
@@ -843,8 +844,7 @@ proptest! {
         east in -900..900_i32,
         north in 1..900_i32,
         since in 0..1_000_u64,
-        steps in 0..2 * PIECE,
-        part in 0..100_u8,
+        (steps, part) in prop_oneof![1 => Just((0, 0)), 9 => (0..2 * PIECE, 0..100_u8)],
     ) {
         let was = Point { east: 2_000.0, north: 2_000.0 };
         let at = Point { east: 2_000.0 + east as f32 / 100.0, north: 2_000.0 + north as f32 / 100.0 };
@@ -906,5 +906,94 @@ proptest! {
         prop_assert!(count(&front) > men);
         front.take(Seat::Platoon(front.platoon.0, to));
         prop_assert_eq!(look(&mut watch, &mut front, 1), vec![]);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+    /// The men and the tanks of a group that goes far away get as far as they can, and everyone knows where
+    /// it was before.
+    #[test]
+    fn a_group_that_goes_far_gets_as_far_as_it_can_and_is_known_to_come_from_where_it_was(
+        metres in 200.0..400.0f32,
+        (men, tanks) in (1usize..30, 1usize..5),
+        ways in prop::collection::vec(100.0..200.0f32, 1..4),
+    ) {
+        let mut front = with_tanks(metres, men, tanks);
+        for east in ways {
+            let from = front.sector.soviets()[0].at;
+            front.sector.army.groups[0].at.east += east;
+            front.ranks_go_on();
+            prop_assert_eq!(front.was_at((Side::Soviets, 0)), Some(from));
+            let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
+            let rank = rank.expect("it is near the player");
+            // It is further than any of them gets.
+            for (all, fastest) in [(&rank.men, pace(FASTEST)), (&rank.tanks, DRIVE)] {
+                for it in all {
+                    let went = it.was.distance(it.at);
+                    prop_assert!((went - fastest * PIECE as f32).abs() < 0.01);
+                }
+            }
+            front.sector.steps += PIECE;
+        }
+    }
+
+    /// Close to the player nobody stands in a tree or a house. Further away nobody can tell, so everyone is
+    /// exactly at his place.
+    #[test]
+    fn men_close_to_the_player_keep_out_of_trees_and_others_need_not(
+        metres in prop_oneof![320.0..LOOKS_WITHIN - 10.0, LOOKS_WITHIN + 10.0..1_000.0],
+        men in 1usize..60,
+    ) {
+        let front = with_soviets(metres, men);
+        let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
+        let rank = rank.expect("it is near the player");
+        let is_close = rank.formation.at.distance(front.player_at()) <= LOOKS_WITHIN;
+        let ground = &front.sector.land.ground;
+        for (man, place) in rank.men.iter().zip(rank.formation.ranks()) {
+            let goes = if is_close { free_place(ground, place.at) } else { place.at };
+            prop_assert!(man.at.distance(goes) < 0.01);
+        }
+    }
+
+    /// Whoever falls without a name gets one, and nobody gets the name of someone else.
+    #[test]
+    fn all_the_dead_and_all_wrecks_get_names(men in 1usize..30, tanks in 1usize..5) {
+        let mut front = with_soviets(300.0, 10);
+        let at = front.player_at();
+        let dead = front.sector.dead_mut();
+        dead.lie_at(Side::Soviets, (0..men).map(|_| (Person::default(), at)));
+        for _ in 0..tanks {
+            let model = Model::T28;
+            dead.is_wrecked(Wreck { person: Person::default(), at, faces: 0.0, model });
+        }
+        front.names_everyone();
+        let bodies = front.others_dead().iter().map(|it| it.person);
+        let all: Vec<Person> = bodies.chain(wrecks(&front)).collect();
+        let different: BTreeSet<Person> = all.iter().copied().collect();
+        prop_assert!(all.len() >= men + tanks && different.len() == all.len());
+        prop_assert!(!different.contains(&Person::default()));
+    }
+
+    /// Someone on his way can be one of those who have just fallen in his new group, but only until the
+    /// sector goes on.
+    #[test]
+    fn whoever_is_on_his_way_can_only_be_among_those_who_have_just_fallen(
+        (men, fallen) in (1usize..30, 0usize..10),
+        goes_on: bool,
+    ) {
+        let mut front = with_soviets(300.0, men);
+        let formation = front.sector.formation_of_soviets(0);
+        let there = Point { east: formation.at.east + 30.0, ..formation.at };
+        let dead = front.sector.dead_mut();
+        dead.fell(&formation, fallen);
+        if goes_on {
+            dead.go_on();
+        }
+        let person = Person::of(7);
+        let is_one = dead.fell_on_his_way(Side::Soviets, person, there);
+        prop_assert_eq!(is_one, fallen > 0 && !goes_on);
+        prop_assert_eq!(front.others_dead().iter().any(|it| it.person == person && it.at == there), is_one);
     }
 }

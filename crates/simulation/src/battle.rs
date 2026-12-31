@@ -4168,6 +4168,35 @@ mod tests {
             }
         }
 
+        /// Whoever of the Soviets is left goes on from where he is once a platoon is left alone, and is in
+        /// its battle no more.
+        #[test]
+        fn a_platoon_that_is_left_alone_has_no_soviets_and_loses_none_of_them(
+            (seed, men, tanks) in (0..64_u64, 1..40_usize, 0..4_usize),
+            fallen in proptest::collection::vec(proptest::bool::weighted(0.3), 44),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(men, tanks, random);
+            battle.step(0, random);
+            let its = battle.fighters.iter_mut().filter(|man| man.role.is_soviet());
+            for (man, fallen) in its.zip(&fallen) {
+                man.fallen = *fallen;
+            }
+            for (tank, fallen) in battle.tanks.iter_mut().zip(&fallen[40..]) {
+                if *fallen {
+                    tank.state = TankState::Destroyed;
+                }
+            }
+            let men: Vec<Spot> = soviets(&battle).filter(|man| !man.fallen).map(|man| man.spot).collect();
+            let tanks: Vec<Spot> = battle.tanks_left().map(|tank| tank.spot).collect();
+            battle.is_left_alone();
+            proptest::prop_assert!(soviets(&battle).all(|man| man.fallen));
+            proptest::prop_assert_eq!(battle.tanks_left().count(), 0);
+            let spots = |all: &[(Person, Spot, bool)]| all.iter().map(|it| it.1).collect::<Vec<_>>();
+            proptest::prop_assert_eq!(spots(&battle.departed.men), men);
+            proptest::prop_assert_eq!(spots(&battle.departed.tanks), tanks);
+        }
+
         /// A man goes straight to where he wants to be, no further, and a wound in his leg slows him down.
         #[test]
         fn a_man_goes_straight_to_his_goal_and_more_slowly_with_a_wounded_leg(

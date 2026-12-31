@@ -144,3 +144,9 @@ not (
     test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles)
 )
 """
+
+# These find most mutations of how men and tanks move, so they go first. A game that never ends because of the
+# mutation would otherwise keep them waiting until it has run out of time.
+[[profile.mutants.overrides]]
+filter = "test(/^(footwork|ranks|people|battle|scene|site|wounds)::/)"
+priority = 50
