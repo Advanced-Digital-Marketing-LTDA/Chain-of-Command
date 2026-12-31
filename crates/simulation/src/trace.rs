@@ -412,7 +412,7 @@ impl What {
         self.goes_on(self).is_some()
     }
 
-    /// The same thing going on, if this only adds to it.
+    /// The same thing going on, if this only adds to it. What makes up for a loss is something new.
     fn goes_on(self, next: Self) -> Option<Self> {
         match (self, next) {
             (
@@ -428,12 +428,14 @@ impl What {
                     morale: more_morale,
                     ..
                 },
-            ) => Some(Self::Fares {
-                from,
-                men: men + more_men,
-                tanks: tanks + more_tanks,
-                morale: morale + more_morale,
-            }),
+            ) if men + more_men != 0 || tanks + more_tanks != 0 || morale + more_morale != 0.0 => {
+                Some(Self::Fares {
+                    from,
+                    men: men + more_men,
+                    tanks: tanks + more_tanks,
+                    morale: morale + more_morale,
+                })
+            }
             (Self::TankGunFires, Self::TankGunFires)
             | (Self::SovietGunsFire, Self::SovietGunsFire) => Some(self),
             (Self::TanksShell(before), Self::TanksShell(now)) if before == now => Some(self),
@@ -1073,5 +1075,31 @@ mod tests {
             serde_json::to_string(&trace).unwrap()
         };
         assert_eq!(saved(&mut (0..100)), saved(&mut (0..100).rev()));
+    }
+
+    proptest::proptest! {
+        /// Whatever is lost and won back again was lost all the same.
+        #[test]
+        fn what_becomes_of_someone_adds_up_and_is_never_nothing(
+            all in proptest::collection::vec((1..4_usize, 0..4_u8), 1..12),
+        ) {
+            let mut trace = Trace::default();
+            let first = shape(2, 2.0);
+            trace.knows(US, first);
+            let fight = trace.happens(0, US, What::Attacks(1), []);
+            for (minute, (men, morale)) in all.iter().enumerate() {
+                trace.fares(minute as u64 * MINUTE, US, shape(*men, f32::from(*morale)), [fight]);
+            }
+            let (mut now, mut feels) = (first.men as i32, first.morale);
+            for (_, event) in trace.all() {
+                if let What::Fares { men, tanks, morale, .. } = event.what {
+                    proptest::prop_assert!((men, tanks) != (0, 0) || morale != 0.0);
+                    now += men;
+                    feels += morale;
+                }
+            }
+            let (men, morale) = all[all.len() - 1];
+            proptest::prop_assert_eq!((now, feels), (men as i32, f32::from(morale)));
+        }
     }
 }

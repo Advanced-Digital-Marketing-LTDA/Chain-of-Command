@@ -32,7 +32,7 @@ OUTCOMES = {"CaughtMutant": "caught", "MissedMutant": "survived", "Timeout": "ti
 JUDGED_LATER = (0, 2, 3, 124)
 # Where the steps find each other's work, and test-lock's judge.
 PLAN = Path("plan")
-SHARES = "shares.json"
+KIND = "kind.json"
 RESULTS = Path("results")
 JUDGE = Path("test-lock/plugins/test-lock/run.py")
 
@@ -91,7 +91,7 @@ def plan(folder, kind, machines, seed, run, listed=listed):
     count = len(names)
     shards, taken = shares(count, machines, seed)
     ids = [name for shard in taken for name in names[shard::shards]]
-    save(folder / SHARES, {"kind": kind, "shards": shards, "taken": taken})
+    save(folder / KIND, {"kind": kind})
     save(folder / "plan.json", {
         "format": 1, **run, "planned_at": now(), "jobs": {},
         "digests": {"Cargo.lock": hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest()},
@@ -103,15 +103,15 @@ def plan(folder, kind, machines, seed, run, listed=listed):
           f"This run tests {len(ids)} of them.")
 
 
-def run(folder, machine, out):
-    """Test the share of one machine, and note when it did."""
-    share = load(folder / SHARES)
-    if machine >= len(share["taken"]):
+def run(folder, kind, machines, seed, machine, out, listed=listed):
+    """Test the share of one machine, and note when it did. It finds its share the way the plan did. The
+    score refuses whatever isn't in the plan."""
+    arguments = mutated(folder, kind)
+    shards, taken = shares(len(listed(arguments)), machines, seed)
+    if machine >= len(taken):
         print("The other machines test every mutant of this run.")
         return 0
-    # The plan travels as a file, so only numbers are taken from it into the command.
-    shard, shards = int(share["taken"][machine]), int(share["shards"])
-    command = ["cargo", "mutants", *sharded(mutated(folder, share["kind"]), shard, shards), "--output", str(out)]
+    command = ["cargo", "mutants", *sharded(arguments, taken[machine], shards), "--output", str(out)]
     # The checks of every pull request run the tests without a mutation.
     command = ["timeout", "--signal", "INT", str(SECONDS), *command,
                "--jobs", "1", "--baseline", "skip", "--timeout", "180"]
@@ -169,17 +169,17 @@ def main():
     parser.add_argument("step", choices=("plan", "run", "score"))
     step = parser.parse_args().step
 
-    if step == "run":
-        return run(PLAN, int(os.environ["PART"]), RESULTS)
     if step == "score":
-        return score(PLAN, RESULTS, JUDGE, identity(load(PLAN / SHARES)["kind"]))
-    kind = os.environ["MUTANTS"]
+        return score(PLAN, RESULTS, JUDGE, identity(load(PLAN / KIND)["kind"]))
+    # Every machine of a run works out the same shares, so the run's number only has to differ between runs.
+    kind, machines, seed = os.environ["MUTANTS"], int(os.environ["MACHINES"]), os.environ["GITHUB_RUN_ID"]
+    if step == "run":
+        return run(PLAN, kind, machines, seed, int(os.environ["PART"]), RESULTS)
     PLAN.mkdir()
     if kind == "changed":
         diff = subprocess.run(["git", "diff", "HEAD^1", "HEAD"], check=True, capture_output=True).stdout
         (PLAN / "changes.diff").write_bytes(diff)
-    # Every machine of a run reads the same shares, so the run's number only has to differ between runs.
-    plan(PLAN, kind, int(os.environ["MACHINES"]), os.environ["GITHUB_RUN_ID"], identity(kind))
+    plan(PLAN, kind, machines, seed, identity(kind))
     return 0
 
 

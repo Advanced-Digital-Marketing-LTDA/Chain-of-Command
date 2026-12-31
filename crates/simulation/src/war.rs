@@ -619,6 +619,9 @@ impl War {
         if let Some(post) = &mut self.squad_post {
             post.is_measured_from(from, to);
         }
+        if let Some(soldier) = &mut self.soldier {
+            soldier.is_measured_from(from, to);
+        }
         self.shelling.is_measured_from(from, to);
         self.battle.works = works;
     }
@@ -2033,6 +2036,7 @@ pub(crate) const fn steps_in(seconds: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Point;
 
     #[test]
     fn an_order_that_a_newer_one_has_overtaken_is_not_why_the_squad_acts() {
@@ -2131,6 +2135,40 @@ mod tests {
             });
             assert_eq!(asked, gets, "{punishment:?}");
             assert!(!war.asked_for_supplies());
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn a_hunt_goes_on_after_the_same_tank_wherever_the_ground_is_measured_from(
+            seed in 0..64_u64,
+            (east, north) in (-900.0..900.0_f32, -900.0..900.0_f32),
+            facing in 0.0..std::f32::consts::TAU,
+            (x, z) in (-60.0..60.0_f32, 10.0..60.0_f32),
+        ) {
+            let mut war = crate::Front::at_a_post(seed, Post::Soldier).war;
+            let me = war.battle.player_index();
+            let here = war.battle.fighters[me].spot;
+            war.battle.fighters[me].charges = 1;
+            let mut tank = crate::tank::Tank::new(0.0, 0);
+            tank.spot = Spot::new(here.x + x, here.z - z);
+            war.battle.tanks = vec![tank];
+            let soldier = war.soldier.as_mut().unwrap();
+            soldier.relations.standing = 0;
+            let now = 1_000_000;
+            soldier.step(&mut war.battle, now, &mut war.random);
+            proptest::prop_assert_eq!(soldier.job().unwrap().kind, crate::JobKind::HuntTank);
+
+            let land = crate::Land::summa();
+            let from = Site::in_the_country(land, Point { east: 0.0, north: 0.0 }, 0.0);
+            let to = Site::in_the_country(land, Point { east, north }, facing);
+            war.is_measured_from(&from, &to, Works::on(to));
+            let soldier = war.soldier.as_mut().unwrap();
+            soldier.step(&mut war.battle, now + 1, &mut war.random);
+            let after = soldier.job().map(|job| job.to);
+            proptest::prop_assert_eq!(after, Some(war.battle.tanks[0].spot));
         }
     }
 }

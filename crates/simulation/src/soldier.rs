@@ -8,7 +8,7 @@ use crate::own_men::OwnMan;
 use crate::relations::{LOW, MOST};
 use crate::tank::DRIVE;
 use crate::war::steps_in;
-use crate::{Deed, Punishment, Relations, RollCall, SeededRandom, SquadTask, Verdict};
+use crate::{Deed, Punishment, Relations, RollCall, SeededRandom, Site, SquadTask, Verdict};
 
 /// Further than this from the others of the squad, a soldier has left them.
 pub(crate) const WANDERS_FROM: f32 = 40.0;
@@ -154,6 +154,12 @@ impl SoldierPost {
     /// How far away the enemy is, as the Squad Leader has called it out, while he sees one.
     pub fn told_to_fire_at(&self) -> Option<i32> {
         self.called.map(|call| call.metres)
+    }
+
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        if let Some(job) = &mut self.job {
+            job.to = from.moved(job.to, to);
+        }
     }
 
     /// What the Squad Leader thinks of them now, with what they have done today.
