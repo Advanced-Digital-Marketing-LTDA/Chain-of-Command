@@ -29,7 +29,7 @@ pub const PLATOONS: usize = 6;
 /// The middle platoon comes first, and those at the ends last.
 const FROM_THE_MIDDLE: [usize; PLATOONS] = [2, 3, 1, 4, 0, 5];
 /// Everyone in a company on the first day.
-const MEN: usize = PLATOONS * PLATOON;
+pub(crate) const MEN: usize = PLATOONS * PLATOON;
 /// How far a company that gives up goes back by itself, in metres.
 const FALLS_BACK: f32 = 1_000.0;
 /// Out of touch for this long, a commander writes that nothing has happened.
@@ -355,6 +355,12 @@ impl Unit {
 
     /// A new day begins, with a commander who thinks this of the Branch General. Platoons
     /// that were thrown back return to their company in the dark.
+    /// It has just come to the front.
+    pub(crate) fn arrives(&mut self, now: u64) {
+        self.day_began = now;
+        self.whereabouts[0].written_at = now;
+    }
+
     pub(crate) fn new_day(&mut self, now: u64, regard: Regard, random: &mut SeededRandom) {
         self.regard = regard;
         self.hit_by_our_guns = 0;
@@ -365,13 +371,15 @@ impl Unit {
         self.in_charge.sleeps_on_it(self.regard, random);
         self.radio_request = RadioRequest::default();
         self.men_here = self.believed();
-        for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+        for index in 0..PLATOONS {
+            let (stays, post) = (self.leaves_alone(index), self.posts[index]);
+            let platoon = &mut self.platoons[index];
             platoon.morale.learns(skill::A_DAY_TEACHES);
             let is_led =
                 platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
             if self.stance == Stance::Defending && is_led {
                 platoon.is_beaten = false;
-                if !platoon.is_manual {
+                if !stays {
                     platoon.sets_out(post, now);
                 }
             }
@@ -410,7 +418,9 @@ impl Unit {
         let usual = self.usual_morale(general);
         let fear = self.regard.fear;
         let steps = (steps as f32 * self.in_charge.leading()) as u64;
-        for (index, platoon) in self.platoons.iter_mut().enumerate() {
+        for index in 0..PLATOONS {
+            let stays = self.leaves_alone(index);
+            let platoon = &mut self.platoons[index];
             if platoon.is_fighting() {
                 continue;
             }
@@ -418,7 +428,7 @@ impl Unit {
             let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
             if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
-                if platoon.is_manual {
+                if stays {
                     // It waits for the player where it has got to.
                     self.posts[index] = platoon.at;
                     continue;

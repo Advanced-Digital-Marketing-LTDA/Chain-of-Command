@@ -503,7 +503,27 @@ static func judged(order: Dictionary) -> String:
 	return "%s: %s, and it went %s. Standing %+d." % [goal(order), did, "well" if order.went_well else "badly", order.standing]
 
 
-## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."
+## Who has come since, for a player in this division, such as "The 6th Division has come to the front."
+## Nothing if only the Soviets have changed their commanders.
+static func who_commands_now(before: Array[Dictionary], now: Array[Dictionary], own: int, is_the_general: bool) -> String:
+	var lines: PackedStringArray = []
+	for number in range(before.size(), now.size()):
+		lines.append("The %s has come to the front." % now[number].name)
+	var was := before[own]
+	var forces := now[own]
+	if forces.name != was.name:
+		lines.append("The %s is called the %s now." % [was.name, forces.name])
+	if forces.general.name != was.general.name:
+		if is_the_general:
+			lines.append("You are %s now, who takes over from %s." % [commander(forces.general), was.general.name])
+		else:
+			lines.append("%s commands your division now, and no longer %s." % [forces.general.name, was.general.name])
+	for general: Dictionary in forces.above:
+		if general not in was.above:
+			lines.append("%s leads the %s above you now." % [general.name, general.leads])
+	return " ".join(lines)
+
+
 ## What is wrong at which companies, as their Reports have just told.
 static func troubles(told: Array[Dictionary]) -> String:
 	var lines: PackedStringArray = []
@@ -512,6 +532,7 @@ static func troubles(told: Array[Dictionary]) -> String:
 	return " ".join(lines)
 
 
+## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."
 static func points_lost(lost: Array[Dictionary]) -> String:
 	var points: PackedStringArray = []
 	for point in lost:

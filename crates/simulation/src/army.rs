@@ -66,6 +66,8 @@ pub(crate) struct Army {
     /// How many had fallen when the day began, and who comes for them.
     lost_before: usize,
     replacements: Replacements,
+    /// Of everyone who ever came, those who replaced someone.
+    replaced: usize,
     pub(crate) tanks_came: usize,
     /// Men who have surrendered.
     pub prisoners: usize,
@@ -101,6 +103,7 @@ impl Army {
             tanks_came: 0,
             lost_before: 0,
             replacements: Replacements::default(),
+            replaced: 0,
             prisoners: 0,
         };
         army.arrive(forces.men - army.men_came, forces.tanks);
@@ -137,6 +140,17 @@ impl Army {
     /// Soviets who have fallen or surrendered since the first day.
     pub fn losses(&self) -> usize {
         self.men_came - self.standing()
+    }
+
+    /// How many are missing whom nobody has replaced and nobody is on the way for.
+    pub fn lacks(&self) -> usize {
+        self.losses()
+            .saturating_sub(self.replaced + self.replacements.waiting())
+    }
+
+    /// Those above send these for the fallen. They arrive tonight.
+    pub(crate) fn are_replaced(&mut self, men: usize) {
+        self.replacements.wait(men);
     }
 
     pub fn tanks_destroyed(&self) -> usize {
@@ -182,8 +196,13 @@ impl Army {
         }
         let losses = self.losses();
         let lost = losses - std::mem::replace(&mut self.lost_before, losses);
-        let men = self.replacements.tonight(lost, supply);
+        let men = if self.land.can_be_won {
+            self.replacements.tonight(lost, supply)
+        } else {
+            self.replacements.those_sent()
+        };
         self.arrive(men, tanks as usize);
+        self.replaced += men;
         self.plan_the_day(midnight, holders, random);
     }
 
@@ -369,7 +388,8 @@ impl Army {
                 continue;
             };
             let sender = group.sender(self.commander.away_from_the_base(group.at));
-            group.told = Some((midnight + sender.takes(random), *place));
+            let takes = sender.takes(random) as f32 * self.commander.mastery.slows_the_staff();
+            group.told = Some((midnight + takes as u64, *place));
         }
     }
 
@@ -946,6 +966,27 @@ mod tests {
             let held: Vec<Place> = held.map(|(point, _)| point.place).collect();
             for told in army.groups.iter().filter_map(|group| group.told) {
                 proptest::prop_assert!(goes_back && held.contains(&told.1));
+            }
+        }
+
+        #[test]
+        fn a_better_staff_tells_them_sooner_to_go_back(
+            division in 0usize..6, seed: u64, skill in 0.1f32..0.9,
+        ) {
+            let land = Land::isthmus()[division];
+            let told_by = |mastery| {
+                let mut army = Army::new(land, &mut SeededRandom::new(seed));
+                army.commander.mastery = mastery;
+                let free: Vec<usize> = (0..army.groups.len()).collect();
+                let holders = Holders::at_first(land);
+                army.goes_back(&free, &holders, DAY, &mut SeededRandom::new(seed));
+                let told = army.groups.iter().filter_map(|group| group.told);
+                told.map(|(at, _)| at).collect::<Vec<u64>>()
+            };
+            let (good, poor) = (told_by(Mastery::of(skill + 0.1)), told_by(Mastery::of(skill)));
+            proptest::prop_assert_eq!(good.len(), poor.len());
+            for (good, poor) in good.into_iter().zip(poor) {
+                proptest::prop_assert!(DAY < good && good < poor);
             }
         }
 

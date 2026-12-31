@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use crate::calendar::Day;
 use crate::front_line::FrontLine;
 use crate::sector::BATTALION;
 use crate::setting::{Commander, Finns, Land, Line, Setting, Soviets};
@@ -43,12 +44,23 @@ struct War {
     soviet_army: Commander,
     soviet_goal: Place,
     divisions: Vec<Division>,
+    /// Those that arrive during the War.
+    later: Vec<Division>,
+}
+
+/// When a division arrives, and where.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(crate) struct Arrival {
+    pub from: Day,
+    pub at: Place,
 }
 
 /// One Finnish division and whoever comes at it.
 #[derive(Clone, Debug, Deserialize)]
 struct Division {
     name: String,
+    #[serde(default)]
+    arrives: Option<Arrival>,
     general: Commander,
     regiments: Vec<String>,
     /// Who commands the general, from the closest to the highest.
@@ -198,6 +210,8 @@ impl Division {
     /// Where its covering group makes its stands. There are no trenches.
     fn stands_ahead(&self) -> Vec<Stand> {
         let lines = self.covering.iter().flat_map(|covering| &covering.lines);
+        // Two lines close to the same Strategic Point still need a name each.
+        let mut unnamed: Vec<&StrategicPoint> = self.points.iter().collect();
         let ahead = lines.enumerate().map(|(number, corners)| {
             let corners = points(corners);
             let middle = evenly(&corners, 1)[0];
@@ -206,11 +220,12 @@ impl Division {
                 east: middle.east + sin * HEADQUARTERS_BEHIND,
                 north: middle.north + cos * HEADQUARTERS_BEHIND,
             };
-            let near = self.points.iter().min_by(|a, b| {
-                let away = |it: &StrategicPoint| Point::from(it.place).distance(middle);
-                away(a).total_cmp(&away(b))
+            let near = (0..unnamed.len()).min_by(|a, b| {
+                let away = |it: usize| Point::from(unnamed[it].place).distance(middle);
+                away(*a).total_cmp(&away(*b))
             });
-            let near = &near.expect("every division has Strategic Points").name;
+            let near = near.expect("every division has more Strategic Points than lines");
+            let near = &unnamed.swap_remove(near).name;
             Stand {
                 line: Line::Ahead(number),
                 name: format!("the line at {near}"),
@@ -358,6 +373,7 @@ impl Division {
             division: self.name,
             line: stand.line,
             line_name: stand.name,
+            arrives: self.arrives,
         }
     }
 }
@@ -418,13 +434,17 @@ fn by_the_roads(line: impl Iterator<Item = Point>, guns: usize) -> Vec<Place> {
 static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
     let war: War = serde_json::from_str(FILE).expect("the file is in order");
     let midnight = war.first_midnight;
-    let divisions = war.divisions.into_iter().map(|mut division| {
-        if division.soviets.commander.is_some() {
-            division.soviets.above = vec![war.soviet_army.clone()];
-            division.soviets.goal = Some(war.soviet_goal);
-        }
-        division
-    });
+    let divisions = war
+        .divisions
+        .into_iter()
+        .chain(war.later)
+        .map(|mut division| {
+            if division.soviets.commander.is_some() {
+                division.soviets.above = vec![war.soviet_army.clone()];
+                division.soviets.goal = Some(war.soviet_goal);
+            }
+            division
+        });
     let lines = |division: Division| division.settings(midnight).into_iter().map(Land::of);
     divisions
         .map(|division| lines(division).collect())
@@ -432,8 +452,18 @@ static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
 });
 
 impl Land {
-    /// Every division on the Isthmus in the line that it begins in, from the west to the east.
+    /// Every division on the Isthmus on the first day in the line that it begins in, from the west to the
+    /// east.
     pub fn isthmus() -> &'static [Self] {
+        static DIVISIONS: LazyLock<Vec<Land>> = LazyLock::new(|| {
+            let all = Land::whole_war().iter().copied();
+            all.filter(|land| land.arrives.is_none()).collect()
+        });
+        &DIVISIONS
+    }
+
+    /// The same with those that arrive later, which come last.
+    pub fn whole_war() -> &'static [Self] {
         static DIVISIONS: LazyLock<Vec<Land>> = LazyLock::new(|| {
             let begins = |lines: &Vec<Land>| {
                 let mut lines = lines.iter();
@@ -467,7 +497,7 @@ impl Land {
         if !self.ground.is_isthmus {
             return self;
         }
-        let mut divisions = Self::isthmus().iter();
+        let mut divisions = Self::whole_war().iter();
         let its = divisions.find(|land| land.name() == self.division());
         *its.expect("it is on the Isthmus")
     }
@@ -482,11 +512,22 @@ mod tests {
     use crate::terrain::Mover;
 
     fn a_division() -> impl Strategy<Value = Land> {
-        prop::sample::select(Land::isthmus())
+        prop::sample::select(Land::whole_war())
     }
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        #[test]
+        fn every_line_of_a_division_can_be_told_from_the_others(
+            land in a_division(), which in any::<prop::sample::Index>(),
+        ) {
+            let lines = land.lines();
+            let one = *which.get(&lines);
+            prop_assert_eq!(land.at_line(one.line()).name(), one.name());
+            prop_assert_eq!(lines.iter().filter(|it| it.name() == one.name()).count(), 1);
+            prop_assert_eq!(lines.iter().filter(|it| it.line() == one.line()).count(), 1);
+        }
 
         /// Nobody of a division begins on water, and everyone can get to its headquarters.
         #[test]

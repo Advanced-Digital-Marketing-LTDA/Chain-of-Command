@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ground::LINE;
 use crate::terrain::Point;
-use crate::{Ground, Land, Place, Spot, Strongpoint};
+use crate::{Ground, Land, Place, Spot, Strongpoint, Works};
 
 /// The piece of ground that a platoon fights on, and which way it faces. Spots in a `Battle` are
 /// measured from its middle, with the enemy towards -z.
@@ -139,9 +139,13 @@ impl Site {
     }
 
     /// Whether men can hide among trees or houses at a spot.
-    pub(crate) fn has_cover(&self, spot: Spot) -> bool {
-        let ground = self.land.ground.exactly(self.here(spot));
-        matches!(ground, Ground::Woods | Ground::Village)
+    pub(crate) fn has_cover(&self, spot: Spot, works: &Works) -> bool {
+        let here = self.here(spot);
+        match self.land.ground.exactly(here) {
+            Ground::Woods => true,
+            Ground::Village => !works.is_burnt(here),
+            _ => false,
+        }
     }
 
     /// Whether a spot is in a trench.

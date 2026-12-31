@@ -110,7 +110,7 @@ Andrew's decision of 31 December 2026, which replaces the button for the higher 
 - **Generals above the divisions:** a manual one plans nothing. What they have already ordered still happens. In the game so far these are the Corps Generals and the General of the Army of the Isthmus. The Supreme Commander and the Leader join on top once they are built.
 - **Division General:** no AI commands a manual division. The player gives its companies Orders by taking it over, and Orders from above still arrive. Who takes over a division leads it by hand, unless they have made it automatic. The AI then leads on, the player can still give Orders, and trouble no longer slows time.
 - **Company:** a manual one gets no Orders from the AI, and never goes back by itself.
-- **Platoon:** a manual one doesn't go along with its automatic company, only where the player sends that platoon. It doesn't strike back or return to its post by itself.
+- **Platoon:** a manual one doesn't go along with its automatic company, only where the player sends that platoon. It doesn't strike back or return to its post by itself. If its company is manual too, the player has given it that post, so it does return there.
 - **Squad:** a manual one keeps its task when the AI Platoon Leader puts the platoon back in its line.
 - **The player** always leads the platoon or squad they play in person. The list shows it as "You", and it doesn't make a level mixed.
 - The enemy's generals always plan.

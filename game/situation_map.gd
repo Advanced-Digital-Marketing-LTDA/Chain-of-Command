@@ -11,6 +11,7 @@ const PAPER := Color(0.97, 0.97, 0.94)
 const INK := Color(0.12, 0.15, 0.2)
 const CHOSEN := Color(1.0, 0.76, 0.2)
 const FIRE := Color(0.75, 0.25, 0.0)
+const BURNT := Color(0.3, 0.28, 0.27, 0.8)
 const ORDERED := Color(0.75, 0.3, 0.0)
 ## The platoon is where it was ordered to be if it is this close, in metres.
 const ORDERED_WITHIN := 200.0
@@ -77,6 +78,11 @@ var _guns: Dictionary = {"missions": []}
 var _cut_roads: Array[Vector2i] = []
 ## The lines that a division can hold, as `WarSession.lines()` describes them.
 var _lines: Array[Dictionary] = []
+## Trenches that the Finns have dug, fires and bunkers that are being built, as `WarSession.fieldworks()`
+## describes them.
+var _fieldworks: Dictionary = {}
+## The coastal forts, as `WarSession.forts()` describes them.
+var _forts: Array[Dictionary] = []
 ## Where the Finnish anti-tank guns are.
 var _tank_guns: Array[Vector2i] = []
 var _now := 0
@@ -132,6 +138,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 	return {
 		"name": WarText.units[unit], "label": str(WarText.number_of(unit)), "size": "I", "labels": labels,
 		"platoons": known.platoons, "written_at": known.written_at, "located_at": known.located_at,
+		"seen_at": _last_seen(known.located_at, known.written_at),
 	}
 
 
@@ -180,6 +187,13 @@ func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: A
 func show_lines(lines: Array[Dictionary]) -> void:
 	if lines != _lines:
 		_lines = lines
+		queue_redraw()
+
+
+func show_fieldworks(fieldworks: Dictionary, forts: Array[Dictionary]) -> void:
+	if fieldworks != _fieldworks or forts != _forts:
+		_fieldworks = fieldworks
+		_forts = forts
 		queue_redraw()
 
 
@@ -270,6 +284,8 @@ func _sign_of(mark: Dictionary) -> Vector2:
 
 func _draw() -> void:
 	_written = _ground.name_boxes()
+	if _fieldworks:
+		_draw_fieldworks()
 	for line in _lines:
 		_draw_line_to_hold(line)
 	for end in range(0, _cut_roads.size(), 2):
@@ -285,6 +301,8 @@ func _draw() -> void:
 		_draw_enemies(enemies)
 	for gun in _tank_guns:
 		_draw_tank_gun(spot(gun))
+	for fort in _forts:
+		_draw_fort(fort)
 	# Whatever is chosen comes on top, where nothing hides it.
 	for chosen: bool in [false, true]:
 		for mark in _marks:
@@ -310,6 +328,32 @@ func _draw_line_to_hold(line: Dictionary) -> void:
 		for part in course.size() - 1:
 			draw_dashed_line(course[part], course[part + 1], FINNISH, 2.0, 8.0)
 	_write_below(course[course.size() / 2], line.name.trim_prefix("the ").capitalize(), FINNISH)
+
+
+## Headquarters doesn't know the trenches of the Soviets, but smoke is seen from afar.
+func _draw_fieldworks() -> void:
+	for end in range(0, _fieldworks.own_trenches * 2, 2):
+		var ends := [spot(_fieldworks.trenches[end]), spot(_fieldworks.trenches[end + 1])]
+		draw_line(ends[0], ends[1], PAPER, 4.0)
+		draw_line(ends[0], ends[1], FINNISH, 2.0)
+	var wide := maxf(_ground.pixels(_fieldworks.fire_width), 3.0)
+	for index: int in _fieldworks.fires.size():
+		var color := FIRE if index < _fieldworks.burning else BURNT
+		draw_rect(_around(spot(_fieldworks.fires[index]), Vector2.ONE * wide), color)
+	for village: Vector2i in _fieldworks.to_burn:
+		draw_arc(spot(village), POINT, 0.0, TAU, 32, FIRE, 2.0, true)
+		_write_below(spot(village) + Vector2(0.0, POINT + SMALL), "To be burnt", FIRE)
+	for bunker: Vector3 in _fieldworks.bunkers:
+		var at := spot(Vector2(bunker.x, bunker.y))
+		draw_rect(_around(at, Vector2(12.0, 9.0)), INK, false, 2.0)
+		_write_below(at + Vector2(0.0, 4.0 + SMALL), "Bunker, %d%% done" % floori(bunker.z * 100.0), INK)
+
+
+func _draw_fort(fort: Dictionary) -> void:
+	var box := _around(spot(fort.at) - Vector2(0.0, ENEMY.y), ENEMY)
+	_draw_box("artillery", box, FINNISH)
+	_written.append(box)
+	_write_above(box.get_center() - Vector2(0.0, ENEMY.y), "Fort %s, %d shells" % [fort.name, fort.shells], FINNISH)
 
 
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
@@ -350,6 +394,9 @@ func _get_tooltip(at: Vector2) -> String:
 	for gun in _tank_guns:
 		if _around(spot(gun) + GUN, ENEMY).has_point(at):
 			return "An anti-tank gun of the regiment"
+	for fort in _forts:
+		if _around(spot(fort.at) - Vector2(0.0, ENEMY.y), ENEMY).has_point(at):
+			return "The coastal fort %s has %s, which reach %d km" % [fort.name, fort.guns, roundi(fort.reach / 1000.0)]
 	for point in _points:
 		if spot(point.at).distance_to(at) <= POINT:
 			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
@@ -362,8 +409,7 @@ func _get_tooltip(at: Vector2) -> String:
 	if "men" not in mark:
 		return mark.name
 	var told := "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
-	var located_at := _last_located(mark)
-	return told if located_at <= mark.written_at else "%s. Other Finns saw it here at %s" % [told, WarText.clock(located_at)]
+	return told if mark.seen_at == 0 else "%s. Other Finns saw it here at %s" % [told, WarText.clock(mark.seen_at)]
 
 
 func _draw_own() -> void:
@@ -529,6 +575,11 @@ func _draw_mark(mark: Dictionary) -> void:
 			_number(Vector2(box.get_center().x, box.end.y + SMALL), mark.labels[index], HORIZONTAL_ALIGNMENT_CENTER)
 	if _has_a_sign(mark):
 		_draw_sign(mark, _fades_after(_last_located(mark)))
+
+
+## When other Finns last saw any part of it after its own Report, or 0.
+static func _last_seen(located_at: PackedInt64Array, written_at: int) -> int:
+	return Array(located_at).reduce(func(last: int, at: int) -> int: return maxi(last, at) if at > written_at else last, 0)
 
 
 ## When Headquarters last heard where any part of it is.
