@@ -183,11 +183,15 @@ mod tests {
         battle
     }
 
-    /// How things stand with a man: whether he has fallen, runs away, waits for a Report or is the radio man,
-    /// and where he is.
-    fn man() -> impl Strategy<Value = ([bool; 4], (i32, i32))> {
-        let states = [0.3, 0.3, 0.3, 0.1].map(prop::bool::weighted);
-        (states, (-50..50, -50..50))
+    /// How things stand with a man: whether he has fallen, runs away or is the radio man, what he carries or has
+    /// handed over, and where he is.
+    fn man() -> impl Strategy<Value = ([bool; 3], Option<Delivery>, (i32, i32))> {
+        let states = [0.3, 0.3, 0.1].map(prop::bool::weighted);
+        let delivery = (message(), any::<bool>()).prop_map(|(message, delivered)| Delivery {
+            message,
+            delivered_at: delivered.then_some(0),
+        });
+        (states, prop::option::of(delivery), (-50..50, -50..50))
     }
 
     proptest! {
@@ -195,21 +199,24 @@ mod tests {
         fn a_report_goes_with_the_nearest_man_who_can_bring_it(men in prop::collection::vec(man(), 60)) {
             let mut battle = led(100.0);
             let player = battle.player_index();
-            for (man, ([fallen, flees, waits, radio_man], (x, z))) in battle.fighters.iter_mut().zip(men) {
+            for (man, ([fallen, flees, radio_man], delivery, (x, z))) in battle.fighters.iter_mut().zip(men) {
                 if man.by_hand {
                     continue;
                 }
                 (man.fallen, man.flees, man.radio_man) = (fallen, flees, radio_man);
                 man.spot = Spot::new(x as f32, z as f32);
-                let message = Message::ToTheSquad(0);
-                man.delivery = waits.then_some(Delivery { message, delivered_at: Some(0) });
+                man.delivery = delivery;
             }
             let here = battle.fighters[player].spot;
             let up = |man: &&Fighter| !man.fallen && !man.flees && !man.by_hand;
             let away = |man: &Fighter| man.spot.distance(here);
             let men = || battle.fighters.iter().filter(up);
-            let waiting = men().filter(|man| man.delivery.is_some()).map(away).min_by(f32::total_cmp);
-            let own = men().filter(|man| man.role == Role::Finn(SQUAD) && !man.radio_man);
+            let has_brought_an_order = |man: &&Fighter| {
+                let delivery = man.delivery.filter(|it| it.delivered_at.is_some());
+                delivery.is_some_and(|it| matches!(it.message, Message::ToTheSquad(_)))
+            };
+            let waiting = men().filter(has_brought_an_order).map(away).min_by(f32::total_cmp);
+            let own = men().filter(|man| man.role == Role::Finn(SQUAD) && !man.radio_man && man.delivery.is_none());
             let nearest = waiting.or_else(|| own.map(away).min_by(f32::total_cmp));
             let before = battle.clone();
             prop_assert_eq!(battle.sends_to_the_platoon(7), nearest.is_some());
@@ -221,7 +228,7 @@ mod tests {
             };
             prop_assert_eq!(sent.len(), 1);
             let (who, delivery) = sent[0];
-            prop_assert!(up(&who) && who.delivery.is_some() == waiting.is_some());
+            prop_assert!(up(&who) && has_brought_an_order(&who) == waiting.is_some());
             prop_assert_eq!(away(who), nearest);
             prop_assert_eq!(delivery, Delivery::of(Message::ToThePlatoon(7)));
         }

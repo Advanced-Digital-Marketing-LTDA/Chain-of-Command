@@ -446,12 +446,13 @@ mod tests {
             let raids = can && dark && nearest <= RAIDS_WITHIN;
             let fallen = patrol.raids(nearest, dark, HOME, random);
             prop_assert_eq!(fallen.is_some(), raids);
+            prop_assert_eq!(patrol.has_raided(), before.has_raided || raids);
             if !raids {
                 prop_assert_eq!(patrol, before);
                 return Ok(());
             }
             prop_assert!(fallen.unwrap() <= before.men && patrol.men() <= before.men);
-            prop_assert!(patrol.has_raided() && comes_back_to(&patrol, HOME));
+            prop_assert!(comes_back_to(&patrol, HOME));
             prop_assert_eq!(patrol.raids(0.0, true, HOME, random), None);
         }
 
