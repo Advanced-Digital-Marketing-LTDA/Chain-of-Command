@@ -372,382 +372,458 @@ mod tests {
     use super::*;
     use crate::Role;
     use crate::battle::Weapon;
+    use crate::day::NOON;
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
     use crate::soviets::Group;
     use crate::tactics::FinnishDrill;
     use crate::tank::{Tank, TankState};
 
-    const MINUTE: u64 = steps_in(60);
+    const FAR: Spot = Spot::new(0.0, 5_000.0);
+    /// The company and the platoon of it that stands by the first gun.
+    const CREW: (usize, usize) = (1, 2);
 
-    /// A strongpoint with a gun, and one tank of this model that stays there. Fires for a minute and
-    /// returns how many rounds it took to stop it, if it did.
-    fn duel(model: Model, spot: Spot, seed: u64) -> (Battle, Option<u32>) {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.works.tank_gun = Some(TankGun::new());
-        let mut tank = Tank::that_stays(spot, 0);
-        tank.model = model;
-        battle.tanks = vec![tank];
-        let random = &mut SeededRandom::new(seed);
-        for now in NOON..NOON + MINUTE {
-            battle.tank_gun_fires(now, random);
-        }
-        let fired = TankGun::ARMOR_PIERCING - battle.works.tank_gun.unwrap().armor_piercing;
-        let stopped = battle.tanks[0].state == TankState::Destroyed;
-        (battle, stopped.then_some(fired))
+    /// Every coordinate is a quarter of a metre, so that distances along an axis are exact.
+    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
+        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
     }
 
-    fn stopped(model: Model, spot: Spot) -> usize {
-        let duels = (0..1_000).map(|seed| duel(model, spot, seed).1);
-        // Only the first round counts here.
-        duels.filter(|fired| *fired == Some(1)).count()
+    /// Just within this, just beyond it, or anywhere up to twice as far.
+    fn about(limit: f32) -> impl Strategy<Value = f32> {
+        prop_oneof![
+            Just(limit - 0.25),
+            Just(limit + 0.25),
+            quarters(0, 2 * limit as i32)
+        ]
     }
 
-    #[test]
-    fn a_round_stops_a_near_light_tank_most_often() {
-        let near = Spot::new(7.0, LINE - 20.0);
-        let far = Spot::new(7.0, LINE - 420.0);
-        let light = stopped(Model::T26, near);
-        assert!((115..180).contains(&light), "{light}");
-        let medium = stopped(Model::T28, near);
-        assert!(medium > 60 && medium + 25 < light, "{medium}");
-        let distant = stopped(Model::T26, far);
-        assert!(distant > 40 && distant + 30 < light, "{distant}");
-        assert_eq!(
-            (stops_at(0.0), stops_at(FURTHEST_SHELL), stops_at(1_100.0)),
-            (STOPS, 0.0, 0.0)
+    fn rarely() -> impl Strategy<Value = bool> {
+        prop::bool::weighted(0.15)
+    }
+
+    fn model() -> impl Strategy<Value = Model> {
+        prop::sample::select(vec![Model::T26, Model::T28, Model::Vickers])
+    }
+
+    /// Often one kind of shell is gone.
+    fn shells(most: u32) -> impl Strategy<Value = u32> {
+        prop_oneof![1 => Just(0), 1 => Just(most), 2 => 0..=most]
+    }
+
+    fn gun() -> impl Strategy<Value = TankGun> {
+        let times = (NOON - 1..=NOON + 1, NOON - 1..=NOON + 1);
+        let kept = (
+            shells(TankGun::ARMOR_PIERCING),
+            shells(TankGun::HIGH_EXPLOSIVE),
         );
+        (kept, rarely(), any::<bool>(), times).prop_map(|(kept, lost, is_missed, times)| TankGun {
+            armor_piercing: kept.0,
+            high_explosive: kept.1,
+            lost,
+            is_missed,
+            ready_at: times.0,
+            seen_until: times.1,
+        })
     }
 
-    #[test]
-    fn it_fires_twelve_rounds_a_minute_while_someone_works_it() {
-        let away = Spot::new(7.0, LINE - FURTHEST_SHELL + 0.1);
-        let (battle, _) = duel(Model::T26, away, 1);
-        let gun = battle.works.tank_gun.unwrap();
-        assert_eq!(gun.armor_piercing, TankGun::ARMOR_PIERCING - 12);
-        assert!(gun.is_seen(NOON + MINUTE) && !gun.is_seen(NOON + MINUTE + STAYS_ENGAGED));
-        // Not at tanks that have gone past, not without shells, not without a crew, and not once it is lost.
-        assert_eq!(duel(Model::T26, Spot::new(0.0, LINE + 5.0), 1).1, None);
-        let silent = |change: fn(&mut Battle)| {
-            let mut battle = duel(Model::T26, away, 1).0;
-            battle.shots.clear();
-            change(&mut battle);
-            for now in NOON + MINUTE..NOON + 2 * MINUTE {
-                battle.tank_gun_fires(now, &mut SeededRandom::new(1));
-            }
-            battle.shots.is_empty()
-        };
-        assert!(!silent(|_| {}));
-        assert!(silent(|battle| battle
-            .works
-            .tank_gun
-            .as_mut()
-            .unwrap()
-            .armor_piercing = 0));
-        assert!(silent(|battle| battle.loses_the_tank_gun(&mut Vec::new())));
-        assert!(silent(|battle| {
-            for man in &mut battle.fighters {
-                man.fallen |= man.spot.distance(TankGun::SPOT) <= CREWED_WITHIN;
-            }
-        }));
+    /// Whether so many of all of them are about this share, further off than chance would ever have it.
+    fn is_about(many: usize, all: usize, share: f32) -> bool {
+        let all = all as f32;
+        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
+        (many as f32 - all * share).abs() <= by_chance + 1.0
     }
 
-    #[test]
-    fn tanks_shoot_back_at_a_gun_that_has_fired() {
-        let lost = |spot, seed| {
-            let (mut battle, _) = duel(Model::T26, spot, 0);
-            battle.tanks[0].state = TankState::Attacking;
-            battle.fighters.retain(|man| man.role == Role::Leader);
-            battle.works.tank_gun.as_mut().unwrap().fires(NOON);
-            let mut events = Vec::new();
-            let random = &mut SeededRandom::new(seed);
-            for now in NOON..NOON + STAYS_ENGAGED {
-                battle.tanks_shoot(now, random, &mut events);
-            }
-            let is_lost = battle.works.tank_gun.unwrap().lost;
-            assert_eq!(events.contains(&Event::TankGunLost), is_lost);
-            is_lost
-        };
-        let count = |spot| (0..100).filter(|seed| lost(spot, *seed)).count();
-        let hit = count(Spot::new(7.0, LINE - 60.0));
-        assert!((8..60).contains(&hit), "{hit}");
-        let far = count(Spot::new(7.0, LINE - 600.0));
-        assert!(far > 0 && 3 * far < 2 * hit, "{far} {hit}");
-        assert_eq!(count(Spot::new(7.0, LINE - 1_010.0)), 0);
-    }
-
-    /// Only the platoon in the strongpoint with the first gun, and so many tanks this far south of it.
-    fn sector(men: usize, tanks: usize, away: f32) -> Sector {
-        let mut sector = Sector::new(1);
-        let at = sector.tank_guns[0].0;
-        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
-            platoon.men = 0;
-        }
-        let platoon = &mut sector.units[1].platoons[2];
-        (platoon.men, platoon.at) = (men, at);
-        let north = at.north - away;
-        sector.army.groups = vec![Group::arriving(
-            Land::summa(),
-            0,
-            tanks,
-            Point { north, ..at },
-        )];
-        sector
-    }
-
-    #[test]
-    fn the_regiment_has_two_guns_by_its_main_roads() {
-        let guns = Sector::new(1).tank_guns;
-        assert_eq!(guns.len(), 2);
-        let strongpoints: Vec<Point> = Land::summa()
-            .ground
-            .strongpoints()
-            .map(|it| it.at)
-            .collect();
-        for ((at, _), road) in guns.iter().zip([3_375.0, 5_560.0]) {
-            assert!(strongpoints.contains(at));
-            assert!(
-                (at.east - road).abs() < 150.0 && at.north < 2_700.0,
-                "{at:?}"
-            );
-        }
-        let front = crate::Front::new(1);
-        assert!(front.war().battle().works().tank_gun.is_some());
-    }
-
-    #[test]
-    fn a_gun_stops_tanks_that_the_sector_moves() {
-        let stopped = |hour: u64, men, away| {
-            let (mut stopped, mut fired) = (0, 0);
-            for seed in 0..40 {
-                let mut sector = sector(men, 5, away);
-                sector.random = SeededRandom::new(seed);
-                sector.steps = hour * 60 * MINUTE;
-                sector.tank_guns_fire();
-                stopped += 5 - sector.army.groups[0].tanks;
-                fired += TankGun::ARMOR_PIERCING - sector.tank_guns[0].1.armor_piercing;
-            }
-            (stopped, fired)
-        };
-        let (near, fired) = stopped(12, 40, 100.0);
-        assert!((4..20).contains(&near) && fired == 40, "{near} {fired}");
-        assert_eq!(
-            (stopped(12, 40, 999.0).1, stopped(12, 40, 1_001.0).1),
-            (40, 0)
-        );
-        // It sees less at night, and needs a platoon.
-        assert_eq!((stopped(0, 40, 399.0).1, stopped(0, 40, 401.0).1), (40, 0));
-        assert_eq!(stopped(12, 0, 100.0).1, 0);
-    }
-
-    #[test]
-    fn a_gun_that_nobody_defends_is_taken() {
-        for (men, away, lost) in [(0, 50.0, true), (0, 90.0, false), (40, 600.0, false)] {
-            let mut sector = sector(men, 5, away);
-            sector.army.groups[0].men = 50;
-            sector.tank_guns_fire();
-            assert_eq!(sector.tank_guns[0].1.lost, lost, "{men} {away}");
-        }
-    }
-
-    #[test]
-    fn a_tank_stopped_in_a_fight_is_gone_from_it_too() {
-        let left = |attacks: bool, stopped: usize| {
-            let mut sector = sector(40, 3, 100.0);
-            let soviets = Attackers::new(50, 3);
-            let (at, _) = sector.tank_guns[0];
-            let platoon = &mut sector.units[1].platoons[2];
-            let drill = FinnishDrill::default();
-            if attacks {
-                platoon.attacks(stopped, soviets, at, 0.0, drill);
-            } else {
-                let random = &mut SeededRandom::new(1);
-                platoon.is_attacked_by(stopped, soviets, 2, false, drill, random);
-            }
-            sector.loses_a_tank(0);
-            assert_eq!(sector.army.groups[0].tanks, 2);
-            let fight = sector.units[1].platoons[2].fight.as_ref().unwrap();
-            fight.soviets_left()
-        };
-        for attacks in [false, true] {
-            assert_eq!((left(attacks, 0), left(attacks, 1)), ((50, 2), (50, 3)));
-        }
-    }
-
-    #[test]
-    fn a_truck_brings_shells_for_the_guns_of_a_company_first_those_for_tanks() {
-        let mut sector = sector(40, 5, 100.0);
-        sector.tank_guns[0].1.armor_piercing = 3;
-        sector.tank_guns[0].1.high_explosive = 2;
-        sector.tank_guns[1].1.armor_piercing = 0;
-        // The first gun stands with this company, and nobody is at the other one.
-        assert_eq!(sector.tank_guns_lack(1), (230.0, 240.0));
-        assert_eq!(sector.tank_guns_lack(2), (0.0, 0.0));
-        let has = |sector: &Sector, gun: usize| {
-            let gun = sector.tank_guns[gun].1;
-            (gun.armor_piercing, gun.high_explosive)
-        };
-        let mut shells = 161.0;
-        sector.tank_guns_take(1, &mut shells);
-        assert_eq!((has(&sector, 0), shells), ((80, 5), 1.0));
-        shells = 100.0;
-        sector.tank_guns_take(1, &mut shells);
-        assert_eq!((has(&sector, 0), shells), ((80, 40), 30.0));
-        assert_eq!(has(&sector, 1), (0, 40));
-        sector.tank_guns[0].1.high_explosive = 0;
-        sector.tank_guns[0].1.lost = true;
-        sector.tank_guns_take(1, &mut shells);
-        assert_eq!((has(&sector, 0), shells), ((80, 0), 30.0));
-    }
-
-    #[test]
-    fn the_general_hears_at_midnight_which_guns_are_lost() {
-        let mut sector = Sector::new(1);
-        let [first, second] = [0, 1].map(|gun| Place::from(sector.tank_guns[gun].0));
-        sector.tank_guns[0].1.lost = true;
-        let known = |sector: &Sector| sector.known_tank_guns().collect::<Vec<_>>();
-        assert_eq!(known(&sector), [first, second]);
-        sector.tank_guns_are_counted();
-        assert_eq!(known(&sector), [second]);
-    }
-
-    #[test]
-    fn a_company_knows_the_guns_next_to_its_platoons() {
-        let mut sector = sector(40, 0, 100.0);
-        let at = sector.tank_guns[0].0;
-        let known = |sector: &Sector, unit| sector.tank_guns_of(unit).collect::<Vec<_>>();
-        assert_eq!(known(&sector, 1), [Place::from(at)]);
-        assert!(known(&sector, 2).is_empty());
-        sector.units[1].platoons[2].men = 0;
-        assert!(known(&sector, 1).is_empty());
-        sector.units[1].platoons[2].men = 40;
-        sector.tank_guns[0].1.lost = true;
-        assert!(known(&sector, 1).is_empty());
-    }
-
-    /// A gun with its crew, and these Soviets in another fight.
-    fn gun_sees(tanks: &[Spot], men: &[Spot]) -> Battle {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.works.tank_gun = Some(TankGun::new());
-        let fight = Fight::Neighbour(0);
-        let hard = |(index, spot): (usize, &Spot)| (fight, Hard::Tank(index, Model::T26), *spot);
-        battle.crossfire.hard = tanks.iter().enumerate().map(hard).collect();
-        let men = men.iter().map(|spot| Stranger::in_the_open(*spot, true));
-        battle.crossfire.strangers = men.collect();
+    /// A strongpoint with this gun, a leader who is nowhere near, and these men.
+    fn strongpoint(gun: TankGun, men: impl IntoIterator<Item = Fighter>) -> Battle {
+        let mut battle = crate::aim::tests::alone();
+        battle.fighters[0].spot = FAR;
+        battle.fighters.extend(men);
+        battle.works.tank_gun = Some(gun);
         battle
     }
 
-    fn left(battle: &Battle) -> (u32, u32) {
-        let gun = battle.works.tank_gun.unwrap();
-        (gun.armor_piercing, gun.high_explosive)
+    fn tank(spot: Spot, model: Model, state: TankState) -> Tank {
+        let mut tank = Tank::that_stays(spot, 0);
+        (tank.model, tank.state) = (model, state);
+        tank
     }
 
-    const NOON: u64 = steps_in(12 * 60 * 60);
+    fn at_the_gun() -> Fighter {
+        Fighter::new(Role::Finn(0), TankGun::SPOT, 0)
+    }
 
-    #[test]
-    fn it_fires_at_the_nearest_tank_of_any_fight_before_it_shells_men() {
-        const AP: u32 = TankGun::ARMOR_PIERCING;
-        const HE: u32 = TankGun::HIGH_EXPLOSIVE;
-        let ahead = |metres: f32| Spot::new(7.0, LINE - metres);
-        let random = &mut SeededRandom::new(1);
-        let mut both = gun_sees(&[ahead(900.0), ahead(700.0)], &[ahead(100.0)]);
-        both.tank_gun_fires(NOON, random);
-        assert_eq!(
-            (left(&both), both.shots[0].to),
-            ((AP - 1, HE), ahead(700.0))
-        );
-        // It keeps quiet about men while a tank is there that it has no shells for.
-        let mut empty = gun_sees(&[ahead(900.0)], &[ahead(100.0)]);
-        empty.works.tank_gun.as_mut().unwrap().armor_piercing = 0;
-        empty.tank_gun_fires(NOON, random);
-        assert!(empty.shots.is_empty());
-        for (men, fires) in [
-            (ahead(100.0), true),
-            (ahead(999.0), true),
-            (ahead(1_001.0), false),
-            (ahead(-50.0), false),
-            (ahead(15.0), false),
-        ] {
-            let mut battle = gun_sees(&[], &[men]);
-            battle.tank_gun_fires(NOON, random);
-            assert_eq!(left(&battle), (AP, HE - u32::from(fires)), "{men:?}");
-            let bursts = |(_, blow): &(_, Blow)| matches!(blow, Blow::Bursts(at, THROWS) if at.distance(men) < 25.0);
-            assert_eq!(
-                battle
-                    .crossfire
-                    .heavy
-                    .iter()
-                    .filter(|it| bursts(it))
-                    .count(),
-                usize::from(fires)
-            );
+    /// Only one platoon, by the first gun, with these Soviets each so far south of it.
+    fn sector(men: usize, groups: &[(usize, usize, f32)], now: u64) -> Sector {
+        let mut sector = Sector::new(1);
+        sector.steps = now;
+        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+            platoon.men = 0;
         }
-    }
-
-    #[test]
-    fn it_doesnt_shell_soviets_next_to_finns() {
-        let at = Spot::new(7.0, LINE - 60.0);
-        let mut battle = gun_sees(&[], &[at]);
-        let far_off = battle
-            .fighters
-            .iter()
-            .position(|man| man.spot.distance(TankGun::SPOT) > 20.0);
-        battle.fighters[far_off.unwrap()].spot = Spot::new(7.0, LINE - 45.0);
-        battle.tank_gun_fires(NOON, &mut SeededRandom::new(1));
-        assert!(battle.shots.is_empty());
-    }
-
-    #[test]
-    fn it_stops_tanks_in_other_fights() {
-        let there = Spot::new(7.0, LINE - 200.0);
-        let stopped = |seed| {
-            let mut battle = gun_sees(&[there], &[]);
-            battle.tank_gun_fires(NOON, &mut SeededRandom::new(seed));
-            assert_eq!(battle.shots[0].weapon, Weapon::Cannon);
-            let blow = battle.crossfire.heavy.first().copied();
-            assert!(blow.is_none_or(|it| it == (Some(Fight::Neighbour(0)), Blow::StopsATank(0))));
-            blow.is_some()
+        let at = sector.tank_guns[0].0;
+        let platoon = &mut sector.units[CREW.0].platoons[CREW.1];
+        (platoon.men, platoon.at) = (men, at);
+        let group = |(men, tanks, away): &(usize, usize, f32)| {
+            Group::arriving(
+                Land::summa(),
+                *men,
+                *tanks,
+                Point {
+                    north: at.north - away,
+                    ..at
+                },
+            )
         };
-        // 12% from here.
-        let count = (0..1_000).filter(|seed| stopped(*seed)).count();
-        assert!((90..150).contains(&count), "{count}");
+        sector.army.groups = groups.iter().map(group).collect();
+        sector
     }
 
-    #[test]
-    fn a_gun_that_the_sector_moves_shells_men_only_without_tanks() {
-        for (tanks, fired) in [(5, (1, 0)), (0, (0, 1))] {
-            let mut sector = sector(40, tanks, 200.0);
-            sector.steps = NOON;
-            sector.army.groups[0].men = 50;
-            sector.tank_guns_fire();
-            let gun = sector.tank_guns[0].1;
-            let used = (
-                TankGun::ARMOR_PIERCING - gun.armor_piercing,
-                TankGun::HIGH_EXPLOSIVE - gun.high_explosive,
-            );
-            assert_eq!(used, fired);
-            assert_eq!(sector.far_shells.len(), 1);
-        }
-        // One whose platoon fights man by man fires there.
-        let mut sector = sector(40, 5, 200.0);
-        let random = &mut SeededRandom::new(1);
-        let platoon = &mut sector.units[1].platoons[2];
-        let drill = FinnishDrill::default();
-        platoon.is_attacked_by(0, Attackers::new(50, 1), 2, false, drill, random);
-        platoon.by_hand = true;
-        sector.tank_guns_fire();
-        assert!(sector.far_shells.is_empty());
+    fn stock(gun: &TankGun) -> (u32, u32) {
+        (gun.armor_piercing, gun.high_explosive)
     }
 
     proptest! {
         #[test]
-        fn a_gun_never_fires_at_finnish_tanks(x in -40.0..40.0_f32, ahead in 1.0..900.0_f32, seed: u64) {
-            let fired = |model| {
-                let gun = duel(model, Spot::new(x, LINE - ahead), seed).0.works.tank_gun;
-                gun.unwrap().armor_piercing < TankGun::ARMOR_PIERCING
+        fn a_gun_that_has_fired_loads_and_is_seen_for_a_while(before in gun(), later in 0..2 * RELOAD.max(STAYS_ENGAGED)) {
+            prop_assert_eq!(before.can_fire(NOON), !before.lost && before.ready_at <= NOON);
+            prop_assert_eq!(before.is_seen(NOON), !before.lost && before.seen_until > NOON);
+            let mut after = before;
+            after.fires(NOON);
+            prop_assert_eq!(after.can_fire(NOON + later), !before.lost && later >= RELOAD);
+            prop_assert_eq!(after.is_seen(NOON + later), !before.lost && later < STAYS_ENGAGED);
+            prop_assert_eq!((stock(&after), after.lost), (stock(&before), before.lost));
+        }
+
+        /// Shells for tanks come first.
+        #[test]
+        fn a_gun_takes_shells_until_it_has_all_that_it_keeps(before in gun(), part in 0..=100_u32) {
+            let full = (TankGun::ARMOR_PIERCING, TankGun::HIGH_EXPLOSIVE);
+            prop_assert_eq!(before.lacks(), full.0 + full.1 - before.armor_piercing - before.high_explosive);
+            let shells = before.lacks() * part / 100;
+            let mut after = before;
+            after.takes(shells);
+            prop_assert_eq!(after.lacks(), before.lacks() - shells);
+            prop_assert!(after.armor_piercing >= before.armor_piercing && after.high_explosive >= before.high_explosive);
+            prop_assert!(after.armor_piercing <= full.0 && after.high_explosive <= full.1);
+            prop_assert!(after.armor_piercing == full.0 || after.high_explosive == before.high_explosive);
+        }
+
+        #[test]
+        fn a_round_stops_a_tank_less_often_the_further_it_is(near in quarters(0, 1_200), further in quarters(1, 300)) {
+            let (close, away) = (stops_at(near), stops_at(near + further));
+            prop_assert!((0.0..=STOPS).contains(&close) && away >= 0.0);
+            let falls = away < close || near >= FURTHEST_SHELL && away == 0.0 && close == 0.0;
+            prop_assert!(falls);
+            prop_assert!(0.0 < AGAINST_A_MEDIUM_TANK && AGAINST_A_MEDIUM_TANK < AGAINST_ANY_TANK && AGAINST_ANY_TANK < 1.0);
+        }
+
+        /// The nearest Soviet tank ahead comes first, in this fight or in another. While one is there, it keeps
+        /// its other shells, and it never shells men who are close to a Finn.
+        #[test]
+        fn a_crewed_gun_fires_at_the_nearest_tank_ahead_or_else_at_men(
+            gun in gun(), is_night: bool, seed: u64,
+            tanks in prop::collection::vec((model(), any::<bool>(), prop_oneof![1 => about(500.0), 3 => quarters(-60, 900)], prop::sample::select(vec![
+                TankState::Attacking, TankState::Attacking, TankState::Returning, TankState::Destroyed,
+            ])), 0..4),
+            men in prop::option::weighted(0.8, prop_oneof![1 => about(500.0), 2 => about(TOO_CLOSE), 1 => quarters(-60, 60)]),
+            (crew_away, fallen, by_hand) in (about(CREWED_WITHIN), rarely(), rarely()),
+            finn in prop::option::of((about(TOO_CLOSE), rarely())),
+        ) {
+            let now = if is_night { 2 } else { NOON };
+            let gun = TankGun { ready_at: now + gun.ready_at - NOON, ..gun };
+            let ahead = |metres: f32| Spot::new(TankGun::SPOT.x, TankGun::SPOT.z - metres);
+            let mut crew = Fighter::new(Role::Finn(0), Spot::new(TankGun::SPOT.x - crew_away, TankGun::SPOT.z), 0);
+            (crew.fallen, crew.by_hand) = (fallen, by_hand);
+            // Someone else, next to those men and too far from the gun to work it.
+            let finn = finn.zip(men).map(|((away, fallen), men)| {
+                let mut finn = Fighter::new(Role::Sergeant, Spot::new(TankGun::SPOT.x + away, ahead(men).z), 0);
+                finn.fallen = fallen;
+                finn
+            });
+            let mut battle = strongpoint(gun, [crew].into_iter().chain(finn));
+            let fight = Fight::Neighbour(1);
+            for (index, (model, is_here, away, state)) in tanks.iter().enumerate() {
+                if *is_here {
+                    battle.tanks.push(tank(ahead(*away), *model, *state));
+                } else {
+                    battle.crossfire.hard.push((fight, Hard::Tank(index, *model), ahead(*away)));
+                }
+            }
+            battle.crossfire.strangers = men.iter().map(|away| Stranger::in_the_open(ahead(*away), true)).collect();
+            let before = battle.clone();
+            battle.tank_gun_fires(now, &mut SeededRandom::new(seed));
+            let works = |man: &Fighter| {
+                !man.fallen && !man.by_hand && man.spot.distance(TankGun::SPOT) <= CREWED_WITHIN
             };
-            prop_assert!(!fired(Model::Vickers));
-            prop_assert!(fired(Model::T26));
+            let can_fire = !gun.lost && gun.ready_at <= now && before.fighters.iter().any(works);
+            let is_target = |(model, is_here, away, state): &&(Model, bool, f32, TankState)| {
+                let runs = !is_here || *state != TankState::Destroyed;
+                *model != Model::Vickers && runs && (0.25..=sight(now)).contains(away)
+            };
+            let nearest = tanks.iter().filter(is_target).map(|it| it.2).min_by(f32::total_cmp);
+            let is_clear = |men: &f32| {
+                let is_close = |man: &Fighter| !man.fallen && man.spot.distance(ahead(*men)) < TOO_CLOSE;
+                (TOO_CLOSE..=sight(now)).contains(men) && !before.fighters.iter().any(is_close)
+            };
+            let shelled = men.filter(|men| nearest.is_none() && is_clear(men));
+            let after = battle.works.tank_gun.unwrap();
+            let shoots = can_fire && nearest.is_some() && gun.armor_piercing > 0;
+            let shells = can_fire && shelled.is_some() && gun.high_explosive > 0;
+            let used = (gun.armor_piercing - after.armor_piercing, gun.high_explosive - after.high_explosive);
+            prop_assert_eq!(used, (u32::from(shoots), u32::from(shells)));
+            prop_assert_eq!(battle.shots.len(), usize::from(shoots || shells));
+            if !shoots && !shells {
+                prop_assert_eq!(battle, before);
+                return Ok(());
+            }
+            prop_assert!(!after.can_fire(now) && after.is_seen(now));
+            let shot = battle.shots[0];
+            prop_assert_eq!((shot.from, shot.weapon, shot.at), (TankGun::SPOT, Weapon::Cannon, now));
+            let stopped = battle.tanks.iter().zip(&before.tanks).filter(|(now, before)| now.state != before.state);
+            let stopped: Vec<Tank> = stopped.map(|(tank, _)| *tank).collect();
+            prop_assert!(stopped.iter().all(|tank| tank.state == TankState::Destroyed && tank.spot == shot.to));
+            if let Some(nearest) = nearest {
+                prop_assert_eq!(shot.to, ahead(nearest));
+                match battle.crossfire.heavy[..] {
+                    [] => prop_assert!(stopped.len() <= 1),
+                    [(at, Blow::StopsATank(index))] => {
+                        prop_assert_eq!((at, tanks[index].2, stopped.len()), (Some(fight), nearest, 0));
+                    }
+                    _ => prop_assert!(false, "{:?}", battle.crossfire.heavy),
+                }
+            } else {
+                prop_assert_eq!(&battle.crossfire.heavy, &vec![(None, Blow::Bursts(shot.to, THROWS))]);
+                // Further away it can fall further off.
+                let off = shot.to.distance(ahead(shelled.unwrap()));
+                prop_assert!(off <= 1.5 * MISSES_BY * crate::heavy_fire::takes_longer(shelled.unwrap()), "{}", off);
+            }
+        }
+
+        #[test]
+        fn a_round_stops_as_many_tanks_as_its_chance_allows(
+            seed: u64, model in prop::sample::select(vec![Model::T26, Model::T28]), away in 1..900_i32, is_here: bool,
+        ) {
+            const ROUNDS: usize = 600;
+            let there = Spot::new(TankGun::SPOT.x, TankGun::SPOT.z - away as f32);
+            let mut battle = strongpoint(TankGun::new(), [at_the_gun()]);
+            let random = &mut SeededRandom::new(seed);
+            let stops = (0..ROUNDS).filter(|_| {
+                battle.works.tank_gun = Some(TankGun::new());
+                battle.crossfire.heavy.clear();
+                if is_here {
+                    battle.tanks = vec![tank(there, model, TankState::Attacking)];
+                } else {
+                    battle.crossfire.hard = vec![(Fight::Neighbour(0), Hard::Tank(0, model), there)];
+                }
+                battle.tank_gun_fires(NOON, random);
+                battle.tanks.iter().any(|tank| !tank.runs()) || !battle.crossfire.heavy.is_empty()
+            });
+            let (stops, share) = (stops.count(), stops_at(away as f32) * model.lets_through());
+            prop_assert!(is_about(stops, ROUNDS, share), "{} {}", stops, share);
+        }
+
+        #[test]
+        fn whoever_has_a_gun_hears_when_it_is_lost(before in prop::option::of(gun())) {
+            let mut battle = strongpoint(TankGun::new(), []);
+            battle.works.tank_gun = before;
+            let mut events = Vec::new();
+            battle.loses_the_tank_gun(&mut events);
+            prop_assert_eq!(battle.works.tank_gun, before.map(|gun| TankGun { lost: true, ..gun }));
+            prop_assert_eq!(events, if before.is_some() { vec![Event::TankGunLost] } else { vec![] });
+        }
+
+        /// Where the sector fights, the same rules hold: tanks first, only with a crew, and only as far as it sees.
+        #[test]
+        fn a_gun_that_the_sector_fires_needs_a_crew_and_shells(
+            gun in gun(), is_night: bool, seed: u64, men in prop_oneof![1 => Just(0), 4 => 1..40_usize], flees in rarely(),
+            crew_away in prop_oneof![2 => Just(0.0), 1 => about(PART_OF_A_TRENCH)], fights in prop_oneof![4 => Just(None), 1 => (0..3_usize).prop_map(Some)],
+            groups in prop::collection::vec((prop_oneof![Just(0), 1..60_usize], prop_oneof![Just(0), 1..6_usize],
+                prop_oneof![2 => about(TAKEN_WITHIN), 1 => about(200.0), 1 => about(500.0)]), 0..4),
+        ) {
+            let now = if is_night { 2 } else { NOON };
+            let gun = TankGun { ready_at: now + gun.ready_at - NOON, ..gun };
+            let mut sector = sector(men, &groups, now);
+            let at = sector.tank_guns[0].0;
+            sector.tank_guns.truncate(1);
+            sector.tank_guns[0].1 = gun;
+            sector.random = SeededRandom::new(seed);
+            let platoon = &mut sector.units[CREW.0].platoons[CREW.1];
+            platoon.at = Point { east: at.east + crew_away, ..at };
+            platoon.flees = flees;
+            // The player's own platoon fights one of the groups man by man, and the gun does so there.
+            let fights = fights.filter(|group| men > 0 && *group < groups.len());
+            if let Some(group) = fights {
+                platoon.by_hand = true;
+                platoon.is_attacked_by(group, Attackers::new(50, 1), 2, false, FinnishDrill::default(), &mut SeededRandom::new(1));
+            }
+            let has_a_crew = men > 0 && !flees && crew_away < PART_OF_A_TRENCH;
+            let fires = has_a_crew && !gun.lost && gun.ready_at <= now && fights.is_none();
+            let left = |sector: &Sector| sector.army.groups.iter().map(|group| (group.men, group.tanks)).collect::<Vec<_>>();
+            let is_in_sight = |away: f32| away <= sight(now);
+            let is_met = |group: &usize| fights == Some(*group);
+            let nearest = |wanted: &dyn Fn(usize) -> bool| {
+                let all = (0..groups.len()).filter(|group| wanted(*group) && is_in_sight(groups[*group].2) && !is_met(group));
+                all.map(|group| groups[group].2).min_by(f32::total_cmp)
+            };
+            let tank = nearest(&|group| groups[group].1 > 0);
+            let on_foot = nearest(&|group| groups[group].0 > 0 && sector.any_finn_sees(sector.army.groups[group].at));
+            let is_close = groups.iter().any(|(men, tanks, away)| men + tanks > 0 && *away <= TAKEN_WITHIN);
+            let before = left(&sector);
+            sector.tank_guns_fire();
+            let after = sector.tank_guns[0].1;
+            let shoots = fires && tank.is_some() && gun.armor_piercing > 0;
+            let shells = fires && tank.is_none() && on_foot.is_some() && gun.high_explosive > 0;
+            let used = (gun.armor_piercing - after.armor_piercing, gun.high_explosive - after.high_explosive);
+            prop_assert_eq!(used, (u32::from(shoots), u32::from(shells)));
+            prop_assert_eq!(sector.far_shells.len(), usize::from(shoots || shells));
+            if shoots || shells {
+                prop_assert_eq!(after.ready_at, now + RELOAD);
+                let shell = sector.far_shells[0];
+                let away = if shoots { tank } else { on_foot };
+                prop_assert_eq!(shell.from, at);
+                prop_assert!((shell.to.distance(at) - away.unwrap()).abs() < 0.01);
+            }
+            // A round stops one tank at most, and a shell for men stops none.
+            for ((is, was), (_, _, away)) in left(&sector).iter().zip(&before).zip(&groups) {
+                let is_target = shoots && Some(*away) == tank;
+                prop_assert!(is.1 == was.1 || is_target && is.1 + 1 == was.1);
+                prop_assert!(is.0 == was.0 || shells && Some(*away) == on_foot && is.0 < was.0);
+            }
+            // Without a crew it is taken by whoever is close, and with one only a tank can hit it.
+            let is_taken = !has_a_crew && is_close;
+            prop_assert!(!gun.lost || after.lost);
+            prop_assert!(gun.lost || after.lost == is_taken || shoots && after.lost);
+        }
+
+        #[test]
+        fn tanks_and_a_gun_hit_each_other_as_often_as_their_distance_allows(
+            seed: u64, tanks in 1..12_usize, away in 1..900_i32,
+        ) {
+            const DUELS: usize = 300;
+            let mut sector = sector(40, &[(0, tanks, away as f32)], NOON);
+            sector.random = SeededRandom::new(seed);
+            let (mut stopped, mut lost) = (0, 0);
+            for _ in 0..DUELS {
+                sector.army.groups[0].tanks = tanks;
+                sector.tank_guns[0].1 = TankGun::new();
+                sector.duels(0, 0, CREW);
+                stopped += tanks - sector.army.groups[0].tanks;
+                lost += usize::from(sector.tank_guns[0].1.lost);
+            }
+            let away = away as f32;
+            let nearer = 1.0 - away / FURTHEST_SHELL;
+            prop_assert!(is_about(stopped, DUELS, stops_at(away) * AGAINST_ANY_TANK), "{}", stopped);
+            // The further they are, the longer they take for a shell and the less often it hits.
+            let share = (tanks as f32 * IS_HIT * nearer / takes_longer(away)).min(1.0);
+            prop_assert!(is_about(lost, DUELS, share), "{} {}", lost, share);
+        }
+
+        #[test]
+        fn a_stopped_tank_is_gone_from_the_fight_of_its_group_too(
+            attacks: bool, its_own: bool, men in 1..80_usize, tanks in 1..6_usize, seed: u64,
+        ) {
+            let mut sector = sector(40, &[(men, tanks, 100.0), (men, tanks, 200.0)], NOON);
+            let at = sector.tank_guns[0].0;
+            let platoon = &mut sector.units[CREW.0].platoons[CREW.1];
+            let (soviets, drill) = (Attackers::new(men, tanks), FinnishDrill::default());
+            let group = usize::from(!its_own);
+            if attacks {
+                platoon.attacks(group, soviets, at, 0.0, drill);
+            } else {
+                platoon.is_attacked_by(group, soviets, 2, false, drill, &mut SeededRandom::new(seed));
+            }
+            sector.loses_a_tank(0);
+            let left = [0, 1].map(|group| (sector.army.groups[group].men, sector.army.groups[group].tanks));
+            prop_assert_eq!(left, [(men, tanks - 1), (men, tanks)]);
+            let fight = sector.units[CREW.0].platoons[CREW.1].fight.as_ref().unwrap();
+            prop_assert_eq!(fight.soviets_left(), (men, tanks - usize::from(its_own)));
+        }
+
+        /// Only guns that aren't lost and that stand among men of the company get anything, and no shell is lost
+        /// on the way.
+        #[test]
+        fn a_truck_fills_the_guns_of_its_company(
+            guns in prop::array::uniform2(gun()), unit in 0..3_usize, men in prop_oneof![1 => Just(0), 4 => 1..40_usize],
+            by in 0..2_usize, away in prop_oneof![2 => Just(0.0), 1 => about(PART_OF_A_TRENCH)], shells in quarters(0, 300),
+        ) {
+            let mut sector = sector(0, &[], NOON);
+            let places = [0, 1].map(|gun| sector.tank_guns[gun].0);
+            for (place, gun) in sector.tank_guns.iter_mut().zip(guns) {
+                place.1 = gun;
+            }
+            let platoon = &mut sector.units[CREW.0].platoons[CREW.1];
+            (platoon.men, platoon.at) = (men, Point { east: places[by].east + away, ..places[by] });
+            let is_its = |gun: usize| {
+                let is_there = unit == CREW.0 && men > 0 && away < PART_OF_A_TRENCH;
+                is_there && gun == by && !guns[gun].lost
+            };
+            let its: Vec<Place> = (0..2).filter(|gun| is_its(*gun)).map(|gun| places[gun].into()).collect();
+            prop_assert_eq!(sector.tank_guns_of(unit).collect::<Vec<_>>(), its.clone());
+            let lacks: u32 = (0..2).filter(|gun| is_its(*gun)).map(|gun| guns[gun].lacks()).sum();
+            let full = TankGun::ARMOR_PIERCING + TankGun::HIGH_EXPLOSIVE;
+            let kept = (lacks as f32 * ITS_SHELL_WEIGHS, (its.len() as u32 * full) as f32 * ITS_SHELL_WEIGHS);
+            prop_assert_eq!(sector.tank_guns_lack(unit), kept);
+            let mut left = shells;
+            sector.tank_guns_take(unit, &mut left);
+            let gained = (0..2).map(|gun| guns[gun].lacks() - sector.tank_guns[gun].1.lacks()).sum::<u32>();
+            prop_assert!((shells - left - gained as f32 * ITS_SHELL_WEIGHS).abs() < 1e-3 && left >= 0.0);
+            for gun in 0..2 {
+                let after = sector.tank_guns[gun].1;
+                if is_its(gun) {
+                    // Either it is full, or there wasn't another shell on the truck.
+                    prop_assert!(after.lacks() == 0 || left < ITS_SHELL_WEIGHS);
+                } else {
+                    prop_assert_eq!(after, guns[gun]);
+                }
+            }
+        }
+
+        #[test]
+        fn everyone_hears_only_at_midnight_which_guns_are_lost(
+            days in prop::collection::vec((0..2_usize, any::<bool>(), any::<bool>()), 0..8),
+        ) {
+            let mut sector = sector(0, &[], NOON);
+            let places = [0, 1].map(|gun| Place::from(sector.tank_guns[gun].0));
+            let (mut is_lost, mut is_known) = ([false; 2], [false; 2]);
+            for (gun, falls, is_midnight) in days {
+                is_lost[gun] |= falls;
+                sector.tank_guns[gun].1.lost |= falls;
+                if is_midnight {
+                    sector.tank_guns_are_counted();
+                    is_known = is_lost;
+                }
+                let on_the_map = (0..2).filter(|gun| !is_known[*gun]).map(|gun| places[gun]);
+                prop_assert!(sector.known_tank_guns().eq(on_the_map));
+            }
+        }
+
+        #[test]
+        fn a_gun_keeps_what_the_players_own_fight_did_to_it(after in gun(), which in 0..2_usize, off in prop_oneof![Just(0.0), Just(0.5), Just(1.5)]) {
+            let mut sector = sector(0, &[], NOON);
+            let before: Vec<_> = sector.tank_guns.clone();
+            let at = Point { east: before[which].0.east + off, ..before[which].0 };
+            prop_assert_eq!(sector.tank_gun_at(at), (off < 1.0).then_some(before[which].1));
+            sector.tank_gun_goes_by_hand(at, after);
+            for (index, (is, was)) in sector.tank_guns.iter().zip(&before).enumerate() {
+                let changes = index == which && off < 1.0;
+                prop_assert_eq!(is.1, if changes { after } else { was.1 });
+            }
+        }
+
+        /// They stand in strongpoints, where someone can work them, also in the player's fight.
+        #[test]
+        fn a_war_begins_with_full_guns_in_strongpoints(seed: u64) {
+            let sector = Sector::new(seed);
+            let front = crate::Front::new(seed);
+            let works = front.war().battle().works();
+            let here = works.site().and_then(|site| sector.tank_gun_at(site.line()));
+            prop_assert_eq!(works.tank_gun, here);
+            let guns = sector.tank_guns;
+            prop_assert!(!guns.is_empty());
+            for (at, gun) in &guns {
+                prop_assert!(Land::summa().ground.strongpoints().any(|it| it.at == *at));
+                prop_assert!(gun.lacks() == 0 && gun.can_fire(0) && !gun.is_seen(0));
+                prop_assert_eq!(guns.iter().filter(|(other, _)| other == at).count(), 1);
+            }
         }
     }
 }
