@@ -1034,7 +1034,8 @@ impl Battle {
         self.old_wrecks = self.wrecks();
         for fighter in &mut self.fighters {
             (fighter.errand, fighter.delivery) = (None, None);
-            fighter.hunts = None;
+            // By the next day everyone who ran is back with the platoon, though he can soon run again.
+            (fighter.flees, fighter.hunts) = (false, None);
             fighter.morale.learns(A_DAY_TEACHES);
             fighter.charges = fighter.charges.max(charges_of(fighter.role));
             // Whoever has been hit gets a bandage, but not his health back.
@@ -2713,7 +2714,12 @@ impl Battle {
                 };
                 let other = self.nearest_enemy_in(fighter.role, fighter.spot, is_clear);
                 if other.is_none() {
-                    self.fighters[index].ready_at = now + LOOKS_AGAIN;
+                    // Only someone in another fight can be left to shoot at.
+                    if let Some((stranger, _)) = self.stranger_before(&fighter, None, &muzzle) {
+                        self.fires_at_a_stranger(index, stranger, now, random);
+                    } else {
+                        self.fighters[index].ready_at = now + LOOKS_AGAIN;
+                    }
                     continue;
                 }
                 (other, other)

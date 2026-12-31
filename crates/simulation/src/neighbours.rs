@@ -861,6 +861,7 @@ mod tests {
 
     use super::*;
     use crate::Land;
+    use crate::Role;
     use crate::battle::PLATOON;
     use crate::day::NOON;
     use crate::heavy_fire::sight;
@@ -1107,6 +1108,45 @@ mod tests {
             .iter()
             .position(|it| it.spot.distance(from) < 10.0);
         assert_eq!(one.stranger_before(&man, own, &muzzle), None);
+    }
+
+    #[test]
+    fn whoever_has_his_own_side_in_front_of_his_enemy_shoots_at_someone_else_in_the_open() {
+        proptest!(|(
+            seed in any::<u64>(),
+            is_soviet in any::<bool>(),
+            metres in 20.0..60.0_f32,
+            friend in 0.2..0.8_f32,
+            (away, aside) in (20.0..60.0_f32, 0.5..3.0_f32),
+            is_right_behind in any::<bool>(),
+        )| {
+            let mut battle = crate::aim::tests::alone();
+            battle.fighters[0].is_nobody();
+            let (own, others) = if is_soviet {
+                (Role::Soviet(0), Role::Finn(0))
+            } else {
+                (Role::Finn(0), Role::Soviet(0))
+            };
+            let here = Spot::new(0.0, 0.0);
+            let man = Fighter::new(own, here, 0);
+            let friend = Fighter::new(own, Spot::new(0.0, metres * friend), 0);
+            let enemy = Fighter::new(others, Spot::new(0.0, metres), 0);
+            battle.fighters.extend([man, friend, enemy]);
+            for other in &mut battle.fighters[2..] {
+                other.ready_at = u64::MAX;
+            }
+            let there = if is_right_behind {
+                Spot::new(0.0, metres + away)
+            } else {
+                Spot::new(away * aside.sin(), away * aside.cos())
+            };
+            battle.crossfire.strangers = vec![Stranger::in_the_open(there, !is_soviet)];
+            let muzzle = battle.muzzle_of(1);
+            prop_assume!(!battle.has_a_clear_shot(&muzzle, battle.fighters[3].spot));
+            let is_clear = battle.has_a_clear_shot(&muzzle, there);
+            battle.everyone_shoots(0, &mut SeededRandom::new(seed));
+            prop_assert_eq!(!battle.shots().is_empty(), is_clear);
+        });
     }
 
     #[test]

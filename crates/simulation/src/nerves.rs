@@ -754,6 +754,19 @@ mod tests {
            }
 
         #[test]
+        fn a_new_day_finds_everyone_back_and_someone_to_lead_and_to_serve(
+            mut battle in a_shaken_platoon(), men in crate::front::ENOUGH_TO_LEAD..=PLATOON, seed: u64,
+        ) {
+            let nerves = battle.nerves.clone().expect("they have nerves");
+            battle.new_day(men, nerves, &mut SeededRandom::new(seed));
+            prop_assert_eq!(battle.alive(), men);
+            prop_assert!(battle.fighters.iter().all(|man| !man.flees));
+            prop_assert!(battle.strongest_squad().is_some());
+            let serves = |squad| (0..PLATOON).any(|number| battle.can_be_a_soldier(squad, number));
+            prop_assert!((0..battle.squads()).any(serves));
+        }
+
+        #[test]
         fn whoever_a_leader_rallies_stays_while_the_others_run_on(
             mut battle in a_platoon_of(Just(PLATOON)), seed: u64,
             squads_run in prop::collection::vec(any::<bool>(), 4),

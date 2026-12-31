@@ -27,8 +27,9 @@ use crate::{
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
-/// With fewer men than this, a Replacement leads another platoon.
-const ENOUGH_TO_LEAD: usize = 8;
+/// With fewer men than this, a Replacement leads another platoon. The Platoon Leader, the sergeant, two
+/// runners, the radio man and four Squad Leaders leave one whom the player can be as a soldier.
+pub(crate) const ENOUGH_TO_LEAD: usize = 10;
 
 /// The platoon is at a place once it is this close, in metres.
 const AT_A_PLACE: f32 = 200.0;

@@ -714,6 +714,7 @@ mod tests {
     use crate::battle::Role;
     use crate::flight::tests::any_load;
     use crate::neighbours::Stranger;
+    use crate::scene::Standing;
     use crate::{Land, Model, Works};
 
     const FROM: Spot = Spot { x: 0.0, z: -10.0 };
@@ -861,6 +862,60 @@ mod tests {
             battle.crossfire.strangers = vec![Stranger::in_the_open(between, is_soviet)];
             let there = battle.fighters[1].spot;
             prop_assert!(!battle.has_a_clear_shot(&muzzle(load, is_soviet), there));
+        }
+
+        #[test]
+        fn soviets_hold_their_tanks_back_only_where_finnish_bullets_strike_close_to_them(
+            is_soviet in any::<bool>(),
+            away in 0.0..30.0_f32,
+            heading in -3.0..3.0_f32,
+            now in 1..1_000_u64,
+        ) {
+            prop_assume!((away - 10.0).abs() > 0.1);
+            let mut battle = field(&[(true, away, heading)]);
+            let bullet = Bullet {
+                line: Line::new(FROM, 1.5, (0.0, 0.0), Load::Finnish),
+                aim: Aim::ByEye,
+                by: muzzle(Load::Finnish, is_soviet).by,
+                fired_at: 0,
+            };
+            battle.strikes(&bullet, Struck::Ground, 0.0, now, &mut SeededRandom::new(1));
+            prop_assert_eq!(battle.last_fire_at == now, !is_soviet && away < 10.0);
+        }
+
+        #[test]
+        fn whoever_is_in_a_trench_far_off_shows_less_of_himself(
+            east in 500..3_500_i32,
+            north in 500..3_500_i32,
+            stance in prop::sample::select(vec![Stance::Up, Stance::Kneels, Stance::Lies]),
+        ) {
+            let at = Point { east: east as f32, north: north as f32 };
+            let mut battle = field(&[]);
+            battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
+            let reaches = |in_a_trench: bool| {
+                let group = Formation {
+                    side: Side::Soviets,
+                    number: 0,
+                    men: 1,
+                    tanks: 0,
+                    at,
+                    faces: 0.0,
+                    in_a_trench,
+                    tanks_ahead: 0.0,
+                    wire: None,
+                    bunkers: 0,
+                    fights: None,
+                    shoots: false,
+                    lies_down: false,
+                    runs_back: false,
+                    gaps: Vec::new(),
+                    stand: vec![Standing { place: 0, at, stance }],
+                    tanks_stand: Vec::new(),
+                };
+                battle.nearest_of_the_others(FROM, &[group]).unwrap().0.reaches
+            };
+            let (trench, open) = (reaches(true), reaches(false));
+            prop_assert!(trench.0 < open.0 && trench.1 < open.1);
         }
 
         #[test]

@@ -527,6 +527,11 @@ impl Battle {
         }
     }
 
+    /// How many men of a squad are after a tank.
+    pub fn hunters(&self, squad: usize) -> usize {
+        self.count(|man| man.role == Role::Finn(squad) && man.hunts.is_some())
+    }
+
     /// The nearest man in the trench, whom the crew can't see. It shoots at the trench all the same.
     fn hidden_from(&self, tank: &Tank) -> Option<usize> {
         if self.works.are_missing() || self.is_alone(tank) {
