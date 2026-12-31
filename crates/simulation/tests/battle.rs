@@ -473,12 +473,12 @@ fn the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it() {
     );
 }
 
-/// Fifty Soviets appear at the far edge. Someone may already be hit on the step they appear.
+/// Fifty Soviets appear at the far edge. On that step they already go a little, and someone may be hit.
 fn check_new_wave(battle: &Battle, wave: usize) {
     let in_wave = |man: &&Fighter| man.role == Role::Soviet(wave);
     assert_eq!(battle.fighters().iter().filter(in_wave).count(), 50);
     for soviet in standing(battle, is_soviet) {
-        assert!(soviet.spot.z < -70.0 && soviet.spot.x.abs() <= 50.0);
+        assert!(soviet.was.z < -70.0 && soviet.was.x.abs() <= 50.0);
     }
 }
 
