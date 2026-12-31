@@ -117,30 +117,97 @@ fn next(waiting: &Mutex<Receiver<Work>>) -> Option<Work> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use proptest::prelude::*;
+
     use super::*;
 
-    #[test]
-    fn whoever_looks_sees_what_has_been_done_in_order() {
-        let crew = Crew::of(3);
-        let all: Vec<_> = (0..50).map(|it| Arc::new(Shared::new(vec![it]))).collect();
-        for round in 1..=3 {
-            for its in &all {
-                its.is_worked_on(&crew, move |its| its.push(its[0] * round));
-            }
-            for its in &all {
-                assert_eq!(its.look().len(), 1 + round);
-            }
-        }
-        for (it, its) in all.iter().enumerate() {
-            assert_eq!(*its.look(), [it, it, 2 * it, 3 * it]);
-        }
+    /// Longer than any of this takes, so that work that never ends fails a test instead of holding it up.
+    const TOO_LONG: Duration = Duration::from_secs(10);
+
+    /// What it looks like, or nothing if whoever looks waits for ever.
+    fn seen<T: Clone + Send + 'static>(its: &Arc<Shared<T>>) -> Option<thread::Result<T>> {
+        let (tells, told) = channel();
+        let its = Arc::clone(its);
+        thread::spawn(move || {
+            let look = || its.look().clone();
+            let seen = std::panic::catch_unwind(std::panic::AssertUnwindSafe(look));
+            tells.send(seen)
+        });
+        told.recv_timeout(TOO_LONG).ok()
     }
 
-    #[test]
-    #[should_panic(expected = "calculated wrongly")]
-    fn nobody_waits_for_ever_for_work_that_went_wrong() {
-        let its = Arc::new(Shared::new(0));
-        its.is_worked_on(&Crew::of(1), |_| panic!("it goes wrong"));
-        its.look();
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases.div_ceil(4)))]
+
+        #[test]
+        fn whoever_looks_sees_all_that_was_done_to_it(
+            threads in 1..5_usize,
+            rounds in prop::collection::vec(prop::collection::vec(any::<u32>(), 1..12), 1..5),
+            takes in 0..300_u64,
+        ) {
+            let crew = Crew::of(threads);
+            let most = rounds.iter().map(Vec::len).max().unwrap_or(0);
+            let all: Vec<_> = (0..most).map(|_| Arc::new(Shared::new(Vec::new()))).collect();
+            let mut expected = vec![Vec::new(); most];
+            for round in rounds {
+                for (which, more) in round.into_iter().enumerate() {
+                    all[which].is_worked_on(&crew, move |its| {
+                        thread::sleep(Duration::from_micros(takes));
+                        its.push(more);
+                    });
+                    expected[which].push(more);
+                }
+                for (its, expected) in all.iter().zip(&mut expected) {
+                    let seen = seen(its).expect("it is done some time").expect("nothing goes wrong");
+                    prop_assert_eq!(&seen, &*expected);
+                    // Whoever looks can change it too.
+                    its.look().push(0);
+                    expected.push(0);
+                }
+            }
+        }
+
+        #[test]
+        fn a_crew_does_as_much_at_once_as_it_has_threads(threads in 1..6_usize) {
+            let crew = Crew::of(threads);
+            let (comes, came) = channel();
+            let (goes_on, may_go_on) = channel::<()>();
+            let may_go_on = Arc::new(Mutex::new(may_go_on));
+            // One more than there are threads, and none of them ends before it may.
+            let all: Vec<_> = (0..=threads).map(|_| Arc::new(Shared::new(false))).collect();
+            for its in &all {
+                let (comes, may_go_on) = (comes.clone(), Arc::clone(&may_go_on));
+                its.is_worked_on(&crew, move |its| {
+                    comes.send(()).expect("someone counts them");
+                    let _ = may_go_on.lock().map(|it| it.recv());
+                    *its = true;
+                });
+            }
+            for _ in 0..threads {
+                prop_assert!(came.recv_timeout(TOO_LONG).is_ok());
+            }
+            prop_assert!(came.recv_timeout(Duration::from_millis(5)).is_err());
+            drop(goes_on);
+            for its in &all {
+                prop_assert_eq!(seen(its).and_then(Result::ok), Some(true));
+            }
+        }
+
+        #[test]
+        fn nobody_waits_for_ever_for_work_that_went_wrong(others in 0..5_usize, threads in 2..5_usize) {
+            let crew = Crew::of(threads);
+            let its = Arc::new(Shared::new(0));
+            its.is_worked_on(&crew, |_| std::panic::resume_unwind(Box::new("it goes wrong")));
+            let others: Vec<_> = (0..others).map(|it| Arc::new(Shared::new(it))).collect();
+            others.iter().for_each(|its| its.is_worked_on(&crew, |its| *its += 1));
+            let seen_wrong = seen(&its).expect("nobody waits for ever");
+            prop_assert!(seen_wrong.is_err());
+            // The rest of the crew goes on with everything else.
+            for (it, its) in others.iter().enumerate() {
+                prop_assert_eq!(seen(its).and_then(Result::ok), Some(it + 1));
+            }
+        }
     }
 }
