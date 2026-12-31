@@ -8,6 +8,8 @@ Everything that the game stores is on this list. Tests play battles as each Post
 
 So whoever adds something to the game has to say here how it is monitored. If it matters to anyone in the War, it belongs under "Noted", with an event that says why it changed.
 
+Something under "Not noted" stands for all that it holds, as long as nothing of that is on the list.
+
 `[]` stands for each one of many. A platoon that fights nearby stores the same as the player's own, and is listed once.
 
 ## Noted
@@ -41,7 +43,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
 - `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
 - `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
-- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied
+- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied, Fares
 - `sector.units[].platoons[].away`: MenRun, Fares
 - `sector.units[].platoons[].is_beaten`: FightEnds, Runs, MenRun, GoesBack, OrderArrives, DayBegins, Fares, Withdraws
 - `sector.units[].platoons[].men`: Fares
@@ -54,7 +56,8 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.won`: Wins
 - `war.battle.fighters[].fallen`: Fares
-- `war.battle.tasks[]`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks[]`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
 - `war.dispatches.answer`: OrderArrives, Obeys, Refuses, Commands, Writes
 - `war.ending`: DayEnds, DayBegins, Wins, LeaderFalls
@@ -64,6 +67,9 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `war.relations.fear`: Fears
 - `war.relations.standing`: Stands
 - `war.relations.trust`: Trusts
+- `war.soldier.relations.fear`: Fears
+- `war.soldier.relations.standing`: Stands
+- `war.soldier.relations.trust`: Trusts
 
 ## Never changes
 
@@ -76,6 +82,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `general.tactics.sends_the_nearest`
 - `general.tactics.strikes_back_at_night`
 - `neighbours[].site.is_built`
+- `neighbours[].site.land`
 - `sector.army.commander.land`
 - `sector.army.groups[].land`
 - `sector.army.land`
@@ -101,11 +108,11 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `war.battlefield.trees[].x`
 - `war.battlefield.trees[].z`
 - `war.dispatches.land`
-- `war.links.location.has_wires`
-- `war.links.location.metres_to_headquarters`
 - `war.post`
 - `war.relations.harshness`
 - `war.relations.has_to_earn_it`
+- `war.soldier.relations.harshness`
+- `war.soldier.relations.has_to_earn_it`
 
 ## Not noted
 
@@ -126,14 +133,17 @@ The trace uses none.
 Everyone has a name of their own, so that a check can follow them. It changes nothing in the War.
 
 - `held`
+- `held[].men`
 - `held[].men[]`
 - `held[].tanks`
+- `held[].tanks[]`
 - `held[].who`
 - `names.given`
 - `ranks[].men[].person`
 - `ranks[].tanks[].person`
 - `sector.dead.all[].person`
 - `war.battle.fighters[].person`
+- `war.battle.tanks[].person`
 
 ### Slow changes
 
@@ -210,6 +220,7 @@ What happens to them is noted for that one.
 - `characters[].brings[].shooting`
 - `characters[].brings[]`
 - `characters[].seat`
+- `characters[].serves`
 - `characters`
 - `close_by.groups[]`
 - `close_by.groups`
@@ -221,6 +232,7 @@ What happens to them is noted for that one.
 - `met`
 - `neighbours[].attacks`
 - `neighbours[].began_at`
+- `neighbours[].group`
 - `neighbours[].outcome`
 - `neighbours[].platoon`
 - `neighbours[].site.facing`
@@ -248,7 +260,10 @@ What happens to them is noted for that one.
 - `ranks[].formation.tanks_stand`
 - `ranks[].formation.tanks`
 - `ranks[].formation.wire`
+- `ranks[].formation.wire.ahead`
+- `ranks[].formation.wire.right`
 - `ranks[].is_seen`
+- `ranks[].men`
 - `ranks[].men[].arrives`
 - `ranks[].men[].at.east`
 - `ranks[].men[].at.north`
@@ -280,6 +295,7 @@ Who falls, runs or does what he is told is noted for his squad.
 
 - `war.battle.crouches`
 - `war.battle.down`
+- `war.battle.fighters[].aside`
 - `war.battle.fighters[].breath`
 - `war.battle.fighters[].by_hand`
 - `war.battle.fighters[].charges`
@@ -298,6 +314,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].goal.x`
 - `war.battle.fighters[].goal.z`
 - `war.battle.fighters[].goes_home`
+- `war.battle.fighters[].halted_at`
 - `war.battle.fighters[].heading`
 - `war.battle.fighters[].heads_for.x`
 - `war.battle.fighters[].heads_for.z`
@@ -310,7 +327,9 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].kit.loaded`
 - `war.battle.fighters[].kit.loading`
 - `war.battle.fighters[].leads.standing`
+- `war.battle.fighters[].moves_until`
 - `war.battle.fighters[].next_throw_at`
+- `war.battle.fighters[].on_a_job`
 - `war.battle.fighters[].picks_at`
 - `war.battle.fighters[].radio_man`
 - `war.battle.fighters[].ready_at`
@@ -330,6 +349,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.holds_fire`
 - `war.battle.leader_down`
 - `war.battle.led`
+- `war.battle.serves`
 - `war.battle.shots[].at`
 - `war.battle.shots[].ends_above`
 - `war.battle.shots[].from.x`
@@ -540,8 +560,24 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.reports[].written.losses`
 - `war.dispatches.reports[].written_at`
 - `war.dispatches.reserve`
+- `war.dispatches.reserve.arrives_at`
+- `war.dispatches.reserve.sent_at`
 - `war.hesitating`
 - `war.radio_request`
+- `war.radio_request.at`
+- `war.radio_request.by_runner`
+- `war.radio_request.help`
+- `war.soldier`
+- `war.soldier.away_since`
+- `war.soldier.is_missed`
+- `war.soldier.job`
+- `war.soldier.job.charges`
+- `war.soldier.job.due_at`
+- `war.soldier.job.is_there`
+- `war.soldier.job.kind`
+- `war.soldier.job.to.x`
+- `war.soldier.job.to.z`
+- `war.soldier.next_job_at`
 - `war.squad_post`
 - `war.squad_post.answer`
 - `war.squad_post.due_at`
@@ -666,11 +702,14 @@ What it counts is noted itself.
 - `war.hit_by_our_guns`
 - `war.leader_fell_at`
 - `war.left_line`
+- `war.left_line[]`
 - `war.men_ran`
 - `war.our_shell`
 - `war.parted`
 - `war.relations.day`
 - `war.relations.punishment`
+- `war.soldier.relations.day`
+- `war.soldier.relations.punishment`
 - `war.reserve_came`
 - `war.shelling.craters[].made_at`
 - `war.shelling.craters[].radius`
@@ -678,6 +717,11 @@ What it counts is noted itself.
 - `war.shelling.craters[].z`
 - `war.shelling.craters`
 - `war.verdict`
+- `war.soldier.day.dodged`
+- `war.soldier.day.done`
+- `war.soldier.day.ran`
+- `war.soldier.day.wandered`
+- `war.soldier.verdict`
 - `war.withdrawn`
 
 ### Clocks
@@ -772,6 +816,8 @@ Every move that is decided is noted.
 - `site.middle.east`
 - `site.middle.north`
 - `war.is_at_its_post`
+- `war.links.location.has_wires`
+- `war.links.location.metres_to_headquarters`
 - `war.shelling.on_the_line`
 - `way`
 

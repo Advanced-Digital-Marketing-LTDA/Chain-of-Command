@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f78497b22c2a47d9d5ff724537cbc8e61b6063ce879dfd9b07544f3aa0d455d2 # shrinks to seed = 0, serves = true, squad = 0, number = 7, fallen = [], standing = 0, experience = 1.0
+cc d6f96face694e4bccad209794eebc0ccba3fd4856d4010a77461f7328163579d # shrinks to seed = 0, left = {18, 19}, which = Index(0)
+cc 243c5f6385527e65244117302bd1822d61a8aac4f4c27b01ca8a8f55647c6f3a # shrinks to seed = 32, (which, fallen) = (Index(2610569521528796255), [3, 32, 21])
+cc f61404a80a6cf8d060f92b236d3e52048fabf70dcfed940d8432828537ddfb79 # shrinks to seed = 1, (which, fallen) = (Index(10163245198768295214), [11, 24, 13, 6])

@@ -12,11 +12,12 @@ use crate::platoon::Attackers;
 use crate::runners::{IN_SIGHT, Message};
 use crate::shelling::Shelling;
 use crate::skill::Skills;
-use crate::squad::{SquadNews, SquadPost};
+use crate::soldier::{SoldierNews, SoldierPost};
+use crate::squad::{SquadNews, SquadPost, SquadTask};
 use crate::supply::Rations;
 use crate::trace::{EventId, Thing, Trace, What, Who};
 use crate::{
-    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Ending, Formation, Hit,
+    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Duty, Ending, Formation, Hit,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
     Report, SeededRandom, Site, Spot, TankGun, Temperament, Verdict, Works,
 };
@@ -40,6 +41,7 @@ const FROM_ONE_DAY_TO_THE_NEXT: i64 = 24 * 60 * 60;
 /// The position in the chain of command that the player holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Post {
+    Soldier,
     SquadLeader,
     PlatoonLeader,
     BranchGeneral,
@@ -114,6 +116,8 @@ pub struct War {
     relations: Relations,
     /// The player as the leader of a squad, while they are one.
     squad_post: Option<SquadPost>,
+    /// The player as a soldier under their own Squad Leader, while they are one.
+    soldier: Option<SoldierPost>,
     /// Commands that squads hesitate to follow, when each of them makes up its mind, and the
     /// event in which it was told.
     hesitating: Vec<(u64, Command, EventId)>,
@@ -207,6 +211,14 @@ pub enum Alert {
     ReportDemanded,
     CaughtLying,
     SquadDisobeyed,
+    /// Those who see the player run shout at them to stop.
+    Halt,
+    /// The Squad Leader sends the player off on their own, and sees what becomes of it.
+    JobGiven,
+    JobDone,
+    JobMissed,
+    /// The Squad Leader has missed the player.
+    GetBack,
     /// The first of the player's men run, against their Orders.
     MenRan,
     /// So does a whole squad.
@@ -229,6 +241,10 @@ pub enum Deed {
     Obeyed,
     /// The line was lost because the men ran, against their Orders and their leader's.
     MenRan,
+    /// A soldier ran from the enemy by himself.
+    Ran,
+    /// A soldier left his squad, or did not do what he was sent to do.
+    Wandered,
     Improvised,
     RefusedOpenly,
     DisobeyedInSecret,
@@ -304,6 +320,7 @@ impl War {
             dispatches,
             relations,
             squad_post: None,
+            soldier: None,
             hesitating: Vec::new(),
             in_charge,
             verdict: None,
@@ -463,7 +480,7 @@ impl War {
     /// there.
     pub(crate) fn is_led_by_the_player(&mut self) {
         self.battle.is_led_by_the_ai();
-        self.squad_post = None;
+        (self.squad_post, self.soldier) = (None, None);
         self.withdrawn = false;
         self.post = Post::PlatoonLeader;
         self.takes_over_from_the_ai();
@@ -482,8 +499,31 @@ impl War {
         }
         self.battle.is_led_in_person(squad, before);
         let post = SquadPost::new(relations, &self.battle, self.withdrawn, self.steps);
-        self.squad_post = Some(post);
+        (self.squad_post, self.soldier) = (Some(post), None);
         self.post = Post::SquadLeader;
+        self.takes_over_from_the_ai();
+    }
+
+    /// The player is only this man of a squad from now on, and the AI everyone else. If they have been him
+    /// before on this day, what he has done today still counts.
+    pub(crate) fn is_followed_by_a_soldier(
+        &mut self,
+        (squad, number): (usize, usize),
+        relations: Relations,
+        before: Option<(Skills, f32)>,
+        today: Option<SoldierPost>,
+    ) {
+        // He is theirs before anyone takes over the platoon, so that it isn't him.
+        self.battle.is_a_soldier(squad, number, before);
+        if self.battle.leader().fallen {
+            self.a_sergeant_takes_over();
+        }
+        let soldier = match today {
+            Some(today) => today.goes_on(&mut self.battle, self.steps),
+            None => SoldierPost::new(relations, self.steps, &mut self.random),
+        };
+        (self.squad_post, self.soldier) = (None, Some(soldier));
+        self.post = Post::Soldier;
         self.takes_over_from_the_ai();
     }
 
@@ -516,8 +556,37 @@ impl War {
 
     /// What others think of the player.
     pub fn player_relations(&self) -> &Relations {
-        let post = self.squad_post.as_ref();
-        post.map_or(&self.relations, |post| &post.relations)
+        let squad = self.squad_post.as_ref().map(|post| &post.relations);
+        let soldier = self.soldier.as_ref().map(|post| &post.relations);
+        squad.or(soldier).unwrap_or(&self.relations)
+    }
+
+    /// The player as a soldier, while they are one.
+    pub fn soldier_post(&self) -> Option<&SoldierPost> {
+        self.soldier.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn soldier_mut(&mut self) -> &mut SoldierPost {
+        self.soldier.as_mut().expect("the player is a soldier")
+    }
+
+    /// What the Squad Leader wants of a player who is a soldier.
+    pub fn duty(&self) -> Option<Duty> {
+        let soldier = self.soldier.as_ref()?;
+        let squad = self.battle.served_in()?;
+        Some(Duty {
+            job: soldier.job().copied(),
+            standing: soldier.standing(),
+            task: SquadTask::of(self.battle.task_of(squad), self.withdrawn),
+            keeps_down: self.battle.down[squad],
+            holds_fire: self.battle.holds_fire[squad],
+        })
+    }
+
+    /// Whether the player is a man of a squad, under whoever leads the platoon.
+    fn is_in_a_squad(&self) -> bool {
+        self.squad_post.is_some() || self.soldier.is_some()
     }
 
     /// Nobody is left of the platoon but its leader's name.
@@ -547,6 +616,9 @@ impl War {
         self.battle.is_measured_from(from, to);
         if let Some(post) = &mut self.squad_post {
             post.is_measured_from(from, to);
+        }
+        if let Some(soldier) = &mut self.soldier {
+            soldier.is_measured_from(from, to);
         }
         self.shelling.is_measured_from(from, to);
         self.battle.works = works;
@@ -585,7 +657,7 @@ impl War {
     /// or Execution is followed by a Replacement.
     pub(crate) fn relations_tomorrow(&self) -> Option<Relations> {
         let verdict = self.verdict?;
-        if self.squad_post.is_some() {
+        if self.is_in_a_squad() {
             return Some(self.relations.after(Verdict::NOTHING));
         }
         let relations = self.relations.after(verdict);
@@ -597,7 +669,7 @@ impl War {
     }
 
     pub(crate) fn is_followed_by_a_replacement(&self) -> bool {
-        if self.squad_post.is_some() {
+        if self.is_in_a_squad() {
             return self.battle.leader().fallen;
         }
         let punishment = self.verdict.and_then(|verdict| verdict.punishment);
@@ -608,16 +680,19 @@ impl War {
     /// Whether somebody else leads the player's squad tomorrow, because they fell or were punished with
     /// Removal or Execution.
     pub(crate) fn loses_the_squad(&self) -> bool {
-        let post = self.squad_post.as_ref();
-        let verdict = post.and_then(|post| post.verdict);
+        let verdict = self.verdict_in_the_squad();
         let punishment = verdict.and_then(|verdict| verdict.punishment);
         self.battle.player().fallen || punishment >= Some(Punishment::Removal)
     }
 
-    /// What others think of the squad's leader tomorrow.
+    fn verdict_in_the_squad(&self) -> Option<Verdict> {
+        let squad = self.squad_post.as_ref().and_then(|post| post.verdict);
+        squad.or_else(|| self.soldier.as_ref().and_then(|post| post.verdict))
+    }
+
+    /// What others think tomorrow of a player who is in a squad.
     pub(crate) fn squad_relations_tomorrow(&self) -> Option<Relations> {
-        let post = self.squad_post.as_ref()?;
-        let relations = post.relations.after(post.verdict?);
+        let relations = self.player_relations().after(self.verdict_in_the_squad()?);
         Some(if self.loses_the_squad() {
             relations.of_a_replacement()
         } else {
@@ -669,6 +744,7 @@ impl War {
         match self.post {
             Post::PlatoonLeader => self.command_as_leader(command),
             Post::SquadLeader => self.command_as_squad_leader(command),
+            Post::Soldier => self.command_as_soldier(command),
             Post::BranchGeneral => self.command_as_general(command),
         }
         self.trace.has_acted();
@@ -686,6 +762,24 @@ impl War {
             self.trust_changes(&before, &[id]);
         }
         self.tells(command);
+    }
+
+    /// A soldier commands nobody.
+    fn command_as_soldier(&mut self, command: Command) {
+        let is_their_own = matches!(
+            command,
+            Command::Walk(_)
+                | Command::Shoot(_)
+                | Command::Reload
+                | Command::Crouch(_)
+                | Command::Bandage
+                | Command::TakeWeapon
+                | Command::TakeRounds
+                | Command::ThrowGrenade(_)
+        );
+        if is_their_own && !self.battle.player().fallen {
+            self.tells(command);
+        }
     }
 
     /// A Squad Leader can only command their own squad.
@@ -960,6 +1054,7 @@ impl War {
             self.receive_detachments(&mut alerts);
             self.deliver_reports(&mut alerts);
             self.squad_hears(&mut alerts);
+            self.soldier_serves(&mut alerts);
             self.watch_the_line();
             if self.day.in_the_sector {
                 self.parts_from_the_soviets(&mut alerts);
@@ -982,9 +1077,29 @@ impl War {
             // The rest happens at the front, out of the Branch General's sight.
             Post::BranchGeneral => alerts.retain(general_hears),
             Post::PlatoonLeader => alerts.retain(|alert| *alert != Alert::ReportArrived),
-            Post::SquadLeader => alerts.retain(|alert| !alert.is_for_the_platoon_leader()),
+            Post::SquadLeader | Post::Soldier => {
+                alerts.retain(|alert| !alert.is_for_the_platoon_leader());
+            }
         }
         alerts
+    }
+
+    /// The player's Squad Leader sees what they do, and sends them on jobs.
+    fn soldier_serves(&mut self, alerts: &mut Vec<Alert>) {
+        let Some(soldier) = &mut self.soldier else {
+            return;
+        };
+        let news = soldier.step(&mut self.battle, self.steps, &mut self.random);
+        for news in news {
+            self.soldier_has_done(news);
+            alerts.push(match news {
+                SoldierNews::Sent(_) => Alert::JobGiven,
+                SoldierNews::Done(_) => Alert::JobDone,
+                SoldierNews::Dodged(_) => Alert::JobMissed,
+                SoldierNews::Wandered => Alert::GetBack,
+                SoldierNews::Ran => continue,
+            });
+        }
     }
 
     /// Orders go down to the player's squad, and its Reports go up.
@@ -1109,7 +1224,7 @@ impl War {
             match event {
                 Event::AttackBegan => alerts.push(Alert::AttackBegan),
                 Event::AttackBeaten => alerts.push(Alert::AttackBeaten),
-                Event::LeaderFell if self.squad_post.is_some() => {
+                Event::LeaderFell if self.is_in_a_squad() => {
                     let fell = self.is_hit(platoon, What::LeaderFalls);
                     let before = self.relations;
                     self.a_sergeant_takes_over();
@@ -1122,8 +1237,9 @@ impl War {
                     self.leader_fell_at = Some(now);
                     alerts.push(Alert::LeaderFell);
                 }
-                Event::SquadLeaderFell => {
-                    let led = self.battle.led.map_or(platoon, |led| self.trace.squad(led));
+                Event::PlayerFell => {
+                    let squad = self.battle.players_squad();
+                    let led = squad.map_or(platoon, |squad| self.trace.squad(squad));
                     self.player_falls(led);
                     // The Platoon Leader tells the squad what to do from now on.
                     self.battle.passes_on(self.battle.wanted);
@@ -1149,6 +1265,8 @@ impl War {
                     alerts.push(Alert::MenRan);
                 }
                 Event::SquadRan => alerts.push(Alert::SquadRan),
+                Event::Halted => {}
+                Event::PlayerHalted => alerts.push(Alert::Halt),
                 Event::Delivered(Message::FromHeadquarters(written_at)) => {
                     self.dispatches.are_brought(*written_at, now);
                 }
@@ -1207,8 +1325,7 @@ impl War {
     /// out.
     fn lead(&mut self, attack_beaten: bool) {
         // With the player's squad in the sector, the platoon goes back once nobody is after it.
-        let is_safe =
-            self.squad_post.is_some() && self.day.in_the_sector && !self.battle.is_attacked();
+        let is_safe = self.is_in_a_squad() && self.day.in_the_sector && !self.battle.is_attacked();
         if is_safe {
             self.withdrawn = false;
         }
@@ -1526,9 +1643,10 @@ impl War {
     pub fn roll_call(&self) -> Option<RollCall> {
         self.ending?;
         let platoon = self.judge();
-        Some(match &self.squad_post {
-            Some(post) => post.roll_call(&self.battle, platoon.reason_served),
-            None => platoon,
+        Some(match (&self.squad_post, &self.soldier) {
+            (Some(post), _) => post.roll_call(&self.battle, platoon.reason_served),
+            (None, Some(soldier)) => soldier.roll_call(),
+            (None, None) => platoon,
         })
     }
 
@@ -1553,6 +1671,10 @@ impl War {
                 let post = self.squad_post.as_mut().expect("the player leads a squad");
                 post.is_judged(&self.battle, roll_call.reason_served, &mut self.random)
             }
+            Post::Soldier => {
+                let soldier = self.soldier.as_mut().expect("the player is a soldier");
+                soldier.is_judged(&mut self.random)
+            }
             // The dead aren't punished.
             Post::PlatoonLeader if self.battle.leader().fallen => Verdict::NOTHING,
             Post::PlatoonLeader => self
@@ -1572,8 +1694,11 @@ impl War {
 
     /// The same for the player as the leader of a squad, while they are one.
     pub fn player_verdict(&self) -> Option<Verdict> {
-        let post = self.squad_post.as_ref();
-        post.map_or(self.verdict, |post| post.verdict)
+        if self.is_in_a_squad() {
+            self.verdict_in_the_squad()
+        } else {
+            self.verdict
+        }
     }
 
     /// Whether this squad is still making up its mind about a command.
@@ -1865,6 +1990,7 @@ pub(crate) const fn steps_in(seconds: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Point;
 
     #[test]
     fn an_order_that_a_newer_one_has_overtaken_is_not_why_the_squad_acts() {
@@ -1963,6 +2089,128 @@ mod tests {
             });
             assert_eq!(asked, gets, "{punishment:?}");
             assert!(!war.asked_for_supplies());
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn a_hunt_goes_on_after_the_same_tank_wherever_the_ground_is_measured_from(
+            seed in 0..64_u64,
+            (east, north) in (-900.0..900.0_f32, -900.0..900.0_f32),
+            facing in 0.0..std::f32::consts::TAU,
+            (x, z) in (-60.0..60.0_f32, 10.0..60.0_f32),
+        ) {
+            let mut war = crate::Front::at_a_post(seed, Post::Soldier).war;
+            let me = war.battle.player_index();
+            let here = war.battle.fighters[me].spot;
+            war.battle.fighters[me].charges = 1;
+            let mut tank = crate::tank::Tank::new(0.0, 0);
+            tank.spot = Spot::new(here.x + x, here.z - z);
+            war.battle.tanks = vec![tank];
+            let soldier = war.soldier.as_mut().unwrap();
+            soldier.relations.standing = 0;
+            let now = 1_000_000;
+            soldier.step(&mut war.battle, now, &mut war.random);
+            proptest::prop_assert_eq!(soldier.job().unwrap().kind, crate::JobKind::HuntTank);
+
+            let land = crate::Land::summa();
+            let from = Site::in_the_country(land, Point { east: 0.0, north: 0.0 }, 0.0);
+            let to = Site::in_the_country(land, Point { east, north }, facing);
+            war.is_measured_from(&from, &to, Works::on(to));
+            let soldier = war.soldier.as_mut().unwrap();
+            soldier.step(&mut war.battle, now + 1, &mut war.random);
+            let after = soldier.job().map(|job| job.to);
+            proptest::prop_assert_eq!(after, Some(war.battle.tanks[0].spot));
+        }
+
+        #[test]
+        fn a_platoon_leader_is_replaced_once_he_falls_or_is_removed_and_a_squad_only_sees_him_fall(
+            seed in 0..64_u64,
+            which in 0..3_usize,
+            fell in proptest::prelude::any::<bool>(),
+            harsh in 0..5_usize,
+        ) {
+            let post = [Post::PlatoonLeader, Post::SquadLeader, Post::Soldier][which];
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            let punishment = [
+                None,
+                Some(Punishment::Warning),
+                Some(Punishment::WorseSupport),
+                Some(Punishment::Removal),
+                Some(Punishment::Execution),
+            ][harsh];
+            war.verdict = Some(Verdict { punishment, ..Verdict::NOTHING });
+            war.battle.fighters[0].fallen = fell;
+            let is_removed = post == Post::PlatoonLeader && harsh >= 3;
+            proptest::prop_assert_eq!(war.is_followed_by_a_replacement(), fell || is_removed);
+        }
+
+        #[test]
+        fn a_platoon_that_withdrew_goes_back_once_nobody_is_after_it(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            is_attacked in proptest::prelude::any::<bool>(),
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            war.withdrawn = true;
+            if is_attacked {
+                let soviets = crate::platoon::Attackers::new(20, 0);
+                war.battle.will_be_attacked(war.steps + 1_000, soviets);
+            }
+            war.lead(false);
+            proptest::prop_assert_eq!(war.withdrawn, is_attacked);
+        }
+
+        #[test]
+        fn only_a_soldier_has_a_duty_and_it_is_what_his_squad_was_told(
+            seed in 0..64_u64,
+            which in 0..3_usize,
+            (keeps_down, holds_fire) in proptest::prelude::any::<(bool, bool)>(),
+            (has_a_job, leaves) in proptest::prelude::any::<(bool, bool)>(),
+            place in proptest::option::of((-50.0_f32..50.0, -50.0_f32..50.0)),
+        ) {
+            use crate::battle::Task as SquadIs;
+            let place = place.map(|(x, z)| Spot::new(x, z));
+            let post = [Post::PlatoonLeader, Post::SquadLeader, Post::Soldier][which];
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            // The other squads are told the opposite.
+            war.battle.down.fill(!keeps_down);
+            war.battle.holds_fire.fill(!holds_fire);
+            for squad in 0..crate::battle::SQUADS {
+                war.battle.wants(squad, place.map_or(SquadIs::Hold(Spot::new(99.0, 99.0)), |_| SquadIs::Follow));
+            }
+            war.withdrawn = leaves;
+            if let Some(squad) = war.battle.served_in() {
+                (war.battle.down[squad], war.battle.holds_fire[squad]) = (keeps_down, holds_fire);
+                war.battle.wants(squad, place.map_or(SquadIs::Follow, SquadIs::Hold));
+            }
+            if let Some(soldier) = &mut war.soldier {
+                let random = &mut SeededRandom::new(seed);
+                for _ in 0..200 {
+                    if has_a_job && soldier.job().is_none() {
+                        soldier.next_job_at = war.steps;
+                        soldier.step(&mut war.battle, war.steps, random);
+                    }
+                }
+            }
+            let duty = war.duty();
+            proptest::prop_assert_eq!(duty.is_some(), post == Post::Soldier);
+            if let Some(duty) = duty {
+                let soldier = war.soldier_post().unwrap();
+                proptest::prop_assert_eq!(duty.standing, soldier.standing());
+                proptest::prop_assert_eq!(duty.job.is_some(), has_a_job);
+                proptest::prop_assert_eq!(duty.job, soldier.job().copied());
+                let task = match place {
+                    Some(place) if leaves => SquadTask::Withdraw(place),
+                    Some(place) => SquadTask::Hold(place),
+                    None => SquadTask::Follow,
+                };
+                proptest::prop_assert_eq!(duty.task, task);
+                proptest::prop_assert_eq!((duty.keeps_down, duty.holds_fire), (keeps_down, holds_fire));
+            }
         }
     }
 }

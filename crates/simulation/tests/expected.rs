@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 
-use battles::Led::{ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, SideBySide};
+use battles::Led::{ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, SideBySide};
 use proptest::prelude::*;
 use simulation::{Expected, Status, Times, Trace, expected, followed, unexpected};
 
@@ -59,6 +59,7 @@ proptest! {
         let led = [
             ByASquadLeader(1),
             ByAPlatoonLeader(1),
+            BySoldier(2),
             ByNobody(5),
             ByNobody(5),
             ByAGeneral(4),
@@ -86,6 +87,7 @@ fn writes_the_list() {
     let mut battles = vec![(SideBySide(6), 1), (SideBySide(6), 2)];
     battles.extend((0..7).map(|seed| (ByAPlatoonLeader(2), seed)));
     battles.extend((0..6).map(|seed| (ByASquadLeader(2), seed)));
+    battles.extend((0..3).map(|seed| (BySoldier(2), seed)));
     battles.extend((0..9).map(|seed| (ByNobody(12), seed)));
     battles.extend((0..6).map(|seed| (ByAGeneral(8), seed)));
     let traces = battles::play(&battles);

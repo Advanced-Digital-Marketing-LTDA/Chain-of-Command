@@ -142,7 +142,7 @@ impl Battle {
             leader: (!self.leader().fallen).then_some(self.leader().spot),
             leading: self.leading(),
             squad_leader: Some(self.player())
-                .filter(|player| player.by_hand && !player.fallen)
+                .filter(|player| self.led.is_some() && player.by_hand && !player.fallen)
                 .map(|it| (it.role, it.spot, grown(it.morale.experience()))),
             nerves: &nerves,
         };

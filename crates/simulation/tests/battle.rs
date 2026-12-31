@@ -354,7 +354,7 @@ fn a_line_left_after_the_last_attack_is_given_up_at_dark() {
 #[test]
 fn a_lost_line_was_left_only_if_the_living_had_gone() {
     let (mut all_fell, mut still_there, mut gone) = (0, 0, 0);
-    let days = (0..15).map(|seed| (seed, seed % 3));
+    let days = (0..45).map(|seed| (seed, seed % 3));
     for (seed, kind) in days {
         let mut war = leader_war(seed);
         // Squads in the open are wiped out.
@@ -480,10 +480,11 @@ fn check_step(battle: &Battle, fallen_before: &[bool]) {
     assert!(moved <= just_fell);
     for shot in battle.shots() {
         // A cannon reaches the whole battlefield, and a shell can fall past whoever it is meant for.
-        let furthest = if shot.weapon == Weapon::Cannon {
-            300.0
-        } else {
-            112.0
+        let furthest = match shot.weapon {
+            Weapon::Cannon => 300.0,
+            // A poor soldier opens fire before a shot can hit.
+            Weapon::Rifle => 149.0,
+            _ => 112.0,
         };
         assert!(shot.from.distance(shot.to) <= furthest);
     }

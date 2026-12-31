@@ -2,26 +2,33 @@
 
 use godot::prelude::*;
 use simulation::{
-    Arm, Command, Kit, Look, Post, Seat, SquadPost, SquadReport, SquadTask, Terrain, War, Weapon,
+    Arm, Command, JobKind, Kit, Look, Post, Seat, Spot, SquadPost, SquadReport, SquadTask, Terrain,
+    War, Weapon,
 };
 
 use crate::{
     WarSession, claim_name, count, land, map, mood_name, on_the_ground, seasoning_name, spot, whole,
 };
 
-pub const POSTS: [Post; 3] = [Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader];
+pub const POSTS: [Post; 4] = [
+    Post::BranchGeneral,
+    Post::PlatoonLeader,
+    Post::SquadLeader,
+    Post::Soldier,
+];
 
 pub fn post_name(post: Post) -> &'static str {
     match post {
         Post::BranchGeneral => "general",
         Post::PlatoonLeader => "platoon_leader",
         Post::SquadLeader => "squad_leader",
+        Post::Soldier => "soldier",
     }
 }
 
 #[godot_api(secondary)]
 impl WarSession {
-    /// The player's Post: general, platoon_leader or squad_leader.
+    /// The player's Post: general, platoon_leader, squad_leader or soldier.
     #[func]
     fn post(&self) -> GString {
         post_name(self.session.post()).into()
@@ -34,24 +41,28 @@ impl WarSession {
         Vector2i::new(count(unit), count(index))
     }
 
-    /// The squad that the player leads in person, or -1.
+    /// The squad that the player leads or serves in, or -1.
     #[func]
     pub fn own_squad(&self) -> i32 {
-        let squad = self.session.war().battle().led_in_person();
+        let battle = self.session.war().battle();
+        let squad = battle.led_in_person().or(battle.served_in());
         squad.map_or(-1, count)
     }
 
-    /// Whether the player can become the holder of this Post now: the general, or the leader of a platoon
-    /// or of a squad in it, by the numbers of its company, the platoon and the squad.
+    /// Whether the player can become the holder of this Post now: the general, the leader of a platoon or
+    /// of a squad in it, or a soldier of a squad, by the numbers of its company, the platoon and the
+    /// squad.
     #[func]
     fn can_take(&self, post: GString, platoon: Vector2i, squad: i32) -> bool {
-        self.session.front().can_take(seat(&post, platoon, squad))
+        self.seat(&post, platoon, squad).is_some()
     }
 
     /// Becomes them in the same battle, and pauses it.
     #[func]
     fn take(&mut self, post: GString, platoon: Vector2i, squad: i32) {
-        self.session.take(seat(&post, platoon, squad));
+        if let Some(seat) = self.seat(&post, platoon, squad) {
+            self.session.take(seat);
+        }
     }
 
     /// Where the player is, as x and z.
@@ -313,6 +324,30 @@ impl WarSession {
         let post = war.squad_post().expect("the player leads a squad");
         count(post.losses(war.battle()))
     }
+
+    /// What the Squad Leader wants of a soldier: what the squad does and where, and the job that the player
+    /// has been sent on, if any. Empty for anyone else.
+    #[func]
+    fn duty(&self) -> VarDictionary {
+        let war = self.session.war();
+        let Some(duty) = war.duty() else {
+            return VarDictionary::new();
+        };
+        let mut described = vdict! {
+            "task" => squad_task_name(duty.task),
+            "standing" => duty.standing,
+        };
+        if let Some(to) = duty.task.place() {
+            described.set("to", self.on_the_map(to));
+        }
+        if let Some(job) = duty.job {
+            described.set("job", job_name(job.kind));
+            described.set("job_is_there", job.is_there);
+            described.set("job_at", self.on_the_map(job.to));
+            described.set("job_due_at", war.unix_time_at(job.due_at));
+        }
+        described
+    }
 }
 
 fn arm_name(arm: Arm) -> &'static str {
@@ -327,6 +362,12 @@ fn arm_name(arm: Arm) -> &'static str {
 }
 
 impl WarSession {
+    /// Where a spot around the platoon is on the map.
+    fn on_the_map(&self, spot: Spot) -> Vector2i {
+        let at = self.drawn(spot);
+        map::vector(Terrain::inside(land::point_under(at.x, at.y)).into())
+    }
+
     fn kit(&self) -> &Kit {
         &self.session.war().battle().player().kit
     }
@@ -335,20 +376,14 @@ impl WarSession {
     pub fn describe_squad_order(&self, post: &SquadPost) -> VarDictionary {
         let war = self.session.war();
         let order = post.order(war.steps());
-        let task = match order.task {
-            SquadTask::Hold(_) => "squad_hold",
-            SquadTask::Withdraw(_) => "squad_withdraw",
-            SquadTask::Follow => "squad_follow",
-        };
+        let task = squad_task_name(order.task);
         let mut described = vdict! {
             "task" => task,
             "written_at" => war.unix_time_at(order.written_at),
             "shouted" => order.shouted,
         };
         if let Some(to) = order.task.place() {
-            let at = self.drawn(to);
-            let point = Terrain::inside(land::point_under(at.x, at.y));
-            described.set("to", map::vector(point.into()));
+            described.set("to", self.on_the_map(to));
         }
         described
     }
@@ -379,11 +414,33 @@ impl WarSession {
     }
 }
 
-fn seat(post: &GString, platoon: Vector2i, squad: i32) -> Seat {
-    let (unit, index) = (whole(platoon.x), whole(platoon.y));
-    match crate::by_name(post, &POSTS, post_name) {
-        Post::BranchGeneral => Seat::BranchGeneral,
-        Post::PlatoonLeader => Seat::Platoon(unit, index),
-        Post::SquadLeader => Seat::Squad(unit, index, whole(squad)),
+impl WarSession {
+    /// The place in the War that the player can take now, if there is one like this.
+    fn seat(&self, post: &GString, platoon: Vector2i, squad: i32) -> Option<Seat> {
+        let (unit, index) = (whole(platoon.x), whole(platoon.y));
+        let front = self.session.front();
+        let seat = match crate::by_name(post, &POSTS, post_name) {
+            Post::BranchGeneral => Seat::BranchGeneral,
+            Post::PlatoonLeader => Seat::Platoon(unit, index),
+            Post::SquadLeader => Seat::Squad(unit, index, whole(squad)),
+            Post::Soldier => return front.a_soldier_to_take((unit, index), whole(squad)),
+        };
+        front.can_take(seat).then_some(seat)
+    }
+}
+
+fn squad_task_name(task: SquadTask) -> &'static str {
+    match task {
+        SquadTask::Hold(_) => "squad_hold",
+        SquadTask::Withdraw(_) => "squad_withdraw",
+        SquadTask::Follow => "squad_follow",
+    }
+}
+
+fn job_name(job: JobKind) -> &'static str {
+    match job {
+        JobKind::CarryWord => "carry_word",
+        JobKind::FetchRounds => "fetch_rounds",
+        JobKind::HuntTank => "hunt_tank",
     }
 }

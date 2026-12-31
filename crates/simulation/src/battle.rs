@@ -19,6 +19,7 @@ use crate::skill::{
     self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, LEAST_NERVE, PlayerSkills,
     SOVIETS_SHOOT, Seasoning, Skills, an_attack_teaches, grown,
 };
+use crate::soldier_tactics::{HARD_TO_FIND, SoldierTactics};
 use crate::squad_drill::{Leads, SquadDay, SquadDrill};
 use crate::supply::Rations;
 use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
@@ -309,8 +310,12 @@ pub struct Fighter {
     pub flees: bool,
     /// Whether this is a Soviet whose attack has been beaten.
     goes_home: bool,
-    /// Whether he leads his squad and the player is him.
+    /// Whether the player is him.
     pub by_hand: bool,
+    /// When those who saw him run shouted at him to stop.
+    pub(crate) halted_at: Option<u64>,
+    /// Whether he has been sent off on his own.
+    pub(crate) on_a_job: bool,
     /// Whether those around them have noticed that they fell.
     pub(crate) is_missed: bool,
     /// How he keeps himself where he stops.
@@ -320,7 +325,11 @@ pub struct Fighter {
     pub(crate) strides: f32,
     /// The next place on his way, and when he looks for another one.
     heads_for: Spot,
-    picks_at: u64,
+    pub(crate) picks_at: u64,
+    /// How far to the side of their place a very good soldier keeps after firing, and until when they
+    /// are on the way there.
+    pub(crate) aside: f32,
+    pub(crate) moves_until: u64,
 }
 
 /// A run to Headquarters and back with a Report.
@@ -424,8 +433,12 @@ pub(crate) enum Event {
     AttackBeaten,
     /// The Platoon Leader, whoever plays them.
     LeaderFell,
-    /// The player, while they lead a squad.
-    SquadLeaderFell,
+    /// The player, while they are in a squad.
+    PlayerFell,
+    /// Someone has been told to stop running.
+    Halted,
+    /// So has the player.
+    PlayerHalted,
     /// A runner fell on the Battlefield with this Report, which would have got through.
     RunnerFell(usize),
     RunnerPresumedDead,
@@ -456,6 +469,8 @@ pub struct Battle {
     pub(crate) days: Vec<SquadDay>,
     /// The squad that the player leads in person, if they aren't the Platoon Leader.
     pub(crate) led: Option<usize>,
+    /// The squad that the player is a soldier of, under its own Squad Leader.
+    pub(crate) serves: Option<usize>,
     /// What the Platoon Leader wants that squad to do.
     pub(crate) wanted: Task,
     /// Whether they have changed their mind about that since the player was last told.
@@ -494,7 +509,7 @@ pub struct Battle {
     they_stay_at: Option<Spot>,
     /// How far men get on skis in one step here, while the platoon is on its way over the country.
     pub(crate) on_the_way: Option<f32>,
-    wave_fighting: bool,
+    pub(crate) wave_fighting: bool,
     past_the_line: usize,
     /// The line is lost once this many are past it.
     breakthrough: usize,
@@ -536,6 +551,7 @@ impl Battle {
             holds_fire: vec![false; SQUADS],
             days: vec![SquadDay::default(); SQUADS],
             led: None,
+            serves: None,
             wanted: Task::Follow,
             wants_something_else: false,
             crouches: false,
@@ -1110,7 +1126,7 @@ impl Battle {
         let its =
             |man: &Fighter| man.role == Role::Finn(squad) && man.can_fight() && !man.radio_man;
         let mut men = self.fighters.iter();
-        let before = men.position(|man| its(man) && man.by_hand);
+        let before = men.position(|man| its(man) && man.by_hand && self.led.is_some());
         before.or_else(|| self.fighters.iter().position(its))
     }
 
@@ -1148,8 +1164,12 @@ impl Battle {
 
     /// The player leaves whomever they were.
     pub(crate) fn is_led_by_the_ai(&mut self) {
-        self.fighters.iter_mut().for_each(|man| man.by_hand = false);
-        self.led = None;
+        for man in &mut self.fighters {
+            if man.by_hand {
+                (man.by_hand, man.on_a_job, man.halted_at) = (false, false, None);
+            }
+        }
+        (self.led, self.serves) = (None, None);
         self.the_squads_runners_are_free();
         (self.crouches, self.is_hidden) = (false, false);
         self.walk = Spot::new(0.0, 0.0);
@@ -1286,12 +1306,89 @@ impl Battle {
     }
 
     pub(crate) fn player_index(&self) -> usize {
-        if self.led.is_none() {
+        if self.plays_the_leader() {
             return 0;
         }
         let mut fighters = self.fighters.iter();
         let player = fighters.position(|man| man.by_hand);
-        player.expect("the player leads a squad")
+        player.expect("the player is in a squad")
+    }
+
+    fn plays_the_leader(&self) -> bool {
+        self.led.is_none() && self.serves.is_none()
+    }
+
+    /// The squad that the player is in, as its leader or one of its men.
+    pub(crate) fn players_squad(&self) -> Option<usize> {
+        self.led.or(self.serves)
+    }
+
+    pub(crate) fn task_of(&self, squad: usize) -> Task {
+        self.tasks[squad]
+    }
+
+    /// The squad that the player is a soldier of.
+    pub fn served_in(&self) -> Option<usize> {
+        self.serves
+    }
+
+    /// Where the men of a squad are among the fighters, fallen ones included.
+    pub(crate) fn men_of(&self, squad: usize) -> impl Iterator<Item = usize> {
+        let men = self.fighters.iter().enumerate();
+        let its = men.filter(move |(_, man)| man.role == Role::Finn(squad));
+        its.map(|(index, _)| index)
+    }
+
+    /// Whether the player can be this man of a squad, counted from 0. Its leader is someone else.
+    pub(crate) fn can_be_a_soldier(&self, squad: usize, number: usize) -> bool {
+        let leader = self.squad_leader(squad);
+        self.men_of(squad).nth(number).is_some_and(|index| {
+            let man = &self.fighters[index];
+            Some(index) != leader && man.can_fight() && !man.radio_man
+        })
+    }
+
+    /// Which man of their squad the player is, counted from 0.
+    pub(crate) fn number_in_the_squad(&self) -> Option<usize> {
+        let mut men = self.men_of(self.serves?);
+        men.position(|index| self.fighters[index].by_hand)
+    }
+
+    /// This man is executed.
+    pub(crate) fn loses_to_the_court(&mut self, person: Person) {
+        for man in &mut self.fighters {
+            man.fallen |= man.person == person;
+        }
+    }
+
+    /// The squad of this man and his number in it, if he hasn't fallen.
+    pub(crate) fn place_of(&self, person: Person) -> Option<(usize, usize)> {
+        let index = self
+            .fighters
+            .iter()
+            .position(|man| man.person == person && !man.fallen)?;
+        let squad = self.fighters[index].role.squad()?;
+        let number = self.men_of(squad).position(|other| other == index)?;
+        Some((squad, number))
+    }
+
+    /// The player is this man of a squad from now on. If they have been him before, they are who they
+    /// were then.
+    pub(crate) fn is_a_soldier(
+        &mut self,
+        squad: usize,
+        number: usize,
+        before: Option<(Skills, f32)>,
+    ) {
+        assert!(self.can_be_a_soldier(squad, number), "there is such a man");
+        self.is_led_by_the_ai();
+        let index = self.men_of(squad).nth(number).expect("there is such a man");
+        let man = &mut self.fighters[index];
+        (man.by_hand, man.hunts, man.flees) = (true, None, false);
+        if let Some(who) = before {
+            man.is(who);
+        }
+        self.serves = Some(squad);
     }
 
     /// The squad that the player leads in person, counted from 0.
@@ -1332,7 +1429,7 @@ impl Battle {
     /// Whether this fighter keeps down, where the enemy hardly sees them.
     pub fn keeps_down(&self, fighter: &Fighter) -> bool {
         match fighter.role {
-            Role::Leader => self.leader_down || self.led.is_none() && self.is_hidden,
+            Role::Leader => self.leader_down || self.plays_the_leader() && self.is_hidden,
             Role::Finn(_) if fighter.by_hand => self.is_hidden,
             Role::Finn(squad) => {
                 self.down[squad] && self.runs_at(fighter).is_none() && !fighter.flees
@@ -1421,10 +1518,10 @@ impl Battle {
 
     /// Which way the player runs from now on. Only the direction counts.
     pub(crate) fn walk(&mut self, direction: Spot) {
-        if self.led.is_some() {
-            self.walk_by_hand = direction;
-        } else {
+        if self.plays_the_leader() {
             self.walk = direction;
+        } else {
+            self.walk_by_hand = direction;
         }
     }
 
@@ -1467,13 +1564,29 @@ impl Battle {
         self.soviets_bring = part;
     }
 
+    /// The men of the player's squad fill their pockets with what one of them has fetched.
+    pub(crate) fn squad_fills_its_pockets(&mut self) {
+        let Some(squad) = self.players_squad() else {
+            return;
+        };
+        for index in self.men_of(squad).collect::<Vec<_>>() {
+            self.fills_his_pockets(index);
+        }
+    }
+
+    fn fills_his_pockets(&mut self, index: usize) {
+        let man = &self.fighters[index];
+        let lacks = man.kit.lacks();
+        if !man.fallen && lacks > 0 && self.are_brought(false, lacks) {
+            self.fighters[index].kit.gets(lacks);
+        }
+    }
+
     /// The Finns fill their pockets again, as far as their company has the rounds.
     pub(crate) fn fill_their_pockets(&mut self) {
         for index in 0..self.fighters.len() {
-            let man = &self.fighters[index];
-            let lacks = man.kit.lacks();
-            if !man.fallen && !man.role.is_soviet() && lacks > 0 && self.are_brought(false, lacks) {
-                self.fighters[index].kit.gets(lacks);
+            if !self.fighters[index].role.is_soviet() {
+                self.fills_his_pockets(index);
             }
         }
     }
@@ -1839,8 +1952,8 @@ impl Battle {
         if leader && !leader_stands {
             events.push(Event::LeaderFell);
         }
-        if self.led.is_some() && player && !player_stands {
-            events.push(Event::SquadLeaderFell);
+        if !self.plays_the_leader() && player && !player_stands {
+            events.push(Event::PlayerFell);
         }
         events
     }
@@ -1870,6 +1983,7 @@ impl Battle {
         self.drive_tanks(now, random);
         self.cut_the_wire();
         self.move_everyone(now);
+        self.halts_those_who_run(now, random, &mut events);
         self.check_runners(now, &mut events);
         self.messages_arrive(now, &mut events);
         if self.wave_fighting {
@@ -1946,7 +2060,7 @@ impl Battle {
     }
 
     /// Where a man of a squad belongs right now. A squad spreads out in a line along the front.
-    fn post_of(&self, squad: usize, man: usize) -> Spot {
+    pub(crate) fn post_of(&self, squad: usize, man: usize) -> Spot {
         let apart = self.drill_of(squad).metres_apart();
         let along = (man as f32 - (size_of(squad) - 1) as f32 / 2.0) * apart;
         let centre = match self.tasks[squad] {
@@ -2085,7 +2199,7 @@ impl Battle {
                     let walk = self.walk;
                     let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
                     let pace = self.on_the_way.unwrap_or(LEADER_RUN);
-                    let slow = if self.led.is_none() {
+                    let slow = if self.plays_the_leader() {
                         self.slowed()
                     } else {
                         1.0
@@ -2105,7 +2219,8 @@ impl Battle {
                     let goal = if fighter.errand.is_some() {
                         Spot::new(fighter.spot.x, EDGE)
                     } else {
-                        self.post_of(squad, man)
+                        let post = self.post_of(squad, man);
+                        Spot::new(post.x + fighter.aside, post.z)
                     };
                     let to_the_rear = Spot::new(fighter.spot.x, REAR);
                     match self.runs_at(&fighter) {
@@ -2113,7 +2228,7 @@ impl Battle {
                         _ if let Some(delivery) = fighter.delivery => {
                             (self.runners_way(&fighter, delivery), RUN)
                         }
-                        Some(tank) => (self.beside(tank, fighter.spot), HUNT),
+                        Some(tank) => (self.goes_after(tank, &fighter), HUNT),
                         None if self.covers_the_others(&fighter, man, goal, now) => {
                             (fighter.spot, march)
                         }
@@ -2136,6 +2251,10 @@ impl Battle {
                     let delivery = fighter.delivery.expect("he has an Order");
                     (self.runners_way(&fighter, delivery), RUN)
                 }
+                Role::Soviet(_) if now < fighter.moves_until && fighter.stops_to_shoot(now) => {
+                    let aside = Spot::new(fighter.spot.x + fighter.aside, fighter.spot.z);
+                    (aside, march)
+                }
                 Role::Soviet(_) => {
                     let (goal, pace) = self.attackers_way(&fighter);
                     if pace == ATTACK && !fighter.stops_to_shoot(now) {
@@ -2145,11 +2264,11 @@ impl Battle {
                     }
                 }
             };
-            let stops = fighter.stops_to_shoot(now);
+            let stops = fighter.stops_to_shoot(now) && now >= fighter.moves_until;
             let stands = fighter.spot == goal || stops;
             if fighter.role.is_soviet() {
                 fighter.stops = match () {
-                    () if !stops => Stance::Up,
+                    () if !stops || fighter.tactics() == SoldierTactics::Poor => Stance::Up,
                     () if self.wave.drill.rushes => Stance::Lies,
                     () => Stance::Kneels,
                 };
@@ -2217,7 +2336,9 @@ impl Battle {
                 let (from, to) = (site.point(fighter.spot), site.point(wants));
                 let enemy = Site::bearing(from, site.point(goal));
                 let ground = &site.land().ground;
-                let cover = cover_near(ground, to, enemy, COVER_WITHIN, &self.holes, who);
+                // A poor soldier stays in the open.
+                let cover = cover_near(ground, to, enemy, COVER_WITHIN, &self.holes, who)
+                    .filter(|_| fighter.tactics() != SoldierTactics::Poor);
                 site.spot(way_around(ground, from, cover.map_or(to, |it| it.0)))
             });
             // Nobody leaves the ground in front of the barbed wire, or runs into it.
@@ -2424,6 +2545,7 @@ impl Battle {
             && fighter.spot == fighter.was
             && fighter.spot.z >= COVERS_FROM - COVERS_DEPTH as f32
             && self.works.wire_is_ahead(fighter.spot)
+            && fighter.tactics() != SoldierTactics::Poor
     }
 
     /// How someone keeps himself now, outside a trench.
@@ -2438,7 +2560,7 @@ impl Battle {
     }
 
     /// A spot close enough to a tank to use a charge, on this side of it.
-    fn beside(&self, tank: usize, from: Spot) -> Spot {
+    pub(crate) fn beside(&self, tank: usize, from: Spot) -> Spot {
         let tank = self.tanks[tank].spot;
         let distance = tank.distance(from);
         let close = THROWS_WITHIN - 2.0;
@@ -2485,18 +2607,29 @@ impl Battle {
             if !fighter.can_fight() || moving || busy || fighter.ready_at > now {
                 continue;
             }
+            let tactics = fighter.tactics();
+            let reach = if fighter.kit.arm.is_automatic() {
+                FURTHEST_SHOT
+            } else {
+                tactics.opens_fire_within()
+            };
             let in_reach =
-                |target: &usize| self.fighters[*target].spot.distance(fighter.spot) < FURTHEST_SHOT;
-            let seen = self.nearest_enemy(fighter.role, fighter.spot);
-            let seen = seen.filter(in_reach).map(|target| (target, 1.0));
-            if let Some((stranger, _)) = self.stranger_before(&fighter, seen.map(|(it, _)| it)) {
+                |target: &usize| self.fighters[*target].spot.distance(fighter.spot) < reach;
+            let enemy = self.nearest_enemy(fighter.role, fighter.spot);
+            let seen = enemy.filter(in_reach).map(|target| (target, 1.0));
+            if let Some(runaway) = self.runaway_before(index, enemy, now) {
+                self.shoots_at_a_runaway(index, runaway, now, random);
+                continue;
+            }
+            if let Some((stranger, _)) = self.stranger_before(&fighter, enemy) {
                 self.fires_at_a_stranger(index, stranger, now, random);
                 continue;
             }
             let target = seen.or_else(|| {
                 // They know where the trench is, and where shots have just come from.
                 let knows = !self.works.are_missing() || now < self.last_fire_at + STAYS_ENGAGED;
-                let shoots_blindly = fighter.role.is_soviet() && knows;
+                let waits = tactics == SoldierTactics::VeryGood;
+                let shoots_blindly = fighter.role.is_soviet() && knows && !waits;
                 let hidden = self.nearest_of(fighter.spot, |man| {
                     let away = man.spot.distance(fighter.spot);
                     shoots_blindly && man.holds() && away <= self.is_seen_within(man)
@@ -2504,40 +2637,55 @@ impl Battle {
                 hidden.filter(in_reach).map(|target| (target, BLINDLY))
             });
             if let Some((target, sees)) = target {
-                let there = self.fighters[target].spot;
-                if fighter.kit.arm.is_automatic()
-                    && there.distance(fighter.spot) <= fighter.drill.bursts_reach()
-                {
-                    if !self.has_a_burst(index) {
-                        continue;
-                    }
-                    self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
-                    self.fighters[index].flashes_until = now + FLASHES;
-                    self.fighters[index].heading = fighter.spot.heading_to(there);
-                    let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
-                    self.fire_a_burst(fighter.spot, target, aim, now, random);
-                    continue;
-                }
-                if !self.has_a_round(index, now) {
-                    continue;
-                }
-                let next = random.pick(NEXT_ROUND) as f32 * fighter.kit.arm.takes();
-                self.fires(index, now, Some(next as u64));
-                self.fighters[index].heading = fighter.spot.heading_to(self.fighters[target].spot);
-                let aim = if fighter.role.is_soviet() {
-                    SOVIET_AIM / SOVIETS_SHOOT
-                } else {
-                    FINNISH_AIM / FINNS_SHOOT * AIMED
-                };
-                self.shoot(
-                    fighter.spot,
-                    target,
-                    aim * sees * fighter.shoots(),
-                    now,
-                    random,
-                );
+                self.shoots_at_an_enemy(index, target, sees, now, random);
             }
         }
+    }
+
+    /// He shoots at an enemy whom he sees this well, if he has the rounds for it.
+    fn shoots_at_an_enemy(
+        &mut self,
+        index: usize,
+        target: usize,
+        sees: f32,
+        now: u64,
+        random: &mut SeededRandom,
+    ) {
+        let fighter = self.fighters[index];
+        let there = self.fighters[target].spot;
+        if fighter.kit.arm.is_automatic()
+            && there.distance(fighter.spot) <= fighter.drill.bursts_reach()
+        {
+            if !self.has_a_burst(index) {
+                return;
+            }
+            self.fighters[index].ready_at = now + random.pick(MACHINE_GUN_RELOAD);
+            self.fighters[index].flashes_until = now + FLASHES;
+            self.fighters[index].heading = fighter.spot.heading_to(there);
+            let aim = FINNISH_AIM / FINNS_SHOOT * fighter.shoots();
+            self.fire_a_burst(fighter.spot, target, aim, now, random);
+            self.changes_place(index, now);
+            return;
+        }
+        if !self.has_a_round(index, now) {
+            return;
+        }
+        let next = random.pick(NEXT_ROUND) as f32 * fighter.kit.arm.takes();
+        self.fires(index, now, Some(next as u64));
+        self.fighters[index].heading = fighter.spot.heading_to(self.fighters[target].spot);
+        let aim = if fighter.role.is_soviet() {
+            SOVIET_AIM / SOVIETS_SHOOT
+        } else {
+            FINNISH_AIM / FINNS_SHOOT * AIMED
+        };
+        self.shoot(
+            fighter.spot,
+            target,
+            aim * sees * fighter.shoots(),
+            now,
+            random,
+        );
+        self.changes_place(index, now);
     }
 
     /// Whether an enemy is close enough to see him even though he keeps down.
@@ -2717,7 +2865,11 @@ impl Battle {
             KEEPING_DOWN
         } else if target.role.is_soviet() && self.tanks.iter().any(behind_a_tank) {
             BEHIND_A_TANK
-        } else if self.lies_down(target) || self.wave.drill.rushes && target.stops_to_shoot(now) {
+        } else if self.lies_down(target)
+            || self.wave.drill.rushes
+                && target.stops_to_shoot(now)
+                && target.tactics() != SoldierTactics::Poor
+        {
             LIES_DOWN
         } else {
             1.0
@@ -2727,7 +2879,12 @@ impl Battle {
         } else {
             1.0
         };
-        cover.chance_left() * hidden * covered / target.hides()
+        let lost = if now < target.moves_until {
+            HARD_TO_FIND
+        } else {
+            1.0
+        };
+        cover.chance_left() * hidden * covered * lost / target.hides()
     }
 
     /// Whether he is on his way to the enemy, with his squad.
@@ -2841,12 +2998,16 @@ impl Fighter {
             flees: false,
             goes_home: false,
             by_hand: false,
+            halted_at: None,
+            on_a_job: false,
             is_missed: false,
             stops: Stance::Up,
             sets_off_at: 0,
             strides: MARCH,
             heads_for: spot,
             picks_at: 0,
+            aside: 0.0,
+            moves_until: 0,
         }
     }
 
@@ -3599,7 +3760,9 @@ mod tests {
                 let goes = man.spot != man.was;
                 let stance = battle.stance(man);
                 assert!(!goes || stance == Stance::Up);
-                if !goes && man.stops_to_shoot(now) {
+                // A poor soldier stays on their feet, and whoever changes place is on the move.
+                let gets_down = man.tactics() != SoldierTactics::Poor && now >= man.moves_until;
+                if !goes && gets_down && man.stops_to_shoot(now) {
                     assert_ne!(stance, Stance::Up);
                 }
                 seen[usize::from(goes)] += 1;
@@ -3797,5 +3960,64 @@ mod tests {
         assert_eq!(squad, 0);
         battle.new_men_arrive(5, random);
         assert_eq!((battle.alive(), battle.strength(2)), (men + 5, 5));
+    }
+
+    /// Attackers who stand on open ground in front of the platoon, which keeps down.
+    fn attackers_in_the_open(seed: u64, away: f32) -> Battle {
+        let random = &mut SeededRandom::new(seed);
+        let mut battle = attacked(20, 0, random);
+        battle.step(0, random);
+        let line = crate::Point {
+            east: 2_000.0,
+            north: 2_000.0,
+        };
+        battle.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
+        for man in &mut battle.fighters {
+            if man.role.is_soviet() {
+                man.spot.z = LINE - away;
+            }
+            man.was = man.spot;
+        }
+        battle
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn attackers_only_shoot_blindly_in_the_open_where_there_has_just_been_fire(
+            seed in 0..64_u64,
+            away in 50.0..70.0_f32,
+            ago in 0..2 * STAYS_ENGAGED,
+        ) {
+            let mut battle = attackers_in_the_open(seed, away);
+            let now = steps_in(3_600);
+            // It is broad daylight.
+            battle.dark = None;
+            battle.leader_down = true;
+            battle.last_fire_at = now - ago;
+            battle.everyone_shoots(now, &mut SeededRandom::new(seed));
+            let shoots = soviets(&battle).any(|man| man.flashes_until > now);
+            proptest::prop_assert_eq!(shoots, ago < STAYS_ENGAGED);
+        }
+
+        #[test]
+        fn an_attacker_who_changes_his_place_goes_to_the_side_he_chose(
+            seed in 0..64_u64,
+            away in 50.0..70.0_f32,
+            now in 1_000..2_000_u64,
+            (metres, left) in (1.0..5.0_f32, proptest::prelude::any::<bool>()),
+        ) {
+            let mut battle = attackers_in_the_open(seed, away);
+            let aside = if left { -metres } else { metres };
+            for man in &mut battle.fighters {
+                (man.aside, man.moves_until) = (aside, now + 1);
+            }
+            let before = battle.fighters.clone();
+            battle.move_everyone(now);
+            let men = battle.fighters.iter().zip(&before);
+            for (man, before) in men.filter(|(_, before)| before.stops_to_shoot(now)) {
+                proptest::prop_assert!((man.spot.x - before.spot.x) * aside > 0.0);
+                proptest::prop_assert_eq!(man.spot.z, before.spot.z);
+            }
+        }
     }
 }
