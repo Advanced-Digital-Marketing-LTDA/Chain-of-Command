@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::fieldworks::TRENCH_TAKES;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Cover, Ground, Land};
@@ -20,23 +21,42 @@ const DIGS_FOR: u64 = steps_in(2 * 60 * 60);
 /// What holes in the ground leave of the chance to be hit, where there is no trench.
 const DUG_IN: f32 = 0.6;
 
-/// How long someone has stayed in one place, up to the time it takes to dig in.
+/// How long someone has stayed in one place, up to the time it takes to dig a trench, and what men have made
+/// of the ground there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Digging(u64);
+pub(crate) struct Digging {
+    stayed: u64,
+    is_in_a_trench: bool,
+    is_burnt: bool,
+}
 
 impl Digging {
-    pub const DONE: Self = Self(DIGS_FOR);
+    pub const DONE: Self = Self {
+        stayed: DIGS_FOR,
+        is_in_a_trench: false,
+        is_burnt: false,
+    };
 
     pub fn goes_on(&mut self, stays: bool, steps: u64) {
-        self.0 = if stays {
-            (self.0 + steps).min(DIGS_FOR)
+        self.stayed = if stays {
+            (self.stayed + steps).min(TRENCH_TAKES)
         } else {
             0
         };
     }
 
     pub fn is_done(self) -> bool {
-        self == Self::DONE
+        self.stayed >= DIGS_FOR
+    }
+
+    /// Whether there has been enough time for a trench.
+    pub fn has_a_trench(self) -> bool {
+        self.stayed >= TRENCH_TAKES
+    }
+
+    /// What is here now: a trench that was dug during the War, and houses that burn or have burnt down.
+    pub fn finds(&mut self, trench: bool, burnt: bool) {
+        (self.is_in_a_trench, self.is_burnt) = (trench, burnt);
     }
 }
 
@@ -79,6 +99,7 @@ impl Footing {
     pub fn of_infantry(land: Land, at: Point, digging: Digging) -> Self {
         let footing = match land.ground.fought_over(at) {
             Ground::Woods => Self::behind(Cover::Trees),
+            Ground::Village if digging.is_burnt => Self::behind(Cover::None),
             // Walls stop most splinters.
             Ground::Village => Self::new(0.75, 0.3, 0.4),
             // Shells sink into soft ground before they burst.
@@ -91,7 +112,7 @@ impl Footing {
             footing
         };
         let trench = Self::behind(Cover::Trench);
-        if land.ground.is_entrenched(at) {
+        if land.ground.is_entrenched(at) || digging.is_in_a_trench {
             footing.at_most(trench.hit, trench.shells)
         } else if digging.is_done() {
             let hit = (footing.hit * DUG_IN).max(trench.hit);

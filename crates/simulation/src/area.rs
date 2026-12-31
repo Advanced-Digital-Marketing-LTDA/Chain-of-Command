@@ -9,7 +9,7 @@ use crate::terrain::Point;
 use crate::trace::{Thing, What, Who};
 use crate::unit::Unit;
 use crate::war::steps_in;
-use crate::{Side, Site, Works};
+use crate::{Goal, Side, Site, Works};
 
 /// How often the Staff looks where everyone is.
 const LOOKS_EVERY: u64 = steps_in(10 * 60);
@@ -23,7 +23,7 @@ impl Land {
 
 /// The line that most of these men are closest to, or the one they hold as long as no other has most of
 /// them.
-fn line_of(held: Land, men: &[Point]) -> Land {
+pub(crate) fn line_of(held: Land, men: &[Point]) -> Land {
     let lines = held.lines();
     let nearest = |at: &Point| {
         let away = |land: &Land| land.away_from_the_line(*at);
@@ -51,6 +51,10 @@ impl Sector {
         if !self.steps.is_multiple_of(LOOKS_EVERY) || !self.land.ground.is_isthmus {
             return;
         }
+        // Whoever fills up behind the front, or holds the line of others, comes back to their own.
+        if let Some(Goal::FillUp(_) | Goal::Relieve(_)) = self.goal() {
+            return;
+        }
         let land = line_of(self.land, &self.companies_of_the_line());
         if land != self.land {
             self.moves_to(land);
@@ -58,7 +62,7 @@ impl Sector {
         self.tank_guns_follow();
     }
 
-    fn moves_to(&mut self, land: Land) {
+    pub(crate) fn moves_to(&mut self, land: Land) {
         self.land = land;
         for unit in &mut self.units {
             unit.moves_to(land);

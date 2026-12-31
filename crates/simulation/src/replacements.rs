@@ -23,8 +23,17 @@ impl Replacements {
         std::mem::take(&mut self.waiting) + (due as f32 * supply).round() as usize
     }
 
+    /// Those above send this many tonight, and nobody comes for the lost by themselves.
+    pub fn those_sent(&mut self) -> usize {
+        std::mem::take(&mut self.waiting)
+    }
+
+    pub fn waiting(&self) -> usize {
+        self.waiting
+    }
+
     pub fn wait(&mut self, men: usize) {
-        self.waiting = men;
+        self.waiting += men;
     }
 }
 

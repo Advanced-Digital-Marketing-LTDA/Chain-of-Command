@@ -36,6 +36,14 @@ _Avoid_: Reputation, Morale, loyalty
 The dismissal of a character from their Post by a superior. The player continues as a Replacement. A Leader is replaced when public support runs out, and the War goes on.
 _Avoid_: Firing, demotion, game over
 
+**Change of Command**:
+A general who takes over a Post on the date that they really did. A player in that Post stays in it as the new general, with that man's Skill. It isn't a Removal, and nobody is blamed for it.
+_Avoid_: Replacement, succession
+
+**Relief**:
+Another division takes over the line of one that has lost too many men, which fills up behind the front until it can come back.
+_Avoid_: Rotation, swap
+
 **Theater**:
 A region in which a War is fought, with its own countries, terrain and branches of the armed forces. The Winter War is the first Theater. Its ground has no borders inside, so every Post fights on the same ground.
 _Avoid_: Battlefield, map, front, arena, expansion

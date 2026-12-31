@@ -6,6 +6,9 @@ const DUG := Color(0.17, 0.14, 0.12)
 const SNOW := Color(0.86, 0.89, 0.94)
 const LOG := Color(0.32, 0.23, 0.15)
 const DARK_LOG := Color(0.21, 0.15, 0.1)
+const CHARRED := Color(0.07, 0.06, 0.06)
+const ASH := Color(0.33, 0.32, 0.32)
+const BRICK := Color(0.4, 0.2, 0.15)
 const POSTS_APART := 3.0
 ## A trench from its front to its rear: how far each edge is from the middle, how high it is, and the
 ## color of the ground up to the next one.
@@ -98,6 +101,20 @@ static func posts(width: float, gaps: PackedFloat32Array) -> PackedVector2Array:
 			if not _is_flat(x, gaps):
 				standing.append(Vector2(x, z))
 	return standing
+
+
+## What a fire leaves of a house: the chimney, the lowest logs and what has fallen in.
+static func build_burnt_house() -> ArrayMesh:
+	var surface := LowPoly.begin()
+	LowPoly.add_box(surface, Vector3(0.0, 0.1, 0.0), Vector3(6.9, 0.35, 4.9), ASH)
+	LowPoly.add_box(surface, Vector3(1.4, 2.0, 0.35), Vector3(1.0, 3.8, 1.0), BRICK)
+	for side: float in [-1.0, 1.0]:
+		LowPoly.add_box(surface, Vector3(0.0, 0.5, side * 2.4), Vector3(7.2, 0.6, 0.3), CHARRED)
+		LowPoly.add_box(surface, Vector3(side * 3.4, 0.45, 0.0), Vector3(0.3, 0.5, 5.2), CHARRED)
+		LowPoly.add_box(surface, Vector3(side * 3.4, 1.1, -side * 2.4), Vector3(0.3, 1.9, 0.3), CHARRED)
+	for beam: Vector3 in [Vector3(-2.2, 0.55, 0.9), Vector3(-0.6, 0.6, -0.8), Vector3(2.6, 0.5, -1.2)]:
+		LowPoly.add_box(surface, beam, Vector3(0.3, 0.3, 3.6), CHARRED)
+	return LowPoly.finish(surface)
 
 
 ## The two ends of each strand between neighbouring posts, straight along a row or across to the other.
