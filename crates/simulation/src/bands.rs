@@ -75,7 +75,7 @@ pub struct Band {
     who: Who,
     site: Site,
     /// Its men and tanks. The first of the Soviets is only there because every battle has a leader.
-    battle: Battle,
+    pub(crate) battle: Battle,
     /// Where someone has shot from whom they can't see, and until when they look there.
     looks_at: Option<(Spot, u64)>,
     /// Whether they know that enemies are here.

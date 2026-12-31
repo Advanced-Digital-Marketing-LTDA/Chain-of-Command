@@ -1,1 +1,2 @@
 cc fc3a25cff26c248926caa828763287d7073d6cf7ba9ab7354f10514f0a395d6e # all the tanks of one side are lost before they stop any of the other
+cc 0b81e9f306e52bb6360121019e41ddb1ddc0bcb0fa827854313ca6c2f848f7db # shrinks to seed = 3097542138883132428, metres = 45.831722, tanks = 2, is_there = true

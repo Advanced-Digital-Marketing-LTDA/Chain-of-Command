@@ -47,6 +47,8 @@ const ALERTS: Dictionary[String, String] = {
 	"own_man_hit": "You have hit one of your own men, and others saw it.",
 	"own_man_murdered": "You have murdered one of your own men, and others saw it.",
 }
+## What whoever is in a squad is told of shots.
+const SQUAD_SHOT_AT := "You or your squad are being shot at! Time is back to normal speed."
 ## What a soldier is told instead.
 const SOLDIER_ALERTS: Dictionary[String, String] = {
 	"leader_fell": "You have been hit. Your squad fights on without you. Press Tab to become someone else.",
@@ -262,6 +264,9 @@ func _announce(alert: String) -> void:
 		return
 	if alert == "told_to_fire":
 		_hud.announce(WarText.told_to_fire(war.duty()))
+		return
+	if alert == "shot_at" and war.post() in ["squad_leader", "soldier"]:
+		_hud.announce(SQUAD_SHOT_AT)
 		return
 	if war.post() != "soldier":
 		_hud.announce(ALERTS[alert])
