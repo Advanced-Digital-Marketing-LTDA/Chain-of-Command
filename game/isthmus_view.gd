@@ -14,12 +14,18 @@ const TIME := -948024000
 const SUN_TURNS := 111.3
 ## Where the player starts, on the map: on the road through Summa.
 const STARTS_AT := Vector2(38300.0, 50900.0)
-## Pieces of ground whose middles are this close are loaded, in metres, and go again beyond `KEEPS_WITHIN`. The
-## haze hides everything before the first of them ends.
+## How far one sees on a clear day, in metres.
+const SEES := 10000.0
+## Pieces of ground whose middles are this close are loaded, in metres, and go again beyond `KEEPS_WITHIN`.
 const LOADS_WITHIN := 660.0
 const KEEPS_WITHIN := 800.0
 ## Pieces that go into the picture in one frame.
 const PIECES_A_FRAME := 2
+## Farther away the ground has large squares without single trees. Below the pieces it lies this deep, in metres,
+## which is more than its woods are high.
+const FAR_SINKS_BY := 20.0
+## The woods there have the color of their trees, and not of the snow below them.
+const FAR_WOODS := Color(0.2, 0.24, 0.23)
 ## Trenches and barbed wire are built this close, and go again a little further off.
 const WORKS_WITHIN := 600.0
 const WORKS_KEPT_WITHIN := 700.0
@@ -72,6 +78,11 @@ var _uvs := LandMesh.uvs()
 var _indices := LandMesh.indices()
 var _colors := PackedColorArray(LandMesh.COLORS + [RAILWAY])
 var _pieces: Dictionary[Vector2i, MeshInstance3D] = {}
+var _far_uvs := LandMesh.uvs(IsthmusWalk.far_side() / IsthmusWalk.far_apart() + 1)
+## For woods, open ground, swamp, ice and villages.
+var _far_colors := PackedColorArray([FAR_WOODS] + LandMesh.COLORS.slice(1, 5))
+var _far_indices := LandMesh.indices(IsthmusWalk.far_side() / IsthmusWalk.far_apart() + 1)
+var _far: Dictionary[Vector2i, MeshInstance3D] = {}
 ## Trenches and barbed wire: where the middle of each is on the map, how to build it, and those that are built.
 var _works_at: PackedVector2Array = []
 var _works: Array[Callable] = []
@@ -98,11 +109,12 @@ func _ready() -> void:
 	for shown: Node3D in [_still, _snow, _eyes]:
 		add_child(shown)
 	_eyes.near = 0.05
-	_eyes.far = 900.0
 	_eyes.fov = FirstPerson.SEES
 	_eyes.make_current()
+	_daylight.sees_by_day = SEES
 	_daylight.show_haze(true)
 	_daylight.show_time(TIME)
+	_eyes.far = _daylight.haze().y
 	_daylight.rotation_degrees.y = SUN_TURNS
 	_daylight.cast_shadows_up_to(130.0)
 	_plan_the_works()
@@ -111,6 +123,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_daylight.sees_by_day = Daylight.SEES_BY_DAY
 	_daylight.rotation_degrees.y = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -245,54 +258,99 @@ func _load_around(here: Vector2) -> void:
 		var made := walk.next_piece()
 		if made.is_empty():
 			break
-		if _from_piece(made.corner, here) <= KEEPS_WITHIN:
+		if _from_square(made.corner, IsthmusWalk.side(), here) <= KEEPS_WITHIN:
 			_add_piece(made)
+	var far := walk.next_far()
+	if not far.is_empty():
+		_add_far(far)
 	if not _to_build.is_empty():
 		var nearest: int = _to_build.pop_back()
 		_built[nearest] = _works[nearest].call()
 		_still.add_child(_built[nearest])
 
 
-func _from_piece(corner: Vector2i, here: Vector2) -> float:
-	return here.distance_to(Vector2(corner) + Vector2.ONE * IsthmusWalk.side() / 2.0)
+## How far off the middle of a square is.
+func _from_square(corner: Vector2i, side: int, here: Vector2) -> float:
+	return here.distance_to(Vector2(corner) + Vector2.ONE * side / 2.0)
 
 
 func _ask_for_ground(here: Vector2) -> void:
-	for corner in _pieces.keys():
-		if _from_piece(corner, here) > KEEPS_WITHIN:
-			_pieces[corner].queue_free()
-			_pieces.erase(corner)
 	var side := IsthmusWalk.side()
-	var first := Vector2i(((here - Vector2.ONE * LOADS_WITHIN) / side).floor()).max(Vector2i.ZERO)
-	var last := Vector2i(((here + Vector2.ONE * LOADS_WITHIN) / side).floor()).min(IsthmusWalk.size() / side - Vector2i.ONE)
+	_leave_behind(_pieces, side, here, KEEPS_WITHIN)
+	var is_on_the_map := func(corner: Vector2) -> bool: return Rect2i(Vector2i.ZERO, IsthmusWalk.size()).has_point(corner)
+	walk.ask_for(_missing(_pieces, side, here, LOADS_WITHIN, is_on_the_map), _colors)
+	var far_side := IsthmusWalk.far_side()
+	_leave_behind(_far, far_side, here, _far_within() + far_side)
+	walk.ask_for_far(_missing(_far, far_side, here, _far_within(), func(_corner: Vector2) -> bool: return true), _far_colors)
+
+
+## The far ground whose middle is this close is loaded, so that the haze hides everything before it ends.
+func _far_within() -> float:
+	return _daylight.haze().y + IsthmusWalk.far_side() / sqrt(2.0) + LOOKS_AFTER
+
+
+func _leave_behind(squares: Dictionary[Vector2i, MeshInstance3D], side: int, here: Vector2, kept_within: float) -> void:
+	for corner: Vector2i in squares.keys():
+		if _from_square(corner, side, here) > kept_within:
+			squares[corner].queue_free()
+			squares.erase(corner)
+
+
+## The corners of the squares around here that aren't there yet, the nearest first.
+func _missing(squares: Dictionary[Vector2i, MeshInstance3D], side: int, here: Vector2, within: float, belongs: Callable) -> PackedVector2Array:
+	var first := Vector2i(((here - Vector2.ONE * within) / side).floor())
+	var last := Vector2i(((here + Vector2.ONE * within) / side).floor())
 	var missing: Array[Vector2i] = []
 	for column in range(first.x, last.x + 1):
 		for row in range(first.y, last.y + 1):
 			var corner := Vector2i(column, row) * side
-			if corner not in _pieces and _from_piece(corner, here) <= LOADS_WITHIN:
+			if corner not in squares and _from_square(corner, side, here) <= within and belongs.call(Vector2(corner)):
 				missing.append(corner)
-	missing.sort_custom(func(one: Vector2i, other: Vector2i) -> bool: return _from_piece(one, here) < _from_piece(other, here))
+	missing.sort_custom(func(one: Vector2i, other: Vector2i) -> bool: return _from_square(one, side, here) < _from_square(other, side, here))
 	var corners: PackedVector2Array = []
 	for corner in missing:
 		corners.append(corner)
-	walk.ask_for(corners, _colors)
+	return corners
 
 
-func _add_piece(made: Dictionary) -> void:
-	var corner: Vector2i = made.corner
+## A square of ground where it belongs, without anything on it.
+func _ground(made: Dictionary, uvs: PackedVector2Array, indices: PackedInt32Array, material: Material) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = made.vertices
 	arrays[Mesh.ARRAY_NORMAL] = made.normals
-	arrays[Mesh.ARRAY_TEX_UV] = _uvs
-	arrays[Mesh.ARRAY_INDEX] = _indices
-	var ground := ArrayMesh.new()
-	ground.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	ground.surface_set_material(0, LandMesh.material(made.picture, _drifts))
-	var piece := MeshInstance3D.new()
-	piece.mesh = ground
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piece.position = _drawn(corner)
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	var ground := MeshInstance3D.new()
+	ground.mesh = mesh
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground.position = _drawn(made.corner)
+	return ground
+
+
+func _add_far(made: Dictionary) -> void:
+	var pixels := IsthmusWalk.far_pixels()
+	var picture := Image.create_from_data(pixels, pixels, false, Image.FORMAT_RGB8, made.picture)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://far_ground.gdshader")
+	material.set_shader_parameter("ground", ImageTexture.create_from_image(picture))
+	material.set_shader_parameter("drifts", _drifts)
+	# The pieces are there without a gap up to here, and there are none beyond the other.
+	var corner_away := IsthmusWalk.side() / sqrt(2.0) + LOOKS_AFTER
+	material.set_shader_parameter("sinks_within", LOADS_WITHIN - corner_away)
+	material.set_shader_parameter("rises_beyond", KEEPS_WITHIN + corner_away)
+	material.set_shader_parameter("sinks_by", FAR_SINKS_BY)
+	var far := _ground(made, _far_uvs, _far_indices, material)
+	_far[made.corner] = far
+	_still.add_child(far)
+
+
+func _add_piece(made: Dictionary) -> void:
+	var corner: Vector2i = made.corner
+	var piece := _ground(made, _uvs, _indices, LandMesh.material(made.picture, _drifts))
 	for index in _tree_models.size():
 		piece.add_child(_trees(index, made.pines if index >= 2 else made.spruces))
 	for house in walk.houses(corner, IsthmusWalk.side()):

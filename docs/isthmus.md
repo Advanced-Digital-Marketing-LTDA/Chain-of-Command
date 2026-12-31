@@ -25,7 +25,8 @@ The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and
 ## How the game uses it
 
 - **Size:** all of it is in the game and takes 7 MB. It is packed in squares of 2 km, which are unpacked when someone first comes near.
-- **Loading:** three threads prepare the ground in pieces of 100 m, the nearest first, up to 660 m around the player. Haze hides everything farther away. So there is no loading screen, even at 240 times the normal speed.
+- **Loading:** three threads prepare the ground in pieces of 100 m, the nearest first, up to 660 m around the player. So there is no loading screen, even at 240 times the normal speed.
+- **The view:** one sees 10 km on a clear day. Beyond 660 m the ground is drawn in simpler squares of 2 km: hills, woods as high as their trees, lakes and shores, without single trees, houses or roads. Haze closes the view at 11 km. Past the edge of the map, the ground goes on as in a mirror.
 - **Exact places:** everything is drawn from a point near the player. The point moves along once the player is 3.5 km from it.
 - **Marching:** a click on the big map, or the arrow keys and Enter, finds the fastest way on skis, along the roads where that is faster. Summa to Taipale takes 15 hours, which are 4 minutes at 240 times the normal speed.
 - Nobody walks through houses, bunkers or trees.

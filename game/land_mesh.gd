@@ -47,9 +47,8 @@ static func material(pixels: PackedByteArray, drifts: Texture2D) -> ShaderMateri
 	return snow
 
 
-## Where each corner of a piece is on its picture.
-static func uvs() -> PackedVector2Array:
-	var count := SIDE / APART + 1
+## Where each corner of a square of ground is on its picture, with so many heights on each side.
+static func uvs(count := SIDE / APART + 1) -> PackedVector2Array:
 	var places: PackedVector2Array = []
 	for north in count:
 		for east in count:
@@ -58,8 +57,7 @@ static func uvs() -> PackedVector2Array:
 
 
 ## The corners of its triangles.
-static func indices() -> PackedInt32Array:
-	var count := SIDE / APART + 1
+static func indices(count := SIDE / APART + 1) -> PackedInt32Array:
 	var corners: PackedInt32Array = []
 	for north in count - 1:
 		for east in count - 1:
