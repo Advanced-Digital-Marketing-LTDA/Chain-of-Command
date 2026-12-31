@@ -4,8 +4,8 @@
 use godot::prelude::*;
 use simulation::{
     Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
-    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side, SquadTask,
-    Task, Victory, What, Who,
+    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side,
+    SquadTask, Task, Victory, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -413,7 +413,10 @@ fn words(sector: &Sector, what: What) -> String {
                 Priority::Normal => "as usual",
                 Priority::Low => "last",
             };
-            format!("has the {} supplied {when}", name(sector, Who::Company(unit)))
+            format!(
+                "has the {} supplied {when}",
+                name(sector, Who::Company(unit))
+            )
         }
         What::Punishes(whom, punishment) => {
             let does = match punishment {
@@ -489,7 +492,9 @@ fn words(sector: &Sector, what: What) -> String {
         What::MurdersAnOwnMan => "one of them murders an own man".into(),
         What::LeaderFalls => "its leader falls".into(),
         What::SendsAPatrol(_) => "sends a Patrol to look {place}".into(),
-        What::PatrolRaids(group) => format!("its Patrol raids {}", name(sector, Who::Soviets(group))),
+        What::PatrolRaids(group) => {
+            format!("its Patrol raids {}", name(sector, Who::Soviets(group)))
+        }
         What::PatrolIsCaught(lost) => format!("its Patrol is caught and loses {}", men(lost)),
         What::GunsFire(_) => "the Finnish guns fire at the ground {place}".into(),
         What::TankGunFires => "its anti-tank gun fires".into(),

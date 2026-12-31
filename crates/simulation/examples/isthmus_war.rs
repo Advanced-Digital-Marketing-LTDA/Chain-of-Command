@@ -70,7 +70,12 @@ fn tells(sector: &Sector) -> String {
         sector.tanks_destroyed(),
         covering.count(),
         men,
-        sector.supply_report().map(|it| (it.trucks, it.men_waiting, it.short.len(), it.cut_off.len())),
+        sector.supply_report().map(|it| (
+            it.trucks,
+            it.men_waiting,
+            it.short.len(),
+            it.cut_off.len()
+        )),
     )
 }
 

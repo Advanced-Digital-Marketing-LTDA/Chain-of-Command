@@ -296,7 +296,10 @@ impl Sector {
             let at = Point::from(*place);
             let mut platoons = self.units.iter().flat_map(Unit::platoons);
             let is_there = platoons.any(|it| {
-                it.men > 0 && !it.flees && !it.is_fighting() && it.at.distance(at) <= LIGHT_IT_WITHIN
+                it.men > 0
+                    && !it.flees
+                    && !it.is_fighting()
+                    && it.at.distance(at) <= LIGHT_IT_WITHIN
             });
             if now < *from || !is_there {
                 return now < from + STILL_BURNS_IT;
@@ -401,7 +404,10 @@ mod tests {
     /// Everyone else is far away from this place.
     fn only_one_platoon_at(land: Land, at: Point, seed: u64) -> Sector {
         let mut sector = Sector::at(land, seed);
-        let nowhere = Point { east: 1.0, north: 1.0 };
+        let nowhere = Point {
+            east: 1.0,
+            north: 1.0,
+        };
         for unit in &mut sector.units {
             for platoon in &mut unit.platoons {
                 platoon.at = nowhere;

@@ -736,7 +736,11 @@ impl Sector {
         let chosen = self.convoys.stations[number(truck.side)];
         let is_chosen = |index: &usize| Some(self.convoys.depots[*index].at) == chosen;
         let station = held.iter().copied().find(is_chosen);
-        let nearest = || held.iter().copied().min_by(|a, b| away(a).total_cmp(&away(b)));
+        let nearest = || {
+            held.iter()
+                .copied()
+                .min_by(|a, b| away(a).total_cmp(&away(b)))
+        };
         let Some(depot) = station.or_else(nearest) else {
             return;
         };
@@ -896,7 +900,9 @@ impl Sector {
         let is_empty = it.men == 0 && it.goods.weight() - it.goods[Good::Fuel] < EMPTY;
         let chosen = self.convoys.stations[number(side)];
         let mut held = self.convoys.held_by(side, &self.holders).into_iter();
-        is_empty && Some(it.at) != chosen && held.any(|it| Some(self.convoys.depots[it].at) == chosen)
+        is_empty
+            && Some(it.at) != chosen
+            && held.any(|it| Some(self.convoys.depots[it].at) == chosen)
     }
 
     /// Returns whether there was anything to send.

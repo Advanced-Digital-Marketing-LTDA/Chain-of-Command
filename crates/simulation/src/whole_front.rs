@@ -13,7 +13,7 @@ use crate::crew::{Crew, Look, Shared};
 use crate::day::DAY;
 use crate::forts::forts_are_shared;
 use crate::high_command::HighCommand;
-use crate::long_war::{works_are_shared, stations_are_watched, who_arrives};
+use crate::long_war::{stations_are_watched, who_arrives, works_are_shared};
 use crate::points::Holders;
 use crate::war::steps_in;
 use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint};
@@ -382,7 +382,12 @@ impl PartialEq for WholeFront {
     fn eq(&self, other: &Self) -> bool {
         let both = self.all().into_iter().zip(other.all());
         (&self.lands, &self.rolls, self.next_meeting, &self.holders)
-            == (&other.lands, &other.rolls, other.next_meeting, &other.holders)
+            == (
+                &other.lands,
+                &other.rolls,
+                other.next_meeting,
+                &other.holders,
+            )
             && self.high_command == other.high_command
             && both
                 .into_iter()

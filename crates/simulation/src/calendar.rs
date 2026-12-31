@@ -281,7 +281,11 @@ impl Roll {
         let theirs = |leads: &str| Calendar::holder(&calendar.soviet_posts, leads, day);
         let now = |it: &Commander| theirs(&it.leads).unwrap_or_else(|| it.clone());
         let changes = calendar.soviet_sectors.iter().filter(|it| {
-            it.from <= day && it.against.iter().any(|division| division == land.division())
+            it.from <= day
+                && it
+                    .against
+                    .iter()
+                    .any(|division| division == land.division())
         });
         let mut commander = soviets.commander.as_ref().map(now);
         let mut soviets_above: Vec<_> = soviets.above.iter().map(now).collect();
@@ -346,7 +350,8 @@ impl Roll {
             };
         }
         let officers = &Calendar::get().invented_officers;
-        let number = later - career.next.len() + land.division().bytes().map(usize::from).sum::<usize>();
+        let number =
+            later - career.next.len() + land.division().bytes().map(usize::from).sum::<usize>();
         Commander {
             name: officers[number % officers.len()].clone(),
             leads,

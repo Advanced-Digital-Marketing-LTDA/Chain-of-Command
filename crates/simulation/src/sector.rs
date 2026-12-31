@@ -232,12 +232,15 @@ impl Mission {
     }
 
     pub(crate) fn shells(&self) -> usize {
-        self.its_fort().map_or(Self::SHELLS, |it| it.shells_a_mission)
+        self.its_fort()
+            .map_or(Self::SHELLS, |it| it.shells_a_mission)
     }
 
     /// As many shells of the usual weight kill on as much ground as these do.
     fn weight(&self) -> f32 {
-        let each = self.its_fort().map_or(1.0, |it| (it.shell_kg / A_SHELL_WEIGHS).powf(2.0 / 3.0));
+        let each = self
+            .its_fort()
+            .map_or(1.0, |it| (it.shell_kg / A_SHELL_WEIGHS).powf(2.0 / 3.0));
         self.shells() as f32 * each
     }
 
@@ -598,7 +601,11 @@ impl Sector {
         let new = above.filter(|(number, it)| is_new((it, before.above.get(*number))));
         let new: Vec<usize> = new.map(|(number, _)| number).collect();
         for number in new {
-            self.happens(Who::Above(number), What::ReplacementArrives, because.clone());
+            self.happens(
+                Who::Above(number),
+                What::ReplacementArrives,
+                because.clone(),
+            );
         }
         if let Some(commander) = &self.roll.soviets
             && is_new((commander, before.soviets.as_ref()))

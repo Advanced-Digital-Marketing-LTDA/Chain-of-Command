@@ -8,8 +8,8 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-use crate::isthmus_war::Arrival;
 use crate::front_line::FrontLine;
+use crate::isthmus_war::Arrival;
 use crate::tactics::Mastery;
 use crate::{Place, StrategicPoint, Terrain};
 

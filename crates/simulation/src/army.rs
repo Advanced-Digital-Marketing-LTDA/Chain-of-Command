@@ -144,7 +144,8 @@ impl Army {
 
     /// How many are missing whom nobody has replaced and nobody is on the way for.
     pub fn lacks(&self) -> usize {
-        self.losses().saturating_sub(self.replaced + self.replacements.waiting())
+        self.losses()
+            .saturating_sub(self.replaced + self.replacements.waiting())
     }
 
     /// Those above send these for the fallen. They arrive tonight.

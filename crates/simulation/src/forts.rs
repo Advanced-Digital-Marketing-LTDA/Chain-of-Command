@@ -48,7 +48,10 @@ impl Battery {
     fn can_fire_at(&self, at: Place, now: u64) -> bool {
         let fort = self.fort();
         let away = Point::from(fort.at).distance(at.into());
-        self.is_held && self.shells >= fort.shells_a_mission && now >= self.free_at && away <= fort.reach
+        self.is_held
+            && self.shells >= fort.shells_a_mission
+            && now >= self.free_at
+            && away <= fort.reach
     }
 }
 
@@ -103,7 +106,12 @@ pub(crate) fn forts_are_shared(sectors: &mut [&mut Sector]) {
             let own = points.find(|(point, _)| point.name == fort.point);
             own.expect("the fort is at a Strategic Point").1 == Side::Finns
         });
-        let all = || sectors.iter().flat_map(|it| &it.forts).filter(|it| it.fort == number);
+        let all = || {
+            sectors
+                .iter()
+                .flat_map(|it| &it.forts)
+                .filter(|it| it.fort == number)
+        };
         let fired: usize = all().map(|it| it.fired).sum();
         let free_at = all().map(|it| it.free_at).max();
         for sector in sectors.iter_mut() {

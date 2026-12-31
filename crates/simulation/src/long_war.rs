@@ -105,7 +105,13 @@ pub(crate) fn camps(land: Land, at: Point, count: usize, now: u64) -> Vec<Place>
 
 /// Everyone in the middle of these men.
 fn middle(men: impl Iterator<Item = Point>) -> Option<Point> {
-    let (mut all, mut count) = (Point { east: 0.0, north: 0.0 }, 0.0);
+    let (mut all, mut count) = (
+        Point {
+            east: 0.0,
+            north: 0.0,
+        },
+        0.0,
+    );
     for at in men {
         all.east += at.east;
         all.north += at.north;
@@ -162,7 +168,9 @@ impl Sector {
 
     /// How many new men it can still use for its companies.
     fn lacks(&self) -> usize {
-        let lacks = self.companies_left().map(|unit| MEN.saturating_sub(unit.everyone()));
+        let lacks = self
+            .companies_left()
+            .map(|unit| MEN.saturating_sub(unit.everyone()));
         let lacks: usize = lacks.sum();
         lacks.saturating_sub(self.replacements.waiting() + self.convoys.new_men())
     }
@@ -273,7 +281,10 @@ fn tanks_arrive(day: Day, sectors: &mut [&mut Sector]) {
         let sector = &mut *sectors[with];
         let place = sector.land.points.iter().find(|it| it.name == arrival.at);
         let place = Point::from(place.expect("it is a Strategic Point there").place);
-        let held = sector.holders.each().filter(|(_, side)| *side == Side::Finns);
+        let held = sector
+            .holders
+            .each()
+            .filter(|(_, side)| *side == Side::Finns);
         let held = nearest(place, held.map(|(point, _)| point.place.into()));
         let at = held.unwrap_or_else(|| sector.land.ground.headquarters.into());
         sector.is_lent_tanks(arrival.tanks, at.into());
@@ -332,8 +343,9 @@ fn stations_are_chosen(sectors: &mut [&mut Sector]) {
             let men = match side {
                 Side::Finns => middle(sector.companies_at())
                     .unwrap_or_else(|| sector.land.ground.headquarters.into()),
-                Side::Soviets => (sector.army.middle())
-                    .unwrap_or_else(|| sector.land.soviets.bases[0].into()),
+                Side::Soviets => {
+                    (sector.army.middle()).unwrap_or_else(|| sector.land.soviets.bases[0].into())
+                }
             };
             let nearest = nearest(men, all.iter().copied());
             // The Staff doesn't move everything for a few metres.
@@ -355,10 +367,12 @@ pub(crate) fn stations_are_watched(sectors: &mut [&mut Sector]) {
     let finns: Vec<Point> = held(Side::Finns).collect();
     let soviets: Vec<Point> = held(Side::Soviets).collect();
     for sector in sectors.iter_mut() {
-        sector.convoys.other_stations_are_held(|side, at| match side {
-            Side::Finns => finns.contains(&at),
-            Side::Soviets => soviets.contains(&at),
-        });
+        sector
+            .convoys
+            .other_stations_are_held(|side, at| match side {
+                Side::Finns => finns.contains(&at),
+                Side::Soviets => soviets.contains(&at),
+            });
     }
 }
 
@@ -368,8 +382,14 @@ pub(crate) fn works_are_shared(sectors: &mut [&mut Sector]) {
         sectors.iter().map(|it| it.fieldworks.count()).collect()
     };
     let known = counts(sectors);
-    let Some(most) = known.iter().max() else { return };
-    if known.iter().all(|it| it == most) && sectors.windows(2).all(|two| two[0].fieldworks.is_as(&two[1].fieldworks)) {
+    let Some(most) = known.iter().max() else {
+        return;
+    };
+    if known.iter().all(|it| it == most)
+        && sectors
+            .windows(2)
+            .all(|two| two[0].fieldworks.is_as(&two[1].fieldworks))
+    {
         return;
     }
     let mut all = sectors[0].fieldworks.clone();
@@ -383,7 +403,11 @@ pub(crate) fn works_are_shared(sectors: &mut [&mut Sector]) {
 
 /// The divisions that arrive this midnight, wherever they can. One that finds no place waits for the next.
 pub(crate) fn who_arrives(now: u64, sectors: &[&Sector], random: &mut SeededRandom) -> Vec<Sector> {
-    let is_there = |land: &Land| sectors.iter().any(|it| it.land.division() == land.division());
+    let is_there = |land: &Land| {
+        sectors
+            .iter()
+            .any(|it| it.land.division() == land.division())
+    };
     if !now.is_multiple_of(DAY) || !Land::isthmus().iter().all(is_there) {
         return Vec::new();
     }
@@ -454,8 +478,11 @@ pub(crate) fn refits_go_on(
         if !sectors[broken].is_broken() {
             sectors[broken].asks_for_relief = false;
         }
-        let is_busy =
-            |number: usize| refits.iter().any(|it| [it.broken, it.relief].contains(&number));
+        let is_busy = |number: usize| {
+            refits
+                .iter()
+                .any(|it| [it.broken, it.relief].contains(&number))
+        };
         if !sectors[broken].asks_for_relief || is_busy(broken) {
             continue;
         }
@@ -534,7 +561,10 @@ impl Refit {
     ) -> [(usize, (Goal, Reason)); 2] {
         let (goal, reason) = plans[self.broken];
         let relieves = match goal {
-            Goal::Hold(line) => (Goal::Relieve(sectors[self.broken].land.at_line(line)), Reason::OneIsBroken),
+            Goal::Hold(line) => (
+                Goal::Relieve(sectors[self.broken].land.at_line(line)),
+                Reason::OneIsBroken,
+            ),
             _ => (goal, reason),
         };
         let its = match self.stage {
@@ -555,7 +585,6 @@ fn fills_up_at(broken: &Sector, sectors: &[&mut Sector]) -> Option<Place> {
     };
     nearest(from, all.filter(is_behind)).map(Place::from)
 }
-
 
 #[cfg(test)]
 mod tests {

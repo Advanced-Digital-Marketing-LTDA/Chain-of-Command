@@ -121,7 +121,10 @@ impl General {
         for unit in 0..sector.units().len() {
             sector.command(SectorCommand::Prioritise(unit, Priority::Normal));
         }
-        if sector.is_broken() && !sector.asks_for_relief() && !matches!(sector.goal(), Some(Goal::FillUp(_))) {
+        if sector.is_broken()
+            && !sector.asks_for_relief()
+            && !matches!(sector.goal(), Some(Goal::FillUp(_)))
+        {
             sector.command(SectorCommand::AskForRelief);
         }
         self.removes_commanders(sector);
@@ -198,7 +201,11 @@ impl General {
         );
         let units = sector.units().iter().enumerate();
         // The enemy finds no houses to warm themselves in.
-        let leaves = if goes_back { sector.villages_before(land) } else { Vec::new() };
+        let leaves = if goes_back {
+            sector.villages_before(land)
+        } else {
+            Vec::new()
+        };
         let mut free: Vec<(usize, Place)> = units
             .filter(|(_, unit)| !unit.is_manual && (goes_back || !unit.is_covering()))
             .filter_map(|(number, unit)| Some((number, middle(&unit.believed_at(now))?)))

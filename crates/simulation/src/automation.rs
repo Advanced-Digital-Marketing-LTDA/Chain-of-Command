@@ -209,7 +209,7 @@ impl Front {
 
     /// Everyone who leads on the front, each with everyone above them. Whoever is above comes first.
     pub fn everyone_who_leads(&self) -> Vec<Chain> {
-                let mut everyone: Vec<Chain> = Vec::new();
+        let mut everyone: Vec<Chain> = Vec::new();
         for (number, roll) in self.rolls().iter().enumerate() {
             let above = roll.chain_above();
             for length in 1..=above.len() {
@@ -219,10 +219,7 @@ impl Front {
             }
             let mut below = vec![roll.chain(number)];
             for (rung, many) in [
-                (
-                    Leader::Company as fn(usize) -> Leader,
-                    roll.companies(),
-                ),
+                (Leader::Company as fn(usize) -> Leader, roll.companies()),
                 (Leader::Platoon, PLATOONS),
                 (Leader::Squad, SQUADS),
             ] {

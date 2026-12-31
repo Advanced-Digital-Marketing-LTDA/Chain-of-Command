@@ -246,12 +246,7 @@ impl Sector {
         let lines: Vec<Line> = self.land.lines().iter().map(|land| land.line()).collect();
         let holds = lines.iter().position(|line| *line == self.land.line());
         Situation {
-            under: self
-                .roll
-                .above
-                .iter()
-                .map(|it| it.leads.clone())
-                .collect(),
+            under: self.roll.above.iter().map(|it| it.leads.clone()).collect(),
             holds: holds.expect("it is one of them"),
             lines,
             pressure: soviets / finns.max(1) as f32,
@@ -413,9 +408,8 @@ impl HighCommand {
             }
         }
         for (number, sector) in sectors.iter_mut().enumerate() {
-            let is_main = |it: &usize| {
-                efforts[*it] == Some(Effort::Main) && armies[*it] == armies[number]
-            };
+            let is_main =
+                |it: &usize| efforts[*it] == Some(Effort::Main) && armies[*it] == armies[number];
             let Some(main) = (0..efforts.len()).find(is_main) else {
                 continue;
             };

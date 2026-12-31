@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Mission, Order, Point, SectorCommand, Side,
-    StrategicPoint, Strength, Task, Temperament, Unit, Victory,
+    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Mission, Order, Point,
+    SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit, Victory,
 };
 
 use crate::map::{place, vector};

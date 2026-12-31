@@ -214,8 +214,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::war::steps_in;
     use crate::SectorCommand;
+    use crate::war::steps_in;
 
     const MINUTE: u64 = steps_in(60);
 

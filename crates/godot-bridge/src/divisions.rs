@@ -76,7 +76,8 @@ impl WarSession {
     #[func]
     fn company_names(&self) -> PackedStringArray {
         let sector = self.session.sector();
-        let names = (0..sector.units().len()).map(|unit| company(sector.land(), sector.roll(), unit));
+        let names =
+            (0..sector.units().len()).map(|unit| company(sector.land(), sector.roll(), unit));
         names.map(|name| GString::from(&name)).collect()
     }
 

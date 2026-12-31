@@ -431,13 +431,17 @@ fn by_the_roads(line: impl Iterator<Item = Point>, guns: usize) -> Vec<Place> {
 static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
     let war: War = serde_json::from_str(FILE).expect("the file is in order");
     let midnight = war.first_midnight;
-    let divisions = war.divisions.into_iter().chain(war.later).map(|mut division| {
-        if division.soviets.commander.is_some() {
-            division.soviets.above = vec![war.soviet_army.clone()];
-            division.soviets.goal = Some(war.soviet_goal);
-        }
-        division
-    });
+    let divisions = war
+        .divisions
+        .into_iter()
+        .chain(war.later)
+        .map(|mut division| {
+            if division.soviets.commander.is_some() {
+                division.soviets.above = vec![war.soviet_army.clone()];
+                division.soviets.goal = Some(war.soviet_goal);
+            }
+            division
+        });
     let lines = |division: Division| division.settings(midnight).into_iter().map(Land::of);
     divisions
         .map(|division| lines(division).collect())
