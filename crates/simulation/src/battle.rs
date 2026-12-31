@@ -4153,6 +4153,21 @@ mod tests {
             }
         }
 
+        /// A man who joins the platoon is one more, and is where he comes from.
+        #[test]
+        fn whoever_joins_the_platoon_is_there_as_one_more(
+            (seed, squad) in (0..64_u64, 0..3_usize),
+            (x, z) in (-40.0..40.0_f32, 0.0..60.0_f32),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = quiet_platoon(random);
+            let before: Vec<Spot> = battle.fighters.iter().map(|man| man.spot).collect();
+            battle.man_joins(Role::Finn(squad), Spot::new(x, z), Morale::usual(50, 1.0), random);
+            let (new, others) = battle.fighters.split_last().expect("he is there");
+            proptest::prop_assert!(others.iter().map(|man| man.spot).eq(before));
+            proptest::prop_assert_eq!((new.role, new.spot), (Role::Finn(squad), Spot::new(x, z)));
+        }
+
         /// Whoever attacks and is further on already has come closer by just as much, men and tanks alike,
         /// and only those who are left still come.
         #[test]
