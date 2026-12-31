@@ -101,49 +101,6 @@ fn tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire() {
     assert!(waited >= 3 * never_waited, "{waited} {never_waited}");
 }
 
-#[test]
-fn squads_that_keep_down_hold_their_fire() {
-    let mut quiet = 0;
-    for mut war in first_attacks(24) {
-        keep_down(&mut war, true);
-        assert!((0..war.battle().squads()).all(|squad| war.battle().is_down(squad)));
-        let before = war.battle().soviet_losses();
-        // Whoever comes closer than this has found them, and they defend themselves.
-        let mut are_found = false;
-        for _ in 0..MINUTE {
-            war.step();
-            let men = war.battle().fighters();
-            let standing = |man: &&Fighter| !man.fallen;
-            let ours = men
-                .iter()
-                .filter(standing)
-                .filter(|man| !man.role.is_soviet());
-            let theirs = men
-                .iter()
-                .filter(standing)
-                .filter(|man| man.role.is_soviet());
-            are_found |= theirs.clone().any(|soviet| {
-                let mut ours = ours.clone();
-                ours.any(|man| man.spot.distance(soviet.spot) <= 25.0)
-            });
-        }
-        // A shell can kill the leader, and then the squads decide for themselves.
-        if war.battle().leader().fallen || are_found {
-            continue;
-        }
-        quiet += 1;
-        assert_eq!(war.battle().soviet_losses(), before);
-        keep_down(&mut war, false);
-        play(&mut war, 2 * MINUTE);
-        assert!(war.battle().soviet_losses() > before);
-        // There is no squad 9.
-        let same = war.clone();
-        war.command(Command::KeepDown(9, true));
-        assert_eq!(war, same);
-    }
-    assert!(quiet >= 6, "{quiet}");
-}
-
 /// Whether the Platoon Leader gets through the first minutes of these attacks on open ground.
 fn leader_survives(squads_down: usize, shoots: bool) -> usize {
     let through = |mut war: War| {
@@ -204,7 +161,7 @@ fn attackers_only_go_through_gaps_in_the_barbed_wire() {
 #[test]
 fn attackers_near_a_gap_head_for_it() {
     let (mut steered, mut elsewhere) = (0, 0);
-    for mut war in first_attacks(12) {
+    for mut war in first_attacks(36) {
         keep_down(&mut war, true);
         for _ in 0..3 * MINUTE {
             war.step();

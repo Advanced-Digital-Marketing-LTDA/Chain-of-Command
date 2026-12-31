@@ -20,7 +20,7 @@ use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Battle, CantHunt, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches,
-    Ending, Fighter, Harshness, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp,
+    Ending, Fighter, Harshness, HitBy, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp,
     Relations, Report, Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank,
     TankState, Task, War, Works,
 };
@@ -950,7 +950,12 @@ fn alert_name(alert: Alert) -> GString {
         Alert::SquadRan => "squad_ran",
         Alert::CaughtLying => "caught_lying",
         Alert::LeaderFell => "leader_fell",
-        Alert::Replaced => "replaced",
+        Alert::Replaced(None) => "replaced",
+        Alert::Replaced(Some(HitBy::Bullet)) => "replaced_by_bullet",
+        Alert::Replaced(Some(HitBy::Shell)) => "replaced_by_shell",
+        Alert::Replaced(Some(HitBy::Grenade)) => "replaced_by_grenade",
+        Alert::Replaced(Some(HitBy::Hand)) => "replaced_by_hand",
+        Alert::ShotAt => "shot_at",
         Alert::PlatoonLeaderFell => "platoon_leader_fell",
         Alert::HelpArrived => "help_arrived",
         Alert::NewMenArrived => "new_men_arrived",

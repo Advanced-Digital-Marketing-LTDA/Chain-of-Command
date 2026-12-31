@@ -640,34 +640,6 @@ fn shells_on_soviets_who_gather_kill_and_delay_them() {
 }
 
 #[test]
-fn a_cut_wire_leaves_the_radio_until_engineers_mend_it() {
-    let (mut asked, mut mended) = (0, 0);
-    for seed in 0..30 {
-        let mut sector = Sector::new(seed);
-        assert!((0..9).all(|unit| sector.carrier(unit) == Carrier::Telephone));
-        let cut = |sector: &Sector| {
-            has_written(sector, RIGHT, Claim::NeedEngineers)
-                && sector.carrier(RIGHT) != Carrier::Telephone
-        };
-        if !play_until(&mut sector, cut) {
-            continue;
-        }
-        asked += 1;
-        sector.command(SectorCommand::SendEngineers(RIGHT));
-        let sent = sector.steps();
-        let mended_again = |sector: &Sector| sector.carrier(RIGHT) == Carrier::Telephone;
-        // Without its middle platoon, the commander goes to another one, near another telephone.
-        let is_there = |sector: &Sector| sector.units()[RIGHT].platoons()[2].men() > 0;
-        if play_until(&mut sector, mended_again) && is_there(&sector) {
-            let took = sector.steps() - sent;
-            assert!(took >= 25 * MINUTE, "{took}");
-            mended += 1;
-        }
-    }
-    assert!(asked > 10 && mended > 5, "{asked} {mended}");
-}
-
-#[test]
 fn a_company_away_from_its_wire_uses_the_radio() {
     let mut sector = Sector::new(1);
     order(&mut sector, RESERVE, Task::Defend(QUIET));

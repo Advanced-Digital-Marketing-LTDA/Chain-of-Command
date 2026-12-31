@@ -679,21 +679,28 @@ impl Terrain {
         self.route_around(from, to, mover, now, |_| false)
     }
 
-    /// Whether men can stand here and get away again.
-    fn is_firm(&self, square: usize, now: u64) -> bool {
-        let is_ice = self.known.grounds[square] == Ground::Ice;
+    /// Whether they can stand here and get away again. Only some have bridges, so for the others even a narrow
+    /// river is no place to go to.
+    fn is_firm(&self, square: usize, mover: Mover, now: u64) -> bool {
         let bears = |water: Water| water.bears(now) > Ice::None;
-        if is_ice {
-            return self.water_in(square).is_none_or(bears);
+        let is_bridged = mover.has_bridges() && self.known.grounds[square] != Ground::Ice;
+        if !is_bridged && !self.water_in(square).is_none_or(bears) {
+            return false;
         }
         let mainland = &self.known.mainland;
-        mainland.is_empty() || mainland[square]
+        self.known.grounds[square] == Ground::Ice || mainland.is_empty() || mainland[square]
     }
 
-    /// The nearest place to this one that bears men now. Nobody goes to an island.
+    /// The nearest place to this one that bears anyone on foot now, with or without bridges. Nobody goes to
+    /// an island.
     pub(crate) fn shore(&self, point: Point, now: u64) -> Point {
+        self.shore_for(point, Mover::Foot, now)
+    }
+
+    /// The same for someone who may have bridges.
+    fn shore_for(&self, point: Point, mover: Mover, now: u64) -> Point {
         let point = self.within(point);
-        if self.is_firm(self.known.squares.square_at(point), now) {
+        if self.is_firm(self.known.squares.square_at(point), mover, now) {
             return point;
         }
         let squares = self.known.squares;
@@ -709,7 +716,7 @@ impl Terrain {
                 return squares.middle_of(square);
             }
             let edge = window.edge().map(|it| window.on_the_map(squares, it));
-            let dry = edge.filter(|it| self.is_firm(*it, now));
+            let dry = edge.filter(|it| self.is_firm(*it, mover, now));
             let nearest = dry
                 .map(|it| (it, away(&it)))
                 .chain(found)
@@ -722,7 +729,7 @@ impl Terrain {
     /// The way for men, or none at all if they can't get there. Whoever is sent onto open water only goes
     /// as far as the shore.
     pub(crate) fn way_for_men(&self, from: Point, to: Point, mover: Mover, now: u64) -> Vec<Point> {
-        let way = self.route(from, self.shore(to, now), mover, now);
+        let way = self.route(from, self.shore_for(to, mover, now), mover, now);
         way.unwrap_or_default()
     }
 
@@ -1374,6 +1381,24 @@ mod tests {
             let to = close_to(from, aside);
             let is_there = |mover| ground.route(from, to, mover, day * DAY).is_some();
             prop_assert!(!is_there(Mover::Foot) || is_there(Mover::Skis));
+        }
+
+        #[test]
+        fn whoever_has_bridges_is_sent_at_least_as_close_as_whoever_has_none(
+            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH, day in 0..90_u64,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let at = Point::from(Place { east, north });
+            let sent = |mover| ground.shore_for(at, mover, day * DAY);
+            let away = |mover| sent(mover).distance(at);
+            prop_assert!(away(Mover::Skis) <= away(Mover::Foot));
+            // A bridge is a place to go to, but open water isn't.
+            let square = ground.known.squares.square_at(at);
+            let is_on_a_bridge = ground.known.grounds[square] != Ground::Ice
+                && ground.water_in(square).is_some()
+                && (ground.known.mainland.is_empty() || ground.known.mainland[square]);
+            prop_assert!(!is_on_a_bridge || sent(Mover::Skis) == at);
+            prop_assert!(!ground.is_open_water(sent(Mover::Skis), day * DAY));
         }
 
         #[test]

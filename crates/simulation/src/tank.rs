@@ -39,10 +39,18 @@ const FINDS_HIDDEN_WITHIN: f32 = 10.0;
 const BLIND_WITHIN: f32 = 6.0;
 pub(crate) const GUN_AIM: f32 = 0.13;
 pub(crate) const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
+/// How long the crew takes to see where the enemy is and to turn its guns on him, once it hasn't seen
+/// anyone for this long.
+const REACTS_IN: RangeInclusive<u64> = steps_in(2)..=steps_in(8);
+const ON_GUARD_FOR: u64 = steps_in(60);
 const CANNON_AIM: f32 = 0.2;
 pub(crate) const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
 /// Its shells fall this far from the man they are aimed at, at most.
 pub(crate) const CANNON_MISSES_BY: f32 = 7.0;
+/// The first shell falls so many times further away. Then the crew has the range of everyone who is this
+/// close to where it aimed, in metres.
+const WITHOUT_THE_RANGE: f32 = 3.0;
+const HAS_THE_RANGE_WITHIN: f32 = 30.0;
 /// How far a 45 mm shell throws its splinters, compared with one of 76 mm.
 pub(crate) const SMALL_SHELL: f32 = 0.6;
 /// Every so many tanks one is a T-28 of the heavy brigade.
@@ -83,6 +91,10 @@ pub struct Tank {
     gun_ready_at: u64,
     hull_gun_ready_at: u64,
     cannon_ready_at: u64,
+    /// So long its crew is ready for whoever turns up.
+    on_guard_until: u64,
+    /// Where it aimed its last shell at men.
+    has_the_range_of: Option<Spot>,
 }
 
 /// The tanks of both sides. Each has a cannon with a machine gun beside it in the
@@ -155,6 +167,8 @@ impl Tank {
             gun_ready_at: now,
             hull_gun_ready_at: now,
             cannon_ready_at: now,
+            on_guard_until: 0,
+            has_the_range_of: None,
         }
     }
 
@@ -179,10 +193,47 @@ impl Tank {
         }
     }
 
+    /// Its crew has just seen enemies.
+    #[cfg(test)]
+    pub(crate) fn with_a_crew_on_guard(self) -> Self {
+        Self {
+            on_guard_until: u64::MAX,
+            ..self
+        }
+    }
+
     /// Its cannon isn't ready the moment it gets here.
     pub(crate) fn still_loads(mut self, now: u64, random: &mut SeededRandom) -> Self {
         self.cannon_ready_at = now + random.pick(0..=*CANNON_RELOAD.end());
         self
+    }
+
+    /// The crew has someone to shoot at. Returns whether it is ready for that, because nobody shoots the
+    /// moment enemies turn up.
+    fn is_on_guard(&mut self, now: u64, random: &mut SeededRandom) -> bool {
+        let is_ready = now < self.on_guard_until;
+        self.on_guard_until = now + ON_GUARD_FOR;
+        if !is_ready {
+            let reacts_at = now + random.pick(REACTS_IN);
+            for ready_at in [
+                &mut self.gun_ready_at,
+                &mut self.hull_gun_ready_at,
+                &mut self.cannon_ready_at,
+            ] {
+                *ready_at = reacts_at.max(*ready_at);
+            }
+        }
+        is_ready
+    }
+
+    /// How far to each side its next shell can fall from men who are there.
+    fn misses_by(&self, at: Spot) -> f32 {
+        let has_the_range = |last: Spot| last.distance(at) <= HAS_THE_RANGE_WITHIN;
+        if self.has_the_range_of.is_some_and(has_the_range) {
+            CANNON_MISSES_BY
+        } else {
+            CANNON_MISSES_BY * WITHOUT_THE_RANGE
+        }
     }
 
     /// Goes on from the same place on another piece of ground.
@@ -190,6 +241,7 @@ impl Tank {
         self.was = from.moved(self.was, to);
         self.spot = from.moved(self.spot, to);
         self.goal = from.moved(self.goal, to);
+        self.has_the_range_of = self.has_the_range_of.map(|spot| from.moved(spot, to));
         self.heading += from.turn() - to.turn();
         self.turret += from.turn() - to.turn();
     }
@@ -406,6 +458,14 @@ impl Battle {
                     && self.has_a_clear_shot(&muzzle, spot)
             };
             let stranger = self.nearest_stranger(is_soviet, tank.spot, in_reach);
+            let close = target.map(|(target, _)| self.fighters[target].spot);
+            let is_calm = now >= tank.on_guard_until;
+            let is_anyone_there = target.is_some()
+                || stranger.is_some()
+                || is_calm && self.cannon_target(&tank, None, now).is_some();
+            if is_anyone_there && !self.tanks[index].is_on_guard(now, random) {
+                continue;
+            }
             if let Some((stranger, _)) = stranger.filter(|_| target.is_none())
                 && tank.gun_ready_at <= now
             {
@@ -432,10 +492,10 @@ impl Battle {
             if tank.cannon_ready_at > now {
                 continue;
             }
-            let target = target.map(|(target, _)| self.fighters[target].spot);
-            let Some((at, what)) = self.cannon_target(&tank, target, now) else {
+            let Some((at, what)) = self.cannon_target(&tank, close, now) else {
                 continue;
             };
+            self.tanks[index].on_guard_until = now + ON_GUARD_FOR;
             let takes = takes_longer(tank.spot.distance(at)) * random.pick(CANNON_RELOAD) as f32;
             self.tanks[index].cannon_ready_at = now + takes as u64;
             self.tanks[index].turret = tank.spot.heading_to(at);
@@ -460,7 +520,10 @@ impl Battle {
                 CannonTarget::Bunker(bunker) => {
                     self.shell_bunker(tank.spot, bunker, now, random, events);
                 }
-                CannonTarget::Men => self.shell_men(&tank, at, now, random),
+                CannonTarget::Men => {
+                    self.shell_men(&tank, at, now, random);
+                    self.tanks[index].has_the_range_of = Some(at);
+                }
             }
         }
     }
@@ -551,7 +614,7 @@ impl Battle {
     /// A shell from its cannon lands close to where it was aimed. Like any other shell, it hits whoever
     /// is there, also its own side.
     fn shell_men(&mut self, tank: &Tank, at: Spot, now: u64, random: &mut SeededRandom) {
-        let falls = (CANNON_MISSES_BY, tank.model.throws());
+        let falls = (tank.misses_by(at), tank.model.throws());
         self.fires_a_shell((tank.spot, at), falls, now, random);
     }
 
@@ -897,6 +960,7 @@ mod tests {
                 let mut battle = Battle::new(random);
                 let mut tank = Tank::new(0.0, 0);
                 tank.model = model;
+                tank.has_the_range_of = Some(Spot::new(0.0, LINE));
                 for _ in 0..10 {
                     battle.shell_men(&tank, Spot::new(0.0, LINE), 0, random);
                 }
@@ -971,6 +1035,8 @@ mod tests {
         (-1_200.0..1_200.0_f32, -1_200.0..1_200.0_f32).prop_map(|(x, z)| Spot::new(x, z))
     }
 
+    const FAR: Spot = Spot::new(0.0, 5_000.0);
+
     proptest! {
         /// The nearest enemy tank in sight comes before any gun, man or bunker, for both sides.
         #[test]
@@ -1008,6 +1074,90 @@ mod tests {
             if let Some((_, CannonTarget::Gun | CannonTarget::FarGun(_))) = target {
                 prop_assert!(ours.side() == Side::Soviets);
             }
+        }
+
+        #[test]
+        fn nobody_in_a_tank_shoots_the_moment_an_enemy_turns_up(
+            model in model(), away in 10.0..80.0_f32, calm in 0..2 * ON_GUARD_FOR, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = Battle::new(random);
+            battle.fighters.truncate(1);
+            let man = Spot::new(0.0, 0.0);
+            let side = if model.side() == Side::Soviets { Role::Finn(0) } else { Role::Soviet(0) };
+            battle.fighters[0] = Fighter::new(side, man, 0);
+            let mut tank = Tank::that_stays(Spot::new(0.0, -away), 0);
+            tank.model = model;
+            // Without men around it, the crew sees less.
+            tank.spot.z = tank.spot.z.max(1.0 - SEES_ALONE_WITHIN);
+            battle.tanks = vec![tank];
+            let first_shot = |battle: &mut Battle, from: u64, random: &mut SeededRandom| {
+                battle.shots.clear();
+                (from..from + ON_GUARD_FOR).find(|now| {
+                    battle.fighters[0] = Fighter::new(side, man, 0);
+                    battle.tanks_shoot(*now, random, &mut Vec::new());
+                    !battle.shots.is_empty() || battle.bullets_in_the_air() > 0
+                })
+            };
+            let begins = first_shot(&mut battle, NOON, random).expect("it shoots in the end");
+            prop_assert!(REACTS_IN.contains(&(begins - NOON)), "{}", begins - NOON);
+            // Whoever comes back soon finds the crew ready for him.
+            let again = begins + calm;
+            battle.tanks[0].on_guard_until = begins + ON_GUARD_FOR;
+            (battle.tanks[0].gun_ready_at, battle.tanks[0].cannon_ready_at) = (0, 0);
+            battle.bullets.clear();
+            let next = first_shot(&mut battle, again, random).expect("it shoots again");
+            prop_assert_eq!(next == again, calm < ON_GUARD_FOR);
+        }
+
+        #[test]
+        fn a_crew_has_the_range_of_whoever_it_has_shelled(
+            model in model(), away in 8.0..24.0_f32, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = Battle::new(random);
+            battle.fighters.truncate(1);
+            let man = Spot::new(0.0, 0.0);
+            let side = if model.side() == Side::Soviets { Role::Finn(0) } else { Role::Soviet(0) };
+            let mut tank = Tank::that_stays(Spot::new(0.0, -away), 0);
+            tank.model = model;
+            battle.tanks = vec![tank];
+            let mut has_shelled = false;
+            for now in NOON..NOON + 2 * ON_GUARD_FOR {
+                battle.shots.clear();
+                battle.fighters[0] = Fighter::new(side, man, 0);
+                battle.tanks_shoot(now, random, &mut Vec::new());
+                has_shelled |= battle.shots.iter().any(|shot| shot.weapon == Weapon::Cannon);
+                let has_the_range = battle.tanks[0].misses_by(man) < battle.tanks[0].misses_by(FAR);
+                prop_assert_eq!(has_the_range, has_shelled);
+            }
+            prop_assert!(has_shelled);
+        }
+
+        #[test]
+        fn the_first_shell_at_someone_falls_further_away_than_the_next(
+            model in model(), away in 100.0..900.0_f32, moves in 0.0..100.0_f32, seed: u64,
+        ) {
+            let furthest = |tank: &Tank, at: Spot| {
+                let random = &mut SeededRandom::new(seed);
+                let mut battle = Battle::new(random);
+                for _ in 0..40 {
+                    battle.shell_men(tank, at, NOON, random);
+                }
+                let off = battle.shots.iter().map(|shot| (shot.to.x - at.x).abs().max((shot.to.z - at.z).abs()));
+                off.fold(0.0, f32::max)
+            };
+            let mut tank = Tank::that_stays(Spot::new(0.0, -away), 0);
+            tank.model = model;
+            let there = Spot::new(0.0, 0.0);
+            let first = furthest(&tank, there);
+            tank.has_the_range_of = Some(there);
+            let next = furthest(&tank, there);
+            prop_assert!(first > 2.0 * next, "{} {}", first, next);
+            // Someone who goes a bit further is still in range.
+            let moved = Spot::new(moves, 0.0);
+            let is_in_range = moves <= HAS_THE_RANGE_WITHIN;
+            prop_assert_eq!(tank.misses_by(moved) < tank.misses_by(Spot::new(0.0, 5_000.0)), is_in_range);
         }
 
         #[test]

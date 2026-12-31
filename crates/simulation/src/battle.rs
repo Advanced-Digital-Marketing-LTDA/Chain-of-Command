@@ -29,7 +29,7 @@ use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::terrain::Point;
 use crate::unit_battle::Odds;
 use crate::war::steps_in;
-use crate::wounds::Wounds;
+use crate::wounds::{HitBy, Wounds};
 use crate::{
     Battlefield, Cover, Formation, Hit, SeededRandom, Side, Site, Tank, TankState, War, Works, wire,
 };
@@ -2021,7 +2021,7 @@ impl Battle {
             let on_his_feet = fighter.spot != fighter.was;
             let cover = self.works.cover_at(fighter.spot);
             let chance = cover.hit_by_a_shell(fighter.spot.distance(spot), on_his_feet);
-            fighter.may_fall(chance, random);
+            fighter.may_fall(chance, HitBy::Shell, random);
         }
         self.leaders_who_fell(stood)
     }
@@ -2630,7 +2630,7 @@ impl Battle {
                 at: now,
                 ends_above: Shot::AT_THE_BELT,
             });
-            self.fighters[loser].fallen = true;
+            self.fighters[loser].loses_hand_to_hand();
         }
     }
 
@@ -3077,6 +3077,12 @@ impl Battle {
 /// How much of the chance to hit is left this far away.
 pub(crate) fn closeness(metres: f32) -> f32 {
     (1.0 - metres / FURTHEST_SHOT).max(0.0)
+}
+
+/// Whether a platoon that nobody has seen fight has such a man, whom the player can become. Its radio man
+/// stays with the radio.
+pub(crate) fn can_be_a_man_of(squad: usize, number: usize) -> bool {
+    number < size_of(squad) && (squad, number) != (HAS_THE_RADIO, RADIO_MAN)
 }
 
 pub(crate) fn size_of(squad: usize) -> usize {
@@ -4152,6 +4158,47 @@ mod tests {
             battle.everyone_shoots(now, &mut SeededRandom::new(seed));
             let shoots = soviets(&battle).any(|man| man.flashes_until > now);
             proptest::prop_assert_eq!(shoots, ago < STAYS_ENGAGED);
+        }
+
+        #[test]
+        fn squads_that_keep_down_hold_their_fire_until_someone_is_close_enough_to_find_them(
+            seed in 0..64_u64,
+            down in proptest::collection::vec(proptest::prelude::any::<bool>(), SQUADS),
+            is_found: bool,
+        ) {
+            // The men of a squad are up to a few metres before or behind the line.
+            let away = if is_found { FINDS_HIDDEN_WITHIN - 10.0 } else { FINDS_HIDDEN_WITHIN + 10.0 };
+            let mut battle = attackers_in_the_open(seed, away);
+            battle.dark = None;
+            battle.leader_down = true;
+            battle.holds_fire.fill(false);
+            battle.down = down.clone();
+            for (index, man) in battle.fighters.iter_mut().enumerate() {
+                (man.ready_at, man.flashes_until) = (0, 0);
+                if man.role.is_soviet() {
+                    // They are spread out before all of the squads.
+                    man.spot.x = -45.0 + 5.0 * (index % 19) as f32;
+                    man.was = man.spot;
+                }
+            }
+            let now = steps_in(3_600);
+            battle.everyone_shoots(now, &mut SeededRandom::new(seed));
+            for (squad, down) in down.into_iter().enumerate() {
+                let mut men = men_of(&battle, Role::Finn(squad)).into_iter();
+                let shoots = men.any(|man| man.flashes_until > now);
+                proptest::prop_assert_eq!(shoots, !down || is_found, "{} {}", squad, down);
+            }
+        }
+
+        #[test]
+        fn telling_a_squad_that_isnt_there_to_keep_down_changes_nothing(
+            seed in 0..64_u64, beyond in 0..1_000_usize, before: bool, down: bool,
+        ) {
+            let mut battle = Battle::new(&mut SeededRandom::new(seed));
+            battle.down.fill(before);
+            let same = battle.clone();
+            battle.keep_down(battle.squads() + beyond, down);
+            proptest::prop_assert_eq!(battle, same);
         }
 
         #[test]

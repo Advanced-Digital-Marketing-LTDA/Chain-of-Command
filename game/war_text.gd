@@ -212,8 +212,6 @@ static func begin(war: WarSession) -> void:
 	covering_group = forces.covering_group
 	commanded = forces.companies
 	general = "Division General" if is_the_isthmus else "Branch General"
-	if war.covers_the_main_line():
-		general = "Corps General"
 	_places.clear()
 	if is_the_isthmus:
 		_names = IsthmusWalk.names().filter(func(named: Dictionary) -> bool: return named.kind == "place")

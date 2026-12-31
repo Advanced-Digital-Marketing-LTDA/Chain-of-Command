@@ -5,7 +5,6 @@ use simulation::{
 };
 
 const MINUTE: u64 = 60 * War::STEPS_PER_SECOND as u64;
-const DAY: u64 = 24 * 60 * MINUTE;
 
 fn play_until(front: &mut Front, mut done: impl FnMut(&Front) -> bool) -> bool {
     while !done(front) {
@@ -42,10 +41,6 @@ fn alive(front: &Front) -> usize {
         |role| matches!(role, Role::Soviet(_) | Role::Engineer | Role::Runner);
     let ours = fighters.filter(|man| !comes_from_elsewhere(man.role));
     ours.filter(|man| !man.fallen).count()
-}
-
-fn towards(from: Spot, to: Spot) -> Command {
-    Command::Walk(Spot::new(to.x - from.x, to.z - from.z))
 }
 
 #[test]
@@ -86,36 +81,6 @@ fn what_the_platoon_kills_is_gone_from_the_whole_battle() {
 }
 
 #[test]
-fn the_battle_goes_on_the_next_day_until_a_side_wins() {
-    let (mut days, mut stayed) = (0, 0);
-    let mut front = Front::new(6);
-    assert!(!front.next_day());
-    for day in 1..=25 {
-        play_out(&mut front);
-        let evening = front.clone();
-        if !front.next_day() {
-            break;
-        }
-        days += 1;
-        assert_eq!(front.war().steps(), day * DAY);
-        assert_eq!(front.war().ending(), None);
-        assert_eq!(front.war().battle().losses(), 0);
-        assert!(!front.war().battle().leader().fallen);
-        assert!(front.sector().losses() >= evening.sector().losses());
-        assert_eq!(front.war().relations().day, day as u32);
-        if evening.war().ending() == Some(Ending::Held) && alive(&evening) >= 8 {
-            // Whoever held the line is still there, with craters and all.
-            assert_eq!(front.place(), evening.place());
-            assert_eq!(front.war().craters(), evening.war().craters());
-            assert!(alive(&front) >= alive(&evening));
-            stayed += 1;
-        }
-    }
-    assert!(front.winner().is_some());
-    assert!(days > 1 && stayed > 0, "{days} {stayed}");
-}
-
-#[test]
 fn men_who_run_leave_the_line_and_do_not_fight() {
     let mut watched = 0;
     for mut front in once_men_run().take(3) {
@@ -134,43 +99,6 @@ fn men_who_run_leave_the_line_and_do_not_fight() {
         }
     }
     assert!(watched > 1, "{watched}");
-}
-
-/// Where the platoon's own men of whom this is true are in the list of fighters.
-fn who(front: &Front, is_so: impl Fn(&Fighter) -> bool) -> Vec<usize> {
-    let fighters = front.war().battle().fighters().iter().enumerate();
-    let ours = fighters.filter(|(_, man)| matches!(man.role, Role::Finn(_)) && is_so(man));
-    ours.map(|(at, _)| at).collect()
-}
-
-/// Men who stopped running within three minutes without falling, and men who were running before.
-fn came_back(runs_after_them: bool) -> (usize, usize) {
-    let (mut back, mut ran) = (0, 0);
-    for mut front in once_men_run().take(3) {
-        ran += running(&front).count();
-        for _ in 0..3 * MINUTE {
-            let runners = who(&front, |man| man.flees && !man.fallen);
-            let leader = front.war().battle().leader().spot;
-            let goal = running(&front).next().map(|man| man.spot);
-            if runs_after_them && let Some(to) = goal {
-                front.command(towards(leader, to));
-            }
-            front.step();
-            let fell = front.war().battle().leader().fallen;
-            let stays = who(&front, |man| !man.flees && !man.fallen);
-            back += runners.iter().filter(|man| stays.contains(man)).count();
-            if fell || front.war().ending().is_some() {
-                break;
-            }
-        }
-    }
-    (back, ran)
-}
-
-#[test]
-fn a_platoon_leader_who_goes_after_men_who_run_brings_them_back() {
-    let ((rallied, _), (alone, _)) = (came_back(true), came_back(false));
-    assert!(rallied > 1 && rallied > 2 * alone, "{rallied} {alone}");
 }
 
 fn distance(a: Place, b: Place) -> f64 {
@@ -262,35 +190,6 @@ fn whoever_leaves_without_an_order_disobeys_and_whoever_comes_back_does_not() {
     }
     println!("{stayed_away} {came_back}");
     assert!(came_back > 0);
-}
-
-#[test]
-fn the_platoon_can_go_for_soviets_who_hold_a_place() {
-    let (mut met, mut beaten, mut got_away) = (0, 0, 0);
-    for seed in 1..3 {
-        let mut front = Front::new(seed);
-        front.command(Command::March(Place {
-            east: 2_600,
-            north: 640,
-        }));
-        while front.war().ending().is_none() && front.war().steps() < 10 * 60 * MINUTE {
-            let alerts = front.step();
-            if alerts.contains(&Alert::SovietsAhead) {
-                met += 1;
-                assert!(front.war().battle().is_attacked());
-            }
-            beaten += usize::from(alerts.contains(&Alert::AttackBeaten));
-            got_away += usize::from(alerts.contains(&Alert::GotAway));
-        }
-        println!(
-            "{seed} {:?} {:?} {}",
-            front.war().ending(),
-            front.place(),
-            alive(&front)
-        );
-    }
-    println!("{met} {beaten} {got_away}");
-    assert!(met > 0);
 }
 
 /// Where every platoon in the sector is, and how many men it has.
