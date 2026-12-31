@@ -56,6 +56,10 @@ enum Doing {
 }
 
 impl Patrol {
+    pub(crate) fn moves_to(&mut self, land: Land) {
+        self.land = land;
+    }
+
     pub(crate) fn new(land: Land, from: Point, to: Place, now: u64) -> Self {
         let to = to.into();
         let mut way = land.ground.way_for_men(from, to, Mover::Skis, now);

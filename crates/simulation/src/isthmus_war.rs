@@ -39,6 +39,9 @@ const SOVIET_TRUCKS: usize = 36;
 #[derive(Debug, Deserialize)]
 struct War {
     first_midnight: i64,
+    /// Who commands all the Soviets here, and where they want to get.
+    soviet_army: Commander,
+    soviet_goal: Place,
     divisions: Vec<Division>,
 }
 
@@ -121,6 +124,10 @@ struct Covering {
 struct Attackers {
     /// Nobody, where the division is still a reserve.
     commander: Option<Commander>,
+    #[serde(skip)]
+    above: Vec<Commander>,
+    #[serde(skip)]
+    goal: Option<Place>,
     /// The generals under them.
     divisions: Vec<Commander>,
     men: usize,
@@ -377,6 +384,8 @@ impl Attackers {
             guns: self.bases[0],
             bases: self.bases,
             commander: self.commander,
+            above: self.above,
+            goal: self.goal,
             divisions: self.divisions,
             leaders_skill: SOVIET_LEADERS.into(),
             shells_a_day: self.shells_a_day,
@@ -409,7 +418,13 @@ fn by_the_roads(line: impl Iterator<Item = Point>, guns: usize) -> Vec<Place> {
 static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
     let war: War = serde_json::from_str(FILE).expect("the file is in order");
     let midnight = war.first_midnight;
-    let divisions = war.divisions.into_iter();
+    let divisions = war.divisions.into_iter().map(|mut division| {
+        if division.soviets.commander.is_some() {
+            division.soviets.above = vec![war.soviet_army.clone()];
+            division.soviets.goal = Some(war.soviet_goal);
+        }
+        division
+    });
     let lines = |division: Division| division.settings(midnight).into_iter().map(Land::of);
     divisions.map(|division| lines(division).collect()).collect()
 });
@@ -436,6 +451,23 @@ impl Land {
         let mut divisions = LINES.iter();
         let its = divisions.find(|lines| lines[0].division() == self.division());
         its.expect("it is on the Isthmus").clone()
+    }
+
+    /// The same division in another of its lines.
+    pub(crate) fn at_line(self, line: Line) -> Self {
+        let mut lines = self.lines().into_iter();
+        let there = lines.find(|land| land.line() == line);
+        there.expect("nobody is ordered to a line that isn't there")
+    }
+
+    /// The line that the division here began in. The ground is the same in all of its lines.
+    pub(crate) fn at_the_start(self) -> Self {
+        if !self.ground.is_isthmus {
+            return self;
+        }
+        let mut divisions = Self::isthmus().iter();
+        let its = divisions.find(|land| land.name() == self.division());
+        *its.expect("it is on the Isthmus")
     }
 }
 

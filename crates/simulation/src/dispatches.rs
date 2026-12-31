@@ -373,6 +373,10 @@ impl Dispatches {
         }
     }
 
+    pub(crate) fn moves_to(&mut self, land: Land) {
+        self.land = land;
+    }
+
     pub(crate) fn land(&self) -> Land {
         self.land
     }

@@ -99,6 +99,11 @@ impl Session {
         self.clock = Clock::new(true);
     }
 
+    /// The generals above the divisions plan by themselves, or don't. `Front::plans_by_itself` has the details.
+    pub fn plans_by_itself(&mut self, is_automatic: bool) {
+        self.front.plans_by_itself(is_automatic);
+    }
+
     /// The Platoon Leader's War.
     pub fn war(&self) -> &War {
         self.front().war()

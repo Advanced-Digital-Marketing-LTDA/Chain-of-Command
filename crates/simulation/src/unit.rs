@@ -190,6 +190,18 @@ impl Unit {
         }
     }
 
+    /// Its division holds another line, with other Headquarters.
+    pub(crate) fn moves_to(&mut self, land: Land) {
+        self.land = land;
+        self.dispatches.moves_to(land);
+        for platoon in &mut self.platoons {
+            platoon.land = land;
+        }
+        for patrol in &mut self.patrols {
+            patrol.moves_to(land);
+        }
+    }
+
     /// Its platoons as they really are, fallen or not.
     pub fn platoons(&self) -> &[Platoon] {
         &self.platoons

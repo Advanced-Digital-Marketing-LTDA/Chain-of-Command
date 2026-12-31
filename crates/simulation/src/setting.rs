@@ -118,6 +118,11 @@ pub(crate) struct Soviets {
     pub tanks_a_night: f32,
     /// Nobody, where there are no Soviets.
     pub commander: Option<Commander>,
+    /// Who commands them, from the closest to the highest, and where they all want to get.
+    #[serde(default)]
+    pub above: Vec<Commander>,
+    #[serde(default)]
+    pub goal: Option<Place>,
     /// The generals under them.
     #[serde(default)]
     pub divisions: Vec<Commander>,
@@ -146,7 +151,8 @@ impl Setting {
     /// The Soviet generals here, the highest first.
     pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
         let soviets = &self.soviets;
-        soviets.commander.iter().chain(&soviets.divisions)
+        let commanders = soviets.above.iter().rev().chain(&soviets.commander);
+        commanders.chain(&soviets.divisions)
     }
 
     /// The regiments that the general commands, one after the other.

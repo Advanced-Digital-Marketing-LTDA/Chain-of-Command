@@ -214,6 +214,14 @@ impl Front {
         self.others.as_ref()
     }
 
+    /// The Finnish generals above the divisions plan by themselves from now on, or don't. Any Post can turn
+    /// that on and off at any time. In Summa there are none.
+    pub fn plans_by_itself(&mut self, is_automatic: bool) {
+        if let Some(others) = &mut self.others {
+            others.is_automatic_from_now_on(is_automatic);
+        }
+    }
+
     /// The history of a whole front would grow without end, so only its last day is kept.
     fn forgets_what_is_long_over(&mut self) {
         if self.others.is_some() {
@@ -673,7 +681,7 @@ impl Front {
     /// Removal or Execution.
     pub fn loses_the_post(&self) -> bool {
         match self.seat {
-            Seat::BranchGeneral => false,
+            Seat::BranchGeneral => self.sector.loses_its_general(),
             Seat::Platoon(..) => self.war.is_followed_by_a_replacement(),
             Seat::Squad(..) | Seat::Soldier(..) => self.war.loses_the_squad(),
         }
@@ -685,9 +693,13 @@ impl Front {
         self.is_led() && self.war.battle().player().fallen && self.starts_over()
     }
 
-    /// The player is the nearest other leader of the same kind, whom the squads trust a little less than
+    /// A Division General who was removed is the next one, whom nobody above knows. Anyone else is the nearest other leader of the same kind, whom the squads trust a little less than
     /// the one before and who has no Skills or experience. Returns whether there was one.
     pub fn starts_over(&mut self) -> bool {
+        if self.seat == Seat::BranchGeneral {
+            self.sector.gets_another_general();
+            return true;
+        }
         let Some(seat) = self.nearest_like_the_player() else {
             return false;
         };
@@ -1279,6 +1291,7 @@ impl Front {
         }
         self.tells_who_is_real();
         let mut alerts = self.sector.step();
+        self.goes_with_the_sector();
         alerts.extend(self.others_go_along().then_some(Alert::PointLost));
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
@@ -1350,9 +1363,9 @@ impl Front {
     /// Returns whether a Strategic Point has been lost anywhere on the front.
     fn step_the_sector(&mut self) -> bool {
         self.tells_who_is_real();
-        if self.sector.step().contains(&Alert::ReportArrived) {
-            self.general.reads(&mut self.sector);
-        }
+        let alerts = self.sector.step();
+        self.general.acts_on(&alerts, &mut self.sector);
+        self.goes_with_the_sector();
         self.others_go_along()
     }
 

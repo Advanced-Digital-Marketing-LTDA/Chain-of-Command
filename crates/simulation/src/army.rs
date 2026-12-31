@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::battle::MEN_IN_A_WAVE;
 use crate::commander::{Aim, Commander, SCOUTS_LOOK_AT, Sender, Target, matters, targets};
 use crate::day::{DAY, HOUR};
-use crate::points::{Holders, Side};
+use crate::high_command::Effort;
+use crate::points::{Holders, Side, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::skill;
 use crate::soviets::{Doing, Group, Plan};
@@ -54,6 +55,8 @@ pub(crate) struct Army {
     pub leaders: Mastery,
     /// What the commander does well today.
     pub tactics: SovietTactics,
+    /// What the Army General wants from them.
+    pub effort: Effort,
     /// Whether nobody attacks today.
     waits: bool,
     men_behind: usize,
@@ -91,6 +94,7 @@ impl Army {
             ),
             leaders: forces.leaders_skill,
             tactics: SovietTactics::default(),
+            effort: Effort::default(),
             waits: false,
             men_behind: 0,
             tanks_behind: 0,
@@ -104,7 +108,26 @@ impl Army {
         army
     }
 
-    fn arrive(&mut self, men: usize, tanks: usize) {
+    /// The Finns hold another line by now.
+    pub(crate) fn moves_to(&mut self, land: Land) {
+        self.land = land;
+        self.commander.moves_to(land);
+        for group in &mut self.groups {
+            group.land = land;
+        }
+    }
+
+    /// This part of those who wait behind goes somewhere else. Nobody here counts them as lost.
+    pub(crate) fn sends_on(&mut self, part: usize) -> (usize, usize) {
+        let (men, tanks) = (self.men_behind / part, self.tanks_behind / part);
+        self.men_behind -= men;
+        self.men_came -= men;
+        self.tanks_behind -= tanks;
+        self.tanks_came -= tanks;
+        (men, tanks)
+    }
+
+    pub(crate) fn arrive(&mut self, men: usize, tanks: usize) {
         self.men_behind += men;
         self.men_came += men;
         self.tanks_behind += tanks;
@@ -125,7 +148,7 @@ impl Army {
         self.men_behind + self.on_the_map()
     }
 
-    fn on_the_map(&self) -> usize {
+    pub(crate) fn on_the_map(&self) -> usize {
         self.groups.iter().map(Group::men).sum()
     }
 
@@ -328,6 +351,28 @@ impl Army {
         }
     }
 
+    /// Whoever isn't at a place that they hold is told to go to the nearest one.
+    fn goes_back(
+        &mut self,
+        free: &[usize],
+        holders: &Holders,
+        midnight: u64,
+        random: &mut SeededRandom,
+    ) {
+        let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
+        let held: Vec<Place> = held.map(|(point, _)| point.place).collect();
+        for &index in free {
+            let group = &mut self.groups[index];
+            let away = |place: &&Place| Point::from(**place).distance(group.at);
+            let nearest = held.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
+            let Some(place) = nearest.filter(|place| away(place) > TAKEN_WITHIN) else {
+                continue;
+            };
+            let sender = group.sender(self.commander.away_from_the_base(group.at));
+            group.told = Some((midnight + sender.takes(random), *place));
+        }
+    }
+
     /// New men set out from the base. Everyone else goes on from where they are.
     fn plan_the_day(&mut self, midnight: u64, holders: &Holders, random: &mut SeededRandom) {
         self.go_home();
@@ -351,7 +396,14 @@ impl Army {
             .saturating_sub(self.on_the_map());
         let new = room.min(self.men_behind);
         let men = new + on_the_map;
-        self.waits = self.commander.waits(men, &targets, midnight);
+        self.waits = match self.effort {
+            Effort::Main => false,
+            Effort::Attack => self.commander.waits(men, &targets, midnight),
+            Effort::Hold | Effort::GoBack => true,
+        };
+        if self.effort == Effort::GoBack {
+            self.goes_back(&free, holders, midnight, random);
+        }
         if self.waits {
             for index in free {
                 self.groups[index].waits_until(midnight, false);

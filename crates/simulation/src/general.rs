@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use serde::{Deserialize, Serialize};
 
 use crate::causes::at;
@@ -9,7 +11,7 @@ use crate::trace::{Thing, Who};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
-    Carrier, Claim, Ground, Mission, Place, Priority, Sector, SectorCommand, SeededRandom, Side,
+    Alert, Carrier, Claim, Goal, Ground, Mission, Place, Priority, Sector, SectorCommand, SeededRandom, Side,
     Sighting, StrategicPoint, Task, War,
 };
 
@@ -25,6 +27,8 @@ const NEAR_THE_LINE: f32 = 950.0;
 /// help.
 const STAYS_FOR: u64 = steps_in(70 * 60);
 const FIT_TO_HELP: usize = 120;
+/// Whoever has to take a place sends no fewer and no more companies than this.
+const ATTACK_WITH: RangeInclusive<usize> = 3..=9;
 /// Help isn't sent twice to the same place within this time.
 const HELPS_AGAIN_AFTER: u64 = steps_in(60 * 60);
 const SAME_PLACE: f32 = 600.0;
@@ -122,25 +126,63 @@ impl General {
         sector.trace.has_acted();
     }
 
-    /// What was lost has to be taken back.
+    /// Does what the generals above have just ordered, and answers whatever its own men write.
+    pub fn acts_on(&mut self, alerts: &[Alert], sector: &mut Sector) {
+        if alerts.contains(&Alert::Directed) {
+            sector.trace.acts_on(sector.trace.why(Thing::Directive));
+            self.lost.clear();
+            self.fills_the_posts(sector);
+            sector.trace.has_acted();
+        }
+        if alerts.contains(&Alert::ReportArrived) {
+            self.reads(sector);
+        }
+    }
+
+    /// Sends the closest companies to take this place, more of them the more enemies were seen there.
+    fn attacks(&mut self, sector: &mut Sector, place: Place, free: &mut Vec<(usize, Place)>) {
+        let near = |seen: &&Sighting| distance(seen.at, place) <= THREATENS_WITHIN;
+        let enemies = self.seen.iter().filter(near).map(|seen| seen.men).max();
+        let needed = enemies.unwrap_or(0).div_ceil(FIT_TO_HELP);
+        let away = |(_, at): &(usize, Place)| distance(*at, place);
+        free.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        let sent = needed.clamp(*ATTACK_WITH.start(), *ATTACK_WITH.end());
+        for (unit, _) in free.drain(..sent.min(free.len())) {
+            self.posts[unit] = Some(place);
+            self.send(sector, unit, Task::Attack(place));
+        }
+    }
+
+    /// What was lost has to be taken back. The posts are those of the line that the division has to hold.
     fn fills_the_posts(&mut self, sector: &mut Sector) {
-        let finns = &sector.land.finns;
-        let now = sector.steps();
+        let (goal, now) = (sector.goal(), sector.steps());
+        let land = match goal {
+            Some(Goal::Hold(line)) => sector.land.at_line(line),
+            Some(Goal::Attack(_)) | None => sector.land,
+        };
+        let finns = &land.setting().finns;
+        let (goes_back, goes_ahead) = (
+            land.line() > sector.land.line(),
+            land.line() < sector.land.line(),
+        );
         let units = sector.units().iter().enumerate();
         let mut free: Vec<(usize, Place)> = units
-            .filter(|(_, unit)| !unit.is_covering())
+            .filter(|(_, unit)| goes_back || !unit.is_covering())
             .filter_map(|(number, unit)| Some((number, middle(&unit.believed_at(now))?)))
             .collect();
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
                 let is_ours =
-                    point.belongs_to == Side::Finns && sector.land.supplies_come_through(point);
+                    point.belongs_to == Side::Finns && land.supplies_come_through(point);
                 let goes = self.tactics.guards_supplies;
                 goes && is_ours && *holder == Side::Soviets && !finns.posts.contains(&point.place)
             })
             .map(|(point, _)| point.place)
             .collect();
+        if let Some(Goal::Attack(place)) = goal {
+            self.attacks(sector, place, &mut free);
+        }
         // Men and shells come through these, so they matter more than the ends of the line.
         let (first, last) = finns.posts.split_at(finns.posts_never_left);
         // Whoever only thinks of the front leaves the companies behind it where they are.
@@ -150,6 +192,9 @@ impl General {
             &first[finns.posts_behind_the_line..]
         };
         let posts = first.iter().chain(&lost_supplies).chain(last);
+        // Nobody stays behind when the division goes to another line.
+        let others = finns.behind.iter().filter(|_| goes_back || goes_ahead);
+        let posts = posts.chain(others);
         let posts: Vec<Place> = posts.copied().take(free.len()).collect();
         // Nobody leaves a post that someone else would have to go to.
         let stays = |post: &Place| {
@@ -170,7 +215,9 @@ impl General {
             let is_lost = sector
                 .known_holders()
                 .any(|(point, holder)| point.place == post && holder == Side::Soviets);
-            if is_lost {
+            if goes_back && away(&company) > AT_ITS_POST {
+                self.send(sector, company.0, Task::WithdrawTo(post));
+            } else if is_lost || goes_ahead && away(&company) > AT_ITS_POST {
                 self.send(sector, company.0, Task::Attack(post));
             } else if away(&company) > AT_ITS_POST {
                 self.send(sector, company.0, Task::Defend(post));

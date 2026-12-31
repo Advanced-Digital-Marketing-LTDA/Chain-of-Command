@@ -245,6 +245,8 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
+    /// A general above the division wants something else from it.
+    Directed,
     /// The Soviets have taken a Strategic Point somewhere on the front.
     PointLost,
     BattleOver,
@@ -1950,6 +1952,11 @@ impl War {
 
     pub fn battle(&self) -> &Battle {
         &self.battle
+    }
+
+    /// Its division holds another line, with other Headquarters.
+    pub(crate) fn moves_to(&mut self, land: Land) {
+        self.dispatches.moves_to(land);
     }
 
     pub fn dispatches(&self) -> &Dispatches {

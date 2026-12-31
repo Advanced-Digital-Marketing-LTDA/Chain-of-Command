@@ -3,8 +3,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Ending, EventId, FightResult, Happening, JobKind, Judgement, Land,
-    Move, Place, Priority, Punishment, RadioHelp, Sector, Side, SquadTask, Task, Victory, What,
+    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind, Judgement, Land,
+    Move, Place, Priority, Punishment, RadioHelp, Reason, Sector, Side, SquadTask, Task, Victory, What,
     Who,
 };
 
@@ -45,6 +45,10 @@ pub fn company(land: Land, unit: usize) -> String {
 
 fn name(land: Land, who: Who) -> String {
     match who {
+        Who::Above(number) => {
+            let above = land.setting().above();
+            format!("The General of the {}", above[number].leads)
+        }
         Who::General if land == Land::summa() => "The Branch General".into(),
         Who::General => "The Division General".into(),
         Who::Company(unit) => company(land, unit),
@@ -68,7 +72,7 @@ fn name(land: Land, who: Who) -> String {
 /// The level of command, by the name that GDScript uses.
 fn level(who: Who) -> &'static str {
     match who {
-        Who::General => "general",
+        Who::Above(_) | Who::General => "general",
         Who::Company(_) | Who::Tanks(_) => "companies",
         Who::Platoon(..) => "platoons",
         Who::Squad(..) => "squads",
@@ -79,7 +83,10 @@ fn level(who: Who) -> &'static str {
 /// What it is about, by the name that GDScript uses.
 fn matter(what: What) -> &'static str {
     match what {
-        What::Orders(..)
+        What::Directs(..)
+        | What::IsToldTo(_)
+        | What::SendsMenAway(_)
+        | What::Orders(..)
         | What::CallsShells(_)
         | What::SendsEngineers(_)
         | What::SendsRadio(..)
@@ -104,7 +111,8 @@ fn matter(what: What) -> &'static str {
         | What::TellsToFireAt(_)
         | What::DoesAJob(_)
         | What::DodgesAJob(_) => "commands",
-        What::OrderGoesByRunner(_)
+        What::IsDirected(_)
+        | What::OrderGoesByRunner(_)
         | What::OrderArrives(_)
         | What::OrderIsLost(_)
         | What::SquadOrderArrives(_)
@@ -136,6 +144,8 @@ fn matter(what: What) -> &'static str {
         | What::BunkerIsRebuilt
         | What::TakesPoint(..) => "fights",
         What::Fares { .. }
+        | What::MovesTheFront(_)
+        | What::GetsMen(_)
         | What::MenRun(_)
         | What::Runs
         | What::GoesBack
@@ -303,6 +313,35 @@ fn job_done(job: JobKind) -> &'static str {
     }
 }
 
+/// What a division is told to do from above, with `{place}` for where.
+pub fn goal(goal: Goal) -> String {
+    match goal {
+        Goal::Hold(line) => format!("hold {line}"),
+        Goal::Attack(_) => "attack the Soviets {place}".into(),
+    }
+}
+
+/// Why it is told so.
+pub fn reason(reason: Reason) -> &'static str {
+    match reason {
+        Reason::StandFast => "the line can be held",
+        Reason::BrokenThrough => "the enemy is behind the line and stronger",
+        Reason::NeighboursWentBack => "the divisions beside it have gone back",
+        Reason::CanBeTakenBack => "what was lost can be taken back",
+        Reason::EnemyIsWeak => "the enemy is weak",
+        Reason::HelpsANeighbour => "another division needs help",
+    }
+}
+
+fn effort(effort: Effort) -> &'static str {
+    match effort {
+        Effort::Main => "make the main attack",
+        Effort::Attack => "attack once there are enough men",
+        Effort::Hold => "stay and hold what they have",
+        Effort::GoBack => "go back to what they hold",
+    }
+}
+
 /// What has happened, with `{place}` for where, and the claim or the like that GDScript has words for.
 fn words(land: Land, what: What) -> String {
     match what {
@@ -326,6 +365,14 @@ fn words(land: Land, what: What) -> String {
                 side(winner)
             )
         }
+        What::Directs(what, why) => {
+            format!("orders the division to {}, because {}", goal(what), reason(why))
+        }
+        What::IsDirected(what) => format!("gets the Order from above to {}", goal(what)),
+        What::MovesTheFront(line) => format!("the front is at {line} from now on"),
+        What::IsToldTo(what) => format!("is told to {}", effort(what)),
+        What::SendsMenAway(number) => format!("sends {} to another division", men(number)),
+        What::GetsMen(number) => format!("gets {} from another division", men(number)),
         What::Orders(whom, task) => format!("orders the {} to {}", name(land, whom), order(task)),
         What::CallsShells(_) => "calls for shells on the Soviets {place}".into(),
         What::SendsEngineers(whom) => format!("sends engineers to the {}", name(land, whom)),
@@ -509,7 +556,9 @@ fn place(what: What) -> Option<Place> {
         | What::OrderIsLost(task)
         | What::Refuses(task)
         | What::Obeys(task) => task.place(),
-        What::CallsShells(place)
+        What::Directs(Goal::Attack(place), _)
+        | What::IsDirected(Goal::Attack(place))
+        | What::CallsShells(place)
         | What::SendsAPatrol(place)
         | What::GunsFire(place)
         | What::TakesPoint(_, place)

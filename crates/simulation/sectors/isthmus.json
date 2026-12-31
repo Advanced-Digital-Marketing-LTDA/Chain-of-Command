@@ -6,6 +6,8 @@
     "The covering groups had about 21,600 men between them. Each is with the division whose ground it falls back to."
   ],
   "first_midnight": -949536000,
+  "soviet_army": { "name": "Vsevolod Yakovlev", "leads": "7th Army", "skill": 0.55 },
+  "soviet_goal": [23800, 73300],
   "divisions": [
     {
       "name": "4th Division",

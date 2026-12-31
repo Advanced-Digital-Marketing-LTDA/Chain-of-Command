@@ -180,6 +180,25 @@ impl Commander {
         }
     }
 
+    /// The Finns hold another line by now. Whatever is known about a place there that was already watched
+    /// still counts.
+    pub fn moves_to(&mut self, land: Land) {
+        let before: Vec<Point> = places(self.land).collect();
+        let watched = |at: Point| {
+            let near = before.iter().map(|it| it.distance(at)).enumerate();
+            let nearest = near.min_by(|(_, a), (_, b)| a.total_cmp(b));
+            nearest.filter(|(_, away)| *away <= NEAR).map(|(place, _)| place)
+        };
+        let now: Vec<Option<usize>> = places(land).map(watched).collect();
+        let known = std::mem::take(&mut self.known);
+        self.known = now.iter().map(|it| known[(*it)?]).collect();
+        self.on_the_way.retain_mut(|news| {
+            let place = now.iter().position(|it| *it == Some(news.place));
+            place.map(|place| news.place = place).is_some()
+        });
+        self.land = land;
+    }
+
     /// The staffs move to whatever is held by now.
     pub fn follows_the_front(&mut self, holders: &Holders) {
         let held = holders.each().filter(|(_, side)| *side == Side::Soviets);

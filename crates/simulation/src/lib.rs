@@ -1,6 +1,7 @@
 //! Every rule of the War. This crate never references Godot.
 
 mod aim;
+mod area;
 mod armour;
 mod arms;
 mod army;
@@ -19,6 +20,7 @@ mod covering;
 mod crew;
 mod day;
 mod deserters;
+mod directives;
 mod dispatches;
 mod elsewhere;
 mod expected;
@@ -31,6 +33,7 @@ mod general;
 mod grenades;
 mod ground;
 mod heavy_fire;
+mod high_command;
 mod in_charge;
 mod isthmus;
 mod isthmus_war;
@@ -90,6 +93,7 @@ pub use battlefield::{Battlefield, Tree};
 pub use bullet::{Into, Landing};
 pub use clock::{Clock, Speed};
 pub use convoys::{SupplyReport, Truck};
+pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
@@ -98,6 +102,7 @@ pub use footwork::Stance;
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
+pub use high_command::Effort;
 pub use isthmus::{Far, Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk};
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
@@ -116,7 +121,7 @@ pub use sector::{
     Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
 };
 pub use session::Session;
-pub use setting::{Commander, Land, Setting};
+pub use setting::{Commander, Land, Line, Setting};
 pub use shelling::Crater;
 pub use site::Site;
 pub use skill::{PlayerSkills, Seasoning};

@@ -21,7 +21,7 @@ fn describe_land(land: Land) -> VarDictionary {
     let soviets = setting.soviet_generals().map(describe);
     let regiments = setting.regiments().iter().map(GString::from);
     vdict! {
-        "name" => land.name(),
+        "name" => land.division(),
         "general" => &describe(setting.general()),
         "above" => &above.collect::<Array<VarDictionary>>(),
         "soviets" => &soviets.collect::<Array<VarDictionary>>(),
@@ -87,7 +87,7 @@ impl WarSession {
             let land = others.lands()[taken.sector];
             vdict! {
                 "name" => land.setting().points[taken.point].name.as_str(),
-                "division" => land.name(),
+                "division" => land.division(),
             }
         };
         lost.map(describe).collect()

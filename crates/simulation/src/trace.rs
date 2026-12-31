@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
 use crate::{
-    Answer, Claim, Command, Ending, Good, JobKind, Place, Priority, Punishment, RadioHelp, Side,
+    Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority, Punishment, RadioHelp, Reason, Side,
     SquadTask, Task, Victory,
 };
 
@@ -59,6 +59,8 @@ impl EventId {
 /// Whom something has happened to, or who has done it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Who {
+    /// A general above the division, from the closest to the highest.
+    Above(usize),
     /// The Branch General and their Staff.
     General,
     /// A company, by its number.
@@ -113,6 +115,12 @@ pub enum What {
     DayBegins,
     DayEnds(Ending),
     Wins(Side, Victory),
+
+    /// A general above orders the division to do this. Then the Order arrives.
+    Directs(Goal, Reason),
+    IsDirected(Goal),
+    /// Most of the division is at another of its lines, which is its front from now on.
+    MovesTheFront(Line),
 
     /// Decisions of whoever commands.
     Orders(Who, Task),
@@ -262,6 +270,11 @@ pub enum What {
         from: usize,
         because: EventId,
     },
+    /// Their Army General has told the commander what to do.
+    IsToldTo(Effort),
+    /// So many who waited behind the front leave for another division, or come from one.
+    SendsMenAway(usize),
+    GetsMen(usize),
     /// The commander sends a group to defend a place.
     Sends(usize, Place),
     Moves(Move, Place),
@@ -285,6 +298,8 @@ pub struct Happening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Thing {
     Day,
+    /// What the generals above have ordered last.
+    Directive,
     /// Why someone is where they are and does what they do.
     Post(Who),
     /// The Order that someone has last received.

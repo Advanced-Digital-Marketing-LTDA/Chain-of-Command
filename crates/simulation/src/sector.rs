@@ -11,6 +11,7 @@ use crate::causes::who;
 use crate::commander::WRITES_EVERY;
 use crate::convoys::Convoys;
 use crate::day::{DAY, HOUR, is_dark};
+use crate::directives::{Directive, Judged};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
 use crate::heavy_fire::FarShell;
@@ -33,11 +34,13 @@ use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
 use crate::{
-    Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Isthmus, Officer, Order, Place, Priority,
+    Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Hit, Isthmus, Officer, Order, Place, Priority,
     Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
     StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict,
 };
 
+/// The skill of a general who has never led a division before.
+const NEW_GENERAL: f32 = 0.4;
 /// Companies in each battalion.
 pub const BATTALION: usize = 3;
 /// Battalions in each regiment.
@@ -258,9 +261,9 @@ pub struct Sector {
     pub(crate) convoys: Convoys,
     pub(crate) holders: Holders,
     /// Who held what at the last midnight, which is all that Headquarters knows of it.
-    known_holders: Holders,
+    pub(crate) known_holders: Holders,
     /// For each telephone, how long engineers have worked on its wire since it was cut.
-    cut_wires: Vec<Option<u64>>,
+    pub(crate) cut_wires: Vec<Option<u64>>,
     /// Bunkers that were destroyed, by where the platoon stood that had them.
     lost_bunkers: Vec<(Point, usize)>,
     /// The regiment's anti-tank guns, by the strongpoints that they stand in.
@@ -277,12 +280,15 @@ pub struct Sector {
     spotted: Vec<Vec<(Sighting, u64)>>,
     /// The enemies that each platoon of each company has seen in the last hour.
     platoons_saw: Vec<[Vec<Sighting>; PLATOONS]>,
-    morning: Morning,
+    pub(crate) morning: Morning,
     arrived: Option<Arrivals>,
     relations: Relations,
     verdict: Option<Verdict>,
     ending: Option<Ending>,
     pub(crate) won: Option<(Side, Victory)>,
+    /// What the generals above have ordered, and what they think of what became of it at the last midnight.
+    pub(crate) directives: Vec<Directive>,
+    pub(crate) judged: Vec<Judged>,
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
@@ -303,12 +309,12 @@ pub struct Sector {
 
 /// How a day began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Morning {
+pub(crate) struct Morning {
     standing: usize,
     losses: usize,
     soviet_losses: usize,
     tanks_destroyed: usize,
-    majors: usize,
+    pub(crate) majors: usize,
     hit_by_our_guns: usize,
     prisoners: usize,
     soviet_prisoners: usize,
@@ -389,6 +395,8 @@ impl Sector {
             verdict: None,
             ending: None,
             won: None,
+            directives: Vec::new(),
+            judged: Vec::new(),
             nights_held: 0,
             general: land.finns.general.skill,
             leaders: land.finns.leaders_skill,
@@ -471,6 +479,20 @@ impl Sector {
         self.trace.is_because(Thing::Depots, [id]);
         self.replacements.wait(sent - men);
         self.arrived = Some(Arrivals { shells, men });
+    }
+
+    /// Whether those above the general remove them today.
+    pub fn loses_its_general(&self) -> bool {
+        let punishment = self.verdict.and_then(|it| it.punishment);
+        punishment >= Some(Punishment::Removal)
+    }
+
+    /// Someone whom nobody above knows yet, and who has never led a division, takes over from the general.
+    pub(crate) fn gets_another_general(&mut self) {
+        self.relations = self.relations.starting_over(self.relations.trust);
+        self.general = NEW_GENERAL.into();
+        let because = self.trace.why(Thing::Day);
+        self.happens(Who::General, What::ReplacementArrives, because);
     }
 
     /// What everyone under the Branch General thinks of them is what their commanders think on average.
@@ -733,6 +755,7 @@ impl Sector {
             self.patrols_look_around();
             self.lead_the_soviets();
             self.take_points();
+            self.goes_with_its_men();
             self.depots_fall();
             self.runs_the_convoys();
             self.everyone_lives_on_what_they_have();
@@ -749,6 +772,9 @@ impl Sector {
             .flat_map(|unit| unit.dispatches().arriving(now));
         let news = arriving.filter(|report| self.is_news(report));
         let mut alerts: Vec<Alert> = news.map(|_| Alert::ReportArrived).collect();
+        if now.is_multiple_of(LOOKS_EVERY) {
+            alerts.extend(self.directives_arrive());
+        }
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.everyone_is_accounted_for();
             self.won = self.wins().filter(|_| self.land.setting().can_be_won);
@@ -818,7 +844,12 @@ impl Sector {
         self.known_holders = self.holders.clone();
         let lost_today = self.losses() - self.morning.losses;
         let losses = lost_today as f32 / self.morning.standing as f32;
-        let verdict = Relations::judge_general(ending, losses);
+        let verdict = if self.land.setting().can_be_won {
+            Relations::judge_general(ending, losses)
+        } else {
+            let standing = self.is_judged_by_those_above(ending, Relations::are_few(losses));
+            self.relations.judge_a_division(standing, losses)
+        };
         let (trust, _) = self.on_average(Unit::regard_tomorrow);
         let verdict = Verdict {
             trust: trust - self.relations.trust,
@@ -2220,6 +2251,11 @@ impl Sector {
         } else {
             Ending::Held
         }
+    }
+
+    /// What their Army General wants from the Soviets here.
+    pub fn soviet_effort(&self) -> Effort {
+        self.army.effort
     }
 
     /// Who really holds each Strategic Point.
