@@ -1160,6 +1160,36 @@ mod tests {
     }
 
     #[test]
+    fn whoever_shoots_better_hits_more_enemies_in_other_fights() {
+        proptest!(ProptestConfig::with_cases(32), |(
+            seed in any::<u64>(),
+            is_soviet in any::<bool>(),
+            metres in 20.0..60.0_f32,
+        )| {
+            let hits = |shooting: f32| {
+                let mut battle = crate::aim::tests::alone();
+                battle.fighters[0].is_nobody();
+                let role = if is_soviet { Role::Soviet(0) } else { Role::Finn(0) };
+                let mut man = Fighter::new(role, Spot::new(0.0, 0.0), 0);
+                man.skills.shooting = shooting;
+                battle.fighters.push(man);
+                let there = Spot::new(0.0, metres);
+                battle.crossfire.strangers = vec![Stranger::in_the_open(there, !is_soviet)];
+                let random = &mut SeededRandom::new(seed);
+                for shot in 0..200 {
+                    let now = shot * steps_in(10);
+                    battle.fighters[1].kit.is_supplied();
+                    battle.fires_at_a_stranger(1, 0, now, random);
+                    (1..10).for_each(|step| battle.bullets_fly(now + step, random));
+                }
+                battle.crossfire.away.len()
+            };
+            let (badly, well) = (hits(0.3), hits(1.5));
+            prop_assert!(well > badly, "{well} {badly}");
+        });
+    }
+
+    #[test]
     fn a_burst_sweeps_only_enemies_close_to_the_target() {
         proptest!(|(
             seed in any::<u64>(),

@@ -371,7 +371,7 @@ mod tests {
     use crate::SeededRandom;
     use crate::day::NOON;
     use crate::platoon::Attackers;
-    use crate::soviets::Group;
+    use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
     use crate::war::steps_in;
 
@@ -549,7 +549,9 @@ mod tests {
                 let mut sector = duel(seed, NOON, 200, 0, metres);
                 let men = Group::arriving(sector.land, 100, 0, sector.army.groups[0].at);
                 sector.army.groups[0].tanks = soviets;
-                sector.army.groups.push(men);
+                let mut gone = men.clone();
+                gone.doing = Doing::Gone;
+                sector.army.groups.extend([men, gone]);
                 // Someone has to see them.
                 let at = sector.tank_companies[0].at;
                 let platoon = &mut sector.units[0].platoons[0];
@@ -557,6 +559,9 @@ mod tests {
                 let real = [
                     (tanks_are_real, (Side::Finns, sector.number_of_tanks(0))),
                     (men_are_real, (Side::Soviets, 1)),
+                    // Nobody fires at those who have left, nor at tanks as if they were infantry.
+                    (true, (Side::Soviets, 0)),
+                    (true, (Side::Soviets, 2)),
                 ];
                 sector.real = real.iter().filter(|(is_real, _)| *is_real).map(|(_, who)| *who).collect();
                 for _ in 0..20 {

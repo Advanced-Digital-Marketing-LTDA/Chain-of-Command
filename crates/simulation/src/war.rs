@@ -605,6 +605,7 @@ impl War {
 
     /// Nobody is left of the platoon but its leader's name.
     pub(crate) fn is_wiped_out(&mut self) {
+        self.answers_for_the_lost_fight();
         self.ends(Ending::Overrun);
     }
 

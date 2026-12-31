@@ -552,6 +552,17 @@ mod tests {
 
     proptest::proptest! {
         #[test]
+        fn whoever_has_been_through_more_judges_distances_better(
+            taught in 0.0..=1.0_f32, (less, more) in (0.0..=1.0_f32, 0.0..=1.0_f32),
+        ) {
+            proptest::prop_assume!(more - less > 0.001);
+            let leads = Leads { taught, ..Leads::WELL };
+            let [worse, better] = [less, more].map(|it| leads.judges_distances(it));
+            proptest::prop_assert!(better > worse || worse == 1.0, "{worse} {better}");
+            proptest::prop_assert!((0.0..=1.0).contains(&better));
+        }
+
+        #[test]
         fn a_player_who_is_only_a_soldier_never_gets_the_squad_of_a_leader_who_loses_it(
             number in 1..size_of(SQUAD),
             standing in 0..=100,

@@ -268,6 +268,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::SeededRandom;
+    use crate::battle::PLATOON;
+    use crate::morale::Morale;
+    use crate::nerves::Nerves;
 
     fn craft() -> impl Strategy<Value = Craft> {
         (0.0..=1.0_f32).prop_map(Craft)
@@ -310,6 +314,30 @@ mod tests {
                 let (low, high) = (before.min(joins.0) - 1e-5, before.max(joins.0) + 1e-5);
                 prop_assert!((low..=high).contains(&after));
                 prop_assert!((before - joins.0).abs() < 1e-3 || after != before);
+            }
+        }
+
+        #[test]
+        fn every_gunner_gets_one_assistant_as_long_as_someone_is_free(
+            seed: u64, falls in prop::collection::vec(any::<bool>(), 64), again in 1..3_usize,
+        ) {
+            let usual = Morale::usual(50, 1.0);
+            let nerves = Nerves::new(usual, 0);
+            let mut battle = Battle::in_the_sector(PLATOON, usual, nerves, &mut SeededRandom::new(seed));
+            for (man, falls) in battle.fighters.iter_mut().zip(falls) {
+                (man.fallen, man.assists) = (man.fallen || falls, false);
+            }
+            (0..again).for_each(|_| battle.gunners_get_assistants());
+            for squad in 0..battle.squads() {
+                let his = |man: &&Fighter| man.role == Role::Finn(squad) && man.can_fight();
+                let men: Vec<_> = battle.fighters.iter().filter(his).collect();
+                let is_gunner = |man: &&&Fighter| man.kit.arm.is_automatic();
+                let is_free = |man: &&&Fighter| !is_gunner(man) && !man.radio_man && !man.by_hand;
+                let gunners = men.iter().filter(is_gunner).count();
+                let free = men.iter().skip(1).filter(is_free).count();
+                let assistants = men.iter().filter(|man| man.assists);
+                prop_assert!(assistants.clone().all(|man| is_free(&man)));
+                prop_assert_eq!(assistants.count(), gunners.min(free).min(1));
             }
         }
 

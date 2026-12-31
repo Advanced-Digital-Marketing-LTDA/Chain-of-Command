@@ -165,6 +165,16 @@ impl War {
         self.trace.is_because(Thing::PlayerFell, [id]);
     }
 
+    /// The player's day ends with the fight that brought the platoon to this.
+    pub(crate) fn answers_for_the_lost_fight(&mut self) {
+        let platoon = self.trace.platoon();
+        let who = self.battle.players_squad();
+        let who = who.map_or(platoon, |squad| self.trace.squad(squad));
+        for id in self.trace.why(Thing::Post(platoon)) {
+            self.trace.is_also_because(Thing::Deeds(who), id);
+        }
+    }
+
     /// What the day has done to the player's Standing, and how they are punished.
     pub(crate) fn player_is_judged(&mut self) {
         let platoon = self.trace.platoon();
@@ -651,6 +661,27 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn whoever_leads_a_platoon_or_squad_that_is_wiped_out_answers_for_the_lost_fight(
+            squad in proptest::option::of(0..4_usize), seed: u64,
+        ) {
+            let mut war = War::new(seed, Post::PlatoonLeader);
+            if let Some(squad) = squad {
+                war.is_followed_by_a_squad(squad, *war.relations(), None);
+            }
+            let who = war.battle.led.map_or(US, |led| Who::Squad(0, 0, led));
+            let lost = cause(&mut war, Thing::Post(US));
+            war.is_wiped_out();
+            let is_theirs = |it: What| matches!(it, What::Stands(..));
+            for id in events(&war, is_theirs) {
+                let stands = war.trace.get(id);
+                prop_assert_eq!(stands.who, who);
+                prop_assert!(stands.causes.contains(&lost));
+            }
+            let has_changed = war.player_verdict().is_some_and(|it| it.standing != 0);
+            prop_assert_eq!(!events(&war, is_theirs).is_empty(), has_changed);
+        }
+
         #[test]
         fn squads_that_take_up_another_line_are_told_to_and_those_who_are_there_arent(
             moved in proptest::collection::vec(any::<bool>(), 4),
