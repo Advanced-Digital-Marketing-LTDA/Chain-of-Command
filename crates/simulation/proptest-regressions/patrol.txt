@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b02292582d4a906f9f80737fdf880441c7f40ad36d06d92096e1a2f412af01c4 # shrinks to news = [Sighting { at: Place { east: 600, north: 0 }, men: 10, tanks: 0, seen_at: 0 }, Sighting { at: Place { east: 1000, north: 400 }, men: 20, tanks: 1, seen_at: 0 }, Sighting { at: Place { east: 600, north: 100 }, men: 10, tanks: 0, seen_at: 0 }, Sighting { at: Place { east: 0, north: 0 }, men: 0, tanks: 0, seen_at: 0 }], together = 1
