@@ -394,7 +394,7 @@ mod tests {
             let shooter = 0;
             // The one who fires is in nobody's way, least of all his own.
             battle.fighters[shooter].spot = line.at(0.5);
-            let mut expected = (Struck::Nobody, REACH);
+            let mut in_its_way = vec![(Struck::Nobody, REACH)];
             for (what, metres, is_aside) in all {
                 let metres = metres as f32;
                 let half = if matches!(what, What::Tank) { HALF_A_TANK } else { HALF_A_MAN };
@@ -431,17 +431,15 @@ mod tests {
                     }
                 };
                 let is_there = !behind && !is_aside && !matches!(what, What::Dead | What::Away);
-                // Two at the same distance are as good as each other.
-                if is_there && metres == expected.1 {
-                    return Ok(());
-                }
-                if is_there && metres < expected.1 {
-                    expected = (struck, metres);
+                if is_there && metres <= REACH {
+                    in_its_way.push((struck, metres));
                 }
             }
             let (struck, metres) = battle.first_on(&line, shooter, &[]);
-            prop_assert_eq!(struck, expected.0);
-            prop_assert!((metres - expected.1).abs() < 0.01, "{metres}");
+            let nearest = in_its_way.iter().map(|it| it.1).fold(REACH, f32::min);
+            prop_assert!((metres - nearest).abs() < 0.01, "{metres} {nearest}");
+            // Any of those who are equally close can be the one.
+            prop_assert!(in_its_way.contains(&(struck, nearest)), "{struck:?}");
         }
 
         #[test]
@@ -535,17 +533,17 @@ mod tests {
                 Formation { men: 1, stand, ..nobody.clone() }
             };
             let without = battle.first_on(&line, 0, std::slice::from_ref(&nobody));
-            // Rounding decides which of two comes first if they are at the same place.
-            if (without.1 - along).abs() < 0.05 {
-                return Ok(());
-            }
             let (struck, metres) = battle.first_on(&line, 0, std::slice::from_ref(&group));
-            if is_aside || without.1 < along {
-                prop_assert_eq!((struck, metres), without);
+            let is_hit = (metres - along).abs() < 0.05
+                && struck == if who == 0 { Struck::Other(group.hit(0)) } else { Struck::Nobody };
+            let is_the_same = (struck, metres) == without;
+            if is_aside || without.1 < along - 0.05 {
+                prop_assert!(is_the_same, "{struck:?} {metres}");
                 return Ok(());
             }
-            prop_assert!((metres - along).abs() < 0.05, "{metres} {along}");
-            prop_assert_eq!(struck, if who == 0 { Struck::Other(group.hit(0)) } else { Struck::Nobody });
+            // Rounding decides which of two comes first if they are at the same place.
+            let is_a_tie = (without.1 - along).abs() <= 0.05;
+            prop_assert!(is_hit || is_a_tie && is_the_same, "{struck:?} {metres} {along}");
 
             // It passes over whoever is lower than that.
             if who < 2 {

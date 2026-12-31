@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 6d89956129e2b5f5b10ece202335132cfa71f1205b631f0a9d31d6811c250078 # a tree 402 m away stops a bullet that flies 400 m
+cc c12d6cb97eb476de85acd742d0af3df10c0fcf7b54c59f9383b838b43e7c4c56 # rounding decides whether a bullet reaches a man exactly 400 m away
