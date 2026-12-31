@@ -19,18 +19,24 @@ echo "res://simulation.gdextension" >game/.godot/extension_list.cfg
 "$GODOT" --headless --path game --import
 # Every check of the game. playtest.gd is what they are built on.
 checks=(clock_and_saves drawing camera platoon_leader branch_general changing_command squad_leader soldier death causes many_sectors isthmus)
+# These look at the picture, so they need a screen. xvfb-run gives them one that nobody sees.
+seen=(far_ground)
 for file in game/tests/*.gd; do
 	name=$(basename "$file" .gd)
-	if [[ "$name" != playtest && " ${checks[*]} " != *" $name "* ]]; then
+	if [[ "$name" != playtest && " ${checks[*]} ${seen[*]} " != *" $name "* ]]; then
 		echo "The $name check is not on the list of checks." >&2
 		exit 1
 	fi
 done
 if [[ "${1-}" != --no-checks ]]; then
-	for test in "${checks[@]}"; do
+	for test in "${checks[@]}" "${seen[@]}"; do
+		screen=("$GODOT" --headless)
+		if [[ " ${seen[*]} " == *" $test "* ]]; then
+			screen=(xvfb-run -a "$GODOT" --rendering-method gl_compatibility --audio-driver Dummy)
+		fi
 		# A failed check exits with an error, and what it said has to be shown first.
 		failed=
-		log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1) || failed=yes
+		log=$("${screen[@]}" --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1) || failed=yes
 		echo "$log"
 		if [[ "$failed" ]] || ! grep -qx "PASSED" <<<"$log" || grep -q "SCRIPT ERROR" <<<"$log"; then
 			echo "The $test test failed." >&2
