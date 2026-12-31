@@ -388,4 +388,217 @@ proptest! {
             prop_assert!(is_clear(ground(), from, goes));
         }
     }
+
+    /// He takes the nearest cover, behind which something stands between him and the enemy, and finds none
+    /// only if there is none so close. A hole goes before anything else, and everyone has his own place in
+    /// it.
+    #[test]
+    fn a_man_takes_the_nearest_cover_from_the_enemy(
+        near in any::<prop::sample::Index>(),
+        (bearing, metres) in (0.0..std::f32::consts::TAU, 0.0..5.0_f32),
+        enemy in 0.0..std::f32::consts::TAU,
+        within in 0.5..5.0_f32,
+        holes in prop::collection::vec((0.0..std::f32::consts::TAU, 0.0..12.0_f32), 0..4),
+        who in 0.0..1.0_f32,
+    ) {
+        const ROUNDING: f32 = 0.01;
+        let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
+        let at = beside(*near.get(&trunks), bearing, metres, 0.0);
+        let holes: Vec<Point> = holes.iter().map(|(way, far)| beside(at, *way, *far, 0.0)).collect();
+        let took = cover_near(ground(), at, enemy, within, &holes, who);
+        if let Some((place, _)) = took {
+            prop_assert!(place.distance(at) <= within);
+        }
+        if let Some((place, Stance::Lies)) = took {
+            // He lies at the same side of every hole.
+            let is_the_nearest = |his: &Point| {
+                let (north, east) = (place.north - his.north, place.east - his.east);
+                let mut there = holes.iter().map(|hole| beside(*hole, 0.0, north, east));
+                there.all(|it| it.distance(at) >= place.distance(at) - ROUNDING)
+            };
+            let mut his = holes.iter().filter(|hole| hole.distance(place) < 1.0);
+            let his = *his.find(|hole| is_the_nearest(hole)).expect("he is in the nearest hole");
+            let next = cover_near(ground(), at, enemy, within + 2.0, &[his], (who + 0.5) % 1.0);
+            let (next, _) = next.expect("there is room for another");
+            prop_assert!(next.distance(place) > ROUNDING);
+            return Ok(());
+        }
+        prop_assert!(holes.iter().all(|hole| hole.distance(at) > within - 1.0));
+        let behind = |trunk: Point| beside(trunk, enemy, -BEHIND_A_TRUNK, 0.0);
+        let all = trunks_near(ground(), at, 20.0).map(|trunk| behind(trunk).distance(at));
+        let nearest = all.fold(f32::MAX, f32::min);
+        match took {
+            Some((place, stance)) => {
+                prop_assert_eq!(stance, Stance::Kneels);
+                prop_assert!((place.distance(at) - nearest).abs() < ROUNDING);
+                let trunk = beside(place, enemy, BEHIND_A_TRUNK, 0.0);
+                prop_assert!(trunks_near(ground(), trunk, ROUNDING).next().is_some());
+            }
+            None => prop_assert!(nearest > within - ROUNDING),
+        }
+    }
+
+    /// A house covers from the enemy equally well at both of the corners that face away from them.
+    #[test]
+    fn a_house_covers_at_both_of_its_far_corners(
+        house in any::<prop::sample::Index>(),
+        enemy in 0.0..std::f32::consts::TAU,
+        (back, right) in (HOUSE..2.0 * HOUSE, 0.5..HOUSE),
+    ) {
+        let house = *house.get(houses_on(ground()));
+        let places = [right, -right].map(|right| {
+            let at = beside(house, enemy, -back, right);
+            let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &[], 0.5)?;
+            let has_trunk = trunks_near(ground(), place, 2.0 * BEHIND_A_TRUNK).next().is_some();
+            (!has_trunk).then_some((seen_along(enemy, place, house), stance))
+        });
+        // A tree can be closer than the house.
+        if let [Some(((ahead, left), one)), Some(((other_ahead, other_left), other))] = places {
+            prop_assert_eq!((one, other), (Stance::Kneels, Stance::Kneels));
+            prop_assert!((ahead - other_ahead).abs() < 0.01 && (left + other_left).abs() < 0.01);
+            prop_assert!(left < 0.0 && left.abs() < HOUSE && (0.0..HOUSE).contains(&ahead));
+        }
+    }
+
+    /// On the march nobody strays further from his place than a squad and a man drift, nobody jumps from
+    /// one side to the other, and men of one squad keep closer together than squads do.
+    #[test]
+    fn men_on_the_march_drift_slowly_around_their_places(
+        (number, men) in (0..200_usize, 13..120_usize),
+        (piece, bearing) in (0..10_000_u64, 0.0..std::f32::consts::TAU),
+        metres in 1.0..20.0_f32,
+    ) {
+        let at = amid(Ground::Open, 100.0);
+        let formation = Formation { faces: bearing, ..Formation::of(Side::Soviets, number, men, at) };
+        let from = beside(at, bearing, -metres, 0.0);
+        let strays = |piece: u64| -> Vec<(f32, f32)> {
+            let march = March {
+                ground: ground(),
+                formation: &formation,
+                from,
+                now: piece * PIECE,
+                in_danger: false,
+                is_close: false,
+                holes: &[],
+            };
+            let ranks = formation.ranks();
+            let all = ranks.map(|it| {
+                seen_along(bearing, it.at, march.stride((it.at, Stance::Up), it).to)
+            });
+            all.collect()
+        };
+        let (now, next) = (strays(piece), strays(piece + 1));
+        for (one, other) in now.iter().zip(&next) {
+            for (one, other) in [(one.0, other.0), (one.1, other.1)] {
+                prop_assert!(one.abs() <= SQUAD_DRIFTS + MAN_DRIFTS + 0.01);
+                prop_assert!((one - other).abs() <= (SQUAD_DRIFTS + MAN_DRIFTS) / 2.0);
+            }
+        }
+        for squad in now.chunks(Side::Soviets.men_in_a_squad()) {
+            for (one, other) in squad.iter().zip(&squad[1..]) {
+                prop_assert!((one.0 - other.0).abs() <= 2.0 * MAN_DRIFTS + 0.01);
+                prop_assert!((one.1 - other.1).abs() <= 2.0 * MAN_DRIFTS + 0.01);
+                prop_assert!(one != other);
+            }
+        }
+    }
+
+    /// A group that goes on under fire has each man run once in every round of turns, as far ahead of his
+    /// place as he has fallen behind it, squads one after the other, and men of a squad side by side.
+    #[test]
+    fn a_man_who_rushes_runs_as_far_ahead_of_his_place_as_he_falls_behind_it(
+        number in 0..200_usize,
+        metres in prop_oneof![1.0..TOO_FAST - 0.1, TOO_FAST + 0.1..10.0],
+        started in 0..1_000_u64,
+    ) {
+        const ASIDE: f32 = 2.0;
+        let turns = if metres > TOO_FAST { 2 } else { TAKE_TURNS };
+        let mut formation = Formation::of(Side::Soviets, number, 36, amid(Ground::Open, 200.0));
+        formation.faces = NORTH;
+        let mut men: Vec<_> = formation.ranks().map(|it| (it.at, Stance::Up)).collect();
+        let mut ran: Vec<Vec<u64>> = vec![Vec::new(); men.len()];
+        for piece in 0..4 * turns {
+            let from = formation.at;
+            formation.at.north += metres;
+            let march = March {
+                ground: ground(),
+                formation: &formation,
+                from,
+                now: (started + piece) * PIECE,
+                in_danger: true,
+                is_close: false,
+                holes: &[],
+            };
+            for ((place, man), ran) in formation.ranks().zip(&mut men).zip(&mut ran) {
+                let goes = march.stride(*man, place);
+                prop_assert!(goes.then != Stance::Up);
+                prop_assert!(goes.sets_off >= 0.0 && goes.arrives <= 1.0);
+                prop_assert!(goes.arrives - goes.sets_off > 0.5);
+                if goes.to != man.0 {
+                    let (behind, _) = seen_along(NORTH, man.0, place.at);
+                    let (ahead, aside) = seen_along(NORTH, place.at, goes.to);
+                    prop_assert!(aside.abs() <= ASIDE + 0.01);
+                    if ran.len() > 1 {
+                        prop_assert!((ahead + metres - behind).abs() < 0.05, "{ahead} {behind}");
+                    }
+                    ran.push(piece);
+                } else if man.1 != Stance::Up {
+                    prop_assert_eq!(goes.then, man.1);
+                }
+                *man = (goes.to, goes.then);
+            }
+        }
+        for ran in &ran {
+            prop_assert!(ran.windows(2).all(|two| two[1] - two[0] == turns), "{ran:?}");
+        }
+        // Some men are late, so a squad has its turn when most of its men run.
+        let squads: Vec<_> = ran.chunks(12).map(|squad| {
+            (0..turns).find(|turn| squad.iter().filter(|ran| ran[1] % turns == *turn).count() > 8)
+        }).collect();
+        for two in squads.windows(2).filter(|two| two[0].is_some()) {
+            prop_assert!(two[0] != two[1], "{squads:?}");
+        }
+    }
+
+    /// Whoever has fallen far behind his place doesn't wait for his turn.
+    #[test]
+    fn whoever_is_far_behind_runs_at_once(
+        metres in 1.0..10.0_f32,
+        (piece, further) in (0..1_000_u64, 0.0..50.0_f32),
+    ) {
+        let formation = soviets(36, amid(Ground::Open, 200.0));
+        let from = beside(formation.at, NORTH, -metres, 0.0);
+        let march = March {
+            ground: ground(),
+            formation: &formation,
+            from,
+            now: piece * PIECE,
+            in_danger: true,
+            is_close: false,
+            holes: &[],
+        };
+        let far = metres * TAKE_TURNS as f32 + FAR_BEHIND + further;
+        for place in formation.ranks() {
+            let behind = beside(place.at, NORTH, -far, 0.0);
+            prop_assert!(march.stride((behind, Stance::Lies), place).to != behind);
+        }
+        // Among those who are in their places only some run.
+        let runs = formation.ranks().filter(|it| march.stride((it.at, Stance::Lies), *it).to != it.at);
+        prop_assert!(runs.count() < 36);
+    }
+
+    /// Numbers that men get are spread evenly, whoever they are for.
+    #[test]
+    fn everyone_gets_a_number_that_tells_nothing_about_the_next(one in 0..100_000_usize) {
+        const EACH: usize = 200;
+        let all: Vec<f32> = (0..10 * EACH).map(|other| own(one, other)).collect();
+        let mut tenths = [0; 10];
+        for number in &all {
+            prop_assert!((0.0..1.0).contains(number));
+            tenths[(number * 10.0) as usize] += 1;
+        }
+        prop_assert!(tenths.iter().all(|it| (EACH / 2..2 * EACH).contains(it)), "{tenths:?}");
+        let rises = all.windows(2).filter(|two| two[0] < two[1]).count();
+        prop_assert!((4 * EACH..6 * EACH).contains(&rises));
+    }
 }
