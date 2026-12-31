@@ -141,7 +141,10 @@ Everyone has a name of their own, so that a check can follow them. It changes no
 - `names.given`
 - `ranks[].men[].person`
 - `ranks[].tanks[].person`
+- `runaways[].men[].person`
+- `runaways[].tanks[].person`
 - `sector.dead.all[].person`
+- `sector.dead.wrecks[].person`
 - `war.battle.fighters[].person`
 - `war.battle.tanks[].person`
 
@@ -248,6 +251,7 @@ What happens to them is noted for that one.
 - `ranks[].formation.faces`
 - `ranks[].formation.fights`
 - `ranks[].formation.gaps`
+- `ranks[].formation.have_run`
 - `ranks[].formation.in_a_trench`
 - `ranks[].formation.lies_down`
 - `ranks[].formation.men`
@@ -288,6 +292,50 @@ What happens to them is noted for that one.
 - `ranks[].was_at.east`
 - `ranks[].was_at.north`
 - `ranks`
+- `runaways[].formation.at.east`
+- `runaways[].formation.at.north`
+- `runaways[].formation.bunkers`
+- `runaways[].formation.faces`
+- `runaways[].formation.fights`
+- `runaways[].formation.gaps`
+- `runaways[].formation.have_run`
+- `runaways[].formation.in_a_trench`
+- `runaways[].formation.lies_down`
+- `runaways[].formation.men`
+- `runaways[].formation.number`
+- `runaways[].formation.runs_back`
+- `runaways[].formation.shoots`
+- `runaways[].formation.side`
+- `runaways[].formation.stand`
+- `runaways[].formation.tanks_ahead`
+- `runaways[].formation.tanks_stand`
+- `runaways[].formation.tanks`
+- `runaways[].formation.wire`
+- `runaways[].is_seen`
+- `runaways[].men[].arrives`
+- `runaways[].men[].at.east`
+- `runaways[].men[].at.north`
+- `runaways[].men[].before`
+- `runaways[].men[].place`
+- `runaways[].men[].sets_off`
+- `runaways[].men[].since`
+- `runaways[].men[].then`
+- `runaways[].men[].was.east`
+- `runaways[].men[].was.north`
+- `runaways[].tanks[].arrives`
+- `runaways[].tanks[].at.east`
+- `runaways[].tanks[].at.north`
+- `runaways[].tanks[].before`
+- `runaways[].tanks[].place`
+- `runaways[].tanks[].sets_off`
+- `runaways[].tanks[].since`
+- `runaways[].tanks[].then`
+- `runaways[].tanks[].was.east`
+- `runaways[].tanks[].was.north`
+- `runaways[].tanks`
+- `runaways[].was_at.east`
+- `runaways[].was_at.north`
+- `runaways`
 
 ### One man of many
 
@@ -799,6 +847,11 @@ Every move that is decided is noted.
 - `sector.dead.in_the_ranks[][]`
 - `sector.dead.in_the_ranks[][].east`
 - `sector.dead.in_the_ranks[][].north`
+- `sector.dead.wrecks`
+- `sector.dead.wrecks[].at.east`
+- `sector.dead.wrecks[].at.north`
+- `sector.dead.wrecks[].faces`
+- `sector.dead.wrecks[].model`
 - `sector.guns.missions[].at.east`
 - `sector.guns.missions[].at.north`
 - `sector.tank_guns[][].east`

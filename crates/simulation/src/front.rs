@@ -22,7 +22,7 @@ use crate::whole_front::WholeFront;
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
     Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
-    TankGun, Task, Terrain, UnitBattle, War, Works,
+    TankGun, Task, Terrain, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
@@ -130,6 +130,8 @@ pub struct Front {
     pub(crate) ranks: Vec<Rank>,
     /// Who is in the ranks that are too far off to tell apart.
     pub(crate) held: Vec<Held>,
+    /// Those who have run from the ranks and are still on their way to the rear.
+    pub(crate) runaways: Vec<Rank>,
     pub(crate) names: Names,
     /// Who has arrived and left since someone last asked, if anyone wants to know.
     #[serde(skip)]
@@ -261,6 +263,7 @@ impl Front {
             bands: Vec::new(),
             ranks: Vec::new(),
             held: Vec::new(),
+            runaways: Vec::new(),
             names: Names::default(),
             log: None,
             sector,
@@ -333,6 +336,11 @@ impl Front {
     /// Whoever fell today outside the platoon's own fights.
     pub fn others_dead(&self) -> &[Dead] {
         self.sector.dead()
+    }
+
+    /// Tanks that nobody can use any more, outside the fights that still go on.
+    pub fn wrecks(&self) -> &[Wreck] {
+        self.sector.wrecks()
     }
 
     /// Every strongpoint in the trenches from west to east, trench by trench, with what is left of it.
@@ -653,6 +661,7 @@ impl Front {
             self.leaves_the_platoon();
             // Nobody sees where they go from now on.
             self.ranks.clear();
+            self.runaways.clear();
             self.seat = seat;
             self.sector.player_takes_over(Who::General);
             return;
@@ -899,6 +908,9 @@ impl Front {
     /// Leads a platoon that the sector has led until now.
     fn leads_another(&mut self, platoon: (usize, usize), someone: Option<Someone>) {
         self.leaves_works(self.war.battle().works().clone());
+        // Nothing is left of the last fight but what is written down here.
+        let last = self.war.battle().clone();
+        self.leaves_the_fallen(&last, self.site);
         self.platoon = platoon;
         let known = someone.or_else(|| self.character(Seat::Platoon(platoon.0, platoon.1)));
         let (relations, leader) =
@@ -1007,12 +1019,13 @@ impl Front {
             self.leaves_old_neighbours();
             self.keeps_the_bands();
             self.ranks_go_on();
-            self.looks_for_bands();
             self.everyone_knows_the_holes();
         }
         self.neighbours_go_on();
         self.bands_go_on();
+        // New fights begin after the old ones have moved, so nobody who leaves the ranks moves twice.
         if is_time_to_look {
+            self.looks_for_bands();
             self.looks_for_neighbours();
         }
         let mut alerts = Vec::new();
@@ -1440,6 +1453,7 @@ impl Front {
         };
         self.leaves_the_neighbours();
         self.ranks.clear();
+        self.runaways.clear();
         self.remembers_the_player();
         let squad = self.squad_tomorrow();
         if let Some((.., player)) = &squad {

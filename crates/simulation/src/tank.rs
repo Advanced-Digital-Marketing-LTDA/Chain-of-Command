@@ -165,7 +165,7 @@ impl Tank {
         self.was = self.spot;
         let away = self.spot.distance(self.goal);
         if away > 0.1 {
-            let gets = (away / steps).clamp(DRIVE / 2.0, 2.0 * DRIVE);
+            let gets = (away / steps).clamp(DRIVE / 2.0, DRIVE);
             self.heading = self.spot.heading_to(self.goal);
             self.spot = self.spot.between(self.goal, (gets / away).min(1.0));
         }
@@ -445,6 +445,11 @@ impl Battle {
         } else {
             Ok(())
         }
+    }
+
+    /// How many men of a squad are after a tank.
+    pub fn hunters(&self, squad: usize) -> usize {
+        self.count(|man| man.role == Role::Finn(squad) && man.hunts.is_some())
     }
 
     /// The nearest man in the trench, whom the crew can't see. It shoots at the trench all the same.
@@ -876,5 +881,19 @@ mod tests {
         assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoCharge));
         war.battle.tanks.clear();
         assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoTank));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_tank_never_catches_up_faster_than_it_drives(
+            east in -500.0..500.0f32,
+            north in -500.0..500.0f32,
+            steps in 1.0..200.0f32,
+        ) {
+            let mut tank = Tank::that_stays(Spot::new(0.0, 0.0), 0);
+            tank.goes_with_its_men(Spot::new(east, north));
+            tank.keeps_up(steps);
+            proptest::prop_assert!(tank.was.distance(tank.spot) <= DRIVE + 1e-4);
+        }
     }
 }
