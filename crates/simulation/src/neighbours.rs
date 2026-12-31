@@ -855,12 +855,15 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use proptest::prelude::*;
 
     use super::*;
     use crate::Land;
     use crate::battle::PLATOON;
     use crate::day::NOON;
+    use crate::heavy_fire::sight;
     use crate::morale::Morale;
     use crate::platoon::Attackers;
     use crate::site::SOUTH;
@@ -1198,6 +1201,34 @@ mod tests {
         }
         front
     }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        /// Otherwise nobody in that fight could hit them, nor they him.
+        #[test]
+        fn lent_tanks_are_real_wherever_they_can_reach_a_fight_close_to_the_player(
+            metres in 0.0..3_000.0_f32,
+        ) {
+            let mut front = A_NEIGHBOUR.clone();
+            let (there, player) = (front.neighbours[0].site.line(), front.player_at());
+            let share = metres / there.distance(player);
+            let at = Point {
+                east: there.east + (there.east - player.east) * share,
+                north: there.north + (there.north - player.north) * share,
+            };
+            front.sector.is_lent_tanks(5, at.into());
+            front.looks_for_bands();
+            let at = front.sector.tank_companies[0].at;
+            let name = (Side::Finns, front.sector.number_of_tanks(0));
+            let is_real = front.bands.iter().any(|band| band.name() == name);
+            let reaches = front.fights_close_to(at, sight(front.sector.steps()));
+            prop_assume!(front.player_at().distance(at) > REAL_WITHIN + 100.0);
+            prop_assert_eq!(is_real, reaches);
+        }
+    }
+
+    static A_NEIGHBOUR: LazyLock<Front> = LazyLock::new(with_a_neighbour);
 
     #[test]
     fn everyone_in_a_fight_close_to_the_player_is_real() {

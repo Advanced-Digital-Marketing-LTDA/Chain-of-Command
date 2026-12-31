@@ -9,6 +9,7 @@ use crate::battle::{
     STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon, pace,
 };
 use crate::footwork::{FASTEST, March, gets_down, own};
+use crate::heavy_fire::sight;
 use crate::jobs::Craft;
 use crate::morale::Morale;
 use crate::neighbours::{self, Fight, Harm};
@@ -52,7 +53,8 @@ enum Who {
 }
 
 impl Who {
-    /// Tanks reach far, so they are real as soon as the fights around the player are.
+    /// Tanks reach far, so they are real as soon as the fights around the player are. They also are
+    /// wherever they can reach one of those fights.
     fn is_real_within(self) -> f32 {
         match self {
             Self::Tanks(..) => neighbours::REAL_WITHIN,
@@ -614,7 +616,10 @@ impl Front {
                 needed.then(|| self.sector.formation_of((unit, index)))?
             }
         };
-        (self.away_from_the_player(&formation) <= within).then_some(formation)
+        // Tanks shoot at whoever fights man by man, and only real ones can hit him or be hit by him.
+        let shoots_there = matches!(who, Who::Tanks(..))
+            && self.fights_close_to(formation.at, sight(self.sector.steps()));
+        (shoots_there || self.away_from_the_player(&formation) <= within).then_some(formation)
     }
 
     pub(crate) fn bands_go_on(&mut self) {
@@ -736,6 +741,10 @@ impl Front {
     fn is_let_go(&mut self, band: &Band) {
         if let Who::Soviets(group) = band.who {
             self.sector.is_busy(group, false);
+        }
+        // Whatever their gunners have learned here they still know.
+        if let Some(craft) = band.battle.craft_of_gunners(|_| true) {
+            self.sector.gunners_know(band.who(), craft);
         }
         let [soviets, finns] = left_in(&band.battle, &band.site);
         let its = match band.who {
@@ -1093,8 +1102,6 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 6, ..Default::default() })]
 
-        /// Close to the player tanks fight each other one by one, and further off they are calculated.
-        /// Either way the sector knows what comes of it, and why.
         #[test]
         fn machine_gunners_know_their_job_as_well_as_their_group_does(
             seed in 0..1_000_u64,
@@ -1129,6 +1136,34 @@ mod tests {
             prop_assert!(now[first.len()..].iter().all(|craft| *craft == later));
         }
 
+        #[test]
+        fn a_group_knows_what_its_machine_gunners_have_learned_close_to_the_player(
+            seed in 0..1_000_u64,
+            did in 0..200_usize,
+            bursts in 1..200_usize,
+        ) {
+            let front = behind_the_lines(seed, 60.0);
+            let mut before = Craft::NEW;
+            (0..did).for_each(|_| before.fires_a_burst());
+            let goes_back = |bursts: usize| {
+                let mut front = front.clone();
+                let battle = &mut front.bands[0].battle;
+                let gunners = (0..battle.fighters.len())
+                    .filter(|man| battle.fighters[*man].kit.arm.is_automatic());
+                for gunner in gunners.collect::<Vec<_>>() {
+                    battle.fighters[gunner].craft = before;
+                    (0..bursts).for_each(|_| battle.gunner_learns(gunner));
+                }
+                front.band_goes_back(0);
+                front.sector.army.groups[0].gunners.craft
+            };
+            let (idle, busy) = (goes_back(0), goes_back(bursts));
+            prop_assert!((idle.does() - before.does()).abs() < 0.001);
+            prop_assert!(busy > idle);
+        }
+
+        /// Close to the player tanks fight each other one by one, and further off they are calculated.
+        /// Either way the sector knows what comes of it, and why.
         #[test]
         fn real_tanks_stop_each_other_and_the_sector_knows_why(
             seed: u64,

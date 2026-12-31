@@ -12,6 +12,7 @@ use crate::day::{DAY, HOUR, is_dark, unix_time};
 use crate::footing::Footing;
 use crate::ground::hit_by_shells;
 use crate::heavy_fire::FarShell;
+use crate::jobs::Craft;
 use crate::morale::{Morale, Runs};
 use crate::patrol::{Patrol, SEES_FARTHER};
 use crate::people::Person;
@@ -1367,6 +1368,22 @@ impl Sector {
     /// Whether the men of this group have enemies close to them, so that it stays where it is.
     pub(crate) fn is_busy(&mut self, group: usize, is_busy: bool) {
         self.army.groups[group].is_busy = is_busy;
+    }
+
+    /// The machine gunners of these men have learned this where they were real.
+    pub(crate) fn gunners_know(&mut self, who: Who, craft: Craft) {
+        let (gunners, men) = match who {
+            Who::Soviets(group) => {
+                let its = &mut self.army.groups[group];
+                (&mut its.gunners, its.men)
+            }
+            Who::Platoon(unit, index) => {
+                let its = &mut self.units[unit].platoons[index];
+                (&mut its.gunners, its.men)
+            }
+            _ => unreachable!("only platoons and groups of Soviets have machine gunners"),
+        };
+        gunners.are_as_good_as(craft, men);
     }
 
     /// Finns have destroyed so many tanks of this group.
