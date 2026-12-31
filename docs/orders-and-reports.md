@@ -121,6 +121,8 @@ Each lie or disobedience adds 40% to the chance of a punishment.
 - **Standing:** the same as for a Platoon Leader who obeys or improvises. Obeying is +6 or -6, and something else +14 or -16.
 - **Removal:** a general whose Standing falls below 25 loses the Post. The player goes on as the officer who takes over, who has little skill and no Standing. That one can't be removed before they have earned some.
 
+The generals above also pull a [broken division](long-war.md#broken-divisions) out and send another one to its line. Both are judged by where most of their companies are.
+
 These rules hold for AI generals too.
 
 ## Units under a Division General

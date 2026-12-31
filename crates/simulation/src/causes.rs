@@ -1040,9 +1040,11 @@ impl Sector {
     pub(crate) fn depot_is_lost(&mut self, side: Side, place: Point, trucks: Vec<LostTruck>) {
         let points = self.land.setting().points.iter();
         let mut points = points.filter(|point| Point::from(point.place) == place);
-        let point = points.next().expect("a depot is at a point");
-        let because = self.trace.why(Thing::Point(self.land.number_of(point)));
-        let what = What::DepotIsLost(side, point.place);
+        // Nobody here knows why the station of another division was lost.
+        let because = points.next().map_or_else(Vec::new, |point| {
+            self.trace.why(Thing::Point(self.land.number_of(point)))
+        });
+        let what = What::DepotIsLost(side, place.into());
         let id = self.happens(Self::staff_of(side), what, because);
         self.trucks_are_lost(trucks, &[id]);
         if side == Side::Finns {
@@ -1619,7 +1621,7 @@ mod tests {
                 (group.men, group.tanks, group.at) = (men, 0, at);
                 group.doing = Doing::Holding;
             }
-            let mission = Mission { at: at.into(), begins_at: sector.steps };
+            let mission = Mission { at: at.into(), begins_at: sector.steps, fort: None };
             sector.guns.missions = vec![mission];
             let known = sector.trace.len();
             for _ in 0..Mission::LASTS / UnitBattle::PIECE {

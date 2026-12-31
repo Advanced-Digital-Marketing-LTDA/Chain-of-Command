@@ -258,7 +258,7 @@ mod tests {
             point in any::<prop::sample::Index>(),
         ) {
             let covers = who_covers(&sector);
-            let regiments = sector.land.setting().regiments().len();
+            let regiments = sector.roll.regiments.len();
             let regiment = regiment.index(regiments + 1);
             let place = point.get(&sector.land.points).place;
             let before = sector.clone();
