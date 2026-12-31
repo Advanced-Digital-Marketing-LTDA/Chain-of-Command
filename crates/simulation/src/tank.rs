@@ -1193,6 +1193,8 @@ mod tests {
         })
     }
 
+    const VOLLEYS: usize = 5_000;
+
     /// Someone near a tank, how far from it and whether he has fallen.
     fn near(limit: f32) -> impl Strategy<Value = (f32, bool)> {
         (
@@ -1473,7 +1475,10 @@ mod tests {
         /// Without an enemy tank in sight: the platoon's gun, guns elsewhere, bunkers, and then men.
         #[test]
         fn a_cannon_is_turned_on_whatever_harms_a_tank_the_most(
-            model in model(), z in prop_oneof![Just(LINE), Just(-900.0), Just(-1_000.0), quarters(-90, 60)], is_night: bool,
+            model in model(), z in prop_oneof![
+                Just(LINE), Just(-900.0), Just(-1_000.0), quarters(-90, 60), Just(crate::ground::Works::new().bunkers()[0].spot.z),
+            ],
+            is_night: bool,
             (has_gun, gun_is_seen, gun_is_lost) in (any::<bool>(), any::<bool>(), rarely()),
             far_gun in prop::option::of(about(500.0)), bunkers in prop::collection::vec((any::<bool>(), rarely()), 2),
             close in prop::option::of(spot(90)), stranger in prop::option::of(about(500.0)), escorts in prop_oneof![Just(0), Just(ESCORT)],
@@ -1594,7 +1599,8 @@ mod tests {
         /// Each gun fires as soon as it is ready, at whoever its crew sees, and then has to be loaded again.
         #[test]
         fn every_gun_that_is_ready_fires_where_the_turret_points(
-            (model, state) in (model(), state()), (heading, off) in (-300..=300_i32, -314..=314_i32), away in 8..24_i32,
+            (model, state) in (model(), state()), heading in -300..=300_i32,
+            off in prop_oneof![-314..=314_i32, -60..=60_i32], away in 8..24_i32,
             ready in prop::array::uniform3(prop_oneof![Just(NOON), Just(NOON + 1), Just(0)]),
             is_far: bool, seed: u64,
         ) {
@@ -1801,9 +1807,13 @@ mod tests {
         #[test]
         fn the_two_nearest_who_can_go_hunt_the_nearest_tank(
             men in prop::collection::vec(man(), 0..9), tanks in prop::collection::vec((spot(90), state()), 0..4),
+            out_of_charges in prop::bool::weighted(0.2),
         ) {
             let tanks: Vec<Tank> = tanks.iter().map(|(spot, state)| Tank { state: *state, ..at(*spot) }).collect();
-            let men: Vec<Fighter> = men.iter().map(|man| man.joins(tanks.len())).collect();
+            let mut men: Vec<Fighter> = men.iter().map(|man| man.joins(tanks.len())).collect();
+            if out_of_charges {
+                men.iter_mut().for_each(|man| man.charges = 0);
+            }
             let mut battle = battle_of(men, tanks.clone());
             let before = battle.fighters.clone();
             let its = |man: &&Fighter| man.role == Role::Finn(0);
@@ -1931,6 +1941,40 @@ mod tests {
             let hunts = battle.fighters[1].hunts;
             prop_assert_eq!(hunts.is_some(), (0..all.len()).any(is_worth_it));
             prop_assert!(hunts.is_none_or(is_worth_it));
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(16))]
+
+        /// A crew that shoots at a trench in which it sees nobody hits less often.
+        #[test]
+        fn a_crew_that_fires_blindly_hits_less(in_the_hull: bool, x in quarters(-40, 40), seed: u64) {
+            let man = Fighter::new(Role::Finn(0), Spot::new(x, 0.0), 0);
+            let hits = |away: f32| {
+                let there = Spot::new(x, -away);
+                let tank = Tank { model: Model::T28, heading: there.heading_to(man.spot), ..at(there) }.with_a_crew_on_guard();
+                let (gun_ready_at, hull_gun_ready_at) = if in_the_hull { (u64::MAX, 0) } else { (0, u64::MAX) };
+                let tank = Tank { gun_ready_at, hull_gun_ready_at, cannon_ready_at: u64::MAX, ..tank };
+                let guards = vec![Fighter::new(Role::Soviet(0), Spot::new(x, -away - 5.0), 0); ESCORT];
+                let mut battle = battle_of(std::iter::once(man).chain(guards), vec![tank]);
+                battle.down[0] = true;
+                let random = &mut SeededRandom::new(seed);
+                let mut hits = 0;
+                for _ in 0..VOLLEYS {
+                    (battle.fighters[1], battle.tanks[0]) = (man, tank);
+                    battle.tanks_shoot(NOON, random, &mut Vec::new());
+                    for now in NOON + 1..NOON + 4 {
+                        battle.bullets_fly(now, random);
+                    }
+                    let man = &battle.fighters[1];
+                    hits += usize::from(man.fallen || man.wounds.hits > 0);
+                    battle.shots.clear();
+                }
+                hits
+            };
+            let (blind, aimed) = (hits(FINDS_HIDDEN_WITHIN + 0.25), hits(FINDS_HIDDEN_WITHIN));
+            prop_assert!(blind < aimed, "{} {}", blind, aimed);
         }
     }
 }
