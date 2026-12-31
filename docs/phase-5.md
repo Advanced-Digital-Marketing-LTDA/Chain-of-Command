@@ -198,7 +198,7 @@ These working times from a [US Army engineer course](https://archive.org/downloa
 | 300 metres of barbed wire fence | A platoon of 36 men | About 1.5 hours |
 | 75 metres of felled trees across a road | An engineer platoon | 8 hours |
 | A shelter with a roof against shells | A trained engineer squad | 18 to 20 hours |
-| A concrete bunker | Builders behind the front | Before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
+| A concrete bunker | Builders behind the front | Still to be found. Before the war, Finland built only [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
 
 - **Slower:** frozen ground, deep snow, darkness, tired or cold men, and enemy fire, which can stop the work.
 - **Faster:** more men, up to what the place has room for, and engineers instead of ordinary soldiers.
