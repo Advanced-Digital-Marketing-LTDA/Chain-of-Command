@@ -1,6 +1,7 @@
 class_name GroundMap
 extends Control
-## The ground around Summa and Lähde, drawn from above with north at the top.
+## The ground of the war, drawn from above with north at the top: Summa line by line, and the Isthmus as a
+## picture that is made in the background.
 
 const COLORS: Dictionary[String, Color] = {
 	"woods": Color(0.66, 0.74, 0.67),
@@ -32,7 +33,7 @@ const HOUSE_SIZE := Vector2(8.0, 6.0)
 ## The closest look, in metres from west to east.
 const CLOSEST := 100.0
 ## Lengths for the scale, in metres.
-const LENGTHS: Array[int] = [1000, 500, 200, 100, 50, 20, 10]
+const LENGTHS: Array[int] = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10]
 const NAME_HEIGHT := 17
 ## How close a place is to a name on the ground that it needs none of its own, in metres.
 const NAMED_WITHIN := 300.0
@@ -43,16 +44,48 @@ var shown: Rect2:
 		shown = part
 		queue_redraw()
 
-var _terrain := WarSession.terrain()
-var _houses := WarSession.house_places()
+## Every map of a walk asks for pictures with a number of its own.
+static var _maps := 0
+
+var _terrain := {"names": []}
+var _houses: PackedVector2Array = []
+## Nothing on the ground of Summa.
+var _picture: IsthmusPicture
+## The names on the picture, each with the `box` that it is written in, and the part that they are for.
+var _named: Array[Dictionary] = []
+var _named_for := Rect2()
+var _number := _maps
 
 
 func _init() -> void:
-	shown = Rect2(Vector2.ZERO, metres())
+	_maps += 1
 	clip_contents = true
 
 
+## Shows the ground of the war that is drawn now. The walk makes the pictures of the Isthmus.
+func begin(walk: IsthmusWalk) -> void:
+	_picture = null if walk == null else IsthmusPicture.new(walk, _number)
+	_named_for = Rect2()
+	if walk == null:
+		_terrain = WarSession.terrain()
+		_houses = WarSession.house_places()
+	shown = Rect2(Vector2.ZERO, metres())
+
+
+func _process(_delta: float) -> void:
+	if _picture == null or not is_visible_in_tree() or size.x < 1.0:
+		return
+	var view := Rect2(shown.position - Vector2(_corner().x, _corner().y) / _scale(), size / _scale())
+	if _picture.shows(view, 1.0 / _scale()):
+		queue_redraw()
+
+
 func _draw() -> void:
+	if _picture != null:
+		_picture.draw_on(self, spot)
+		_picture.draw_names_on(self, spot, 1.0 / _scale())
+		_draw_scale()
+		return
 	draw_rect(Rect2(spot(Vector2(0.0, metres().y)), metres() * _scale()), COLORS.woods)
 	for area: Dictionary in _terrain.areas:
 		if area.ground == "village":
@@ -126,6 +159,10 @@ func _in_view() -> Rect2:
 ## Where the names of places are written.
 func name_boxes() -> Array[Rect2]:
 	var boxes: Array[Rect2] = []
+	if _picture != null:
+		for written in _names_on_the_picture():
+			boxes.append(written.box)
+		return boxes
 	for named: Dictionary in _terrain.names:
 		boxes.append(_name_box(named.name, spot(named.at)))
 	return boxes
@@ -133,7 +170,17 @@ func name_boxes() -> Array[Rect2]:
 
 ## Whether the ground has a name written next to this place, such as Lähde by its road junction.
 func has_name_at(place: Vector2) -> bool:
+	if _picture != null:
+		return _names_on_the_picture().any(func(written: Dictionary) -> bool: return place.distance_to(written.named.at) < NAMED_WITHIN)
 	return _terrain.names.any(func(named: Dictionary) -> bool: return place.distance_to(named.at) < NAMED_WITHIN)
+
+
+func _names_on_the_picture() -> Array[Dictionary]:
+	var now := Rect2(shown.position, size / _scale())
+	if now != _named_for:
+		_named_for = now
+		_named = _picture.names_on(self, spot, 1.0 / _scale())
+	return _named
 
 
 ## A length on the ground, in metres, in pixels.
@@ -234,6 +281,6 @@ func _draw_scale() -> void:
 	var right := corner - Vector2(20.0, 20.0)
 	var left := right - Vector2(pixels(length), 0.0)
 	draw_line(left, right, INK, 3.0)
-	var text := "1 km" if length == 1000 else "%d m" % length
+	var text := "%d km" % (length / 1000) if length >= 1000 else "%d m" % length
 	draw_string_outline(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, 5, COLORS.open)
 	draw_string(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, INK)

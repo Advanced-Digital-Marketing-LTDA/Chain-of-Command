@@ -98,11 +98,17 @@ var _written: Array[Rect2] = []
 func _init() -> void:
 	clip_contents = true
 	_ground = GroundMap.new()
-	_target = _ground.metres() / 2.0
 	_ground.show_behind_parent = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ground)
 	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+
+
+## Shows the ground of the war that is drawn now. The walk makes the pictures of the Isthmus.
+func begin(walk: IsthmusWalk) -> void:
+	_ground.begin(walk)
+	_target = _ground.metres() / 2.0
+	queue_redraw()
 
 
 ## Marks the player's platoon, where its Order wants it and where it is marching to, if it is.
@@ -120,9 +126,9 @@ func show_platoon(at: Vector2, ordered_to: Vector2, marches_to: Array[Vector2i])
 static func company(unit: int, known: Dictionary) -> Dictionary:
 	var labels: Array[String] = []
 	for platoon: int in known.platoon_numbers:
-		labels.append("%d/%d" % [unit + 1, platoon + 1])
+		labels.append("%d/%d" % [WarText.number_of(unit), platoon + 1])
 	return {
-		"name": WarText.UNITS[unit], "label": str(unit + 1), "size": "I", "labels": labels,
+		"name": WarText.units[unit], "label": str(WarText.number_of(unit)), "size": "I", "labels": labels,
 		"platoons": known.platoons, "written_at": known.written_at,
 	}
 
@@ -131,6 +137,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 func show_only_around(at: Vector2, reach: Vector2) -> void:
 	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
+	_target = at
 	queue_redraw()
 
 
@@ -152,6 +159,7 @@ func show_tank_guns(places: Array[Vector2i]) -> void:
 
 func show_everything() -> void:
 	_ground.shown = Rect2(Vector2.ZERO, _ground.metres())
+	_target = _ground.metres() / 2.0
 	queue_redraw()
 
 

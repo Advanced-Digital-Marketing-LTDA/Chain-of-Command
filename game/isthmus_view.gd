@@ -14,22 +14,7 @@ const TIME := -948024000
 const SUN_TURNS := 111.3
 ## Where the player starts, on the map: on the road through Summa.
 const STARTS_AT := Vector2(38300.0, 50900.0)
-## Pieces of ground whose middles are this close are loaded, in metres, and go again beyond `KEEPS_WITHIN`. The
-## haze hides everything before the first of them ends.
-const LOADS_WITHIN := 660.0
-const KEEPS_WITHIN := 800.0
-## Pieces that go into the picture in one frame.
-const PIECES_A_FRAME := 2
-## Trenches and barbed wire are built this close, and go again a little further off.
-const WORKS_WITHIN := 600.0
-const WORKS_KEPT_WITHIN := 700.0
-## What has to come and go is looked at again after so many metres.
-const LOOKS_AFTER := 10.0
-## The colors of `LandMesh` and one for railways.
-const RAILWAY := Color(0.36, 0.33, 0.31)
 const EYES := 1.65
-const STRAND := Color(0.12, 0.1, 0.1)
-const STRANDS_ABOVE := 0.8
 ## Faster than this, the ground could not keep up.
 const FASTEST := 240
 ## Seconds without the mouse until someone who marches looks where they go, and how fast they turn there.
@@ -61,23 +46,7 @@ var is_paused := false:
 var _daylight: Daylight
 var _eyes := Camera3D.new()
 var _snow := FallingSnow.new()
-## Everything that stands still, measured from the walk's own point.
-var _still := Node3D.new()
-var _drifts := NoiseShapes.texture(512, 7.0, true)
-var _tree_models: Array[Mesh] = [Models.mesh("spruce"), Models.mesh("spruce_far"), Models.mesh("pine"), Models.mesh("pine_far")]
-var _house := Models.mesh("house")
-var _bunker := Models.mesh("bunker")
-## They are the same for every piece.
-var _uvs := LandMesh.uvs()
-var _indices := LandMesh.indices()
-var _colors := PackedColorArray(LandMesh.COLORS + [RAILWAY])
-var _pieces: Dictionary[Vector2i, MeshInstance3D] = {}
-## Trenches and barbed wire: where the middle of each is on the map, how to build it, and those that are built.
-var _works_at: PackedVector2Array = []
-var _works: Array[Callable] = []
-var _built: Dictionary[int, Node3D] = {}
-var _to_build: Array[int] = []
-var _looked_at := Vector2.INF
+var _ground: IsthmusGround
 var _heading := 0.0
 var _pitch := 0.0
 var _since_turned := 0.0
@@ -95,7 +64,8 @@ func _init(daylight: Daylight) -> void:
 
 
 func _ready() -> void:
-	for shown: Node3D in [_still, _snow, _eyes]:
+	_ground = IsthmusGround.new(walk)
+	for shown: Node3D in [_ground, _snow, _eyes]:
 		add_child(shown)
 	_eyes.near = 0.05
 	_eyes.far = 900.0
@@ -105,7 +75,6 @@ func _ready() -> void:
 	_daylight.show_time(TIME)
 	_daylight.rotation_degrees.y = SUN_TURNS
 	_daylight.cast_shadows_up_to(130.0)
-	_plan_the_works()
 	_build_the_screen()
 	_hold_the_mouse()
 
@@ -124,7 +93,7 @@ func _process(delta: float) -> void:
 	_look_ahead(here - was, delta)
 	_step_on(here.distance_to(was))
 	_measure_from_closer()
-	_load_around(here)
+	_ground.load_around(here)
 	var bob := sin(_walked * 3.2) * 0.02 if speed == 1 else 0.0
 	_eyes.position = walk.at() + Vector3.UP * (EYES + bob)
 	_eyes.rotation = Vector3(_pitch, _heading, 0.0)
@@ -220,169 +189,9 @@ func _step_on(metres: float) -> void:
 		sounded.emit("step")
 
 
-## Numbers far from zero are too coarse to draw with, so everything is measured from somewhere near.
 func _measure_from_closer() -> void:
-	var by := walk.come_closer()
-	if by == Vector3.ZERO:
-		return
-	for shown: Node3D in _still.get_children():
-		shown.position += by
-	_snow.restart()
-
-
-## Where a place on the map is drawn, without its height.
-func _drawn(at: Vector2) -> Vector3:
-	var from := walk.measured_from()
-	return Vector3(from.x - at.x, 0.0, at.y - from.y)
-
-
-func _load_around(here: Vector2) -> void:
-	if here.distance_to(_looked_at) >= LOOKS_AFTER:
-		_looked_at = here
-		_ask_for_ground(here)
-		_plan_what_to_build(here)
-	for _piece in PIECES_A_FRAME:
-		var made := walk.next_piece()
-		if made.is_empty():
-			break
-		if _from_piece(made.corner, here) <= KEEPS_WITHIN:
-			_add_piece(made)
-	if not _to_build.is_empty():
-		var nearest: int = _to_build.pop_back()
-		_built[nearest] = _works[nearest].call()
-		_still.add_child(_built[nearest])
-
-
-func _from_piece(corner: Vector2i, here: Vector2) -> float:
-	return here.distance_to(Vector2(corner) + Vector2.ONE * IsthmusWalk.side() / 2.0)
-
-
-func _ask_for_ground(here: Vector2) -> void:
-	for corner in _pieces.keys():
-		if _from_piece(corner, here) > KEEPS_WITHIN:
-			_pieces[corner].queue_free()
-			_pieces.erase(corner)
-	var side := IsthmusWalk.side()
-	var first := Vector2i(((here - Vector2.ONE * LOADS_WITHIN) / side).floor()).max(Vector2i.ZERO)
-	var last := Vector2i(((here + Vector2.ONE * LOADS_WITHIN) / side).floor()).min(IsthmusWalk.size() / side - Vector2i.ONE)
-	var missing: Array[Vector2i] = []
-	for column in range(first.x, last.x + 1):
-		for row in range(first.y, last.y + 1):
-			var corner := Vector2i(column, row) * side
-			if corner not in _pieces and _from_piece(corner, here) <= LOADS_WITHIN:
-				missing.append(corner)
-	missing.sort_custom(func(one: Vector2i, other: Vector2i) -> bool: return _from_piece(one, here) < _from_piece(other, here))
-	var corners: PackedVector2Array = []
-	for corner in missing:
-		corners.append(corner)
-	walk.ask_for(corners, _colors)
-
-
-func _add_piece(made: Dictionary) -> void:
-	var corner: Vector2i = made.corner
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = made.vertices
-	arrays[Mesh.ARRAY_NORMAL] = made.normals
-	arrays[Mesh.ARRAY_TEX_UV] = _uvs
-	arrays[Mesh.ARRAY_INDEX] = _indices
-	var ground := ArrayMesh.new()
-	ground.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	ground.surface_set_material(0, LandMesh.material(made.picture, _drifts))
-	var piece := MeshInstance3D.new()
-	piece.mesh = ground
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piece.position = _drawn(corner)
-	for index in _tree_models.size():
-		piece.add_child(_trees(index, made.pines if index >= 2 else made.spruces))
-	for house in walk.houses(corner, IsthmusWalk.side()):
-		piece.add_child(_standing(_house, Transform3D(Basis.IDENTITY, house - piece.position)))
-	for bunker in walk.bunkers(corner, IsthmusWalk.side()):
-		piece.add_child(_standing(_bunker, Transform3D(bunker.basis, bunker.origin - piece.position)))
-	_pieces[corner] = piece
-	_still.add_child(piece)
-
-
-## Every tree is there twice, and only one of them is drawn, by how far off it is.
-func _trees(model: int, buffer: PackedFloat32Array) -> MultiMeshInstance3D:
-	var copies := MultiMesh.new()
-	copies.transform_format = MultiMesh.TRANSFORM_3D
-	copies.mesh = _tree_models[model]
-	copies.instance_count = buffer.size() / BattlefieldView.PLACE
-	if not buffer.is_empty():
-		copies.buffer = buffer
-	var trees := MultiMeshInstance3D.new()
-	trees.multimesh = copies
-	if model % 2 == 1:
-		trees.visibility_range_begin = BattlefieldView.BRANCHES_WITHIN
-	else:
-		trees.visibility_range_end = BattlefieldView.BRANCHES_WITHIN
-	return trees
-
-
-func _standing(mesh: Mesh, at: Transform3D) -> MeshInstance3D:
-	var one := MeshInstance3D.new()
-	one.mesh = mesh
-	one.transform = at
-	return one
-
-
-## Trenches and barbed wire are measured from their own first corner, and built once someone comes near.
-func _plan_the_works() -> void:
-	for trench: PackedVector2Array in IsthmusWalk.trenches():
-		var from := trench[0]
-		var middles := WorksMesh.steps(Transform2D(0.0, -from) * trench)
-		for first in range(0, middles.size() - 1, WorksMesh.STEPS_IN_A_PIECE):
-			_works_at.append(from + middles[mini(first + WorksMesh.STEPS_IN_A_PIECE / 2, middles.size() - 1)])
-			_works.append(func() -> Node3D:
-				var piece := MeshInstance3D.new()
-				piece.mesh = WorksMesh.build_piece(middles, first, _height_from(from))
-				piece.position = _drawn(from)
-				return piece)
-	var fields := IsthmusWalk.fields()
-	var turns := IsthmusWalk.field_turns()
-	var widths := IsthmusWalk.field_widths()
-	for index in fields.size():
-		_works_at.append(fields[index])
-		_works.append(_build_wire.bind(fields[index], turns[index], widths[index]))
-
-
-## How high the ground is, for something that is drawn so far from a place on the map.
-func _height_from(from: Vector2) -> Callable:
-	return func(at: Vector2) -> float: return IsthmusWalk.height(from + Vector2(-at.x, at.y))
-
-
-func _build_wire(field: Vector2, turn: Basis, width: float) -> Node3D:
-	var part := Transform3D(turn, Vector3.ZERO)
-	var height := _height_from(field)
-	var posts := MeshInstance3D.new()
-	posts.mesh = WorksMesh.build_posts(part, width, [], height)
-	posts.position = _drawn(field)
-	var lines := ImmediateMesh.new()
-	lines.surface_begin(Mesh.PRIMITIVE_LINES)
-	for end in WorksMesh.strands(width, []):
-		lines.surface_add_vertex(WorksMesh.drawn(part, end, STRANDS_ABOVE, height))
-	lines.surface_end()
-	var strands := MeshInstance3D.new()
-	strands.mesh = lines
-	var dark := StandardMaterial3D.new()
-	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dark.albedo_color = STRAND
-	strands.material_override = dark
-	posts.add_child(strands)
-	return posts
-
-
-func _plan_what_to_build(here: Vector2) -> void:
-	for index in _built.keys():
-		if _works_at[index].distance_to(here) > WORKS_KEPT_WITHIN:
-			_built[index].queue_free()
-			_built.erase(index)
-	_to_build.clear()
-	for index in _works_at.size():
-		if _works_at[index].distance_to(here) <= WORKS_WITHIN and index not in _built:
-			_to_build.append(index)
-	_to_build.sort_custom(func(one: int, other: int) -> bool: return _works_at[one].distance_to(here) > _works_at[other].distance_to(here))
+	if _ground.come_closer():
+		_snow.restart()
 
 
 func _build_the_screen() -> void:
@@ -392,7 +201,7 @@ func _build_the_screen() -> void:
 	_screen.add_child(_compass)
 	_compass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_compass.draw.connect(func() -> void: EyeLevel.draw_compass(_compass, _heading))
-	_small = IsthmusMap.new(walk, 0, _names)
+	_small = IsthmusMap.new(walk, 0)
 	_small.metres = SMALL_MAP_SHOWS / PANEL
 	_small.custom_minimum_size = Vector2.ONE * PANEL
 	Ui.panel(_screen, Control.PRESET_BOTTOM_RIGHT).add_child(_small)
@@ -400,7 +209,7 @@ func _build_the_screen() -> void:
 	_where = Ui.label("", &"TitleLabel")
 	stack.add_child(_where)
 	stack.add_child(Ui.label(KEYS))
-	_big = IsthmusMap.new(walk, 1, _names)
+	_big = IsthmusMap.new(walk, 1)
 	_big.can_be_moved = true
 	_big.picked.connect(_on_picked)
 	_big.hide()

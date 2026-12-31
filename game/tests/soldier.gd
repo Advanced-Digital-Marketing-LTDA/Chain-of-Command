@@ -3,7 +3,7 @@ extends "res://tests/playtest.gd"
 
 
 func play() -> void:
-	await press_button("Soldier")
+	await begin_in_summa("soldier")
 	var war: WarSession = game.war
 	var eyes: FirstPerson = game.get_node("FirstPerson")
 	check(war.post() == "soldier" and eyes.is_current(), "a soldier sees through their own eyes")

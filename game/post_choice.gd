@@ -1,42 +1,87 @@
 class_name PostChoice
 extends CanvasLayer
+## Where a new war begins: in which division, in its main line or before it, and in which Post.
 
-signal chosen(post: String, reloads: bool, copies: int)
+signal chosen(post: String, reloads: bool, division: int, in_the_main_line: bool)
 signal walks
 
-## How many copies of Summa there are when the whole front is tried out: as many as the front of December
-## 1939 will have Sectors.
-const COPIES := 61
 const TEXT_WIDTH := 1200.0
+const GAP := 24
+const POSTS: Array[Array] = [
+	["soldier", "Soldier", "Fight in first person as one man of a squad. Your Squad Leader gives you Orders and jobs. Run from the enemy alone, and your own side shouts, then shoots."],
+	["squad_leader", "Squad Leader", "Fight in first person with a Finnish M/27 rifle, and lead one squad. The Platoon Leader shouts your Orders, or sends a Runner."],
+	["platoon_leader", "Platoon Leader", "Lead 38 men anywhere on the Isthmus. Obey the Order you were given, improvise, or refuse. You can switch between the four Posts at any time."],
+	["general", "Division General", "Command three regiments and their guns from the map. You see only Reports, which can be late, wrong or lost. You can take over any other division at any time."],
+]
 
+var _divisions := WarSession.divisions()
+var _division := 0
+var _in_the_main_line := false
+var _choices: Array[Button] = []
+var _generals: Label
+var _covers: Button
+var _holds: Button
+var _places := HBoxContainer.new()
 var _reloads := CheckBox.new()
-var _many := CheckBox.new()
 
 
 func _ready() -> void:
 	Ui.background(self)
 	var stack := Ui.panel(self, Control.PRESET_CENTER)
-	stack.add_child(Ui.label("Summa, 17 December 1939", &"TitleLabel"))
-	stack.add_child(Ui.paragraph("The Soviet attack on the Finnish line begins today and lasts six days. Choose your Post.", TEXT_WIDTH))
-	stack.add_child(Ui.button("Soldier", _choose.bind("soldier")))
-	stack.add_child(Ui.paragraph("Fight in first person as one man of a squad. Your Squad Leader gives you Orders and jobs. Run from the enemy alone, and your own side shouts, then shoots.", TEXT_WIDTH, &"QuietLabel"))
-	stack.add_child(Ui.button("Squad Leader", _choose.bind("squad_leader")))
-	stack.add_child(Ui.paragraph("Fight in first person with a Finnish M/27 rifle, and lead one squad of that platoon. The Platoon Leader shouts your Orders, or sends a Runner.", TEXT_WIDTH, &"QuietLabel"))
-	stack.add_child(Ui.button("Platoon Leader", _choose.bind("platoon_leader")))
-	stack.add_child(Ui.paragraph("Lead 38 men, from the tree line to anywhere on the map. Obey the Order you were given, improvise, or refuse. You can switch between the four Posts at any time.", TEXT_WIDTH, &"QuietLabel"))
-	stack.add_child(Ui.button("Branch General", _choose.bind("general")))
-	stack.add_child(Ui.paragraph("Command the sector around that platoon from the map: six companies, their reserves and the guns. You see only Reports, which can be late, wrong or lost.", TEXT_WIDTH, &"QuietLabel"))
+	stack.add_child(Ui.label("The Karelian Isthmus, 30 November 1939", &"TitleLabel"))
+	stack.add_child(Ui.paragraph("The Soviets cross the border this morning. Between it and the main line, covering groups delay them. Choose your division, and then your Post.", TEXT_WIDTH))
+	var row := HBoxContainer.new()
+	for number in _divisions.size():
+		var button := Ui.button(_divisions[number].name, choose_division.bind(number))
+		button.toggle_mode = true
+		_choices.append(button)
+		row.add_child(button)
+	stack.add_child(row)
+	_generals = Ui.paragraph("", TEXT_WIDTH, &"QuietLabel")
+	stack.add_child(_generals)
+	_covers = Ui.button("", _stand_in_the_main_line.bind(false))
+	_holds = Ui.button("In the main line", _stand_in_the_main_line.bind(true))
+	for button: Button in [_covers, _holds]:
+		button.toggle_mode = true
+		_places.add_child(button)
+	stack.add_child(_places)
+	var posts := GridContainer.new()
+	posts.columns = 2
+	posts.add_theme_constant_override("h_separation", GAP)
+	for post in POSTS:
+		var one := VBoxContainer.new()
+		one.add_child(Ui.button(post[1], _choose.bind(post[0])))
+		one.add_child(Ui.paragraph(post[2], (TEXT_WIDTH - GAP) / 2.0, &"QuietLabel"))
+		posts.add_child(one)
+	stack.add_child(posts)
 	stack.add_child(Ui.button("Walk the Isthmus", walks.emit))
 	stack.add_child(Ui.paragraph("Ski over the whole Karelian Isthmus of 1939, from the Gulf of Finland to Lake Ladoga, without a war.", TEXT_WIDTH, &"QuietLabel"))
 	_reloads.text = "Allow free reloading"
 	_reloads.focus_mode = Control.FOCUS_NONE
 	stack.add_child(_reloads)
 	stack.add_child(Ui.paragraph("Without it, death is permanent: when you fall or lose your Post, you go on as the nearest leader at your level, from zero, and you can't go back to an earlier save.", TEXT_WIDTH, &"QuietLabel"))
-	_many.text = "Fight 61 copies of Summa at once"
-	_many.focus_mode = Control.FOCUS_NONE
-	stack.add_child(_many)
-	stack.add_child(Ui.paragraph("A test of the whole front. The copies lie side by side, and you play in the middle one. The bottom of the screen shows how the others stand and how long your computer takes.", TEXT_WIDTH, &"QuietLabel"))
+	choose_division(0)
+
+
+func choose_division(number: int) -> void:
+	_division = number
+	var division := _divisions[number]
+	for choice in _choices.size():
+		_choices[choice].set_pressed_no_signal(choice == number)
+	var against: Array = division.soviets.map(WarText.commander)
+	_generals.text = "Led by %s." % WarText.commander(division.general)
+	_generals.text += "\nAgainst it: %s." % "; ".join(against) if against else "\nIt is behind the others, in reserve."
+	_covers.text = "Before it, in %s" % division.covering_group
+	_covers.visible = division.covering_group != ""
+	_stand_in_the_main_line(division.covering_group == "")
+
+
+## Generals command their division from behind it either way.
+func _stand_in_the_main_line(stands: bool) -> void:
+	_in_the_main_line = stands
+	_covers.set_pressed_no_signal(not stands)
+	_holds.set_pressed_no_signal(stands)
 
 
 func _choose(post: String) -> void:
-	chosen.emit(post, _reloads.button_pressed, COPIES if _many.button_pressed else 1)
+	chosen.emit(post, _reloads.button_pressed, _division, _in_the_main_line)

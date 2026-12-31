@@ -74,7 +74,7 @@ func _process(_delta: float) -> void:
 	_frame_rates.append(roundi(_frames / seconds))
 	if _frame_rates.size() > FRAME_RATE_SECONDS:
 		_frame_rates.pop_front()
-	_frame_rate.text = "%d fps, lowest %d" % [_frame_rates.back(), _frame_rates.min()]
+	_frame_rate.text = "%d / %d fps" % [_frame_rates.back(), _frame_rates.min()]
 	_waits.append(_wait)
 	if _waits.size() > FRAME_RATE_SECONDS:
 		_waits.pop_front()
@@ -83,9 +83,9 @@ func _process(_delta: float) -> void:
 	_second_began = now
 
 
-## In a whole front, how the other Sectors stand and how long the player had to wait for the war, in
+## In a whole front, how it stands and how long the player had to wait for the war, in
 ## milliseconds.
-func show_other_sectors(told: String, waited: float) -> void:
+func show_the_front(told: String, waited: float) -> void:
 	_wait = maxf(_wait, waited)
 	var longest := maxf(_wait, _waits.max()) if _waits else _wait
 	_sectors.text = "%s. Longest wait for the War in a frame: %.1f ms" % [told, longest]
@@ -96,7 +96,7 @@ func keep_messages_left(left: bool) -> void:
 	_message_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
 
 
-func has_other_sectors(there_are: bool) -> void:
+func has_a_front(there_are: bool) -> void:
 	_sectors.visible = there_are
 
 

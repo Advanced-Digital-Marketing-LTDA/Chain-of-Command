@@ -3,6 +3,7 @@
 use godot::prelude::*;
 use simulation::{Commander, Land, Post, Seat, Side};
 
+use crate::causes::company;
 use crate::{WarSession, count, whole};
 
 fn describe(commander: &Commander) -> VarDictionary {
@@ -45,6 +46,14 @@ impl WarSession {
     #[func]
     fn own_forces(&self) -> VarDictionary {
         describe_land(self.session.sector().land())
+    }
+
+    /// What each company of the player's Sector is called.
+    #[func]
+    fn company_names(&self) -> PackedStringArray {
+        let sector = self.session.sector();
+        let names = (0..sector.units().len()).map(|unit| company(sector.land(), unit));
+        names.map(|name| GString::from(&name)).collect()
     }
 
     /// The number of the player's division, or -1 in Summa.

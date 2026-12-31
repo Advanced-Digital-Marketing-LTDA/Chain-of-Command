@@ -246,7 +246,9 @@ impl WarSession {
         let width = |(site, _): (&Site, &Works)| {
             let here = site.point(Spot::new(0.0, 0.0));
             let away = |at: Point| at.distance(here);
-            let nearest = parts.iter().min_by(|a, b| away(a.at).total_cmp(&away(b.at)));
+            let nearest = parts
+                .iter()
+                .min_by(|a, b| away(a.at).total_cmp(&away(b.at)));
             nearest.expect("it is in a trench").width
         };
         self.session.front().strongpoints().map(width).collect()

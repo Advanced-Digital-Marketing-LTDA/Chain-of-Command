@@ -5,7 +5,7 @@ var _last_seen: Array[Transform3D] = []
 
 
 func play() -> void:
-	await press_button("Platoon Leader")
+	await begin_in_summa("platoon_leader")
 	var war: WarSession = game.war
 	check(reads("Supplies of your company: 220 rounds a man, food for 2.0 days"), "the leader knows what the company has")
 	check(reads("Hold the tree line until another Order comes, so the companies"), "the day starts with an Order and its reason")
@@ -142,7 +142,7 @@ func play() -> void:
 	war.load(over)
 	game._begin()
 	await press_button("Start a new war")
-	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+	check(game.war == null and offers("Walk the Isthmus"), "a new war can be started")
 
 
 ## Squads that are afraid hesitate before they do what they are told.

@@ -23,11 +23,8 @@ const ARMS: Dictionary[String, String] = {
 	"lahti_saloranta": "a Lahti-Saloranta light machine gun",
 	"degtyarev": "a Degtyarev light machine gun",
 }
-const UNITS: Array[String] = ["1st Company", "2nd Company", "3rd Company", "4th Company", "5th Company", "6th Company", "7th Company", "8th Company", "9th Company"]
 const BATTALIONS: Array[String] = ["1st Battalion", "2nd Battalion", "3rd Battalion"]
 const PLATOONS: Array[String] = ["1st Platoon", "2nd Platoon", "3rd Platoon", "4th Platoon", "5th Platoon", "6th Platoon"]
-const REGIMENT := "Infantry Regiment 15"
-const REGIMENT_NUMBER := "15"
 const ROMAN: Array[String] = ["I", "II", "III"]
 const UNIT_TASKS: Dictionary[String, String] = {
 	"defend": "Defend",
@@ -42,7 +39,8 @@ const UNIT_TASKS: Dictionary[String, String] = {
 const DIRECTIONS: Array[String] = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
 ## Whoever is this close to a place is at it.
 const AT_WITHIN := 250.0
-static var _names: Array = WarSession.terrain().names
+## So many places are kept in words, because the same ones are told in every frame.
+const KEEPS_PLACES := 2000
 const REASONS: Dictionary[String, String] = {
 	"hold_until_dark": "so the next line behind you can be finished",
 	"hold_until_noon": "so the guns behind you can get away",
@@ -115,8 +113,8 @@ const GOODS: Dictionary[String, String] = {
 	"fuel": "fuel",
 	"shells": "shells",
 }
-## The roads of the map, as they are numbered.
-const ROADS: Array[String] = ["the Summa road", "the Lähde road", "the road behind the line", "the road along the Soviet guns"]
+## The roads of Summa, as they are numbered. The Isthmus has too many to name.
+const ROADS_OF_SUMMA: Array[String] = ["the Summa road", "the Lähde road", "the road behind the line", "the road along the Soviet guns"]
 const PRIORITIES: Dictionary[String, String] = {
 	"high": "Supplies first",
 	"normal": "As usual",
@@ -191,13 +189,84 @@ const GENERALS: Dictionary[String, Array] = {
 }
 
 
+## Who fights in the war that is told about: what each company is called, its regiments, and the group that
+## covers the main line, if there is one. Its companies come after the others.
+static var units: PackedStringArray = []
+static var regiments: Array[String] = []
+static var covering_group := ""
+## So many companies belong to the regiments.
+static var commanded := 0
+## The Post of whoever commands the player's platoon, or of the player.
+static var general := "Branch General"
+static var is_the_isthmus := false
+static var _names: Array[Dictionary] = []
+static var _places: Dictionary[Vector2i, String] = {}
+
+
+## From now on, everything is told as in this war.
+static func begin(war: WarSession) -> void:
+	var forces := war.own_forces()
+	is_the_isthmus = war.division() >= 0
+	units = war.company_names()
+	regiments = forces.regiments
+	covering_group = forces.covering_group
+	commanded = forces.companies
+	general = "Division General" if is_the_isthmus else "Branch General"
+	if war.covers_the_main_line():
+		general = "Corps General"
+	_places.clear()
+	if is_the_isthmus:
+		_names = IsthmusWalk.names().filter(func(named: Dictionary) -> bool: return named.kind == "place")
+	else:
+		_names = WarSession.terrain().names
+
+
+static func companies_in_a_regiment() -> int:
+	return commanded / regiments.size()
+
+
+## The regiment of a company, or the number after the last regiment for the group that covers the main line.
+static func group_of(unit: int) -> int:
+	return mini(unit / companies_in_a_regiment(), regiments.size())
+
+
+## The regiments, and the group that covers the main line.
+static func groups() -> Array[String]:
+	var all := regiments.duplicate()
+	if covering_group:
+		all.append(covering_group)
+	return all
+
+
+## The companies of a regiment, or of the group that covers the main line.
+static func companies_of(group: int) -> Array:
+	if group == regiments.size():
+		return range(commanded, units.size())
+	return range(group * companies_in_a_regiment(), (group + 1) * companies_in_a_regiment())
+
+
+## The number of a company in its regiment, or in the group that covers the main line.
+static func number_of(unit: int) -> int:
+	return unit - companies_of(group_of(unit))[0] + 1
+
+
+## A general with his skill, such as "Selim Isakson, 5th Division, skill 70%".
+static func commander(who: Dictionary) -> String:
+	return "%s, %s, skill %d%%" % [who.name, who.leads, who.skill]
+
+
+static func road(number: int) -> String:
+	return "one of your roads" if is_the_isthmus else ROADS_OF_SUMMA[number]
+
+
 static func clock(unix_time: int) -> String:
 	var time := Time.get_datetime_dict_from_unix_time(unix_time)
 	return "%02d:%02d" % [time.hour, time.minute]
 
 
 static func date(unix_time: int) -> String:
-	return "%d December" % Time.get_datetime_dict_from_unix_time(unix_time).day
+	var day := Time.get_datetime_dict_from_unix_time(unix_time)
+	return "%d %s" % [day.day, Hud.MONTHS[day.month - 1]]
 
 
 ## The midnight that ends the day this time is part of. Midnight itself is the end of a day.
@@ -289,13 +358,13 @@ static func supply_report(report: Dictionary) -> String:
 		lines.append("Lost on the way: %s, with %s." % [_trucks(report.trucks_lost), _load(report.lost, report.men_lost)])
 	lines.append("At the depots: %s. We have %s." % [_load(report.depots, report.men_waiting), _trucks(report.trucks)])
 	for unit: int in report.short:
-		lines.append("The %s runs short of %s." % [UNITS[unit], goods(report.short[unit])])
+		lines.append("The %s runs short of %s." % [units[unit], goods(report.short[unit])])
 	for unit: int in report.cut_off:
-		lines.append("No truck can reach the %s." % UNITS[unit])
-	for road: int in report.cut_roads:
-		lines.append("Soviets on %s." % ROADS[road])
-	for road: int in report.full_roads:
-		lines.append("Too much traffic on %s." % ROADS[road])
+		lines.append("No truck can reach the %s." % units[unit])
+	for number: int in report.cut_roads:
+		lines.append("Soviets on %s." % road(number))
+	for number: int in report.full_roads:
+		lines.append("Too much traffic on %s." % road(number))
 	return "\n".join(lines)
 
 
@@ -399,19 +468,36 @@ static func history(war: WarSession) -> String:
 	return "".join(sectors)
 
 
-## How the other Sectors stand, such as "60 other Sectors: 54 fought over, 2 held, 4 lost".
-static func other_sectors(war: WarSession) -> String:
-	var tally := war.other_sectors()
-	return "%d other Sectors: %d fought over, %d held, %d lost" % [war.sectors() - 1, tally.x, tally.y, tally.z]
+## How the whole front stands, such as "The Finns hold 58 of 60 Strategic Points".
+static func whole_front(war: WarSession) -> String:
+	var points := war.strategic_points()
+	var held := points.filter(func(point: Dictionary) -> bool: return point.held_by == "finns").size()
+	return "The Finns hold %d of %d Strategic Points" % [held, points.size()]
+
+
+## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."
+static func points_lost(lost: Array[Dictionary]) -> String:
+	var points: PackedStringArray = []
+	for point in lost:
+		points.append("%s from the %s" % [point.name, point.division])
+	return "The Soviets have taken %s." % _in_a_row(points)
 
 
 ## A place in words, such as "0.8 km north of Summa".
 static func where(place: Vector2i) -> String:
+	if place not in _places:
+		if _places.size() >= KEEPS_PLACES:
+			_places.clear()
+		_places[place] = _from_the_nearest_name(place)
+	return _places[place]
+
+
+static func _from_the_nearest_name(place: Vector2i) -> String:
 	var nearest: Dictionary = _names[0]
 	for named: Dictionary in _names:
 		if Vector2(place).distance_to(named.at) < Vector2(place).distance_to(nearest.at):
 			nearest = named
-	var from_there := Vector2(place - nearest.at)
+	var from_there := Vector2(place) - Vector2(nearest.at)
 	if from_there.length() <= AT_WITHIN:
 		return "at %s" % nearest.name
 	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction(from_there), nearest.name]

@@ -25,7 +25,7 @@ func _run() -> void:
 	var war: WarSession = _game.war
 	war.answer("obey")
 
-	_game.get_node("LeaderScreen").begin(war)
+	_game.get_node("LeaderScreen").begin(war, null)
 
 	await _press(KEY_F9)
 	_check(_message() == "There is no saved war yet.", "loading without a save says so")
