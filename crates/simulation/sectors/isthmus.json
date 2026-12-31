@@ -285,5 +285,77 @@
         "shells_a_day": 1000
       }
     }
+  ],
+  "later": [
+    {
+      "name": "6th Division",
+      "arrives": { "from": "1939-12-19", "at": [23800, 73300] },
+      "general": { "name": "Paavo Paalu", "leads": "6th Division", "skill": 0.55 },
+      "regiments": ["Infantry Regiment 17", "Infantry Regiment 18", "Infantry Regiment 22"],
+      "above": [
+        { "name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4 },
+        { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
+      ],
+      "rear": 350,
+      "headquarters": [37000, 68500],
+      "begins_in": "Intermediate",
+      "main_line": [{ "trench": "Naykkijarvi" }],
+      "second_line": [],
+      "tank_guns": 12,
+      "points": [
+        { "name": "Ylä-Sommee", "place": [26900, 62300], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Huumola", "place": [33100, 58100], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Kämärän kylä", "place": [43600, 66800], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" }
+      ],
+      "covering": null,
+      "further_back": [
+        { "line": "Rear", "rear": 340, "headquarters": [30000, 76000], "trenches": [{ "trench": "Viipuri" }, { "trench": "Tali" }], "majors": ["Kämärän kylä"] }
+      ],
+      "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
+    },
+    {
+      "name": "21st Division",
+      "arrives": { "from": "1940-01-19", "at": [53000, 80800] },
+      "general": { "name": "Niilo Hersalo", "leads": "21st Division", "skill": 0.4 },
+      "regiments": ["Infantry Regiment 61", "Infantry Regiment 62", "Infantry Regiment 63"],
+      "above": [
+        { "name": "Erik Heinrichs", "leads": "III Corps", "skill": 0.4 },
+        { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
+      ],
+      "rear": 30,
+      "headquarters": [68200, 79500],
+      "begins_in": "Rear",
+      "main_line": [{ "trench": "Ayrapaa" }],
+      "second_line": [],
+      "tank_guns": 0,
+      "points": [
+        { "name": "Paakkola", "place": [63800, 77000], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" }
+      ],
+      "covering": null,
+      "further_back": [],
+      "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
+    },
+    {
+      "name": "23rd Division",
+      "arrives": { "from": "1940-02-07", "at": [26600, 75200] },
+      "general": { "name": "Gunnar Heinrichs", "leads": "23rd Division", "skill": 0.55 },
+      "regiments": ["Infantry Regiment 67", "Infantry Regiment 68", "Infantry Regiment 69"],
+      "above": [
+        { "name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4 },
+        { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
+      ],
+      "rear": 345,
+      "headquarters": [34500, 79000],
+      "begins_in": "Rear",
+      "main_line": [{ "trench": "Tali" }],
+      "second_line": [],
+      "tank_guns": 0,
+      "points": [
+        { "name": "Tammisuo station", "place": [26600, 75200], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" }
+      ],
+      "covering": null,
+      "further_back": [],
+      "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
+    }
   ]
 }

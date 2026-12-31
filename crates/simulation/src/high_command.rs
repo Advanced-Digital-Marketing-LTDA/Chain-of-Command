@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::day::{DAY, HOUR};
 use crate::dispatches::STAFF_TAKES;
+use crate::long_war::{Refit, Reserve, a_day_begins, refits_go_on};
 use crate::points::Side;
 use crate::sector::Sector;
 use crate::tactics::Mastery;
@@ -72,6 +73,7 @@ pub(crate) struct HighCommand {
     /// behind it.
     breached_for: Vec<(Line, u32)>,
     marches: Vec<March>,
+    refits: Vec<Refit>,
 }
 
 /// What a general knows about a division when they plan.
@@ -134,7 +136,7 @@ impl Situation {
     fn depth_after(&self, goal: Goal) -> usize {
         let line = match goal {
             Goal::Hold(line) => line,
-            Goal::Attack(_) => self.lines[self.holds],
+            Goal::Attack(_) | Goal::Relieve(_) | Goal::FillUp(_) => self.lines[self.holds],
         };
         match line {
             Line::Ahead(_) | Line::Main => 0,
@@ -224,9 +226,14 @@ impl Sector {
         men >= A_BREACH || !self.holders.holds_its_majors(Side::Finns)
     }
 
-    fn situation(&self, breached_for: u32, miscounts: f32) -> Situation {
+    /// How many men its companies have, as far as they have written.
+    fn told_strength(&self) -> usize {
         let now = self.steps;
-        let finns: usize = self.units.iter().map(|it| it.told_strength(now).0).sum();
+        self.units.iter().map(|it| it.told_strength(now).0).sum()
+    }
+
+    /// So many Finns hold its line.
+    fn situation(&self, finns: usize, breached_for: u32, miscounts: f32) -> Situation {
         let soviets = self.army.standing() as f32 * miscounts;
         let parts = &self.land.front.parts;
         let middle = Point::from(parts[parts.len() / 2]);
@@ -240,8 +247,7 @@ impl Sector {
         let holds = lines.iter().position(|line| *line == self.land.line());
         Situation {
             under: self
-                .land
-                .finns
+                .roll
                 .above
                 .iter()
                 .map(|it| it.leads.clone())
@@ -293,7 +299,23 @@ impl HighCommand {
             random: SeededRandom::new(seed),
             breached_for: vec![(Line::Main, 0); sectors],
             marches: Vec::new(),
+            refits: Vec::new(),
         }
+    }
+
+    pub fn random(&mut self) -> &mut SeededRandom {
+        &mut self.random
+    }
+
+    /// Another division has arrived.
+    pub fn has_another(&mut self) {
+        self.breached_for.push((Line::Main, 0));
+    }
+
+    /// Whose men hold the line of this division now.
+    fn who_holds(&self, division: usize) -> usize {
+        let others = self.refits.iter().find_map(|it| it.holds_for(division));
+        others.unwrap_or(division)
     }
 
     /// How many times as many enemies someone with this judgement counts as there are.
@@ -308,13 +330,16 @@ impl HighCommand {
         for march in self.marches.extract_if(.., |it| it.arrives_at <= now) {
             sectors[march.to].soviets_are_sent(march.men, march.tanks);
         }
+        if now > 0 && now.is_multiple_of(DAY) {
+            a_day_begins(now, sectors, &self.refits);
+        }
         if now % DAY != PLANS_AT {
             return;
         }
         // Whoever plans nothing still draws the same chances, so that nothing else changes.
         let mut situations = Vec::new();
         for (number, sector) in sectors.iter().enumerate() {
-            let miscounts = self.miscounts(sector.land.finns.above[0].skill);
+            let miscounts = self.miscounts(sector.roll.above[0].skill);
             let line = sector.land.line();
             let (before, evenings) = self.breached_for[number];
             let evenings = if before == line { evenings } else { 0 };
@@ -324,10 +349,22 @@ impl HighCommand {
                 0
             };
             self.breached_for[number] = (line, evenings);
-            situations.push(sector.situation(evenings, miscounts));
+            let holds = sectors[self.who_holds(number)].told_strength();
+            situations.push(sector.situation(holds, evenings, miscounts));
         }
-        for (sector, plan) in sectors.iter_mut().zip(plans(&situations)) {
-            let slows = sector.land.finns.above[0].skill.slows_the_staff();
+        let reserve = |it: &Situation| Reserve {
+            has_enemies: it.pressure >= NOBODY,
+        };
+        let reserves: Vec<Reserve> = situations.iter().map(reserve).collect();
+        refits_go_on(&mut self.refits, now, sectors, &reserves);
+        let mut plans = plans(&situations);
+        for refit in &self.refits {
+            for (number, plan) in refit.orders(sectors, &plans) {
+                plans[number] = plan;
+            }
+        }
+        for (sector, plan) in sectors.iter_mut().zip(plans) {
+            let slows = sector.roll.above[0].skill.slows_the_staff();
             let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
             if !sector.gets_nothing_from_above() && sector.winner().is_none() {
                 sector.is_directed(0, plan, takes as u64);
@@ -338,30 +375,50 @@ impl HighCommand {
 
     fn soviets_plan(&mut self, now: u64, sectors: &mut [&mut Sector]) {
         let mut forces = Vec::new();
-        for sector in sectors.iter() {
-            let soviets = &sector.land.soviets;
-            let (Some(general), Some(goal)) = (soviets.above.first(), soviets.goal) else {
+        for (number, sector) in sectors.iter().enumerate() {
+            let general = sector.roll.soviets_above.first();
+            let (Some(general), Some(goal)) = (general, sector.land.soviets.goal) else {
                 forces.push(None);
                 continue;
             };
             let miscounts = self.miscounts(general.skill);
-            let finns: usize = sector.units.iter().map(Unit::standing).sum();
+            let holds = &sectors[self.who_holds(number)];
+            let finns: usize = holds.units.iter().map(Unit::standing).sum();
             let men = sector.army.standing();
             forces.push((men > 0).then(|| Force {
                 strength: men as f32 / (finns as f32 * miscounts).max(1.0),
                 to_the_goal: sector.land.away_from_the_line(goal.into()),
             }));
         }
-        let efforts = efforts(&forces);
+        // Every army has a main attack of its own.
+        let armies: Vec<Option<String>> = sectors
+            .iter()
+            .map(|it| it.roll.soviet_army().map(str::to_owned))
+            .collect();
+        let of_the_same = |army: &Option<String>| {
+            let theirs = forces.iter().zip(&armies);
+            let theirs: Vec<Option<Force>> = theirs
+                .map(|(force, its)| force.filter(|_| its == army))
+                .collect();
+            efforts(&theirs)
+        };
+        let efforts: Vec<Option<Effort>> = armies
+            .iter()
+            .enumerate()
+            .map(|(number, army)| of_the_same(army)[number])
+            .collect();
         for (sector, effort) in sectors.iter_mut().zip(&efforts) {
             if let Some(effort) = effort {
                 sector.soviets_are_directed(*effort);
             }
         }
-        let Some(main) = efforts.iter().position(|it| *it == Some(Effort::Main)) else {
-            return;
-        };
         for (number, sector) in sectors.iter_mut().enumerate() {
+            let is_main = |it: &usize| {
+                efforts[*it] == Some(Effort::Main) && armies[*it] == armies[number]
+            };
+            let Some(main) = (0..efforts.len()).find(is_main) else {
+                continue;
+            };
             if number != main {
                 let (men, tanks) = sector.soviets_send_on(SENT_ON);
                 if men > 0 {
@@ -437,6 +494,7 @@ mod tests {
         match goal {
             Goal::Hold(line) => it.lines.iter().position(|other| *other == line).unwrap(),
             Goal::Attack(_) => it.holds,
+            Goal::Relieve(_) | Goal::FillUp(_) => unreachable!("nobody plans that for a line"),
         }
     }
 
@@ -624,7 +682,7 @@ mod tests {
         ) {
             let mut sectors = an_evening(seed, &left);
             let mut command = HighCommand::new(sectors.len(), seed);
-            let mut who = who.get(&sectors).land.chain_above();
+            let mut who = who.get(&sectors).roll.chain_above();
             who.truncate(if high { 1 } else { who.len() });
             goes_on(&mut command, PLANS_AT, &mut sectors);
             prop_assert_eq!(written(&sectors), sectors.len());
@@ -635,7 +693,7 @@ mod tests {
             prop_assert_eq!(written(&sectors), 2 * sectors.len());
             for (silent, sector) in others.iter().zip(&sectors) {
                 // Those under other generals get the same as ever.
-                let is_under = sector.land.chain_above().starts_with(&who);
+                let is_under = sector.roll.chain_above().starts_with(&who);
                 let written = if is_under { 1 } else { 2 };
                 prop_assert_eq!(silent.directives.len(), written);
                 let told = |it: &Sector| Vec::from_iter(it.directives.iter().map(|it| (it.goal, it.arrives_at)));

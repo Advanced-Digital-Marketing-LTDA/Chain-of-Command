@@ -121,6 +121,9 @@ impl General {
         for unit in 0..sector.units().len() {
             sector.command(SectorCommand::Prioritise(unit, Priority::Normal));
         }
+        if sector.is_broken() && !sector.asks_for_relief() && !matches!(sector.goal(), Some(Goal::FillUp(_))) {
+            sector.command(SectorCommand::AskForRelief);
+        }
         self.removes_commanders(sector);
         self.fills_the_posts(sector);
         sector.trace.has_acted();
@@ -156,11 +159,36 @@ impl General {
         }
     }
 
+    /// Everyone goes to a camp around this place, behind the front.
+    fn fills_up(&mut self, sector: &mut Sector, place: Place) {
+        let now = sector.steps();
+        let units = sector.units().iter().enumerate();
+        let mut free: Vec<(usize, Place)> = units
+            .filter(|(_, unit)| !unit.is_manual)
+            .filter_map(|(number, unit)| Some((number, middle(&unit.believed_at(now))?)))
+            .collect();
+        let camps = crate::long_war::camps(sector.land, place.into(), free.len(), now);
+        for camp in camps {
+            let away = |unit: &usize| distance(free[*unit].1, camp);
+            let nearest = (0..free.len()).min_by(|a, b| away(a).total_cmp(&away(b)));
+            let (unit, at) = free.swap_remove(nearest.expect("there are as many camps"));
+            self.posts[unit] = Some(camp);
+            if distance(at, camp) > AT_ITS_POST {
+                self.send(sector, unit, Task::WithdrawTo(camp));
+            }
+        }
+    }
+
     /// What was lost has to be taken back. The posts are those of the line that the division has to hold.
     fn fills_the_posts(&mut self, sector: &mut Sector) {
         let (goal, now) = (sector.goal(), sector.steps());
         let land = match goal {
             Some(Goal::Hold(line)) => sector.land.at_line(line),
+            Some(Goal::Relieve(land)) => land,
+            Some(Goal::FillUp(place)) => {
+                self.fills_up(sector, place);
+                return;
+            }
             Some(Goal::Attack(_)) | None => sector.land,
         };
         let finns = &land.setting().finns;
@@ -169,10 +197,15 @@ impl General {
             land.line() < sector.land.line(),
         );
         let units = sector.units().iter().enumerate();
+        // The enemy finds no houses to warm themselves in.
+        let leaves = if goes_back { sector.villages_before(land) } else { Vec::new() };
         let mut free: Vec<(usize, Place)> = units
             .filter(|(_, unit)| !unit.is_manual && (goes_back || !unit.is_covering()))
             .filter_map(|(number, unit)| Some((number, middle(&unit.believed_at(now))?)))
             .collect();
+        for village in leaves {
+            sector.command(SectorCommand::Burn(village));
+        }
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
@@ -379,6 +412,10 @@ impl General {
         let to_the_line = to_the_line.fold(f32::INFINITY, f32::min);
         let is_near = to_the_line < NEAR_THE_LINE || sector.land.is_behind_the_line(seen.at.into());
         if is_worth_it && is_near && is_safe && is_new {
+            if seen.men >= WORTH_SHELLS && sector.a_fort_can_fire_at(seen.at) {
+                sector.command(SectorCommand::AskAFort(seen.at));
+                return;
+            }
             sector.command(SectorCommand::Shell(seen.at));
         }
     }

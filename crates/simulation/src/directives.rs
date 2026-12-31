@@ -9,7 +9,7 @@ use crate::sector::Sector;
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, What, Who};
 use crate::unit::Unit;
-use crate::{Alert, Ending, Line, Place, Relations, Side, Task};
+use crate::{Alert, Ending, Land, Line, Place, Relations, Side, Task};
 
 /// Nobody is judged by an Order that they have had for less than this.
 const HAS_TIME_FOR_IT: u64 = 12 * HOUR;
@@ -25,6 +25,10 @@ pub enum Goal {
     Hold(Line),
     /// Take this place from the enemy.
     Attack(Place),
+    /// Take over the line of another division, which is this one.
+    Relieve(Land),
+    /// Leave the front, and fill up around this place.
+    FillUp(Place),
 }
 
 /// Why.
@@ -42,6 +46,12 @@ pub enum Reason {
     EnemyIsWeak,
     /// Another division can't hold out alone.
     HelpsANeighbour,
+    /// It has just arrived at the front.
+    Arrives,
+    /// It has lost too many men to stay at the front.
+    IsBroken,
+    /// Another division has.
+    OneIsBroken,
 }
 
 /// An Order from a general above the division.
@@ -71,7 +81,7 @@ pub struct Judged {
 impl Sector {
     /// Whether anyone above commands the Division General, as on the whole front.
     pub(crate) fn has_generals_above(&self) -> bool {
-        !self.land.finns.above.is_empty()
+        !self.roll.above.is_empty()
     }
 
     /// Every Order from above that has arrived, the newest last.
@@ -125,6 +135,8 @@ impl Sector {
     fn does(&self, it: &Directive) -> bool {
         match it.goal {
             Goal::Hold(line) => self.land.line() == line,
+            Goal::Relieve(land) => self.is_at_the_line(land),
+            Goal::FillUp(place) => self.is_at_the_camps(place),
             Goal::Attack(place) => {
                 let is_sent = |unit: &&Unit| {
                     let orders = unit.dispatches().orders().iter();
@@ -169,6 +181,7 @@ impl Sector {
                 Goal::Attack(_) => holds_out,
                 // Nobody may give up ground that they were told to hold.
                 Goal::Hold(line) => holds_out && self.land.line() <= line,
+                Goal::Relieve(_) | Goal::FillUp(_) => holds_out,
             };
             let is_wanted_now = newest.is_some_and(|new| new.goal != it.goal && self.does(&new));
             let went_well = went_well || !was_obeyed && is_wanted_now;
@@ -202,7 +215,7 @@ mod tests {
 
     use super::*;
     use crate::war::steps_in;
-    use crate::{Land, SectorCommand};
+    use crate::SectorCommand;
 
     const MINUTE: u64 = steps_in(60);
 

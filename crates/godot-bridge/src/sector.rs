@@ -2,7 +2,7 @@
 
 use godot::prelude::*;
 use simulation::{
-    BATTALION, CALLED_OFF_AFTER, Claim, Feature, Mission, Order, SectorCommand, Side,
+    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Mission, Order, Point, SectorCommand, Side,
     StrategicPoint, Strength, Task, Temperament, Unit, Victory,
 };
 
@@ -231,6 +231,99 @@ impl WarSession {
     #[func]
     fn shell(&mut self, at: Vector2i) {
         self.session.command_sector(SectorCommand::Shell(place(at)));
+    }
+
+    /// Asks the coastal fort with the biggest guns that can fire at this place to do so.
+    #[func]
+    fn ask_a_fort(&mut self, at: Vector2i) {
+        let command = SectorCommand::AskAFort(place(at));
+        self.session.command_sector(command);
+    }
+
+    /// Every coastal fort that the Finns hold and that reaches the front of the player's division: its name, its
+    /// guns, where it is, how far they reach, and how many shells it has left.
+    #[func]
+    fn forts(&self) -> Array<VarDictionary> {
+        let forts = self.session.sector().forts();
+        let describe = |(fort, shells): (&Fort, usize)| {
+            vdict! {
+                "name" => fort.name.as_str(),
+                "guns" => fort.guns.as_str(),
+                "at" => vector(fort.at),
+                "reach" => fort.reach,
+                "shells" => count(shells),
+            }
+        };
+        forts.map(describe).collect()
+    }
+
+    /// Whether any fort can fire at this place now.
+    #[func]
+    fn a_fort_can_fire_at(&self, at: Vector2i) -> bool {
+        self.session.sector().a_fort_can_fire_at(place(at))
+    }
+
+    /// Has the houses around a place burnt, so that the enemy finds no shelter there.
+    #[func]
+    fn burn(&mut self, at: Vector2i) {
+        self.session.command_sector(SectorCommand::Burn(place(at)));
+    }
+
+    /// Has a concrete bunker built in the trench at this place.
+    #[func]
+    fn build_a_bunker(&mut self, at: Vector2i) {
+        let command = SectorCommand::BuildABunker(place(at));
+        self.session.command_sector(command);
+    }
+
+    #[func]
+    fn can_build_a_bunker_at(&self, at: Vector2i) -> bool {
+        self.session.sector().can_build_a_bunker_at(place(at))
+    }
+
+    /// Whether the player's division has lost so many men that its general can ask to be pulled out, and
+    /// whether they have done so already.
+    #[func]
+    fn relief(&self) -> VarDictionary {
+        let sector = self.session.sector();
+        vdict! {
+            "is_broken" => sector.is_broken(),
+            "is_asked_for" => sector.asks_for_relief(),
+        }
+    }
+
+    #[func]
+    fn ask_for_relief(&mut self) {
+        self.session.command_sector(SectorCommand::AskForRelief);
+    }
+
+    /// What men have changed on the ground since the war began: both ends of each trench that they dug,
+    /// how many of these the Finns dug, which come first, the middle of each square whose houses burn or have burnt, how many of these burn now, which come first,
+    /// how wide a square is, and the bunkers that are being built with how much of each is done, from 0 to 1.
+    #[func]
+    fn fieldworks(&self) -> VarDictionary {
+        let sector = self.session.sector();
+        let works = sector.fieldworks();
+        let on_the_map = |at: Point| Vector2::new(at.east, at.north);
+        let (own, theirs): (Vec<_>, Vec<_>) =
+            works.trenches().iter().partition(|it| it.by == Side::Finns);
+        let trenches = own.iter().chain(&theirs);
+        let trenches = trenches.flat_map(|it: &&Dug| [on_the_map(it.from), on_the_map(it.to)]);
+        let (burning, burnt): (Vec<_>, Vec<_>) =
+            works.fires(sector.steps()).partition(|(_, burns)| *burns);
+        let fires = burning.iter().chain(&burnt).map(|(at, _)| on_the_map(*at));
+        let bunkers = works.buildings();
+        let bunkers = bunkers.map(|(at, done)| Vector3::new(at.east, at.north, done));
+        let to_burn = sector.villages_to_burn().map(vector);
+        vdict! {
+            "trenches" => &trenches.collect::<PackedVector2Array>(),
+            "own_trenches" => count(own.len()),
+            "fires" => &fires.collect::<PackedVector2Array>(),
+            "burning" => count(burning.len()),
+            "fire_width" => Fieldworks::FIRE_WIDTH,
+            "bunkers" => &bunkers.collect::<PackedVector3Array>(),
+            "to_burn" => &to_burn.collect::<Array<Vector2i>>(),
+        }
     }
 
     /// The shells that are left today, how many each mission takes, and the missions that are still

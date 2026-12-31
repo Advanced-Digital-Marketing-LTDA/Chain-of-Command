@@ -10,10 +10,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::border::{Area, Beyond, Prey};
 use crate::crew::{Crew, Look, Shared};
+use crate::day::DAY;
+use crate::forts::forts_are_shared;
 use crate::high_command::HighCommand;
+use crate::long_war::{works_are_shared, stations_are_watched, who_arrives};
 use crate::points::Holders;
 use crate::war::steps_in;
-use crate::{Automation, General, Land, Sector, SeededRandom, Side, StrategicPoint};
+use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -36,6 +39,8 @@ pub(crate) struct Quarter {
 pub struct WholeFront {
     /// Every Sector, the player's too.
     lands: Vec<Land>,
+    /// Who commands in each.
+    rolls: Vec<Roll>,
     /// The player's is missing.
     quarters: Vec<Option<Arc<Shared<Quarter>>>>,
     /// Up to where every Sector has been calculated, or is being calculated now.
@@ -51,6 +56,7 @@ pub struct WholeFront {
 #[derive(Deserialize)]
 struct Saved {
     lands: Vec<Land>,
+    rolls: Vec<Roll>,
     next_meeting: u64,
     holders: Vec<Holders>,
     high_command: HighCommand,
@@ -121,6 +127,7 @@ impl WholeFront {
         let holders = lands.iter().map(|land| Holders::at_first(*land));
         let saved = Saved {
             lands: lands.to_vec(),
+            rolls: lands.iter().map(|it| Roll::at_first(*it)).collect(),
             next_meeting: 0,
             holders: holders.collect(),
             high_command: HighCommand::new(lands.len(), random.next_u64()),
@@ -133,6 +140,7 @@ impl WholeFront {
         let shared = |quarter: Option<Quarter>| quarter.map(|it| Arc::new(Shared::new(it)));
         Self {
             lands: saved.lands,
+            rolls: saved.rolls,
             next_meeting: saved.next_meeting,
             holders: saved.holders,
             taken: Vec::new(),
@@ -145,6 +153,11 @@ impl WholeFront {
     /// Every division in the line that it holds now.
     pub fn lands(&self) -> &[Land] {
         &self.lands
+    }
+
+    /// Who commands in each of them.
+    pub fn rolls(&self) -> &[Roll] {
+        &self.rolls
     }
 
     /// How many Sectors there are, with the player's.
@@ -205,8 +218,10 @@ impl WholeFront {
     }
 
     /// Sectors look at each other, and Soviets go over to where they belong.
-    fn meet(&mut self, own: Option<&mut Sector>) {
-        let holders = self.meets(own);
+    fn meet(&mut self, mut own: Option<&mut Sector>) {
+        self.divisions_arrive(own.as_deref());
+        let holders = self.meets(own.as_deref_mut());
+        self.rolls = self.rolls_with(own.as_deref());
         let sectors = holders.iter().zip(&self.holders).enumerate();
         let taken = sectors.flat_map(|(sector, (now, before))| {
             now.taken_since(before).map(move |(point, by)| Taken {
@@ -218,6 +233,45 @@ impl WholeFront {
         self.taken = taken.collect();
         self.lands = holders.iter().map(Holders::land).collect();
         self.holders = holders;
+    }
+
+    fn rolls_with(&self, own: Option<&Sector>) -> Vec<Roll> {
+        let own = own.map(|it| it.roll.clone());
+        let quarters = self.all().into_iter();
+        let rolls = quarters.map(|it| match it {
+            Some(quarter) => quarter.sector.roll.clone(),
+            None => own.clone().expect("only the player's Sector is missing"),
+        });
+        rolls.collect()
+    }
+
+    /// New divisions take their place on the front. They come after all others.
+    fn divisions_arrive(&mut self, own: Option<&Sector>) {
+        if !self.next_meeting.is_multiple_of(DAY) {
+            return;
+        }
+        let (new, automation) = {
+            let quarters = all(&self.quarters);
+            let sectors: Vec<&Sector> = quarters
+                .iter()
+                .map(|it| match it {
+                    Some(quarter) => &quarter.sector,
+                    None => own.expect("only the player's Sector is missing"),
+                })
+                .collect();
+            let automation = sectors[0].automation.clone();
+            let new = who_arrives(self.next_meeting, &sectors, self.high_command.random());
+            (new, automation)
+        };
+        for mut sector in new {
+            let general = General::new(&mut sector);
+            self.lands.push(sector.land);
+            self.holders.push(sector.holders.clone());
+            self.high_command.has_another();
+            let mut quarter = Quarter { sector, general };
+            quarter.is_automated_as(&automation, self.quarters.len());
+            self.quarters.push(Some(Arc::new(Shared::new(quarter))));
+        }
     }
 
     /// Returns who holds what now.
@@ -242,6 +296,9 @@ impl WholeFront {
         soviets_go_over(&mut sectors);
         if sectors.iter().all(|sector| sector.has_generals_above()) {
             self.high_command.goes_on(self.next_meeting, &mut sectors);
+            stations_are_watched(&mut sectors);
+            forts_are_shared(&mut sectors);
+            works_are_shared(&mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
         let mut beyond = vec![Beyond::default(); sectors.len()];
@@ -308,6 +365,7 @@ impl Clone for WholeFront {
         let quarters = quarters.map(|it| it.map(|quarter| Quarter::clone(&quarter)));
         let saved = Saved {
             lands: self.lands.clone(),
+            rolls: self.rolls.clone(),
             next_meeting: self.next_meeting,
             holders: self.holders.clone(),
             high_command: self.high_command.clone(),
@@ -323,8 +381,8 @@ impl Clone for WholeFront {
 impl PartialEq for WholeFront {
     fn eq(&self, other: &Self) -> bool {
         let both = self.all().into_iter().zip(other.all());
-        (&self.lands, self.next_meeting, &self.holders)
-            == (&other.lands, other.next_meeting, &other.holders)
+        (&self.lands, &self.rolls, self.next_meeting, &self.holders)
+            == (&other.lands, &other.rolls, other.next_meeting, &other.holders)
             && self.high_command == other.high_command
             && both
                 .into_iter()
@@ -343,8 +401,9 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 5)?;
+        let mut save = to.serialize_struct("WholeFront", 6)?;
         save.serialize_field("lands", &self.lands)?;
+        save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
         save.serialize_field("high_command", &self.high_command)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
@@ -370,7 +429,6 @@ mod tests {
 
     use super::*;
     use crate::Unit;
-    use crate::day::DAY;
     use crate::sector::Victory;
     use crate::soviets::Doing;
     use crate::terrain::Point;

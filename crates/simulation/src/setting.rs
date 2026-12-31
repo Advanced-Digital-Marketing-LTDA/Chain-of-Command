@@ -8,6 +8,7 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
+use crate::isthmus_war::Arrival;
 use crate::front_line::FrontLine;
 use crate::tactics::Mastery;
 use crate::{Place, StrategicPoint, Terrain};
@@ -37,6 +38,9 @@ pub struct Setting {
     pub(crate) line: Line,
     #[serde(skip)]
     pub(crate) line_name: String,
+    /// When the division arrives and where, if it isn't there from the first day.
+    #[serde(skip)]
+    pub(crate) arrives: Option<Arrival>,
 }
 
 /// Where a division can make a stand, from the border to the rear.
@@ -62,7 +66,7 @@ impl fmt::Display for Line {
 }
 
 /// A real general, and what they lead.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Commander {
     pub name: String,
     pub leads: String,
@@ -136,31 +140,9 @@ pub(crate) struct Soviets {
 }
 
 impl Setting {
-    /// Who leads the Finns here.
-    pub fn general(&self) -> &Commander {
-        &self.finns.general
-    }
-
     /// The middle of each part of the line that the Finns hold here, from the west to the east.
     pub fn course(&self) -> &[Place] {
         &self.front.parts
-    }
-
-    /// Who commands the general, from the closest to the highest.
-    pub fn above(&self) -> &[Commander] {
-        &self.finns.above
-    }
-
-    /// The Soviet generals here, the highest first.
-    pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
-        let soviets = &self.soviets;
-        let commanders = soviets.above.iter().rev().chain(&soviets.commander);
-        commanders.chain(&soviets.divisions)
-    }
-
-    /// The regiments that the general commands, one after the other.
-    pub fn regiments(&self) -> &[String] {
-        &self.finns.regiments
     }
 
     /// How many companies the general commands. Those that cover the main line come after them.
@@ -209,7 +191,7 @@ impl Land {
         }
         let file = FILES.iter().find(|(its, _)| *its == name);
         let Some((_, file)) = file else {
-            let mut lines = Self::isthmus().iter().flat_map(|land| land.lines());
+            let mut lines = Self::whole_war().iter().flat_map(|land| land.lines());
             let division = lines.find(|land| land.name() == name);
             return division.ok_or_else(|| format!("there is no Sector named {name}"));
         };
@@ -275,6 +257,8 @@ impl PartialEq for Land {
     }
 }
 
+impl Eq for Land {}
+
 impl Serialize for Land {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(self.name())
@@ -299,7 +283,7 @@ mod tests {
         let files = FILES.iter();
         let files = files.map(|(name, _)| Land::named(name).expect("it comes with the game"));
         files
-            .chain(Land::isthmus().iter().flat_map(|land| land.lines()))
+            .chain(Land::whole_war().iter().flat_map(|land| land.lines()))
             .collect()
     }
 

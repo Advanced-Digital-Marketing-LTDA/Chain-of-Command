@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use godot::prelude::*;
-use simulation::{Commander, Goal, Land, Leader, Line, Mixture, Rung, Seat, Side, Whom};
+use simulation::{Commander, Goal, Land, Leader, Line, Mixture, Roll, Rung, Seat, Side, Whom};
 
 use crate::causes::{self, company, ordinal};
 use crate::{WarSession, claim_name, count, whole};
@@ -17,14 +17,14 @@ fn describe(commander: &Commander) -> VarDictionary {
 }
 
 /// Who leads both sides of a Sector, and what the Finns there consist of.
-fn describe_land(land: Land) -> VarDictionary {
+fn describe_land(land: Land, roll: &Roll) -> VarDictionary {
     let setting = land.setting();
-    let above = setting.above().iter().map(describe);
-    let soviets = setting.soviet_generals().map(describe);
-    let regiments = setting.regiments().iter().map(GString::from);
+    let above = roll.above.iter().map(describe);
+    let soviets = roll.soviet_generals().map(describe);
+    let regiments = roll.regiments.iter().map(GString::from);
     vdict! {
-        "name" => land.division(),
-        "general" => &describe(setting.general()),
+        "name" => roll.name.as_str(),
+        "general" => &describe(&roll.general),
         "above" => &above.collect::<Array<VarDictionary>>(),
         "soviets" => &soviets.collect::<Array<VarDictionary>>(),
         "regiments" => &regiments.collect::<Array<GString>>(),
@@ -36,7 +36,7 @@ fn describe_land(land: Land) -> VarDictionary {
 /// What the division has to do in words, and the place on the map if it is one.
 fn describe_goal(goal: Goal) -> VarDictionary {
     let mut told = vdict! { "goal" => causes::goal(goal).as_str() };
-    if let Goal::Attack(place) = goal {
+    if let Goal::Attack(place) | Goal::FillUp(place) = goal {
         told.set("to", Vector2i::new(place.east, place.north));
     }
     told
@@ -50,20 +50,33 @@ impl WarSession {
     /// after the others.
     #[func]
     fn divisions() -> Array<VarDictionary> {
-        Land::isthmus().iter().copied().map(describe_land).collect()
+        let all = Land::isthmus().iter();
+        all.map(|land| describe_land(*land, &Roll::at_first(*land)))
+            .collect()
+    }
+
+    /// The same for every division that is on the front now, in the order of their numbers. Those that have come
+    /// since the first day are the last ones. Empty in Summa.
+    #[func]
+    fn divisions_now(&self) -> Array<VarDictionary> {
+        let front = self.session.front();
+        let lands = front.other_sectors().map_or(&[][..], |it| it.lands());
+        let all = lands.iter().zip(front.rolls());
+        all.map(|(land, roll)| describe_land(*land, roll)).collect()
     }
 
     /// The same for the Sector that the player is in.
     #[func]
     fn own_forces(&self) -> VarDictionary {
-        describe_land(self.session.sector().land())
+        let sector = self.session.sector();
+        describe_land(sector.land(), sector.roll())
     }
 
     /// What each company of the player's Sector is called.
     #[func]
     fn company_names(&self) -> PackedStringArray {
         let sector = self.session.sector();
-        let names = (0..sector.units().len()).map(|unit| company(sector.land(), unit));
+        let names = (0..sector.units().len()).map(|unit| company(sector.land(), sector.roll(), unit));
         names.map(|name| GString::from(&name)).collect()
     }
 
@@ -93,12 +106,13 @@ impl WarSession {
         let Some(others) = self.session.front().other_sectors() else {
             return Array::new();
         };
+        let rolls = others.rolls();
         let lost = others.taken().iter().filter(|it| it.by == Side::Soviets);
         let describe = |taken: &simulation::Taken| {
             let land = others.lands()[taken.sector];
             vdict! {
                 "name" => land.setting().points[taken.point].name.as_str(),
-                "division" => land.division(),
+                "division" => rolls[taken.sector].name.as_str(),
             }
         };
         lost.map(describe).collect()
@@ -116,7 +130,7 @@ impl WarSession {
         told.extend_dictionary(
             &vdict! {
                 "reason" => causes::reason(it.reason),
-                "from" => sector.land().setting().above()[it.from].name.as_str(),
+                "from" => sector.roll().above[it.from].name.as_str(),
                 "written_at" => sector.unix_time_at(it.written_at),
                 "arrived_at" => sector.unix_time_at(it.arrives_at),
             },
@@ -182,7 +196,7 @@ impl WarSession {
         let mut places = BTreeMap::new();
         let mut leaders = Array::new();
         for (place, chain) in everyone.iter().enumerate() {
-            let (above, leads, name) = describe_leader(lands, chain);
+            let (above, leads, name) = describe_leader(lands, front.rolls(), chain);
             let above = places.get(above).copied();
             leaders.push(&vdict! {
                 "leads" => leads.as_str(),
@@ -277,15 +291,19 @@ fn mixture_name(mixture: Option<&Mixture>) -> &'static str {
 }
 
 /// Everyone above the last one of these, and what this one leads and is called, if anyone knows.
-fn describe_leader<'a>(lands: &[Land], chain: &'a [Leader]) -> (&'a [Leader], String, String) {
+fn describe_leader<'a>(
+    lands: &[Land],
+    rolls: &[Roll],
+    chain: &'a [Leader],
+) -> (&'a [Leader], String, String) {
     let (last, above) = chain.split_last().expect("someone leads");
-    let land = chain.iter().find_map(|it| match it {
-        Leader::Division(number) => Some(lands[*number]),
+    let division = chain.iter().find_map(|it| match it {
+        Leader::Division(number) => Some((lands[*number], &rolls[*number])),
         _ => None,
     });
     let (leads, name) = match last {
         Leader::Army(leads) | Leader::Corps(leads) => {
-            let mut generals = lands.iter().flat_map(|it| it.setting().above());
+            let mut generals = rolls.iter().flat_map(|it| &it.above);
             let general = generals.find(|it| it.leads == *leads);
             (
                 leads.clone(),
@@ -293,15 +311,12 @@ fn describe_leader<'a>(lands: &[Land], chain: &'a [Leader]) -> (&'a [Leader], St
             )
         }
         Leader::Division(number) => {
-            let land = lands[*number];
-            (
-                land.division().to_string(),
-                land.setting().general().name.clone(),
-            )
+            let roll = &rolls[*number];
+            (roll.name.clone(), roll.general.name.clone())
         }
         Leader::Company(unit) => {
-            let land = land.expect("a company is in a division");
-            (company(land, *unit), String::new())
+            let (land, roll) = division.expect("a company is in a division");
+            (company(land, roll, *unit), String::new())
         }
         Leader::Platoon(index) => (format!("{} Platoon", ordinal(*index)), String::new()),
         Leader::Squad(index) => (format!("{} Squad", ordinal(*index)), String::new()),

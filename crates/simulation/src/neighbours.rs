@@ -1582,6 +1582,7 @@ mod tests {
         let mission = Mission {
             at: its_man(&front, 0).into(),
             begins_at: front.sector.steps(),
+            fort: None,
         };
         let fires = front.sector.guns_fire(mission);
         for man in 0..10 {

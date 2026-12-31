@@ -130,6 +130,8 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
+    /// How much had been dug and burnt when the platoon last looked around.
+    fieldworks_known: usize,
     /// When someone outside the player's own fight has last shot at them or close to them.
     shot_at: Option<u64>,
     close_by: CloseBy,
@@ -285,6 +287,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
+            fieldworks_known: 0,
             shot_at: None,
             close_by: CloseBy::default(),
             neighbours: Vec::new(),
@@ -1286,6 +1289,7 @@ impl Front {
             alerts.retain(|it| *it != Alert::TroubleReported);
         }
         self.goes_with_the_sector();
+        self.finds_what_has_changed();
         alerts.extend(self.others_go_along().then_some(Alert::PointLost));
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
@@ -1362,6 +1366,7 @@ impl Front {
             self.general.acts_on(&alerts, &mut self.sector);
         }
         self.goes_with_the_sector();
+        self.finds_what_has_changed();
         self.others_go_along()
     }
 
@@ -1562,7 +1567,7 @@ impl Front {
             let its_works = all.find(|(site, _)| *site == to).map(|(_, works)| works);
             its_works.expect("it is one of them").clone()
         } else {
-            Works::on(to)
+            self.works_as_they_are(to)
         };
         let tank_gun = self.sector.tank_gun_at(to.line()).filter(|_| to.is_built);
         self.war.is_measured_from(&self.site, &to, works);
@@ -1580,7 +1585,24 @@ impl Front {
     pub(crate) fn works_on(&self, site: Site) -> Works {
         let mut all = self.strongpoints();
         let its = all.find(|(other, _)| **other == site);
-        its.map_or_else(|| Works::on(site), |(_, works)| works.clone())
+        its.map_or_else(|| self.works_as_they_are(site), |(_, works)| works.clone())
+    }
+
+    /// Ground where nobody has built anything before the War, with what has been dug and burnt since.
+    fn works_as_they_are(&self, site: Site) -> Works {
+        let mut works = Works::on(site);
+        self.sector.fieldworks().are_on(&site, &mut works);
+        works
+    }
+
+    /// The player's platoon sees what has just been dug or burnt around it.
+    fn finds_what_has_changed(&mut self) {
+        let count = self.sector.fieldworks().count();
+        if count != self.fieldworks_known {
+            self.fieldworks_known = count;
+            let works = &mut self.war.battle.works;
+            self.sector.fieldworks().are_on(&self.site, works);
+        }
     }
 
     /// The wire here stays as it was left. How many bunkers are lost is for the sector to count.
