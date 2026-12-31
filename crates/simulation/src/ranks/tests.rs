@@ -49,6 +49,13 @@ fn on_their_way() -> Front {
     front
 }
 
+fn at_bearing(from: Point, bearing: f32, metres: f32) -> Point {
+    Point {
+        north: from.north + metres * bearing.cos(),
+        east: from.east + metres * bearing.sin(),
+    }
+}
+
 /// Whether each of these has one of those at his place to himself.
 fn are_all_among(some: &[Point], all: &[Point]) -> bool {
     let mut free = all.to_vec();
@@ -1116,5 +1123,75 @@ proptest! {
         }
         let finns = (Side::Finns, 0);
         prop_assert_eq!(front.formation(finns), front.sector.formation_by_name(finns));
+    }
+
+    /// Whoever has run goes on to his rear, until he is at the edge of the map or too far from the player.
+    #[test]
+    fn runaways_go_on_until_the_edge_of_the_map_or_too_far_away(
+        // An edge of the map lies far beyond any of these.
+        away in prop_oneof![0.0..2.0 * WITHIN, Just(1_000_000.0)],
+        bearing in 0.0..std::f32::consts::TAU,
+        is_finnish: bool,
+    ) {
+        let mut front = with_soviets(350.0, 30);
+        let here = front.player_at();
+        let at = front.sector.land.ground.within(at_bearing(here, bearing, away));
+        let mut rank = front.ranks[0].clone();
+        rank.formation.side = if is_finnish { Side::Finns } else { Side::Soviets };
+        rank.men = vec![Marcher::stands(0, at, front.sector.steps())];
+        front.runaways = vec![rank];
+        front.runaways_run_on();
+        let to_the_rear = if is_finnish { 1.0 } else { -1.0 };
+        let ahead = Point { north: at.north + to_the_rear, ..at };
+        let has_ground = front.sector.land.ground.within(ahead) == ahead;
+        prop_assert_eq!(front.runaways.is_empty(), !has_ground || at.distance(here) > WITHIN);
+        for man in front.runaways.iter().flat_map(|it| &it.men) {
+            prop_assert!((man.at.north - at.north) * to_the_rear > 0.0);
+            prop_assert_eq!(man.at.east, at.east);
+        }
+    }
+
+    /// Soviets stay in sight as long as one of them is close to the player, but only if they were in sight.
+    #[test]
+    fn whoever_was_in_sight_stays_in_sight_while_he_is_close(
+        aways in prop::collection::vec(0.0..2.0 * STAYS_IN_SIGHT, 1..6),
+        bearing in 0.0..std::f32::consts::TAU,
+        was_seen: bool,
+    ) {
+        let front = with_soviets(1_000.0, 30);
+        let here = front.player_at();
+        let mut rank = front.ranks[0].clone();
+        // No Finn sees anything there.
+        let nowhere = Point { north: -1_000_000.0, east: -1_000_000.0 };
+        prop_assert!(!front.sector.any_finn_sees(nowhere));
+        (rank.formation.side, rank.formation.at, rank.is_seen) = (Side::Soviets, nowhere, was_seen);
+        let stands = |away: &f32| Marcher::stands(0, at_bearing(here, bearing, *away), 0);
+        rank.men = aways.iter().map(stands).collect();
+        let is_close = rank.men.iter().any(|it| it.was.distance(here) <= STAYS_IN_SIGHT);
+        prop_assert_eq!(front.is_in_sight(&rank), was_seen && is_close);
+        rank.formation.side = Side::Finns;
+        prop_assert!(front.is_in_sight(&rank));
+    }
+
+    /// Soviets are in danger close to the player and to any platoon that has men left.
+    #[test]
+    fn a_platoon_is_a_danger_only_while_it_has_men(
+        which in any::<prop::sample::Index>(),
+        away in 0.0..2.0 * RUSHES_WITHIN,
+        bearing in 0.0..std::f32::consts::TAU,
+        is_empty: bool,
+    ) {
+        let mut front = with_soviets(1_000.0, 30);
+        let platoons: Vec<_> = front.sector.every_platoon().collect();
+        let (unit, index) = platoons[which.index(platoons.len())];
+        let (here, theirs) = (front.player_at(), front.sector.platoon((unit, index)).at);
+        let at = at_bearing(theirs, bearing, away);
+        let is_near = |it: Point| it.distance(at) <= RUSHES_WITHIN;
+        for it in front.sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+            it.men = 0;
+        }
+        front.sector.units[unit].platoons[index].men = usize::from(!is_empty);
+        let group = Formation { at, ..front.formation((Side::Soviets, 0)) };
+        prop_assert_eq!(front.is_in_danger(&group), is_near(here) || !is_empty && is_near(theirs));
     }
 }
