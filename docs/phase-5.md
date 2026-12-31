@@ -182,7 +182,7 @@ Andrew asked for this on 31 December 2026. A commander can ask for a certain def
 
 - Andrew didn't name the Army General. That Post is in the table because it stands between two levels that can ask.
 - **From above,** the request is an Order. Engineers, soldiers and material are taken from what that commander really has.
-- **From below,** it goes up the chain like any other [Report](orders-and-reports.md): from the Squad Leader to the Platoon Leader, then to his company and the Division General. If one level can't decide or has nothing to give, it asks the next one.
+- **From below,** it goes up the chain like any other [Report](orders-and-reports.md): from the Squad Leader to the Platoon Leader, then through the commanders of the company, battalion and regiment to the Division General. If one level can't decide or has nothing to give, it asks the next one.
 - **The answer** is yes, no, later or something smaller. It depends on what is there, how much danger that place is in, and the Standing of whoever asks. A request can be late or lost on the way.
 - **Without asking,** a platoon or squad can dig foxholes and trenches with its own shovels.
 
