@@ -394,6 +394,32 @@ proptest! {
         }
     }
 
+    /// Whoever would stand in a trunk or a house stands right beside it instead, and no further away than
+    /// he has to. Anyone else stays where he is.
+    #[test]
+    fn nobody_stands_in_a_trunk_or_a_house(
+        thing in any::<prop::sample::Index>(),
+        is_house: bool,
+        bearing in 0.0..std::f32::consts::TAU,
+        away in prop_oneof![Just(0.0), 0.05..2.0_f32],
+    ) {
+        const BESIDE: f32 = 0.3;
+        let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
+        let (all, size) = if is_house { (houses_on(ground()), HOUSE) } else { (&trunks[..], TRUNK) };
+        let thing = *thing.get(all);
+        let at = beside(thing, bearing, away * size, 0.0);
+        let others = trunks_near(ground(), at, TRUNK).filter(|it| *it != thing).count();
+        prop_assume!(is_house || others == 0);
+        let goes = free_place(ground(), at);
+        let is_free = trunks_near(ground(), at, TRUNK).next().is_none();
+        if at.distance(thing) < size {
+            prop_assert!((size..size + BESIDE).contains(&goes.distance(thing)));
+            prop_assert!(goes.distance(at) < size + BESIDE - at.distance(thing));
+        } else if is_free && houses_on(ground()).iter().all(|it| it.distance(at) >= HOUSE) {
+            prop_assert_eq!(goes, at);
+        }
+    }
+
     /// He takes the nearest cover, behind which something stands between him and the enemy, and finds none
     /// only if there is none so close. A hole goes before anything else, and everyone has his own place in
     /// it.
