@@ -8,7 +8,7 @@ use crate::footwork::free_place;
 use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
 use crate::war::steps_in;
-use crate::{Seat, TankState};
+use crate::{Seat, TankState, Terrain};
 
 const PIECE: u64 = UnitBattle::PIECE;
 
@@ -1128,14 +1128,19 @@ proptest! {
     /// Whoever has run goes on to his rear, until he is at the edge of the map or too far from the player.
     #[test]
     fn runaways_go_on_until_the_edge_of_the_map_or_too_far_away(
-        // An edge of the map lies far beyond any of these.
-        away in prop_oneof![0.0..2.0 * WITHIN, Just(1_000_000.0)],
+        from_the_edge in 0.0..WITHIN,
+        in_the_north: bool,
+        away in 0.0..2.0 * WITHIN,
         bearing in 0.0..std::f32::consts::TAU,
         is_finnish: bool,
     ) {
         let mut front = with_soviets(350.0, 30);
+        let land = front.sector.land;
+        let edge = if in_the_north { Terrain::DEPTH as f32 - from_the_edge } else { from_the_edge };
+        let line = Point { north: edge, ..front.site.line() };
+        front.site = Site::in_the_country(land, line, front.site.facing());
         let here = front.player_at();
-        let at = front.sector.land.ground.within(at_bearing(here, bearing, away));
+        let at = land.ground.within(at_bearing(here, bearing, away));
         let mut rank = front.ranks[0].clone();
         rank.formation.side = if is_finnish { Side::Finns } else { Side::Soviets };
         rank.men = vec![Marcher::stands(0, at, front.sector.steps())];
@@ -1193,5 +1198,27 @@ proptest! {
         front.sector.units[unit].platoons[index].men = usize::from(!is_empty);
         let group = Formation { at, ..front.formation((Side::Soviets, 0)) };
         prop_assert_eq!(front.is_in_danger(&group), is_near(here) || !is_empty && is_near(theirs));
+    }
+
+    /// A shot at someone in the ranks takes him from his own platoon and from no other.
+    #[test]
+    fn a_shot_at_a_finn_takes_him_from_his_own_platoon(
+        which in any::<prop::sample::Index>(),
+        man in any::<prop::sample::Index>(),
+    ) {
+        let mut front = with_soviets(1_000.0, 30);
+        let finns = |it: &Others| it.formation.side == Side::Finns && it.formation.men > 0;
+        let theirs: Vec<_> = front.others(0.0).into_iter().filter(finns).collect();
+        let theirs = &theirs[which.index(theirs.len())].formation;
+        let left = |front: &Front| {
+            let platoons = front.sector.every_platoon();
+            platoons.map(|it| front.sector.platoon(it).men).collect::<Vec<_>>()
+        };
+        let mut expected = left(&front);
+        let its = (theirs.number / PLATOONS, theirs.number % PLATOONS);
+        let of_all = front.sector.every_platoon().position(|it| it == its);
+        expected[of_all.expect("it is one of them")] -= 1;
+        front.others_lose(theirs.hit(man.index(theirs.men)));
+        prop_assert_eq!(left(&front), expected);
     }
 }

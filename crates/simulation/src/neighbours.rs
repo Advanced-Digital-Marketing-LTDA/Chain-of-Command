@@ -1312,6 +1312,26 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
 
+        /// They can take cover there, whichever platoon they belong to.
+        #[test]
+        fn everyone_who_fights_knows_the_holes_that_shells_leave(
+            spots in prop::collection::vec((-90.0..90.0_f32, -90.0..90.0_f32), 1..5),
+        ) {
+            let mut front = A_NEIGHBOUR.clone();
+            let mut holes = front.holes();
+            for (x, z) in spots {
+                let spot = Spot::new(x, z);
+                front.war.our_shell_lands(spot);
+                front.war.fight(None, &mut Vec::new());
+                holes.push(front.site.point(spot));
+                front.everyone_knows_the_holes();
+                prop_assert_eq!(&front.war.battle.holes, &holes);
+                for it in &front.neighbours {
+                    prop_assert_eq!(&it.battle.holes, &holes);
+                }
+            }
+        }
+
         /// Otherwise nobody in that fight could hit them, nor they him.
         #[test]
         fn lent_tanks_are_real_wherever_they_can_reach_a_fight_close_to_the_player(
