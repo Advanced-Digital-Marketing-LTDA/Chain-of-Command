@@ -984,6 +984,10 @@ mod tests {
             };
             battle.strikes(&bullet, Struck::Ground, 0.0, now, &mut SeededRandom::new(1));
             prop_assert_eq!(battle.last_fire_at == now, !is_soviet && away < 10.0);
+            // The place where it struck gets older with every step.
+            let landing = *battle.landings().last().unwrap();
+            prop_assert_eq!(landing.age(now), 0);
+            prop_assert_eq!(landing.age(2 * now), now);
         }
 
         #[test]

@@ -393,6 +393,50 @@ mod tests {
         }
 
         #[test]
+        fn the_radio_is_worked_as_well_as_the_first_radio_man_can_who_stands(
+            men in prop::collection::vec((any::<[bool; 3]>(), craft()), 0..6),
+        ) {
+            let mut battle = crate::aim::tests::alone();
+            battle.fighters[0].radio_man = false;
+            for ([has_the_radio, fallen, flees], craft) in &men {
+                let mut man = Fighter::new(Role::Finn(0), Spot::new(0.0, 0.0), 0);
+                (man.radio_man, man.fallen, man.flees) = (*has_the_radio, *fallen, *flees);
+                man.craft = *craft;
+                battle.fighters.push(man);
+            }
+            let works = |man: &&([bool; 3], Craft)| man.0 == [true, false, false];
+            let expected = men.iter().find(works).map_or(Craft::NEW, |man| man.1);
+            prop_assert_eq!(battle.on_the_radio(), expected);
+            let others = battle.fighters.iter().map(|man| man.craft).collect::<Vec<_>>();
+            battle.a_message_goes_by_radio();
+            // Sending a message teaches him, and nobody else.
+            prop_assert!(battle.on_the_radio() >= expected);
+            for (man, before) in battle.fighters.iter().zip(others) {
+                let works = man.radio_man && !man.fallen && !man.flees;
+                prop_assert!(works || man.craft == before);
+            }
+        }
+
+        #[test]
+        fn mending_the_wire_teaches_the_engineers_who_were_there(
+            there in prop::collection::vec(any::<bool>(), 2), metres in 1.0..20.0_f32,
+        ) {
+            let mut battle = crate::aim::tests::alone();
+            battle.engineers_arrive();
+            for (man, is_there) in battle.fighters[1..].iter_mut().zip(&there) {
+                man.goal = man.spot;
+                if !is_there {
+                    man.goal.z -= metres;
+                }
+            }
+            let before: Vec<Craft> = battle.fighters.iter().map(|man| man.craft).collect();
+            battle.engineers_have_repaired_it();
+            let after = battle.fighters.iter().map(|man| man.craft);
+            let learned: Vec<bool> = after.zip(before).map(|(now, was)| now > was).collect();
+            prop_assert_eq!(learned, [vec![false], there].concat());
+        }
+
+        #[test]
         fn an_assistant_learns_half_as_fast_as_his_gunner(bursts in 1..20_usize) {
             let (mut gunner, mut assistant) = (Craft::NEW, Craft::NEW);
             for _ in 0..bursts {

@@ -1178,6 +1178,25 @@ mod tests {
 
     proptest! {
         #[test]
+        fn a_plan_leaves_men_behind_the_front_only_where_a_group_with_men_has_gone_back(
+            gone in vec(proptest::option::of(prop_oneof![Just(0), 1..500_usize]), 1..8),
+        ) {
+            let mut sector = sector();
+            let known = sector.trace.len();
+            let mut before = sector.soviets_before_a_plan();
+            let groups = before.len();
+            for (was, gone) in before.iter_mut().zip(&gone) {
+                was.2 = *gone;
+            }
+            sector.soviets_have_a_plan(&before);
+            let told = since(&sector, known);
+            for (group, gone) in gone.iter().enumerate().take(groups) {
+                let waits = told.contains(&(Who::Soviets(group), What::WaitsBehind));
+                prop_assert_eq!(waits, gone.is_some_and(|men| men > 0));
+            }
+        }
+
+        #[test]
         fn running_short_of_rounds_names_the_fights_since_the_last_truck(
             unit in 0..9_usize,
             index in 0..PLATOONS,

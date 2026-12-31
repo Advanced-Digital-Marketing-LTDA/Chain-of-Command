@@ -560,6 +560,8 @@ mod tests {
             let [worse, better] = [less, more].map(|it| leads.judges_distances(it));
             proptest::prop_assert!(better > worse || worse == 1.0, "{worse} {better}");
             proptest::prop_assert!((0.0..=1.0).contains(&better));
+            // Nobody judges them perfectly without all the training or any experience.
+            proptest::prop_assert!(leads.judges_distances(0.0) < 1.0 || taught == 1.0);
         }
 
         #[test]
