@@ -107,7 +107,7 @@ Everything else has a button on screen.
 You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/) standard editor with its export templates, and `mingw-w64` for the Windows build.
 
 - **Play from the editor:** run `cargo build`, then open `game/project.godot` in Godot and press F5.
-- **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`.
+- **Build both games:** run `GODOT=/path/to/godot ./scripts/build.sh`. They land in `build/`. One check looks at the picture and needs `xvfb-run`, which gives it a screen that nobody sees.
 - **Test:** run `cargo test`, and `cargo mutants -p simulation` for mutation testing, which also needs [cargo-nextest](https://nexte.st).
 - **Mutation goal:** the tests must kill at least 80% of the mutants. The tests that take more than 5 seconds are left out, so that every machine is done within 5 minutes. Each one tests one random mutant. On a pull request, 16 machines take theirs from the lines that it changes. Every night, 256 machines take theirs from the whole simulation. Which ones is written down before any is tested, and the run fails if one of them has no result, for example because a machine ran out of its 5 minutes. A mutant that runs out of time is not counted as killed. The `mutation-goal` check shows the result on every pull request. To run the nightly sample at once and give every property test 1,000 cases, start **Full tests** by hand from the Actions tab.
 

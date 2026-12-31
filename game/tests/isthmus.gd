@@ -31,6 +31,8 @@ func play() -> void:
 		await _check_the_keys()
 		await _check_the_pause()
 		await _check_the_ground()
+		await _check_the_ground_far_away()
+		_check_that_the_far_ground_sinks_deep_enough()
 		_check_places_on_the_map()
 		await _check_the_mouse_on_the_map()
 		await _check_the_keys_on_the_map()
@@ -38,6 +40,7 @@ func play() -> void:
 		await _check_a_new_destination()
 		await _check_a_march()
 		await _check_the_ground()
+		await _check_the_ground_far_away()
 		await _check_measuring_from_closer()
 	_end()
 
@@ -77,11 +80,17 @@ func _wait_until(done: Callable) -> bool:
 
 
 func _check_the_menu() -> void:
+	var time := randi_range(0, Daylight.SECONDS_PER_DAY)
+	game._daylight.show_time(time)
+	var sight: float = game._daylight.sight()
 	await press_button("Walk the Isthmus")
+	var sees_far: bool = game._daylight.sight() > sight
 	check(game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
 	await press_key(KEY_ESCAPE)
 	await release_key(KEY_ESCAPE)
 	check(game._isthmus == null and offers("Walk the Isthmus"), "Escape leads back to the choice of a Post")
+	game._daylight.show_time(time)
+	check(sees_far and game._daylight.sight() == sight, "men in a battle see as far as before, and less far than on the walk")
 
 
 ## Someone else goes the same way without keys and has to come to the same place.
@@ -119,8 +128,51 @@ func _check_the_pause() -> void:
 
 func _check_the_ground() -> void:
 	check(await _wait_until(_is_there_all_around), "the ground around the player comes")
-	var is_near := func(corner: Vector2i) -> bool: return view._ground._from_piece(corner, view.walk.place()) <= IsthmusGround.KEEPS_WITHIN + IsthmusGround.LOOKS_AFTER
+	var is_near := func(corner: Vector2i) -> bool: return view._ground._from_square(corner, IsthmusWalk.side(), view.walk.place()) <= IsthmusGround.KEEPS_WITHIN + IsthmusGround.LOOKS_AFTER
 	check(view._ground._pieces.keys().all(is_near), "and none is kept far away")
+
+
+## Someone who looks along the ground, anywhere up to the end of the haze.
+func _check_the_ground_far_away() -> void:
+	check(await _wait_until(_is_there_up_to_the_haze), "there is ground wherever the haze doesn't hide it")
+	var is_seen := func(corner: Vector2i) -> bool: return view.walk.place().distance_to(Vector2(corner) + Vector2.ONE * IsthmusWalk.far_side() / 2.0) <= view._daylight.haze().y + 2.5 * IsthmusWalk.far_side()
+	check(view._ground._far.keys().all(is_seen), "and none is kept far beyond it")
+	check(view._eyes.far >= view._daylight.haze().y, "and nothing is cut off before the haze ends")
+
+
+func _is_there_up_to_the_haze() -> bool:
+	var here := view.walk.place()
+	var side := IsthmusWalk.far_side()
+	var around := ceili(view._daylight.haze().y / side) + 1
+	for column in range(-around, around + 1):
+		for row in range(-around, around + 1):
+			var corner := (Vector2i((here / side).floor()) + Vector2i(column, row)) * side
+			var closest := here.clamp(Vector2(corner), Vector2(corner) + Vector2.ONE * side)
+			if here.distance_to(closest) < view._daylight.haze().y and corner not in view._ground._far:
+				return false
+	return true
+
+
+## Once the ground far away has sunk, all of it has to lie below the one close by.
+func _check_that_the_far_ground_sinks_deep_enough() -> void:
+	var is_deep := true
+	for corner: Vector2i in view._ground._pieces:
+		var piece := view._ground._pieces[corner]
+		var middle := Vector2(corner) + Vector2.ONE * IsthmusWalk.side() / 2.0
+		var far: MeshInstance3D = view._ground._far[Vector2i((middle / IsthmusWalk.far_side()).floor()) * IsthmusWalk.far_side()]
+		is_deep = is_deep and _height_of(far, view._ground._drawn(middle)) - IsthmusGround.FAR_SINKS_BY < _height_of(piece, view._ground._drawn(middle))
+	check(is_deep, "the ground far away sinks below the one close by")
+
+
+## The mean height of the four corners around a spot on a square of ground.
+func _height_of(square: MeshInstance3D, spot: Vector3) -> float:
+	var vertices: PackedVector3Array = square.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var count := roundi(sqrt(vertices.size()))
+	var apart := vertices[0].distance_to(Vector3(vertices[1].x, vertices[0].y, vertices[1].z))
+	var column := clampi(floori((square.position.x - spot.x) / apart), 0, count - 2)
+	var row := clampi(floori((spot.z - square.position.z) / apart), 0, count - 2)
+	var here := row * count + column
+	return (vertices[here].y + vertices[here + 1].y + vertices[here + count].y + vertices[here + count + 1].y) / 4.0
 
 
 func _is_there_all_around() -> bool:
@@ -131,7 +183,7 @@ func _is_there_all_around() -> bool:
 	for column in range(-around, around + 1):
 		for row in range(-around, around + 1):
 			var corner := (Vector2i((here / side).floor()) + Vector2i(column, row)) * side
-			if view._ground._from_piece(corner, here) <= within and corner not in view._ground._pieces:
+			if view._ground._from_square(corner, side, here) <= within and corner not in view._ground._pieces:
 				return false
 	return true
 
@@ -294,6 +346,7 @@ func _check_measuring_from_closer() -> void:
 	var outwards: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT].pick_random()
 	var corner := Vector2(randi_range(2, 25), randi_range(2, 15)) * 5000.0
 	await _begin_at(corner + outwards * randf_range(2480.0, 2499.0) + Vector2(outwards.y, outwards.x) * randf_range(-2000.0, 2000.0))
+	await _wait_until(_is_there_up_to_the_haze)
 	await _wait_until(_is_there_all_around)
 	var measured_from: Vector2i = view.walk.measured_from()
 	var before := _where_pieces_are()
@@ -304,15 +357,15 @@ func _check_measuring_from_closer() -> void:
 		seconds += 1
 	check(view.walk.measured_from() != measured_from, "everything is measured from closer by after a while")
 	var after := _where_pieces_are()
-	check(not before.is_empty() and before.keys().all(func(piece: Vector2i) -> bool: return after[piece].distance_to(before[piece]) < CLOSE), "and stays where it is on the map")
+	check(not before.is_empty() and before.keys().all(func(square: MeshInstance3D) -> bool: return after[square].distance_to(before[square]) < CLOSE), "and stays where it is on the map")
 	check(view.walk.at().length() < 5000.0, "and the player is drawn close to zero")
 
 
-## Where the pieces are drawn, as places on the map.
+## Where all the ground is drawn, near and far, as places on the map.
 func _where_pieces_are() -> Dictionary:
 	var from: Vector2i = view.walk.measured_from()
 	var places := {}
-	for corner: Vector2i in view._ground._pieces:
-		var at := view._ground._pieces[corner].position
-		places[corner] = Vector2(from.x - at.x, from.y + at.z)
+	for square: MeshInstance3D in view._ground._pieces.values() + view._ground._far.values():
+		var at := square.position
+		places[square] = Vector2(from.x - at.x, from.y + at.z)
 	return places

@@ -73,6 +73,8 @@ pub(crate) enum Blow {
     /// A hand grenade does.
     Grenade(Spot),
     StopsATank(usize),
+    /// A shell that was fired at a tank does nothing to it.
+    MissesATank,
     HitsTheGun,
 }
 
@@ -157,6 +159,7 @@ impl Battle {
                 Blow::Bursts(at, throws) => self.splinters_fly(at, throws, random),
                 Blow::Grenade(at) => self.grenade_bursts(at, random),
                 Blow::StopsATank(tank) => self.tanks[tank].is_stopped(),
+                Blow::MissesATank => {}
                 Blow::HitsTheGun => self.loses_the_tank_gun(events),
             }
         }

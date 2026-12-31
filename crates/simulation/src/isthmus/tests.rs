@@ -1,7 +1,9 @@
 use proptest::prelude::*;
 
+use super::map::cover_number;
 use super::way::pace;
 use super::*;
+use crate::Battlefield;
 
 fn isthmus() -> &'static Isthmus {
     Isthmus::get()
@@ -435,6 +437,27 @@ const INKS: Inks = Inks {
     border: [0.0, 0.0, 1.0],
 };
 
+const ONE_COLOR: [Paint; 5] = [[0.5; 3]; 5];
+
+/// On the map, or up to 12 kilometres beyond its edge.
+fn around_the_map() -> impl Strategy<Value = Point> {
+    const BEYOND: i32 = 12_000;
+    let beyond = (
+        -BEYOND..Isthmus::WIDTH + BEYOND,
+        -BEYOND..Isthmus::DEPTH + BEYOND,
+    );
+    let beyond = beyond.prop_map(|(east, north)| Place { east, north }.into());
+    prop_oneof![places(), beyond]
+}
+
+fn far_corner_of(at: Point) -> Place {
+    let Place { east, north } = at.into();
+    Place {
+        east: east.div_euclid(Far::SIDE) * Far::SIDE,
+        north: north.div_euclid(Far::SIDE) * Far::SIDE,
+    }
+}
+
 fn sheet_around(at: Point, metres: f32) -> Sheet {
     const SIDE: usize = 41;
     let half = SIDE as f32 / 2.0 * metres;
@@ -505,6 +528,112 @@ proptest! {
                 prop_assert!((east - rises_east).abs() < 0.1 && (north - rises_north).abs() < 0.1);
             }
         }
+    }
+
+    /// Beyond the edge of the map too.
+    #[test]
+    fn the_ground_far_away_meets_without_a_gap(at in around_the_map()) {
+        let corner = far_corner_of(at);
+        let points = Far::POINTS as usize;
+        let here = Far::new(corner, &ONE_COLOR);
+        let east = Far::new(Place { east: corner.east + Far::SIDE, ..corner }, &ONE_COLOR);
+        let north = Far::new(Place { north: corner.north + Far::SIDE, ..corner }, &ONE_COLOR);
+        for index in 0..points {
+            let (last, first) = (index * points + points - 1, index * points);
+            prop_assert_eq!(here.heights[last], east.heights[first]);
+            prop_assert_eq!(here.slopes[last], east.slopes[first]);
+            let last = (points - 1) * points + index;
+            prop_assert_eq!(here.heights[last], north.heights[index]);
+            prop_assert_eq!(here.slopes[last], north.slopes[index]);
+        }
+    }
+
+    #[test]
+    fn far_slopes_point_up_the_hill(at in around_the_map()) {
+        let far = Far::new(far_corner_of(at), &ONE_COLOR);
+        let points = Far::POINTS as usize;
+        for row in 1..points - 1 {
+            for column in 1..points - 1 {
+                let index = row * points + column;
+                let [east, north] = far.slopes[index];
+                let rises = |by: usize| far.heights[index + by] - far.heights[index - by];
+                prop_assert!((east * 2.0 * Far::APART as f32 - rises(1)).abs() < 0.01);
+                prop_assert!((north * 2.0 * Far::APART as f32 - rises(points)).abs() < 0.01);
+            }
+        }
+    }
+
+    /// As high as the trees inside a wood, on the ground where there is none, and in between at its edge.
+    #[test]
+    fn woods_far_away_stand_above_the_ground(at in places()) {
+        let trees = Battlefield::TREE_HEIGHTS;
+        let corner = far_corner_of(at);
+        let far = Far::new(corner, &ONE_COLOR);
+        for (index, height) in far.heights.iter().enumerate() {
+            let (column, row) = (index as i32 % Far::POINTS, index as i32 / Far::POINTS);
+            let there = Point {
+                east: (corner.east + column * Far::APART) as f32,
+                north: (corner.north + row * Far::APART) as f32,
+            };
+            if Isthmus::inside(there) != there {
+                continue;
+            }
+            let above = height - isthmus().height(there);
+            let sides = [(-0.5, -0.5), (-0.5, 0.5), (0.5, -0.5), (0.5, 0.5)].map(|(east, north)| {
+                let there = Point {
+                    east: there.east + east * Far::APART as f32,
+                    north: there.north + north * Far::APART as f32,
+                };
+                isthmus().mostly(Isthmus::inside(there)) == Ground::Woods
+            });
+            let woods = sides.iter().filter(|is_wood| **is_wood).count();
+            if woods == sides.len() {
+                prop_assert!(trees.contains(&(above + 0.01)), "{above}");
+            } else if woods == 0 {
+                prop_assert!(above.abs() < 0.01, "{above}");
+            } else {
+                prop_assert!(above > 0.0 && above < *trees.end(), "{above}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_from_afar_shows_what_covers_the_ground(at in places(), kind in 0usize..5) {
+        let colors = std::array::from_fn(|index| [if index == kind { 1.0 } else { 0.0 }; 3]);
+        let corner = far_corner_of(at);
+        let far = Far::new(corner, &colors);
+        let metres = Far::SIDE as f32 / Far::PIXELS as f32;
+        for (index, pixel) in far.picture.chunks(3).enumerate() {
+            let (column, south) = (index as i32 % Far::PIXELS, index as i32 / Far::PIXELS);
+            let middle = Point {
+                east: corner.east as f32 + (column as f32 + 0.5) * metres,
+                north: corner.north as f32 + ((Far::PIXELS - south) as f32 - 0.5) * metres,
+            };
+            let covers = [0.0f32, 90.0, 180.0, 270.0].map(|bearing| {
+                let there = beside(middle, bearing.to_radians(), metres / 4.0);
+                cover_number(isthmus().on_a_map(Isthmus::inside(there), 1.0))
+            });
+            // Where the same lies all around.
+            if covers.iter().all(|cover| *cover == covers[0]) {
+                let there = cover_number(isthmus().on_a_map(Isthmus::inside(middle), 1.0));
+                prop_assert_eq!(pixel[0] > 0, there == kind);
+            }
+        }
+    }
+
+    #[test]
+    fn beyond_the_edge_the_ground_is_a_mirror(at in anywhere(), edge in 0usize..4, out in 1i32..12_000) {
+        let out = out as f32;
+        let (width, depth) = (Isthmus::WIDTH as f32, Isthmus::DEPTH as f32);
+        let (beyond, within) = match edge {
+            0 => (Point { east: -out, ..at }, Point { east: out, ..at }),
+            1 => (Point { east: width + out, ..at }, Point { east: width - out, ..at }),
+            2 => (Point { north: -out, ..at }, Point { north: out, ..at }),
+            _ => (Point { north: depth + out, ..at }, Point { north: depth - out, ..at }),
+        };
+        let mirrored = Isthmus::mirrored(beyond);
+        prop_assert!(mirrored.distance(Isthmus::inside(within)) < 0.1);
+        prop_assert!(Isthmus::mirrored(at).distance(Isthmus::inside(at)) < 0.1);
     }
 
     #[test]

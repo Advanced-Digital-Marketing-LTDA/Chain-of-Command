@@ -189,15 +189,35 @@ Both sides use the same list.
 
 **Plan only.** Andrew chose this on 29 December 2026. It comes after [phase 4](command-levels.md#when-each-level-comes), once all eight command levels work from top to bottom, and builds on [step 14](#14-look-and-sound).
 
+On 31 December 2026 Andrew added that everything should look better, not only soldiers and battles, without slowing the game down and without needing lots of paid tools.
+
+- **Everything:** ground, snow, trees, buildings, trenches, vehicles, weapons, sky and light all get better models, textures and lighting.
 - **Models:** soldiers, textures and animations at the level of [Easy Red 2](https://store.steampowered.com/app/1324780/).
 - **Battle effects:** explosions, smoke, muzzle flashes, tracers, and nights lit by flares.
-- **Speed:** the game stays at 60 frames per second or more all the time. Lights and smoke in big barrages are limited to keep it there.
+- **Speed:** the game stays at 60 frames per second or more all the time. Lights and smoke in big barrages are limited to keep it there. Fine detail is drawn only close to the player, with the [tools the engine already has](https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html) for simpler models far away and for skipping what is hidden.
+- **Cost:** free tools do the work. Models keep coming from [scripts in this repo](assets.md), and textures and models can also come from free CC0 libraries such as [Poly Haven](https://polyhaven.com/license). Nothing is bought unless Andrew says yes to it first.
 
 The first part is a test scene on Andrew's machine: a night barrage with as many soldiers as the largest battle. It shows how many lights and how much smoke the game can draw, and how long the rest of the work takes.
 
 Near photo-real graphics are not planned.
 
 **Done when:** the largest battle, at night and under a barrage, never drops below 60 frames per second on Andrew's machine, and Andrew likes how it looks.
+
+## Later: a more detailed map
+
+**Plan only.** Andrew asked for this on 31 December 2026: today the map is mostly small houses dotted around a trench. It comes together with the [better graphics](#later-better-graphics-and-battle-effects), after phase 4, and has the same limits on speed and cost.
+
+[The ground of the Isthmus](isthmus.md) already has the real heights, woods, water, roads, railways and places of houses. This fills them in:
+
+- **Villages and farms:** several kinds of houses, with barns, sheds, saunas, wells, fences, woodpiles and yards. Churches, schools, shops and stations stand where the old maps show them.
+- **Roads and railways:** ditches, bridges, culverts, telephone poles, signposts, snowbanks and wheel tracks.
+- **Woods and fields:** trees of different ages, undergrowth, stumps, fallen trunks, boulders, field edges and frozen streams.
+- **Defenses:** trenches with corners, firing steps, dugouts, stores and paths to the rear, along with wire, tank obstacles and gun positions.
+- **Traces of the war:** craters, burned houses, broken trees, wrecks, ski tracks and trodden snow, which stay where they were made.
+
+What a man can hide behind, walk into or be stopped by follows the same rules for the player and the AI. The Situation Map shows bridges, villages and defenses too, as far as a commander would know of them.
+
+**Done when:** a village, a farm, a wood and a stretch of the line each look different from the next one, the player can tell where they are without the map, and the game stays at 60 frames per second on Andrew's machine.
 
 ## Left out of the pilot
 

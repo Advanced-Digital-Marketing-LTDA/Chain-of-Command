@@ -773,8 +773,9 @@ impl Front {
                     aimed if meant_for == Some(there) => aimed,
                     _ => continue,
                 };
-                if matches!(blow, Blow::StopsATank(_)) {
-                    self.a_tank_is_stopped(from, there);
+                if matches!(blow, Blow::StopsATank(_) | Blow::MissesATank) {
+                    let is_stopped = blow != Blow::MissesATank;
+                    self.a_tank_is_fired_at(from, there, is_stopped);
                 }
                 self.strikes(there, blow);
             }
@@ -790,8 +791,8 @@ impl Front {
         }
     }
 
-    /// Tanks of one side have stopped one of the other, man by man.
-    fn a_tank_is_stopped(&mut self, from: Fight, there: Fight) {
+    /// Tanks of one side have fired at one of the other, man by man, and may have stopped it.
+    fn a_tank_is_fired_at(&mut self, from: Fight, there: Fight, is_stopped: bool) {
         let (Some(by), Some(whom)) = (self.tanks_in(from), self.tanks_in(there)) else {
             return;
         };
@@ -799,6 +800,9 @@ impl Front {
             return;
         }
         let id = self.sector.tanks_fire(by, whom);
+        if !is_stopped {
+            return;
+        }
         match whom {
             Who::Soviets(group) if !matches!(there, Fight::Band(_)) => {
                 self.sector.is_shelled_in_its_fight(group, id);

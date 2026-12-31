@@ -98,7 +98,7 @@ pub use footwork::Stance;
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
-pub use isthmus::{Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk};
+pub use isthmus::{Far, Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk};
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;

@@ -14,6 +14,8 @@ const TIME := -948024000
 const SUN_TURNS := 111.3
 ## Where the player starts, on the map: on the road through Summa.
 const STARTS_AT := Vector2(38300.0, 50900.0)
+## How far one sees on a clear day, in metres.
+const SEES := 10000.0
 const EYES := 1.65
 ## Faster than this, the ground could not keep up.
 const FASTEST := 240
@@ -68,11 +70,13 @@ func _ready() -> void:
 	for shown: Node3D in [_ground, _snow, _eyes]:
 		add_child(shown)
 	_eyes.near = 0.05
-	_eyes.far = 900.0
 	_eyes.fov = FirstPerson.SEES
 	_eyes.make_current()
+	_daylight.sees_by_day = SEES
 	_daylight.show_haze(true)
 	_daylight.show_time(TIME)
+	_eyes.far = _daylight.haze().y
+	_ground.reaches_far = _daylight.haze().y
 	_daylight.rotation_degrees.y = SUN_TURNS
 	_daylight.cast_shadows_up_to(130.0)
 	_build_the_screen()
@@ -80,6 +84,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_daylight.sees_by_day = Daylight.SEES_BY_DAY
 	_daylight.rotation_degrees.y = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

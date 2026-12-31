@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 use godot::prelude::*;
-use simulation::{Inks, Isthmus, Kind, Paint, Piece, Place, Point, Sheet, Strongpoint, Walk};
+use simulation::{Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, Sheet, Strongpoint, Walk};
 
 use crate::land::facing;
 use crate::map::place;
@@ -31,6 +31,9 @@ struct Wishes {
     maps: Vec<(Wish, i32, Sheet, Inks)>,
     pieces: Vec<Place>,
     colors: [Paint; 8],
+    /// The ground far away.
+    far: Vec<Place>,
+    far_colors: [Paint; 5],
     is_over: bool,
 }
 
@@ -38,12 +41,14 @@ enum Job {
     Way(Wish, Point, Point),
     Map(Wish, i32, Sheet, Inks),
     Piece(Place, [Paint; 8]),
+    Far(Place, [Paint; 5]),
 }
 
 enum Done {
     Way(Wish, Vec<Point>),
     Map(Wish, i32, Sheet, Vec<u8>),
     Piece(Piece),
+    Far(Far),
 }
 
 impl Wishes {
@@ -53,6 +58,9 @@ impl Wishes {
         }
         if let Some(piece) = self.pieces.pop() {
             return Some(Job::Piece(piece, self.colors));
+        }
+        if let Some(far) = self.far.pop() {
+            return Some(Job::Far(far, self.far_colors));
         }
         let (wish, map, sheet, inks) = self.maps.pop()?;
         Some(Job::Map(wish, map, sheet, inks))
@@ -122,11 +130,52 @@ fn works(wishes: &(Mutex<Wishes>, Condvar), sends: &Sender<Done>) {
                 Done::Map(wish, map, sheet, picture)
             }
             Job::Piece(corner, colors) => Done::Piece(Piece::new(corner, &colors)),
+            Job::Far(corner, colors) => Done::Far(Far::new(corner, &colors)),
         };
         if sends.send(done).is_err() {
             return;
         }
     }
+}
+
+/// Asks for these squares, the nearest first, instead of those that nobody works on yet.
+fn asks_for(
+    corners: &PackedVector2Array,
+    wished: &mut Vec<Place>,
+    awaited: &mut HashSet<(i32, i32)>,
+) {
+    let key = |at: &Place| (at.east, at.north);
+    for square in wished.drain(..) {
+        awaited.remove(&key(&square));
+    }
+    let corners = corners.as_slice().iter().rev();
+    let wanted = corners.map(|at| Place::from(point(*at)));
+    wished.extend(wanted.filter(|at| !awaited.contains(&key(at))));
+    awaited.extend(wished.iter().map(key));
+}
+
+/// A square of ground for a mesh, measured from its south-western corner. Its heights are so many metres
+/// apart.
+fn ground(
+    corner: Place,
+    heights: &[f32],
+    slopes: &[[f32; 2]],
+    apart: i32,
+    picture: Vec<u8>,
+) -> VarDictionary {
+    let points = heights.len().isqrt();
+    let vertices = heights.iter().enumerate().map(|(index, height)| {
+        let metres = |point: usize| (count(point) * apart) as f32;
+        Vector3::new(-metres(index % points), *height, metres(index / points))
+    });
+    let slopes = slopes.iter();
+    let normals = slopes.map(|[east, north]| Vector3::new(*east, 1.0, -north).normalized());
+    let mut made = VarDictionary::new();
+    made.set("corner", Vector2i::new(corner.east, corner.north));
+    made.set("vertices", &vertices.collect::<PackedVector3Array>());
+    made.set("normals", &normals.collect::<PackedVector3Array>());
+    made.set("picture", &PackedByteArray::from(picture));
+    made
 }
 
 /// Someone who walks over the Isthmus, and the ground around them.
@@ -140,6 +189,9 @@ struct IsthmusWalk {
     /// Pieces that were asked for and haven't come yet.
     awaited: HashSet<(i32, i32)>,
     pieces: VecDeque<Piece>,
+    /// The same for the ground far away.
+    awaited_far: HashSet<(i32, i32)>,
+    far: VecDeque<Far>,
     /// The newest picture of each map that hasn't been taken yet.
     maps: HashMap<i32, (Sheet, Vec<u8>)>,
     /// How many wishes there were for ways and maps.
@@ -200,6 +252,7 @@ impl IsthmusWalk {
                     }
                 }
                 Ok(Done::Piece(piece)) => self.pieces.push_back(piece),
+                Ok(Done::Far(far)) => self.far.push_back(far),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => panic!("a worker has failed"),
             }
@@ -222,6 +275,8 @@ impl IsthmusWalk {
             workers: Workers::new(),
             awaited: HashSet::new(),
             pieces: VecDeque::new(),
+            awaited_far: HashSet::new(),
+            far: VecDeque::new(),
             maps: HashMap::new(),
             wishes: 0,
             newest: HashMap::new(),
@@ -342,20 +397,57 @@ impl IsthmusWalk {
     #[func]
     fn ask_for(&mut self, corners: PackedVector2Array, colors: PackedColorArray) {
         self.takes_what_is_done();
-        let corners = corners.as_slice().iter();
-        let wanted: Vec<Place> = corners.map(|at| point(*at).into()).collect();
-        let key = |at: &Place| (at.east, at.north);
         let awaited = &mut self.awaited;
         self.workers.wish(|wishes| {
-            // Nobody works on these yet.
-            for piece in wishes.pieces.drain(..) {
-                awaited.remove(&key(&piece));
-            }
-            let new = wanted.iter().rev().copied();
-            wishes.pieces = new.filter(|at| !awaited.contains(&key(at))).collect();
+            asks_for(&corners, &mut wishes.pieces, awaited);
             wishes.colors = paints(&colors);
-            awaited.extend(wishes.pieces.iter().map(key));
         });
+    }
+
+    /// The same for the ground far away.
+    #[func]
+    fn ask_for_far(&mut self, corners: PackedVector2Array, colors: PackedColorArray) {
+        self.takes_what_is_done();
+        let awaited = &mut self.awaited_far;
+        self.workers.wish(|wishes| {
+            asks_for(&corners, &mut wishes.far, awaited);
+            wishes.far_colors = paints(&colors);
+        });
+    }
+
+    /// The next square of the ground far away that is ready, or nothing.
+    #[func]
+    fn next_far(&mut self) -> VarDictionary {
+        self.takes_what_is_done();
+        let Some(far) = self.far.pop_front() else {
+            return VarDictionary::new();
+        };
+        self.awaited_far
+            .remove(&(far.corner.east, far.corner.north));
+        ground(
+            far.corner,
+            &far.heights,
+            &far.slopes,
+            Far::APART,
+            far.picture,
+        )
+    }
+
+    /// The side of a square of the ground far away, in metres, how far apart its heights are, and how many
+    /// pixels its picture has on each side.
+    #[func]
+    fn far_side() -> i32 {
+        Far::SIDE
+    }
+
+    #[func]
+    fn far_apart() -> i32 {
+        Far::APART
+    }
+
+    #[func]
+    fn far_pixels() -> i32 {
+        Far::PIXELS
     }
 
     /// The next piece of ground that is ready, or nothing. Its places are measured from its own
@@ -368,16 +460,6 @@ impl IsthmusWalk {
         };
         self.awaited
             .remove(&(piece.corner.east, piece.corner.north));
-        let points = 0..piece.heights.len();
-        let vertices = points.map(|index| {
-            let (column, row) = (index as i32 % Piece::POINTS, index as i32 / Piece::POINTS);
-            let (east, north) = (column * Piece::APART, row * Piece::APART);
-            Vector3::new(-east as f32, piece.heights[index], north as f32)
-        });
-        let vertices: PackedVector3Array = vertices.collect();
-        let slopes = piece.slopes.iter();
-        let normals = slopes.map(|[east, north]| Vector3::new(*east, 1.0, -north).normalized());
-        let normals: PackedVector3Array = normals.collect();
         let trees = |pines: bool| -> PackedFloat32Array {
             let trees = piece.trees.iter().filter(|[east, north, ..]| {
                 let its_own = own_number(
@@ -396,15 +478,13 @@ impl IsthmusWalk {
             numbers.collect()
         };
         let (spruces, pines) = (trees(false), trees(true));
-        let picture = PackedByteArray::from(piece.picture);
-        let mut made = VarDictionary::new();
-        made.set(
-            "corner",
-            Vector2i::new(piece.corner.east, piece.corner.north),
+        let mut made = ground(
+            piece.corner,
+            &piece.heights,
+            &piece.slopes,
+            Piece::APART,
+            piece.picture,
         );
-        made.set("vertices", &vertices);
-        made.set("normals", &normals);
-        made.set("picture", &picture);
         made.set("spruces", &spruces);
         made.set("pines", &pines);
         made
