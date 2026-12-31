@@ -50,7 +50,7 @@ const WIDE: f32 = 0.06;
 const HIGH: f32 = 0.1;
 /// How often a bullet that was meant for someone else really hits whoever is in its way. Everyone uses folds
 /// in the ground that aren't drawn.
-const STRAYS: f32 = 0.15;
+const STRAYS: f32 = 0.05;
 /// Whoever is hit this close to where a bullet was meant to hit is the one it was meant for, in metres.
 const MEANT: f32 = 2.0;
 /// For how many steps it can be seen where a bullet has struck.

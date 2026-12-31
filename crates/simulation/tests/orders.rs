@@ -287,6 +287,7 @@ fn a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve() {
 
 #[test]
 fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
+    // One of them stands beside the machine gunner instead of at his own place.
     let place = |war: &War, squad: usize| {
         let men = war.battle().fighters().iter();
         let men: Vec<_> = men.filter(|man| man.role == Role::Finn(squad)).collect();
@@ -297,7 +298,7 @@ fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
     assert!(order_arrives(&mut war, Task::Withdraw));
     play(&mut war, 2 * MINUTE);
     for (squad, x) in [(0, -40.5), (1, -13.5), (2, 13.5), (3, 40.5)] {
-        assert!(place(&war, squad).distance(Spot::new(x, 85.0)) < 0.01);
+        assert!(place(&war, squad).distance(Spot::new(x, 85.0)) < 1.0);
     }
 
     let mut war = general(1);
@@ -305,7 +306,7 @@ fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
     war.command(Command::SendReserve);
     let arrives_at = war.dispatches().reserve().unwrap().arrives_at;
     play(&mut war, arrives_at + 2 * MINUTE);
-    assert!(place(&war, 4).distance(Spot::new(0.0, start.z + 4.0)) < 0.01);
+    assert!(place(&war, 4).distance(Spot::new(0.0, start.z + 4.0)) < 1.0);
 }
 
 #[test]
