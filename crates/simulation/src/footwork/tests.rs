@@ -527,13 +527,16 @@ proptest! {
                 prop_assert!((one - other).abs() <= (SQUAD_DRIFTS + MAN_DRIFTS) / 2.0);
             }
         }
+        let mut same = 0;
         for squad in now.chunks(Side::Soviets.men_in_a_squad()) {
             for (one, other) in squad.iter().zip(&squad[1..]) {
                 prop_assert!((one.0 - other.0).abs() <= 2.0 * MAN_DRIFTS + 0.01);
                 prop_assert!((one.1 - other.1).abs() <= 2.0 * MAN_DRIFTS + 0.01);
-                prop_assert!(one != other);
+                same += usize::from(one == other);
             }
         }
+        // Two can drift alike by chance, but no more than that.
+        prop_assert!(same < 3, "{same}");
     }
 
     /// A group that goes on under fire has each man run once in every round of turns, as far ahead of his

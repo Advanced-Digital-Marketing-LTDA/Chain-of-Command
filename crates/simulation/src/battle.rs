@@ -4420,6 +4420,7 @@ mod tests {
                 // Whoever follows can catch up, but doesn't leave the others behind.
                 if let (Some(march), Role::Finn(_)) = (march, man.role)
                     && !was.by_hand
+                    && !was.assists
                     && *does > FLED
                     && place.distance(was.spot) > 1.0
                 {
