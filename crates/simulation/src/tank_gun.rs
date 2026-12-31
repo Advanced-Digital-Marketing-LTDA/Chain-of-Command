@@ -601,7 +601,7 @@ mod tests {
         /// Only a Finn who is there and lives keeps it from shelling whoever is close to him.
         #[test]
         fn a_gun_holds_its_fire_near_its_own_side(
-            men in 30..200_i32, seed: u64, others in prop::collection::vec((about(TOO_CLOSE), rarely(), rarely(), rarely()), 0..3),
+            men in 30..200_i32, seed: u64, others in prop::collection::vec((prop_oneof![1 => Just(TOO_CLOSE), 2 => about(TOO_CLOSE)], rarely(), rarely(), rarely()), 0..3),
         ) {
             let men = Spot::new(TankGun::SPOT.x.round(), (TankGun::SPOT.z - men as f32).round());
             let others = others.iter().map(|(away, fallen, is_away, is_soviet)| {
