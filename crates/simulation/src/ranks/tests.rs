@@ -1148,7 +1148,7 @@ proptest! {
         front.runaways_run_on();
         let to_the_rear = if is_finnish { 1.0 } else { -1.0 };
         let ahead = Point { north: at.north + to_the_rear, ..at };
-        let has_ground = front.sector.land.ground.within(ahead) == ahead;
+        let has_ground = land.ground.within(ahead) != at;
         prop_assert_eq!(front.runaways.is_empty(), !has_ground || at.distance(here) > WITHIN);
         for man in front.runaways.iter().flat_map(|it| &it.men) {
             prop_assert!((man.at.north - at.north) * to_the_rear > 0.0);
