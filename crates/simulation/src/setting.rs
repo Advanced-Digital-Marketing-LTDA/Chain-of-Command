@@ -27,8 +27,40 @@ pub struct Setting {
     pub(crate) front: FrontLine,
     pub(crate) finns: Finns,
     pub(crate) soviets: Soviets,
+    /// No other Sector and no other line has this name.
     #[serde(skip)]
     pub(crate) name: String,
+    /// Who holds it, and which line of theirs this is.
+    #[serde(skip)]
+    pub(crate) division: String,
+    #[serde(skip)]
+    pub(crate) line: Line,
+    #[serde(skip)]
+    pub(crate) line_name: String,
+}
+
+/// Where a division can make a stand, from the border to the rear.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize,
+)]
+pub enum Line {
+    /// Before the main line, where a covering group begins. The first one is closest to the border.
+    Ahead(usize),
+    #[default]
+    Main,
+    Intermediate,
+    Rear,
+}
+
+impl fmt::Display for Line {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(match self {
+            Self::Ahead(_) => "the covering line",
+            Self::Main => "the main line",
+            Self::Intermediate => "the intermediate line",
+            Self::Rear => "the rear line",
+        })
+    }
 }
 
 /// A real general, and what they lead.
@@ -168,13 +200,15 @@ impl Land {
         }
         let file = FILES.iter().find(|(its, _)| *its == name);
         let Some((_, file)) = file else {
-            let mut divisions = Self::isthmus().iter();
-            let division = divisions.find(|land| land.name() == name).copied();
+            let mut lines = Self::isthmus().iter().flat_map(|land| land.lines());
+            let division = lines.find(|land| land.name() == name);
             return division.ok_or_else(|| format!("there is no Sector named {name}"));
         };
         let mut setting: Setting = serde_json::from_str(file).expect("its file is in order");
         setting.ground.survey();
         setting.name = name.to_owned();
+        setting.division = name.to_owned();
+        setting.line_name = Line::Main.to_string();
         Ok(Self::of(setting))
     }
 
@@ -193,6 +227,21 @@ impl Land {
 
     pub fn name(self) -> &'static str {
         &self.0.name
+    }
+
+    /// Who holds it, whichever of their lines this is.
+    pub fn division(self) -> &'static str {
+        &self.0.division
+    }
+
+    /// Which of the division's lines this is.
+    pub fn line(self) -> Line {
+        self.0.line
+    }
+
+    /// What that line is called.
+    pub fn line_name(self) -> &'static str {
+        &self.0.line_name
     }
 }
 
@@ -240,7 +289,9 @@ mod tests {
     fn all() -> Vec<Land> {
         let files = FILES.iter();
         let files = files.map(|(name, _)| Land::named(name).expect("it comes with the game"));
-        files.chain(Land::isthmus().iter().copied()).collect()
+        files
+            .chain(Land::isthmus().iter().flat_map(|land| land.lines()))
+            .collect()
     }
 
     fn any_land() -> impl Strategy<Value = Land> {

@@ -293,6 +293,16 @@ BEHIND = {
         (72.2, 66.9),
     ],
 }
+# The intermediate line, and the rear line between Viipuri, Kuparsaari and Vuosalmi. Both had field trenches.
+FURTHER_BACK = {
+    "Sommee": [(20.3, 61.2), (21.8, 61.3), (23.0, 61.4), (25.0, 61.0), (27.5, 60.6), (30.0, 60.8), (32.2, 61.6), (33.4, 62.6)],
+    "Naykkijarvi": [(35.3, 62.4), (37.0, 62.2), (39.0, 61.6), (41.5, 61.8), (44.0, 62.2), (46.5, 62.0), (49.0, 61.6), (51.8, 61.2)],
+    "Viipuri": [(23.6, 69.0), (25.2, 69.3), (27.0, 69.8), (28.8, 70.2), (30.2, 70.9)],
+    "Tali": [(30.2, 70.9), (32.0, 72.0), (34.0, 72.6), (36.5, 72.8), (39.0, 73.0), (41.5, 73.6), (43.6, 74.6)],
+    "Kuparsaari": [(45.6, 76.6), (46.8, 78.2)],
+    "Behind Heinjoki": [(48.4, 78.4), (50.5, 78.4), (53.0, 78.6), (56.0, 78.2), (59.0, 77.8), (61.6, 77.6)],
+    "Ayrapaa": [(61.6, 77.6), (63.2, 76.0), (64.8, 74.4), (66.0, 72.6), (67.4, 71.2), (68.9, 70.4)],
+}
 # Bunkers of concrete in each piece whose place no source gives. Those of the others are in bunkers.json.
 BUNKERS = {"Inkila": 7, "Leipasuo": 3, "Muolaa": 5, "Salmenkaita": 4}
 RIVERS = [

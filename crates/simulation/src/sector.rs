@@ -33,7 +33,7 @@ use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
 use crate::{
-    Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Officer, Order, Place, Priority,
+    Alert, Answer, Battle, Carrier, Claim, Ending, Hit, Isthmus, Officer, Order, Place, Priority,
     Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
     StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict,
 };
@@ -1466,7 +1466,11 @@ impl Sector {
             || self.beyond.finns.iter().any(|(finns, _)| sees(*finns))
     }
 
+    /// How many of the bunkers around here don't stand. A trench that was dug in the field never had any.
     pub(crate) fn bunkers_lost_at(&self, line: Point) -> usize {
+        if self.land.ground.is_isthmus && Isthmus::get().is_field_trench(line) {
+            return BUNKERS;
+        }
         let near = |(at, _): &&(Point, usize)| at.distance(line) < PART_OF_A_TRENCH;
         let lost = self.lost_bunkers.iter().filter(near);
         lost.map(|(_, lost)| lost).sum()

@@ -60,6 +60,9 @@ struct PieceOfLine {
     corners: Vec<Place>,
     /// Concrete bunkers that stood here.
     bunkers: usize,
+    /// Whether it was dug in the field, without any place for bunkers.
+    #[serde(default)]
+    is_field: bool,
 }
 
 /// What was put in by hand.
@@ -424,6 +427,15 @@ impl Isthmus {
     /// Every trench, from corner to corner.
     pub fn trenches(&self) -> &[Vec<Point>] {
         self.trenches.all()
+    }
+
+    /// Whether the trench here was dug in the field and has no bunkers.
+    pub(crate) fn is_field_trench(&self, at: Point) -> bool {
+        const WITHIN: f32 = 30.0;
+        let fields = self.by_hand.trenches.iter().filter(|it| it.is_field);
+        let legs = fields.flat_map(|it| it.corners.windows(2));
+        legs.map(|leg| [Point::from(leg[0]), leg[1].into()])
+            .any(|leg| crate::terrain::along(&leg, at).1 <= WITHIN)
     }
 
     /// The trenches with this name. Summa's own have none on its map, and are "Summa" and "Behind Summa".

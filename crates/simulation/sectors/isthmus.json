@@ -33,6 +33,8 @@
         { "name": "Rautanen", "place": [28200, 42900], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns" },
         { "name": "Makslahti station", "place": [19350, 42750], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "Johannes station", "place": [18300, 54400], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
+        { "name": "Sommee station", "place": [22900, 62300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Viipuri", "place": [23800, 73300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "Beloostrov", "place": [95000, 11500], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
       ],
       "covering": {
@@ -47,6 +49,10 @@
         ],
         "home": [[28500, 33500], [28500, 41000]]
       },
+      "further_back": [
+        { "line": "Intermediate", "rear": 10, "headquarters": [25500, 66500], "trenches": [{ "trench": "Sommee" }], "majors": ["Sommee station", "Viipuri"] },
+        { "line": "Rear", "rear": 0, "headquarters": [26500, 75500], "trenches": [{ "trench": "Viipuri" }], "majors": ["Viipuri"] }
+      ],
       "soviets": {
         "commander": { "name": "Fyodor Prokhorov", "leads": "70th Rifle Division", "skill": 0.4 },
         "divisions": [],
@@ -82,6 +88,8 @@
         { "name": "Leipäsuo station", "place": [46100, 56100], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
         { "name": "Kämärä station", "place": [40200, 60500], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "Honkaniemi station", "place": [35000, 64400], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Säiniö", "place": [31000, 68600], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Tali", "place": [33200, 75200], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "The road to Mainila", "place": [88500, 19000], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
       ],
       "covering": {
@@ -96,6 +104,10 @@
         ],
         "home": [[44500, 56500], [50500, 60500]]
       },
+      "further_back": [
+        { "line": "Intermediate", "rear": 350, "headquarters": [38000, 66500], "trenches": [{ "trench": "Naykkijarvi" }], "majors": ["Honkaniemi station", "Säiniö"] },
+        { "line": "Rear", "rear": 350, "headquarters": [34000, 77500], "trenches": [{ "trench": "Tali" }], "majors": ["Tali"] }
+      ],
       "soviets": {
         "commander": { "name": "Filipp Gorelenko", "leads": "50th Rifle Corps", "skill": 0.4 },
         "divisions": [
@@ -115,15 +127,19 @@
       "above": [{ "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }],
       "rear": 330,
       "headquarters": [51000, 66800],
+      "begins_in": "Intermediate",
       "main_line": [{ "trench": "Muolaa" }, { "trench": "Behind Muolaa" }, { "trench": "Salmenkaita" }],
       "second_line": [],
       "tank_guns": 0,
       "points": [
         { "name": "Muolaa station", "place": [53600, 62800], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns" },
         { "name": "Heinjoki station", "place": [47350, 76150], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
-        { "name": "Viipuri", "place": [23800, 73300], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" }
+        { "name": "Kuparsaari", "place": [53000, 80800], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" }
       ],
       "covering": null,
+      "further_back": [
+        { "line": "Rear", "rear": 0, "headquarters": [54000, 81000], "trenches": [{ "trench": "Kuparsaari" }, { "trench": "Behind Heinjoki" }], "majors": ["Kuparsaari"] }
+      ],
       "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
     },
     {
@@ -150,6 +166,7 @@
         { "name": "Peippola", "place": [65200, 63200], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns" },
         { "name": "Äyräpää station", "place": [67100, 73100], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
         { "name": "Ristseppälä station", "place": [56400, 71200], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Vuosalmi", "place": [68200, 75600], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "The road to Hartonen", "place": [96500, 28500], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
       ],
       "covering": {
@@ -162,6 +179,10 @@
         ],
         "home": [[67000, 62000], [72800, 66300]]
       },
+      "further_back": [
+        { "line": "Intermediate", "rear": 345, "headquarters": [63800, 75000], "trenches": [{ "trench": "Salmenkaita" }], "majors": ["Äyräpää station", "Ristseppälä station"] },
+        { "line": "Rear", "rear": 30, "headquarters": [68200, 77000], "trenches": [{ "trench": "Ayrapaa" }], "majors": ["Äyräpää station", "Vuosalmi"] }
+      ],
       "soviets": {
         "commander": { "name": "Filipp Starikov", "leads": "19th Rifle Corps", "skill": 0.55 },
         "divisions": [

@@ -7,8 +7,9 @@ use serde::Deserialize;
 
 use crate::front_line::FrontLine;
 use crate::sector::BATTALION;
-use crate::setting::{Commander, Finns, Land, Setting, Soviets};
-use crate::terrain::{Point, Strongpoint, every_metres};
+use crate::setting::{Commander, Finns, Land, Line, Setting, Soviets};
+use crate::terrain::{Point, every_metres};
+use crate::unit::PLATOONS;
 use crate::{Isthmus, Place, StrategicPoint, Terrain};
 
 const FILE: &str = include_str!("../sectors/isthmus.json");
@@ -21,6 +22,8 @@ const RESERVE_BEHIND: f32 = 1_500.0;
 const PARTS_APART: f32 = 500.0;
 /// Whatever is this far behind the line is behind it.
 const BEHIND: f32 = 150.0;
+/// Headquarters is this far behind a line that has no place of its own for it, in metres.
+const HEADQUARTERS_BEHIND: f32 = 6_000.0;
 /// Close to a road, a tank gun can stop whoever drives on it.
 const BY_A_ROAD: f32 = 60.0;
 /// No more Soviets than this come at one division at a time.
@@ -40,7 +43,7 @@ struct War {
 }
 
 /// One Finnish division and whoever comes at it.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct Division {
     name: String,
     general: Commander,
@@ -49,16 +52,48 @@ struct Division {
     above: Vec<Commander>,
     rear: f32,
     headquarters: Place,
+    /// Which of the three lines behind each other it begins in.
+    #[serde(default)]
+    begins_in: Line,
     main_line: Vec<PartOfTrench>,
     second_line: Vec<PartOfTrench>,
     tank_guns: usize,
     points: Vec<StrategicPoint>,
     covering: Option<Covering>,
+    /// Where it can make its next stands, from the closest to the furthest back.
+    #[serde(default)]
+    further_back: Vec<FurtherBack>,
     soviets: Attackers,
 }
 
+/// A line behind the one that a division begins in.
+#[derive(Clone, Debug, Deserialize)]
+struct FurtherBack {
+    line: Line,
+    rear: f32,
+    headquarters: Place,
+    trenches: Vec<PartOfTrench>,
+    /// The Strategic Points that count most once the division is there.
+    majors: Vec<String>,
+}
+
+/// A line that a division can hold.
+struct Stand {
+    line: Line,
+    /// What it is called.
+    name: String,
+    rear: f32,
+    headquarters: Place,
+    trenches: Vec<Vec<Point>>,
+    /// How many of them are in the line itself.
+    main: usize,
+    /// The line itself, from corner to corner.
+    corners: Vec<Point>,
+    points: Vec<StrategicPoint>,
+}
+
 /// A piece of the line by its name, or what is of it between these metres east.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct PartOfTrench {
     trench: String,
     #[serde(default)]
@@ -72,7 +107,7 @@ fn to_the_end() -> f32 {
 }
 
 /// Those who stand between the border and the main line, and delay the enemy there.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct Covering {
     name: String,
     companies: usize,
@@ -82,7 +117,7 @@ struct Covering {
     home: Vec<Place>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct Attackers {
     /// Nobody, where the division is still a reserve.
     commander: Option<Commander>,
@@ -131,20 +166,94 @@ impl PartOfTrench {
 impl Division {
     /// Its own trenches, those of the main line first, and how many are in the main line.
     fn trenches(&self) -> (Vec<Vec<Point>>, usize) {
-        let mut all: Vec<_> = self
-            .main_line
-            .iter()
-            .flat_map(PartOfTrench::lines)
-            .collect();
+        let lines = |parts: &[PartOfTrench]| parts.iter().flat_map(PartOfTrench::lines).collect();
+        let mut all: Vec<_> = lines(&self.main_line);
         let main = all.len();
-        all.extend(self.second_line.iter().flat_map(PartOfTrench::lines));
+        all.extend(lines(&self.second_line));
         (all, main)
     }
 
-    fn ground(&self, trenches: &[Vec<Point>], main: usize, posts: &[Place]) -> Terrain {
+    /// The line that it begins in.
+    fn first_stand(&self) -> Stand {
+        let (trenches, main) = self.trenches();
+        Stand {
+            line: self.begins_in,
+            name: self.begins_in.to_string(),
+            rear: self.rear,
+            headquarters: self.headquarters,
+            corners: trenches[..main].concat(),
+            trenches,
+            main,
+            points: self.points.clone(),
+        }
+    }
+
+    /// Where its covering group makes its stands. There are no trenches.
+    fn stands_ahead(&self) -> Vec<Stand> {
+        let lines = self.covering.iter().flat_map(|covering| &covering.lines);
+        let ahead = lines.enumerate().map(|(number, corners)| {
+            let corners = points(corners);
+            let middle = evenly(&corners, 1)[0];
+            let (sin, cos) = self.rear.to_radians().sin_cos();
+            let headquarters = Point {
+                east: middle.east + sin * HEADQUARTERS_BEHIND,
+                north: middle.north + cos * HEADQUARTERS_BEHIND,
+            };
+            let near = self.points.iter().min_by(|a, b| {
+                let away = |it: &StrategicPoint| Point::from(it.place).distance(middle);
+                away(a).total_cmp(&away(b))
+            });
+            let near = &near.expect("every division has Strategic Points").name;
+            Stand {
+                line: Line::Ahead(number),
+                name: format!("the line at {near}"),
+                rear: self.rear,
+                headquarters: Terrain::of_the_isthmus().shore(headquarters, 0).into(),
+                trenches: Vec::new(),
+                main: 0,
+                corners,
+                points: self.points.clone(),
+            }
+        });
+        ahead.collect()
+    }
+
+    fn stands_behind(&self) -> Vec<Stand> {
+        let behind = self.further_back.iter().map(|it| {
+            let trenches: Vec<_> = it.trenches.iter().flat_map(PartOfTrench::lines).collect();
+            let points = self.points.iter().cloned().map(|point| StrategicPoint {
+                is_major: it.majors.contains(&point.name),
+                ..point
+            });
+            Stand {
+                line: it.line,
+                name: it.line.to_string(),
+                rear: it.rear,
+                headquarters: it.headquarters,
+                main: trenches.len(),
+                corners: trenches.concat(),
+                trenches,
+                points: points.collect(),
+            }
+        });
+        behind.collect()
+    }
+
+    /// Every line that it can hold, from the border to the rear.
+    fn settings(self, first_midnight: i64) -> Vec<Setting> {
+        let mut stands = self.stands_ahead();
+        stands.push(self.first_stand());
+        stands.extend(self.stands_behind());
+        let settings = stands.into_iter();
+        settings
+            .map(|stand| self.clone().setting(first_midnight, stand))
+            .collect()
+    }
+
+    fn ground(&self, stand: &Stand, posts: &[Place]) -> Terrain {
         let place = |line: &Vec<Point>| line.iter().map(|at| (*at).into()).collect();
         let others = Isthmus::get().trenches().iter();
-        let others = others.filter(|line| !trenches.contains(line));
+        let others = others.filter(|line| !stand.trenches.contains(line));
         // One that is divided between two divisions is in both of them.
         let others: Vec<Vec<Place>> = others.map(place).collect();
         let towns: Vec<Place> = self.points.iter().map(|point| point.place).collect();
@@ -153,11 +262,11 @@ impl Division {
             .iter()
             .map(|point| (point.name.clone(), point.place));
         let mut ground = Terrain::default();
-        ground.headquarters = self.headquarters;
+        ground.headquarters = stand.headquarters;
         ground.names = names.collect();
         ground.trenches_of_others = others.len();
-        ground.trenches = trenches.iter().map(place).chain(others).collect();
-        ground.main_trenches = main;
+        ground.trenches = stand.trenches.iter().map(place).chain(others).collect();
+        ground.main_trenches = stand.main;
         ground.telephones = posts.iter().chain(&towns).copied().collect();
         ground.towns = towns;
         ground.is_isthmus = true;
@@ -165,22 +274,21 @@ impl Division {
         ground
     }
 
-    fn setting(self, first_midnight: i64) -> Setting {
-        let (trenches, main) = self.trenches();
-        let line: Vec<Point> = trenches[..main].concat();
-        let parts = (length(&line) / PARTS_APART).ceil() as usize;
+    fn setting(self, first_midnight: i64, stand: Stand) -> Setting {
+        let line = &stand.corners;
+        let parts = (length(line) / PARTS_APART).ceil() as usize;
         let front = FrontLine {
-            rear: self.rear,
-            parts: evenly(&line, parts).into_iter().map(Place::from).collect(),
+            rear: stand.rear,
+            parts: evenly(line, parts).into_iter().map(Place::from).collect(),
             crossings: Vec::new(),
             behind: BEHIND,
         };
-        let (sin, cos) = self.rear.to_radians().sin_cos();
+        let (sin, cos) = stand.rear.to_radians().sin_cos();
         let plain = Terrain::of_the_isthmus();
         // Two companies of each battalion in the line, and the third behind them.
         let is_dry = |at: &Point| plain.shore(*at, 0) == *at;
-        let in_line = evenly_where(&line, COMPANIES / BATTALION * 2, is_dry);
-        let behind = evenly(&line, COMPANIES / BATTALION).into_iter().map(|at| {
+        let in_line = evenly_where(line, COMPANIES / BATTALION * 2, is_dry);
+        let behind = evenly(line, COMPANIES / BATTALION).into_iter().map(|at| {
             let there = Point {
                 east: at.east + sin * RESERVE_BEHIND,
                 north: at.north + cos * RESERVE_BEHIND,
@@ -195,8 +303,13 @@ impl Division {
             .flat_map(|(two, third)| [two[0], two[1], *third]);
         let mut companies: Vec<Place> = companies.collect();
         let posts: Vec<Place> = in_line.iter().chain(&behind).copied().collect();
-        let mut ground = self.ground(&trenches, main, &posts);
-        ground.main_guns = by_the_roads(ground.main_line(), self.tank_guns);
+        let mut ground = self.ground(&stand, &posts);
+        ground.main_guns = if stand.main > 0 {
+            by_the_roads(ground.main_line().map(|part| part.at), self.tank_guns)
+        } else {
+            let fine = evenly_where(line, COMPANIES * PLATOONS, is_dry);
+            by_the_roads(fine.into_iter(), self.tank_guns)
+        };
         let stands = self.covering.as_ref().map_or_else(Vec::new, |covering| {
             covering.stands(|at| plain.shore(at, 0).into())
         });
@@ -220,15 +333,24 @@ impl Division {
             shells_a_day: FINNISH_SHELLS_A_DAY,
             trucks: FINNISH_TRUCKS,
         };
+        // The line that a division begins in goes by the division's own name.
+        let name = if stand.line == self.begins_in {
+            self.name.clone()
+        } else {
+            format!("{}, {}", self.name, stand.name)
+        };
         Setting {
             first_midnight,
             can_be_won: false,
             ground,
-            points: self.points,
+            points: stand.points,
             front,
             finns,
             soviets: self.soviets.forces(),
-            name: self.name,
+            name,
+            division: self.name,
+            line: stand.line,
+            line_name: stand.name,
         }
     }
 }
@@ -273,27 +395,47 @@ fn length(line: &[Point]) -> f32 {
     line.windows(2).map(|leg| leg[0].distance(leg[1])).sum()
 }
 
-/// So many strongpoints of the line, spread evenly over those by a road.
-fn by_the_roads(line: impl Iterator<Item = Strongpoint>, guns: usize) -> Vec<Place> {
+/// So many of these places in the line, spread evenly over those by a road.
+fn by_the_roads(line: impl Iterator<Item = Point>, guns: usize) -> Vec<Place> {
     let isthmus = Isthmus::get();
-    let by_a_road = line.filter(|part| isthmus.is_by_a_road(part.at, BY_A_ROAD));
-    let by_a_road: Vec<Place> = by_a_road.map(|part| part.at.into()).collect();
+    let by_a_road = line.filter(|at| isthmus.is_by_a_road(*at, BY_A_ROAD));
+    let by_a_road: Vec<Place> = by_a_road.map(Place::from).collect();
     let guns = guns.min(by_a_road.len());
     let at = |gun: usize| by_a_road[gun * by_a_road.len() / guns];
     (0..guns).map(at).collect()
 }
 
+/// Every line of every division, from the border to the rear, and from the west to the east.
+static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
+    let war: War = serde_json::from_str(FILE).expect("the file is in order");
+    let midnight = war.first_midnight;
+    let divisions = war.divisions.into_iter();
+    let lines = |division: Division| division.settings(midnight).into_iter().map(Land::of);
+    divisions.map(|division| lines(division).collect()).collect()
+});
+
 impl Land {
-    /// Every division on the Isthmus, from the west to the east.
+    /// Every division on the Isthmus in the line that it begins in, from the west to the east.
     pub fn isthmus() -> &'static [Self] {
         static DIVISIONS: LazyLock<Vec<Land>> = LazyLock::new(|| {
-            let war: War = serde_json::from_str(FILE).expect("the file is in order");
-            let divisions = war.divisions.into_iter();
-            divisions
-                .map(|division| Land::of(division.setting(war.first_midnight)))
-                .collect()
+            let begins = |lines: &Vec<Land>| {
+                let mut lines = lines.iter();
+                let first = lines.find(|land| land.name() == land.division());
+                *first.expect("it begins in one of them")
+            };
+            LINES.iter().map(begins).collect()
         });
         &DIVISIONS
+    }
+
+    /// Every line that the division here can hold, from the border to the rear.
+    pub fn lines(self) -> Vec<Self> {
+        if !self.ground.is_isthmus {
+            return vec![self];
+        }
+        let mut divisions = LINES.iter();
+        let its = divisions.find(|lines| lines[0].division() == self.division());
+        its.expect("it is on the Isthmus").clone()
     }
 }
 
