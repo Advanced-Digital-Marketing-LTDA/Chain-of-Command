@@ -91,8 +91,10 @@ impl Battle {
     /// Who would go from the player to the Platoon Leader.
     pub(crate) fn next_to_the_platoon(&self) -> Option<usize> {
         let here = self.player().spot;
-        let waits =
-            |man: &Fighter| !man.fallen && man.delivery.is_some_and(Delivery::waits_for_a_report);
+        let waits = |man: &Fighter| {
+            let waits = man.delivery.is_some_and(Delivery::waits_for_a_report);
+            waits && !man.fallen && !man.flees
+        };
         let own = |man: &Fighter| man.can_run() && man.role.squad() == self.led;
         self.nearest_of(here, waits)
             .or_else(|| self.nearest_of(here, own))
@@ -163,6 +165,8 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::SeededRandom;
 
@@ -177,6 +181,50 @@ mod tests {
         battle.fighters[0].spot = Spot::new(away / 2.0, z);
         battle.fighters[player].spot = Spot::new(-away / 2.0, z);
         battle
+    }
+
+    /// How things stand with a man: whether he has fallen, runs away, waits for a Report or is the radio man,
+    /// and where he is.
+    fn man() -> impl Strategy<Value = ([bool; 4], (i32, i32))> {
+        let states = [0.3, 0.3, 0.3, 0.1].map(prop::bool::weighted);
+        (states, (-50..50, -50..50))
+    }
+
+    proptest! {
+        #[test]
+        fn a_report_goes_with_the_nearest_man_who_can_bring_it(men in prop::collection::vec(man(), 60)) {
+            let mut battle = led(100.0);
+            let player = battle.player_index();
+            for (man, ([fallen, flees, waits, radio_man], (x, z))) in battle.fighters.iter_mut().zip(men) {
+                if man.by_hand {
+                    continue;
+                }
+                (man.fallen, man.flees, man.radio_man) = (fallen, flees, radio_man);
+                man.spot = Spot::new(x as f32, z as f32);
+                let message = Message::ToTheSquad(0);
+                man.delivery = waits.then_some(Delivery { message, delivered_at: Some(0) });
+            }
+            let here = battle.fighters[player].spot;
+            let up = |man: &&Fighter| !man.fallen && !man.flees && !man.by_hand;
+            let away = |man: &Fighter| man.spot.distance(here);
+            let men = || battle.fighters.iter().filter(up);
+            let waiting = men().filter(|man| man.delivery.is_some()).map(away).min_by(f32::total_cmp);
+            let own = men().filter(|man| man.role == Role::Finn(SQUAD) && !man.radio_man);
+            let nearest = waiting.or_else(|| own.map(away).min_by(f32::total_cmp));
+            let before = battle.clone();
+            prop_assert_eq!(battle.sends_to_the_platoon(7), nearest.is_some());
+            let changed = before.fighters.iter().zip(&battle.fighters).filter(|(was, is)| was != is);
+            let sent: Vec<_> = changed.map(|(was, is)| (was, is.delivery)).collect();
+            let Some(nearest) = nearest else {
+                prop_assert!(sent.is_empty());
+                return Ok(());
+            };
+            prop_assert_eq!(sent.len(), 1);
+            let (who, delivery) = sent[0];
+            prop_assert!(up(&who) && who.delivery.is_some() == waiting.is_some());
+            prop_assert_eq!(away(who), nearest);
+            prop_assert_eq!(delivery, Delivery::of(Message::ToThePlatoon(7)));
+        }
     }
 
     /// Plays until something happens to a message, and says when.
