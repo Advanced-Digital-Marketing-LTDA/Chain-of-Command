@@ -214,7 +214,11 @@ def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
     on_changed_lines = listed(["--in-diff", str(folder / "changes.diff")]) if kind == "changed" else every
     names, must = choose(every, on_changed_lines, kind, survivors, once_caught, seed)
     machines = -(-len(names) // SHARE)
-    save(folder / SHARES, {"kind": kind, "must": must, "is_whole": set(on_changed_lines) <= set(names), "keys": {name: key for name, key in keys(every).items() if name in set(names)},
+    # Each mutant that nothing catches takes as long as all tests together, so no machine gets more of them than
+    # it has to.
+    key = keys(every)
+    names.sort(key=lambda name: key[name] not in survivors)
+    save(folder / SHARES, {"kind": kind, "must": must, "is_whole": set(on_changed_lines) <= set(names), "keys": {name: key[name] for name in sorted(names)},
                            "shares": [names[machine::machines] for machine in range(machines)]})
     save(folder / "plan.json", {
         "format": 1, **run, "planned_at": now(), "jobs": {},
