@@ -2163,5 +2163,29 @@ mod tests {
             war.lead(false);
             proptest::prop_assert_eq!(war.withdrawn, is_attacked);
         }
+
+        #[test]
+        fn only_a_soldier_has_a_duty_and_it_is_what_his_squad_was_told(
+            seed in 0..64_u64,
+            which in 0..3_usize,
+            (keeps_down, holds_fire) in proptest::prelude::any::<(bool, bool)>(),
+            done in 0..3_usize,
+        ) {
+            let post = [Post::PlatoonLeader, Post::SquadLeader, Post::Soldier][which];
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            war.battle.down.fill(keeps_down);
+            war.battle.holds_fire.fill(holds_fire);
+            if let Some(soldier) = &mut war.soldier {
+                soldier.day.done = done;
+            }
+            let duty = war.duty();
+            proptest::prop_assert_eq!(duty.is_some(), post == Post::Soldier);
+            if let Some(duty) = duty {
+                let soldier = war.soldier_post().unwrap();
+                proptest::prop_assert_eq!(duty.standing, soldier.standing());
+                proptest::prop_assert_eq!(duty.job, soldier.job().copied());
+                proptest::prop_assert_eq!((duty.keeps_down, duty.holds_fire), (keeps_down, holds_fire));
+            }
+        }
     }
 }

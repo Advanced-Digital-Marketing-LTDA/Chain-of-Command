@@ -840,5 +840,47 @@ mod tests {
             let steps = (after.due_at - now) as f32;
             prop_assert!(steps * pace(HAS_TO_GO) >= 2.0 * far);
         }
+
+        #[test]
+        fn a_roll_call_finds_no_reason_only_for_a_day_with_a_fault(
+            seed in any::<u64>(),
+            done in 0..4_usize,
+            (dodged, wandered, ran) in (0..3_usize, 0..3_usize, any::<bool>()),
+        ) {
+            let mut post = of_standing(50, seed);
+            post.day = SoldierDay { done, dodged, wandered, ran };
+            let RollCall { deed, reason_served, .. } = post.roll_call();
+            let is_clean = dodged + wandered == 0 && !ran;
+            prop_assert_eq!(reason_served, is_clean);
+            prop_assert_eq!(deed == Deed::Obeyed, is_clean);
+            prop_assert_eq!(deed == Deed::Ran, ran);
+        }
+
+        /// One to three hours in quiet times, and three to eight minutes in a fight.
+        #[test]
+        fn someone_is_looked_for_at_different_times_but_never_too_soon_or_too_late(
+            mut battle in platoon(),
+            seed in 0..u64::MAX - 200,
+            now in 1..100_000_u64,
+            is_a_fight in any::<bool>(),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            if is_a_fight {
+                battle.will_be_attacked(now, crate::platoon::Attackers::new(20, 0));
+                battle.step(now, random);
+            }
+            let mut waits = Vec::new();
+            for more in 0..200 {
+                let mut post = of_standing(MOST, seed + more);
+                post.next_job_at = now;
+                post.step(&mut battle, now, random);
+                waits.push(post.next_job_at - now);
+            }
+            let (shortest, longest) = (waits.iter().min().unwrap(), waits.iter().max().unwrap());
+            let (from, to) = if is_a_fight { (3 * 60, 8 * 60) } else { (3_600, 3 * 3_600) };
+            prop_assert!(*shortest >= steps_in(from) && *longest <= steps_in(to));
+            let half = steps_in(to - from) / 2;
+            prop_assert!(longest - shortest > half, "{} {}", shortest, longest);
+        }
     }
 }
