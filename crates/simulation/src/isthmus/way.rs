@@ -224,5 +224,22 @@ mod tests {
                 prop_assert!(ways.from(there).iter().any(is_back));
             }
         }
+
+        /// Mostly close by, where the squares of the search are too coarse to find the fastest way.
+        #[test]
+        fn no_way_is_slower_than_going_straight(
+            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH,
+            to_the_east in -2_000..=2_000_i32, to_the_north in -2_000..=2_000_i32,
+        ) {
+            let isthmus = Isthmus::get();
+            let from = Point { east: east as f32, north: north as f32 };
+            let to = Isthmus::inside(Point {
+                east: (east + to_the_east) as f32,
+                north: (north + to_the_north) as f32,
+            });
+            let way = isthmus.way(from, to);
+            let (on_the_way, straight) = (isthmus.takes(from, &way), isthmus.takes(from, &[to]));
+            prop_assert!(on_the_way <= straight, "{on_the_way} {straight}");
+        }
     }
 }
