@@ -36,7 +36,10 @@ fn without_a_player(days: u64, seed: u64) {
             front.go_on((minute + 1) * MINUTE);
             for taken in front.taken() {
                 let land = front.lands()[taken.sector];
-                let (hour, point) = (minute * MINUTE % DAY / HOUR, &land.setting().points[taken.point].name);
+                let (hour, point) = (
+                    minute * MINUTE % DAY / HOUR,
+                    &land.setting().points[taken.point].name,
+                );
                 println!("  {hour:02} h {}: {point}, {:?}", land.name(), taken.by);
             }
         }

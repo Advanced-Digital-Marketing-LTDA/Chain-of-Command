@@ -1,6 +1,6 @@
 use crate::{
-    Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector, SectorCommand,
-    Spot, War,
+    Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector,
+    SectorCommand, Spot, War,
     save::{self, Rules},
 };
 

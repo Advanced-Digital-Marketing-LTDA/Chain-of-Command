@@ -257,8 +257,10 @@ pub(crate) fn is_cleared_by([from, to]: [Point; 2], point: Point) -> bool {
 impl Terrain {
     /// The ground of the whole Isthmus, with nothing on it that belongs to a Sector.
     pub(crate) fn of_the_isthmus() -> Self {
-        let mut ground = Self::default();
-        ground.is_isthmus = true;
+        let mut ground = Self {
+            is_isthmus: true,
+            ..Self::default()
+        };
         ground.survey();
         ground
     }
@@ -457,10 +459,9 @@ impl Terrain {
         const LONG: f32 = 50.0;
         let points: Vec<Point> = every_metres(&self.known.roads[road], LONG).collect();
         let is_near = |at: Point| places.iter().any(|place| place.distance(at) <= within);
-        let stretches = points.windows(2).filter(|ends| {
-            ends.iter()
-                .all(|end| is_behind(*end) && is_near(*end))
-        });
+        let stretches = points
+            .windows(2)
+            .filter(|ends| ends.iter().all(|end| is_behind(*end) && is_near(*end)));
         stretches
             .map(|ends| [ends[0].into(), ends[1].into()])
             .collect()
@@ -566,9 +567,7 @@ impl Terrain {
     pub(crate) fn by_the_main_roads(&self) -> Vec<Point> {
         let by_the_road = self.main_roads.iter().map(|road| {
             let away = |part: &Strongpoint| self.away_from_road(*road, part.at);
-            let nearest = self
-                .main_line()
-                .min_by(|a, b| away(a).total_cmp(&away(b)));
+            let nearest = self.main_line().min_by(|a, b| away(a).total_cmp(&away(b)));
             nearest.expect("there are trenches").at
         });
         let others = self.main_guns.iter().map(|at| (*at).into());
@@ -1063,9 +1062,8 @@ impl Squares {
     }
 
     fn within(self, point: Point) -> Point {
-        let clamp = |metres: f32, squares: usize| {
-            metres.clamp(0.0, (squares as i32 * SQUARE - 1) as f32)
-        };
+        let clamp =
+            |metres: f32, squares: usize| metres.clamp(0.0, (squares as i32 * SQUARE - 1) as f32);
         Point {
             east: clamp(point.east, self.columns),
             north: clamp(point.north, self.rows),
@@ -1164,16 +1162,13 @@ impl Window {
     /// The squares around this one, and whether they are across a corner.
     fn around(self, square: usize) -> impl Iterator<Item = (usize, bool)> {
         let (column, row) = (square % self.columns, square / self.columns);
-        let reach = |at: usize, all: usize| -> Range<usize> {
-            at.saturating_sub(1)..(at + 2).min(all)
-        };
+        let reach =
+            |at: usize, all: usize| -> Range<usize> { at.saturating_sub(1)..(at + 2).min(all) };
         let columns = reach(column, self.columns);
         reach(row, self.rows)
             .flat_map(move |up| columns.clone().map(move |right| (right, up)))
             .filter(move |there| *there != (column, row))
-            .map(move |(right, up)| {
-                (up * self.columns + right, right != column && up != row)
-            })
+            .map(move |(right, up)| (up * self.columns + right, right != column && up != row))
     }
 
     /// The two squares that are beside both of these, which lie across a corner from each other.
@@ -1255,8 +1250,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::day::DAY;
     use crate::Land;
+    use crate::day::DAY;
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 2_000, ..Default::default() })]
@@ -1301,7 +1296,10 @@ mod tests {
     /// Another place that is this far from it at most.
     fn close_to(from: Point, (east, north): (f32, f32)) -> Point {
         let ground = Terrain::of_the_isthmus();
-        let there = Point { east: from.east + east, north: from.north + north };
+        let there = Point {
+            east: from.east + east,
+            north: from.north + north,
+        };
         ground.shore(there, 0)
     }
 

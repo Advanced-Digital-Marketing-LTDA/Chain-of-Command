@@ -131,7 +131,10 @@ pub enum SectorCommand {
         task: Task,
     },
     /// Sends the whole regiment, with its battalions side by side.
-    OrderRegiment { regiment: usize, task: Task },
+    OrderRegiment {
+        regiment: usize,
+        task: Task,
+    },
     /// Sends a tank company that was lent to a place, to attack, to defend it or to go back there.
     OrderTanks {
         company: usize,
@@ -598,7 +601,7 @@ impl Sector {
         // How far to the right of the place it is, and how far behind it, in whole metres.
         let from_there = |unit: usize| {
             at(unit).map_or((0, 0), |at| {
-                let (right, back) = self.land.from_here(to.into(), at.into());
+                let (right, back) = self.land.seen_from(to.into(), at.into());
                 (right as i32, back as i32)
             })
         };
@@ -1014,7 +1017,8 @@ impl Sector {
                 let mut raided = None;
                 if let Some((number, camp)) = camp {
                     let away = camp.at.distance(from);
-                    if let Some(fallen) = patrol.raids(away, self.steps, company, &mut self.random) {
+                    if let Some(fallen) = patrol.raids(away, self.steps, company, &mut self.random)
+                    {
                         camp.has_left(camp.men - fallen.min(camp.men), camp.tanks);
                         camp.morale.is_raided();
                         raided = Some(number);
@@ -1121,7 +1125,7 @@ impl Sector {
         }
         let group = &self.army.groups[group];
         let from = group.at;
-        let ahead = |at: Point| self.land.from_here(from, at).1;
+        let ahead = |at: Point| self.land.seen_from(from, at).1;
         if group.doing != Doing::Attacking || ahead(group.aim.target.into()) <= 0.0 {
             return Meets::Nobody;
         }
@@ -1680,7 +1684,7 @@ impl Sector {
     fn is_cut_off(&self, at: Point) -> bool {
         let groups = self.army.groups.iter().chain(&self.beyond.soviets);
         let soviets = groups.filter(|it| it.is_there() && !it.is_retreating() && it.men > 0);
-        is_cut_off(soviets.map(|group| self.land.from_here(at, group.at)))
+        is_cut_off(soviets.map(|group| self.land.seen_from(at, group.at)))
     }
 
     fn is_group_cut_off(&self, group: usize) -> bool {
@@ -1689,7 +1693,7 @@ impl Sector {
         let at = self.army.groups[group].at;
         let beyond = self.beyond.finns.iter().map(|(at, _)| *at);
         is_cut_off(finns.map(|platoon| platoon.at).chain(beyond).map(|finn| {
-            let (right, back) = self.land.from_here(at, finn);
+            let (right, back) = self.land.seen_from(at, finn);
             (-right, -back)
         }))
     }

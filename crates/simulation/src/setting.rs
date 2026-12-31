@@ -156,7 +156,13 @@ impl Land {
 
     /// The Sector with this name.
     pub fn named(name: &str) -> Result<Self, String> {
-        let known = || LANDS.lock().expect("nobody panics with it").get(name).copied();
+        let known = || {
+            LANDS
+                .lock()
+                .expect("nobody panics with it")
+                .get(name)
+                .copied()
+        };
         if let Some(land) = known() {
             return Ok(land);
         }

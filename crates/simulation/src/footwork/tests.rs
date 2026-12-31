@@ -205,7 +205,10 @@ fn everyone_goes_around_houses_and_trunks() {
     let trunks = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0);
     let trunks: Vec<_> = trunks.map(|it| (it, TRUNK)).collect();
     assert!(trunks.len() > 20);
-    let houses = ground().houses(Place::default(), 7_000).into_iter().map(|it| (it, HOUSE));
+    let houses = ground()
+        .houses(Place::default(), 7_000)
+        .into_iter()
+        .map(|it| (it, HOUSE));
     for (thing, within) in houses.chain(trunks) {
         for way in 0..8 {
             let bearing = way as f32 * 0.785;

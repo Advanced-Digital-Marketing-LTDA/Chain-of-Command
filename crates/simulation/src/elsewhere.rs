@@ -2,12 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::front::{Character, ENOUGH_TO_LEAD};
+use crate::battle::{SQUADS, size_of};
 use crate::day::DAY;
+use crate::front::{Character, ENOUGH_TO_LEAD};
 use crate::ranks::Held;
 use crate::trace::{Thing, Who};
 use crate::whole_front::Quarter;
-use crate::{Front, Seat, Site, Works, battle::SQUADS};
+use crate::{Front, Seat, Site, Works};
 
 /// What waits in a division for the player, until they come back to it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -50,8 +51,9 @@ impl Front {
                         has_men(unit, index)
                     }
                     Seat::Platoon(unit, index) => has_men(unit, index),
-                    Seat::Squad(unit, index, squad) | Seat::Soldier(unit, index, squad, _) => {
-                        squad < SQUADS && has_men(unit, index)
+                    Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
+                    Seat::Soldier(unit, index, squad, number) => {
+                        squad < SQUADS && number < size_of(squad) && has_men(unit, index)
                     }
                 }
             }) == Some(true)

@@ -27,7 +27,7 @@ impl Land {
 
     fn lies_before_the_line(self, at: Point) -> bool {
         let line = self.front.parts[self.part_at(at)];
-        self.from_here(line.into(), at).1 < -BEFORE_THE_LINE
+        self.seen_from(line.into(), at).1 < -BEFORE_THE_LINE
     }
 
     /// Where the company with this number makes its stands, one place after the other.
@@ -79,7 +79,7 @@ impl Sector {
     fn is_passed(&self, unit: usize) -> bool {
         let at = self.units[unit].command_post();
         self.holders().any(|(point, holder)| {
-            let (aside, back) = self.land.from_here(at, point.place.into());
+            let (aside, back) = self.land.seen_from(at, point.place.into());
             holder == Side::Soviets
                 && point.belongs_to == Side::Finns
                 && back > 0.0
@@ -102,7 +102,8 @@ impl Sector {
     /// main line everyone stays together on the road.
     pub(crate) fn do_tanks_go_on_alone(&self, group: usize) -> bool {
         let target = self.army.groups[group].aim.target;
-        !self.army.tactics.keeps_tanks_with_infantry && !self.land.lies_before_the_line(target.into())
+        !self.army.tactics.keeps_tanks_with_infantry
+            && !self.land.lies_before_the_line(target.into())
     }
 
     /// Whether this is for companies that the division doesn't command.
@@ -147,7 +148,9 @@ mod tests {
 
     fn who_covers(sector: &Sector) -> Vec<usize> {
         let units = 0..sector.units.len();
-        units.filter(|unit| sector.units[*unit].is_covering()).collect()
+        units
+            .filter(|unit| sector.units[*unit].is_covering())
+            .collect()
     }
 
     /// Only so many Soviets with so many tanks are there, next to this company.
@@ -179,7 +182,7 @@ mod tests {
                 prop_assert!(sector.units[unit] == before);
                 // Each line is closer to the main line than the one before.
                 let next = Point::from(*stand);
-                prop_assert!(sector.land.from_here(at, next).1 > 0.0);
+                prop_assert!(sector.land.seen_from(at, next).1 > 0.0);
                 at = next;
                 let its = &mut sector.units[unit];
                 its.stance = crate::unit::Stance::Defending;
@@ -220,7 +223,7 @@ mod tests {
             let lost = point.index(points.len());
             let place = Point::from(points[lost].place);
             sector.holders.change(|side, at, _| side == Side::Soviets && at == place);
-            let (aside, back) = sector.land.from_here(sector.units[unit].command_post(), place);
+            let (aside, back) = sector.land.seen_from(sector.units[unit].command_post(), place);
             let is_behind = back > 0.0 && aside.abs() <= PASSED_WITHIN + back;
             let was_ours = points[lost].belongs_to == Side::Finns;
             sector.covering_groups_look_around();

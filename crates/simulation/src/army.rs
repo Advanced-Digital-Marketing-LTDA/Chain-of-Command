@@ -80,7 +80,13 @@ impl Army {
             land,
             men_came: groups.len() * MEN_IN_A_WAVE,
             groups,
-            commander: Commander::new(land, forces.commander.as_ref().map_or_else(Mastery::default, |it| it.skill)),
+            commander: Commander::new(
+                land,
+                forces
+                    .commander
+                    .as_ref()
+                    .map_or_else(Mastery::default, |it| it.skill),
+            ),
             leaders: forces.leaders_skill,
             tactics: SovietTactics::default(),
             waits: false,
@@ -438,13 +444,7 @@ impl Army {
     }
 
     /// Has a group go with its detachment. A new one appears at the base.
-    fn sends(
-        &mut self,
-        group: usize,
-        is_new: bool,
-        (route, beside): (&Route, usize),
-        now: u64,
-    ) {
+    fn sends(&mut self, group: usize, is_new: bool, (route, beside): (&Route, usize), now: u64) {
         let group = &mut self.groups[group];
         let plan = route.plan(beside, now);
         if is_new {

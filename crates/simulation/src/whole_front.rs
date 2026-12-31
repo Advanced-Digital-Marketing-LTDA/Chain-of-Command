@@ -10,8 +10,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::border::{Area, Beyond, Prey};
 use crate::crew::{Crew, Look, Shared};
-use crate::war::steps_in;
 use crate::points::Holders;
+use crate::war::steps_in;
 use crate::{Alert, General, Land, Sector, SeededRandom, Side, StrategicPoint};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -147,8 +147,7 @@ impl WholeFront {
         left.goes_on(self.next_meeting);
         self.quarters[from] = Some(Arc::new(Shared::new(left)));
         let there = self.quarters[to].take().expect("it isn't the player's");
-        let there = there.look().clone();
-        there
+        there.look().clone()
     }
 
     /// Follows the player's Sector, which has just taken a step. The others are always calculated up to
@@ -218,7 +217,10 @@ impl WholeFront {
                 sectors[there].known_to(area, &mut beyond[here]);
             }
         }
-        let holders = sectors.iter().map(|sector| sector.holders.clone()).collect();
+        let holders = sectors
+            .iter()
+            .map(|sector| sector.holders.clone())
+            .collect();
         for (sector, beyond) in sectors.into_iter().zip(beyond) {
             sector.beyond = beyond;
         }
@@ -339,7 +341,9 @@ mod tests {
     /// Soviets take this point in this Sector.
     fn is_taken(sector: &mut Sector, point: usize) {
         let place = Point::from(sector.land.points[point].place);
-        sector.holders.change(|side, at, _| side == Side::Soviets && at == place);
+        sector
+            .holders
+            .change(|side, at, _| side == Side::Soviets && at == place);
     }
 
     proptest! {

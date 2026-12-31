@@ -134,7 +134,8 @@ impl General {
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
-                let is_ours = point.belongs_to == Side::Finns && sector.land.supplies_come_through(point);
+                let is_ours =
+                    point.belongs_to == Side::Finns && sector.land.supplies_come_through(point);
                 let goes = self.tactics.guards_supplies;
                 goes && is_ours && *holder == Side::Soviets && !finns.posts.contains(&point.place)
             })
@@ -317,8 +318,7 @@ impl General {
         let parts = sector.land.front.parts.iter();
         let to_the_line = parts.map(|part| distance(*part, seen.at));
         let to_the_line = to_the_line.fold(f32::INFINITY, f32::min);
-        let is_near =
-            to_the_line < NEAR_THE_LINE || sector.land.is_behind_the_line(seen.at.into());
+        let is_near = to_the_line < NEAR_THE_LINE || sector.land.is_behind_the_line(seen.at.into());
         if is_worth_it && is_near && is_safe && is_new {
             sector.command(SectorCommand::Shell(seen.at));
         }

@@ -119,7 +119,11 @@ impl PartOfTrench {
             .into_iter()
             .map(|line| line.into_iter().filter(is_in).collect());
         let parts: Vec<Vec<Point>> = parts.collect();
-        assert!(!parts.is_empty(), "there is no trench named {}", self.trench);
+        assert!(
+            !parts.is_empty(),
+            "there is no trench named {}",
+            self.trench
+        );
         parts
     }
 }
@@ -127,7 +131,11 @@ impl PartOfTrench {
 impl Division {
     /// Its own trenches, those of the main line first, and how many are in the main line.
     fn trenches(&self) -> (Vec<Vec<Point>>, usize) {
-        let mut all: Vec<_> = self.main_line.iter().flat_map(PartOfTrench::lines).collect();
+        let mut all: Vec<_> = self
+            .main_line
+            .iter()
+            .flat_map(PartOfTrench::lines)
+            .collect();
         let main = all.len();
         all.extend(self.second_line.iter().flat_map(PartOfTrench::lines));
         (all, main)

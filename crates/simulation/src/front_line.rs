@@ -45,7 +45,7 @@ impl Land {
 
     /// How far it is from one point to another to the right, for someone who looks to the rear, and how
     /// far to the rear.
-    pub(crate) fn from_here(self, from: Point, to: Point) -> (f32, f32) {
+    pub(crate) fn seen_from(self, from: Point, to: Point) -> (f32, f32) {
         let (sin, cos) = self.rear().sin_cos();
         let (east, north) = (to.east - from.east, to.north - from.north);
         (cos * east - sin * north, sin * east + cos * north)
@@ -81,7 +81,7 @@ impl Land {
 
     pub(crate) fn is_behind_the_line(self, at: Point) -> bool {
         let line = self.front.parts[self.part_nearest_to(at)];
-        self.from_here(line.into(), at).1 > self.front.behind
+        self.seen_from(line.into(), at).1 > self.front.behind
     }
 
     /// The parts between which they cross the front on the way to a target here. Whatever isn't behind the
@@ -137,13 +137,13 @@ mod tests {
         ) {
             let from = Point::from(*part.get(&land.front.parts));
             let there = land.beside(from, (right, back));
-            let found = land.from_here(from, there);
+            let found = land.seen_from(from, there);
             prop_assert!((found.0 - right).abs() < 0.1 && (found.1 - back).abs() < 0.1);
             prop_assert!((from.distance(there) - right.hypot(back)).abs() < 0.1);
             // The enemy is on the other side.
             let (sin, cos) = land.faces().sin_cos();
             let ahead = Point { east: from.east + sin * 100.0, north: from.north + cos * 100.0 };
-            prop_assert!(land.from_here(from, ahead).1 < 0.0);
+            prop_assert!(land.seen_from(from, ahead).1 < 0.0);
         }
 
         #[test]

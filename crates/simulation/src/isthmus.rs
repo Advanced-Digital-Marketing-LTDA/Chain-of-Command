@@ -388,7 +388,9 @@ impl Isthmus {
         static SUMMAS: OnceLock<Vec<Point>> = OnceLock::new();
         let summas = SUMMAS.get_or_init(|| {
             let everywhere = Terrain::WIDTH.max(Terrain::DEPTH);
-            let houses = Self::summa().houses(Place::default(), everywhere).into_iter();
+            let houses = Self::summa()
+                .houses(Place::default(), everywhere)
+                .into_iter();
             houses.map(|house| self.here(house)).collect()
         });
         let is_in = |at: &Point| is_in_square(*at, corner, side);
@@ -426,8 +428,8 @@ impl Isthmus {
 
     /// The trenches with this name. Summa's own have none on its map, and are "Summa" and "Behind Summa".
     pub(crate) fn trenches_of(&self, name: &str) -> Vec<Vec<Point>> {
-        let (main, behind) = self.trenches()[..Self::summa().trenches.len()]
-            .split_at(Self::summa().main_trenches);
+        let (main, behind) =
+            self.trenches()[..Self::summa().trenches.len()].split_at(Self::summa().main_trenches);
         match name {
             "Summa" => main.to_vec(),
             "Behind Summa" => behind.to_vec(),

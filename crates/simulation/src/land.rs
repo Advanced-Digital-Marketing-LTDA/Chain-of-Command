@@ -81,7 +81,10 @@ impl Terrain {
                     east: within(column, HOUSES_APART, 10.0, &mut random),
                     north: within(row, HOUSES_APART, 10.0, &mut random),
                 };
-                if is_in_square(at, corner, side) && self.exactly(at) == Ground::Village && self.away_from_roads(at) > FROM_THE_ROAD {
+                if is_in_square(at, corner, side)
+                    && self.exactly(at) == Ground::Village
+                    && self.away_from_roads(at) > FROM_THE_ROAD
+                {
                     houses.push(at);
                 }
             }
@@ -133,7 +136,10 @@ mod tests {
 
     #[test]
     fn houses_stand_in_the_village_and_beside_the_road() {
-        let houses = Land::summa().setting().ground.houses(Place::default(), 7_000);
+        let houses = Land::summa()
+            .setting()
+            .ground
+            .houses(Place::default(), 7_000);
         assert!((20..60).contains(&houses.len()), "{}", houses.len());
         for (index, house) in houses.iter().enumerate() {
             assert_eq!(Land::summa().ground.exactly(*house), Ground::Village);

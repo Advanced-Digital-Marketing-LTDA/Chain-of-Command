@@ -288,7 +288,7 @@ mod tests {
             // Both sides of the border know why.
             let last = |sector: &Sector, wanted: What| {
                 let mut all = sector.trace().all();
-                all.any(|(_, it)| it.what == wanted && it.causes.len() > 0)
+                all.any(|(_, it)| it.what == wanted && !it.causes.is_empty())
             };
             prop_assert!(last(&from, What::GoesOver(number)));
             let came = What::ComesOver { from: number, because: left };

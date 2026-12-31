@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 
-use battles::Led::{ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, OnTheIsthmus};
+use battles::Led::{
+    ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, OnTheIsthmus,
+};
 use proptest::prelude::*;
 use simulation::{Expected, Status, Times, Trace, expected, followed, unexpected};
 

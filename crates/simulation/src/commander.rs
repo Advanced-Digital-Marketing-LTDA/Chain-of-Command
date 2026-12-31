@@ -188,7 +188,10 @@ impl Commander {
 
     /// How far it is from here to the nearest staff, in metres.
     pub fn away_from_the_base(&self, at: Point) -> f32 {
-        let held = self.holds.iter().map(|place| Point::from(*place).distance(at));
+        let held = self
+            .holds
+            .iter()
+            .map(|place| Point::from(*place).distance(at));
         held.fold(self.land.base_near(at).distance(at), f32::min)
     }
 
@@ -286,7 +289,7 @@ impl Commander {
     }
 
     fn kilometres_aside(&self, from: Point, to: Point) -> f32 {
-        self.land.from_here(from, to).0.abs() / 1_000.0
+        self.land.seen_from(from, to).0.abs() / 1_000.0
     }
 
     /// How hard they think it is to get through this part of the front.
@@ -468,7 +471,10 @@ mod tests {
     const BETWEEN_THE_VILLAGES: i32 = 4_000;
 
     fn new_commander() -> Commander {
-        Commander::new(Land::summa(), Land::summa().soviets.commander.as_ref().unwrap().skill)
+        Commander::new(
+            Land::summa(),
+            Land::summa().soviets.commander.as_ref().unwrap().skill,
+        )
     }
 
     const NOW: u64 = 10 * HOUR;

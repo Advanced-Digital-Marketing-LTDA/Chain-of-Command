@@ -616,10 +616,10 @@ impl Sector {
             let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
             !is_an_end && ground.is_in_one_of(at, &enemies)
         };
-        let way = self
-            .land
-            .ground
-            .route_around(from, to, mover_of(side), self.steps, is_avoided)?;
+        let way =
+            self.land
+                .ground
+                .route_around(from, to, mover_of(side), self.steps, is_avoided)?;
         let near = |at: &Point| at.distance(to) <= UNLOADS_WITHIN;
         let stops = way.iter().position(near).expect("it ends there");
         let mut way = way[..=stops].to_vec();
@@ -655,13 +655,12 @@ impl Sector {
         let ground = &self.land.ground;
         let enemies = ground.squares_near(&self.enemies_known_to(truck.side), AVOIDS_WITHIN);
         let (from, to) = (truck.at, self.convoys.depots[depot].at);
-        let is_avoided = |at: Point| {
-            at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies)
-        };
-        if let Some(mut way) = self
-            .land
-            .ground
-            .route_around(from, to, mover_of(truck.side), self.steps, is_avoided)
+        let is_avoided =
+            |at: Point| at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies);
+        if let Some(mut way) =
+            self.land
+                .ground
+                .route_around(from, to, mover_of(truck.side), self.steps, is_avoided)
         {
             way.reverse();
             truck.way = way;
@@ -1531,10 +1530,12 @@ mod tests {
             east: 2_300.0,
             north: 4_700.0,
         };
-        let near =
-            Land::summa()
-                .ground
-                .stretches_near(0, &[bend], |at| Land::summa().is_behind_the_line(at), 300.0);
+        let near = Land::summa().ground.stretches_near(
+            0,
+            &[bend],
+            |at| Land::summa().is_behind_the_line(at),
+            300.0,
+        );
         // It passes within 300 m of it for 600 m, in pieces of 50 m.
         assert!((9..=12).contains(&near.len()), "{}", near.len());
         assert!(
@@ -1550,7 +1551,12 @@ mod tests {
         assert!(
             Land::summa()
                 .ground
-                .stretches_near(0, &[in_front], |at| Land::summa().is_behind_the_line(at), 300.0)
+                .stretches_near(
+                    0,
+                    &[in_front],
+                    |at| Land::summa().is_behind_the_line(at),
+                    300.0
+                )
                 .is_empty()
         );
         assert!(

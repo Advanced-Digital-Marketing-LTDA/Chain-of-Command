@@ -150,6 +150,8 @@ It is built in four parts. Each ends with a build to play, and the next one star
 | 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, burning houses, Supply at the stations and coastal forts | COC-102 |
 | 4. Winning | Winning, losing and surrender, and whole Wars from start to end at full speed | COC-103 |
 
+Part 1 is built. [Sectors side by side](sectors.md) has its rules and what was measured, and [the ground of the Isthmus](isthmus.md#ice) the days on which the water freezes.
+
 ### 7. Weather and daylight
 
 Temperature, clouds, wind, snow, fog, ice and the length of the day, as in [The whole front](whole-front.md#weather). Task: COC-64. Supply, aircraft and the generals' plans all depend on it.
