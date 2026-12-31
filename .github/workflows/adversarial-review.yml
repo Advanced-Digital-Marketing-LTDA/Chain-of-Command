@@ -2,17 +2,20 @@ name: Adversarial review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
 
 permissions:
   contents: read
 
+# A merged pull request leaves nothing to review, so closing one stops its review. The number is the same
+# before and after a merge, and the ref isn't.
 concurrency:
-  group: adversarial-review-${{ github.ref }}
+  group: adversarial-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   adversarial-review:
+    if: github.event.action != 'closed'
     # Langlo PR 204; tools-ref must be the same commit
     uses: Advanced-Digital-Marketing-LTDA/Langlo/.github/workflows/reusable-adversarial-review.yml@d8eb7d30af784594b5c5e800d99dc9c8d608bba8
     with:
