@@ -2,59 +2,145 @@
 [profile.default]
 fail-fast = { max-fail = 1, terminate = "immediate" }
 
-# Pull requests test a random sample of mutants with this profile. It leaves out the tests that take
-# more than 5 seconds, so that a mutant that survives takes less than a minute instead of four. The
-# nightly mutation tests run every test.
+# The mutation tests use this profile. It leaves out the tests that take more than 5 seconds, so that a
+# machine has a result within its 5 minutes. The checks of every pull request run those tests.
 [profile.mutants]
 # A test that takes this long runs forever, because of the mutation.
 slow-timeout = { period = "30s", terminate-after = 1 }
 default-filter = """
 not (
     test(=a_battle_loaded_partway_through_ends_the_same_way) |
+    test(=a_call_is_cut_off_with_the_wire) |
+    test(=a_cannon_destroys_a_bunker_that_has_fired) |
+    test(=a_commander_who_refuses_to_withdraw_stays_through_the_first_losses) |
+    test(=a_company_that_attacks_kills_soviets_who_gather_in_the_woods) |
+    test(=a_company_that_is_beaten_back_says_so_and_is_not_in_position) |
+    test(=a_company_whose_men_ran_says_so_and_its_commander_is_not_guilty) |
+    test(=a_cut_wire_leaves_the_radio_until_engineers_mend_it) |
+    test(=a_day_is_lost_when_a_major_point_is) |
     test(=a_destroyed_tank_stays_where_it_is_and_is_told_once) |
+    test(=a_fallen_leader_cannot_lead_the_platoon_again_that_day) |
+    test(=a_fight_goes_on_when_the_player_takes_a_squad_in_the_middle_of_it) |
+    test(=a_general_out_of_favour_gets_no_new_men) |
     test(=a_general_out_of_favour_has_no_reserve_but_is_never_removed) |
-    test(=a_general_who_acts_holds_for_longer_than_one_who_does_nothing) |
-    test(=a_leader_whose_men_lose_the_line_loses_standing_but_is_no_offender) |
+    test(=a_hesitating_squad_does_what_it_was_told_in_that_order) |
+    test(=a_leader_who_refuses_to_hold_goes_at_the_first_losses) |
+    test(=a_loaded_sector_carries_on_exactly_as_the_original) |
     test(=a_loaded_war_carries_on_exactly_as_the_original) |
+    test(=a_lost_line_was_left_only_if_the_living_had_gone) |
+    test(=a_new_destination_overtakes_a_hunt_that_the_squad_hesitates_about) |
+    test(=a_patrol_finds_an_attack_before_it_comes) |
+    test(=a_patrol_that_is_caught_is_missed_only_later) |
+    test(=a_place_without_wires_starts_on_the_radio_and_never_loses_a_wire) |
     test(=a_platoon_leader_who_goes_after_men_who_run_brings_them_back) |
+    test(=a_platoon_on_its_own_asks_for_engineers_when_the_wire_is_cut) |
+    test(=a_platoon_on_its_own_sends_reports_that_make_sense) |
+    test(=a_platoon_that_is_beaten_back_does_not_attack_again_by_itself) |
+    test(=a_platoon_uses_the_first_link_that_works) |
+    test(=a_punished_leader_no_longer_decides_anything) |
+    test(=a_replacement_isnt_blamed_for_what_happened_before) |
     test(=a_report_on_foot_needs_a_runner) |
     test(=a_runner_forgets_the_tank_he_was_after) |
     test(=a_runner_leaves_the_line_and_comes_back_after_twice_the_trip) |
     test(=a_runner_who_falls_on_the_battlefield_loses_the_message) |
+    test(=a_sector_follows_the_rules) |
     test(=a_shell_can_kill_the_leader_which_is_told_once) |
+    test(=a_shell_near_the_wire_cuts_it) |
     test(=a_soldier_stays_the_same_man_from_one_day_to_the_next_and_through_a_save) |
+    test(=a_squad_leader_goes_on_the_next_day_and_a_saved_one_exactly_so) |
+    test(=a_steady_platoon_told_to_hold_until_noon_leaves_at_noon) |
+    test(=a_stubborn_leader_leaves_forty_minutes_late) |
     test(=a_wrong_report_can_cause_a_wrong_decision) |
+    test(=each_attack_brings_its_tanks) |
+    test(=each_commander_thinks_of_the_general_what_their_company_went_through) |
+    test(=afraid_commanders_lie_and_calm_ones_do_not) |
     test(=afraid_leaders_hide_trouble) |
+    test(=an_attacker_behind_a_bunker_doesnt_silence_it) |
+    test(=an_honest_writer_is_not_blamed_for_a_misread_report) |
+    test(=an_improvisation_that_works_is_worth_more_than_obeying) |
     test(=an_order_waits_for_the_staff_and_then_goes_by_the_best_link) |
+    test(=standing_follows_what_the_platoon_did) |
+    test(=tanks_drive_past_a_silent_line_and_wait_for_their_infantry_under_fire) |
+    test(=tanks_go_home_when_their_attack_is_beaten) |
+    test(=attackers_only_go_through_gaps_in_the_barbed_wire) |
+    test(=staying_long_after_noon_is_disobeying) |
+    test(=barrages_follow_their_rhythm) |
     test(=both_methods_give_the_same_winner_and_losses) |
-    test(=every_kind_of_mistake_happens_where_it_should) |
-    test(=headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead) |
-    test(=holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men) |
-    test(=lies_cost_standing_and_bring_the_next_punishment) |
-    test(=low_standing_alone_can_lead_to_removal_but_not_execution) |
-    test(=men_see_less_far_at_night) |
-    test(/^monitored::everything/) |
-    test(=men_who_run_leave_the_line_and_do_not_fight) |
-    test(=nobody_goes_forward_once_the_platoon_withdraws) |
-    test(=one_lie_is_sometimes_forgiven) |
-    test(=opposite_choices_lead_to_different_support_and_behaviour) |
-    test(=others_take_over_when_the_hunters_fall) |
-    test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
-    test(=runners_die_more_often_in_danger_and_can_be_shaken_by_it) |
-    test(=running_spreads_from_men_to_squads_to_the_platoon) |
-    test(=separating_tanks_from_their_infantry_wins_battles) |
-    test(=temperament_shapes_what_a_leader_writes_and_when_they_leave) |
+    test(=changing_command_changes_nothing_else) |
+    test(=coming_back_to_the_line_in_time_is_not_leaving_it) |
+    test(=craters_stay_on_the_battlefield_for_a_day) |
+    test(=front::tests::a_lost_attack_teaches_the_leader_too) |
+    test(=front::tests::whoever_the_platoon_has_killed_stays_dead_when_its_leader_leaves_a_fight) |
+    test(=the_ai_general_acts_on_reports) |
     test(=the_battle_follows_its_rules) |
     test(=the_battle_goes_on_the_next_day_until_a_side_wins) |
     test(=the_finns_win_once_they_hold_the_soviet_guns_and_road) |
     test(=the_guilty_can_be_executed_at_a_lower_price) |
-    test(=the_platoon_is_one_of_the_eighteen_on_the_map) |
+    test(=the_leader_hits_only_soviets_near_their_aim_and_must_reload) |
+    test(=the_leader_keeps_down_with_the_squads_unless_they_shoot) |
+    test(=the_leader_throws_charges_by_hand_and_runs_out) |
+    test(=the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it) |
+    test(=the_next_day_goes_on_exactly_where_the_last_one_ended) |
+    test(=the_next_day_remembers_the_last_one) |
+    test(=the_platoon_can_go_for_soviets_who_hold_a_place) |
+    test(=the_platoon_is_one_of_the_fifty_four_on_the_map) |
+    test(=the_platoon_reports_when_the_reserve_arrives) |
+    test(=the_platoon_that_is_fought_man_by_man_has_causes_too) |
+    test(=the_platoon_waits_in_its_line_until_the_soviets_attack) |
     test(=the_player_hears_when_a_link_is_lost_or_found) |
     test(=the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up) |
     test(=the_roll_call_counts_lies_and_ignored_demands) |
+    test(=the_roll_call_finds_what_the_squad_leader_lied_about) |
+    test(=the_roll_call_judges_deeds_and_not_promises) |
+    test(=the_soviets_attack_where_the_finns_are_not) |
+    test(=headquarters_orders_a_withdrawal_again_once_its_runner_is_presumed_dead) |
+    test(=headquarters_sends_a_radio_a_radio_man_or_both) |
+    test(=headquarters_sends_help_to_whoever_claims_enough_losses) |
+    test(=holding_fewer_roads_and_supply_points_brings_fewer_shells_and_men) |
+    test(=holding_until_noon_ends_the_promise_at_noon) |
+    test(=sightings_are_near_real_soviets_but_not_exact) |
+    test(=session::tests::a_platoon_leader_can_learn_at_midnight_that_the_battle_is_over) |
+    test(=session::tests::whoever_has_lost_the_post_by_midnight_goes_on_as_someone_else) |
+    test(=lies_cost_standing_and_bring_the_next_punishment) |
+    test(=low_standing_alone_can_lead_to_removal_but_not_execution) |
+    test(=men_see_less_far_at_night) |
+    test(=men_who_run_leave_the_line_and_do_not_fight) |
+    test(/^monitored::everything/) |
+    test(=temperament_shapes_what_a_leader_writes_and_when_they_leave) |
+    test(=neighbours::tests::a_bunker_that_is_lost_in_a_fight_close_by_stays_lost) |
+    test(=neighbours::tests::a_fight_ends_about_the_same_whether_someone_watches_or_not) |
+    test(=neighbours::tests::a_neighbour_who_is_told_to_leave_goes_to_the_rear) |
+    test(=neighbours::tests::everyone_in_a_fight_close_to_the_player_is_real) |
+    test(=neighbours::tests::our_shells_hit_the_neighbours_too) |
+    test(=neighbours::tests::the_player_shoots_at_soviets_who_attack_others) |
+    test(=neighbours::tests::the_sector_goes_on_with_a_fight_that_the_player_leaves) |
+    test(=engineers_come_when_asked_mend_the_wire_and_go_back) |
+    test(=nobody_goes_forward_once_the_platoon_withdraws) |
+    test(=one_lie_is_sometimes_forgiven) |
+    test(=only_surrounded_men_surrender) |
+    test(=opposite_choices_lead_to_different_support_and_behaviour) |
+    test(=others_take_over_when_the_hunters_fall) |
+    test(=soviets_who_come_close_are_news_to_a_squad_leader_but_not_to_the_general) |
+    test(=separating_tanks_from_their_infantry_destroys_tanks_and_saves_men) |
+    test(=speed_pauses_and_frame_rate_never_change_the_war) |
+    test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
+    test(=platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods) |
+    test(=squads_that_keep_down_hold_their_fire) |
+    test(=ranks::tests::no_soviet_near_the_player_ever_vanishes_or_jumps) |
+    test(=ranks::tests::nobody_appears_in_a_batch_after_the_player_has_arrived) |
+    test(=relations_stay_in_range) |
+    test(=runners_die_more_often_in_danger_and_can_be_shaken_by_it) |
+    test(=running_spreads_from_men_to_squads_to_the_platoon) |
     test(=trust_follows_the_losses) |
-    test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles) |
+    test(=every_attack_is_prepared_with_a_barrage_on_the_line) |
+    test(=every_kind_of_mistake_happens_where_it_should) |
     test(=what_the_platoon_kills_is_gone_from_the_whole_battle) |
-    test(=whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today)
+    test(=whatever_happens_was_expected) |
+    test(=whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today) |
+    test(=whoever_leaves_without_an_order_disobeys_and_whoever_comes_back_does_not) |
+    test(=whoever_left_the_line_against_orders_is_guilty) |
+    test(=withdrawing_as_ordered_is_obeying_and_staying_on_is_not) |
+    test(=two_men_of_a_squad_go_after_a_tank_when_told) |
+    test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles)
 )
 """

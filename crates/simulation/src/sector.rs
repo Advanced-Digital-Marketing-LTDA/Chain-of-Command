@@ -2398,6 +2398,9 @@ impl Sector {
 
     /// The player takes over this platoon, here.
     pub(crate) fn take_by_hand(&mut self, (unit, index): (usize, usize), at: Point) {
+        // Whom it has just lost, it lost before the player came.
+        let because = self.trace.why(Thing::Fight(who((unit, index))));
+        self.platoon_fares((unit, index), &because);
         let platoon = &mut self.units[unit].platoons[index];
         if let Some(fight) = platoon.fight.take() {
             self.army.groups[fight.group].fights = false;

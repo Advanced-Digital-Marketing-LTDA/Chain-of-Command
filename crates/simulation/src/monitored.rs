@@ -80,16 +80,25 @@ fn known_as(name: &str) -> String {
     name.into()
 }
 
-/// Which of the fights close to the player this is about. They come and go, and another one takes the
-/// number of one that is over.
-fn whose_fight((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Option<Value> {
-    let (list, _) = name.split_once("[]")?;
-    let whose = match list {
-        "neighbours" => "neighbours[].platoon",
-        "bands" => "bands[].who",
-        _ => return None,
+/// What a value belongs to. Another one of these has values of its own, so they can't be compared.
+fn belongs_to((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Vec<Option<Value>> {
+    let on_the_ground = ["site.", "war.battle.works.site.", "war.battle.tasks[]"];
+    let (whose, numbers): (&[&str], _) = if name.starts_with("neighbours[]") {
+        // Fights close to the player come and go, and another one takes the number of one that is over.
+        (&["neighbours[].platoon"], vec![numbers[0]])
+    } else if name.starts_with("bands[]") {
+        (&["bands[].who"], vec![numbers[0]])
+    } else if on_the_ground.iter().any(|it| name.starts_with(it)) {
+        // Away from the strongpoints, the ground goes along with the player, and places are measured from it.
+        let ground = &["site.middle.east", "site.middle.north", "site.facing"];
+        (ground, Vec::new())
+    } else {
+        (&[], Vec::new())
     };
-    stored.get(&(whose.into(), vec![numbers[0]])).cloned()
+    let whose = whose.iter();
+    whose
+        .map(|it| stored.get(&(it.to_string(), numbers.clone())).cloned())
+        .collect()
 }
 
 /// Whether an event of theirs can tell of a change there, while the player is with this platoon.
@@ -181,6 +190,23 @@ fn listed() -> BTreeMap<&'static str, Monitored> {
     listed
 }
 
+/// How the changes of a value with this name are monitored. If it isn't on the list, something there may
+/// stand for all that it holds, because nothing of what it holds is on the list and it isn't noted.
+fn found<'a>(listed: &'a BTreeMap<&str, Monitored>, name: &str) -> Option<&'a Monitored> {
+    let inside = |of: &str, name: &str| {
+        let rest = name.strip_prefix(of);
+        rest.is_some_and(|rest| rest.starts_with(['.', '[']))
+    };
+    let stands_for_it = || {
+        let mut holders = listed.iter().filter(|(holder, _)| inside(holder, name));
+        holders.find_map(|(holder, how)| {
+            let is_told_apart = listed.keys().any(|other| inside(holder, other));
+            (*how == Monitored::Otherwise && !is_told_apart).then_some(how)
+        })
+    };
+    listed.get(name).or_else(stands_for_it)
+}
+
 /// What the list doesn't account for.
 #[derive(Debug, Default, PartialEq)]
 struct Missing {
@@ -223,11 +249,11 @@ impl Monitor {
         let late = std::mem::take(&mut self.late);
         for (place, value) in &now {
             let name = known_as(&place.0);
-            let Some(monitored) = self.listed.get(name.as_str()) else {
+            let Some(monitored) = found(&self.listed, &name) else {
                 self.missing.unknown.insert(name);
                 continue;
             };
-            let is_the_same = whose_fight(place, &self.before) == whose_fight(place, &now);
+            let is_the_same = belongs_to(place, &self.before) == belongs_to(place, &now);
             let before = self.before.get(place).filter(|_| is_the_same);
             let has_changed = before.is_some_and(|before| before != value);
             let is_late = late.contains(place);
@@ -357,15 +383,14 @@ fn as_soldier(front: &mut Front, piece: u64) {
     });
 }
 
-#[test]
-fn everything_a_soldier_can_change_is_monitored() {
-    plays(
-        Front::at_a_post(2, crate::Post::Soldier),
-        as_soldier,
-        9,
-        200,
-    )
-    .finds_everything();
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { max_shrink_iters: 0, ..proptest::prelude::ProptestConfig::with_cases(2) })]
+
+    #[test]
+    fn everything_a_soldier_can_change_is_monitored(seed in 0..1_000_u64, hour in 7..15_u64) {
+        let front = Front::at_a_post(seed, crate::Post::Soldier);
+        plays(front, as_soldier, hour, 200).finds_everything();
+    }
 }
 
 #[test]
@@ -422,4 +447,27 @@ fn whatever_changes_without_an_event_is_found() {
     monitor.listed.remove(men);
     monitor.looks(&mut front);
     assert_eq!(monitor.missing.unknown, BTreeSet::from([men.to_string()]));
+}
+
+proptest::proptest! {
+    #[test]
+    fn only_a_value_that_is_not_noted_and_stands_alone_stands_for_what_it_holds(
+        (holder, field, other) in ("[a-z]{1,8}", "[a-z]{1,8}", "[a-z]{1,8}"),
+        is_a_list in proptest::prelude::any::<bool>(),
+        is_noted in proptest::prelude::any::<bool>(),
+        is_told_apart in proptest::prelude::any::<bool>(),
+    ) {
+        proptest::prop_assume!(field != other);
+        let part = |name: &str| format!("{holder}{}.{name}", if is_a_list { "[]" } else { "" });
+        let (inside, sibling, neighbour) = (part(&field), part(&other), format!("{holder}{field}"));
+        let how = if is_noted { Monitored::By(vec!["Fares"]) } else { Monitored::Otherwise };
+        let mut listed = BTreeMap::from([(holder.as_str(), how)]);
+        if is_told_apart {
+            listed.insert(&sibling, Monitored::Otherwise);
+        }
+        proptest::prop_assert_eq!(found(&listed, &inside).is_some(), !is_noted && !is_told_apart);
+        proptest::prop_assert!(found(&listed, &neighbour).is_none());
+        listed.insert(&inside, Monitored::Fixed);
+        proptest::prop_assert_eq!(found(&listed, &inside), Some(&Monitored::Fixed));
+    }
 }

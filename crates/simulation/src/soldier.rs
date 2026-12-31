@@ -48,12 +48,12 @@ pub enum JobKind {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Job {
     pub kind: JobKind,
-    /// Where it takes him.
+    /// Where it takes him: there first, and then back to his squad.
     pub to: Spot,
     pub due_at: u64,
     /// Whether he has been there and only has to come back.
     pub is_there: bool,
-    /// The charges he had when he was sent.
+    /// The charges he had a step ago.
     charges: u32,
 }
 
@@ -225,13 +225,10 @@ impl SoldierPost {
         };
         let player = battle.player();
         let (at, charges) = (player.spot, player.charges);
-        let back = |battle: &Battle| {
-            let squad = battle.others_of_the_players_squad();
-            squad.is_none_or(|it| it.distance(at) <= BACK_WITHIN)
-        };
         let is_done = match job.kind {
             JobKind::HuntTank => {
                 let has_thrown = charges < job.charges;
+                job.charges = charges;
                 match battle.tank_from(job.to) {
                     Some(tank) => job.to = tank,
                     // Someone else has stopped it, so there is nothing left to do.
@@ -248,7 +245,11 @@ impl SoldierPost {
                     job.to = job.kind.place(battle).unwrap_or(job.to);
                     job.is_there = at.distance(job.to) <= THERE_WITHIN;
                 }
-                job.is_there && back(battle)
+                let squad = battle.others_of_the_players_squad();
+                if job.is_there {
+                    job.to = squad.unwrap_or(at);
+                }
+                job.is_there && at.distance(job.to) <= BACK_WITHIN
             }
         };
         if is_done {
@@ -326,7 +327,12 @@ impl SoldierPost {
             .players_squad()
             .and_then(|squad| battle.squad_leader(squad))
             .is_some();
-        if self.job.is_some() || !has_a_leader || !random.chance(is_picked(standing)) {
+        let is_told_to_stop = battle.player().halted_at.is_some();
+        if self.job.is_some()
+            || is_told_to_stop
+            || !has_a_leader
+            || !random.chance(is_picked(standing))
+        {
             return;
         }
         let player = battle.player();
@@ -618,16 +624,20 @@ mod tests {
             mut battle in platoon(),
             seed in any::<u64>(),
             goes in any::<bool>(),
+            standing in 0..=MOST,
         ) {
             let leader = Spot::new(HERE.x + 30.0, HERE.z);
             battle.fighters[0].spot = leader;
             let mut post = sent_on(&mut battle, seed);
+            post.relations.standing = standing;
             let job = *post.job().unwrap();
             let before = post.standing();
             prop_assert!(step(&mut post, &mut battle, 1).is_empty());
             if goes {
                 moves_to(&mut battle, job.to);
                 prop_assert!(step(&mut post, &mut battle, 2).is_empty());
+                // The way back is what is left of it.
+                prop_assert!(post.job().unwrap().to.distance(HERE) < 0.1);
                 moves_to(&mut battle, HERE);
                 prop_assert_eq!(step(&mut post, &mut battle, 3), [SoldierNews::Done(job.kind)]);
                 prop_assert!(post.standing() > before || before == MOST);
@@ -635,6 +645,7 @@ mod tests {
                 prop_assert_eq!(step(&mut post, &mut battle, job.due_at), [SoldierNews::Dodged(job.kind)]);
                 prop_assert!(post.standing() < before || before == 0);
             }
+            prop_assert_eq!((post.day().done, post.day().dodged), (usize::from(goes), usize::from(!goes)));
             prop_assert!(post.job().is_none() && !player(&mut battle).on_a_job);
         }
 
@@ -643,6 +654,7 @@ mod tests {
             mut battle in platoon(),
             standing in 0..=MOST,
             throws in any::<bool>(),
+            picks_up in 0..4_u32,
             is_wrecked in any::<bool>(),
             seed in any::<u64>(),
         ) {
@@ -651,13 +663,16 @@ mod tests {
             battle.tanks.push(tank);
             let mut post = sent_on(&mut battle, seed);
             post.relations.standing = standing;
+            // What he picks up on the way doesn't hide that he has thrown one.
+            player(&mut battle).charges += picks_up;
+            prop_assert!(step(&mut post, &mut battle, 1).is_empty());
             if throws {
                 player(&mut battle).charges -= 1;
             }
             if is_wrecked {
                 battle.tanks.clear();
             }
-            let news = step(&mut post, &mut battle, 1);
+            let news = step(&mut post, &mut battle, 2);
             let done = if throws { vec![SoldierNews::Done(JobKind::HuntTank)] } else { vec![] };
             prop_assert_eq!(news, done);
             prop_assert_eq!(post.day().done, usize::from(throws));
@@ -775,8 +790,13 @@ mod tests {
             post.relations.standing = standing;
             player(&mut battle).halted_at = Some(0);
             prop_assert_eq!(step(&mut post, &mut battle, 1), [SoldierNews::Ran]);
-            prop_assert!(step(&mut post, &mut battle, 2).is_empty());
-            prop_assert!(post.job().is_none());
+            // Nobody sends him on a job while he is told to stop.
+            for now in 2..30 {
+                post.next_job_at = now;
+                let news = post.step(&mut battle, now, &mut SeededRandom::new(seed ^ now));
+                prop_assert!(news.is_empty());
+            }
+            prop_assert!(post.job().is_none() && !player(&mut battle).on_a_job);
             prop_assert_eq!(post.standing(), (standing + RUNS).max(0));
         }
 

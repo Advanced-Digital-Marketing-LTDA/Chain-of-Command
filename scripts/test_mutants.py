@@ -2,6 +2,7 @@
 """The rules of the mutation run, over generated runs. TEST_LOCK is the path of test-lock's run.py."""
 import contextlib
 import io
+import math
 import os
 import subprocess
 import tempfile
@@ -17,7 +18,7 @@ JUDGE = Path(os.environ["TEST_LOCK"]).resolve()
 RUN = {"repo": "owner/name", "base": "b" * 40, "head": "h" * 40, "tested": "t" * 40, "policy": "p"}
 REAL_RUN = subprocess.run
 
-kinds = st.sampled_from(["changed", "half", "all"])
+kinds = st.sampled_from(["changed", "all"])
 counts = st.integers(0, 60)
 machine_counts = st.integers(1, 20)
 seeds = st.integers()
@@ -105,12 +106,9 @@ class Plan(unittest.TestCase):
             self.assertLessEqual(len(shares), machines)
             self.assertEqual(breaks["may_be_empty"], kind == "changed" and count == 0)
             self.assertEqual(bool(names), count > 0)
-            if kind == "changed":
-                self.assertTrue(all(len(share) <= mutants.SAMPLE for share in shares))
-            if kind == "all":
-                self.assertEqual(len(names), count)
-            if kind == "half":
-                self.assertLessEqual(abs(len(names) - count / 2), machines)
+            self.assertTrue(all(len(share) <= mutants.SAMPLE for share in shares))
+            # As many as the machines have time for.
+            self.assertEqual(len(shares), min(machines, math.ceil(count / mutants.SAMPLE)))
 
     @given(kinds, counts, machine_counts, seeds, st.integers(0, 20), st.integers(0, 255))
     def test_a_machine_tests_its_share_and_only_a_broken_run_stops_it(self, kind, count, machines, seed,
@@ -128,7 +126,8 @@ class Plan(unittest.TestCase):
                 self.assertEqual((left, ran), (0, []))
                 return
             self.assertEqual(lister(count)(ran[0]), shares[machine])
-            self.assertEqual(ran[0][0] == "timeout", kind == "changed")
+            self.assertEqual(ran[0][0], "timeout")
+            self.assertLess(int(ran[0][3]), 5 * 60)
             self.assertEqual(left == 0, code in mutants.JUDGED_LATER)
 
 

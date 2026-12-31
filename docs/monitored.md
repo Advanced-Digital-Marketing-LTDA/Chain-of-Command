@@ -8,6 +8,8 @@ Everything that the game stores is on this list. Tests play battles as each Post
 
 So whoever adds something to the game has to say here how it is monitored. If it matters to anyone in the War, it belongs under "Noted", with an event that says why it changed.
 
+Something under "Not noted" stands for all that it holds, as long as nothing of that is on the list.
+
 `[]` stands for each one of many. A platoon that fights nearby stores the same as the player's own, and is listed once.
 
 ## Noted
@@ -44,7 +46,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
 - `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
 - `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
-- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied
+- `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied, Fares
 - `sector.units[].platoons[].away`: MenRun, Fares
 - `sector.units[].platoons[].is_beaten`: FightEnds, Runs, MenRun, GoesBack, OrderArrives, DayBegins, Fares, Withdraws
 - `sector.units[].platoons[].men`: Fares
@@ -57,8 +59,8 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.won`: Wins
 - `war.battle.fighters[].fallen`: Fares
-- `war.battle.tasks`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad
-- `war.battle.tasks[]`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks[]`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
 - `war.dispatches.answer`: OrderArrives, Obeys, Refuses, Commands, Writes
 - `war.ending`: DayEnds, DayBegins, Wins, LeaderFalls
@@ -83,6 +85,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `general.tactics.sends_the_nearest`
 - `general.tactics.strikes_back_at_night`
 - `neighbours[].site.is_built`
+- `neighbours[].site.land`
 - `sector.army.commander.land`
 - `sector.army.groups[].land`
 - `sector.army.land`
@@ -135,6 +138,7 @@ The trace uses none.
 Everyone has a name of their own, so that a check can follow them. It changes nothing in the War.
 
 - `held`
+- `held[].men`
 - `held[].men[]`
 - `held[].tanks`
 - `held[].tanks[]`
@@ -241,6 +245,7 @@ What happens to them is noted for that one.
 - `met`
 - `neighbours[].attacks`
 - `neighbours[].began_at`
+- `neighbours[].group`
 - `neighbours[].outcome`
 - `neighbours[].platoon`
 - `neighbours[].site.facing`
@@ -268,7 +273,10 @@ What happens to them is noted for that one.
 - `ranks[].formation.tanks_stand`
 - `ranks[].formation.tanks`
 - `ranks[].formation.wire`
+- `ranks[].formation.wire.ahead`
+- `ranks[].formation.wire.right`
 - `ranks[].is_seen`
+- `ranks[].men`
 - `ranks[].men[].arrives`
 - `ranks[].men[].at.east`
 - `ranks[].men[].at.north`
@@ -743,6 +751,7 @@ What it counts is noted itself.
 - `war.hit_by_our_guns`
 - `war.leader_fell_at`
 - `war.left_line`
+- `war.left_line[]`
 - `war.men_ran`
 - `war.our_shell`
 - `war.parted`

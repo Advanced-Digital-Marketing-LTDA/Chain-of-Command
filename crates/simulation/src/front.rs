@@ -1995,5 +1995,31 @@ mod tests {
             proptest::prop_assert_eq!(front.war.battle.player_brings().1, experience);
             proptest::prop_assert_eq!(front.character(front.seat), Some((relations, brings)));
         }
+
+        #[test]
+        fn whoever_becomes_a_soldier_is_the_man_they_chose_even_if_the_leader_has_fallen(
+            seed in 0..64_u64,
+            left in proptest::collection::btree_set(4..38_usize, 1..5),
+            which in proptest::prelude::any::<proptest::sample::Index>(),
+        ) {
+            let mut front = Front::at_a_post(seed, Post::Soldier);
+            // Few enough are left that the one they choose is often the next to lead.
+            for (index, man) in front.war.battle.fighters.iter_mut().enumerate() {
+                man.fallen |= man.role.is_led() && !left.contains(&index) || index == 0;
+            }
+            let (unit, index) = front.platoon;
+            let seats = (0..5).flat_map(|squad| (0..12).map(move |it| (squad, it)));
+            let seats = seats.map(|(squad, it)| Seat::Soldier(unit, index, squad, it));
+            let seats: Vec<Seat> = seats.filter(|it| front.can_take(*it)).collect();
+            proptest::prop_assume!(!seats.is_empty());
+            let seat = seats[which.index(seats.len())];
+            let Seat::Soldier(_, _, squad, number) = seat else { unreachable!() };
+            let man = front.war.battle.men_of(squad).nth(number).unwrap();
+            let spot = front.war.battle.fighters[man].spot;
+            front.take(seat);
+            proptest::prop_assert_eq!(front.seat, seat);
+            proptest::prop_assert!(!front.war.battle.player().fallen);
+            proptest::prop_assert_eq!(front.war.battle.player().spot, spot);
+        }
     }
 }

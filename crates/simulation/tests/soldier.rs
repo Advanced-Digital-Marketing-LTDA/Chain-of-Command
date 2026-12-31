@@ -132,9 +132,15 @@ proptest! {
         }
         prop_assert!(session.war().player_verdict().is_some());
         prop_assert!(session.war().roll_call().is_some());
+        let before = (*session.war().player_relations(), session.war().battle().player_skills());
+        let verdict = session.war().player_verdict().unwrap();
         let is_someone_else = session.next_day();
         prop_assert_eq!(session.post(), Post::Soldier);
         if !is_someone_else {
+            let (relations, skills) = before;
+            let now = session.war().battle().player_skills();
+            prop_assert_eq!(session.war().player_relations().standing, relations.standing + verdict.standing);
+            prop_assert!(now.aim >= skills.aim && now.hiding >= skills.hiding && now.stamina >= skills.stamina);
             prop_assert!(session.war().battle().player().by_hand);
         }
         let loaded = Session::load(&session.save()).unwrap();
