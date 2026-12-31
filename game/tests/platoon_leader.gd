@@ -128,6 +128,7 @@ func play() -> void:
 	check(reads(game.get_node("DayEnd").RESULTS[war.ending()]), "the result is shown")
 	# Whoever has taken a fallen player's place answers only for what they did themselves.
 	check((war.roll_call().lies > 0) == (war.own_platoon() == platoon), "the Roll Call exposes the lie")
+	check(_lies_shown() == war.roll_call().lies, "and the player reads how many lies it exposed")
 	await _fill_the_table_of_reports()
 	var over := war.save()
 	var trust: int = clampi(war.relations().trust + war.verdict().trust, 0, 100)
@@ -293,6 +294,17 @@ func _over_or_ordered() -> bool:
 
 
 ## Adds 40 more Reports, and checks that everything still fits on the screen.
+## How many lies the end of the day tells of, right after what the Roll Call says that the leader did.
+func _lies_shown() -> int:
+	var end: DayEnd = game._day_end
+	var told := end._stack.get_children().filter(func(it: Node) -> bool: return it is Label)
+	var deed: String = end.DEEDS[game.war.roll_call().deed]
+	var is_deed := func(it: Label) -> bool: return it.text.begins_with(deed)
+	var next: Label = told[told.find_custom(is_deed) + 1]
+	var numbers := _number.search_all(next.text)
+	return int(numbers[0].get_string()) if numbers.size() == 1 else 0
+
+
 func _fill_the_table_of_reports() -> void:
 	var day_end: DayEnd = game.get_node("DayEnd")
 	var many: Array[Dictionary] = []
