@@ -4191,6 +4191,17 @@ mod tests {
         }
 
         #[test]
+        fn telling_a_squad_that_isnt_there_to_keep_down_changes_nothing(
+            seed in 0..64_u64, beyond in 0..1_000_usize, before: bool, down: bool,
+        ) {
+            let mut battle = Battle::new(&mut SeededRandom::new(seed));
+            battle.down.fill(before);
+            let same = battle.clone();
+            battle.keep_down(battle.squads() + beyond, down);
+            proptest::prop_assert_eq!(battle, same);
+        }
+
+        #[test]
         fn an_attacker_who_changes_his_place_goes_to_the_side_he_chose(
             seed in 0..64_u64,
             away in 50.0..70.0_f32,

@@ -1035,6 +1035,8 @@ mod tests {
         (-1_200.0..1_200.0_f32, -1_200.0..1_200.0_f32).prop_map(|(x, z)| Spot::new(x, z))
     }
 
+    const FAR: Spot = Spot::new(0.0, 5_000.0);
+
     proptest! {
         /// The nearest enemy tank in sight comes before any gun, man or bunker, for both sides.
         #[test]
@@ -1106,6 +1108,30 @@ mod tests {
             battle.bullets.clear();
             let next = first_shot(&mut battle, again, random).expect("it shoots again");
             prop_assert_eq!(next == again, calm < ON_GUARD_FOR);
+        }
+
+        #[test]
+        fn a_crew_has_the_range_of_whoever_it_has_shelled(
+            model in model(), away in 8.0..24.0_f32, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = Battle::new(random);
+            battle.fighters.truncate(1);
+            let man = Spot::new(0.0, 0.0);
+            let side = if model.side() == Side::Soviets { Role::Finn(0) } else { Role::Soviet(0) };
+            let mut tank = Tank::that_stays(Spot::new(0.0, -away), 0);
+            tank.model = model;
+            battle.tanks = vec![tank];
+            let mut has_shelled = false;
+            for now in NOON..NOON + 2 * ON_GUARD_FOR {
+                battle.shots.clear();
+                battle.fighters[0] = Fighter::new(side, man, 0);
+                battle.tanks_shoot(now, random, &mut Vec::new());
+                has_shelled |= battle.shots.iter().any(|shot| shot.weapon == Weapon::Cannon);
+                let has_the_range = battle.tanks[0].misses_by(man) < battle.tanks[0].misses_by(FAR);
+                prop_assert_eq!(has_the_range, has_shelled);
+            }
+            prop_assert!(has_shelled);
         }
 
         #[test]
