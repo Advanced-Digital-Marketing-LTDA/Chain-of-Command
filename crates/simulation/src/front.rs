@@ -2295,6 +2295,42 @@ mod tests {
         #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
 
         #[test]
+        fn the_battle_goes_on_at_midnight_until_a_side_wins(
+            seed in 0..64_u64,
+            (_, fallen) in men(),
+            winner in proptest::option::of(proptest::sample::select(vec![
+                (Side::Finns, crate::Victory::CalledOff), (Side::Soviets, crate::Victory::Surrender),
+            ])),
+        ) {
+            let before_midnight = steps_in(24 * 3600) - 20;
+            let mut front = Front::new(seed).without_soviets_at(before_midnight);
+            // Its day isn't over yet.
+            proptest::prop_assert!(!front.next_day());
+            let leader = front.war.battle.player().person;
+            fall(&mut front, fallen, leader);
+            stays_up(&mut front);
+            proptest::prop_assume!(!front.war.battle().leader().fallen);
+            front.sector.won = winner;
+            let evening = front.clone();
+            proptest::prop_assert_eq!(front.next_day(), winner.is_none());
+            if winner.is_none() {
+                proptest::prop_assert_eq!(front.war.steps(), steps_in(24 * 3600));
+                proptest::prop_assert_eq!(front.war.ending(), None);
+                proptest::prop_assert_eq!(front.war.battle().losses(), 0);
+                proptest::prop_assert_eq!(front.sector.losses(), evening.sector.losses());
+                proptest::prop_assert_eq!(
+                    front.war.relations().day,
+                    evening.war.relations().day + 1
+                );
+                // Whoever held the line is still there, with craters and all.
+                proptest::prop_assert_eq!(front.war.battle.leader().person, leader);
+                proptest::prop_assert_eq!(front.place(), evening.place());
+                proptest::prop_assert_eq!(front.war.craters(), evening.war.craters());
+                proptest::prop_assert!(front.war.battle().alive() >= evening.war.battle().alive());
+            }
+        }
+
+        #[test]
         fn a_soldier_who_lives_is_the_same_man_the_next_day_whoever_has_fallen_around_him(
             seed in 0..64_u64,
             (which, fallen) in men(),
@@ -2602,6 +2638,40 @@ mod tests {
             proptest::prop_assert_eq!(front.sector.platoon(front.platoon).at, platoon);
             let its = front.squad_place(squad).unwrap();
             proptest::prop_assert_eq!(away(its) < 100.0, leads);
+        }
+
+        #[test]
+        fn a_platoon_that_marches_into_soviets_who_stay_fights_them_and_stops(
+            seed in 0..64_u64, metres in 600.0..900.0_f32, men in 30..60_usize, are_there: bool,
+        ) {
+            // At the start of the day no shells have come yet to stop the march.
+            let front = Front::new(seed);
+            let now = front.sector.steps();
+            let mut front = front.without_soviets_at(now);
+            // North of the line there is nobody else.
+            let at = Point { north: front.at.north + metres, ..front.at };
+            let men = if are_there { men } else { 0 };
+            front.sector.army.groups[0] = crate::Group::guarding(front.sector.land, men, at);
+            let mut met = false;
+            for _ in 0..steps_in(30 * 60) {
+                // The march stops once for Soviets who are close, and then the player goes on.
+                if front.marches_to().is_none() {
+                    front.command(Command::March(at.into()));
+                }
+                let alerts = front.step();
+                if alerts.contains(&Alert::SovietsAhead) {
+                    met = true;
+                    break;
+                }
+                if alerts.contains(&Alert::PlaceReached) {
+                    break;
+                }
+            }
+            proptest::prop_assert_eq!(met, are_there);
+            proptest::prop_assert_eq!(front.war.battle().is_attacked(), are_there);
+            if are_there {
+                proptest::prop_assert!(front.at.distance(at) > 20.0);
+            }
         }
 
         #[test]
