@@ -4,13 +4,13 @@ What should lead to what, and whether it has in 33 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 47
+## Without effect: 46
 
 The cause happened, but nothing came of it.
 
 | What happens | What should come of it | Times |
 | --- | --- | --- |
-| Branch General: sends an Order to a platoon | Platoon: a Runner takes it, because nothing else gets there | 0 of 99 |
+| Branch General: sends an Order to a platoon | Platoon: a Runner takes it, because nothing else gets there | 0 of 98 |
 | Branch General: the guns fire | Soviet group: tanks that are cut off are given up | 0 of 2163 |
 | Branch General: the guns fire | Platoon: a wire is cut by its own guns | 0 of 2163 |
 | Branch General: removes or executes a commander | Company: the company obeys what its commander refused | 0 of 44 |
@@ -21,7 +21,7 @@ The cause happened, but nothing came of it.
 | Platoon: is attacked | Soviet group: run short of rounds | 0 of 8044 |
 | Platoon: takes a Strategic Point | Soviet commander: loses a depot | 0 of 78 |
 | Platoon: a Runner takes an Order | Platoon: the Order arrives | 0 of 1 |
-| Platoon: its leader tells a squad something | Platoon: the Runner falls and the Order is lost | 0 of 21 |
+| Platoon: its leader tells a squad something | Platoon: the Runner falls and the Order is lost | 0 of 61 |
 | Squad: runs | Squad: its leader's Standing falls | 0 of 17 |
 | Branch General: the War begins | Squad: their Standing rises | 0 of 31 |
 | Branch General: a day begins | Squad: their Standing rises | 0 of 96 |
@@ -51,7 +51,6 @@ The cause happened, but nothing came of it.
 | Branch General: the War begins | Company: reaches its first place | 0 of 31 |
 | Soviet group: new ones arrive | Soviet group: a group joins another | 0 of 6442 |
 | Soviet group: new ones arrive | Soviet group: take a Strategic Point | 0 of 6442 |
-| Platoon: runs | Platoon: its leader tells the squads | 0 of 738 |
 | Branch General: the War begins | Company: uses up the food and winter equipment it began with | 0 of 31 |
 | Soviet group: new ones arrive | Soviet group: use up the food and winter equipment they came with | 0 of 6442 |
 | Soviet group: tanks go on alone | Soviet commander: a truck for them is loaded | 0 of 160 |
@@ -100,7 +99,7 @@ The cause didn't happen in any of these battles.
 | Tank company: shell infantry | Soviet group: lose Morale | 0 of 0 |
 | Tank company: shell infantry | Soviet group: go back | 0 of 0 |
 
-## Working: 358
+## Working: 360
 
 Something came of it at least once.
 
@@ -108,7 +107,7 @@ Something came of it at least once.
 | --- | --- | --- |
 | Branch General: sends an Order to a company | Company: the Order arrives | 984 of 1108 |
 | Branch General: sends an Order to a company | Company: a Runner takes it, because nothing else gets there | 73 of 1108 |
-| Branch General: sends an Order to a platoon | Platoon: the Order arrives | 96 of 99 |
+| Branch General: sends an Order to a platoon | Platoon: the Order arrives | 95 of 98 |
 | Branch General: calls for shells | Branch General: the guns fire | 781 of 781 |
 | Branch General: the guns fire | Soviet group: lose men | 1504 of 2163 |
 | Branch General: the guns fire | Soviet group: lose Morale | 1916 of 2163 |
@@ -116,8 +115,8 @@ Something came of it at least once.
 | Branch General: the guns fire | Squad: loses men or Morale to its own guns | 2 of 2163 |
 | Branch General: the guns fire | Branch General: a truck with new shells is loaded | 133 of 2163 |
 | Branch General: the guns get shells | Branch General: the guns fire | 137 of 625 |
-| Branch General: sends engineers | Company: the engineers arrive | 258 of 306 |
-| Branch General: sends engineers | Platoon: the engineers arrive | 45 of 306 |
+| Branch General: sends engineers | Company: the engineers arrive | 258 of 307 |
+| Branch General: sends engineers | Platoon: the engineers arrive | 46 of 307 |
 | Branch General: sends a radio or its man | Company: the radio works again | 534 of 563 |
 | Branch General: sends a radio or its man | Platoon: the radio works again | 20 of 563 |
 | Branch General: sends the reserve | Platoon: new men arrive | 11 of 14 |
@@ -126,9 +125,9 @@ Something came of it at least once.
 | Branch General: removes or executes a commander | Company: commanders trust the Branch General less | 12 of 44 |
 | Branch General: removes or executes a commander | Company: a Replacement takes over | 36 of 44 |
 | Branch General: executes a commander who did nothing wrong | Branch General: their own Standing falls | 4 of 6 |
-| Branch General: reads a Report | Branch General: sends an Order | 635 of 40359 |
+| Branch General: reads a Report | Branch General: sends an Order | 634 of 40359 |
 | Branch General: reads of enemies | Branch General: calls for shells | 772 of 12942 |
-| Branch General: reads that a wire is cut | Branch General: sends engineers | 298 of 336 |
+| Branch General: reads that a wire is cut | Branch General: sends engineers | 299 of 337 |
 | Branch General: reads that a radio is lost | Branch General: sends a radio or its man | 555 of 668 |
 | Branch General: reads that a company runs short | Branch General: gives it priority | 29 of 67 |
 | Branch General: reads that a platoon needs help | Branch General: sends the reserve | 14 of 551 |
@@ -237,14 +236,14 @@ Something came of it at least once.
 | Platoon: attacks | Soviet group: lose men or Morale | 397 of 509 |
 | Platoon: attacks | Platoon: loses men or Morale | 484 of 509 |
 | Platoon: attacks | Platoon: the fight ends | 490 of 509 |
-| Platoon: loses men | Platoon: men run | 5832 of 15722 |
-| Platoon: loses Morale | Platoon: men run | 13852 of 52046 |
-| Platoon: loses Morale | Platoon: surrenders when it is surrounded | 261 of 52046 |
-| Platoon: loses men | Company: goes back without an Order | 2860 of 15722 |
-| Platoon: loses men | Company: its commander's Trust changes | 2423 of 15722 |
-| Platoon: loses men | Company: writes how many | 9056 of 15722 |
-| Platoon: loses men | Company: the radio or its man is lost | 3543 of 15722 |
-| Platoon: loses men | Branch General: the day ends worse | 4217 of 15722 |
+| Platoon: loses men | Platoon: men run | 5832 of 15721 |
+| Platoon: loses Morale | Platoon: men run | 13852 of 52052 |
+| Platoon: loses Morale | Platoon: surrenders when it is surrounded | 261 of 52052 |
+| Platoon: loses men | Company: goes back without an Order | 2860 of 15721 |
+| Platoon: loses men | Company: its commander's Trust changes | 2422 of 15721 |
+| Platoon: loses men | Company: writes how many | 9056 of 15721 |
+| Platoon: loses men | Company: the radio or its man is lost | 3543 of 15721 |
+| Platoon: loses men | Branch General: the day ends worse | 4216 of 15721 |
 | Platoon: men run | Platoon: fewer are left to fight | 2612 of 3397 |
 | Platoon: runs | Platoon: others in the company lose Morale | 613 of 738 |
 | Platoon: runs | Platoon: the rest of the company runs | 56 of 738 |
@@ -271,9 +270,9 @@ Something came of it at least once.
 | Platoon: takes a Strategic Point | Platoon: gains Morale | 78 of 78 |
 | Platoon: takes a Strategic Point | Branch General: the depots get a different share | 40 of 78 |
 | Platoon: takes a Strategic Point | Branch General: the day ends another way | 50 of 78 |
-| Platoon: an Order arrives | Platoon: its leader tells the squads | 5 of 114 |
-| Platoon: an Order arrives | Platoon: writes back | 100 of 114 |
-| Platoon: an Order arrives | Platoon: goes back | 4 of 114 |
+| Platoon: an Order arrives | Platoon: its leader tells the squads | 9 of 113 |
+| Platoon: an Order arrives | Platoon: writes back | 99 of 113 |
+| Platoon: an Order arrives | Platoon: goes back | 4 of 113 |
 | Platoon: a Runner takes an Order | Platoon: the Order is lost | 1 of 1 |
 | Platoon: writes a Report | Branch General: reads it | 932 of 991 |
 | Platoon: writes a Report | Platoon: the Report is lost | 9 of 991 |
@@ -284,25 +283,25 @@ Something came of it at least once.
 | Platoon: its leader praises or blames a squad | Platoon: the squads trust them differently | 57 of 322 |
 | Platoon: the squads trust their leader less | Squad: refuses | 29 of 54 |
 | Platoon: the squads trust their leader differently | Squad: its Morale changes | 60 of 65 |
-| Platoon: its leader tells a squad something | Squad: the Order arrives | 18 of 21 |
+| Platoon: its leader tells a squad something | Squad: the Order arrives | 18 of 61 |
 | Platoon: sends a squad more men | Squad: gets them | 1 of 1 |
 | Platoon: reads a squad's Report | Platoon: sends it more men | 1 of 605 |
-| Platoon: its wire is cut | Platoon: its messages go by Runner | 35 of 65 |
-| Platoon: its wire is cut | Platoon: it is mended | 45 of 65 |
+| Platoon: its wire is cut | Platoon: its messages go by Runner | 36 of 66 |
+| Platoon: its wire is cut | Platoon: it is mended | 46 of 66 |
 | Platoon: its radio is lost | Platoon: its messages go by Runner | 30 of 38 |
 | Platoon: its radio is lost | Platoon: it works again | 21 of 38 |
-| Platoon: engineers arrive | Platoon: the wire is mended | 45 of 45 |
-| Platoon: engineers arrive | Platoon: they go back once it is mended | 45 of 45 |
+| Platoon: engineers arrive | Platoon: the wire is mended | 46 of 46 |
+| Platoon: engineers arrive | Platoon: they go back once it is mended | 46 of 46 |
 | Platoon: its leader falls | Platoon: a sergeant takes over | 16 of 34 |
 | Platoon: its leader falls | Platoon: the player becomes another leader | 18 of 34 |
 | Platoon: new men arrive | Platoon: there are more of them | 13 of 14 |
 | Platoon: new men arrive | Squad: gets some of them | 13 of 14 |
 | Platoon: goes back | Platoon: writes about it | 14 of 16 |
-| Squad: loses men | Platoon: loses them too | 424 of 425 |
-| Squad: loses Morale | Platoon: loses Morale too | 1098 of 3165 |
-| Squad: loses men or Morale | Squad: runs | 115 of 5503 |
-| Squad: loses men or Morale | Platoon: goes back | 12 of 5503 |
-| Squad: loses men or Morale | Platoon: writes about it | 161 of 5503 |
+| Squad: loses men | Platoon: loses them too | 423 of 424 |
+| Squad: loses Morale | Platoon: loses Morale too | 1098 of 3153 |
+| Squad: loses men or Morale | Squad: runs | 115 of 5499 |
+| Squad: loses men or Morale | Platoon: goes back | 12 of 5499 |
+| Squad: loses men or Morale | Platoon: writes about it | 161 of 5499 |
 | Squad: runs | Platoon: fewer are left to fight | 16 of 17 |
 | Squad: an Order arrives | Squad: its leader answers | 5 of 18 |
 | Squad: its leader answers | Squad: their Standing changes | 57 of 120 |
@@ -315,20 +314,20 @@ Something came of it at least once.
 | Squad: the player takes over there | Platoon: the player goes on in another platoon | 2 of 77 |
 | Branch General: the War begins | Squad: its leader sends the player on a job | 3 of 31 |
 | Branch General: a day begins | Squad: its leader sends the player on a job | 3 of 96 |
-| Squad: the player lets a job be | Squad: their Standing falls | 7 of 121 |
-| Squad: the player lets a job be | Platoon: punishes them | 24 of 121 |
-| Squad: the player leaves the squad | Squad: their Standing falls | 17 of 255 |
-| Squad: the player leaves the squad | Platoon: punishes them | 24 of 255 |
+| Squad: the player lets a job be | Squad: their Standing falls | 7 of 124 |
+| Squad: the player lets a job be | Platoon: punishes them | 24 of 124 |
+| Squad: the player leaves the squad | Squad: their Standing falls | 17 of 258 |
+| Squad: the player leaves the squad | Platoon: punishes them | 24 of 258 |
 | Soviet commander: makes a plan | Soviet group: new ones arrive | 127 of 127 |
 | Soviet commander: makes a plan | Soviet group: move | 96 of 127 |
 | Soviet commander: makes a plan | Soviet commander: their guns fire | 32 of 127 |
 | Soviet commander: makes a plan | Soviet commander: a truck with shells is loaded | 79 of 127 |
 | Soviet commander: sends a group to defend a place | Soviet group: go there | 99 of 101 |
 | Soviet commander: the guns get shells | Soviet commander: the guns fire | 32 of 581 |
-| Soviet commander: the guns fire | Platoon: a wire is cut | 65 of 239 |
-| Soviet commander: the guns fire | Squad: loses men or Morale | 75 of 239 |
-| Soviet commander: the guns fire | Squad: its leader falls | 3 of 239 |
-| Soviet commander: the guns fire | Platoon: its leader falls | 3 of 239 |
+| Soviet commander: the guns fire | Platoon: a wire is cut | 66 of 241 |
+| Soviet commander: the guns fire | Squad: loses men or Morale | 74 of 241 |
+| Soviet commander: the guns fire | Squad: its leader falls | 3 of 241 |
+| Soviet commander: the guns fire | Platoon: its leader falls | 3 of 241 |
 | Soviet commander: a truck is loaded | Soviet group: get supplies | 919 of 1686 |
 | Soviet commander: a truck is loaded | Soviet commander: the guns get shells | 580 of 1686 |
 | Soviet commander: a truck is loaded | Soviet commander: the truck is lost | 47 of 1686 |
@@ -346,7 +345,7 @@ Something came of it at least once.
 | Soviet group: move | Soviet commander: a truck for them is loaded | 578 of 27515 |
 | Soviet group: move | Soviet group: a group joins another | 1333 of 27515 |
 | Soviet group: move | Company: meets them on a Patrol | 9 of 27515 |
-| Soviet group: move | Squad: loses men or Morale to them | 1042 of 27515 |
+| Soviet group: move | Squad: loses men or Morale to them | 1044 of 27515 |
 | Soviet group: move | Squad: runs | 79 of 27515 |
 | Soviet group: hold a place | Platoon: attacks them | 52 of 626 |
 | Soviet group: lose men or Morale | Platoon: the fight ends | 17407 of 36637 |
@@ -382,14 +381,14 @@ Something came of it at least once.
 | Branch General: the War begins | Squad: its Morale settles | 16 of 31 |
 | Branch General: the War begins | Company: writes for the first time | 31 of 31 |
 | Branch General: the War begins | Company: a radio breaks by itself | 26 of 31 |
-| Branch General: the War begins | Platoon: its leader tells the squads | 4 of 31 |
+| Branch General: the War begins | Platoon: its leader tells the squads | 9 of 31 |
 | Branch General: the day ends | Branch General: punishes a Platoon Leader | 3 of 116 |
 | Branch General: the day ends | Platoon: its leader punishes a Squad Leader | 6 of 116 |
 | Company: writes a Report | Company: writes again when nothing new has happened | 17521 of 40299 |
 | Company: goes back | Platoon: those who ran come back to it | 104 of 307 |
 | Company: goes back | Platoon: its leader tells the squads | 2 of 307 |
 | Platoon: gains Morale | Platoon: goes back to its post | 1909 of 20420 |
-| Platoon: loses men | Platoon: the radio or its man is lost | 234 of 15722 |
+| Platoon: loses men | Platoon: the radio or its man is lost | 234 of 15721 |
 | Platoon: is attacked | Platoon: gains Morale while it holds | 475 of 8044 |
 | Platoon: is attacked | Platoon: men run | 1712 of 8044 |
 | Platoon: is attacked | Squad: its leader falls | 22 of 8044 |
@@ -401,12 +400,12 @@ Something came of it at least once.
 | Platoon: a fight ends | Platoon: takes a Strategic Point | 15 of 8191 |
 | Platoon: a fight ends | Platoon: goes back to its post | 1180 of 8191 |
 | Platoon: a fight ends | Soviet commander: sends a group against it | 76 of 8191 |
-| Platoon: a fight ends | Soviet commander: calls for shells | 750 of 8191 |
+| Platoon: a fight ends | Soviet commander: calls for shells | 754 of 8191 |
 | Platoon: a fight ends | Soviet commander: a truck for that group is loaded | 615 of 8191 |
 | Platoon: a fight ends | Soviet group: their tanks shell someone else | 216 of 8191 |
 | Platoon: surrenders | Platoon: others in the company lose Morale | 49 of 104 |
 | Platoon: another leader takes over | Squad: gets another leader too | 20 of 57 |
-| Squad: loses men or Morale, or recovers | Platoon: so does the platoon | 2535 of 5503 |
+| Squad: loses men or Morale, or recovers | Platoon: so does the platoon | 2538 of 5499 |
 | Platoon: its leader lies | Branch General: punishes them | 24 of 165 |
 | Squad: its leader lies | Platoon: punishes them | 17 of 82 |
 | Squad: its leader answers an Order | Platoon: punishes them | 7 of 120 |
@@ -430,7 +429,7 @@ Something came of it at least once.
 | Branch General: the guns fire | Soviet commander: a truck is lost | 6 of 2163 |
 | Company: an Order has brought it here | Soviet commander: a truck is lost | 15 of 1042 |
 | Company: an Order has brought it here | Company: writes what it sees from there | 1022 of 1042 |
-| Company: an Order has brought it here | Platoon: its leader tells the squads | 4 of 1042 |
+| Company: an Order has brought it here | Platoon: its leader tells the squads | 10 of 1042 |
 | Company: an Order arrives | Company: goes no further, because it is thrown back | 184 of 1042 |
 | Company: goes back | Company: goes no further, because it is thrown back | 147 of 307 |
 | Platoon: a fight ends | Company: goes no further, because it is thrown back | 616 of 8191 |
@@ -441,9 +440,9 @@ Something came of it at least once.
 | Platoon: gets supplies | Platoon: its leader asks for more | 4 of 14 |
 | Platoon: attacks | Platoon: men run | 105 of 509 |
 | Platoon: is attacked | Platoon: surrenders when it is surrounded | 42 of 8044 |
-| Platoon: loses men | Platoon: surrenders when it is surrounded | 163 of 15722 |
-| Platoon: loses men | Platoon: goes back | 57 of 15722 |
-| Platoon: loses Morale | Platoon: goes back | 64 of 52046 |
+| Platoon: loses men | Platoon: surrenders when it is surrounded | 163 of 15721 |
+| Platoon: loses men | Platoon: goes back | 57 of 15721 |
+| Platoon: loses Morale | Platoon: goes back | 64 of 52052 |
 | Platoon: is attacked | Platoon: goes back | 14 of 8044 |
 | Platoon: sends a squad to help another | Squad: gives men for it | 1 of 1 |
 | Soviet group: move | Platoon: attacks them where they are | 115 of 27515 |
@@ -453,14 +452,16 @@ Something came of it at least once.
 | Branch General: the War begins | Platoon: a radio breaks by itself | 13 of 31 |
 | Platoon: another leader takes over | Platoon: the next one takes over from them | 1 of 57 |
 | Soviet group: move | Platoon: men leave their line when they are too close | 277 of 27515 |
-| Platoon: a fight ends | Platoon: its leader tells the squads | 1 of 8191 |
+| Platoon: a fight ends | Platoon: its leader tells the squads | 3 of 8191 |
 | Platoon: a fight ends | Soviet commander: a truck is lost to those who fought | 12 of 8191 |
+| Platoon: runs | Platoon: its leader tells the squads | 1 of 738 |
 | Platoon: new men fill it again | Platoon: takes a Strategic Point that is empty | 8 of 2298 |
 | Soviet group: tanks go on alone | Branch General: a truck is lost | 2 of 160 |
 | Soviet group: tanks go on alone | Soviet group: they move | 149 of 160 |
 | Soviet group: tanks go on alone | Soviet group: they shell someone | 149 of 160 |
 | Soviet group: tanks go on alone | Platoon: loses men or Morale to them | 20 of 160 |
 | Soviet group: tanks go on alone | Squad: its men or Morale change | 24 of 160 |
+| Soviet group: tanks go on alone | Platoon: its leader falls | 3 of 160 |
 | Soviet group: tanks go on alone | Squad: its leader falls | 4 of 160 |
 | Soviet group: tanks go on alone | Platoon: its anti-tank gun fires | 1 of 160 |
 | Soviet group: tanks go on alone | Company: writes that it sees them | 82 of 160 |

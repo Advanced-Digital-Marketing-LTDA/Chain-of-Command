@@ -515,19 +515,24 @@ impl War {
         self.takes_over_from_the_ai();
     }
 
-    /// The player is only this man of a squad from now on, and the AI everyone else.
+    /// The player is only this man of a squad from now on, and the AI everyone else. If they have been him
+    /// before on this day, what he has done today still counts.
     pub(crate) fn is_followed_by_a_soldier(
         &mut self,
         (squad, number): (usize, usize),
         relations: Relations,
         before: Option<(Skills, f32)>,
+        today: Option<SoldierPost>,
     ) {
         // He is theirs before anyone takes over the platoon, so that it isn't him.
         self.battle.is_a_soldier(squad, number, before);
         if self.battle.leader().fallen {
             self.a_sergeant_takes_over();
         }
-        let soldier = SoldierPost::new(relations, self.steps, &mut self.random);
+        let soldier = match today {
+            Some(today) => today.goes_on(&mut self.battle, self.steps),
+            None => SoldierPost::new(relations, self.steps, &mut self.random),
+        };
         (self.squad_post, self.soldier) = (None, Some(soldier));
         self.post = Post::Soldier;
         self.takes_over_from_the_ai();
@@ -572,6 +577,11 @@ impl War {
     /// The player as a soldier, while they are one.
     pub fn soldier_post(&self) -> Option<&SoldierPost> {
         self.soldier.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn soldier_mut(&mut self) -> &mut SoldierPost {
+        self.soldier.as_mut().expect("the player is a soldier")
     }
 
     /// What the Squad Leader wants of a player who is a soldier.
@@ -2193,6 +2203,72 @@ mod tests {
             war.battle.fighters[0].fallen = fell;
             let is_removed = post == Post::PlatoonLeader && harsh >= 3;
             proptest::prop_assert_eq!(war.is_followed_by_a_replacement(), fell || is_removed);
+        }
+
+        #[test]
+        fn a_platoon_that_withdrew_goes_back_once_nobody_is_after_it(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            is_attacked in proptest::prelude::any::<bool>(),
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            war.withdrawn = true;
+            if is_attacked {
+                let soviets = crate::platoon::Attackers::new(20, 0);
+                war.battle.will_be_attacked(war.steps + 1_000, soviets);
+            }
+            war.lead(false);
+            proptest::prop_assert_eq!(war.withdrawn, is_attacked);
+        }
+
+        #[test]
+        fn only_a_soldier_has_a_duty_and_it_is_what_his_squad_was_told(
+            seed in 0..64_u64,
+            which in 0..3_usize,
+            (keeps_down, holds_fire) in proptest::prelude::any::<(bool, bool)>(),
+            (has_a_job, leaves) in proptest::prelude::any::<(bool, bool)>(),
+            place in proptest::option::of((-50.0_f32..50.0, -50.0_f32..50.0)),
+        ) {
+            use crate::battle::Task as SquadIs;
+            let place = place.map(|(x, z)| Spot::new(x, z));
+            let post = [Post::PlatoonLeader, Post::SquadLeader, Post::Soldier][which];
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            // The other squads are told the opposite.
+            war.battle.down.fill(!keeps_down);
+            war.battle.holds_fire.fill(!holds_fire);
+            for squad in 0..crate::battle::SQUADS {
+                war.battle.wants(squad, place.map_or(SquadIs::Hold(Spot::new(99.0, 99.0)), |_| SquadIs::Follow));
+            }
+            war.withdrawn = leaves;
+            if let Some(squad) = war.battle.served_in() {
+                (war.battle.down[squad], war.battle.holds_fire[squad]) = (keeps_down, holds_fire);
+                war.battle.wants(squad, place.map_or(SquadIs::Follow, SquadIs::Hold));
+            }
+            if let Some(soldier) = &mut war.soldier {
+                let random = &mut SeededRandom::new(seed);
+                for _ in 0..200 {
+                    if has_a_job && soldier.job().is_none() {
+                        soldier.next_job_at = war.steps;
+                        soldier.step(&mut war.battle, war.steps, random);
+                    }
+                }
+            }
+            let duty = war.duty();
+            proptest::prop_assert_eq!(duty.is_some(), post == Post::Soldier);
+            if let Some(duty) = duty {
+                let soldier = war.soldier_post().unwrap();
+                proptest::prop_assert_eq!(duty.standing, soldier.standing());
+                proptest::prop_assert_eq!(duty.job.is_some(), has_a_job);
+                proptest::prop_assert_eq!(duty.job, soldier.job().copied());
+                let task = match place {
+                    Some(place) if leaves => SquadTask::Withdraw(place),
+                    Some(place) => SquadTask::Hold(place),
+                    None => SquadTask::Follow,
+                };
+                proptest::prop_assert_eq!(duty.task, task);
+                proptest::prop_assert_eq!((duty.keeps_down, duty.holds_fire), (keeps_down, holds_fire));
+            }
         }
     }
 }

@@ -70,15 +70,15 @@ pub struct SoldierDay {
 }
 
 /// The player as a soldier.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SoldierPost {
     pub(crate) relations: Relations,
     job: Option<Job>,
-    next_job_at: u64,
+    pub(crate) next_job_at: u64,
     away_since: Option<u64>,
     /// Whether this time away has been counted.
     is_missed: bool,
-    day: SoldierDay,
+    pub(crate) day: SoldierDay,
     /// What the Squad Leader has called out last about the enemy he has them fire at.
     called: Option<Call>,
     pub(crate) verdict: Option<Verdict>,
@@ -129,6 +129,12 @@ pub(crate) fn is_picked(standing: i32) -> f32 {
     1.0 - 0.9 * standing as f32 / MOST as f32
 }
 
+/// When someone has to be back who sets out from here now.
+fn has_until(now: u64, from: Spot, to: Spot) -> u64 {
+    let there_and_back = 2.0 * from.distance(to);
+    now + (there_and_back / pace(HAS_TO_GO)) as u64 + TIME_TO_SET_OUT
+}
+
 impl SoldierPost {
     pub(crate) fn new(relations: Relations, now: u64, random: &mut SeededRandom) -> Self {
         Self {
@@ -141,6 +147,22 @@ impl SoldierPost {
             called: None,
             verdict: None,
         }
+    }
+
+    /// The player is him again, on the same day. Nobody has missed him meanwhile, and a hunt goes on after
+    /// whichever tank is nearest by now, with the time that it takes to get there.
+    pub(crate) fn goes_on(mut self, battle: &mut Battle, now: u64) -> Self {
+        (self.away_since, self.is_missed, self.verdict) = (None, false, None);
+        if let Some(job) = &mut self.job {
+            let player = battle.player();
+            job.charges = player.charges;
+            if job.kind == JobKind::HuntTank {
+                job.to = battle.tank_near(player.spot).unwrap_or(job.to);
+                job.due_at = job.due_at.max(has_until(now, player.spot, job.to));
+            }
+        }
+        battle.player_is_on_a_job(self.job.is_some());
+        self
     }
 
     pub fn job(&self) -> Option<&Job> {
@@ -358,12 +380,10 @@ impl SoldierPost {
         let Some(to) = tank.or_else(|| kind.place(battle)) else {
             return;
         };
-        let there_and_back = 2.0 * at.distance(to);
-        let due_at = now + (there_and_back / pace(HAS_TO_GO)) as u64 + TIME_TO_SET_OUT;
         self.job = Some(Job {
             kind,
             to,
-            due_at,
+            due_at: has_until(now, at, to),
             is_there: false,
             charges,
         });
@@ -936,6 +956,99 @@ mod tests {
             battle.is_led_in_person(SQUAD, None);
             let same_man = battle.player_index() == before;
             prop_assert_eq!(same_man, leads);
+        }
+
+        #[test]
+        fn a_soldier_who_was_left_alone_for_long_is_looked_at_soon_once_there_is_a_fight(
+            mut battle in platoon(),
+            seed in any::<u64>(),
+            now in 1..100_000_u64,
+            later in 0..200_000_u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            battle.will_be_attacked(now, crate::platoon::Attackers::new(20, 0));
+            battle.step(now, random);
+            prop_assert!(battle.attack_underway());
+            let mut post = of_standing(MOST, seed);
+            post.next_job_at = now + 1 + later;
+            post.step(&mut battle, now, random);
+            prop_assert_eq!(post.next_job_at, now + (1 + later).min(*JOB_EVERY.end()));
+        }
+
+        #[test]
+        fn rounds_are_always_fetched_from_behind_the_platoon_leader(
+            mut battle in platoon(),
+            (x, z) in (-60.0..60.0_f32, -60.0..60.0_f32),
+        ) {
+            battle.fighters[0].spot = Spot::new(x, z);
+            let there = JobKind::FetchRounds.place(&battle).unwrap();
+            prop_assert_eq!(there.x, x);
+            prop_assert!((there.z - z - ROUNDS_BEHIND).abs() < 0.001);
+        }
+
+        #[test]
+        fn whoever_goes_on_with_a_hunt_has_the_time_to_get_there_and_back(
+            mut battle in platoon(),
+            seed in any::<u64>(),
+            now in 1..100_000_u64,
+            (near, far) in (20.0..80.0_f32, 100.0..800.0_f32),
+        ) {
+            let mut tank = Tank::new(0.0, 0);
+            tank.spot = Spot::new(0.0, HERE.z - near);
+            battle.tanks.push(tank);
+            let before = sent_on(&mut battle, seed);
+            prop_assert_eq!(before.job().unwrap().kind, JobKind::HuntTank);
+            battle.tanks[0].spot.z = HERE.z - far;
+            let after = *before.goes_on(&mut battle, now).job().unwrap();
+            prop_assert_eq!(after.to, battle.tanks[0].spot);
+            prop_assert!(after.due_at >= before.job().unwrap().due_at);
+            let steps = (after.due_at - now) as f32;
+            prop_assert!(steps * pace(HAS_TO_GO) >= 2.0 * far);
+        }
+
+        #[test]
+        fn a_roll_call_finds_no_reason_only_for_a_day_with_a_fault(
+            seed in any::<u64>(),
+            done in 0..4_usize,
+            (dodged, wandered, accidents) in (0..3_usize, 0..3_usize, 0..3_usize),
+            (ran, murdered) in any::<(bool, bool)>(),
+        ) {
+            let mut post = of_standing(50, seed);
+            post.day = SoldierDay { done, dodged, wandered, accidents, ran, murdered };
+            let RollCall { deed, reason_served, .. } = post.roll_call();
+            // An accident costs him Trust, but he hasn't disobeyed.
+            let is_clean = dodged + wandered == 0 && !ran && !murdered;
+            prop_assert_eq!(reason_served, is_clean);
+            prop_assert_eq!(deed == Deed::Obeyed, is_clean);
+            prop_assert_eq!(deed == Deed::Murdered, murdered);
+            prop_assert_eq!(deed == Deed::Ran, ran && !murdered);
+        }
+
+        /// One to three hours in quiet times, and three to eight minutes in a fight.
+        #[test]
+        fn someone_is_looked_for_at_different_times_but_never_too_soon_or_too_late(
+            mut battle in platoon(),
+            seed in 0..u64::MAX - 200,
+            now in 1..100_000_u64,
+            is_a_fight in any::<bool>(),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            if is_a_fight {
+                battle.will_be_attacked(now, crate::platoon::Attackers::new(20, 0));
+                battle.step(now, random);
+            }
+            let mut waits = Vec::new();
+            for more in 0..200 {
+                let mut post = of_standing(MOST, seed + more);
+                post.next_job_at = now;
+                post.step(&mut battle, now, random);
+                waits.push(post.next_job_at - now);
+            }
+            let (shortest, longest) = (waits.iter().min().unwrap(), waits.iter().max().unwrap());
+            let (from, to) = if is_a_fight { (3 * 60, 8 * 60) } else { (3_600, 3 * 3_600) };
+            prop_assert!(*shortest >= steps_in(from) && *longest <= steps_in(to));
+            let half = steps_in(to - from) / 2;
+            prop_assert!(longest - shortest > half, "{} {}", shortest, longest);
         }
     }
 }

@@ -234,6 +234,7 @@ What happens to them is noted for that one.
 - `characters[].brings[].shooting`
 - `characters[].brings[]`
 - `characters[].seat`
+- `characters[].serves`
 - `characters`
 - `close_by.groups[]`
 - `close_by.groups`

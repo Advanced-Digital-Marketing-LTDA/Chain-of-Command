@@ -1397,6 +1397,24 @@ impl Battle {
         men.position(|index| self.fighters[index].by_hand)
     }
 
+    /// This man is executed.
+    pub(crate) fn loses_to_the_court(&mut self, person: Person) {
+        for man in &mut self.fighters {
+            man.fallen |= man.person == person;
+        }
+    }
+
+    /// The squad of this man and his number in it, if he hasn't fallen.
+    pub(crate) fn place_of(&self, person: Person) -> Option<(usize, usize)> {
+        let index = self
+            .fighters
+            .iter()
+            .position(|man| man.person == person && !man.fallen)?;
+        let squad = self.fighters[index].role.squad()?;
+        let number = self.men_of(squad).position(|other| other == index)?;
+        Some((squad, number))
+    }
+
     /// The player is this man of a squad from now on. If they have been him before, they are who they
     /// were then.
     pub(crate) fn is_a_soldier(
@@ -4069,5 +4087,64 @@ mod tests {
         assert_eq!(squad, 0);
         battle.new_men_arrive(5, random);
         assert_eq!((battle.alive(), battle.strength(2)), (men + 5, 5));
+    }
+
+    /// Attackers who stand on open ground in front of the platoon, which keeps down.
+    fn attackers_in_the_open(seed: u64, away: f32) -> Battle {
+        let random = &mut SeededRandom::new(seed);
+        let mut battle = attacked(20, 0, random);
+        battle.step(0, random);
+        let line = crate::Point {
+            east: 2_000.0,
+            north: 2_000.0,
+        };
+        battle.works = Works::on(Site::in_the_country(Land::summa(), line, 0.0));
+        for man in &mut battle.fighters {
+            if man.role.is_soviet() {
+                man.spot.z = LINE - away;
+            }
+            man.was = man.spot;
+        }
+        battle
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn attackers_only_shoot_blindly_in_the_open_where_there_has_just_been_fire(
+            seed in 0..64_u64,
+            away in 50.0..70.0_f32,
+            ago in 0..2 * STAYS_ENGAGED,
+        ) {
+            let mut battle = attackers_in_the_open(seed, away);
+            let now = steps_in(3_600);
+            // It is broad daylight.
+            battle.dark = None;
+            battle.leader_down = true;
+            battle.last_fire_at = now - ago;
+            battle.everyone_shoots(now, &mut SeededRandom::new(seed));
+            let shoots = soviets(&battle).any(|man| man.flashes_until > now);
+            proptest::prop_assert_eq!(shoots, ago < STAYS_ENGAGED);
+        }
+
+        #[test]
+        fn an_attacker_who_changes_his_place_goes_to_the_side_he_chose(
+            seed in 0..64_u64,
+            away in 50.0..70.0_f32,
+            now in 1_000..2_000_u64,
+            (metres, left) in (1.0..5.0_f32, proptest::prelude::any::<bool>()),
+        ) {
+            let mut battle = attackers_in_the_open(seed, away);
+            let aside = if left { -metres } else { metres };
+            for man in &mut battle.fighters {
+                (man.aside, man.moves_until) = (aside, now + 1);
+            }
+            let before = battle.fighters.clone();
+            battle.move_everyone(now);
+            let men = battle.fighters.iter().zip(&before);
+            for (man, before) in men.filter(|(_, before)| before.stops_to_shoot(now)) {
+                proptest::prop_assert!((man.spot.x - before.spot.x) * aside > 0.0);
+                proptest::prop_assert_eq!(man.spot.z, before.spot.z);
+            }
+        }
     }
 }

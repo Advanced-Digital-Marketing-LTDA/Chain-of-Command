@@ -1101,5 +1101,25 @@ mod tests {
             let (men, morale) = all[all.len() - 1];
             proptest::prop_assert_eq!((now, feels), (men as i32, f32::from(morale)));
         }
+
+        /// Men and tanks who are lost one after the other in the same fight are one loss that grows.
+        #[test]
+        fn losses_in_the_same_fight_are_one_event_whatever_is_lost(
+            all in proptest::collection::vec((0..2_usize, 0..2_usize, 0..2_u8), 1..8),
+        ) {
+            let mut trace = Trace::default();
+            let mut now = Shape { men: 20, tanks: 20, morale: 20.0 };
+            trace.knows(US, now);
+            let fight = trace.happens(0, US, What::Attacks(1), []);
+            for (minute, (men, tanks, morale)) in all.iter().enumerate() {
+                now.men -= men;
+                now.tanks -= tanks;
+                now.morale -= f32::from(*morale);
+                trace.fares(minute as u64 * MINUTE, US, now, [fight]);
+            }
+            let is_any = all.iter().any(|it| *it != (0, 0, 0));
+            let fares = trace.all().filter(|(_, it)| matches!(it.what, What::Fares { .. }));
+            proptest::prop_assert_eq!(fares.count(), usize::from(is_any));
+        }
     }
 }
