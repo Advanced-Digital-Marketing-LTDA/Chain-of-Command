@@ -1,6 +1,6 @@
 use std::collections::BinaryHeap;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +46,15 @@ pub(crate) enum Mover {
 }
 
 impl Mover {
+    /// In their order.
+    const ALL: [Self; 5] = [
+        Self::Skis,
+        Self::Foot,
+        Self::Tanks,
+        Self::Trucks,
+        Self::SovietTrucks,
+    ];
+
     /// The Finns blow up their bridges behind them, so only they get over open water.
     fn has_bridges(self) -> bool {
         matches!(self, Self::Skis | Self::Trucks)
@@ -111,6 +120,7 @@ struct Known {
     waters: Arc<[Option<Water>]>,
     /// The squares that one can get to without crossing water, or nothing at all where that is every one.
     mainland: Arc<[bool]>,
+    joined: Arc<Joined>,
     roads: Vec<Vec<Point>>,
     rivers: Vec<Vec<Point>>,
     trenches: Vec<Vec<Point>>,
@@ -126,12 +136,21 @@ struct Known {
     obstacles: Obstacles,
 }
 
+/// Which squares hang together for everyone who moves, each time that the ice has changed. It is worked out
+/// once somebody asks.
+#[derive(Debug, Default)]
+pub(crate) struct Joined {
+    parts: [[OnceLock<Vec<u32>>; Water::CHANGES + 1]; Mover::ALL.len()],
+}
+
 /// Side of the squares that the ground is worked out in.
 pub(crate) const SQUARE: i32 = 100;
 /// Whoever looks for a way looks this far around the straight one first, and then further.
 const LOOKS_AROUND: usize = 30;
 /// If there is no way there, they look this many times as far around it, and no further.
 const WIDER: usize = 4;
+/// No part of the map.
+const NOWHERE: u32 = 0;
 /// Neighbouring platoons stand this far apart.
 const BETWEEN_PLATOONS: f32 = 125.0;
 /// A company goes into prepared trenches if they are this close to where it was sent.
@@ -295,6 +314,7 @@ impl Terrain {
             self.known.grounds = Arc::clone(&country.grounds);
             self.known.waters = Arc::clone(&country.waters);
             self.known.mainland = Arc::clone(&country.mainland);
+            self.known.joined = Arc::clone(&country.joined);
         } else {
             self.known.grounds = self.squares().into();
         }
@@ -712,6 +732,9 @@ impl Terrain {
         if self.step_into(goal, &grounds).is_none() && start != goal {
             return None;
         }
+        if !self.hang_together(start, goal, mover, now) {
+            return None;
+        }
         // Almost every way is close to the straight one.
         let straight = squares.window(start, goal, 0);
         let around = LOOKS_AROUND.max(straight.squares().div_ceil(2));
@@ -758,6 +781,55 @@ impl Terrain {
         squares.0[square / 64] >> (square % 64) & 1 == 1
     }
 
+    /// Whether there is any way at all from one square to the other.
+    fn hang_together(&self, start: usize, goal: usize, mover: Mover, now: u64) -> bool {
+        let parts = &self.known.joined.parts[mover as usize][Water::changes_before(now)];
+        let parts = parts.get_or_init(|| self.parts_for(&GroundSteps::of(mover, now)));
+        // Whoever stands where nobody can go gets out on any side.
+        parts[start] == NOWHERE || parts[start] == parts[goal]
+    }
+
+    /// The number of the part of the map that each square belongs to, all of which one can get to from each
+    /// other.
+    fn parts_for(&self, steps: &GroundSteps) -> Vec<u32> {
+        let squares = self.known.squares;
+        let all = squares.window(0, squares.count() - 1, 0);
+        let mut parts = vec![NOWHERE; squares.count()];
+        let mut open = Vec::new();
+        for first in 0..squares.count() {
+            if parts[first] != NOWHERE || self.step_into(first, steps).is_none() {
+                continue;
+            }
+            parts[first] = first as u32 + 1;
+            open.push(first);
+            while let Some(square) = open.pop() {
+                for (next, is_across) in all.around(square) {
+                    if parts[next] == NOWHERE
+                        && self.step_into(next, steps).is_some()
+                        && !(is_across && self.is_between_waters(all, (square, next), steps))
+                    {
+                        parts[next] = parts[first];
+                        open.push(next);
+                    }
+                }
+            }
+        }
+        parts
+    }
+
+    /// Nobody slips through where two squares of water touch at their corners.
+    fn is_between_waters(
+        &self,
+        window: Window,
+        (one, other): (usize, usize),
+        steps: &GroundSteps,
+    ) -> bool {
+        window.beside_both(one, other).into_iter().all(|it| {
+            let it = window.on_the_map(self.known.squares, it);
+            self.water_in(it).is_some() && self.step_into(it, steps).is_none()
+        })
+    }
+
     /// How long it takes into this square from the one beside it and from the one across a corner, in
     /// tenths of a second.
     fn step_into(&self, square: usize, steps: &GroundSteps) -> Option<[u32; 2]> {
@@ -784,7 +856,7 @@ impl Terrain {
         let left = |square: usize| window.fewest_steps(square, goal);
         let left = |square| {
             let (beside, across) = left(square);
-            beside * FASTEST[0] + across * FASTEST[1]
+            beside * steps.fastest[0] + across * steps.fastest[1]
         };
         // The shortest first. One number for how long it takes and for the square is quicker to compare
         // than two.
@@ -805,13 +877,7 @@ impl Terrain {
                 let Some(step) = self.step_into(on_the_map, steps) else {
                     continue;
                 };
-                // Nobody slips through where two squares of water touch at their corners.
-                if is_across
-                    && window.beside_both(square, next).into_iter().all(|it| {
-                        let it = window.on_the_map(squares, it);
-                        self.water_in(it).is_some() && self.step_into(it, steps).is_none()
-                    })
-                {
+                if is_across && self.is_between_waters(window, (square, next), steps) {
                     continue;
                 }
                 let there = so_far + step[usize::from(is_across)];
@@ -844,10 +910,9 @@ struct GroundSteps {
     over: [Option<[u32; 2]>; Ground::ALL.len()],
     over_water: [Option<[u32; 2]>; Water::ALL.len()],
     has_bridges: bool,
+    /// Over the best ground that there is.
+    fastest: [u32; 2],
 }
-
-/// The same for whoever is fastest, on a road.
-const FASTEST: [u32; 2] = steps_at(5.0);
 
 /// How long it takes into a square at so many metres each second.
 const fn steps_at(pace: f32) -> [u32; 2] {
@@ -869,8 +934,11 @@ impl GroundSteps {
                 _ => over(Ground::Ice),
             }
         });
+        let over = Ground::ALL.map(over);
+        let all = over.iter().chain(&over_water).flatten();
         Self {
-            over: Ground::ALL.map(over),
+            fastest: *all.min().expect("everyone goes somewhere"),
+            over,
             over_water,
             has_bridges: mover.has_bridges(),
         }

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::battle::{PLATOON, SQUADS, size_of};
 use crate::close_by::{CLOSE_BY, CloseBy};
+use crate::elsewhere::LeftBehind;
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
@@ -71,7 +72,7 @@ pub enum Seat {
 
 /// Someone the player has been. What others think of them and what they have learned is theirs alone.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-struct Character {
+pub(crate) struct Character {
     seat: Seat,
     relations: Relations,
     brings: (Skills, f32),
@@ -89,9 +90,11 @@ pub struct Front {
     pub(crate) random: SeededRandom,
     pub(crate) war: War,
     pub(crate) sector: Sector,
-    general: General,
+    pub(crate) general: General,
     /// The Sectors beside this one, if the whole front is played.
-    others: Option<WholeFront>,
+    pub(crate) others: Option<WholeFront>,
+    /// What the player has left behind in each division they have been in.
+    pub(crate) elsewhere: Vec<LeftBehind>,
     /// The platoon's company, and which of its platoons it is.
     pub(crate) platoon: (usize, usize),
     at: Point,
@@ -100,7 +103,7 @@ pub struct Front {
     /// The ground that the platoon is on.
     pub(crate) site: Site,
     /// Every strongpoint of the sector, as the platoon left it.
-    strongpoints: Vec<(Site, Works)>,
+    pub(crate) strongpoints: Vec<(Site, Works)>,
     /// Where the platoon was when the player took it over, or when it last took up a line. Its telephone
     /// wire ends there.
     home: Point,
@@ -110,12 +113,14 @@ pub struct Front {
     follows: Option<u64>,
     /// The way that the player has chosen on the map, with the next point last.
     way: Vec<Point>,
+    /// The same for a player who marches without the platoon.
+    own_way: Vec<Point>,
     out_of_sight_until: u64,
     /// Who the player is. The AI does what the others do.
     seat: Seat,
-    characters: Vec<Character>,
+    pub(crate) characters: Vec<Character>,
     /// Whom the player has lost today. Nobody takes their place before tomorrow.
-    fell_today: Vec<Seat>,
+    pub(crate) fell_today: Vec<Seat>,
     /// Whether the AI Platoon Leader has the platoon in its line.
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
@@ -209,16 +214,29 @@ impl Front {
         }
     }
 
-    /// The rest of the front gets as far as the player's Sector has.
-    pub(crate) fn others_go_along(&mut self) {
-        if let Some(others) = &mut self.others {
-            others.go_along(&mut self.sector);
-        }
+    /// The rest of the front gets as far as the player's Sector has. Returns whether a Strategic Point has
+    /// been lost anywhere.
+    pub(crate) fn others_go_along(&mut self) -> bool {
+        let others = self.others.as_mut();
+        others.is_some_and(|others| others.go_along(&mut self.sector))
     }
 
-    fn with(mut random: SeededRandom, sector: Sector, general: General, seat: Seat) -> Self {
+    fn with(random: SeededRandom, sector: Sector, general: General, seat: Seat) -> Self {
+        let mut front = Self::without_names(random, sector, general, seat);
+        front.names_everyone();
+        front
+    }
+
+    pub(crate) fn without_names(
+        mut random: SeededRandom,
+        sector: Sector,
+        general: General,
+        seat: Seat,
+    ) -> Self {
         let land = sector.land;
-        let player = land.finns.player;
+        let player = Some(land.finns.player);
+        let player = player.filter(|it| sector.platoon(*it).everyone() >= ENOUGH_TO_LEAD);
+        let player = player.unwrap_or_else(|| sector.strongest_platoon());
         let at = sector.platoon(player).at;
         let relations = Relations::new(random.next_u64());
         let platoon = sector.platoon(player);
@@ -227,8 +245,8 @@ impl Front {
         let war = War::in_the_sector(
             land,
             random.next_u64(),
-            0,
-            platoon.men(),
+            sector.steps(),
+            platoon.everyone(),
             morale,
             relations,
             new,
@@ -242,6 +260,7 @@ impl Front {
             war,
             general,
             others: None,
+            elsewhere: Vec::new(),
             platoon: player,
             at,
             met: None,
@@ -251,6 +270,7 @@ impl Front {
             post: sector.units()[player.0].post(player.1),
             follows: None,
             way: Vec::new(),
+            own_way: Vec::new(),
             out_of_sight_until: 0,
             seat,
             characters: Vec::new(),
@@ -268,11 +288,14 @@ impl Front {
             sector,
         };
         front.starts_with_what_there_is();
-        front.settles_at(at);
+        if land.ground.is_entrenched(at) {
+            front.settles_at(at);
+        } else {
+            front.goes_on_from(at);
+        }
         if front.is_led() {
             front.ranks_go_on();
         }
-        front.names_everyone();
         front
     }
 
@@ -331,9 +354,14 @@ impl Front {
         self.belongs_at().into()
     }
 
-    /// Where the platoon is on its way to, if the player has chosen a place on the map.
+    /// Where the player and whoever they lead are on their way to, if the player has chosen a place on the map.
     pub fn marches_to(&self) -> Option<Place> {
-        self.way.first().map(|end| (*end).into())
+        let way = if self.is_led_by_the_ai() {
+            &self.own_way
+        } else {
+            &self.way
+        };
+        way.first().map(|end| (*end).into())
     }
 
     /// Everyone else who can be seen, as the sector knows them.
@@ -407,9 +435,13 @@ impl Front {
 
     pub fn command(&mut self, command: Command) {
         match command {
-            // Where the platoon goes isn't for one of its men to say.
-            Command::March(_) if self.is_led_by_the_ai() => {}
-            Command::Walk(_) if self.is_led_by_the_ai() => self.war.command(command),
+            // Where the platoon goes isn't for one of its men to say, but they can go themselves.
+            Command::March(place) if self.is_led_by_the_ai() => self.marches_alone(place.into()),
+            Command::Walk(way) if way == Spot::new(0.0, 0.0) && !self.own_way.is_empty() => {}
+            Command::Walk(_) if self.is_led_by_the_ai() => {
+                self.stops_marching();
+                self.war.command(command);
+            }
             Command::March(place) => self.marches(place.into()),
             Command::Walk(way) if way == Spot::new(0.0, 0.0) && !self.way.is_empty() => {}
             Command::Walk(_) => {
@@ -439,6 +471,56 @@ impl Front {
         for squad in 0..self.war.battle().squads() {
             self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
         }
+    }
+
+    /// A Squad Leader takes their squad along, and a soldier goes by himself.
+    fn marches_alone(&mut self, to: Point) {
+        if self.war.battle().player().fallen || self.war.ending().is_some() {
+            return;
+        }
+        self.own_way = self.way_from(self.player_place().into(), to);
+        self.own_way.reverse();
+        if let Seat::Squad(.., squad) = self.seat {
+            self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
+        }
+    }
+
+    /// Whoever leads the platoon or marches without it stays where they are.
+    fn stops_marching(&mut self) {
+        let stand = Spot::new(0.0, 0.0);
+        if self.is_led_by_the_ai() {
+            self.own_way.clear();
+            self.war.player_marches(None, stand);
+        } else if !self.way.is_empty() {
+            self.way.clear();
+            self.war.command(Command::Walk(stand));
+        }
+    }
+
+    /// Goes on to the next point of the way without the platoon.
+    fn player_marches_on(&mut self, alerts: &mut Vec<Alert>) {
+        let here: Point = self.site.point(self.war.battle().player().spot);
+        let Some(next) = self.own_way.last() else {
+            return;
+        };
+        if self.war.battle().player().fallen {
+            self.stops_marching();
+            return;
+        }
+        if here.distance(*next) <= 3.0 {
+            self.own_way.pop();
+        }
+        let Some(ahead) = self.own_way.last().map(|next| self.site.spot(*next)) else {
+            self.stops_marching();
+            alerts.push(Alert::PlaceReached);
+            return;
+        };
+        let spot = self.war.battle().player().spot;
+        let pace = self.sector.land.ground.ground(here).pace(Mover::Skis);
+        self.war.player_marches(
+            pace.map(crate::battle::pace),
+            Spot::new(ahead.x - spot.x, ahead.z - spot.z),
+        );
     }
 
     /// Who has won the battle for the sector, once it is over.
@@ -647,6 +729,8 @@ impl Front {
     fn becomes(&mut self, seat: Seat, someone: Option<Someone>) {
         assert!(self.can_take(seat), "there is someone to be");
         let was_led = self.is_led();
+        self.own_way.clear();
+        self.war.player_marches(None, Spot::new(0.0, 0.0));
         self.leaves_the_neighbours();
         self.follows_the_soldiers();
         self.remembers_the_player();
@@ -877,6 +961,7 @@ impl Front {
         }
         self.met = None;
         self.way.clear();
+        self.own_way.clear();
         self.war.is_led_by_the_player();
         self.war.is_on_the_way(None);
     }
@@ -977,6 +1062,13 @@ impl Front {
         alerts
     }
 
+    fn forgets_who_fell_today(&mut self) {
+        self.fell_today.clear();
+        for left in &mut self.elsewhere {
+            left.fell_today.clear();
+        }
+    }
+
     /// Where Soviets attack other platoons in a trench, they leave gaps in the barbed wire.
     fn others_go_through_the_wire(&mut self) {
         for gap in self.sector.new_gaps() {
@@ -1010,7 +1102,7 @@ impl Front {
         // A fight that begins now counts only those who are still there.
         self.bands_lose_their_fallen();
         self.counts_who_waits();
-        self.step_the_sector();
+        let is_a_point_lost = self.step_the_sector();
         let is_time_to_look = self.sector.steps().is_multiple_of(UnitBattle::PIECE);
         if is_time_to_look {
             self.leaves_old_neighbours();
@@ -1026,7 +1118,9 @@ impl Front {
             self.looks_for_neighbours();
         }
         let mut alerts = Vec::new();
+        alerts.extend(is_a_point_lost.then_some(Alert::PointLost));
         self.goes_along(&mut alerts);
+        self.player_marches_on(&mut alerts);
         self.is_shelled_by_our_guns(&mut alerts);
         // The gun next to the platoon may also fire at others.
         let line = self.site.line();
@@ -1090,6 +1184,9 @@ impl Front {
                 self.the_ai_leads_on();
             }
         }
+        if alerts.iter().any(|alert| alert.is_a_fight()) {
+            self.stops_marching();
+        }
         alerts
     }
 
@@ -1121,8 +1218,8 @@ impl Front {
             return Vec::new();
         }
         self.tells_who_is_real();
-        let alerts = self.sector.step();
-        self.others_go_along();
+        let mut alerts = self.sector.step();
+        alerts.extend(self.others_go_along().then_some(Alert::PointLost));
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts
@@ -1190,12 +1287,13 @@ impl Front {
         self.counts_the_rounds();
     }
 
-    fn step_the_sector(&mut self) {
+    /// Returns whether a Strategic Point has been lost anywhere on the front.
+    fn step_the_sector(&mut self) -> bool {
         self.tells_who_is_real();
         if self.sector.step().contains(&Alert::ReportArrived) {
             self.general.reads(&mut self.sector);
         }
-        self.others_go_along();
+        self.others_go_along()
     }
 
     /// The sector knows where the platoon is, and how many are left on both sides.
@@ -1501,7 +1599,7 @@ impl Front {
         } else {
             self.takes_up_a_line(relations);
         }
-        self.fell_today.clear();
+        self.forgets_who_fell_today();
         if let Some((squad, number, character)) = squad {
             // Whoever fell ahead of him has left the squad, and he is still the same man.
             let person = character.serves.map(|(person, _)| person);
@@ -1585,7 +1683,7 @@ impl Front {
             self.follows_the_soldiers();
         }
         self.follows = None;
-        self.fell_today.clear();
+        self.forgets_who_fell_today();
         true
     }
 

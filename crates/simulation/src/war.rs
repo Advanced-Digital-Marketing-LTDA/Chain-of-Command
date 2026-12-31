@@ -241,7 +241,19 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
+    /// The Soviets have taken a Strategic Point somewhere on the front.
+    PointLost,
     BattleOver,
+}
+
+impl Alert {
+    /// Whether nobody marches on after this.
+    pub(crate) fn is_a_fight(&self) -> bool {
+        matches!(
+            self,
+            Self::ShellingBegan | Self::AttackBegan | Self::SovietsClose | Self::SovietsAhead
+        )
+    }
 }
 
 /// What the platoon did about its Order.
@@ -660,6 +672,12 @@ impl War {
     /// How far men get in one step while the platoon is on its way, or nothing while it isn't.
     pub(crate) fn is_on_the_way(&mut self, pace: Option<f32>) {
         self.battle.on_the_way = pace;
+    }
+
+    /// The same for a player who goes without the platoon, and the direction that they go in.
+    pub(crate) fn player_marches(&mut self, pace: Option<f32>, direction: Spot) {
+        self.battle.marches_by_hand = pace;
+        self.battle.walk(direction);
     }
 
     /// The battle for the sector is over, and so is this day.

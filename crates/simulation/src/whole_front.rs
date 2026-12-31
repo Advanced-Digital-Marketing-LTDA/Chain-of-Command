@@ -25,9 +25,9 @@ static CREW: LazyLock<Arc<Crew>> = LazyLock::new(|| {
 
 /// A Sector that the AI commands on both sides.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Quarter {
-    sector: Sector,
-    general: General,
+pub(crate) struct Quarter {
+    pub sector: Sector,
+    pub general: General,
 }
 
 /// Every Sector of the front except the player's.
@@ -130,13 +130,37 @@ impl WholeFront {
         self.lands.len()
     }
 
+    /// The number of the player's Sector, if there is one.
+    pub fn own(&self) -> Option<usize> {
+        self.quarters.iter().position(Option::is_none)
+    }
+
+    /// Up to where every Sector has been calculated, or is being calculated now.
+    pub(crate) fn next_meeting(&self) -> u64 {
+        self.next_meeting
+    }
+
+    /// The player leaves their own Sector, which goes on up to the next meeting without them, and gets the
+    /// one with this number as it is then.
+    pub(crate) fn changes_places(&mut self, mut left: Quarter, to: usize) -> Quarter {
+        let from = self.own().expect("the player has a Sector");
+        left.goes_on(self.next_meeting);
+        self.quarters[from] = Some(Arc::new(Shared::new(left)));
+        let there = self.quarters[to].take().expect("it isn't the player's");
+        let there = there.look().clone();
+        there
+    }
+
     /// Follows the player's Sector, which has just taken a step. The others are always calculated up to
-    /// the next meeting while it is still on its way there.
-    pub(crate) fn go_along(&mut self, own: &mut Sector) {
-        if own.steps() == self.next_meeting {
-            self.meet(Some(own));
-            self.set_out();
+    /// the next meeting while it is still on its way there. Returns whether the Finns have lost a Strategic
+    /// Point anywhere since they last met.
+    pub(crate) fn go_along(&mut self, own: &mut Sector) -> bool {
+        if own.steps() != self.next_meeting {
+            return false;
         }
+        self.meet(Some(own));
+        self.set_out();
+        self.taken.iter().any(|taken| taken.by == Side::Soviets)
     }
 
     /// Has every Sector go on up to this step or a little further, if none of them is the player's.

@@ -4,7 +4,7 @@
 use std::sync::{Arc, LazyLock};
 
 use crate::isthmus::Isthmus;
-use crate::terrain::{Squares, every_metres};
+use crate::terrain::{Joined, Squares, every_metres};
 use crate::{Ground, Land, Place, Point, Water};
 
 /// How much higher than the ground around it a hill is, and how far around it, in metres.
@@ -34,6 +34,7 @@ pub(crate) struct Country {
     pub waters: Arc<[Option<Water>]>,
     /// Whether one can get to a square without crossing water. Islands are left out.
     pub mainland: Arc<[bool]>,
+    pub joined: Arc<Joined>,
 }
 
 impl Country {
@@ -63,6 +64,7 @@ impl Country {
         }
         Self {
             squares,
+            joined: Arc::default(),
             mainland: mainland(squares, &grounds).into(),
             grounds: grounds.into(),
             waters: waters.into(),

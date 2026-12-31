@@ -49,6 +49,14 @@ impl Water {
         }
     }
 
+    /// How often any water has begun to bear someone new, from 0 up to `CHANGES`.
+    pub(crate) fn changes_before(now: u64) -> usize {
+        let days = Self::ALL.iter().flat_map(|water| <[u64; 2]>::from(water.freezes_on()));
+        days.filter(|day| now / DAY >= *day).count()
+    }
+
+    pub(crate) const CHANGES: usize = 2 * Self::ALL.len();
+
     /// Whom it bears so many steps after the first midnight.
     pub fn bears(self, now: u64) -> Ice {
         let (men, tanks) = self.freezes_on();
