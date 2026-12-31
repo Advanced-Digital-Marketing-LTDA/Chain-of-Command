@@ -310,7 +310,7 @@ mod tests {
                     let random = &mut SeededRandom::new(*seed);
                     battle.shoots_at_a_runaway(by, index, 0, random);
                     // The bullet is there within a second.
-                    (0..=crate::war::steps_in(1)).for_each(|now| battle.bullets_fly(now, random));
+                    (1..=crate::war::steps_in(1)).for_each(|now| battle.bullets_fly(now, random));
                     let man = battle.fighters[index];
                     man.fallen || man.wounds != before.wounds
                 });

@@ -37,12 +37,20 @@ fn is_soviet(role: Role) -> bool {
 }
 
 /// The middle of a squad's line.
+/// The middle of a squad's places. Whoever helps the machine gunner stands beside him instead of at his own
+/// place, so he and his opposite in the line don't count.
 fn middle(war: &War, squad: usize) -> Spot {
     let men = standing(war.battle(), |role| role == Role::Finn(squad));
-    let total = men.len() as f32;
+    let pairs = men.iter().zip(men.iter().rev());
+    let at_their_places: Vec<_> = pairs
+        .filter(|(one, other)| !one.assists && !other.assists)
+        .map(|(one, _)| one.spot)
+        .collect();
+    assert!(at_their_places.len() + 2 >= men.len());
+    let total = at_their_places.len() as f32;
     Spot::new(
-        men.iter().map(|man| man.spot.x).sum::<f32>() / total,
-        men.iter().map(|man| man.spot.z).sum::<f32>() / total,
+        at_their_places.iter().map(|spot| spot.x).sum::<f32>() / total,
+        at_their_places.iter().map(|spot| spot.z).sum::<f32>() / total,
     )
 }
 
@@ -145,9 +153,8 @@ fn squads_go_where_they_are_sent_and_come_when_called() {
     war.command(Command::SendSquad(0, Spot::new(-30.0, 50.0)));
     play(&mut war, MINUTE);
     let sent = middle(&war, 0);
-    // One of them stands beside the machine gunner instead of at his own place.
-    assert!((sent.x + 30.0).abs() < 1.0 && (50.0..52.0).contains(&sent.z));
-    assert!((middle(&war, 1).z - 27.7).abs() < 0.5);
+    assert!((sent.x + 30.0).abs() < 0.1 && (50.0..52.0).contains(&sent.z));
+    assert!((middle(&war, 1).z - 27.7).abs() < 0.1);
 
     war.command(Command::Walk(Spot::new(0.0, 1.0)));
     war.command(Command::CallSquad(2));
@@ -156,7 +163,7 @@ fn squads_go_where_they_are_sent_and_come_when_called() {
     play(&mut war, 2 * MINUTE);
     let leader = war.battle().leader().spot;
     let called = middle(&war, 2);
-    assert!((called.x - leader.x).abs() < 1.0);
+    assert!((called.x - leader.x).abs() < 0.1);
     assert!((leader.z + 2.0..leader.z + 5.0).contains(&called.z));
 
     // There is no fifth squad until the reserve comes.
