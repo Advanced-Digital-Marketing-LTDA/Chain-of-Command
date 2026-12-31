@@ -151,6 +151,9 @@ var _leads_in_person := false
 ## What a soldier was last told that the squad is to do.
 var _order_told := []
 var _squad := FIRST_SQUAD
+## Every division as the player last heard who commands there, and in which hour of the war that was.
+var _divisions: Array[Dictionary] = []
+var _heard_at := 0
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
 var _snow := FallingSnow.new()
@@ -251,6 +254,7 @@ func _process(delta: float) -> void:
 			war.set_paused(true)
 			_day_end.show_result(war)
 	_pass_on_the_order()
+	_hear_who_commands()
 	_log.follow(war, delta, _sounds)
 	_show_war(delta)
 
@@ -286,6 +290,24 @@ func _pass_on_the_order() -> void:
 	if order != _order_told:
 		_order_told = order
 		_hud.announce("Your Squad Leader: " + WarText.squad_order(duty, war.player_place()))
+
+
+## Tells the player who has come or gone among those above them, and what their division is called now.
+func _hear_who_commands() -> void:
+	var hour := war.unix_time() / 3600
+	if war.sectors() == 1 or hour == _heard_at:
+		return
+	_heard_at = hour
+	var divisions := war.divisions_now()
+	if divisions == _divisions:
+		return
+	var news := WarText.who_commands_now(_divisions, divisions, war.division(), war.is_general())
+	_divisions = divisions
+	WarText.begin(war)
+	if war.is_general():
+		_general.name_the_generals()
+	if news:
+		_hud.announce(news)
 
 
 ## What the player is told, and how things stand at that moment.
@@ -358,6 +380,8 @@ func _start(new_war: WarSession, chance: int) -> void:
 
 ## The player becomes the general of another division in the same war.
 func go_over_to(division: int) -> void:
+	if division == war.division():
+		return
 	war.go_over_to(division)
 	_begin()
 	_hud.announce("You are %s now." % WarText.commander(war.own_forces().general))
@@ -639,6 +663,14 @@ func _press_as_general(key: Key) -> void:
 			_general.pick_a_place_for("patrol")
 		KEY_G:
 			_general.pick_a_place_for(GeneralScreen.GUNS)
+		KEY_F:
+			_general.press(GeneralScreen.FORT)
+		KEY_B:
+			_general.press(GeneralScreen.BURN)
+		KEY_K:
+			_general.press(GeneralScreen.BUNKER)
+		KEY_R:
+			_general.press_for_relief()
 		KEY_ESCAPE:
 			_general.pick_a_place_for("")
 
@@ -743,6 +775,8 @@ func _begin() -> void:
 	_hud.show_a_war(true)
 	war.is_drawn()
 	WarText.begin(war)
+	_divisions = war.divisions_now()
+	_heard_at = war.unix_time() / 3600
 	_battlefield.begin(war)
 	if log_path and not _log.path:
 		var error := _log.open(log_path)

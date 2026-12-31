@@ -29,7 +29,7 @@ pub const PLATOONS: usize = 6;
 /// The middle platoon comes first, and those at the ends last.
 const FROM_THE_MIDDLE: [usize; PLATOONS] = [2, 3, 1, 4, 0, 5];
 /// Everyone in a company on the first day.
-const MEN: usize = PLATOONS * PLATOON;
+pub(crate) const MEN: usize = PLATOONS * PLATOON;
 /// How far a company that gives up goes back by itself, in metres.
 const FALLS_BACK: f32 = 1_000.0;
 /// Out of touch for this long, a commander writes that nothing has happened.
@@ -355,6 +355,12 @@ impl Unit {
 
     /// A new day begins, with a commander who thinks this of the Branch General. Platoons
     /// that were thrown back return to their company in the dark.
+    /// It has just come to the front.
+    pub(crate) fn arrives(&mut self, now: u64) {
+        self.day_began = now;
+        self.whereabouts[0].written_at = now;
+    }
+
     pub(crate) fn new_day(&mut self, now: u64, regard: Regard, random: &mut SeededRandom) {
         self.regard = regard;
         self.hit_by_our_guns = 0;
