@@ -48,8 +48,13 @@ var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
 var _blood := MultiMeshInstance3D.new()
 ## The pieces of ground that are loaded, by their south-western corners on the map.
 var _pieces: Dictionary[Vector2i, MeshInstance3D] = {}
-var _strongpoints := WarSession.strongpoints()
-var _widths := WarSession.strongpoint_widths()
+## The trenches and the houses of Summa.
+var _still := Node3D.new()
+var _strongpoints: Array[Transform3D] = []
+var _widths: PackedFloat32Array = []
+## Whoever looks at the Isthmus and the ground around them, or nothing in Summa.
+var walk: IsthmusWalk
+var _isthmus: IsthmusGround
 ## The barbed wire in front of the strongpoints around, and the gaps it is drawn with.
 var _barbed_wire: Dictionary[int, Node3D] = {}
 var _gaps_drawn: Dictionary = {}
@@ -93,18 +98,76 @@ func _ready() -> void:
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * SNOW_REACHES
 	_ground.mesh = ground
+	add_child(_still)
+
+
+## Shows the ground of this war, which has to be the one that is drawn.
+func begin(war: WarSession) -> void:
+	var is_the_isthmus := war.division() >= 0
+	_ground.visible = not is_the_isthmus
+	if is_the_isthmus:
+		_begin_on_the_isthmus(war)
+	elif walk != null or _still.get_child_count() == 0:
+		_begin_in_summa()
+	for wire: Node3D in _barbed_wire.values():
+		wire.queue_free()
+	_barbed_wire.clear()
+	_strongpoints = war.strongpoints()
+	_widths = war.strongpoint_widths()
+
+
+func _begin_in_summa() -> void:
+	if walk != null:
+		_isthmus.queue_free()
+		_isthmus = null
+		walk = null
 	for corners: PackedVector2Array in WarSession.terrain().trenches:
 		for piece in WorksMesh.build_trench(corners):
 			var trench := MeshInstance3D.new()
 			trench.mesh = piece
-			add_child(trench)
+			_still.add_child(trench)
 	var house := Models.mesh("house")
 	# Each one by itself, so that those out of sight aren't drawn.
 	for place in WarSession.house_transforms():
 		var one := MeshInstance3D.new()
 		one.mesh = house
 		one.transform = place
-		add_child(one)
+		_still.add_child(one)
+
+
+func _begin_on_the_isthmus(war: WarSession) -> void:
+	if walk == null:
+		for still: Node3D in _still.get_children() + _pieces.values():
+			still.queue_free()
+		_pieces.clear()
+		walk = IsthmusWalk.start(war.player_place())
+		_isthmus = IsthmusGround.new(walk)
+		add_child(_isthmus)
+	walk.stand_at(war.player_place())
+	_isthmus.come_closer()
+	WarSession.measure_from(walk.measured_from())
+	var fields: PackedVector2Array = []
+	for part in war.strongpoints():
+		fields.append(WarSession.place_under(Vector2(part.origin.x, part.origin.z)))
+	_isthmus.leave_to_others(fields)
+
+
+## Numbers far from zero are too coarse to draw with, so on the Isthmus everything is measured from somewhere
+## near what is looked at, by its x and z. Returns how far everything has to move for that.
+func come_closer(war: WarSession, looked_at: Vector2) -> Vector2:
+	if walk == null:
+		return Vector2.ZERO
+	var from := walk.measured_from()
+	walk.stand_at(WarSession.place_under(looked_at))
+	if not _isthmus.come_closer():
+		return Vector2.ZERO
+	var by := walk.measured_from() - from
+	WarSession.measure_from(walk.measured_from())
+	_strongpoints = war.strongpoints()
+	var moves := Vector2(by.x, -by.y)
+	for wire: Node3D in _barbed_wire.values():
+		wire.position += Vector3(moves.x, 0.0, moves.y)
+	return moves
 
 
 ## How light smoke is at this time of the day.
@@ -115,6 +178,9 @@ func light_up(light: Color, haze: Vector2) -> void:
 
 ## Loads the ground around a place that the camera looks at, by its x and z.
 func show_ground(around: Vector2) -> void:
+	if walk != null:
+		_isthmus.load_around(WarSession.place_under(around))
+		return
 	_ground.position = Vector3(around.x, -0.3, around.y)
 	var here := Vector2(-around.x, around.y)
 	for corner in _pieces.keys():
@@ -218,6 +284,8 @@ func _show_branches(within: float) -> void:
 	if within == _branches_within:
 		return
 	_branches_within = within
+	if _isthmus != null:
+		_isthmus.branches_within = within
 	for piece: MeshInstance3D in _pieces.values():
 		for index in _tree_models.size():
 			_limit(piece.get_child(index) as MultiMeshInstance3D, _is_distant(index))

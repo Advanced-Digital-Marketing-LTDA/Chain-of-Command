@@ -46,7 +46,7 @@ impl WarSession {
         )];
         let around = self.player_spot();
         for (near, site) in self.real_ones_near(around, LOOKS) {
-            let away = crate::vector(site.drawn(Spot::new(0.0, 0.0))).distance_to(around);
+            let away = crate::land::shown(site, Spot::new(0.0, 0.0)).distance_to(around);
             lines.push(format!("man by man {away:.0} m away: {}", sides(near)));
         }
         let near = self.others_with_strides().into_iter().filter_map(|it| {

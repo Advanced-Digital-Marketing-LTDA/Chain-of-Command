@@ -268,13 +268,13 @@ impl Platoon {
         self.fight.is_some()
     }
 
-    pub(crate) fn sets_out(&mut self, to: Point) {
+    pub(crate) fn sets_out(&mut self, to: Point, now: u64) {
         if self.at == to {
             self.way.clear();
             return;
         }
-        let way = self.land.ground.route(self.at, to, Mover::Skis);
-        self.way = way.expect("skiers can go anywhere");
+        let ground = &self.land.ground;
+        self.way = ground.way_for_men(self.at, to, Mover::Skis, now);
         self.way.reverse();
     }
 
@@ -417,7 +417,7 @@ impl Platoon {
 
     /// Goes back at the Soviets who have just thrown it out of its position, if its leader knows how
     /// and enough men are left. Returns whether it does.
-    pub(crate) fn strikes_back(&mut self, defenders: Attackers) -> bool {
+    pub(crate) fn strikes_back(&mut self, defenders: Attackers, now: u64) -> bool {
         let Some(fight) = &self.fight else {
             return false;
         };
@@ -428,10 +428,7 @@ impl Platoon {
         let (group, drill, finns) = (fight.group, fight.drill, fight.finns);
         // The Soviets are in its holes now.
         self.digging = Digging::default();
-        let from = Point {
-            north: self.at.north + STRIKES_BACK_FROM,
-            ..self.at
-        };
+        let from = self.land.behind(self.at, STRIKES_BACK_FROM, now);
         self.attacks(group, defenders, from, STRIKES_BACK_FROM, drill);
         // What the first part cost counts too.
         self.fight.as_mut().expect("it attacks").finns = finns;
@@ -456,14 +453,10 @@ impl Platoon {
     }
 
     /// Everyone runs, this many metres to the rear.
-    pub(crate) fn runs(&mut self, metres: f32) {
+    pub(crate) fn runs(&mut self, metres: f32, now: u64) {
         self.fight = None;
         self.is_beaten = true;
-        let back = Point {
-            north: self.at.north + metres,
-            ..self.at
-        };
-        self.sets_out(self.land.ground.within(back));
+        self.sets_out(self.land.behind(self.at, metres, now), now);
     }
 
     /// Without a fight, men calm down after a while, and those who ran come back. Returns whether the
@@ -828,7 +821,7 @@ mod tests {
         let mut platoon = Platoon::new(Land::summa(), 30, post, usual);
         platoon.men_run(30);
         platoon.flees = true;
-        platoon.runs(800.0);
+        platoon.runs(800.0, 0);
         assert_eq!((platoon.men(), platoon.away()), (0, 30));
         while platoon.is_on_the_way() {
             platoon.moves(60.0);
@@ -1043,8 +1036,8 @@ mod tests {
             let random = &mut SeededRandom::new(1);
             let soviets = Attackers::new(50, 0);
             platoon.is_attacked_by(0, soviets, 0, false, drill, random);
-            let first = platoon.strikes_back(soviets);
-            assert!(!platoon.strikes_back(soviets));
+            let first = platoon.strikes_back(soviets, 0);
+            assert!(!platoon.strikes_back(soviets, 0));
             first
         };
         assert!(strikes_back(15, true));

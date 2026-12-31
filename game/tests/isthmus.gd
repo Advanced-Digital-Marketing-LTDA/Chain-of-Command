@@ -128,15 +128,15 @@ func _check_the_pause() -> void:
 
 func _check_the_ground() -> void:
 	check(await _wait_until(_is_there_all_around), "the ground around the player comes")
-	var is_near := func(corner: Vector2i) -> bool: return view._from_square(corner, IsthmusWalk.side(), view.walk.place()) <= IsthmusView.KEEPS_WITHIN + IsthmusView.LOOKS_AFTER
-	check(view._pieces.keys().all(is_near), "and none is kept far away")
+	var is_near := func(corner: Vector2i) -> bool: return view._ground._from_square(corner, IsthmusWalk.side(), view.walk.place()) <= IsthmusGround.KEEPS_WITHIN + IsthmusGround.LOOKS_AFTER
+	check(view._ground._pieces.keys().all(is_near), "and none is kept far away")
 
 
 ## Someone who looks along the ground, anywhere up to the end of the haze.
 func _check_the_ground_far_away() -> void:
 	check(await _wait_until(_is_there_up_to_the_haze), "there is ground wherever the haze doesn't hide it")
 	var is_seen := func(corner: Vector2i) -> bool: return view.walk.place().distance_to(Vector2(corner) + Vector2.ONE * IsthmusWalk.far_side() / 2.0) <= view._daylight.haze().y + 2.5 * IsthmusWalk.far_side()
-	check(view._far.keys().all(is_seen), "and none is kept far beyond it")
+	check(view._ground._far.keys().all(is_seen), "and none is kept far beyond it")
 	check(view._eyes.far >= view._daylight.haze().y, "and nothing is cut off before the haze ends")
 
 
@@ -148,7 +148,7 @@ func _is_there_up_to_the_haze() -> bool:
 		for row in range(-around, around + 1):
 			var corner := (Vector2i((here / side).floor()) + Vector2i(column, row)) * side
 			var closest := here.clamp(Vector2(corner), Vector2(corner) + Vector2.ONE * side)
-			if here.distance_to(closest) < view._daylight.haze().y and corner not in view._far:
+			if here.distance_to(closest) < view._daylight.haze().y and corner not in view._ground._far:
 				return false
 	return true
 
@@ -156,11 +156,11 @@ func _is_there_up_to_the_haze() -> bool:
 ## Once the ground far away has sunk, all of it has to lie below the one close by.
 func _check_that_the_far_ground_sinks_deep_enough() -> void:
 	var is_deep := true
-	for corner: Vector2i in view._pieces:
-		var piece := view._pieces[corner]
+	for corner: Vector2i in view._ground._pieces:
+		var piece := view._ground._pieces[corner]
 		var middle := Vector2(corner) + Vector2.ONE * IsthmusWalk.side() / 2.0
-		var far: MeshInstance3D = view._far[Vector2i((middle / IsthmusWalk.far_side()).floor()) * IsthmusWalk.far_side()]
-		is_deep = is_deep and _height_of(far, view._drawn(middle)) - IsthmusView.FAR_SINKS_BY < _height_of(piece, view._drawn(middle))
+		var far: MeshInstance3D = view._ground._far[Vector2i((middle / IsthmusWalk.far_side()).floor()) * IsthmusWalk.far_side()]
+		is_deep = is_deep and _height_of(far, view._ground._drawn(middle)) - IsthmusGround.FAR_SINKS_BY < _height_of(piece, view._ground._drawn(middle))
 	check(is_deep, "the ground far away sinks below the one close by")
 
 
@@ -178,12 +178,12 @@ func _height_of(square: MeshInstance3D, spot: Vector3) -> float:
 func _is_there_all_around() -> bool:
 	var here := view.walk.place()
 	var side := IsthmusWalk.side()
-	var within := IsthmusView.LOADS_WITHIN - IsthmusView.LOOKS_AFTER
+	var within := IsthmusGround.LOADS_WITHIN - IsthmusGround.LOOKS_AFTER
 	var around := ceili(within / side) + 1
 	for column in range(-around, around + 1):
 		for row in range(-around, around + 1):
 			var corner := (Vector2i((here / side).floor()) + Vector2i(column, row)) * side
-			if view._from_square(corner, side, here) <= within and corner not in view._pieces:
+			if view._ground._from_square(corner, side, here) <= within and corner not in view._ground._pieces:
 				return false
 	return true
 
@@ -213,13 +213,12 @@ func _check_places_on_the_map() -> void:
 
 
 func _check_that_names_stay_on_the_map() -> void:
-	var map := IsthmusMap.new(null, 0, [])
+	var picture := IsthmusPicture.new(null, 0)
 	var stays := true
 	for _try in MANY_TRIES:
-		map.size = Vector2(randf_range(200.0, 2000.0), randf_range(200.0, 1000.0))
-		var box := map._name_box(Vector2(randf(), randf()) * map.size, Vector2(randf_range(5.0, 190.0), randf_range(5.0, 30.0)), randf() < 0.5)
-		stays = stays and Rect2(Vector2.ZERO, map.size).grow(CLOSE).encloses(box)
-	map.free()
+		var room := Vector2(randf_range(200.0, 2000.0), randf_range(200.0, 1000.0))
+		var box := picture._name_box(Vector2(randf(), randf()) * room, Vector2(randf_range(5.0, 190.0), randf_range(5.0, 30.0)), randf() < 0.5, room)
+		stays = stays and Rect2(Vector2.ZERO, room).grow(CLOSE).encloses(box)
 	check(stays, "no name leaves the map")
 
 
@@ -279,7 +278,7 @@ func _check_the_keys_on_the_map() -> void:
 ## The workers can finish an older picture after a newer one.
 func _check_the_pictures_of_the_map() -> void:
 	await _open_the_map()
-	var is_newest := func() -> bool: return view._big._pictured.is_equal_approx(view._big._asked)
+	var is_newest := func() -> bool: return view._big._picture.pictured.is_equal_approx(view._big._picture.asked)
 	var comes := true
 	var stays := true
 	for _try in MAP_TRIES:
@@ -292,7 +291,7 @@ func _check_the_pictures_of_the_map() -> void:
 			OS.delay_msec(5)
 			await process_frame
 			stays = stays and is_newest.call()
-		stays = stays and view._big._pictured.grow(1.0).encloses(view._big._shown())
+		stays = stays and view._big._picture.pictured.grow(1.0).encloses(view._big._shown())
 	check(comes, "the picture that was asked for last comes")
 	check(stays, "and stays, and covers the map")
 	await press_key(KEY_M)
@@ -339,7 +338,7 @@ func _check_a_march() -> void:
 
 func _stands_on_ground() -> bool:
 	var side := IsthmusWalk.side()
-	return Vector2i((view.walk.place() / side).floor()) * side in view._pieces
+	return Vector2i((view.walk.place() / side).floor()) * side in view._ground._pieces
 
 
 ## Someone far from where everything is measured from goes on until it is measured from closer by.
@@ -366,7 +365,7 @@ func _check_measuring_from_closer() -> void:
 func _where_pieces_are() -> Dictionary:
 	var from: Vector2i = view.walk.measured_from()
 	var places := {}
-	for square: MeshInstance3D in view._pieces.values() + view._far.values():
+	for square: MeshInstance3D in view._ground._pieces.values() + view._ground._far.values():
 		var at := square.position
 		places[square] = Vector2(from.x - at.x, from.y + at.z)
 	return places

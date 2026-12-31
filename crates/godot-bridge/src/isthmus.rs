@@ -284,6 +284,13 @@ impl IsthmusWalk {
         })
     }
 
+    /// Whoever looks at the ground is at this place on the map now.
+    #[func]
+    fn stand_at(&mut self, at: Vector2) {
+        self.awaited_way = None;
+        self.walk = Walk::from(point(at));
+    }
+
     /// How far the map reaches east and north, in metres.
     #[func]
     fn size() -> Vector2i {

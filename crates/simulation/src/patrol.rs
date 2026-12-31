@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::day::is_dark;
 use crate::soviets::advance;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
@@ -57,8 +58,7 @@ enum Doing {
 impl Patrol {
     pub(crate) fn new(land: Land, from: Point, to: Place, now: u64) -> Self {
         let to = to.into();
-        let way = land.ground.route(from, to, Mover::Skis);
-        let mut way = way.expect("skiers can go anywhere");
+        let mut way = land.ground.way_for_men(from, to, Mover::Skis, now);
         // Nobody misses them before they have had twice the time it takes to go there and back.
         let there = seconds_for(land, from, &way);
         way.reverse();
@@ -100,18 +100,18 @@ impl Patrol {
     pub(crate) fn raids(
         &mut self,
         nearest: f32,
-        dark: bool,
+        now: u64,
         company: Point,
         random: &mut SeededRandom,
     ) -> Option<usize> {
         let can = self.men > 0 && !self.has_raided && self.doing != Doing::ComingBack;
-        if !dark || !can || nearest > RAIDS_WITHIN {
+        if !is_dark(now) || !can || nearest > RAIDS_WITHIN {
             return None;
         }
         self.has_raided = true;
         let fallen = hits(self.men as f32, A_RAIDER_HITS, random);
         self.men -= hits(self.men as f32, A_RAIDER_FALLS, random);
-        self.turns_back(company);
+        self.turns_back(company, now);
         Some(fallen)
     }
 
@@ -136,18 +136,18 @@ impl Patrol {
                     until: now + LOOKS_FOR,
                 };
             }
-            Doing::Looking { until } if now >= until => self.turns_back(company),
+            Doing::Looking { until } if now >= until => self.turns_back(company, now),
             Doing::Looking { .. } => {}
             Doing::ComingBack if self.at.distance(company) <= BACK_WITHIN => return true,
-            Doing::ComingBack => self.turns_back(company),
+            Doing::ComingBack => self.turns_back(company, now),
         }
         false
     }
 
-    fn turns_back(&mut self, company: Point) {
+    fn turns_back(&mut self, company: Point, now: u64) {
         self.doing = Doing::ComingBack;
-        let way = self.land.ground.route(self.at, company, Mover::Skis);
-        self.way = way.expect("skiers can go anywhere");
+        let ground = &self.land.ground;
+        self.way = ground.way_for_men(self.at, company, Mover::Skis, now);
         self.way.reverse();
     }
 
@@ -175,7 +175,7 @@ impl Patrol {
                     until: now + LOOKS_FOR,
                 };
             }
-            Doing::Looking { .. } => self.turns_back(company),
+            Doing::Looking { .. } => self.turns_back(company, now),
             Doing::ComingBack => {}
         }
     }
@@ -184,12 +184,12 @@ impl Patrol {
     pub(crate) fn may_be_caught(
         &mut self,
         nearest: f32,
-        dark: bool,
+        now: u64,
         hides: f32,
         company: Point,
         random: &mut SeededRandom,
     ) {
-        let within = if dark {
+        let within = if is_dark(now) {
             CAUGHT_WITHIN_AT_NIGHT
         } else {
             CAUGHT_WITHIN
@@ -203,7 +203,7 @@ impl Patrol {
             self.men / 2
         };
         if self.men > 0 && self.doing != Doing::ComingBack {
-            self.turns_back(company);
+            self.turns_back(company, now);
         }
     }
 }
@@ -293,6 +293,11 @@ mod tests {
     }
 
     const NOW: u64 = 1_000_000;
+
+    /// Midnight or noon.
+    fn when(dark: bool) -> u64 {
+        if dark { 0 } else { crate::day::DAY / 2 }
+    }
 
     /// A Patrol on its way, looking around or coming back.
     fn patrol(men: impl Strategy<Value = usize>) -> impl Strategy<Value = Patrol> {
@@ -444,7 +449,7 @@ mod tests {
             let before = patrol.clone();
             let can = before.men > 0 && !before.has_raided && before.doing != Doing::ComingBack;
             let raids = can && dark && nearest <= RAIDS_WITHIN;
-            let fallen = patrol.raids(nearest, dark, HOME, random);
+            let fallen = patrol.raids(nearest, when(dark), HOME, random);
             prop_assert_eq!(fallen.is_some(), raids);
             prop_assert_eq!(patrol.has_raided(), before.has_raided || raids);
             if !raids {
@@ -453,7 +458,7 @@ mod tests {
             }
             prop_assert!(fallen.unwrap() <= before.men && patrol.men() <= before.men);
             prop_assert!(comes_back_to(&patrol, HOME));
-            prop_assert_eq!(patrol.raids(0.0, true, HOME, random), None);
+            prop_assert_eq!(patrol.raids(0.0, when(true), HOME, random), None);
         }
 
         #[test]
@@ -467,7 +472,7 @@ mod tests {
             let before = patrol.clone();
             // Until something happens, or it is clear that nothing will.
             for _ in 0..200 {
-                patrol.may_be_caught(nearest, dark, hides, HOME, random);
+                patrol.may_be_caught(nearest, when(dark), hides, HOME, random);
                 if patrol != before {
                     break;
                 }
@@ -493,11 +498,11 @@ mod tests {
             let away = Patrol { way: Vec::new(), doing: Doing::ComingBack, ..on_its_way() };
             for _ in 0..TIMES {
                 let mut patrol = away.clone();
-                patrol.may_be_caught(nearest as f32, dark, 1.0, HOME, random);
+                patrol.may_be_caught(nearest as f32, when(dark), 1.0, HOME, random);
                 caught += usize::from(patrol.men() < MEN);
                 lost += usize::from(patrol.men() == 0);
                 let mut raiders = Patrol { doing: Doing::Looking { until: NOW }, ..away.clone() };
-                hit += raiders.raids(nearest as f32, true, HOME, random).unwrap();
+                hit += raiders.raids(nearest as f32, when(true), HOME, random).unwrap();
                 fell += MEN - raiders.men();
             }
             prop_assert!(is_likely(caught, TIMES, IS_CAUGHT), "{caught} caught");

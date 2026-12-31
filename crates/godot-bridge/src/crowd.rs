@@ -3,9 +3,9 @@
 use godot::prelude::*;
 use simulation::{Battle, Cover, Fighter, Others, Role, Side, Site, Stance, War};
 
-use crate::land::{drawn, facing, point_under};
+use crate::land::{drawn, facing, point_under, shown};
 use crate::others::{IN_A_TRENCH, is_near};
-use crate::{WarSession, buffer, on_the_ground, rows, vector};
+use crate::{WarSession, buffer, on_the_ground, rows};
 
 /// The poses in the order that art/men.py gives them.
 #[derive(Clone, Copy)]
@@ -185,7 +185,7 @@ impl WarSession {
 
     fn fighter(&self, battle: &Battle, site: &Site, index: usize, fighter: &Fighter) -> Man {
         let place = fighter.drawn_at(self.session.part_of_step());
-        let on_the_map = vector(site.drawn(place));
+        let on_the_map = shown(site, place);
         let turned = fighter.heading + site.turn();
         let dug_in = matches!(
             battle.works().cover_at(place),

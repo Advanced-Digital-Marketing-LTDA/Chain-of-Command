@@ -201,12 +201,13 @@ impl WarSession {
         });
     }
 
-    /// The same for the whole regiment.
+    /// The same for a whole regiment.
     #[func]
-    fn order_regiment(&mut self, task: GString, to: Vector2i) {
-        let task = task_with_a_place(&task, to);
-        self.session
-            .command_sector(SectorCommand::OrderRegiment(task));
+    fn order_regiment(&mut self, regiment: i32, task: GString, to: Vector2i) {
+        self.session.command_sector(SectorCommand::OrderRegiment {
+            regiment: whole(regiment),
+            task: task_with_a_place(&task, to),
+        });
     }
 
     /// How many companies a battalion has. They come one after the other in `units()`.
@@ -313,9 +314,15 @@ impl WarSession {
         sector.units().iter().map(describe).collect()
     }
 
-    /// Every Strategic Point, and who held it at the last midnight: finns or soviets.
+    /// Every Strategic Point, and who held it at the last midnight: finns or soviets. On the Isthmus they are
+    /// those of every division, and who held them a minute ago.
     #[func]
     fn strategic_points(&self) -> Array<VarDictionary> {
+        if let Some(others) = self.session.front().other_sectors() {
+            let sectors = 0..others.sectors();
+            let points = sectors.flat_map(|sector| others.holders(sector));
+            return points.map(describe_point).collect();
+        }
         let points = self.session.sector().known_holders();
         points.map(describe_point).collect()
     }

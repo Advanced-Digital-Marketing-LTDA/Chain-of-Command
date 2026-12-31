@@ -5,7 +5,7 @@ var _last_seen: Array[Transform3D] = []
 
 
 func play() -> void:
-	await press_button("Platoon Leader")
+	await begin_in_summa("platoon_leader")
 	var war: WarSession = game.war
 	check(reads("Supplies of your company: 220 rounds a man, food for 2.0 days"), "the leader knows what the company has")
 	check(reads("Hold the tree line until another Order comes, so the companies"), "the day starts with an Order and its reason")
@@ -103,8 +103,16 @@ func play() -> void:
 	check(reads("Click a place to march there"), "the map can be clicked")
 	await press_key(KEY_M)
 	check(not reads("Your company"), "M closes it again")
+	for panel: Array in [["WASD  run", KEY_H, "Hide (H)", "Keys (H)"], ["Trust of your squads", KEY_I, "Hide (I)", "Your platoon (I)"]]:
+		await press_key(panel[1])
+		check(not reads(panel[0]) and offers(panel[3]), "a key closes the panel with %s" % panel[0])
+		await press_button(panel[3])
+		check(reads(panel[0]), "a click opens it")
+		await press_button(panel[2])
+		check(not reads(panel[0]), "and closes it")
+		await press_key(panel[1])
+		check(reads(panel[0]), "and the key opens it again")
 	await press_key(KEY_H)
-	check(not reads("WASD  run"), "H hides the keys")
 	await _obeys_until(func() -> bool: return war.soviet_losses() > 0)
 	check(not war.fighter_transforms("soviets", true).is_empty(), "the platoon fights back")
 	await _listen_to_the_fight()
@@ -142,7 +150,7 @@ func play() -> void:
 	war.load(over)
 	game._begin()
 	await press_button("Start a new war")
-	check(game.war == null and reads("Choose your Post"), "a new war can be started")
+	check(game.war == null and offers("Walk the Isthmus"), "a new war can be started")
 
 
 ## Squads that are afraid hesitate before they do what they are told.
@@ -198,6 +206,9 @@ func _listen_to_the_fight() -> void:
 			is_silent = is_silent and _shots_heard(sounds) == before
 		before = _shots_heard(sounds)
 	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
+	# Between two fights nobody shoots.
+	await _obeys_until(func() -> bool: return _just_fired(game._battlefield.gunfire, 1.0 / 60.0) > 0, 10)
+	before = _shots_heard(sounds)
 	game.play_at(1)
 	var fired := 0
 	# A fight can begin every 5 seconds, and its shots need a moment to arrive.

@@ -5,8 +5,8 @@ use simulation::{
     Battle, Formation, Into, Model, Others, Point, Shot, Side, Site, Spot, TankState, War, Weapon,
 };
 
-use crate::land::{drawn, facing};
-use crate::{WarSession, buffer, by_name, on_the_ground, side_name, vector};
+use crate::land::{drawn, facing, shown};
+use crate::{WarSession, buffer, by_name, on_the_ground, side_name};
 
 /// Men in a trench stand this far below the ground.
 pub const IN_A_TRENCH: f32 = -0.5;
@@ -57,14 +57,14 @@ impl WarSession {
         let close_by = self.real_ones_near(around, within);
         for (battle, site) in std::iter::once(own).chain(close_by) {
             for tank in battle.tanks() {
-                let shown = if destroyed {
+                let is_shown = if destroyed {
                     tank.state == TankState::Destroyed
                 } else {
                     tank.runs()
                 };
-                if shown && (tank.model == Model::T28) == medium {
+                if is_shown && (tank.model == Model::T28) == medium {
                     let heading = if turret { tank.turret } else { tank.heading };
-                    let at = vector(site.drawn(tank.drawn_at(self.session.part_of_step())));
+                    let at = shown(site, tank.drawn_at(self.session.part_of_step()));
                     let basis = Basis::from_axis_angle(Vector3::UP, heading + site.turn());
                     parts.push(Transform3D::new(basis, on_the_ground(at, 0.0)));
                 }
@@ -107,7 +107,7 @@ impl WarSession {
                     Into::Steel => 2.0,
                     Into::Body => return None,
                 };
-                let at = on_the_ground(vector(site.drawn(it.spot)), it.above);
+                let at = on_the_ground(shown(site, it.spot), it.above);
                 let age = (it.age(now) as f32 + part) / War::STEPS_PER_SECOND as f32;
                 Some([at.x, at.y, at.z, age, into])
             });
@@ -145,8 +145,8 @@ impl WarSession {
             let mut tanks = battle.tanks().iter();
             let of_a_tank = tanks.any(|tank| tank.spot.distance(shot.from) < 1.0);
             let above = if of_a_tank { 1.9 } else { 0.9 };
-            let from = on_the_ground(vector(site.drawn(shot.from)), above);
-            let to = on_the_ground(vector(site.drawn(shot.to)), shot.ends_above);
+            let from = on_the_ground(shown(site, shot.from), above);
+            let to = on_the_ground(shown(site, shot.to), shot.ends_above);
             row(from, to, shot.weapon, shot.age(now))
         };
         let site = self.session.front().site();

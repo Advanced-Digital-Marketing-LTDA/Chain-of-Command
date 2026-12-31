@@ -56,6 +56,7 @@ pub enum Kind {
 /// A piece of the Mannerheim Line, from corner to corner. The enemy is to the right of its way.
 #[derive(Debug, Deserialize)]
 struct PieceOfLine {
+    name: String,
     corners: Vec<Place>,
     /// Concrete bunkers that stood here.
     bunkers: usize,
@@ -72,6 +73,10 @@ struct ByHand {
     /// Between Finland and the Soviet Union.
     border: Vec<Place>,
     trenches: Vec<PieceOfLine>,
+    /// Those that lead from the traced roads to the Strategic Points and to where the Soviets come from.
+    roads: Vec<Vec<Place>>,
+    /// Water that is too narrow to be seen on the maps at this size, but that nobody wades through.
+    straits: Vec<Vec<Place>>,
 }
 
 /// A bunker whose place is known.
@@ -197,9 +202,12 @@ impl Isthmus {
         Self {
             covers: Covers::packed(),
             heights: Heights::packed(),
-            roads: Lines::new(with_summas(&summa.roads, lines(&traced.roads))),
+            roads: Lines::new(with_summas(
+                &summa.roads,
+                lines(&[traced.roads, by_hand.roads.clone()].concat()),
+            )),
             railways: Lines::new(lines(&traced.railways)),
-            rivers: Lines::new(lines(&traced.rivers)),
+            rivers: Lines::new(lines(&[traced.rivers, by_hand.straits.clone()].concat())),
             trenches: Lines::new(with_summas(&summa.trenches, pieces)),
             houses: Places::new(traced.houses.iter().map(|at| (*at).into()).collect()),
             bunkers,
@@ -225,7 +233,28 @@ impl Isthmus {
             east: at.east - corner.east,
             north: at.north - corner.north,
         };
-        (there, Terrain::inside(there).distance(there))
+        (there, Self::summa().within(there).distance(there))
+    }
+
+    /// The same, if it is on Summa's own map.
+    pub(crate) fn in_summa(&self, at: Point) -> Option<Point> {
+        let (there, outside) = self.on_summas_map(at);
+        (outside == 0.0).then_some(there)
+    }
+
+    /// Every road, from corner to corner.
+    pub(crate) fn roads(&self) -> &[Vec<Point>] {
+        self.roads.all()
+    }
+
+    pub(crate) fn straits(&self) -> impl Iterator<Item = Vec<Point>> {
+        let straits = self.by_hand.straits.iter();
+        straits.map(|line| line.iter().copied().map(Point::from).collect())
+    }
+
+    /// Whether a road is this close, up to 60 metres.
+    pub(crate) fn is_by_a_road(&self, at: Point, within: f32) -> bool {
+        self.roads.is_near(at, within)
     }
 
     /// The nearest place that is on this map.
@@ -275,7 +304,7 @@ impl Isthmus {
         let is_summas =
             outside < COVERS_MEET_WITHIN && wandering(at, PATCH, 3) > outside / COVERS_MEET_WITHIN;
         let cover = if is_summas {
-            Self::summa().lies_here(Terrain::inside(there))
+            Self::summa().lies_here(Self::summa().within(there))
         } else {
             let aside = |which| (wandering(at, BEND, which) - 0.5) * 2.0 * WANDERS;
             self.covers.at(Point {
@@ -358,7 +387,10 @@ impl Isthmus {
     pub fn houses(&self, corner: Place, side: i32) -> Vec<Point> {
         static SUMMAS: OnceLock<Vec<Point>> = OnceLock::new();
         let summas = SUMMAS.get_or_init(|| {
-            let houses = Self::summa().houses().into_iter();
+            let everywhere = Terrain::WIDTH.max(Terrain::DEPTH);
+            let houses = Self::summa()
+                .houses(Place::default(), everywhere)
+                .into_iter();
             houses.map(|house| self.here(house)).collect()
         });
         let is_in = |at: &Point| is_in_square(*at, corner, side);
@@ -394,6 +426,22 @@ impl Isthmus {
         self.trenches.all()
     }
 
+    /// The trenches with this name. Summa's own have none on its map, and are "Summa" and "Behind Summa".
+    pub(crate) fn trenches_of(&self, name: &str) -> Vec<Vec<Point>> {
+        let (main, behind) =
+            self.trenches()[..Self::summa().trenches.len()].split_at(Self::summa().main_trenches);
+        match name {
+            "Summa" => main.to_vec(),
+            "Behind Summa" => behind.to_vec(),
+            _ => {
+                let pieces = self.by_hand.trenches.iter();
+                let its = pieces.filter(|piece| piece.name == name);
+                let corners = its.map(|piece| piece.corners.iter().map(|at| (*at).into()));
+                corners.map(Iterator::collect).collect()
+            }
+        }
+    }
+
     pub fn names(&self) -> &[Name] {
         &self.by_hand.names
     }
@@ -423,7 +471,7 @@ fn moved(at: Point, corner: Point) -> Point {
     }
 }
 
-fn is_in_square(at: Point, corner: Place, side: i32) -> bool {
+pub(crate) fn is_in_square(at: Point, corner: Place, side: i32) -> bool {
     let within = |at: f32, from: i32| at >= from as f32 && at < (from + side) as f32;
     within(at.east, corner.east) && within(at.north, corner.north)
 }
