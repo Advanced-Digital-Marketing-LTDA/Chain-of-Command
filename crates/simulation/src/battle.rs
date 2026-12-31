@@ -4155,7 +4155,7 @@ mod tests {
 
         /// A man who joins the platoon is one more, and is where he comes from.
         #[test]
-        fn whoever_joins_the_platoon_is_there_as_one_more(
+        fn a_man_joins_the_platoon_as_one_more(
             (seed, squad) in (0..64_u64, 0..3_usize),
             (x, z) in (-40.0..40.0_f32, 0.0..60.0_f32),
         ) {
@@ -4202,23 +4202,32 @@ mod tests {
             proptest::prop_assert_eq!(finns(&battle), finns(&before));
         }
 
-        /// The Platoon Leader goes where the player walks, more slowly if they crouch, and goes through the
+        /// Whoever the player is goes where they walk, more slowly if they crouch, and goes through the
         /// country no faster than the platoon marches.
         #[test]
-        fn the_platoon_leader_goes_the_way_the_player_walks(
+        fn the_player_goes_the_way_they_walk(
             seed in 0..64_u64,
+            who in 0..20_usize,
             way in 0.0..std::f32::consts::TAU,
             march in proptest::option::of(0.5..1.5_f32),
         ) {
             let mut battle = quiet_platoon(&mut SeededRandom::new(seed));
             battle.on_the_way = march.map(pace);
-            battle.walk(Spot::new(way.sin(), way.cos()));
-            let start = battle.leader().spot;
+            let walks = Spot::new(way.sin(), way.cos());
+            // The first after the Platoon Leader are the sergeant and the runners.
+            let who = if who == 0 { 0 } else { who + RUNNERS + 1 };
+            if who == 0 {
+                battle.walk(walks);
+            } else {
+                battle.fighters[who].by_hand = true;
+                battle.walk_by_hand = walks;
+            }
             let goes = |crouches: bool| {
                 let mut battle = battle.clone();
                 battle.crouches = crouches;
                 battle.move_everyone(0);
-                Spot::new(battle.leader().spot.x - start.x, battle.leader().spot.z - start.z)
+                let (now, was) = (battle.fighters[who].spot, battle.fighters[who].was);
+                Spot::new(now.x - was.x, now.z - was.z)
             };
             let (upright, crouching) = (goes(false), goes(true));
             let far = |it: Spot| it.distance(Spot::new(0.0, 0.0));
@@ -4232,13 +4241,43 @@ mod tests {
             }
         }
 
+        /// In an attack under fire every man either goes or covers the others from one knee, and they
+        /// change over. They go faster than on the march.
+        #[test]
+        fn men_who_attack_take_turns_to_go_and_to_cover(
+            (seed, bound) in (0..64_u64, 0..50_u64),
+            (x, away) in (-20.0..20.0_f32, 45.0..60.0_f32),
+        ) {
+            let mut battle = attackers_in_the_open(seed, 70.0);
+            battle.dark = None;
+            battle.tasks.fill(Task::Attack(Spot::new(x, LINE - away)));
+            for man in &mut battle.fighters {
+                man.drill.takes_turns = true;
+            }
+            let who_goes = |now: u64| -> Vec<bool> {
+                let mut battle = battle.clone();
+                battle.move_everyone(now);
+                let men = battle.fighters.iter().filter(|man| matches!(man.role, Role::Finn(_)));
+                men.map(|man| {
+                    let goes = man.spot != man.was;
+                    assert_eq!(man.stops, if goes { Stance::Up } else { Stance::Kneels });
+                    assert!(!goes || man.spot.distance(man.was) > MARCH);
+                    goes
+                })
+                .collect()
+            };
+            let (now, next) = (who_goes(bound * BOUND), who_goes((bound + 1) * BOUND));
+            proptest::prop_assert!(now.iter().any(|goes| *goes) && next.iter().any(|goes| *goes));
+            proptest::prop_assert!(now.iter().zip(&next).all(|(now, next)| now != next));
+        }
+
         /// Everyone goes for his own place in the platoon, except for whoever runs or is led away to the
         /// rear and whoever takes a Report there. The fallen stay where they are, and nobody else takes
         /// their places.
         #[test]
         fn everyone_goes_to_his_own_place_or_to_the_rear(
             seed in 0..64_u64,
-            does in proptest::collection::vec(0..8_u8, 60),
+            does in proptest::collection::vec(0..9_u8, 60),
             strayed in proptest::collection::vec((-20.0..20.0_f32, -20.0..20.0_f32), 60),
             march in proptest::option::of(0.5..1.5_f32),
             breath in 0.0..1.0_f32,
@@ -4247,6 +4286,7 @@ mod tests {
             const FLED: u8 = 1;
             const MURDERED: u8 = 2;
             const REPORTS: u8 = 3;
+            const IS_THE_PLAYER: u8 = 4;
             let mut battle = quiet_platoon(&mut SeededRandom::new(seed));
             battle.on_the_way = march.map(pace);
             for ((man, does), (x, z)) in battle.fighters[1..].iter_mut().zip(&does).zip(&strayed) {
@@ -4255,6 +4295,8 @@ mod tests {
                 man.fallen = *does == FALLS;
                 man.flees = *does == FLED;
                 man.has_murdered = *does == MURDERED;
+                man.by_hand = *does == IS_THE_PLAYER && matches!(man.role, Role::Finn(_));
+                man.aside = x / 10.0;
                 man.errand = (*does == REPORTS).then_some(Errand {
                     report: 0,
                     killed: false,
@@ -4297,6 +4339,8 @@ mod tests {
                         proptest::prop_assert_eq!(man.spot.x, was.spot.x);
                         proptest::prop_assert!(man.spot.z > was.spot.z);
                     }
+                    // The player doesn't walk.
+                    _ if was.by_hand => proptest::prop_assert_eq!(man.spot, was.spot),
                     // He helps a machine gunner, and keeps beside him.
                     _ if was.assists => {}
                     _ => {
@@ -4307,6 +4351,7 @@ mod tests {
                 }
                 // Whoever follows can catch up, but doesn't leave the others behind.
                 if let (Some(march), Role::Finn(_)) = (march, man.role)
+                    && !was.by_hand
                     && *does > FLED
                     && place.distance(was.spot) > 1.0
                 {
