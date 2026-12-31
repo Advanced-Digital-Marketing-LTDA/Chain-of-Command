@@ -1,0 +1,663 @@
+//! The generals above the divisions. Every evening they decide which division holds its line, goes back,
+//! advances or attacks. The Finnish Corps Generals command their divisions, and the General of the Army those
+//! without a corps. The Soviet Army General says where to attack, and sends men there.
+
+use serde::{Deserialize, Serialize};
+
+use crate::day::{DAY, HOUR};
+use crate::dispatches::STAFF_TAKES;
+use crate::points::Side;
+use crate::sector::Sector;
+use crate::tactics::Mastery;
+use crate::terrain::Point;
+use crate::trace::{Thing, What, Who};
+use crate::unit::Unit;
+use crate::{Goal, Line, Place, Reason, SeededRandom};
+
+/// When they plan.
+const PLANS_AT: u64 = 21 * HOUR;
+/// How far off a general with average judgement is when they count the enemy.
+const MISCOUNTS: f32 = 0.3;
+/// So many evenings in a row with the enemy behind the line are too many, if there are this many enemies for
+/// each Finn.
+const EVENINGS_TO_HOLD: u32 = 2;
+const TOO_STRONG: f32 = 1.2;
+/// With fewer enemies than this for each Finn, the line can move forward.
+const WEAK: f32 = 0.5;
+/// A division with fewer enemies than this for each of its men has nobody to fight, and can help another that
+/// is no further away than this, in metres.
+const NOBODY: f32 = 0.1;
+const HELPS_WITHIN: f32 = 20_000.0;
+/// So many Soviets behind the line have broken through it.
+const A_BREACH: usize = 300;
+/// Soviets with fewer men than this for each Finn don't attack, and with fewer than this they go back to what
+/// they hold.
+const CAN_ATTACK: f32 = 1.0;
+const GO_BACK: f32 = 0.6;
+/// An attack that is this much further from where they want to get, in metres, promises half as much.
+const HALF_AS_GOOD: f32 = 50_000.0;
+/// The part of those who wait behind one division that is sent to where the main attack is, each night, and
+/// how long they march.
+const SENT_ON: usize = 4;
+const MARCH: u64 = DAY;
+
+/// What the Soviets who come at one division have been told.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Effort {
+    /// This is the main attack. Nobody waits.
+    Main,
+    /// Attack once there are enough men.
+    #[default]
+    Attack,
+    /// Stay and hold what they have.
+    Hold,
+    /// Go back to what they hold.
+    GoBack,
+}
+
+/// Men and tanks on their way from behind one division to behind another.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct March {
+    to: usize,
+    men: usize,
+    tanks: usize,
+    arrives_at: u64,
+}
+
+/// The plans of all these generals.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct HighCommand {
+    random: SeededRandom,
+    /// Which line each division held last evening, and for how many evenings in a row the enemy has been
+    /// behind it.
+    breached_for: Vec<(Line, u32)>,
+    marches: Vec<March>,
+}
+
+/// What a general knows about a division when they plan.
+#[derive(Clone, Debug, PartialEq)]
+struct Situation {
+    /// Whom it is under, from the closest to the highest.
+    under: Vec<String>,
+    /// Every line that it has, from the border to the rear, and which one it holds.
+    lines: Vec<Line>,
+    holds: usize,
+    /// How many enemies there are for each of its men.
+    pressure: f32,
+    breached_for: u32,
+    /// The closest Strategic Point that it has lost and that isn't before its line.
+    lost: Option<Place>,
+    middle: Point,
+}
+
+impl Situation {
+    /// Whether the same general commands both, or the one of the first commands that of the other.
+    fn is_beside(&self, other: &Self) -> bool {
+        self.under.contains(&other.under[0]) || other.under.contains(&self.under[0])
+    }
+
+    fn stays(&self) -> (Goal, Reason) {
+        (Goal::Hold(self.lines[self.holds]), Reason::StandFast)
+    }
+
+    fn goes_back(&self, reason: Reason) -> Option<(Goal, Reason)> {
+        let next = self.lines.get(self.holds + 1)?;
+        Some((Goal::Hold(*next), reason))
+    }
+
+    /// Whether it can't hold its line any longer.
+    fn is_broken(&self) -> bool {
+        self.breached_for >= EVENINGS_TO_HOLD && self.pressure >= TOO_STRONG
+    }
+
+    /// What it should do if nobody else mattered.
+    fn alone(&self) -> (Goal, Reason) {
+        if self.is_broken()
+            && let Some(back) = self.goes_back(Reason::BrokenThrough)
+        {
+            return back;
+        }
+        if let Some(place) = self.lost.filter(|_| self.pressure < TOO_STRONG) {
+            return (Goal::Attack(place), Reason::CanBeTakenBack);
+        }
+        let ahead = self.holds.checked_sub(1).map(|ahead| self.lines[ahead]);
+        match ahead {
+            Some(ahead) if self.breached_for == 0 && self.pressure < WEAK => {
+                (Goal::Hold(ahead), Reason::EnemyIsWeak)
+            }
+            _ => self.stays(),
+        }
+    }
+
+    /// Which line it is on after this, counted from the main line. Whatever lies before that counts as the
+    /// main line.
+    fn depth_after(&self, goal: Goal) -> usize {
+        let line = match goal {
+            Goal::Hold(line) => line,
+            Goal::Attack(_) => self.lines[self.holds],
+        };
+        match line {
+            Line::Ahead(_) | Line::Main => 0,
+            Line::Intermediate => 1,
+            Line::Rear => 2,
+        }
+    }
+}
+
+/// What each division is told. A division that is more than one line ahead of another one under the same
+/// general goes back, and one without enemies helps the closest one that can't take back what it has lost.
+fn plans(all: &[Situation]) -> Vec<(Goal, Reason)> {
+    let mut plans: Vec<_> = all.iter().map(Situation::alone).collect();
+    let is_alone = |number: usize, plans: &[(Goal, Reason)]| {
+        let beside = all.iter().zip(plans);
+        let beside = beside.filter(|(its, _)| its.is_beside(&all[number]));
+        let depths = beside.map(|(its, (goal, _))| its.depth_after(*goal));
+        depths.max() > Some(all[number].depth_after(plans[number].0) + 1)
+    };
+    // Whoever goes back can leave another one alone.
+    while let Some((number, back)) = (0..all.len()).find_map(|number| {
+        // Whoever wanted to go ahead stays first.
+        let back = match plans[number].1 {
+            Reason::EnemyIsWeak => all[number].stays(),
+            _ => all[number].goes_back(Reason::NeighboursWentBack)?,
+        };
+        let is_new = plans[number].0 != back.0;
+        (is_new && is_alone(number, &plans)).then_some((number, back))
+    }) {
+        plans[number] = back;
+    }
+    for (number, it) in all.iter().enumerate() {
+        if it.pressure < NOBODY && plans[number].1 == Reason::StandFast {
+            let in_need = all.iter().filter(|other| other.pressure >= TOO_STRONG);
+            let in_need = in_need.filter_map(|other| {
+                let away = other.middle.distance(it.middle);
+                (away <= HELPS_WITHIN).then_some((other.lost?, away))
+            });
+            if let Some((place, _)) = in_need.min_by(|(_, a), (_, b)| a.total_cmp(b)) {
+                plans[number] = (Goal::Attack(place), Reason::HelpsANeighbour);
+            }
+        }
+    }
+    plans
+}
+
+/// How the Soviets are doing at one division.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Force {
+    /// How many there are for each Finn that they expect.
+    strength: f32,
+    /// How far it is from here to where they want to get, in metres.
+    to_the_goal: f32,
+}
+
+impl Force {
+    /// How much an attack here promises.
+    fn promises(&self) -> f32 {
+        self.strength / (1.0 + self.to_the_goal / HALF_AS_GOOD)
+    }
+}
+
+/// What the Soviets do at each division. Nobody commands any where there is no force.
+fn efforts(forces: &[Option<Force>]) -> Vec<Option<Effort>> {
+    let there = forces.iter().enumerate();
+    let there = there.filter_map(|(number, it)| Some((number, (*it)?)));
+    let can_attack = there.filter(|(_, force)| force.strength >= CAN_ATTACK);
+    let best = can_attack.max_by(|(_, a), (_, b)| a.promises().total_cmp(&b.promises()));
+    let effort = |(number, force): (usize, &Option<Force>)| {
+        Some(match (*force)?.strength {
+            _ if best.is_some_and(|(main, _)| main == number) => Effort::Main,
+            ..GO_BACK => Effort::GoBack,
+            ..CAN_ATTACK => Effort::Hold,
+            _ => Effort::Attack,
+        })
+    };
+    forces.iter().enumerate().map(effort).collect()
+}
+
+impl Sector {
+    /// Whether the enemy is behind the line, or holds what the division has to hold.
+    fn is_breached(&self) -> bool {
+        let groups = self.army.groups.iter();
+        let through = groups.filter(|it| it.is_there() && !it.is_retreating());
+        let through = through.filter(|it| self.land.is_behind_the_line(it.at));
+        let men: usize = through.map(|it| it.men).sum();
+        men >= A_BREACH || !self.holders.holds_its_majors(Side::Finns)
+    }
+
+    fn situation(&self, breached_for: u32, miscounts: f32) -> Situation {
+        let now = self.steps;
+        let finns: usize = self.units.iter().map(|it| it.told_strength(now).0).sum();
+        let soviets = self.army.standing() as f32 * miscounts;
+        let parts = &self.land.front.parts;
+        let middle = Point::from(parts[parts.len() / 2]);
+        let lost = self.holders().filter(|(point, holder)| {
+            let is_ours = point.belongs_to == Side::Finns && !self.land.is_covered(point);
+            is_ours && *holder == Side::Soviets
+        });
+        let lost = lost.map(|(point, _)| point.place);
+        let away = |place: &Place| self.land.away_from_the_line((*place).into());
+        let lines: Vec<Line> = self.land.lines().iter().map(|land| land.line()).collect();
+        let holds = lines.iter().position(|line| *line == self.land.line());
+        Situation {
+            under: self
+                .land
+                .finns
+                .above
+                .iter()
+                .map(|it| it.leads.clone())
+                .collect(),
+            holds: holds.expect("it is one of them"),
+            lines,
+            pressure: soviets / finns.max(1) as f32,
+            breached_for,
+            lost: lost.min_by(|a, b| away(a).total_cmp(&away(b))),
+            middle,
+        }
+    }
+}
+
+impl Sector {
+    /// The Army General has told their commander here what to do from the next day on.
+    fn soviets_are_directed(&mut self, effort: Effort) {
+        if self.army.effort == effort {
+            return;
+        }
+        self.army.effort = effort;
+        let because = self.trace.why(Thing::Plan);
+        let id = self.happens(Who::SovietCommander, What::IsToldTo(effort), because);
+        self.trace.is_also_because(Thing::SovietDirective, id);
+    }
+
+    /// This part of those who wait behind the front, and of their tanks, leaves for another division.
+    fn soviets_send_on(&mut self, part: usize) -> (usize, usize) {
+        let (men, tanks) = self.army.sends_on(part);
+        if men > 0 {
+            let because = self.trace.why(Thing::Plan);
+            self.happens(Who::SovietCommander, What::SendsMenAway(men), because);
+        }
+        (men, tanks)
+    }
+
+    /// They come from another division.
+    fn soviets_are_sent(&mut self, men: usize, tanks: usize) {
+        self.army.arrive(men, tanks);
+        let because = self.trace.why(Thing::Plan);
+        let id = self.happens(Who::SovietCommander, What::GetsMen(men), because);
+        self.trace.is_also_because(Thing::SovietDirective, id);
+    }
+}
+
+impl HighCommand {
+    pub fn new(sectors: usize, seed: u64) -> Self {
+        Self {
+            random: SeededRandom::new(seed),
+            breached_for: vec![(Line::Main, 0); sectors],
+            marches: Vec::new(),
+        }
+    }
+
+    /// How many times as many enemies someone with this judgement counts as there are.
+    fn miscounts(&mut self, mastery: Mastery) -> f32 {
+        let off = MISCOUNTS * mastery.misjudges();
+        self.random.between(1.0 - off, 1.0 + off)
+    }
+
+    /// Whoever is on the march arrives, and in the evening everyone plans. The Sectors are the divisions from
+    /// the west to the east.
+    pub fn goes_on(&mut self, now: u64, sectors: &mut [&mut Sector]) {
+        for march in self.marches.extract_if(.., |it| it.arrives_at <= now) {
+            sectors[march.to].soviets_are_sent(march.men, march.tanks);
+        }
+        if now % DAY != PLANS_AT {
+            return;
+        }
+        // Whoever plans nothing still draws the same chances, so that nothing else changes.
+        let mut situations = Vec::new();
+        for (number, sector) in sectors.iter().enumerate() {
+            let miscounts = self.miscounts(sector.land.finns.above[0].skill);
+            let line = sector.land.line();
+            let (before, evenings) = self.breached_for[number];
+            let evenings = if before == line { evenings } else { 0 };
+            let evenings = if sector.is_breached() {
+                evenings + 1
+            } else {
+                0
+            };
+            self.breached_for[number] = (line, evenings);
+            situations.push(sector.situation(evenings, miscounts));
+        }
+        for (sector, plan) in sectors.iter_mut().zip(plans(&situations)) {
+            let slows = sector.land.finns.above[0].skill.slows_the_staff();
+            let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
+            if !sector.gets_nothing_from_above() && sector.winner().is_none() {
+                sector.is_directed(0, plan, takes as u64);
+            }
+        }
+        self.soviets_plan(now, sectors);
+    }
+
+    fn soviets_plan(&mut self, now: u64, sectors: &mut [&mut Sector]) {
+        let mut forces = Vec::new();
+        for sector in sectors.iter() {
+            let soviets = &sector.land.soviets;
+            let (Some(general), Some(goal)) = (soviets.above.first(), soviets.goal) else {
+                forces.push(None);
+                continue;
+            };
+            let miscounts = self.miscounts(general.skill);
+            let finns: usize = sector.units.iter().map(Unit::standing).sum();
+            let men = sector.army.standing();
+            forces.push((men > 0).then(|| Force {
+                strength: men as f32 / (finns as f32 * miscounts).max(1.0),
+                to_the_goal: sector.land.away_from_the_line(goal.into()),
+            }));
+        }
+        let efforts = efforts(&forces);
+        for (sector, effort) in sectors.iter_mut().zip(&efforts) {
+            if let Some(effort) = effort {
+                sector.soviets_are_directed(*effort);
+            }
+        }
+        let Some(main) = efforts.iter().position(|it| *it == Some(Effort::Main)) else {
+            return;
+        };
+        for (number, sector) in sectors.iter_mut().enumerate() {
+            if number != main {
+                let (men, tanks) = sector.soviets_send_on(SENT_ON);
+                if men > 0 {
+                    self.marches.push(March {
+                        to: main,
+                        men,
+                        tanks,
+                        arrives_at: now + MARCH,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Everyone who is on the march.
+    #[cfg(test)]
+    fn men_on_the_march(&self) -> usize {
+        self.marches.iter().map(|it| it.men).sum()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::{Automation, Chain, Land, Whom};
+
+    fn hundredths(range: std::ops::Range<u16>) -> impl Strategy<Value = f32> {
+        range.prop_map(|it| f32::from(it) / 100.0)
+    }
+
+    /// A division under one of two corps or straight under the army.
+    fn a_situation() -> impl Strategy<Value = Situation> {
+        let lines = [Line::Ahead(1), Line::Main, Line::Intermediate, Line::Rear];
+        let its_lines = prop::sample::subsequence(lines.to_vec(), 1..=4);
+        let place = (0..60_i32, 0..60_i32).prop_map(|(east, north)| Place {
+            east: east * 1_000,
+            north: north * 1_000,
+        });
+        (
+            0..3_usize,
+            its_lines,
+            any::<prop::sample::Index>(),
+            hundredths(0..400),
+            0..5_u32,
+            prop::option::of(place.clone()),
+            place,
+        )
+            .prop_map(
+                |(corps, lines, holds, pressure, breached_for, lost, middle)| {
+                    let corps = ["I Corps", "II Corps"].get(corps);
+                    let under = corps.into_iter().chain([&"Army"]);
+                    Situation {
+                        under: under.map(ToString::to_string).collect(),
+                        holds: holds.index(lines.len()),
+                        lines,
+                        pressure,
+                        breached_for,
+                        lost,
+                        middle: middle.into(),
+                    }
+                },
+            )
+    }
+
+    fn situations() -> impl Strategy<Value = Vec<Situation>> {
+        prop::collection::vec(a_situation(), 1..8)
+    }
+
+    /// Which of its lines a division is at once it has done this, from the border.
+    fn ends_at(it: &Situation, goal: Goal) -> usize {
+        match goal {
+            Goal::Hold(line) => it.lines.iter().position(|other| *other == line).unwrap(),
+            Goal::Attack(_) => it.holds,
+        }
+    }
+
+    fn a_force() -> impl Strategy<Value = Option<Force>> {
+        let force = (hundredths(0..400), hundredths(0..10_000));
+        prop::option::of(force.prop_map(|(strength, away)| Force {
+            strength,
+            to_the_goal: away * 1_000.0,
+        }))
+    }
+
+    fn does_more(effort: Effort) -> u8 {
+        match effort {
+            Effort::GoBack => 0,
+            Effort::Hold => 1,
+            Effort::Attack => 2,
+            Effort::Main => 3,
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn a_division_goes_one_line_at_a_time_and_attacks_only_what_is_lost(all in situations()) {
+            for (it, (goal, reason)) in all.iter().zip(plans(&all)) {
+                prop_assert!(ends_at(it, goal).abs_diff(it.holds) <= 1);
+                if let Goal::Attack(place) = goal {
+                    let owner = all.iter().find(|other| other.lost == Some(place));
+                    prop_assert!(owner.is_some());
+                    prop_assert_eq!(it.lost != Some(place), reason == Reason::HelpsANeighbour);
+                }
+            }
+        }
+
+        /// More enemies, or enemies who have been behind a line for longer, never move any division closer
+        /// to the border.
+        #[test]
+        fn a_worse_situation_never_moves_anyone_ahead(
+            all in situations(), which in any::<prop::sample::Index>(),
+            more in hundredths(0..400), evenings in 0..4_u32,
+        ) {
+            let mut worse = all.clone();
+            let it = which.get(&all);
+            let its = &mut worse[which.index(all.len())];
+            its.pressure = it.pressure + more;
+            its.breached_for = it.breached_for + evenings;
+            for ((it, (before, _)), (after, _)) in all.iter().zip(plans(&all)).zip(plans(&worse)) {
+                prop_assert!(ends_at(it, after) >= ends_at(it, before));
+            }
+        }
+
+        #[test]
+        fn a_line_is_left_only_when_it_is_broken_or_alone(all in situations()) {
+            let plans = plans(&all);
+            for (it, (goal, reason)) in all.iter().zip(&plans) {
+                let ends = ends_at(it, *goal);
+                let beside = all.iter().zip(&plans).filter(|(other, _)| other.is_beside(it));
+                let deepest = beside.map(|(other, (goal, _))| other.depth_after(*goal)).max();
+                let is_alone = |goal| deepest > Some(it.depth_after(goal) + 1);
+                let has_a_line_behind = it.holds + 1 < it.lines.len();
+                if ends > it.holds {
+                    prop_assert_eq!(*reason == Reason::BrokenThrough, it.is_broken());
+                    prop_assert!(it.is_broken() || is_alone(Goal::Hold(it.lines[it.holds])));
+                } else if has_a_line_behind {
+                    prop_assert!(!it.is_broken() && !is_alone(*goal));
+                }
+            }
+        }
+
+        #[test]
+        fn only_a_division_without_enemies_helps_one_that_is_near(all in situations()) {
+            for (it, (goal, reason)) in all.iter().zip(plans(&all)) {
+                if reason == Reason::HelpsANeighbour {
+                    prop_assert!(it.pressure < NOBODY);
+                    let helped = |other: &&Situation| {
+                        other.lost.map(Goal::Attack) == Some(goal)
+                            && other.pressure > it.pressure
+                            && other.middle.distance(it.middle) <= HELPS_WITHIN
+                    };
+                    prop_assert!(all.iter().any(|other| helped(&other)));
+                }
+            }
+        }
+
+        #[test]
+        fn the_main_attack_is_the_one_that_promises_most(
+            forces in prop::collection::vec(a_force(), 0..8),
+        ) {
+            let efforts = efforts(&forces);
+            let is_main = |number: &usize| efforts[*number] == Some(Effort::Main);
+            let main: Vec<usize> = (0..efforts.len()).filter(is_main).collect();
+            let can: Vec<Force> = forces
+                .iter()
+                .flatten()
+                .copied()
+                .filter(|it| it.strength >= CAN_ATTACK)
+                .collect();
+            prop_assert_eq!(main.len(), usize::from(!can.is_empty()));
+            for number in main {
+                let best = forces[number].unwrap().promises();
+                prop_assert!(can.iter().all(|other| other.promises() <= best));
+            }
+            for (force, effort) in forces.iter().zip(&efforts) {
+                prop_assert_eq!(force.is_some(), effort.is_some());
+            }
+        }
+
+        #[test]
+        fn a_stronger_or_closer_force_never_does_less(
+            forces in prop::collection::vec(a_force(), 1..8), which in any::<prop::sample::Index>(),
+            more in hundredths(0..300), closer in hundredths(0..101),
+        ) {
+            let number = which.index(forces.len());
+            let mut better = forces.clone();
+            if let Some(force) = &mut better[number] {
+                force.strength += more;
+                force.to_the_goal *= closer;
+            }
+            let before = efforts(&forces)[number].map(does_more);
+            prop_assert!(efforts(&better)[number].map(does_more) >= before);
+        }
+    }
+
+    /// Every division at the start of the war, on an evening, after some of those who wait behind the front have left.
+    fn an_evening(seed: u64, left: &[u8]) -> Vec<Sector> {
+        let lands = Land::isthmus().iter();
+        let sectors = lands.zip(left).map(|(land, left)| {
+            let mut sector = Sector::at(*land, seed);
+            if *left < 4 {
+                sector.army.sends_on(usize::from(*left) + 1);
+            }
+            sector.steps = PLANS_AT;
+            sector
+        });
+        sectors.collect()
+    }
+
+    fn goes_on(command: &mut HighCommand, now: u64, sectors: &mut [Sector]) {
+        let mut all: Vec<&mut Sector> = sectors.iter_mut().collect();
+        for sector in &mut all {
+            sector.steps = now;
+        }
+        command.goes_on(now, &mut all);
+    }
+
+    /// The player chooses this general above the divisions.
+    fn are_chosen(sectors: &mut [Sector], who: &Chain, is_automatic: bool) {
+        let mut automation = Automation::default();
+        automation.choose(Whom::One(who.clone()), is_automatic);
+        for (number, sector) in sectors.iter_mut().enumerate() {
+            sector.is_automated_as(&automation, number);
+        }
+    }
+
+    fn written(sectors: &[Sector]) -> usize {
+        sectors.iter().map(|it| it.directives.len()).sum()
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 12, ..Default::default() })]
+
+        #[test]
+        fn men_who_march_to_another_division_are_never_lost(
+            seed: u64, left in prop::collection::vec(0..5_u8, 6), evenings in 1..4_u64,
+        ) {
+            let mut sectors = an_evening(seed, &left);
+            let mut command = HighCommand::new(sectors.len(), seed);
+            let men = |sectors: &[Sector]| -> usize {
+                sectors.iter().map(|it| it.army.standing()).sum()
+            };
+            let before = men(&sectors);
+            for evening in 0..evenings {
+                goes_on(&mut command, evening * DAY + PLANS_AT, &mut sectors);
+                prop_assert_eq!(men(&sectors) + command.men_on_the_march(), before);
+            }
+            let last = (evenings - 1) * DAY + PLANS_AT;
+            goes_on(&mut command, last + MARCH + 1, &mut sectors);
+            prop_assert_eq!(command.men_on_the_march(), 0);
+            prop_assert_eq!(men(&sectors), before);
+        }
+
+        /// A manual general takes nothing back and changes nothing for the enemy.
+        #[test]
+        fn generals_who_may_not_plan_write_nothing_and_plan_as_before_later(
+            seed: u64, left in prop::collection::vec(0..5_u8, 6), who: prop::sample::Index, high: bool,
+        ) {
+            let mut sectors = an_evening(seed, &left);
+            let mut command = HighCommand::new(sectors.len(), seed);
+            let mut who = who.get(&sectors).land.chain_above();
+            who.truncate(if high { 1 } else { who.len() });
+            goes_on(&mut command, PLANS_AT, &mut sectors);
+            prop_assert_eq!(written(&sectors), sectors.len());
+            let (mut others, mut silent) = (sectors.clone(), command.clone());
+            are_chosen(&mut others, &who, false);
+            goes_on(&mut command, PLANS_AT + DAY, &mut sectors);
+            goes_on(&mut silent, PLANS_AT + DAY, &mut others);
+            prop_assert_eq!(written(&sectors), 2 * sectors.len());
+            for (silent, sector) in others.iter().zip(&sectors) {
+                // Those under other generals get the same as ever.
+                let is_under = sector.land.chain_above().starts_with(&who);
+                let written = if is_under { 1 } else { 2 };
+                prop_assert_eq!(silent.directives.len(), written);
+                let told = |it: &Sector| Vec::from_iter(it.directives.iter().map(|it| (it.goal, it.arrives_at)));
+                prop_assert_eq!(told(silent), &told(sector)[..written]);
+                prop_assert!(silent.army == sector.army);
+            }
+            are_chosen(&mut others, &who, true);
+            goes_on(&mut command, PLANS_AT + 2 * DAY, &mut sectors);
+            goes_on(&mut silent, PLANS_AT + 2 * DAY, &mut others);
+            for (silent, sector) in others.iter().zip(&sectors) {
+                let last = |it: &Sector| it.directives.last().map(|it| (it.goal, it.arrives_at));
+                prop_assert_eq!(last(silent), last(sector));
+            }
+        }
+
+        #[test]
+        fn generals_plan_in_the_evening_only(seed: u64, minute in 0..24 * 60_u64) {
+            let mut sectors = an_evening(seed, &[4; 6]);
+            let mut command = HighCommand::new(sectors.len(), seed);
+            let now = minute * HOUR / 60;
+            goes_on(&mut command, now, &mut sectors);
+            prop_assert_eq!(written(&sectors) > 0, now == PLANS_AT);
+        }
+    }
+}

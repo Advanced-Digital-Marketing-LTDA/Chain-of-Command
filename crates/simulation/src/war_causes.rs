@@ -1,7 +1,7 @@
 //! What the platoon that is fought man by man writes into the trace. None of this changes anything in the
 //! battle.
 
-use crate::battle::Task;
+use crate::battle::{SQUADS, Task};
 use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::own_men::OwnMan;
@@ -57,6 +57,12 @@ impl War {
             why = self.trace.why_all(rests.into_iter().chain([Thing::Day]));
         }
         let knows_them = self.trace.knows_the_squads();
+        if !knows_them {
+            // A reserve that comes now isn't the one that came to an earlier battle.
+            for number in self.battle.squads()..=SQUADS {
+                self.trace.forgets(self.trace.squad(number));
+            }
+        }
         for number in 0..self.battle.squads() {
             let (who, shape) = (self.trace.squad(number), squad(&self.battle, number));
             if !knows_them {
@@ -560,6 +566,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::battle::MEN_IN_THE_RESERVE;
+    use crate::random::SeededRandom;
     use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
 
     const US: Who = Who::Platoon(0, 0);
@@ -605,6 +613,29 @@ mod tests {
         assert!(matches!(event.what, What::Fares { from, men: -1, .. } if from.men == men));
         assert_eq!(event.causes, [fight, shell]);
         assert_eq!(war.trace.why(Thing::Blows), [id]);
+    }
+
+    proptest! {
+        #[test]
+        fn a_reserve_is_new_whoever_was_the_reserve_in_an_earlier_battle(
+            men in 0..=MEN_IN_THE_RESERVE,
+            morale in 0.0..100.0_f32,
+            seed: u64,
+        ) {
+            let mut war = war();
+            let reserve = war.trace.squad(SQUADS);
+            war.trace.knows(reserve, Shape { men, tanks: 0, morale });
+            war.trace.squads_are_new();
+            war.squads_fare(&[]);
+            let id = cause(&mut war, Thing::Reserve(US));
+            let came = war.battle.reserve_arrives(&mut SeededRandom::new(seed));
+            war.squads_fare(&[id]);
+            let (_, event) = last(&war);
+            prop_assert_eq!((event.who, &event.causes), (reserve, &vec![id]));
+            let is_new = matches!(event.what, What::Fares { from, men, .. }
+                if from == Shape::default() && men == came as i32);
+            prop_assert!(is_new, "{:?}", event.what);
+        }
     }
 
     #[test]
@@ -687,7 +718,7 @@ mod tests {
             (x, z) in (-20.0..20.0_f32, 1.0..20.0_f32),
         ) {
             let mut war = war();
-            war.takes_up_the_line();
+            war.takes_up_the_line(&[]);
             let why = cause(&mut war, Thing::Order(US));
             for (task, moved) in war.battle.tasks.iter_mut().zip(&moved) {
                 if let (true, Some(there)) = (moved, task.place()) {
@@ -696,11 +727,36 @@ mod tests {
             }
             let told = |war: &War| events(war, |it| matches!(it, What::TellsSquad(_)));
             let before = told(&war).len();
-            war.takes_up_the_line();
+            war.takes_up_the_line(&[]);
             let (id, event) = last(&war);
             let is_told = moved.contains(&true);
             prop_assert_eq!(told(&war).len() - before, usize::from(is_told));
             prop_assert!(!is_told || (told(&war).contains(&id) && event.causes == [why]));
+        }
+
+        /// New men are why squads get as many men as have come, and for nothing that was so before.
+        #[test]
+        fn squads_change_by_new_men_only_as_much_as_there_are_new_men(
+            seed in 0..64_u64, fallen in proptest::collection::vec(0..4_usize, 4), men in 1..10_usize,
+        ) {
+            let mut front = crate::Front::new(seed);
+            let war = &mut front.war;
+            war.squads_fare(&[]);
+            for (squad, fallen) in fallen.into_iter().enumerate() {
+                let its = war.battle.fighters.iter_mut();
+                let its = its.filter(|man| man.role == Role::Finn(squad) && !man.fallen);
+                its.take(fallen).for_each(|man| man.fallen = true);
+            }
+            war.new_men_arrive(men);
+            let came = events(war, |it| matches!(it, What::IsSupplied { .. }));
+            let gets = war.trace.all().filter(|(_, it)| it.causes.contains(&came[0]));
+            let gets = gets.map(|(_, it)| match it.what {
+                What::Fares { men, .. } => men,
+                _ => 0,
+            });
+            let gets: Vec<_> = gets.collect();
+            prop_assert!(gets.iter().all(|men| *men > 0), "{:?}", gets);
+            prop_assert_eq!(gets.iter().sum::<i32>(), men as i32);
         }
 
         /// Whoever leads a squad answers for it if it runs, and for no other.

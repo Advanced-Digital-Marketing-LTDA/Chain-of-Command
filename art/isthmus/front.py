@@ -3,7 +3,7 @@
 import json
 import numpy as np, cv2
 from grid import *
-from hand import LINE, BEHIND, SUMMA
+from hand import LINE, BEHIND, FURTHER_BACK, SUMMA
 from skimage.graph import route_through_array
 from scipy.ndimage import distance_transform_edt
 
@@ -57,7 +57,7 @@ def way(p):
 
 
 out = {}
-for k, v in {**LINE, **BEHIND}.items():
+for k, v in {**LINE, **BEHIND, **FURTHER_BACK}.items():
     l, wet, km = way(v)
     out[k] = l
     print(k, len(l), "points", round(km, 1), "km, over water", round(float(wet), 2))

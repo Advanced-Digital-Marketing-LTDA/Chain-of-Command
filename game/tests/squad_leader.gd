@@ -136,6 +136,7 @@ func play() -> void:
 	var small: SituationMap = game.get_node("LeaderScreen")._small_map
 	await frames(2)
 	check(small._marks.size() == 1 and small._marks[0].platoons.size() == war.units()[war.own_platoon().x].platoons.size() - 1, "their map shows the rest of the company")
+	check(small._marks[0].located_at.size() == small._marks[0].platoons.size(), "every platoon on it fades by its own news")
 	check(_shows_everyone(small), "all of it")
 	check(small._enemies == war.enemies_known_here() and small._points.is_empty(), "and the enemies whom it reported")
 	check(small._tank_guns == war.tank_guns_here(), "and the anti-tank gun next to it")

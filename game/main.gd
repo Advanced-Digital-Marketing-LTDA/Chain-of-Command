@@ -29,6 +29,7 @@ const ALERTS: Dictionary[String, String] = {
 	"radio_recovered": "The radio works again.",
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
+	"directed": "Your division has a new Order from above.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press N.",
 	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
 	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
@@ -37,7 +38,6 @@ const ALERTS: Dictionary[String, String] = {
 	"leader_fell": "You have been hit. Your men fight on without you. Press Tab to become someone else.",
 	"platoon_leader_fell": "The Platoon Leader has fallen. A sergeant leads the platoon now.",
 	"help_arrived": "The Platoon Leader has sent more men to your squad.",
-	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
 	"halt": "“Halt! Get back here!” Turn back, or they shoot.",
 	"job_given": "Your Squad Leader sends you on a job.",
@@ -63,6 +63,7 @@ const SOLDIER_ALERTS: Dictionary[String, String] = {
 const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_E, KEY_F, KEY_G, KEY_N, KEY_O, KEY_Q, KEY_T]
 const REPLACED := "%s You are the nearest %s now, with no Skills and no experience. Your squads trust you a little less than the leader before you."
 const REPLACED_SOLDIER := "%s You are the nearest soldier now, with no Skills and no experience."
+const REPLACED_GENERAL := "%s You are the officer who takes over the division, with little Skill and no Standing of your own."
 ## What the player hears once they have fallen, by what hit them.
 const FELL: Dictionary[String, String] = {
 	"replaced": "You have fallen.",
@@ -156,6 +157,7 @@ var _snow := FallingSnow.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
 var _causes := CausesScreen.new()
+var _automation := AutomationScreen.new()
 ## Nothing unless the player walks over the Isthmus.
 var _isthmus: IsthmusView
 
@@ -194,6 +196,7 @@ func _ready() -> void:
 	add_child(_snow)
 	add_child(_sounds)
 	add_child(_causes)
+	add_child(_automation)
 	_eyes.sounded.connect(_sounds.play_own)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
@@ -201,6 +204,7 @@ func _ready() -> void:
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
 	_hud.causes_pressed.connect(show_causes)
+	_hud.automation_pressed.connect(show_automation)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_on_the_isthmus)
 	_post_choice.walks.connect(walk_the_isthmus)
@@ -227,7 +231,7 @@ func _process(delta: float) -> void:
 		_hud.show_clock(IsthmusView.TIME, _isthmus.speed, _isthmus.is_paused)
 	if war == null:
 		return
-	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible)
+	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible and not _automation.visible)
 	if _in_first_person():
 		_lead_in_person()
 	elif not war.is_general():
@@ -254,6 +258,9 @@ func _process(delta: float) -> void:
 func _announce(alert: String) -> void:
 	if alert == "point_lost":
 		_hud.announce(WarText.points_lost(war.points_lost()))
+		return
+	if alert == "trouble_reported":
+		_hud.announce(WarText.troubles(war.troubles()))
 		return
 	if alert == "told_to_fire":
 		_hud.announce(WarText.told_to_fire(war.duty()))
@@ -414,7 +421,9 @@ func _start_over(why: String) -> void:
 	if war.post() in ["squad_leader", "soldier"]:
 		_squad = war.own_squad()
 	_begin()
-	if war.post() == "soldier":
+	if war.is_general():
+		_hud.announce(REPLACED_GENERAL % why)
+	elif war.post() == "soldier":
 		_hud.announce(REPLACED_SOLDIER % why)
 	else:
 		_hud.announce(REPLACED % [why, LEADERS[war.post()]])
@@ -481,6 +490,12 @@ func show_causes() -> void:
 		_causes.open(war)
 
 
+## Who acts by themselves. Time stands still meanwhile.
+func show_automation() -> void:
+	if war != null:
+		_automation.open(war)
+
+
 func save_war() -> void:
 	if war == null:
 		return
@@ -528,9 +543,15 @@ func _press(key: Key) -> void:
 		if key in [KEY_F6, KEY_ESCAPE]:
 			_causes.close()
 		return
+	if _automation.visible:
+		if key in [KEY_F7, KEY_ESCAPE]:
+			_automation.close()
+		return
 	match key:
 		KEY_F6:
 			show_causes()
+		KEY_F7:
+			show_automation()
 		KEY_SPACE:
 			toggle_pause()
 		KEY_EQUAL, KEY_KP_ADD:

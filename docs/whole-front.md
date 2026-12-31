@@ -19,7 +19,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 - **Army General:** splits the front between corps, and picks where the main effort goes.
 - **Supreme Commander:** splits men, Supply and aircraft between armies, and decides on big retreats. In later, larger Wars they manage several fronts.
 - AI generals follow the same rules as company commanders today: they obey, refuse and lie. Their skill and Temperament follow the real person.
-- The player can [turn off the planning](command-levels.md#automation) of the generals above the divisions.
+- The player can make [anyone automatic or manual](command-levels.md#automation), from the generals above the divisions down to a squad.
 - Generals change on the dates when they really did. [Step 6](winter-war-plan.md#6-the-war-on-the-isthmus) says who follows one who dies earlier.
 - Any general up to the Supreme Commander can be removed. The successor in the same Post starts from zero. Nobody can remove the Supreme Commander until the Leader is in the game.
 
@@ -40,6 +40,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 - The number of flights is the historical one. Finland flew [about 5,900 combat sorties, and the Soviets 83,000 to 100,000](https://www.oocities.org/finnmilpge/fmp_faf_statistics39_40.html), 63% of them over the Isthmus. Over the 105 days of the war, that is about 57 a day against 800 to 950.
 - Weather, daylight and the general's Standing decide which Air Missions are accepted. Every refusal gives a reason.
 - From above and in first person, the player sees aircraft fly by and drop bombs.
+- An aircraft that flies over a unit spots it, friend or enemy. The [Situation Map](situation-map.md#commanding) then shows where it is, like for a unit that other Finns see.
 
 ## Anti-aircraft guns
 

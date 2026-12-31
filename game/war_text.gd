@@ -255,6 +255,11 @@ static func number_of(unit: int) -> int:
 
 
 ## A general with his skill, such as "Selim Isakson, 5th Division, skill 70%".
+## Who judges the general that the player is.
+static func superior() -> String:
+	return "the generals above you" if is_the_isthmus else "the Supreme Commander"
+
+
 static func commander(who: Dictionary) -> String:
 	return "%s, %s, skill %d%%" % [who.name, who.leads, who.skill]
 
@@ -477,6 +482,33 @@ static func whole_front(war: WarSession) -> String:
 	var points := war.strategic_points()
 	var held := points.filter(func(point: Dictionary) -> bool: return point.held_by == "finns").size()
 	return "The Finns hold %d of %d Strategic Points" % [held, points.size()]
+
+
+## What the division was told from above, such as "Hold the main line, because the line can be held."
+static func from_above(order: Dictionary) -> String:
+	return "%s, because %s." % [goal(order), order.reason]
+
+
+## Such as "Hold the main line".
+static func goal(order: Dictionary) -> String:
+	var told: String = order.goal
+	if "to" in order:
+		told = told.format({"place": where(order.to)})
+	return told[0].to_upper() + told.substr(1)
+
+
+## How an Order from above turned out, and what that did to the Standing of the general.
+static func judged(order: Dictionary) -> String:
+	var did := "you obeyed" if order.was_obeyed else "you did something else"
+	return "%s: %s, and it went %s. Standing %+d." % [goal(order), did, "well" if order.went_well else "badly", order.standing]
+
+
+## What is wrong at which companies, as their Reports have just told.
+static func troubles(told: Array[Dictionary]) -> String:
+	var lines: PackedStringArray = []
+	for trouble in told:
+		lines.append("The %s: %s." % [units[trouble.unit], CLAIMS[trouble.claim]])
+	return " ".join(lines)
 
 
 ## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."

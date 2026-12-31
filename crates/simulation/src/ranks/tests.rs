@@ -1143,9 +1143,10 @@ proptest! {
     #[test]
     fn those_who_attack_next_come_to_where_they_set_out_in_time(
         (metres, right) in (20.0..400.0f32, -100.0..100.0f32),
-        (barrage, stays) in (any::<bool>(), prop::bool::weighted(0.2)),
-        seconds in 1u64..600,
-        (attacks, follows) in any::<(bool, bool)>(),
+        (barrage, stays) in (any::<bool>(), prop::bool::weighted(0.1)),
+        // They are on their way in most of the cases.
+        seconds in prop_oneof![3 => 1u64..60, 1 => 1u64..600],
+        (attacks, follows) in (prop::bool::weighted(0.9), any::<bool>()),
     ) {
         let mut front = with_soviets(metres, 50);
         let at = front.site.point(Spot::new(right, front.site.spot(front.site.line()).z - metres));

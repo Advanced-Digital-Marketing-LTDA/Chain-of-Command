@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::PLATOON;
-use crate::day::HOUR;
+use crate::day::{DAY, HOUR};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::soviets::advance;
 use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Priority, RUNS_SHORT_BELOW};
@@ -43,8 +43,8 @@ const EACH_SLOWS: f32 = 0.5;
 const FULL_AFTER: u64 = steps_in(30 * 60);
 const ON_A_ROAD: f32 = 60.0;
 
-/// The Staff writes about its Supply this often.
-const WRITES_EVERY: u64 = 6 * HOUR;
+/// When the Staff writes about its Supply, every day.
+const WRITES_AT: u64 = 6 * HOUR;
 
 /// Shells that the guns of each side keep beside them, Finns first.
 const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
@@ -733,7 +733,7 @@ impl Sector {
         for side in [Side::Finns, Side::Soviets] {
             self.sends_trucks(side);
         }
-        if self.steps.is_multiple_of(WRITES_EVERY) {
+        if self.steps % DAY == WRITES_AT {
             self.writes_a_supply_report();
         }
     }

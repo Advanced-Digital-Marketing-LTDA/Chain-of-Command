@@ -44,6 +44,10 @@ _Avoid_: Battlefield, map, front, arena, expansion
 The part of the front that a Division General commands now, with its Units, their artillery and the ground they are on. It moves with the division when the front moves. A whole front is many of them [side by side](docs/sectors.md).
 _Avoid_: Zone, region, area
 
+**Line**:
+One of the places where a division can make a stand, one behind the other: the lines of its covering group, the main line, and for most divisions an intermediate and a rear one. The generals above order which one it holds.
+_Avoid_: Position, phase line, fallback
+
 **Unit**:
 A company of six platoons that a Division General commands as one. Its commander leads it without the player, and has their own Temperament, Standing, Trust and Fear.
 _Avoid_: Group, army, squad

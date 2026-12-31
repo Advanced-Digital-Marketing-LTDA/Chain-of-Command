@@ -33,6 +33,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 | F5 | Save |
 | F9 | Load, but not an earlier save of a war in which death is permanent |
 | F6 | Show everything that has happened, and why |
+| F7 | Choose who acts by themselves, and who only does what you tell them |
 
 In a big battle the computer may not keep up with a high speed. The War then goes slower than the speed shown, and the game stays smooth.
 
