@@ -123,6 +123,39 @@ The player looks at a place and presses a key. The keys match the Platoon Leader
 
 The distances are worked out from a [table of voice levels](https://engineeringtoolbox.com/voice-level-d_938.html): a shout is 60 dB at 7.3 metres and loses 6 dB each time the distance doubles. Silence is taken as 35 dB.
 
+## The Soldier
+
+The player can be any living man of any squad, except its leader and the radio man. Tab goes on to the Soldier after the Squad Leader, in the same squad. A soldier commands nobody and sends no Reports, so the keys for that do nothing. Whoever falls is another soldier at once.
+
+**Orders and jobs**
+
+- The Squad Leader's Order is the squad's: hold here, go there, attack, follow, keep down or hold fire. The screen shows it and says so when it changes.
+- The Squad Leader also sends single men off: with a message to the Platoon Leader, for rounds 25 metres behind the Platoon Leader, or after a tank within 150 metres. The rounds fill the pockets of the whole squad.
+- In a fight, the Squad Leader looks for someone every 3 to 8 minutes. In quiet hours it is every 1 to 3 hours.
+- The worse the player's Standing, the more often the job is theirs: always at 0, and one time in ten at 100. In a fight, only someone below 40 is sent with messages or for rounds.
+- A job has to be done in the time it takes at 1.5 metres a second there and back, plus 2 minutes.
+
+**Standing**
+
+| What the soldier did | Standing |
+| --- | --- |
+| Did a job | +5 |
+| Didn't do a job in time | -10 |
+| Was more than 40 metres from the squad for a minute, without a job | -5 |
+| Ran from the enemy | -20, once a day |
+| A day without any of these three faults | +5 |
+
+At night, a day with a fault is punished if Standing is below 40. The punishment is a warning. Whoever ran can be executed instead, and the lower the Standing, the likelier it is.
+
+A player who becomes someone else and then this soldier again on the same day still has his job and all that he has done. At night he is judged for that day, whoever the player is by then.
+
+**Running away**
+
+- During an attack, a man runs alone once he is 20 metres farther back than the rest of his squad, without a job.
+- Whoever sees him shouts. He has 5 seconds to turn back. After that, his own squad and everyone else close enough to see him shoot at him, until he turns back.
+- The same goes for the AI's men, on the Finnish side. The better a man's Morale, the likelier the shout stops him.
+- When the whole squad has run, nobody shoots at them.
+
 ## Runners you can see
 
 Runners are real men who run across the Battlefield: from Headquarters to the platoons, from a platoon to its squads, and back. The player sees them come and go, and sees when one is killed.

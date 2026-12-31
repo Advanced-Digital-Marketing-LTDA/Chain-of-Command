@@ -631,7 +631,9 @@ impl WarSession {
     #[func]
     fn verdict(&self) -> VarDictionary {
         let verdict = match self.session.post() {
-            Post::PlatoonLeader | Post::SquadLeader => self.session.war().player_verdict(),
+            Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
+                self.session.war().player_verdict()
+            }
             Post::BranchGeneral => self.session.sector().verdict(),
         };
         let Some(verdict) = verdict else {
@@ -745,20 +747,28 @@ impl WarSession {
             Deed::Improvised => "improvised",
             Deed::RefusedOpenly => "refused_openly",
             Deed::DisobeyedInSecret => "disobeyed_in_secret",
+            Deed::Ran => "ran",
+            Deed::Wandered => "wandered",
         };
-        vdict! {
+        let mut described = vdict! {
             "deed" => deed,
             "reason_served" => roll_call.reason_served,
             "lies" => count(roll_call.lies),
             "ignored_demands" => count(roll_call.ignored_demands),
+        };
+        if let Some(soldier) = self.session.war().soldier_post() {
+            let day = soldier.day();
+            described.set("jobs_done", count(day.done));
+            described.set("jobs_missed", count(day.dodged));
         }
+        described
     }
 
     /// How the day ended: held, overrun or given_up. Nothing while the fight goes on.
     #[func]
     fn ending(&self) -> GString {
         let ending = match self.session.post() {
-            Post::PlatoonLeader | Post::SquadLeader => self.session.war().ending(),
+            Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => self.session.war().ending(),
             Post::BranchGeneral => self.session.sector().ending(),
         };
         let name = match ending {
@@ -816,14 +826,16 @@ impl WarSession {
 impl WarSession {
     fn relations_now(&self) -> &Relations {
         match self.session.post() {
-            Post::PlatoonLeader | Post::SquadLeader => self.session.war().player_relations(),
+            Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
+                self.session.war().player_relations()
+            }
             Post::BranchGeneral => self.session.sector().relations(),
         }
     }
 
     fn steps(&self) -> u64 {
         match self.session.post() {
-            Post::PlatoonLeader | Post::SquadLeader => self.session.war().steps(),
+            Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => self.session.war().steps(),
             Post::BranchGeneral => self.session.sector().steps(),
         }
     }
@@ -831,7 +843,9 @@ impl WarSession {
     /// Local time after this many steps of the day, in seconds from 1970.
     fn time_at(&self, steps: u64) -> i64 {
         match self.session.post() {
-            Post::PlatoonLeader | Post::SquadLeader => self.session.war().unix_time_at(steps),
+            Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
+                self.session.war().unix_time_at(steps)
+            }
             Post::BranchGeneral => self.session.sector().unix_time_at(steps),
         }
     }
@@ -944,6 +958,11 @@ fn alert_name(alert: Alert) -> GString {
         Alert::NewMenArrived => "new_men_arrived",
         Alert::ReportArrived => "report_arrived",
         Alert::BattleOver => "battle_over",
+        Alert::Halt => "halt",
+        Alert::JobGiven => "job_given",
+        Alert::JobDone => "job_done",
+        Alert::JobMissed => "job_missed",
+        Alert::GetBack => "get_back",
     };
     name.into()
 }

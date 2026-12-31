@@ -69,7 +69,7 @@ var _marked: Array[Vector2i] = []
 var _for_a_company: Array[Control] = []
 ## The buttons that lead the chosen platoon, and then each of its squads.
 var _lead: Array[Button] = []
-var _leads: HBoxContainer
+var _leads: VBoxContainer
 ## The task whose place is picked next on the map, or nothing.
 var _picking := ""
 
@@ -184,12 +184,17 @@ func _build_unit(side: VBoxContainer) -> void:
 		punish.add_child(button)
 	side.add_child(punish)
 	_for_a_company.append_array([_record, _regard, _engineers, _radio, punish])
-	_leads = HBoxContainer.new()
-	_lead.append(Ui.button("Lead this platoon", _take.bind("platoon_leader", 0)))
+	_leads = VBoxContainer.new()
+	var as_leader := HBoxContainer.new()
+	_offer(as_leader, "Lead this platoon", "platoon_leader", 0)
 	for squad in SQUADS:
-		_lead.append(Ui.button("Squad %d" % (squad + 1), _take.bind("squad_leader", squad)))
-	for button in _lead:
-		_leads.add_child(button)
+		_offer(as_leader, "Squad %d" % (squad + 1), "squad_leader", squad)
+	_leads.add_child(as_leader)
+	var as_soldier := HBoxContainer.new()
+	as_soldier.add_child(Ui.label("Be a soldier in"))
+	for squad in SQUADS:
+		_offer(as_soldier, "Squad %d" % (squad + 1), "soldier", squad)
+	_leads.add_child(as_soldier)
 	side.add_child(_leads)
 	_prompt = Ui.paragraph("", SIDE_WIDTH)
 	_prompt.add_theme_color_override("font_color", SituationMap.CHOSEN)
@@ -262,6 +267,15 @@ func _name_of_the_chosen() -> String:
 		Level.PLATOON:
 			return "%s of the %s" % [WarText.PLATOONS[_platoon], WarText.UNITS[_chosen]]
 	return WarText.UNITS[_chosen]
+
+
+## A button that makes the player this, in the chosen platoon.
+func _offer(row: HBoxContainer, its_name: String, post: String, squad: int) -> void:
+	var button := Ui.button(its_name, _take.bind(post, squad))
+	button.set_meta("post", post)
+	button.set_meta("squad", squad)
+	row.add_child(button)
+	_lead.append(button)
 
 
 func _take(post: String, squad: int) -> void:
@@ -413,9 +427,8 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	for priority in _priorities:
 		var has_it := func(company: int) -> bool: return units[company].priority == priority
 		_priorities[priority].set_pressed_no_signal(_companies().all(has_it))
-	for index in _lead.size():
-		var post := "squad_leader" if index else "platoon_leader"
-		_lead[index].disabled = not _war.can_take(post, Vector2i(_chosen, _platoon), maxi(index - 1, 0))
+	for button in _lead:
+		button.disabled = not _war.can_take(button.get_meta("post"), Vector2i(_chosen, _platoon), button.get_meta("squad"))
 	_place_buttons["withdraw_to"].visible = _level != Level.PLATOON
 	_place_buttons["defend"].text = WarText.UNIT_TASKS["send_platoon" if _level == Level.PLATOON else "defend"]
 	var platoons: Array[Vector2i] = unit.platoons

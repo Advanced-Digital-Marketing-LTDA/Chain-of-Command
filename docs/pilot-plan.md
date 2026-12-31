@@ -176,7 +176,7 @@ Andrew plays the Division General, the Platoon Leader and the Squad Leader from 
 
 ## Later: tactics by skill on the ground
 
-**Plan only for soldiers.** Generals, platoons and [squads](skill-and-experience.md#squad-leaders) are built. [The Situation Map and the Sector](situation-map.md) lists the tactics of the first two.
+**Built** for generals, platoons, [squads](skill-and-experience.md#squad-leaders) and [soldiers](skill-and-experience.md#tactics-of-a-soldier). [The Situation Map and the Sector](situation-map.md) lists the tactics of the first two.
 
 The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
 

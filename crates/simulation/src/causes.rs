@@ -1207,6 +1207,28 @@ mod tests {
         }
 
         #[test]
+        fn men_lost_before_the_player_takes_a_platoon_over_were_lost_in_its_fight(
+            unit in 0..9_usize,
+            index in 0..PLATOONS,
+            men in 2..30_usize,
+            lost in 0..30_usize,
+        ) {
+            let mut sector = sector();
+            let which = (unit, index);
+            sector.units[unit].platoons[index].men = men;
+            sector.platoon_fares(which, &[]);
+            let fight = cause(&mut sector, Thing::Fight(who(which)));
+            let known = sector.trace.len();
+            sector.units[unit].platoons[index].men = men - lost.min(men - 1);
+            let at = sector.platoon(which).at;
+            sector.take_by_hand(which, at);
+            let new = sector.trace.all().skip(known);
+            let fared: Vec<_> = new.filter(|(_, it)| matches!(it.what, What::Fares { .. })).collect();
+            prop_assert_eq!(fared.len(), usize::from(lost > 0));
+            prop_assert!(fared.iter().all(|(_, it)| it.causes == [fight]));
+        }
+
+        #[test]
         fn a_platoon_that_runs_from_its_line_blames_only_soviets_who_could_hit_it(
             metres in 0..(2 * IN_REACH as u32),
         ) {

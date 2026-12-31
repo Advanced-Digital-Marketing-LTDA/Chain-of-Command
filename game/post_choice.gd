@@ -17,10 +17,12 @@ func _ready() -> void:
 	var stack := Ui.panel(self, Control.PRESET_CENTER)
 	stack.add_child(Ui.label("Summa, 17 December 1939", &"TitleLabel"))
 	stack.add_child(Ui.paragraph("The Soviet attack on the Finnish line begins today and lasts six days. Choose your Post.", TEXT_WIDTH))
+	stack.add_child(Ui.button("Soldier", _choose.bind("soldier")))
+	stack.add_child(Ui.paragraph("Fight in first person as one man of a squad. Your Squad Leader gives you Orders and jobs. Run from the enemy alone, and your own side shouts, then shoots.", TEXT_WIDTH, &"QuietLabel"))
 	stack.add_child(Ui.button("Squad Leader", _choose.bind("squad_leader")))
 	stack.add_child(Ui.paragraph("Fight in first person with a Finnish M/27 rifle, and lead one squad of that platoon. The Platoon Leader shouts your Orders, or sends a Runner.", TEXT_WIDTH, &"QuietLabel"))
 	stack.add_child(Ui.button("Platoon Leader", _choose.bind("platoon_leader")))
-	stack.add_child(Ui.paragraph("Lead 38 men, from the tree line to anywhere on the map. Obey the Order you were given, improvise, or refuse. You can switch between the three Posts at any time.", TEXT_WIDTH, &"QuietLabel"))
+	stack.add_child(Ui.paragraph("Lead 38 men, from the tree line to anywhere on the map. Obey the Order you were given, improvise, or refuse. You can switch between the four Posts at any time.", TEXT_WIDTH, &"QuietLabel"))
 	stack.add_child(Ui.button("Branch General", _choose.bind("general")))
 	stack.add_child(Ui.paragraph("Command the sector around that platoon from the map: six companies, their reserves and the guns. You see only Reports, which can be late, wrong or lost.", TEXT_WIDTH, &"QuietLabel"))
 	_reloads.text = "Allow free reloading"
