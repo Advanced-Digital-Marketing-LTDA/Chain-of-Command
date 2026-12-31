@@ -382,10 +382,15 @@ proptest! {
         let goes = way_around(ground(), from, to);
         if metres < 1.0 || is_clear(ground(), from, to) {
             prop_assert_eq!(goes, to);
-        } else if goes != to {
-            let (on, aside) = seen_along(bearing, to, goes);
-            prop_assert!(on.abs() < 0.01 && aside.abs() <= metres + 0.01);
-            prop_assert!(is_clear(ground(), from, goes));
+            return Ok(());
+        }
+        let (on, aside) = seen_along(bearing, to, goes);
+        prop_assert!(on.abs() < 0.01 && aside.abs() <= metres + 0.01);
+        prop_assert!(goes == to || is_clear(ground(), from, goes));
+        // Either side is as good, so nothing closer was free on the other one.
+        let limit = if goes == to { metres } else { aside.abs() - 0.01 };
+        for other in ASIDE.iter().filter(|it| it.abs() < limit).flat_map(|it| [*it, -*it]) {
+            prop_assert!(!is_clear(ground(), from, beside(to, bearing, 0.0, other)));
         }
     }
 
@@ -590,6 +595,12 @@ proptest! {
     /// Numbers that men get are spread evenly, whoever they are for.
     #[test]
     fn everyone_gets_a_number_that_tells_nothing_about_the_next(one in 0..100_000_usize) {
+        let is_shared = |other: &usize| {
+            let near = [own(one + 1, other - 1), own(one + 1, *other), own(one, other + 1)];
+            near.contains(&own(one, *other))
+        };
+        // Two can have the same one by chance, but no more than that.
+        prop_assert!((1..50).filter(is_shared).count() < 5);
         const EACH: usize = 200;
         let all: Vec<f32> = (0..10 * EACH).map(|other| own(one, other)).collect();
         let mut tenths = [0; 10];
