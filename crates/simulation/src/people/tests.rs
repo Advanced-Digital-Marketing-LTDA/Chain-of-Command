@@ -3,6 +3,7 @@ use proptest::prelude::*;
 use super::*;
 use crate::morale::Morale;
 use crate::nerves::Nerves;
+use crate::tank::Tank;
 use crate::{Front, Seat, SeededRandom};
 
 /// Everyone starts so far from the next one that two of them never meet, in metres.
@@ -368,5 +369,34 @@ proptest! {
         front.names_everyone();
         let events = front.take_events();
         prop_assert_eq!(watch.look(1, &mine(&front), &events), vec![]);
+    }
+
+    /// A tank can be seen in its fight until it has driven away, and only a destroyed one has fallen.
+    #[test]
+    fn a_tank_is_there_until_it_has_driven_away(
+        seed: u64,
+        states in prop::collection::vec(prop::sample::select(vec![
+            TankState::Attacking,
+            TankState::Returning,
+            TankState::Destroyed,
+            TankState::Gone,
+        ]), 0..6),
+    ) {
+        let mut front = Front::new(seed);
+        front.war.battle.tanks = states
+            .iter()
+            .map(|state| {
+                let mut tank = Tank::new(0.0, 0);
+                tank.state = *state;
+                tank
+            })
+            .collect();
+        front.names_everyone();
+        let all = front.everyone();
+        for tank in &front.war.battle.tanks {
+            let seen: Vec<bool> = all.iter().filter(|it| it.person == tank.person).map(|it| it.fallen).collect();
+            let falls = vec![tank.state == TankState::Destroyed];
+            prop_assert_eq!(seen, if tank.state == TankState::Gone { vec![] } else { falls });
+        }
     }
 }

@@ -248,7 +248,7 @@ def run(folder, machine, out):
     started = now()
     code = subprocess.run(command, env={**os.environ, "NEXTEST_PROFILE": "mutants"}).returncode
     (out / "mutants.out").mkdir(parents=True, exist_ok=True)
-    save(out / "mutants.out" / "ran.json", {"started": started, "ended": now()})
+    save(out / "mutants.out" / "ran.json", {"machine": machine, "started": started, "ended": now()})
     return 0 if code in JUDGED_LATER else code
 
 
@@ -268,12 +268,13 @@ def collect(folder, results, run):
     rows, caught_by = [], {}
     for path in sorted(results.rglob("outcomes.json")):
         ran = load(path.parent / "ran.json")
+        share = planned["shares"][ran.pop("machine")]
         for outcome in load(path)["outcomes"]:
             if outcome["scenario"] == "Baseline":
                 continue
             name, result = outcome["scenario"]["Mutant"]["name"], OUTCOMES[outcome["summary"]]
-            # One that shares its line with a planned one.
-            if ": delete field " in name and name not in planned["keys"]:
+            # One that shares its line with one of this machine. Another machine may test it.
+            if ": delete field " in name and name not in share:
                 continue
             if result == "caught":
                 test = what_caught((path.parent / outcome["log_path"]).read_text())

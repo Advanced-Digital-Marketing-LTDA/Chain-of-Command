@@ -24,7 +24,7 @@ seeds = st.integers()
 results = st.sampled_from(sorted(mutants.OUTCOMES))
 FILES = ("people", "ranks", "bullet", "supply")
 functions = st.sampled_from(["own", "Battle::move_everyone", "Supply::arrives", "Point::towards"])
-changes = st.sampled_from(["replace + with -", "replace < with <=", "delete !"])
+changes = st.sampled_from(["replace + with -", "replace < with <=", "delete !", "delete field at"])
 
 
 @st.composite
@@ -92,7 +92,7 @@ def record(shares, results_of, slow=()):
         part = out / f"mutants-{machine}"
         (part / "log").mkdir(parents=True, exist_ok=True)
         planned = mutants.load("plan/plan.json")["planned_at"]
-        mutants.save(part / "ran.json", {"started": planned, "ended": mutants.now()})
+        mutants.save(part / "ran.json", {"machine": machine, "started": planned, "ended": mutants.now()})
         outcomes = [{"scenario": "Baseline", "summary": "Success"}]
         for number, name in enumerate(name for name in share if name in results_of):
             (part / f"log/{number}.log").write_text(log("TIMEOUT" if name in slow else "FAIL"))
@@ -326,6 +326,27 @@ class Score(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertEqual(summary["verdict"], "INCOMPLETE")
         self.assertEqual({p["id"] for p in summary["problems"] if p["kind"] == "missing break"}, lost)
+
+    @settings(max_examples=30, deadline=None)
+    @given(finished_runs(least=12), st.data())
+    def test_a_field_that_other_machines_delete_as_well_counts_once(self, made, data):
+        plan, outcome = made
+        fields = [name for name in plan["every"] if ": delete field " in name]
+        assume(fields)
+        seen = []
+        for repeats in (False, True):
+            with a_run(plan) as (folder, shares):
+                out = record(shares, outcome)
+                machine = data.draw(st.integers(0, len(shares) - 1))
+                again = [name for name in fields if name not in shares[machine]] if repeats else []
+                path = out / f"mutants-{machine}" / "outcomes.json"
+                more = [{"scenario": {"Mutant": {"name": name}}, "summary": data.draw(results), "log_path": "log/more.log"}
+                        for name in again]
+                (path.parent / "log/more.log").write_text(log("FAIL"))
+                mutants.save(path, {"outcomes": mutants.load(path)["outcomes"] + more})
+                code, summary = judged(folder, out)
+                seen.append((code, summary["verdict"], summary.get("strict_score"), mutants.load(mutants.CAUGHT_BY)))
+        self.assertEqual(*seen)
 
     @settings(max_examples=30, deadline=None)
     @given(finished_runs(least=1))
