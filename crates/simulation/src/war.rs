@@ -504,19 +504,24 @@ impl War {
         self.takes_over_from_the_ai();
     }
 
-    /// The player is only this man of a squad from now on, and the AI everyone else.
+    /// The player is only this man of a squad from now on, and the AI everyone else. If they have been him
+    /// before on this day, what he has done today still counts.
     pub(crate) fn is_followed_by_a_soldier(
         &mut self,
         (squad, number): (usize, usize),
         relations: Relations,
         before: Option<(Skills, f32)>,
+        today: Option<SoldierPost>,
     ) {
         // He is theirs before anyone takes over the platoon, so that it isn't him.
         self.battle.is_a_soldier(squad, number, before);
         if self.battle.leader().fallen {
             self.a_sergeant_takes_over();
         }
-        let soldier = SoldierPost::new(relations, self.steps, &mut self.random);
+        let soldier = match today {
+            Some(today) => today.goes_on(&mut self.battle),
+            None => SoldierPost::new(relations, self.steps, &mut self.random),
+        };
         (self.squad_post, self.soldier) = (None, Some(soldier));
         self.post = Post::Soldier;
         self.takes_over_from_the_ai();
@@ -559,6 +564,11 @@ impl War {
     /// The player as a soldier, while they are one.
     pub fn soldier_post(&self) -> Option<&SoldierPost> {
         self.soldier.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn soldier_mut(&mut self) -> &mut SoldierPost {
+        self.soldier.as_mut().expect("the player is a soldier")
     }
 
     /// What the Squad Leader wants of a player who is a soldier.
@@ -2135,6 +2145,23 @@ mod tests {
             war.battle.fighters[0].fallen = fell;
             let is_removed = post == Post::PlatoonLeader && harsh >= 3;
             proptest::prop_assert_eq!(war.is_followed_by_a_replacement(), fell || is_removed);
+        }
+
+        #[test]
+        fn a_platoon_that_withdrew_goes_back_once_nobody_is_after_it(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            is_attacked in proptest::prelude::any::<bool>(),
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut war = crate::Front::at_a_post(seed, post).war;
+            war.withdrawn = true;
+            if is_attacked {
+                let soviets = crate::platoon::Attackers::new(20, 0);
+                war.battle.will_be_attacked(war.steps + 1_000, soviets);
+            }
+            war.lead(false);
+            proptest::prop_assert_eq!(war.withdrawn, is_attacked);
         }
     }
 }

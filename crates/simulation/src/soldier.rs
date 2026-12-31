@@ -64,7 +64,7 @@ pub struct SoldierDay {
 }
 
 /// The player as a soldier.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SoldierPost {
     pub(crate) relations: Relations,
     job: Option<Job>,
@@ -72,7 +72,7 @@ pub struct SoldierPost {
     away_since: Option<u64>,
     /// Whether this time away has been counted.
     is_missed: bool,
-    day: SoldierDay,
+    pub(crate) day: SoldierDay,
     pub(crate) verdict: Option<Verdict>,
 }
 
@@ -102,6 +102,21 @@ impl SoldierPost {
             day: SoldierDay::default(),
             verdict: None,
         }
+    }
+
+    /// The player is him again, on the same day. Nobody has missed him meanwhile, and a hunt goes on after
+    /// whichever tank is nearest by now.
+    pub(crate) fn goes_on(mut self, battle: &mut Battle) -> Self {
+        (self.away_since, self.is_missed, self.verdict) = (None, false, None);
+        if let Some(job) = &mut self.job {
+            let player = battle.player();
+            job.charges = player.charges;
+            if job.kind == JobKind::HuntTank {
+                job.to = battle.tank_near(player.spot).unwrap_or(job.to);
+            }
+        }
+        battle.player_is_on_a_job(self.job.is_some());
+        self
     }
 
     pub fn job(&self) -> Option<&Job> {
@@ -771,6 +786,34 @@ mod tests {
             battle.is_led_in_person(SQUAD, None);
             let same_man = battle.player_index() == before;
             prop_assert_eq!(same_man, leads);
+        }
+
+        #[test]
+        fn a_soldier_who_was_left_alone_for_long_is_looked_at_soon_once_there_is_a_fight(
+            mut battle in platoon(),
+            seed in any::<u64>(),
+            now in 1..100_000_u64,
+            later in 0..200_000_u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            battle.will_be_attacked(now, crate::platoon::Attackers::new(20, 0));
+            battle.step(now, random);
+            prop_assert!(battle.attack_underway());
+            let mut post = of_standing(MOST, seed);
+            post.next_job_at = now + 1 + later;
+            post.step(&mut battle, now, random);
+            prop_assert_eq!(post.next_job_at, now + (1 + later).min(*JOB_EVERY.end()));
+        }
+
+        #[test]
+        fn rounds_are_always_fetched_from_behind_the_platoon_leader(
+            mut battle in platoon(),
+            (x, z) in (-60.0..60.0_f32, -60.0..60.0_f32),
+        ) {
+            battle.fighters[0].spot = Spot::new(x, z);
+            let there = JobKind::FetchRounds.place(&battle).unwrap();
+            prop_assert_eq!(there.x, x);
+            prop_assert!((there.z - z - ROUNDS_BEHIND).abs() < 0.001);
         }
     }
 }

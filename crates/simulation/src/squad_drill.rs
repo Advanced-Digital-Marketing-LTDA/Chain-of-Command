@@ -539,4 +539,25 @@ mod tests {
         let ran: Vec<bool> = battle.days.iter().map(|day| day.ran).collect();
         assert_eq!(ran, [false, true, false, false]);
     }
+
+    proptest::proptest! {
+        #[test]
+        fn a_player_who_is_only_a_soldier_never_gets_the_squad_of_a_leader_who_loses_it(
+            number in 1..size_of(SQUAD),
+            standing in 0..=100,
+        ) {
+            let mut battle = platoon();
+            proptest::prop_assume!(battle.can_be_a_soldier(SQUAD, number));
+            battle.is_a_soldier(SQUAD, number, None);
+            let leader = battle.squad_leader(SQUAD).unwrap();
+            battle.fighters[leader].leads.standing = standing;
+            battle.squad_leaders_answer();
+            proptest::prop_assert_eq!(battle.number_in_the_squad(), Some(number));
+            let after = battle.squad_leader(SQUAD).unwrap();
+            proptest::prop_assert!(!battle.fighters[after].by_hand);
+            let is_out = standing < COMMANDER_REMOVED_BELOW;
+            let still_leads = battle.fighters[after].leads.standing == standing;
+            proptest::prop_assert!(is_out || still_leads);
+        }
+    }
 }

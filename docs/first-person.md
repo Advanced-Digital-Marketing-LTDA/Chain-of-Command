@@ -147,6 +147,8 @@ The player can be any living man of any squad, except its leader and the radio m
 
 At night, a day with a fault is punished if Standing is below 40. The punishment is a warning. Whoever ran can be executed instead, and the lower the Standing, the likelier it is.
 
+A player who becomes someone else and then this soldier again on the same day still has his job and all that he has done. At night he is judged for that day, whoever the player is by then.
+
 **Running away**
 
 - During an attack, a man runs alone once he is 20 metres farther back than the rest of his squad, without a job.

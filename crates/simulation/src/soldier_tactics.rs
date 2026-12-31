@@ -392,5 +392,23 @@ mod tests {
             prop_assume!(behind || (from - turret).cos() < 0.45);
             prop_assert_eq!(battle.seen_from(&tank, 100.0).is_none(), behind);
         }
+
+        #[test]
+        fn a_very_good_hunter_goes_round_a_tank_on_the_side_where_he_is(
+            seed in any::<u64>(),
+            turret in -3.0..3.0_f32,
+            (x, z) in (-60.0..60.0_f32, -60.0..60.0_f32),
+        ) {
+            let (mut battle, man, _) = duel(seed, false, VERY_GOOD_FROM * 1.2, 50.0);
+            let mut tank = Tank::new(x, 0);
+            (tank.spot, tank.turret) = (Spot::new(x, z), turret);
+            let hunter = battle.fighters[man];
+            prop_assume!(!tank.is_blind_to(hunter.spot));
+            let side = |spot: Spot| (tank.spot.heading_to(spot) - turret).sin();
+            prop_assume!(side(hunter.spot).abs() > 0.01);
+            battle.tanks = vec![tank];
+            let goal = battle.goes_after(0, &hunter);
+            prop_assert!(side(goal) * side(hunter.spot) > 0.0);
+        }
     }
 }
