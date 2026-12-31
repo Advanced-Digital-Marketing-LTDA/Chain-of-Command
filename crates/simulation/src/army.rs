@@ -926,4 +926,41 @@ mod tests {
         assert_eq!(army.groups[0].morale.left(), before);
         assert!((army.groups[1].morale.left() - before - 10.0).abs() < 0.01);
     }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// The Army General can stop every attack. Whoever goes back goes to a place that they hold.
+        #[test]
+        fn soviets_who_are_told_to_hold_do_not_attack(
+            division in 0usize..6, seed: u64, goes_back: bool,
+        ) {
+            let land = Land::isthmus()[division];
+            let mut random = SeededRandom::new(seed);
+            let mut army = Army::new(land, &mut random);
+            army.effort = if goes_back { Effort::GoBack } else { Effort::Hold };
+            let holders = Holders::at_first(land);
+            army.new_day(DAY, &holders, &mut random);
+            proptest::prop_assert!(army.waits);
+            let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
+            let held: Vec<Place> = held.map(|(point, _)| point.place).collect();
+            for told in army.groups.iter().filter_map(|group| group.told) {
+                proptest::prop_assert!(goes_back && held.contains(&told.1));
+            }
+        }
+
+        /// Men who go to another division are missing here and nowhere else.
+        #[test]
+        fn men_who_are_sent_on_arrive_there(division in 0usize..6, seed: u64, part in 1usize..9) {
+            let mut random = SeededRandom::new(seed);
+            let mut army = Army::new(Land::isthmus()[division], &mut random);
+            let before = army.clone();
+            let (men, tanks) = army.sends_on(part);
+            proptest::prop_assert_eq!(army.standing() + men, before.standing());
+            proptest::prop_assert_eq!(army.on_the_map(), before.on_the_map());
+            proptest::prop_assert_eq!(army.losses(), before.losses());
+            army.arrive(men, tanks);
+            proptest::prop_assert!(army == before);
+        }
+    }
 }

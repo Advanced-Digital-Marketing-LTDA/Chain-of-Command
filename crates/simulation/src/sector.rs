@@ -34,8 +34,8 @@ use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
 use crate::{
-    Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Hit, Isthmus, Officer, Order, Place, Priority,
-    Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
+    Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Hit, Isthmus, Officer, Order, Place,
+    Priority, Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
     StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict,
 };
 

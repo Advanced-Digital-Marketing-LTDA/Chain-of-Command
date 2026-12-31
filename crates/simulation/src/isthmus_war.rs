@@ -426,7 +426,9 @@ static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
         division
     });
     let lines = |division: Division| division.settings(midnight).into_iter().map(Land::of);
-    divisions.map(|division| lines(division).collect()).collect()
+    divisions
+        .map(|division| lines(division).collect())
+        .collect()
 });
 
 impl Land {

@@ -11,8 +11,8 @@ use crate::trace::{Thing, Who};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
-    Alert, Carrier, Claim, Goal, Ground, Mission, Place, Priority, Sector, SectorCommand, SeededRandom, Side,
-    Sighting, StrategicPoint, Task, War,
+    Alert, Carrier, Claim, Goal, Ground, Mission, Place, Priority, Sector, SectorCommand,
+    SeededRandom, Side, Sighting, StrategicPoint, Task, War,
 };
 
 /// Fewer enemies than this are not worth shells.
@@ -141,8 +141,11 @@ impl General {
 
     /// Sends the closest companies to take this place, more of them the more enemies were seen there.
     fn attacks(&mut self, sector: &mut Sector, place: Place, free: &mut Vec<(usize, Place)>) {
-        let near = |seen: &&Sighting| distance(seen.at, place) <= THREATENS_WITHIN;
-        let enemies = self.seen.iter().filter(near).map(|seen| seen.men).max();
+        let now = sector.steps();
+        let counts = |seen: &&Sighting| {
+            distance(seen.at, place) <= THREATENS_WITHIN && now < seen.seen_at + SEEN_LATELY
+        };
+        let enemies = self.seen.iter().filter(counts).map(|seen| seen.men).max();
         let needed = enemies.unwrap_or(0).div_ceil(FIT_TO_HELP);
         let away = |(_, at): &(usize, Place)| distance(*at, place);
         free.sort_by(|a, b| away(a).total_cmp(&away(b)));
@@ -173,8 +176,7 @@ impl General {
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
-                let is_ours =
-                    point.belongs_to == Side::Finns && land.supplies_come_through(point);
+                let is_ours = point.belongs_to == Side::Finns && land.supplies_come_through(point);
                 let goes = self.tactics.guards_supplies;
                 goes && is_ours && *holder == Side::Soviets && !finns.posts.contains(&point.place)
             })
@@ -510,7 +512,7 @@ fn distance(a: Place, b: Place) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Land;
+    use crate::{Land, Reason};
 
     const GOOD: FinnishTactics = FinnishTactics {
         defends_in_depth: true,
@@ -574,6 +576,63 @@ mod tests {
             let crowd = missions_after(&[(east, 1_700, 80)]);
             proptest::prop_assert_eq!(crowd, 1);
             proptest::prop_assert_eq!(missions_after(&[(east, 1_700, 0)]), 0);
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 32, ..Default::default() })]
+
+        /// Every company goes to the line that the division was told to hold, and nobody stays behind.
+        #[test]
+        fn the_whole_division_goes_where_it_is_told_to(
+            division in 0usize..6, held in 0usize..4, other in 0usize..4, seed in 0u64..9,
+        ) {
+            let lines = Land::isthmus()[division].lines();
+            let (held, other) = (lines[held % lines.len()], lines[other % lines.len()]);
+            let sector = &mut Sector::at(held, seed);
+            let mut general = good_general(sector);
+            sector.is_directed(0, (Goal::Hold(other.line()), Reason::StandFast), 0);
+            sector.directives_arrive();
+            general.acts_on(&[Alert::Directed], sector);
+            let mut posts: Vec<Place> = Vec::new();
+            for (unit, post) in sector.units().iter().zip(&general.posts) {
+                let Some(post) = post.filter(|_| !unit.is_covering()) else {
+                    continue;
+                };
+                let finns = &other.setting().finns;
+                let its = finns.posts.iter().chain(&finns.behind);
+                proptest::prop_assert!(its.copied().any(|it| it == post));
+                proptest::prop_assert!(!posts.contains(&post));
+                posts.push(post);
+            }
+            if held != other {
+                let line = sector.units().iter().filter(|it| !it.is_covering()).count();
+                proptest::prop_assert_eq!(posts.len(), line);
+            }
+        }
+
+        /// The more enemies were seen there, the more companies attack a place, and never too few or too many.
+        #[test]
+        fn more_enemies_never_draw_fewer_companies(
+            division in 0usize..6, seed in 0u64..9, men in 0usize..900, more in 0usize..900,
+        ) {
+            let attackers = |men: usize| {
+                let sector = &mut Sector::at(Land::isthmus()[division], seed);
+                let mut general = good_general(sector);
+                let place = sector.land.points[0].place;
+                general.seen = vec![Sighting { at: place, men, tanks: 0, seen_at: 0 }];
+                sector.is_directed(0, (Goal::Attack(place), Reason::CanBeTakenBack), 0);
+                sector.directives_arrive();
+                general.acts_on(&[Alert::Directed], sector);
+                let attacks = |unit: &&crate::Unit| {
+                    let mut orders = unit.dispatches().orders().iter();
+                    orders.any(|order| order.task == Task::Attack(place))
+                };
+                sector.units().iter().filter(attacks).count()
+            };
+            let (few, many) = (attackers(men), attackers(men + more));
+            proptest::prop_assert!(few <= many);
+            proptest::prop_assert!(ATTACK_WITH.contains(&few) && ATTACK_WITH.contains(&many));
         }
     }
 

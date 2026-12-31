@@ -187,7 +187,9 @@ impl Commander {
         let watched = |at: Point| {
             let near = before.iter().map(|it| it.distance(at)).enumerate();
             let nearest = near.min_by(|(_, a), (_, b)| a.total_cmp(b));
-            nearest.filter(|(_, away)| *away <= NEAR).map(|(place, _)| place)
+            nearest
+                .filter(|(_, away)| *away <= NEAR)
+                .map(|(place, _)| place)
         };
         let now: Vec<Option<usize>> = places(land).map(watched).collect();
         let known = std::mem::take(&mut self.known);

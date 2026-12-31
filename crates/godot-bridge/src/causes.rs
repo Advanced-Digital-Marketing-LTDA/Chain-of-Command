@@ -3,9 +3,9 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind, Judgement, Land,
-    Move, Place, Priority, Punishment, RadioHelp, Reason, Sector, Side, SquadTask, Task, Victory, What,
-    Who,
+    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
+    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Sector, Side, SquadTask,
+    Task, Victory, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -366,7 +366,11 @@ fn words(land: Land, what: What) -> String {
             )
         }
         What::Directs(what, why) => {
-            format!("orders the division to {}, because {}", goal(what), reason(why))
+            format!(
+                "orders the division to {}, because {}",
+                goal(what),
+                reason(why)
+            )
         }
         What::IsDirected(what) => format!("gets the Order from above to {}", goal(what)),
         What::MovesTheFront(line) => format!("the front is at {line} from now on"),

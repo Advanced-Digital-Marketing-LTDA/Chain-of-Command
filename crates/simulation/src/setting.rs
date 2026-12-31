@@ -40,9 +40,7 @@ pub struct Setting {
 }
 
 /// Where a division can make a stand, from the border to the rear.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Line {
     /// Before the main line, where a covering group begins. The first one is closest to the border.
     Ahead(usize),
@@ -141,6 +139,11 @@ impl Setting {
     /// Who leads the Finns here.
     pub fn general(&self) -> &Commander {
         &self.finns.general
+    }
+
+    /// The middle of each part of the line that the Finns hold here, from the west to the east.
+    pub fn course(&self) -> &[Place] {
+        &self.front.parts
     }
 
     /// Who commands the general, from the closest to the highest.

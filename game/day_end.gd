@@ -178,9 +178,11 @@ func _show_sector(war: WarSession) -> void:
 		_add_reports(reports)
 	var relations := war.relations()
 	var verdict := war.verdict()
-	_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the commanders: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
+	for order in war.judged_from_above():
+		_stack.add_child(Ui.paragraph("Order from above. " + WarText.judged(order), WIDTH))
+	_stack.add_child(Ui.label("Standing with %s: %s.  Trust of the commanders: %s.  Fear: %d." % [WarText.superior(), _changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
 	if verdict.punishment:
-		_stack.add_child(Ui.label("The Supreme Commander has removed you. You carry on as your Replacement."))
+		_stack.add_child(Ui.label("You have been removed by %s. You carry on as your Replacement." % WarText.superior()))
 
 
 ## The Strategic Points of each side that the other one holds.

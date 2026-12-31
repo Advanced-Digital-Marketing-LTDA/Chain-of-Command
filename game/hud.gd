@@ -6,6 +6,8 @@ signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
 signal causes_pressed
+## The generals above the divisions plan by themselves from now on, or don't.
+signal generals_plan(they_do: bool)
 signal post_pressed(post: String)
 signal announced(message: String)
 
@@ -32,6 +34,7 @@ var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
 var _switches: Dictionary[String, Button] = {}
 var _causes := Ui.button("Causes", causes_pressed.emit)
+var _generals_plan := Ui.button("Generals plan", func() -> void: pass)
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
@@ -51,6 +54,10 @@ func _ready() -> void:
 	(%Sound as Button).toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
 	_causes.tooltip_text = "What has happened, and why. Key F6."
 	(%Sound as Button).add_sibling(_causes)
+	_generals_plan.toggle_mode = true
+	_generals_plan.tooltip_text = "The Corps and Army Generals plan every evening at 21:00. Without this, the last Orders go on and no new ones come."
+	_generals_plan.toggled.connect(generals_plan.emit)
+	_causes.add_sibling(_generals_plan)
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
@@ -98,6 +105,11 @@ func keep_messages_left(left: bool) -> void:
 
 func has_a_front(there_are: bool) -> void:
 	_sectors.visible = there_are
+	_generals_plan.visible = there_are
+
+
+func show_whether_generals_plan(they_do: bool) -> void:
+	_generals_plan.set_pressed_no_signal(they_do)
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
@@ -114,6 +126,7 @@ func show_a_war(there_is_one: bool) -> void:
 	(%Save as Button).visible = there_is_one
 	_causes.visible = there_is_one
 	if not there_is_one:
+		_generals_plan.hide()
 		for post in _switches:
 			_switches[post].hide()
 

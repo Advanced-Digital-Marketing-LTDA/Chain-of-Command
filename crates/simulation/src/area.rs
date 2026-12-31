@@ -126,3 +126,103 @@ impl Front {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::Place;
+
+    /// A division, and two of its lines. They can be the same one.
+    fn a_division() -> impl Strategy<Value = (Land, Land)> {
+        let which = any::<prop::sample::Index>;
+        (prop::sample::select(Land::isthmus()), which(), which()).prop_map(|(land, held, other)| {
+            let lines = land.lines();
+            (*held.get(&lines), *other.get(&lines))
+        })
+    }
+
+    /// Every company of the line goes to a part of this one.
+    fn go_to(sector: &mut Sector, line: Land, first: usize) {
+        let parts = &line.front.parts;
+        let companies = sector.units.iter_mut().filter(|it| !it.is_covering());
+        for (number, unit) in companies.enumerate().skip(first) {
+            let at = Point::from(parts[number % parts.len()]);
+            unit.platoons.iter_mut().for_each(|platoon| platoon.at = at);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        #[test]
+        fn the_front_is_where_more_than_half_of_the_men_are(
+            (held, other) in a_division(), at in prop::collection::vec(any::<prop::sample::Index>(), 1..30),
+            left in any::<prop::sample::Index>(),
+        ) {
+            let left = left.index(at.len() + 1);
+            let place = |(number, at): (usize, &prop::sample::Index)| {
+                let line = if number < left { other } else { held };
+                Point::from(*at.get(&line.front.parts))
+            };
+            let men: Vec<Point> = at.iter().enumerate().map(place).collect();
+            let goes = 2 * left > men.len();
+            prop_assert_eq!(line_of(held, &men), if goes { other } else { held });
+        }
+
+        /// Its men, the enemy and who holds what stay as they are. Only the line changes.
+        #[test]
+        fn a_sector_that_moves_keeps_everyone_and_everything(
+            (held, other) in a_division(), seed in 0..9_u64,
+        ) {
+            let mut sector = Sector::at(held, seed);
+            go_to(&mut sector, other, 0);
+            sector.steps = LOOKS_EVERY;
+            let known = |sector: &Sector| {
+                let men: Vec<_> = sector.units.iter().flat_map(Unit::platoons).cloned().collect();
+                let holders: Vec<_> = sector.holders().map(|(it, side)| (it.place, side)).collect();
+                (men, holders, sector.army.standing(), sector.tank_guns.len())
+            };
+            let before = known(&sector);
+            sector.goes_with_its_men();
+            prop_assert_eq!(sector.land, other);
+            prop_assert!(known(&sector) == before);
+            // Everything that knows where the front is has to agree.
+            prop_assert!(sector.units.iter().all(|it| it.dispatches().land() == other));
+            prop_assert!(sector.army.groups.iter().all(|it| it.land == other));
+            let places: Vec<Place> = other.points.iter().map(|it| it.place).collect();
+            prop_assert!(sector.holders().map(|(point, _)| point.place).eq(places));
+        }
+
+        #[test]
+        fn a_sector_stays_as_long_as_its_men_do(
+            (held, other) in a_division(), seed in 0..9_u64, looks in 1..4_u64,
+        ) {
+            let mut sector = Sector::at(held, seed);
+            go_to(&mut sector, held, 0);
+            let companies = sector.companies_of_the_line().len();
+            go_to(&mut sector, other, companies.div_ceil(2));
+            sector.steps = looks * LOOKS_EVERY;
+            sector.goes_with_its_men();
+            prop_assert_eq!(sector.land, held);
+        }
+
+        /// Nobody who goes back leaves the anti-tank guns behind, and no two stand in the same place.
+        #[test]
+        fn the_guns_come_along((held, other) in a_division(), seed in 0..9_u64) {
+            let mut sector = Sector::at(held, seed);
+            go_to(&mut sector, other, 0);
+            sector.steps = LOOKS_EVERY;
+            sector.goes_with_its_men();
+            for (number, (at, _)) in sector.tank_guns.iter().enumerate() {
+                let closest = other.lines().into_iter().min_by(|a, b| {
+                    a.away_from_the_line(*at).total_cmp(&b.away_from_the_line(*at))
+                });
+                prop_assert_eq!(closest, Some(other));
+                let others = &sector.tank_guns[number + 1..];
+                prop_assert!(others.iter().all(|(there, _)| there.distance(*at) > 1.0));
+            }
+        }
+    }
+}

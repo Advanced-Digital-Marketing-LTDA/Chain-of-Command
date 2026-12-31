@@ -29,6 +29,7 @@ const ALERTS: Dictionary[String, String] = {
 	"radio_recovered": "The radio works again.",
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
+	"directed": "Your division has a new Order from above.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press N.",
 	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
 	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
@@ -61,6 +62,7 @@ const SOLDIER_ALERTS: Dictionary[String, String] = {
 const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_E, KEY_F, KEY_G, KEY_N, KEY_O, KEY_Q, KEY_T]
 const REPLACED := "%s You are the nearest %s now, with no Skills and no experience. Your squads trust you a little less than the leader before you."
 const REPLACED_SOLDIER := "%s You are the nearest soldier now, with no Skills and no experience."
+const REPLACED_GENERAL := "%s You are the officer who takes over the division, with little Skill and no Standing of your own."
 ## What the player hears once they have fallen, by what hit them.
 const FELL: Dictionary[String, String] = {
 	"replaced": "You have fallen.",
@@ -199,6 +201,7 @@ func _ready() -> void:
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
 	_hud.causes_pressed.connect(show_causes)
+	_hud.generals_plan.connect(_let_generals_plan)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_on_the_isthmus)
 	_post_choice.walks.connect(walk_the_isthmus)
@@ -362,6 +365,11 @@ func start_next_day() -> void:
 		_begin()
 
 
+func _let_generals_plan(they_do: bool) -> void:
+	war.let_generals_plan(they_do)
+	_hud.announce("The generals above the divisions plan again." if they_do else "The generals above the divisions plan nothing more. Their last Orders go on.")
+
+
 ## Takes over another Post in the same battle.
 func take_post(post: String) -> void:
 	if war == null or not post in _open_posts():
@@ -409,7 +417,9 @@ func _start_over(why: String) -> void:
 	if war.post() in ["squad_leader", "soldier"]:
 		_squad = war.own_squad()
 	_begin()
-	if war.post() == "soldier":
+	if war.is_general():
+		_hud.announce(REPLACED_GENERAL % why)
+	elif war.post() == "soldier":
 		_hud.announce(REPLACED_SOLDIER % why)
 	else:
 		_hud.announce(REPLACED % [why, LEADERS[war.post()]])
@@ -854,6 +864,7 @@ func _show_war(delta: float) -> void:
 		var waited := war.longest_wait()
 		_log.longest_wait = maxf(_log.longest_wait, waited)
 		_hud.show_the_front(WarText.whole_front(war), waited)
+		_hud.show_whether_generals_plan(war.generals_plan())
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()

@@ -1,9 +1,9 @@
 //! Who fights where on the Isthmus, and how the player gets from one division to another.
 
 use godot::prelude::*;
-use simulation::{Commander, Land, Seat, Side};
+use simulation::{Commander, Goal, Land, Seat, Side};
 
-use crate::causes::company;
+use crate::causes::{self, company};
 use crate::{WarSession, count, whole};
 
 fn describe(commander: &Commander) -> VarDictionary {
@@ -29,6 +29,15 @@ fn describe_land(land: Land) -> VarDictionary {
         "companies" => count(setting.companies()),
         "covering_group" => setting.covering_group().unwrap_or_default(),
     }
+}
+
+/// What the division has to do in words, and the place on the map if it is one.
+fn describe_goal(goal: Goal) -> VarDictionary {
+    let mut told = vdict! { "goal" => causes::goal(goal).as_str() };
+    if let Goal::Attack(place) = goal {
+        told.set("to", Vector2i::new(place.east, place.north));
+    }
+    told
 }
 
 #[godot_api(secondary)]
@@ -91,5 +100,70 @@ impl WarSession {
             }
         };
         lost.map(describe).collect()
+    }
+
+    /// The Order from above that counts for the player's division, or nothing before the first one has
+    /// arrived: what to do, why, who gave it, and when it was written and came in.
+    #[func]
+    fn order_from_above(&self) -> VarDictionary {
+        let sector = self.session.sector();
+        let Some(it) = sector.directives().next_back() else {
+            return VarDictionary::new();
+        };
+        let mut told = describe_goal(it.goal);
+        told.extend_dictionary(
+            &vdict! {
+                "reason" => causes::reason(it.reason),
+                "from" => sector.land().setting().above()[it.from].name.as_str(),
+                "written_at" => sector.unix_time_at(it.written_at),
+                "arrived_at" => sector.unix_time_at(it.arrives_at),
+            },
+            true,
+        );
+        told
+    }
+
+    /// Every Order from above that the last day was judged by: whether the division did it, whether that
+    /// ended well, and what it did to the Standing of its general.
+    #[func]
+    fn judged_from_above(&self) -> Array<VarDictionary> {
+        let judged = self.session.sector().judged().iter().map(|it| {
+            let mut told = describe_goal(it.goal);
+            told.set("was_obeyed", it.was_obeyed);
+            told.set("went_well", it.went_well);
+            told.set("standing", it.standing);
+            told
+        });
+        judged.collect()
+    }
+
+    /// Every line that the player's division can hold, from the border to the rear: its name, its course on
+    /// the map, and whether the division holds it.
+    #[func]
+    fn lines(&self) -> Array<VarDictionary> {
+        let land = self.session.sector().land();
+        let describe = |line: Land| {
+            let course = line.setting().course().iter();
+            let course = course.map(|at| Vector2::new(at.east as f32, at.north as f32));
+            vdict! {
+                "name" => line.line().to_string(),
+                "course" => &course.collect::<PackedVector2Array>(),
+                "is_held" => line == land,
+            }
+        };
+        land.lines().into_iter().map(describe).collect()
+    }
+
+    /// Whether the Finnish generals above the divisions plan by themselves.
+    #[func]
+    fn generals_plan(&self) -> bool {
+        let others = self.session.front().other_sectors();
+        others.is_some_and(|others| others.is_automatic())
+    }
+
+    /// They plan from now on, or don't.
+    #[func]
+    fn let_generals_plan(&mut self, they_do: bool) {
+        self.session.plans_by_itself(they_do);
     }
 }

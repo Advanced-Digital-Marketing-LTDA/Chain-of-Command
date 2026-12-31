@@ -195,3 +195,117 @@ impl Sector {
         self.judged.iter().map(|it| it.standing).sum()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::war::steps_in;
+    use crate::{Land, SectorCommand};
+
+    const MINUTE: u64 = steps_in(60);
+
+    /// A division that holds any of its lines, and another line that it has or the same one.
+    fn a_division() -> impl Strategy<Value = (Sector, Line)> {
+        let which = any::<prop::sample::Index>;
+        (
+            prop::sample::select(Land::isthmus()),
+            which(),
+            which(),
+            0..9_u64,
+        )
+            .prop_map(|(land, holds, other, seed)| {
+                let lines = land.lines();
+                let sector = Sector::at(*holds.get(&lines), seed);
+                (sector, other.get(&lines).line())
+            })
+    }
+
+    fn an_ending() -> impl Strategy<Value = (Ending, bool)> {
+        let ending = prop::sample::select(vec![Ending::Held, Ending::Overrun, Ending::GivenUp]);
+        (ending, any::<bool>())
+    }
+
+    fn gets(sector: &mut Sector, goal: Goal) {
+        sector.is_directed(0, (goal, Reason::StandFast), 0);
+        sector.directives_arrive();
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+        #[test]
+        fn an_order_counts_once_it_is_here_and_is_judged_once_there_was_time_for_it(
+            (mut sector, line) in a_division(), (ending, few_fell) in an_ending(),
+            takes in 0..120_u64, waits in 0..24 * 60_u64,
+        ) {
+            let goal = Goal::Hold(line);
+            sector.is_directed(0, (goal, Reason::StandFast), takes * MINUTE);
+            sector.steps += waits * MINUTE;
+            prop_assert_eq!(sector.directives_arrive().is_some(), waits >= takes);
+            prop_assert_eq!(sector.goal(), (waits >= takes).then_some(goal));
+            // Nobody hears of it a second time.
+            prop_assert_eq!(sector.directives_arrive(), None);
+            let changed = sector.is_judged_by_those_above(ending, few_fell);
+            let had_time = waits * MINUTE >= takes * MINUTE + HAS_TIME_FOR_IT;
+            prop_assert_eq!(sector.judged().len(), usize::from(had_time));
+            prop_assert_eq!(changed != 0, had_time);
+            let goal = sector.goal();
+            sector.is_judged_by_those_above(ending, few_fell);
+            prop_assert!(!had_time || sector.judged().is_empty());
+            prop_assert_eq!(sector.goal(), goal);
+        }
+
+        #[test]
+        fn a_general_obeys_by_holding_the_line_that_they_were_told_to(
+            (mut sector, line) in a_division(), (ending, few_fell) in an_ending(),
+        ) {
+            gets(&mut sector, Goal::Hold(line));
+            sector.steps += HAS_TIME_FOR_IT;
+            let changed = sector.is_judged_by_those_above(ending, few_fell);
+            let it = sector.judged()[0];
+            let holds = sector.land.line();
+            prop_assert_eq!(it.was_obeyed, holds == line);
+            let ends_well = ending == Ending::Held && few_fell;
+            // Whoever gives up more ground than they were told to is never right.
+            prop_assert_eq!(it.went_well, ends_well && holds <= line);
+            prop_assert_eq!(changed > 0, it.went_well);
+            prop_assert_eq!(changed, it.standing);
+        }
+
+        /// The same day costs nothing if those above have come to want what the general did anyway.
+        #[test]
+        fn whoever_ignored_an_order_is_right_if_a_newer_one_says_so(
+            (mut sector, line) in a_division(), (ending, few_fell) in an_ending(),
+        ) {
+            let holds = sector.land.line();
+            gets(&mut sector, Goal::Hold(line));
+            gets(&mut sector, Goal::Hold(holds));
+            sector.steps += HAS_TIME_FOR_IT;
+            sector.is_judged_by_those_above(ending, few_fell);
+            let it = sector.judged()[0];
+            prop_assert!(it.went_well || it.was_obeyed);
+        }
+
+        #[test]
+        fn sending_more_companies_to_a_place_never_disobeys_an_attack(
+            seed in 0..9_u64, which in any::<prop::sample::Index>(), sent in 0..6_usize,
+        ) {
+            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            let soviets = sector.holders().filter(|(_, holder)| *holder == Side::Soviets);
+            let places: Vec<Place> = soviets.map(|(point, _)| point.place).collect();
+            let place = *which.get(&places);
+            gets(&mut sector, Goal::Attack(place));
+            let it = *sector.directives().next_back().unwrap();
+            let mut obeyed = vec![sector.does(&it)];
+            for unit in 0..sent {
+                sector.command(SectorCommand::Order { unit, task: Task::Attack(place) });
+                obeyed.push(sector.does(&it));
+            }
+            prop_assert!(!obeyed[0]);
+            prop_assert!(obeyed.is_sorted());
+            prop_assert_eq!(obeyed[sent], sent >= COMPANIES_THAT_ATTACK);
+        }
+    }
+}

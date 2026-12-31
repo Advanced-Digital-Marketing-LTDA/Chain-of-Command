@@ -11,7 +11,7 @@ signal goes_over(division: int)
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
 const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. A higher skill gets your Orders out faster. The mouse wheel zooms the map, and dragging with the right button moves it."
-const RULES_OF_THE_ISTHMUS := "Hold the main line. Flags show who holds the Strategic Points of the whole front, and the rest of the map comes from Reports. The mouse wheel zooms, and dragging with the right button moves the map."
+const RULES_OF_THE_ISTHMUS := "The generals above you order every evening which line to hold or what to attack. Obeying raises your Standing if it ends well. So does ignoring them if you turn out to be right, and it costs much more if you don't. Below 25 you lose your Post. Your division's front moves once most of its companies are at another line. Flags show who holds the Strategic Points, and the rest of the map comes from Reports. The mouse wheel zooms, and dragging with the right button moves the map."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 ## What the player chooses and gives Orders to, from the biggest to the smallest.
 enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
@@ -42,6 +42,8 @@ var _relations: Label
 var _rules: Label
 var _divisions: HBoxContainer
 var _generals: Label
+## The last Order from above.
+var _from_above: Label
 var _groups: HBoxContainer
 ## What only those are for whom the general commands.
 var _covers: Label
@@ -143,6 +145,8 @@ func _build_divisions(left: VBoxContainer) -> void:
 	left.add_child(_divisions)
 	_generals = Ui.paragraph("", 0.0)
 	left.add_child(_generals)
+	_from_above = Ui.paragraph("", 0.0)
+	left.add_child(_from_above)
 
 
 func _build_surrender(left: VBoxContainer) -> void:
@@ -253,6 +257,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
 	_divisions.visible = WarText.is_the_isthmus
 	_generals.visible = WarText.is_the_isthmus
+	_from_above.visible = WarText.is_the_isthmus
 	if WarText.is_the_isthmus:
 		_generals.text = _who_leads(war.own_forces())
 		var places: Array[Vector2] = []
@@ -406,10 +411,13 @@ func show_war() -> void:
 	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
 	_map.show_tank_guns(_war.known_tank_guns())
+	if WarText.is_the_isthmus:
+		_map.show_lines(_war.lines())
+		_show_the_order_from_above()
 	_show_unit(units)
 	_show_guns(guns)
 	var relations := _war.relations()
-	_relations.text = "Standing with the Supreme Commander: %d.  Trust of the commanders: %d.  Fear: %d." % [relations.standing, relations.trust, relations.fear]
+	_relations.text = "Standing with %s: %d.  Trust of the commanders: %d.  Fear: %d." % [WarText.superior(), relations.standing, relations.trust, relations.fear]
 	var came := _war.arrived()
 	if came:
 		_relations.text += "\nCame to the depots at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
@@ -418,6 +426,14 @@ func show_war() -> void:
 	var leaders := _war.leaders_skill()
 	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
 	_relations.text += "\n" + WarText.supply(_war.supply_points())
+
+
+func _show_the_order_from_above() -> void:
+	var order := _war.order_from_above()
+	if order.is_empty():
+		_from_above.text = "No Orders from above yet."
+		return
+	_from_above.text = "Order from %s, written at %s, here at %s: %s" % [order.from, WarText.clock(order.written_at), WarText.clock(order.arrived_at), WarText.from_above(order)]
 
 
 func _read_reports(units: int) -> void:

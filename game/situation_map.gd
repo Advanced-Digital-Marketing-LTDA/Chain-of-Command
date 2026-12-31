@@ -75,6 +75,8 @@ var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
 ## Pairs of places along the roads that trucks keep off.
 var _cut_roads: Array[Vector2i] = []
+## The lines that a division can hold, as `WarSession.lines()` describes them.
+var _lines: Array[Dictionary] = []
 ## Where the Finnish anti-tank guns are.
 var _tank_guns: Array[Vector2i] = []
 var _now := 0
@@ -175,6 +177,12 @@ func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: A
 	queue_redraw()
 
 
+func show_lines(lines: Array[Dictionary]) -> void:
+	if lines != _lines:
+		_lines = lines
+		queue_redraw()
+
+
 func show_cut_roads(cut: Array[Vector2i]) -> void:
 	if cut != _cut_roads:
 		_cut_roads = cut
@@ -262,6 +270,8 @@ func _sign_of(mark: Dictionary) -> Vector2:
 
 func _draw() -> void:
 	_written = _ground.name_boxes()
+	for line in _lines:
+		_draw_line_to_hold(line)
 	for end in range(0, _cut_roads.size(), 2):
 		var stretch := [spot(_cut_roads[end]), spot(_cut_roads[end + 1])]
 		_draw_cut_road(stretch[0], stretch[1])
@@ -288,6 +298,18 @@ func _draw() -> void:
 		_draw_target()
 	if not is_small:
 		_draw_key()
+
+
+## The line that the division holds is thick, and those it can go to are dashed.
+func _draw_line_to_hold(line: Dictionary) -> void:
+	var course := PackedVector2Array(Array(line.course).map(spot))
+	if line.is_held:
+		draw_polyline(course, PAPER, 6.0, true)
+		draw_polyline(course, FINNISH, 3.0, true)
+	else:
+		for part in course.size() - 1:
+			draw_dashed_line(course[part], course[part + 1], FINNISH, 2.0, 8.0)
+	_write_below(course[course.size() / 2], line.name.trim_prefix("the ").capitalize(), FINNISH)
 
 
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one

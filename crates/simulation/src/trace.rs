@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
 use crate::{
-    Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority, Punishment, RadioHelp, Reason, Side,
-    SquadTask, Task, Victory,
+    Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority, Punishment,
+    RadioHelp, Reason, Side, SquadTask, Task, Victory,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers

@@ -20,10 +20,14 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `general.tactics.saves_shells`: DayBegins
 - `general.tactics.sends_the_nearest`: DayBegins
 - `general.tactics.strikes_back_at_night`: DayBegins
+- `sector.army.commander.land`: MovesTheFront
 - `sector.army.commander.mastery`: DayBegins
+- `sector.army.effort`: IsToldTo
 - `sector.army.groups[].doing`: Moves, Joins
+- `sector.army.groups[].land`: MovesTheFront
 - `sector.army.groups[].men`: Fares, Joins, WaitsBehind
 - `sector.army.groups[].tanks`: Fares, Joins, TanksBreakDown, WaitsBehind
+- `sector.army.land`: MovesTheFront
 - `sector.army.leaders`: DayBegins
 - `sector.army.prisoners`: Surrenders
 - `sector.army.tactics.feints`: DayBegins
@@ -38,17 +42,24 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.convoys.priorities`: Prioritises
 - `sector.convoys.soviet_shells`: IsAttacked, SovietGunsFire, GunsAreSupplied, DepotsAreFilled, DayBegins
 - `sector.convoys.trucks[].is_lost`: TruckIsLost
+- `sector.directives`: Directs, IsDirected, DayEnds
 - `sector.ending`: DayEnds, DayBegins, Wins, LeaderFalls
 - `sector.general`: DayBegins
 - `sector.guns.finns_hit`: GunsFire
 - `sector.guns.shells`: CallsShells, GunsAreSupplied, DepotsAreFilled, DayBegins
+- `sector.holders.land`: MovesTheFront
 - `sector.holders.sides`: TakesPoint
+- `sector.judged`: DayEnds
+- `sector.known_holders.land`: MovesTheFront
+- `sector.land`: MovesTheFront
 - `sector.leaders`: DayBegins
-- `sector.tank_companies`: Arrives
 - `sector.tank_companies[].dispatches.answer`: OrderArrives
+- `sector.tank_companies[].dispatches.land`: MovesTheFront
 - `sector.tank_companies[].tanks`: Fares
+- `sector.tank_companies`: Arrives
 - `sector.tank_guns[][].lost`: TankGunIsLost
 - `sector.units[].dispatches.answer`: OrderArrives, Obeys, Refuses
+- `sector.units[].dispatches.land`: MovesTheFront
 - `sector.units[].has_engineers`: EngineersArrive, EngineersGoBack
 - `sector.units[].hit_by_our_guns`: GunsFire, DayBegins
 - `sector.units[].in_charge.officer.skills.judgement`: ReplacementArrives, DayBegins
@@ -56,9 +67,11 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.units[].in_charge.officer.skills.reporting`: ReplacementArrives, DayBegins
 - `sector.units[].in_charge.officer.temperament`: ReplacementArrives, DayBegins
 - `sector.units[].is_expected`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
+- `sector.units[].land`: MovesTheFront
 - `sector.units[].men_here`: OrderArrives, Writes, Withdraws, DayBegins, IsSupplied, Fares
 - `sector.units[].platoons[].away`: MenRun, Fares
 - `sector.units[].platoons[].is_beaten`: FightEnds, Runs, MenRun, GoesBack, OrderArrives, DayBegins, Fares, Withdraws
+- `sector.units[].platoons[].land`: MovesTheFront
 - `sector.units[].platoons[].men`: Fares
 - `sector.units[].posts[].east`: Writes, OrderArrives, Withdraws
 - `sector.units[].posts[].north`: Writes, OrderArrives, Withdraws
@@ -69,17 +82,18 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.won`: Wins
 - `war.battle.fighters[].fallen`: Fares
-- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.tasks[]`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
 - `war.battlefield.trees[].height`: DayBegins
 - `war.battlefield.trees[].x`: DayBegins
 - `war.battlefield.trees[].z`: DayBegins
 - `war.dispatches.answer`: OrderArrives, Obeys, Refuses, Commands, Writes
+- `war.dispatches.land`: MovesTheFront
 - `war.ending`: DayEnds, DayBegins, Wins, LeaderFalls
-- `war.links.cut_at`: WireIsCut, WireIsMended
 - `war.links.cut_at.x`: WireIsCut, WireIsMended
 - `war.links.cut_at.z`: WireIsCut, WireIsMended
+- `war.links.cut_at`: WireIsCut, WireIsMended
 - `war.relations.fear`: Fears
 - `war.relations.standing`: Stands
 - `war.relations.trust`: Trusts
@@ -93,25 +107,14 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `bands[].site.land`
 - `neighbours[].site.is_built`
 - `neighbours[].site.land`
-- `sector.army.commander.land`
-- `sector.army.groups[].land`
-- `sector.army.land`
 - `sector.convoys.depots[].at.east`
 - `sector.convoys.depots[].at.north`
-- `sector.holders.land`
-- `sector.known_holders.land`
-- `sector.land`
-- `sector.tank_companies[].dispatches.land`
-- `sector.units[].dispatches.land`
-- `sector.units[].land`
-- `sector.units[].platoons[].land`
 - `site.is_built`
 - `site.land`
 - `war.battle.works.is_built`
 - `war.battle.works.land`
 - `war.battle.works.site.is_built`
 - `war.battle.works.site.land`
-- `war.dispatches.land`
 - `war.post`
 - `war.relations.harshness`
 - `war.relations.has_to_earn_it`
