@@ -86,7 +86,7 @@ impl Isthmus {
         drawing.picture
     }
 
-    fn on_a_map(&self, at: Point, metres: f32) -> Ground {
+    pub(super) fn on_a_map(&self, at: Point, metres: f32) -> Ground {
         let (there, outside) = self.on_summas_map(at);
         if metres >= 0.8 * WIDE_PIXEL as f32 {
             self.mostly(at)
@@ -116,7 +116,7 @@ impl Isthmus {
     }
 }
 
-fn cover_number(ground: Ground) -> usize {
+pub(super) fn cover_number(ground: Ground) -> usize {
     match ground {
         Ground::Woods => 0,
         // The map draws its roads as lines.
