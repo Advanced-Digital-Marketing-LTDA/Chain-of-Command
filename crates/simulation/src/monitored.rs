@@ -460,8 +460,7 @@ proptest::proptest! {
 #[test]
 fn whatever_changes_without_an_event_is_found() {
     let men = "sector.army.groups[].men";
-    let fixed = "sector.units[].in_charge.officer.temperament";
-    assert_eq!(listed()[fixed], Monitored::Fixed);
+    assert_eq!(listed()["war.post"], Monitored::Fixed);
     let mut front = Front::of_a_general(1);
     let mut monitor = Monitor::of(&mut front);
     monitor.looks(&mut front);

@@ -3079,6 +3079,12 @@ pub(crate) fn closeness(metres: f32) -> f32 {
     (1.0 - metres / FURTHEST_SHOT).max(0.0)
 }
 
+/// Whether a platoon that nobody has seen fight has such a man, whom the player can become. Its radio man
+/// stays with the radio.
+pub(crate) fn can_be_a_man_of(squad: usize, number: usize) -> bool {
+    number < size_of(squad) && (squad, number) != (HAS_THE_RADIO, RADIO_MAN)
+}
+
 pub(crate) fn size_of(squad: usize) -> usize {
     let size = SQUAD_SIZES.get(squad).copied();
     size.unwrap_or(MEN_IN_THE_RESERVE)
