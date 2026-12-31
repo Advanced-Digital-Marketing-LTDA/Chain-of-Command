@@ -87,6 +87,11 @@ impl Holders {
         self.land
     }
 
+    /// The Finns hold another of their lines. Its Strategic Points are the same.
+    pub fn moves_to(&mut self, land: Land) {
+        self.land = land;
+    }
+
     pub fn each(&self) -> impl Iterator<Item = (&'static StrategicPoint, Side)> {
         self.land
             .setting()

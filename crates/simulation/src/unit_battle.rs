@@ -730,19 +730,150 @@ pub(crate) fn hits(tries: f32, chance: f32, random: &mut SeededRandom) -> usize 
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
+    use proptest::sample::select;
 
     use super::*;
+    use crate::day::NOON;
+
+    /// So many that chance hardly shows.
+    const MANY: usize = 100_000;
+    const FAR_FROM_THE_REAR: u64 = NOON;
+
+    /// Whether this many hits are this share of those, give or take what chance does to both.
+    fn is_about(hits: usize, share: f32, of: usize) -> bool {
+        let (hits, share, of) = (hits as f64, f64::from(share), of as f64);
+        (hits - share * of).abs() <= 6.0 * (hits + share * share * of + 20.0).sqrt()
+    }
+
+    /// From nothing to all of it, in hundredths.
+    fn part() -> impl Strategy<Value = f32> {
+        (0..=100_u8).prop_map(|part| f32::from(part) / 100.0)
+    }
+
+    fn odds() -> impl Strategy<Value = f32> {
+        (50..=150_u8).prop_map(|odds| f32::from(odds) / 100.0)
+    }
+
+    fn attack_of(men: usize, front: f32) -> Attack {
+        Attack {
+            front,
+            wire_holds_for: 0,
+            ..Attack::of(men, 0)
+        }
+    }
+
+    /// A platoon in a trench, with others outside it in the open.
+    fn platoon(in_the_trench: usize, outside: usize, bunkers: usize) -> UnitBattle {
+        UnitBattle {
+            in_the_trench,
+            outside,
+            finns: in_the_trench + outside,
+            ..UnitBattle::against(
+                0,
+                true,
+                Footing::EVEN,
+                bunkers,
+                Attackers::new(0, 0),
+                (Odds::EVEN, FinnishDrill::default()),
+            )
+        }
+    }
+
+    fn only(ours: f32, theirs: f32) -> Odds {
+        Odds { ours, theirs }
+    }
+
+    /// Attackers who fall in one piece of the platoon's fire.
+    fn shot_by(
+        platoon: &UnitBattle,
+        attack: &Attack,
+        closeness: f32,
+        dark: bool,
+        seed: u64,
+    ) -> usize {
+        let (mut platoon, mut attack) = (platoon.clone(), *attack);
+        let before = attack.men;
+        platoon.platoon_shoots(&mut attack, closeness, dark, &mut SeededRandom::new(seed));
+        assert_eq!(platoon.soviet_losses, attack.fallen);
+        assert_eq!(attack.men + attack.fallen, before);
+        attack.fallen
+    }
+
+    /// Finns who fall in one piece of a fight in which the platoon itself hits nobody.
+    fn lost_to(platoon: &UnitBattle, attack: &Attack, dark: bool, seed: u64) -> usize {
+        let (mut platoon, mut attack) = (platoon.clone(), *attack);
+        platoon.fire = only(0.0, platoon.fire.theirs);
+        platoon.fight(
+            &mut attack,
+            FAR_FROM_THE_REAR,
+            dark,
+            &mut SeededRandom::new(seed),
+        );
+        platoon.losses()
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Helps {
+        MoreRifles,
+        MachineGuns,
+        Experience(f32),
+        Ammunition(f32),
+        ComingCloser(f32),
+        ThemAtTheWire,
+        ThemRunning,
+        ThemInTheTrees,
+        Night,
+        Surprise,
+        Withdrawing,
+    }
+
+    #[derive(Clone, Debug)]
+    enum Quiet {
+        Tanks,
+        Shells,
+        Marching,
+        HoldsFire,
+        Night,
+        TooFar,
+        Running,
+    }
+
+    /// One thing that happens to a fight from outside, or a piece of it.
+    #[derive(Clone, Copy, Debug)]
+    enum Happens {
+        Goes,
+        Reserve,
+        Withdraws,
+        Shot,
+        TankStopped,
+        Shells(f32),
+        ShellsOnThem(f32),
+        RunAway(usize),
+    }
+
+    fn happens() -> impl Strategy<Value = Happens> {
+        prop_oneof![
+            20 => Just(Happens::Goes),
+            1 => Just(Happens::Reserve),
+            1 => Just(Happens::Withdraws),
+            1 => Just(Happens::Shot),
+            1 => Just(Happens::TankStopped),
+            1 => (0..40_u8).prop_map(|shells| Happens::Shells(shells.into())),
+            1 => part().prop_map(|chance| Happens::ShellsOnThem(chance / 5.0)),
+            1 => (0..5_usize).prop_map(Happens::RunAway),
+        ]
+    }
 
     proptest! {
         #[test]
         fn everyone_who_is_not_stopped_gets_past_the_line(
-            men in 1..1_000_usize, tanks in 0..5_usize, entrenched: bool, falls in prop::collection::vec(0..4_usize, 400),
+            men in 1..1_000_usize, tanks in 0..5_usize, entrenched: bool, some_fall: bool, falls in prop::collection::vec(0..4_usize, 400),
         ) {
             let mut attack = Attack::by(Attackers::new(men, tanks), entrenched);
-            let (mut through, mut fallen) = (0, 0);
+            let (mut through, mut fallen, mut pieces) = (0, 0, 0);
             for falls in falls {
                 attack.moves();
-                let falls = falls.min(attack.men);
+                let falls = if some_fall { falls.min(attack.men) } else { 0 };
                 (attack.men, fallen) = (attack.men - falls, fallen + falls);
                 let now = attack.gets_through();
                 through += now;
@@ -750,40 +881,643 @@ mod tests {
                 // The first of them are there before the last.
                 prop_assert!(now == 0 || attack.front > BEHIND_THE_LINE);
                 prop_assert!(attack.men == 0 || attack.front < BEHIND_THE_LINE + DEPTH);
+                pieces += u8::from(now > 0);
+                if !some_fall {
+                    // As many as are there by now, rounded up in every piece.
+                    let there = men as f32 * attack.part_past(BEHIND_THE_LINE);
+                    prop_assert!((-0.01..=f32::from(pieces) + 0.01).contains(&(through as f32 - there)));
+                }
             }
             prop_assert_eq!(attack.men, 0);
         }
-    }
 
-    #[test]
-    fn whoever_has_been_through_more_hits_more_and_is_hit_less() {
-        for (finns, soviets, ours, theirs) in [
-            (0.0, 0.0, 1.0, 1.0 / 1.1),
-            (1.0, 0.0, 1.5, 1.0 / 1.65),
-            (0.0, 1.0, 1.0 / 1.5, 1.5 / 1.1),
-            (1.0, 1.0, 1.0, 1.0 / 1.1),
-        ] {
+        #[test]
+        fn experience_helps_whoever_has_more_of_it(finns in part(), soviets in part(), more in part()) {
             let odds = Odds::between(finns, soviets);
-            assert!((odds.ours - ours).abs() < 1e-5 && (odds.theirs - theirs).abs() < 1e-5);
+            let (better, worse) = (Odds::between(finns + more, soviets), Odds::between(finns, soviets + more));
+            if more > 0.0 {
+                prop_assert!(better.ours > odds.ours && better.theirs < odds.theirs);
+                prop_assert!(worse.ours < odds.ours && worse.theirs > odds.theirs);
+            }
+            // Only the Finns' own advantage is left between those who have been through the same.
+            let same = Odds::between(finns, finns);
+            prop_assert!((same.ours - 1.0).abs() < 1e-5 && same.theirs < 1.0);
+            prop_assert!((odds.ours * odds.theirs - same.theirs).abs() < 1e-5);
         }
-    }
 
-    /// How many pieces pass until the first attackers are in the trench.
-    fn arrives_after(entrenched: bool, tanks: usize) -> u32 {
-        let mut attack = Attack::by(Attackers::new(50, tanks), entrenched);
-        let mut pieces = 0;
-        while attack.front < LINE {
+        /// Beside the wire, they need as long as the ground takes at their pace.
+        #[test]
+        fn attackers_come_on_at_the_pace_of_where_they_are(from in -9_000..5_000_i32, beaten: bool) {
+            let from = from as f32 / 100.0;
+            let mut attack = attack_of(10, from);
+            attack.beaten = beaten;
             attack.moves();
-            pieces += 1;
+            let moved = attack.front - from;
+            let is = |pace| (moved - metres(pace)).abs() < 0.001;
+            if beaten {
+                prop_assert!(is(-ATTACK));
+                prop_assert_eq!(attack.men == 0, attack.front < -EDGE);
+            } else if from > *BARBED_WIRE.end() {
+                prop_assert!(is(STORM));
+            } else if from > -FIELD_EDGE {
+                prop_assert!(is(ATTACK / 2.0));
+            } else if from <= NEAREST_START {
+                prop_assert!(is(ATTACK));
+            } else {
+                // Once they stop to shoot, they do so for the rest of the way.
+                let mut behind = attack_of(10, from - 1.0);
+                behind.moves();
+                prop_assert!(is(ATTACK) || is(ATTACK / 2.0));
+                prop_assert!(behind.front - from + 1.0 > moved - 0.001);
+            }
+            prop_assert!(metres(STORM) > metres(ATTACK) && metres(ATTACK) > 0.0);
         }
-        pieces
+
+        #[test]
+        fn wire_holds_them_until_it_is_cut_or_a_tank_is_past_it(from in -9_000..-400_i32, tanks_at in -6_000..4_000_i32, tanks in 0..3_usize) {
+            let mut held = Attack {
+                front: from as f32 / 100.0,
+                tanks_at: tanks_at as f32 / 100.0,
+                ..Attack::of(10, tanks)
+            };
+            let mut free = Attack { wire_holds_for: 0, ..held };
+            let mut lay_for = 0;
+            for _ in 0..200 {
+                let was_flat = tanks > 0 && held.tanks_at > *BARBED_WIRE.end();
+                let was_there = held.lies_at_the_wire();
+                held.moves();
+                free.moves();
+                prop_assert!(!free.lies_at_the_wire());
+                prop_assert_eq!(held.tanks_at, free.tanks_at);
+                prop_assert!(held.tanks_at <= PAST_THE_LINE);
+                if held.front < COVERS_FROM {
+                    prop_assert_eq!(held.front, free.front);
+                    prop_assert!(!held.lies_at_the_wire());
+                } else if held.wire_holds_for > 0 {
+                    prop_assert!(held.lies_at_the_wire() && held.front == COVERS_FROM);
+                    prop_assert!(!(was_there && was_flat));
+                }
+                lay_for += u32::from(held.front == COVERS_FROM);
+            }
+            // Cutters work for as long as the wire takes, and no longer.
+            let work = |pieces: u32| u64::from(pieces) * UnitBattle::PIECE * CUTTERS as u64;
+            prop_assert!(lay_for >= 1 && work(lay_for - 1) < u64::from(CUTTING_TAKES));
+            if tanks == 0 {
+                prop_assert!(work(lay_for) >= u64::from(CUTTING_TAKES));
+            }
+            let mut beaten = Attack { front: COVERS_FROM, beaten: true, ..Attack::of(10, 0) };
+            prop_assert!(!beaten.lies_at_the_wire());
+            beaten.beaten = false;
+            prop_assert!(beaten.lies_at_the_wire());
+        }
+
+        #[test]
+        fn tanks_drive_on_and_stop_past_the_line(tanks_at in -6_000..6_000_i32) {
+            let tanks_at = (tanks_at as f32 / 100.0).min(PAST_THE_LINE);
+            let mut attack = Attack { tanks_at, ..Attack::of(10, 1) };
+            attack.moves();
+            let drove = attack.tanks_at - tanks_at;
+            prop_assert!((drove - metres(DRIVE)).abs() < 0.001 || attack.tanks_at == PAST_THE_LINE && drove >= 0.0 && drove < metres(DRIVE));
+        }
+
+        #[test]
+        fn an_attack_starts_as_its_leader_and_the_ground_have_it(men in 0..200_usize, tanks in 0..5_usize, wire: bool, follows: bool, blows_up: bool, behind: bool) {
+            let soviets = Attackers {
+                behind_tanks: behind,
+                drill: crate::tactics::SovietDrill {
+                    follows_the_barrage: follows,
+                    blows_up_bunkers: blows_up,
+                    ..Default::default()
+                },
+                ..Attackers::new(men, tanks)
+            };
+            let attack = Attack::by(soviets, wire);
+            prop_assert_eq!((attack.men, attack.tanks, attack.fallen), (men, tanks, 0));
+            prop_assert_eq!((attack.behind_tanks, attack.blows_up_bunkers), (behind, blows_up));
+            prop_assert_eq!(attack.wire_holds_for > 0, wire);
+            // Whoever follows the shells is closer, and the platoon still keeps down.
+            prop_assert_eq!(attack.front > NEAREST_START, follows);
+            prop_assert!(attack.front < LINE);
+            let battle = platoon(5, 0, 0);
+            let scene = UnitBattle { attack: Some(attack), ..battle }.scene().unwrap();
+            prop_assert_eq!(scene.distance == ATTACKS_START_AT, !follows);
+            prop_assert_eq!(attack.surprises_for > 0, follows);
+            prop_assert!(!attack.beaten);
+            // The last of them start at the edge.
+            if !follows {
+                prop_assert_eq!(attack.part_past(-EDGE), 1.0);
+                prop_assert!(attack.part_past(1.0 - EDGE) < 1.0);
+                prop_assert_eq!(attack.part_past(NEAREST_START), 0.0);
+                prop_assert!(attack.part_past(NEAREST_START - 1.0) > 0.0);
+            }
+        }
+
+        #[test]
+        fn twice_the_weapons_or_half_the_reload_give_twice_the_shots(weapons in 1..500_usize, times in 2..5_usize, reload in 1..200_u64, longer in 1..200_u64) {
+            let is = |a: f32, b: f32| (a - b).abs() <= b.abs() * 1e-4;
+            let once = shots(weapons, reload..=reload);
+            prop_assert!(is(once * reload as f32, weapons as f32 * UnitBattle::PIECE as f32));
+            prop_assert!(is(shots(weapons * times, reload..=reload), once * times as f32));
+            prop_assert!(is(shots(weapons, reload..=reload + 2 * longer), shots(weapons, reload + longer..=reload + longer)));
+            prop_assert!(is(rounds(weapons * times), rounds(weapons) * times as f32));
+            prop_assert!(rounds(weapons) > shots(weapons, RIFLE_TAKES));
+        }
+
+        #[test]
+        fn hits_come_out_at_tries_times_chance(tries in 0..2_000_u32, chance in part(), seed: u64) {
+            let tries = tries as f32 / 100.0;
+            let random = &mut SeededRandom::new(seed);
+            let (mut all, mut some) = (0, 0);
+            for _ in 0..1_000 {
+                let sure = hits(tries, 1.0, random);
+                prop_assert!(sure == tries.floor() as usize || sure == tries.ceil() as usize);
+                all += sure;
+                some += hits(tries, chance, random);
+                prop_assert_eq!(hits(tries, 0.0, random), 0);
+            }
+            prop_assert!(is_about(all, tries, 1_000));
+            prop_assert!(is_about(some, chance * tries, 1_000));
+        }
+
+        /// Everything that helps the platoon to hit, or hinders it, does so by its own share.
+        #[test]
+        fn each_thing_that_changes_the_fire_of_the_platoon_does_so_by_its_share(
+            helps in prop_oneof![
+                Just(Helps::MoreRifles), Just(Helps::MachineGuns), odds().prop_map(Helps::Experience),
+                odds().prop_map(Helps::Ammunition), odds().prop_map(Helps::ComingCloser),
+                Just(Helps::ThemAtTheWire), Just(Helps::ThemRunning), Just(Helps::ThemInTheTrees), Just(Helps::Night), Just(Helps::Surprise),
+                Just(Helps::Withdrawing),
+            ],
+            in_the_trench in 0..MANY, seed: u64,
+        ) {
+            let before = platoon(in_the_trench, MANY - in_the_trench, 0);
+            let men = attack_of(10 * MANY, COVERS_FROM);
+            let (mut now, mut them, mut closeness, mut dark) = (before.clone(), men, 0.5, false);
+            let share = match helps {
+                Helps::MoreRifles => { now.outside += MANY; 2.0 }
+                Helps::MachineGuns => {
+                    // There are more of them than men in the trench to work them.
+                    now.bunkers = MANY;
+                    1.0 + shots(in_the_trench, MACHINE_GUN_RELOAD) / rounds(MANY)
+                }
+                Helps::Experience(odds) => { now.odds.ours = odds; odds }
+                Helps::Ammunition(left) => { now.fire.ours = left; left }
+                Helps::ComingCloser(closer) => { closeness *= closer; closer }
+                Helps::ThemAtTheWire => { them.wire_holds_for = 1; LIES_DOWN }
+                Helps::ThemRunning => { them.beaten = true; AT_THEIR_BACKS }
+                Helps::ThemInTheTrees => { them.front = -FIELD_EDGE - 1.0; Cover::Trees.chance_left() }
+                Helps::Night => { dark = true; AT_THE_NEAREST }
+                Helps::Surprise => { now.drill.holds_fire = true; BY_SURPRISE }
+                // Nobody is at the machine guns then.
+                Helps::Withdrawing => { (now.withdrew_at, now.bunkers) = (Some(0), MANY); AFTER_WITHDRAWING }
+            };
+            let usual = shot_by(&before, &men, 0.5, false, seed);
+            prop_assert!(usual > 1_000);
+            let fell = shot_by(&now, &them, closeness, dark, seed ^ 1);
+            prop_assert!(is_about(fell, share, usual), "{fell} instead of {share} * {usual}");
+            // The first shots surprise them, and later ones don't.
+            now.drill.holds_fire = true;
+            now.bunkers = 0;
+            now.withdrew_at = None;
+            now.odds = Odds::EVEN;
+            now.fire = Odds::EVEN;
+            now.outside = before.outside;
+            let later = Attack { shot_at_for: SURPRISES_FOR, ..men };
+            prop_assert!(is_about(shot_by(&now, &later, 0.5, false, seed ^ 2), 1.0, usual));
+        }
+
+        #[test]
+        fn a_platoon_never_shoots_more_men_than_there_are(finns in 0..200_usize, men in 0..20_usize, seed: u64) {
+            let fell = shot_by(&platoon(finns, 0, 2), &attack_of(men, 0.0), 1.0, true, seed);
+            prop_assert!(fell <= men);
+            // Its leader has other things to do.
+            prop_assert!(finns != 1 || shot_by(&platoon(0, 1, 2), &attack_of(MANY, 0.0), 1.0, true, seed) == 0);
+        }
+
+        /// Everyone is as likely to be shot at, and then his cover decides.
+        #[test]
+        fn cover_decides_who_falls_under_fire(inside in 1..100_u32, hit in part(), withdraws: bool, seed: u64) {
+            let inside = inside as usize * MANY / 10;
+            let all = 10 * MANY;
+            let mut there = platoon(inside, all - inside, 0);
+            there.outside_on = Footing::new(1.0, hit, 1.0);
+            there.withdrew_at = withdraws.then_some(0);
+            let (before_inside, before_outside) = (there.in_the_trench, there.outside);
+            let shots = 20_000_usize;
+            there.under_fire(shots as f32, 0.5, &mut SeededRandom::new(seed));
+            let part = |men: usize| men as f32 / all as f32;
+            let left = if withdraws { hit * AFTER_WITHDRAWING } else { Cover::Trench.chance_left() };
+            let left_outside = if withdraws { left } else { hit };
+            prop_assert!(is_about(before_inside - there.in_the_trench, 0.5 * left * part(before_inside), shots));
+            prop_assert!(is_about(before_outside - there.outside, 0.5 * left_outside * part(before_outside), shots));
+            // Nobody is left to hit after the last of them.
+            let mut few = platoon(inside % 5, 3, 0);
+            few.under_fire(2_000.0, 1.0, &mut SeededRandom::new(seed));
+            prop_assert_eq!(few.standing(), 0);
+        }
+
+        /// Everything that helps the attackers to hit, or hinders them, does so by its own share.
+        #[test]
+        fn each_thing_that_changes_the_attackers_fire_does_so_by_its_share(
+            what in 0..7_u8, by in odds(), to in -70..15_i32, seed: u64,
+        ) {
+            let there = platoon(0, 10 * MANY, 0);
+            let far = attack_of(MANY, COVERS_FROM - metres(ATTACK) / 2.0);
+            let (mut now, mut them, mut dark) = (there.clone(), far, false);
+            // Those whom the platoon has shot at know where it is.
+            them.shot_at_for = 1;
+            let after = |attack: Attack| { let mut attack = attack; attack.moves(); attack.front };
+            let closeness = |attack: Attack| 1.0 - (LINE - after(attack)) / FURTHEST_SHOT;
+            let share = match what {
+                0 => { them.men *= 2; 2.0 }
+                1 => { now.odds.theirs = by; by }
+                2 => { now.fire.theirs = by; by }
+                3 => { them.front = to as f32; closeness(them) / closeness(far) }
+                4 => { dark = true; AT_FLASHES }
+                // Those who lie down don't have to run half of the time.
+                5 => { them.wire_holds_for = CUTS_THE_WIRE_FOR; 2.0 }
+                _ => {
+                    // Nobody has shown them where the platoon is.
+                    (them.shot_at_for, now.drill.holds_fire) = (0, true);
+                    them.front = -45.0;
+                    AT_NOBODY_SEEN * closeness(them) / closeness(far)
+                }
+            };
+            let usual = lost_to(&there, &far, false, seed);
+            prop_assert!(usual > 1_000);
+            let fell = lost_to(&now, &them, dark, seed ^ 1);
+            prop_assert!(is_about(fell, share, usual), "{what}: {fell} instead of {share} * {usual}");
+        }
+
+        /// Both sides shoot by day, unless something keeps one of them from it.
+        #[test]
+        fn each_side_shoots_unless_something_keeps_it_from_it(
+            quiet in prop::option::of(select(vec![Quiet::Tanks, Quiet::Shells, Quiet::Marching, Quiet::HoldsFire, Quiet::Night, Quiet::TooFar, Quiet::Running])),
+            front in -2_300..-500_i32, seed: u64,
+        ) {
+            let front = front as f32 / 100.0;
+            let mut there = platoon(MANY, 0, 0);
+            let mut them = attack_of(MANY, front);
+            let (mut now, mut dark) = (FAR_FROM_THE_REAR, false);
+            let (finns, soviets) = match quiet {
+                None => (true, true),
+                Some(Quiet::Tanks) => {
+                    (them.tanks, them.tanks_at, them.front) = (1, -20.0, front - 25.0);
+                    (false, false)
+                }
+                Some(Quiet::Shells) => { them.surprises_for = 1; (false, true) }
+                Some(Quiet::Marching) => { there.withdrew_at = Some(now); now += UnitBattle::PIECE; (false, true) }
+                Some(Quiet::HoldsFire) => {
+                    there.drill.holds_fire = true;
+                    them.front -= HOLDS_FIRE_UNTIL;
+                    (false, true)
+                }
+                Some(Quiet::Night) => { dark = true; them.front -= 40.0; (false, false) }
+                Some(Quiet::TooFar) => { them.front = LINE - FURTHEST_SHOT - 20.0; (false, false) }
+                Some(Quiet::Running) => { them.beaten = true; (true, false) }
+            };
+            let was = them;
+            there.fight(&mut them, now, dark, &mut SeededRandom::new(seed));
+            prop_assert_eq!((them.is_shot_at, them.shoots), (finns, soviets));
+            prop_assert_eq!((them.fallen > 0, there.losses() > 0), (finns, soviets));
+            prop_assert_eq!(them.shot_at_for > was.shot_at_for, finns || matches!(quiet, Some(Quiet::TooFar)));
+            prop_assert_eq!(them.surprises_for, 0);
+            there.attack = Some(them);
+            let scene = there.scene().unwrap();
+            prop_assert_eq!((scene.finns_shoot, scene.soviets_shoot, scene.runs_back), (finns, soviets, them.beaten));
+            prop_assert_eq!((scene.distance, scene.tanks_ahead), (LINE - them.front, them.tanks_at - them.front));
+            prop_assert_eq!(scene.lies_down, them.lies_at_the_wire());
+        }
+
+        /// The darkness hides both sides from afar, until the platoon's shots give everyone away.
+        #[test]
+        fn at_night_they_see_each_other_when_close_or_shooting(front in -8_000..2_000_i32, shot_at_for in 0..3_u32, beaten: bool, seed: u64) {
+            let mut there = platoon(MANY, 0, 0);
+            let mut them = attack_of(MANY, front as f32 / 100.0);
+            (them.shot_at_for, them.beaten) = (shot_at_for, beaten);
+            there.fight(&mut them, FAR_FROM_THE_REAR, true, &mut SeededRandom::new(seed));
+            let is_close = LINE - them.front <= FURTHEST_SHOT * IN_THE_DARK;
+            let sees = is_close || shot_at_for > 0 && !beaten;
+            prop_assert_eq!(them.is_shot_at, sees);
+            prop_assert_eq!(them.shot_at_for, shot_at_for + u32::from(sees));
+            prop_assert_eq!(them.shoots, sees && !beaten);
+        }
+
+        /// A platoon that holds its fire waits until they are close, and shoots from then on.
+        #[test]
+        fn fire_is_held_until_they_are_close(front in -8_000..2_000_i32, shot_at_for in 0..2_u32, withdrew: bool, seed: u64) {
+            let mut there = platoon(MANY, 0, 0);
+            there.drill.holds_fire = true;
+            // It has been at the rear for a while.
+            there.withdrew_at = withdrew.then_some(0);
+            let mut them = attack_of(MANY, front as f32 / 100.0);
+            them.shot_at_for = shot_at_for;
+            there.fight(&mut them, FAR_FROM_THE_REAR, false, &mut SeededRandom::new(seed));
+            let distance = LINE - them.front;
+            let shoots = if withdrew { distance + REAR - LINE < FURTHEST_SHOT } else { shot_at_for > 0 || distance <= HOLDS_FIRE_UNTIL };
+            prop_assert_eq!(them.is_shot_at, shoots);
+        }
+
+        /// Tanks ahead of their infantry keep the platoon down, until they or the infantry are close.
+        #[test]
+        fn tanks_ahead_keep_the_platoon_down(front in -8_000..3_000_i32, tanks_at in -6_000..4_500_i32, tanks in 0..2_usize, beaten: bool) {
+            let attack = Attack { beaten, tanks_at: tanks_at as f32 / 100.0, ..Attack { tanks, ..attack_of(9, front as f32 / 100.0) } };
+            let is_down = attack.keeps_the_platoon_down();
+            prop_assert_eq!(is_down, !beaten && tanks > 0 && attack.tanks_at < LINE && LINE - attack.front > SQUADS_OPEN_FIRE_WITHIN);
+        }
+
+        #[test]
+        fn men_in_the_trench_meet_those_who_get_there(front in 0..6_000_i32, ours in odds(), theirs in odds(), withdraws: bool, beaten: bool, seed: u64) {
+            let mut there = platoon(MANY, 0, 0);
+            (there.odds, there.fire) = (only(ours, theirs), only(0.0, 0.0));
+            there.withdrew_at = withdraws.then_some(FAR_FROM_THE_REAR);
+            let mut them = attack_of(MANY, front as f32 / 100.0);
+            them.beaten = beaten;
+            there.fight(&mut them, FAR_FROM_THE_REAR, false, &mut SeededRandom::new(seed));
+            // From the first at the line to the last, a field and the woods behind it further back.
+            let there_now = ((them.front - LINE) / (EDGE + NEAREST_START)).clamp(0.0, 1.0);
+            let meets = if beaten || withdraws { 0.0 } else { there_now * MEETS_SOMEONE };
+            prop_assert!(is_about(them.fallen, meets * ours, MANY));
+            prop_assert!(is_about(there.losses(), meets * theirs, MANY));
+            prop_assert_eq!(there.soviet_losses, them.fallen);
+            prop_assert_eq!(them.men + them.fallen + there.past_the_line, MANY);
+            prop_assert!(meets > 0.0 || them.fallen + there.losses() == 0);
+        }
+
+        /// Hand to hand, nobody falls twice.
+        #[test]
+        fn nobody_falls_twice_in_the_trench(finns in 0..5_usize, men in 0..200_usize, seed: u64) {
+            let mut there = platoon(finns, 0, 0);
+            there.odds = only(1.1 / MEETS_SOMEONE, 1.1 / MEETS_SOMEONE);
+            let mut them = attack_of(men, LINE + EDGE);
+            there.fight_hand_to_hand(&mut them, &mut SeededRandom::new(seed));
+            prop_assert_eq!(them.men + them.fallen, men);
+            prop_assert_eq!(there.losses(), finns.min(men));
+        }
+
+        #[test]
+        fn tanks_and_those_who_hunt_them(
+            tanks in MANY / 10..MANY, men in 0..8_usize, front in 0..20_i32, tanks_at in 20..45_i32,
+            finns in select(vec![0, 1, 2, 10 * MANY, 10 * MANY, 10 * MANY]), attack_on in odds(), hit in odds(), lets_pass: bool, behind: bool, withdraws: bool, down: bool, seed: u64,
+        ) {
+            let mut there = platoon(0, finns, 10 * MANY);
+            there.in_tanks = Footing::new(attack_on, hit, 1.0);
+            there.drill.lets_tanks_pass = lets_pass;
+            there.withdrew_at = withdraws.then_some(0);
+            let mut them = Attack { tanks, tanks_at: tanks_at as f32, behind_tanks: behind, ..attack_of(men, front as f32) };
+            there.fight_tanks(&mut them, down, &mut SeededRandom::new(seed));
+            let destroyed = tanks - them.tanks;
+            prop_assert_eq!(there.tanks_destroyed, destroyed);
+            let has_escort = men > 3 && front as f32 > LINE - 20.0 && (behind || !lets_pass);
+            let chance = if has_escort { ESCORTED_TANK_DESTROYED } else { LONE_TANK_DESTROYED };
+            // Tanks shoot first, and nobody of a small platoon is left after that.
+            let hunts = finns > MANY && !withdraws && tanks_at as f32 > LINE;
+            prop_assert!(is_about(destroyed, if hunts { chance * hit } else { 0.0 }, tanks), "{destroyed} of {tanks}");
+            prop_assert!(hunts || destroyed == 0);
+            let bunkers = 10 * MANY - there.bunkers;
+            let share = if down { 0.0 } else { BUNKER_DESTROYED };
+            prop_assert!(is_about(bunkers, share, them.tanks));
+            prop_assert!(!down || bunkers == 0);
+            let fell = there.losses();
+            if finns > MANY {
+                let guns = shots(tanks, GUN_RELOAD);
+                let aim = GUN_AIM * TANK_FIRE * attack_on * if withdraws { AFTER_WITHDRAWING } else { 1.0 };
+                prop_assert!(is_about(fell, aim, guns as usize));
+            } else {
+                prop_assert_eq!(fell, finns);
+            }
+        }
+
+        /// A single man hunts no tanks, but two do.
+        #[test]
+        fn someone_besides_the_leader_has_to_hunt(finns in 0..3_usize, seed: u64) {
+            let mut there = platoon(0, finns, 0);
+            there.in_tanks = Footing::new(0.0, 1.0, 1.0);
+            let mut them = Attack { tanks: MANY, tanks_at: PAST_THE_LINE, ..attack_of(0, 0.0) };
+            there.fight_tanks(&mut them, false, &mut SeededRandom::new(seed));
+            prop_assert_eq!(them.tanks < MANY, finns > 1);
+        }
+
+        /// Tanks shoot once they see anyone at all, however far their infantry is.
+        #[test]
+        fn tanks_shoot_at_whoever_they_see(tanks_at in -4_000..4_000_i32, seed: u64) {
+            let mut there = platoon(0, MANY, 0);
+            let mut them = Attack { tanks: 1_000, tanks_at: tanks_at as f32 / 100.0, ..attack_of(0, -90.0) };
+            there.fight(&mut them, FAR_FROM_THE_REAR, false, &mut SeededRandom::new(seed));
+            prop_assert_eq!(there.losses() > 0, them.tanks_at > LINE - SEES_ALONE_WITHIN);
+        }
+
+        #[test]
+        fn a_man_falls_with_each_bunker_unless_they_are_gone(men in 0..10_usize, bunkers in 0..10_usize, tries in 0..15_u8, withdraws: bool, seed: u64) {
+            let mut there = platoon(men, 3, bunkers);
+            there.withdrew_at = withdraws.then_some(0);
+            there.lose_bunkers(tries.into(), 1.0, &mut SeededRandom::new(seed));
+            let fell = bunkers.min(tries.into());
+            prop_assert_eq!(there.bunkers(), bunkers - fell);
+            prop_assert_eq!((there.in_the_trench, there.outside), (if withdraws { men } else { men.saturating_sub(fell) }, 3));
+        }
+
+        #[test]
+        fn assault_groups_blow_up_bunkers_when_close(front in -6_000..2_000_i32, can: bool, beaten: bool, seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            let mut there = platoon(1, 0, 1);
+            there.fire = only(0.0, 0.0);
+            let mut them = attack_of(20, front as f32 / 100.0);
+            (them.blows_up_bunkers, them.beaten) = (can, beaten);
+            let (mut blown_up, mut distance) = (0, 0.0);
+            for _ in 0..1_000 {
+                let (mut there, mut them) = (there.clone(), them);
+                there.fight(&mut them, FAR_FROM_THE_REAR, false, random);
+                blown_up += 1 - there.bunkers;
+                distance = LINE - them.front;
+            }
+            let does = can && !beaten && distance <= ASSAULTS_WITHIN;
+            let share = if does { BUNKER_BLOWN_UP } else { 0.0 };
+            prop_assert!(is_about(blown_up, share, 1_000));
+            prop_assert_eq!(blown_up > 0, does);
+        }
+
+        /// An attack that is over may still cost a man in the trench.
+        #[test]
+        fn a_man_may_be_lost_after_an_attack(men in 0..5_usize, withdraws: bool, attacked: bool, still_coming: bool, seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            let mut lost = 0;
+            for _ in 0..1_000 {
+                let mut there = platoon(men, 2, 0);
+                there.withdrew_at = withdraws.then_some(0);
+                there.attack = attacked.then(|| attack_of(usize::from(still_coming), NEAREST_START - 40.0));
+                there.fight_on(FAR_FROM_THE_REAR, Odds::EVEN, random);
+                prop_assert_eq!(there.is_over(), !(attacked && still_coming) || there.attack.is_none());
+                prop_assert_eq!(there.outside, 2);
+                lost += men - there.in_the_trench;
+            }
+            let may = attacked && !still_coming && !withdraws && men > 0;
+            let share = if may { LOST_BETWEEN_ATTACKS } else { 0.0 };
+            prop_assert!(is_about(lost, share, 1_000));
+            prop_assert!(may || lost == 0);
+        }
+
+        #[test]
+        fn shells_hit_by_the_cover_men_have(shells in 1..60_u8, on in part(), withdraws: bool, chance in part(), seed: u64) {
+            let random = &mut SeededRandom::new(seed);
+            let mut there = platoon(MANY, MANY, 0);
+            there.outside_on = Footing::new(1.0, 1.0, on);
+            let expected = |left| hit_by_shells(left, shells.into(), SHELLED_AREA);
+            there.shell_the_platoon(shells.into(), SHELLED_AREA, random);
+            prop_assert!(is_about(MANY - there.in_the_trench, expected(Cover::Trench.shells_left()), MANY));
+            prop_assert!(is_about(MANY - there.outside, expected(on), MANY));
+            // The barrage before an attack falls on a trench that they have left.
+            let mut left = platoon(MANY, 0, 0);
+            left.withdrew_at = withdraws.then_some(0);
+            left.comes_under_a_barrage(random);
+            prop_assert_eq!(left.losses() == 0, withdraws);
+            // Shells on the attackers.
+            there.attack = Some(attack_of(MANY, 0.0));
+            there.shell_the_attackers(chance, random);
+            let them = there.attack.unwrap();
+            prop_assert!(is_about(them.fallen, chance, MANY));
+            prop_assert_eq!((them.men, there.soviet_losses), (MANY - them.fallen, them.fallen));
+        }
+
+        /// Whatever happens in a fight, everyone who came to it is counted once.
+        #[test]
+        fn everyone_in_a_fight_is_counted_once(
+            finns in 0..60_usize, men in 0..150_usize, tanks in 0..5_usize, bunkers in 0..4_usize, entrenched: bool, blows_up: bool, follows: bool,
+            what in prop::collection::vec(happens(), 1..300), start in 0..crate::day::DAY, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let soviets = Attackers {
+                drill: crate::tactics::SovietDrill { follows_the_barrage: follows, blows_up_bunkers: blows_up, ..Default::default() },
+                ..Attackers::new(men, tanks)
+            };
+            let mut battle = UnitBattle::against(finns, entrenched, Footing::behind(Cover::Trees), bunkers, soviets, (Odds::EVEN, FinnishDrill::default()));
+            prop_assert_eq!((battle.finns(), battle.losses(), battle.bunkers(), battle.is_over()), (finns, 0, bunkers, false));
+            prop_assert_eq!(battle.outside == 0, entrenched || finns == 0);
+            let (mut now, mut came, mut withdrew) = (start, finns, None);
+            for what in what {
+                let before = battle.clone();
+                match what {
+                    Happens::Goes => { now += UnitBattle::PIECE; battle.fight_on(now, Odds::EVEN, random); }
+                    Happens::Reserve => { battle.reserve_arrives(); came += MEN_IN_THE_RESERVE; }
+                    Happens::Withdraws => { battle.withdraw(now); withdrew = withdrew.or(Some(now)); }
+                    Happens::Shot => if battle.attack.is_some_and(|attack| attack.men > 0) || battle.past_the_line > 0 { battle.loses_an_attacker(); },
+                    Happens::TankStopped => battle.sees_a_tank_stopped(),
+                    Happens::Shells(shells) => battle.shell_the_platoon(shells, SHELLED_AREA, random),
+                    Happens::ShellsOnThem(chance) => battle.shell_the_attackers(chance, random),
+                    Happens::RunAway(men) => {
+                        battle.run_away(men);
+                        prop_assert_eq!(battle.standing(), before.standing().saturating_sub(men));
+                    }
+                }
+                prop_assert_eq!(battle.finns(), came);
+                prop_assert_eq!(battle.losses() + battle.standing(), came);
+                prop_assert!(battle.losses() >= before.losses() && battle.bunkers() <= before.bunkers());
+                prop_assert!(battle.past_the_line + battle.soviet_losses() <= men && battle.tanks_destroyed() <= tanks);
+                prop_assert_eq!((battle.withdraws(), battle.withdrew_at), (withdrew.is_some(), withdrew));
+                prop_assert!(battle.soviet_losses >= before.soviet_losses && battle.tanks_destroyed >= before.tanks_destroyed);
+                let Some(attack) = battle.attack else {
+                    prop_assert!(battle.is_over() && battle.scene().is_none());
+                    continue;
+                };
+                prop_assert_eq!(attack.men + battle.past_the_line + attack.fallen, men);
+                prop_assert_eq!(attack.fallen, battle.soviet_losses());
+                prop_assert_eq!(attack.tanks + battle.tanks_destroyed(), tanks);
+                if let (Happens::Shot, Some(had)) = (what, before.attack) {
+                    let hit = usize::from(had.men + before.past_the_line > 0);
+                    prop_assert_eq!(attack.fallen, had.fallen + hit);
+                    prop_assert!(had.men == 0 || battle.past_the_line == before.past_the_line);
+                }
+                if let (Happens::TankStopped, Some(had)) = (what, before.attack) {
+                    prop_assert_eq!(attack.tanks, had.tanks.saturating_sub(1));
+                }
+                if let (Happens::Goes, Some(had)) = (what, before.attack) {
+                    // Enough of them have fallen, and nobody of a beaten attack gets through.
+                    prop_assert_eq!(attack.beaten, had.beaten || attack.fallen >= men * WAVE_BREAKS_AT / MEN_IN_A_WAVE);
+                    prop_assert!(!attack.beaten || battle.past_the_line == before.past_the_line);
+                }
+            }
+        }
+
+        #[test]
+        fn a_platoon_is_overrun_once_enough_are_past_it(standing in 0..3_usize, wave in 1..300_usize, past in 0..300_usize) {
+            let mut battle = platoon(standing, 0, 0);
+            battle.past_the_line = past.min(wave);
+            let is_overrun = battle.is_overrun_by(wave);
+            // The share of a full wave that breaks through.
+            let share = battle.past_the_line as f64 / wave as f64 - BREAKTHROUGH as f64 / MEN_IN_A_WAVE as f64;
+            prop_assert!(share.abs() < 1e-9 && is_overrun || is_overrun == (standing == 0 || share > 0.0));
+            battle.past_the_line = wave;
+            prop_assert!(battle.is_overrun_by(wave));
+        }
+
+        #[test]
+        fn a_platoon_that_withdraws_is_away_after_its_march(at in 0..DARK, after in 0..1_000_u64, again in 0..1_000_u64) {
+            let mut battle = platoon(20, 5, 0);
+            prop_assert!(!battle.is_away(DARK) && battle.marched(DARK) == 0.0 && battle.holds(at));
+            battle.withdraw(at);
+            battle.withdraw(at + again);
+            let now = at + after;
+            let marched = battle.marched(now);
+            let way = REAR - LINE;
+            prop_assert!((marched - (after as f32 * MARCH).min(way)).abs() < 0.001);
+            prop_assert_eq!(battle.is_away(now), marched >= way);
+            prop_assert!(battle.is_away(at + 1_000_000) && !battle.is_away(at));
+            prop_assert_eq!(battle.holds(now), marched < BEHIND_THE_LINE - LINE);
+            (battle.in_the_trench, battle.outside) = (0, 0);
+            prop_assert!(!battle.holds(at));
+        }
+
+        #[test]
+        fn a_day_ends_by_who_is_left_and_who_is_through(standing in 0..2_usize, past in 0..2 * BREAKTHROUGH, now in 0..2 * DARK, withdrew in prop::option::of(0..2_000_u64)) {
+            let mut battle = platoon(0, standing, 0);
+            battle.past_the_line = past;
+            battle.withdrew_at = withdrew.map(|ago| now.saturating_sub(ago));
+            let ending = battle.ending(now);
+            let (is_through, is_dark) = (past >= BREAKTHROUGH, now >= DARK);
+            prop_assert_eq!(ending.is_some(), is_through || is_dark);
+            if ending.is_some() {
+                let holds = battle.holds(now);
+                let expected = if is_through && (holds || standing == 0) {
+                    Ending::Overrun
+                } else if holds {
+                    Ending::Held
+                } else {
+                    Ending::GivenUp
+                };
+                prop_assert_eq!(ending, Some(expected));
+            }
+        }
     }
 
-    #[test]
-    fn wire_holds_a_wave_until_it_is_cut_or_a_tank_has_flattened_it() {
-        let in_the_open = arrives_after(false, 0);
-        let held_for = arrives_after(true, 0) - in_the_open;
-        assert!((CUTS_THE_WIRE_FOR - 1..=CUTS_THE_WIRE_FOR).contains(&held_for));
-        assert!(arrives_after(true, 2) <= in_the_open + 1);
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: ProptestConfig::default().cases.div_ceil(4), ..Default::default() })]
+
+        /// Waves come one after the other, each with its tanks, until the last has come.
+        #[test]
+        fn waves_come_one_after_the_other(seed: u64, leader in select(Temperament::ALL.to_vec())) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = UnitBattle::new(random);
+            prop_assert_eq!((battle.standing(), battle.waves_sent, battle.is_over()), (PLATOON, 0, true));
+            let (mut now, mut last) = (0, None);
+            while now < DARK {
+                now += UnitBattle::PIECE;
+                let before = battle.clone();
+                battle.fire = only(0.1, 0.1);
+                battle.advance(now, leader, random);
+                prop_assert_eq!(battle.fire, Odds::EVEN);
+                let has_to = leader.gives_up(battle.losses(), battle.finns());
+                prop_assert_eq!(battle.withdraws(), before.withdraws() || has_to);
+                if battle.waves_sent > before.waves_sent {
+                    prop_assert_eq!(battle.waves_sent, before.waves_sent + 1);
+                    let wait = now - last.unwrap_or(0);
+                    let (from, to) = if last.is_none() { FIRST_WAVE } else { BETWEEN_WAVES }.into_inner();
+                    prop_assert!((from..=to + UnitBattle::PIECE).contains(&wait), "{wait}");
+                    last = Some(now);
+                    let wave = battle.attack.unwrap();
+                    prop_assert_eq!((wave.men, wave.tanks), (MEN_IN_A_WAVE, TANKS[before.waves_sent]));
+                }
+            }
+            prop_assert_eq!(battle.waves_sent, WAVES);
+        }
     }
 }

@@ -119,7 +119,8 @@ impl Front {
             sector: self.sector.clone(),
             general: self.general.clone(),
         };
-        let there = others.changes_places(left, division);
+        let mut there = others.changes_places(left, division);
+        there.is_automated_as(&self.sector.automation, division);
         let mut elsewhere = std::mem::take(&mut self.elsewhere);
         elsewhere.resize_with(others.sectors(), LeftBehind::default);
         elsewhere[own] = LeftBehind {

@@ -75,6 +75,8 @@ var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
 ## Pairs of places along the roads that trucks keep off.
 var _cut_roads: Array[Vector2i] = []
+## The lines that a division can hold, as `WarSession.lines()` describes them.
+var _lines: Array[Dictionary] = []
 ## Where the Finnish anti-tank guns are.
 var _tank_guns: Array[Vector2i] = []
 var _now := 0
@@ -129,7 +131,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 		labels.append("%d/%d" % [WarText.number_of(unit), platoon + 1])
 	return {
 		"name": WarText.units[unit], "label": str(WarText.number_of(unit)), "size": "I", "labels": labels,
-		"platoons": known.platoons, "written_at": known.written_at,
+		"platoons": known.platoons, "written_at": known.written_at, "located_at": known.located_at,
 	}
 
 
@@ -173,6 +175,12 @@ func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: A
 	_guns = guns
 	_now = now
 	queue_redraw()
+
+
+func show_lines(lines: Array[Dictionary]) -> void:
+	if lines != _lines:
+		_lines = lines
+		queue_redraw()
 
 
 func show_cut_roads(cut: Array[Vector2i]) -> void:
@@ -262,6 +270,8 @@ func _sign_of(mark: Dictionary) -> Vector2:
 
 func _draw() -> void:
 	_written = _ground.name_boxes()
+	for line in _lines:
+		_draw_line_to_hold(line)
 	for end in range(0, _cut_roads.size(), 2):
 		var stretch := [spot(_cut_roads[end]), spot(_cut_roads[end + 1])]
 		_draw_cut_road(stretch[0], stretch[1])
@@ -288,6 +298,18 @@ func _draw() -> void:
 		_draw_target()
 	if not is_small:
 		_draw_key()
+
+
+## The line that the division holds is thick, and those it can go to are dashed.
+func _draw_line_to_hold(line: Dictionary) -> void:
+	var course := PackedVector2Array(Array(line.course).map(spot))
+	if line.is_held:
+		draw_polyline(course, PAPER, 6.0, true)
+		draw_polyline(course, FINNISH, 3.0, true)
+	else:
+		for part in course.size() - 1:
+			draw_dashed_line(course[part], course[part + 1], FINNISH, 2.0, 8.0)
+	_write_below(course[course.size() / 2], line.name.trim_prefix("the ").capitalize(), FINNISH)
 
 
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
@@ -339,7 +361,9 @@ func _get_tooltip(at: Vector2) -> String:
 	var mark := _marks[near]
 	if "men" not in mark:
 		return mark.name
-	return "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
+	var told := "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
+	var located_at := _last_located(mark)
+	return told if located_at <= mark.written_at else "%s. Other Finns saw it here at %s" % [told, WarText.clock(located_at)]
 
 
 func _draw_own() -> void:
@@ -489,11 +513,11 @@ func _draw_mark(mark: Dictionary) -> void:
 		draw_dashed_line(spot(mark.platoons[mark.platoons.size() / 2]), goal, FINNISH, 1.5, 3.0)
 		_draw_box("patrol", _around(goal, ENEMY), FINNISH)
 		_write_below(goal + Vector2(0.0, ENEMY.y / 2.0 + SMALL), "Patrol of the %s, ordered %s" % [mark.name, WarText.clock(mark.patrol.written_at)], FINNISH)
-	var fill := PAPER.lerp(FINNISH, _left_after(mark.written_at, UNIT_FADES))
 	var is_chosen: bool = mark.get("chosen", false)
 	var its_size := (Vector2.ONE * _ground.pixels(FRONT)).clamp(PLATOON_AT_LEAST, PLATOON)
 	for index: int in mark.platoons.size():
 		var box := Rect2(spot(mark.platoons[index]) - its_size / 2.0, its_size)
+		var fill := _fades_after(mark.located_at[index])
 		if is_chosen:
 			draw_rect(box.grow(3.5), INK)
 			draw_rect(box.grow(2.0), CHOSEN)
@@ -504,7 +528,17 @@ func _draw_mark(mark: Dictionary) -> void:
 		if its_size == PLATOON:
 			_number(Vector2(box.get_center().x, box.end.y + SMALL), mark.labels[index], HORIZONTAL_ALIGNMENT_CENTER)
 	if _has_a_sign(mark):
-		_draw_sign(mark, fill)
+		_draw_sign(mark, _fades_after(_last_located(mark)))
+
+
+## When Headquarters last heard where any part of it is.
+func _last_located(mark: Dictionary) -> int:
+	var times: PackedInt64Array = mark.located_at
+	return mark.written_at if times.is_empty() else Array(times).max()
+
+
+func _fades_after(located_at: int) -> Color:
+	return PAPER.lerp(FINNISH, _left_after(located_at, UNIT_FADES))
 
 
 ## A box with a line to its platoons, and the bars of its size on top.

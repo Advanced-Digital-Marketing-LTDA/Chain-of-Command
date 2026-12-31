@@ -302,7 +302,10 @@ hand = {
         for a, b, c, d in l
     ],
     "border": [[int(a * 1000), int(b * 1000)] for a, b in BORDER],
-    "trenches": [{"name": k, "corners": v, "bunkers": BUNKERS.get(k, 0)} for k, v in front.items()],
+    "trenches": [
+        {"name": k, "corners": v, "bunkers": BUNKERS.get(k, 0), "is_field": k in FURTHER_BACK}
+        for k, v in front.items()
+    ],
 }
 t = json.dumps(hand, ensure_ascii=False, indent=None)
 (OUT / "isthmus.json").write_text(

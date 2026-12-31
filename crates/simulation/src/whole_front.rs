@@ -10,9 +10,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::border::{Area, Beyond, Prey};
 use crate::crew::{Crew, Look, Shared};
+use crate::high_command::HighCommand;
 use crate::points::Holders;
 use crate::war::steps_in;
-use crate::{Alert, General, Land, Sector, SeededRandom, Side, StrategicPoint};
+use crate::{Automation, General, Land, Sector, SeededRandom, Side, StrategicPoint};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -42,6 +43,7 @@ pub struct WholeFront {
     /// Who held what when they last met, and what has been taken since the time before.
     holders: Vec<Holders>,
     taken: Vec<Taken>,
+    high_command: HighCommand,
     crew: Arc<Crew>,
 }
 
@@ -51,6 +53,7 @@ struct Saved {
     lands: Vec<Land>,
     next_meeting: u64,
     holders: Vec<Holders>,
+    high_command: HighCommand,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -75,13 +78,28 @@ impl Quarter {
     fn goes_on(&mut self, until: u64) {
         let is_over = self.sector.ending().is_some();
         if is_over && self.sector.next_day() {
-            self.general.plan_the_day(&mut self.sector);
+            if self.is_led_by_the_ai() {
+                self.general.plan_the_day(&mut self.sector);
+            }
             self.sector.forgets_all_but_the_last_day();
         }
         while self.sector.steps() < until && self.sector.ending().is_none() {
-            if self.sector.step().contains(&Alert::ReportArrived) {
-                self.general.reads(&mut self.sector);
+            let alerts = self.sector.step();
+            if self.is_led_by_the_ai() {
+                self.general.acts_on(&alerts, &mut self.sector);
             }
+        }
+    }
+
+    fn is_led_by_the_ai(&self) -> bool {
+        self.sector.chosen_for_the_general() != Some(false)
+    }
+
+    pub(crate) fn is_automated_as(&mut self, automation: &Automation, division: usize) {
+        let was_led = self.is_led_by_the_ai();
+        self.sector.is_automated_as(automation, division);
+        if !was_led && self.is_led_by_the_ai() {
+            self.general.takes_over(&self.sector);
         }
     }
 }
@@ -99,12 +117,14 @@ impl WholeFront {
             let is_there = Some(number) != own;
             is_there.then(|| Quarter::new(*land, seed))
         });
+        let quarters = quarters.collect();
         let holders = lands.iter().map(|land| Holders::at_first(*land));
         let saved = Saved {
             lands: lands.to_vec(),
             next_meeting: 0,
             holders: holders.collect(),
-            quarters: quarters.collect(),
+            high_command: HighCommand::new(lands.len(), random.next_u64()),
+            quarters,
         };
         Self::of(saved, crew)
     }
@@ -116,11 +136,13 @@ impl WholeFront {
             next_meeting: saved.next_meeting,
             holders: saved.holders,
             taken: Vec::new(),
+            high_command: saved.high_command,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
     }
 
+    /// Every division in the line that it holds now.
     pub fn lands(&self) -> &[Land] {
         &self.lands
     }
@@ -179,8 +201,7 @@ impl WholeFront {
     }
 
     fn all(&self) -> Vec<Option<Look<'_, Quarter>>> {
-        let quarters = self.quarters.iter();
-        quarters.map(|it| it.as_deref().map(Shared::look)).collect()
+        all(&self.quarters)
     }
 
     /// Sectors look at each other, and Soviets go over to where they belong.
@@ -195,13 +216,22 @@ impl WholeFront {
             })
         });
         self.taken = taken.collect();
+        self.lands = holders.iter().map(Holders::land).collect();
         self.holders = holders;
     }
 
     /// Returns who holds what now.
-    fn meets(&self, own: Option<&mut Sector>) -> Vec<Holders> {
-        let mut quarters = self.all();
+    fn meets(&mut self, own: Option<&mut Sector>) -> Vec<Holders> {
+        let mut quarters = all(&self.quarters);
         let mut own = own;
+        if let Some(own) = &own {
+            for (division, quarter) in quarters.iter_mut().enumerate() {
+                let quarter = quarter.as_mut();
+                if let Some(quarter) = quarter.filter(|it| it.sector.automation != own.automation) {
+                    quarter.is_automated_as(&own.automation, division);
+                }
+            }
+        }
         let mut sectors: Vec<&mut Sector> = quarters
             .iter_mut()
             .map(|quarter| match quarter {
@@ -210,6 +240,9 @@ impl WholeFront {
             })
             .collect();
         soviets_go_over(&mut sectors);
+        if sectors.iter().all(|sector| sector.has_generals_above()) {
+            self.high_command.goes_on(self.next_meeting, &mut sectors);
+        }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
         let mut beyond = vec![Beyond::default(); sectors.len()];
         for (here, there) in pairs(sectors.len()) {
@@ -244,6 +277,11 @@ impl WholeFront {
     }
 }
 
+fn all(quarters: &[Option<Arc<Shared<Quarter>>>]) -> Vec<Option<Look<'_, Quarter>>> {
+    let quarters = quarters.iter();
+    quarters.map(|it| it.as_deref().map(Shared::look)).collect()
+}
+
 /// Every Sector with every other one.
 fn pairs(sectors: usize) -> impl Iterator<Item = (usize, usize)> {
     let all = (0..sectors).flat_map(move |one| (0..sectors).map(move |other| (one, other)));
@@ -272,6 +310,7 @@ impl Clone for WholeFront {
             lands: self.lands.clone(),
             next_meeting: self.next_meeting,
             holders: self.holders.clone(),
+            high_command: self.high_command.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -286,6 +325,7 @@ impl PartialEq for WholeFront {
         let both = self.all().into_iter().zip(other.all());
         (&self.lands, self.next_meeting, &self.holders)
             == (&other.lands, other.next_meeting, &other.holders)
+            && self.high_command == other.high_command
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -303,9 +343,10 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 4)?;
+        let mut save = to.serialize_struct("WholeFront", 5)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("holders", &self.holders)?;
+        save.serialize_field("high_command", &self.high_command)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);

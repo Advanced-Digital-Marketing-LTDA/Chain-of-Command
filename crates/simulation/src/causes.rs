@@ -166,6 +166,10 @@ impl Sector {
             if fills {
                 self.trace.is_also_because(Thing::Post(who(which)), id);
             }
+            // The radio man has run or surrendered with everyone else.
+            if shape.men == 0 && self.platoon(which).radio_man {
+                self.trace.is_also_because(Thing::RadioMen(which.0), id);
+            }
         }
         changed
     }
@@ -544,7 +548,8 @@ impl Sector {
 
     /// Their commander has a plan for the day. Some go home, others come, and everyone else goes on.
     pub(crate) fn soviets_have_a_plan(&mut self, before: &[(Move, Place, Option<usize>)]) {
-        let because = self.trace.why_all([Thing::Day, Thing::Plan]);
+        let mut because = self.trace.why_all([Thing::Day, Thing::Plan]);
+        because.extend(self.trace.is_over(Thing::SovietDirective));
         let plan = self.happens(Who::SovietCommander, What::Plans, because);
         self.trace.is_because(Thing::Plan, [plan]);
         for group in 0..self.army.groups.len() {
@@ -1425,6 +1430,24 @@ mod tests {
             let (_, event) = sector.trace.all().last().unwrap();
             prop_assert_eq!((event.who, event.what), (Who::Company(unit), What::RadioIsLost));
             prop_assert_eq!(event.causes.contains(&fell), falls);
+        }
+    }
+
+    proptest! {
+        /// The company misses its radio man, whatever has become of the platoon that he was in.
+        #[test]
+        fn a_radio_lost_with_a_whole_platoon_is_put_down_to_that(
+            unit in 0..9_usize, index in 0..PLATOONS, has_him: bool, left in 0..2_usize,
+        ) {
+            let mut sector = sector();
+            for (number, platoon) in sector.units[unit].platoons.iter_mut().enumerate() {
+                platoon.radio_man = has_him && number == index;
+            }
+            let runs = sector.happens(who((unit, index)), What::Runs, []);
+            sector.units[unit].platoons[index].men = left;
+            let gone = sector.platoon_fares((unit, index), &[runs]).unwrap();
+            let is_why = sector.trace.why(Thing::RadioMen(unit)).contains(&gone);
+            prop_assert_eq!(is_why, has_him && left == 0);
         }
     }
 

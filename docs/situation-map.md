@@ -35,7 +35,7 @@ The game itself now starts on [the whole Isthmus on 30 November 1939](sectors.md
 - Shells kill as many as they did at the time, depending on how many fall on how much ground and on the cover there.
 - The rules are the same for both sides, and the AI commanders of both sides know and use them.
 - At night men see less far. It is the time for moving, repairs, Patrols and surprise attacks.
-- Time always passes at the same pace, and the player speeds it up to get through a day. Reports and other key events slow it down again.
+- Time always passes at the same pace, and the player speeds it up to get through a day. Reports of [trouble](orders-and-reports.md) and other key events slow it down again.
 - A Branch General who does nothing loses within a few days. Good command holds for weeks, and beating the Soviets is hard.
 - The Branch General can surrender at any time. The Soviet commander gives up when too few men are left to attack or defend. A surrounded company or platoon may surrender on its own.
 
