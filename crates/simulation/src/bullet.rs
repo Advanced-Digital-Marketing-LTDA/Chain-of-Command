@@ -408,13 +408,21 @@ impl Battle {
         now: u64,
         random: &mut SeededRandom,
     ) {
-        let away = muzzle.spot.distance(at.spot);
-        let steps = muzzle.load.takes(away) * War::STEPS_PER_SECOND as f32;
-        let moved = (steps.ceil() - 1.0).max(0.0);
-        let there = Spot::new(
-            at.spot.x + at.moves.x * moved,
-            at.spot.z + at.moves.z * moved,
-        );
+        let after = |moved: f32| {
+            Spot::new(
+                at.spot.x + at.moves.x * moved,
+                at.spot.z + at.moves.z * moved,
+            )
+        };
+        // The bullet flies before he moves, so he has moved one step less when it gets to him.
+        let gets_there_in = |moved: f32| {
+            muzzle.load.takes(muzzle.spot.distance(after(moved))) * War::STEPS_PER_SECOND as f32
+        };
+        let mut moved = 0.0;
+        while gets_there_in(moved) > moved + 1.0 {
+            moved += 1.0;
+        }
+        let there = after(moved);
         let metres = muzzle.spot.distance(there).max(HIS_OWN);
         let hits = random.chance(falls * HITS);
         let (feet, head) = at.reaches;
