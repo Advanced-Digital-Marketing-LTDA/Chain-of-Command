@@ -1,7 +1,9 @@
 //! The ground of the whole sector as it is drawn: in metres, with north towards +z and east towards -x.
 
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+
 use godot::prelude::*;
-use simulation::{Ground, Land, Place, Point, Spot, Strongpoint, Terrain};
+use simulation::{Ground, Isthmus, Land, Place, Point, Site, Spot, Terrain, Works};
 
 use crate::map::place;
 use crate::{WarSession, buffer, own_number, standing_at};
@@ -16,19 +18,70 @@ const GROUNDS: [Ground; 6] = [
     Ground::Road,
 ];
 
-/// The ground that is drawn. Summa is the only Sector that can be played in so far.
+/// Whether the ground of the Isthmus is drawn, or else that of Summa.
+static IS_THE_ISTHMUS: AtomicBool = AtomicBool::new(false);
+/// The place that everything is measured from. Far from it, the numbers of the engine are too coarse.
+static FROM_EAST: AtomicI32 = AtomicI32::new(0);
+static FROM_NORTH: AtomicI32 = AtomicI32::new(0);
+
+fn is_the_isthmus() -> bool {
+    IS_THE_ISTHMUS.load(Ordering::Relaxed)
+}
+
+/// The place on the map that everything is measured from.
+fn from() -> Place {
+    Place {
+        east: FROM_EAST.load(Ordering::Relaxed),
+        north: FROM_NORTH.load(Ordering::Relaxed),
+    }
+}
+
+/// The ground that is drawn.
 pub fn ground() -> &'static Terrain {
-    &Land::summa().setting().ground
+    let land = if is_the_isthmus() {
+        Land::isthmus()[0]
+    } else {
+        Land::summa()
+    };
+    &land.setting().ground
+}
+
+/// How high the ground is drawn here.
+fn height(point: Point) -> f32 {
+    if is_the_isthmus() {
+        Isthmus::get().drawn_height(point.east.into(), point.north.into())
+    } else {
+        ground().height(point)
+    }
 }
 
 /// Where something drawn at this x and z is on the map.
 pub fn point_under(x: f32, z: f32) -> Point {
-    Point { east: -x, north: z }
+    let from = Point::from(from());
+    Point {
+        east: from.east - x,
+        north: from.north + z,
+    }
 }
 
 /// Where a point on the map is drawn, this far above the ground.
 pub fn drawn(point: Point, above: f32) -> Vector3 {
-    Vector3::new(-point.east, ground().height(point) + above, point.north)
+    let from = Point::from(from());
+    Vector3::new(
+        from.east - point.east,
+        height(point) + above,
+        point.north - from.north,
+    )
+}
+
+/// Where a spot on a piece of ground is drawn, as x and z.
+pub fn shown(site: &Site, spot: Spot) -> Vector2 {
+    crate::vector(site.drawn_from(from(), spot))
+}
+
+/// The spot on a piece of ground that is drawn at this x and z.
+pub fn spot_under(site: &Site, drawn: Vector2) -> Spot {
+    site.under_from(from(), crate::spot(drawn))
 }
 
 /// Turns a mesh that faces -z to look along a bearing in radians to the right of north.
@@ -41,24 +94,60 @@ const STEEPER: f32 = 3.0;
 
 /// How light the ground is here for its slope, where 1 is flat ground.
 fn slope_shade(east: i32, north: i32) -> f32 {
-    let height = |east, north| ground().height(Place { east, north }.into());
+    let height = |east, north| height(Place { east, north }.into());
     let here = height(east, north);
     let falls = (here - height(east - 1, north)) + (here - height(east, north + 1));
     (1.0 + STEEPER * falls).clamp(0.6, 1.1)
 }
 
+/// Every house of Summa. Those of the whole Isthmus come with their pieces of ground.
+fn all_houses() -> Vec<Point> {
+    let (east, north) = ground().size();
+    ground().houses(Place::default(), east.max(north))
+}
+
 #[godot_api(secondary)]
 impl WarSession {
+    /// From now on, the ground of this War is the one that is drawn.
+    #[func]
+    fn is_drawn(&self) {
+        let is_the_isthmus = self.session.front().division().is_some();
+        IS_THE_ISTHMUS.store(is_the_isthmus, Ordering::Relaxed);
+        Self::measure_from(Vector2i::ZERO);
+    }
+
+    /// Everything is drawn as far from zero as it is from this place on the map.
+    #[func]
+    fn measure_from(place: Vector2i) {
+        FROM_EAST.store(place.x, Ordering::Relaxed);
+        FROM_NORTH.store(place.y, Ordering::Relaxed);
+    }
+
+    /// The place on the map of something that is drawn at this x and z.
+    #[func]
+    fn place_under(at: Vector2) -> Vector2 {
+        let point = point_under(at.x, at.y);
+        Vector2::new(point.east, point.north)
+    }
+
+    /// Where a place on the map is drawn, as x and z.
+    #[func]
+    fn drawn_at(place: Vector2) -> Vector2 {
+        let from = from();
+        Vector2::new(from.east as f32 - place.x, place.y - from.north as f32)
+    }
+
     /// How far the map reaches east and north, in metres.
     #[func]
     fn map_size() -> Vector2i {
-        Vector2i::new(Terrain::WIDTH, Terrain::DEPTH)
+        let (east, north) = ground().size();
+        Vector2i::new(east, north)
     }
 
     /// How high the ground is where something is drawn, by its x and z.
     #[func]
     fn ground_height(at: Vector2) -> f32 {
-        ground().height(point_under(at.x, at.y))
+        height(point_under(at.x, at.y))
     }
 
     /// The heights of a square on the map, by its south-western corner: so many from west to east,
@@ -70,7 +159,7 @@ impl WarSession {
             east: corner.x + east,
             north: corner.y + north,
         };
-        let height = |place: Place| ground().height(place.into());
+        let height = |place: Place| height(place.into());
         along()
             .flat_map(|north| along().map(move |east| (north, east)))
             .map(|(north, east)| height(place(north, east)))
@@ -131,34 +220,44 @@ impl WarSession {
     /// One transform per house of the villages.
     #[func]
     fn house_transforms() -> Array<Transform3D> {
-        let houses = ground().houses().into_iter();
+        let houses = all_houses().into_iter();
         houses
             .map(|house| Transform3D::new(Basis::IDENTITY, drawn(house, 0.0)))
             .collect()
     }
 
-    /// One transform for the ground of each platoon's part of the trenches, from which its barbed wire is
-    /// measured. The enemy is towards -z.
+    /// One transform for the ground of each platoon's part of the player's own trenches, from which its barbed
+    /// wire is measured. The enemy is towards -z.
     #[func]
-    fn strongpoints() -> Array<Transform3D> {
-        let transform = |part: Strongpoint| {
-            let middle = part.site(Land::summa()).drawn(Spot::new(0.0, 0.0));
-            let middle = Vector3::new(middle.x, 0.0, middle.z);
-            Transform3D::new(facing(part.faces), middle)
+    fn strongpoints(&self) -> Array<Transform3D> {
+        let transform = |(site, _): (&Site, &Works)| {
+            let middle = shown(site, Spot::new(0.0, 0.0));
+            let middle = Vector3::new(middle.x, 0.0, middle.y);
+            Transform3D::new(Basis::from_axis_angle(Vector3::UP, site.turn()), middle)
         };
-        ground().strongpoints().map(transform).collect()
+        self.session.front().strongpoints().map(transform).collect()
     }
 
     /// How long each of them is.
     #[func]
-    fn strongpoint_widths() -> PackedFloat32Array {
-        ground().strongpoints().map(|part| part.width).collect()
+    fn strongpoint_widths(&self) -> PackedFloat32Array {
+        let ground = &self.session.sector().land().setting().ground;
+        let parts: Vec<_> = ground.strongpoints().collect();
+        let width = |(site, _): (&Site, &Works)| {
+            let here = site.point(Spot::new(0.0, 0.0));
+            let away = |at: Point| at.distance(here);
+            let nearest = parts
+                .iter()
+                .min_by(|a, b| away(a.at).total_cmp(&away(b.at)));
+            nearest.expect("it is in a trench").width
+        };
+        self.session.front().strongpoints().map(width).collect()
     }
 
     /// Where the houses are on the map, in metres from its south-western corner.
     #[func]
     fn house_places() -> PackedVector2Array {
-        let houses = ground().houses().into_iter();
+        let houses = all_houses().into_iter();
         houses.map(|at| Vector2::new(at.east, at.north)).collect()
     }
 }

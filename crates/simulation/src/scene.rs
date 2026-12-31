@@ -8,7 +8,7 @@ use crate::footwork::{Stance, own};
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::people::Person;
 use crate::sector::Sector;
-use crate::site::{SOUTH, Site};
+use crate::site::Site;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Model, Side, Weapon};
@@ -474,7 +474,7 @@ impl Sector {
         let next = its.way.last();
         Formation {
             tanks: its.tanks,
-            faces: next.map_or(SOUTH, |next| Site::bearing(its.at, *next)),
+            faces: next.map_or(self.land.faces(), |next| Site::bearing(its.at, *next)),
             ..Formation::of(Side::Finns, self.number_of_tanks(company), 0, its.at)
         }
     }
@@ -491,7 +491,7 @@ impl Sector {
         let faces = match platoon.way.last() {
             Some(next) => Site::bearing(platoon.at, *next),
             None if in_a_trench => self.land.ground.trench_faces(platoon.at),
-            None => SOUTH,
+            None => self.land.faces(),
         };
         let number = unit * crate::PLATOONS + index;
         let standing = Formation {
@@ -673,6 +673,7 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::site::SOUTH;
 
     const PLATOON: Formation = Formation {
         side: Side::Finns,

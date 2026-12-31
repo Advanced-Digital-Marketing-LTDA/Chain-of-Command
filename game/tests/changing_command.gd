@@ -5,7 +5,7 @@ const REAR := Vector2i(2900, 3600)
 
 
 func play() -> void:
-	await press_button("Platoon Leader")
+	await begin_in_summa("platoon_leader")
 	await press_button("Obey")
 	var war: WarSession = game.war
 	check(reads("You are 0.3 km south of Summa."), "the small map says where the platoon is")

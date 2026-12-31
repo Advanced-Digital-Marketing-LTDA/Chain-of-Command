@@ -25,7 +25,7 @@ func play() -> void:
 		var place := _pick_a_place()
 		# The middle of the ground is the south-western corner of its square.
 		var corner := Vector2i(place + Vector2(_eye.position.x, -_eye.position.z))
-		_far.material_override = IsthmusView.far_material(corner, _picture, _drifts)
+		_far.material_override = IsthmusGround.far_material(corner, _picture, _drifts)
 		_world.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await frames(3)
 		_check_what_shows(_world.get_texture().get_image(), place)
@@ -84,7 +84,7 @@ func _check_what_shows(picture: Image, place: Vector2) -> void:
 	# Heights in between are this close to one that has sunk and one that hasn't.
 	var between := IsthmusWalk.far_apart() * sqrt(2.0) + 1.0
 	var map := Rect2(Vector2.ZERO, IsthmusWalk.size())
-	var ends := IsthmusView.pieces_end()
+	var ends := IsthmusGround.pieces_end()
 	var pixel := ACROSS / PIXELS
 	var hides := true
 	var shows := true

@@ -1,38 +1,150 @@
 extends "res://tests/playtest.gd"
-## Fights 61 copies of Summa at once, saves the war and goes on.
+## Starts the war on the whole Isthmus in any division and any Post, goes over to others, marches, and saves it.
+
+const POSTS: Dictionary[String, String] = {
+	"Soldier": "soldier", "Squad Leader": "squad_leader", "Platoon Leader": "platoon_leader", "Division General": "general",
+}
+## How far a march in this check goes at most, in metres.
+const MARCHES := 900.0
 
 
 func play() -> void:
-	for box: CheckBox in root.find_children("*", "CheckBox", true, false):
-		box.button_pressed = true
-	await press_button("Branch General")
+	var divisions := WarSession.divisions()
+	for title in POSTS:
+		await _start(divisions, title)
+	await _check_the_divisions(divisions)
+	await _check_a_march()
+	await _check_the_front()
+	await _check_a_save()
+
+
+func _start(divisions: Array, title: String) -> void:
+	var number := randi_range(0, divisions.size() - 1)
+	var division: Dictionary = divisions[number]
+	await press_button(division.name)
+	check(reads("Led by %s" % division.general.name), "%s is led by its real general" % division.name)
+	check(division.soviets.all(func(general: Dictionary) -> bool: return reads(general.name)), "and those who come at it are named")
+	var stands_in_the_main_line: bool = randf() < 0.5 or division.covering_group == ""
+	if division.covering_group:
+		await press_button("In the main line" if stands_in_the_main_line else "Before it, in %s" % division.covering_group)
+	await press_button(title)
 	var war: WarSession = game.war
-	check(war.sectors() == 61, "the whole front is there")
-	check(reads("60 other Sectors: 60 fought over, 0 held, 0 lost"), "the screen shows how the others stand")
-	var midnight := war.unix_time() - posmod(war.unix_time(), 86400) + 86400
-	await fast_forward_until(func() -> bool: return war.unix_time() >= midnight - 8 * 3600 or not war.ending().is_empty())
-	check(not war.events("platoons", "fights", war.event_count(), 1).is_empty(), "the player's own Sector fights")
-	await press_button("Causes")
-	check(reads("What happened, and why"), "the causes of the player's Sector are there")
-	await press_button("Close")
+	check(war.post() == POSTS[title] and war.division() == number and war.is_paused(), "a %s starts in the %s" % [title, division.name])
+	check(reads("30 November 1939"), "on the day that the war began")
+	if war.post() != "general":
+		check(war.covers_the_main_line() != stands_in_the_main_line, "in the main line, or in the group that covers it")
+		await _check_the_ground()
+		var is_ordered := war.post() != "soldier"
+		if is_ordered and war.post() == "platoon_leader":
+			var above: Dictionary = division.general if stands_in_the_main_line else division.above[0]
+			check(reads("Order from %s" % above.name), "the Order comes from the general who commands the platoon")
+	game._choose_post()
+	await frames(2)
 
+
+## The ground is prepared in real time, while a frame here takes almost none.
+func _check_the_ground() -> void:
+	var land: IsthmusGround = game._battlefield._isthmus
+	for _frame in 3000:
+		if not land._pieces.is_empty():
+			break
+		OS.delay_msec(3)
+		await process_frame
+	check(not land._pieces.is_empty(), "the ground comes")
+	var war: WarSession = game.war
+	var place := Vector2(war.player_place())
+	check(WarSession.place_under(war.player_spot()).distance_to(place) < 2.0, "the player is drawn where they are on the map")
+	check(war.player_spot().length() < 8000.0, "and close to where everything is measured from")
+
+
+## The player can be the general of every division, one after the other, and the war goes on meanwhile.
+func _check_the_divisions(divisions: Array) -> void:
+	await press_button("Division General")
+	var war: WarSession = game.war
+	var order := range(divisions.size())
+	order.shuffle()
+	for number: int in order:
+		var time := war.unix_time()
+		if number != war.division():
+			await press_button(divisions[number].name.trim_suffix(" Division"))
+		check(war.division() == number and war.is_general() and war.unix_time() - time <= 60, "the player goes over to the %s" % divisions[number].name)
+		check(reads("You are %s" % divisions[number].general.name), "and is its general")
+		check(divisions[number].above.all(func(general: Dictionary) -> bool: return reads(general.name)), "those above him are named")
+		await _check_the_groups(war)
+		game.play_at(60)
+		await frames(20)
+
+
+## Every regiment gets Orders of its own, and the group that covers the main line none.
+func _check_the_groups(war: WarSession) -> void:
+	await press_button("Regiment")
+	var groups := WarText.groups()
+	var group := randi_range(0, groups.size() - 1)
+	await press_key(KEY_1 + group as Key)
+	check(reads(groups[group]), "%s can be chosen" % groups[group])
+	var commands := group < WarText.regiments.size()
+	check(offers("Defend") == commands, "it takes Orders from the player only if they command it")
+	if commands:
+		var orders := func() -> Array: return range(WarText.units.size()).map(func(unit: int) -> int: return war.unit_orders(unit).size())
+		var before: Array = orders.call()
+		await press_button("Defend")
+		game.get_node("GeneralScreen")._pick(war.units()[WarText.companies_of(group)[0]].platoons[0])
+		var after: Array = orders.call()
+		var ordered := range(after.size()).filter(func(unit: int) -> bool: return after[unit] > before[unit])
+		check(ordered == WarText.companies_of(group), "one Order goes to its companies and nobody else")
+
+
+func _check_a_march() -> void:
+	var war: WarSession = game.war
+	for post: String in ["soldier", "squad_leader", "platoon_leader"]:
+		game.take_post(post)
+		if war.answer_given().is_empty() and post != "soldier":
+			await press_button("Obey")
+		var from := Vector2(war.player_place())
+		var to := from + Vector2.from_angle(randf_range(-PI, PI)) * randf_range(200.0, MARCHES)
+		await press_key(KEY_M)
+		game.get_node("LeaderScreen")._map.place_pressed.emit(Vector2i(to))
+		await frames(2)
+		if war.marches_to().is_empty():
+			check(war.is_fighting(), "only a fight keeps a %s from marching" % post)
+			continue
+		var goal := Vector2(war.marches_to()[0])
+		var gets_closer := func() -> bool: return Vector2(war.player_place()).distance_to(goal) < from.distance_to(goal) * 0.5 or war.marches_to().is_empty()
+		await fast_forward_until(gets_closer, 60)
+		check(war.marches_to().is_empty() or Vector2(war.player_place()).distance_to(goal) < from.distance_to(goal), "a %s marches there" % post)
+		await press_key(KEY_W)
+		await frames(3)
+		await release_key(KEY_W)
+		check(war.marches_to().is_empty(), "and stops when they walk by themselves")
+
+
+## The clock slows whenever a Strategic Point is lost anywhere on the front, and the player hears of it.
+func _check_the_front() -> void:
+	var war: WarSession = game.war
+	game.take_post("general")
+	var held := func() -> int: return war.strategic_points().filter(func(point: Dictionary) -> bool: return point.held_by == "finns").size()
+	var all: int = held.call()
+	await fast_forward_until(func() -> bool: return held.call() < all or war.ending() != "")
+	if held.call() < all:
+		check(war.speed() == 1 and reads("The Soviets have taken "), "a lost Strategic Point slows the clock and is told")
+	check(reads("The Finns hold %d of %d Strategic Points" % [held.call(), war.strategic_points().size()]), "the screen shows how the front stands")
 	var history := WarText.history(war)
-	var own := history.find("Sector 31\n")
-	check(own == -1 and history.begins_with("Sector of the player\n"), "the player's Sector comes first in the history")
-	for sector: int in [1, 30, 32, 61]:
-		var at := history.find("\nSector %d\n" % sector)
-		check(at > 0 and " because of #" in history.substr(at, 20000), "the history of Sector %d has causes" % sector)
-	check(not "{" in history, "the history is in plain words")
+	check(history.begins_with("Sector of the player\n") and " because of #" in history, "the history tells what led to what")
+	check(not "{" in history, "in plain words")
 
+
+func _check_a_save() -> void:
+	var war: WarSession = game.war
 	game.save_path = "user://many_sectors.json"
 	war.set_paused(true)
 	var time := war.unix_time()
+	var saved := war.save()
+	var division := war.division()
 	await press_button("Save")
 	await press_button("Load")
 	war = game.war
-	check(war.sectors() == 61 and war.unix_time() == time, "the save holds the whole front")
-	check(reads("60 other Sectors"), "the screen still shows how the others stand")
+	DirAccess.remove_absolute(game.save_path)
+	check(war.unix_time() == time and war.division() == division and war.save() == saved, "the save holds the whole front")
 	game.play_at(960)
 	await frames(30)
 	check(war.unix_time() > time, "the war goes on")
-	DirAccess.remove_absolute(game.save_path)

@@ -196,8 +196,9 @@ impl Battle {
 pub(crate) fn at_first(land: Land) -> Vec<(Point, TankGun)> {
     land.ground
         .by_the_main_roads()
+        .into_iter()
         .map(|at| (at, TankGun::new()))
-        .to_vec()
+        .collect()
 }
 
 impl Sector {

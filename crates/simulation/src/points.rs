@@ -147,9 +147,9 @@ impl Holders {
     /// How many of its own supply points, supply roads and crossroads a side still holds, and how many
     /// it has. Those of the other side bring it nothing.
     pub fn supply_points(&self, side: Side) -> (usize, usize) {
-        let own = self
-            .each()
-            .filter(|(point, _)| point.belongs_to == side && point.brings_supplies());
+        let own = self.each().filter(|(point, _)| {
+            point.belongs_to == side && self.land.supplies_come_through(point)
+        });
         own.fold((0, 0), |(held, all), (_, holder)| {
             (held + usize::from(holder == side), all + 1)
         })
@@ -158,7 +158,7 @@ impl Holders {
     /// How much of its men and supplies gets through to a side, from 0 to 1.
     pub fn supply(&self, side: Side) -> f32 {
         let (held, all) = self.supply_points(side);
-        held as f32 / all as f32
+        held as f32 / all.max(1) as f32
     }
 
     /// How much faster than usual this side moves here.

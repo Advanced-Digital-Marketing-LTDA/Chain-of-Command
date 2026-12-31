@@ -3,10 +3,10 @@
 use godot::prelude::*;
 use simulation::{
     Arm, Command, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost, SquadReport, SquadTask,
-    Terrain, Trade, War,
+    Trade, War,
 };
 
-use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, spot, whole};
+use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, whole};
 
 pub const POSTS: [Post; 4] = [
     Post::BranchGeneral,
@@ -282,7 +282,7 @@ impl WarSession {
     /// Has a squad take a place, and shoot on the way there.
     #[func]
     fn attack_with(&mut self, squad: i32, to: Vector2) {
-        let to = self.session.front().site().under(spot(to));
+        let to = land::spot_under(self.session.front().site(), to);
         self.session.command(Command::AttackWith(whole(squad), to));
     }
 
@@ -398,8 +398,8 @@ fn arm_name(arm: Arm) -> &'static str {
 impl WarSession {
     /// Where a spot around the platoon is on the map.
     fn on_the_map(&self, spot: Spot) -> Vector2i {
-        let at = self.drawn(spot);
-        map::vector(Terrain::inside(land::point_under(at.x, at.y)).into())
+        let site = self.session.front().site();
+        map::vector(land::ground().within(site.point(spot)).into())
     }
 
     fn kit(&self) -> &Kit {

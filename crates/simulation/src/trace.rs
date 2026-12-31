@@ -196,6 +196,8 @@ pub enum What {
     TankGunFires,
     TankGunIsLost,
     TanksShell(Who),
+    /// So many of its tanks stay behind on a march, because something on them broke.
+    TanksBreakDown(usize),
     /// Tanks fire at tanks of the other side.
     TanksFireAt(Who),
     SovietGunsFire,
@@ -307,6 +309,8 @@ pub(crate) enum Thing {
     Nerves(Who),
     /// What has cost a company men lately.
     Losses(usize),
+    /// What has cost a company its radio men.
+    RadioMen(usize),
     /// What someone has got and has missed since the last delivery.
     Goods(Who),
     /// Why someone lacks this good, by its number.

@@ -1,6 +1,6 @@
 use crate::{
-    Alert, Clock, Command, Formation, Front, Look, Post, SaveError, Seat, Sector, SectorCommand,
-    Spot, War, WholeFront,
+    Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector,
+    SectorCommand, Spot, War,
     save::{self, Rules},
 };
 
@@ -25,12 +25,20 @@ impl Session {
         }
     }
 
-    /// A War in which this many copies of Summa lie side by side. The player has the middle one.
-    pub fn side_by_side(seed: u64, post: Post, copies: usize) -> Self {
-        let line = WholeFront::side_by_side(copies);
+    /// The War on the whole Isthmus, in which the player begins with this division.
+    pub fn on_the_isthmus(seed: u64, post: Post, division: usize) -> Self {
         Self {
-            front: Box::new(Front::of_many(seed, post, &line, copies / 2)),
+            front: Box::new(Front::of_many(seed, post, Land::isthmus(), division)),
             ..Self::new(seed, post)
+        }
+    }
+
+    /// Whoever leads men or is a soldier starts in the main line instead of the covering group. Generals
+    /// command from behind it either way, and a division without such a group is there already.
+    pub fn begins_in_the_main_line(&mut self) {
+        let seat = self.front.like_mine_in((0, 0));
+        if seat != self.front.seat() {
+            self.take(seat);
         }
     }
 
@@ -71,6 +79,13 @@ impl Session {
     /// The player becomes someone else in the same battle, which waits until they are ready.
     pub fn take(&mut self, seat: Seat) {
         self.front.take(seat);
+        self.clock = Clock::new(true);
+    }
+
+    /// The player goes over to another division of the front, which waits until they are ready.
+    /// `Front::can_take_in` says who can be taken there.
+    pub fn take_in(&mut self, division: usize, seat: Seat) {
+        self.front.take_in(division, seat);
         self.clock = Clock::new(true);
     }
 
@@ -173,7 +188,28 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 4, ..Default::default() })]
+
+        #[test]
+        fn anyone_can_begin_in_the_main_line_of_every_division(seed: u64) {
+            for division in 0..Land::isthmus().len() {
+                for post in [Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader, Post::Soldier] {
+                    let mut session = Session::on_the_isthmus(seed, post, division);
+                    session.begins_in_the_main_line();
+                    prop_assert_eq!(session.post(), post);
+                    prop_assert_eq!(session.front().division(), Some(division));
+                    let (unit, _) = session.front().platoon();
+                    let covers = session.sector().units()[unit].is_covering();
+                    prop_assert!(post == Post::BranchGeneral || !covers);
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_war_waits_once_a_fallen_player_is_someone_else() {

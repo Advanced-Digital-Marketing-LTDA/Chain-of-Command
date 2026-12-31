@@ -173,7 +173,7 @@ fn tanks_that_leave_their_infantry_drive_on_from_where_they_are() {
     front.ranks_go_on();
     front.sector.steps += PIECE / 2;
     let before = of_the_soviets(&front).tanks_stand;
-    let tanks = front.sector.army.groups[0].sends_its_tanks_on().unwrap();
+    let tanks = front.sector.army.groups[0].sends_its_tanks_on(0).unwrap();
     front.sector.army.groups.push(tanks);
     front.ranks_go_on();
     let after = front.others(0.0).into_iter().map(|it| it.formation);

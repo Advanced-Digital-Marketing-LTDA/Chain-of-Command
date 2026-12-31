@@ -664,8 +664,10 @@ fn an_overtaken_order_does_not_hide_a_leaders_refusal() {
         let orders = dispatches.orders();
         let is_overtaken = orders[1].arrives_at > orders[2].arrives_at;
         if is_overtaken && dispatches.answer() == Some(Answer::Refuse) {
-            let last = dispatches.reports().last().unwrap();
-            assert_eq!(last.written.claim, Claim::Received(Answer::Refuse));
+            let reports = dispatches.reports().iter().rev();
+            let mut answers = reports.filter(|it| matches!(it.written.claim, Claim::Received(_)));
+            let last = answers.next().map(|it| it.written.claim);
+            assert_eq!(last, Some(Claim::Received(Answer::Refuse)));
             overtaken += 1;
         }
         if overtaken > 5 {

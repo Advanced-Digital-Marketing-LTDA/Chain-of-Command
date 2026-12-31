@@ -1,0 +1,278 @@
+//! The player goes over to another division. The one they leave goes on like every other Sector.
+
+use serde::{Deserialize, Serialize};
+
+use crate::battle::{SQUADS, size_of};
+use crate::day::DAY;
+use crate::front::{Character, ENOUGH_TO_LEAD};
+use crate::ranks::Held;
+use crate::trace::{Thing, Who};
+use crate::whole_front::Quarter;
+use crate::{Front, Seat, Site, Works};
+
+/// What waits in a division for the player, until they come back to it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LeftBehind {
+    /// Whom the player has been there.
+    characters: Vec<Character>,
+    pub fell_today: Vec<Seat>,
+    strongpoints: Vec<(Site, Works)>,
+    held: Vec<Held>,
+}
+
+impl Front {
+    /// The number of the player's division, if the whole front is played.
+    pub fn division(&self) -> Option<usize> {
+        self.other_sectors()?.own()
+    }
+
+    /// Whether the player can become this one in this division now. Nobody goes over in the last minute of a
+    /// day.
+    pub fn can_take_in(&self, division: usize, seat: Seat) -> bool {
+        let Some(others) = self.other_sectors() else {
+            return false;
+        };
+        if others.own() == Some(division) {
+            return self.can_take(seat);
+        }
+        let is_underway = !self.sector.is_day_over() && !others.next_meeting().is_multiple_of(DAY);
+        let left = self.elsewhere.get(division);
+        is_underway
+            && left.is_none_or(|left| !left.fell_today.contains(&seat))
+            && others.look_at(division, |sector| {
+                let has_men = |unit: usize, index: usize| {
+                    let company = sector.units().get(unit);
+                    let platoon = company.and_then(|it| it.platoons().get(index));
+                    platoon.is_some_and(|platoon| platoon.everyone() >= ENOUGH_TO_LEAD)
+                };
+                match seat {
+                    Seat::BranchGeneral => {
+                        let (unit, index) = sector.strongest_platoon();
+                        has_men(unit, index)
+                    }
+                    Seat::Platoon(unit, index) => has_men(unit, index),
+                    Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
+                    Seat::Soldier(unit, index, squad, number) => {
+                        squad < SQUADS && number < size_of(squad) && has_men(unit, index)
+                    }
+                }
+            }) == Some(true)
+    }
+
+    /// The player is this one in this division from now on. In another division, they are there within a
+    /// minute of the War. If this one can't be played any more by then, they are someone with the same Post
+    /// in the strongest platoon that has one, or the general if nobody else is left.
+    pub fn take_in(&mut self, division: usize, seat: Seat) {
+        assert!(self.can_take_in(division, seat), "there is someone to be");
+        let Some(own) = self.division().filter(|own| *own != division) else {
+            self.take(seat);
+            return;
+        };
+        if self.is_led() {
+            self.take(Seat::BranchGeneral);
+        }
+        self.goes_over_to(own, division);
+        if seat != Seat::BranchGeneral
+            && let Some(seat) = self.someone_like(seat)
+        {
+            self.take(seat);
+        }
+    }
+
+    /// This one, if the player can be them, or else someone with the same Post in the strongest platoon
+    /// that has one.
+    fn someone_like(&self, seat: Seat) -> Option<Seat> {
+        if self.can_take(seat) {
+            return Some(seat);
+        }
+        let companies = self.sector.units().iter().enumerate();
+        let platoons = companies.flat_map(|(unit, company)| {
+            let platoons = company.platoons().iter().enumerate();
+            platoons.map(move |(index, platoon)| ((unit, index), platoon.everyone()))
+        });
+        let has_one = platoons.filter_map(|((unit, index), men)| {
+            let squads = 0..SQUADS;
+            let seat = match seat {
+                Seat::BranchGeneral => None,
+                Seat::Platoon(..) => Some(Seat::Platoon(unit, index)),
+                Seat::Squad(..) => squads
+                    .map(|squad| Seat::Squad(unit, index, squad))
+                    .find(|seat| self.can_take(*seat)),
+                Seat::Soldier(..) => squads
+                    .filter_map(|squad| self.a_soldier_to_take((unit, index), squad))
+                    .next(),
+            };
+            let seat = seat.filter(|seat| self.can_take(*seat))?;
+            Some((men, seat))
+        });
+        let strongest = has_one.max_by_key(|(men, _)| *men);
+        strongest.map(|(_, seat)| seat)
+    }
+
+    /// The Division General of one division becomes that of another one.
+    fn goes_over_to(&mut self, own: usize, division: usize) {
+        let mut others = self.others.take().expect("there are other divisions");
+        self.sector.trace.is_over(Thing::PlayerTookOver);
+        self.sector.real.clear();
+        self.general.takes_over(&self.sector);
+        let left = Quarter {
+            sector: self.sector.clone(),
+            general: self.general.clone(),
+        };
+        let there = others.changes_places(left, division);
+        let mut elsewhere = std::mem::take(&mut self.elsewhere);
+        elsewhere.resize_with(others.sectors(), LeftBehind::default);
+        elsewhere[own] = LeftBehind {
+            characters: std::mem::take(&mut self.characters),
+            fell_today: std::mem::take(&mut self.fell_today),
+            strongpoints: std::mem::take(&mut self.strongpoints),
+            held: std::mem::take(&mut self.held),
+        };
+        let known = std::mem::take(&mut elsewhere[division]);
+        let random = self.random.clone();
+        let (names, log) = (self.names, self.log.take());
+        *self = Self::without_names(random, there.sector, there.general, Seat::BranchGeneral);
+        self.characters = known.characters;
+        self.fell_today = known.fell_today;
+        self.held = known.held;
+        for (site, works) in known.strongpoints {
+            match self.strongpoints.iter_mut().find(|(it, _)| *it == site) {
+                Some((_, its)) => *its = works,
+                None => self.strongpoints.push((site, works)),
+            }
+        }
+        (self.names, self.log) = (names, log);
+        self.elsewhere = elsewhere;
+        self.others = Some(others);
+        self.others_go_along();
+        self.names_everyone();
+        self.sector.player_takes_over(Who::General);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::mem::discriminant;
+
+    use proptest::prelude::*;
+
+    use crate::whole_front::MEETS_EVERY;
+    use crate::{Front, Land, Post, Seat, Sector};
+
+    const DIVISIONS: usize = 3;
+
+    fn front(seed: u64, own: usize, post: Post) -> Front {
+        Front::of_many(seed, post, &[Land::summa(); DIVISIONS], own)
+    }
+
+    fn a_post() -> impl Strategy<Value = Post> {
+        prop::sample::select(vec![
+            Post::BranchGeneral,
+            Post::PlatoonLeader,
+            Post::SquadLeader,
+            Post::Soldier,
+        ])
+    }
+
+    fn a_seat() -> impl Strategy<Value = Seat> {
+        let unit = 0..Land::summa().finns.companies.len();
+        let one = (0..4_usize, unit, 0..crate::PLATOONS, 0..4_usize, 1..8_usize);
+        one.prop_map(|(post, unit, index, squad, number)| match post {
+            0 => Seat::BranchGeneral,
+            1 => Seat::Platoon(unit, index),
+            2 => Seat::Squad(unit, index, squad),
+            _ => Seat::Soldier(unit, index, squad, number),
+        })
+    }
+
+    fn men(front: &Front) -> [usize; 2] {
+        let counts = |sector: &Sector| {
+            let soviets = sector.soviets().iter().map(|group| group.men()).sum();
+            [sector.units().iter().map(|unit| unit.men()).sum(), soviets]
+        };
+        let others = front.other_sectors().unwrap();
+        let mut all = counts(front.sector());
+        for number in 0..others.sectors() {
+            let some = others.look_at(number, counts).unwrap_or_default();
+            all = [all[0] + some[0], all[1] + some[1]];
+        }
+        all
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn the_player_is_who_they_chose_in_the_division_they_chose_within_a_minute(
+            seed: u64, own in 0..DIVISIONS, to in 0..DIVISIONS, post in a_post(), seat in a_seat(),
+            steps in 0..3 * MEETS_EVERY,
+        ) {
+            let mut front = front(seed, own, post);
+            (0..steps).for_each(|_| { front.step(); });
+            prop_assume!(front.can_take_in(to, seat));
+            let (before, now) = (men(&front), front.sector().steps());
+            front.take_in(to, seat);
+            prop_assert_eq!(front.division(), Some(to));
+            prop_assert_eq!(front.seat(), seat);
+            let waited = front.sector().steps() - now;
+            prop_assert!(waited <= MEETS_EVERY && (own != to || waited == 0));
+            // Nobody is there twice, and nobody is gone. Some may fall in the last seconds.
+            let after = men(&front);
+            for side in 0..2 {
+                prop_assert!(after[side].abs_diff(before[side]) * 20 <= before[side]);
+            }
+            // The War goes on everywhere.
+            (0..2 * MEETS_EVERY).for_each(|_| { front.step(); });
+            let others = front.other_sectors().unwrap();
+            for number in (0..DIVISIONS).filter(|it| *it != to) {
+                let there = others.look_at(number, Sector::steps);
+                prop_assert_eq!(there, Some(others.next_meeting()));
+                prop_assert!(others.next_meeting() - front.sector().steps() <= MEETS_EVERY);
+            }
+        }
+
+        #[test]
+        fn whoever_cannot_be_played_is_replaced_by_someone_with_the_same_post(
+            seed: u64, seat in a_seat(), fallen in prop::collection::vec(a_seat(), 0..200),
+        ) {
+            prop_assume!(seat != Seat::BranchGeneral);
+            let mut front = front(seed, 0, Post::BranchGeneral);
+            // The strongest platoon has lost its leaders, too.
+            let (unit, index) = front.sector.strongest_platoon();
+            front.fell_today = fallen;
+            front.fell_today.push(seat);
+            front.fell_today.extend([
+                Seat::Platoon(unit, index),
+                Seat::Squad(unit, index, 0),
+                Seat::Soldier(unit, index, 1, 1),
+            ]);
+            let found = front.someone_like(seat);
+            prop_assert!(found.is_some_and(|it| front.can_take(it)));
+            prop_assert!(found.is_some_and(|it| discriminant(&it) == discriminant(&seat)));
+        }
+
+        #[test]
+        fn whoever_the_player_was_in_a_division_waits_there_for_them(
+            seed: u64, own in 0..DIVISIONS, further in 1..DIVISIONS, post in a_post(), seat in a_seat(),
+        ) {
+            let to = (own + further) % DIVISIONS;
+            let mut front = front(seed, own, post);
+            front.step();
+            // Someone who has fallen today can't be taken before tomorrow.
+            let fallen = Seat::Platoon(1, 0);
+            front.fell_today.push(fallen);
+            if front.is_led() {
+                front.take(Seat::BranchGeneral);
+            }
+            let known = front.characters.clone();
+            prop_assume!(front.can_take_in(to, seat));
+            front.take_in(to, seat);
+            prop_assert!(front.fell_today.is_empty());
+            prop_assert!(!front.can_take_in(own, fallen));
+            front.take_in(own, Seat::BranchGeneral);
+            prop_assert!(front.characters == known);
+            prop_assert_eq!(&front.fell_today, &[fallen]);
+            prop_assert!(!front.can_take_in(own, fallen));
+        }
+    }
+}
