@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6d89956129e2b5f5b10ece202335132cfa71f1205b631f0a9d31d6811c250078 # a tree 402 m away stops a bullet that flies 400 m
