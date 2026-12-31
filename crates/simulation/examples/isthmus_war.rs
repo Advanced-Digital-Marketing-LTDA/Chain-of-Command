@@ -1,8 +1,8 @@
 //! Measures and shows the War on the whole Isthmus: `isthmus_war <days> [seed]`.
 //!
-//! First the War runs as fast as it can without a player, and every Strategic Point that is taken is
-//! printed. Then a Branch General commands the 5th Division at 960x for six hours of War, and how long
-//! they wait for each of 60 frames a second is timed.
+//! The War runs as fast as it can without a player, and every Strategic Point that is taken is
+//! printed. After no more than one day, a Branch General commands the 5th Division at 960x for six hours of War, and how
+//! long they wait for each of 60 frames a second is timed.
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,7 +23,9 @@ fn main() {
     let days: u64 = numbers.next().unwrap_or(1);
     let seed = numbers.next().unwrap_or(1);
     without_a_player(days, seed);
-    with_a_general(seed);
+    if days <= 1 {
+        with_a_general(seed);
+    }
 }
 
 fn without_a_player(days: u64, seed: u64) {
@@ -55,8 +57,10 @@ fn tells(sector: &Sector) -> String {
     let men: usize = sector.soviets().iter().map(|group| group.men()).sum();
     let finns: usize = sector.units().iter().map(|unit| unit.standing()).sum();
     format!(
-        "{} at {}, told {:?}, Standing {}, Soviets {:?}: {finns} Finns left, {} lost, {} Soviets lost, {} tanks lost, {} companies cover, {} Soviets on the map",
-        sector.land().division(),
+        "{} ({}, {:.0} %) at {}, told {:?}, Standing {}, Soviets {:?}: {finns} Finns left, {} lost, {} Soviets lost, {} tanks lost, {} companies cover, {} Soviets on the map, {:?}",
+        sector.roll().name,
+        sector.roll().general.name,
+        sector.strength() * 100.0,
         sector.land().line_name(),
         sector.goal(),
         sector.relations().standing,
@@ -66,6 +70,12 @@ fn tells(sector: &Sector) -> String {
         sector.tanks_destroyed(),
         covering.count(),
         men,
+        sector.supply_report().map(|it| (
+            it.trucks,
+            it.men_waiting,
+            it.short.len(),
+            it.cut_off.len()
+        )),
     )
 }
 

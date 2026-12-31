@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::SQUADS;
 use crate::unit::PLATOONS;
-use crate::{Front, Land, Seat, Sector};
+use crate::{Front, Roll, Seat, Sector};
 
 /// The levels of the chain of command, from the highest to the lowest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -108,10 +108,10 @@ impl Automation {
     }
 }
 
-impl Land {
+impl Roll {
     /// Everyone above the general of this division, the highest first.
-    pub fn chain_above(self) -> Chain {
-        let above = self.setting().above().iter().rev().enumerate();
+    pub fn chain_above(&self) -> Chain {
+        let above = self.above.iter().rev().enumerate();
         let above = above.map(|(place, it)| match place {
             0 => Leader::Army(it.leads.clone()),
             _ => Leader::Corps(it.leads.clone()),
@@ -120,7 +120,7 @@ impl Land {
     }
 
     /// The general of this division, which has this number on the front, with everyone above them.
-    pub fn chain(self, division: usize) -> Chain {
+    pub fn chain(&self, division: usize) -> Chain {
         let mut chain = self.chain_above();
         chain.push(Leader::Division(division));
         chain
@@ -201,24 +201,25 @@ impl Front {
         mixtures
     }
 
+    /// Who commands in every division, one after the other, or in the only Sector that there is.
+    pub fn rolls(&self) -> &[Roll] {
+        let own = std::slice::from_ref(&self.sector.roll);
+        self.other_sectors().map_or(own, |it| it.rolls())
+    }
+
     /// Everyone who leads on the front, each with everyone above them. Whoever is above comes first.
     pub fn everyone_who_leads(&self) -> Vec<Chain> {
-        let own = [self.sector.land];
-        let lands = self.other_sectors().map_or(&own[..], |it| it.lands());
         let mut everyone: Vec<Chain> = Vec::new();
-        for (number, land) in lands.iter().enumerate() {
-            let above = land.chain_above();
+        for (number, roll) in self.rolls().iter().enumerate() {
+            let above = roll.chain_above();
             for length in 1..=above.len() {
                 if !everyone.iter().any(|it| *it == above[..length]) {
                     everyone.push(above[..length].to_vec());
                 }
             }
-            let mut below = vec![land.chain(number)];
+            let mut below = vec![roll.chain(number)];
             for (rung, many) in [
-                (
-                    Leader::Company as fn(usize) -> Leader,
-                    land.finns.companies.len(),
-                ),
+                (Leader::Company as fn(usize) -> Leader, roll.companies()),
                 (Leader::Platoon, PLATOONS),
                 (Leader::Squad, SQUADS),
             ] {
@@ -241,7 +242,7 @@ impl Sector {
     pub(crate) fn is_automated_as(&mut self, automation: &Automation, division: usize) {
         self.automation = automation.clone();
         self.number = division;
-        let mut chain = self.land.chain(division);
+        let mut chain = self.roll.chain(division);
         for (number, unit) in self.units.iter_mut().enumerate() {
             chain.push(Leader::Company(number));
             unit.is_manual = automation.is_manual(&chain);
@@ -256,7 +257,7 @@ impl Sector {
 
     /// The general of the division, with everyone above them.
     pub(crate) fn chain(&self) -> Chain {
-        self.land.chain(self.number)
+        self.roll.chain(self.number)
     }
 
     /// What the player has chosen for its general.
@@ -266,7 +267,7 @@ impl Sector {
 
     /// Whether nobody above the division gives it Orders.
     pub(crate) fn gets_nothing_from_above(&self) -> bool {
-        self.automation.is_manual(&self.land.chain_above())
+        self.automation.is_manual(&self.roll.chain_above())
     }
 
     /// Whether this squad only does what the player tells it.
@@ -288,7 +289,7 @@ mod tests {
     use super::*;
     use crate::day::DAY;
     use crate::unit::Stance;
-    use crate::{Alert, General, Goal, Place, Post, Reason, SectorCommand, Task};
+    use crate::{Alert, General, Goal, Land, Place, Post, Reason, SectorCommand, Task};
 
     fn a_leader(rung: usize, which: usize) -> Leader {
         let name = || ["I", "II"][which % 2].to_string();

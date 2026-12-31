@@ -61,6 +61,16 @@ struct Depot {
     goods: Goods,
     /// New men who wait for a ride.
     men: usize,
+    /// Whether the side holds it, if it is a station of another division.
+    lent: Option<bool>,
+}
+
+impl Depot {
+    /// Whether its side still has it.
+    fn is_held(&self, holders: &Holders) -> bool {
+        self.lent
+            .unwrap_or_else(|| holders.holder_at(self.at) == self.side)
+    }
 }
 
 /// Whom a truck is for: a company of the Finns or a group of the Soviets, or the guns.
@@ -264,6 +274,8 @@ pub(crate) struct Convoys {
     /// What the next Supply Report will say has arrived.
     came: Goods,
     men_came: usize,
+    /// Where the supplies of each side come next, if they don't come to all of its stations.
+    stations: [Option<Point>; 2],
     report: Option<SupplyReport>,
 }
 
@@ -321,6 +333,7 @@ impl Convoys {
                     side: point.belongs_to,
                     goods,
                     men: 0,
+                    lent: None,
                 }
             })
             .collect();
@@ -345,14 +358,22 @@ impl Convoys {
             losses: Vec::new(),
             came: Goods::default(),
             men_came: 0,
+            stations: [None; 2],
             report: None,
         }
+    }
+
+    /// New men who wait for a ride or are on their way.
+    pub(crate) fn new_men(&self) -> usize {
+        let waiting: usize = self.depots.iter().map(|it| it.men).sum();
+        let finns = self.trucks.iter().filter(|it| it.side == Side::Finns);
+        waiting + finns.map(|it| it.men).sum::<usize>()
     }
 
     fn held_by(&self, side: Side, holders: &Holders) -> Vec<usize> {
         let holds = |index: &usize| {
             let depot = &self.depots[*index];
-            depot.side == side && holders.holder_at(depot.at) == side
+            depot.side == side && depot.is_held(holders)
         };
         (0..self.depots.len()).filter(holds).collect()
     }
@@ -364,7 +385,21 @@ impl Convoys {
         if held.is_empty() {
             return (0, 0);
         }
-        let came = a_day_for(holders.land(), side).times(holders.supply(side));
+        let whole = a_day_for(holders.land(), side);
+        // On the Isthmus everything comes to one station. A Sector that is played alone gets less the more of
+        // its own it has lost.
+        let (held, came) = if holders.land().can_be_won {
+            (held, whole.times(holders.supply(side)))
+        } else {
+            let chosen = self.stations[number(side)];
+            let to = chosen.unwrap_or_else(|| match side {
+                Side::Finns => holders.land().ground.headquarters.into(),
+                Side::Soviets => holders.land().soviets.bases[0].into(),
+            });
+            let away = |depot: &usize| self.depots[*depot].at.distance(to);
+            let nearest = held.into_iter().min_by(|a, b| away(a).total_cmp(&away(b)));
+            (nearest.into_iter().collect(), whole)
+        };
         for (place, &depot) in held.iter().enumerate() {
             let depot = &mut self.depots[depot];
             depot.goods += came.times(1.0 / held.len() as f32);
@@ -380,6 +415,54 @@ impl Convoys {
             self.trucks.push(Truck::waiting(held[0], side, at));
         }
         (men, (came[Good::Shells] / A_SHELL_WEIGHS).round() as usize)
+    }
+
+    /// The supplies of a side come to this station from now on, or to its own ones if there is none.
+    pub(crate) fn comes_to(&mut self, side: Side, station: Option<Point>) {
+        self.stations[number(side)] = station;
+        let Some(at) = station else { return };
+        let mut own = self.depots.iter();
+        if !own.any(|depot| depot.side == side && depot.at == at) {
+            self.depots.push(Depot {
+                at,
+                side,
+                goods: Goods::default(),
+                men: 0,
+                lent: Some(true),
+            });
+        }
+    }
+
+    /// Finns who have just arrived bring all their trucks and supplies with them to this station.
+    pub(crate) fn arrive_at(&mut self, station: Point) {
+        self.comes_to(Side::Finns, Some(station));
+        let is_it = |depot: &Depot| depot.side == Side::Finns && depot.at == station;
+        let there = self.depots.iter().position(is_it);
+        let there = there.expect("supplies come there now");
+        let mut brought = Goods::default();
+        let own = self.depots.iter_mut().filter(|it| it.side == Side::Finns);
+        for depot in own {
+            brought += std::mem::take(&mut depot.goods);
+        }
+        self.depots[there].goods = brought;
+        for truck in self.trucks.iter_mut().filter(|it| it.side == Side::Finns) {
+            *truck = Truck::waiting(there, Side::Finns, station);
+        }
+    }
+
+    pub(crate) fn station(&self, side: Side) -> Option<Point> {
+        self.stations[number(side)]
+    }
+
+    pub(crate) fn uses_other_stations(&self) -> bool {
+        self.depots.iter().any(|depot| depot.lent.is_some())
+    }
+
+    /// Who holds the stations of other divisions by now.
+    pub(crate) fn other_stations_are_held(&mut self, is_held: impl Fn(Side, Point) -> bool) {
+        for depot in &mut self.depots {
+            depot.lent = depot.lent.map(|_| is_held(depot.side, depot.at));
+        }
     }
 
     /// Whether the Soviet guns have the shells for a barrage. They fire them if they do.
@@ -481,7 +564,7 @@ impl Sector {
     pub(crate) fn depots_fall(&mut self) {
         for index in 0..self.convoys.depots.len() {
             let depot = &mut self.convoys.depots[index];
-            if self.holders.holder_at(depot.at) == depot.side {
+            if depot.is_held(&self.holders) {
                 continue;
             }
             let had_any = depot.goods.weight() > 0.0 || depot.men > 0;
@@ -542,7 +625,7 @@ impl Sector {
                 self.drives(truck, on_the_move);
                 let depot = self.convoys.depots[truck.depot];
                 let is_back = truck.at.distance(depot.at) < 1.0;
-                if is_back && self.holders.holder_at(depot.at) == truck.side {
+                if is_back && depot.is_held(&self.holders) {
                     self.is_back(truck);
                 } else if truck.way.is_empty() && now.is_multiple_of(steps_in(60)) {
                     // Its depot was lost, or there was no way back until now.
@@ -649,7 +732,16 @@ impl Sector {
         truck.way.clear();
         let held = self.convoys.held_by(truck.side, &self.holders);
         let away = |index: &usize| self.convoys.depots[*index].at.distance(truck.at);
-        let Some(depot) = held.into_iter().min_by(|a, b| away(a).total_cmp(&away(b))) else {
+        // There is nothing at the others.
+        let chosen = self.convoys.stations[number(truck.side)];
+        let is_chosen = |index: &usize| Some(self.convoys.depots[*index].at) == chosen;
+        let station = held.iter().copied().find(is_chosen);
+        let nearest = || {
+            held.iter()
+                .copied()
+                .min_by(|a, b| away(a).total_cmp(&away(b)))
+        };
+        let Some(depot) = station.or_else(nearest) else {
             return;
         };
         truck.depot = depot;
@@ -785,7 +877,7 @@ impl Sector {
             let loads = |it: &&Truck| it.depot == from && matches!(it.doing, Doing::Loading(_));
             let has_room = trucks.iter().filter(loads).count() < LOADED_AT_A_TIME;
             let waits = trucks[truck].side == side && trucks[truck].doing == Doing::Waiting;
-            let is_held = self.holders.holder_at(self.convoys.depots[from].at) == side;
+            let is_held = self.convoys.depots[from].is_held(&self.holders);
             if waits && has_room && is_held && !has_nothing[from] {
                 if self.sends_truck(truck, side) {
                     has_nothing.fill(false);
@@ -793,7 +885,24 @@ impl Sector {
                     has_nothing[from] = true;
                 }
             }
+            if waits && has_nothing[from] && self.supplies_come_elsewhere(side, from) {
+                let mut leaves = self.convoys.trucks[truck].clone();
+                self.goes_home(&mut leaves);
+                self.convoys.trucks[truck] = leaves;
+            }
         }
+    }
+
+    /// Whether this depot is empty and the supplies of the side now come to another station that it holds.
+    fn supplies_come_elsewhere(&self, side: Side, depot: usize) -> bool {
+        const EMPTY: f32 = 1.0;
+        let it = &self.convoys.depots[depot];
+        let is_empty = it.men == 0 && it.goods.weight() - it.goods[Good::Fuel] < EMPTY;
+        let chosen = self.convoys.stations[number(side)];
+        let mut held = self.convoys.held_by(side, &self.holders).into_iter();
+        is_empty
+            && Some(it.at) != chosen
+            && held.any(|it| Some(self.convoys.depots[it].at) == chosen)
     }
 
     /// Returns whether there was anything to send.
