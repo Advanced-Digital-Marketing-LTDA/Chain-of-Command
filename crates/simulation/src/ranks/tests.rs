@@ -876,3 +876,35 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+    /// When the player goes from one platoon to another, the men on both sides of the fight that they leave
+    /// stay who and where they are, and so do Soviets who haven't set out against it yet.
+    #[test]
+    fn a_fight_goes_on_with_the_same_men_when_the_player_leaves_it(
+        metres in 60.0..150.0f32,
+        men in 1usize..60,
+        has_begun: bool,
+        to in 0..PLATOONS,
+    ) {
+        let mut front = with_soviets(metres, men);
+        front.met = Some(0);
+        let soviets = front.sector.soviets()[0].as_attackers();
+        front.war.is_attacked_by(soviets, false);
+        if has_begun {
+            front.wave_sets_out();
+            front.war.step();
+        }
+        prop_assert_eq!(front.awaits_a_wave(), !has_begun);
+        let mut watch = watched(&mut front);
+        let count = |front: &Front| {
+            let everyone = front.everyone();
+            everyone.iter().filter(|it| it.at.distance(front.player_at()) < WITHIN / 2.0).count()
+        };
+        prop_assert!(count(&front) > men);
+        front.take(Seat::Platoon(front.platoon.0, to));
+        prop_assert_eq!(look(&mut watch, &mut front, 1), vec![]);
+    }
+}

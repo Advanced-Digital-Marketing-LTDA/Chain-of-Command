@@ -371,13 +371,15 @@ proptest! {
     /// never further to the side than he had to go anyway.
     #[test]
     fn whoever_has_something_in_his_way_goes_around_it(
-        trunk in any::<prop::sample::Index>(),
-        (ahead, aside) in (0.0..12.0_f32, -0.5..0.5_f32),
+        thing in any::<prop::sample::Index>(),
+        is_house: bool,
+        (ahead, aside) in (0.0..12.0_f32, -1.0..1.0_f32),
         bearing in 0.0..std::f32::consts::TAU,
-        metres in prop_oneof![0.1..0.99_f32, 1.0..15.0_f32],
+        metres in prop_oneof![1 => 0.1..0.99_f32, 5 => 1.0..15.0_f32],
     ) {
         let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
-        let from = beside(*trunk.get(&trunks), bearing, -ahead.min(metres), aside);
+        let (all, size) = if is_house { (houses_on(ground()), HOUSE) } else { (&trunks[..], TRUNK) };
+        let from = beside(*thing.get(all), bearing, -ahead.min(metres), aside * size);
         let to = beside(from, bearing, metres, 0.0);
         let goes = way_around(ground(), from, to);
         if metres < 1.0 || is_clear(ground(), from, to) {

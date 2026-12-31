@@ -1381,6 +1381,45 @@ mod tests {
         }
     }
 
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+        /// A fight is fought man by man until it is over or the player is far away, and breaks off only if
+        /// it is told to. Whoever is left of it then goes on from where he is.
+        #[test]
+        fn a_fight_stays_real_as_long_as_it_goes_on_near_the_player(
+            metres in 0.0..2.0 * REAL_UNTIL,
+            is_over in prop::bool::weighted(0.2),
+            is_told: bool,
+        ) {
+            let mut front = A_NEIGHBOUR.clone();
+            front.names_everyone();
+            let (its, there) = (front.neighbours[0].platoon, front.neighbours[0].site.line());
+            let away = Point { east: there.east + metres, ..there };
+            front.war.battle.fighters[0].spot = front.site.spot(away);
+            if is_told {
+                front.sector.breaks_off(its, front.sector.steps());
+            }
+            if is_over {
+                front.sector.stops_watching(its);
+            }
+            let its_men = left_in(&front.neighbours[0].battle, &front.neighbours[0].site);
+            front.leaves_old_neighbours();
+            let stays = !is_over && metres < REAL_UNTIL;
+            prop_assert_eq!(front.neighbours.len(), usize::from(stays));
+            prop_assert_eq!(front.sector.is_watched(its), stays);
+            if stays {
+                prop_assert_eq!(front.neighbours[0].withdraws, is_told);
+                return Ok(());
+            }
+            let everyone = front.everyone();
+            for (person, at) in its_men.into_iter().flat_map(|(men, _)| men) {
+                let same = everyone.iter().find(|it| it.person == person);
+                prop_assert!(same.is_some_and(|it| it.at.distance(at) < 0.1));
+            }
+        }
+    }
+
     static A_NEIGHBOUR: LazyLock<Front> = LazyLock::new(with_a_neighbour);
 
     #[test]
