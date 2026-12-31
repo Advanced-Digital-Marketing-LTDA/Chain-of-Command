@@ -503,7 +503,6 @@ static func judged(order: Dictionary) -> String:
 	return "%s: %s, and it went %s. Standing %+d." % [goal(order), did, "well" if order.went_well else "badly", order.standing]
 
 
-## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."
 ## What is wrong at which companies, as their Reports have just told.
 static func troubles(told: Array[Dictionary]) -> String:
 	var lines: PackedStringArray = []
@@ -512,6 +511,7 @@ static func troubles(told: Array[Dictionary]) -> String:
 	return " ".join(lines)
 
 
+## What the Soviets have just taken, such as "The Soviets have taken Terijoki from the 4th Division."
 static func points_lost(lost: Array[Dictionary]) -> String:
 	var points: PackedStringArray = []
 	for point in lost:

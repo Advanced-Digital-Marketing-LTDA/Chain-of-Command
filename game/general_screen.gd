@@ -523,13 +523,14 @@ func _company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Several companies as one, as old as the oldest news of them.
 func _together(companies: Array[Dictionary], its_name: String, label: String) -> Dictionary:
-	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array()}
+	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array(), "seen_at": 0}
 	for company in companies:
 		all.men += company.men
 		all.losses += company.losses
 		for part: String in ["platoons", "labels", "ways", "located_at"]:
 			all[part].append_array(company[part])
 		all.written_at = mini(all.written_at, company.written_at)
+		all.seen_at = maxi(all.seen_at, company.seen_at)
 	return all
 
 
