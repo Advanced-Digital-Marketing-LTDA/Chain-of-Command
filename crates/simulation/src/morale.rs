@@ -232,6 +232,23 @@ impl Morale {
         self.left >= CALM_FROM
     }
 
+    #[cfg(test)]
+    pub(crate) fn broken(mut self) -> Self {
+        self.left = 0.0;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn whole(mut self) -> Self {
+        self.left = 100.0;
+        self
+    }
+
+    /// How much of it they have left, from 0 to 1.
+    pub fn part(self) -> f32 {
+        self.left / 100.0
+    }
+
     /// How close they are to running, from 0 to 1.
     pub fn fright(self, fear: i32) -> f32 {
         let below = AFRAID_BELOW - FEAR_HOLDS_THEM * share(fear);

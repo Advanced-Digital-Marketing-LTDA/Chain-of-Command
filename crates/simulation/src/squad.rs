@@ -96,7 +96,7 @@ impl SquadTask {
         }
     }
 
-    fn of(task: Task, leaves: bool) -> Self {
+    pub(crate) fn of(task: Task, leaves: bool) -> Self {
         match task.place() {
             Some(spot) if leaves => Self::Withdraw(spot),
             Some(spot) => Self::Hold(spot),

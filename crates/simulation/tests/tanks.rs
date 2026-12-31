@@ -563,7 +563,7 @@ fn an_attacker_behind_a_bunker_doesnt_silence_it() {
         let shots = battle.shots().iter();
         shots.filter(|shot| shot.from == from).count()
     };
-    for seed in 0..30 {
+    for seed in 0..60 {
         let mut war = general(seed);
         while war.ending().is_none() {
             let before = war.battle().clone();

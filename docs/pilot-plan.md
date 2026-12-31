@@ -42,7 +42,7 @@ Build the simulation core: fixed time steps, a stored random seed, pause, fast-f
 
 ### 3. Drawing test
 
-Put 40 Finns, 150 Soviets and 5 tanks on a snowy, wooded Battlefield, all moving. Trees and other repeated scenery use [MultiMesh split into chunks](https://forum.godotengine.org/t/multimesh-vs-renderingserver-meshinstances-for-an-extremely-high-number-of-instances/143319), so the engine can skip what is off screen.
+Put 40 Finns, 150 Soviets and 5 tanks on a snowy, wooded piece of ground, all moving. Trees and other repeated scenery use [MultiMesh split into chunks](https://forum.godotengine.org/t/multimesh-vs-renderingserver-meshinstances-for-an-extremely-high-number-of-instances/143319), so the engine can skip what is off screen.
 
 **Done when:** it holds 60 frames per second on Andrew's machine.
 
@@ -176,7 +176,7 @@ Andrew plays the Division General, the Platoon Leader and the Squad Leader from 
 
 ## Later: tactics by skill on the ground
 
-**Plan only for soldiers.** Generals, platoons and [squads](skill-and-experience.md#squad-leaders) are built. [The Situation Map and the Sector](situation-map.md) lists the tactics of the first two.
+**Built** for generals, platoons, [squads](skill-and-experience.md#squad-leaders) and [soldiers](skill-and-experience.md#tactics-of-a-soldier). [The Situation Map and the Sector](situation-map.md) lists the tactics of the first two.
 
 The AI knows a list of tactics for its level, good and poor, and its skill and experience decide which of them it can choose and how well it does them.
 

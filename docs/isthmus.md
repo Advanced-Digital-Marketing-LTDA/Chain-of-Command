@@ -18,7 +18,7 @@ The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and
 | Names | 183 | The army's maps |
 
 - **Summa keeps the ground it has**, trees and houses included. Its roads lead on into those around it, and its height goes over into the real height within 500 m.
-- **Water is frozen everywhere**, the sea and Lake Ladoga too.
+- **Water is frozen everywhere**, the sea and Lake Ladoga too, until step 6 brings the [dates on which it froze](winter-war-plan.md#6-the-war-on-the-isthmus).
 - **Lakes lie as high as they do today.**
 - In front of every trench, trees and houses are gone for 52 m, as in Summa.
 

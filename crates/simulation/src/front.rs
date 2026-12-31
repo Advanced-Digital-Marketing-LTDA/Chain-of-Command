@@ -4,24 +4,25 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::battle::SQUADS;
+use crate::battle::{PLATOON, SQUADS, size_of};
 use crate::bearings::Bearings;
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
-use crate::people::{Event, Names};
+use crate::people::{Event, Names, Person};
 use crate::ranks::{Held, Rank, left_in};
 use crate::site::SOUTH;
 use crate::skill::Skills;
+use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
 use crate::whole_front::WholeFront;
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Hit, Look, Mission, Neighbour, Place, Post,
-    Priority, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task,
-    Terrain, UnitBattle, War, Works,
+    Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
+    TankGun, Task, Terrain, UnitBattle, War, Works,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
@@ -65,6 +66,8 @@ pub enum Seat {
     Platoon(usize, usize),
     /// The leader of this squad of a platoon.
     Squad(usize, usize, usize),
+    /// A soldier of a squad, by his number in it, counted from 0.
+    Soldier(usize, usize, usize, usize),
 }
 
 /// Someone the player has been. What others think of them and what they have learned is theirs alone.
@@ -73,6 +76,8 @@ struct Character {
     seat: Seat,
     relations: Relations,
     brings: (Skills, f32),
+    /// Which man he is and what he has done today, if he is a soldier.
+    serves: Option<(Person, Option<SoldierPost>)>,
 }
 
 /// What others think of someone, and what they have learned.
@@ -163,10 +168,14 @@ impl Front {
     fn at_a_post_on(land: Land, seed: u64, post: Post) -> Self {
         match post {
             Post::PlatoonLeader => Self::on(land, seed),
-            Post::SquadLeader => {
+            Post::SquadLeader | Post::Soldier => {
                 let mut front = Self::on(land, seed);
                 let (unit, index) = front.platoon;
-                front.take(Seat::Squad(unit, index, 1));
+                front.take(if post == Post::Soldier {
+                    Seat::Soldier(unit, index, 1, 1)
+                } else {
+                    Seat::Squad(unit, index, 1)
+                });
                 front
             }
             Post::BranchGeneral => {
@@ -388,9 +397,9 @@ impl Front {
 
     pub fn command(&mut self, command: Command) {
         match command {
-            // Where the platoon goes isn't for the leader of a squad to say.
-            Command::March(_) if self.post() == Post::SquadLeader => {}
-            Command::Walk(_) if self.post() == Post::SquadLeader => self.war.command(command),
+            // Where the platoon goes isn't for one of its men to say.
+            Command::March(_) if self.is_led_by_the_ai() => {}
+            Command::Walk(_) if self.is_led_by_the_ai() => self.war.command(command),
             Command::March(place) => self.marches(place.into()),
             Command::Walk(way) if way == Spot::new(0.0, 0.0) && !self.way.is_empty() => {}
             Command::Walk(_) => {
@@ -440,7 +449,14 @@ impl Front {
 
     /// Who the player is.
     pub fn seat(&self) -> Seat {
-        self.seat
+        match self.seat {
+            // Others may have joined or left the squad ahead of him.
+            Seat::Soldier(unit, index, squad, number) => {
+                let number = self.war.battle().number_in_the_squad().unwrap_or(number);
+                Seat::Soldier(unit, index, squad, number)
+            }
+            seat => seat,
+        }
     }
 
     pub fn post(&self) -> Post {
@@ -448,6 +464,7 @@ impl Front {
             Seat::BranchGeneral => Post::BranchGeneral,
             Seat::Platoon(..) => Post::PlatoonLeader,
             Seat::Squad(..) => Post::SquadLeader,
+            Seat::Soldier(..) => Post::Soldier,
         }
     }
 
@@ -469,18 +486,41 @@ impl Front {
     pub fn can_take(&self, seat: Seat) -> bool {
         let is_underway = !self.sector.is_day_over() && self.sector.winner().is_none();
         is_underway
-            && seat != self.seat
+            && seat != self.seat()
             && !self.has_fallen(seat)
             && match seat {
                 Seat::BranchGeneral => true,
                 Seat::Platoon(unit, index) => self.has_enough_men((unit, index), None),
                 Seat::Squad(unit, index, squad) => self.has_enough_men((unit, index), Some(squad)),
+                Seat::Soldier(unit, index, squad, number) => {
+                    self.has_such_a_man((unit, index), squad, number)
+                }
             }
     }
 
+    /// The first man of this squad whom the player can become as a soldier, if there is one.
+    pub fn a_soldier_to_take(&self, platoon: (usize, usize), squad: usize) -> Option<Seat> {
+        let (unit, index) = platoon;
+        let mut men = (1..PLATOON).map(|number| Seat::Soldier(unit, index, squad, number));
+        men.find(|seat| self.can_take(*seat))
+    }
+
     fn has_fallen(&self, seat: Seat) -> bool {
-        let is_the_player = seat == self.seat && self.is_led();
+        let is_the_player = seat == self.seat() && self.is_led();
         self.fell_today.contains(&seat) || is_the_player && self.war.battle().player().fallen
+    }
+
+    /// Whether there is such a soldier. The men of another platoon aren't told apart until the player
+    /// is among them.
+    fn has_such_a_man(&self, platoon: (usize, usize), squad: usize, number: usize) -> bool {
+        let battle = self.war.battle();
+        if self.platoon != platoon {
+            return number < size_of(squad.min(SQUADS - 1))
+                && self.has_enough_men(platoon, Some(squad));
+        }
+        self.war.ending().is_none()
+            && squad < battle.squads()
+            && battle.can_be_a_soldier(squad, number)
     }
 
     /// Whether this platoon has anyone left to lead, and this squad of it.
@@ -530,7 +570,7 @@ impl Front {
         match self.seat {
             Seat::BranchGeneral => false,
             Seat::Platoon(..) => self.war.is_followed_by_a_replacement(),
-            Seat::Squad(..) => self.war.loses_the_squad(),
+            Seat::Squad(..) | Seat::Soldier(..) => self.war.loses_the_squad(),
         }
     }
 
@@ -575,6 +615,21 @@ impl Front {
                 Seat::Squad(..) => {
                     seats.extend((0..SQUADS).map(|squad| (Seat::Squad(unit, index, squad), at)));
                 }
+                Seat::Soldier(..) if is_its_own => {
+                    let battle = self.war.battle();
+                    for squad in 0..battle.squads() {
+                        seats.extend(battle.men_of(squad).enumerate().map(|(number, man)| {
+                            let at = self.site.point(battle.fighters()[man].spot);
+                            (Seat::Soldier(unit, index, squad, number), at)
+                        }));
+                    }
+                }
+                // Its leader comes first.
+                Seat::Soldier(..) => {
+                    seats.extend(
+                        (0..SQUADS).map(|squad| (Seat::Soldier(unit, index, squad, 1), at)),
+                    );
+                }
             }
         }
         let open = seats.into_iter().filter(|(seat, _)| self.can_take(*seat));
@@ -588,9 +643,13 @@ impl Front {
         assert!(self.can_take(seat), "there is someone to be");
         let was_led = self.is_led();
         self.leaves_the_neighbours();
+        self.follows_the_soldiers();
         self.remembers_the_player();
         self.sector.trace.is_over(Thing::PlayerTookOver);
-        let (Seat::Platoon(unit, index) | Seat::Squad(unit, index, _)) = seat else {
+        let (Seat::Platoon(unit, index)
+        | Seat::Squad(unit, index, _)
+        | Seat::Soldier(unit, index, ..)) = seat
+        else {
             self.leaves_the_platoon();
             // Nobody sees where they go from now on.
             self.ranks.clear();
@@ -612,6 +671,7 @@ impl Front {
         }
         self.seat = match seat {
             Seat::Squad(_, _, squad) => self.takes_a_squad(squad, someone),
+            Seat::Soldier(_, _, squad, number) => self.takes_a_man(squad, number, someone),
             // Too few may have been left of it.
             _ => {
                 self.war.is_led_by_the_player();
@@ -621,7 +681,7 @@ impl Front {
         self.is_lined_up = false;
         let (unit, index) = self.platoon;
         match self.seat {
-            Seat::Squad(_, _, squad) => {
+            Seat::Squad(_, _, squad) | Seat::Soldier(_, _, squad, _) => {
                 self.sector
                     .player_takes_over(Who::Squad(unit, index, squad));
             }
@@ -636,6 +696,9 @@ impl Front {
             self.ranks_go_on();
         }
         self.names_everyone();
+        if !is_the_same {
+            self.meets_the_soldiers();
+        }
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -649,22 +712,25 @@ impl Front {
             seat: Seat::Platoon(unit, index),
             relations: *self.war.relations(),
             brings: battle.leader_brings(),
+            serves: None,
         };
         let mut known = vec![(leads_the_platoon, battle.leader().fallen)];
-        if self.war.squad_post().is_some() {
-            let leads_a_squad = Character {
-                seat: self.seat,
+        if self.war.squad_post().is_some() || self.war.soldier_post().is_some() {
+            let soldier = self.war.soldier_post().copied();
+            let is_in_a_squad = Character {
+                seat: self.seat(),
                 relations: *self.war.player_relations(),
                 brings: battle.player_brings(),
+                serves: soldier.map(|today| (battle.player().person, Some(today))),
             };
-            known.push((leads_a_squad, battle.player().fallen));
+            known.push((is_in_a_squad, battle.player().fallen));
         }
         for (character, has_fallen) in known {
             self.characters.retain(|it| it.seat != character.seat);
             if !has_fallen {
                 self.characters.push(character);
-            } else if character.seat == self.seat {
-                self.fell_today.push(self.seat);
+            } else if character.seat == self.seat() {
+                self.fell_today.push(self.seat());
             }
         }
     }
@@ -672,6 +738,72 @@ impl Front {
     fn character(&self, seat: Seat) -> Option<Someone> {
         let known = self.characters.iter().find(|it| it.seat == seat)?;
         Some((known.relations, known.brings))
+    }
+
+    /// Others have joined or left the squads of the soldiers whom the player has been, so their numbers
+    /// may be others by now. Whoever has fallen is forgotten.
+    fn follows_the_soldiers(&mut self) {
+        let battle = &self.war.battle;
+        let (unit, index) = self.platoon;
+        self.characters.retain_mut(|it| {
+            if !matches!(it.seat, Seat::Soldier(its, which, ..) if (its, which) == (unit, index)) {
+                return true;
+            }
+            let person = it.serves.map(|(person, _)| person);
+            let place = person.and_then(|person| battle.place_of(person));
+            if let Some((squad, number)) = place {
+                it.seat = Seat::Soldier(unit, index, squad, number);
+            }
+            place.is_some()
+        });
+    }
+
+    /// The men of this platoon are others than before. The soldiers there whom the player has been are those
+    /// with the same numbers.
+    fn meets_the_soldiers(&mut self) {
+        let battle = &self.war.battle;
+        for it in &mut self.characters {
+            let (Seat::Soldier(unit, index, squad, number), Some((person, _))) =
+                (it.seat, &mut it.serves)
+            else {
+                continue;
+            };
+            let man = battle.men_of(squad).nth(number);
+            if let Some(man) = man.filter(|_| (unit, index) == self.platoon) {
+                *person = battle.fighters[man].person;
+            }
+        }
+    }
+
+    /// The day of each soldier whom the player has been and isn't any more is judged like the player's.
+    /// Whoever is taken away for it is forgotten.
+    fn judges_the_soldiers(&mut self) {
+        if !self.sector.is_day_over() || self.sector.winner().is_some() {
+            return;
+        }
+        let mut characters = std::mem::take(&mut self.characters);
+        characters.retain_mut(|it| {
+            let Seat::Soldier(unit, index, squad, _) = it.seat else {
+                return true;
+            };
+            let Some((person, today)) = &mut it.serves else {
+                return true;
+            };
+            let Some(mut today) = today.take() else {
+                return true;
+            };
+            let verdict = today.is_judged(&mut self.random);
+            let who = (Who::Squad(unit, index, squad), Who::Platoon(unit, index));
+            let before = it.relations;
+            self.with_the_trace(|war| war.someone_is_judged(who, &before, verdict));
+            it.relations = before.after(verdict);
+            let stays = verdict.punishment < Some(Punishment::Removal);
+            if !stays && (unit, index) == self.platoon {
+                self.war.battle.loses_to_the_court(*person);
+            }
+            stays
+        });
+        self.characters = characters;
     }
 
     /// Nobody knows someone new yet.
@@ -698,6 +830,33 @@ impl Front {
         };
         self.war
             .is_followed_by_a_squad(squad, relations, known.map(|(_, brings)| brings));
+        seat
+    }
+
+    /// The player is this soldier of the platoon, or else the nearest that there is to him.
+    fn takes_a_man(&mut self, squad: usize, number: usize, someone: Option<Someone>) -> Seat {
+        let battle = self.war.battle();
+        let (squad, number) = (0..battle.squads())
+            .map(|later| (squad + later) % battle.squads())
+            .find_map(|squad| {
+                let men = 0..battle.men_of(squad).count();
+                let free = men.filter(|number| battle.can_be_a_soldier(squad, *number));
+                let closest = free.min_by_key(|other| other.abs_diff(number));
+                closest.map(|number| (squad, number))
+            })
+            .expect("the platoon has men");
+        let seat = Seat::Soldier(self.platoon.0, self.platoon.1, squad, number);
+        let known = someone.or_else(|| self.character(seat));
+        let relations = match known {
+            Some((relations, _)) => relations,
+            None => self.someone_new(),
+        };
+        let brings = known.map(|(_, brings)| brings);
+        let mut before = self.characters.iter().filter(|it| it.seat == seat);
+        let today = before.find_map(|it| it.serves?.1);
+        let today = today.filter(|_| someone.is_none());
+        self.war
+            .is_followed_by_a_soldier((squad, number), relations, brings, today);
         seat
     }
 
@@ -909,7 +1068,7 @@ impl Front {
             self.notices_soviets(&mut alerts);
             self.meets_soviets(&mut alerts);
             self.follows_orders();
-            if self.post() == Post::SquadLeader {
+            if self.is_led_by_the_ai() {
                 self.the_ai_leads_on();
             }
         }
@@ -1116,7 +1275,7 @@ impl Front {
                 alerts.push(Alert::PlaceReached);
             }
             let direction = Spot::new(ahead.x - leader.x, ahead.z - leader.z);
-            if self.post() == Post::SquadLeader {
+            if self.is_led_by_the_ai() {
                 self.war.leader_goes(direction);
             } else {
                 self.war.command(Command::Walk(direction));
@@ -1144,7 +1303,12 @@ impl Front {
         }
     }
 
-    /// While the player leads a squad, the AI takes the platoon where its Order wants it, and has it take up
+    /// Whether the player is in the platoon without leading it.
+    fn is_led_by_the_ai(&self) -> bool {
+        matches!(self.post(), Post::SquadLeader | Post::Soldier)
+    }
+
+    /// While the player leads a squad or is a soldier, the AI takes the platoon where its Order wants it, and has it take up
     /// its line there. With Soviets there before it, it goes to the support line instead.
     fn the_ai_leads_on(&mut self) {
         let battle = self.war.battle();
@@ -1278,9 +1442,13 @@ impl Front {
         self.ranks.clear();
         self.remembers_the_player();
         let squad = self.squad_tomorrow();
+        if let Some((.., player)) = &squad {
+            self.characters.retain(|it| it.seat != player.seat);
+        }
         while !self.sector.is_day_over() {
             self.step_the_sector();
         }
+        self.judges_the_soldiers();
         if !self.sector.next_day() {
             return false;
         }
@@ -1289,20 +1457,31 @@ impl Front {
         self.general.plan_the_day(&mut self.sector);
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
+        if let Some((.., player)) = &squad
+            && let Some((person, _)) = player.serves
+            && self.war.loses_the_squad()
+        {
+            self.war.battle.loses_to_the_court(person);
+        }
         if stays && self.sector.platoon(self.platoon).men() >= ENOUGH_TO_LEAD {
             let men = self.sector.platoon(self.platoon).men();
             let usual = usual_morale(&relations, &self.sector, self.platoon.0);
             self.counts_the_rounds();
             self.platoon_goes_on(men, usual, relations);
+            self.follows_the_soldiers();
         } else {
             self.takes_up_a_line(relations);
         }
         self.fell_today.clear();
-        if let Some((squad, character)) = squad {
-            self.characters.retain(|it| it.seat != self.seat);
-            let seat = Seat::Squad(self.platoon.0, self.platoon.1, squad);
-            self.characters.push(Character { seat, ..character });
-            self.seat = self.takes_a_squad(squad, None);
+        if let Some((squad, number, character)) = squad {
+            // Whoever fell ahead of him has left the squad, and he is still the same man.
+            let person = character.serves.map(|(person, _)| person);
+            let place = person.and_then(|person| self.war.battle.place_of(person));
+            let (squad, number) = match place {
+                Some((squad, number)) => (squad, Some(number)),
+                None => (squad, number),
+            };
+            self.goes_on_in_a_squad(squad, number, character);
             self.is_lined_up = false;
         } else {
             self.seat = Seat::Platoon(self.platoon.0, self.platoon.1);
@@ -1310,13 +1489,29 @@ impl Front {
         // Everyone around has their place from the first moment of the day.
         self.ranks_go_on();
         self.names_everyone();
+        self.meets_the_soldiers();
         true
     }
 
-    /// The squad that the player leads tomorrow, and who they are by then.
-    fn squad_tomorrow(&self) -> Option<(usize, Character)> {
-        let Seat::Squad(_, _, squad) = self.seat else {
-            return None;
+    /// The player is in this squad again on a new day.
+    fn goes_on_in_a_squad(&mut self, squad: usize, number: Option<usize>, character: Character) {
+        let someone = Some((character.relations, character.brings));
+        let seat = match number {
+            Some(number) => self.takes_a_man(squad, number, someone),
+            None => self.takes_a_squad(squad, someone),
+        };
+        self.characters.retain(|it| it.seat != seat);
+        self.characters.push(Character { seat, ..character });
+        self.seat = seat;
+    }
+
+    /// The squad that the player leads or serves in tomorrow, their number there if they serve, and who
+    /// they are by then.
+    fn squad_tomorrow(&self) -> Option<(usize, Option<usize>, Character)> {
+        let (squad, number) = match self.seat() {
+            Seat::Squad(_, _, squad) => (squad, None),
+            Seat::Soldier(_, _, squad, number) => (squad, Some(number)),
+            Seat::BranchGeneral | Seat::Platoon(..) => return None,
         };
         let brings = if self.war.loses_the_squad() {
             (Skills::OF_A_NEW_FINN, 0.0)
@@ -1324,13 +1519,15 @@ impl Front {
             self.war.battle().player_brings()
         };
         let relations = self.war.squad_relations_tomorrow()?;
-        let seat = self.seat;
+        let seat = self.seat();
         Some((
             squad,
+            number,
             Character {
                 seat,
                 relations,
                 brings,
+                serves: number.map(|_| (self.war.battle().player().person, None)),
             },
         ))
     }
@@ -1338,11 +1535,14 @@ impl Front {
     /// The platoon goes on wherever the AI has got to with it. Whoever fell today is followed by a
     /// Replacement.
     fn next_day_of_the_general(&mut self) -> bool {
+        self.follows_the_soldiers();
+        self.judges_the_soldiers();
         if !self.sector.next_day() {
             return false;
         }
         self.others_mend_their_wire();
         self.forgets_what_is_long_over();
+        let before = self.platoon;
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();
         }
@@ -1352,6 +1552,9 @@ impl Front {
         let usual = usual_morale(&relations, &self.sector, self.platoon.0);
         self.counts_the_rounds();
         self.platoon_goes_on(men, usual, relations);
+        if self.platoon == before {
+            self.follows_the_soldiers();
+        }
         self.follows = None;
         self.fell_today.clear();
         true
@@ -1867,5 +2070,330 @@ mod tests {
             front.step();
         }
         assert_eq!(front.sector.priority(PLATOON.0), Priority::High);
+    }
+
+    /// A quiet front just before midnight, with the player as a soldier.
+    fn a_soldier_before_midnight(seed: u64) -> Front {
+        Front::at_a_post(seed, Post::Soldier).without_soviets_at(steps_in(24 * 3600) - 20)
+    }
+
+    /// Plays on until the day is over.
+    fn stays_up(front: &mut Front) {
+        while front.war.ending().is_none() && !front.sector.is_day_over() {
+            front.step();
+        }
+    }
+
+    /// Every man whom the player can become as a soldier.
+    fn soldiers_to_take(front: &Front) -> Vec<Seat> {
+        let (unit, index) = front.platoon;
+        let seats = (0..5).flat_map(|squad| (0..12).map(move |it| (squad, it)));
+        let seats = seats.map(|(squad, it)| Seat::Soldier(unit, index, squad, it));
+        seats.filter(|it| front.can_take(*it)).collect()
+    }
+
+    /// Where the player finds this man of their platoon.
+    fn seat_of(front: &Front, person: Person) -> Option<Seat> {
+        let (squad, number) = front.war.battle.place_of(person)?;
+        Some(Seat::Soldier(
+            front.platoon.0,
+            front.platoon.1,
+            squad,
+            number,
+        ))
+    }
+
+    /// Any of those who can be a soldier, and some who fall while the player is someone else.
+    fn men() -> impl proptest::strategy::Strategy<Value = (proptest::sample::Index, Vec<usize>)> {
+        use proptest::prelude::*;
+        (
+            any::<proptest::sample::Index>(),
+            proptest::collection::vec(1..38_usize, 0..8),
+        )
+    }
+
+    /// The General, the leader of the same platoon or another man of it.
+    fn someone_else(front: &Front, which: usize) -> Seat {
+        let (unit, index) = front.platoon;
+        match which {
+            0 => Seat::BranchGeneral,
+            1 => Seat::Platoon(unit, index),
+            _ => soldiers_to_take(front)[0],
+        }
+    }
+
+    fn fall(front: &mut Front, fallen: Vec<usize>, except: Person) {
+        for man in fallen {
+            if let Some(man) = front.war.battle.fighters.get_mut(man) {
+                man.fallen |= man.person != except && man.role.is_led();
+            }
+        }
+    }
+
+    fn a_day() -> impl proptest::strategy::Strategy<Value = crate::SoldierDay> {
+        use proptest::prelude::*;
+        (0..4_usize, 0..4_usize, 0..4_usize, any::<bool>()).prop_map(
+            |(done, dodged, wandered, ran)| crate::SoldierDay {
+                done,
+                dodged,
+                wandered,
+                ran,
+            },
+        )
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn a_soldier_who_lives_is_the_same_man_the_next_day_whoever_has_fallen_around_him(
+            seed in 0..64_u64,
+            (which, fallen) in men(),
+        ) {
+            let mut front = a_soldier_before_midnight(seed);
+            let seats = soldiers_to_take(&front);
+            front.take(seats[which.index(seats.len())]);
+            let man = front.war.battle.player().person;
+            fall(&mut front, fallen, man);
+            stays_up(&mut front);
+            // The Soviet guns may have hit him in his last hour.
+            proptest::prop_assume!(!front.war.battle.player().fallen);
+            proptest::prop_assert!(front.next_day());
+            proptest::prop_assert_eq!(front.war.battle.player().person, man);
+            proptest::prop_assert_eq!(Some(front.seat()), seat_of(&front, man));
+        }
+
+        #[test]
+        fn a_soldier_whom_the_player_comes_back_to_still_has_his_day_and_his_job(
+            seed in 0..64_u64,
+            (which, fallen) in men(),
+            day in a_day(),
+            standing in 0..=100,
+            away in 0..3_usize,
+            is_sent in proptest::prelude::any::<bool>(),
+        ) {
+            let mut front = Front::at_a_post(seed, Post::Soldier);
+            let seats = soldiers_to_take(&front);
+            front.take(seats[which.index(seats.len())]);
+            let man = front.war.battle.player().person;
+            let post = front.war.soldier_mut();
+            (post.day, post.relations.standing) = (day, standing);
+            if is_sent {
+                // The worst soldier of all gets the next job.
+                post.day = crate::SoldierDay::default();
+                (post.relations.standing, post.next_job_at) = (0, 0);
+            }
+            front.step();
+            let before = *front.war.soldier_post().unwrap();
+            proptest::prop_assert!(before.job().is_some() || !is_sent);
+            let away = someone_else(&front, away);
+            front.take(away);
+            // The day isn't over yet.
+            if away == Seat::BranchGeneral {
+                proptest::prop_assert!(!front.next_day());
+            }
+            proptest::prop_assert!(front.war.battle.player().person != man);
+            fall(&mut front, fallen, man);
+            let seat = seat_of(&front, man).unwrap();
+            proptest::prop_assume!(front.can_take(seat));
+            front.take(seat);
+            let after = front.war.soldier_post().unwrap();
+            proptest::prop_assert_eq!(front.war.battle.player().person, man);
+            proptest::prop_assert_eq!(after.day(), before.day());
+            proptest::prop_assert_eq!(after.standing(), before.standing());
+            proptest::prop_assert_eq!(after.job().map(|it| (it.kind, it.due_at)), before.job().map(|it| (it.kind, it.due_at)));
+            proptest::prop_assert_eq!(front.war.battle.player().on_a_job, before.job().is_some());
+        }
+
+        #[test]
+        fn a_soldier_of_another_platoon_still_has_his_day_when_the_player_comes_back_there(
+            seed in 0..64_u64,
+            (which, _) in men(),
+            day in a_day(),
+            (unit, index) in (0..9_usize, 0..crate::PLATOONS),
+            leads_first in proptest::prelude::any::<bool>(),
+        ) {
+            let mut front = Front::at_a_post(seed, Post::Soldier);
+            let own = front.platoon;
+            proptest::prop_assume!((unit, index) != own);
+            let seats = soldiers_to_take(&front);
+            let seat = seats[which.index(seats.len())];
+            front.take(seat);
+            front.war.soldier_mut().day = day;
+            let there = front.a_soldier_to_take((unit, index), 0);
+            proptest::prop_assume!(there.is_some());
+            front.take(there.unwrap());
+            proptest::prop_assert_eq!(front.war.soldier_post().unwrap().day(), crate::SoldierDay::default());
+            if leads_first {
+                front.take(Seat::Platoon(own.0, own.1));
+            }
+            proptest::prop_assume!(front.can_take(seat));
+            front.take(seat);
+            proptest::prop_assert_eq!(front.seat(), seat);
+            proptest::prop_assert_eq!(front.war.soldier_post().unwrap().day(), day);
+        }
+
+        #[test]
+        fn a_soldier_is_judged_at_night_for_his_day_even_if_the_player_is_someone_else_by_then(
+            seed in 0..64_u64,
+            (which, fallen) in men(),
+            day in a_day(),
+            standing in 0..=100,
+            away in 0..3_usize,
+        ) {
+            let mut front = a_soldier_before_midnight(seed);
+            let seats = soldiers_to_take(&front);
+            front.take(seats[which.index(seats.len())]);
+            let man = front.war.battle.player().person;
+            let post = front.war.soldier_mut();
+            (post.day, post.relations.standing) = (day, standing);
+            let did = post.standing();
+            let away = someone_else(&front, away);
+            front.take(away);
+            fall(&mut front, fallen, man);
+            stays_up(&mut front);
+            proptest::prop_assert!(front.next_day());
+            let trace = front.sector.trace.all();
+            let executed = trace.map(|(_, event)| event.what).any(|what| {
+                matches!(what, crate::What::Punishes(_, Punishment::Execution))
+            });
+            let seat = seat_of(&front, man);
+            proptest::prop_assert!(!(executed && seat.is_some()), "he is dead");
+            proptest::prop_assume!(seat.is_some_and(|it| front.can_take(it)));
+            let is_known = front.character(seat.unwrap()).is_some();
+            front.take(seat.unwrap());
+            let after = front.war.soldier_post().unwrap();
+            proptest::prop_assert_eq!(after.day(), crate::SoldierDay::default());
+            let is_clean = !day.ran && day.dodged + day.wandered == 0;
+            let trace = front.sector.trace.all();
+            let executed = trace.map(|(_, event)| event.what).any(|what| {
+                matches!(what, crate::What::Punishes(_, Punishment::Execution))
+            });
+            proptest::prop_assert_eq!(is_known, !executed);
+            if is_known && is_clean {
+                proptest::prop_assert!(after.standing() >= did);
+            } else if is_known {
+                proptest::prop_assert_eq!(after.standing(), did);
+            }
+        }
+
+        #[test]
+        fn whoever_goes_on_in_a_squad_stays_the_same_man_even_if_he_gets_another_place(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            squad in 0..4_usize,
+            number in 0..14_usize,
+            fallen in proptest::collection::vec(0..38_usize, 0..12),
+            standing in 0..=100,
+            experience in 1.0..5.0_f32,
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut front = Front::at_a_post(seed, post);
+            for man in fallen {
+                if let Some(man) = front.war.battle.fighters.get_mut(man) {
+                    man.fallen = true;
+                }
+            }
+            let relations = Relations { standing, ..*front.war.player_relations() };
+            let brings = (Skills::OF_A_NEW_FINN, experience);
+            let serves = serves.then(|| (front.war.battle.player().person, None));
+            let character = Character { seat: front.seat(), relations, brings, serves };
+            front.goes_on_in_a_squad(squad, serves.map(|_| number), character);
+            proptest::prop_assert_eq!(front.war.player_relations().standing, standing);
+            proptest::prop_assert_eq!(front.war.battle.player_brings().1, experience);
+            proptest::prop_assert_eq!(front.character(front.seat), Some((relations, brings)));
+        }
+
+        #[test]
+        fn the_ai_takes_the_platoon_where_it_belongs_whatever_the_man_whom_the_player_plays_does(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            (east, north) in (-300.0..300.0_f32, 100.0..400.0_f32),
+            (x, z) in (-1.0..1.0_f32, -1.0..1.0_f32),
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut front = Front::at_a_post(seed, post);
+            let here = front.leader_at();
+            front.home = Point { east: here.east + east, north: here.north + north };
+            let home = front.home;
+            let (before, player) = (here.distance(home), front.war.battle.player().spot);
+            let player = front.site.point(player);
+            for step in 0..600 {
+                if step == 100 {
+                    // Neither his own way nor a march that he has no say in changes that of the platoon.
+                    front.command(Command::Walk(Spot::new(x, z)));
+                    front.command(Command::March(Point { east: 0.0, north: 0.0 }.into()));
+                }
+                if step == 99 {
+                    let now = front.site.point(front.war.battle.player().spot);
+                    proptest::prop_assert!(now.distance(player) < 0.1, "nobody else walks for the player");
+                }
+                front.step();
+            }
+            let after = front.leader_at().distance(home);
+            proptest::prop_assert!(after < before - 10.0, "{} is not closer than {}", after, before);
+        }
+
+        #[test]
+        fn whoever_becomes_a_soldier_is_the_man_they_chose_even_if_the_leader_has_fallen(
+            seed in 0..64_u64,
+            left in proptest::collection::btree_set(4..38_usize, 1..5),
+            which in proptest::prelude::any::<proptest::sample::Index>(),
+        ) {
+            let mut front = Front::at_a_post(seed, Post::Soldier);
+            // Few enough are left that the one they choose is often the next to lead.
+            for (index, man) in front.war.battle.fighters.iter_mut().enumerate() {
+                man.fallen |= man.role.is_led() && !left.contains(&index) || index == 0;
+            }
+            let seats = soldiers_to_take(&front);
+            proptest::prop_assume!(!seats.is_empty());
+            let seat = seats[which.index(seats.len())];
+            let Seat::Soldier(_, _, squad, number) = seat else { unreachable!() };
+            let man = front.war.battle.men_of(squad).nth(number).unwrap();
+            let spot = front.war.battle.fighters[man].spot;
+            front.take(seat);
+            proptest::prop_assert_eq!(front.seat, seat);
+            proptest::prop_assert!(!front.war.battle.player().fallen);
+            proptest::prop_assert_eq!(front.war.battle.player().spot, spot);
+        }
+
+        #[test]
+        fn a_squad_has_no_more_soldiers_to_take_than_men_and_the_first_of_them_is_offered(
+            seed in 0..64_u64,
+            unit in 0..9_usize,
+            index in 0..crate::PLATOONS,
+            squad in 0..SQUADS,
+        ) {
+            let front = Front::at_a_post(seed, Post::Soldier);
+            let seats = (0..38).map(|it| Seat::Soldier(unit, index, squad, it));
+            let open: Vec<Seat> = seats.filter(|it| front.can_take(*it)).collect();
+            proptest::prop_assert!(open.len() <= size_of(squad));
+            let offered = front.a_soldier_to_take((unit, index), squad);
+            let is_any = open.iter().any(|it| !matches!(it, Seat::Soldier(.., 0)));
+            proptest::prop_assert_eq!(offered.is_some(), is_any);
+            proptest::prop_assert!(offered.is_none_or(|it| open.contains(&it)));
+        }
+
+        #[test]
+        fn a_soldier_who_is_executed_is_gone_the_next_day_and_whoever_lives_is_not(
+            seed in 0..64_u64,
+            (which, _) in men(),
+            ran in proptest::prelude::any::<bool>(),
+        ) {
+            let mut front = a_soldier_before_midnight(seed);
+            let seats = soldiers_to_take(&front);
+            front.take(seats[which.index(seats.len())]);
+            let man = front.war.battle.player().person;
+            let post = front.war.soldier_mut();
+            (post.day.ran, post.relations.standing) = (ran, 0);
+            stays_up(&mut front);
+            proptest::prop_assume!(!front.war.battle.player().fallen);
+            let verdict = front.war.player_verdict().unwrap();
+            let executed = verdict.punishment == Some(Punishment::Execution);
+            proptest::prop_assert_eq!(executed, ran, "nobody has a lower Standing");
+            proptest::prop_assert!(front.next_day());
+            proptest::prop_assert_eq!(seat_of(&front, man).is_none(), executed);
+            proptest::prop_assert_eq!(front.war.battle.player().person == man, !executed);
+        }
     }
 }

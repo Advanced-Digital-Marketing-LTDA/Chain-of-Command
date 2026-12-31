@@ -105,6 +105,11 @@ pub enum TankState {
 }
 
 impl Tank {
+    /// Whether this man is after a tank and is where its crew can't see him.
+    fn is_crept_up_on_by(&self, man: &Fighter) -> bool {
+        man.hunts.is_some() && self.is_blind_to(man.spot)
+    }
+
     pub(crate) fn new(x: f32, now: u64) -> Self {
         let spot = Spot::new(x, -EDGE);
         Self {
@@ -450,7 +455,10 @@ impl Battle {
         let in_reach = BLIND_WITHIN..=SEES_WITHIN;
         self.nearest_of(tank.spot, |man| {
             let away = man.spot.distance(tank.spot);
-            man.holds() && in_reach.contains(&away) && away <= self.is_seen_within(man)
+            man.holds()
+                && !tank.is_crept_up_on_by(man)
+                && in_reach.contains(&away)
+                && away <= self.is_seen_within(man)
         })
     }
 
@@ -465,7 +473,7 @@ impl Battle {
     }
 
     /// The nearest Finn the crew can see and aim at.
-    fn seen_from(&self, tank: &Tank, within: f32) -> Option<usize> {
+    pub(crate) fn seen_from(&self, tank: &Tank, within: f32) -> Option<usize> {
         let furthest = if self.is_alone(tank) {
             SEES_ALONE_WITHIN
         } else {
@@ -473,7 +481,8 @@ impl Battle {
         };
         let mut nearest = None;
         for (index, finn) in self.fighters.iter().enumerate() {
-            if finn.role.is_soviet() || finn.fallen || !finn.is_here() {
+            let is_a_target = !finn.role.is_soviet() && !finn.fallen && finn.is_here();
+            if !is_a_target || tank.is_crept_up_on_by(finn) {
                 continue;
             }
             let distance = finn.spot.distance(tank.spot);

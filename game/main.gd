@@ -38,17 +38,38 @@ const ALERTS: Dictionary[String, String] = {
 	"help_arrived": "The Platoon Leader has sent more men to your squad.",
 	"report_arrived": "A Report has arrived.",
 	"battle_over": "The day is over.",
+	"halt": "“Halt! Get back here!” Turn back, or they shoot.",
+	"job_given": "Your Squad Leader sends you on a job.",
+	"job_done": "Your job is done.",
+	"job_missed": "You let your job be, and your Squad Leader has noticed.",
+	"get_back": "Your Squad Leader is looking for you. Get back to your squad.",
 }
+## What a soldier is told instead.
+const SOLDIER_ALERTS: Dictionary[String, String] = {
+	"leader_fell": "You have been hit. Your squad fights on without you. Press Tab to become someone else.",
+	"men_ran": "Some of your squad are running to the rear.",
+	"our_guns_fire": "Our guns are firing close to you. Keep away from where the shells land.",
+	"attack_began": "Soviet infantry and tanks are coming out of the far trees.",
+	"attack_over": "The attack is over.",
+	"overrun": "The Soviets have broken through you and gone on.",
+	"reserve_arrived": "The reserve squad has arrived.",
+}
+## The keys that give commands and write Reports, which a soldier does not.
+const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_E, KEY_F, KEY_G, KEY_N, KEY_O, KEY_Q, KEY_T]
 const REPLACED := "%s You are the nearest %s now, and start from zero: no Skills, no experience, and nobody trusts you yet."
 const LEADERS: Dictionary[String, String] = {
 	"platoon_leader": "Platoon Leader",
 	"squad_leader": "Squad Leader",
+	"soldier": "soldier",
 }
-const POSTS: Array[String] = ["general", "platoon_leader", "squad_leader"]
+const POSTS: Array[String] = ["general", "platoon_leader", "squad_leader", "soldier"]
+## How far a soldier's squad has to be sent before they are told so again, in metres.
+const A_NEW_PLACE := 20
 const TAKEN: Dictionary[String, String] = {
 	"general": "You are the Branch General now. The AI leads your platoon.",
 	"platoon_leader": "You lead your platoon now. The AI commands the sector.",
 	"squad_leader": "You lead your squad now. The AI leads the platoon.",
+	"soldier": "You are a soldier in a squad now. Your Squad Leader gives you your Orders.",
 }
 ## The squad that the player leads unless they choose another one: the middle one.
 const FIRST_SQUAD := 1
@@ -106,6 +127,8 @@ var _follows := true
 var _looks_at := Vector2.ZERO
 ## Whether the Platoon Leader sees through their own eyes. A Squad Leader always does.
 var _leads_in_person := false
+## What a soldier was last told that the squad is to do.
+var _order_told := []
 var _squad := FIRST_SQUAD
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
@@ -193,7 +216,7 @@ func _process(delta: float) -> void:
 		if alert == "replaced":
 			_start_over("You have fallen.")
 			continue
-		_hud.announce(ALERTS[alert])
+		_announce(alert)
 		if alert == "order_arrived":
 			if war.post() == "platoon_leader" and war.wire_cuts().is_empty():
 				_sounds.play_own("telephone")
@@ -202,8 +225,30 @@ func _process(delta: float) -> void:
 		if alert == "battle_over":
 			war.set_paused(true)
 			_day_end.show_result(war)
+	_pass_on_the_order()
 	_log.follow(war, delta, _sounds)
 	_show_war(delta)
+
+
+func _announce(alert: String) -> void:
+	if war.post() != "soldier":
+		_hud.announce(ALERTS[alert])
+		return
+	_hud.announce(SOLDIER_ALERTS.get(alert, ALERTS[alert]))
+	if alert == "job_given":
+		_hud.announce(WarText.job(war.duty(), war.player_place()))
+
+
+## Tells a soldier when their Squad Leader wants something else of the squad.
+func _pass_on_the_order() -> void:
+	if war.post() != "soldier" or war.player_has_fallen():
+		return
+	var duty := war.duty()
+	var place: Vector2i = duty.get("to", Vector2i.ZERO)
+	var order := [duty.task, place.snappedi(A_NEW_PLACE)]
+	if order != _order_told:
+		_order_told = order
+		_hud.announce("Your Squad Leader: " + WarText.squad_order(duty, war.player_place()))
 
 
 ## What the player is told, and how things stand at that moment.
@@ -274,13 +319,13 @@ func start_next_day() -> void:
 func take_post(post: String) -> void:
 	if war == null or not post in _open_posts():
 		return
-	_become(post, war.own_platoon(), _squad_to_lead())
+	_become(post, war.own_platoon(), _squad_for(post))
 
 
 ## Becomes the leader of any platoon or squad, or the Branch General.
 func _become(post: String, platoon: Vector2i, squad: int) -> void:
 	war.take(post, platoon, squad)
-	if post == "squad_leader":
+	if post in ["squad_leader", "soldier"]:
 		_squad = war.own_squad()
 	_begin()
 	_hud.announce(TAKEN[post])
@@ -288,18 +333,17 @@ func _become(post: String, platoon: Vector2i, squad: int) -> void:
 
 ## The Posts that the player can take over now, in the order that Tab goes through them.
 func _open_posts() -> Array[String]:
-	var squad := _squad_to_lead()
-	return POSTS.filter(func(post: String) -> bool: return war.can_take(post, war.own_platoon(), squad))
+	return POSTS.filter(func(post: String) -> bool: return war.can_take(post, war.own_platoon(), _squad_for(post)))
 
 
-## The squad that the Platoon Leader has chosen, or the one that the player led last. If nobody is left of
-## it, the first one that has men.
-func _squad_to_lead() -> int:
+## The squad in which the player takes this Post: the one that the Platoon Leader has chosen, or the one that
+## the player was in last. If nobody there can have it, the first one where someone can.
+func _squad_for(post: String) -> int:
 	var wanted := _squad
 	if war.post() == "platoon_leader" and _leader.chosen_squads.size() == 1:
 		wanted = _leader.chosen_squads[0]
 	for squad: int in [wanted, 0, 1, 2, 3]:
-		if war.can_take("squad_leader", war.own_platoon(), squad):
+		if war.can_take(post, war.own_platoon(), squad):
 			return squad
 	return wanted
 
@@ -315,7 +359,7 @@ func _take_the_next_post() -> void:
 
 ## The player is someone else in the same Post, because of this.
 func _start_over(why: String) -> void:
-	if war.post() == "squad_leader":
+	if war.post() in ["squad_leader", "soldier"]:
 		_squad = war.own_squad()
 	_begin()
 	_hud.announce(REPLACED % [why, LEADERS[war.post()]])
@@ -448,7 +492,7 @@ func _press(key: Key) -> void:
 	if war.is_general():
 		_press_as_general(key)
 		return
-	if war.player_has_fallen() or war.ending():
+	if war.player_has_fallen() or war.ending() or war.post() == "soldier" and key in LEADERS_KEYS:
 		return
 	match key:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
@@ -575,7 +619,7 @@ func _send_squads(command: Callable) -> void:
 
 
 func _in_first_person() -> bool:
-	return war.post() == "squad_leader" or war.post() == "platoon_leader" and _leads_in_person
+	return war.post() in ["squad_leader", "soldier"] or war.post() == "platoon_leader" and _leads_in_person
 
 
 func _is_seen_from_above() -> bool:
@@ -624,6 +668,7 @@ func _begin() -> void:
 			_hud.announce("The play log can't be written: %s." % error_string(error))
 	_post_choice.hide()
 	_day_end.hide()
+	_order_told = []
 	_leader.visible = not war.is_general()
 	_general.visible = war.is_general()
 	_battlefield.visible = not war.is_general()

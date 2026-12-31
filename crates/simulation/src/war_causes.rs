@@ -4,8 +4,9 @@
 use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::runners::Message;
+use crate::soldier::SoldierNews;
 use crate::trace::{EventId, Shape, Thing, What, Who};
-use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, War};
+use crate::{Answer, Battle, Carrier, Claim, Relations, Role, SquadOrder, Verdict, War};
 
 /// Something that a squad was told and what it told, before a step.
 pub(crate) struct SquadMail {
@@ -92,6 +93,31 @@ impl War {
         }
     }
 
+    /// What a soldier does about what is wanted of them, and what comes of it.
+    pub(crate) fn soldier_has_done(&mut self, news: SoldierNews) {
+        let Some(squad) = self.battle.served_in() else {
+            return;
+        };
+        let squad = self.trace.squad(squad);
+        if let SoldierNews::Sent(job) = news {
+            let day = self.trace.why(Thing::Day);
+            self.happens(squad, What::SendsOnAJob(job), day);
+            return;
+        }
+        let what = match news {
+            SoldierNews::Sent(_) => unreachable!("handled above"),
+            SoldierNews::Done(job) => What::DoesAJob(job),
+            SoldierNews::Dodged(job) => What::DodgesAJob(job),
+            SoldierNews::Wandered => What::Wanders,
+            SoldierNews::Ran => What::RunsFromTheEnemy,
+        };
+        // Whatever they do by themselves is their own choice.
+        self.trace.acts_as_the_player();
+        let id = self.trace.decides(self.steps(), squad, what, []);
+        self.trace.has_acted();
+        self.trace.is_also_because(Thing::Deeds(squad), id);
+    }
+
     pub(crate) fn player_falls(&mut self, who: Who) {
         let id = self.is_hit(who, What::LeaderFalls);
         self.trace.is_because(Thing::PlayerFell, [id]);
@@ -100,13 +126,23 @@ impl War {
     /// What the day has done to the player's Standing, and how they are punished.
     pub(crate) fn player_is_judged(&mut self) {
         let platoon = self.trace.platoon();
-        let (who, superior) = match self.battle.led {
+        let (who, superior) = match self.battle.players_squad() {
             Some(led) => (self.trace.squad(led), platoon),
             None => (platoon, Who::General),
         };
-        let Some(verdict) = self.player_verdict() else {
-            return;
-        };
+        if let Some(verdict) = self.player_verdict() {
+            let relations = *self.player_relations();
+            self.someone_is_judged((who, superior), &relations, verdict);
+        }
+    }
+
+    /// What the day has done to someone's Standing, and how their superior punishes them.
+    pub(crate) fn someone_is_judged(
+        &mut self,
+        (who, superior): (Who, Who),
+        relations: &Relations,
+        verdict: Verdict,
+    ) {
         let day = [
             Thing::Wrote(who),
             Thing::Deeds(who),
@@ -117,7 +153,6 @@ impl War {
         let mut because = self.trace.why_all(day);
         self.trace.is_over(Thing::Caught);
         self.trace.is_over(Thing::Deeds(who));
-        let relations = *self.player_relations();
         let (before, now) = (relations.standing, relations.after(verdict).standing);
         if before != now {
             let id = self.happens(who, What::Stands(before, now), because.iter().copied());
@@ -592,6 +627,39 @@ mod tests {
             let lost = events(&war, |it| it == What::RadioIsLost);
             prop_assert_eq!(lost.len(), usize::from(is_lost));
             prop_assert!(lost.iter().all(|id| war.trace.get(*id).causes == [losses]));
+        }
+    }
+
+    proptest! {
+        /// His squad answers for all that a soldier does, and only the job itself is somebody else's idea.
+        #[test]
+        fn whatever_a_soldier_does_is_noted_once_for_his_squad(
+            seed in 0..64_u64,
+            which in 0..5_usize,
+            job in prop_oneof![
+                Just(crate::JobKind::CarryWord),
+                Just(crate::JobKind::FetchRounds),
+                Just(crate::JobKind::HuntTank),
+            ],
+        ) {
+            let mut war = crate::Front::at_a_post(seed, Post::Soldier).war;
+            let squad = war.trace.squad(war.battle.served_in().unwrap());
+            let (news, what) = [
+                (SoldierNews::Sent(job), What::SendsOnAJob(job)),
+                (SoldierNews::Done(job), What::DoesAJob(job)),
+                (SoldierNews::Dodged(job), What::DodgesAJob(job)),
+                (SoldierNews::Wandered, What::Wanders),
+                (SoldierNews::Ran, What::RunsFromTheEnemy),
+            ][which];
+            let before = war.trace.len();
+            war.soldier_has_done(news);
+            prop_assert_eq!(war.trace.len(), before + 1);
+            let (id, event) = last(&war);
+            prop_assert_eq!((event.who, event.what), (squad, what));
+            let is_his_own = which > 0;
+            prop_assert_eq!(event.by_the_player, is_his_own);
+            let answers = war.trace.why(Thing::Deeds(squad)).contains(&id);
+            prop_assert_eq!(answers, is_his_own);
         }
     }
 

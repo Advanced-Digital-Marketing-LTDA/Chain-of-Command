@@ -158,8 +158,10 @@ impl Battle {
     pub(crate) fn squad_leader(&self, squad: usize) -> Option<usize> {
         let can_lead = |man: &Fighter| man.role == Role::Finn(squad) && man.can_fight();
         let mut men = self.fighters.iter();
-        let player = men.position(|man| man.by_hand && can_lead(man));
-        player.or_else(|| self.fighters.iter().position(can_lead))
+        let player = men.position(|man| man.by_hand && self.led.is_some() && can_lead(man));
+        // A player who is only a soldier never leads.
+        let other = |man: &Fighter| can_lead(man) && !man.by_hand;
+        player.or_else(|| self.fighters.iter().position(other))
     }
 
     /// What the Platoon Leader thinks of whoever leads this squad, from 0 to 100, or nothing if nobody is
@@ -266,8 +268,9 @@ impl Battle {
             if !is_out || self.led == Some(squad) {
                 continue;
             }
-            let can_follow =
-                |man: &Fighter| man.role == Role::Finn(squad) && man.can_fight() && !man.radio_man;
+            let can_follow = |man: &Fighter| {
+                man.role == Role::Finn(squad) && man.can_fight() && !man.radio_man && !man.by_hand
+            };
             let after = self.fighters.iter().skip(leader + 1);
             if let Some(next) = after.clone().position(can_follow) {
                 self.fighters.swap(leader, leader + 1 + next);
@@ -535,5 +538,26 @@ mod tests {
         battle.feel(0, random, &mut Vec::new());
         let ran: Vec<bool> = battle.days.iter().map(|day| day.ran).collect();
         assert_eq!(ran, [false, true, false, false]);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_player_who_is_only_a_soldier_never_gets_the_squad_of_a_leader_who_loses_it(
+            number in 1..size_of(SQUAD),
+            standing in 0..=100,
+        ) {
+            let mut battle = platoon();
+            proptest::prop_assume!(battle.can_be_a_soldier(SQUAD, number));
+            battle.is_a_soldier(SQUAD, number, None);
+            let leader = battle.squad_leader(SQUAD).unwrap();
+            battle.fighters[leader].leads.standing = standing;
+            battle.squad_leaders_answer();
+            proptest::prop_assert_eq!(battle.number_in_the_squad(), Some(number));
+            let after = battle.squad_leader(SQUAD).unwrap();
+            proptest::prop_assert!(!battle.fighters[after].by_hand);
+            let is_out = standing < COMMANDER_REMOVED_BELOW;
+            let still_leads = battle.fighters[after].leads.standing == standing;
+            proptest::prop_assert!(is_out || still_leads);
+        }
     }
 }

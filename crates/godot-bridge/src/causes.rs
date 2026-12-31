@@ -3,8 +3,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Ending, EventId, FightResult, Happening, Judgement, Move, Place,
-    Priority, Punishment, RadioHelp, Sector, Side, SquadTask, Task, Victory, What, Who,
+    Answer, Claim, Command, Ending, EventId, FightResult, Happening, JobKind, Judgement, Move,
+    Place, Priority, Punishment, RadioHelp, Sector, Side, SquadTask, Task, Victory, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -74,7 +74,10 @@ fn matter(what: What) -> &'static str {
         | What::SendsAPatrol(_)
         | What::Plans
         | What::Sends(..)
-        | What::Moves(..) => "commands",
+        | What::Moves(..)
+        | What::SendsOnAJob(_)
+        | What::DoesAJob(_)
+        | What::DodgesAJob(_) => "commands",
         What::OrderGoesByRunner(_)
         | What::OrderArrives(_)
         | What::OrderIsLost(_)
@@ -119,7 +122,9 @@ fn matter(what: What) -> &'static str {
         | What::GoesOver(_)
         | What::ComesOver { .. }
         | What::Joins(_)
-        | What::TanksGoOnFrom(_) => "fates",
+        | What::TanksGoOnFrom(_)
+        | What::Wanders
+        | What::RunsFromTheEnemy => "fates",
         What::DepotsAreFilled { .. }
         | What::TruckIsLoaded { .. }
         | What::TruckIsLost(_)
@@ -250,6 +255,23 @@ fn fares(what: What) -> String {
     parts.join(", ")
 }
 
+/// What a Squad Leader sends a soldier to do, and what the soldier has done.
+fn job_words(job: JobKind) -> &'static str {
+    match job {
+        JobKind::CarryWord => "carry word to the Platoon Leader",
+        JobKind::FetchRounds => "fetch rounds",
+        JobKind::HuntTank => "go after a tank",
+    }
+}
+
+fn job_done(job: JobKind) -> &'static str {
+    match job {
+        JobKind::CarryWord => "carry word to the Platoon Leader",
+        JobKind::FetchRounds => "bring the rounds",
+        JobKind::HuntTank => "go after the tank",
+    }
+}
+
 /// What has happened, with `{place}` for where, and the claim or the like that GDScript has words for.
 fn words(what: What) -> String {
     match what {
@@ -347,6 +369,11 @@ fn words(what: What) -> String {
         What::Withdraws { is_ordered: true } => "goes back, as ordered".into(),
         What::Withdraws { is_ordered: false } => "goes back without an Order".into(),
         What::Disobeys => "won't do what it was told".into(),
+        What::SendsOnAJob(job) => format!("sends you to {}", job_words(job)),
+        What::DoesAJob(job) => format!("you {}", job_done(job)),
+        What::DodgesAJob(job) => format!("you don't {}", job_words(job)),
+        What::Wanders => "you leave the squad".into(),
+        What::RunsFromTheEnemy => "you run from the enemy".into(),
         What::LeaderFalls => "its leader falls".into(),
         What::SendsAPatrol(_) => "sends a Patrol to look {place}".into(),
         What::PatrolRaids(group) => format!("its Patrol raids {}", name(Who::Soviets(group))),

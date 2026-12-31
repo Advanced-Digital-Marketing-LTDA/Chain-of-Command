@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc bcf04955e92460e6a17ca78fd11fb530cc30ef2f9c81ff28e5831de0083d1e9d # shrinks to seed = 0, craft = 1.3, enemy_at = 83.32691, runaway_at = 90.909065

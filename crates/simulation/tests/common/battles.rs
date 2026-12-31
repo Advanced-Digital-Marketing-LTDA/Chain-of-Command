@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use simulation::{
-    Alert, Answer, Claim, Command, Front, General, Judgement, News, Place, Priority, RadioHelp,
-    Seat, Sector, SectorCommand, Side, Task, Trace, War, WholeFront,
+    Alert, Answer, Claim, Command, Front, General, Judgement, News, Place, Post, Priority,
+    RadioHelp, Seat, Sector, SectorCommand, Side, Spot, Task, Trace, War, WholeFront,
 };
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
@@ -19,6 +19,8 @@ pub enum Led {
     ByAGeneral(u32),
     ByAPlatoonLeader(u32),
     ByASquadLeader(u32),
+    /// The player is a soldier who stays, walks off and runs as he likes.
+    BySoldier(u32),
     /// The AI, in three Sectors next to each other.
     SideBySide(u32),
 }
@@ -47,6 +49,7 @@ fn plays_one(led: Led, seed: u64) -> Vec<Trace> {
         Led::ByAGeneral(days) => vec![by_a_general(seed, days)],
         Led::ByAPlatoonLeader(days) => vec![by_a_leader(Front::new(seed), seed, days)],
         Led::ByASquadLeader(days) => vec![by_a_leader(Front::of_a_squad_leader(seed), seed, days)],
+        Led::BySoldier(days) => vec![by_a_soldier(seed, days)],
         Led::SideBySide(days) => side_by_side(seed, days),
     }
 }
@@ -167,6 +170,34 @@ fn by_a_leader(mut front: Front, seed: u64, days: u32) -> Trace {
             if steps.is_multiple_of(HOUR / 6) {
                 let command = as_leader(&front, seed, steps / (HOUR / 6));
                 front.command(command);
+            }
+        }
+        if front.loses_the_post() {
+            front.starts_over();
+        }
+        if !front.next_day() {
+            break;
+        }
+    }
+    front.sector().trace().clone()
+}
+
+/// The player is a soldier, and every five minutes stands still, goes forward or goes back for half a minute.
+fn by_a_soldier(seed: u64, days: u32) -> Trace {
+    let mut front = Front::at_a_post(seed, Post::Soldier);
+    let five_minutes = HOUR / 12;
+    for _ in 0..days {
+        while front.war().ending().is_none() {
+            front.step();
+            if front.war().battle().player().fallen && !front.replaces_the_fallen() {
+                break;
+            }
+            let steps = front.sector().steps();
+            let way = [1.0, -1.0, 0.0][((seed + steps / five_minutes) % 3) as usize];
+            if steps.is_multiple_of(five_minutes) {
+                front.command(Command::Walk(Spot::new(0.0, way)));
+            } else if steps % five_minutes == HOUR / 120 {
+                front.command(Command::Walk(Spot::new(0.0, 0.0)));
             }
         }
         if front.loses_the_post() {
