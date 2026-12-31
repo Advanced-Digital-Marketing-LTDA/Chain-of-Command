@@ -80,16 +80,25 @@ fn known_as(name: &str) -> String {
     name.into()
 }
 
-/// Which of the fights close to the player this is about. They come and go, and another one takes the
-/// number of one that is over.
-fn whose_fight((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Option<Value> {
-    let (list, _) = name.split_once("[]")?;
-    let whose = match list {
-        "neighbours" => "neighbours[].platoon",
-        "bands" => "bands[].who",
-        _ => return None,
+/// What a value belongs to. Another one of these has values of its own, so they can't be compared.
+fn belongs_to((name, numbers): &Place, stored: &BTreeMap<Place, Value>) -> Vec<Option<Value>> {
+    let on_the_ground = ["site.", "war.battle.works.site.", "war.battle.tasks[]"];
+    let (whose, numbers): (&[&str], _) = if name.starts_with("neighbours[]") {
+        // Fights close to the player come and go, and another one takes the number of one that is over.
+        (&["neighbours[].platoon"], vec![numbers[0]])
+    } else if name.starts_with("bands[]") {
+        (&["bands[].who"], vec![numbers[0]])
+    } else if on_the_ground.iter().any(|it| name.starts_with(it)) {
+        // Away from the strongpoints, the ground goes along with the player, and places are measured from it.
+        let ground = &["site.middle.east", "site.middle.north", "site.facing"];
+        (ground, Vec::new())
+    } else {
+        (&[], Vec::new())
     };
-    stored.get(&(whose.into(), vec![numbers[0]])).cloned()
+    let whose = whose.iter();
+    whose
+        .map(|it| stored.get(&(it.to_string(), numbers.clone())).cloned())
+        .collect()
 }
 
 /// Whether an event of theirs can tell of a change there, while the player is with this platoon.
@@ -227,7 +236,7 @@ impl Monitor {
                 self.missing.unknown.insert(name);
                 continue;
             };
-            let is_the_same = whose_fight(place, &self.before) == whose_fight(place, &now);
+            let is_the_same = belongs_to(place, &self.before) == belongs_to(place, &now);
             let before = self.before.get(place).filter(|_| is_the_same);
             let has_changed = before.is_some_and(|before| before != value);
             let is_late = late.contains(place);
@@ -357,15 +366,14 @@ fn as_soldier(front: &mut Front, piece: u64) {
     });
 }
 
-#[test]
-fn everything_a_soldier_can_change_is_monitored() {
-    plays(
-        Front::at_a_post(2, crate::Post::Soldier),
-        as_soldier,
-        9,
-        200,
-    )
-    .finds_everything();
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { max_shrink_iters: 0, ..proptest::prelude::ProptestConfig::with_cases(2) })]
+
+    #[test]
+    fn everything_a_soldier_can_change_is_monitored(seed in 0..1_000_u64, hour in 7..15_u64) {
+        let front = Front::at_a_post(seed, crate::Post::Soldier);
+        plays(front, as_soldier, hour, 200).finds_everything();
+    }
 }
 
 #[test]

@@ -54,8 +54,8 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `sector.units[].stance`: OrderArrives, Writes, Withdraws, Arrives, StopsOnTheWay
 - `sector.won`: Wins
 - `war.battle.fighters[].fallen`: Fares
-- `war.battle.tasks`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad
-- `war.battle.tasks[]`: CarriesOut, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
+- `war.battle.tasks[]`: CarriesOut, Withdraws, Answers, OrderArrives, SquadOrderArrives, TellsSquad
 - `war.battle.works.bunkers[].destroyed`: BunkerIsLost, BunkerIsRebuilt
 - `war.dispatches.answer`: OrderArrives, Obeys, Refuses, Commands, Writes
 - `war.ending`: DayEnds, DayBegins, Wins, LeaderFalls
@@ -80,6 +80,7 @@ So whoever adds something to the game has to say here how it is monitored. If it
 - `general.tactics.sends_the_nearest`
 - `general.tactics.strikes_back_at_night`
 - `neighbours[].site.is_built`
+- `neighbours[].site.land`
 - `sector.army.commander.land`
 - `sector.army.groups[].land`
 - `sector.army.land`
@@ -139,6 +140,7 @@ Everyone has a name of their own, so that a check can follow them. It changes no
 - `ranks[].tanks[].person`
 - `sector.dead.all[].person`
 - `war.battle.fighters[].person`
+- `war.battle.tanks[].person`
 
 ### Slow changes
 
@@ -226,6 +228,7 @@ What happens to them is noted for that one.
 - `met`
 - `neighbours[].attacks`
 - `neighbours[].began_at`
+- `neighbours[].group`
 - `neighbours[].outcome`
 - `neighbours[].platoon`
 - `neighbours[].site.facing`
@@ -253,7 +256,10 @@ What happens to them is noted for that one.
 - `ranks[].formation.tanks_stand`
 - `ranks[].formation.tanks`
 - `ranks[].formation.wire`
+- `ranks[].formation.wire.ahead`
+- `ranks[].formation.wire.right`
 - `ranks[].is_seen`
+- `ranks[].men`
 - `ranks[].men[].arrives`
 - `ranks[].men[].at.east`
 - `ranks[].men[].at.north`
@@ -554,10 +560,19 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.reserve.sent_at`
 - `war.hesitating`
 - `war.radio_request`
+- `war.radio_request.at`
+- `war.radio_request.by_runner`
+- `war.radio_request.help`
 - `war.soldier`
 - `war.soldier.away_since`
 - `war.soldier.is_missed`
 - `war.soldier.job`
+- `war.soldier.job.charges`
+- `war.soldier.job.due_at`
+- `war.soldier.job.is_there`
+- `war.soldier.job.kind`
+- `war.soldier.job.to.x`
+- `war.soldier.job.to.z`
 - `war.soldier.next_job_at`
 - `war.squad_post`
 - `war.squad_post.answer`

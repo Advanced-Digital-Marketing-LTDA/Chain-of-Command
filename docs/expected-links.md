@@ -66,7 +66,7 @@ The cause didn't happen in any of these battles.
 | Soviet group: are still hungry or cold | Soviet group: lose men or Morale | 0 of 0 |
 | Soviet group: come from the next Sector | Soviet group: there are more men here | 0 of 0 |
 
-## Working: 346
+## Working: 347
 
 Something came of it at least once.
 
@@ -397,6 +397,7 @@ Something came of it at least once.
 | Platoon: loses men | Platoon: goes back | 66 of 16323 |
 | Platoon: loses Morale | Platoon: goes back | 68 of 50262 |
 | Platoon: is attacked | Platoon: goes back | 18 of 8361 |
+| Platoon: attacks | Platoon: goes back | 6 of 657 |
 | Platoon: sends a squad to help another | Squad: gives men for it | 2 of 2 |
 | Soviet group: lose men or Morale | Soviet group: surrender when they are surrounded | 26 of 36259 |
 | Soviet group: move | Platoon: attacks them where they are | 156 of 28455 |

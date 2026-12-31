@@ -416,6 +416,7 @@ pub(super) static LINKS: &[Expected] = links![
     Platoon: "loses men" (loses_men) => Platoon: "goes back" (is!(What::Withdraws { .. }));
     Platoon: "loses Morale" (loses_morale) => Platoon: "goes back" (is!(What::Withdraws { .. }));
     Platoon: "is attacked" (is!(What::IsAttacked { .. })) => Platoon: "goes back" (is!(What::Withdraws { .. }));
+    Platoon: "attacks" (is!(What::Attacks(_))) => Platoon: "goes back" (is!(What::Withdraws { .. }));
     Platoon: "sends a squad to help another" (is!(What::SendsTheReserve(_))) => Squad: "gives men for it" (loses_men);
     Soviets: "lose men or Morale" (fares) => Soviets: "surrender when they are surrounded" (is!(What::Surrenders(_)));
     Soviets: "move" (is!(What::Moves(..))) => Platoon: "attacks them where they are" (is!(What::Attacks(_)));
