@@ -28,7 +28,6 @@ const fn at(east: i32, north: i32) -> Place {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Country {
-    pub squares: Squares,
     pub grounds: Arc<[Ground]>,
     /// The water in each square, also under a bridge.
     pub waters: Arc<[Option<Water>]>,
@@ -63,7 +62,6 @@ impl Country {
             }
         }
         Self {
-            squares,
             joined: Arc::default(),
             mainland: mainland(squares, &grounds).into(),
             grounds: grounds.into(),

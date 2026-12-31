@@ -12,7 +12,7 @@ use crate::border::{Area, Beyond, Prey};
 use crate::crew::{Crew, Look, Shared};
 use crate::war::steps_in;
 use crate::points::Holders;
-use crate::{Alert, General, Land, Sector, SeededRandom, Side};
+use crate::{Alert, General, Land, Sector, SeededRandom, Side, StrategicPoint};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -228,6 +228,11 @@ impl WholeFront {
     /// What was taken in the minute before the Sectors last met, anywhere on the front.
     pub fn taken(&self) -> &[Taken] {
         &self.taken
+    }
+
+    /// Who held each Strategic Point of this Sector when they last met.
+    pub fn holders(&self, number: usize) -> impl Iterator<Item = (&'static StrategicPoint, Side)> {
+        self.holders[number].each()
     }
 
     /// Shows one Sector to someone, unless it is the player's.

@@ -132,6 +132,7 @@
     ],
     "posts_behind_the_line": 2,
     "posts_never_left": 6,
+    "regiments": ["Infantry Regiment 15"],
     "player": [4, 0],
     "behind": [[3300, 3800], [2300, 3850]],
     "general": { "name": "Selim Isakson", "leads": "5th Division", "skill": 0.7 },

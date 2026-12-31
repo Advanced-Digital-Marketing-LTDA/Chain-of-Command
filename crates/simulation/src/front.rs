@@ -629,6 +629,16 @@ impl Front {
     }
 
     /// Whether the player can go from the sector to their platoon or back now.
+    /// The same Post as the player has now, in this platoon.
+    pub fn like_mine_in(&self, (unit, index): (usize, usize)) -> Seat {
+        match self.seat {
+            Seat::BranchGeneral => Seat::BranchGeneral,
+            Seat::Platoon(..) => Seat::Platoon(unit, index),
+            Seat::Squad(.., squad) => Seat::Squad(unit, index, squad),
+            Seat::Soldier(.., squad, number) => Seat::Soldier(unit, index, squad, number),
+        }
+    }
+
     pub fn can_switch(&self) -> bool {
         self.can_take(self.other_post())
     }

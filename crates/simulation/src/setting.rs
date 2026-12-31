@@ -42,6 +42,8 @@ pub struct Commander {
 pub(crate) struct Finns {
     /// Where each company starts, battalion by battalion.
     pub companies: Vec<Place>,
+    /// The names of the regiments. Each has as many companies as the next one.
+    pub regiments: Vec<String>,
     /// Where a company stands each morning, from the most to the least important place.
     pub posts: Vec<Place>,
     /// So many of the first posts are behind the line, and so many are never left to help others.
@@ -112,6 +114,16 @@ impl Setting {
     pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
         let soviets = &self.soviets;
         soviets.commander.iter().chain(&soviets.divisions)
+    }
+
+    /// The regiments that the general commands, one after the other.
+    pub fn regiments(&self) -> &[String] {
+        &self.finns.regiments
+    }
+
+    /// How many companies the general commands. Those that cover the main line come after them.
+    pub fn companies(&self) -> usize {
+        self.finns.companies.len() - self.finns.covering.len()
     }
 
     /// The group that covers the ground before the main line, if there is one.

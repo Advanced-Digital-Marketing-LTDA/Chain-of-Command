@@ -2,6 +2,7 @@
 
 mod causes;
 mod crowd;
+mod divisions;
 mod isthmus;
 mod land;
 mod map;
@@ -62,13 +63,23 @@ impl WarSession {
         Self::with(Session::new(seed.cast_unsigned(), post), reloads)
     }
 
-    /// The same with so many copies of Summa side by side, each a Sector of its own. The player has the
-    /// middle one.
+    /// Starts the War on the whole Isthmus with this division, by its number in `divisions()`. A leader or
+    /// a soldier begins in its covering group, or in its main line.
     #[func]
-    fn start_side_by_side(seed: i64, post: GString, reloads: bool, copies: i32) -> Gd<Self> {
+    fn start_on_the_isthmus(
+        seed: i64,
+        post: GString,
+        reloads: bool,
+        division: i32,
+        in_the_main_line: bool,
+    ) -> Gd<Self> {
         let post = by_name(&post, &player::POSTS, player::post_name);
-        let copies = whole(copies);
-        let session = Session::side_by_side(seed.cast_unsigned(), post, copies);
+        let seed = seed.cast_unsigned();
+        let mut session = Session::on_the_isthmus(seed, post, whole(division));
+        if in_the_main_line {
+            let seat = session.front().like_mine_in((0, 0));
+            session.take(seat);
+        }
         Self::with(session, reloads)
     }
 
@@ -77,20 +88,6 @@ impl WarSession {
     fn sectors(&self) -> i32 {
         let others = self.session.front().other_sectors();
         others.map_or(1, |others| count(others.sectors()))
-    }
-
-    /// How many of the other Sectors are fought over, held by the Finns and lost to the Soviets.
-    #[func]
-    fn other_sectors(&self) -> Vector3i {
-        let others = self.session.front().other_sectors();
-        others.map_or(Vector3i::ZERO, |others| {
-            let tally = others.tally();
-            Vector3i::new(
-                count(tally.fought_over),
-                count(tally.held),
-                count(tally.lost),
-            )
-        })
     }
 
     /// The longest that the player has waited for the War in one frame since this was last asked, in
@@ -293,9 +290,9 @@ impl WarSession {
     fn bunker_transforms(&self, destroyed: bool) -> Array<Transform3D> {
         let bunkers = self.session.front().bunkers().into_iter();
         let transform = |(site, spot, _): (&Site, Spot, bool)| {
-            let place = site.drawn(spot);
+            let place = land::shown(site, spot);
             let facing = Basis::from_axis_angle(Vector3::UP, site.turn());
-            Transform3D::new(facing, on_the_ground(vector(place), 0.0))
+            Transform3D::new(facing, on_the_ground(place, 0.0))
         };
         bunkers
             .filter(|(_, _, stands)| *stands != destroyed)
@@ -310,7 +307,7 @@ impl WarSession {
         let guns = guns.filter(|(_, _, stands)| *stands != lost);
         guns.map(|(site, spot, _)| {
             let facing = Basis::from_axis_angle(Vector3::UP, site.turn());
-            Transform3D::new(facing, on_the_ground(vector(site.drawn(spot)), 0.0))
+            Transform3D::new(facing, on_the_ground(crate::land::shown(site, spot), 0.0))
         })
         .collect()
     }
@@ -449,13 +446,13 @@ impl WarSession {
 
     #[func]
     fn shoot(&mut self, aim: Vector2) {
-        let aim = self.session.front().site().under(spot(aim));
+        let aim = land::spot_under(self.session.front().site(), aim);
         self.shoots_among_others(aim);
     }
 
     #[func]
     fn send_squad(&mut self, squad: i32, to: Vector2) {
-        let to = self.session.front().site().under(spot(to));
+        let to = land::spot_under(self.session.front().site(), to);
         self.session.command(Command::SendSquad(whole(squad), to));
     }
 
@@ -911,13 +908,13 @@ impl WarSession {
             facing = prone(facing);
             height = LIES_AT;
         }
-        let place = vector(site.drawn(place));
+        let place = crate::land::shown(site, place);
         Transform3D::new(facing, on_the_ground(place, height))
     }
 
     /// Where a spot around the platoon is drawn.
     fn drawn(&self, spot: Spot) -> Vector2 {
-        vector(self.session.front().site().drawn(spot))
+        land::shown(self.session.front().site(), spot)
     }
 
     fn turned(&self, heading: f32) -> f32 {
@@ -959,6 +956,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::HelpArrived => "help_arrived",
         Alert::NewMenArrived => "new_men_arrived",
         Alert::ReportArrived => "report_arrived",
+        Alert::PointLost => "point_lost",
         Alert::BattleOver => "battle_over",
         Alert::Halt => "halt",
         Alert::JobGiven => "job_given",

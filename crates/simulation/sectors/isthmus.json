@@ -10,6 +10,7 @@
     {
       "name": "4th Division",
       "general": { "name": "Oscar Nordenswan", "leads": "4th Division", "skill": 0.7 },
+      "regiments": ["Infantry Regiment 10", "Infantry Regiment 11", "Infantry Regiment 12"],
       "above": [
         { "name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4 },
         { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
@@ -58,6 +59,7 @@
     {
       "name": "5th Division",
       "general": { "name": "Selim Isakson", "leads": "5th Division", "skill": 0.7 },
+      "regiments": ["Infantry Regiment 13", "Infantry Regiment 14", "Infantry Regiment 15"],
       "above": [
         { "name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4 },
         { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
@@ -109,6 +111,7 @@
     {
       "name": "1st Division",
       "general": { "name": "Taavetti Laatikainen", "leads": "1st Division", "skill": 0.55 },
+      "regiments": ["1st Brigade", "2nd Brigade", "3rd Brigade"],
       "above": [{ "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }],
       "rear": 330,
       "headquarters": [51000, 66800],
@@ -126,6 +129,7 @@
     {
       "name": "11th Division",
       "general": { "name": "Eino Koskimies", "leads": "11th Division", "skill": 0.7 },
+      "regiments": ["Infantry Regiment 31", "Infantry Regiment 32", "Infantry Regiment 33"],
       "above": [
         { "name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4 },
         { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
@@ -174,6 +178,7 @@
     {
       "name": "8th Division",
       "general": { "name": "Claës Winell", "leads": "8th Division", "skill": 0.7 },
+      "regiments": ["Infantry Regiment 23", "Infantry Regiment 24", "Infantry Regiment 26"],
       "above": [
         { "name": "Erik Heinrichs", "leads": "III Corps", "skill": 0.4 },
         { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }
@@ -217,6 +222,7 @@
     {
       "name": "10th Division",
       "general": { "name": "Viljo Kauppila", "leads": "10th Division", "skill": 0.55 },
+      "regiments": ["Infantry Regiment 28", "Infantry Regiment 29", "Infantry Regiment 30"],
       "above": [
         { "name": "Erik Heinrichs", "leads": "III Corps", "skill": 0.4 },
         { "name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7 }

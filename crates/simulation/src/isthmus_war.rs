@@ -44,6 +44,7 @@ struct War {
 struct Division {
     name: String,
     general: Commander,
+    regiments: Vec<String>,
     /// Who commands the general, from the closest to the highest.
     above: Vec<Commander>,
     rear: f32,
@@ -185,13 +186,17 @@ impl Division {
         let stands = self.covering.as_ref().map_or_else(Vec::new, |covering| {
             covering.stands(|at| plain.shore(at, 0).into())
         });
+        assert_eq!(companies.len(), COMPANIES);
+        // Someone who begins in a covering group is in the war from its first morning.
+        let player = if stands.is_empty() { 0 } else { COMPANIES };
         companies.extend(stands.iter().map(|stands| stands[0]));
         let finns = Finns {
             companies,
             posts_behind_the_line: 0,
             posts_never_left: in_line.len(),
             posts,
-            player: (0, 0),
+            regiments: self.regiments,
+            player: (player, 0),
             behind,
             general: self.general,
             above: self.above,
@@ -275,25 +280,5 @@ impl Land {
                 .collect()
         });
         &DIVISIONS
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::terrain::Mover;
-
-    #[test]
-    fn debug_ways() {
-        let c = crate::country::Country::get();
-        for (e, n) in [(91_000, 71_500), (114_500, 67_000)] {
-            for row in 0..30 {
-                let line: String = (0..60).map(|k| {
-                    let s = c.squares.square_at(Point { east: (e + k * 100 + 50) as f32, north: (n - row * 100 + 50) as f32 });
-                    match (c.waters[s], c.grounds[s] == crate::Ground::Road) { (Some(w), true) => format!("{w:?}").chars().next().unwrap(), (Some(w), _) => format!("{w:?}").to_lowercase().chars().next().unwrap(), (_, true) => '+', _ => '.' }
-                }).collect();
-                println!("{} {line}", n - row * 100);
-            }
-        }
     }
 }

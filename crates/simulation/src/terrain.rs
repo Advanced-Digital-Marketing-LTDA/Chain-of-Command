@@ -370,12 +370,14 @@ impl Terrain {
     }
 
     /// Whom the ground here bears, which is everyone where there is no water.
+    #[cfg(test)]
     pub(crate) fn bears(&self, point: Point, now: u64) -> Ice {
         self.water_in(self.known.squares.square_at(point))
             .map_or(Ice::Tanks, |water| water.bears(now))
     }
 
     /// Whether this is open water. A bridge isn't.
+    #[cfg(test)]
     pub(crate) fn is_open_water(&self, point: Point, now: u64) -> bool {
         self.ground(point) == Ground::Ice && self.bears(point, now) == Ice::None
     }

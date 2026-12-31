@@ -73,6 +73,13 @@ impl Session {
         self.clock = Clock::new(true);
     }
 
+    /// The player goes over to another division of the front, which waits until they are ready.
+    /// `Front::can_take_in` says who can be taken there.
+    pub fn take_in(&mut self, division: usize, seat: Seat) {
+        self.front.take_in(division, seat);
+        self.clock = Clock::new(true);
+    }
+
     pub fn can_switch(&self) -> bool {
         self.front.can_switch()
     }
