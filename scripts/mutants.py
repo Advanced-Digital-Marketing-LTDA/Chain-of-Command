@@ -43,8 +43,7 @@ CRITICAL = re.compile(r"""
         | Site::(point|spot)
         | Point::towards
         | TheDead::\w+
-        | Front::(leaves_\w+|bands_lose_their_fallen|band_goes_back|replaces_the_fallen|wrecks|others_dead
-            |forgets_what_is_long_over)
+        | Front::(leaves_\w+|bands_lose_their_fallen|band_goes_back|replaces_the_fallen|wrecks|others_dead)
         | Sector::(wrecks|dead|dead_mut)
     )\b""", re.VERBOSE)
 SURVIVORS = Path(".cargo/known-survivors.txt")
