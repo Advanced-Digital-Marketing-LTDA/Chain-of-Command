@@ -585,19 +585,31 @@ impl Front {
             .iter()
             .find_map(|rank| Some((rank, rank.men.iter().find(is_him)?)))
             .expect("he was in the ranks");
-        let man = Marcher {
-            person,
-            ..Marcher::stands(man.place, there, self.sector.steps())
-        };
-        let its = |rank: &&mut Rank| rank.who() == former.who();
-        match self.runaways.iter_mut().find(its) {
-            Some(rank) => rank.men.push(man),
-            None => self.runaways.push(Rank {
-                men: vec![man],
+        let its = |rank: &Rank| rank.who() == former.who();
+        let index = self.runaways.iter().position(its).unwrap_or_else(|| {
+            self.runaways.push(Rank {
+                formation: Formation {
+                    have_run: true,
+                    ..former.formation.clone()
+                },
+                men: Vec::new(),
                 tanks: Vec::new(),
-                ..former.clone()
-            }),
-        }
+                ..*former
+            });
+            self.runaways.len() - 1
+        });
+        let men = &mut self.runaways[index].men;
+        // Someone who ran before him may have had the same place.
+        let is_free = |place: &usize| men.iter().all(|it| it.place != *place);
+        let place = (man.place..).find(is_free);
+        men.push(Marcher {
+            person,
+            ..Marcher::stands(
+                place.expect("there is always another place"),
+                there,
+                self.sector.steps(),
+            )
+        });
     }
 
     /// Those who have run go on to the rear, until they are too far off to be told apart or have left the
@@ -826,10 +838,22 @@ impl Front {
         self.sector.trace.has_acted();
         let who = (Side::Soviets, hit.number);
         let mut person = Person::default();
-        if let Some(rank) = self.ranks.iter_mut().find(|rank| rank.who() == who)
+        let all = if hit.had_run {
+            &mut self.runaways
+        } else {
+            &mut self.ranks
+        };
+        if let Some(rank) = all.iter_mut().find(|rank| rank.who() == who)
             && let Some(index) = rank.men.iter().position(|man| man.place == hit.place)
         {
             person = rank.men.remove(index).person;
+        }
+        if hit.had_run {
+            // His group has lost him already.
+            self.runaways.retain(|rank| !rank.men.is_empty());
+            self.sector
+                .lie_where_they_fell(std::iter::once((true, person, hit.at)));
+            return;
         }
         let of_a_neighbour = |it: &&mut crate::Neighbour| it.who().contains(&who);
         let battle = if self.met == Some(hit.number) && !self.awaits_a_wave() {

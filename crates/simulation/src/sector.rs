@@ -1318,9 +1318,8 @@ impl Sector {
         because: &[EventId],
     ) {
         if man < self.army.groups[group].men {
-            let place = self.formation_of_soviets(group).hit(man).place;
-            let number = group;
-            self.is_shot(Hit { number, place, at }, person, because);
+            let hit = self.formation_of_soviets(group).hit(man);
+            self.is_shot(Hit { at, ..hit }, person, because);
         }
     }
 

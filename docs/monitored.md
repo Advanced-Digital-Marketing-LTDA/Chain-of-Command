@@ -251,6 +251,7 @@ What happens to them is noted for that one.
 - `ranks[].formation.faces`
 - `ranks[].formation.fights`
 - `ranks[].formation.gaps`
+- `ranks[].formation.have_run`
 - `ranks[].formation.in_a_trench`
 - `ranks[].formation.lies_down`
 - `ranks[].formation.men`
@@ -297,6 +298,7 @@ What happens to them is noted for that one.
 - `runaways[].formation.faces`
 - `runaways[].formation.fights`
 - `runaways[].formation.gaps`
+- `runaways[].formation.have_run`
 - `runaways[].formation.in_a_trench`
 - `runaways[].formation.lies_down`
 - `runaways[].formation.men`

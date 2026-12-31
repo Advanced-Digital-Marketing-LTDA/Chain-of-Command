@@ -726,4 +726,41 @@ proptest! {
             prop_assert!(now.expect("he is on his way").at.north > old.at.north);
         }
     }
+
+    /// Whoever has run from his group and is shot falls there himself, and nobody else is gone.
+    #[test]
+    fn a_shot_at_a_runaway_takes_him_and_nobody_from_his_group(
+        men in 2usize..30,
+        first in 1usize..30,
+        second in 1usize..30,
+        shots in prop::collection::vec(any::<prop::sample::Index>(), 1..6),
+    ) {
+        let mut front = with_soviets(350.0, men);
+        let mut watch = watched(&mut front);
+        for ran in [first, second] {
+            let group = &mut front.sector.army.groups[0];
+            group.men -= ran.min(group.men);
+            prop_assert_eq!(march(&mut watch, &mut front, 1), vec![]);
+        }
+        let runaways = |front: &Front| {
+            let all = front.others(0.0).into_iter().map(|it| it.formation);
+            all.into_iter().find(|it| it.have_run)
+        };
+        let left = front.sector.soviets()[0].men;
+        for shot in shots {
+            let Some(theirs) = runaways(&front) else { break };
+            prop_assert_eq!(theirs.men, men - left - front.others_dead().len());
+            let hit = theirs.hit(shot.index(theirs.men));
+            let at_him = |it: &&Sample| it.at.distance(hit.at) < 0.01 && !it.fallen;
+            let him = front.everyone().iter().find(at_him).expect("he is there").person;
+            let dead = front.others_dead().len();
+            front.others_lose(hit);
+            let fallen = &front.others_dead()[dead..];
+            prop_assert_eq!(fallen.len(), 1);
+            prop_assert_eq!((fallen[0].person, fallen[0].at), (him, hit.at));
+            prop_assert_eq!(front.sector.soviets()[0].men, left);
+            prop_assert_eq!(runaways(&front).map_or(0, |it| it.men), theirs.men - 1);
+        }
+        prop_assert_eq!(march(&mut watch, &mut front, 1), vec![]);
+    }
 }

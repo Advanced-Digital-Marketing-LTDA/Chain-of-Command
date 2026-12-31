@@ -72,6 +72,8 @@ pub struct Formation {
     /// Whether they lie in front of the wire while a few men cut it.
     pub lies_down: bool,
     pub runs_back: bool,
+    /// Whether these have run from this group, which counts them no more.
+    pub have_run: bool,
     /// The places in its ranks of those whom the player shot. Nobody takes them.
     pub gaps: Vec<usize>,
     /// Where each of its men and tanks really is, if they aren't in their places.
@@ -94,6 +96,8 @@ pub struct Hit {
     pub number: usize,
     pub place: usize,
     pub at: Point,
+    /// Whether he had run from it.
+    pub had_run: bool,
 }
 
 /// Barbed wire in front of a trench, measured from the first of the men who come at it.
@@ -135,6 +139,7 @@ impl Formation {
             shoots: false,
             lies_down: false,
             runs_back: false,
+            have_run: false,
             gaps: Vec::new(),
             stand: Vec::new(),
             tanks_stand: Vec::new(),
@@ -240,6 +245,7 @@ impl Formation {
             number: self.number,
             place: self.place_in_the_ranks(man),
             at: self.place_of(man),
+            had_run: self.have_run,
         }
     }
 
@@ -549,6 +555,7 @@ impl Sector {
             shoots: false,
             lies_down: false,
             runs_back: false,
+            have_run: false,
             gaps: group.gaps.clone(),
             stand: Vec::new(),
             tanks_stand: Vec::new(),
@@ -664,6 +671,7 @@ mod tests {
         shoots: true,
         lies_down: false,
         runs_back: false,
+        have_run: false,
         gaps: Vec::new(),
         stand: Vec::new(),
         tanks_stand: Vec::new(),
