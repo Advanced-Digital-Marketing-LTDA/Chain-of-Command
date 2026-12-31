@@ -72,9 +72,7 @@ not (
     test(=front::tests::whoever_the_platoon_has_killed_stays_dead_when_its_leader_leaves_a_fight) |
     test(=the_ai_general_acts_on_reports) |
     test(=the_battle_follows_its_rules) |
-    test(=the_finns_win_once_they_hold_the_soviet_guns_and_road) |
     test(=the_guilty_can_be_executed_at_a_lower_price) |
-    test(=the_leader_hits_only_soviets_near_their_aim_and_must_reload) |
     test(=the_leader_keeps_down_with_the_squads_unless_they_shoot) |
     test(=the_leader_throws_charges_by_hand_and_runs_out) |
     test(=the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it) |
@@ -85,7 +83,7 @@ not (
     test(=the_platoon_that_is_fought_man_by_man_has_causes_too) |
     test(=the_platoon_waits_in_its_line_until_the_soviets_attack) |
     test(=the_player_hears_when_a_link_is_lost_or_found) |
-    test(=the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up) |
+    test(=the_radio_fails_only_with_its_man_and_the_reserve_can_pick_it_up) |
     test(=the_roll_call_counts_lies_and_ignored_demands) |
     test(=the_roll_call_finds_what_the_squad_leader_lied_about) |
     test(=the_roll_call_judges_deeds_and_not_promises) |
@@ -124,7 +122,6 @@ not (
     test(=speed_pauses_and_frame_rate_never_change_the_war) |
     test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
     test(=platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods) |
-    test(=ranks::tests::no_soviet_near_the_player_ever_vanishes_or_jumps) |
     test(=ranks::tests::nobody_appears_in_a_batch_after_the_player_has_arrived) |
     test(=relations_stay_in_range) |
     test(=runners_die_more_often_in_danger_and_can_be_shaken_by_it) |
@@ -161,7 +158,11 @@ not (
     test(=an_order_is_followed_from_the_general_to_the_company_and_its_soviets) |
     test(=shells_are_followed_from_the_call_to_those_they_hit) |
     test(=an_attack_costs_a_platoon_men_and_its_commander_trust) |
-    test(=supplies_are_followed_from_the_depot_to_the_company)
+    test(=supplies_are_followed_from_the_depot_to_the_company) |
+    test(=a_cut_wire_is_why_a_runner_goes) |
+    test(=covering::tests::a_covering_group_goes_back_line_by_line_and_then_belongs_to_the_division) |
+    test(=terrain::tests::a_way_that_is_there_stays_there_when_it_gets_colder) |
+    test(=terrain::tests::no_way_leads_over_water_that_does_not_bear_them)
 )
 """
 
