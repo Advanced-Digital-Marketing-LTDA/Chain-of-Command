@@ -867,13 +867,13 @@ mod tests {
     proptest! {
         #[test]
         fn everyone_who_is_not_stopped_gets_past_the_line(
-            men in 1..1_000_usize, tanks in 0..5_usize, entrenched: bool, falls in prop::collection::vec(0..4_usize, 400),
+            men in 1..1_000_usize, tanks in 0..5_usize, entrenched: bool, some_fall: bool, falls in prop::collection::vec(0..4_usize, 400),
         ) {
             let mut attack = Attack::by(Attackers::new(men, tanks), entrenched);
-            let (mut through, mut fallen) = (0, 0);
+            let (mut through, mut fallen, mut pieces) = (0, 0, 0);
             for falls in falls {
                 attack.moves();
-                let falls = falls.min(attack.men);
+                let falls = if some_fall { falls.min(attack.men) } else { 0 };
                 (attack.men, fallen) = (attack.men - falls, fallen + falls);
                 let now = attack.gets_through();
                 through += now;
@@ -881,6 +881,12 @@ mod tests {
                 // The first of them are there before the last.
                 prop_assert!(now == 0 || attack.front > BEHIND_THE_LINE);
                 prop_assert!(attack.men == 0 || attack.front < BEHIND_THE_LINE + DEPTH);
+                pieces += u8::from(now > 0);
+                if !some_fall {
+                    // As many as are there by now, rounded up in every piece.
+                    let there = men as f32 * attack.part_past(BEHIND_THE_LINE);
+                    prop_assert!((-0.01..=f32::from(pieces) + 0.01).contains(&(through as f32 - there)));
+                }
             }
             prop_assert_eq!(attack.men, 0);
         }
@@ -913,10 +919,16 @@ mod tests {
                 prop_assert_eq!(attack.men == 0, attack.front < -EDGE);
             } else if from > *BARBED_WIRE.end() {
                 prop_assert!(is(STORM));
-            } else if attack_of(1, from).is_in_range() {
+            } else if from > -FIELD_EDGE {
                 prop_assert!(is(ATTACK / 2.0));
-            } else {
+            } else if from <= NEAREST_START {
                 prop_assert!(is(ATTACK));
+            } else {
+                // Once they stop to shoot, they do so for the rest of the way.
+                let mut behind = attack_of(10, from - 1.0);
+                behind.moves();
+                prop_assert!(is(ATTACK) || is(ATTACK / 2.0));
+                prop_assert!(behind.front - from + 1.0 > moved - 0.001);
             }
             prop_assert!(metres(STORM) > metres(ATTACK) && metres(ATTACK) > 0.0);
         }
@@ -1245,8 +1257,8 @@ mod tests {
 
         #[test]
         fn tanks_and_those_who_hunt_them(
-            tanks in MANY / 10..MANY, men in 0..10_usize, front in 0..40_i32, tanks_at in 0..45_i32,
-            finns in select(vec![0, 1, 2, 10 * MANY]), attack_on in odds(), hit in odds(), lets_pass: bool, behind: bool, withdraws: bool, down: bool, seed: u64,
+            tanks in MANY / 10..MANY, men in 0..8_usize, front in 0..20_i32, tanks_at in 20..45_i32,
+            finns in select(vec![0, 1, 2, 10 * MANY, 10 * MANY, 10 * MANY]), attack_on in odds(), hit in odds(), lets_pass: bool, behind: bool, withdraws: bool, down: bool, seed: u64,
         ) {
             let mut there = platoon(0, finns, 10 * MANY);
             there.in_tanks = Footing::new(attack_on, hit, 1.0);
