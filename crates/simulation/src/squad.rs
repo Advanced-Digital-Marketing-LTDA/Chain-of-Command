@@ -434,9 +434,14 @@ mod tests {
         ]))
     }
 
+    /// Often about holding or help, and often without losses.
     fn news() -> impl Strategy<Value = News> {
-        (prop::sample::select(CLAIMS.to_vec()), 0..4_usize)
-            .prop_map(|(claim, losses)| News { claim, losses })
+        let claim = prop_oneof![
+            Just(Claim::Holding),
+            Just(Claim::NeedHelp),
+            prop::sample::select(CLAIMS.to_vec())
+        ];
+        (claim, prop_oneof![Just(0), 0..4_usize]).prop_map(|(claim, losses)| News { claim, losses })
     }
 
     fn message(number: usize) -> impl Strategy<Value = Message> {
@@ -542,8 +547,8 @@ mod tests {
         /// a new answer.
         #[test]
         fn the_newest_order_that_has_arrived_counts(
-            squad in squad(), arrivals in prop::collection::vec(prop::option::of(0..6_u64), 0..5),
-            answer in answer(), now in 0..6_u64,
+            squad in squad(), arrivals in prop::collection::vec(prop::option::of(0..6_u64), 0..4),
+            answer in answer(), now in prop_oneof![Just(0), 0..6_u64],
         ) {
             let mut battle = led(squad, HERE);
             let mut post = post(&battle);
@@ -649,7 +654,7 @@ mod tests {
         /// Nobody writes a Report that nobody can take, and a wrong one is a lie whether anyone hears it.
         #[test]
         fn a_report_says_what_the_player_says_and_is_a_lie_if_it_is_untrue(
-            squad in squad(), is_near: bool, has_men: bool, noisy: bool, news in news(), fall in 0..4_usize,
+            squad in squad(), is_near: bool, has_men: bool, noisy: bool, news in news(), fall in prop_oneof![Just(0), 0..4_usize],
             task in prop::sample::select(vec![SquadTask::Hold(HERE), SquadTask::Withdraw(HERE), SquadTask::Follow]),
             away in prop_oneof![Just(AT_ITS_POST), (0..=800).prop_map(|it| it as f32 / 4.0)],
         ) {
@@ -684,8 +689,8 @@ mod tests {
 
         #[test]
         fn men_come_once_when_a_plea_for_help_arrives(
-            squad in squad(), reports in prop::collection::vec((news(), prop::option::of(NOW - 1..=NOW + 1)), 0..4),
-            standing in prop_oneof![Just(LOW), Just(LOW - 1), 0..=100], fall in 0..7_usize,
+            squad in squad(), reports in prop::collection::vec((news(), prop_oneof![Just(Some(NOW)), prop::option::of(NOW - 1..=NOW + 1)]), 0..4),
+            standing in prop_oneof![Just(LOW), Just(LOW - 1), 0..=100], fall in prop_oneof![Just(0), 0..7_usize],
         ) {
             let mut battle = led(squad, HERE);
             let mut post = post(&battle);

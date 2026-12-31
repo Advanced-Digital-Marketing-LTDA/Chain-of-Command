@@ -614,6 +614,9 @@ mod tests {
             let word = if praises { PRAISED } else { BLAMED };
             let counts = if praises && !is_fair { word / 2 } else { word };
             prop_assert_eq!(standing(&battle), (standing(&before) + counts).clamp(0, MOST));
+            // Praise never costs a leader anything, and blame never gains him anything.
+            let gains = standing(&battle) - standing(&before);
+            prop_assert!(gains == 0 || (gains > 0) == praises);
             for (index, (was, is)) in before.fighters.iter().zip(&battle.fighters).enumerate() {
                 let mut expected = *was;
                 if index == leader {
@@ -652,6 +655,9 @@ mod tests {
                 let SquadDay { stood, ran, .. } = before.days[squad];
                 let change = if ran { RAN } else if stood { STOOD } else { 0 };
                 let standing = (expected[leader].leads.standing + change).clamp(0, MOST);
+                // Nobody gains by a squad that ran, or loses by one that stood.
+                let gains = standing - expected[leader].leads.standing;
+                prop_assert!(gains == 0 || (gains < 0) == ran);
                 expected[leader].leads.standing = standing;
                 let can_follow = |index: &usize| {
                     let man = &before.fighters[*index];
