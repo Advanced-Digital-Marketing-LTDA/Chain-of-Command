@@ -218,6 +218,14 @@ class ChangedTests(unittest.TestCase):
         self.assertEqual(changed == {test}, body != other_body)
         self.assertEqual(mutants.changed_tests({test}, before, lambda path: "", ""), {test} if body else set())
 
+    @given(st.sets(st.sampled_from(FILES)), st.sets(st.sampled_from(FILES)))
+    def test_a_mutant_that_a_test_has_caught_is_never_excused(self, excused, caught):
+        with tempfile.TemporaryDirectory() as folder:
+            survivors = Path(folder) / "survivors.txt"
+            survivors.write_text("\n".join(["# Why these survive.", "", *excused]))
+            with mock.patch.object(mutants, "SURVIVORS", survivors):
+                self.assertEqual(mutants.known_survivors(dict.fromkeys(caught, "a test")), excused - caught)
+
     @given(st.sampled_from(sorted(KILLERS)), st.sampled_from(sorted(KILLERS)))
     def test_a_test_that_the_settings_begin_to_leave_out_is_changed(self, test, left_out):
         settings = f"+    test(={left_out.partition(' ')[2]}) |"

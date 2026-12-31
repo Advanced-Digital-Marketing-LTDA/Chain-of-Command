@@ -106,9 +106,10 @@ def keys(names):
     return found
 
 
-def known_survivors():
+def known_survivors(caught_by):
+    """The keys that SURVIVORS lists. A pull request can't excuse a mutant there that a test on main has caught."""
     lines = SURVIVORS.read_text().splitlines()
-    return {line for line in lines if line and not line.startswith("# ")}
+    return {line for line in lines if line and not line.startswith("# ")} - set(caught_by)
 
 
 def source_of(test, read):
@@ -317,12 +318,13 @@ def main():
         return run(PLAN, int(os.environ["PART"]), RESULTS)
     kind = os.environ["MUTANTS"]
     PLAN.mkdir()
-    once_caught = set()
+    caught_by, once_caught = {}, set()
     if kind == "changed":
         diff = subprocess.run(["git", "diff", "HEAD^1", "HEAD"], check=True, capture_output=True).stdout
         (PLAN / "changes.diff").write_bytes(diff)
-        once_caught = must_stay_caught(load(CAUGHT_BY))
-    machines = plan(PLAN, kind, os.environ["GITHUB_RUN_ID"], identity(kind), known_survivors(), once_caught)
+        caught_by = load(CAUGHT_BY)
+        once_caught = must_stay_caught(caught_by)
+    machines = plan(PLAN, kind, os.environ["GITHUB_RUN_ID"], identity(kind), known_survivors(caught_by), once_caught)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         output.write(f"parts={json.dumps(list(range(machines)))}\n")
     return 0
