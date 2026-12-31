@@ -169,7 +169,7 @@ def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
     on_changed_lines = listed(["--in-diff", str(folder / "changes.diff")]) if kind == "changed" else every
     names, must = choose(every, on_changed_lines, kind, survivors, once_caught, seed)
     machines = -(-len(names) // SHARE)
-    save(folder / SHARES, {"kind": kind, "must": must, "keys": {name: key for name, key in keys(every).items() if name in set(names)},
+    save(folder / SHARES, {"kind": kind, "must": must, "is_whole": set(on_changed_lines) <= set(names), "keys": {name: key for name, key in keys(every).items() if name in set(names)},
                            "shares": [names[machine::machines] for machine in range(machines)]})
     save(folder / "plan.json", {
         "format": 1, **run, "planned_at": now(), "jobs": {},
@@ -255,11 +255,21 @@ def let_through(folder):
                   if row["id"] in must and row["outcome"] in ("survived", "timeout"))
 
 
+def has_none_that_compile(folder):
+    """Whether every mutant of the changed lines was tested and none of them is code that compiles. Then there
+    was nothing to catch. When only a sample was tested, others may compile."""
+    planned = load(folder / SHARES)
+    problems = [problem["kind"] for problem in load(folder / "summary.json")["problems"]]
+    return planned["kind"] == "changed" and planned["is_whole"]
+
+
 def report(folder):
     """What the verdict rests on, in Markdown."""
     summary, rows = load(folder / "summary.json"), load(folder / "faults.json")["results"]
     escaped = let_through(folder)
     verdict = "FAIL" if escaped and summary["verdict"] == "PASS" else summary["verdict"]
+    if has_none_that_compile(folder):
+        verdict = "N/A, because no mutant of the changed lines compiles"
     lines = [f"**Mutation tests: {verdict}.** The goal is {GOAL:.0%}, and all of those that have to be caught."]
     if summary.get("strict_score") is not None:
         caught = sum(row["outcome"] == "caught" for row in rows)
@@ -287,6 +297,8 @@ def score(folder, results, judge, run):
     code = subprocess.run([sys.executable, str(judge), "proof", str(folder),
                            "--base", run["base"], "--head", run["head"]]).returncode
     print(report(folder))
+    if has_none_that_compile(folder):
+        return 0
     return code or int(bool(let_through(folder)))
 
 

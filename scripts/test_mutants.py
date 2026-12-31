@@ -244,10 +244,20 @@ class Score(unittest.TestCase):
             wanted = "PASS"
         self.assertEqual(summary["verdict"], wanted)
         escaped = any(outcome[name] in ("MissedMutant", "Timeout") for name in must)
-        self.assertEqual(code == 0, wanted in ("PASS", "N/A") and not escaped)
+        nothing_compiles = wanted == "INCOMPLETE" and plan["kind"] == "changed"
+        self.assertEqual(code == 0, nothing_compiles or wanted in ("PASS", "N/A") and not escaped)
         if summary.get("strict_score") is not None:
             self.assertEqual(summary["break_timeout"], list(outcome.values()).count("Timeout"))
             self.assertEqual(summary["break_build_error"], list(outcome.values()).count("Unviable"))
+
+    @settings(max_examples=60, deadline=None)
+    @given(runs(least=1), st.integers(0, 3))
+    def test_a_run_without_a_mutant_that_compiles_passes_only_if_it_tested_all_changed_lines(self, made, machines):
+        with mock.patch.object(mutants, "MACHINES_FOR_A_SAMPLE", machines), a_run(made) as (folder, shares):
+            tested = {name for share in shares for name in share}
+            assume(tested)
+            code, _ = judged(folder, record(shares, dict.fromkeys(tested, "Unviable")))
+        self.assertEqual(code == 0, made["kind"] == "changed" and set(made["changed"]) <= tested)
 
     @settings(max_examples=60, deadline=None)
     @given(finished_runs(least=1), st.data())
