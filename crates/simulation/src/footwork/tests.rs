@@ -544,7 +544,7 @@ proptest! {
     ) {
         const ASIDE: f32 = 2.0;
         let turns = if metres > TOO_FAST { 2 } else { TAKE_TURNS };
-        let mut formation = Formation::of(Side::Soviets, number, 36, amid(Ground::Open, 200.0));
+        let mut formation = Formation::of(Side::Soviets, number, 120, amid(Ground::Open, 200.0));
         formation.faces = NORTH;
         let mut men: Vec<_> = formation.ranks().map(|it| (it.at, Stance::Up)).collect();
         let mut ran: Vec<Vec<u64>> = vec![Vec::new(); men.len()];
@@ -589,6 +589,15 @@ proptest! {
         for two in squads.windows(2).filter(|two| two[0].is_some()) {
             prop_assert!(two[0] != two[1], "{squads:?}");
         }
+        let mut late = 0;
+        for (squad, turn) in ran.chunks(12).zip(&squads) {
+            let Some(turn) = turn else { continue };
+            for ran in squad.iter().filter(|ran| ran[1] % turns != *turn) {
+                prop_assert_eq!(ran[1] % turns, (turn + 1) % turns);
+                late += 1;
+            }
+        }
+        prop_assert!(0 < late && late < men.len() / 3, "{late}");
     }
 
     /// Whoever has fallen far behind his place doesn't wait for his turn.

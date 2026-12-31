@@ -4168,6 +4168,28 @@ mod tests {
             }
         }
 
+        /// A man goes straight to where he wants to be, no further, and a wound in his leg slows him down.
+        #[test]
+        fn a_man_goes_straight_to_his_goal_and_more_slowly_with_a_wounded_leg(
+            (x, z) in (-50.0..50.0_f32, -50.0..50.0_f32),
+            pace in 0.01..5.0_f32,
+        ) {
+            let (start, goal) = (Spot::new(10.0, 10.0), Spot::new(x, z));
+            let goes = |leg: bool| {
+                let mut man = Fighter::new(Role::Finn(0), start, 0);
+                man.wounds.leg = leg;
+                man.move_towards(goal, pace);
+                let metres = man.spot.distance(start);
+                let left = man.spot.distance(goal);
+                assert!((metres + left - start.distance(goal)).abs() < 1e-3);
+                assert!(left < 1e-3 || man.heading == start.heading_to(goal));
+                (metres, left)
+            };
+            let ((metres, left), (wounded, _)) = (goes(false), goes(true));
+            proptest::prop_assert!((metres - pace.min(start.distance(goal))).abs() < 1e-3);
+            proptest::prop_assert!(wounded < metres || left < 1e-3 && wounded <= metres + 1e-3);
+        }
+
         /// A man who joins the platoon is one more, and is where he comes from.
         #[test]
         fn a_man_joins_the_platoon_as_one_more(

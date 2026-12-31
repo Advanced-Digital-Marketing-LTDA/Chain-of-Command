@@ -260,7 +260,7 @@ def has_none_that_compile(folder):
     was nothing to catch. When only a sample was tested, others may compile."""
     planned = load(folder / SHARES)
     problems = [problem["kind"] for problem in load(folder / "summary.json")["problems"]]
-    return planned["kind"] == "changed" and planned["is_whole"]
+    return planned["kind"] == "changed" and planned["is_whole"] and problems == ["no usable break"]
 
 
 def report(folder):
