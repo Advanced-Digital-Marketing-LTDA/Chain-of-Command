@@ -687,7 +687,8 @@ impl Attack {
     /// Takes out whoever got past the line in this piece, and says how many.
     fn gets_through(&mut self) -> usize {
         let now = self.part_past(BEHIND_THE_LINE);
-        let before = self.part_past(BEHIND_THE_LINE + metres(ATTACK) / 2.0);
+        // Past the wire, they storm.
+        let before = self.part_past(BEHIND_THE_LINE + metres(STORM));
         if now <= before {
             return 0;
         }
@@ -728,7 +729,31 @@ pub(crate) fn hits(tries: f32, chance: f32, random: &mut SeededRandom) -> usize 
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        #[test]
+        fn everyone_who_is_not_stopped_gets_past_the_line(
+            men in 1..1_000_usize, tanks in 0..5_usize, entrenched: bool, falls in prop::collection::vec(0..4_usize, 400),
+        ) {
+            let mut attack = Attack::by(Attackers::new(men, tanks), entrenched);
+            let (mut through, mut fallen) = (0, 0);
+            for falls in falls {
+                attack.moves();
+                let falls = falls.min(attack.men);
+                (attack.men, fallen) = (attack.men - falls, fallen + falls);
+                let now = attack.gets_through();
+                through += now;
+                prop_assert_eq!(attack.men + fallen + through, men);
+                // The first of them are there before the last.
+                prop_assert!(now == 0 || attack.front > BEHIND_THE_LINE);
+                prop_assert!(attack.men == 0 || attack.front < BEHIND_THE_LINE + DEPTH);
+            }
+            prop_assert_eq!(attack.men, 0);
+        }
+    }
 
     #[test]
     fn whoever_has_been_through_more_hits_more_and_is_hit_less() {
