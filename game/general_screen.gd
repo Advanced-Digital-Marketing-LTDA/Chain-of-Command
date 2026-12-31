@@ -20,6 +20,11 @@ enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
 const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"]
 const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
 const GUNS := "guns"
+const FORT := "fort"
+const BURN := "burn"
+const BUNKER := "bunker"
+## What the whole division does at a place, and not a unit of it.
+const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER]
 ## Squads in a platoon that hasn't been sent any more.
 const SQUADS := 4
 ## The buttons for companies and platoons. No group has more of either.
@@ -36,6 +41,14 @@ const PROMPTS: Dictionary[String, String] = {
 	"withdraw_to": "Choose where the %s should withdraw to. Click, or use the arrow keys and Enter. Esc cancels.",
 	"patrol": "Choose where ten men of the %s should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
 	GUNS: "Choose where the guns should fire. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
+	FORT: "Choose where the coastal fort should fire. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
+	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
+	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
+}
+## Why nothing can be done at the place that was picked.
+const NOT_THERE: Dictionary[String, String] = {
+	FORT: "No fort can fire there now. It has to be within reach, held by the Finns, and done with its last mission.",
+	BUNKER: "Bunkers are built in the trenches of the map, where one is missing. Choose a place closer to one.",
 }
 
 var _war: WarSession
@@ -44,6 +57,7 @@ var _relations: Label
 var _rules: Label
 var _below: Control
 var _divisions: HBoxContainer
+var _division_buttons: HBoxContainer
 var _generals: Label
 ## The last Order from above.
 var _from_above: Label
@@ -90,6 +104,12 @@ var _lead: Array[Button] = []
 var _leads: VBoxContainer
 ## The task whose place is picked next on the map, or nothing.
 var _picking := ""
+## Whether the last place that was picked for it was a wrong one.
+var _is_not_there := false
+var _relief: Button
+var _for_the_isthmus: Array[Control] = []
+## The minute of the war whose fieldworks are on the map.
+var _works_of := -1
 
 
 func _ready() -> void:
@@ -140,14 +160,9 @@ func _ready() -> void:
 ## A button for each division, and the generals of both sides at the chosen one.
 func _build_divisions(left: VBoxContainer) -> void:
 	_divisions = HBoxContainer.new()
-	var all := WarSession.divisions()
 	_divisions.add_child(Ui.label("Division"))
-	for number in all.size():
-		var division := all[number]
-		var button := Ui.button(division.name.trim_suffix(" Division"), goes_over.emit.bind(number))
-		button.toggle_mode = true
-		button.tooltip_text = "Take over from %s." % WarText.commander(division.general)
-		_divisions.add_child(button)
+	_division_buttons = HBoxContainer.new()
+	_divisions.add_child(_division_buttons)
 	var rules := Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible)
 	rules.tooltip_text = "Shows or hides how the generals above you judge you."
 	_divisions.add_child(rules)
@@ -156,6 +171,23 @@ func _build_divisions(left: VBoxContainer) -> void:
 	left.add_child(_generals)
 	_from_above = Ui.paragraph("", 0.0)
 	left.add_child(_from_above)
+
+
+## Divisions come during the war, and get other names and generals.
+func name_the_generals() -> void:
+	for old in _division_buttons.get_children():
+		_division_buttons.remove_child(old)
+		old.queue_free()
+	var all := _war.divisions_now()
+	for number in all.size():
+		var division := all[number]
+		var button := Ui.button(division.name.trim_suffix(" Division"), goes_over.emit.bind(number))
+		button.toggle_mode = true
+		button.tooltip_text = "Take over from %s." % WarText.commander(division.general)
+		_division_buttons.add_child(button)
+	if WarText.is_the_isthmus:
+		_generals.text = _who_leads(_war.own_forces())
+	_offer_the_groups()
 
 
 func _build_surrender(left: VBoxContainer) -> void:
@@ -219,6 +251,14 @@ func _build_unit(side: VBoxContainer) -> void:
 	support.add_child(_radio)
 	_add_place_button(support, GUNS, "")
 	side.add_child(support)
+	var defenses := HBoxContainer.new()
+	_add_place_button(defenses, FORT, "")
+	_add_place_button(defenses, BURN, "Burn a village")
+	_add_place_button(defenses, BUNKER, "Build a bunker")
+	side.add_child(defenses)
+	_relief = Ui.button("", func() -> void: _war.ask_for_relief())
+	side.add_child(_relief)
+	_for_the_isthmus = [defenses, _relief]
 	_supply_row = HBoxContainer.new()
 	for priority in WarText.PRIORITIES:
 		var button := Ui.button(WarText.PRIORITIES[priority], _prioritise.bind(priority))
@@ -269,14 +309,16 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_divisions.visible = WarText.is_the_isthmus
 	_generals.visible = WarText.is_the_isthmus
 	_from_above.visible = WarText.is_the_isthmus
+	for control in _for_the_isthmus:
+		control.visible = WarText.is_the_isthmus
+	_works_of = -1
+	name_the_generals()
 	if WarText.is_the_isthmus:
-		_generals.text = _who_leads(war.own_forces())
 		var places: Array[Vector2] = []
 		for unit in war.units():
 			for platoon: Vector2i in unit.platoons:
 				places.append(platoon)
 		_map.show_all_of(places, MAP_REACHES)
-	_offer_the_groups()
 	show_level(Level.COMPANY)
 	_ask_to_surrender(false)
 
@@ -306,7 +348,7 @@ func _offer_the_groups() -> void:
 
 func _choose_group(group: int) -> void:
 	_choose_company(WarText.companies_of(group)[0])
-	if _picking not in [GUNS, ""]:
+	if _picking not in FOR_THE_DIVISION + [""]:
 		pick_a_place_for("")
 
 
@@ -346,7 +388,7 @@ func choose(number: int) -> void:
 			_chosen = its[number]
 		Level.PLATOON when number in _platoons_left():
 			_platoon = number
-	if _picking not in [GUNS, ""]:
+	if _picking not in FOR_THE_DIVISION + [""]:
 		pick_a_place_for("")
 
 
@@ -403,9 +445,21 @@ func _take(post: String, squad: int) -> void:
 	taken.emit(post, Vector2i(_chosen, _platoon), squad)
 
 
+## The same as a click on the button for this task, if there is one now.
+func press(task: String) -> void:
+	if _place_buttons[task].is_visible_in_tree():
+		pick_a_place_for(task)
+
+
+func press_for_relief() -> void:
+	if _relief.is_visible_in_tree() and not _relief.disabled:
+		_war.ask_for_relief()
+
+
 ## Waits for a place on the map. Nothing, or the same task again, stops waiting.
 func pick_a_place_for(task: String) -> void:
 	_picking = "" if task == _picking else task
+	_is_not_there = false
 	_map.picks_a_place = _picking != ""
 
 
@@ -425,6 +479,7 @@ func show_war() -> void:
 	if WarText.is_the_isthmus:
 		_map.show_lines(_war.lines())
 		_show_the_order_from_above()
+		_show_the_defenses()
 	_show_unit(units)
 	_show_guns(guns)
 	var relations := _war.relations()
@@ -436,7 +491,27 @@ func show_war() -> void:
 		_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
 	var leaders := _war.leaders_skill()
 	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
-	_relations.text += "\n" + WarText.supply(_war.supply_points())
+	if not WarText.is_the_isthmus:
+		_relations.text += "\n" + WarText.supply(_war.supply_points())
+	for station in _war.supply_station():
+		_relations.text += "\nYour supplies come in %s." % WarText.where(station)
+
+
+func _show_the_defenses() -> void:
+	var forts := _war.forts()
+	var minute := _war.unix_time() / 60
+	if minute != _works_of:
+		_works_of = minute
+		_map.show_fieldworks(_war.fieldworks(), forts)
+	var fort := _place_buttons[FORT]
+	fort.visible = not forts.is_empty()
+	fort.text = "Ask the fort for fire, %d shells left" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
+	if not fort.visible and _picking == FORT:
+		pick_a_place_for("")
+	var relief := _war.relief()
+	_relief.visible = relief.is_broken or relief.is_asked_for
+	_relief.disabled = relief.is_asked_for
+	_relief.text = "You have asked to be pulled out" if relief.is_asked_for else "Ask to pull the broken division out"
 
 
 func _show_the_order_from_above() -> void:
@@ -622,9 +697,8 @@ func _show_choices() -> void:
 		_levels[level].set_pressed_no_signal(level == _level)
 	for group in _groups.get_child_count():
 		(_groups.get_child(group) as Button).set_pressed_no_signal(group == _group())
-	# The first one is a label, and the last one is the button for the rules.
-	for division in _divisions.get_child_count() - 2:
-		var button: Button = _divisions.get_child(division + 1)
+	for division in _division_buttons.get_child_count():
+		var button: Button = _division_buttons.get_child(division)
 		button.set_pressed_no_signal(division == _war.division())
 		button.disabled = WarText.is_the_isthmus and division != _war.division() and not _war.can_go_over_to(division)
 	var names: Array = []
@@ -659,7 +733,9 @@ func _show_guns(guns: Dictionary) -> void:
 	_prompt.visible = _picking != ""
 	if _picking:
 		var prompt := PROMPTS[_picking]
-		_prompt.text = prompt if _picking == GUNS else prompt % _name_of_the_chosen()
+		_prompt.text = prompt if _picking in FOR_THE_DIVISION else prompt % _name_of_the_chosen()
+		if _is_not_there:
+			_prompt.text = NOT_THERE[_picking]
 
 
 ## The last two Orders, newest first, and how far each has come.
@@ -705,10 +781,22 @@ func _list(arrived: Array[Dictionary]) -> void:
 
 
 func _pick(place: Vector2i) -> void:
-	if _picking == GUNS:
-		_war.shell(place)
-	else:
-		_order(_picking, place)
+	match _picking:
+		GUNS:
+			_war.shell(place)
+		FORT:
+			_is_not_there = not _war.a_fort_can_fire_at(place)
+			_war.ask_a_fort(place)
+		BURN:
+			_war.burn(place)
+		BUNKER:
+			_is_not_there = not _war.can_build_a_bunker_at(place)
+			_war.build_a_bunker(place)
+		_:
+			_order(_picking, place)
+	if _is_not_there:
+		return
+	_works_of = -1
 	pick_a_place_for("")
 
 

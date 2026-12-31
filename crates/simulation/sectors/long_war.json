@@ -1,0 +1,207 @@
+{
+  "notes": [
+    "What changed on which day of the war on the Isthmus after 30 November 1939. The sources are in docs/long-war.md and docs/real-forces.md.",
+    "Everyone and everything that was there on the first day is in isthmus.json.",
+    "Riflemen of a Soviet division: nine battalions of 778 men, in proportion to how full its rolls were."
+  ],
+  "finnish_posts": {
+    "Army of the Isthmus": [{"from": "1940-02-19", "name": "Erik Heinrichs", "skill": 0.4}],
+    "I Corps": [{"from": "1940-02-19", "name": "Taavetti Laatikainen", "skill": 0.55}],
+    "II Corps": [{"from": "1939-11-30", "name": "Harald Öhquist", "skill": 0.4}],
+    "III Corps": [{"from": "1940-02-19", "name": "Paavo Talvela", "skill": 0.4}]
+  },
+  "divisions": {
+    "4th Division": {"generals": [{"from": "1939-12-06", "name": "Auno Kaila", "skill": 0.4}, {"from": "1940-03-01", "name": "Johan Arajuuri", "skill": 0.7}]},
+    "5th Division": {},
+    "1st Division": {
+      "generals": [{"from": "1940-02-19", "name": "Armas-Eino Martola", "skill": 0.4}],
+      "under": [{"from": "1940-02-19", "posts": ["I Corps", "Army of the Isthmus"]}]
+    },
+    "11th Division": {
+      "under": [{"from": "1940-02-25", "posts": ["I Corps", "Army of the Isthmus"]}],
+      "renamed": {"from": "1940-01-01", "name": "2nd Division", "regiments": ["Infantry Regiment 4", "Infantry Regiment 5", "Infantry Regiment 6"]}
+    },
+    "8th Division": {"next": ["Matti Laurila"]},
+    "10th Division": {
+      "generals": [{"from": "1939-12-21", "name": "Aarne Blick", "skill": 0.4}, {"from": "1940-01-09", "name": "Einar Vihma", "skill": 0.4}],
+      "next": ["Urho Sihvonen", "Teuvo Wartiovaara", "Armas Kemppi"],
+      "renamed": {"from": "1940-01-01", "name": "7th Division", "regiments": ["Infantry Regiment 19", "Infantry Regiment 20", "Infantry Regiment 21"]}
+    },
+    "6th Division": {
+      "generals": [{"from": "1940-03-02", "name": "Auno Kaila", "skill": 0.4}],
+      "next": ["Kaarlo Heiskanen", "Aappo Pirilä", "Emil Hagelberg"],
+      "renamed": {"from": "1940-01-01", "name": "3rd Division", "regiments": ["Infantry Regiment 7", "Infantry Regiment 8", "Infantry Regiment 9"]}
+    },
+    "21st Division": {},
+    "23rd Division": {"generals": [{"from": "1940-02-27", "name": "Woldemar Oinonen", "skill": 0.7}]}
+  },
+  "invented_officers": [
+    "Toivo Lahtela",
+    "Eino Saarnio",
+    "Arvo Kivelä",
+    "Väinö Rautala",
+    "Lauri Hakanen",
+    "Onni Peltomaa",
+    "Veikko Salmela",
+    "Reino Koskela",
+    "Yrjö Niinimaa",
+    "Martti Aholainen"
+  ],
+  "soviet_posts": {
+    "7th Army": [{"from": "1939-12-09", "name": "Kirill Meretskov", "skill": 0.55}],
+    "13th Army": [{"from": "1939-12-26", "name": "Vladimir Grendal", "skill": 0.4}, {"from": "1940-03-03", "name": "Filipp Parusinov", "skill": 0.55}],
+    "Northwestern Front": [{"from": "1940-01-07", "name": "Semyon Timoshenko", "skill": 0.55}],
+    "10th Rifle Corps": [{"from": "1939-12-15", "name": "Ivan Davidovsky", "skill": 0.4}, {"from": "1940-02-19", "name": "Ivan Nikolaev", "skill": 0.4}],
+    "19th Rifle Corps": [{"from": "1940-01-02", "name": "Filipp Parusinov", "skill": 0.55}, {"from": "1940-03-03", "name": "Makar Terekhin", "skill": 0.4}],
+    "70th Rifle Division": [{"from": "1939-12-25", "name": "Mikhail Kirponos", "skill": 0.4}],
+    "138th Rifle Division": [{"from": "1939-12-25", "name": "Alexander Khadeyev", "skill": 0.4}],
+    "24th Rifle Division": [{"from": "1939-12-10", "name": "Kuzma Galitsky", "skill": 0.55}],
+    "150th Rifle Division": [{"from": "1940-02-16", "name": "Alexander Pastrevich", "skill": 0.4}],
+    "4th Rifle Division": [{"from": "1940-01-25", "name": "Ivan Muzychenko", "skill": 0.55}],
+    "113th Rifle Division": [{"from": "1940-02-11", "name": "Khristofor Alaverdov", "skill": 0.4}],
+    "80th Rifle Division": [{"from": "1940-02-22", "name": "Vasily Prokhorov", "skill": 0.4}]
+  },
+  "soviet_sectors": [
+    {"from": "1939-12-15", "against": ["4th Division"], "commander": "10th Rifle Corps"},
+    {"from": "1939-12-26", "against": ["11th Division", "8th Division", "10th Division"], "above": ["13th Army"]},
+    {"from": "1940-01-07", "against": ["4th Division", "5th Division"], "above": ["7th Army", "Northwestern Front"]},
+    {"from": "1940-01-07", "against": ["11th Division", "8th Division", "10th Division"], "above": ["13th Army", "Northwestern Front"]}
+  ],
+  "soviet_arrivals": [
+    {
+      "from": "1939-12-13",
+      "against": "11th Division",
+      "leads": "136th Rifle Division",
+      "name": "Stepan Chernyak",
+      "skill": 0.4,
+      "men": 5792,
+      "tanks": 35
+    },
+    {
+      "from": "1939-12-16",
+      "against": "8th Division",
+      "leads": "4th Rifle Division",
+      "name": "Nikolai Klyuchnikov",
+      "skill": 0.55,
+      "men": 5494,
+      "tanks": 35
+    },
+    {"from": "1939-12-16", "against": "5th Division", "leads": "100th Rifle Division", "name": "Arkady Yermakov", "skill": 0.4, "men": 6155, "tanks": 35},
+    {
+      "from": "1939-12-24",
+      "against": "4th Division",
+      "leads": "113th Rifle Division",
+      "name": "Alexander Nechaev",
+      "skill": 0.4,
+      "men": 4903,
+      "tanks": 35
+    },
+    {"from": "1940-01-06", "against": "11th Division", "leads": "50th Rifle Division", "name": "Stepan Eremin", "skill": 0.55, "men": 6911, "tanks": 35},
+    {"from": "1940-01-08", "against": "5th Division", "leads": "80th Rifle Division", "name": "Semyon Monakhov", "skill": 0.4, "men": 3783, "tanks": 35},
+    {"from": "1940-01-11", "against": "5th Division", "leads": "7th Rifle Division", "name": "Sergei Verzin", "skill": 0.4, "men": 4824, "tanks": 35},
+    {"from": "1940-01-13", "against": "11th Division", "leads": "8th Rifle Division", "name": "R. N. Rubtsov", "skill": 0.4, "men": 4644, "tanks": 35},
+    {
+      "from": "1940-01-14",
+      "against": "10th Division",
+      "leads": "62nd Rifle Division",
+      "name": "Semyon Kondrusev",
+      "skill": 0.55,
+      "men": 7002,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-19",
+      "against": "4th Division",
+      "leads": "86th Motor Rifle Division",
+      "name": "Yury Novoselsky",
+      "skill": 0.55,
+      "men": 4766,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-20",
+      "against": "11th Division",
+      "leads": "17th Motor Rifle Division",
+      "name": "Terenty Batsanov",
+      "skill": 0.55,
+      "men": 5366,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-22",
+      "against": "5th Division",
+      "leads": "84th Motor Rifle Division",
+      "name": "Vasily Konkov",
+      "skill": 0.55,
+      "men": 6184,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-23",
+      "against": "5th Division",
+      "leads": "51st Rifle Division",
+      "name": "Pyotr Tsirulnikov",
+      "skill": 0.4,
+      "men": 3914,
+      "tanks": 35
+    },
+    {"from": "1940-01-25", "against": "5th Division", "leads": "95th Rifle Division", "name": "Daniil Yegorov", "skill": 0.4, "men": 3133, "tanks": 35},
+    {
+      "from": "1940-01-25",
+      "against": "4th Division",
+      "leads": "173rd Motor Rifle Division",
+      "name": "Vladimir Martsinkevich",
+      "skill": 0.4,
+      "men": 5879,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-28",
+      "against": "11th Division",
+      "leads": "97th Rifle Division",
+      "name": "Gavriil Sherstyuk",
+      "skill": 0.55,
+      "men": 4355,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-31",
+      "against": "5th Division",
+      "leads": "91st Motor Rifle Division",
+      "name": "Nikita Lebedenko",
+      "skill": 0.4,
+      "men": 7001,
+      "tanks": 35
+    },
+    {"from": "1940-02-01", "against": "4th Division", "leads": "42nd Rifle Division", "name": "Ivan Lazarenko", "skill": 0.4, "men": 5303, "tanks": 35}
+  ],
+  "replacements": {
+    "finns": [{"from": "1939-11-30", "men": 320}, {"from": "1940-01-16", "men": 175}, {"from": "1940-02-01", "men": 333}],
+    "soviets": {"7th Army": [{"from": "1939-12-17", "men": 1261}], "13th Army": [{"from": "1939-12-26", "men": 722}]}
+  },
+  "finnish_tanks": [{"from": "1940-02-25", "with": "5th Division", "at": "Honkaniemi station", "tanks": 13}],
+  "forts": [
+    {
+      "name": "Saarenpää",
+      "of": "4th Division",
+      "point": "Koivisto",
+      "at": [12800, 31800],
+      "guns": "six 254 mm guns",
+      "reach": 27500,
+      "shell_kg": 225,
+      "shells": 815,
+      "shells_a_mission": 30
+    },
+    {
+      "name": "Kaarnajoki",
+      "of": "10th Division",
+      "point": "Kaarnajoki",
+      "at": [115400, 66800],
+      "guns": "four 152 mm guns",
+      "reach": 20000,
+      "shell_kg": 41,
+      "shells": 4000,
+      "shells_a_mission": 90
+    }
+  ]
+}

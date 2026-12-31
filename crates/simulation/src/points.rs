@@ -107,6 +107,13 @@ impl Holders {
         there.expect("it is a Strategic Point").1
     }
 
+    /// Each is held by whoever has the place.
+    pub fn are_known_from(&mut self, holder: impl Fn(Point) -> Side) {
+        for (point, side) in self.land.points.iter().zip(&mut self.sides) {
+            *side = holder(point.place.into());
+        }
+    }
+
     /// Points change hands where only one side is near.
     pub fn change(&mut self, is_near: impl Fn(Side, Point, f32) -> bool) {
         for (point, holder) in self.land.points.iter().zip(&mut self.sides) {

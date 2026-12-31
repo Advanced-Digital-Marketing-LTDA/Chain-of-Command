@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arms::{Arm, Kit};
 use crate::tank_gun::TankGun;
+use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Battlefield, Site, Spot};
 
@@ -37,6 +38,9 @@ pub struct Works {
     cuts: Vec<(f32, u32)>,
     /// The ground, if this is somewhere on the map of the sector.
     site: Option<Site>,
+    /// Trenches that were dug here during the War, and squares whose houses have burnt.
+    pub(crate) dug: Vec<[Point; 2]>,
+    pub(crate) burnt: Vec<Point>,
 }
 
 /// A log bunker with a machine gun, which fires while someone inside can work it.
@@ -143,6 +147,8 @@ impl Works {
             gaps: Vec::new(),
             cuts: Vec::new(),
             site: None,
+            dug: Vec::new(),
+            burnt: Vec::new(),
         }
     }
 
@@ -225,7 +231,7 @@ impl Works {
             return dug_in;
         }
         let has_trees = match &self.site {
-            Some(site) => site.has_cover(spot),
+            Some(site) => site.has_cover(spot, self),
             None => spot.among_trees(),
         };
         if has_trees { Cover::Trees } else { Cover::None }
@@ -238,7 +244,10 @@ impl Works {
             return Some(Cover::Bunker);
         }
         let is_in_a_trench = match &self.site {
-            Some(site) => site.is_in_a_trench(spot),
+            Some(site) => {
+                site.is_in_a_trench(spot)
+                    || !self.dug.is_empty() && self.is_in_a_dug_trench(site.point(spot))
+            }
             None => spot.x.abs() <= WORKS_END && TRENCH.contains(&spot.z),
         };
         is_in_a_trench.then_some(Cover::Trench)

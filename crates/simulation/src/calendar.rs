@@ -1,0 +1,455 @@
+//! What changed on which day of the real war on the Isthmus: who commanded, who arrived, how many
+//! replacements there were. Everyone who was there on the first day is in `isthmus_war`.
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use serde::{Deserialize, Deserializer, de};
+
+use crate::day::DAY;
+use crate::setting::{Commander, Land};
+use crate::tactics::Mastery;
+use crate::{Place, Side};
+
+const FILE: &str = include_str!("../sectors/long_war.json");
+/// An officer whom nobody has heard of, once no real one is left.
+const INVENTED: f32 = 0.25;
+
+/// So many days after 30 November 1939.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Day(pub u64);
+
+impl<'de> Deserialize<'de> for Day {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(from)?;
+        Self::of(&text).ok_or_else(|| de::Error::custom(format!("{text} is no day of the war")))
+    }
+}
+
+impl Day {
+    /// The day that these steps since the first midnight are in.
+    pub(crate) fn at(steps: u64) -> Self {
+        Self(steps / DAY)
+    }
+
+    /// The day with this date, such as 1940-02-19.
+    fn of(date: &str) -> Option<Self> {
+        let mut parts = date.splitn(3, '-').map(str::parse::<u64>);
+        let (year, month, day) = (
+            parts.next()?.ok()?,
+            parts.next()?.ok()?,
+            parts.next()?.ok()?,
+        );
+        // Days from 30 November to the day before the first of the month.
+        let before = match (year, month) {
+            (1939, 11) => return (day == 30).then_some(Self(0)),
+            (1939, 12) => 0,
+            (1940, 1) => 31,
+            (1940, 2) => 62,
+            (1940, 3) => 91,
+            _ => return None,
+        };
+        Some(Self(before + day))
+    }
+}
+
+/// Someone who has a Post from this day on.
+#[derive(Debug, Deserialize)]
+struct Term {
+    from: Day,
+    name: String,
+    skill: Mastery,
+}
+
+/// What became of a division.
+#[derive(Debug, Default, Deserialize)]
+struct Career {
+    /// Who led it after its first general, one after the other.
+    #[serde(default)]
+    generals: Vec<Term>,
+    /// Who was next in its chain of command.
+    #[serde(default)]
+    next: Vec<String>,
+    /// Whom it was under later, from the closest to the highest.
+    #[serde(default)]
+    under: Vec<Under>,
+    renamed: Option<Renamed>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Under {
+    from: Day,
+    posts: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Renamed {
+    from: Day,
+    name: String,
+    regiments: Vec<String>,
+}
+
+/// A change among those who command the Soviets against these divisions.
+#[derive(Debug, Deserialize)]
+struct SovietCommand {
+    from: Day,
+    against: Vec<String>,
+    commander: Option<String>,
+    above: Option<Vec<String>>,
+}
+
+/// A Soviet division that arrives.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SovietArrival {
+    pub from: Day,
+    /// The Finnish division that it comes at.
+    pub against: String,
+    leads: String,
+    name: String,
+    skill: Mastery,
+    pub men: usize,
+    pub tanks: usize,
+}
+
+/// Finnish tanks that are lent to a division, at one of its Strategic Points.
+#[derive(Debug, Deserialize)]
+pub(crate) struct TankArrival {
+    pub from: Day,
+    pub with: String,
+    pub at: String,
+    pub tanks: usize,
+}
+
+/// So many men a day from this day on.
+#[derive(Debug, Deserialize)]
+struct Rate {
+    from: Day,
+    men: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct Rates {
+    finns: Vec<Rate>,
+    /// For each army.
+    soviets: BTreeMap<String, Vec<Rate>>,
+}
+
+/// Guns on the coast that nobody can move.
+#[derive(Debug, Deserialize)]
+pub struct Fort {
+    pub name: String,
+    /// The division that it is with, and the Strategic Point there with which it falls.
+    pub(crate) of: String,
+    pub point: String,
+    pub at: Place,
+    pub guns: String,
+    /// How far they fire, in metres.
+    pub reach: f32,
+    /// What one shell weighs.
+    pub(crate) shell_kg: f32,
+    /// Shells that they have for the whole war, and how many they fire at one place.
+    pub(crate) shells: usize,
+    pub(crate) shells_a_mission: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Calendar {
+    finnish_posts: BTreeMap<String, Vec<Term>>,
+    divisions: BTreeMap<String, Career>,
+    invented_officers: Vec<String>,
+    soviet_posts: BTreeMap<String, Vec<Term>>,
+    soviet_sectors: Vec<SovietCommand>,
+    pub soviet_arrivals: Vec<SovietArrival>,
+    replacements: Rates,
+    pub finnish_tanks: Vec<TankArrival>,
+    pub forts: Vec<Fort>,
+}
+
+/// Who commands in a Sector on some day, and what the division there is called.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, Deserialize)]
+pub struct Roll {
+    pub name: String,
+    pub regiments: Vec<String>,
+    pub general: Commander,
+    /// Who commands the general, from the closest to the highest.
+    pub above: Vec<Commander>,
+    /// Who leads the Soviets here, who commands them, from the closest to the highest, and the generals
+    /// under them.
+    pub(crate) soviets: Option<Commander>,
+    pub(crate) soviets_above: Vec<Commander>,
+    soviet_divisions: Vec<Commander>,
+    /// Those who cover the main line are companies too.
+    pub(crate) companies: usize,
+    /// How many generals the division has had before this one.
+    pub(crate) served: usize,
+}
+
+/// The last of these that counts on this day.
+fn last<T>(all: &[T], day: Day, from: impl Fn(&T) -> Day) -> Option<&T> {
+    all.iter().rev().find(|it| from(it) <= day)
+}
+
+impl Calendar {
+    pub fn get() -> &'static Self {
+        static CALENDAR: LazyLock<Calendar> =
+            LazyLock::new(|| serde_json::from_str(FILE).expect("the file is in order"));
+        &CALENDAR
+    }
+
+    /// Whoever has this Post on this day, if anyone new has got it since the first day.
+    fn holder(posts: &BTreeMap<String, Vec<Term>>, leads: &str, day: Day) -> Option<Commander> {
+        let term = last(posts.get(leads)?, day, |it| it.from)?;
+        Some(Commander {
+            name: term.name.clone(),
+            leads: leads.to_owned(),
+            skill: term.skill,
+        })
+    }
+
+    /// How many men a day the armies of a side get for all the divisions together. The Soviets get
+    /// them army by army.
+    pub fn replacements(&self, side: Side, army: &str, day: Day) -> usize {
+        let rates = match side {
+            Side::Finns => Some(&self.replacements.finns),
+            Side::Soviets => self.replacements.soviets.get(army),
+        };
+        let rate = rates.and_then(|rates| last(rates, day, |it| it.from));
+        rate.map_or(0, |it| it.men)
+    }
+}
+
+impl Commander {
+    fn who_leads(self, leads: &str) -> Self {
+        Self {
+            leads: leads.to_owned(),
+            ..self
+        }
+    }
+}
+
+impl Roll {
+    /// Who commands here when the War begins.
+    pub fn at_first(land: Land) -> Self {
+        Self::on(land, Day::default(), 0)
+    }
+
+    /// Who commands here on this day, if this many generals have served before. Whoever has his Post
+    /// from a date has it then at the latest.
+    pub(crate) fn on(land: Land, day: Day, served: usize) -> Self {
+        let calendar = Calendar::get();
+        let (finns, soviets) = (&land.setting().finns, &land.setting().soviets);
+        // A Sector that is played alone has nobody who comes and goes by date.
+        if finns.above.is_empty() {
+            return Self {
+                name: land.division().to_owned(),
+                regiments: finns.regiments.clone(),
+                general: finns.general.clone(),
+                above: Vec::new(),
+                soviets: soviets.commander.clone(),
+                soviets_above: soviets.above.clone(),
+                soviet_divisions: soviets.divisions.clone(),
+                companies: finns.companies.len(),
+                served,
+            };
+        }
+        let nothing = Career::default();
+        let career = calendar.divisions.get(land.division()).unwrap_or(&nothing);
+        let by_now = career.generals.iter().filter(|it| it.from <= day).count();
+        let served = served.max(by_now);
+        let renamed = career.renamed.as_ref().filter(|it| it.from <= day);
+        let name = renamed.map_or(land.division(), |it| &it.name);
+        let general = Self::general(land, career, served).who_leads(name);
+        let finnish = |leads: &String| Calendar::holder(&calendar.finnish_posts, leads, day);
+        let above = match last(&career.under, day, |it| it.from) {
+            Some(under) => {
+                let was = |leads: &String| {
+                    let first = finns.above.iter().find(|it| it.leads == *leads);
+                    first.expect("someone leads it").clone()
+                };
+                let posts = under.posts.iter();
+                posts
+                    .map(|leads| finnish(leads).unwrap_or_else(|| was(leads)))
+                    .collect()
+            }
+            None => {
+                let above = finns.above.iter();
+                above
+                    .map(|it| finnish(&it.leads).unwrap_or_else(|| it.clone()))
+                    .collect()
+            }
+        };
+        let theirs = |leads: &str| Calendar::holder(&calendar.soviet_posts, leads, day);
+        let now = |it: &Commander| theirs(&it.leads).unwrap_or_else(|| it.clone());
+        let changes = calendar.soviet_sectors.iter().filter(|it| {
+            it.from <= day
+                && it
+                    .against
+                    .iter()
+                    .any(|division| division == land.division())
+        });
+        let mut commander = soviets.commander.as_ref().map(now);
+        let mut soviets_above: Vec<_> = soviets.above.iter().map(now).collect();
+        let mut soviet_divisions: Vec<_> = soviets.divisions.iter().map(now).collect();
+        for change in changes {
+            if let Some(leads) = &change.commander {
+                soviet_divisions.extend(commander.take());
+                commander = theirs(leads);
+            }
+            if let Some(posts) = &change.above {
+                let was = |leads: &String| {
+                    let first = soviets.above.iter().find(|it| it.leads == *leads);
+                    first.expect("someone leads it").clone()
+                };
+                let posts = posts.iter();
+                let posts = posts.map(|leads| theirs(leads).unwrap_or_else(|| was(leads)));
+                soviets_above = posts.collect();
+            }
+        }
+        let arrived = calendar.soviet_arrivals.iter();
+        let arrived = arrived.filter(|it| it.from <= day && it.against == land.division());
+        soviet_divisions.extend(arrived.map(|it| {
+            now(&Commander {
+                name: it.name.clone(),
+                leads: it.leads.clone(),
+                skill: it.skill,
+            })
+        }));
+        Self {
+            name: name.to_owned(),
+            regiments: renamed.map_or(&finns.regiments, |it| &it.regiments).clone(),
+            general,
+            above,
+            soviets: commander,
+            soviets_above,
+            soviet_divisions,
+            companies: finns.companies.len(),
+            served,
+        }
+    }
+
+    /// The general after so many others: first the real ones, then whoever was next in the chain of
+    /// command, and then someone invented.
+    fn general(land: Land, career: &Career, served: usize) -> Commander {
+        let Some(later) = served.checked_sub(1) else {
+            return land.finns.general.clone();
+        };
+        let leads = String::new();
+        if let Some(term) = career.generals.get(later) {
+            return Commander {
+                name: term.name.clone(),
+                leads,
+                skill: term.skill,
+            };
+        }
+        let later = later - career.generals.len();
+        if let Some(name) = career.next.get(later) {
+            return Commander {
+                name: name.clone(),
+                leads,
+                skill: crate::sector::NEW_GENERAL.into(),
+            };
+        }
+        let officers = &Calendar::get().invented_officers;
+        let number =
+            later - career.next.len() + land.division().bytes().map(usize::from).sum::<usize>();
+        Commander {
+            name: officers[number % officers.len()].clone(),
+            leads,
+            skill: INVENTED.into(),
+        }
+    }
+
+    /// How many companies the general has, with those who cover the main line.
+    pub fn companies(&self) -> usize {
+        self.companies
+    }
+
+    /// The Soviet army that sends its men here, if there is any.
+    pub(crate) fn soviet_army(&self) -> Option<&str> {
+        self.soviets_above.first().map(|it| it.leads.as_str())
+    }
+
+    /// The Soviet generals here, the highest first.
+    pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
+        let commanders = self.soviets_above.iter().rev().chain(&self.soviets);
+        commanders.chain(&self.soviet_divisions)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn a_land() -> impl Strategy<Value = Land> {
+        prop::sample::select(Land::whole_war().to_vec())
+    }
+
+    proptest! {
+        /// The next date is always one day later, over the ends of months and of the year too.
+        #[test]
+        fn dates_follow_each_other(day in 0..122_u64) {
+            let lengths = [(1939, 11, 30, 30), (1939, 12, 1, 31), (1940, 1, 1, 31), (1940, 2, 1, 29), (1940, 3, 1, 31)];
+            let all = lengths.iter().flat_map(|(year, month, first, last)| {
+                (*first..=*last).map(move |day| format!("{year}-{month:02}-{day:02}"))
+            });
+            let dates: Vec<String> = all.collect();
+            prop_assert_eq!(Day::of(&dates[day as usize]), Some(Day(day)));
+        }
+
+        /// Real generals take over one after the other, whether on their date or early for one who fell.
+        #[test]
+        fn nobody_who_has_led_a_division_leads_it_again(
+            land in a_land(), steps in prop::collection::vec((0..20_u64, any::<bool>()), 1..12),
+        ) {
+            let mut roll = Roll::at_first(land);
+            let mut led = vec![roll.general.name.clone()];
+            let mut day = 0;
+            let mut fell = 0;
+            for (later, falls) in steps {
+                day += later;
+                let next = Roll::on(land, Day(day), roll.served + usize::from(falls));
+                fell += usize::from(falls);
+                prop_assert_eq!(next.served > roll.served, next.general.name != roll.general.name);
+                prop_assert!(!falls || next.served > roll.served);
+                if next.served > roll.served {
+                    // Invented officers are the last, and there are only so many of them.
+                    let is_known = led.contains(&next.general.name);
+                    prop_assert!(!is_known || fell > Calendar::get().invented_officers.len());
+                    led.push(next.general.name.clone());
+                }
+                roll = next;
+            }
+        }
+
+        /// Once the real ones are gone, an unknown officer has less skill than any of them.
+        #[test]
+        fn whoever_comes_last_knows_least(land in a_land(), day in 0..105_u64, more in 0..20_usize) {
+            let calendar = Calendar::get();
+            let career = calendar.divisions.get(land.division());
+            let real = career.map_or(0, |it| it.generals.len() + it.next.len());
+            let skill = |served: usize| Roll::on(land, Day(day), served).general.skill();
+            let invented = skill(real + 1 + more);
+            for served in 0..=real {
+                prop_assert!(invented < skill(served));
+            }
+        }
+
+        /// Nobody is ever without a general above, and a rename changes no more than names.
+        #[test]
+        fn a_day_later_everyone_still_has_a_place(land in a_land(), day in 0..200_u64) {
+            let (first, now) = (Roll::at_first(land), Roll::on(land, Day(day), 0));
+            prop_assert!(now.above.len() >= first.above.len());
+            prop_assert_eq!(&now.above.last().unwrap().leads, &first.above.last().unwrap().leads);
+            prop_assert_eq!(now.regiments.len(), first.regiments.len());
+            prop_assert_eq!(now.companies(), first.companies());
+            prop_assert_eq!(&now.general.leads, &now.name);
+            let mut above: Vec<&str> = now.above.iter().map(|it| it.name.as_str()).collect();
+            above.push(&now.general.name);
+            above.sort_unstable();
+            above.dedup();
+            prop_assert_eq!(above.len(), now.above.len() + 1, "nobody has two Posts");
+        }
+    }
+}

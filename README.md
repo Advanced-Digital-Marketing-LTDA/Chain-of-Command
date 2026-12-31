@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the war on the whole Karelian Isthmus from 30 November 1939, in rough form, in any of six Finnish divisions and from four positions: a Soldier or a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader with 38 men, or the general who commands a division on a map of the real ground, through Orders and Reports. The war can't be won yet. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
+The pilot is being built one step at a time. So far you can play the war on the whole Karelian Isthmus from 30 November 1939, in rough form, in any Finnish division there and from four positions: a Soldier or a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader with 38 men, or the general who commands a division on a map of the real ground, through Orders and Reports. New divisions, new men and other generals come on the days when they really did. The war can't be won yet. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
@@ -16,6 +16,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
 - [The ground of the Isthmus](docs/isthmus.md): what it is made from, and how to walk over it
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
+- [The long war](docs/long-war.md): what changes on the Isthmus from day to day
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
@@ -90,6 +91,10 @@ As the Branch General:
 | D, A, W | Have it defend, attack or withdraw to the place you pick next |
 | P | Have it send a Patrol to the place you pick next |
 | G | Have the guns fire on the place you pick next |
+| F | Have a coastal fort fire on the place you pick next |
+| B | Have the village that you pick next burnt |
+| K | Have a bunker built in the trench that you pick next |
+| R | Ask to have your broken division pulled out |
 | Left click, or arrow keys and Enter | Pick the place |
 | Esc | Pick no place after all |
 

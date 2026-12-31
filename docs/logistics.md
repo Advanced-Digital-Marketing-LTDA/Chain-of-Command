@@ -74,6 +74,8 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 
 ## What the pilot uses
 
+On the whole Isthmus, everything comes to one station of each division instead, as in [the long war](long-war.md#supplies).
+
 The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 
 **Depots and trucks**
