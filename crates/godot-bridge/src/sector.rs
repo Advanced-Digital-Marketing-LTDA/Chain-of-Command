@@ -17,6 +17,7 @@ impl WarSession {
     /// Every company as the Branch General knows it, with what its commander and the Branch General
     /// think of each other. `platoons` are where its newest Report puts
     /// those that are left, `platoon_numbers` says which ones those are, and `written_at` is when that was, or the start of the day.
+    /// Finns who have seen them since tell where they are too, and `located_at` is when Headquarters last heard of each.
     #[func]
     fn units(&self) -> Array<VarDictionary> {
         let sector = self.session.sector();
@@ -30,11 +31,15 @@ impl WarSession {
             let left = known.platoons.iter().enumerate();
             let left = left.filter(|(_, at)| at.is_some());
             let numbers: PackedInt32Array = left.map(|(index, _)| count(index)).collect();
+            let located_at = known.platoons.iter().enumerate();
+            let located_at = located_at.filter(|(_, at)| at.is_some());
+            let located_at = located_at.map(|(index, _)| self.time_at(unit.located_at(now, index)));
             let regard = unit.regard();
             vdict! {
                 "platoons" => &platoons.collect::<Array<Vector2i>>(),
                 "platoon_numbers" => &numbers,
                 "written_at" => self.time_at(known.written_at),
+                "located_at" => &located_at.collect::<PackedInt64Array>(),
                 "awaits_a_replacement" => unit.awaits_a_replacement(),
                 "radio_needs" => unit
                     .dispatches()

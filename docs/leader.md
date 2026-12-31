@@ -25,7 +25,7 @@ Andrew's decision of 29 December 2026. The player can leave parts of the Leader'
 - **Trade and production** each have a switch, on or off.
 - **War and peace** are always up to the player: whether to start a war, whether to end one, and all other diplomacy. The AI never decides these for the player's country, whichever level the player is at.
 
-The generals have [a button of their own](command-levels.md#automation) from phase 2.
+Everyone below can be [automatic or manual](command-levels.md#automation) from phase 2.
 
 ## Losing power
 

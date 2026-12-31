@@ -1,6 +1,6 @@
 use crate::{
     Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector,
-    SectorCommand, Spot, War,
+    SectorCommand, Spot, War, Whom,
     save::{self, Rules},
 };
 
@@ -69,7 +69,9 @@ impl Session {
         let is_won = self.sector().winner().is_some();
         assert!(goes_on || is_won, "the day is over");
         self.clock = Clock::new(true);
-        goes_on && loses_the_post && self.front.starts_over()
+        // Whoever takes over a division from its general is there with the new day.
+        let is_a_general = self.post() == Post::BranchGeneral;
+        goes_on && loses_the_post && (is_a_general || self.front.starts_over())
     }
 
     pub fn post(&self) -> Post {
@@ -97,6 +99,11 @@ impl Session {
     pub fn switch(&mut self) {
         self.front.switch();
         self.clock = Clock::new(true);
+    }
+
+    /// Some leaders act by themselves, or only as the player tells them. `Front::automates` has the details.
+    pub fn automates(&mut self, whom: Whom, is_automatic: bool) {
+        self.front.automates(whom, is_automatic);
     }
 
     /// The Platoon Leader's War.
@@ -155,7 +162,8 @@ impl Session {
         mut has_time: impl FnMut() -> bool,
     ) -> Vec<Alert> {
         for _ in 0..self.clock.steps_for(real_seconds) {
-            let alerts = self.front.step();
+            let mut alerts = self.front.step();
+            alerts.retain(|alert| !alert.can_wait());
             let hit_by = self.war().battle().player().wounds.hit_by;
             if self.front.replaces_the_fallen() {
                 self.clock = Clock::new(true);

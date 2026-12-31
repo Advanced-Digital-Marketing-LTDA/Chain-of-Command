@@ -34,6 +34,8 @@ It builds on the [weather and daylight](whole-front.md#weather) of phase 2 and o
 
 A commander sends a small team behind the enemy's lines with one task. The player can give the Order as a general, and can go along as the team's leader or one of its men.
 
+Special forces and partisans also spot units, friend or enemy. The Situation Map keeps the place of a unit up to date while they see it, as it does while other Finns see it.
+
 ### What each side really had
 
 **Finland**

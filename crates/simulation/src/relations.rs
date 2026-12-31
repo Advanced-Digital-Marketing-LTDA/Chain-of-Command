@@ -408,12 +408,10 @@ impl Relations {
     ) -> Verdict {
         let served = roll_call.reason_served;
         let deed = match roll_call.deed {
-            Deed::Obeyed if served => 6,
-            Deed::Obeyed => -6,
+            Deed::Obeyed => Self::judge_an_order(true, served),
             // Those who lead the men below them share the blame.
             Deed::MenRan => -6,
-            Deed::Improvised if served => 14,
-            Deed::Improvised => -16,
+            Deed::Improvised => Self::judge_an_order(false, served),
             Deed::RefusedOpenly => -12,
             Deed::DisobeyedInSecret | Deed::Murdered => -22,
             Deed::Ran | Deed::Wandered => unreachable!("only a soldier does that"),
@@ -431,6 +429,34 @@ impl Relations {
             trust: trust_after(losses),
             punishment: punished.then(|| self.next_punishment(roll_call.offences() > 0)),
         }
+    }
+
+    /// What it does to someone's Standing that they obeyed an Order or did something else, and that it went
+    /// well or badly.
+    pub(crate) fn judge_an_order(was_obeyed: bool, went_well: bool) -> i32 {
+        match (was_obeyed, went_well) {
+            (true, true) => 6,
+            (true, false) => -6,
+            (false, true) => 14,
+            (false, false) => -16,
+        }
+    }
+
+    /// What a day does to a Division General whom others command. They judge by their Orders, and whoever has
+    /// lost their confidence is removed. Someone who starts from zero has to earn it first.
+    pub(crate) fn judge_a_division(&self, standing: i32, losses: f32) -> Verdict {
+        let tomorrow = within(self.standing + standing);
+        let is_removed = !self.has_to_earn_it && tomorrow < COMMANDER_REMOVED_BELOW;
+        Verdict {
+            standing,
+            trust: trust_after(losses),
+            punishment: is_removed.then_some(Punishment::Removal),
+        }
+    }
+
+    /// Whether these losses, from 0 to 1, are few for a day.
+    pub(crate) fn are_few(losses: f32) -> bool {
+        trust_after(losses) > 0
     }
 
     fn next_punishment(&self, offended: bool) -> Punishment {

@@ -66,6 +66,7 @@ impl Sector {
         for unit in 0..self.units.len() {
             let company = &self.units[unit];
             if company.is_covering()
+                && !company.is_manual
                 && company.standing() > 0
                 && !company.is_on_the_way_back()
                 && (self.is_passed(unit) || company.is_outnumbered(&self.seen_by(unit)))
@@ -189,6 +190,18 @@ mod tests {
             prop_assert!(!leaves(men, tanks) || leaves(more_men, more_tanks));
             prop_assert!(!leaves(sector.units[unit].standing(), 0));
             prop_assert!(leaves(2 * sector.units[unit].standing(), 0));
+        }
+
+        #[test]
+        fn a_manual_covering_group_stays_until_it_is_sent(
+            sector in a_division(), which in any::<prop::sample::Index>(), men in 2_000..9_000_usize, is_manual: bool,
+        ) {
+            let unit = *which.get(&who_covers(&sector));
+            let mut sector = sector;
+            sector.units[unit].is_manual = is_manual;
+            are_met(&mut sector, unit, men, 0);
+            sector.covering_groups_look_around();
+            prop_assert_eq!(sector.units[unit].is_on_the_way_back(), !is_manual);
         }
 
         #[test]

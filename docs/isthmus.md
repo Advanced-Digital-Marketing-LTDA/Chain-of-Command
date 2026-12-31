@@ -13,7 +13,7 @@ The [war](sectors.md) is fought on it. "Walk the Isthmus" on the first screen le
 | Roads | 2,677 km | The army's maps |
 | Railways | 321 km | The army's maps |
 | Houses | 17,401 | The army's maps |
-| Trenches | 139 km, besides Summa's | Points put in by hand along the Mannerheim Line. Between them a program looks for dry ground. |
+| Trenches | 223 km, besides Summa's | Points put in by hand along the Mannerheim Line. Between them a program looks for dry ground. |
 | Bunkers | 81 on their real spots and 19 more, besides Summa's | The spots are from OpenStreetMap. The 19 are known to have stood in a part of the line and are spread along its trenches |
 | Names | 183 | The army's maps |
 
@@ -33,6 +33,24 @@ The [war](sectors.md) is fought on it. "Walk the Isthmus" on the first screen le
 - Nobody walks through houses, bunkers or trees.
 
 The rules are in `crates/simulation/src/isthmus`, and the scripts that made the ground are in [art/isthmus](../art/isthmus/README.md).
+
+## The lines behind the main line
+
+On 15 February 1940 Mannerheim [allowed II Corps to leave the main line](https://talvisota.fi/api/wp/v2/pages/1651). The game has two lines behind it, with trenches and no bunkers. Their courses follow the places that the sources name, and a program looks for dry ground between those.
+
+| Line | Stretch of trench | Length |
+| --- | --- | --- |
+| Intermediate | Sommee | 14.6 km |
+| Intermediate | Näykkijärvi | 18.7 km |
+| Rear | Viipuri | 7.7 km |
+| Rear | Tali | 16.2 km |
+| Rear | Kuparsaari | 2.1 km |
+| Rear | Behind Heinjoki | 14.1 km |
+| Rear | Äyräpää | 10.7 km |
+
+- **The intermediate line** ran from the southern shore of the Bay of Viipuri over Näykkijärvi and Muolaa to [Salmenkaita](https://fi.wikipedia.org/wiki/Mannerheim-linja).
+- **The rear line** was proposed on 21 February, prepared from the 23rd and [taken on the 27th](https://talvisota.fi/api/wp/v2/pages/1651). It ran from Viipuri over Tali and Kuparsaari to Äyräpää and Vuosalmi.
+- Both were much weaker than the main line.
 
 ## Ice
 

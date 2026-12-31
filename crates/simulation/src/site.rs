@@ -24,7 +24,7 @@ impl Site {
     /// Ground without any works, where a platoon here has its line and looks this way.
     pub(crate) fn in_the_country(land: Land, line: Point, facing: f32) -> Self {
         let ahead = Self {
-            land,
+            land: land.at_the_start(),
             middle: line,
             facing,
             is_built: false,
