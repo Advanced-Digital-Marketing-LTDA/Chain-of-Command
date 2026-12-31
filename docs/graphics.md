@@ -35,6 +35,7 @@ No single trick does it. War Thunder draws little at a time, reuses work, and le
 
 ## The target
 
+- **Look:** land, light, vehicles and smoke at the level of War Thunder, men at the level of [Easy Red 2](https://store.steampowered.com/app/1324780/). Andrew chose this on 31 December 2026.
 - **Modest computer:** 60 frames per second at 1920 × 1080 on Low with a GTX 1060, the card War Thunder recommends.
 - **Andrew's computer:** 60 frames per second or more on High. In December 2026 it ran at 132 to 145, but with an RTX 4070 it can't show how a modest one does. The modest target has to be measured on a modest card.
 - **Every setting has the same rules:** settings change how something looks, never whether an enemy, smoke or cover is there.
@@ -74,7 +75,7 @@ In this order, from the most effect for the least cost:
 
 1. **Light:** contrast, colors, [shading in corners](https://godotengine.org/releases/4.8/) and small [contact shadows](https://godotengine.org/releases/4.8/), which came with Godot 4.8.
 2. **Ground:** textures for snow, ice, bark, wood, earth and steel. Many objects share one texture. Tracks, craters and trodden snow are painted onto the ground once and kept.
-3. **Models:** more detail close by, now that distant ones are cheap.
+3. **Models:** much more detail close by for vehicles, buildings and trees, now that distant ones are cheap, and some more for men.
 4. **Battle effects:** smoke that spreads and drifts, flashes that fit each gun, and tracers. Each setting has a fixed limit on lights and smoke, and the closest come first.
 
 Textures are [loaded by distance](https://godotengine.org/releases/4.8/), also new in Godot 4.8, so that they fit on a modest card. They come from CC0 libraries such as [Poly Haven](https://polyhaven.com/license), and models from [scripts in this repo](assets.md).
