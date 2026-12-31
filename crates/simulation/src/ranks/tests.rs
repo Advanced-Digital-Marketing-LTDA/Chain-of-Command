@@ -928,6 +928,9 @@ proptest! {
             prop_assert_eq!(front.was_at((Side::Soviets, 0)), Some(from));
             let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
             let rank = rank.expect("it is near the player");
+            let seen = rank.at(front.sector.steps(), 0.0).formation;
+            prop_assert_eq!((seen.men, seen.stand.len()), (men, men));
+            prop_assert_eq!((seen.tanks, seen.tanks_stand.len()), (tanks, tanks));
             // It is further than any of them gets.
             for (all, fastest) in [(&rank.men, pace(FASTEST)), (&rank.tanks, DRIVE)] {
                 for it in all {
@@ -1023,5 +1026,94 @@ proptest! {
         prop_assert!((now.north - here.north - part * north).abs() < 0.01);
         prop_assert_eq!(on.stance(steps + later, 0.0), Stance::Up);
         prop_assert_eq!(on.stance(steps + PIECE, 0.0), Stance::Up);
+    }
+
+    /// Whoever goes over to another group is who he was, and so is everyone who was there already.
+    #[test]
+    fn whoever_goes_over_to_another_group_keeps_his_name(goes in 1usize..=10) {
+        let mut front = with_two_groups();
+        let mut watch = watched(&mut front);
+        let names = |front: &Front| -> Vec<Person> {
+            names_of_the_soviets(front).into_iter().map(|it| it.0).collect()
+        };
+        let before = names(&front);
+        front.sector.army.groups[1].men -= goes;
+        front.sector.army.groups[0].men += goes;
+        front.ranks_go_on();
+        prop_assert_eq!(look(&mut watch, &mut front, 1), vec![]);
+        prop_assert_eq!(names(&front), before);
+    }
+
+    /// Everyone who joins a group gets a place that nobody has, and never that of someone who has fallen.
+    #[test]
+    fn whoever_joins_a_group_gets_a_free_place(
+        men in 0usize..20,
+        gaps in prop::collection::btree_set(0usize..60, 10..20),
+        new in 1usize..10,
+    ) {
+        let front = with_soviets(300.0, 1);
+        let at = front.player_at();
+        let mut rank = front.ranks[0].clone();
+        rank.formation.gaps = gaps.iter().copied().collect();
+        let free = (0..).filter(|place| !gaps.contains(place));
+        rank.men = free.take(men).map(|place| Marcher::stands(place, at, 0)).collect();
+        rank.is_joined_by(((0..new).map(|it| (Person::of(it as u64 + 1), at)).collect(), vec![]), 0);
+        let places: BTreeSet<usize> = rank.men.iter().map(|it| it.place).collect();
+        prop_assert_eq!(places.len(), men + new);
+        prop_assert!(places.is_disjoint(&gaps));
+    }
+
+    /// Those who have left a fight that goes on belong to their group wherever it is now.
+    #[test]
+    fn whoever_has_left_a_fight_goes_with_his_group(east in 1.0..200.0f32) {
+        let mut front = with_departed();
+        front.sector.army.groups[0].at.east += east;
+        front.ranks_go_on();
+        let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
+        let rank = rank.expect("they are in the ranks");
+        prop_assert_eq!(rank.formation.at, front.sector.soviets()[0].at);
+    }
+
+    /// Soviets who are going to attack set out for the place where their attack begins as late as they can to
+    /// be there in time, and look at the platoon. Everyone else is where the sector has him.
+    #[test]
+    fn those_who_attack_next_come_to_where_they_set_out_in_time(
+        (metres, right) in (20.0..400.0f32, -100.0..100.0f32),
+        (barrage, stays) in (any::<bool>(), prop::bool::weighted(0.2)),
+        seconds in 1u64..600,
+        attacks: bool,
+    ) {
+        let mut front = with_soviets(metres, 50);
+        let at = front.site.point(Spot::new(right, front.site.spot(front.site.line()).z - metres));
+        front.sector.army.groups[0].at = at;
+        // Another group may be the one that attacks.
+        front.met = Some(usize::from(!attacks));
+        let soviets = front.sector.soviets()[0].as_attackers();
+        front.war.is_attacked_by(soviets, barrage);
+        if stays {
+            let next = front.war.battle().next_wave_at();
+            let there = front.site.spot(at);
+            front.war.battle.will_meet(next, soviets, there);
+        }
+        let next = front.war.battle().next_wave_at();
+        front.war.goes_on_at(next.saturating_sub(steps_in(seconds)));
+        prop_assume!(front.awaits_a_wave());
+        let known = front.sector.formation_of_soviets(0);
+        let goes = front.formation((Side::Soviets, 0));
+        let here = front.site.spot(at);
+        let begins = NEAREST_START + front.war.battle().wave_starts_ahead();
+        let there = Spot::new(here.x.clamp(-SIDE, SIDE), begins);
+        let left = (next - front.war.steps()) as f32 * ATTACK;
+        let has_time = left > here.distance(there) + SLACK;
+        if !attacks || stays || here.z >= begins || has_time {
+            prop_assert_eq!(goes, known);
+        } else {
+            prop_assert!(front.site.spot(goes.at).distance(there) < 0.01);
+            let ahead = front.site.point(Spot::new(there.x, there.z + 10.0));
+            prop_assert!((goes.faces - Site::bearing(goes.at, ahead)).cos() > 0.999);
+            prop_assert_eq!((goes.men, goes.tanks), (known.men, known.tanks));
+        }
+        let finns = (Side::Finns, 0);
+        prop_assert_eq!(front.formation(finns), front.sector.formation_by_name(finns));
     }
 }
