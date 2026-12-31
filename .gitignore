@@ -2,3 +2,4 @@
 /build
 /mutants.out*
 /game/.godot
+__pycache__/

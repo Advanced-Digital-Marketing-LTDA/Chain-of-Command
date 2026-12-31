@@ -1,6 +1,6 @@
 # Models and sounds
 
-Every model and every sound of the game is made by a script in this repo. Nothing was downloaded, and all of it is [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain).
+Every model and every sound of the game is made by a script in this repo. None of them was downloaded, and all are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain).
 
 The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one again after changing it, for example with `python art/models.py`, and commit what it writes. Nobody has to open Blender.
 
@@ -33,7 +33,9 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 | `rifle_bolt.glb` | Bolt of the two bolt action rifles | `art/models.py` | CC0 |
 | `rifle_clip.glb` | Clip of five rounds | `art/models.py` | CC0 |
 
-The ground, the trench, the barbed wire, the sky, the falling snow and the smoke have no files. The game builds them while it runs.
+The ground of the Summa battle, the trench, the barbed wire, the sky, the falling snow and the smoke have no files. The game builds them while it runs.
+
+The ground of the Karelian Isthmus is made from maps and measurements of others: [its sources](isthmus.md#sources).
 
 ## Sounds
 

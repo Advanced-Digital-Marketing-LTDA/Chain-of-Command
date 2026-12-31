@@ -2,11 +2,12 @@ class_name PostChoice
 extends CanvasLayer
 
 signal chosen(post: String, reloads: bool, copies: int)
+signal walks
 
 ## How many copies of Summa there are when the whole front is tried out: as many as the front of December
 ## 1939 will have Sectors.
 const COPIES := 61
-const TEXT_WIDTH := 800.0
+const TEXT_WIDTH := 1200.0
 
 var _reloads := CheckBox.new()
 var _many := CheckBox.new()
@@ -25,6 +26,8 @@ func _ready() -> void:
 	stack.add_child(Ui.paragraph("Lead 38 men, from the tree line to anywhere on the map. Obey the Order you were given, improvise, or refuse. You can switch between the four Posts at any time.", TEXT_WIDTH, &"QuietLabel"))
 	stack.add_child(Ui.button("Branch General", _choose.bind("general")))
 	stack.add_child(Ui.paragraph("Command the sector around that platoon from the map: six companies, their reserves and the guns. You see only Reports, which can be late, wrong or lost.", TEXT_WIDTH, &"QuietLabel"))
+	stack.add_child(Ui.button("Walk the Isthmus", walks.emit))
+	stack.add_child(Ui.paragraph("Ski over the whole Karelian Isthmus of 1939, from the Gulf of Finland to Lake Ladoga, without a war.", TEXT_WIDTH, &"QuietLabel"))
 	_reloads.text = "Allow free reloading"
 	_reloads.focus_mode = Control.FOCUS_NONE
 	stack.add_child(_reloads)

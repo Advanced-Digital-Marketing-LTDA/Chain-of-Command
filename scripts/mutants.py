@@ -116,7 +116,9 @@ def run(folder, kind, machines, seed, machine, out, listed=listed):
     command = ["timeout", "--signal", "INT", str(SECONDS), *command,
                "--jobs", "1", "--baseline", "skip", "--timeout", "180"]
     started = now()
-    code = subprocess.run(command, env={**os.environ, "NEXTEST_PROFILE": "mutants"}).returncode
+    # Without what debuggers need, compiling takes a third less time.
+    settings = {"NEXTEST_PROFILE": "mutants", "CARGO_PROFILE_DEV_DEBUG": "0"}
+    code = subprocess.run(command, env={**os.environ, **settings}).returncode
     (out / "mutants.out").mkdir(parents=True, exist_ok=True)
     save(out / "mutants.out" / "ran.json", {"started": started, "ended": now()})
     return 0 if code in JUDGED_LATER else code

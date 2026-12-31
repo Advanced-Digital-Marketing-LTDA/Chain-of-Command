@@ -18,7 +18,7 @@ Neighbours meet once in every minute of the War:
 - **Around the player:** Soviets within 1,300 m of the player's platoon belong to the player's Sector, so everyone there is real.
 - A Sector that one side has won stands still, and nobody goes over to it or from it.
 
-What is still to come, with the ground of the Isthmus in step 5: guns hit only units of their own Sector, the player's own platoon stays in its Sector, and a Platoon Leader doesn't see the neighbour's units in 3D.
+What is still to come, once Sectors lie on [the ground of the Isthmus](isthmus.md): guns hit only units of their own Sector, the player's own platoon stays in its Sector, and a Platoon Leader doesn't see the neighbour's units in 3D.
 
 ## Several cores
 
