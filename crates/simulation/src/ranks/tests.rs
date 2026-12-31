@@ -764,6 +764,49 @@ proptest! {
         prop_assert_eq!(march(&mut watch, &mut front, 1), vec![]);
     }
 
+    /// Whoever has run is on his feet in the open and faces the rear, whatever his group was doing.
+    #[test]
+    fn runaways_do_not_go_on_with_what_their_group_did(
+        men in 2usize..30,
+        ran in 1usize..30,
+        in_a_trench: bool,
+        lies_down: bool,
+        shoots: bool,
+        bunkers in 0usize..3,
+        faces in 0.0..std::f32::consts::TAU,
+        is_finnish: bool,
+    ) {
+        let mut front = with_soviets(350.0, men);
+        let side = if is_finnish { Side::Finns } else { Side::Soviets };
+        let real = front.real_ones();
+        let theirs = |it: &&mut Rank| it.formation.side == side && !real.contains(&it.who());
+        let here = front.player_at();
+        let far = |it: &&mut Rank| it.formation.at.distance(here);
+        let theirs = front.ranks.iter_mut().filter(theirs);
+        // Whoever runs too far off is told apart no more.
+        let rank = theirs.min_by(|a, b| far(a).total_cmp(&far(b))).expect("there is a group");
+        let (_, number) = rank.who();
+        rank.formation = Formation {
+            in_a_trench, lies_down, shoots, bunkers, faces, fights: Some(0), ..rank.formation.clone()
+        };
+        if is_finnish {
+            front.sector.units[number / PLATOONS].platoons[number % PLATOONS].men_run(ran);
+        } else {
+            let group = &mut front.sector.army.groups[number];
+            group.men -= ran.min(group.men);
+        }
+        front.ranks_go_on();
+        prop_assert!(!front.runaways.is_empty());
+        let to_the_rear = if is_finnish { 1.0 } else { -1.0 };
+        for rank in &front.runaways {
+            let it = rank.at(front.sector.steps(), 0.0).formation;
+            prop_assert!(it.men > 0 && !it.in_a_trench && it.bunkers == 0);
+            prop_assert!((0..it.men).all(|man| it.stance_of(man) == Stance::Up));
+            prop_assert!(it.faces.cos() * to_the_rear > 0.99);
+            prop_assert!(it.fights.is_none() && !it.shoots);
+        }
+    }
+
     /// Nobody saw them run, but whoever comes close to them does.
     #[test]
     fn runaways_come_into_sight_when_they_are_close(

@@ -587,10 +587,17 @@ impl Front {
             .expect("he was in the ranks");
         let its = |rank: &Rank| rank.who() == former.who();
         let index = self.runaways.iter().position(its).unwrap_or_else(|| {
+            let (side, number) = former.who();
+            // Whatever their group does, such as lie in a trench or shoot, they don't do any more.
+            let they_run = Formation::of(side, number, 0, former.formation.at);
             self.runaways.push(Rank {
                 formation: Formation {
                     have_run: true,
-                    ..former.formation.clone()
+                    faces: match side {
+                        Side::Finns => 0.0,
+                        Side::Soviets => std::f32::consts::PI,
+                    },
+                    ..they_run
                 },
                 men: Vec::new(),
                 tanks: Vec::new(),
