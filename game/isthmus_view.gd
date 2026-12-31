@@ -335,7 +335,7 @@ func _ground(made: Dictionary, uvs: PackedVector2Array, indices: PackedInt32Arra
 func _add_far(made: Dictionary) -> void:
 	var pixels := IsthmusWalk.far_pixels()
 	var picture := Image.create_from_data(pixels, pixels, false, Image.FORMAT_RGB8, made.picture)
-	var far := _ground(made, _far_uvs, _far_indices, far_material(picture, _drifts))
+	var far := _ground(made, _far_uvs, _far_indices, far_material(made.corner, picture, _drifts))
 	_far[made.corner] = far
 	_still.add_child(far)
 
@@ -346,7 +346,8 @@ static func pieces_end() -> Vector2:
 	return Vector2(LOADS_WITHIN - corner_away, KEEPS_WITHIN + corner_away)
 
 
-static func far_material(picture: Image, drifts: Texture2D) -> ShaderMaterial:
+## For a square with this south-western corner on the map.
+static func far_material(corner: Vector2i, picture: Image, drifts: Texture2D) -> ShaderMaterial:
 	# Without smaller copies, it would flicker in the distance.
 	picture.generate_mipmaps()
 	var material := ShaderMaterial.new()
@@ -356,6 +357,8 @@ static func far_material(picture: Image, drifts: Texture2D) -> ShaderMaterial:
 	material.set_shader_parameter("sinks_within", pieces_end().x)
 	material.set_shader_parameter("rises_beyond", pieces_end().y)
 	material.set_shader_parameter("sinks_by", FAR_SINKS_BY)
+	material.set_shader_parameter("map_begins", Vector2(-corner))
+	material.set_shader_parameter("map_ends", Vector2(IsthmusWalk.size() - corner))
 	return material
 
 
