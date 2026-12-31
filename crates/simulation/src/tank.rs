@@ -1193,7 +1193,7 @@ mod tests {
         })
     }
 
-    const VOLLEYS: usize = 5_000;
+    const VOLLEYS: u64 = 1_000;
 
     /// Someone near a tank, how far from it and whether he has fallen.
     fn near(limit: f32) -> impl Strategy<Value = (f32, bool)> {
@@ -1890,7 +1890,7 @@ mod tests {
             middle in quarters(-40, 40), tanks in prop::collection::vec((
                 prop_oneof![Just(HUNTS_WITHIN), Just(HUNTS_WITHIN + 0.25), quarters(-50, 50)], any::<bool>(), state(), any::<bool>(),
             ), 0..3),
-            infantry in prop::option::of((prop_oneof![Just(SQUADS_OPEN_FIRE_WITHIN), Just(SQUADS_OPEN_FIRE_WITHIN - 0.25), quarters(-20, 90)], rarely())),
+            infantry in prop::option::weighted(0.8, (prop_oneof![2 => Just(SQUADS_OPEN_FIRE_WITHIN), 1 => Just(SQUADS_OPEN_FIRE_WITHIN - 0.25), 1 => quarters(-20, 90)], rarely())),
             hunted in prop::option::weighted(0.4, (0..3_usize, any::<bool>())), is_led in rarely(),
         ) {
             let here = Spot::new(middle, LINE);
@@ -1950,18 +1950,20 @@ mod tests {
         /// A crew that shoots at a trench in which it sees nobody hits less often.
         #[test]
         fn a_crew_that_fires_blindly_hits_less(in_the_hull: bool, x in quarters(-40, 40), seed: u64) {
-            let man = Fighter::new(Role::Finn(0), Spot::new(x, 0.0), 0);
+            let there = Spot::new(x, 0.0);
+            let man = Fighter::new(Role::Finn(0), there, 0);
             let hits = |away: f32| {
-                let there = Spot::new(x, -away);
-                let tank = Tank { model: Model::T28, heading: there.heading_to(man.spot), ..at(there) }.with_a_crew_on_guard();
+                let from = Spot::new(x, there.z - away);
+                let tank = Tank { model: Model::T28, heading: from.heading_to(there), ..at(from) }.with_a_crew_on_guard();
                 let (gun_ready_at, hull_gun_ready_at) = if in_the_hull { (u64::MAX, 0) } else { (0, u64::MAX) };
                 let tank = Tank { gun_ready_at, hull_gun_ready_at, cannon_ready_at: u64::MAX, ..tank };
-                let guards = vec![Fighter::new(Role::Soviet(0), Spot::new(x, -away - 5.0), 0); ESCORT];
+                let guards = vec![Fighter::new(Role::Soviet(0), Spot::new(x, from.z - 5.0), 0); ESCORT];
                 let mut battle = battle_of(std::iter::once(man).chain(guards), vec![tank]);
                 battle.down[0] = true;
-                let random = &mut SeededRandom::new(seed);
                 let mut hits = 0;
-                for _ in 0..VOLLEYS {
+                for volley in 0..VOLLEYS {
+                    // The same luck for both, so that only the aim differs.
+                    let random = &mut SeededRandom::new(seed.wrapping_add(volley));
                     (battle.fighters[1], battle.tanks[0]) = (man, tank);
                     battle.tanks_shoot(NOON, random, &mut Vec::new());
                     for now in NOON + 1..NOON + 4 {
