@@ -54,6 +54,14 @@ impl Clock {
         }
     }
 
+    /// A paused clock that is this far into the next step.
+    pub(crate) fn stopped_at(part_of_step: f64) -> Self {
+        Self {
+            leftover: part_of_step,
+            ..Self::new(true)
+        }
+    }
+
     pub fn speed(&self) -> Speed {
         self.speed
     }

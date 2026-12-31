@@ -1215,7 +1215,7 @@ mod tests {
                 let there = Spot::new(0.0, metres);
                 battle.crossfire.strangers = vec![Stranger::in_the_open(there, !is_soviet)];
                 let random = &mut SeededRandom::new(seed);
-                for shot in 0..200 {
+                for shot in 0..800 {
                     let now = shot * steps_in(10);
                     battle.fighters[1].kit.is_supplied();
                     battle.fires_at_a_stranger(1, 0, now, random);
@@ -1324,6 +1324,26 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
 
+        /// They can take cover there, whichever platoon they belong to.
+        #[test]
+        fn everyone_who_fights_knows_the_holes_that_shells_leave(
+            spots in prop::collection::vec((-90.0..90.0_f32, -90.0..90.0_f32), 1..5),
+        ) {
+            let mut front = A_NEIGHBOUR.clone();
+            let mut holes = front.holes();
+            for (x, z) in spots {
+                let spot = Spot::new(x, z);
+                front.war.our_shell_lands(spot);
+                front.war.fight(None, &mut Vec::new());
+                holes.push(front.site.point(spot));
+                front.everyone_knows_the_holes();
+                prop_assert_eq!(&front.war.battle.holes, &holes);
+                for it in &front.neighbours {
+                    prop_assert_eq!(&it.battle.holes, &holes);
+                }
+            }
+        }
+
         /// Otherwise nobody in that fight could hit them, nor they him.
         #[test]
         fn lent_tanks_are_real_wherever_they_can_reach_a_fight_close_to_the_player(
@@ -1394,6 +1414,50 @@ mod tests {
             };
             let (idle, busy) = (learn(0), learn(bursts));
             prop_assert!(busy.0 > idle.0 && busy.1 > idle.1, "{:?} {:?}", idle, busy);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+        /// A fight is fought man by man until it is over or the player is far away, and breaks off only if
+        /// it is told to. Whoever is left of it then goes on from where he is.
+        #[test]
+        fn a_fight_stays_real_as_long_as_it_goes_on_near_the_player(
+            metres in 0.0..2.0 * REAL_UNTIL,
+            is_over in prop::bool::weighted(0.2),
+            is_told: bool,
+        ) {
+            let mut front = A_NEIGHBOUR.clone();
+            front.names_everyone();
+            let (its, there) = (front.neighbours[0].platoon, front.neighbours[0].site.line());
+            let away = Point { east: there.east + metres, ..there };
+            front.war.battle.fighters[0].spot = front.site.spot(away);
+            if is_told {
+                front.sector.breaks_off(its, front.sector.steps());
+            }
+            if is_over {
+                front.sector.stops_watching(its);
+            }
+            let its_men = left_in(&front.neighbours[0].battle, &front.neighbours[0].site);
+            let finns: Vec<_> = its_men[1].0.iter().map(|it| it.0).collect();
+            front.leaves_old_neighbours();
+            let stays = !is_over && metres < REAL_UNTIL;
+            prop_assert_eq!(front.neighbours.len(), usize::from(stays));
+            prop_assert_eq!(front.sector.is_watched(its), stays);
+            if stays {
+                prop_assert_eq!(front.neighbours[0].withdraws, is_told);
+                return Ok(());
+            }
+            let everyone = front.everyone();
+            for (person, at) in its_men.into_iter().flat_map(|(men, _)| men) {
+                let same = everyone.iter().find(|it| it.person == person);
+                prop_assert!(same.is_some_and(|it| it.at.distance(at) < 0.1));
+            }
+            // His men go on with their own platoon.
+            let own = (Side::Finns, its.0 * crate::PLATOONS + its.1);
+            let (men, _) = front.takes_from_the_ranks(own).expect("they are there");
+            prop_assert!(finns.iter().all(|person| men.iter().any(|it| it.0 == *person)));
         }
     }
 
@@ -1612,22 +1676,31 @@ mod tests {
         #[test]
         fn whatever_is_destroyed_next_door_stays_on_the_ground(
             destroyed in prop::collection::vec(any::<bool>(), 1..6),
+            way in 0.0..std::f32::consts::TAU,
         ) {
-            let mut front = with_a_neighbour();
+            let mut front = A_NEIGHBOUR.clone();
             let spot = Spot::new(0.0, 0.0);
+            let ahead = Spot::new(way.sin(), way.cos());
             let tanks = destroyed.iter().map(|_| Tank::that_stays(spot, 0));
             front.neighbours[0].battle_mut().tanks = tanks.collect();
             front.names_everyone();
             let mut lost = Vec::new();
             let tanks = front.neighbours[0].battle_mut().tanks.iter_mut();
             for (tank, is_destroyed) in tanks.zip(&destroyed) {
+                tank.heading = spot.heading_to(ahead);
                 if *is_destroyed {
                     tank.state = TankState::Destroyed;
                     lost.push(tank.person);
                 }
             }
             let before = front.wrecks().len();
+            let site = front.neighbours[0].site;
             front.neighbour_is_over(0);
+            // It looks where it looked before.
+            let faces = Site::bearing(site.point(spot), site.point(ahead));
+            for wreck in &front.wrecks()[before..] {
+                prop_assert!((wreck.faces - faces).cos() > 0.999);
+            }
             let wrecks: Vec<_> = front.wrecks()[before..].iter().map(|it| it.person).collect();
             prop_assert_eq!(wrecks, lost);
         }

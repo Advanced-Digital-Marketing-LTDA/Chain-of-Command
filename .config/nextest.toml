@@ -3,7 +3,8 @@
 fail-fast = { max-fail = 1, terminate = "immediate" }
 
 # The mutation tests use this profile. It leaves out the tests that take more than 5 seconds, so that a
-# machine has a result within its 5 minutes. The checks of every pull request run those tests.
+# machine has a result within its 5 minutes. Only the tests of the player's surroundings may take longer, because
+# nothing else notices when someone there jumps or vanishes. The checks of every pull request run all tests.
 [profile.mutants]
 # A test that takes this long runs forever, because of the mutation.
 slow-timeout = { period = "30s", terminate-after = 1 }
@@ -71,9 +72,7 @@ not (
     test(=front::tests::whoever_the_platoon_has_killed_stays_dead_when_its_leader_leaves_a_fight) |
     test(=the_ai_general_acts_on_reports) |
     test(=the_battle_follows_its_rules) |
-    test(=the_finns_win_once_they_hold_the_soviet_guns_and_road) |
     test(=the_guilty_can_be_executed_at_a_lower_price) |
-    test(=the_leader_hits_only_soviets_near_their_aim_and_must_reload) |
     test(=the_leader_keeps_down_with_the_squads_unless_they_shoot) |
     test(=the_leader_throws_charges_by_hand_and_runs_out) |
     test(=the_line_can_be_held_or_lost_and_trees_protect_whoever_holds_it) |
@@ -84,7 +83,7 @@ not (
     test(=the_platoon_that_is_fought_man_by_man_has_causes_too) |
     test(=the_platoon_waits_in_its_line_until_the_soviets_attack) |
     test(=the_player_hears_when_a_link_is_lost_or_found) |
-    test(=the_radio_fails_with_its_man_or_by_itself_and_the_reserve_can_pick_it_up) |
+    test(=the_radio_fails_only_with_its_man_and_the_reserve_can_pick_it_up) |
     test(=the_roll_call_counts_lies_and_ignored_demands) |
     test(=the_roll_call_finds_what_the_squad_leader_lied_about) |
     test(=the_roll_call_judges_deeds_and_not_promises) |
@@ -123,7 +122,6 @@ not (
     test(=speed_pauses_and_frame_rate_never_change_the_war) |
     test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
     test(=platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods) |
-    test(=ranks::tests::no_soviet_near_the_player_ever_vanishes_or_jumps) |
     test(=ranks::tests::nobody_appears_in_a_batch_after_the_player_has_arrived) |
     test(=relations_stay_in_range) |
     test(=runners_die_more_often_in_danger_and_can_be_shaken_by_it) |
@@ -138,6 +136,43 @@ not (
     test(=whoever_left_the_line_against_orders_is_guilty) |
     test(=withdrawing_as_ordered_is_obeying_and_staying_on_is_not) |
     test(=two_men_of_a_squad_go_after_a_tank_when_told) |
-    test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles)
+    test(=two_runners_get_through_more_often_than_one_and_cost_two_rifles) |
+    test(=deserters::tests::a_better_shot_hits_a_runaway_more_often_and_who_cannot_shoot_never_does) |
+    test(=a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve) |
+    test(=the_leader_hits_the_soviet_he_aims_at_and_nobody_when_he_aims_beside_him) |
+    test(=a_runner_far_from_headquarters_is_waited_for_longer) |
+    test(=a_leader_who_refuses_to_leave_stays) |
+    test(=punishing_a_leader_raises_fear_and_brings_another) |
+    test(=a_refusal_that_is_taken_back_brings_help_again) |
+    test(=losses_that_shrink_give_a_lie_away) |
+    test(=shells_on_soviets_who_gather_kill_and_delay_them) |
+    test(=shelling_slows_time_at_the_moment_it_begins) |
+    test(=the_battle_lasts_for_days_until_a_side_has_lost_everything) |
+    test(=shelling_reaches_every_edge_and_leaves_long_quiet_spells) |
+    test(=a_loaded_war_is_drawn_where_it_was_saved_and_goes_on_in_time_with_the_original) |
+    test(=companies_that_fight_get_experience_and_so_do_their_commanders) |
+    test(=attackers_near_a_gap_head_for_it) |
+    test(=hunters_come_along_when_their_squad_is_sent_or_called) |
+    test(=a_general_removes_commanders_who_keep_disobeying) |
+    test(=everything_but_the_beginning_has_a_cause) |
+    test(=an_order_is_followed_from_the_general_to_the_company_and_its_soviets) |
+    test(=shells_are_followed_from_the_call_to_those_they_hit) |
+    test(=an_attack_costs_a_platoon_men_and_its_commander_trust) |
+    test(=supplies_are_followed_from_the_depot_to_the_company) |
+    test(=a_cut_wire_is_why_a_runner_goes) |
+    test(=covering::tests::a_covering_group_goes_back_line_by_line_and_then_belongs_to_the_division) |
+    test(=terrain::tests::a_way_that_is_there_stays_there_when_it_gets_colder) |
+    test(=terrain::tests::no_way_leads_over_water_that_does_not_bear_them)
 )
 """
+
+# Without these, the first test that notices that someone gets a place that isn't free never ends.
+[[profile.mutants.overrides]]
+filter = "test(=ranks::tests::whoever_joins_a_group_gets_a_free_place) | test(=ranks::tests::two_who_ran_from_one_group_never_have_the_same_place)"
+priority = 100
+
+# These find most mutations of how men and tanks move, so they go first. A game that never ends because of the
+# mutation would otherwise keep them waiting until it has run out of time.
+[[profile.mutants.overrides]]
+filter = "test(/^(footwork|ranks|people|battle|scene|site|wounds)::/)"
+priority = 50

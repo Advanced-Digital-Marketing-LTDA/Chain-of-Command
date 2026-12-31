@@ -3,6 +3,7 @@ use proptest::prelude::*;
 use super::*;
 use crate::morale::Morale;
 use crate::nerves::Nerves;
+use crate::tank::Tank;
 use crate::{Front, Seat, SeededRandom};
 
 /// Everyone starts so far from the next one that two of them never meet, in metres.
@@ -91,6 +92,24 @@ proptest! {
     ) {
         prop_assert_eq!(faults(&scene, |_| Vec::new()), []);
         prop_assert_eq!(faults(&order, |_| Vec::new()), []);
+    }
+
+    /// Men can't go faster than a man runs, nor tanks faster than one drives over a field.
+    #[test]
+    fn only_whoever_is_faster_than_his_kind_can_be_has_jumped(
+        class in prop::sample::select(vec![Class::Man, Class::Tank]),
+        part in prop_oneof![0.0..0.95f32, 1.2..5.0f32],
+        bearing in 0.0..std::f32::consts::TAU,
+        steps in 2usize..20,
+    ) {
+        let fastest = match class {
+            Class::Man => FASTEST / War::STEPS_PER_SECOND as f32,
+            Class::Tank => DRIVE,
+        };
+        let part = part * fastest / class.furthest_in_a_step();
+        let scene = scene(&[Walker { class, steps: vec![(part, bearing); steps] }]);
+        let jumps = faults(&scene, |_| Vec::new()).len();
+        prop_assert_eq!(jumps, if part * class.furthest_in_a_step() > fastest { steps - 1 } else { 0 });
     }
 
     #[test]
@@ -257,7 +276,7 @@ fn watched(seed: u64, steps: u64) -> Front {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 8, max_shrink_iters: 20, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 32, max_shrink_iters: 20, ..Default::default() })]
 
     /// Whatever fights begin and end, and whoever the player becomes, nobody jumps, vanishes, is in two
     /// places, is there without having arrived, stands up once dead or is handed on as someone else.
@@ -293,6 +312,8 @@ proptest! {
             before = now;
             prop_assert!(found.is_empty(), "seed {seed}, {as_a_squad_leader}, after {unwatched} steps and falls at {falls:?}: {step} {found:?}");
         }
+        // The nightly run counts these, to know that it has watched as many as it was told to.
+        println!("watched one war");
     }
 
     #[test]
@@ -348,5 +369,34 @@ proptest! {
         front.names_everyone();
         let events = front.take_events();
         prop_assert_eq!(watch.look(1, &mine(&front), &events), vec![]);
+    }
+
+    /// A tank can be seen in its fight until it has driven away, and only a destroyed one has fallen.
+    #[test]
+    fn a_tank_is_there_until_it_has_driven_away(
+        seed: u64,
+        states in prop::collection::vec(prop::sample::select(vec![
+            TankState::Attacking,
+            TankState::Returning,
+            TankState::Destroyed,
+            TankState::Gone,
+        ]), 0..6),
+    ) {
+        let mut front = Front::new(seed);
+        front.war.battle.tanks = states
+            .iter()
+            .map(|state| {
+                let mut tank = Tank::new(0.0, 0);
+                tank.state = *state;
+                tank
+            })
+            .collect();
+        front.names_everyone();
+        let all = front.everyone();
+        for tank in &front.war.battle.tanks {
+            let seen: Vec<bool> = all.iter().filter(|it| it.person == tank.person).map(|it| it.fallen).collect();
+            let falls = vec![tank.state == TankState::Destroyed];
+            prop_assert_eq!(seen, if tank.state == TankState::Gone { vec![] } else { falls });
+        }
     }
 }

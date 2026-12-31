@@ -4160,6 +4160,8 @@ mod tests {
             proptest::prop_assert_eq!(shoots, ago < STAYS_ENGAGED);
         }
 
+        /// He goes there until his time is over. Then he gets down to shoot, as low as his side has
+        /// learned, while those whose turn it is go on upright.
         #[test]
         fn squads_that_keep_down_hold_their_fire_until_someone_is_close_enough_to_find_them(
             seed in 0..64_u64,
@@ -4207,18 +4209,421 @@ mod tests {
             away in 50.0..70.0_f32,
             now in 1_000..2_000_u64,
             (metres, left) in (1.0..5.0_f32, proptest::prelude::any::<bool>()),
+            (steps_left, rushes) in (0..2_u64, proptest::prelude::any::<bool>()),
         ) {
             let mut battle = attackers_in_the_open(seed, away);
+            battle.wave.drill.rushes = rushes;
             let aside = if left { -metres } else { metres };
             for man in &mut battle.fighters {
-                (man.aside, man.moves_until) = (aside, now + 1);
+                (man.aside, man.moves_until) = (aside, now + steps_left);
             }
             let before = battle.fighters.clone();
             battle.move_everyone(now);
             let men = battle.fighters.iter().zip(&before);
-            for (man, before) in men.filter(|(_, before)| before.stops_to_shoot(now)) {
-                proptest::prop_assert!((man.spot.x - before.spot.x) * aside > 0.0);
-                proptest::prop_assert_eq!(man.spot.z, before.spot.z);
+            for (man, before) in men.filter(|(man, _)| man.role.is_soviet()) {
+                if !before.stops_to_shoot(now) {
+                    proptest::prop_assert!(man.spot.z > before.spot.z);
+                    proptest::prop_assert_eq!(man.stops, Stance::Up);
+                } else if steps_left > 0 {
+                    proptest::prop_assert!((man.spot.x - before.spot.x) * aside > 0.0);
+                    proptest::prop_assert_eq!(man.spot.z, before.spot.z);
+                    proptest::prop_assert_eq!(man.stops, Stance::Up);
+                } else {
+                    let is_poor = before.tactics() == SoldierTactics::Poor;
+                    proptest::prop_assert_eq!(man.spot, before.spot);
+                    proptest::prop_assert_eq!(man.stops == Stance::Up, is_poor);
+                    proptest::prop_assert_eq!(man.stops == Stance::Lies, rushes && !is_poor);
+                }
+            }
+        }
+
+        /// Whoever of the Soviets is left goes on from where he is once a platoon is left alone, and is in
+        /// its battle no more.
+        #[test]
+        fn a_platoon_that_is_left_alone_has_no_soviets_and_loses_none_of_them(
+            (seed, men, tanks) in (0..64_u64, 1..40_usize, 0..4_usize),
+            fallen in proptest::collection::vec(proptest::bool::weighted(0.3), 44),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(men, tanks, random);
+            battle.step(0, random);
+            let its = battle.fighters.iter_mut().filter(|man| man.role.is_soviet());
+            for (man, fallen) in its.zip(&fallen) {
+                man.fallen = *fallen;
+            }
+            for (tank, fallen) in battle.tanks.iter_mut().zip(&fallen[40..]) {
+                if *fallen {
+                    tank.state = TankState::Destroyed;
+                }
+            }
+            let men: Vec<Spot> = soviets(&battle).filter(|man| !man.fallen).map(|man| man.spot).collect();
+            let tanks: Vec<Spot> = battle.tanks_left().map(|tank| tank.spot).collect();
+            battle.is_left_alone();
+            proptest::prop_assert!(soviets(&battle).all(|man| man.fallen));
+            proptest::prop_assert_eq!(battle.tanks_left().count(), 0);
+            let spots = |all: &[(Person, Spot, bool)]| all.iter().map(|it| it.1).collect::<Vec<_>>();
+            proptest::prop_assert_eq!(spots(&battle.departed.men), men);
+            proptest::prop_assert_eq!(spots(&battle.departed.tanks), tanks);
+        }
+
+        /// Those who go on or never got here are as many as before, however many fell in earlier attacks.
+        #[test]
+        fn whoever_leaves_a_platoon_alone_is_still_as_strong(
+            seed in 0..64_u64,
+            attacks in proptest::collection::vec(
+                ((1..40_usize, 0..4_usize), 0..40_usize, 0..4_usize, proptest::prelude::any::<bool>()), 1..4,
+            ),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(1, 0, random);
+            for (now, ((men, tanks), fall, burn, gets_here)) in (0..).zip(attacks) {
+                battle.will_be_attacked(now, Attackers::new(men, tanks));
+                if gets_here {
+                    battle.step(now, random);
+                    let its = battle.fighters.iter_mut();
+                    let its = its.filter(|man| man.role.is_soviet() && !man.fallen);
+                    its.take(fall).for_each(|man| man.fallen = true);
+                    let its = battle.tanks.iter_mut().filter(|tank| tank.runs());
+                    its.take(burn).for_each(Tank::is_stopped);
+                }
+                let left = battle.wave_left();
+                battle.is_left_alone();
+                proptest::prop_assert_eq!(battle.wave_left(), left);
+                proptest::prop_assert!(!battle.is_attacked());
+            }
+        }
+
+        /// Soviets leave the battle behind the line or back in their woods, and nobody else does. They all
+        /// turn back once too many have fallen or nobody on foot is left, and the attack is beaten once
+        /// their tanks are gone too. Outside the sector a new wave comes then, until the last one has come.
+        #[test]
+        fn an_attack_goes_on_until_it_is_beaten_and_everyone_who_leaves_goes_on_elsewhere(
+            (seed, sent) in (0..64_u64, 1..WAVES + 1),
+            (men, tanks) in (1..30_usize, 0..3_usize),
+            all in proptest::collection::vec(
+                (proptest::prop_oneof![
+                    -EDGE - 5.0..-EDGE + 5.0,
+                    -EDGE..BEHIND_THE_LINE,
+                    BEHIND_THE_LINE - 5.0..BEHIND_THE_LINE + 10.0,
+                ], 0.0..1.0_f32, proptest::prelude::any::<bool>()),
+                100,
+            ),
+            falls in proptest::prop_oneof![0.0..1.0_f32, proptest::prelude::Just(1.0)],
+            tanks_are_gone in proptest::prelude::any::<bool>(),
+            in_the_sector in proptest::prelude::any::<bool>(),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(men, tanks, random);
+            battle.step(0, random);
+            (battle.in_the_sector, battle.waves_sent) = (in_the_sector, sent);
+            for (number, (man, (z, luck, goes_home))) in battle.fighters.iter_mut().zip(&all).enumerate() {
+                man.person = Person::of(number as u64);
+                man.spot.z = *z;
+                if man.role.is_soviet() {
+                    man.role = Role::Soviet(sent - 1);
+                    (man.fallen, man.goes_home) = (*luck < falls, *goes_home);
+                }
+            }
+            if tanks_are_gone {
+                battle.tanks.iter_mut().for_each(Tank::leaves);
+            }
+            let before = battle.clone();
+            let mut events = Vec::new();
+            battle.settle_wave(&mut events);
+
+            let its = before.fighters.iter().filter(|man| man.role.is_soviet());
+            let fallen = its.clone().filter(|man| man.fallen).count();
+            let is_broken = fallen * MEN_IN_A_WAVE >= men * WAVE_BREAKS_AT;
+            let is_past = |man: &Fighter| man.spot.z > BEHIND_THE_LINE;
+            let leaves = |man: &&Fighter| {
+                let is_home = (man.goes_home || is_broken) && man.spot.z <= -EDGE;
+                man.role.is_soviet() && !man.fallen && (is_past(man) || is_home)
+            };
+            let who = |man: &Fighter| (man.person, man.spot);
+            let stay = before.fighters.iter().filter(|man| !leaves(man)).map(who);
+            proptest::prop_assert!(battle.fighters.iter().map(who).eq(stay));
+            let left = before.fighters.iter().filter(leaves);
+            let left: Vec<_> = left
+                .filter(|_| in_the_sector)
+                .map(|man| (man.person, man.spot, man.goes_home || is_broken))
+                .collect();
+            proptest::prop_assert_eq!(&battle.departed.men, &left);
+            let past = its.filter(|man| !man.fallen && is_past(man)).count();
+            proptest::prop_assert_eq!(battle.past_the_line, past);
+
+            let nobody_is_left = soviets(&battle).count() == 0;
+            let turns_back = is_broken || nobody_is_left;
+            proptest::prop_assert!(!turns_back || soviets(&battle).all(|man| man.goes_home));
+            let running = battle.tanks.iter().filter(|tank| tank.runs());
+            proptest::prop_assert!(running.clone().all(|tank| tank.returns() == turns_back));
+            let is_beaten = nobody_is_left && running.count() == 0;
+            proptest::prop_assert_eq!(battle.wave_fighting, !is_beaten);
+            proptest::prop_assert_eq!(events.contains(&Event::AttackBeaten), is_beaten);
+            let is_next = is_beaten && !in_the_sector && sent < WAVES;
+            let next = if is_next { (MEN_IN_A_WAVE, TANKS[sent]) } else { (men, tanks) };
+            proptest::prop_assert_eq!((battle.wave.men, battle.wave.tanks), next);
+        }
+
+        /// A man goes straight to where he wants to be, no further, and a wound in his leg slows him down.
+        #[test]
+        fn a_man_goes_straight_to_his_goal_and_more_slowly_with_a_wounded_leg(
+            (x, z) in (-50.0..50.0_f32, -50.0..50.0_f32),
+            pace in 0.01..5.0_f32,
+        ) {
+            let (start, goal) = (Spot::new(10.0, 10.0), Spot::new(x, z));
+            let goes = |leg: bool| {
+                let mut man = Fighter::new(Role::Finn(0), start, 0);
+                man.wounds.leg = leg;
+                man.move_towards(goal, pace);
+                let metres = man.spot.distance(start);
+                let left = man.spot.distance(goal);
+                assert!((metres + left - start.distance(goal)).abs() < 1e-3);
+                assert!(left < 1e-3 || man.heading == start.heading_to(goal));
+                (metres, left)
+            };
+            let ((metres, left), (wounded, _)) = (goes(false), goes(true));
+            proptest::prop_assert!((metres - pace.min(start.distance(goal))).abs() < 1e-3);
+            proptest::prop_assert!(wounded < metres || left < 1e-3 && wounded <= metres + 1e-3);
+        }
+
+        /// A man who joins the platoon is one more, and is where he comes from.
+        #[test]
+        fn a_man_joins_the_platoon_as_one_more(
+            (seed, squad) in (0..64_u64, 0..3_usize),
+            (x, z) in (-40.0..40.0_f32, 0.0..60.0_f32),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = quiet_platoon(random);
+            let before: Vec<Spot> = battle.fighters.iter().map(|man| man.spot).collect();
+            battle.man_joins(Role::Finn(squad), Spot::new(x, z), Morale::usual(50, 1.0), random);
+            let (new, others) = battle.fighters.split_last().expect("he is there");
+            proptest::prop_assert!(others.iter().map(|man| man.spot).eq(before));
+            proptest::prop_assert_eq!((new.role, new.spot), (Role::Finn(squad), Spot::new(x, z)));
+        }
+
+        /// Whoever attacks and is further on already has come closer by just as much, men and tanks alike,
+        /// and only those who are left still come.
+        #[test]
+        fn an_attack_that_has_gone_on_is_closer_and_only_those_who_are_left_come(
+            (seed, closer) in (0..64_u64, 1.0..60.0_f32),
+            (men, tanks) in (1..40_usize, 0..4_usize),
+            (men_lost, tanks_lost) in (0..40_usize, 0..4_usize),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(men, tanks, random);
+            battle.step(0, random);
+            let (left, tanks_left) = (men - men_lost.min(men), tanks - tanks_lost.min(tanks));
+            let before = battle.clone();
+            battle.has_gone_on((left, tanks_left), closer);
+            let spots = |battle: &Battle| -> Vec<Spot> {
+                let tanks = battle.tanks.iter().map(|tank| tank.spot);
+                soviets(battle).map(|man| man.spot).chain(tanks).collect()
+            };
+            let (now, all) = (spots(&battle), spots(&before));
+            proptest::prop_assert_eq!(now.len(), left + tanks_left);
+            proptest::prop_assert_eq!(battle.tanks.len(), tanks_left);
+            let stay = all[..left].iter().chain(&all[men..]);
+            for (now, before) in now.iter().zip(stay) {
+                proptest::prop_assert_eq!(*now, Spot::new(before.x, before.z + closer));
+            }
+            let was = soviets(&battle).map(|man| man.was);
+            proptest::prop_assert!(was.chain(battle.tanks.iter().map(|it| it.was)).eq(now));
+            let finns = |battle: &Battle| -> Vec<Spot> {
+                let all = battle.fighters.iter().filter(|man| !man.role.is_soviet());
+                all.map(|man| man.spot).collect()
+            };
+            proptest::prop_assert_eq!(finns(&battle), finns(&before));
+        }
+
+        /// Whoever the player is goes where they walk, more slowly if they crouch, and goes through the
+        /// country no faster than the platoon marches.
+        #[test]
+        fn the_player_goes_the_way_they_walk(
+            seed in 0..64_u64,
+            who in 0..20_usize,
+            way in 0.0..std::f32::consts::TAU,
+            march in proptest::option::of(0.5..1.5_f32),
+        ) {
+            let mut battle = quiet_platoon(&mut SeededRandom::new(seed));
+            battle.on_the_way = march.map(pace);
+            let walks = Spot::new(way.sin(), way.cos());
+            // The first after the Platoon Leader are the sergeant and the runners.
+            let who = if who == 0 { 0 } else { who + RUNNERS + 1 };
+            if who == 0 {
+                battle.walk(walks);
+            } else {
+                battle.fighters[who].by_hand = true;
+                battle.walk_by_hand = walks;
+            }
+            let goes = |crouches: bool| {
+                let mut battle = battle.clone();
+                battle.crouches = crouches;
+                battle.move_everyone(0);
+                let (now, was) = (battle.fighters[who].spot, battle.fighters[who].was);
+                Spot::new(now.x - was.x, now.z - was.z)
+            };
+            let (upright, crouching) = (goes(false), goes(true));
+            let far = |it: Spot| it.distance(Spot::new(0.0, 0.0));
+            let along = |it: Spot| it.x * way.sin() + it.z * way.cos();
+            for it in [upright, crouching] {
+                proptest::prop_assert!((along(it) - far(it)).abs() < 1e-3);
+            }
+            proptest::prop_assert!(0.0 < far(crouching) && far(crouching) < 0.9 * far(upright));
+            if let Some(march) = march {
+                proptest::prop_assert!((far(upright) - pace(march)).abs() < 1e-3);
+            }
+        }
+
+        /// The squad of a player who marches without the platoon can catch up with them, but doesn't leave
+        /// them behind. Every other squad goes as it would without that march.
+        #[test]
+        fn a_squad_keeps_up_with_the_player_who_leads_it_on_a_march(
+            (seed, led) in (0..64_u64, 0..3_usize),
+            strayed in proptest::collection::vec((20.0..40.0_f32, 20.0..40.0_f32), 60),
+            march in 0.5..1.5_f32,
+        ) {
+            let mut stays = quiet_platoon(&mut SeededRandom::new(seed));
+            stays.led = Some(led);
+            for (man, (x, z)) in stays.fighters[1..].iter_mut().zip(&strayed) {
+                man.spot = Spot::new(man.spot.x + x, man.spot.z + z);
+            }
+            let mut marches = stays.clone();
+            marches.marches_by_hand = Some(pace(march));
+            for battle in [&mut stays, &mut marches] {
+                battle.move_everyone(0);
+            }
+            for (man, other) in marches.fighters.iter().zip(&stays.fighters) {
+                let metres = man.spot.distance(man.was);
+                if man.role != Role::Finn(led) {
+                    proptest::prop_assert_eq!(man.spot, other.spot);
+                } else if !man.assists {
+                    proptest::prop_assert!(metres > pace(march) && metres < 2.0 * pace(march), "{metres}");
+                }
+            }
+        }
+
+        /// In an attack under fire every man either goes or covers the others from one knee, and they
+        /// change over. They go faster than on the march.
+        #[test]
+        fn men_who_attack_take_turns_to_go_and_to_cover(
+            (seed, bound) in (0..64_u64, 0..50_u64),
+            (x, away) in (-20.0..20.0_f32, 45.0..60.0_f32),
+        ) {
+            let mut battle = attackers_in_the_open(seed, 70.0);
+            battle.dark = None;
+            battle.tasks.fill(Task::Attack(Spot::new(x, LINE - away)));
+            for man in &mut battle.fighters {
+                man.drill.takes_turns = true;
+            }
+            let who_goes = |now: u64| -> Vec<bool> {
+                let mut battle = battle.clone();
+                battle.move_everyone(now);
+                let men = battle.fighters.iter().filter(|man| matches!(man.role, Role::Finn(_)));
+                men.map(|man| {
+                    let goes = man.spot != man.was;
+                    assert_eq!(man.stops, if goes { Stance::Up } else { Stance::Kneels });
+                    assert!(!goes || man.spot.distance(man.was) > MARCH);
+                    goes
+                })
+                .collect()
+            };
+            let (now, next) = (who_goes(bound * BOUND), who_goes((bound + 1) * BOUND));
+            proptest::prop_assert!(now.iter().any(|goes| *goes) && next.iter().any(|goes| *goes));
+            proptest::prop_assert!(now.iter().zip(&next).all(|(now, next)| now != next));
+        }
+
+        /// Everyone goes for his own place in the platoon, except for whoever runs or is led away to the
+        /// rear and whoever takes a Report there. The fallen stay where they are, and nobody else takes
+        /// their places.
+        #[test]
+        fn everyone_goes_to_his_own_place_or_to_the_rear(
+            seed in 0..64_u64,
+            does in proptest::collection::vec(0..9_u8, 60),
+            strayed in proptest::collection::vec((-20.0..20.0_f32, -20.0..20.0_f32), 60),
+            march in proptest::option::of(0.5..1.5_f32),
+            breath in 0.0..1.0_f32,
+        ) {
+            const FALLS: u8 = 0;
+            const FLED: u8 = 1;
+            const MURDERED: u8 = 2;
+            const REPORTS: u8 = 3;
+            const IS_THE_PLAYER: u8 = 4;
+            let mut battle = quiet_platoon(&mut SeededRandom::new(seed));
+            battle.on_the_way = march.map(pace);
+            for ((man, does), (x, z)) in battle.fighters[1..].iter_mut().zip(&does).zip(&strayed) {
+                man.spot = Spot::new(man.spot.x + x, man.spot.z + z);
+                man.breath = breath;
+                man.fallen = *does == FALLS;
+                man.flees = *does == FLED;
+                man.has_murdered = *does == MURDERED;
+                man.by_hand = *does == IS_THE_PLAYER && matches!(man.role, Role::Finn(_));
+                man.aside = x / 10.0;
+                man.errand = (*does == REPORTS).then_some(Errand {
+                    report: 0,
+                    killed: false,
+                    back_at: u64::MAX,
+                    gone: false,
+                });
+            }
+            let mut before = battle.clone();
+            battle.move_everyone(0);
+            // The others follow the Platoon Leader from where they are now.
+            before.fighters[0].spot = battle.fighters[0].spot;
+            let mut men_seen = vec![0; before.tasks.len()];
+            let mut runners = 0;
+            let everyone = battle.fighters.iter().zip(&before.fighters).skip(1).zip(&does);
+            for ((man, was), does) in everyone {
+                let place = match was.role {
+                    Role::Finn(squad) => {
+                        men_seen[squad] += 1;
+                        let post = before.post_of(squad, men_seen[squad] - 1);
+                        Spot::new(post.x + was.aside, post.z)
+                    }
+                    role => {
+                        let place = before.beside_the_leader(role, runners);
+                        runners += usize::from(role == Role::PlatoonRunner && !was.fallen);
+                        place
+                    }
+                };
+                proptest::prop_assert_eq!(man.was, was.spot);
+                let metres = man.spot.distance(was.spot);
+                if *does == FALLS {
+                    proptest::prop_assert_eq!(man.spot, was.spot);
+                    continue;
+                }
+                proptest::prop_assert!(metres <= pace(FASTEST));
+                // Nobody attacks, so nobody kneels to shoot.
+                proptest::prop_assert_eq!(man.stops, Stance::Up);
+                let runs = metres > TIRES_FROM + 1e-3 && march.is_none();
+                proptest::prop_assert!(!runs || man.breath <= was.breath);
+                // Whoever gets there may have run less far than he could.
+                let gets_there = metres > 0.0 && (was.assists || man.spot == place);
+                let walks = march.is_some() || metres < TIRES_FROM - 1e-3 && !gets_there;
+                proptest::prop_assert!(!walks || man.breath > was.breath);
+                match *does {
+                    FLED | MURDERED | REPORTS => {
+                        proptest::prop_assert_eq!(man.spot.x, was.spot.x);
+                        proptest::prop_assert!(man.spot.z > was.spot.z);
+                    }
+                    // The player doesn't walk.
+                    _ if was.by_hand => proptest::prop_assert_eq!(man.spot, was.spot),
+                    // He helps a machine gunner, and keeps beside him.
+                    _ if was.assists => {}
+                    _ => {
+                        let left = place.distance(was.spot) - place.distance(man.spot);
+                        proptest::prop_assert!((left - metres).abs() < 1e-3, "{left} {metres}");
+                        proptest::prop_assert!(metres > 0.0 || man.spot == place);
+                    }
+                }
+                // Whoever follows can catch up, but doesn't leave the others behind.
+                if let (Some(march), Role::Finn(_)) = (march, man.role)
+                    && !was.by_hand
+                    && !was.assists
+                    && *does > FLED
+                    && place.distance(was.spot) > 1.0
+                {
+                    proptest::prop_assert!(metres > pace(march) && metres < 2.0 * pace(march));
+                }
             }
         }
     }
