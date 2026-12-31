@@ -50,7 +50,7 @@ pub struct Job {
     pub due_at: u64,
     /// Whether he has been there and only has to come back.
     pub is_there: bool,
-    /// The charges he had when he was sent.
+    /// The charges he had a step ago.
     charges: u32,
 }
 
@@ -175,6 +175,7 @@ impl SoldierPost {
         let is_done = match job.kind {
             JobKind::HuntTank => {
                 let has_thrown = charges < job.charges;
+                job.charges = charges;
                 match battle.tank_from(job.to) {
                     Some(tank) => job.to = tank,
                     // Someone else has stopped it, so there is nothing left to do.
@@ -535,6 +536,7 @@ mod tests {
             mut battle in platoon(),
             standing in 0..=MOST,
             throws in any::<bool>(),
+            picks_up in 0..4_u32,
             is_wrecked in any::<bool>(),
             seed in any::<u64>(),
         ) {
@@ -543,13 +545,16 @@ mod tests {
             battle.tanks.push(tank);
             let mut post = sent_on(&mut battle, seed);
             post.relations.standing = standing;
+            // What he picks up on the way doesn't hide that he has thrown one.
+            player(&mut battle).charges += picks_up;
+            prop_assert!(step(&mut post, &mut battle, 1).is_empty());
             if throws {
                 player(&mut battle).charges -= 1;
             }
             if is_wrecked {
                 battle.tanks.clear();
             }
-            let news = step(&mut post, &mut battle, 1);
+            let news = step(&mut post, &mut battle, 2);
             let done = if throws { vec![SoldierNews::Done(JobKind::HuntTank)] } else { vec![] };
             prop_assert_eq!(news, done);
             prop_assert_eq!(post.day().done, usize::from(throws));

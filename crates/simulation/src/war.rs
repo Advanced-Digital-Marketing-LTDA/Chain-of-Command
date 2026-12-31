@@ -511,10 +511,11 @@ impl War {
         relations: Relations,
         before: Option<(Skills, f32)>,
     ) {
+        // He is theirs before anyone takes over the platoon, so that it isn't him.
+        self.battle.is_a_soldier(squad, number, before);
         if self.battle.leader().fallen {
             self.a_sergeant_takes_over();
         }
-        self.battle.is_a_soldier(squad, number, before);
         let soldier = SoldierPost::new(relations, self.steps, &mut self.random);
         (self.squad_post, self.soldier) = (None, Some(soldier));
         self.post = Post::Soldier;
