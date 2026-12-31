@@ -1,10 +1,11 @@
-//! The groups that cover the ground between the border and the main line. A Corps General has told them to
-//! delay the enemy: they make a stand at one line after the other, and go back before they are lost.
+//! The groups that cover the ground between the border and the main line. Their first Order is to delay the
+//! enemy: they make a stand at one line after the other, and go back before they are lost. They do so until
+//! the General of the division sends them somewhere else.
 
 use crate::points::{Side, StrategicPoint};
 use crate::terrain::Point;
 use crate::unit::Unit;
-use crate::{Land, Place, Sector, SectorCommand, Sighting};
+use crate::{Land, Place, Sector, Sighting};
 
 /// Whatever lies this far before the main line, in metres, belongs to the ground that is covered.
 const BEFORE_THE_LINE: f32 = 1_000.0;
@@ -45,8 +46,7 @@ impl Land {
 }
 
 impl Unit {
-    /// Whether it covers the ground before the main line, and the General of the division can't command
-    /// it.
+    /// Whether it still goes from stand to stand before the main line. An Order to go anywhere ends that.
     pub fn is_covering(&self) -> bool {
         !self.stands.is_empty()
     }
@@ -105,26 +105,6 @@ impl Sector {
         !self.army.tactics.keeps_tanks_with_infantry
             && !self.land.lies_before_the_line(target.into())
     }
-
-    /// Whether this is for companies that the division doesn't command.
-    pub(crate) fn is_for_the_corps(&self, command: SectorCommand) -> bool {
-        let covers = |unit: usize| self.units[unit].is_covering();
-        match command {
-            SectorCommand::Order { unit, .. }
-            | SectorCommand::RemoveCommander(unit)
-            | SectorCommand::ExecuteCommander(unit)
-            | SectorCommand::SendEngineers(unit)
-            | SectorCommand::SendRadio(unit, _)
-            | SectorCommand::Prioritise(unit, _) => covers(unit),
-            SectorCommand::OrderBattalion { battalion, .. } => {
-                Self::companies_of(battalion).any(covers)
-            }
-            SectorCommand::OrderRegiment { .. }
-            | SectorCommand::OrderTanks { .. }
-            | SectorCommand::Shell(_)
-            | SectorCommand::Surrender => false,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -133,7 +113,7 @@ mod tests {
 
     use super::*;
     use crate::day::NOON;
-    use crate::{Group, Priority, RadioHelp, Task};
+    use crate::{Group, SectorCommand, Task};
 
     /// A division with a covering group, on the first day.
     fn a_division() -> impl Strategy<Value = Sector> {
@@ -231,35 +211,56 @@ mod tests {
         }
 
         #[test]
-        fn the_general_of_the_division_commands_only_companies_of_their_own(
-            sector in a_division(), which in any::<prop::sample::Index>(), kind in 0..6_usize,
+        fn the_general_of_the_division_commands_the_covering_groups_too(
+            sector in a_division(), which in any::<prop::sample::Index>(),
+            point in any::<prop::sample::Index>(), kind in 0..4_usize,
         ) {
-            let command = |unit: usize| match kind {
-                0 => SectorCommand::Order {
-                    unit,
-                    task: Task::Attack(sector.land.points[0].place),
-                },
-                1 => SectorCommand::RemoveCommander(unit),
-                2 => SectorCommand::ExecuteCommander(unit),
-                3 => SectorCommand::SendEngineers(unit),
-                4 => SectorCommand::SendRadio(unit, RadioHelp::Radio),
-                _ => SectorCommand::Prioritise(unit, Priority::High),
+            let place = point.get(&sector.land.points).place;
+            let task = match kind {
+                0 => Task::Attack(place),
+                1 => Task::Defend(place),
+                2 => Task::WithdrawTo(place),
+                _ => Task::Patrol(place),
             };
+            let unit = *which.get(&who_covers(&sector));
+            let mut sector = sector;
+            sector.army.groups.clear();
+            sector.command(SectorCommand::Order { unit, task });
+            let ordered = sector.units[unit].dispatches().orders().last().copied().expect("it was written");
+            prop_assert_eq!(ordered.task, task);
+            // It goes on as before until the Order is there.
+            prop_assert!(sector.units[unit].is_covering());
+            let others = who_covers(&sector);
+            sector.units[unit].does(task, sector.steps);
+            // A Patrol is only a few men, and the company stays.
+            prop_assert_eq!(sector.units[unit].is_covering(), kind == 3);
+            let is_another = |it: &usize| *it != unit;
+            let left: Vec<usize> = who_covers(&sector).into_iter().filter(is_another).collect();
+            prop_assert_eq!(left, others.into_iter().filter(is_another).collect::<Vec<_>>());
+        }
+
+        #[test]
+        fn one_order_reaches_everyone_in_a_regiment_or_in_the_covering_group_and_nobody_else(
+            sector in a_division(), regiment in any::<prop::sample::Index>(),
+            point in any::<prop::sample::Index>(),
+        ) {
             let covers = who_covers(&sector);
-            let its_own = |unit: &usize| !covers.contains(unit);
-            let its_own: Vec<usize> = (0..sector.units.len()).filter(its_own).collect();
-            let after = |unit: usize| {
-                let mut after = sector.clone();
-                after.command(command(unit));
-                after
-            };
-            // An Order for nobody wakes the General up, too.
-            let mut same = sector.clone();
-            same.command(SectorCommand::Prioritise(covers[0], Priority::Normal));
-            prop_assert!(after(*which.get(&covers)) == same);
-            prop_assert_eq!(sector.is_for_the_corps(command(*which.get(&its_own))), false);
-            // Sending engineers or a radio does nothing for a company that lacks nothing.
-            prop_assert!((3..5).contains(&kind) || after(*which.get(&its_own)) != same);
+            let regiments = sector.land.setting().regiments().len();
+            let regiment = regiment.index(regiments + 1);
+            let place = point.get(&sector.land.points).place;
+            let before = sector.clone();
+            let mut sector = sector;
+            let task = Task::Defend(place);
+            sector.command(SectorCommand::OrderRegiment { regiment, task });
+            for unit in 0..sector.units.len() {
+                let is_new = sector.units[unit].dispatches() != before.units[unit].dispatches();
+                let is_meant = if regiment == regiments {
+                    covers.contains(&unit)
+                } else {
+                    unit / (crate::sector::REGIMENT * crate::sector::BATTALION) == regiment && !covers.contains(&unit)
+                };
+                prop_assert_eq!(is_new, is_meant, "{}", unit);
+            }
         }
 
         #[test]

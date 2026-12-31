@@ -21,12 +21,13 @@ The War starts on 30 November 1939 with every Finnish division on the Isthmus, e
 
 ## Covering groups
 
-They stand between the border and the main line and delay the Soviets. A Corps General commands them, so the Division General can't.
+They stand between the border and the main line and delay the Soviets. The Division General commands them like any other company.
 
 - **Lines:** each company makes a stand at one line after the other, up to five of them.
 - **Going back:** a company goes to its next line once it sees twice as many enemies as it has men, or once the Soviets hold a place behind it. A tank counts as ten men. No date makes it go.
 - **How far aside that place can be:** 10 km, and as much more as it is behind the company.
 - **Mines:** they have mined the roads. Soviets who march on a place before the main line that the Finns still hold go at 35% of their pace.
+- **Orders:** a company goes from line to line until the general sends it anywhere else. From then on it only does what it is ordered to. One Order can go to the whole group. An AI general leaves them to delay.
 - **At the end** a company goes behind the main line and belongs to the division from then on.
 
 ## On the march

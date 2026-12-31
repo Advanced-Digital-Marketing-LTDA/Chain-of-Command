@@ -529,9 +529,6 @@ impl Sector {
         self.quiet_until = 0;
         let now = self.steps;
         let has_an_effect = self.ending.is_none() && self.has_an_effect(command);
-        if self.is_for_the_corps(command) {
-            return;
-        }
         match command {
             // Punishing can wait until the day is over.
             SectorCommand::RemoveCommander(unit) => self.punish(unit, Punishment::Removal),
@@ -542,8 +539,7 @@ impl Sector {
                 self.orders_together(&[battalion], task);
             }
             SectorCommand::OrderRegiment { regiment, task } => {
-                let battalions = regiment * REGIMENT..(regiment + 1) * REGIMENT;
-                let battalions: Vec<usize> = battalions.collect();
+                let battalions = self.battalions_of(regiment);
                 self.orders_together(&battalions, task);
             }
             SectorCommand::Shell(at) => self.shell(at),
@@ -574,6 +570,19 @@ impl Sector {
                 self.end_the_day();
             }
         }
+    }
+
+    /// The battalions of a regiment. After the last regiment comes the group that covers the main line, however
+    /// many it has.
+    fn battalions_of(&self, regiment: usize) -> Vec<usize> {
+        let first = regiment * REGIMENT;
+        let covers = regiment == self.land.setting().regiments().len();
+        let last = if covers {
+            self.units.len() / BATTALION
+        } else {
+            first + REGIMENT
+        };
+        (first..last).collect()
     }
 
     pub(crate) fn companies_of(battalion: usize) -> Range<usize> {
@@ -1898,7 +1907,7 @@ impl Sector {
                 continue;
             }
             let (chance, before) = (chance(group), group.men);
-            let has_had_enough = group.is_shelled(chance, &mut self.random);
+            let has_had_enough = group.is_shelled(chance, self.steps, &mut self.random);
             let fallen = before - group.men;
             self.soviets_fall(index, fallen);
             self.group_fares(index, &[fires]);
@@ -1930,6 +1939,7 @@ impl Sector {
             return;
         }
         group.has_left(group.men - 1, group.tanks);
+        group.is_under_fire(self.steps);
         group.gaps.push(hit.place);
         let (fights, is_spent) = (group.fights, group.is_spent());
         let has_had_enough = !fights && is_spent && !group.is_retreating();

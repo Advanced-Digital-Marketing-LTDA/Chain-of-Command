@@ -15,6 +15,9 @@ pub(crate) const START: i32 = 50;
 const HESITATES_BELOW: i32 = 40;
 /// Below this much Trust, squads refuse some commands.
 const DISOBEYS_BELOW: i32 = 30;
+/// How much less than the leader before him the squads trust whoever takes over. A leader whom they
+/// trusted less than anyone they don't know is no reason to trust the next one less.
+const TRUSTS_THE_NEXT_LESS: i32 = 10;
 /// Below this much Trust, a Platoon Leader refuses some Orders.
 const REFUSES_BELOW: i32 = 45;
 /// From this much Fear on, nobody refuses.
@@ -310,11 +313,12 @@ impl Relations {
         }
     }
 
-    /// The same superior, for someone whom nobody trusts yet.
-    pub(crate) fn starting_over(self) -> Self {
+    /// The same superior, for someone who takes over from a leader whom the squads trusted this much. They
+    /// give him the benefit of the doubt, but Headquarters doesn't.
+    pub(crate) fn starting_over(self, trusted: i32) -> Self {
         Self {
             standing: 0,
-            trust: 0,
+            trust: trusted.max(START) - TRUSTS_THE_NEXT_LESS,
             has_to_earn_it: true,
             ..self.of_a_replacement()
         }
@@ -728,7 +732,7 @@ mod tests {
         }
 
         #[test]
-        fn replacements_are_unknown_and_know_what_everyone_knows(before in regard(), they in relations()) {
+        fn replacements_are_unknown_and_know_what_everyone_knows(before in regard(), they in relations(), trusted in 0..=MOST) {
             let next = before.of_a_replacement();
             prop_assert_eq!(next, Regard { standing: START, ..before });
             prop_assert_eq!(they.regard(), Regard::new(they.trust, they.fear));
@@ -736,8 +740,11 @@ mod tests {
 
             let new = Relations { standing: START, trust: START, fear: 0, punishment: None, has_to_earn_it: false, ..they };
             prop_assert_eq!(they.of_a_replacement(), new);
-            let nobody = Relations { standing: 0, trust: 0, has_to_earn_it: true, ..new };
-            prop_assert_eq!(they.starting_over(), nobody);
+            let next = they.starting_over(trusted);
+            prop_assert_eq!(next, Relations { standing: 0, trust: next.trust, has_to_earn_it: true, ..new });
+            prop_assert_eq!(next.trust, (trusted - TRUSTS_THE_NEXT_LESS).max(START - TRUSTS_THE_NEXT_LESS));
+            // No squad refuses someone only because he is new.
+            prop_assert_eq!(next.squad_disobeys(), 0.0);
         }
 
         #[test]

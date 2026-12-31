@@ -245,6 +245,7 @@ What happens to them is noted for that one.
 - `fell_today`
 - `follows`
 - `guns_heard`
+- `shot_at`
 - `is_lined_up`
 - `met`
 - `neighbours[].attacks`
@@ -423,6 +424,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].was.z`
 - `war.battle.fighters[].wounds.arm`
 - `war.battle.fighters[].wounds.bandaged_at`
+- `war.battle.fighters[].wounds.hit_by`
 - `war.battle.fighters[].wounds.hits`
 - `war.battle.fighters[].wounds.leg`
 - `war.battle.holds_fire`
@@ -447,6 +449,10 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.tanks[].goal.x`
 - `war.battle.tanks[].goal.z`
 - `war.battle.tanks[].gun_ready_at`
+- `war.battle.tanks[].has_the_range_of`
+- `war.battle.tanks[].has_the_range_of.x`
+- `war.battle.tanks[].has_the_range_of.z`
+- `war.battle.tanks[].on_guard_until`
 - `war.battle.tanks[].heading`
 - `war.battle.tanks[].hull_gun_ready_at`
 - `war.battle.tanks[].model`
@@ -470,6 +476,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `sector.army.groups[].fights`
 - `sector.army.groups[].has_a_barrage`
 - `sector.army.groups[].is_busy`
+- `sector.army.groups[].shot_at`
 - `sector.lost_bunkers`
 - `sector.lost_bunkers[][]`
 - `sector.lost_bunkers[][].east`
