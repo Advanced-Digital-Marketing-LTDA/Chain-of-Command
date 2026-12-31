@@ -94,9 +94,9 @@ impl Sector {
         };
         let moves = |at: Point| {
             let away = self.land.away_from_the_line(at);
-            let lines = self.land.lines().into_iter();
+            let mut lines = self.land.lines().into_iter();
             let is_closer = |other: Land| other.away_from_the_line(at) < away;
-            lines.map(is_closer).any(|it| it) && !is_needed(at)
+            lines.any(is_closer) && !is_needed(at)
         };
         let guns = self.tank_guns.iter().enumerate();
         let left = guns.filter(|(_, (at, gun))| !gun.lost && moves(*at));

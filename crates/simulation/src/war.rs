@@ -1681,6 +1681,8 @@ impl War {
         );
         let had_radio = self.radio_works();
         if reserve {
+            // Whatever has changed before isn't because of them.
+            self.squads_fare(&[]);
             self.reserve_came = self.battle.reserve_arrives(&mut self.random);
             let men = self.reserve_came;
             let id = self.help_is_there(Thing::Reserve, What::IsSupplied { men });
@@ -1930,6 +1932,8 @@ impl War {
 
     /// New men have come on a truck.
     pub(crate) fn new_men_arrive(&mut self, men: usize) {
+        // Whatever has changed before isn't because of them.
+        self.squads_fare(&[]);
         self.battle.new_men_arrive(men, &mut self.random);
         self.dispatches.men_join(men);
         let id = self.help_is_there(Thing::NewMen, What::IsSupplied { men });

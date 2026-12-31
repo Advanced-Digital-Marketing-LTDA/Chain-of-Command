@@ -27,7 +27,7 @@ use crate::{
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
 /// The player notices shells that burst this close to them, and bullets that are meant for someone this
-/// close. It is news once nobody has shot at them for this long.
+/// close to them or to a man of their squad. It is news once nobody has shot at them for this long.
 const SHELLS_CLOSE: f32 = 60.0;
 const BULLETS_CLOSE: f32 = 15.0;
 const QUIET_FOR: u64 = steps_in(60);
@@ -1232,21 +1232,30 @@ impl Front {
         }
     }
 
-    /// Whether Soviets outside the player's own fight have just fired at someone close to the player.
+    /// Whether Soviets outside the player's own fight have just fired at someone close to the player or
+    /// their squad.
     fn is_shot_at(&self) -> bool {
         let now = self.sector.steps();
         let here = self.player_at();
+        let battle = self.war.battle();
+        let squad = battle.players_squad().into_iter();
+        let squad = squad.flat_map(|squad| battle.men_of(squad));
+        let squad = squad.map(|man| &battle.fighters()[man]);
+        let squad = squad.filter(|man| !man.fallen);
+        let squad: Vec<_> = squad.map(|man| self.site().point(man.spot)).collect();
         let bands = self.bands.iter().map(|it| (it.battle(), it.site()));
         let neighbours = self.neighbours.iter().map(|it| (it.battle(), it.site()));
         bands.chain(neighbours).any(|(battle, site)| {
             let mut new = battle.shots().iter().filter(|shot| shot.at == now);
             new.any(|shot| {
-                let close = if shot.weapon == crate::Weapon::Cannon {
-                    SHELLS_CLOSE
+                let to = site.point(shot.to);
+                let is_close = if shot.weapon == crate::Weapon::Cannon {
+                    to.distance(here) <= SHELLS_CLOSE
                 } else {
-                    BULLETS_CLOSE
+                    let mut men = squad.iter().chain([&here]);
+                    men.any(|man| to.distance(*man) <= BULLETS_CLOSE)
                 };
-                site.point(shot.to).distance(here) <= close && battle.is_from_a_soviet(shot)
+                is_close && battle.is_from_a_soviet(shot)
             })
         })
     }

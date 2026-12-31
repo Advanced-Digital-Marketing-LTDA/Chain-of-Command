@@ -544,7 +544,8 @@ impl Sector {
 
     /// Their commander has a plan for the day. Some go home, others come, and everyone else goes on.
     pub(crate) fn soviets_have_a_plan(&mut self, before: &[(Move, Place, Option<usize>)]) {
-        let because = self.trace.why_all([Thing::Day, Thing::Plan]);
+        let mut because = self.trace.why_all([Thing::Day, Thing::Plan]);
+        because.extend(self.trace.is_over(Thing::SovietDirective));
         let plan = self.happens(Who::SovietCommander, What::Plans, because);
         self.trace.is_because(Thing::Plan, [plan]);
         for group in 0..self.army.groups.len() {

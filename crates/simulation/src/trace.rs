@@ -378,6 +378,8 @@ pub(crate) enum Thing {
     CutOff(usize),
     /// What the Soviet commander goes by.
     Plan,
+    /// What the generals above the Soviet commander have ordered and sent since their last plan.
+    SovietDirective,
     /// Why a squad runs.
     Running(Who),
 }

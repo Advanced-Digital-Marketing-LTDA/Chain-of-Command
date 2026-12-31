@@ -173,7 +173,7 @@ fn plans(all: &[Situation]) -> Vec<(Goal, Reason)> {
             let in_need = all.iter().filter(|other| other.pressure >= TOO_STRONG);
             let in_need = in_need.filter_map(|other| {
                 let away = other.middle.distance(it.middle);
-                Some((other.lost?, away)).filter(|_| away <= HELPS_WITHIN)
+                (away <= HELPS_WITHIN).then_some((other.lost?, away))
             });
             if let Some((place, _)) = in_need.min_by(|(_, a), (_, b)| a.total_cmp(b)) {
                 plans[number] = (Goal::Attack(place), Reason::HelpsANeighbour);
@@ -267,7 +267,7 @@ impl Sector {
         self.army.effort = effort;
         let because = self.trace.why(Thing::Plan);
         let id = self.happens(Who::SovietCommander, What::IsToldTo(effort), because);
-        self.trace.is_also_because(Thing::Plan, id);
+        self.trace.is_also_because(Thing::SovietDirective, id);
     }
 
     /// This part of those who wait behind the front, and of their tanks, leaves for another division.
@@ -285,7 +285,7 @@ impl Sector {
         self.army.arrive(men, tanks);
         let because = self.trace.why(Thing::Plan);
         let id = self.happens(Who::SovietCommander, What::GetsMen(men), because);
-        self.trace.is_also_because(Thing::Plan, id);
+        self.trace.is_also_because(Thing::SovietDirective, id);
     }
 }
 

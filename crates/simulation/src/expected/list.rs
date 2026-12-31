@@ -530,6 +530,9 @@ pub(super) static LINKS: &[Expected] = links![
     SovietCommander: "makes a plan" (is!(What::Plans)) => SovietCommander: "is told what to do" (is!(What::IsToldTo(_)));
     SovietCommander: "makes a plan" (is!(What::Plans)) => SovietCommander: "sends men to another division" (is!(What::SendsMenAway(_)));
     SovietCommander: "makes a plan" (is!(What::Plans)) => SovietCommander: "gets men from another division" (is!(What::GetsMen(_)));
+    Platoon: "beats off an attack" (is!(What::FightEnds(FightResult::Won))) => SovietCommander: "is told what to do" (is!(What::IsToldTo(_)));
+    Platoon: "beats off an attack" (is!(What::FightEnds(FightResult::Won))) => SovietCommander: "sends men to another division" (is!(What::SendsMenAway(_)));
+    Platoon: "beats off an attack" (is!(What::FightEnds(FightResult::Won))) => SovietCommander: "gets men from another division" (is!(What::GetsMen(_)));
     SovietCommander: "is told what to do" (is!(What::IsToldTo(_))) => SovietCommander: "makes a plan" (is!(What::Plans));
     SovietCommander: "gets men from another division" (is!(What::GetsMen(_))) => SovietCommander: "makes a plan" (is!(What::Plans));
 ];

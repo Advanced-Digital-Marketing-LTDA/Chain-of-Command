@@ -703,6 +703,31 @@ mod tests {
             prop_assert!(!is_told || (told(&war).contains(&id) && event.causes == [why]));
         }
 
+        /// New men are why squads get as many men as have come, and for nothing that was so before.
+        #[test]
+        fn squads_change_by_new_men_only_as_much_as_there_are_new_men(
+            seed in 0..64_u64, fallen in proptest::collection::vec(0..4_usize, 4), men in 1..10_usize,
+        ) {
+            let mut front = crate::Front::new(seed);
+            let war = &mut front.war;
+            war.squads_fare(&[]);
+            for (squad, fallen) in fallen.into_iter().enumerate() {
+                let its = war.battle.fighters.iter_mut();
+                let its = its.filter(|man| man.role == Role::Finn(squad) && !man.fallen);
+                its.take(fallen).for_each(|man| man.fallen = true);
+            }
+            war.new_men_arrive(men);
+            let came = events(war, |it| matches!(it, What::IsSupplied { .. }));
+            let gets = war.trace.all().filter(|(_, it)| it.causes.contains(&came[0]));
+            let gets = gets.map(|(_, it)| match it.what {
+                What::Fares { men, .. } => men,
+                _ => 0,
+            });
+            let gets: Vec<_> = gets.collect();
+            prop_assert!(gets.iter().all(|men| *men > 0), "{:?}", gets);
+            prop_assert_eq!(gets.iter().sum::<i32>(), men as i32);
+        }
+
         /// Whoever leads a squad answers for it if it runs, and for no other.
         #[test]
         fn squad_leaders_answer_for_their_own_squad(
