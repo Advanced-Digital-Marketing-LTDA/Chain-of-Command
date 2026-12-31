@@ -303,7 +303,7 @@ proptest! {
     /// In one go and in many short ones.
     #[test]
     fn nobody_goes_straight_through_a_tree(
-        at in places(), from in bearings(), away in 10i32..45, tenths in 1i32..40,
+        at in places(), from in bearings(), away in 10i32..80, tenths in 1i32..60,
     ) {
         let Some(trunk) = isthmus().trunks_around(at).first().copied() else {
             return Ok(());

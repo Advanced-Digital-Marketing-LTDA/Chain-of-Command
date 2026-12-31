@@ -1,5 +1,6 @@
 //! Someone who walks over the Isthmus on skis, by hand or along a way.
 
+use crate::land::CELL;
 use crate::{Isthmus, Place, Point, Site, Tree};
 
 /// Where the walker is, in metres. A step of a slow walk is smaller than what an `f32` can tell apart this
@@ -21,6 +22,8 @@ const HOUSE: f32 = 5.0;
 const BUNKER: f32 = 3.5;
 /// The same for the trunk of a tree. Someone who follows a way finds their own way between the trees.
 const TRUNK: f32 = 0.7;
+/// Without a tree in the squares around someone, none is in the way for so many metres.
+const CLEAR: f32 = CELL as f32 - TRUNK;
 
 impl Walk {
     pub fn from(at: Point) -> Self {
@@ -67,7 +70,11 @@ impl Walk {
         while left > 0.0 {
             let trunks = Isthmus::get().trunks_around(self.at());
             // In short steps between trees, or one could pass a trunk without coming near it.
-            let longest = if trunks.is_empty() { STEP } else { TRUNK / 2.0 };
+            let longest = if trunks.is_empty() {
+                CLEAR
+            } else {
+                TRUNK / 2.0
+            };
             left -= self.steps(bearing, left, longest);
             for trunk in trunks {
                 self.stays_outside(trunk, TRUNK);
@@ -219,7 +226,7 @@ mod tests {
                 && isthmus.trunks_around(walk.at()).is_empty();
             walk.goes((degrees as f32).to_radians(), seconds);
             // On one kind of ground, with nothing in the way.
-            if is_free && far < f64::from(STEP) {
+            if is_free && far < f64::from(CLEAR) {
                 let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
                 let [now_east, now_north] = walk.east_and_north();
                 let off = (now_east - east - sin * far).hypot(now_north - north - cos * far);
@@ -241,6 +248,24 @@ mod tests {
             let there = away.max(f64::from(reach));
             let off = (walk.east - east - sin * there).hypot(walk.north - north - cos * there);
             prop_assert!(off < 0.001, "{off}");
+        }
+
+        /// So nobody passes a tree in a step that they take because they see none.
+        #[test]
+        fn every_tree_that_a_step_could_pass_is_seen(
+            east in 100..Isthmus::WIDTH - 100, north in 100..Isthmus::DEPTH - 100, tenths in (0..10, 0..10),
+        ) {
+            let isthmus = Isthmus::get();
+            let at = Point {
+                east: east as f32 + tenths.0 as f32 / 10.0,
+                north: north as f32 + tenths.1 as f32 / 10.0,
+            };
+            let corner = Place { east: east / CELL * CELL - 5 * CELL, north: north / CELL * CELL - 5 * CELL };
+            let seen = isthmus.trunks_around(at);
+            for tree in isthmus.trees(corner, 11 * CELL) {
+                let trunk = Point { east: -tree.x, north: tree.z };
+                prop_assert!(trunk.distance(at) >= CLEAR + TRUNK || seen.contains(&trunk));
+            }
         }
     }
 }
