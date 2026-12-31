@@ -477,6 +477,30 @@ mod tests {
         sector
     }
 
+    /// The time, and this gun as ready then as it was at noon.
+    fn by_day_or_night(gun: TankGun, is_night: bool) -> (u64, TankGun) {
+        let now = if is_night { 2 } else { NOON };
+        let ready_at = now + gun.ready_at - NOON;
+        (now, TankGun { ready_at, ..gun })
+    }
+
+    /// Whether it has used just one shell of each kind. More than one is a mistake.
+    fn has_used(before: &TankGun, after: &TankGun) -> (bool, bool) {
+        let [shot, shelled] = [
+            before.armor_piercing - after.armor_piercing,
+            before.high_explosive - after.high_explosive,
+        ];
+        assert!(shot <= 1 && shelled <= 1, "{shot} {shelled}");
+        (shot == 1, shelled == 1)
+    }
+
+    /// Nobody is at the guns.
+    fn left_alone() -> (Sector, [Point; 2]) {
+        let sector = sector(0, &[], NOON);
+        let places = [0, 1].map(|gun| sector.tank_guns[gun].0);
+        (sector, places)
+    }
+
     fn stock(gun: &TankGun) -> (u32, u32) {
         (gun.armor_piercing, gun.high_explosive)
     }
@@ -528,8 +552,7 @@ mod tests {
             (crew_away, fallen, by_hand) in (about(CREWED_WITHIN), rarely(), rarely()),
             finn in prop::option::of((about(TOO_CLOSE), rarely())),
         ) {
-            let now = if is_night { 2 } else { NOON };
-            let gun = TankGun { ready_at: now + gun.ready_at - NOON, ..gun };
+            let (now, gun) = by_day_or_night(gun, is_night);
             let ahead = |metres: f32| Spot::new(TankGun::SPOT.x, TankGun::SPOT.z - metres);
             let mut crew = Fighter::new(Role::Finn(0), Spot::new(TankGun::SPOT.x - crew_away, TankGun::SPOT.z), 0);
             (crew.fallen, crew.by_hand) = (fallen, by_hand);
@@ -568,8 +591,7 @@ mod tests {
             let after = battle.works.tank_gun.unwrap();
             let shoots = can_fire && nearest.is_some() && gun.armor_piercing > 0;
             let shells = can_fire && shelled.is_some() && gun.high_explosive > 0;
-            let used = (gun.armor_piercing - after.armor_piercing, gun.high_explosive - after.high_explosive);
-            prop_assert_eq!(used, (u32::from(shoots), u32::from(shells)));
+            prop_assert_eq!(has_used(&gun, &after), (shoots, shells));
             prop_assert_eq!(battle.shots.len(), usize::from(shoots || shells));
             if !shoots && !shells {
                 prop_assert_eq!(battle, before);
@@ -665,8 +687,7 @@ mod tests {
             groups in prop::collection::vec((prop_oneof![1 => Just(0), 2 => 1..60_usize], prop_oneof![2 => Just(0), 1 => 1..6_usize],
                 prop_oneof![2 => about(TAKEN_WITHIN), 1 => about(200.0), 1 => about(500.0)]), 0..4),
         ) {
-            let now = if is_night { 2 } else { NOON };
-            let gun = TankGun { ready_at: now + gun.ready_at - NOON, ..gun };
+            let (now, gun) = by_day_or_night(gun, is_night);
             let mut sector = sector(men, &groups, now);
             let at = sector.tank_guns[0].0;
             sector.tank_guns.truncate(1);
@@ -700,8 +721,7 @@ mod tests {
             let after = sector.tank_guns[0].1;
             let shoots = fires && tank.is_some() && gun.armor_piercing > 0;
             let shells = fires && tank.is_none() && on_foot.is_some() && gun.high_explosive > 0;
-            let used = (gun.armor_piercing - after.armor_piercing, gun.high_explosive - after.high_explosive);
-            prop_assert_eq!(used, (u32::from(shoots), u32::from(shells)));
+            prop_assert_eq!(has_used(&gun, &after), (shoots, shells));
             prop_assert_eq!(sector.far_shells.len(), usize::from(shoots || shells));
             if shoots || shells {
                 prop_assert_eq!(after.ready_at, now + RELOAD);
@@ -773,8 +793,7 @@ mod tests {
             guns in prop::array::uniform2(gun()), unit in prop_oneof![2 => Just(CREW.0), 1 => 0..3_usize], men in prop_oneof![1 => Just(0), 4 => 1..40_usize],
             by in 0..2_usize, away in prop_oneof![2 => Just(0.0), 1 => Just(PART_OF_A_TRENCH), 1 => about(PART_OF_A_TRENCH)], shells in quarters(0, 300),
         ) {
-            let mut sector = sector(0, &[], NOON);
-            let places = [0, 1].map(|gun| sector.tank_guns[gun].0);
+            let (mut sector, places) = left_alone();
             for (place, gun) in sector.tank_guns.iter_mut().zip(guns) {
                 place.1 = gun;
             }
@@ -809,8 +828,8 @@ mod tests {
         fn everyone_hears_only_at_midnight_which_guns_are_lost(
             days in prop::collection::vec((0..2_usize, any::<bool>(), any::<bool>()), 0..8),
         ) {
-            let mut sector = sector(0, &[], NOON);
-            let places = [0, 1].map(|gun| Place::from(sector.tank_guns[gun].0));
+            let (mut sector, places) = left_alone();
+            let places = places.map(Place::from);
             let (mut is_lost, mut is_known) = ([false; 2], [false; 2]);
             for (gun, falls, is_midnight) in days {
                 is_lost[gun] |= falls;
