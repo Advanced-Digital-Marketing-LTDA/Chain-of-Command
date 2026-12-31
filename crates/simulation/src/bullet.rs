@@ -732,6 +732,33 @@ mod tests {
         }
     }
 
+    /// A Soviet of another fight who stands there.
+    fn one_man(at: Point) -> Formation {
+        Formation {
+            side: Side::Soviets,
+            number: 0,
+            men: 1,
+            tanks: 0,
+            at,
+            faces: 0.0,
+            in_a_trench: false,
+            tanks_ahead: 0.0,
+            wire: None,
+            bunkers: 0,
+            fights: None,
+            shoots: false,
+            lies_down: false,
+            runs_back: false,
+            gaps: Vec::new(),
+            stand: vec![Standing {
+                place: 0,
+                at,
+                stance: Stance::Up,
+            }],
+            tanks_stand: Vec::new(),
+        }
+    }
+
     /// Nobody but these men, who stand in the open, each so far away in this direction.
     fn field(men: &[(bool, f32, f32)]) -> Battle {
         let mut battle = alone();
@@ -838,6 +865,56 @@ mod tests {
         }
 
         #[test]
+        fn whoever_runs_through_a_bullet_between_two_steps_is_hit_and_whoever_was_already_past_it_is_not(
+            load in any_load(),
+            metres in 10.0..90.0_f32,
+            (runs, share) in (0.1..3.0_f32, 0.0..3.0_f32),
+        ) {
+            prop_assume!((share - 1.0).abs() > 0.05);
+            let mut battle = field(&[(true, metres, 0.0)]);
+            let spot = battle.fighters[1].spot;
+            // He has come this far towards whoever fires.
+            battle.fighters[1].was = Spot::new(spot.x, spot.z - runs);
+            let bullet = Bullet {
+                line: at_the_belt(metres, load),
+                aim: Aim::ByEye,
+                by: muzzle(load, false).by,
+                fired_at: 0,
+            };
+            let from = metres + runs * share;
+            let met = battle.first_on(&bullet, (from, from + 5.0));
+            prop_assert_eq!(matches!(met, Some((Struck::Fighter(1, _), _))), share < 1.0);
+        }
+
+        #[test]
+        fn the_player_hits_men_of_other_fights_less_often_when_they_lie_down_or_are_further_away(
+            seed: u64, near in 30.0..50.0_f32, further in 40.0..60.0_f32,
+        ) {
+            const SHOTS: usize = 1_000;
+            let hits = |metres: f32, lies_down: bool| {
+                let at = Point { east: 2_000.0, north: 2_000.0 };
+                let site = Site::in_the_country(Land::summa(), at, 0.0);
+                let mut battle = field(&[]);
+                battle.works = Works::on(site);
+                battle.fighters[0].fallen = false;
+                (battle.fighters[0].spot, battle.fighters[0].was) = (FROM, FROM);
+                let aim = Spot::new(FROM.x, FROM.z - metres);
+                let group = Formation { lies_down, ..one_man(site.point(aim)) };
+                let random = &mut SeededRandom::new(seed);
+                for _ in 0..SHOTS {
+                    battle.fighters[0].ready_at = 0;
+                    battle.fighters[0].kit.is_supplied();
+                    battle.player_shoots(aim, std::slice::from_ref(&group), 1, random);
+                }
+                assert_eq!(battle.bullets.len(), SHOTS);
+                battle.bullets.iter().filter(|it| matches!(it.aim, Aim::At(_))).count()
+            };
+            let stands = hits(near, false);
+            prop_assert!(stands > hits(near, true));
+            prop_assert!(stands > hits(near + further, false));
+        }
+
+        #[test]
         fn nobody_fires_while_one_of_his_own_is_in_the_way(
             load in any_load(),
             is_soviet in any::<bool>(),
@@ -862,6 +939,32 @@ mod tests {
             battle.crossfire.strangers = vec![Stranger::in_the_open(between, is_soviet)];
             let there = battle.fighters[1].spot;
             prop_assert!(!battle.has_a_clear_shot(&muzzle(load, is_soviet), there));
+        }
+
+        #[test]
+        fn a_bullet_may_not_pass_close_over_or_under_one_of_his_own(
+            load in any_load(),
+            is_soviet in any::<bool>(),
+            metres in 20.0..100.0_f32,
+            part in 0.1..0.9_f32,
+            (gap, tall) in (0.0..1.0_f32, 0.2..1.8_f32),
+            is_over in any::<bool>(),
+        ) {
+            prop_assume!((gap - TOO_CLOSE_BY).abs() > 0.01);
+            let mut battle = field(&[(!is_soviet, metres, 0.0)]);
+            let there = battle.fighters[1].spot;
+            let from = muzzle(load, is_soviet);
+            let line = Line::through(&from, there, battle.height_of(there) + battle.floor(there) + 1.0);
+            let between = Spot::new(FROM.x, FROM.z - metres * part);
+            let passes_at = line.height(line.along(between));
+            let mut friend = Stranger::in_the_open(between, is_soviet);
+            friend.reaches = if is_over {
+                (passes_at - gap - tall, passes_at - gap)
+            } else {
+                (passes_at + gap, passes_at + gap + tall)
+            };
+            battle.crossfire.strangers = vec![friend];
+            prop_assert_eq!(battle.has_a_clear_shot(&from, there), gap > TOO_CLOSE_BY);
         }
 
         #[test]
@@ -894,23 +997,9 @@ mod tests {
             battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
             let reaches = |in_a_trench: bool| {
                 let group = Formation {
-                    side: Side::Soviets,
-                    number: 0,
-                    men: 1,
-                    tanks: 0,
-                    at,
-                    faces: 0.0,
                     in_a_trench,
-                    tanks_ahead: 0.0,
-                    wire: None,
-                    bunkers: 0,
-                    fights: None,
-                    shoots: false,
-                    lies_down: false,
-                    runs_back: false,
-                    gaps: Vec::new(),
                     stand: vec![Standing { place: 0, at, stance }],
-                    tanks_stand: Vec::new(),
+                    ..one_man(at)
                 };
                 battle.nearest_of_the_others(FROM, &[group]).unwrap().0.reaches
             };

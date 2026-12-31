@@ -370,6 +370,29 @@ mod tests {
         }
 
         #[test]
+        fn a_burst_teaches_the_gunner_and_only_an_assistant_of_his_who_is_there_to_see_it(
+            metres in 0.0..20.0_f32,
+            assists: bool,
+            is_in_his_squad: bool,
+            has_fallen: bool,
+        ) {
+            prop_assume!((metres - HELPS_WITHIN).abs() > 0.01);
+            let mut battle = crate::aim::tests::alone();
+            let gunner = Fighter::new(Role::Finn(0), Spot::new(0.0, 0.0), 0);
+            let squad = usize::from(!is_in_his_squad);
+            let mut other = Fighter::new(Role::Finn(squad), Spot::new(metres, 0.0), 0);
+            (other.assists, other.fallen) = (assists, has_fallen);
+            battle.fighters.extend([gunner, other]);
+            for man in &mut battle.fighters {
+                man.craft = Craft::NEW;
+            }
+            battle.gunner_learns(1);
+            let learned = [0, 1, 2].map(|man: usize| battle.fighters[man].craft.0 > 0.0);
+            let sees_it = assists && is_in_his_squad && !has_fallen && metres < HELPS_WITHIN;
+            prop_assert_eq!(learned, [false, true, sees_it]);
+        }
+
+        #[test]
         fn an_assistant_learns_half_as_fast_as_his_gunner(bursts in 1..20_usize) {
             let (mut gunner, mut assistant) = (Craft::NEW, Craft::NEW);
             for _ in 0..bursts {

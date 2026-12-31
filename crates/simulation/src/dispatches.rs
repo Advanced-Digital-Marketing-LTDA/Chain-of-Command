@@ -791,3 +791,40 @@ pub(crate) fn misplace(land: Land, place: Place, random: &mut SeededRandom) -> P
 fn losses_shrink(earlier: &Report, later: &Report) -> bool {
     earlier.written_at < later.written_at && earlier.read.losses > later.read.losses
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        #[test]
+        fn whoever_writes_with_care_makes_fewer_mistakes_and_a_good_radio_man_hears_better(
+            seed: u64, shelling: bool, attack: bool, is_by_radio: bool,
+        ) {
+            let mistakes = |care: f32, on_the_radio: Craft| {
+                let random = &mut SeededRandom::new(seed);
+                let conditions = Conditions {
+                    now: 0,
+                    carrier: if is_by_radio { Carrier::Radio } else { Carrier::Runner },
+                    trip: 1,
+                    shelling,
+                    attack,
+                    care,
+                    on_the_radio,
+                };
+                let all: Vec<_> = (0..2_000).filter_map(|_| conditions.mistake(random)).collect();
+                move |kind: Mistake| all.iter().filter(|it| **it == kind).count()
+            };
+            let (hasty, careful) = (mistakes(0.7, Craft::NEW), mistakes(1.5, Craft::NEW));
+            prop_assert!(hasty(Mistake::HumanError) > careful(Mistake::HumanError));
+            prop_assert_eq!(hasty(Mistake::Panic) > careful(Mistake::Panic), attack);
+            let trained = mistakes(1.0, Craft::TRAINED);
+            let new = mistakes(1.0, Craft::NEW);
+            prop_assert_eq!(new(Mistake::BadSignal) > trained(Mistake::BadSignal), is_by_radio);
+        }
+    }
+}

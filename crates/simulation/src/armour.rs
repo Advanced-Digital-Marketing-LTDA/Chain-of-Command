@@ -298,9 +298,7 @@ impl Sector {
         for volley in volleys {
             let Volley { stopped, fired, .. } = volley;
             match volley.at {
-                Who::Tanks(company) if stopped > 0 => {
-                    self.tank_company_loses(company, stopped, &[fired]);
-                }
+                Who::Tanks(company) => self.tank_company_loses(company, stopped, &[fired]),
                 Who::Soviets(group) if stopped > 0 => {
                     for _ in 0..stopped.min(self.army.groups[group].tanks) {
                         self.loses_a_tank(group);
