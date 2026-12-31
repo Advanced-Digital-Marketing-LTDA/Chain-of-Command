@@ -678,13 +678,18 @@ mod tests {
             post.reports_up(news, &mut battle, NOW, noisy);
             prop_assert_eq!(post.reports().len(), usize::from(is_taken));
             prop_assert_eq!(on_their_way(&battle).len(), usize::from(has_men && !is_near));
+            let is_gone = task != SquadTask::Follow && away > AT_ITS_POST;
             if let Some(report) = post.reports().first() {
-                let is_gone = task != SquadTask::Follow && away > AT_ITS_POST;
                 let is_lie = news.losses != fallen || news.claim == Claim::Holding && is_gone;
                 prop_assert_eq!((report.news, report.written_at, report.is_lost), (news, NOW, false));
                 prop_assert_eq!((report.is_lie, report.true_losses), (is_lie, fallen));
                 prop_assert_eq!((report.shouted, report.arrives_at), (is_near, is_near.then_some(NOW + 1)));
             }
+            // Whoever says that they hold, with the right losses, only lies about where the squad is.
+            let holds = News { claim: Claim::Holding, losses: fallen };
+            battle.fighters[0].spot = player;
+            post.reports_up(holds, &mut battle, NOW, noisy);
+            prop_assert_eq!(post.reports().last().unwrap().is_lie, is_gone);
         }
 
         #[test]

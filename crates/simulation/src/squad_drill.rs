@@ -359,7 +359,8 @@ mod tests {
     }
 
     fn day() -> impl Strategy<Value = SquadDay> {
-        any::<[bool; 3]>().prop_map(|[stood, ran, judged]| SquadDay { stood, ran, judged })
+        (any::<[bool; 2]>(), prop::bool::weighted(0.2))
+            .prop_map(|([stood, ran], judged)| SquadDay { stood, ran, judged })
     }
 
     fn does_right(drill: SquadDrill) -> [bool; 3] {
@@ -369,7 +370,12 @@ mod tests {
     /// A platoon after a hard day: who has fallen or run, what each man is like, and whom the player leads
     /// or is. In some squads nobody is left. Every man can be told apart by how far he keeps aside.
     fn a_worn_platoon() -> impl Strategy<Value = Battle> {
-        let often = || prop::collection::vec(prop_oneof![Just(0), Just(10), 0..=10], SQUADS + 1);
+        let often = || {
+            prop::collection::vec(
+                prop_oneof![3 => Just(0), 1 => Just(10), 2 => 0..=10],
+                SQUADS + 1,
+            )
+        };
         let fates = prop::collection::vec((0..10, 0..10, 0..10), PLATOON);
         let men = prop::collection::vec((leads(), drill(), part()), PLATOON);
         let days = prop::collection::vec(day(), SQUADS);
