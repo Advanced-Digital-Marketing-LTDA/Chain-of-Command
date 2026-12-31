@@ -944,8 +944,8 @@ mod tests {
             seed: 3,
             reloads: true,
         };
-        let saved = crate::save::write(rules, &front);
-        let (_, mut loaded) = crate::save::read(&saved).expect("it can be read");
+        let saved = crate::save::write(rules, 0.0, &front);
+        let (_, _, mut loaded) = crate::save::read(&saved).expect("it can be read");
         for _ in 0..MINUTE {
             front.step();
             loaded.step();
