@@ -375,405 +375,563 @@ pub(crate) fn shells_in_a_piece() -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::Land;
+    use crate::battle::Fighter;
+    use crate::day::NOON;
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
-    use crate::soviets::Group;
+    use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
     use crate::tank::{Tank, TankState};
-    use crate::war::steps_in;
-    use crate::{Role, Seat};
-
-    use crate::day::NOON;
     use crate::trace::What;
-    const NIGHT: u64 = steps_in(60 * 60);
-    const HERE: Spot = Spot { x: 0.0, z: 0.0 };
+    use crate::{Land, Role, Seat};
 
-    fn away(metres: f32) -> Spot {
-        Spot::new(metres, 0.0)
+    const HERE: Spot = Spot::new(0.0, 0.0);
+    const FAR: Spot = Spot::new(0.0, 5_000.0);
+    /// Two platoons of one company. Nobody else is there.
+    const FIRST: (usize, usize) = (1, 2);
+    const SECOND: (usize, usize) = (1, 0);
+
+    /// Every distance is a quarter of a metre, so that it is exact along an axis.
+    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
+        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
     }
 
-    fn stranger(spot: Spot, is_soviet: bool) -> Stranger {
-        Stranger::in_the_open(spot, is_soviet)
+    /// Just within this, just beyond it, or anywhere up to twice as far.
+    fn about(limit: f32) -> impl Strategy<Value = f32> {
+        prop_oneof![
+            Just(limit - 0.25),
+            Just(limit + 0.25),
+            quarters(0, 2 * limit as i32)
+        ]
     }
 
-    /// A tank with its infantry around it and no Finn in its own fight.
-    fn a_tank() -> Battle {
-        let mut battle = Battle::new(&mut SeededRandom::new(1));
-        battle.tanks = vec![Tank::that_stays(HERE, 0).with_a_crew_on_guard()];
-        battle.fighters.truncate(4);
-        for man in &mut battle.fighters {
-            (man.role, man.spot, man.was) = (Role::Soviet(0), away(3.0), away(3.0));
-        }
+    fn rarely() -> impl Strategy<Value = bool> {
+        prop::bool::weighted(0.15)
+    }
+
+    fn spot() -> impl Strategy<Value = Spot> {
+        (quarters(-60, 60), quarters(-60, 60)).prop_map(|(x, z)| Spot::new(x, z))
+    }
+
+    /// Whether so many of all of them are about this share, further off than chance would ever have it.
+    fn is_about(many: usize, all: usize, share: f32) -> bool {
+        let all = all as f32;
+        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
+        (many as f32 - all * share).abs() <= by_chance + 1.0
+    }
+
+    /// A leader who is nowhere near, then these.
+    fn battle_of(men: impl IntoIterator<Item = Fighter>, tanks: Vec<Tank>) -> Battle {
+        let mut battle = crate::aim::tests::alone();
+        battle.fighters[0].spot = FAR;
+        battle.fighters.extend(men);
+        battle.tanks = tanks;
         battle
     }
 
-    fn cannon_shots(battle: &mut Battle, now: u64) -> Vec<Shot> {
-        let mut random = SeededRandom::new(2);
-        battle.tanks_shoot(now, &mut random, &mut Vec::new());
-        let shots = battle.shots.drain(..);
-        shots.filter(|shot| shot.weapon == Weapon::Cannon).collect()
+    fn tank(state: TankState, model: Model, spot: Spot) -> Tank {
+        let mut tank = Tank::that_stays(spot, 0);
+        (tank.state, tank.model) = (state, model);
+        tank
     }
 
-    #[test]
-    fn a_tank_shells_men_in_other_fights_within_a_kilometre() {
-        let fires = |metres, now, is_soviet| {
-            let mut battle = a_tank();
-            battle.crossfire.strangers = vec![stranger(away(metres), is_soviet)];
-            let shots = cannon_shots(&mut battle, now);
-            assert_eq!(shots.len(), battle.crossfire.heavy.len());
-            !shots.is_empty()
-        };
-        assert!(fires(500.0, NOON, false) && fires(999.0, NOON, false));
-        assert!(!fires(1_001.0, NOON, false) && !fires(500.0, NOON, true));
-        assert!(fires(399.0, NIGHT, false) && !fires(401.0, NIGHT, false));
-    }
-
-    #[test]
-    fn a_tank_alone_or_with_only_hidden_men_ahead_doesnt_fire_far() {
-        let mut battle = a_tank();
-        battle.crossfire.strangers = vec![stranger(away(500.0), false)];
-        battle.crossfire.strangers[0].keeps_down = true;
-        assert!(cannon_shots(&mut battle, NOON).is_empty());
-        battle.crossfire.strangers[0].keeps_down = false;
-        battle.fighters.clear();
-        assert!(cannon_shots(&mut battle, NOON).is_empty());
-    }
-
-    #[test]
-    fn a_tank_fires_at_a_gun_in_another_fight_before_anyone_else() {
-        let (mut hits, gun) = (0, away(300.0));
-        for seed in 0..400 {
-            let mut battle = a_tank();
-            let fight = Fight::Neighbour(3);
-            battle.crossfire.strangers = vec![stranger(away(50.0), false)];
-            battle.crossfire.hard = vec![
-                (fight, Hard::Tank(0, Model::T26), away(10.0)),
-                (fight, Hard::Gun, gun),
-            ];
-            let random = &mut SeededRandom::new(seed);
-            battle.tanks_shoot(NOON, random, &mut Vec::new());
-            assert!(battle.shots.iter().any(|shot| shot.to == gun));
-            let blows = &battle.crossfire.heavy;
-            assert!(
-                blows
-                    .iter()
-                    .all(|it| *it == (Some(fight), Blow::HitsTheGun))
-            );
-            hits += blows.len();
-        }
-        // 20% right in front of it, and 70% of that from here.
-        assert!((38..75).contains(&hits), "{hits}");
-        let mut battle = a_tank();
-        battle.crossfire.hard = vec![(Fight::OfThePlayer, Hard::Gun, away(1_001.0))];
-        assert!(cannon_shots(&mut battle, NOON).is_empty());
-    }
-
-    #[test]
-    fn shells_stray_further_from_a_target_that_is_further_off() {
-        assert_eq!([0.0, 90.0].map(|metres| strays(7.0, metres)), [7.0, 7.0]);
-        assert!((strays(7.0, 545.0) - 14.0).abs() < 0.01);
-        assert_eq!([1_000.0, 2_000.0].map(|it| strays(7.0, it)), [21.0, 21.0]);
-        assert_eq!(falls_over(7.0, 90.0), 114.0 * 44.0);
-        assert_eq!(falls_over(7.0, 1_000.0), 142.0 * 72.0);
-        let mut battle = a_tank();
-        let random = &mut SeededRandom::new(1);
-        for _ in 0..50 {
-            battle.fires_a_shell((HERE, away(1_000.0)), (7.0, 1.0), 1, random);
-        }
-        let off = |shot: &Shot| (shot.to.x - 1_000.0).abs().max(shot.to.z.abs());
-        let furthest = battle.shots.iter().map(off).fold(0.0, f32::max);
-        assert!((18.0..=21.0).contains(&furthest), "{furthest}");
-    }
-
-    #[test]
-    fn the_nearest_man_in_sight_is_the_target_in_whichever_fight_he_is() {
-        let mut battle = a_tank();
-        battle.crossfire.strangers = vec![
-            stranger(away(80.0), false),
-            stranger(away(60.0), false),
-            stranger(away(40.0), true),
+    fn tanks() -> impl Strategy<Value = Vec<Tank>> {
+        let states = vec![
+            TankState::Attacking,
+            TankState::Returning,
+            TankState::Destroyed,
+            TankState::Gone,
         ];
-        let finn = |battle: &Battle, within| battle.nearest_soft_target(HERE, true, within);
-        assert_eq!(finn(&battle, 6.0..=100.0), Some(away(60.0)));
-        assert_eq!(finn(&battle, 70.0..=100.0), Some(away(80.0)));
-        assert_eq!(finn(&battle, 6.0..=50.0), None);
-        battle.fighters[0].role = Role::Finn(0);
-        battle.fighters[0].spot = away(20.0);
-        assert_eq!(finn(&battle, 6.0..=100.0), Some(away(20.0)));
-        let soviet = battle.nearest_soft_target(HERE, false, 0.0..=100.0);
-        assert_eq!(soviet, Some(away(3.0)));
-    }
-
-    #[test]
-    fn at_night_shells_only_find_men_who_are_close_or_have_just_fired() {
-        let mut battle = a_tank();
-        battle.fighters[0].role = Role::Finn(0);
-        battle.fighters[0].spot = away(60.0);
-        let finn = |battle: &Battle| battle.nearest_soft_target(HERE, true, 6.0..=400.0);
-        battle.sees_the_clock(NOON);
-        assert_eq!(finn(&battle), Some(away(60.0)));
-        battle.sees_the_clock(1);
-        assert_eq!(finn(&battle), None);
-        battle.fighters[0].flashes_until = 2;
-        assert_eq!(finn(&battle), Some(away(60.0)));
-        battle.fighters[0].spot = away(500.0);
-        battle.crossfire.strangers = vec![stranger(away(50.0), false)];
-        battle.crossfire.strangers[0].seen_within = 44.0;
-        assert_eq!(finn(&battle), None);
-        battle.crossfire.strangers[0].spot = away(40.0);
-        assert_eq!(finn(&battle), Some(away(40.0)));
-    }
-
-    #[test]
-    fn whoever_fires_from_a_bunker_is_seen_at_night() {
-        let random = &mut SeededRandom::new(1);
-        let mut battle = Battle::new(random);
-        let bunker = battle.works.bunkers()[0].spot;
-        let man = battle.fighters.iter().position(|man| man.role.is_led());
-        let man = man.expect("there is a platoon");
-        battle.fighters[man].spot = bunker;
-        battle.sees_the_clock(1);
-        battle.bunkers_shoot(1, random);
-        let seen = |battle: &Battle| battle.is_seen_within(&battle.fighters[man]);
-        assert_eq!(seen(&battle), 44.0);
-        let ahead = Spot::new(bunker.x, bunker.z - 30.0);
-        battle.crossfire.strangers = vec![stranger(ahead, true)];
-        battle.bunkers_shoot(1, random);
-        assert_eq!(seen(&battle), f32::INFINITY);
-    }
-
-    #[test]
-    fn what_other_fights_fire_strikes_this_one() {
-        let mut battle = a_tank();
-        battle.works.tank_gun = Some(crate::tank_gun::at_first(Land::summa())[0].1);
-        battle.crossfire.strikes = vec![
-            Blow::Bursts(away(3.0), 1.0),
-            Blow::StopsATank(0),
-            Blow::HitsTheGun,
-        ];
-        let mut events = Vec::new();
-        battle.is_struck(&mut SeededRandom::new(1), &mut events);
-        assert!(
-            battle
-                .fighters
-                .iter()
-                .any(|man| man.fallen || man.wounds.hits > 0)
+        let models = vec![Model::T26, Model::T28, Model::Vickers];
+        let one = (
+            prop::sample::select(states),
+            prop::sample::select(models),
+            spot(),
         );
-        assert_eq!(battle.tanks[0].state, TankState::Destroyed);
-        assert_eq!(events, [Event::TankGunLost]);
-        assert!(battle.crossfire.strikes.is_empty() && !battle.fires_far());
+        prop::collection::vec(
+            one.prop_map(|(state, model, spot)| tank(state, model, spot)),
+            0..4,
+        )
     }
 
-    #[test]
-    fn others_see_tanks_that_run_and_a_gun_that_has_fired() {
-        let mut battle = a_tank();
-        battle.works.tank_gun = Some(crate::tank_gun::at_first(Land::summa())[0].1);
-        assert!(battle.fires_far());
-        let tank = (Hard::Tank(0, Model::T26), HERE);
-        assert_eq!(battle.hard_targets(NOON), [tank]);
-        battle.works.tank_gun.as_mut().unwrap().fires(NOON);
-        assert_eq!(
-            battle.hard_targets(NOON),
-            [tank, (Hard::Gun, TankGun::SPOT)]
-        );
-        battle.tanks[0].state = TankState::Destroyed;
-        battle.works.tank_gun.as_mut().unwrap().lost = true;
-        assert!(battle.hard_targets(NOON).is_empty() && !battle.fires_far());
-    }
-
-    /// A platoon in the strongpoint with the first gun that may fight Soviets in front of it, and others
-    /// with ten tanks this far south of it.
-    fn sector(fights: bool, metres: f32) -> Sector {
+    /// Two platoons so far south of the first gun, which is lost like the other. Each has these men and
+    /// may fight a group of its own. The first group has nothing but tanks and stands by the gun.
+    fn sector(platoons: [(usize, f32, bool); 2], tanks: usize) -> Sector {
         let mut sector = Sector::new(1);
         sector.steps = NOON;
-        let at = sector.tank_guns[0].0;
         for gun in &mut sector.tank_guns {
             gun.1.lost = true;
         }
         for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
             platoon.men = 0;
         }
-        let platoon = &mut sector.units[1].platoons[2];
-        (platoon.men, platoon.at) = (40, at);
-        if fights {
-            let random = &mut SeededRandom::new(1);
-            let soviets = Attackers::new(50, 0);
-            platoon.is_attacked_by(1, soviets, 2, false, FinnishDrill::default(), random);
+        let at = sector.tank_guns[0].0;
+        let mut groups = vec![Group::arriving(Land::summa(), 0, tanks, at)];
+        for (index, (which, (men, away, fights))) in
+            [FIRST, SECOND].into_iter().zip(platoons).enumerate()
+        {
+            let place = Point {
+                north: at.north - away,
+                ..at
+            };
+            let platoon = &mut sector.units[which.0].platoons[which.1];
+            (platoon.men, platoon.at) = (men, place);
+            let mut soviets = Group::arriving(Land::summa(), 50, 0, place);
+            if fights {
+                let (attackers, drill) = (Attackers::new(50, 0), FinnishDrill::default());
+                platoon.is_attacked_by(
+                    index + 1,
+                    attackers,
+                    2,
+                    false,
+                    drill,
+                    &mut SeededRandom::new(1),
+                );
+                soviets.fights = true;
+            }
+            groups.push(soviets);
         }
-        let south = |metres| Point {
-            north: at.north - metres,
-            ..at
-        };
-        let mut attackers = Group::arriving(Land::summa(), 50, 0, south(100.0));
-        attackers.fights = fights;
-        sector.army.groups = vec![
-            Group::arriving(Land::summa(), 100, 10, south(metres)),
-            attackers,
-        ];
+        sector.army.groups = groups;
         sector
     }
 
-    fn fallen_in_an_hour(sector: &mut Sector) -> usize {
-        for _ in 0..720 {
-            sector.tanks_fire_from_afar();
+    proptest! {
+        /// Up to some distance it makes no difference, and beyond the furthest shot it gets no worse.
+        #[test]
+        fn further_away_shells_stray_more_and_take_longer(near in quarters(0, 1_200), further in quarters(1, 300), misses_by in quarters(1, 20)) {
+            let (close, away) = (near, near + further);
+            for (of_close, of_away, at_the_furthest) in [
+                (takes_longer(close), takes_longer(away), SLOWER_AT_THE_FURTHEST),
+                (strays(1.0, close), strays(1.0, away), WIDER_AT_THE_FURTHEST),
+            ] {
+                prop_assert!((1.0..=at_the_furthest).contains(&of_close));
+                prop_assert_eq!(of_close == 1.0, close <= EASY_WITHIN);
+                prop_assert_eq!(of_close == at_the_furthest, close >= FURTHEST_SHELL);
+                let is_level = away <= EASY_WITHIN || close >= FURTHEST_SHELL;
+                prop_assert_eq!(of_away > of_close, !is_level);
+            }
+            // Twice as wide a miss strays twice as far, and a platoon is spread out besides.
+            let once = strays(misses_by, close);
+            prop_assert!((strays(2.0 * misses_by, close) - 2.0 * once).abs() < 0.01);
+            let (wide, deep) = lands_within(misses_by, close);
+            prop_assert_eq!((wide, deep), (PLATOON_REACHES.0 + once, PLATOON_REACHES.1 + once));
+            prop_assert!((falls_over(misses_by, close) - 2.0 * wide * 2.0 * deep).abs() < 0.1);
         }
-        40 - sector.units[1].platoons[2].men
-    }
 
-    #[test]
-    fn waiting_tanks_shell_a_platoon_that_fights_within_a_kilometre() {
-        assert!(fallen_in_an_hour(&mut sector(true, 900.0)) > 0);
-        for mut quiet in [sector(false, 900.0), sector(true, 1_010.0)] {
-            assert_eq!(fallen_in_an_hour(&mut quiet), 0);
+        #[test]
+        fn a_shell_falls_around_what_it_is_aimed_at(from in spot(), away in quarters(0, 1_200), misses_by in quarters(1, 20), throws in 1..30_i32, seed: u64) {
+            let (at, throws) = (Spot::new(from.x + away, from.z), throws as f32 / 10.0);
+            let mut battle = battle_of([], Vec::new());
+            let random = &mut SeededRandom::new(seed);
+            (0..80).for_each(|_| battle.fires_a_shell((from, at), (misses_by, throws), NOON, random));
+            let within = strays(misses_by, away);
+            prop_assert!(battle.shots.iter().all(|shot| (shot.from, shot.weapon, shot.at) == (from, Weapon::Cannon, NOON)));
+            let bursts = battle.shots.iter().map(|shot| (None, Blow::Bursts(shot.to, throws)));
+            prop_assert_eq!(&battle.crossfire.heavy, &bursts.collect::<Vec<_>>());
+            for off in [
+                battle.shots.iter().map(|shot| shot.to.x - at.x).collect::<Vec<f32>>(),
+                battle.shots.iter().map(|shot| shot.to.z - at.z).collect(),
+            ] {
+                let least = off.iter().copied().fold(f32::INFINITY, f32::min);
+                let most = off.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                prop_assert!(-within - 0.01 <= least && most <= within + 0.01);
+                // They fall on every side, some of them far off.
+                prop_assert!(least < -within / 2.0 && most > within / 2.0, "{} {}", least, most);
+            }
         }
-        let mut busy = sector(true, 900.0);
-        busy.army.groups[0].fights = true;
-        assert_eq!(fallen_in_an_hour(&mut busy), 0);
-    }
 
-    #[test]
-    fn waiting_tanks_frighten_a_platoon_once_and_then_only_their_shells_do() {
-        let (mut fired, mut silent) = (0, 0);
-        for seed in 0..40 {
-            let mut sector = sector(true, 900.0);
-            sector.army.groups[0].tanks = 1;
+        /// Whichever fight he is in, as long as someone can see him there.
+        #[test]
+        fn the_nearest_enemy_in_sight_is_shelled(
+            men in prop::collection::vec((quarters(0, 150), any::<bool>(), any::<bool>(), (rarely(), rarely(), any::<bool>(), any::<bool>())), 0..8),
+            for_a_soviet: bool, is_night: bool, (least, most) in (quarters(0, 60), quarters(60, 150)),
+        ) {
+            let now = if is_night { 0 } else { NOON };
+            let mut battle = battle_of([], Vec::new());
+            battle.sees_the_clock(now);
+            battle.down[1] = true;
+            for (away, is_soviet, is_here, (fallen, is_gone, keeps_down, flashes)) in &men {
+                let place = Spot::new(*away, 0.0);
+                if *is_here {
+                    let role = if *is_soviet { Role::Soviet(0) } else { Role::Finn(usize::from(*keeps_down)) };
+                    let mut man = Fighter::new(role, place, 0);
+                    if *is_gone {
+                        man.is_nobody();
+                    }
+                    man.fallen = *fallen;
+                    man.flashes_until = now + u64::from(*flashes);
+                    battle.fighters.push(man);
+                } else {
+                    let mut man = Stranger::in_the_open(place, *is_soviet);
+                    man.keeps_down = *keeps_down;
+                    man.seen_within = if *flashes { f32::INFINITY } else { 40.0 };
+                    battle.crossfire.strangers.push(man);
+                }
+            }
+            let at_night = FURTHEST_SHELL.min(crate::battle::FURTHEST_SHOT * IN_THE_DARK);
+            let is_seen = |man: &&(f32, bool, bool, (bool, bool, bool, bool))| {
+                let (away, is_soviet, is_here, (fallen, is_gone, keeps_down, flashes)) = **man;
+                let sees_within = match (is_here, flashes) {
+                    (_, true) => f32::INFINITY,
+                    (true, false) if is_night => at_night,
+                    (true, false) => f32::INFINITY,
+                    (false, false) => 40.0,
+                };
+                let is_there = !is_here || !fallen && !is_gone;
+                let hides = keeps_down && !(is_here && is_soviet);
+                is_there && !hides && is_soviet != for_a_soviet && away <= sees_within && (least..=most).contains(&away)
+            };
+            let nearest = men.iter().filter(is_seen).map(|man| man.0).min_by(f32::total_cmp);
+            let found = battle.nearest_soft_target(HERE, for_a_soviet, least..=most);
+            prop_assert_eq!(found, nearest.map(|away| Spot::new(away, 0.0)));
+        }
+
+        #[test]
+        fn the_nearest_hard_target_that_is_meant_is_found(
+            all in prop::collection::vec((0..3_usize, any::<bool>(), quarters(0, 1_200)), 0..6), guns: bool, within in quarters(0, 1_200),
+        ) {
+            let mut battle = battle_of([], Vec::new());
+            let hard = all.iter().enumerate().map(|(index, (fight, is_gun, away))| {
+                let what = if *is_gun { Hard::Gun } else { Hard::Tank(index, Model::T26) };
+                (Fight::Neighbour(*fight), what, Spot::new(0.0, *away))
+            });
+            battle.crossfire.hard = hard.collect();
+            let is_meant = |what: Hard, spot: Spot| (what == Hard::Gun) == guns && spot.z <= within;
+            let found = battle.nearest_hard_target(HERE, is_meant);
+            let nearest = all.iter().filter(|(_, is_gun, away)| *is_gun == guns && *away <= within);
+            prop_assert_eq!(found.map(|(_, _, spot)| spot.z), nearest.map(|it| it.2).min_by(f32::total_cmp));
+            prop_assert!(found.is_none_or(|it| battle.crossfire.hard.contains(&it)));
+        }
+
+        /// Each does here what it did where it was fired, and only once.
+        #[test]
+        fn what_other_fights_fire_strikes_this_one(
+            men in prop::collection::vec((spot(), any::<bool>()), 0..8), at in spot(), throws in 1..30_i32, tanks in tanks(),
+            kind in 0..5, which in 0..4_usize, has_a_gun: bool, seed: u64,
+        ) {
+            let men = men.iter().map(|(spot, is_soviet)| {
+                Fighter::new(if *is_soviet { Role::Soviet(0) } else { Role::Finn(0) }, *spot, 0)
+            });
+            let mut battle = battle_of(men, tanks.clone());
+            battle.works.tank_gun = has_a_gun.then(|| crate::tank_gun::at_first(Land::summa())[0].1);
+            let throws = throws as f32 / 10.0;
+            let (mut expected, mut events) = (battle.clone(), Vec::new());
+            let random = &mut SeededRandom::new(seed);
+            let blow = match kind {
+                0 => {
+                    expected.splinters_fly(at, throws, random);
+                    Blow::Bursts(at, throws)
+                }
+                1 => {
+                    expected.grenade_bursts(at, random);
+                    Blow::Grenade(at)
+                }
+                2 if which < tanks.len() => {
+                    expected.tanks[which].is_stopped();
+                    Blow::StopsATank(which)
+                }
+                3 => {
+                    expected.loses_the_tank_gun(&mut events);
+                    Blow::HitsTheGun
+                }
+                _ => Blow::MissesATank,
+            };
+            battle.crossfire.strikes = vec![blow];
+            let mut heard = Vec::new();
+            battle.is_struck(&mut SeededRandom::new(seed), &mut heard);
+            prop_assert_eq!(&battle, &expected);
+            prop_assert_eq!(heard, events);
+        }
+
+        #[test]
+        fn others_see_tanks_that_run_and_a_gun_that_has_fired(
+            tanks in tanks(), gun in prop::option::of((any::<bool>(), any::<bool>())),
+        ) {
+            let mut battle = battle_of([], tanks.clone());
+            battle.works.tank_gun = gun.map(|(has_fired, lost)| {
+                let mut gun = crate::tank_gun::at_first(Land::summa())[0].1;
+                if has_fired {
+                    gun.fires(NOON);
+                }
+                gun.lost = lost;
+                gun
+            });
+            let running = tanks.iter().enumerate().filter(|(_, tank)| tank.runs());
+            let mut seen: Vec<_> = running.map(|(index, tank)| (Hard::Tank(index, tank.model), tank.spot)).collect();
+            let has_a_gun = gun.is_some_and(|(_, lost)| !lost);
+            prop_assert_eq!(battle.fires_far(), !seen.is_empty() || has_a_gun);
+            seen.extend((gun == Some((true, false))).then_some((Hard::Gun, TankGun::SPOT)));
+            prop_assert_eq!(battle.hard_targets(NOON), seen);
+        }
+
+        #[test]
+        fn a_shot_belongs_to_whoever_stands_where_it_was_fired(
+            tanks in tanks(), men in prop::collection::vec((spot(), any::<bool>()), 0..5), which in 0..10_usize, nobody in spot(),
+        ) {
+            let men = men.iter().map(|(spot, is_soviet)| {
+                Fighter::new(if *is_soviet { Role::Soviet(0) } else { Role::Finn(0) }, *spot, 0)
+            });
+            let battle = battle_of(men, tanks);
+            let all = battle.fighters.iter().map(|man| (man.spot, man.role.is_soviet()));
+            let all: Vec<_> = all.chain(battle.tanks.iter().map(|tank| (tank.spot, tank.is_soviet()))).collect();
+            let from = all.get(which).map_or(nobody, |(spot, _)| *spot);
+            let shot = Shot { from, to: FAR, weapon: Weapon::Cannon, at: NOON, ends_above: Shot::AT_THE_BELT };
+            let is_soviet = all.iter().any(|(spot, is_soviet)| *is_soviet && spot.distance(from) < 0.5);
+            prop_assert_eq!(battle.is_from_a_soviet(&shot), is_soviet);
+        }
+
+        /// The fire of a platoon gives it away. Only tanks that have nobody to fight shell it, while they see no
+        /// enemy tank.
+        #[test]
+        fn waiting_tanks_shell_the_nearest_platoon_that_fights(
+            seed: u64, is_night: bool, tanks in prop_oneof![1 => Just(0), 5 => 1..12_usize],
+            platoons in prop::array::uniform2((prop_oneof![1 => Just(0), 5 => 1..40_usize], prop_oneof![about(400.0), about(1_000.0)], prop::bool::weighted(0.8))),
+            flees in prop::array::uniform2(rarely()), (fights, retreats, sees_a_tank) in (rarely(), rarely(), rarely()),
+        ) {
+            const PIECES: usize = 120;
+            let mut sector = sector(platoons, tanks);
+            sector.steps = if is_night { 0 } else { NOON };
             sector.random = SeededRandom::new(seed);
-            let calm = sector.units[1].platoons[2].morale;
+            let from = sector.army.groups[0].at;
+            sector.army.groups[0].fights = fights;
+            if retreats {
+                sector.army.groups[0].doing = Doing::Retreating;
+            }
+            if sees_a_tank {
+                sector.is_lent_tanks(1, from.into());
+                sector.tank_companies[0].at = from;
+            }
+            // Fought man by man, so that every shell is still to be seen and nobody falls here.
+            for (which, flees) in [FIRST, SECOND].into_iter().zip(flees) {
+                let platoon = &mut sector.units[which.0].platoons[which.1];
+                (platoon.by_hand, platoon.flees) = (true, flees);
+            }
+            (0..PIECES).for_each(|_| sector.tanks_fire_from_afar());
+            let is_target = |index: &usize| {
+                let (men, away, is_fighting) = platoons[*index];
+                men > 0 && is_fighting && !flees[*index] && away <= sight(sector.steps)
+            };
+            let nearest = [0, 1].into_iter().filter(is_target).map(|index| platoons[index].1).min_by(f32::total_cmp);
+            let Some(away) = nearest.filter(|_| tanks > 0 && !fights && !retreats && !sees_a_tank) else {
+                prop_assert_eq!(sector.far_shells.len(), 0);
+                return Ok(());
+            };
+            let share = shells_in_a_piece() / takes_longer(away);
+            prop_assert!(share > 0.0 && share < 1.0);
+            let shells = sector.far_shells.len();
+            prop_assert!(is_about(shells, PIECES * tanks, share), "{} {}", shells, share);
+            let (wide, deep) = lands_within(CANNON_MISSES_BY, away);
+            for shell in &sector.far_shells {
+                let (east, north) = (shell.to.east - from.east, shell.to.north - (from.north - away));
+                prop_assert!(east.abs() <= wide + 0.01 && north.abs() <= deep + 0.01);
+                prop_assert_eq!((shell.from, shell.bursts), (from, Some(SMALL_SHELL)));
+                prop_assert!(matches!(sector.trace.get(shell.fired).what, What::TanksShell(_)));
+            }
+            // They fall on every side of it.
+            if shells >= 60 {
+                let off: Vec<f32> = sector.far_shells.iter().map(|shell| shell.to.north - (from.north - away)).collect();
+                prop_assert!(off.iter().any(|it| *it > deep / 3.0) && off.iter().any(|it| *it < -deep / 3.0));
+                let off: Vec<f32> = sector.far_shells.iter().map(|shell| shell.to.east - from.east).collect();
+                prop_assert!(off.iter().any(|it| *it > wide / 3.0) && off.iter().any(|it| *it < -wide / 3.0));
+            }
+        }
+
+        /// It doesn't matter how many come. A gun by the platoon takes the fear away.
+        #[test]
+        fn tanks_frighten_a_platoon_without_a_gun_once(
+            gun in prop::option::of((about(PART_OF_A_TRENCH), rarely())), by_hand in rarely(), times in 1..4_usize,
+        ) {
+            let mut sector = sector([(40, 0.0, true), (0, 0.0, false)], 3);
+            let at = sector.units[FIRST.0].platoons[FIRST.1].at;
+            if let Some((away, lost)) = gun {
+                sector.tank_guns[1] = (Point { east: at.east + away, ..at }, sector.tank_guns[1].1);
+                sector.tank_guns[1].1.lost = lost;
+            }
+            let platoon = &mut sector.units[FIRST.0].platoons[FIRST.1];
+            platoon.by_hand = by_hand;
+            let calm = platoon.morale;
+            (0..times).for_each(|_| sector.tanks_frighten(FIRST, 0));
             let mut frightened = calm;
             frightened.meets_tanks();
-            assert!(frightened.left() < 0.91 * calm.left());
-            assert!(frightened.left() > 0.79 * calm.left());
-            sector.tanks_fire_from_afar();
-            let shelled = |(_, event): (EventId, &crate::Happening)| {
-                matches!(event.what, What::TanksShell(_))
-            };
-            let fires = sector.trace.all().any(shelled);
-            let morale = sector.units[1].platoons[2].morale;
-            assert_eq!(morale != frightened, fires);
-            *(if fires { &mut fired } else { &mut silent }) += 1;
+            prop_assert!(frightened.left() < calm.left());
+            let has_a_gun = gun.is_some_and(|(away, lost)| !lost && away < PART_OF_A_TRENCH);
+            let morale = sector.units[FIRST.0].platoons[FIRST.1].morale;
+            prop_assert_eq!(morale, if by_hand || has_a_gun { calm } else { frightened });
         }
-        assert!(fired > 0 && silent > 0, "{fired} {silent}");
-    }
 
-    #[test]
-    fn tanks_dont_frighten_a_platoon_with_a_gun_or_one_fought_man_by_man() {
-        let left = |change: fn(&mut Sector)| {
-            let mut sector = sector(true, 900.0);
-            change(&mut sector);
-            let before = sector.units[1].platoons[2].morale.left();
-            sector.tanks_frighten((1, 2), 0);
-            sector.units[1].platoons[2].morale.left() / before
-        };
-        assert!(left(|_| {}) < 0.91);
-        assert_eq!(left(|sector| sector.tank_guns[0].1.lost = false), 1.0);
-        assert_eq!(
-            left(|sector| sector.units[1].platoons[2].by_hand = true),
-            1.0
-        );
-    }
-
-    #[test]
-    fn their_shells_fall_among_men_who_fight_one_by_one() {
-        let mut sector = sector(true, 900.0);
-        let platoon = &mut sector.units[1].platoons[2];
-        platoon.by_hand = true;
-        let at = platoon.at;
-        assert_eq!(fallen_in_an_hour(&mut sector), 0);
-        let shells = std::mem::take(&mut sector.far_shells);
-        // Each of ten tanks fires about every 11 seconds close by, and every 31 from here.
-        assert!((1_050..1_300).contains(&shells.len()), "{}", shells.len());
-        let is_there = |shell: &FarShell| shell.to.distance(at) < 80.0;
-        assert!(shells.iter().all(|it| is_there(it) && it.bursts.is_some()));
-    }
-
-    #[test]
-    fn a_gun_shells_men_it_sees_whether_they_fight_or_not() {
-        for fights in [false, true] {
-            let mut sector = sector(fights, 1_500.0);
-            let from = sector.tank_guns[0].0;
-            let left = |sector: &Sector| match &sector.units[1].platoons[2].fight {
-                Some(fight) => fight.soviets_left().0,
-                None => sector.army.groups[1].men,
-            };
-            for _ in 0..200 {
-                assert!(
-                    left(&sector) == 0
-                        || sector.gun_shells_infantry(from, (5.0, 1.0), Who::Platoon(0, 0))
-                );
+        /// The shells of tanks kill men of a platoon that the sector fights, and wear down those who are left.
+        #[test]
+        fn more_shells_of_tanks_cost_a_platoon_more(seed: u64, away in 50..900_i32, fights: bool) {
+            const TIMES: usize = 60;
+            let (mut few, mut many) = (0, 0);
+            let whole = sector([(40, away as f32, fights), (30, 0.0, false)], 5);
+            for (shells, lost) in [(4, &mut few), (400, &mut many)] {
+                let mut sector = whole.clone();
+                sector.random = SeededRandom::new(seed);
+                let from = sector.army.groups[0].at;
+                let fresh = sector.units[FIRST.0].platoons[FIRST.1].clone();
+                for _ in 0..TIMES {
+                    sector.units[FIRST.0].platoons[FIRST.1] = fresh.clone();
+                    let fired = sector.tanks_shell(0, FIRST);
+                    sector.is_shelled_by_tanks(FIRST, from, (shells, fired), 0);
+                    let after = &sector.units[FIRST.0].platoons[FIRST.1];
+                    let killed = fresh.men - after.men;
+                    let mut morale = fresh.morale;
+                    morale.loses(killed, fresh.men);
+                    morale.is_shelled();
+                    prop_assert_eq!(after.morale, morale);
+                    *lost += killed;
+                }
+                prop_assert_eq!(sector.dead().len(), *lost);
+                prop_assert_eq!(sector.units[SECOND.0].platoons[SECOND.1].men, 30);
+                prop_assert!(sector.far_shells.is_empty());
             }
-            assert!(left(&sector) < 50, "{fights}");
-            assert_eq!(sector.army.groups[0].men, 100);
+            prop_assert!(many > few, "{} {}", many, few);
         }
-        let mut sector = sector(true, 1_500.0);
-        sector.units[1].platoons[2].by_hand = true;
-        let from = sector.tank_guns[0].0;
-        assert!(!sector.gun_shells_infantry(from, (5.0, 1.0), Who::Platoon(0, 0)));
-    }
 
-    #[test]
-    fn a_shell_fired_in_one_fight_bursts_in_the_next() {
-        let mut front = crate::Front::new(1);
-        front.take(Seat::Platoon(1, 2));
-        let site = *front.site();
-        let player = front.war().battle().leader().spot;
-        let fired = front.sector.tanks_shell(0, (1, 2));
-        front.sector.far_shells = vec![FarShell {
-            from: site.point(away(500.0)),
-            to: site.point(player),
-            bursts: Some(1.0),
-            fired,
-        }];
-        // It comes some time before the sector goes on.
-        for _ in 0..UnitBattle::PIECE {
-            front.far_shells_arrive();
-            front.sector.steps += 1;
+        /// It hits the nearest Soviets on foot whom someone sees, in a fight or not. Where men fight one by one,
+        /// the sector doesn't shoot.
+        #[test]
+        fn a_gun_shells_the_nearest_men_it_sees(
+            seed: u64, fights: bool, by_hand: bool, other in prop::option::of(1..200_i32), misses_by in quarters(5, 20), by_a_platoon: bool,
+        ) {
+            const TIMES: usize = 40;
+            let mut sector = sector([(40, 100.0, fights), (0, 0.0, false)], 2);
+            sector.random = SeededRandom::new(seed);
+            let from = sector.army.groups[0].at;
+            sector.army.groups.truncate(2);
+            if let Some(away) = other {
+                let at = Point { north: from.north - away as f32, ..from };
+                sector.army.groups.push(Group::arriving(Land::summa(), 50, 0, at));
+            }
+            sector.units[FIRST.0].platoons[FIRST.1].by_hand = by_hand;
+            let is_busy = fights && by_hand;
+            let seen = [(1, 100.0)].into_iter().filter(|_| !is_busy).chain(other.map(|away| (2, away as f32)));
+            let target = seen.min_by(|a, b| a.1.total_cmp(&b.1));
+            let by = if by_a_platoon { Who::Platoon(FIRST.0, FIRST.1) } else { Who::Tanks(0) };
+            let whole = sector.army.groups.clone();
+            let fight = sector.units[FIRST.0].platoons[FIRST.1].fight.clone();
+            let mut fallen = 0;
+            for _ in 0..TIMES {
+                sector.army.groups.clone_from(&whole);
+                sector.units[FIRST.0].platoons[FIRST.1].fight.clone_from(&fight);
+                prop_assert_eq!(sector.gun_shells_infantry(from, (misses_by, 3.0), by), target.is_some());
+                let left = sector.army.groups.iter().map(|group| group.men).collect::<Vec<_>>();
+                let in_the_fight = sector.units[FIRST.0].platoons[FIRST.1].fight.as_ref().map(|it| it.soviets_left().0);
+                let is_met = target.is_some_and(|(group, _)| group == 1) && fights;
+                for (group, men) in left.iter().enumerate() {
+                    let is_hit = target.is_some_and(|it| it.0 == group) && !is_met;
+                    prop_assert!(*men == whole[group].men || is_hit && *men < whole[group].men);
+                    fallen += whole[group].men - men;
+                }
+                if let Some(men) = in_the_fight {
+                    prop_assert!(men == 50 || is_met);
+                    fallen += 50 - men;
+                }
+            }
+            prop_assert_eq!(sector.far_shells.len(), if target.is_some() { TIMES } else { 0 });
+            if let Some((group, away)) = target {
+                let shell = sector.far_shells[0];
+                prop_assert_eq!((shell.from, shell.to, shell.bursts), (from, whole[group].at, None));
+                let what = sector.trace.get(shell.fired).what;
+                prop_assert_eq!(what, if by_a_platoon { What::TankGunFires } else { What::TanksShell(Who::Soviets(group)) });
+                if !(fights && group == 1) {
+                    let share = hit_by_shells(whole[group].footing().shells, 9.0, falls_over(misses_by, away));
+                    prop_assert!(is_about(fallen, TIMES * 50, share), "{} {}", fallen, share);
+                }
+                prop_assert!(fallen > 0);
+            }
         }
-        let battle = front.war().battle();
-        assert_eq!(battle.shots().len(), 1);
-        let Blow::Bursts(at, throws) = battle.crossfire.strikes[0] else {
-            panic!("it bursts");
-        };
-        assert!(at.distance(player) < 0.1 && throws == 1.0);
-        assert_eq!(front.sector.trace.why(Thing::UnderFire), [fired]);
-    }
 
-    #[test]
-    fn whoever_a_shell_from_another_fight_hits_falls_because_of_it() {
-        let mut front = crate::Front::new(1);
-        front.take(Seat::Platoon(1, 2));
-        let site = *front.site();
-        let fired = front.sector.tanks_shell(0, (1, 2));
-        let shell = FarShell {
-            from: site.point(away(500.0)),
-            to: site.point(front.war().battle().leader().spot),
-            bursts: Some(3.0),
-            fired,
-        };
-        for _ in 0..200 {
-            front.sector.far_shells = vec![shell; 5];
-            front.step();
+        /// It comes some time before the sector goes on, and whoever is close is under fire because of it.
+        #[test]
+        fn a_shell_fired_in_one_fight_bursts_in_the_next(seed: u64, off in spot(), away in 0..3, throws in 5..30_i32, bursts: bool) {
+            let mut front = crate::Front::new(1);
+            front.take(Seat::Platoon(1, 2));
+            front.random = SeededRandom::new(seed);
+            let site = *front.site();
+            let leader = front.war().battle().leader().spot;
+            let to = Spot::new(leader.x + off.x + 1_000.0 * away as f32, leader.z + off.z);
+            let throws = throws as f32 / 10.0;
+            let fired = front.sector.tanks_shell(0, (1, 2));
+            let shell = FarShell { from: site.point(FAR), to: site.point(to), bursts: bursts.then_some(throws), fired };
+            front.sector.far_shells = vec![shell];
+            for _ in front.sector.steps % UnitBattle::PIECE..UnitBattle::PIECE {
+                front.far_shells_arrive();
+                front.sector.steps += 1;
+            }
+            prop_assert!(front.sector.far_shells.is_empty());
+            let battle = front.war().battle();
+            prop_assert_eq!(battle.shots().len(), 1);
+            prop_assert!(battle.shots()[0].to.distance(to) < 0.1);
+            prop_assert_eq!(battle.crossfire.strikes.len(), usize::from(bursts));
+            for strike in &battle.crossfire.strikes {
+                prop_assert!(matches!(strike, Blow::Bursts(at, far) if at.distance(to) < 0.1 && *far == throws));
+            }
+            let is_close = bursts && battle.splinters_reach(battle.shots()[0].to, throws);
+            prop_assert_eq!(front.sector.trace.why(Thing::UnderFire), if is_close { vec![fired] } else { vec![] });
         }
-        let trace = &front.sector.trace;
-        let hit = trace.effects(fired).map(|id| trace.get(id).what);
-        let hit: Vec<What> = hit.collect();
-        assert!(hit.iter().any(|it| matches!(it, What::Fares { .. })));
-        assert!(hit.contains(&What::LeaderFalls));
-    }
 
-    #[test]
-    fn a_platoon_counts_the_shells_that_hit_it_once() {
-        let mut sector = sector(true, 900.0);
-        let us = Who::Platoon(1, 2);
-        sector.platoon_fares((1, 2), &[]);
-        let fired = sector.tanks_shell(0, (1, 2));
-        sector.trace.is_also_because(Thing::Shelled(us), fired);
-        assert_eq!(sector.platoon_fares((1, 2), &[]), None);
-        for causes in [vec![fired], vec![]] {
-            sector.units[1].platoons[2].men -= 1;
-            let lost = sector.platoon_fares((1, 2), &[]).unwrap();
-            assert_eq!(sector.trace.get(lost).causes, causes);
+        /// Everything that shells of another fight do to the player's platoon is traced back to them.
+        #[test]
+        fn whoever_a_shell_from_another_fight_hits_falls_because_of_it(seed: u64, throws in 20..40_i32) {
+            let mut front = crate::Front::new(1);
+            front.take(Seat::Platoon(1, 2));
+            front.random = SeededRandom::new(seed);
+            let site = *front.site();
+            let fired = front.sector.tanks_shell(0, (1, 2));
+            let to = site.point(front.war().battle().leader().spot);
+            let shell = FarShell { from: site.point(FAR), to, bursts: Some(throws as f32 / 10.0), fired };
+            for _ in 0..600 {
+                if front.war().battle().leader().fallen {
+                    break;
+                }
+                front.sector.far_shells = vec![shell; 5];
+                front.step();
+            }
+            let trace = &front.sector.trace;
+            let hit: Vec<What> = trace.effects(fired).map(|id| trace.get(id).what).collect();
+            prop_assert!(hit.contains(&What::LeaderFalls), "{:?}", hit);
+        }
+
+        /// A bunker that fires gives away everyone in it.
+        #[test]
+        fn whoever_fires_from_a_bunker_is_seen_at_night(away in prop::option::of(5..40_i32), inside: bool, which in 0..2_usize, seed: u64) {
+            let bunker = crate::ground::Works::new().bunkers()[which].spot;
+            let place = if inside { bunker } else { Spot::new(bunker.x + 10.0, bunker.z) };
+            let mut battle = battle_of([Fighter::new(Role::Finn(0), place, 0), Fighter::new(Role::Finn(0), bunker, 0)], Vec::new());
+            battle.sees_the_clock(1);
+            let soviet = |away: i32| Stranger::in_the_open(Spot::new(bunker.x, bunker.z - away as f32), true);
+            battle.crossfire.strangers = away.map(soviet).into_iter().collect();
+            battle.bunkers_shoot(1, &mut SeededRandom::new(seed));
+            let is_given_away = battle.is_seen_within(&battle.fighters[1]) == f32::INFINITY;
+            prop_assert_eq!(is_given_away, inside && away.is_some());
+        }
+
+        #[test]
+        fn a_platoon_counts_the_shells_that_hit_it_once(losses in prop::collection::vec((0..4_usize, any::<bool>()), 1..8)) {
+            let mut sector = sector([(40, 900.0, true), (0, 0.0, false)], 3);
+            sector.platoon_fares(FIRST, &[]);
+            let mut shells = Vec::new();
+            for (killed, is_shelled) in losses {
+                if is_shelled {
+                    let fired = sector.tanks_shell(0, FIRST);
+                    sector.trace.is_also_because(Thing::Shelled(Who::Platoon(FIRST.0, FIRST.1)), fired);
+                    shells.push(fired);
+                }
+                sector.units[FIRST.0].platoons[FIRST.1].men -= killed;
+                let lost = sector.platoon_fares(FIRST, &[]);
+                prop_assert_eq!(lost.is_some(), killed > 0);
+                if let Some(lost) = lost {
+                    let causes = &sector.trace.get(lost).causes;
+                    prop_assert!(shells.iter().rev().take(causes.len()).all(|it| causes.contains(it)));
+                    prop_assert_eq!(causes.is_empty(), shells.is_empty());
+                    shells.clear();
+                }
+            }
         }
     }
 }
