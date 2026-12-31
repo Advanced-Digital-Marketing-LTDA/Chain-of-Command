@@ -264,30 +264,6 @@ impl Bullet {
         }
     }
 
-    /// How far to either side of someone here it still hits him. It has already been settled that a bullet
-    /// hits whom it is meant for, so he doesn't escape it by a last step or by lying down.
-    fn reach(&self, spot: Spot) -> f32 {
-        if self.follows(spot) {
-            HALF_A_MAN + TOO_CLOSE_BY
-        } else {
-            HALF_A_MAN
-        }
-    }
-
-    fn follows(&self, spot: Spot) -> bool {
-        matches!(self.aim, Aim::At(_)) && self.is_meant_for(self.line.along(spot))
-    }
-
-    /// How far along it hits a man here who reaches from his feet to his head, if it does.
-    fn meets(&self, spot: Spot, (feet, head): (f32, f32)) -> Option<f32> {
-        let head = if self.follows(spot) {
-            head.max(feet + ON_HIS_FEET)
-        } else {
-            head
-        };
-        self.line.meets(spot, self.reach(spot), (feet, head))
-    }
-
     /// How far it has come by this step.
     fn gets(&self, now: u64) -> f32 {
         let steps = now.saturating_sub(self.fired_at) as f32;
@@ -633,12 +609,11 @@ impl Battle {
             (from - has_come..to).contains(&metres)
         };
         let own = self.fighters.iter().enumerate();
-        let own = own.filter(|(_, man)| {
-            !man.fallen && man.is_here() && line.passes(man.spot, bullet.reach(man.spot))
-        });
+        let own = own
+            .filter(|(_, man)| !man.fallen && man.is_here() && line.passes(man.spot, HALF_A_MAN));
         let men = own.filter_map(|(index, man)| {
             let reaches = self.reaches_from_to(man);
-            let metres = bullet.meets(man.spot, reaches)?;
+            let metres = line.meets(man.spot, HALF_A_MAN, reaches)?;
             let part = line.strikes(man.spot, metres, reaches);
             is_there(man.spot, man.was, metres).then_some((Struck::Fighter(index, part), metres))
         });
@@ -655,7 +630,7 @@ impl Battle {
         let tanks = tanks.map(|metres| (Struck::Tank, metres));
         let strangers = self.crossfire.strangers.iter().enumerate();
         let strangers = strangers.filter_map(|(index, it)| {
-            let metres = bullet.meets(it.spot, it.reaches)?;
+            let metres = line.meets(it.spot, HALF_A_MAN, it.reaches)?;
             let was = Spot::new(it.spot.x - it.moves.x, it.spot.z - it.moves.z);
             let part = line.strikes(it.spot, metres, it.reaches);
             is_there(it.spot, was, metres).then_some((Struck::Stranger(index, part), metres))

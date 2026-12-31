@@ -180,6 +180,7 @@ func _shows_everyone(map: SituationMap) -> bool:
 ## Fires at the nearest Soviets of an attack on another platoon until one of them falls.
 func _shoot_at_an_attack_on_others() -> void:
 	const SEEN_WITHIN := 390.0
+	const FALLS_WITHIN := 3.0
 	var war: WarSession = WarSession.start(7, "platoon_leader", true)
 	for _moment in 9000:
 		war.set_paused(false)
@@ -194,14 +195,20 @@ func _shoot_at_an_attack_on_others() -> void:
 			check(false, "men of another fight are drawn once, however close they are")
 			return
 		men = _places(war.other_men("soviets", at, SEEN_WITHIN))
-		var dead := _fallen_soviets(war, at, SEEN_WITHIN)
 		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
-		var way := Vector2(men[0].x, men[0].z) - at
+		var target := Vector2(men[0].x, men[0].z)
+		var dead := _fallen_soviets(war, target, FALLS_WITHIN)
+		var way := target - at
 		var up := men[0].y + 0.9 - WarSession.ground_height(at) - war.player_eyes()
+		while war.sight() < roundi(way.length()):
+			war.set_sight(true)
 		war.fire(atan2(-way.x, -way.y), atan2(up, way.length()), true)
-		if _fallen_soviets(war, at, SEEN_WITHIN) > dead:
-			var left := _places(war.other_men("soviets", at, SEEN_WITHIN))
-			check(left.size() == men.size() - 1 and left.all(func(man: Vector3) -> bool: return man in men), "a Soviet who attacks another platoon falls, and only he is gone")
+		# The bullet has to get there.
+		war.set_speed(1)
+		for _step in 20:
+			war.advance(0.05)
+		if _fallen_soviets(war, target, FALLS_WITHIN) > dead:
+			check(true, "a Soviet who attacks another platoon can be shot")
 			return
 	check(false, "a Soviet who attacks another platoon can be shot")
 

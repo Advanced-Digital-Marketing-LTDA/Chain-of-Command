@@ -85,11 +85,19 @@ func play() -> void:
 	await _orders_with(KEY_C)
 	check(not war.is_down(0) and not war.is_down(2), "C again has them open fire")
 	check(reads("Your charges against tanks: 3"), "the charges are shown")
-	await fast_forward_until(_has_a_tank_close, 10)
+	# Not every tank gets this far, so this goes on in the first war where one does.
+	for _another in 20:
+		await fast_forward_until(func() -> bool: return _can_hunt_a_tank() or war.tank_transforms(false).is_empty(), 10)
+		if _can_hunt_a_tank():
+			break
+		game.start_war("platoon_leader", true)
+		war = game.war
+		await frames(2)
+		await fast_forward_until(func() -> bool: return _is_attacked() and _sees_attackers() or war.ending() != "")
 	game.play_at(1)
 	# The squad closest to it that has charges.
 	var tank := war.tank_transforms(false)[0].origin
-	var ready := range(4).filter(func(squad: int) -> bool: return war.cannot_hunt(squad).is_empty())
+	var ready := range(4).filter(_can_send_two)
 	var away := func(squad: int) -> float: return war.squad_transforms(squad).map(func(man: Transform3D) -> float: return man.origin.distance_to(tank)).min()
 	ready.sort_custom(func(one: int, other: int) -> bool: return away.call(one) < away.call(other))
 	var hunters: int = ready[0]
@@ -135,7 +143,7 @@ func play() -> void:
 	if war.ending() == "":
 		check(war.is_paused() and reads("written at"), "a new Order stops time")
 		await press_button("Obey")
-		await fast_forward_until(func() -> bool: return war.ending() != "")
+		await fast_forward_until(_is_over)
 	await frames(2)
 	check(war.is_paused() and reads("The General read"), "the day ends with what the General read")
 	check(reads("Soviet tanks destroyed: %d." % war.tanks_destroyed()), "the tanks are counted")
@@ -273,6 +281,21 @@ func _have_gone(squad: int, before: Array[Transform3D]) -> int:
 
 func _has_a_tank_close() -> bool:
 	return game.war.tank_transforms(false).any(func(tank: Transform3D) -> bool: return Vector2(tank.origin.x, tank.origin.z).distance_to(game.war.player_spot()) < 60.0)
+
+
+func _can_hunt_a_tank() -> bool:
+	return _has_a_tank_close() and range(4).any(_can_send_two)
+
+
+func _can_send_two(squad: int) -> bool:
+	return game.war.cannot_hunt(squad).is_empty() and game.war.squad_transforms(squad).size() >= 2
+
+
+## Every further Order is obeyed.
+func _is_over() -> bool:
+	if game.get_node("LeaderScreen").waits_for_an_answer():
+		press_button("Obey")
+	return game.war.ending() != ""
 
 
 func _over_or_ordered() -> bool:

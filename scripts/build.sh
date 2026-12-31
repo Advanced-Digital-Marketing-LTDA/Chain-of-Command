@@ -30,7 +30,7 @@ if [[ "${1-}" != --no-checks ]]; then
 	for test in "${checks[@]}"; do
 		log=$("$GODOT" --headless --path game --fixed-fps 60 --script "res://tests/$test.gd" 2>&1)
 		echo "$log"
-		if ! grep -qx "PASSED" <<<"$log"; then
+		if ! grep -qx "PASSED" <<<"$log" || grep -q "SCRIPT ERROR" <<<"$log"; then
 			echo "The $test test failed." >&2
 			exit 1
 		fi
