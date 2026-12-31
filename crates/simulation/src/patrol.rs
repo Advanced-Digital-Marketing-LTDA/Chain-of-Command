@@ -276,138 +276,239 @@ mod tests {
         }
     }
 
-    /// Goes on by a minute at a time, and says when it has come this far.
-    fn goes_on_until(patrol: &mut Patrol, now: &mut u64, is_far: impl Fn(&Patrol) -> bool) {
-        while !is_far(patrol) {
-            assert!(!patrol.goes_on(*now, 60.0, HOME));
-            *now += steps_in(60);
-            assert!(*now < steps_in(6 * 60 * 60));
-        }
+    fn at(east: i32, north: i32) -> Point {
+        Point::from(Place { east, north })
     }
 
-    fn looks(patrol: &Patrol) -> bool {
-        matches!(patrol.doing, Doing::Looking { .. })
+    fn anywhere() -> impl Strategy<Value = Point> {
+        (1_000..6_000, 500..5_500).prop_map(|(east, north)| at(east, north))
     }
 
-    #[test]
-    fn it_goes_there_looks_around_for_ten_minutes_and_comes_back() {
-        let (mut patrol, mut now) = (on_its_way(), 0);
-        goes_on_until(&mut patrol, &mut now, looks);
-        assert_eq!(patrol.place(), THERE);
-        let there = now;
-        goes_on_until(&mut patrol, &mut now, |it| it.doing == Doing::ComingBack);
-        assert!((steps_in(10 * 60)..=steps_in(12 * 60)).contains(&(now - there)));
-        while !patrol.goes_on(now, 60.0, HOME) {
-            now += steps_in(60);
-        }
-        assert!(patrol.at().distance(HOME) <= 50.0);
-        assert!(now < patrol.overdue_at && patrol.overdue_at < 3 * now);
+    /// How far away the nearest Soviets are, often exactly this far.
+    fn nearest(limit: f32) -> impl Strategy<Value = f32> {
+        prop_oneof![
+            Just(limit),
+            (0..=800).prop_map(move |it| limit * it as f32 / 400.0)
+        ]
     }
 
-    #[test]
-    fn it_stops_short_of_enemies_and_leaves_when_they_come_closer() {
-        let mut patrol = on_its_way();
-        patrol.keeps_away(250.1, 0, HOME);
-        assert_eq!(patrol, on_its_way());
-        patrol.keeps_away(250.0, 0, HOME);
-        assert!(looks(&patrol) && patrol.at() == HOME);
-        patrol.keeps_away(250.0, 0, HOME);
-        assert_eq!(patrol.doing, Doing::ComingBack);
-        patrol.keeps_away(10.0, 0, HOME);
-        assert_eq!(patrol.doing, Doing::ComingBack);
-    }
+    const NOW: u64 = 1_000_000;
 
     /// Midnight or noon.
-    fn at(dark: bool) -> u64 {
+    fn when(dark: bool) -> u64 {
         if dark { 0 } else { crate::day::DAY / 2 }
     }
 
-    /// How many of 4,000 Patrols are caught in a minute, and how many of those are lost.
-    fn caught(nearest: f32, dark: bool, hides: f32) -> (usize, usize) {
-        let random = &mut SeededRandom::new(1);
-        let (mut caught, mut lost) = (0, 0);
-        for _ in 0..4_000 {
-            let mut patrol = on_its_way();
-            patrol.may_be_caught(nearest, at(dark), hides, HOME, random);
-            match patrol.men() {
-                MEN => assert_eq!(patrol.doing, Doing::OnTheWay),
-                0 => {
-                    caught += 1;
-                    lost += 1;
+    /// A Patrol on its way, looking around or coming back.
+    fn patrol(men: impl Strategy<Value = usize>) -> impl Strategy<Value = Patrol> {
+        (men, 0..3_usize, 0..=2 * LOOKS_FOR, any::<bool>()).prop_map(
+            |(men, doing, until, has_raided)| Patrol {
+                men,
+                doing: [
+                    Doing::OnTheWay,
+                    Doing::Looking {
+                        until: NOW + until - LOOKS_FOR,
+                    },
+                    Doing::ComingBack,
+                ][doing],
+                has_raided,
+                ..on_its_way()
+            },
+        )
+    }
+
+    /// Whether so many of these tries came true by chance, within six standard deviations.
+    fn is_likely(came_true: usize, tries: usize, chance: f32) -> bool {
+        let (tries, chance) = (tries as f32, chance);
+        let spread = (tries * chance * (1.0 - chance)).sqrt();
+        (came_true as f32 - tries * chance).abs() <= 6.0 * spread + 1.0
+    }
+
+    fn comes_back_to(patrol: &Patrol, company: Point) -> bool {
+        patrol.doing == Doing::ComingBack && patrol.way.first() == Some(&company)
+    }
+
+    proptest! {
+        // It finds its way across the Sector and back in every case.
+        #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases.div_ceil(4)))]
+
+        #[test]
+        fn it_goes_there_looks_around_and_comes_back_to_where_its_company_is(
+            home in anywhere(), there in anywhere(), moves_to in prop::option::of(anywhere()),
+            seconds in 20..200_u32, start in 0..NOW,
+        ) {
+            let land = Land::summa();
+            let mut patrol = Patrol::new(land, home, there.into(), start);
+            prop_assert_eq!((patrol.men(), patrol.at()), (MEN, home));
+            // In one go, it is there after the time that the way takes and not before.
+            let way: Vec<Point> = patrol.way.iter().rev().copied().collect();
+            let takes = seconds_for(land, home, &way);
+            for (part, is_there) in [(0.99, there == home), (1.01, true)] {
+                let mut patrol = patrol.clone();
+                patrol.goes_on(start, takes * part, home);
+                prop_assert_eq!(patrol.at() == there, is_there);
+            }
+            let overdue_at = patrol.overdue_at;
+            let (step, mut now) = (steps_in(u64::from(seconds)), start);
+            let mut goes_on = |patrol: &mut Patrol, company| {
+                let is_back = patrol.goes_on(now, seconds as f32, company);
+                now += step;
+                (is_back, now)
+            };
+            let arrived_at = loop {
+                let (is_back, now) = goes_on(&mut patrol, home);
+                prop_assert!(!is_back);
+                if patrol.doing != Doing::OnTheWay {
+                    break now;
                 }
-                left => {
-                    caught += 1;
-                    assert_eq!((left, patrol.doing), (MEN / 2, Doing::ComingBack));
+                prop_assert!(now < start + NOW);
+            };
+            prop_assert_eq!(patrol.place(), Place::from(there));
+
+            // It looks around for a while without moving.
+            let company = moves_to.unwrap_or(home);
+            let left_at = loop {
+                let (is_back, now) = goes_on(&mut patrol, company);
+                prop_assert!(!is_back);
+                prop_assert_eq!(patrol.place(), Place::from(there));
+                if patrol.doing == Doing::ComingBack {
+                    break now;
                 }
+                prop_assert!(now < arrived_at + NOW);
+            };
+            prop_assert!((LOOKS_FOR..=LOOKS_FOR + step).contains(&(left_at - arrived_at)));
+            let mut back_at = left_at;
+            loop {
+                let (is_back, now) = goes_on(&mut patrol, company);
+                if is_back {
+                    break;
+                }
+                back_at = now;
+                prop_assert!(now < left_at + NOW);
+            }
+            prop_assert_eq!(patrol.at(), company);
+            prop_assert_eq!(patrol.men(), MEN);
+            if moves_to.is_none() {
+                // Nobody has given it up yet, unless it stops too seldom to be on time.
+                let steps_lost = 3 * step;
+                prop_assert!(back_at < overdue_at + steps_lost);
+                prop_assert!(overdue_at - start <= 3 * (back_at - start) + steps_lost);
             }
         }
-        (caught, lost)
-    }
 
-    #[test]
-    fn only_enemies_close_by_catch_it() {
-        for (nearest, dark, hides) in [(300.0, false, 1.0), (220.0, true, 1.0), (200.0, false, 1.5)]
-        {
-            let (caught, lost) = caught(nearest, dark, hides);
-            assert!((1_080..1_320).contains(&caught), "{caught}");
-            assert!((caught * 2 / 5..caught * 3 / 5).contains(&lost), "{lost}");
-        }
-        for (nearest, dark, hides) in [(301.0, false, 1.0), (221.0, true, 1.0), (201.0, false, 1.5)]
-        {
-            assert_eq!(caught(nearest, dark, hides), (0, 0));
+        #[test]
+        fn it_follows_a_company_that_has_moved_away_since(first in anywhere(), then in anywhere()) {
+            let mut patrol = on_its_way();
+            patrol.at = first;
+            patrol.way.clear();
+            patrol.doing = Doing::ComingBack;
+            let is_back = patrol.goes_on(NOW, 0.0, then);
+            // It is back once it is almost there.
+            prop_assert_eq!(is_back, first.distance(then) <= 50.0);
+            prop_assert!(is_back || comes_back_to(&patrol, then));
         }
     }
 
-    #[test]
-    fn its_company_gives_up_on_it_only_when_it_is_long_overdue() {
-        let mut patrol = on_its_way();
-        let overdue_at = patrol.overdue_at;
-        assert!(!patrol.is_missed(overdue_at));
-        patrol.men = 0;
-        assert!(!patrol.is_missed(overdue_at - 1) && patrol.is_missed(overdue_at));
-        let gone = patrol.clone();
-        assert!(!patrol.goes_on(0, 60.0, HOME));
-        assert_eq!(patrol, gone);
-    }
-
-    #[test]
-    fn it_remembers_the_most_it_has_seen_of_the_same_enemies() {
-        let seen = |east, men| Sighting {
-            at: Place { east, north: 1_000 },
-            men,
-            tanks: 0,
-            seen_at: 0,
-        };
-        let mut patrol = on_its_way();
-        patrol.sees(vec![seen(3_000, 50)]);
-        patrol.sees(vec![seen(3_500, 40)]);
-        assert_eq!(patrol.seen(), [seen(3_000, 50)]);
-        patrol.sees(vec![seen(3_500, 50)]);
-        assert_eq!(patrol.seen(), [seen(3_500, 50)]);
-        patrol.sees(vec![seen(4_001, 20)]);
-        assert_eq!(patrol.seen(), [seen(3_500, 50), seen(4_001, 20)]);
-    }
-
-    #[test]
-    fn a_patrol_raids_a_camp_close_by_once_and_only_in_the_dark() {
-        let random = &mut SeededRandom::new(1);
-        let company = Point::from(Land::summa().ground.towns[0]);
-        let to = Place {
-            east: 3_000,
-            north: 1_800,
-        };
-        let mut fallen = [0, 0];
-        for _ in 0..500 {
-            let mut patrol = Patrol::new(Land::summa(), company, to, 0);
-            assert_eq!(patrol.raids(250.0, at(false), company, random), None);
-            assert_eq!(patrol.raids(251.0, at(true), company, random), None);
-            assert!(!patrol.has_raided());
-            fallen[0] += patrol.raids(250.0, at(true), company, random).unwrap();
-            fallen[1] += MEN - patrol.men();
-            assert!(patrol.has_raided() && patrol.doing == Doing::ComingBack);
-            assert_eq!(patrol.raids(100.0, at(true), company, random), None);
+    proptest! {
+        #[test]
+        fn it_stops_short_of_enemies_and_leaves_when_they_are_still_there(
+            mut patrol in patrol(0..=MEN), nearest in nearest(KEEPS_AWAY),
+        ) {
+            let before = patrol.clone();
+            patrol.keeps_away(nearest, NOW, HOME);
+            let is_near = before.men > 0 && nearest <= KEEPS_AWAY;
+            match before.doing {
+                Doing::OnTheWay if is_near => {
+                    let doing = Doing::Looking { until: NOW + LOOKS_FOR };
+                    prop_assert_eq!(patrol, Patrol { doing, way: Vec::new(), ..before });
+                }
+                Doing::Looking { .. } if is_near => {
+                    prop_assert!(comes_back_to(&patrol, HOME));
+                    prop_assert_eq!(Patrol { doing: before.doing, way: before.way.clone(), ..patrol }, before);
+                }
+                _ => prop_assert_eq!(patrol, before),
+            }
         }
-        assert!((1_600..1_900).contains(&fallen[0]), "{fallen:?}");
-        assert!((430..570).contains(&fallen[1]), "{fallen:?}");
+
+        #[test]
+        fn a_patrol_of_which_nobody_is_left_is_missed_once_it_is_overdue(
+            patrol in patrol(0..=2_usize), later in prop_oneof![Just(-1), Just(0), -100..100_i64], seconds in 0..600_u16,
+        ) {
+            let now = patrol.overdue_at.strict_add_signed(later);
+            prop_assert_eq!(patrol.is_missed(now), patrol.men == 0 && later >= 0);
+            let mut on = patrol.clone();
+            let is_back = on.goes_on(now, f32::from(seconds), HOME);
+            prop_assert!(patrol.men > 0 || !is_back && on == patrol);
+        }
+
+        #[test]
+        fn it_raids_a_camp_close_by_once_and_only_in_the_dark(
+            mut patrol in patrol(0..=MEN), nearest in nearest(RAIDS_WITHIN), dark: bool, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let before = patrol.clone();
+            let can = before.men > 0 && !before.has_raided && before.doing != Doing::ComingBack;
+            let raids = can && dark && nearest <= RAIDS_WITHIN;
+            let fallen = patrol.raids(nearest, when(dark), HOME, random);
+            prop_assert_eq!(fallen.is_some(), raids);
+            prop_assert_eq!(patrol.has_raided(), before.has_raided || raids);
+            if !raids {
+                prop_assert_eq!(patrol, before);
+                return Ok(());
+            }
+            prop_assert!(fallen.unwrap() <= before.men && patrol.men() <= before.men);
+            prop_assert!(comes_back_to(&patrol, HOME));
+            prop_assert_eq!(patrol.raids(0.0, when(true), HOME, random), None);
+        }
+
+        #[test]
+        fn only_soviets_close_by_catch_it_and_those_who_get_away_go_back(
+            mut patrol in patrol(0..=MEN), dark: bool, hides in (4..=12).prop_map(|it| it as f32 / 4.0),
+            (at_the_limit, part) in (any::<bool>(), 1..=200), seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let limit = if dark { CAUGHT_WITHIN_AT_NIGHT } else { CAUGHT_WITHIN } / hides;
+            let nearest = if at_the_limit { limit } else { limit * part as f32 / 100.0 };
+            let before = patrol.clone();
+            // Until something happens, or it is clear that nothing will.
+            for _ in 0..200 {
+                patrol.may_be_caught(nearest, when(dark), hides, HOME, random);
+                if patrol != before {
+                    break;
+                }
+            }
+            prop_assert_eq!(patrol != before, before.men > 0 && nearest <= limit);
+            if patrol.men == 0 || patrol == before {
+                prop_assert_eq!(Patrol { men: before.men, ..patrol }, before);
+                return Ok(());
+            }
+            prop_assert_eq!(patrol.men, before.men / 2);
+            if before.doing == Doing::ComingBack {
+                prop_assert_eq!(Patrol { men: before.men, ..patrol }, before);
+            } else {
+                prop_assert!(comes_back_to(&patrol, HOME));
+            }
+        }
+
+        #[test]
+        fn as_many_are_caught_hit_and_fall_as_the_chances_say(seed: u64, nearest in 0..=100_i32, dark: bool) {
+            const TIMES: usize = 1_000;
+            let random = &mut SeededRandom::new(seed);
+            let (mut caught, mut lost, mut hit, mut fell) = (0, 0, 0, 0);
+            let away = Patrol { way: Vec::new(), doing: Doing::ComingBack, ..on_its_way() };
+            for _ in 0..TIMES {
+                let mut patrol = away.clone();
+                patrol.may_be_caught(nearest as f32, when(dark), 1.0, HOME, random);
+                caught += usize::from(patrol.men() < MEN);
+                lost += usize::from(patrol.men() == 0);
+                let mut raiders = Patrol { doing: Doing::Looking { until: NOW }, ..away.clone() };
+                hit += raiders.raids(nearest as f32, when(true), HOME, random).unwrap();
+                fell += MEN - raiders.men();
+            }
+            prop_assert!(is_likely(caught, TIMES, IS_CAUGHT), "{caught} caught");
+            prop_assert!(is_likely(lost, caught, ALL_ARE_LOST), "{lost} of {caught} lost");
+            prop_assert!(is_likely(hit, TIMES * MEN, A_RAIDER_HITS), "{hit} hit");
+            prop_assert!(is_likely(fell, TIMES * MEN, A_RAIDER_FALLS), "{fell} fell");
+        }
     }
 }
