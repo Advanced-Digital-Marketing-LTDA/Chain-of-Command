@@ -13,7 +13,7 @@ const ALERTS: Dictionary[String, String] = {
 	"attack_over": "The attack is over. Press N to send a Report.",
 	"overrun": "The Soviets have broken through you and gone on. Get your men somewhere safe, or strike them from behind.",
 	"got_away": "You have got away from the Soviets, and they have lost sight of you.",
-	"shot_at": "You are being shot at! Time is back to normal speed.",
+	"shot_at": "You or your squad are being shot at! Time is back to normal speed.",
 	"soviets_ahead": "Soviets ahead! They are holding their ground.",
 	"place_reached": "You have arrived.",
 	"tank_destroyed": "A Soviet tank has been destroyed.",

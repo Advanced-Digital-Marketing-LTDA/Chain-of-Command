@@ -19,18 +19,20 @@ use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
 use crate::whole_front::WholeFront;
 use crate::{
-    Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
+    Alert, Band, Command, Dead, Fighter, Formation, General, Look, Mission, Neighbour, Place, Post,
     Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
     TankGun, Task, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
 const TOO_CLOSE: f32 = 500.0;
-/// The player notices shells that burst this close to them, and bullets that are meant for someone this
-/// close. It is news once nobody has shot at them for this long.
+/// The player notices shells that burst this close to them, and shots at someone this close to them or to a
+/// man of their squad. It is news once nobody has shot at them for this long.
 const SHELLS_CLOSE: f32 = 60.0;
 const BULLETS_CLOSE: f32 = 15.0;
 const QUIET_FOR: u64 = steps_in(60);
+/// Men of the player's squad who are this close are with them, in metres.
+const WITH_THE_PLAYER: f32 = 100.0;
 /// With fewer men than this, a Replacement leads another platoon. The Platoon Leader, the sergeant, two
 /// runners, the radio man and four Squad Leaders leave one whom the player can be as a soldier.
 pub(crate) const ENOUGH_TO_LEAD: usize = 10;
@@ -1223,10 +1225,25 @@ impl Front {
         }
     }
 
-    /// Whether Soviets outside the player's own fight have just fired at someone close to the player.
+    /// Where the player is, and the men of their squad who are with them.
+    fn player_and_squad_at(&self) -> Vec<Point> {
+        let battle = self.war.battle();
+        let player = battle.player().spot;
+        let its = |man: &&Fighter| {
+            let squad = man.role.squad();
+            squad.is_some() && (squad == battle.led || squad == battle.serves) && !man.fallen
+        };
+        let men = battle.fighters().iter().filter(its).map(|man| man.spot);
+        let near = men.filter(|spot| spot.distance(player) <= WITH_THE_PLAYER);
+        let all = near.chain([player]).map(|spot| self.site.point(spot));
+        all.collect()
+    }
+
+    /// Whether Soviets outside the player's own fight have just fired at someone close to the player or to
+    /// a man of their squad.
     fn is_shot_at(&self) -> bool {
         let now = self.sector.steps();
-        let here = self.player_at();
+        let here = self.player_and_squad_at();
         let bands = self.bands.iter().map(|it| (it.battle(), it.site()));
         let neighbours = self.neighbours.iter().map(|it| (it.battle(), it.site()));
         bands.chain(neighbours).any(|(battle, site)| {
@@ -1237,7 +1254,8 @@ impl Front {
                 } else {
                     BULLETS_CLOSE
                 };
-                site.point(shot.to).distance(here) <= close && battle.is_from_a_soviet(shot)
+                let to = site.point(shot.to);
+                here.iter().any(|at| to.distance(*at) <= close) && battle.is_from_a_soviet(shot)
             })
         })
     }
@@ -1837,6 +1855,7 @@ mod tests {
 
     /// The platoon by the main road, in the company in front of Summa.
     const PLATOON: (usize, usize) = (4, 0);
+    use crate::Role;
     use crate::platoon::Attackers;
 
     #[test]
@@ -2728,6 +2747,50 @@ mod tests {
                     last = Some(now);
                 }
             }
+        }
+
+        /// Whether they lead their squad or are one of its men, only those of it who are with them count.
+        #[test]
+        fn the_player_is_warned_of_shots_at_themselves_and_at_their_squad(
+            seed in 0..64_u64, serves: bool, from_a_soviet: bool, ago in 0..2_u64,
+            is_a_shell: bool, (other_squad, fallen) in (proptest::bool::weighted(0.2), proptest::bool::weighted(0.2)),
+            mate in proptest::prop_oneof![proptest::strategy::Just(WITH_THE_PLAYER), 0.0..2.0 * WITH_THE_PLAYER],
+            shot_at in -WITH_THE_PLAYER..3.0 * WITH_THE_PLAYER,
+        ) {
+            let mut front = Front::of_a_squad_leader(seed).without_soviets_at(crate::day::NOON);
+            front.shot_at = None;
+            let battle = &mut front.war.battle;
+            let squad = battle.led.unwrap();
+            if serves {
+                (battle.led, battle.serves) = (None, Some(squad));
+            }
+            // On one line with the player: one man of a squad, and nobody else of theirs.
+            let player = battle.player_index();
+            battle.fighters[player].spot = Spot::new(0.0, 0.0);
+            battle.fighters.retain(|man| man.by_hand || man.role != Role::Finn(squad));
+            let mut man = Fighter::new(Role::Finn(squad + usize::from(other_squad)), Spot::new(mate, 0.0), 0);
+            man.fallen = fallen;
+            battle.fighters.push(man);
+            let here = front.player_at();
+            let resting = &mut front.sector.army.groups[0];
+            (resting.men, resting.at) = (50, Point { north: here.north + 100.0, ..here });
+            front.looks_for_bands();
+            let to = front.site.point(Spot::new(shot_at, 0.0));
+            let (now, band) = (front.sector.steps(), &mut front.bands[0]);
+            let from = band.battle.fighters.iter().find(|man| man.role.is_soviet()).unwrap().spot;
+            let from = if from_a_soviet { from } else { Spot::new(from.x, from.z + 500.0) };
+            let weapon = if is_a_shell { crate::Weapon::Cannon } else { crate::Weapon::Rifle };
+            let shot = crate::Shot { from, to: band.site().spot(to), weapon, at: now - ago, ends_above: 0.0 };
+            band.battle.shots = vec![shot];
+            let mut alerts = Vec::new();
+            front.notices_shots(&[], &mut alerts);
+            let close = if is_a_shell { SHELLS_CLOSE } else { BULLETS_CLOSE };
+            let is_with_them = !other_squad && !fallen && mate <= WITH_THE_PLAYER;
+            let off = shot_at.abs().min(if is_with_them { (shot_at - mate).abs() } else { f32::MAX });
+            // On the map, places are only exact to a few centimetres.
+            proptest::prop_assume!((off - close).abs() > 0.1);
+            let is_warned = off < close && from_a_soviet && ago == 0;
+            proptest::prop_assert_eq!(alerts.contains(&Alert::ShotAt), is_warned);
         }
 
         #[test]
