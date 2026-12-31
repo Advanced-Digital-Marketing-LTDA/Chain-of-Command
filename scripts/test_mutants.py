@@ -197,7 +197,7 @@ class ChangedTests(unittest.TestCase):
     """A test counts as changed when anything it is made of does, and only then."""
     KILLERS = {
         "simulation supply::tests::one": ("src/supply.rs", "#[cfg(test)]\nmod tests {"),
-        "simulation expected::list::tests::one": ("src/expected/list.rs", "#[cfg(test)]\nmod tests {"),
+        "simulation expected::list::tests::one": ("src/expected/list.rs", "#[cfg(test)]\npub(crate) mod tests {"),
         "simulation ranks::tests::one": ("src/ranks/tests.rs", ""),
         "simulation monitored::one": ("src/monitored.rs", ""),
         "simulation::sector one": ("tests/sector.rs", ""),
@@ -209,14 +209,13 @@ class ChangedTests(unittest.TestCase):
         path, begins = self.KILLERS[test]
 
         def files(code, body):
-            whole = {f"crates/simulation/{path}": (code + "\n" if begins else "") + begins + body,
-                     "crates/simulation/src/elsewhere.rs": code}
-            return lambda path: whole.get(path, "")
+            return {f"crates/simulation/{path}": (code + "\n" if begins else "") + begins + body,
+                    "crates/simulation/src/elsewhere.rs": code}
 
         before = files(code, body)
         changed = mutants.changed_tests({test}, before, files(other_code, other_body), "")
         self.assertEqual(changed == {test}, body != other_body)
-        self.assertEqual(mutants.changed_tests({test}, before, lambda path: "", ""), {test} if begins + body else set())
+        self.assertEqual(mutants.changed_tests({test}, before, {}, ""), {test} if begins + body else set())
 
     PARENTS = {"simulation ranks::tests::one": "src/ranks.rs", "simulation monitored::one": "src/lib.rs"}
 
@@ -226,13 +225,34 @@ class ChangedTests(unittest.TestCase):
         name = test.partition(" ")[2].split("::")[-2]
 
         def files(code, declaration):
-            whole = {f"crates/simulation/{self.PARENTS[test]}": f"{code}\n{declaration}mod other;\n"}
-            return lambda path: whole.get(path, "the same tests")
+            return {f"crates/simulation/{self.PARENTS[test]}": f"{code}\n{declaration}mod other;\n"}
 
         before = files(code, f"{''.join(attributes)}mod {name};\n")
         after = files(other_code, f"{''.join(others)}mod {name};\n" if stays else "")
         found = mutants.changed_tests({test}, before, after, "")
         self.assertEqual(found == {test}, not stays or attributes != others)
+
+    # What the test calls, where that is, and how it is written there.
+    HELPERS = {
+        "helps": ("src/ranks.rs", "impl Man {{\n    #[cfg(test)]\n    fn helps() {{\n        {}\n    }}\n}}\n"),
+        "HELP": ("src/day.rs", "#[cfg(test)]\npub(crate) const HELP: &str = \"{}\";\n"),
+        "crate::aim::tests::alone": ("src/aim.rs", "#[cfg(test)]\npub(crate) mod tests {{\n    pub(crate) fn alone() {{\n        {}\n    }}\n}}\n"),
+    }
+
+    @given(st.sampled_from(sorted(HELPERS)), st.sampled_from(["directly", "through another", "not at all"]),
+           st.sampled_from("ab"), st.sampled_from("ab"), st.sampled_from("ab"), st.sampled_from("ab"))
+    def test_a_test_is_changed_with_the_helpers_that_it_uses(self, name, uses, body, other_body, code, other_code):
+        path, written = self.HELPERS[name]
+        calls = {"directly": name, "through another": "between", "not at all": "nothing"}[uses]
+
+        def files(body, code):
+            return {f"crates/simulation/{path}": f"fn game() {{\n    {code}\n}}\n\n{written.format(body)}",
+                    "crates/simulation/src/between.rs": f"#[cfg(test)]\nfn between() {{\n    {name}();\n}}\n",
+                    "crates/simulation/src/supply.rs": f"#[cfg(test)]\nmod tests {{\n    {calls};\n}}\n"}
+
+        test = "simulation supply::tests::one"
+        found = mutants.changed_tests({test}, files(body, code), files(other_body, other_code), "")
+        self.assertEqual(found == {test}, body != other_body and uses != "not at all")
 
     @given(st.sets(st.sampled_from(FILES)), st.sets(st.sampled_from(FILES)))
     def test_a_mutant_that_a_test_has_caught_is_never_excused(self, excused, caught):
@@ -245,14 +265,14 @@ class ChangedTests(unittest.TestCase):
     @given(st.sampled_from(sorted(KILLERS)), st.sampled_from(sorted(KILLERS)))
     def test_a_test_that_the_settings_begin_to_leave_out_is_changed(self, test, left_out):
         settings = f"+    test(={left_out.partition(' ')[2]}) |"
-        found = mutants.changed_tests({test}, lambda path: "same", lambda path: "same", settings)
+        found = mutants.changed_tests({test}, {}, {}, settings)
         self.assertEqual(found == {test}, test.partition(" ")[2] == left_out.partition(" ")[2])
 
     @given(st.sets(st.sampled_from(sorted(KILLERS))), st.sampled_from(["test(/^ranks::/) |", "binary(front) |",
            "test(=ranks::one) | test(~two)", "fail-fast = false", 'slow-timeout = "1s"']), st.booleans())
     def test_settings_that_do_more_than_name_a_test_change_every_test(self, tests, line, is_comment):
         settings = f"+    {'# ' * is_comment}{line}"
-        found = mutants.changed_tests(tests, lambda path: "same", lambda path: "same", settings)
+        found = mutants.changed_tests(tests, {}, {}, settings)
         self.assertEqual(found, set() if is_comment else tests)
 
 

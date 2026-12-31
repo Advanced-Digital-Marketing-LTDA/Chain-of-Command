@@ -60,6 +60,9 @@ JUDGE = Path("test-lock/plugins/test-lock/run.py")
 # Which test caught each mutant of the last nightly run, by the mutant's key.
 CAUGHT_BY = Path("caught-by.json")
 TEST_SETTINGS = ".config/nextest.toml"
+TESTS_BEGIN = re.compile(r"^#\[cfg\(test\)\]\n(?:pub(?:\(.*\))? )?mod tests \{", re.MULTILINE)
+ONLY_FOR_TESTS = re.compile(
+    r"^( *)#\[cfg\(test\)\]\n(?:\1#\[.*\]\n)*\1(?!(?:pub(?:\(.*?\))? )?mod )(?:[^\n]*;$|(?s:.*?)\n\1[\])}]+;?$)", re.MULTILINE)
 NAMES_A_TEST = re.compile(r"test\(=[\w:]+\)( \|)?")
 
 
@@ -117,18 +120,42 @@ def declared(module, text):
     return re.findall(rf"^(?:#\[.*\]\n)*(?:pub(?:\(.*\))? )?mod {module}\b *[;{{]", text, re.MULTILINE)
 
 
-def source_of(test, read):
-    """The code that a test is made of, with everything next to it. `read` gives the text of a file, or nothing
-    if there is no such file."""
+def source_of(test, files):
+    """The code that a test is made of, with everything next to it. `files` has the text of each file."""
     binary, _, name = test.partition(" ")
     if "::" in binary:
         folder = "crates/simulation/tests"
-        return [read(f"{folder}/{path}") for path in (binary.split("::")[1] + ".rs", "common/mod.rs", "common/battles.rs")]
+        names = (binary.split("::")[1] + ".rs", "common/mod.rs", "common/battles.rs")
+        return [files.get(f"{folder}/{path}", "") for path in names]
     *module, last = name.split("::")[:-1]
     inside = "/".join(["crates/simulation/src", *module])
-    parent = read(f"{inside}.rs" if module else f"{inside}/lib.rs")
-    found = [declared(last, parent), read(f"{inside}/{last}.rs")]
-    return found if last != "tests" else [*found, parent.partition("#[cfg(test)]\nmod tests {")[2]]
+    parent = files.get(f"{inside}.rs" if module else f"{inside}/lib.rs", "")
+    found = [*declared(last, parent), files.get(f"{inside}/{last}.rs", "")]
+    return found if last != "tests" else [*found, *TESTS_BEGIN.split(parent, 1)[1:]]
+
+
+def helpers(files):
+    """The code outside the modules of tests that only tests can use, by the names that it gives things."""
+    found = {}
+    for path, text in sorted(files.items()):
+        for item in ONLY_FOR_TESTS.finditer(text) if path.startswith("crates/simulation/src/") else ():
+            for name in re.findall(r"\b(?:fn|const|static|struct|enum|type) (\w+)", item[0]):
+                found.setdefault(name, []).append(item[0])
+    return found
+
+
+def made_of(test, files, helping):
+    """The code that a test is made of, with all that it uses of other tests and of what only tests can use."""
+    code, used = source_of(test, files), set()
+    if "::" in test.partition(" ")[0]:
+        return code
+    for part in code:  # It grows on the way.
+        for name in sorted(set(re.findall(r"\w+::tests\b|\w+", part)) - used):
+            used.add(name)
+            code += helping.get(name, [])
+            if name.endswith("::tests"):
+                code += source_of(f"simulation {name}::any", files)
+    return code
 
 
 def changed_tests(tests, before, after, settings):
@@ -138,9 +165,11 @@ def changed_tests(tests, before, after, settings):
     if any(line and not line.startswith("#") and not NAMES_A_TEST.fullmatch(line) for line in lines):
         return set(tests)
 
+    helped, helping = helpers(before), helpers(after)
+
     def is_changed(test):
         name = re.escape(test.partition(" ")[2])
-        return source_of(test, before) != source_of(test, after) or re.search(rf"=(simulation::)?{name}\)", settings)
+        return made_of(test, before, helped) != made_of(test, after, helping) or re.search(rf"=(simulation::)?{name}\)", settings)
 
     return {test for test in tests if is_changed(test)}
 
@@ -148,8 +177,8 @@ def changed_tests(tests, before, after, settings):
 def must_stay_caught(caught_by):
     """The keys of the mutants whose test this pull request changes."""
     def at(commit):
-        files = set(git("ls-tree", "-r", "--name-only", commit, "crates/simulation").splitlines())
-        return lambda path: git("show", f"{commit}:{path}") if path in files else ""
+        paths = git("ls-tree", "-r", "--name-only", commit, "crates/simulation").splitlines()
+        return {path: git("show", f"{commit}:{path}") for path in paths if path.endswith(".rs")}
 
     diff = git("diff", "--unified=0", "HEAD^1", "HEAD", "--", TEST_SETTINGS)
     settings = "\n".join(line for line in diff.splitlines() if re.match(r"\+(?!\+\+ )", line))
