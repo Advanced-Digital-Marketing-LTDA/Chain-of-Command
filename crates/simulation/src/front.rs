@@ -610,8 +610,7 @@ impl Front {
     fn has_such_a_man(&self, platoon: (usize, usize), squad: usize, number: usize) -> bool {
         let battle = self.war.battle();
         if self.platoon != platoon {
-            return can_be_a_man_of(squad.min(SQUADS - 1), number)
-                && self.has_enough_men(platoon, Some(squad));
+            return self.has_enough_men(platoon, Some(squad)) && can_be_a_man_of(squad, number);
         }
         self.war.ending().is_none()
             && squad < battle.squads()
@@ -2705,6 +2704,30 @@ mod tests {
             proptest::prop_assert_eq!(front.sector.platoon(front.platoon).at, platoon);
             let its = front.squad_place(squad).unwrap();
             proptest::prop_assert_eq!(away(its) < 100.0, leads);
+        }
+
+        #[test]
+        fn the_player_hears_of_shells_close_by_once_it_has_been_quiet_for_a_minute(
+            seed in 0..64_u64,
+            shells in proptest::collection::vec((0..2 * QUIET_FOR, 0.0..2.0 * SHELLS_CLOSE), 1..12),
+        ) {
+            let mut front = Front::new(seed);
+            front.shot_at = None;
+            let here = front.player_at();
+            let (mut now, mut last) = (front.sector.steps(), None);
+            for (later, away) in shells {
+                now += later;
+                front.sector.steps = now;
+                let mut alerts = Vec::new();
+                let there = Point { east: here.east + away, ..here };
+                front.notices_shots(&[there], &mut alerts);
+                let is_close = there.distance(here) <= SHELLS_CLOSE;
+                let is_news = is_close && last.is_none_or(|last| now - last >= QUIET_FOR);
+                proptest::prop_assert_eq!(alerts, if is_news { vec![Alert::ShotAt] } else { vec![] });
+                if is_close {
+                    last = Some(now);
+                }
+            }
         }
 
         #[test]
