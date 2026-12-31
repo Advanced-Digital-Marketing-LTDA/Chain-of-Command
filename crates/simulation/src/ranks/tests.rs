@@ -763,4 +763,28 @@ proptest! {
         }
         prop_assert_eq!(march(&mut watch, &mut front, 1), vec![]);
     }
+
+    /// Nobody saw them run, but whoever comes close to them does.
+    #[test]
+    fn runaways_come_into_sight_when_they_are_close(
+        far in 900.0..1_200.0f32,
+        near in 30.0..150.0f32,
+        men in 1usize..30,
+        ran in 1usize..30,
+    ) {
+        let mut front = with_soviets(far, men);
+        let are_drawn = |front: &Front| front.others(0.0).iter().any(|it| it.formation.have_run);
+        let group = &mut front.sector.army.groups[0];
+        group.men -= ran.min(men);
+        front.ranks_go_on();
+        prop_assert!(!front.runaways.is_empty() && !are_drawn(&front));
+        let line = front.site.line();
+        let now = front.sector.steps();
+        for man in &mut front.runaways[0].men {
+            let close = Point { north: line.north - near, ..line };
+            *man = Marcher { person: man.person, ..Marcher::stands(man.place, close, now) };
+        }
+        front.ranks_go_on();
+        prop_assert!(are_drawn(&front));
+    }
 }

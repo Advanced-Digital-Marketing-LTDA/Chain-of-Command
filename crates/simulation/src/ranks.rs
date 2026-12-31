@@ -619,7 +619,8 @@ impl Front {
         let here = self.player_at();
         let ground = &self.sector.land.ground;
         let mut gone = Vec::new();
-        for rank in &mut self.runaways {
+        let mut runaways = std::mem::take(&mut self.runaways);
+        for rank in &mut runaways {
             let rear = match rank.formation.side {
                 Side::Finns => MAN_GETS,
                 Side::Soviets => -MAN_GETS,
@@ -639,7 +640,13 @@ impl Front {
                 !is_gone
             });
         }
-        self.runaways.retain(|rank| !rank.men.is_empty());
+        runaways.retain(|rank| !rank.men.is_empty());
+        for rank in &mut runaways {
+            // Their old group may be somewhere else.
+            rank.formation.at = rank.at(now, 0.0).formation.at;
+            rank.is_seen = self.is_in_sight(rank);
+        }
+        self.runaways = runaways;
         self.have_left(gone);
     }
 
