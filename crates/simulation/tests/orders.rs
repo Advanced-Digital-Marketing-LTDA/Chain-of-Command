@@ -287,26 +287,38 @@ fn a_withdrawal_leaves_nobody_on_the_line_not_even_a_late_reserve() {
 
 #[test]
 fn squads_withdraw_side_by_side_and_the_reserve_joins_the_line() {
-    // One of them stands beside the machine gunner instead of at his own place.
-    let place = |war: &War, squad: usize| {
+    // Whoever helps the machine gunner stands beside him instead of at his own place. The places of a squad
+    // lie evenly around its middle, so everyone else shows where that is together with his opposite. The
+    // first man, who never helps, shows how far forward it is.
+    let middles = |war: &War, squad: usize| -> Vec<Spot> {
         let men = war.battle().fighters().iter();
         let men: Vec<_> = men.filter(|man| man.role == Role::Finn(squad)).collect();
-        let along = men.iter().map(|man| man.spot.x).sum::<f32>() / men.len() as f32;
-        Spot::new(along, men[0].spot.z)
+        assert!(men.iter().filter(|man| man.assists).count() <= 1);
+        let pairs = men.iter().zip(men.iter().rev());
+        let at_their_places = pairs.filter(|(one, other)| !one.assists && !other.assists);
+        let middles: Vec<_> = at_their_places
+            .map(|(one, other)| Spot::new(f32::midpoint(one.spot.x, other.spot.x), men[0].spot.z))
+            .collect();
+        assert!(middles.len() + 2 >= men.len());
+        middles
+    };
+    let is_at = |war: &War, squad: usize, place: Spot| {
+        let middles = middles(war, squad);
+        middles.iter().all(|middle| middle.distance(place) < 0.01)
     };
     let mut war = led_by(Temperament::Steady).next().unwrap();
     assert!(order_arrives(&mut war, Task::Withdraw));
     play(&mut war, 2 * MINUTE);
     for (squad, x) in [(0, -40.5), (1, -13.5), (2, 13.5), (3, 40.5)] {
-        assert!(place(&war, squad).distance(Spot::new(x, 85.0)) < 1.0);
+        assert!(is_at(&war, squad, Spot::new(x, 85.0)));
     }
 
     let mut war = general(1);
-    let start = place(&war, 1);
+    let start = middles(&war, 1)[0];
     war.command(Command::SendReserve);
     let arrives_at = war.dispatches().reserve().unwrap().arrives_at;
     play(&mut war, arrives_at + 2 * MINUTE);
-    assert!(place(&war, 4).distance(Spot::new(0.0, start.z + 4.0)) < 1.0);
+    assert!(is_at(&war, 4, Spot::new(0.0, start.z + 4.0)));
 }
 
 #[test]

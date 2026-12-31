@@ -197,18 +197,25 @@ func _shoot_at_an_attack_on_others() -> void:
 		men = _places(war.other_men("soviets", at, SEEN_WITHIN))
 		men.sort_custom(func(one: Vector3, other: Vector3) -> bool: return _away(one, at) < _away(other, at))
 		var target := Vector2(men[0].x, men[0].z)
-		var dead := _fallen_soviets(war, target, FALLS_WITHIN)
 		var way := target - at
 		var up := men[0].y + 0.9 - WarSession.ground_height(at) - war.player_eyes()
 		while war.sight() < roundi(way.length()):
 			war.set_sight(true)
-		war.fire(atan2(-way.x, -way.y), atan2(up, way.length()), true)
-		# The bullet has to get there.
-		war.set_speed(1)
-		for _step in 20:
-			war.advance(0.05)
-		if _fallen_soviets(war, target, FALLS_WITHIN) > dead:
-			check(true, "a Soviet who attacks another platoon can be shot")
+		# The same moment without the shot and with it.
+		var before := war.save()
+		var fallen: Array[int] = []
+		for shoots: bool in [false, true]:
+			check(war.load(before).is_empty(), "the moment before the shot can be played again")
+			if shoots:
+				war.fire(atan2(-way.x, -way.y), atan2(up, way.length()), true)
+			# The bullet has to get there.
+			war.set_paused(false)
+			war.set_speed(1)
+			for _step in 20:
+				war.advance(0.05)
+			fallen.append(_fallen_soviets(war, target, FALLS_WITHIN))
+		if fallen[1] != fallen[0]:
+			check(fallen[1] == fallen[0] + 1, "a shot at a Soviet who attacks another platoon fells him and nobody else")
 			return
 	check(false, "a Soviet who attacks another platoon can be shot")
 
