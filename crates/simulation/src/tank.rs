@@ -443,11 +443,12 @@ impl Battle {
                 CannonTarget::Tank(fight, which, model) => {
                     self.is_seen_shelling(tank.spot, at, now);
                     let stops = stops_at(tank.spot.distance(at)) * model.lets_through();
-                    if random.chance(stops) {
-                        self.crossfire
-                            .heavy
-                            .push((Some(fight), Blow::StopsATank(which)));
-                    }
+                    let blow = if random.chance(stops) {
+                        Blow::StopsATank(which)
+                    } else {
+                        Blow::MissesATank
+                    };
+                    self.crossfire.heavy.push((Some(fight), blow));
                 }
                 CannonTarget::Gun => self.shell_the_tank_gun(tank.spot, now, random, events),
                 CannonTarget::FarGun(fight) => {
