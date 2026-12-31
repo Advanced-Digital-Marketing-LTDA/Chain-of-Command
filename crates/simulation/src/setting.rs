@@ -27,8 +27,38 @@ pub struct Setting {
     pub(crate) front: FrontLine,
     pub(crate) finns: Finns,
     pub(crate) soviets: Soviets,
+    /// No other Sector and no other line has this name.
     #[serde(skip)]
     pub(crate) name: String,
+    /// Who holds it, and which line of theirs this is.
+    #[serde(skip)]
+    pub(crate) division: String,
+    #[serde(skip)]
+    pub(crate) line: Line,
+    #[serde(skip)]
+    pub(crate) line_name: String,
+}
+
+/// Where a division can make a stand, from the border to the rear.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Line {
+    /// Before the main line, where a covering group begins. The first one is closest to the border.
+    Ahead(usize),
+    #[default]
+    Main,
+    Intermediate,
+    Rear,
+}
+
+impl fmt::Display for Line {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(match self {
+            Self::Ahead(_) => "the covering line",
+            Self::Main => "the main line",
+            Self::Intermediate => "the intermediate line",
+            Self::Rear => "the rear line",
+        })
+    }
 }
 
 /// A real general, and what they lead.
@@ -86,6 +116,11 @@ pub(crate) struct Soviets {
     pub tanks_a_night: f32,
     /// Nobody, where there are no Soviets.
     pub commander: Option<Commander>,
+    /// Who commands them, from the closest to the highest, and where they all want to get.
+    #[serde(default)]
+    pub above: Vec<Commander>,
+    #[serde(default)]
+    pub goal: Option<Place>,
     /// The generals under them.
     #[serde(default)]
     pub divisions: Vec<Commander>,
@@ -106,6 +141,11 @@ impl Setting {
         &self.finns.general
     }
 
+    /// The middle of each part of the line that the Finns hold here, from the west to the east.
+    pub fn course(&self) -> &[Place] {
+        &self.front.parts
+    }
+
     /// Who commands the general, from the closest to the highest.
     pub fn above(&self) -> &[Commander] {
         &self.finns.above
@@ -114,7 +154,8 @@ impl Setting {
     /// The Soviet generals here, the highest first.
     pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
         let soviets = &self.soviets;
-        soviets.commander.iter().chain(&soviets.divisions)
+        let commanders = soviets.above.iter().rev().chain(&soviets.commander);
+        commanders.chain(&soviets.divisions)
     }
 
     /// The regiments that the general commands, one after the other.
@@ -168,13 +209,15 @@ impl Land {
         }
         let file = FILES.iter().find(|(its, _)| *its == name);
         let Some((_, file)) = file else {
-            let mut divisions = Self::isthmus().iter();
-            let division = divisions.find(|land| land.name() == name).copied();
+            let mut lines = Self::isthmus().iter().flat_map(|land| land.lines());
+            let division = lines.find(|land| land.name() == name);
             return division.ok_or_else(|| format!("there is no Sector named {name}"));
         };
         let mut setting: Setting = serde_json::from_str(file).expect("its file is in order");
         setting.ground.survey();
         setting.name = name.to_owned();
+        setting.division = name.to_owned();
+        setting.line_name = Line::Main.to_string();
         Ok(Self::of(setting))
     }
 
@@ -193,6 +236,21 @@ impl Land {
 
     pub fn name(self) -> &'static str {
         &self.0.name
+    }
+
+    /// Who holds it, whichever of their lines this is.
+    pub fn division(self) -> &'static str {
+        &self.0.division
+    }
+
+    /// Which of the division's lines this is.
+    pub fn line(self) -> Line {
+        self.0.line
+    }
+
+    /// What that line is called.
+    pub fn line_name(self) -> &'static str {
+        &self.0.line_name
     }
 }
 
@@ -240,7 +298,9 @@ mod tests {
     fn all() -> Vec<Land> {
         let files = FILES.iter();
         let files = files.map(|(name, _)| Land::named(name).expect("it comes with the game"));
-        files.chain(Land::isthmus().iter().copied()).collect()
+        files
+            .chain(Land::isthmus().iter().flat_map(|land| land.lines()))
+            .collect()
     }
 
     fn any_land() -> impl Strategy<Value = Land> {

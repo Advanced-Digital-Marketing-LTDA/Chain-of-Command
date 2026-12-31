@@ -164,6 +164,13 @@ func _show_sector(war: WarSession) -> void:
 		_stack.add_child(Ui.label("Among them, %d Finns and %d Soviets surrendered today." % [truth.prisoners, truth.soviet_prisoners]))
 	if truth.hit_by_our_guns > 0:
 		_stack.add_child(Ui.label("Finns killed by your own guns: %d." % truth.hit_by_our_guns))
+	var relations := war.relations()
+	var verdict := war.verdict()
+	for order in war.judged_from_above():
+		_stack.add_child(Ui.paragraph("Order from above. " + WarText.judged(order), WIDTH))
+	_stack.add_child(Ui.label("Standing with %s: %s.  Trust of the commanders: %s.  Fear: %d." % [WarText.superior(), _changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
+	if verdict.punishment:
+		_stack.add_child(Ui.label("You have been removed by %s. You carry on as your Replacement." % WarText.superior()))
 	_add_units(war)
 	var reports: Array[Dictionary] = []
 	for unit in war.units().size():
@@ -176,11 +183,6 @@ func _show_sector(war: WarSession) -> void:
 	_stack.add_child(Ui.label("Reports that were wrong or never came: %d of %d." % [reports.size(), sent]))
 	if reports:
 		_add_reports(reports)
-	var relations := war.relations()
-	var verdict := war.verdict()
-	_stack.add_child(Ui.label("Standing with the Supreme Commander: %s.  Trust of the commanders: %s.  Fear: %d." % [_changed(relations.standing, verdict.standing), _changed(relations.trust, verdict.trust), relations.fear]))
-	if verdict.punishment:
-		_stack.add_child(Ui.label("The Supreme Commander has removed you. You carry on as your Replacement."))
 
 
 ## The Strategic Points of each side that the other one holds.

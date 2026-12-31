@@ -19,8 +19,8 @@ use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
 use crate::whole_front::WholeFront;
 use crate::{
-    Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
-    Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
+    Alert, Automation, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place,
+    Post, Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
     TankGun, Task, UnitBattle, War, Works, Wreck,
 };
 
@@ -205,6 +205,7 @@ impl Front {
         let others = WholeFront::new(seed, lands, Some(own));
         let mut front = Self::at_a_post_on(lands[own], seed, post);
         front.others = Some(others);
+        front.sector.is_automated_as(&Automation::default(), own);
         front.others_go_along();
         front
     }
@@ -672,7 +673,7 @@ impl Front {
     /// Removal or Execution.
     pub fn loses_the_post(&self) -> bool {
         match self.seat {
-            Seat::BranchGeneral => false,
+            Seat::BranchGeneral => self.sector.loses_its_general(),
             Seat::Platoon(..) => self.war.is_followed_by_a_replacement(),
             Seat::Squad(..) | Seat::Soldier(..) => self.war.loses_the_squad(),
         }
@@ -685,7 +686,8 @@ impl Front {
     }
 
     /// The player is the nearest other leader of the same kind, whom the squads trust a little less than
-    /// the one before and who has no Skills or experience. Returns whether there was one.
+    /// the one before and who has no Skills or experience. Returns whether there was one. A division has no
+    /// other general.
     pub fn starts_over(&mut self) -> bool {
         let Some(seat) = self.nearest_like_the_player() else {
             return false;
@@ -1278,6 +1280,12 @@ impl Front {
         }
         self.tells_who_is_real();
         let mut alerts = self.sector.step();
+        if self.general_is_the_ai() {
+            self.general.acts_on(&alerts, &mut self.sector);
+            // The AI deals with it.
+            alerts.retain(|it| *it != Alert::TroubleReported);
+        }
+        self.goes_with_the_sector();
         alerts.extend(self.others_go_along().then_some(Alert::PointLost));
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
@@ -1349,9 +1357,11 @@ impl Front {
     /// Returns whether a Strategic Point has been lost anywhere on the front.
     fn step_the_sector(&mut self) -> bool {
         self.tells_who_is_real();
-        if self.sector.step().contains(&Alert::ReportArrived) {
-            self.general.reads(&mut self.sector);
+        let alerts = self.sector.step();
+        if self.general_is_the_ai() {
+            self.general.acts_on(&alerts, &mut self.sector);
         }
+        self.goes_with_the_sector();
         self.others_go_along()
     }
 
@@ -1503,6 +1513,10 @@ impl Front {
             self.is_lined_up = false;
             return;
         }
+        let (unit, index) = self.platoon;
+        if self.sector.units()[unit].leaves_alone(index) {
+            return;
+        }
         if !self.way.is_empty() {
             return;
         }
@@ -1522,7 +1536,10 @@ impl Front {
             if ground != self.site {
                 self.goes_to(ground);
             }
-            self.with_the_trace(War::takes_up_the_line);
+            let manual: Vec<bool> = (0..self.war.battle().squads())
+                .map(|squad| self.sector.is_a_manual_squad(self.platoon, squad))
+                .collect();
+            self.with_the_trace(|war| war.takes_up_the_line(&manual));
             self.is_lined_up = true;
         }
     }
@@ -1640,7 +1657,7 @@ impl Front {
         }
         self.others_mend_their_wire();
         self.forgets_what_is_long_over();
-        self.general.plan_the_day(&mut self.sector);
+        self.the_ai_plans_the_day();
         self.follows = None;
         let stays = self.sector.platoon(self.platoon).by_hand;
         if let Some((.., player)) = &squad
@@ -1718,6 +1735,12 @@ impl Front {
         ))
     }
 
+    fn the_ai_plans_the_day(&mut self) {
+        if self.general_is_the_ai() {
+            self.general.plan_the_day(&mut self.sector);
+        }
+    }
+
     /// The platoon goes on wherever the AI has got to with it. Whoever fell today is followed by a
     /// Replacement.
     fn next_day_of_the_general(&mut self) -> bool {
@@ -1728,6 +1751,7 @@ impl Front {
         }
         self.others_mend_their_wire();
         self.forgets_what_is_long_over();
+        self.the_ai_plans_the_day();
         let before = self.platoon;
         if self.sector.platoon(self.platoon).everyone() < ENOUGH_TO_LEAD {
             self.platoon = self.sector.strongest_platoon();

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::PLATOON;
+use crate::day::DAY;
 use crate::dispatches::{Conditions, misplace};
 use crate::footing::Digging;
 use crate::in_charge::InCharge;
@@ -43,7 +44,7 @@ const A_PATROL_TEACHES: f32 = 0.15;
 /// and one who is afraid writes that it has at least this part of what it needs.
 const ASKS_FOR_MORE_BELOW: i32 = 30;
 const SAYS_IT_HAS: f32 = 0.6;
-const ASKS_AGAIN_AFTER: u64 = steps_in(3 * 60 * 60);
+const ASKS_AGAIN_AFTER: u64 = DAY;
 /// Platoons attack together once they are this close to each other, in metres.
 const TOGETHER: f32 = 700.0;
 
@@ -82,6 +83,8 @@ impl Whereabouts {
 pub struct Unit {
     land: Land,
     pub(crate) platoons: Vec<Platoon>,
+    /// Whether it only goes where the player sends it.
+    pub(crate) is_manual: bool,
     pub(crate) stance: Stance,
     /// Where the Staff has put its platoons.
     pub(crate) posts: [Point; PLATOONS],
@@ -95,6 +98,8 @@ pub struct Unit {
     dispatches: Dispatches,
     /// One for the start of the day, and then one for each Report.
     whereabouts: Vec<Whereabouts>,
+    /// Where other Finns last saw each of its platoons, and when. Headquarters hears of that at once.
+    seen: [Option<(Place, u64)>; PLATOONS],
     radio_is_broken: bool,
     /// When the radio man of another platoon gets to the radio, if he had to take over.
     radio_man_comes_at: u64,
@@ -160,6 +165,7 @@ impl Unit {
                 .into_iter()
                 .map(|post| Platoon::new(land, PLATOON, post, Morale::usual(regard.trust, 1.0)))
                 .collect(),
+            is_manual: false,
             stance: Stance::Defending,
             posts,
             men_here: MEN,
@@ -167,6 +173,7 @@ impl Unit {
             stands: Vec::new(),
             dispatches: Dispatches::new(land, random.next_u64(), Task::Defend(place), MEN),
             whereabouts: vec![start],
+            seen: [None; PLATOONS],
             radio_is_broken: false,
             radio_man_comes_at: 0,
             radio_request: RadioRequest::default(),
@@ -187,6 +194,18 @@ impl Unit {
             stores: Stores::full(MEN, 0),
             asked_for_supplies: None,
             is_expected: false,
+        }
+    }
+
+    /// Its division holds another line, with other Headquarters.
+    pub(crate) fn moves_to(&mut self, land: Land) {
+        self.land = land;
+        self.dispatches.moves_to(land);
+        for platoon in &mut self.platoons {
+            platoon.land = land;
+        }
+        for patrol in &mut self.patrols {
+            patrol.moves_to(land);
         }
     }
 
@@ -282,9 +301,29 @@ impl Unit {
         self.disobeyed_at.is_some_and(|at| at >= start)
     }
 
-    /// Where the newest Report that has arrived puts its platoons. Until one does, they are where
-    /// they started.
+    /// Where other Finns see its platoons, or saw them after its newest Report that has arrived was written.
+    /// That Report tells where the others are. Until one arrives, they are where they started.
     pub fn believed_at(&self, now: u64) -> Whereabouts {
+        let mut known = self.reported_at(now);
+        for (at, seen) in known.platoons.iter_mut().zip(self.seen) {
+            if let Some((place, _)) = seen.filter(|(_, when)| *when > known.written_at) {
+                *at = Some(place);
+            }
+        }
+        known
+    }
+
+    /// When Headquarters last heard where this platoon is.
+    pub fn located_at(&self, now: u64, platoon: usize) -> u64 {
+        let seen = self.seen[platoon].map_or(0, |(_, when)| when);
+        self.reported_at(now).written_at.max(seen)
+    }
+
+    pub(crate) fn is_seen(&mut self, platoon: usize, now: u64) {
+        self.seen[platoon] = Some((self.platoons[platoon].at.into(), now));
+    }
+
+    fn reported_at(&self, now: u64) -> Whereabouts {
         let reports = self.dispatches.reports().iter();
         let told = reports.zip(&self.whereabouts[1..]);
         told.filter(|(report, _)| report.has_arrived(now))
@@ -332,7 +371,9 @@ impl Unit {
                 platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
             if self.stance == Stance::Defending && is_led {
                 platoon.is_beaten = false;
-                platoon.sets_out(post, now);
+                if !platoon.is_manual {
+                    platoon.sets_out(post, now);
+                }
             }
         }
     }
@@ -377,6 +418,11 @@ impl Unit {
             let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
             if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
+                if platoon.is_manual {
+                    // It waits for the player where it has got to.
+                    self.posts[index] = platoon.at;
+                    continue;
+                }
                 platoon.sets_out(self.posts[index], now);
                 back.push(index);
             }
@@ -948,12 +994,23 @@ impl Unit {
         }
     }
 
+    /// Whether this platoon doesn't go along with its company, because only the player sends it anywhere. If the
+    /// company itself is manual, whatever it is told comes from the player.
+    pub(crate) fn leaves_alone(&self, index: usize) -> bool {
+        self.platoons[index].is_manual && !self.is_manual
+    }
+
     fn goes_to(&mut self, place: Place, stance: Stance, now: u64) {
-        self.posts = self.land.ground.positions(place);
+        let posts = self.land.ground.positions(place);
         self.stance = stance;
         self.is_expected = true;
         self.men_here = self.believed();
-        for (platoon, post) in self.platoons.iter_mut().zip(self.posts) {
+        for (index, post) in posts.into_iter().enumerate() {
+            if self.leaves_alone(index) {
+                continue;
+            }
+            self.posts[index] = post;
+            let platoon = &mut self.platoons[index];
             platoon.attacks_alone = None;
             if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
@@ -986,6 +1043,9 @@ impl Unit {
         } else {
             self.withdraws_to.map(|(_, at)| at)
         };
+        if self.is_manual && ordered_at.is_none() {
+            return false;
+        }
         let losses = self.men_here - self.believed();
         if !self
             .in_charge
@@ -1015,8 +1075,10 @@ impl Unit {
 
     fn goes_back_to(&mut self, place: Place, now: u64) {
         self.goes_to(place, Stance::Withdrawing, now);
-        for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
-            platoon.breaks_off(now);
+        for index in 0..PLATOONS {
+            if !self.platoons[index].by_hand && !self.leaves_alone(index) {
+                self.platoons[index].breaks_off(now);
+            }
         }
     }
 
@@ -1159,7 +1221,6 @@ mod tests {
     use super::*;
     use crate::Good;
     use crate::Sector;
-    use crate::day::DAY;
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -1593,18 +1654,30 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_company_asks_for_supplies_again_after_three_hours() {
-        let mut unit = Sector::new(1).units()[1].clone();
-        let hour = steps_in(60 * 60);
-        assert!(!unit.asks_for_supplies(0));
-        unit.stores.goods[Good::Winter] = 0.0;
-        let asked: Vec<u64> = (0..8)
-            .filter(|now| unit.asks_for_supplies(now * hour))
-            .collect();
-        assert_eq!(asked, [0, 3, 6]);
-        unit.platoons.iter_mut().for_each(|it| it.men = 0);
-        assert!(!unit.asks_for_supplies(100 * hour));
+    proptest::proptest! {
+        #[test]
+        fn a_company_that_runs_short_asks_again_only_after_a_while(
+            unit in 0..9_usize, waits in proptest::collection::vec(0..2 * ASKS_AGAIN_AFTER, 1..12),
+            lacks: bool, stands: bool,
+        ) {
+            let mut unit = Sector::new(1).units()[unit].clone();
+            if lacks {
+                unit.stores.goods[Good::Winter] = 0.0;
+            }
+            if !stands {
+                unit.platoons.iter_mut().for_each(|it| it.men = 0);
+            }
+            let (mut now, mut asked_at) = (0, None);
+            for wait in waits {
+                now += wait;
+                let may = asked_at.is_none_or(|at| now - at >= ASKS_AGAIN_AFTER);
+                let asks = unit.asks_for_supplies(now);
+                proptest::prop_assert_eq!(asks, lacks && stands && may);
+                if asks {
+                    asked_at = Some(now);
+                }
+            }
+        }
     }
 
     #[test]

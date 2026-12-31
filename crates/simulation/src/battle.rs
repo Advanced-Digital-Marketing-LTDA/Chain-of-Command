@@ -1118,9 +1118,12 @@ impl Battle {
     }
 
     /// The Platoon Leader stops here and sends every squad to its first post on this piece of ground.
-    pub(crate) fn takes_up_the_line(&mut self) {
+    pub(crate) fn takes_up_the_line(&mut self, manual: &[bool]) {
         self.walk = Spot::new(0.0, 0.0);
         for squad in 0..self.squads() {
+            if manual.get(squad) == Some(&true) {
+                continue;
+            }
             let x = along_the_line(squad, self.squads());
             self.wants(squad, Task::Hold(Spot::new(x, LINE)));
         }
@@ -1285,7 +1288,7 @@ impl Battle {
 
     /// Everyone goes to their first post on this piece of ground, and nobody follows or hunts any more.
     pub(crate) fn forms_up(&mut self) {
-        self.takes_up_the_line();
+        self.takes_up_the_line(&[]);
         let mut men_seen = vec![0; self.squads()];
         let mut runners = 0;
         for index in 0..self.fighters.len() {

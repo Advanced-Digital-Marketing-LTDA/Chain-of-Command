@@ -97,7 +97,8 @@ In percent of the full 100. Three lies or ignored demands a day count at most.
 
 | Standing of others | Change |
 |---|---|
-| Division General: held, gave up or lost the line | +6, -8 or -14 |
+| General at Summa: held, gave up or lost the line | +6, -8 or -14 |
+| Division General: each Order from above | [+6, -6, +14 or -16](#orders-to-a-division-general) |
 | Division General who executes someone innocent | -20 |
 | Company commander: a good day, disobedience, each lie | +5, -15, -8 |
 
@@ -110,14 +111,26 @@ In percent of the full 100. Three lies or ignored demands a day count at most.
 
 Each lie or disobedience adds 40% to the chance of a punishment.
 
+## Orders to a Division General
+
+[The generals above](sectors.md#generals-above-the-divisions) order a division to hold a line or to take a place. At midnight they judge its general by every Order that is at least 12 hours old, each once.
+
+- **Obeyed:** the division's front is the line that it was told to hold, or the place that it was told to take is Finnish, or at least three companies were sent to attack it.
+- **It ended well:** the division held out that day and lost fewer than 25% of its men. An attack that was ordered has to take the place.
+- **A general who ignores an Order is right** if it ended well, or if a newer Order asks for what they did anyway. A general who goes further back than ordered is never right because of a quiet day.
+- **Standing:** the same as for a Platoon Leader who obeys or improvises. Obeying is +6 or -6, and something else +14 or -16.
+- **Removal:** a general whose Standing falls below 25 loses the Post. The player goes on as the officer who takes over, who has little skill and no Standing. That one can't be removed before they have earned some.
+
+These rules hold for AI generals too.
+
 ## Units under a Division General
 
 The rules above hold for the nine companies of a Sector too, with a few differences. [The Situation Map and the Sector](situation-map.md) has the rules for the map.
 
 - **Orders:** defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, or report now. The Staff turns each into Orders for the company's six platoons.
 - **Runners** take longer the farther they go, about 30 minutes to the front.
-- **Where a company is:** the Situation Map shows where its platoons last reported, with the time. The markers fade as they get old.
+- **Where a company is:** the Situation Map shows where its platoons last reported, with the time. While Finns of another company or division can see a platoon, its place stays up to date without a Report. How many men and goods a company has still comes only from its Reports. Markers fade as the news of them gets old.
 - **Commanders** each have their own Temperament, Standing, Trust and Fear, and can be removed or executed one by one. The 54 platoon leaders stay under them.
 - **Sightings** can be wrong by accident or on purpose. A frightened commander may report too many enemies to get help, or hide that enemies got through.
 - **Skill and experience** reduce the errors in a commander's Reports.
-- **A promise to obey** doesn't slow time. Every other Report does.
+- **Trouble slows time:** a company that needs help, was broken through, pulls back, has men who ran or surrendered, failed in an attack, or refuses an Order. The same company does so once an hour at most. All other Reports arrive quietly, in the list and on the map.
