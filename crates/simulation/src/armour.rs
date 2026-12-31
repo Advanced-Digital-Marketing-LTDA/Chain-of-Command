@@ -134,7 +134,7 @@ impl Sector {
     }
 
     fn way_for_tanks(&self, from: Point, to: Point) -> Option<Vec<Point>> {
-        self.land.ground.route(from, to, Mover::Tanks)
+        self.land.ground.route(from, to, Mover::Tanks, self.steps)
     }
 
     /// The Staff passes this on, and then a runner takes it there.

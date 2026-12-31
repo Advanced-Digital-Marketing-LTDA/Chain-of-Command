@@ -268,13 +268,13 @@ impl Platoon {
         self.fight.is_some()
     }
 
-    pub(crate) fn sets_out(&mut self, to: Point) {
+    pub(crate) fn sets_out(&mut self, to: Point, now: u64) {
         if self.at == to {
             self.way.clear();
             return;
         }
-        let way = self.land.ground.route(self.at, to, Mover::Skis);
-        self.way = way.expect("skiers can go anywhere");
+        let ground = &self.land.ground;
+        self.way = ground.way_for_men(self.at, to, Mover::Skis, now);
         self.way.reverse();
     }
 
@@ -417,7 +417,7 @@ impl Platoon {
 
     /// Goes back at the Soviets who have just thrown it out of its position, if its leader knows how
     /// and enough men are left. Returns whether it does.
-    pub(crate) fn strikes_back(&mut self, defenders: Attackers) -> bool {
+    pub(crate) fn strikes_back(&mut self, defenders: Attackers, now: u64) -> bool {
         let Some(fight) = &self.fight else {
             return false;
         };
@@ -428,10 +428,7 @@ impl Platoon {
         let (group, drill, finns) = (fight.group, fight.drill, fight.finns);
         // The Soviets are in its holes now.
         self.digging = Digging::default();
-        let from = Point {
-            north: self.at.north + STRIKES_BACK_FROM,
-            ..self.at
-        };
+        let from = self.land.behind(self.at, STRIKES_BACK_FROM, now);
         self.attacks(group, defenders, from, STRIKES_BACK_FROM, drill);
         // What the first part cost counts too.
         self.fight.as_mut().expect("it attacks").finns = finns;
@@ -456,14 +453,10 @@ impl Platoon {
     }
 
     /// Everyone runs, this many metres to the rear.
-    pub(crate) fn runs(&mut self, metres: f32) {
+    pub(crate) fn runs(&mut self, metres: f32, now: u64) {
         self.fight = None;
         self.is_beaten = true;
-        let back = Point {
-            north: self.at.north + metres,
-            ..self.at
-        };
-        self.sets_out(self.land.ground.within(back));
+        self.sets_out(self.land.behind(self.at, metres, now), now);
     }
 
     /// Without a fight, men calm down after a while, and those who ran come back. Returns whether the

@@ -5,14 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{PLATOON, SQUADS, size_of};
-use crate::bearings::Bearings;
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
 use crate::people::{Event, Names, Person};
 use crate::ranks::{Held, Rank, left_in};
-use crate::site::SOUTH;
 use crate::skill::Skills;
 use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
@@ -22,7 +20,7 @@ use crate::whole_front::WholeFront;
 use crate::{
     Alert, Band, Command, Dead, Formation, General, Look, Mission, Neighbour, Place, Post,
     Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site, Spot,
-    TankGun, Task, Terrain, UnitBattle, War, Works, Wreck,
+    TankGun, Task, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
@@ -191,9 +189,9 @@ impl Front {
     }
 
     /// The player's battle is one of many that go on side by side, at this place in their line.
-    pub fn of_many(seed: u64, post: Post, line: &[Bearings], own: usize) -> Self {
-        let others = WholeFront::new(seed, line, Some(own));
-        let mut front = Self::at_a_post_on(others.land(own), seed, post);
+    pub fn of_many(seed: u64, post: Post, lands: &[Land], own: usize) -> Self {
+        let others = WholeFront::new(seed, lands, Some(own));
+        let mut front = Self::at_a_post_on(lands[own], seed, post);
         front.others = Some(others);
         front.others_go_along();
         front
@@ -298,19 +296,30 @@ impl Front {
 
     /// Where the Platoon Leader is on the map.
     pub fn leader_place(&self) -> Place {
-        Terrain::inside(self.leader_at()).into()
+        self.within(self.leader_at()).into()
     }
 
     /// Where the player is on the map, if they lead a platoon or a squad.
     pub fn player_place(&self) -> Place {
         let spot = self.war.battle().player().spot;
-        Terrain::inside(self.site.point(spot)).into()
+        self.within(self.site.point(spot)).into()
     }
 
     /// Where the middle of this squad is on the map, if anyone is left of it.
     pub fn squad_place(&self, squad: usize) -> Option<Place> {
         let middle = self.war.battle().middle_of(squad)?;
-        Some(Terrain::inside(self.site.point(middle)).into())
+        Some(self.within(self.site.point(middle)).into())
+    }
+
+    /// The nearest place to this one that is on the map.
+    fn within(&self, at: Point) -> Point {
+        self.sector.land.ground.within(at)
+    }
+
+    /// The way of the platoon from one place to another.
+    fn way_from(&self, from: Point, to: Point) -> Vec<Point> {
+        let ground = &self.sector.land.ground;
+        ground.way_for_men(from, to, Mover::Skis, self.sector.steps())
     }
 
     fn leader_at(&self) -> Point {
@@ -424,13 +433,8 @@ impl Front {
         if battle.is_attacked() || battle.leader().fallen || self.war.ending().is_some() {
             return;
         }
-        let from = Terrain::inside(self.leader_at());
-        let way = self
-            .sector
-            .land
-            .ground
-            .route(from, Terrain::inside(to), Mover::Skis);
-        self.way = way.expect("skiers can go anywhere");
+        let from = self.within(self.leader_at());
+        self.way = self.way_from(from, to);
         self.way.reverse();
         for squad in 0..self.war.battle().squads() {
             self.with_the_trace(|war| war.command(Command::CallSquad(squad)));
@@ -923,7 +927,7 @@ impl Front {
         self.starts_with_what_there_is();
         self.home = self.sector.units()[platoon.0].post(platoon.1);
         (self.post, self.follows) = (self.home, None);
-        self.site = Site::in_the_country(self.sector.land, at, SOUTH);
+        self.site = Site::in_the_country(self.sector.land, at, self.sector.land.faces());
         self.goes_on_from(at);
         let who = (Side::Finns, platoon.0 * crate::PLATOONS + platoon.1);
         if let Some((men, _)) = self.takes_from_the_ranks(who) {
@@ -955,7 +959,7 @@ impl Front {
             self.strongpoints.push((site, Works::on(site)));
             site
         } else {
-            Site::in_the_country(self.sector.land, at, SOUTH)
+            Site::in_the_country(self.sector.land, at, self.sector.land.faces())
         }
     }
 
@@ -1052,7 +1056,8 @@ impl Front {
         }
         let site = self.site;
         self.war.stays_within(|spot| {
-            let (point, nearest) = (site.point(spot), Terrain::inside(site.point(spot)));
+            let point = site.point(spot);
+            let nearest = site.land().ground.within(point);
             if point == nearest {
                 spot
             } else {
@@ -1200,7 +1205,7 @@ impl Front {
         self.at = if holds_a_strongpoint {
             self.site.line()
         } else {
-            Terrain::inside(self.site.point(battle.middle()))
+            self.within(self.site.point(battle.middle()))
         };
         let soviets = self.met.map(|_| battle.wave_left());
         self.sector
@@ -1307,7 +1312,7 @@ impl Front {
             }
         }
         let is_on_the_way = !self.site.is_built || !self.way.is_empty();
-        let ground = self.sector.land.ground.ground(Terrain::inside(here));
+        let ground = self.sector.land.ground.ground(here);
         let pace = ground.pace(Mover::Skis).filter(|_| is_on_the_way);
         self.war.is_on_the_way(pace.map(crate::battle::pace));
         let is_off = if self.site.is_built {
@@ -1344,7 +1349,7 @@ impl Front {
         if !self.way.is_empty() {
             return;
         }
-        let (post, here) = (self.belongs_at(), Terrain::inside(self.leader_at()));
+        let (post, here) = (self.belongs_at(), self.within(self.leader_at()));
         // Nobody leaves their line because Soviets come closer.
         let there = if here.distance(post) <= TAKES_UP_WITHIN {
             post
@@ -1352,8 +1357,7 @@ impl Front {
             self.free_line(post)
         };
         if here.distance(there) > TAKES_UP_THE_LINE_WITHIN {
-            let way = self.sector.land.ground.route(here, there, Mover::Skis);
-            self.way = way.expect("skiers can go anywhere");
+            self.way = self.way_from(here, there);
             self.way.reverse();
             self.is_lined_up = false;
         } else if !self.is_lined_up {
@@ -1445,8 +1449,7 @@ impl Front {
         if self.follows != Some(written_at) {
             self.follows = Some(written_at);
             if !is_there {
-                let way = self.sector.land.ground.route(self.at, there, Mover::Skis);
-                let way = way.expect("skiers can go anywhere");
+                let way = self.way_from(self.at, there);
                 let takes = steps_in(seconds_for(self.sector.land, self.at, &way) as u64);
                 self.war.has_time_until(now + 2 * takes + TIME_TO_SET_OUT);
             }
@@ -1641,7 +1644,7 @@ impl Front {
         self.way.clear();
         self.follows = None;
         // The battle there has begun with works as good as new.
-        self.site = Site::in_the_country(self.sector.land, at, SOUTH);
+        self.site = Site::in_the_country(self.sector.land, at, self.sector.land.faces());
         self.goes_to(site);
     }
 }

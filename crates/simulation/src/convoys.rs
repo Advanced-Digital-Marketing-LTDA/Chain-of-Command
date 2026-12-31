@@ -605,7 +605,7 @@ impl Sector {
         let way = self
             .land
             .ground
-            .route_around(from, to, Mover::Trucks, is_avoided)?;
+            .route_around(from, to, mover_of(side), self.steps, is_avoided)?;
         let near = |at: &Point| at.distance(to) <= UNLOADS_WITHIN;
         let stops = way.iter().position(near).expect("it ends there");
         let mut way = way[..=stops].to_vec();
@@ -647,7 +647,7 @@ impl Sector {
         if let Some(mut way) = self
             .land
             .ground
-            .route_around(from, to, Mover::Trucks, is_avoided)
+            .route_around(from, to, mover_of(truck.side), self.steps, is_avoided)
         {
             way.reverse();
             truck.way = way;
@@ -931,9 +931,9 @@ impl Sector {
     }
 
     fn stretches_near(&self, road: usize, enemies: &[Point]) -> Vec<[Place; 2]> {
-        let behind = self.land.front.main_line;
         let ground = &self.land.ground;
-        ground.stretches_near(road, enemies, behind, AVOIDS_WITHIN)
+        let is_behind = |at| self.land.is_behind_the_line(at);
+        ground.stretches_near(road, enemies, is_behind, AVOIDS_WITHIN)
     }
 
     fn writes_a_supply_report(&mut self) {
@@ -983,6 +983,13 @@ impl Sector {
             .filter(|(_, steps)| *steps >= FULL_AFTER);
         report.full_roads = full.map(|(road, _)| road).collect();
         self.convoys.report = Some(report);
+    }
+}
+
+fn mover_of(side: Side) -> Mover {
+    match side {
+        Side::Finns => Mover::Trucks,
+        Side::Soviets => Mover::SovietTrucks,
     }
 }
 

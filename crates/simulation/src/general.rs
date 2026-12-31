@@ -10,7 +10,7 @@ use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
     Carrier, Claim, Ground, Mission, Place, Priority, Sector, SectorCommand, SeededRandom, Side,
-    Sighting, StrategicPoint, Task, Terrain, War,
+    Sighting, StrategicPoint, Task, War,
 };
 
 /// Fewer enemies than this are not worth shells.
@@ -19,8 +19,8 @@ const WORTH_SHELLS: usize = 40;
 const WASTED_ON: usize = 15;
 /// Shells never fall this close to where the general thinks that Finns are.
 const TOO_CLOSE: f32 = 350.0;
-/// Enemies this close to the line are worth shells.
-const NEAR_THE_LINE: i32 = 1_400;
+/// Enemies this close to the main line, or behind it, are worth shells.
+const NEAR_THE_LINE: f32 = 950.0;
 /// A company stays where it was sent for this long, and one with fewer men than this isn't sent to
 /// help.
 const STAYS_FOR: u64 = steps_in(70 * 60);
@@ -309,9 +309,12 @@ impl General {
         } else {
             seen.men >= WASTED_ON
         };
-        // The guns of the next Sector take care of whoever is on its ground.
-        let is_here = Terrain::inside(seen.at.into()) == seen.at.into();
-        if is_worth_it && seen.at.north > NEAR_THE_LINE && is_here && is_safe && is_new {
+        let parts = sector.land.front.parts.iter();
+        let to_the_line = parts.map(|part| distance(*part, seen.at));
+        let to_the_line = to_the_line.fold(f32::INFINITY, f32::min);
+        let is_near =
+            to_the_line < NEAR_THE_LINE || sector.land.is_behind_the_line(seen.at.into());
+        if is_worth_it && is_near && is_safe && is_new {
             sector.command(SectorCommand::Shell(seen.at));
         }
     }

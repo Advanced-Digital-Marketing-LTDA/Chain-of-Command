@@ -1,6 +1,7 @@
 //! Trees and houses, one by one. They are the same in every war, on the map and on the ground.
 
-use crate::{Battlefield, Ground, Place, Point, SeededRandom, Terrain, Tree};
+use crate::isthmus::is_in_square;
+use crate::{Battlefield, Ground, Isthmus, Place, Point, SeededRandom, Terrain, Tree};
 
 /// Trees grow at most one to a square this wide.
 pub(crate) const CELL: i32 = 4;
@@ -55,22 +56,32 @@ impl Terrain {
     /// The trees in a square on the map, by its south-western corner. The corner and the sides are in
     /// steps of 4 metres, so that squares next to each other share no tree.
     pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
+        if self.is_isthmus {
+            return Isthmus::get().trees(corner, side);
+        }
         trees_where(corner, side, |at| {
             self.within(at) == at && self.exactly(at) == Ground::Woods
         })
     }
 
-    /// Where the houses of the villages stand.
-    pub fn houses(&self) -> Vec<Point> {
+    /// Where the houses in a square stand, by its south-western corner.
+    pub fn houses(&self, corner: Place, side: i32) -> Vec<Point> {
+        if self.is_isthmus {
+            return Isthmus::get().houses(corner, side);
+        }
+        let (wide, deep) = self.size();
+        let cells = |from: i32, all: i32| {
+            from.max(0) / HOUSES_APART..((from + side) / HOUSES_APART + 1).min(all / HOUSES_APART)
+        };
         let mut houses = Vec::new();
-        for column in 0..Self::WIDTH / HOUSES_APART {
-            for row in 0..Self::DEPTH / HOUSES_APART {
+        for column in cells(corner.east, wide) {
+            for row in cells(corner.north, deep) {
                 let mut random = random_in(column, row);
                 let at = Point {
                     east: within(column, HOUSES_APART, 10.0, &mut random),
                     north: within(row, HOUSES_APART, 10.0, &mut random),
                 };
-                if self.exactly(at) == Ground::Village && self.away_from_roads(at) > FROM_THE_ROAD {
+                if is_in_square(at, corner, side) && self.exactly(at) == Ground::Village && self.away_from_roads(at) > FROM_THE_ROAD {
                     houses.push(at);
                 }
             }

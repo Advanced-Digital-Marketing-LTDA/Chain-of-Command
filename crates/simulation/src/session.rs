@@ -1,6 +1,6 @@
 use crate::{
-    Alert, Clock, Command, Formation, Front, Look, Post, SaveError, Seat, Sector, SectorCommand,
-    Spot, War, WholeFront,
+    Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector, SectorCommand,
+    Spot, War,
     save::{self, Rules},
 };
 
@@ -25,11 +25,10 @@ impl Session {
         }
     }
 
-    /// A War in which this many copies of Summa lie side by side. The player has the middle one.
-    pub fn side_by_side(seed: u64, post: Post, copies: usize) -> Self {
-        let line = WholeFront::side_by_side(copies);
+    /// The War on the whole Isthmus, in which the player begins with this division.
+    pub fn on_the_isthmus(seed: u64, post: Post, division: usize) -> Self {
         Self {
-            front: Box::new(Front::of_many(seed, post, &line, copies / 2)),
+            front: Box::new(Front::of_many(seed, post, Land::isthmus(), division)),
             ..Self::new(seed, post)
         }
     }

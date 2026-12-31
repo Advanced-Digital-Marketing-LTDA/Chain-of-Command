@@ -2,12 +2,12 @@
 //! are the same everywhere. Each Sector has a file of its own in `sectors/`.
 
 use std::collections::HashMap;
-use std::ops::{Deref, RangeInclusive};
+use std::ops::Deref;
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-use crate::bearings::Bearings;
+use crate::front_line::FrontLine;
 use crate::tactics::Mastery;
 use crate::{Place, StrategicPoint, Terrain};
 
@@ -16,34 +16,26 @@ const FILES: [(&str, &str); 1] = [("summa", include_str!("../sectors/summa.json"
 
 #[derive(Debug, Deserialize)]
 pub struct Setting {
+    /// Midnight at the start of its first day, in seconds from 1970.
+    pub first_midnight: i64,
+    /// Whether it is won or lost by itself. The Sectors of a whole front are not.
+    pub(crate) can_be_won: bool,
     pub ground: Terrain,
     /// Everything that both sides want.
     pub points: Vec<StrategicPoint>,
     pub(crate) front: FrontLine,
     pub(crate) finns: Finns,
     pub(crate) soviets: Soviets,
-    /// Its name, and where its neighbours are.
     #[serde(skip)]
-    text: String,
+    pub(crate) name: String,
 }
 
-/// How the Soviet commander thinks of the front: in parts of the same width, from west to east.
-#[derive(Debug, Deserialize)]
-pub(crate) struct FrontLine {
-    pub parts: usize,
-    /// The middle of the first part, in metres east, and of all of them, in metres north.
-    pub first_part: f32,
-    pub line: f32,
-    /// Between which parts they cross it on the way to a target this far in the west.
-    pub crossings: Vec<Crossing>,
-    /// Whatever is north of this is behind the main line of the Finns.
-    pub main_line: f32,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct Crossing {
-    pub targets_west_of: i32,
-    pub parts: (usize, usize),
+/// A real general, and what they lead.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Commander {
+    pub name: String,
+    pub leads: String,
+    pub(crate) skill: Mastery,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,7 +51,16 @@ pub(crate) struct Finns {
     pub player: (usize, usize),
     /// Trenches of the support line, where a platoon goes that has lost its own.
     pub behind: Vec<Place>,
-    pub general_skill: Mastery,
+    pub general: Commander,
+    /// Who commands the general, from the closest to the highest.
+    #[serde(default)]
+    pub above: Vec<Commander>,
+    /// The last companies cover the ground before the main line. These are the places where each of them
+    /// makes a stand, one after the other. The last one is behind the main line.
+    #[serde(default)]
+    pub covering: Vec<Vec<Place>>,
+    #[serde(default)]
+    pub covering_group: Option<String>,
     pub leaders_skill: Mastery,
     /// Shells that arrive each midnight if they hold as much as on the first day.
     pub shells_a_day: usize,
@@ -80,11 +81,14 @@ pub(crate) struct Soviets {
     pub more_tanks_the_first_night: f32,
     /// Those that arrive each midnight, if they hold all of their supply points.
     pub tanks_a_night: f32,
-    pub commander_skill: Mastery,
+    /// Nobody, where there are no Soviets.
+    pub commander: Option<Commander>,
+    /// The generals under them.
+    #[serde(default)]
+    pub divisions: Vec<Commander>,
     pub leaders_skill: Mastery,
-    /// How far north they appear, and where they gather before an attack, in metres.
-    pub arrive_between: (f32, f32),
-    pub gather_between: (f32, f32),
+    /// Where they come from, and where those go back to who have had enough.
+    pub bases: Vec<Place>,
     pub guns: Place,
     pub shells_a_day: f32,
     /// Men on the map and their tanks, as those who send them their supplies count them.
@@ -93,13 +97,57 @@ pub(crate) struct Soviets {
     pub trucks: usize,
 }
 
-impl FrontLine {
-    /// The parts between which they cross the front on the way to a target here.
-    pub fn crossings_to(&self, target: Place) -> RangeInclusive<usize> {
-        let mut crossings = self.crossings.iter();
-        let crossing = crossings.find(|it| target.east < it.targets_west_of);
-        let (first, last) = crossing.expect("the front reaches to the east").parts;
-        first..=last
+impl Soviets {
+    /// Where nobody attacks yet.
+    pub fn nobody() -> Self {
+        Self {
+            men: 0,
+            first_echelon: 0,
+            gives_up_below: 0,
+            groups_at_each_major_point: 0,
+            tanks: 0,
+            more_tanks_the_first_night: 0.0,
+            tanks_a_night: 0.0,
+            commander: None,
+            divisions: Vec::new(),
+            leaders_skill: Mastery::default(),
+            bases: Vec::new(),
+            guns: Place::default(),
+            shells_a_day: 0.0,
+            men_to_feed: 0,
+            tanks_to_fuel: 0,
+            trucks: 0,
+        }
+    }
+}
+
+impl Setting {
+    /// Who leads the Finns here.
+    pub fn general(&self) -> &Commander {
+        &self.finns.general
+    }
+
+    /// Who commands the general, from the closest to the highest.
+    pub fn above(&self) -> &[Commander] {
+        &self.finns.above
+    }
+
+    /// The Soviet generals here, the highest first.
+    pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
+        let soviets = &self.soviets;
+        soviets.commander.iter().chain(&soviets.divisions)
+    }
+
+    /// The group that covers the ground before the main line, if there is one.
+    pub fn covering_group(&self) -> Option<&str> {
+        self.finns.covering_group.as_deref()
+    }
+}
+
+impl Commander {
+    /// In percent.
+    pub fn skill(&self) -> u32 {
+        self.skill.percent()
     }
 }
 
@@ -117,46 +165,30 @@ impl Land {
         *SUMMA
     }
 
-    /// The Sector with this name. The name of one with neighbours also says who they are and where, as in
-    /// `summa;summa@7000,0,0`.
-    pub fn named(text: &str) -> Result<Self, String> {
-        let known = LANDS
-            .lock()
-            .expect("nobody panics with it")
-            .get(text)
-            .copied();
-        if let Some(land) = known {
+    /// The Sector with this name.
+    pub fn named(name: &str) -> Result<Self, String> {
+        let known = || LANDS.lock().expect("nobody panics with it").get(name).copied();
+        if let Some(land) = known() {
             return Ok(land);
         }
-        let mut parts = text.split(';');
-        let name = parts.next().unwrap_or_default();
         let file = FILES.iter().find(|(its, _)| *its == name);
-        let (_, file) = file.ok_or_else(|| format!("there is no Sector named {name}"))?;
-        let neighbours: Result<Vec<_>, String> = parts.map(neighbour).collect();
-        Ok(Self::surveyed(text, file, neighbours?))
-    }
-
-    fn surveyed(text: &str, file: &str, neighbours: Vec<(Bearings, Self)>) -> Self {
+        let Some((_, file)) = file else {
+            let mut divisions = Self::isthmus().iter();
+            let division = divisions.find(|land| land.name() == name).copied();
+            return division.ok_or_else(|| format!("there is no Sector named {name}"));
+        };
         let mut setting: Setting = serde_json::from_str(file).expect("its file is in order");
-        setting.ground.survey(neighbours);
-        setting.text = text.to_owned();
-        let mut lands = LANDS.lock().expect("nobody panics with it");
-        let new = || Self(Box::leak(Box::new(setting)));
-        *lands.entry(text.to_owned()).or_insert_with(new)
+        setting.ground.survey();
+        setting.name = name.to_owned();
+        Ok(Self::of(setting))
     }
 
-    /// The same Sector with these neighbours.
-    pub(crate) fn beside(self, neighbours: &[(Bearings, Self)]) -> Self {
-        let mut text = self.text.clone();
-        for (bearings, land) in neighbours {
-            let Bearings {
-                east,
-                north,
-                turned,
-            } = bearings;
-            text += &format!(";{}@{east},{north},{turned}", land.name());
-        }
-        Self::named(&text).expect("both come with the game")
+    /// The Sector with this setting, or the one that already has its name.
+    pub(crate) fn of(setting: Setting) -> Self {
+        let mut lands = LANDS.lock().expect("nobody panics with it");
+        let name = setting.name.clone();
+        let new = || Self(Box::leak(Box::new(setting)));
+        *lands.entry(name).or_insert_with(new)
     }
 
     /// What it stands for, for as long as the game runs.
@@ -165,24 +197,8 @@ impl Land {
     }
 
     pub fn name(self) -> &'static str {
-        let name = self.0.text.split(';').next();
-        name.expect("it has a name")
+        &self.0.name
     }
-}
-
-fn neighbour(text: &str) -> Result<(Bearings, Land), String> {
-    let wrong = || format!("{text} is no neighbour");
-    let (name, bearings) = text.split_once('@').ok_or_else(wrong)?;
-    let bearings: Result<Vec<i32>, _> = bearings.split(',').map(str::parse).collect();
-    let [east, north, turned] = bearings.map_err(|_| wrong())?[..] else {
-        return Err(wrong());
-    };
-    let bearings = Bearings {
-        east,
-        north,
-        turned,
-    };
-    Ok((bearings, Land::named(name)?))
 }
 
 impl Deref for Land {
@@ -201,7 +217,7 @@ impl PartialEq for Land {
 
 impl Serialize for Land {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(&self.0.text)
+        to.serialize_str(self.name())
     }
 }
 

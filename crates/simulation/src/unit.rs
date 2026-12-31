@@ -328,7 +328,7 @@ impl Unit {
                 platoon.men > 0 && !platoon.is_fighting() && !platoon.flees && !platoon.by_hand;
             if self.stance == Stance::Defending && is_led {
                 platoon.is_beaten = false;
-                platoon.sets_out(post);
+                platoon.sets_out(post, now);
             }
         }
     }
@@ -360,7 +360,7 @@ impl Unit {
 
     /// Its platoons calm down while they don't fight, and go back to their posts once they can be led
     /// again. Returns those who do now.
-    pub(crate) fn rests(&mut self, steps: u64, general: Mastery) -> Vec<usize> {
+    pub(crate) fn rests(&mut self, now: u64, steps: u64, general: Mastery) -> Vec<usize> {
         let mut back = Vec::new();
         let usual = self.usual_morale(general);
         let fear = self.regard.fear;
@@ -373,7 +373,7 @@ impl Unit {
             let was_thrown_back = self.stance == Stance::Defending && platoon.is_thrown_back();
             if comes_back || was_thrown_back {
                 platoon.is_beaten = false;
-                platoon.sets_out(self.posts[index]);
+                platoon.sets_out(self.posts[index], now);
                 back.push(index);
             }
         }
@@ -381,12 +381,12 @@ impl Unit {
     }
 
     /// One of its platoons is thrown back. If that was an attack, it stays there afterwards.
-    pub(crate) fn throws_back(&mut self, index: usize, metres: f32) {
+    pub(crate) fn throws_back(&mut self, index: usize, metres: f32, now: u64) {
         if self.platoons[index].by_hand {
             // The player decides where theirs goes.
             return;
         }
-        self.platoons[index].runs(metres);
+        self.platoons[index].runs(metres, now);
         if self.attacks(index) {
             self.posts[index] = self.platoons[index].goes_to();
         }
@@ -899,7 +899,7 @@ impl Unit {
         if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
             platoon.is_beaten = false;
             platoon.attacks_alone = Some(attacks);
-            platoon.sets_out(self.posts[index]);
+            platoon.sets_out(self.posts[index], lines.now);
         }
         self.is_expected = true;
         self.report(Claim::Received(Answer::Obey), lines, random);
@@ -921,10 +921,10 @@ impl Unit {
     fn does(&mut self, task: Task, now: u64) {
         self.withdraws_to = None;
         match task {
-            Task::Defend(place) => self.goes_to(place, Stance::Defending),
-            Task::Attack(place) => self.goes_to(place, Stance::Attacking),
+            Task::Defend(place) => self.goes_to(place, Stance::Defending, now),
+            Task::Attack(place) => self.goes_to(place, Stance::Attacking, now),
             Task::WithdrawTo(place) if self.stance == Stance::Withdrawing => {
-                self.goes_to(place, Stance::Withdrawing);
+                self.goes_to(place, Stance::Withdrawing, now);
             }
             Task::WithdrawTo(place) => self.withdraws_to = Some((place, now)),
             Task::HoldUntilDark
@@ -937,7 +937,7 @@ impl Unit {
         }
     }
 
-    fn goes_to(&mut self, place: Place, stance: Stance) {
+    fn goes_to(&mut self, place: Place, stance: Stance, now: u64) {
         self.posts = self.land.ground.positions(place);
         self.stance = stance;
         self.is_expected = true;
@@ -946,7 +946,7 @@ impl Unit {
             platoon.attacks_alone = None;
             if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
-                platoon.sets_out(post);
+                platoon.sets_out(post, now);
             }
         }
     }
@@ -985,16 +985,13 @@ impl Unit {
         let ordered = self.withdraws_to.take();
         let place = ordered.map_or_else(
             || {
-                let from = self.command_post();
-                let back = Point {
-                    north: from.north + FALLS_BACK,
-                    ..from
-                };
-                self.land.ground.within(back).into()
+                self.land
+                    .behind(self.command_post(), FALLS_BACK, now)
+                    .into()
             },
             |(place, _)| place,
         );
-        self.goes_to(place, Stance::Withdrawing);
+        self.goes_to(place, Stance::Withdrawing, now);
         for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
             platoon.breaks_off(now);
         }
@@ -1184,12 +1181,12 @@ mod tests {
             unit.throws_back(1, 800.0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                assert!(unit.rests(1, Land::summa().finns.general_skill).is_empty());
+                assert!(unit.rests(1, Land::summa().finns.general.skill).is_empty());
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
-            unit.rests(1, Land::summa().finns.general_skill);
+            unit.rests(1, Land::summa().finns.general.skill);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
         }
@@ -1555,13 +1552,13 @@ mod tests {
     fn men_without_food_and_warmth_lose_morale_and_fall_sick_unless_the_player_leads_them() {
         let mut unit = Sector::new(1).units()[1].clone();
         let random = &mut SeededRandom::new(1);
-        let usual = unit.usual_morale(Land::summa().finns.general_skill);
+        let usual = unit.usual_morale(Land::summa().finns.general.skill);
         unit.platoons[0].by_hand = true;
         unit.stores.goods = Goods::default();
         for _ in 0..24 * 60 {
             unit.lives_on_its_stores(1.0, random);
         }
-        assert!(unit.usual_morale(Land::summa().finns.general_skill).left() + 0.1 < usual.left());
+        assert!(unit.usual_morale(Land::summa().finns.general.skill).left() + 0.1 < usual.left());
         let [first, others @ ..] = &unit.platoons[..] else {
             panic!("a company has platoons");
         };

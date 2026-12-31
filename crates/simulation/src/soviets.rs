@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::commander::{Aim, Sender};
-use crate::day::is_dark;
+use crate::day::{DAY, is_dark};
 use crate::footing::{Digging, Footing};
 use crate::jobs::Gunners;
 use crate::links::GroupRadio;
@@ -14,7 +14,7 @@ use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
-use crate::{Ground, Land, Place, SeededRandom, Terrain};
+use crate::{Ground, Land, Place, SeededRandom};
 
 /// How long a detachment gathers in the woods before it attacks.
 const GATHERS: RangeInclusive<u64> = steps_in(50 * 60)..=steps_in(80 * 60);
@@ -155,36 +155,33 @@ impl Group {
     /// Goes to the woods in front of the line.
     pub(crate) fn goes_to_gather(&mut self, now: u64, random: &mut SeededRandom) {
         self.doing = Doing::Gathering(now + random.pick(GATHERS));
-        self.set_out(self.gathers_at);
+        self.set_out(self.gathers_at, now);
     }
 
     /// Goes straight to one of the Soviets' own places and stays there.
-    pub(crate) fn defends(&mut self, place: Place) {
+    pub(crate) fn defends(&mut self, place: Place, now: u64) {
         self.aim = Aim::directly(place);
         self.crosses_at = place.into();
         self.doing = Doing::Attacking;
-        self.set_out(self.crosses_at);
+        self.set_out(self.crosses_at, now);
     }
 
-    /// The same group on the map of a neighbour, where it has no plan yet. `there` finds its places on it.
-    pub(crate) fn on_the_map_of(&self, land: Land, there: impl Fn(Point) -> Point) -> Self {
-        let at = there(self.at);
+    /// The same group in a neighbouring Sector, where it has no plan yet.
+    pub(crate) fn in_the_sector(&self, land: Land) -> Self {
         Self {
             land,
-            at,
             way: Vec::new(),
-            gathers_at: Terrain::inside(there(self.gathers_at)),
-            crosses_at: at,
-            aim: Aim::directly(at.into()),
+            crosses_at: self.at,
+            aim: Aim::directly(self.at.into()),
             told: None,
             ..self.clone()
         }
     }
 
     /// Whether tanks can drive all the way.
-    pub(crate) fn can_drive(&self, plan: &Plan) -> bool {
+    pub(crate) fn can_drive(&self, plan: &Plan, now: u64) -> bool {
         let terrain = &self.land.ground;
-        let drives = |from, to| terrain.route(from, to, Mover::Tanks).is_some();
+        let drives = |from, to| terrain.route(from, to, Mover::Tanks, now).is_some();
         drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.aim.target.into())
     }
 
@@ -253,11 +250,11 @@ impl Group {
     }
 
     /// How it reaches its commander.
-    pub(crate) fn sender(&self, now: u64) -> Sender {
+    pub(crate) fn sender(&self, now: u64, away_from_the_base: f32) -> Sender {
         if self.radio.works(now) {
             Sender::Radio
         } else {
-            Sender::Runner(self.at.north)
+            Sender::Runner(away_from_the_base)
         }
     }
 
@@ -268,7 +265,7 @@ impl Group {
             return;
         }
         if let Some((_, place)) = self.told.take_if(|(at, _)| now >= *at) {
-            self.defends(place);
+            self.defends(place, now);
         }
     }
 
@@ -308,12 +305,13 @@ impl Group {
     }
 
     /// Its tanks drive on to its target alone, if there is a way for them.
-    pub(crate) fn sends_its_tanks_on(&mut self) -> Option<Self> {
+    pub(crate) fn sends_its_tanks_on(&mut self, now: u64) -> Option<Self> {
         if self.tanks == 0 {
             return None;
         }
         let target = self.aim.target.into();
-        let mut way = self.land.ground.route(self.at, target, Mover::Tanks)?;
+        let ground = &self.land.ground;
+        let mut way = ground.route(self.at, target, Mover::Tanks, now)?;
         way.reverse();
         Some(Self {
             men: 0,
@@ -359,20 +357,20 @@ impl Group {
                 if now >= until && self.way.is_empty() && self.is_ready(now) =>
             {
                 self.doing = Doing::Attacking;
-                self.set_out(self.crosses_at);
+                self.set_out(self.crosses_at, now);
             }
             Doing::Attacking if self.way.is_empty() => {
                 if self.at.distance(target) < 1.0 {
                     self.doing = Doing::Holding;
                 } else {
-                    self.set_out(target);
+                    self.set_out(target, now);
                 }
             }
             // Nobody is there to guard them at night.
-            Doing::Holding if self.is_only_tanks() && is_dark(now) => self.retreats(),
+            Doing::Holding if self.is_only_tanks() && is_dark(now) => self.retreats(now),
             // A fight can have drawn it away.
             Doing::Holding if self.way.is_empty() && self.at != target => {
-                self.set_out(target);
+                self.set_out(target, now);
             }
             Doing::Retreating if self.way.is_empty() => {
                 self.doing = if self.is_spent() {
@@ -427,29 +425,31 @@ impl Group {
         std::mem::take(&mut self.men)
     }
 
-    pub(crate) fn retreats(&mut self) {
+    pub(crate) fn retreats(&mut self, now: u64) {
         self.by_night = false;
         self.doing = Doing::Retreating;
         let to = if self.is_spent() {
-            Point {
-                north: 0.0,
-                ..self.gathers_at
-            }
+            self.land.base_near(self.gathers_at)
         } else {
             self.gathers_at
         };
-        self.set_out(to);
+        self.set_out(to, now);
     }
 
-    fn set_out(&mut self, to: Point) {
+    fn set_out(&mut self, to: Point, now: u64) {
         let terrain = &self.land.ground;
         // Tanks that followed their men in among the trees go back out the same way.
         let drives = (self.tanks > 0)
-            .then(|| terrain.route(self.at, to, Mover::Tanks))
+            .then(|| terrain.route(self.at, to, Mover::Tanks, now))
             .flatten();
-        let way = drives.or_else(|| terrain.route(self.at, to, Mover::Foot));
-        self.way = way.expect("men on foot can go anywhere");
-        self.way.reverse();
+        let way = drives.or_else(|| terrain.route(self.at, to, Mover::Foot, now));
+        if let Some(way) = way {
+            self.way = way;
+            self.way.reverse();
+        } else {
+            // Its commander has to think of something else.
+            self.waits_until(now + DAY, false);
+        }
     }
 }
 
