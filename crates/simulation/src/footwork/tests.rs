@@ -331,4 +331,39 @@ proptest! {
         let there = there.filter(|tree| tree.distance(at) <= within).count();
         prop_assert_eq!(trunks_near(ground(), at, within).count(), there);
     }
+
+    /// A way is clear only if it keeps out of every trunk and house, except those that he stands against
+    /// already.
+    #[test]
+    fn a_way_is_clear_if_nothing_stands_on_it(
+        (east, north) in (0.0..1.0_f32, 0.0..1.0_f32),
+        bearing in 0.0..std::f32::consts::TAU,
+        metres in 1.0..40.0_f32,
+        house in prop::option::of(any::<prop::sample::Index>()),
+    ) {
+        const CLOSE_CALL: f32 = 0.01;
+        let from = match house {
+            Some(house) => {
+                let house = house.get(houses_on(ground()));
+                Point { east: house.east + 30.0 * (east - 0.5), north: house.north + 30.0 * (north - 0.5) }
+            }
+            None => Point {
+                east: 100.0 + east * (Terrain::WIDTH as f32 - 200.0),
+                north: 100.0 + north * (Terrain::DEPTH as f32 - 200.0),
+            },
+        };
+        let to = beside(from, bearing, metres, 0.0);
+        let trunks = trunks_near(ground(), from, metres + 1.0).map(|it| (it, TRUNK));
+        let things = trunks.chain(houses_on(ground()).iter().map(|it| (*it, HOUSE)));
+        let (mut blocks, mut is_a_close_call) = (false, false);
+        for (thing, within) in things {
+            let (ahead, right) = seen_along(bearing, from, thing);
+            let misses_by = right.hypot(ahead - ahead.clamp(0.0, metres));
+            let away = from.distance(thing);
+            is_a_close_call |= (misses_by - within).abs() < CLOSE_CALL || (away - within).abs() < CLOSE_CALL;
+            blocks |= misses_by < within && away >= within;
+        }
+        prop_assume!(!is_a_close_call);
+        prop_assert_eq!(is_clear(ground(), from, to), !blocks);
+    }
 }
