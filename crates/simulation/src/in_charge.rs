@@ -396,7 +396,7 @@ mod tests {
 
         #[test]
         fn an_order_to_leave_counts_unless_they_refuse_it(
-            it in in_charge(), (losses, men) in losses(), ordered_at in 0..NOW, waits in 0..NOW, more in 0..200_usize,
+            it in in_charge(), (losses, men) in losses(), ordered_at in prop_oneof![Just(0), 0..NOW], waits in 0..NOW, more in 0..200_usize,
         ) {
             let [obeys, refuses] = [false, true].map(|refuses| InCharge { refuses, ..it.clone() });
             prop_assert_eq!((obeys.answer(), refuses.answer()), (Answer::Obey, Answer::Refuse));
@@ -406,10 +406,11 @@ mod tests {
             prop_assert!(obeys.leaves(NOW, None, men, men));
 
             let lingers = it.officer.temperament.lingers();
+            let leaves_at = ordered_at + lingers;
             for (now, is_time) in [
                 (ordered_at + waits, waits >= lingers),
-                (ordered_at + lingers, true),
-                ((ordered_at + lingers).saturating_sub(1), false),
+                (leaves_at, true),
+                (leaves_at.saturating_sub(1), leaves_at == 0),
             ] {
                 prop_assert_eq!(obeys.leaves(now, Some(ordered_at), losses, men), is_time || gives_up);
                 // Whoever refuses to leave stays, however late it is.
