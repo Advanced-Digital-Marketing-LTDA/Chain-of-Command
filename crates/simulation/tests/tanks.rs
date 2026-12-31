@@ -204,7 +204,7 @@ fn attackers_only_go_through_gaps_in_the_barbed_wire() {
 #[test]
 fn attackers_near_a_gap_head_for_it() {
     let (mut steered, mut elsewhere) = (0, 0);
-    for mut war in first_attacks(12) {
+    for mut war in first_attacks(36) {
         keep_down(&mut war, true);
         for _ in 0..3 * MINUTE {
             war.step();

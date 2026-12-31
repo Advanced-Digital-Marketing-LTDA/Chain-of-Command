@@ -681,13 +681,13 @@ impl Terrain {
 
     /// Whether men can stand here and get away again.
     fn is_firm(&self, square: usize, now: u64) -> bool {
-        let is_ice = self.known.grounds[square] == Ground::Ice;
         let bears = |water: Water| water.bears(now) > Ice::None;
-        if is_ice {
-            return self.water_in(square).is_none_or(bears);
+        // The Soviets have no bridges, so for them even a narrow river is no place to go to.
+        if !self.water_in(square).is_none_or(bears) {
+            return false;
         }
         let mainland = &self.known.mainland;
-        mainland.is_empty() || mainland[square]
+        self.known.grounds[square] == Ground::Ice || mainland.is_empty() || mainland[square]
     }
 
     /// The nearest place to this one that bears men now. Nobody goes to an island.

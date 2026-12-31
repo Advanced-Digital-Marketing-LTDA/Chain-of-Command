@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::battle::{PLATOON, SQUADS, size_of};
+use crate::battle::{PLATOON, SQUADS, can_be_a_man_of};
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::elsewhere::LeftBehind;
 use crate::ground::LINE;
@@ -602,7 +602,7 @@ impl Front {
     fn has_such_a_man(&self, platoon: (usize, usize), squad: usize, number: usize) -> bool {
         let battle = self.war.battle();
         if self.platoon != platoon {
-            return number < size_of(squad.min(SQUADS - 1))
+            return can_be_a_man_of(squad.min(SQUADS - 1), number)
                 && self.has_enough_men(platoon, Some(squad));
         }
         self.war.ending().is_none()
@@ -1194,10 +1194,15 @@ impl Front {
                 self.the_ai_leads_on();
             }
         }
-        if alerts.iter().any(|alert| alert.is_a_fight()) {
+        self.marches_on_after(&alerts);
+        alerts
+    }
+
+    /// Only a fight stops whoever marches.
+    fn marches_on_after(&mut self, alerts: &[Alert]) {
+        if alerts.iter().any(Alert::is_a_fight) {
             self.stops_marching();
         }
-        alerts
     }
 
     /// Shells of the Finnish guns that fall on the ground around the platoon land there one by one.
@@ -2511,7 +2516,7 @@ mod tests {
             let front = Front::at_a_post(seed, Post::Soldier);
             let seats = (0..38).map(|it| Seat::Soldier(unit, index, squad, it));
             let open: Vec<Seat> = seats.filter(|it| front.can_take(*it)).collect();
-            proptest::prop_assert!(open.len() <= size_of(squad));
+            proptest::prop_assert!(open.len() <= crate::battle::size_of(squad));
             let offered = front.a_soldier_to_take((unit, index), squad);
             let is_any = open.iter().any(|it| !matches!(it, Seat::Soldier(.., 0)));
             proptest::prop_assert_eq!(offered.is_some(), is_any);
@@ -2597,6 +2602,27 @@ mod tests {
             proptest::prop_assert_eq!(front.sector.platoon(front.platoon).at, platoon);
             let its = front.squad_place(squad).unwrap();
             proptest::prop_assert_eq!(away(its) < 100.0, leads);
+        }
+
+        #[test]
+        fn only_shells_and_soviets_end_a_march(
+            seed in 0..64_u64, leads: bool, aside in aside(),
+            others in proptest::collection::vec(proptest::sample::select(vec![
+                Alert::HelpArrived, Alert::ReportArrived, Alert::OurGunsFire, Alert::PointLost,
+            ]), 0..4),
+            fight in proptest::option::of(proptest::sample::select(vec![
+                Alert::ShellingBegan, Alert::AttackBegan, Alert::SovietsClose, Alert::SovietsAhead,
+            ])),
+            is_first: bool,
+        ) {
+            let (mut front, to) = someone_who_marches(seed, leads, aside);
+            front.command(Command::March(to));
+            let mut alerts = others;
+            let is_a_fight = fight.is_some();
+            let at = if is_first { 0 } else { alerts.len() };
+            alerts.splice(at..at, fight);
+            front.marches_on_after(&alerts);
+            proptest::prop_assert_eq!(front.marches_to(), (!is_a_fight).then_some(to));
         }
 
         #[test]
