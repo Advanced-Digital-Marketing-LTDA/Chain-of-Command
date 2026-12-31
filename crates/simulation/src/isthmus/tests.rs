@@ -559,7 +559,7 @@ proptest! {
     /// are for getting onto it and off it.
     #[test]
     fn marches_use_the_roads(which in any::<prop::sample::Index>(), turned in any::<bool>()) {
-        let road = &isthmus().roads()[which.index(isthmus().roads().len())];
+        let road = &isthmus().roads.all()[which.index(isthmus().roads.all().len())];
         let (mut from, mut to) = (road[0], road[road.len() - 1]);
         if turned {
             std::mem::swap(&mut from, &mut to);

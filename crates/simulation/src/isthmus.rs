@@ -392,14 +392,6 @@ impl Isthmus {
         self.trenches.all()
     }
 
-    pub fn roads(&self) -> &[Vec<Point>] {
-        self.roads.all()
-    }
-
-    pub fn railways(&self) -> &[Vec<Point>] {
-        self.railways.all()
-    }
-
     pub fn names(&self) -> &[Name] {
         &self.by_hand.names
     }

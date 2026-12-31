@@ -1,6 +1,5 @@
 //! Woods, fields and heights, packed in square blocks that are unpacked when someone first comes near.
 
-use std::fmt;
 use std::sync::OnceLock;
 
 use crate::{Ground, Isthmus, Point};
@@ -26,17 +25,12 @@ pub(super) const WIDE_PIXEL: i32 = 50;
 const NODE: i32 = 40;
 
 /// Blocks of `side` by `side` values, `apart` metres from each other, from the south-west.
+#[derive(Debug)]
 struct Blocks<T> {
     packed: &'static [u8],
     blocks: Vec<OnceLock<Box<[T]>>>,
     unpack: fn(&[u8]) -> Box<[T]>,
     apart: i32,
-}
-
-impl<T> fmt::Debug for Blocks<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Blocks of {} bytes", self.packed.len())
-    }
 }
 
 impl<T: Copy> Blocks<T> {
