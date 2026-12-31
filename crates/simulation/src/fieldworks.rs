@@ -279,7 +279,10 @@ impl Sector {
     /// The general orders whoever is there to burn a village, so that the enemy finds no houses.
     pub(crate) fn orders_to_burn(&mut self, at: Place) {
         let takes = self.random.pick(STAFF_TAKES);
-        self.fieldworks.to_burn.push((at, self.steps + takes));
+        // The same Order twice burns nothing twice.
+        if !self.villages_to_burn().any(|known| known == at) {
+            self.fieldworks.to_burn.push((at, self.steps + takes));
+        }
         let id = self.decides(Who::General, What::OrdersToBurn(at));
         self.trace.is_because(Thing::Fire, [id]);
     }
@@ -375,6 +378,7 @@ impl Sector {
         let places = points.map(|(point, _)| point.place);
         places
             .filter(|at| !self.fieldworks.is_burnt((*at).into()))
+            .filter(|at| self.villages_to_burn().all(|known| known != *at))
             .collect()
     }
 }
@@ -488,11 +492,12 @@ mod tests {
         #[test]
         fn a_village_burns_on_orders_only_if_men_are_there(
             seed: u64, (land, place) in a_village(), away in 0..2_000_u16, men in 0..2_usize,
+            orders in 1..4_usize,
         ) {
             let at = Point { east: f32::from(away) + place.east as f32, north: place.north as f32 };
             let mut sector = only_one_platoon_at(land, at, seed);
             sector.units[0].platoons[0].men *= men;
-            sector.orders_to_burn(place);
+            (0..orders).for_each(|_| sector.orders_to_burn(place));
             prop_assert_eq!(sector.villages_to_burn().collect::<Vec<_>>(), vec![place]);
             sector.fieldworks_go_on();
             prop_assert!(fires(&sector).is_empty(), "the Order takes its time");

@@ -149,7 +149,7 @@ func _check_the_defenses(divisions: Array) -> void:
 	war.set_paused(true)
 	await frames(2)
 	var own: Vector2i = war.units().pick_random().platoons.filter(func(at: Variant) -> bool: return at != null)[0]
-	await press_button("Burn a village")
+	await press_key(KEY_B)
 	screen._pick(own)
 	await frames(2)
 	check(own in war.fieldworks().to_burn, "a village is burnt where the general says")

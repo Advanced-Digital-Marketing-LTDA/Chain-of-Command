@@ -445,6 +445,17 @@ func _take(post: String, squad: int) -> void:
 	taken.emit(post, Vector2i(_chosen, _platoon), squad)
 
 
+## The same as a click on the button for this task, if there is one now.
+func press(task: String) -> void:
+	if _place_buttons[task].is_visible_in_tree():
+		pick_a_place_for(task)
+
+
+func press_for_relief() -> void:
+	if _relief.is_visible_in_tree() and not _relief.disabled:
+		_war.ask_for_relief()
+
+
 ## Waits for a place on the map. Nothing, or the same task again, stops waiting.
 func pick_a_place_for(task: String) -> void:
 	_picking = "" if task == _picking else task

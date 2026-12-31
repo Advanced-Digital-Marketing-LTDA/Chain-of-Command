@@ -91,6 +91,10 @@ As the Branch General:
 | D, A, W | Have it defend, attack or withdraw to the place you pick next |
 | P | Have it send a Patrol to the place you pick next |
 | G | Have the guns fire on the place you pick next |
+| F | Have a coastal fort fire on the place you pick next |
+| B | Have the village that you pick next burnt |
+| K | Have a bunker built in the trench that you pick next |
+| R | Ask to have your broken division pulled out |
 | Left click, or arrow keys and Enter | Pick the place |
 | Esc | Pick no place after all |
 

@@ -258,7 +258,8 @@ fn closest_that(
 }
 
 /// Soviet divisions come at the Finnish one that they really fought. If the Finns hold the stations there,
-/// they come at the nearest one where the Soviets still have one.
+/// they come at the nearest one where the Soviets still have one. If the Finns hold them all, they come over
+/// the border at the one that they really fought.
 fn soviets_arrive(day: Day, sectors: &mut [&mut Sector]) {
     let all = Calendar::get().soviet_arrivals.iter();
     for arrival in all.filter(|it| it.from == day) {
@@ -266,9 +267,8 @@ fn soviets_arrive(day: Day, sectors: &mut [&mut Sector]) {
             continue;
         };
         let holds_one = |it: &Sector| it.stations(Side::Soviets).next().is_some();
-        if let Some(there) = closest_that(against, sectors, holds_one) {
-            sectors[there].soviets_are_reinforced(arrival.men, arrival.tanks);
-        }
+        let there = closest_that(against, sectors, holds_one).unwrap_or(against);
+        sectors[there].soviets_are_reinforced(arrival.men, arrival.tanks);
     }
 }
 

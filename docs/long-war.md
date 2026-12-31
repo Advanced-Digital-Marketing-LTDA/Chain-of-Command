@@ -31,7 +31,7 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 
 - **On the date,** the division comes with its general, its companies, its trucks and a day's supplies. The player can go over to it like to any other.
 - **If the enemy holds the place,** or stands within 2 km of it, the division arrives at the nearest town, station or camp where the Finns have troops. If there is none, it waits for the next midnight.
-- **Soviet divisions** come on their real dates at the Finnish division that they really fought, 18 of them from 13 December to 1 February. If the Finns hold the stations there, they come at the nearest division where the Soviets still have one.
+- **Soviet divisions** come on their real dates at the Finnish division that they really fought, 18 of them from 13 December to 1 February. If the Finns hold the stations there, they come at the nearest division where the Soviets still have one. If the Finns hold them all, they come over the border.
 - **Finnish tanks:** 13 come to Honkaniemi station on 25 February, for the general of the 5th Division.
 - **New names:** on 1 January 1940 the 6th, 10th and 11th Divisions become the 3rd, 7th and 2nd, and their regiments get new numbers.
 
@@ -69,7 +69,7 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 | Saarenpää | Koivisto | [Six of 254 mm](https://www.jaegerplatoon.net/COASTAL_ARTILLERY3.htm) | 27.5 km | 815 |
 | Kaarnajoki | Ladoga | [Four of 152 mm](https://www.tracesofwar.com/sights/24741/Coastal-Battery-Kaarnajoki.htm) | 20 km | 4,000 |
 
-- **Any Division General** whose front a fort reaches can ask it for fire. It fires one mission at a time, and nobody brings it more shells.
+- **Any Division General** whose front a fort reaches can ask it for fire. It fires one mission at a time, for whoever it can help first, and nobody brings it more shells.
 - **They can't be moved.** A fort that the Soviets take is silent for good.
 
 ## On the general's map

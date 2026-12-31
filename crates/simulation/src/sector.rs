@@ -594,11 +594,14 @@ impl Sector {
             };
             self.happens(Who::General, What::ReplacementArrives, because.clone());
         }
-        let is_new = |(above, before): (&crate::Commander, Option<&crate::Commander>)| {
+        let is_new = |above: &crate::Commander, before: Option<&crate::Commander>| {
             before.is_none_or(|before| (&before.name, &before.leads) != (&above.name, &above.leads))
         };
         let above = self.roll.above.iter().enumerate();
-        let new = above.filter(|(number, it)| is_new((it, before.above.get(*number))));
+        let new = above.filter(|(number, it)| {
+            let before = number.checked_sub(between).map(|it| &before.above[it]);
+            is_new(it, before)
+        });
         let new: Vec<usize> = new.map(|(number, _)| number).collect();
         for number in new {
             self.happens(
@@ -608,7 +611,7 @@ impl Sector {
             );
         }
         if let Some(commander) = &self.roll.soviets
-            && is_new((commander, before.soviets.as_ref()))
+            && is_new(commander, before.soviets.as_ref())
         {
             self.army.commander.mastery = commander.skill;
             self.happens(Who::SovietCommander, What::ReplacementArrives, because);
@@ -3373,6 +3376,27 @@ mod tests {
             platoon.is_attacked_by(0, as_attackers, 0, false, drill, &mut sector.random);
             sector.end_fight(unit, index, 0, Outcome::Overrun);
             prop_assert_eq!(sector.units[unit].platoons[index].is_fighting(), !is_manual);
+        }
+    }
+
+    proptest! {
+        /// Whoever commands from above for the first time is noted, and nobody who has done so before.
+        #[test]
+        fn only_those_who_are_new_above_the_general_are_told(division in 0..6_usize, day in 1..105_u64, seed: u64) {
+            let land = Land::isthmus()[division];
+            let mut sector = Sector::at(land, seed);
+            sector.roll = Roll::on(land, Day(day - 1), 0);
+            let before = sector.roll.above.clone();
+            sector.steps = day * DAY;
+            let known = sector.trace.all().count();
+            sector.commands_change(false);
+            let names = |it: &crate::Commander| (it.name.clone(), it.leads.clone());
+            let above = sector.roll.above.iter().enumerate();
+            let new = above.filter(|(_, it)| before.iter().all(|old| names(old) != names(it)));
+            let new: Vec<_> = new.map(|(number, _)| Who::Above(number)).collect();
+            let told = sector.trace.all().skip(known).map(|(_, it)| it.who);
+            let told: Vec<_> = told.filter(|who| matches!(who, Who::Above(_))).collect();
+            prop_assert_eq!(told, new);
         }
     }
 

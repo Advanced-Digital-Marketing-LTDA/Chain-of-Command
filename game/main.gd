@@ -658,6 +658,14 @@ func _press_as_general(key: Key) -> void:
 			_general.pick_a_place_for("patrol")
 		KEY_G:
 			_general.pick_a_place_for(GeneralScreen.GUNS)
+		KEY_F:
+			_general.press(GeneralScreen.FORT)
+		KEY_B:
+			_general.press(GeneralScreen.BURN)
+		KEY_K:
+			_general.press(GeneralScreen.BUNKER)
+		KEY_R:
+			_general.press_for_relief()
 		KEY_ESCAPE:
 			_general.pick_a_place_for("")
 

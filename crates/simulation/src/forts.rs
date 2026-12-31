@@ -97,7 +97,7 @@ impl Sector {
     }
 }
 
-/// Sectors that meet agree on what each fort has left, and hear who holds it.
+/// Sectors that meet agree on whom each fort fires for and what it has left, and hear who holds it.
 pub(crate) fn forts_are_shared(sectors: &mut [&mut Sector]) {
     for (number, fort) in Calendar::get().forts.iter().enumerate() {
         let owner = sectors.iter().find(|it| it.land.division() == fort.of);
@@ -106,19 +106,30 @@ pub(crate) fn forts_are_shared(sectors: &mut [&mut Sector]) {
             let own = points.find(|(point, _)| point.name == fort.point);
             own.expect("the fort is at a Strategic Point").1 == Side::Finns
         });
-        let all = || {
-            sectors
-                .iter()
-                .flat_map(|it| &it.forts)
-                .filter(|it| it.fort == number)
-        };
-        let fired: usize = all().map(|it| it.fired).sum();
-        let free_at = all().map(|it| it.free_at).max();
-        for sector in sectors.iter_mut() {
-            for it in sector.forts.iter_mut().filter(|it| it.fort == number) {
-                it.shells = it.shells.saturating_sub(fired - it.fired);
-                (it.fired, it.is_held) = (0, is_held);
-                it.free_at = free_at.expect("this one knows of it");
+        let all = sectors.iter().enumerate();
+        let all = all.flat_map(|(sector, it)| it.forts.iter().map(move |it| (sector, it)));
+        let all = all.filter(|(_, it)| it.fort == number);
+        // Several can ask at once, and it does what it can begin with first.
+        let asked = all.filter(|(_, it)| it.fired > 0);
+        let first = asked.min_by_key(|(_, it)| it.free_at);
+        let first = first.map(|(sector, it)| (sector, it.fired, it.free_at));
+        for (index, sector) in sectors.iter_mut().enumerate() {
+            let Some(it) = sector.forts.iter_mut().find(|it| it.fort == number) else {
+                continue;
+            };
+            it.is_held = is_held;
+            let Some((heard, fired, free_at)) = first else {
+                continue;
+            };
+            let is_refused = it.fired > 0 && index != heard;
+            let was_free_at = it.free_at;
+            it.shells = it.shells + it.fired - fired;
+            (it.fired, it.free_at) = (0, free_at);
+            if is_refused {
+                let missions = &mut sector.guns.missions;
+                missions.retain(|it| {
+                    it.fort != Some(number) || it.begins_at + Mission::LASTS != was_free_at
+                });
             }
         }
     }
@@ -145,10 +156,11 @@ mod tests {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
 
         /// Whoever asks for its fire, a fort never fires more shells than it had, and everyone it reaches
-        /// knows what is left. One that is lost never fires again.
+        /// knows what is left. If several ask at once, it fires for one of them. One that is lost never fires
+        /// again.
         #[test]
         fn a_fort_fires_what_it_has_and_no_more(
-            seed: u64, asks in prop::collection::vec((0..6_usize, any::<prop::sample::Index>(), 0..4_u64), 1..24),
+            seed: u64, asks in prop::collection::vec((prop::collection::vec((0..6_usize, any::<prop::sample::Index>()), 1..4), 0..4_u64), 1..16),
             few in 0..200_usize, is_lost: bool,
         ) {
             let mut sectors = front(seed);
@@ -162,23 +174,35 @@ mod tests {
             }
             meet(&mut sectors);
             let mut fired = vec![0; Calendar::get().forts.len()];
-            for (number, at, hours) in asks {
-                let sector = &mut sectors[number];
-                let place = at.get(&sector.land.points).place;
-                let can = sector.a_fort_can_fire_at(place);
-                let known = sector.guns.missions.len();
-                sector.asks_a_fort(place);
-                prop_assert_eq!(sector.guns.missions.len(), known + usize::from(can));
-                if can {
-                    prop_assert!(!is_lost);
-                    let mission = sector.guns.missions.last().unwrap();
-                    let fort = mission.fort.unwrap();
-                    let its = &Calendar::get().forts[fort];
-                    prop_assert!(Point::from(its.at).distance(place.into()) <= its.reach);
-                    prop_assert!(!sector.forts.iter().any(|it| it.fort == fort && it.can_fire_at(place, sector.steps)), "it is busy now");
-                    fired[fort] += its.shells_a_mission;
+            let missions = |sectors: &[Sector], fort: usize| {
+                let all = sectors.iter().flat_map(|it| it.guns.missions.clone());
+                all.filter(|it| it.fort == Some(fort)).count()
+            };
+            for (at_once, hours) in asks {
+                let before: Vec<_> = (0..fired.len()).map(|it| missions(&sectors, it)).collect();
+                let mut asked = vec![false; fired.len()];
+                for (number, at) in at_once {
+                    let sector = &mut sectors[number];
+                    let place = at.get(&sector.land.points).place;
+                    let can = sector.a_fort_can_fire_at(place);
+                    let known = sector.guns.missions.len();
+                    sector.asks_a_fort(place);
+                    prop_assert_eq!(sector.guns.missions.len(), known + usize::from(can));
+                    if can {
+                        prop_assert!(!is_lost);
+                        let mission = sector.guns.missions.last().unwrap();
+                        let fort = mission.fort.unwrap();
+                        let its = &Calendar::get().forts[fort];
+                        prop_assert!(Point::from(its.at).distance(place.into()) <= its.reach);
+                        prop_assert!(!sector.forts.iter().any(|it| it.fort == fort && it.can_fire_at(place, sector.steps)), "it is busy now");
+                        asked[fort] = true;
+                    }
                 }
                 meet(&mut sectors);
+                for (fort, asked) in asked.into_iter().enumerate() {
+                    fired[fort] += usize::from(asked) * Calendar::get().forts[fort].shells_a_mission;
+                    prop_assert_eq!(missions(&sectors, fort), before[fort] + usize::from(asked));
+                }
                 for sector in &mut sectors {
                     for battery in &sector.forts {
                         prop_assert_eq!(battery.shells, few - fired[battery.fort]);
