@@ -157,13 +157,14 @@ mod tests {
     use super::*;
 
     proptest! {
-        /// Until it is as light or as dark as ground can be. Heights are in decimetres.
+        /// Until it is as light or as dark as ground can be. Heights are in quarters of a metre, which floats
+        /// add up without rounding.
         #[test]
         fn the_steeper_a_slope_the_lighter_or_darker_it_is(
             here in 0..2_000_i32, west in -300..300_i32, north in -300..300_i32, steeper in 2..10_i32,
         ) {
             let light = |times: i32| {
-                let height = |by: i32| (here + times * by) as f32 / 10.0;
+                let height = |by: i32| (here + times * by) as f32 / 4.0;
                 shade(height(0), height(west), height(north))
             };
             let (flat, slight, steep) = (light(0), light(1), light(steeper));
