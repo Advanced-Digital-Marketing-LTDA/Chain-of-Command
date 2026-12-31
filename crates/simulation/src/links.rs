@@ -274,6 +274,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::battle::EDGE;
 
     const FEW: u64 = 1_000_000;
 
@@ -378,19 +379,23 @@ mod tests {
         }
 
         #[test]
-        fn the_radio_man_falls_as_easily_as_anyone(men in 1..100_usize, percent in 0..=100_usize, seed: u64) {
+        fn the_radio_man_falls_as_easily_as_anyone(
+            men in 1..100_usize, joined in 0..100_usize, percent in 0..=100_usize, seed: u64,
+        ) {
             const GROUPS: usize = 2_000;
             let random = &mut SeededRandom::new(seed);
-            let left = men - men * percent / 100;
+            let all = men + joined;
+            let left = all - all * percent / 100;
             let groups = (0..GROUPS).filter(|_| {
                 let mut radio = GroupRadio::new(men);
+                radio.is_joined_by(joined);
                 radio.is_looked_after(left, 0.0, 0, random);
                 // Those who fell before don't fall again.
                 radio.is_looked_after(left, 0.0, 0, random);
                 radio.has_a_man
             });
             let kept = groups.count();
-            prop_assert!(is_about(kept, GROUPS, left as f32 / men as f32), "{kept}");
+            prop_assert!(is_about(kept, GROUPS, left as f32 / all as f32), "{kept}");
         }
 
         #[test]
@@ -467,6 +472,8 @@ mod tests {
                 return Ok(());
             };
             let [front, rear] = wire();
+            // It reaches as far back as anyone can walk.
+            prop_assert_eq!(rear.z, EDGE);
             prop_assert!(cut_at.x == front.x && (front.z..=rear.z).contains(&cut_at.z));
             prop_assert!(cut_at.z == shell.z || shell.z > rear.z && cut_at.z == rear.z);
             // The next one finds it cut already, and changes nothing.

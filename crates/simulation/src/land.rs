@@ -81,6 +81,9 @@ impl Terrain {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::LazyLock;
+
     use proptest::prelude::*;
     use serde_json::json;
 
@@ -130,12 +133,12 @@ mod tests {
         prop::collection::vec(places(2..4), 0..3)
     }
 
-    /// Everything is village, and there are no roads.
-    fn one_village() -> Vec<Point> {
+    /// The houses of a Sector that is one village without roads.
+    static ONE_VILLAGE: LazyLock<Vec<Point>> = LazyLock::new(|| {
         let (east, north) = (Terrain::WIDTH, Terrain::DEPTH);
         let everywhere = vec![(-1, -1), (east, -1), (east, north), (-1, north)];
         terrain(vec![("Village", everywhere)], &[]).houses()
-    }
+    });
 
     proptest! {
         #[test]
@@ -202,7 +205,7 @@ mod tests {
         #[test]
         fn houses_stand_in_the_villages_beside_the_roads(areas in areas(), roads in roads()) {
             let ground = terrain(areas, &roads);
-            let mut expected = one_village();
+            let mut expected = ONE_VILLAGE.clone();
             expected.retain(|at| {
                 ground.exactly(*at) == Ground::Village && ground.away_from_roads(*at) > FROM_THE_ROAD
             });
@@ -211,16 +214,17 @@ mod tests {
     }
 
     #[test]
-    fn a_village_has_a_house_every_few_metres() {
-        let houses = one_village();
-        let squares = [Terrain::WIDTH, Terrain::DEPTH].map(|it| it / HOUSES_APART);
-        assert_eq!(houses.len() as i32, squares[0] * squares[1]);
-        for (index, house) in houses.iter().enumerate() {
-            assert!(Terrain::inside(*house) == *house);
-            assert!(houses[..index].iter().all(|it| it.distance(*house) >= 20.0));
-            // And none is lonely.
-            let is_near = |it: &&Point| it.distance(*house) < 2.0 * HOUSES_APART as f32;
-            assert!(houses.iter().filter(is_near).count() > 1);
+    fn a_village_has_a_house_in_every_square_and_none_close_to_another() {
+        let mut squares = BTreeSet::new();
+        for house in ONE_VILLAGE.iter() {
+            let into = [house.east, house.north].map(|it| it.rem_euclid(HOUSES_APART as f32));
+            // At least 20 metres from the next one, as each is half of that from the edge of its square.
+            let inner = 9.99..=HOUSES_APART as f32 - 9.99;
+            assert!(into.iter().all(|it| inner.contains(it)), "{house:?}");
+            squares.insert([house.east, house.north].map(|it| it as i32 / HOUSES_APART));
         }
+        let whole = [Terrain::WIDTH, Terrain::DEPTH].map(|it| it / HOUSES_APART);
+        let all = (0..whole[0]).flat_map(|east| (0..whole[1]).map(move |north| [east, north]));
+        assert!(ONE_VILLAGE.len() == squares.len() && squares.into_iter().eq(all));
     }
 }

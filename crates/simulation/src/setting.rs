@@ -327,8 +327,10 @@ mod tests {
         #[test]
         fn they_cross_where_the_target_is(
             crossings in prop::collection::btree_map(0..7_000_i32, (0..5_usize, 0..5_usize), 1..5),
-            target in 0..7_000_i32, further in 0..7_000_i32, north in 0..6_000_i32,
+            target in 0..7_000_i32, is_at_a_limit in prop::option::of(any::<prop::sample::Index>()), further in 0..7_000_i32, north in 0..6_000_i32,
         ) {
+            let limits: Vec<i32> = crossings.keys().copied().collect();
+            let target = is_at_a_limit.map_or(target, |it| *it.get(&limits));
             let (last, _) = crossings.last_key_value().expect("there is one");
             let [target, further] = [target, target + further].map(|it| it.min(last - 1));
             let crossing = |(west_of, parts): (&i32, &(usize, usize))| Crossing {
