@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{
-    ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, STORM,
+    ATTACK, BOUND, Battle, Event, FURTHEST_SHOT, HAND_TO_HAND, MARCH, ONE_FALLS, REAR, STORM,
     STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon, pace,
 };
 use crate::footwork::{FASTEST, March, gets_down, own};
@@ -406,6 +406,11 @@ impl Battle {
             let mut man = self.fighters[index];
             man.was = man.spot;
             self.fighters[index] = man;
+            if man.is_led_away() && !man.fallen {
+                man.move_towards(Spot::new(man.spot.x, man.goal.z + REAR), MARCH);
+                self.fighters[index] = man;
+                continue;
+            }
             if !man.can_fight() {
                 continue;
             }
@@ -1099,6 +1104,36 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 6, ..Default::default() })]
+
+        #[test]
+        fn only_whoever_has_murdered_one_of_his_own_is_led_to_the_rear(
+            seed in 0..1_000_u64,
+            who in any::<prop::sample::Index>(),
+            minutes in 1..5_usize,
+        ) {
+            let mut front = behind_the_lines(seed, 200.0);
+            let band = &mut front.bands[0];
+            let looks = band.site.facing();
+            let who = band.first() + who.index(band.battle.fighters.len() - band.first());
+            band.battle.fighters[who].has_murdered = true;
+            let ahead = |band: &Band, man: usize| {
+                let at = band.site.point(band.battle.fighters[man].spot);
+                at.east * looks.sin() + at.north * looks.cos()
+            };
+            let men = band.first()..band.battle.fighters.len();
+            for man in men.clone() {
+                let man = &mut band.battle.fighters[man];
+                man.goal = man.spot;
+            }
+            let before: Vec<f32> = men.clone().map(|man| ahead(band, man)).collect();
+            for now in 0..(minutes * MINUTE) as u64 {
+                band.battle.a_band_moves(&[], now);
+            }
+            for (man, before) in men.zip(before) {
+                let back = before - ahead(band, man);
+                prop_assert_eq!(back > 10.0, man == who, "man {} went {} metres back", man, back);
+            }
+        }
 
         #[test]
         fn machine_gunners_know_their_job_as_well_as_their_group_does(
