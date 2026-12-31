@@ -85,6 +85,21 @@ fn seconds_for(from: Point, way: Vec<Point>) -> Option<f32> {
     Some(seconds)
 }
 
+/// Whether one of the covers a few metres around here is the ground here, or something was built here.
+fn is_covered_so(at: Point) -> bool {
+    let Surface::Ground(ground) = isthmus().exactly(at) else {
+        return true;
+    };
+    let sides = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)];
+    let mut nearby = sides.iter().map(|(east, north)| {
+        isthmus().covers.at(Point {
+            east: at.east + east * WANDERS,
+            north: at.north + north * WANDERS,
+        })
+    });
+    ground == Ground::Road || isthmus().is_cleared(at) || nearby.any(|cover| cover == ground)
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 400, ..Default::default() })]
 
@@ -130,6 +145,31 @@ proptest! {
         prop_assert_eq!(isthmus().exactly(here), expected);
         let rises = isthmus().height(isthmus().here(other)) - isthmus().height(here);
         prop_assert!((rises - (summa.height(other) - summa.height(at))).abs() < 0.01);
+    }
+
+    #[test]
+    fn away_from_summa_the_ground_is_what_covers_it_nearby(at in places()) {
+        let is_away = isthmus().on_summas_map(at).1 >= COVERS_MEET_WITHIN;
+        prop_assert!(!is_away || is_covered_so(at));
+    }
+
+    /// Nearly all of it is gone just before the place where it ends.
+    #[test]
+    fn summas_ground_fades_out(edge in 0..4, from in 0i32..100) {
+        let out = 0.95 * COVERS_MEET_WITHIN;
+        let (width, depth) = (Terrain::WIDTH as f32, Terrain::DEPTH as f32);
+        let covered = (0..100).filter(|index| {
+            let along = (*index as f32 + from as f32 / 100.0) / 100.0;
+            let at = match edge {
+                0 => Point { east: -out, north: along * depth },
+                1 => Point { east: width + out, north: along * depth },
+                2 => Point { east: along * width, north: -out },
+                _ => Point { east: along * width, north: depth + out },
+            };
+            is_covered_so(isthmus().here(at))
+        });
+        let covered = covered.count();
+        prop_assert!(covered >= 90, "{covered} of 100");
     }
 
     #[test]
