@@ -78,6 +78,12 @@ impl WarSession {
                     tanks.map(|(_, at)| Transform3D::new(facing(it.faces), drawn(at, 0.0))),
                 );
             }
+        } else {
+            let under = crate::land::point_under(around.x, around.y);
+            let all = self.session.front().wrecks().iter();
+            let near = all
+                .filter(|it| (it.model == Model::T28) == medium && it.at.distance(under) <= within);
+            parts.extend(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))));
         }
         buffer(parts.into_iter())
     }

@@ -136,14 +136,20 @@ fn men_who_run_leave_the_line_and_do_not_fight() {
     assert!(watched > 1, "{watched}");
 }
 
-/// Men who came back within three minutes, and men who were running before.
+/// Where the platoon's own men of whom this is true are in the list of fighters.
+fn who(front: &Front, is_so: impl Fn(&Fighter) -> bool) -> Vec<usize> {
+    let fighters = front.war().battle().fighters().iter().enumerate();
+    let ours = fighters.filter(|(_, man)| matches!(man.role, Role::Finn(_)) && is_so(man));
+    ours.map(|(at, _)| at).collect()
+}
+
+/// Men who stopped running within three minutes without falling, and men who were running before.
 fn came_back(runs_after_them: bool) -> (usize, usize) {
     let (mut back, mut ran) = (0, 0);
     for mut front in once_men_run().take(3) {
         ran += running(&front).count();
         for _ in 0..3 * MINUTE {
-            let before = running(&front).count();
-            let fallen = front.war().battle().losses();
+            let runners = who(&front, |man| man.flees && !man.fallen);
             let leader = front.war().battle().leader().spot;
             let goal = running(&front).next().map(|man| man.spot);
             if runs_after_them && let Some(to) = goal {
@@ -151,9 +157,8 @@ fn came_back(runs_after_them: bool) -> (usize, usize) {
             }
             front.step();
             let fell = front.war().battle().leader().fallen;
-            // Whoever falls while he runs doesn't come back.
-            let fallen = front.war().battle().losses() - fallen;
-            back += before.saturating_sub(running(&front).count() + fallen);
+            let stays = who(&front, |man| !man.flees && !man.fallen);
+            back += runners.iter().filter(|man| stays.contains(man)).count();
             if fell || front.war().ending().is_some() {
                 break;
             }

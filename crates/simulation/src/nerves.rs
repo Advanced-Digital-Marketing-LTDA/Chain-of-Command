@@ -318,7 +318,9 @@ mod tests {
     /// A platoon of so many men with any Morale, Fear and experience, whose leader is out of sight. The
     /// player may lead one of its squads.
     fn a_platoon_of(men: impl Strategy<Value = usize>) -> impl Strategy<Value = Battle> {
-        let feels = prop::collection::vec((0.0..=100.0_f32, 0.0..=1.0_f32, 0.8..=1.2_f32), PLATOON);
+        // In hundredths: proptest 1.12.0 can panic when it draws a float just below 0.8.
+        let nerve = (80..=120).prop_map(|part| part as f32 / 100.0);
+        let feels = prop::collection::vec((0.0..=100.0_f32, 0.0..=1.0_f32, nerve), PLATOON);
         let led = prop::option::of(0..4_usize);
         let usual = (0..=100, 0.0..=1.0_f32, 0..=100);
         (men, usual, feels, led, any::<u64>()).prop_map(

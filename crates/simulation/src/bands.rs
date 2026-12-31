@@ -229,7 +229,8 @@ impl Band {
     }
 
     /// The first who is really there.
-    fn first(&self) -> usize {
+    /// Where its men begin. A band of Soviets or tanks has a leader who is nobody.
+    pub(crate) fn first(&self) -> usize {
         usize::from(!matches!(self.who, Who::Finns(..)))
     }
 
@@ -698,10 +699,14 @@ impl Front {
                     }
                 }
             }
-            let tanks = &mut self.bands[index].battle.tanks;
+            let site = self.bands[index].site;
+            let mut theirs = std::mem::take(&mut self.bands[index].battle.tanks);
+            self.leaves_wrecks(&theirs, site);
+            let tanks = &mut theirs;
             let before = tanks.len();
             tanks.retain(Tank::runs);
             let lost = before - tanks.len();
+            self.bands[index].battle.tanks = theirs;
             match who {
                 Who::Soviets(group) => {
                     let at = self.sector.soviets()[group].at;

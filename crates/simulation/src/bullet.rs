@@ -749,6 +749,7 @@ mod tests {
             shoots: false,
             lies_down: false,
             runs_back: false,
+            have_run: false,
             gaps: Vec::new(),
             stand: vec![Standing {
                 place: 0,
