@@ -122,6 +122,9 @@ fn is_told_by(who: Who, (name, numbers): &Place, (unit, platoon): (usize, usize)
     {
         // The reserve that joins a platoon is there for its company too.
         true
+    } else if name == "sector.units[].prisoners" && matches!(who, Who::Platoon(..)) {
+        // Its platoons are who surrenders.
+        matches!(who, Who::Platoon(its, _) if its == numbers[0])
     } else if name.starts_with("sector.units[]") {
         who == Who::Company(numbers[0]) || who == Who::General
     } else if name.starts_with("sector.army.groups[]") {
@@ -133,6 +136,24 @@ fn is_told_by(who: Who, (name, numbers): &Place, (unit, platoon): (usize, usize)
     } else {
         true
     }
+}
+
+/// Whether these are the tasks in a fight nearby whose platoon has just ended its last one. The next fight
+/// gives its squads tasks of its own.
+fn is_in_a_new_fight(
+    (name, numbers): &Place,
+    now: &BTreeMap<Place, Value>,
+    news: &BTreeSet<(Who, String)>,
+) -> bool {
+    let whose = name
+        .starts_with("neighbours[].battle.tasks")
+        .then(|| &now[&("neighbours[].platoon".to_string(), vec![numbers[0]])]);
+    news.iter().any(|(who, what)| match who {
+        Who::Platoon(unit, index) => {
+            what == "FightEnds" && whose == Some(&serde_json::json!([unit, index]))
+        }
+        _ => false,
+    })
 }
 
 /// The events that can still go on. A known one that differs has gone on since then.
@@ -275,7 +296,7 @@ impl Monitor {
                 Monitored::Fixed => false,
                 Monitored::Otherwise => true,
             };
-            if is_told {
+            if is_told || is_in_a_new_fight(place, &now, &news) {
                 continue;
             }
             // The sector hears of what happens there up to five seconds later.
@@ -461,6 +482,29 @@ fn whatever_changes_without_an_event_is_found() {
 }
 
 proptest::proptest! {
+    #[test]
+    fn only_whoever_it_happened_to_tells_of_prisoners_and_new_fights(
+        (unit, index) in (0..5_usize, 0..6_usize),
+        (other_unit, other_index) in (0..5_usize, 0..6_usize),
+        (fight, squad) in (0..4_usize, 0..4_usize),
+        ends in proptest::prelude::any::<bool>(),
+        is_a_task in proptest::prelude::any::<bool>(),
+    ) {
+        let (whose, who) = ((unit, index), Who::Platoon(other_unit, other_index));
+        let prisoners = ("sector.units[].prisoners".to_string(), vec![unit]);
+        proptest::prop_assert_eq!(is_told_by(who, &prisoners, whose), other_unit == unit);
+        proptest::prop_assert!(!is_told_by(Who::Soviets(unit), &prisoners, whose));
+
+        let platoon = ("neighbours[].platoon".to_string(), vec![fight]);
+        let now = BTreeMap::from([(platoon, serde_json::json!([unit, index]))]);
+        let news = BTreeSet::from([(who, if ends { "FightEnds" } else { "Fares" }.to_string())]);
+        let name = if is_a_task { "neighbours[].battle.tasks[]" } else { "neighbours[].battle.down" };
+        let is_new = is_in_a_new_fight(&(name.to_string(), vec![fight, squad]), &now, &news);
+        proptest::prop_assert_eq!(is_new, ends && is_a_task && (other_unit, other_index) == whose);
+        let own = ("war.battle.tasks[]".to_string(), vec![squad]);
+        proptest::prop_assert!(!is_in_a_new_fight(&own, &now, &news));
+    }
+
     #[test]
     fn only_a_value_that_is_not_noted_and_stands_alone_stands_for_what_it_holds(
         (holder, field, other) in ("[a-z]{1,8}", "[a-z]{1,8}", "[a-z]{1,8}"),
