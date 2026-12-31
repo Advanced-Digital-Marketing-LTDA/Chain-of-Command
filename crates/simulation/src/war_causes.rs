@@ -1,7 +1,7 @@
 //! What the platoon that is fought man by man writes into the trace. None of this changes anything in the
 //! battle.
 
-use crate::battle::Task;
+use crate::battle::{SQUADS, Task};
 use crate::dispatches::Order;
 use crate::morale::Morale;
 use crate::own_men::OwnMan;
@@ -57,6 +57,12 @@ impl War {
             why = self.trace.why_all(rests.into_iter().chain([Thing::Day]));
         }
         let knows_them = self.trace.knows_the_squads();
+        if !knows_them {
+            // A reserve that comes now isn't the one that came to an earlier battle.
+            for number in self.battle.squads()..=SQUADS {
+                self.trace.forgets(self.trace.squad(number));
+            }
+        }
         for number in 0..self.battle.squads() {
             let (who, shape) = (self.trace.squad(number), squad(&self.battle, number));
             if !knows_them {
@@ -560,6 +566,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::battle::MEN_IN_THE_RESERVE;
+    use crate::random::SeededRandom;
     use crate::{Command, News, Post, Punishment, RadioHelp, Task, Verdict};
 
     const US: Who = Who::Platoon(0, 0);
@@ -605,6 +613,29 @@ mod tests {
         assert!(matches!(event.what, What::Fares { from, men: -1, .. } if from.men == men));
         assert_eq!(event.causes, [fight, shell]);
         assert_eq!(war.trace.why(Thing::Blows), [id]);
+    }
+
+    proptest! {
+        #[test]
+        fn a_reserve_is_new_whoever_was_the_reserve_in_an_earlier_battle(
+            men in 0..=MEN_IN_THE_RESERVE,
+            morale in 0.0..100.0_f32,
+            seed: u64,
+        ) {
+            let mut war = war();
+            let reserve = war.trace.squad(SQUADS);
+            war.trace.knows(reserve, Shape { men, tanks: 0, morale });
+            war.trace.squads_are_new();
+            war.squads_fare(&[]);
+            let id = cause(&mut war, Thing::Reserve(US));
+            let came = war.battle.reserve_arrives(&mut SeededRandom::new(seed));
+            war.squads_fare(&[id]);
+            let (_, event) = last(&war);
+            prop_assert_eq!((event.who, &event.causes), (reserve, &vec![id]));
+            let is_new = matches!(event.what, What::Fares { from, men, .. }
+                if from == Shape::default() && men == came as i32);
+            prop_assert!(is_new, "{:?}", event.what);
+        }
     }
 
     #[test]
