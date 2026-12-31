@@ -394,9 +394,9 @@ impl Front {
 
     pub fn command(&mut self, command: Command) {
         match command {
-            // Where the platoon goes isn't for the leader of a squad to say.
-            Command::March(_) if self.post() == Post::SquadLeader => {}
-            Command::Walk(_) if self.post() == Post::SquadLeader => self.war.command(command),
+            // Where the platoon goes isn't for one of its men to say.
+            Command::March(_) if self.is_led_by_the_ai() => {}
+            Command::Walk(_) if self.is_led_by_the_ai() => self.war.command(command),
             Command::March(place) => self.marches(place.into()),
             Command::Walk(way) if way == Spot::new(0.0, 0.0) && !self.way.is_empty() => {}
             Command::Walk(_) => {
@@ -989,7 +989,7 @@ impl Front {
             self.notices_soviets(&mut alerts);
             self.meets_soviets(&mut alerts);
             self.follows_orders();
-            if self.post() == Post::SquadLeader {
+            if self.is_led_by_the_ai() {
                 self.the_ai_leads_on();
             }
         }
@@ -1196,7 +1196,7 @@ impl Front {
                 alerts.push(Alert::PlaceReached);
             }
             let direction = Spot::new(ahead.x - leader.x, ahead.z - leader.z);
-            if self.post() == Post::SquadLeader {
+            if self.is_led_by_the_ai() {
                 self.war.leader_goes(direction);
             } else {
                 self.war.command(Command::Walk(direction));
@@ -1224,7 +1224,12 @@ impl Front {
         }
     }
 
-    /// While the player leads a squad, the AI takes the platoon where its Order wants it, and has it take up
+    /// Whether the player is in the platoon without leading it.
+    fn is_led_by_the_ai(&self) -> bool {
+        matches!(self.post(), Post::SquadLeader | Post::Soldier)
+    }
+
+    /// While the player leads a squad or is a soldier, the AI takes the platoon where its Order wants it, and has it take up
     /// its line there. With Soviets there before it, it goes to the support line instead.
     fn the_ai_leads_on(&mut self) {
         let battle = self.war.battle();
@@ -1990,6 +1995,36 @@ mod tests {
             proptest::prop_assert_eq!(front.war.player_relations().standing, standing);
             proptest::prop_assert_eq!(front.war.battle.player_brings().1, experience);
             proptest::prop_assert_eq!(front.character(front.seat), Some((relations, brings)));
+        }
+
+        #[test]
+        fn the_ai_takes_the_platoon_where_it_belongs_whatever_the_man_whom_the_player_plays_does(
+            seed in 0..64_u64,
+            serves in proptest::prelude::any::<bool>(),
+            (east, north) in (-300.0..300.0_f32, 100.0..400.0_f32),
+            (x, z) in (-1.0..1.0_f32, -1.0..1.0_f32),
+        ) {
+            let post = if serves { Post::Soldier } else { Post::SquadLeader };
+            let mut front = Front::at_a_post(seed, post);
+            let here = front.leader_at();
+            front.home = Point { east: here.east + east, north: here.north + north };
+            let home = front.home;
+            let (before, player) = (here.distance(home), front.war.battle.player().spot);
+            let player = front.site.point(player);
+            for step in 0..600 {
+                if step == 100 {
+                    // Neither his own way nor a march that he has no say in changes that of the platoon.
+                    front.command(Command::Walk(Spot::new(x, z)));
+                    front.command(Command::March(Point { east: 0.0, north: 0.0 }.into()));
+                }
+                if step == 99 {
+                    let now = front.site.point(front.war.battle.player().spot);
+                    proptest::prop_assert!(now.distance(player) < 0.1, "nobody else walks for the player");
+                }
+                front.step();
+            }
+            let after = front.leader_at().distance(home);
+            proptest::prop_assert!(after < before - 10.0, "{} is not closer than {}", after, before);
         }
 
         #[test]

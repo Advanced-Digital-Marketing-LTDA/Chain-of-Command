@@ -50,8 +50,8 @@ def a_run(kind, count, machines, seed):
             folder.mkdir()
             with contextlib.redirect_stdout(io.StringIO()):
                 mutants.plan(folder, kind, machines, seed, RUN, lister(count))
-            share = mutants.load(folder / mutants.SHARES)
-            shares = [lister(count)(mutants.sharded([], shard, share["shards"])) for shard in share["taken"]]
+            shards, taken = mutants.shares(count, machines, seed)
+            shares = [lister(count)(mutants.sharded([], shard, shards)) for shard in taken]
             yield folder, shares
         finally:
             os.chdir(before)
@@ -121,7 +121,7 @@ class Plan(unittest.TestCase):
                 return subprocess.CompletedProcess(command, code)
 
             with mock.patch.object(mutants.subprocess, "run", cargo), contextlib.redirect_stdout(io.StringIO()):
-                left = mutants.run(folder, machine, Path("out"))
+                left = mutants.run(folder, kind, machines, seed, machine, Path("out"), lister(count))
             if machine >= len(shares):
                 self.assertEqual((left, ran), (0, []))
                 return
