@@ -380,6 +380,7 @@ func _show_map(in_first_person: bool) -> void:
 	if is_left >= 0:
 		company.labels.remove_at(is_left)
 		company.platoons.remove_at(is_left)
+		company.located_at.remove_at(is_left)
 	var places: Array[Vector2] = [place]
 	for platoon: Vector2i in company.platoons:
 		places.append(platoon)
@@ -430,7 +431,7 @@ func _show_the_platoon() -> void:
 func _one_mark(its_name: String, label: String, at: Vector2i) -> Dictionary:
 	return {
 		"name": its_name, "label": label, "size": SituationMap.OWN_SIGN, "labels": [label] as Array[String],
-		"platoons": [at] as Array[Vector2i], "written_at": _war.unix_time(),
+		"platoons": [at] as Array[Vector2i], "written_at": _war.unix_time(), "located_at": PackedInt64Array([_war.unix_time()]),
 	}
 
 

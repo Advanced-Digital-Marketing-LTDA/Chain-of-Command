@@ -40,7 +40,7 @@ fn without_a_player(days: u64, seed: u64) {
                     minute * MINUTE % DAY / HOUR,
                     &land.setting().points[taken.point].name,
                 );
-                println!("  {hour:02} h {}: {point}, {:?}", land.name(), taken.by);
+                println!("  {hour:02} h {}: {point}, {:?}", land.division(), taken.by);
             }
         }
         println!("day {day}: {:.1} s", began.elapsed().as_secs_f64());
@@ -53,9 +53,14 @@ fn without_a_player(days: u64, seed: u64) {
 fn tells(sector: &Sector) -> String {
     let covering = sector.units().iter().filter(|unit| unit.is_covering());
     let men: usize = sector.soviets().iter().map(|group| group.men()).sum();
+    let finns: usize = sector.units().iter().map(|unit| unit.standing()).sum();
     format!(
-        "{}: {} Finns lost, {} Soviets lost, {} tanks lost, {} companies cover, {} Soviets on the map",
-        sector.land().name(),
+        "{} at {}, told {:?}, Standing {}, Soviets {:?}: {finns} Finns left, {} lost, {} Soviets lost, {} tanks lost, {} companies cover, {} Soviets on the map",
+        sector.land().division(),
+        sector.land().line_name(),
+        sector.goal(),
+        sector.relations().standing,
+        sector.soviet_effort(),
         sector.losses(),
         sector.soviet_losses(),
         sector.tanks_destroyed(),

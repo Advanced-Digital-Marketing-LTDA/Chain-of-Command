@@ -46,6 +46,8 @@ pub struct Platoon {
     /// Whether the player leads it. It is fought for man by man somewhere else, stays where it is, and
     /// this only knows the result.
     pub(crate) by_hand: bool,
+    /// Whether it only goes where the player sends it.
+    pub(crate) is_manual: bool,
     /// If it was sent somewhere by itself, whether it goes for any enemies on its way there.
     pub(crate) attacks_alone: Option<bool>,
     /// Whether it has just got away from the Soviets, who have lost sight of it.
@@ -200,6 +202,7 @@ impl Platoon {
             flees: false,
             away: 0,
             by_hand: false,
+            is_manual: false,
             attacks_alone: None,
             is_out_of_sight: false,
             radio_man: men > 0,

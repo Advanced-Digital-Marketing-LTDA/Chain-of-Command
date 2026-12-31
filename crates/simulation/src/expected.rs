@@ -27,6 +27,8 @@ pub struct Expected {
 /// Who does something or to whom it happens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
+    /// The generals above the division.
+    Above,
     General,
     Company,
     Platoon,
@@ -53,6 +55,7 @@ pub enum Status {
 impl Level {
     pub fn of(who: Who) -> Self {
         match who {
+            Who::Above(_) => Self::Above,
             Who::General => Self::General,
             Who::Company(_) => Self::Company,
             Who::Platoon(..) => Self::Platoon,
@@ -65,6 +68,7 @@ impl Level {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Above => "General above the division",
             Self::General => "Branch General",
             Self::Company => "Company",
             Self::Platoon => "Platoon",

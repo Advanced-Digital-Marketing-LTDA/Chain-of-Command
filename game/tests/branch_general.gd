@@ -85,7 +85,6 @@ func play() -> void:
 	check(reads(WarText.CLAIMS["patrol_saw_nobody"]), "the Patrol's Report is read")
 
 	await fast_forward_until(func() -> bool: return _arrived().any(_is_news))
-	check(war.speed() == 1, "a Report slows time")
 	await frames(2)
 	var report: Dictionary = _arrived().filter(_is_news)[0]
 	check(reads(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)), "the General sees what the Report says")

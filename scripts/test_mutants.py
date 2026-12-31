@@ -139,6 +139,13 @@ class Plan(unittest.TestCase):
         self.assertEqual(breaks["may_be_empty"], made["kind"] == "changed" and not names)
 
     @given(runs(least=1))
+    def test_those_that_are_known_to_survive_are_spread_over_the_machines(self, made):
+        with a_run(made) as (_, shares):
+            key = mutants.keys(made["every"])
+            slow = [sum(key[name] in made["survivors"] for name in share) for share in shares]
+        self.assertLessEqual(max(slow, default=0) - min(slow, default=0), 1)
+
+    @given(runs(least=1))
     def test_everything_critical_or_once_caught_is_tested_and_has_to_be_caught_unless_it_is_known(self, made):
         with a_run(made) as (folder, shares):
             must = set(mutants.load(folder / mutants.SHARES)["must"])
