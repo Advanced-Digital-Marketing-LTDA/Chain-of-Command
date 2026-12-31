@@ -922,8 +922,15 @@ impl Unit {
         replacement.map_or(messages, |at| messages.min(at))
     }
 
-    fn does(&mut self, task: Task, now: u64) {
+    pub(crate) fn does(&mut self, task: Task, now: u64) {
         self.withdraws_to = None;
+        // Whoever covers the main line goes where the General sends it from now on.
+        if matches!(
+            task,
+            Task::Defend(_) | Task::Attack(_) | Task::WithdrawTo(_)
+        ) {
+            self.stands.clear();
+        }
         match task {
             Task::Defend(place) => self.goes_to(place, Stance::Defending, now),
             Task::Attack(place) => self.goes_to(place, Stance::Attacking, now),
@@ -1013,7 +1020,7 @@ impl Unit {
         }
     }
 
-    /// Goes back to where it makes its next stand, as its Corps General has told it to. Whoever goes back
+    /// Goes back to where it makes its next stand, as its first Order says. Whoever goes back
     /// to the last one belongs to the division from then on.
     pub(crate) fn leaves_its_stand(&mut self, now: u64) {
         let next = self.stands.remove(0);

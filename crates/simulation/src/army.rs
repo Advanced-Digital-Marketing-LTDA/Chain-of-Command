@@ -26,6 +26,8 @@ const ATTACKS_AS_ONE_WITHIN: f32 = 500.0;
 const TO_EITHER_SIDE: f32 = 150.0;
 /// How far before the front a detachment gathers, in metres.
 const GATHERS_BEFORE_IT: RangeInclusive<f32> = 450.0..=750.0;
+/// How far before or behind its base a new detachment gets ready, in metres.
+const AROUND_THE_BASE: f32 = 300.0;
 /// When each wave sets out for the woods in front of the line.
 const FIRST_LIGHT: u64 = 7 * HOUR + HOUR / 3;
 const WAVES_SET_OUT: [RangeInclusive<u64>; 3] = [
@@ -511,6 +513,8 @@ struct Route {
     /// it they gather.
     aside: f32,
     gathers: f32,
+    /// How far behind its base it starts.
+    starts: f32,
 }
 
 impl Route {
@@ -519,6 +523,7 @@ impl Route {
             land,
             aim,
             aside: random.between(-TO_EITHER_SIDE, TO_EITHER_SIDE),
+            starts: random.between(-AROUND_THE_BASE, AROUND_THE_BASE),
             gathers: random.between(*GATHERS_BEFORE_IT.start(), *GATHERS_BEFORE_IT.end()),
         }
     }
@@ -537,7 +542,7 @@ impl Route {
     /// Where a new group comes from.
     fn start(&self, beside: usize, now: u64) -> Point {
         let base = self.land.base_near(self.crossing());
-        self.point(base, beside, 0.0, now)
+        self.point(base, beside, self.starts, now)
     }
 
     fn plan(&self, beside: usize, now: u64) -> Plan {
@@ -551,8 +556,9 @@ impl Route {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use proptest::prelude::*;
 
+    use super::*;
     use crate::day::DAY;
 
     #[test]
@@ -689,10 +695,11 @@ mod tests {
             .collect()
     }
 
-    /// Groups set out side by side from one of the bases.
+    /// Groups set out side by side from the ground around one of the bases.
     fn is_at_a_base(group: &Group) -> bool {
         let mut bases = group.land.soviets.bases.iter();
-        bases.any(|base| group.at.distance((*base).into()) <= SIDE_BY_SIDE + 1.0)
+        let away = SIDE_BY_SIDE.hypot(AROUND_THE_BASE) + 1.0;
+        bases.any(|base| group.at.distance((*base).into()) <= away)
     }
 
     /// In minutes after midnight.
@@ -734,6 +741,33 @@ mod tests {
                     assert!(!group.by_night);
                 }
             }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn detachments_start_before_and_behind_their_base(
+            seed in any::<u64>(), part in any::<prop::sample::Index>(), beside in 0..IN_A_DETACHMENT,
+        ) {
+            let land = Land::summa();
+            let aim = Aim {
+                crosses_at: (*part.get(&land.front.parts)).into(),
+                ..Aim::directly(land.ground.towns[0])
+            };
+            let mut random = SeededRandom::new(seed);
+            let behind = (0..64).map(|_| {
+                let route = Route::draw(land, aim, &mut random);
+                let base = land.base_near(route.crossing());
+                let (_, ahead) = land.seen_from(base, route.start(beside, 0));
+                -ahead
+            });
+            let behind: Vec<f32> = behind.collect();
+            let close = |it: &f32| it.abs() <= AROUND_THE_BASE + 1.0;
+            prop_assert!(behind.iter().all(close), "{:?}", behind);
+            // They are spread over all of it.
+            let third = AROUND_THE_BASE / 3.0;
+            prop_assert!(behind.iter().any(|it| *it > third) && behind.iter().any(|it| *it < -third));
+            prop_assert!(behind.iter().any(|it| it.abs() < third));
         }
     }
 

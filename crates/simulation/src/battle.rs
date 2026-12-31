@@ -29,7 +29,7 @@ use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::terrain::Point;
 use crate::unit_battle::Odds;
 use crate::war::steps_in;
-use crate::wounds::Wounds;
+use crate::wounds::{HitBy, Wounds};
 use crate::{
     Battlefield, Cover, Formation, Hit, SeededRandom, Side, Site, Tank, TankState, War, Works, wire,
 };
@@ -2021,7 +2021,7 @@ impl Battle {
             let on_his_feet = fighter.spot != fighter.was;
             let cover = self.works.cover_at(fighter.spot);
             let chance = cover.hit_by_a_shell(fighter.spot.distance(spot), on_his_feet);
-            fighter.may_fall(chance, random);
+            fighter.may_fall(chance, HitBy::Shell, random);
         }
         self.leaders_who_fell(stood)
     }
@@ -2630,7 +2630,7 @@ impl Battle {
                 at: now,
                 ends_above: Shot::AT_THE_BELT,
             });
-            self.fighters[loser].fallen = true;
+            self.fighters[loser].loses_hand_to_hand();
         }
     }
 
@@ -3077,6 +3077,12 @@ impl Battle {
 /// How much of the chance to hit is left this far away.
 pub(crate) fn closeness(metres: f32) -> f32 {
     (1.0 - metres / FURTHEST_SHOT).max(0.0)
+}
+
+/// Whether a platoon that nobody has seen fight has such a man, whom the player can become. Its radio man
+/// stays with the radio.
+pub(crate) fn can_be_a_man_of(squad: usize, number: usize) -> bool {
+    number < size_of(squad) && (squad, number) != (HAS_THE_RADIO, RADIO_MAN)
 }
 
 pub(crate) fn size_of(squad: usize) -> usize {

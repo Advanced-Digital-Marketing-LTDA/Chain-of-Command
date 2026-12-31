@@ -136,4 +136,4 @@ pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};
 pub use water::{Ice, Water};
 pub use whole_front::{Taken, WholeFront};
-pub use wounds::Wounds;
+pub use wounds::{HitBy, Wounds};

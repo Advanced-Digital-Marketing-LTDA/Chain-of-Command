@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::battle::{SQUADS, size_of};
+use crate::battle::{SQUADS, can_be_a_man_of};
 use crate::day::DAY;
 use crate::front::{Character, ENOUGH_TO_LEAD};
 use crate::ranks::Held;
@@ -53,7 +53,7 @@ impl Front {
                     Seat::Platoon(unit, index) => has_men(unit, index),
                     Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
                     Seat::Soldier(unit, index, squad, number) => {
-                        squad < SQUADS && number < size_of(squad) && has_men(unit, index)
+                        squad < SQUADS && can_be_a_man_of(squad, number) && has_men(unit, index)
                     }
                 }
             }) == Some(true)

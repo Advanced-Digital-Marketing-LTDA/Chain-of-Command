@@ -54,6 +54,7 @@ impl WarSession {
                 "trust" => regard.trust,
                 "fear" => regard.fear,
                 "fights" => unit.fights(),
+                "covers" => unit.is_covering(),
                 "priority" => priority_name(sector.priority(index)),
                 "short" => &good_names(known.goods.runs_short(known.men)),
             }
