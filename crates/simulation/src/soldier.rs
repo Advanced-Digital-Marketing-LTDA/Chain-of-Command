@@ -7,7 +7,7 @@ use crate::battle::{Battle, Spot, pace};
 use crate::relations::{LOW, MOST};
 use crate::tank::DRIVE;
 use crate::war::steps_in;
-use crate::{Deed, Punishment, Relations, RollCall, SeededRandom, SquadTask, Verdict};
+use crate::{Deed, Punishment, Relations, RollCall, SeededRandom, Site, SquadTask, Verdict};
 
 /// Further than this from the others of the squad, a soldier has left them.
 pub(crate) const WANDERS_FROM: f32 = 40.0;
@@ -110,6 +110,12 @@ impl SoldierPost {
 
     pub fn day(&self) -> SoldierDay {
         self.day
+    }
+
+    pub(crate) fn is_measured_from(&mut self, from: &Site, to: &Site) {
+        if let Some(job) = &mut self.job {
+            job.to = from.moved(job.to, to);
+        }
     }
 
     /// What the Squad Leader thinks of them now, with what they have done today.
