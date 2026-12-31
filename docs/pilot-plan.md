@@ -201,6 +201,8 @@ The first part is a test scene on Andrew's machine: a night barrage with as many
 
 Near photo-real graphics are not planned.
 
+[Graphics that run on modest computers](graphics.md) has the steps, and what War Thunder does to look good on them.
+
 **Done when:** the largest battle, at night and under a barrage, never drops below 60 frames per second on Andrew's machine, and Andrew likes how it looks.
 
 ## Later: a more detailed map
