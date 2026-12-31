@@ -244,6 +244,20 @@ impl Sector {
         self.real.contains(&company) && self.real.contains(&(Side::Soviets, group))
     }
 
+    /// Whether this company is real and sees Soviets who are real too, so that it fires at them man by man.
+    fn sees_real_soviets(&self, company: usize) -> bool {
+        let is_real = |who| self.real.contains(&who);
+        let at = self.tank_companies[company].at;
+        let met = self.fought_by_hand();
+        let mut groups = self.army.groups.iter().enumerate();
+        is_real((Side::Finns, self.number_of_tanks(company)))
+            && groups.any(|(index, group)| {
+                let is_there = group.is_there() && group.men > 0;
+                let is_met = met.contains(&index) || is_real((Side::Soviets, index));
+                is_there && is_met && group.at.distance(at) <= sight(self.steps)
+            })
+    }
+
     /// Tanks of both sides fire at each other at the same time.
     pub(crate) fn tanks_fight_tanks(&mut self) {
         if self.tank_companies.iter().all(|it| it.tanks == 0) {
@@ -331,10 +345,8 @@ impl Sector {
         for company in 0..self.tank_companies.len() {
             let its = &self.tank_companies[company];
             let (tanks, from) = (its.tanks, its.at);
-            let is_real = self
-                .real
-                .contains(&(Side::Finns, self.number_of_tanks(company)));
-            if tanks == 0 || is_real || self.soviet_tanks_before(company).is_some() {
+            let fires_by_itself = self.sees_real_soviets(company);
+            if tanks == 0 || fires_by_itself || self.soviet_tanks_before(company).is_some() {
                 continue;
             }
             let shells = hits(tanks as f32, shells_in_a_piece(), &mut self.random);
@@ -519,7 +531,7 @@ mod tests {
             tanks in 1..20_usize,
             metres in 50.0..400.0_f32,
         ) {
-            let shells = |soviets| {
+            let shells = |soviets, (tanks_are_real, men_are_real): (bool, bool)| {
                 let mut sector = duel(seed, NOON, 200, 0, metres);
                 let men = Group::arriving(sector.land, 100, 0, sector.army.groups[0].at);
                 sector.army.groups[0].tanks = soviets;
@@ -528,13 +540,21 @@ mod tests {
                 let at = sector.tank_companies[0].at;
                 let platoon = &mut sector.units[0].platoons[0];
                 (platoon.men, platoon.at) = (40, at);
+                let real = [
+                    (tanks_are_real, (Side::Finns, sector.number_of_tanks(0))),
+                    (men_are_real, (Side::Soviets, 1)),
+                ];
+                sector.real = real.iter().filter(|(is_real, _)| *is_real).map(|(_, who)| *who).collect();
                 for _ in 0..20 {
                     sector.tank_companies_shell_infantry();
                 }
                 100 - sector.army.groups[1].men
             };
-            prop_assert!(shells(0) > 0);
-            prop_assert_eq!(shells(tanks), 0);
+            // Where both are real, the tanks fire man by man instead.
+            for real in [(false, false), (true, false), (false, true), (true, true)] {
+                prop_assert_eq!(shells(0, real) > 0, real != (true, true));
+                prop_assert_eq!(shells(tanks, real), 0);
+            }
         }
 
         #[test]

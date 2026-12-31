@@ -325,6 +325,13 @@ impl Battle {
         }
     }
 
+    /// The player's own weapon, whatever Post they have.
+    pub(crate) fn players_muzzle(&self) -> Muzzle {
+        let mut muzzle = self.muzzle_of(self.player_index());
+        muzzle.by.by_hand = true;
+        muzzle
+    }
+
     /// The machine gun of a bunker, where only Finns are.
     pub(crate) fn muzzle_of_a_bunker(&self, spot: Spot) -> Muzzle {
         Muzzle {

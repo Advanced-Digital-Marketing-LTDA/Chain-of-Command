@@ -67,7 +67,7 @@ impl Battle {
             at: now,
             ends_above: (line.height(sight) - self.height_of(there)).max(0.0),
         });
-        let by = self.muzzle_of(index).by;
+        let by = self.players_muzzle().by;
         self.flies_along(line, by, now);
     }
 

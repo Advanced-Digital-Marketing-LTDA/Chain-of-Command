@@ -1956,7 +1956,7 @@ impl Battle {
         } else {
             1.0
         };
-        let muzzle = self.muzzle_of(player);
+        let muzzle = self.players_muzzle();
         let hits = LEADER_AIM / leader.kit.arm.kicks() * leader.shoots() * nerves;
         if let Some(target) = target {
             self.shoot(&muzzle, target, hits, now, random);

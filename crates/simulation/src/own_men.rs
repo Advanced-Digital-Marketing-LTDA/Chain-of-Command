@@ -41,7 +41,7 @@ impl Battle {
                 man.goes_back_home();
             }
             events.push(Event::OwnManHit {
-                by_the_player: man.by_hand,
+                by_the_player: hit.by.by_hand,
                 role: man.role,
                 what,
             });
@@ -88,6 +88,7 @@ mod tests {
     use crate::battle::{Fighter, Spot};
     use crate::bullet::Shooter;
     use crate::people::Names;
+    use crate::{Look, SeededRandom};
 
     const HERE: Spot = Spot { x: 0.0, z: 0.0 };
 
@@ -131,6 +132,41 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn whatever_the_player_fires_is_theirs_in_every_post(
+            seed in any::<u64>(),
+            (leads_the_platoon, leads_a_squad) in any::<(bool, bool)>(),
+            metres in 6.0..15.0_f32,
+        ) {
+            let mut battle = two(Role::Finn(0), !leads_the_platoon, 5.0, false);
+            if leads_the_platoon {
+                battle.fighters[0] = Fighter::new(Role::Leader, HERE, 0);
+                battle.fighters[1].is_nobody();
+            } else if leads_a_squad {
+                (battle.led, battle.serves) = (Some(0), None);
+            }
+            // The player looks towards -z.
+            let friend = &mut battle.fighters[2];
+            friend.spot = Spot::new(HERE.x, HERE.z - metres);
+            (friend.was, friend.goal) = (friend.spot, friend.spot);
+            // Someone has to see it.
+            battle.fighters.push(Fighter::new(Role::Finn(0), Spot::new(HERE.x + 5.0, HERE.z), 0));
+            let random = &mut SeededRandom::new(seed);
+            let mut from_above = battle.clone();
+            from_above.player_shoots(battle.fighters[2].spot, &[], 0, random);
+            prop_assert!(from_above.player_has_fired());
+            let pitch = (-0.7 / metres).atan();
+            battle.player_fires(Look { heading: 0.0, pitch, sights: true }, 0, random);
+            prop_assert!(battle.player_has_fired());
+            for now in 1..20 {
+                battle.bullets_fly(now, random);
+            }
+            let mut events = Vec::new();
+            battle.own_men_were_hit(&mut events);
+            let is_told = |event: &Event| matches!(event, Event::OwnManHit { by_the_player: true, .. });
+            prop_assert!(events.len() == 1 && events.iter().all(is_told), "{:?}", events);
+        }
+
         #[test]
         fn only_what_someone_of_his_own_sees_counts(
             (role, by_hand) in someone(),
