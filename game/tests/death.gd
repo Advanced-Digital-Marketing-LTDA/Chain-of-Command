@@ -2,6 +2,8 @@ extends "res://tests/playtest.gd"
 ## Falls as a Platoon Leader in a war without reloading, and goes on as someone else.
 
 const SAVE := "user://test-death.json"
+## Where the Soviets come from, east and north in metres.
+const SOVIETS := Vector2i(2600, 640)
 const FELL := "You are the nearest Platoon Leader now"
 
 
@@ -37,7 +39,7 @@ func play() -> void:
 	DirAccess.remove_absolute(SAVE)
 
 
-## Walks towards the Soviets until they hit the player, day after day.
+## Takes the platoon to the Soviets and walks up to them until they hit the player.
 func _has_fallen_in_the_open() -> bool:
 	if reads(FELL):
 		return true
@@ -47,4 +49,6 @@ func _has_fallen_in_the_open() -> bool:
 		game.start_next_day()
 	if game.war.is_fighting():
 		game.war.walk(game.war.along_the_line().rotated(-PI / 2.0))
+	elif game.war.marches_to().is_empty():
+		game.war.march(SOVIETS)
 	return false

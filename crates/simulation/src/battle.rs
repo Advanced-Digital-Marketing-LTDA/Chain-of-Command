@@ -4161,6 +4161,36 @@ mod tests {
         }
 
         #[test]
+        fn squads_that_keep_down_hold_their_fire_until_someone_is_close_enough_to_find_them(
+            seed in 0..64_u64,
+            down in proptest::collection::vec(proptest::prelude::any::<bool>(), SQUADS),
+            is_found: bool,
+        ) {
+            // The men of a squad are up to a few metres before or behind the line.
+            let away = if is_found { FINDS_HIDDEN_WITHIN - 10.0 } else { FINDS_HIDDEN_WITHIN + 10.0 };
+            let mut battle = attackers_in_the_open(seed, away);
+            battle.dark = None;
+            battle.leader_down = true;
+            battle.holds_fire.fill(false);
+            battle.down = down.clone();
+            for (index, man) in battle.fighters.iter_mut().enumerate() {
+                (man.ready_at, man.flashes_until) = (0, 0);
+                if man.role.is_soviet() {
+                    // They are spread out before all of the squads.
+                    man.spot.x = -45.0 + 5.0 * (index % 19) as f32;
+                    man.was = man.spot;
+                }
+            }
+            let now = steps_in(3_600);
+            battle.everyone_shoots(now, &mut SeededRandom::new(seed));
+            for (squad, down) in down.into_iter().enumerate() {
+                let mut men = men_of(&battle, Role::Finn(squad)).into_iter();
+                let shoots = men.any(|man| man.flashes_until > now);
+                proptest::prop_assert_eq!(shoots, !down || is_found, "{} {}", squad, down);
+            }
+        }
+
+        #[test]
         fn an_attacker_who_changes_his_place_goes_to_the_side_he_chose(
             seed in 0..64_u64,
             away in 50.0..70.0_f32,

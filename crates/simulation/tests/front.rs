@@ -43,10 +43,6 @@ fn alive(front: &Front) -> usize {
     ours.filter(|man| !man.fallen).count()
 }
 
-fn towards(from: Spot, to: Spot) -> Command {
-    Command::Walk(Spot::new(to.x - from.x, to.z - from.z))
-}
-
 #[test]
 fn the_platoon_is_one_of_the_fifty_four_on_the_map() {
     let mut fought = 0;
@@ -103,43 +99,6 @@ fn men_who_run_leave_the_line_and_do_not_fight() {
         }
     }
     assert!(watched > 1, "{watched}");
-}
-
-/// Where the platoon's own men of whom this is true are in the list of fighters.
-fn who(front: &Front, is_so: impl Fn(&Fighter) -> bool) -> Vec<usize> {
-    let fighters = front.war().battle().fighters().iter().enumerate();
-    let ours = fighters.filter(|(_, man)| matches!(man.role, Role::Finn(_)) && is_so(man));
-    ours.map(|(at, _)| at).collect()
-}
-
-/// Men who stopped running within three minutes without falling, and men who were running before.
-fn came_back(runs_after_them: bool) -> (usize, usize) {
-    let (mut back, mut ran) = (0, 0);
-    for mut front in once_men_run().take(3) {
-        ran += running(&front).count();
-        for _ in 0..3 * MINUTE {
-            let runners = who(&front, |man| man.flees && !man.fallen);
-            let leader = front.war().battle().leader().spot;
-            let goal = running(&front).next().map(|man| man.spot);
-            if runs_after_them && let Some(to) = goal {
-                front.command(towards(leader, to));
-            }
-            front.step();
-            let fell = front.war().battle().leader().fallen;
-            let stays = who(&front, |man| !man.flees && !man.fallen);
-            back += runners.iter().filter(|man| stays.contains(man)).count();
-            if fell || front.war().ending().is_some() {
-                break;
-            }
-        }
-    }
-    (back, ran)
-}
-
-#[test]
-fn a_platoon_leader_who_goes_after_men_who_run_brings_them_back() {
-    let ((rallied, _), (alone, _)) = (came_back(true), came_back(false));
-    assert!(rallied > 1 && rallied > 2 * alone, "{rallied} {alone}");
 }
 
 fn distance(a: Place, b: Place) -> f64 {

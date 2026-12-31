@@ -131,8 +131,8 @@ func play() -> void:
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
 	await press_button("Start a new war")
 	await begin_in_summa("general")
+	await fast_forward_until(_asks_for_a_radio)
 	war = game.war
-	await fast_forward_until(func() -> bool: return war.units().any(_needs_a_radio))
 	var asks := war.units().find_custom(_needs_a_radio)
 	await press_key(KEY_1 + asks as Key)
 	await press_button(WarText.RADIO_HELP[war.units()[asks].radio_needs])
@@ -247,6 +247,15 @@ func _is_from_a_patrol(report: Dictionary) -> bool:
 ## These don't slow time.
 func _is_news(report: Dictionary) -> bool:
 	return report.read_claim not in ["will_obey", "all_quiet"]
+
+
+## Goes on, day after day and war after war, until a fight has broken a radio.
+func _asks_for_a_radio() -> bool:
+	if game.war.winner():
+		game.start_war("general", false)
+	elif game.war.ending():
+		game.start_next_day()
+	return game.war.units().any(_needs_a_radio)
 
 
 func _needs_a_radio(unit: Dictionary) -> bool:

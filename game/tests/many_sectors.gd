@@ -74,23 +74,21 @@ func _check_the_divisions(divisions: Array) -> void:
 		await frames(20)
 
 
-## Every regiment gets Orders of its own, and the group that covers the main line none.
+## Every regiment gets Orders of its own, and so does the group that covers the main line.
 func _check_the_groups(war: WarSession) -> void:
 	await press_button("Regiment")
 	var groups := WarText.groups()
 	var group := randi_range(0, groups.size() - 1)
 	await press_key(KEY_1 + group as Key)
 	check(reads(groups[group]), "%s can be chosen" % groups[group])
-	var commands := group < WarText.regiments.size()
-	check(offers("Defend") == commands, "it takes Orders from the player only if they command it")
-	if commands:
-		var orders := func() -> Array: return range(WarText.units.size()).map(func(unit: int) -> int: return war.unit_orders(unit).size())
-		var before: Array = orders.call()
-		await press_button("Defend")
-		game.get_node("GeneralScreen")._pick(war.units()[WarText.companies_of(group)[0]].platoons[0])
-		var after: Array = orders.call()
-		var ordered := range(after.size()).filter(func(unit: int) -> bool: return after[unit] > before[unit])
-		check(ordered == WarText.companies_of(group), "one Order goes to its companies and nobody else")
+	check(offers("Defend"), "it takes Orders from the player")
+	var orders := func() -> Array: return range(WarText.units.size()).map(func(unit: int) -> int: return war.unit_orders(unit).size())
+	var before: Array = orders.call()
+	await press_button("Defend")
+	game.get_node("GeneralScreen")._pick(war.units()[WarText.companies_of(group)[0]].platoons[0])
+	var after: Array = orders.call()
+	var ordered := range(after.size()).filter(func(unit: int) -> bool: return after[unit] > before[unit])
+	check(ordered == WarText.companies_of(group), "one Order goes to its companies and nobody else")
 
 
 func _check_a_march() -> void:
