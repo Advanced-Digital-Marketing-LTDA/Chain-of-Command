@@ -4,7 +4,7 @@ What should lead to what, and whether it has in 33 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 45
+## Without effect: 47
 
 The cause happened, but nothing came of it.
 
@@ -12,6 +12,7 @@ The cause happened, but nothing came of it.
 | --- | --- | --- |
 | Branch General: sends an Order to a platoon | Platoon: a Runner takes it, because nothing else gets there | 0 of 99 |
 | Branch General: the guns fire | Soviet group: tanks that are cut off are given up | 0 of 2163 |
+| Branch General: the guns fire | Platoon: a wire is cut by its own guns | 0 of 2163 |
 | Branch General: removes or executes a commander | Company: the company obeys what its commander refused | 0 of 44 |
 | Branch General: reads a Report | Company: no truck gets through | 0 of 40359 |
 | Company: its commander refuses | Company: the company obeys once they are punished | 0 of 28 |
@@ -38,6 +39,7 @@ The cause happened, but nothing came of it.
 | Soviet group: take a Strategic Point | Company: no truck gets through | 0 of 124 |
 | Soviet group: run short of food or winter equipment | Soviet group: are hungry or cold | 0 of 2 |
 | Soviet group: run short | Soviet commander: a truck for them is loaded | 0 of 2 |
+| Soviet group: get supplies | Soviet group: are less hungry or cold | 0 of 12226 |
 | Soviet group: attack | Soviet group: go over into the next Sector | 0 of 27515 |
 | Branch General: sends an Order to a company | Company: the Order is lost | 0 of 1108 |
 | Platoon: goes back to its post | Platoon: attacks | 0 of 1913 |
@@ -56,7 +58,7 @@ The cause happened, but nothing came of it.
 | Branch General: a day begins | Tank company: a higher Post lends them | 0 of 127 |
 | Branch General: a day begins | Tank company: a higher Post wants them back | 0 of 127 |
 
-## Never happened: 34
+## Never happened: 35
 
 The cause didn't happen in any of these battles.
 
@@ -68,6 +70,7 @@ The cause didn't happen in any of these battles.
 | Soviet commander: loses a depot | Soviet commander: the trucks there are lost | 0 of 0 |
 | Soviet group: run short of rounds | Platoon: the fight ends another way | 0 of 0 |
 | Soviet group: are still hungry or cold | Soviet group: lose men or Morale | 0 of 0 |
+| Soviet group: are fed and warm again | Soviet group: gain Morale | 0 of 0 |
 | Soviet group: come from the next Sector | Soviet group: there are more men here | 0 of 0 |
 | Platoon: its leader answers an Order | Branch General: punishes them | 0 of 0 |
 | Company: obeys once its commander is punished | Company: goes back | 0 of 0 |
@@ -97,7 +100,7 @@ The cause didn't happen in any of these battles.
 | Tank company: shell infantry | Soviet group: lose Morale | 0 of 0 |
 | Tank company: shell infantry | Soviet group: go back | 0 of 0 |
 
-## Working: 357
+## Working: 358
 
 Something came of it at least once.
 
@@ -458,5 +461,6 @@ Something came of it at least once.
 | Soviet group: tanks go on alone | Soviet group: they shell someone | 149 of 160 |
 | Soviet group: tanks go on alone | Platoon: loses men or Morale to them | 20 of 160 |
 | Soviet group: tanks go on alone | Squad: its men or Morale change | 24 of 160 |
+| Soviet group: tanks go on alone | Squad: its leader falls | 4 of 160 |
 | Soviet group: tanks go on alone | Platoon: its anti-tank gun fires | 1 of 160 |
 | Soviet group: tanks go on alone | Company: writes that it sees them | 82 of 160 |
