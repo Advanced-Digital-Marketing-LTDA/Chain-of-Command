@@ -6,8 +6,7 @@ signal speed_pressed(speed: int)
 signal save_pressed
 signal load_pressed
 signal causes_pressed
-## The generals above the divisions plan by themselves from now on, or don't.
-signal generals_plan(they_do: bool)
+signal generals_plan_pressed
 signal post_pressed(post: String)
 signal announced(message: String)
 
@@ -34,7 +33,7 @@ var _second_began := Time.get_ticks_usec()
 var _speed_buttons: Dictionary[int, Button] = {}
 var _switches: Dictionary[String, Button] = {}
 var _causes := Ui.button("Causes", causes_pressed.emit)
-var _generals_plan := Ui.button("Generals plan", func() -> void: pass)
+var _generals_plan := Ui.button("Generals plan", generals_plan_pressed.emit)
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
@@ -56,7 +55,6 @@ func _ready() -> void:
 	(%Sound as Button).add_sibling(_causes)
 	_generals_plan.toggle_mode = true
 	_generals_plan.tooltip_text = "The Corps and Army Generals plan every evening at 21:00. Without this, the last Orders go on and no new ones come."
-	_generals_plan.toggled.connect(generals_plan.emit)
 	_causes.add_sibling(_generals_plan)
 	var before: Button = %Load
 	for post in SWITCHES:

@@ -180,7 +180,8 @@ mod tests {
             go_to(&mut sector, other, 0);
             sector.steps = LOOKS_EVERY;
             let known = |sector: &Sector| {
-                let men: Vec<_> = sector.units.iter().flat_map(Unit::platoons).cloned().collect();
+                let platoons = sector.units.iter().flat_map(Unit::platoons);
+                let men: Vec<_> = platoons.map(|it| (it.at, it.men, it.morale)).collect();
                 let holders: Vec<_> = sector.holders().map(|(it, side)| (it.place, side)).collect();
                 (men, holders, sector.army.standing(), sector.tank_guns.len())
             };

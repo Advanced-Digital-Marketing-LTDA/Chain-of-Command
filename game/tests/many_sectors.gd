@@ -15,7 +15,10 @@ func play() -> void:
 	await _check_the_divisions(divisions)
 	await _check_a_march()
 	await _check_the_front()
+	await _check_the_button_for_the_generals()
+	await _check_the_orders_from_above()
 	await _check_a_save()
+	await _check_the_end_of_the_day()
 
 
 func _start(divisions: Array, title: String) -> void:
@@ -128,6 +131,42 @@ func _check_the_front() -> void:
 	var history := WarText.history(war)
 	check(history.begins_with("Sector of the player\n") and " because of #" in history, "the history tells what led to what")
 	check(not "{" in history, "in plain words")
+
+
+## Any Post can stop the plans of the generals above the divisions, and let them go on.
+func _check_the_button_for_the_generals() -> void:
+	var war: WarSession = game.war
+	check(war.generals_plan(), "the generals above the divisions plan by themselves at first")
+	for post: String in ["platoon_leader", "general"]:
+		game.take_post(post)
+		for plans: bool in [false, true]:
+			await press_button("Generals plan")
+			check(war.generals_plan() == plans, "a %s can %s that" % [post, "turn on" if plans else "stop"])
+			check(reads("plan again" if plans else "plan nothing more"), "and is told so")
+
+
+func _check_the_orders_from_above() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.order_from_above().is_empty() or war.ending() != "")
+	await frames(2)
+	var order := war.order_from_above()
+	check(not order.is_empty(), "an Order from above comes in on the first evening")
+	check(reads("Order from %s" % order.from) and reads(order.reason), "the general reads who gave it, and why")
+	check(order.from in war.own_forces().above.map(func(general: Dictionary) -> String: return general.name), "it comes from a general above them")
+	check(war.lines().filter(func(line: Dictionary) -> bool: return line.is_held).size() == 1, "the map shows which line the division holds")
+	for was_obeyed: bool in [false, true]:
+		for went_well: bool in [false, true]:
+			var told := WarText.judged(order.merged({"was_obeyed": was_obeyed, "went_well": went_well, "standing": randi_range(-20, 20)}))
+			check(WarText.goal(order) in told and not "{" in told, "what became of an Order is told in plain words")
+
+
+func _check_the_end_of_the_day() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return war.ending() != "")
+	await frames(2)
+	check(reads("Standing with the generals above you: "), "the day ends with what the generals above think")
+	await press_button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())))
+	check(war.ending() == "" and not war.order_from_above().is_empty(), "and the last Order still counts on the next one")
 
 
 func _check_a_save() -> void:

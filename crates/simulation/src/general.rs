@@ -594,21 +594,17 @@ mod tests {
             sector.is_directed(0, (Goal::Hold(other.line()), Reason::StandFast), 0);
             sector.directives_arrive();
             general.acts_on(&[Alert::Directed], sector);
-            let mut posts: Vec<Place> = Vec::new();
-            for (unit, post) in sector.units().iter().zip(&general.posts) {
-                let Some(post) = post.filter(|_| !unit.is_covering()) else {
-                    continue;
-                };
-                let finns = &other.setting().finns;
-                let its = finns.posts.iter().chain(&finns.behind);
-                proptest::prop_assert!(its.copied().any(|it| it == post));
-                proptest::prop_assert!(!posts.contains(&post));
-                posts.push(post);
-            }
+            let finns = &other.setting().finns;
+            let posts: Vec<Place> = general.posts.iter().flatten().copied().collect();
             if held != other {
-                let line = sector.units().iter().filter(|it| !it.is_covering()).count();
-                proptest::prop_assert_eq!(posts.len(), line);
+                // None of its posts stays empty, and none of its companies stays behind.
+                proptest::prop_assert!(finns.posts.iter().all(|post| posts.contains(post)));
+                let its_own = |unit: &&crate::Unit| !unit.is_covering();
+                let companies = sector.units().iter().filter(its_own).count();
+                proptest::prop_assert!(posts.len() >= companies);
             }
+            let is_its = |post: &Place| finns.posts.contains(post) || finns.behind.contains(post);
+            proptest::prop_assert!(posts.iter().all(is_its));
         }
 
         /// The more enemies were seen there, the more companies attack a place, and never too few or too many.

@@ -69,7 +69,9 @@ impl Session {
         let is_won = self.sector().winner().is_some();
         assert!(goes_on || is_won, "the day is over");
         self.clock = Clock::new(true);
-        goes_on && loses_the_post && self.front.starts_over()
+        // Whoever takes over a division from its general is there with the new day.
+        let is_a_general = self.post() == Post::BranchGeneral;
+        goes_on && loses_the_post && (is_a_general || self.front.starts_over())
     }
 
     pub fn post(&self) -> Post {

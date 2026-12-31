@@ -417,6 +417,7 @@ impl Sector {
         let Some(verdict) = self.verdict.filter(|_| self.won.is_none()) else {
             return false;
         };
+        let is_removed = self.loses_its_general();
         self.relations = self.relations.after(verdict);
         self.general.learns_from_a_day();
         self.leaders.learns_from_a_day();
@@ -435,6 +436,9 @@ impl Sector {
         let day = self.happens(Who::General, What::DayBegins, night);
         self.trace.is_because(Thing::Day, [day]);
         self.hear_the_commanders();
+        if is_removed {
+            self.gets_another_general();
+        }
         self.those_who_wait_join();
         self.receive_supplies();
         self.tank_guns_are_counted();
@@ -488,7 +492,7 @@ impl Sector {
     }
 
     /// Someone whom nobody above knows yet, and who has never led a division, takes over from the general.
-    pub(crate) fn gets_another_general(&mut self) {
+    fn gets_another_general(&mut self) {
         self.relations = self.relations.starting_over(self.relations.trust);
         self.general = NEW_GENERAL.into();
         let because = self.trace.why(Thing::Day);
@@ -3778,5 +3782,27 @@ mod tests {
         );
         sector.those_who_wait_join();
         assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (38, 0));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// The next one is not known to anyone above and can't be removed for having no Standing yet.
+        #[test]
+        fn a_general_whom_nobody_above_trusts_is_replaced(
+            which in any::<prop::sample::Index>(), seed in 0..9_u64, standing in 0..=100_i32,
+        ) {
+            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            sector.relations.standing = standing;
+            sector.end_the_day();
+            let verdict = sector.verdict.unwrap();
+            let is_removed = sector.loses_its_general();
+            prop_assert_eq!(is_removed, standing < crate::relations::COMMANDER_REMOVED_BELOW);
+            prop_assert!(sector.next_day());
+            let left = if is_removed { 0 } else { (standing + verdict.standing).min(100) };
+            prop_assert_eq!(sector.relations().standing, left);
+            sector.end_the_day();
+            prop_assert!(!is_removed || !sector.loses_its_general());
+        }
     }
 }

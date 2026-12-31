@@ -293,9 +293,9 @@ mod tests {
             seed in 0..9_u64, which in any::<prop::sample::Index>(), sent in 0..6_usize,
         ) {
             let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
-            let soviets = sector.holders().filter(|(_, holder)| *holder == Side::Soviets);
-            let places: Vec<Place> = soviets.map(|(point, _)| point.place).collect();
-            let place = *which.get(&places);
+            let place = which.get(&sector.land.points).place;
+            let is_it = |at| at == Point::from(place);
+            sector.holders.change(|side, at, _| side == Side::Soviets && is_it(at));
             gets(&mut sector, Goal::Attack(place));
             let it = *sector.directives().next_back().unwrap();
             let mut obeyed = vec![sector.does(&it)];

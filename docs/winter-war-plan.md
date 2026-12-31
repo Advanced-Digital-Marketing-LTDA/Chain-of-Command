@@ -150,7 +150,7 @@ It is built in four parts. Each ends with a build to play, and the next one star
 | 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, burning houses, Supply at the stations and coastal forts | COC-102 |
 | 4. Winning | Winning, losing and surrender, and whole Wars from start to end at full speed | COC-103 |
 
-Part 1 is built. [Sectors side by side](sectors.md) has its rules and what was measured, and [the ground of the Isthmus](isthmus.md#ice) the days on which the water freezes.
+Parts 1 and 2 are built. [Sectors side by side](sectors.md) has their rules and what was measured, and [the ground of the Isthmus](isthmus.md#ice) the days on which the water freezes.
 
 ### 7. Weather and daylight
 

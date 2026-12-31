@@ -693,13 +693,10 @@ impl Front {
         self.is_led() && self.war.battle().player().fallen && self.starts_over()
     }
 
-    /// A Division General who was removed is the next one, whom nobody above knows. Anyone else is the nearest other leader of the same kind, whom the squads trust a little less than
-    /// the one before and who has no Skills or experience. Returns whether there was one.
+    /// The player is the nearest other leader of the same kind, whom the squads trust a little less than
+    /// the one before and who has no Skills or experience. Returns whether there was one. A division has no
+    /// other general.
     pub fn starts_over(&mut self) -> bool {
-        if self.seat == Seat::BranchGeneral {
-            self.sector.gets_another_general();
-            return true;
-        }
         let Some(seat) = self.nearest_like_the_player() else {
             return false;
         };

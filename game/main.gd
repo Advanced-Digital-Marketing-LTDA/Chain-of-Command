@@ -201,7 +201,7 @@ func _ready() -> void:
 	_hud.save_pressed.connect(save_war)
 	_hud.load_pressed.connect(load_war)
 	_hud.causes_pressed.connect(show_causes)
-	_hud.generals_plan.connect(_let_generals_plan)
+	_hud.generals_plan_pressed.connect(_switch_the_plans)
 	_hud.post_pressed.connect(take_post)
 	_post_choice.chosen.connect(start_on_the_isthmus)
 	_post_choice.walks.connect(walk_the_isthmus)
@@ -365,7 +365,9 @@ func start_next_day() -> void:
 		_begin()
 
 
-func _let_generals_plan(they_do: bool) -> void:
+## The generals above the divisions plan by themselves, or don't.
+func _switch_the_plans() -> void:
+	var they_do := not war.generals_plan()
 	war.let_generals_plan(they_do)
 	_hud.announce("The generals above the divisions plan again." if they_do else "The generals above the divisions plan nothing more. Their last Orders go on.")
 
