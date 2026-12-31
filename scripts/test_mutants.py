@@ -333,7 +333,7 @@ class Score(unittest.TestCase):
         plan, outcome = made
         fields = [name for name in plan["every"] if ": delete field " in name]
         assume(fields)
-        seen = []
+        seen = {}
         for repeats in (False, True):
             with a_run(plan) as (folder, shares):
                 out = record(shares, outcome)
@@ -345,8 +345,8 @@ class Score(unittest.TestCase):
                 (path.parent / "log/more.log").write_text(log("FAIL"))
                 mutants.save(path, {"outcomes": mutants.load(path)["outcomes"] + more})
                 code, summary = judged(folder, out)
-                seen.append((code, summary["verdict"], summary.get("strict_score"), mutants.load(mutants.CAUGHT_BY)))
-        self.assertEqual(*seen)
+                seen[repeats] = code, summary["verdict"], summary.get("strict_score"), mutants.load(mutants.CAUGHT_BY)
+        self.assertEqual(seen[True], seen[False])
 
     @settings(max_examples=30, deadline=None)
     @given(finished_runs(least=1))

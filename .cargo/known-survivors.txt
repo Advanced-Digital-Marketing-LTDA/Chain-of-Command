@@ -5,7 +5,6 @@ crates/simulation/src/bands.rs: replace > with >= in Battle::a_band_moves #1
 crates/simulation/src/battle.rs: replace > with >= in Battle::move_everyone #1
 crates/simulation/src/battle.rs: replace > with >= in Battle::move_everyone #2
 crates/simulation/src/footwork.rs: replace < with <= in March<'_>::stride #1
-crates/simulation/src/footwork.rs: replace < with <= in free_place #1
 crates/simulation/src/footwork.rs: replace < with <= in gets_down #1
 crates/simulation/src/footwork.rs: replace < with <= in is_clear #1
 crates/simulation/src/footwork.rs: replace < with <= in way_around #1
@@ -35,10 +34,12 @@ crates/simulation/src/footwork.rs: replace ^ with & in own #2
 crates/simulation/src/footwork.rs: replace ^ with | in own #1
 crates/simulation/src/footwork.rs: replace ^ with | in own #2
 
-# More trees are looked at, or more room is kept for them. The same ones are found, only slower.
-crates/simulation/src/footwork.rs: replace / with * #1
-crates/simulation/src/footwork.rs: replace / with * #2
+# More trees and houses are looked at, or more room is kept for them. The same ones are found, only slower.
+crates/simulation/src/footwork.rs: replace * with + #3
+crates/simulation/src/footwork.rs: replace / with * in Obstacles::on #1
+crates/simulation/src/footwork.rs: replace / with * in Obstacles::on #2
 crates/simulation/src/footwork.rs: replace / with * in is_clear #2
+crates/simulation/src/footwork.rs: replace / with * in is_clear #3
 
 # The other side of the house or the trunk is as near.
 crates/simulation/src/footwork.rs: replace + with - in free_place #1

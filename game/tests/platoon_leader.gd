@@ -64,7 +64,8 @@ func play() -> void:
 	var feels := func(squad: int) -> bool: return _is_in_one_line(list, [war.squad_seasonings()[squad], war.squad_moods()[squad]])
 	var you := war.player_state()
 	check(range(4).all(feels) and _is_in_one_line(list, [you.seasoning, you.mood]), "the list says how the squads feel and what they have been through")
-	check(shows(war.squad_strengths().slice(0, 1), list) and list.is_visible_in_tree(), "the list says how strong they are")
+	var has_its_strength := func(squad: int) -> bool: return _numbers_in(list).any(func(line: Array) -> bool: return line.slice(0, 2) == [squad + 1, war.squad_strengths()[squad]])
+	check(range(4).all(has_its_strength) and list.is_visible_in_tree(), "the list says how strong they are")
 	await press_key(KEY_6)
 	await _orders_with(KEY_C)
 	check(range(4).all(func(squad: int) -> bool: return war.is_down(squad)), "C has every chosen squad keep down")
@@ -94,7 +95,7 @@ func play() -> void:
 	await frames(2)
 	var hulls := func(turret: bool) -> int: return [false, true].reduce(func(sum: int, medium: bool) -> int: return sum + game._battlefield._tanks[[medium, turret, false]].multimesh.instance_count, 0)
 	check(hulls.call(false) >= war.tank_transforms(false).size() and hulls.call(true) == hulls.call(false), "the tanks are drawn with their turrets")
-	check(war.player_charges() > 0 and shows([war.player_charges()], game._leader._squads), "the charges are shown")
+	check(war.player_charges() > 0 and _numbers_in(game._leader._squads).has([war.player_charges()]), "the charges are shown")
 	var squads := _who_can_hunt()
 	await _orders_with(KEY_G)
 	check(not squads.is_empty() and squads.all(func(squad: int) -> bool: return war.hunters(squad) > 0), "G sends men after the tank")
@@ -160,6 +161,11 @@ func play() -> void:
 	game._begin()
 	await press_button("Start a new war")
 	check(game.war == null and game._post_choice.visible, "a new war can be started")
+
+
+## The numbers in each line of this.
+func _numbers_in(label: Label) -> Array:
+	return Array(label.text.split("\n")).map(func(line: String) -> Array: return _number.search_all(line).map(func(found: RegExMatch) -> int: return int(found.get_string())))
 
 
 ## Whether some line of this has all of these words.

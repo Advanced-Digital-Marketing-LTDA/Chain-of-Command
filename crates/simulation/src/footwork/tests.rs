@@ -364,14 +364,14 @@ proptest! {
     fn a_way_is_clear_if_nothing_stands_on_it(
         (east, north) in (0.0..1.0_f32, 0.0..1.0_f32),
         bearing in 0.0..std::f32::consts::TAU,
-        metres in 1.0..40.0_f32,
-        house in prop::option::of(any::<prop::sample::Index>()),
+        metres in prop_oneof![1.0..3.0_f32, 1.0..40.0_f32],
+        house in prop::option::of((any::<prop::sample::Index>(), prop::sample::select(vec![3.0 * HOUSE, 30.0]))),
     ) {
         const CLOSE_CALL: f32 = 0.01;
         let from = match house {
-            Some(house) => {
+            Some((house, around)) => {
                 let house = house.get(every_house());
-                Point { east: house.east + 30.0 * (east - 0.5), north: house.north + 30.0 * (north - 0.5) }
+                Point { east: house.east + around * (east - 0.5), north: house.north + around * (north - 0.5) }
             }
             None => Point {
                 east: 100.0 + east * (Terrain::WIDTH as f32 - 200.0),
@@ -497,22 +497,27 @@ proptest! {
         }
     }
 
-    /// A house covers from the enemy equally well at both of the corners that face away from them.
+    /// A house covers from the enemy equally well at both of the corners that face away from them, and whoever
+    /// is at one finds it however little he looks around.
     #[test]
     fn a_house_covers_at_both_of_its_far_corners(
         house in any::<prop::sample::Index>(),
         enemy in 0.0..std::f32::consts::TAU,
         (back, right) in (HOUSE..2.0 * HOUSE, 0.5..HOUSE),
+        looks in 0.05..1.0_f32,
     ) {
         let house = *house.get(every_house());
         let places = [right, -right].map(|right| {
             let at = beside(house, enemy, -back, right);
             let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &[], 0.5)?;
             let has_trunk = trunks_near(ground(), place, 2.0 * BEHIND_A_TRUNK).next().is_some();
-            (!has_trunk).then_some((seen_along(enemy, place, house), stance))
+            let finds = cover_near(ground(), place, enemy, looks, &[], 0.5);
+            let stays = finds.is_some_and(|(there, _)| there.distance(place) < 0.01);
+            (!has_trunk).then_some((seen_along(enemy, place, house), stance, stays))
         });
         // A tree can be closer than the house.
-        if let [Some(((ahead, left), one)), Some(((other_ahead, other_left), other))] = places {
+        if let [Some(((ahead, left), one, stays)), Some(((other_ahead, other_left), other, other_stays))] = places {
+            prop_assert!(stays && other_stays);
             prop_assert_eq!((one, other), (Stance::Kneels, Stance::Kneels));
             prop_assert!((ahead - other_ahead).abs() < 0.01 && (left + other_left).abs() < 0.01);
             prop_assert!(left < 0.0 && left.abs() < HOUSE && (0.0..HOUSE).contains(&ahead));
