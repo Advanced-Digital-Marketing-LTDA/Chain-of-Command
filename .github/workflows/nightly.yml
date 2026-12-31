@@ -1,6 +1,6 @@
 name: Nightly mutation tests
 
-# Tests a random half of all mutants with every test.
+# Tests a random sample of all mutants, one on each of 256 machines.
 on:
   schedule:
     - cron: "17 5 * * *"
@@ -12,4 +12,4 @@ jobs:
   mutation-tests:
     uses: ./.github/workflows/mutation-tests.yml
     with:
-      mutants: half
+      mutants: all
