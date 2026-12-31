@@ -1256,7 +1256,7 @@ mod tests {
         #[test]
         fn a_new_tank_faces_the_other_side_and_drives_there(x in quarters(-50, 50), spot in spot(90), now in 0..NOON) {
             let (comes, stays) = (Tank::new(x, now), Tank::that_stays(spot, now));
-            prop_assert!(comes.runs() && comes.is_soviet() && comes.spot.z < 0.0 && comes.goal.z > LINE);
+            prop_assert!(comes.runs() && comes.is_soviet() && comes.spot.z < 0.0 && (LINE..EDGE).contains(&comes.goal.z));
             let faces = comes.spot.heading_to(comes.goal);
             prop_assert!((faces - comes.heading).cos() > 0.999 && (faces - comes.turret).cos() > 0.999);
             prop_assert_eq!((stays.spot, stays.was, stays.stays, comes.stays), (spot, spot, true, false));
@@ -1317,9 +1317,11 @@ mod tests {
         /// It spreads its way over the steps it has, within what it can drive, and stops where it wants to be.
         #[test]
         fn a_tank_keeps_up_with_its_group_as_fast_as_it_can(
-            spot in spot(400), goal in spot(400), steps in 1..200_i32, is_close: bool,
+            spot in spot(400), heading in -314..=314_i32, steps in 1..200_i32, percent in prop_oneof![0..=120_i32, 0..=10_000],
         ) {
-            let goal = if is_close { Spot::new(spot.x + DRIVE / 4.0, spot.z) } else { goal };
+            // From standing still to far more than it can drive in those steps.
+            let metres = steps as f32 * DRIVE * percent as f32 / 100.0;
+            let goal = ahead(spot, heading as f32 / 100.0, metres);
             let mut tank = Tank { was: FAR, ..at(spot) };
             tank.goes_with_its_men(goal);
             tank.keeps_up(steps as f32);
@@ -1525,6 +1527,28 @@ mod tests {
                     prop_assert_eq!(close.or(far), None);
                 }
             }
+        }
+
+        /// A crew that hasn't seen anyone for a while needs some time, and then stays on guard.
+        #[test]
+        fn a_calm_crew_needs_time_before_any_gun_fires(
+            seed: u64, until in prop_oneof![NOON - 1..=NOON + 1, 0..2 * NOON], ready in prop::array::uniform3(NOON - 100..NOON + 100),
+        ) {
+            let [gun_ready_at, hull_gun_ready_at, cannon_ready_at] = ready;
+            let before = Tank { on_guard_until: until, gun_ready_at, hull_gun_ready_at, cannon_ready_at, ..at(FAR) };
+            let mut tank = before;
+            prop_assert_eq!(tank.is_on_guard(NOON, &mut SeededRandom::new(seed)), NOON < until);
+            let after = [tank.gun_ready_at, tank.hull_gun_ready_at, tank.cannon_ready_at];
+            if NOON < until {
+                prop_assert_eq!(after, ready);
+            }
+            for (after, ready) in after.into_iter().zip(ready) {
+                let reacts_in = after.saturating_sub(NOON);
+                prop_assert!(after == ready || after > ready && REACTS_IN.contains(&reacts_in));
+                prop_assert!(NOON < until || reacts_in >= *REACTS_IN.start());
+            }
+            let still = |now| Tank { ..tank }.is_on_guard(now, &mut SeededRandom::new(seed));
+            prop_assert!(still(NOON + ON_GUARD_FOR - 1) && !still(NOON + ON_GUARD_FOR));
         }
 
         /// Each gun fires as soon as it is ready, at whoever its crew sees, and then has to be loaded again.
