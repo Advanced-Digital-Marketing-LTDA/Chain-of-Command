@@ -4,10 +4,11 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::day::NOON;
+use crate::footwork::free_place;
 use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
 use crate::war::steps_in;
-use crate::{Seat, TankState};
+use crate::{Fighter, Seat, TankState, Terrain};
 
 const PIECE: u64 = UnitBattle::PIECE;
 
@@ -46,6 +47,13 @@ fn on_their_way() -> Front {
     front.ranks_go_on();
     front.sector.steps += PIECE;
     front
+}
+
+fn at_bearing(from: Point, bearing: f32, metres: f32) -> Point {
+    Point {
+        north: from.north + metres * bearing.cos(),
+        east: from.east + metres * bearing.sin(),
+    }
 }
 
 /// Whether each of these has one of those at his place to himself.
@@ -792,13 +800,14 @@ proptest! {
             let fallen = &front.others_dead()[dead..];
             prop_assert_eq!(fallen.len(), 1);
             prop_assert_eq!((fallen[0].person, fallen[0].at), (him, hit.at));
+            prop_assert_eq!(fallen[0].side, Side::Soviets);
             prop_assert_eq!(front.sector.soviets()[0].men, left);
             prop_assert_eq!(runaways(&front).map_or(0, |it| it.men), theirs.men - 1);
         }
         prop_assert_eq!(march(&mut watch, &mut front, 1), vec![]);
     }
 
-    /// Whoever has run is on his feet in the open and faces the rear, whatever his group was doing.
+    /// Whoever has run is on his feet in the open and goes to the rear, whatever his group was doing.
     #[test]
     fn runaways_do_not_go_on_with_what_their_group_did(
         men in 2usize..30,
@@ -837,6 +846,7 @@ proptest! {
             prop_assert!(it.men > 0 && !it.in_a_trench && it.bunkers == 0);
             prop_assert!((0..it.men).all(|man| it.stance_of(man) == Stance::Up));
             prop_assert!(it.faces.cos() * to_the_rear > 0.99);
+            prop_assert!(rank.men.iter().all(|man| (man.at.north - man.was.north) * to_the_rear > 0.0));
             prop_assert!(it.fights.is_none() && !it.shoots);
         }
     }
@@ -863,5 +873,424 @@ proptest! {
         }
         front.ranks_go_on();
         prop_assert!(are_drawn(&front));
+    }
+}
+
+proptest! {
+    /// Everyone stands until he sets off, goes evenly to his place and stays there. Whoever sets off at once
+    /// is on his way from the first moment.
+    #[test]
+    fn a_man_goes_evenly_from_where_he_was_to_his_place(
+        sets_off in prop_oneof![Just(0), 1..8_u64],
+        takes in 4..12_u64,
+        east in -900..900_i32,
+        north in 1..900_i32,
+        since in 0..1_000_u64,
+        (steps, part) in prop_oneof![1 => Just((0, 0)), 9 => (0..2 * PIECE, 0..100_u8)],
+    ) {
+        let was = Point { east: 2_000.0, north: 2_000.0 };
+        let at = Point { east: 2_000.0 + east as f32 / 100.0, north: 2_000.0 + north as f32 / 100.0 };
+        let (sets_off, arrives) = (sets_off as f32 / 20.0, (sets_off + takes) as f32 / 20.0);
+        let man = Marcher {
+            at,
+            sets_off,
+            arrives,
+            before: Stance::Kneels,
+            then: Stance::Lies,
+            ..Marcher::stands(0, was, since)
+        };
+        let (step, part) = (since + steps, f32::from(part) / 100.0);
+        let passed = (steps as f32 + part) / PIECE as f32;
+        prop_assume!((passed - arrives).abs() > 0.001);
+        prop_assume!((passed - sets_off).abs() > 0.001 || sets_off == 0.0);
+        let (here, speed, stance) = (man.now(step, part), man.speed(step, part), man.stance(step, part));
+        if passed < sets_off {
+            prop_assert_eq!((here, speed, stance), (was, 0.0, Stance::Kneels));
+        } else if passed > arrives {
+            prop_assert!(here.distance(at) < 0.01);
+            prop_assert_eq!((speed, stance), (0.0, Stance::Lies));
+        } else {
+            let seconds = (passed - sets_off) * UnitBattle::SECONDS as f32;
+            prop_assert!(speed > 0.0 && stance == Stance::Up);
+            prop_assert!((was.distance(here) - speed * seconds).abs() < 0.01);
+            let left = (arrives - passed) * UnitBattle::SECONDS as f32;
+            prop_assert!((here.distance(at) - speed * left).abs() < 0.01);
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+    /// When the player goes from one platoon to another, the men on both sides of the fight that they leave
+    /// stay who and where they are, and so do Soviets who haven't set out against it yet.
+    #[test]
+    fn a_fight_goes_on_with_the_same_men_when_the_player_leaves_it(
+        metres in 60.0..150.0f32,
+        men in 1usize..60,
+        has_begun: bool,
+        which in any::<prop::sample::Index>(),
+        to in any::<prop::sample::Index>(),
+    ) {
+        let mut front = with_soviets(metres, men);
+        let takes = |front: &mut Front, which: prop::sample::Index| {
+            let platoons = front.sector.every_platoon();
+            let seats = platoons.map(|(unit, index)| Seat::Platoon(unit, index));
+            let seats: Vec<_> = seats.filter(|seat| front.can_take(*seat)).collect();
+            front.take(seats[which.index(seats.len())]);
+        };
+        // Whichever platoon it is that the player leaves.
+        takes(&mut front, which);
+        let line = front.site.line();
+        front.sector.army.groups[0].at = Point { north: line.north - metres, ..line };
+        front.ranks_go_on();
+        front.met = Some(0);
+        let soviets = front.sector.soviets()[0].as_attackers();
+        front.war.is_attacked_by(soviets, false);
+        if has_begun {
+            front.wave_sets_out();
+            front.war.step();
+        }
+        prop_assert_eq!(front.awaits_a_wave(), !has_begun);
+        let mut watch = watched(&mut front);
+        let count = |front: &Front| {
+            let everyone = front.everyone();
+            everyone.iter().filter(|it| it.at.distance(front.player_at()) < WITHIN / 2.0).count()
+        };
+        prop_assert!(count(&front) > men);
+        let fights = |it: &&Fighter| !it.role.is_soviet() && !it.fallen;
+        let fighters = front.war.battle().fighters().iter().filter(fights);
+        let theirs: Vec<Person> = fighters.map(|it| it.person).collect();
+        let left = (Side::Finns, front.platoon.0 * PLATOONS + front.platoon.1);
+        takes(&mut front, to);
+        // They are in the same platoon, near the player or too far off to be told apart.
+        let near = front.ranks.iter().filter(|it| it.who() == left);
+        let near = near.flat_map(|it| &it.men).map(|it| it.person);
+        let far = front.held.iter().filter(|it| it.who == left);
+        let stay: Vec<Person> = near.chain(far.flat_map(Held::everyone)).collect();
+        prop_assert!(!stay.is_empty() && stay.iter().all(|it| theirs.contains(it)));
+        prop_assert_eq!(look(&mut watch, &mut front, 1), vec![]);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+
+    /// The men and the tanks of a group that goes far away get as far as they can, and everyone knows where
+    /// it was before.
+    #[test]
+    fn a_group_that_goes_far_gets_as_far_as_it_can_and_is_known_to_come_from_where_it_was(
+        metres in 200.0..400.0f32,
+        (men, tanks) in (1usize..30, 1usize..5),
+        ways in prop::collection::vec(100.0..200.0f32, 1..4),
+    ) {
+        let mut front = with_tanks(metres, men, tanks);
+        for east in ways {
+            let from = front.sector.soviets()[0].at;
+            front.sector.army.groups[0].at.east += east;
+            front.ranks_go_on();
+            prop_assert_eq!(front.was_at((Side::Soviets, 0)), Some(from));
+            let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
+            let rank = rank.expect("it is near the player");
+            let seen = rank.at(front.sector.steps(), 0.0).formation;
+            prop_assert_eq!((seen.men, seen.stand.len()), (men, men));
+            prop_assert_eq!((seen.tanks, seen.tanks_stand.len()), (tanks, tanks));
+            // It is further than any of them gets.
+            for (all, fastest) in [(&rank.men, pace(FASTEST)), (&rank.tanks, DRIVE)] {
+                for it in all {
+                    let went = it.was.distance(it.at);
+                    prop_assert!((went - fastest * PIECE as f32).abs() < 0.01);
+                }
+            }
+            front.sector.steps += PIECE;
+        }
+    }
+
+    /// Close to the player nobody stands in a tree or a house. Further away nobody can tell, so everyone is
+    /// exactly at his place.
+    #[test]
+    fn men_close_to_the_player_keep_out_of_trees_and_others_need_not(
+        metres in prop_oneof![320.0..LOOKS_WITHIN - 10.0, LOOKS_WITHIN + 10.0..1_000.0],
+        men in 1usize..60,
+    ) {
+        let front = with_soviets(metres, men);
+        let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
+        let rank = rank.expect("it is near the player");
+        let is_close = rank.formation.at.distance(front.player_at()) <= LOOKS_WITHIN;
+        let ground = &front.sector.land.ground;
+        for (man, place) in rank.men.iter().zip(rank.formation.ranks()) {
+            let goes = if is_close { free_place(ground, place.at) } else { place.at };
+            prop_assert!(man.at.distance(goes) < 0.01);
+        }
+    }
+
+    /// Whoever falls without a name gets one, and nobody gets the name of someone else.
+    #[test]
+    fn all_the_dead_and_all_wrecks_get_names(men in 1usize..30, tanks in 1usize..5) {
+        let mut front = with_soviets(300.0, 10);
+        let at = front.player_at();
+        let dead = front.sector.dead_mut();
+        dead.lie_at(Side::Soviets, (0..men).map(|_| (Person::default(), at)));
+        for _ in 0..tanks {
+            let model = Model::T28;
+            dead.is_wrecked(Wreck { person: Person::default(), at, faces: 0.0, model });
+        }
+        front.names_everyone();
+        let bodies = front.others_dead().iter().map(|it| it.person);
+        let all: Vec<Person> = bodies.chain(wrecks(&front)).collect();
+        let different: BTreeSet<Person> = all.iter().copied().collect();
+        prop_assert!(all.len() >= men + tanks && different.len() == all.len());
+        prop_assert!(!different.contains(&Person::default()));
+    }
+
+    /// Someone on his way can be one of those who have just fallen in his new group, but only until the
+    /// sector goes on.
+    #[test]
+    fn whoever_is_on_his_way_can_only_be_among_those_who_have_just_fallen(
+        (men, fallen) in (1usize..30, 0usize..10),
+        goes_on: bool,
+    ) {
+        let mut front = with_soviets(300.0, men);
+        let formation = front.sector.formation_of_soviets(0);
+        let there = Point { east: formation.at.east + 30.0, ..formation.at };
+        let dead = front.sector.dead_mut();
+        dead.fell(&formation, fallen);
+        if goes_on {
+            dead.go_on();
+        }
+        let person = Person::of(7);
+        let is_one = dead.fell_on_his_way(Side::Soviets, person, there);
+        prop_assert_eq!(is_one, fallen > 0 && !goes_on);
+        prop_assert_eq!(front.others_dead().iter().any(|it| it.person == person && it.at == there), is_one);
+    }
+
+    /// Whoever is left behind goes on the same way as far as he had meant to go, evenly and upright, and
+    /// from where he is.
+    #[test]
+    fn a_man_goes_on_from_where_he_is_the_way_he_went(
+        (east, north) in (-9.0..9.0f32, 1.0..9.0f32),
+        (sets_off, takes) in (0.0..0.4f32, 0.2..0.6f32),
+        (steps, later) in (0..PIECE, 0..PIECE),
+    ) {
+        let was = Point { east: 2_000.0, north: 2_000.0 };
+        let at = Point { east: was.east + east, north: was.north + north };
+        let man = Marcher {
+            at,
+            sets_off,
+            arrives: sets_off + takes,
+            before: Stance::Kneels,
+            then: Stance::Lies,
+            ..Marcher::stands(0, was, 0)
+        };
+        let here = man.now(steps, 0.0);
+        let on = man.goes_on(steps);
+        let now = on.now(steps + later, 0.0);
+        let part = later as f32 / PIECE as f32;
+        prop_assert!((now.east - here.east - part * east).abs() < 0.01);
+        prop_assert!((now.north - here.north - part * north).abs() < 0.01);
+        prop_assert_eq!(on.stance(steps + later, 0.0), Stance::Up);
+        prop_assert_eq!(on.stance(steps + PIECE, 0.0), Stance::Up);
+    }
+
+    /// Whoever goes over to another group is who he was, and so is everyone who was there already.
+    #[test]
+    fn whoever_goes_over_to_another_group_keeps_his_name(goes in 1usize..=10) {
+        let mut front = with_two_groups();
+        let mut watch = watched(&mut front);
+        let names = |front: &Front| -> Vec<Person> {
+            names_of_the_soviets(front).into_iter().map(|it| it.0).collect()
+        };
+        let before = names(&front);
+        front.sector.army.groups[1].men -= goes;
+        front.sector.army.groups[0].men += goes;
+        front.ranks_go_on();
+        prop_assert_eq!(look(&mut watch, &mut front, 1), vec![]);
+        prop_assert_eq!(names(&front), before);
+    }
+
+    /// Everyone who joins a group gets a place that nobody has, and never that of someone who has fallen.
+    #[test]
+    fn whoever_joins_a_group_gets_a_free_place(
+        men in 0usize..20,
+        gaps in prop::collection::btree_set(0usize..60, 10..20),
+        new in 1usize..10,
+    ) {
+        let front = with_soviets(300.0, 1);
+        let at = front.player_at();
+        let mut rank = front.ranks[0].clone();
+        rank.formation.gaps = gaps.iter().copied().collect();
+        let free = (0..).filter(|place| !gaps.contains(place));
+        rank.men = free.take(men).map(|place| Marcher::stands(place, at, 0)).collect();
+        rank.is_joined_by(((0..new).map(|it| (Person::of(it as u64 + 1), at)).collect(), vec![]), 0);
+        let places: BTreeSet<usize> = rank.men.iter().map(|it| it.place).collect();
+        prop_assert_eq!(places.len(), men + new);
+        prop_assert!(places.is_disjoint(&gaps));
+    }
+
+    /// Those who have left a fight that goes on belong to their group wherever it is now.
+    #[test]
+    fn whoever_has_left_a_fight_goes_with_his_group(east in 1.0..200.0f32) {
+        let mut front = with_departed();
+        front.sector.army.groups[0].at.east += east;
+        front.ranks_go_on();
+        let rank = front.ranks.iter().find(|it| it.who() == (Side::Soviets, 0));
+        let rank = rank.expect("they are in the ranks");
+        prop_assert_eq!(rank.formation.at, front.sector.soviets()[0].at);
+    }
+
+    /// Soviets who are going to attack set out for the place where their attack begins as late as they can to
+    /// be there in time, and look at the platoon. Everyone else is where the sector has him.
+    #[test]
+    fn those_who_attack_next_come_to_where_they_set_out_in_time(
+        (metres, right) in (20.0..400.0f32, -100.0..100.0f32),
+        (barrage, stays) in (any::<bool>(), prop::bool::weighted(0.2)),
+        seconds in 1u64..600,
+        (attacks, follows) in any::<(bool, bool)>(),
+    ) {
+        let mut front = with_soviets(metres, 50);
+        let at = front.site.point(Spot::new(right, front.site.spot(front.site.line()).z - metres));
+        front.sector.army.groups[0].at = at;
+        // Another group may be the one that attacks.
+        front.met = Some(usize::from(!attacks));
+        let mut soviets = front.sector.soviets()[0].as_attackers();
+        soviets.drill.follows_the_barrage = follows;
+        front.war.is_attacked_by(soviets, barrage);
+        if stays {
+            let next = front.war.battle().next_wave_at();
+            let there = front.site.spot(at);
+            front.war.battle.will_meet(next, soviets, there);
+        }
+        let next = front.war.battle().next_wave_at();
+        front.war.goes_on_at(next.saturating_sub(steps_in(seconds)));
+        prop_assume!(front.awaits_a_wave());
+        let known = front.sector.formation_of_soviets(0);
+        let goes = front.formation((Side::Soviets, 0));
+        let here = front.site.spot(at);
+        let begins = NEAREST_START + front.war.battle().wave_starts_ahead();
+        let there = Spot::new(here.x.clamp(-SIDE, SIDE), begins);
+        let left = (next - front.war.steps()) as f32 * ATTACK;
+        let has_time = left > here.distance(there) + SLACK;
+        if !attacks || stays || here.z >= begins || has_time {
+            prop_assert_eq!(goes, known);
+        } else {
+            prop_assert!(front.site.spot(goes.at).distance(there) < 0.01);
+            let ahead = front.site.point(Spot::new(there.x, there.z + 10.0));
+            prop_assert!((goes.faces - Site::bearing(goes.at, ahead)).cos() > 0.999);
+            prop_assert_eq!((goes.men, goes.tanks), (known.men, known.tanks));
+        }
+        let finns = (Side::Finns, 0);
+        prop_assert_eq!(front.formation(finns), front.sector.formation_by_name(finns));
+    }
+
+    /// Whoever has run goes on to his rear, until he is at the edge of the map or too far from the player.
+    #[test]
+    fn runaways_go_on_until_the_edge_of_the_map_or_too_far_away(
+        from_the_edge in 0.0..WITHIN,
+        in_the_north: bool,
+        away in 0.0..2.0 * WITHIN,
+        bearing in 0.0..std::f32::consts::TAU,
+        is_finnish: bool,
+    ) {
+        let mut front = with_soviets(350.0, 30);
+        let land = front.sector.land;
+        let edge = if in_the_north { Terrain::DEPTH as f32 - from_the_edge } else { from_the_edge };
+        let line = Point { north: edge, ..front.site.line() };
+        front.site = Site::in_the_country(land, line, front.site.facing());
+        let here = front.player_at();
+        let at = land.ground.within(at_bearing(here, bearing, away));
+        let mut rank = front.ranks[0].clone();
+        rank.formation.side = if is_finnish { Side::Finns } else { Side::Soviets };
+        rank.men = vec![Marcher::stands(0, at, front.sector.steps())];
+        front.runaways = vec![rank];
+        front.runaways_run_on();
+        let to_the_rear = if is_finnish { 1.0 } else { -1.0 };
+        let ahead = Point { north: at.north + to_the_rear, ..at };
+        let has_ground = land.ground.within(ahead) != at;
+        prop_assert_eq!(front.runaways.is_empty(), !has_ground || at.distance(here) > WITHIN);
+        for man in front.runaways.iter().flat_map(|it| &it.men) {
+            prop_assert!((man.at.north - at.north) * to_the_rear > 0.0);
+            prop_assert_eq!(man.at.east, at.east);
+        }
+    }
+
+    /// Soviets stay in sight as long as one of them is close to the player, but only if they were in sight.
+    #[test]
+    fn whoever_was_in_sight_stays_in_sight_while_he_is_close(
+        aways in prop::collection::vec(0.0..2.0 * STAYS_IN_SIGHT, 1..6),
+        bearing in 0.0..std::f32::consts::TAU,
+        was_seen: bool,
+    ) {
+        let front = with_soviets(1_000.0, 30);
+        let here = front.player_at();
+        let mut rank = front.ranks[0].clone();
+        // No Finn sees anything there.
+        let nowhere = Point { north: -1_000_000.0, east: -1_000_000.0 };
+        prop_assert!(!front.sector.any_finn_sees(nowhere));
+        (rank.formation.side, rank.formation.at, rank.is_seen) = (Side::Soviets, nowhere, was_seen);
+        let stands = |away: &f32| Marcher::stands(0, at_bearing(here, bearing, *away), 0);
+        rank.men = aways.iter().map(stands).collect();
+        let is_close = rank.men.iter().any(|it| it.was.distance(here) <= STAYS_IN_SIGHT);
+        prop_assert_eq!(front.is_in_sight(&rank), was_seen && is_close);
+        rank.formation.side = Side::Finns;
+        prop_assert!(front.is_in_sight(&rank));
+    }
+
+    /// A shot at someone in the ranks takes him from his own platoon and from no other.
+    #[test]
+    fn a_shot_at_a_finn_takes_him_from_his_own_platoon(
+        which in any::<prop::sample::Index>(),
+        man in any::<prop::sample::Index>(),
+    ) {
+        let mut front = with_soviets(1_000.0, 30);
+        let finns = |it: &Others| it.formation.side == Side::Finns && it.formation.men > 0;
+        let theirs: Vec<_> = front.others(0.0).into_iter().filter(finns).collect();
+        let theirs = &theirs[which.index(theirs.len())].formation;
+        let left = |front: &Front| {
+            let platoons = front.sector.every_platoon();
+            platoons.map(|it| front.sector.platoon(it).men).collect::<Vec<_>>()
+        };
+        let mut expected = left(&front);
+        let its = (theirs.number / PLATOONS, theirs.number % PLATOONS);
+        let of_all = front.sector.every_platoon().position(|it| it == its);
+        expected[of_all.expect("it is one of them")] -= 1;
+        front.others_lose(theirs.hit(man.index(theirs.men)));
+        prop_assert_eq!(left(&front), expected);
+    }
+
+    /// Whoever sees a group counts those who are there, whatever the sector knows by now.
+    #[test]
+    fn a_group_is_as_large_as_those_who_are_in_it(
+        men in 0usize..30,
+        tanks in 0usize..5,
+        known in (0usize..30, 0usize..5),
+    ) {
+        let mut rank = with_soviets(350.0, 30).ranks[0].clone();
+        let at = rank.formation.at;
+        let stand = |all: usize| (0..all).map(|place| Marcher::stands(place, at, 0)).collect();
+        (rank.men, rank.tanks) = (stand(men), stand(tanks));
+        (rank.formation.men, rank.formation.tanks) = known;
+        let seen = rank.at(0, 0.0).formation;
+        prop_assert_eq!((seen.men, seen.tanks), (men, tanks));
+        prop_assert_eq!((seen.stand.len(), seen.tanks_stand.len()), (men, tanks));
+    }
+
+    /// Not even if the second had the place in his group that the first had before him.
+    #[test]
+    fn two_who_ran_from_one_group_never_have_the_same_place(
+        place in 0usize..50,
+        further in 0usize..10,
+    ) {
+        let mut front = with_soviets(350.0, 30);
+        let mut before = front.ranks[..1].to_vec();
+        let at = before[0].formation.at;
+        for (number, place) in [(1, place + further), (2, place)] {
+            let person = Person::of(number);
+            before[0].men = vec![Marcher { person, ..Marcher::stands(place, at, 0) }];
+            front.runs_off(&before, person, at);
+        }
+        let ran = front.runaways.iter().flat_map(|it| &it.men);
+        let ran: BTreeSet<(Person, usize)> = ran.map(|it| (it.person, it.place)).collect();
+        let places: BTreeSet<usize> = ran.iter().map(|it| it.1).collect();
+        prop_assert_eq!((ran.len(), places.len()), (2, 2));
     }
 }

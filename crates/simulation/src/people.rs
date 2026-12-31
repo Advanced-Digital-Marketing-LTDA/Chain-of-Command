@@ -17,6 +17,13 @@ use crate::{Band, Front, Neighbour, Side, TankState, UnitBattle};
 )]
 pub struct Person(u64);
 
+#[cfg(test)]
+impl Person {
+    pub(crate) fn of(number: u64) -> Self {
+        Self(number)
+    }
+}
+
 /// Gives out the names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Names {

@@ -1,6 +1,12 @@
 class_name WarText
 ## The words for everything the simulation names.
 
+## What the player reads about their telephone.
+const TELEPHONE: Dictionary[String, String] = {
+	"none": "Telephone: no wires here",
+	"works": "Telephone: working",
+	"is_cut": "Telephone: wire cut",
+}
 const SECTOR := "Sector %s\n"
 const TASKS: Dictionary[String, String] = {
 	"hold_until_dark": "Hold the tree line until dark, at 16:00",

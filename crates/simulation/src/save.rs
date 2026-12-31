@@ -12,6 +12,7 @@ struct SaveRef<'a> {
     version: u32,
     #[serde(flatten)]
     rules: Rules,
+    part_of_step: f64,
     war: &'a Front,
 }
 
@@ -33,6 +34,7 @@ struct Header {
 struct Save {
     #[serde(flatten)]
     rules: Rules,
+    part_of_step: f64,
     war: Front,
 }
 
@@ -62,19 +64,21 @@ impl From<serde_json::Error> for SaveError {
     }
 }
 
-pub(crate) fn write(rules: Rules, war: &Front) -> String {
+/// `part_of_step` is how far the War is into its next step, so that everyone is drawn where they were.
+pub(crate) fn write(rules: Rules, part_of_step: f64, war: &Front) -> String {
     let save = SaveRef {
         version: VERSION,
         rules,
+        part_of_step,
         war,
     };
     serde_json::to_string(&save).expect("a War holds only plain values")
 }
 
-pub(crate) fn read(text: &str) -> Result<(Rules, Front), SaveError> {
+pub(crate) fn read(text: &str) -> Result<(Rules, f64, Front), SaveError> {
     has_this_version(text)?;
     let save: Save = serde_json::from_str(text)?;
-    Ok((save.rules, save.war))
+    Ok((save.rules, save.part_of_step, save.war))
 }
 
 /// The number that the War in this save was started with.

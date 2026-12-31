@@ -118,8 +118,6 @@ impl Marcher {
             was,
             at: was.towards(place, (furthest / away.max(furthest)).min(1.0)),
             since: now,
-            sets_off: 0.0,
-            arrives: 1.0,
             ..self
         }
     }

@@ -770,7 +770,9 @@ mod tests {
 
     use super::*;
     use crate::day::NOON;
+    use crate::footwork::Stance;
     use crate::ground::LINE;
+    use crate::people::Person;
     use crate::soviets::Doing;
     use crate::terrain::Point;
     use crate::{Command, Look, What};
@@ -974,8 +976,8 @@ mod tests {
             seed: 3,
             reloads: true,
         };
-        let saved = crate::save::write(rules, &front);
-        let (_, mut loaded) = crate::save::read(&saved).expect("it can be read");
+        let saved = crate::save::write(rules, 0.0, &front);
+        let (_, _, mut loaded) = crate::save::read(&saved).expect("it can be read");
         for _ in 0..MINUTE {
             front.step();
             loaded.step();
@@ -1167,6 +1169,7 @@ mod tests {
             for (man, before) in men.zip(before) {
                 let back = before - ahead(band, man);
                 prop_assert_eq!(back > 10.0, man == who, "man {} went {} metres back", man, back);
+                prop_assert!(back <= REAR + 0.1, "man {} went {} metres back", man, back);
             }
         }
 
@@ -1287,6 +1290,190 @@ mod tests {
             let unexpected = crate::unexpected(&front.sector.trace);
             let unexpected: Vec<_> = unexpected.filter(|it| is_about_tanks(it.1)).collect();
             prop_assert!(unexpected.is_empty(), "{:?}", unexpected);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        /// Whoever storms runs straight at the enemy, and faster. Whoever attacks from further off goes from
+        /// one place to the next, and gets closer all the same.
+        #[test]
+        fn men_go_where_they_are_sent_as_fast_as_they_are_told(
+            seed in 0..1_000_u64,
+            east in 40..200_i32,
+            south in 40..200_i32,
+            steps in 60..200_usize,
+        ) {
+            let front = behind_the_lines(seed, 200.0);
+            let away = Spot::new(east as f32, south as f32);
+            let goes = |pace: f32| {
+                let mut battle = front.bands[0].battle.clone();
+                let before = battle.fighters.clone();
+                let ways: Vec<_> = before
+                    .iter()
+                    .map(|man| Some((Spot::new(man.spot.x + away.x, man.spot.z + away.z), pace)))
+                    .collect();
+                let mut aside = 0.0_f32;
+                for now in 0..steps {
+                    battle.a_band_moves(&ways, now as u64);
+                    for (man, before) in battle.fighters.iter().zip(&before) {
+                        let (x, z) = (man.spot.x - before.spot.x, man.spot.z - before.spot.z);
+                        aside = aside.max((x * away.z - z * away.x).abs() / away.x.hypot(away.z));
+                    }
+                }
+                let ahead: Vec<f32> = battle
+                    .fighters
+                    .iter()
+                    .zip(&before)
+                    .map(|(man, before)| {
+                        let (x, z) = (man.spot.x - before.spot.x, man.spot.z - before.spot.z);
+                        (x * away.x + z * away.z) / away.x.hypot(away.z)
+                    })
+                    .collect();
+                (ahead, aside)
+            };
+            let (storms, strays) = goes(STORM);
+            prop_assert!(strays < 0.01, "someone who storms went {strays} metres aside");
+            let (attacks, strays) = goes(ATTACK);
+            prop_assert!(strays > 0.1, "everyone attacks in a straight line");
+            let (marches, _) = goes(MARCH);
+            for (man, fighter) in front.bands[0].battle.fighters.iter().enumerate() {
+                let went = [storms[man], attacks[man], marches[man]];
+                prop_assert_eq!(went.iter().all(|it| *it > 0.0), fighter.can_fight());
+                prop_assert!(!fighter.can_fight() || storms[man] > marches[man]);
+            }
+        }
+
+        /// Whoever is told to stay where he is gets down there. Nobody else does on his way, and only those
+        /// who run get out of breath.
+        #[test]
+        fn whoever_stays_gets_down(
+            seed in 0..1_000_u64,
+            stays in prop::collection::vec(any::<bool>(), 200),
+            pace in prop::sample::select(vec![MARCH, ATTACK, STORM]),
+        ) {
+            let mut front = behind_the_lines(seed, 200.0);
+            let battle = &mut front.bands[0].battle;
+            for man in &mut battle.fighters {
+                (man.stops, man.breath) = (Stance::Up, 0.5);
+            }
+            let before = battle.fighters.clone();
+            let way = |(man, stays): (&Fighter, &bool)| {
+                let ahead = if *stays { 0.0 } else { 50.0 };
+                Some((Spot::new(man.spot.x, man.spot.z + ahead), pace))
+            };
+            let ways: Vec<_> = before.iter().zip(&stays).map(way).collect();
+            battle.a_band_moves(&ways, 0);
+            for ((man, before), stays) in battle.fighters.iter().zip(&before).zip(stays) {
+                prop_assert_eq!(man.spot != before.spot, !stays && before.can_fight());
+                prop_assert_eq!(man.stops != Stance::Up, stays && before.can_fight());
+                let runs = !stays && pace == STORM;
+                prop_assert_eq!(man.breath < before.breath, runs && before.can_fight());
+                prop_assert_eq!(man.breath > before.breath, !runs && before.can_fight());
+            }
+        }
+
+        /// Each of the fallen lies where he fell and is gone from his own place in the ranks. Everyone else
+        /// keeps his place, and goes on where he was going. Nobody is held up by a band without men.
+        #[test]
+        fn a_band_loses_nobody_but_its_fallen(
+            seed in 0..1_000_u64,
+            falls in prop_oneof![
+                4 => prop::collection::vec(prop::bool::weighted(0.3), 200),
+                1 => Just(vec![true; 200]),
+            ],
+            is_alarmed: bool,
+        ) {
+            let mut front = behind_the_lines(seed, 200.0);
+            let band = &mut front.bands[0];
+            let first = band.first();
+            let men = band.battle.fighters.len();
+            band.ways = match is_alarmed {
+                true => (0..men).map(|man| Some((Spot::new(man as f32, 0.0), MARCH))).collect(),
+                false => Vec::new(),
+            };
+            for man in first..men {
+                band.battle.fighters[man].person = Person::of(1_000 + man as u64);
+                band.battle.fighters[man].fallen = falls[man];
+            }
+            let at = |man: usize| band.site.point(band.battle.fighters[man].spot);
+            let (fallen, left): (Vec<usize>, Vec<usize>) = (first..men).partition(|man| falls[*man]);
+            let fallen: Vec<_> = fallen.into_iter().map(|man| (1_000 + man as u64, at(man))).collect();
+            let ranks: Vec<usize> = front.sector.formation_of_soviets(0).ranks().map(|it| it.place).collect();
+            let dead = front.others_dead().len();
+            front.sector.is_busy(0, true);
+            front.bands_lose_their_fallen();
+            let mut now: Vec<_> = front.others_dead()[dead..].to_vec();
+            now.sort_by_key(|it| it.person);
+            prop_assert_eq!(now.len(), fallen.len());
+            for (dead, (person, at)) in now.iter().zip(fallen) {
+                prop_assert_eq!((dead.person, dead.side, dead.at), (Person::of(person), Side::Soviets, at));
+            }
+            let theirs: Vec<usize> = left.iter().map(|man| ranks[man - first]).collect();
+            let places = front.sector.formation_of_soviets(0);
+            let places: Vec<usize> = places.ranks().map(|it| it.place).collect();
+            prop_assert_eq!(places, theirs);
+            prop_assert_eq!(front.bands.is_empty(), left.is_empty());
+            prop_assert_eq!(front.sector.army.groups[0].is_busy, !left.is_empty());
+            if let Some(band) = front.bands.first().filter(|_| is_alarmed) {
+                for (index, man) in left.iter().enumerate() {
+                    let way = band.ways[first + index].expect("he had a way");
+                    prop_assert_eq!(way.0, Spot::new(*man as f32, 0.0));
+                }
+            }
+        }
+
+        /// A tank company loses exactly the tanks that are stopped, which stay there as wrecks.
+        #[test]
+        fn a_tank_company_loses_only_the_tanks_that_are_stopped(
+            seed in 0..1_000_u64,
+            stopped in prop::collection::vec(any::<bool>(), 5..15),
+        ) {
+            let mut front = Front::of_a_squad_leader(seed).without_soviets_at(NOON);
+            front.step();
+            let player = front.war.battle().player().spot;
+            let at = front.site.point(Spot::new(player.x, player.z - 100.0));
+            front.sector.is_lent_tanks(stopped.len(), at.into());
+            let there = front.site.point(Spot::new(player.x, player.z - 200.0));
+            let group = &mut front.sector.army.groups[0];
+            (group.tanks, group.at) = (3, there);
+            (group.doing, group.guards) = (Doing::Waiting(u64::MAX), false);
+            front.looks_for_bands();
+            let its = |band: &&mut Band| matches!(band.who, Who::Tanks(..));
+            let band = front.bands.iter_mut().find(its).expect("they are real");
+            prop_assert_eq!(band.battle.tanks.len(), stopped.len());
+            for (tank, stopped) in band.battle.tanks.iter_mut().zip(&stopped) {
+                if *stopped {
+                    tank.is_stopped();
+                }
+            }
+            let lost = stopped.iter().filter(|it| **it).count();
+            let wrecks = front.wrecks().len();
+            front.bands_lose_their_fallen();
+            prop_assert_eq!(front.sector.tank_companies[0].tanks, stopped.len() - lost);
+            prop_assert_eq!(front.wrecks().len() - wrecks, lost);
+        }
+
+        /// Men who go with their platoon wait for the moment when they set off.
+        #[test]
+        fn nobody_sets_off_before_his_moment(
+            seed in 0..1_000_u64,
+            waits in prop::collection::vec(1..60_u64, 200),
+        ) {
+            let mut front = behind_the_lines(seed, 200.0);
+            let battle = &mut front.bands[0].battle;
+            for (man, waits) in battle.fighters.iter_mut().zip(&waits) {
+                man.goal = Spot::new(man.spot.x, man.spot.z + 50.0);
+                man.sets_off_at = *waits;
+            }
+            let before = battle.fighters.clone();
+            for now in 0..60 {
+                battle.a_band_moves(&[], now);
+                for ((man, before), waits) in battle.fighters.iter().zip(&before).zip(&waits) {
+                    prop_assert_eq!(man.spot != before.spot, now >= *waits && before.can_fight());
+                }
+            }
         }
     }
 }

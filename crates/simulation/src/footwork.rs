@@ -198,7 +198,7 @@ fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item =
 }
 
 /// The nearest place to this one that is in no trunk and in no house.
-fn free_place(ground: &Terrain, at: Point) -> Point {
+pub(crate) fn free_place(ground: &Terrain, at: Point) -> Point {
     let out_of = |middle: Point, within: f32| {
         let away = middle.distance(at);
         let part = if away > 0.01 { within / away } else { 0.0 };
