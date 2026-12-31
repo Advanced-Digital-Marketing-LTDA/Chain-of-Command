@@ -713,14 +713,18 @@ fn square_of_trees(point: Point) -> Place {
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::PI;
+
     use proptest::prelude::*;
 
     use super::*;
     use crate::aim::tests::alone;
     use crate::battle::Role;
     use crate::flight::tests::any_load;
+    use crate::ground::LINE;
     use crate::neighbours::Stranger;
     use crate::scene::Standing;
+    use crate::terrain::Terrain;
     use crate::{Land, Model, Works};
 
     const FROM: Spot = Spot { x: 0.0, z: -10.0 };
@@ -803,6 +807,88 @@ mod tests {
     /// Where the player looks, straight at someone's belt so many metres away.
     fn at_the_belt(metres: f32, load: Load) -> Line {
         Line::new(FROM, 1.5, (0.0, (-0.6_f32 / metres).atan()), load)
+    }
+
+    /// From so many tenths to so many.
+    fn tenths(from: i32, to: i32) -> impl Strategy<Value = f32> {
+        (from..=to).prop_map(|it| it as f32 / 10.0)
+    }
+
+    /// Where a level barrel is and which way it points.
+    fn barrel() -> impl Strategy<Value = (Spot, f32, f32, Load)> {
+        let spot = (tenths(-900, 900), tenths(-900, 900));
+        let spot = spot.prop_map(|(x, z)| Spot::new(x, z));
+        (spot, tenths(1, 20), -PI..PI, any_load())
+    }
+
+    fn pitched((from, eye, heading, load): (Spot, f32, f32, Load), pitch: f32) -> Line {
+        Line::new(from, eye, (heading, pitch), load)
+    }
+
+    /// So far along a line, and so far to its side.
+    fn beside(line: &Line, along: f32, aside: f32) -> Spot {
+        let there = line.at(along);
+        Spot::new(
+            there.x + line.ahead.z * aside,
+            there.z - line.ahead.x * aside,
+        )
+    }
+
+    /// Out of the player's own rifle.
+    fn by_hand(line: Line) -> Bullet {
+        let by = muzzle(line.load, false).by;
+        Bullet {
+            line,
+            aim: Aim::ByEye,
+            by: Shooter {
+                by_hand: true,
+                ..by
+            },
+            fired_at: 0,
+        }
+    }
+
+    /// The player anywhere in the Sector, and a level barrel above the ground where they are.
+    fn in_the_country() -> impl Strategy<Value = (Battle, (Spot, f32, f32, Load))> {
+        let along = |side: i32| (0..side).prop_map(|it| it as f32);
+        let at = (along(Terrain::WIDTH), along(Terrain::DEPTH));
+        let parts = (at, -PI..PI, -PI..PI, tenths(5, 20), any_load());
+        parts.prop_map(|((east, north), faces, heading, eye, load)| {
+            let mut battle = alone();
+            let site = Site::in_the_country(Land::summa(), Point { east, north }, faces);
+            battle.works = Works::on(site);
+            let from = battle.player().spot;
+            let eye = ground_at(&battle, from) + eye;
+            (battle, (from, eye, heading, load))
+        })
+    }
+
+    /// How high the ground is there, as the map of the Sector says.
+    fn ground_at(battle: &Battle, spot: Spot) -> f32 {
+        let site = battle.works.site().expect("it is in the country");
+        site.land().ground.height(site.here(spot))
+    }
+
+    /// Someone or something that a bullet can meet.
+    #[derive(Clone, Copy, Debug)]
+    enum What {
+        Man(Role),
+        Stranger,
+        Tank,
+        /// These are in nobody's way any more.
+        Dead,
+        Away,
+    }
+
+    fn what() -> impl Strategy<Value = What> {
+        prop::sample::select(vec![
+            What::Man(Role::Soviet(0)),
+            What::Man(Role::Finn(0)),
+            What::Stranger,
+            What::Tank,
+            What::Dead,
+            What::Away,
+        ])
     }
 
     proptest! {
@@ -1175,6 +1261,282 @@ mod tests {
             let before = here.point(bullet.line.at(metres));
             bullet.is_measured_from(&here, &there);
             prop_assert!(there.point(bullet.line.at(metres)).distance(before) < 1.0);
+        }
+
+        #[test]
+        fn a_bullet_flies_straight_ahead_and_only_ever_falls_below_its_barrel(
+            barrel in barrel(), pitch in -1.0..1.0_f32, metres in 0.0..900.0_f32, more in 0.1..50.0_f32,
+        ) {
+            let (from, eye, heading, _) = barrel;
+            let line = pitched(barrel, pitch);
+            let (near, far) = (line.at(metres), line.at(metres + more));
+            prop_assert!((from.distance(near) - metres).abs() < 0.01);
+            prop_assert!((near.distance(far) - more).abs() < 0.01);
+            let off = (from.heading_to(line.at(100.0)) - heading).abs();
+            prop_assert!(off.min(2.0 * PI - off) < 0.01);
+            prop_assert_eq!(line.height(0.0), eye);
+            prop_assert!(line.height(metres) <= eye + pitch.tan() * metres + 0.001);
+            // It falls just as far whichever way the barrel points.
+            let rises = line.height(metres) - pitched(barrel, 0.0).height(metres);
+            prop_assert!((rises - pitch.tan() * metres).abs() < 0.01, "{rises}");
+        }
+
+        #[test]
+        fn a_bullet_meets_only_what_is_in_its_way(
+            barrel in barrel(), pitch in -0.1..0.1_f32, along in tenths(-1_000, 1_000), aside in tenths(-30, 30),
+            half in tenths(1, 20), low in tenths(-60, 60), high in tenths(1, 30),
+        ) {
+            let line = pitched(barrel, pitch);
+            let height = line.height(along);
+            // Rounding decides about whatever is just touched.
+            let gaps = [along - HIS_OWN, aside.abs() - half, height - low, height - low - high];
+            let is_touched = gaps.iter().any(|gap| gap.abs() < 0.01);
+            let meets = line.meets(beside(&line, along, aside), half, (low, low + high));
+            let is_in_the_way = along > HIS_OWN && aside.abs() < half && (low..low + high).contains(&height);
+            prop_assert!(is_touched || meets.is_some() == is_in_the_way);
+            prop_assert!(meets.is_none_or(|metres| (metres - along).abs() < 0.01));
+        }
+
+        #[test]
+        fn where_a_man_is_hit_depends_on_how_high_and_how_far_aside(
+            barrel in barrel(), along in tenths(10, 1_000), feet in tenths(-20, 20), tall in tenths(5, 20),
+            part in 0.0..=1.0_f32, higher in 0.0..=1.0_f32, aside in 0.0..=1.0_f32, further in 0.0..=1.0_f32,
+            left: bool,
+        ) {
+            let level = pitched(barrel, 0.0);
+            // A bullet that comes in at this part of his height, and this far from his middle.
+            let hit = |part: f32, aside: f32| {
+                let falls = level.eye - level.height(along);
+                let line = Line { eye: feet + tall * part + falls, ..level };
+                let aside = if left { -aside } else { aside } * HALF_A_MAN;
+                line.strikes(beside(&line, along, aside), along, (feet, feet + tall))
+            };
+            prop_assert_eq!([hit(0.0, aside), hit(1.0, 0.0), hit(1.0, 1.0)], [Part::Leg, Part::Vital, Part::Arm]);
+            let is_leg = |part| hit(part, aside) == Part::Leg;
+            prop_assert!(is_leg(part) || !is_leg(part.max(higher)));
+            prop_assert_eq!(is_leg(part), hit(part, further) == Part::Leg);
+            // The further from his middle, the less it hits what kills him.
+            prop_assert!(hit(part, aside) == Part::Vital || hit(part, aside.max(further)) != Part::Vital);
+        }
+
+        #[test]
+        fn a_bullet_hits_whoever_is_first_in_its_way(
+            barrel in barrel(),
+            sight in 1..5_u32,
+            all in prop::collection::vec((what(), 1..450_i32, any::<bool>()), 0..8),
+            behind in any::<bool>(),
+        ) {
+            let level = Line { eye: LYING / 2.0, ..pitched(barrel, 0.0) };
+            let line = level.raised_for((sight * 100) as f32);
+            let mut battle = alone();
+            // The one who fires is in nobody's way, least of all his own.
+            battle.fighters[0].spot = line.from;
+            // It ends in the snow, where the ground is looked at every half a metre.
+            let ends = (1..=2 * FURTHEST as i32).map(|it| it as f32 / 2.0);
+            let ends = ends.into_iter().find(|metres| line.height(*metres) < 0.0).unwrap();
+            let mut can_be_first = vec![(Struck::Ground, ends)];
+            let mut nearest = ends;
+            for (what, metres, is_aside) in all {
+                let metres = metres as f32;
+                let half = if matches!(what, What::Tank) { HALF_A_TANK } else { HALF_A_MAN };
+                let way = if behind { -metres } else { metres };
+                let spot = beside(&line, way, half * if is_aside { 1.1 } else { 0.9 });
+                // Rounding can decide which part of him it is.
+                let parts = |reaches: (f32, f32)| [-0.02, 0.0, 0.02].map(|off| line.strikes(spot, metres + off, reaches));
+                let (struck, reaches): (Vec<_>, _) = match what {
+                    What::Man(_) | What::Dead | What::Away => {
+                        let role = if let What::Man(role) = what { role } else { Role::Soviet(0) };
+                        let mut man = Fighter::new(role, spot, 0);
+                        if matches!(what, What::Away) {
+                            man.is_nobody();
+                        }
+                        man.fallen = matches!(what, What::Dead);
+                        let reaches = battle.reaches_from_to(&man);
+                        // Trenches are for another test.
+                        if reaches.0 < 0.0 {
+                            continue;
+                        }
+                        battle.fighters.push(man);
+                        let who = battle.fighters.len() - 1;
+                        (parts(reaches).map(|part| Struck::Fighter(who, part)).into(), reaches)
+                    }
+                    What::Stranger => {
+                        let stranger = Stranger::in_the_open(spot, true);
+                        battle.crossfire.strangers.push(stranger);
+                        let who = battle.crossfire.strangers.len() - 1;
+                        let reaches = stranger.reaches;
+                        (parts(reaches).map(|part| Struck::Stranger(who, part)).into(), reaches)
+                    }
+                    What::Tank => {
+                        battle.tanks.push(Tank::that_stays(spot, 0));
+                        (vec![Struck::Tank], (0.0, TANK_REACHES))
+                    }
+                };
+                let is_there = !behind && !is_aside && !matches!(what, What::Dead | What::Away);
+                let height = line.height(metres);
+                let (feet, head) = reaches;
+                // Rounding decides about whoever is just touched.
+                if is_there && (feet - 0.01..head + 0.01).contains(&height) {
+                    can_be_first.extend(struck.into_iter().map(|it| (it, metres)));
+                }
+                if is_there && (feet + 0.01..head - 0.01).contains(&height) {
+                    nearest = nearest.min(metres);
+                }
+            }
+            let (struck, metres) = battle.first_on(&by_hand(line), (0.0, FURTHEST)).unwrap();
+            prop_assert!(metres <= nearest + 0.01, "{metres} {nearest}");
+            // Any of those who are equally close can be the one.
+            let mut firsts = can_be_first.iter().filter(|it| (it.1 - metres).abs() < 0.01);
+            prop_assert!(firsts.any(|it| it.0 == struck), "{struck:?} {metres}");
+        }
+
+        #[test]
+        fn whoever_gets_down_is_harder_to_hit(x in tenths(-500, 500), z in tenths(-200, 200), keeps_down: bool) {
+            let mut battle = alone();
+            battle.down = vec![keeps_down; battle.down.len()];
+            let height = |role: Role, spot: Spot, stance: Stance| {
+                let mut man = Fighter::new(role, spot, 0);
+                (man.was, man.stops) = (spot, stance);
+                battle.reaches_from_to(&man)
+            };
+            let there = Spot::new(x, z);
+            let stances = [Stance::Up, Stance::Kneels, Stance::Lies];
+            let all = stances.map(|stance| height(Role::Finn(0), there, stance));
+            prop_assert!(all.iter().all(|(feet, head)| *feet == 0.0 && head > feet));
+            if keeps_down {
+                // Nobody gets lower than that.
+                prop_assert!(all.iter().all(|it| *it == all[2]));
+            } else {
+                prop_assert!(all[0].1 > all[1].1 && all[1].1 > all[2].1);
+            }
+            // A trench hides part of him, whatever he does.
+            let in_a_trench = height(Role::Finn(0), Spot::new(x / 2.0, LINE + 1.0), Stance::Kneels);
+            let up = if keeps_down { all[2] } else { all[0] };
+            prop_assert!(in_a_trench.0 < 0.0 && in_a_trench.1 < up.1);
+            prop_assert!((in_a_trench.1 - in_a_trench.0 - up.1).abs() < 1e-4);
+        }
+
+        #[test]
+        fn no_bullet_gets_through_a_hill_or_a_tree(
+            (battle, barrel) in in_the_country(), pitch in -0.2..0.1_f32, lower in 0.0..0.2_f32,
+        ) {
+            const FAR: f32 = 400.0;
+            let line = pitched(barrel, pitch);
+            let gets = |line: Line| battle.first_on(&by_hand(line), (0.0, FAR));
+            let stopped = gets(line);
+            let metres = stopped.map_or(FAR, |it| it.1);
+            prop_assert!(metres > 0.0 && metres <= FAR, "{metres}");
+            let above = |metres: f32| line.height(metres) - ground_at(&battle, line.at(metres));
+            // Half a metre is as exactly as the ground is looked at.
+            let mut on_the_way = (1..).map(|it| it as f32 / 2.0).take_while(|it| *it < metres - 0.5);
+            prop_assert!(on_the_way.all(|it| above(it) >= -0.01));
+
+            let site = battle.works.site().expect("it is in the country");
+            let from = site.here(line.from);
+            let square = |metres: f32| (metres / TREES_APART as f32).floor() as i32 * TREES_APART;
+            let around = (metres as i32 / TREES_APART + 2) * TREES_APART;
+            let corner = Place { east: square(from.east) - around, north: square(from.north) - around };
+            let trees = site.land().ground.trees(corner, 2 * around + TREES_APART);
+            let trunks: Vec<f32> = trees
+                .iter()
+                .filter_map(|tree| {
+                    let stands = site.under(Spot::new(tree.x, tree.z));
+                    let ground = ground_at(&battle, stands);
+                    // Just a little thinner than it is, so that rounding doesn't decide.
+                    line.meets(stands, HALF_A_TRUNK - 0.01, (ground, ground + tree.height - 0.01))
+                })
+                .collect();
+            prop_assert!(trunks.iter().all(|trunk| *trunk > metres - 0.5), "{metres} {trunks:?}");
+            let is_a_trunk = trees.iter().any(|tree| {
+                let stands = site.under(Spot::new(tree.x, tree.z));
+                stands.distance(line.at(metres)) < HALF_A_TRUNK + 0.01
+            });
+            match stopped {
+                None => {}
+                Some((Struck::Ground, _)) => prop_assert!(above(metres) < 0.01),
+                Some((Struck::Tree, _)) => prop_assert!(is_a_trunk),
+                Some(other) => prop_assert!(false, "{other:?}"),
+            }
+
+            // The lower it is aimed, the sooner it is stopped.
+            let sooner = gets(pitched(barrel, pitch - lower)).map_or(FAR, |it| it.1);
+            prop_assert!(sooner <= metres + 0.51, "{sooner} {metres}");
+        }
+
+        #[test]
+        fn the_players_bullet_hits_whoever_fights_others_as_high_as_he_is(
+            (battle, barrel) in in_the_country(), along in tenths(20, 9_000), place in 0..50_usize,
+            who in 0..3_u8, is_aside: bool, in_a_trench: bool, stance in prop::sample::select(vec![Stance::Up, Stance::Kneels, Stance::Lies]),
+        ) {
+            let mut battle = battle;
+            let site = *battle.works.site().expect("it is in the country");
+            let half = if who == 2 { HALF_A_TANK } else { HALF_A_MAN };
+            let spot = beside(&pitched(barrel, 0.0), along, half * if is_aside { 1.2 } else { 0.8 });
+            let at = site.point(spot);
+            let ground = ground_at(&battle, site.spot(at));
+            let floor = if in_a_trench && who < 2 { IN_A_TRENCH } else { 0.0 };
+            let tall = if who == 2 { TANK_REACHES } else { height_in(stance) };
+            let aimed_at = |height: f32| pitched(barrel, ((height - barrel.1) / along).atan()).raised_for(along);
+            let stand = vec![Standing { place, at, stance }];
+            let side = if who == 0 { Side::Soviets } else { Side::Finns };
+            let nobody = Formation { in_a_trench, ..Formation::of(side, 7, 0, at) };
+            let group = if who == 2 {
+                Formation { tanks: 1, tanks_stand: stand, ..nobody.clone() }
+            } else {
+                Formation { men: 1, stand, ..nobody.clone() }
+            };
+            let mut meets = |line: Line, group: &Formation| {
+                battle.others = vec![group.clone()];
+                battle.first_on(&by_hand(line), (0.0, FURTHEST))
+            };
+            // Close to the top of his head, as far down as he is.
+            let line = aimed_at(ground + floor + 0.9 * tall);
+            let without = meets(line, &nobody);
+            let with = meets(line, &group);
+            let ends = without.map_or(FURTHEST, |it| it.1);
+            if is_aside || ends < along - 0.05 {
+                prop_assert_eq!(with, without);
+            } else {
+                let expected = if who == 2 { Struck::Tank } else { Struck::Other(group.hit(0)) };
+                let is_hit = with.is_some_and(|(struck, metres)| struck == expected && (metres - along).abs() < 0.05);
+                // Rounding decides which of two comes first if they are at the same place.
+                let is_a_tie = (ends - along).abs() <= 0.05;
+                prop_assert!(is_hit || is_a_tie && with == without, "{with:?} {along}");
+            }
+            // It passes over whoever is lower than that.
+            let line = aimed_at(ground + floor + tall + 0.05);
+            prop_assert_eq!(meets(line, &group), meets(line, &nobody));
+        }
+
+        #[test]
+        fn the_nearest_soviet_is_found_among_all_others(
+            (battle, barrel) in in_the_country(),
+            groups in prop::collection::vec((any::<bool>(), 0..20_usize, tenths(-2_000, 2_000), tenths(-2_000, 2_000)), 0..5),
+        ) {
+            let site = battle.works.site().expect("it is in the country");
+            let groups: Vec<Formation> = groups
+                .into_iter()
+                .enumerate()
+                .map(|(number, (is_soviet, men, x, z))| {
+                    let side = if is_soviet { Side::Soviets } else { Side::Finns };
+                    Formation::of(side, number, men, site.point(Spot::new(x, z)))
+                })
+                .collect();
+            let aim = pitched(barrel, 0.0).at(10.0);
+            let soviets = groups.iter().filter(|it| it.side == Side::Soviets);
+            let mut away = soviets.flat_map(Formation::men_in_it).map(|at| site.spot(at).distance(aim));
+            match battle.nearest_of_the_others(aim, &groups) {
+                None => prop_assert!(away.next().is_none()),
+                Some((body, group)) => {
+                    prop_assert!(away.all(|it| it >= body.spot.distance(aim)));
+                    prop_assert_eq!(group.side, Side::Soviets);
+                    prop_assert!(group.men_in_it().any(|at| site.spot(at) == body.spot));
+                    // He stands on the ground there.
+                    prop_assert!((body.reaches.0 - ground_at(&battle, body.spot)).abs() < 0.01);
+                }
+            }
+            // On the strongpoint's own ground there are no others.
+            prop_assert!(alone().nearest_of_the_others(aim, &groups).is_none());
         }
     }
 
