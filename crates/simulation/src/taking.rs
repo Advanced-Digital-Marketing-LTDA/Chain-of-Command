@@ -272,6 +272,16 @@ mod tests {
 
     proptest! {
         #[test]
+        fn every_bunker_starts_with_a_cache_worth_taking(seed: u64) {
+            let battle = Battle::new(&mut SeededRandom::new(seed));
+            prop_assert!(!battle.works.bunkers().is_empty());
+            for bunker in battle.works.bunkers() {
+                prop_assert!(!bunker.destroyed && bunker.cache.arm.is_automatic());
+                prop_assert!(bunker.cache.carries.pistol > 0 && bunker.cache.grenades > 0 && bunker.charges > 0);
+            }
+        }
+
+        #[test]
         fn the_player_takes_everything_within_reach_and_nothing_is_lost(
             mut battle in among_the_dead(), the_weapon_too: bool,
             fallen in prop::bool::weighted(0.1), ready_in in prop_oneof![Just(0), Just(1), 0..100_u64],
