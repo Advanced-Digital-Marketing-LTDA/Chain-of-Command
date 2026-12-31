@@ -120,7 +120,7 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **The start:** everyone begins where they really stood on 30 November 1939. The [covering groups](real-forces.md#finnish-smaller-units) stand between the border and the main line, with Orders to delay the Soviets. They answer straight to a Corps General and have no Post of their own, and the player can be any Platoon Leader, Squad Leader or Soldier in them.
 - **Where the player starts:** anywhere. They pick any Finnish character on the map, and switch to any other whenever they like.
 - **Retreat:** nobody is made to retreat on a date. It is a decision of the generals, AI or player. Behind the main line lie [an intermediate line and a rear line](https://fi.wikipedia.org/wiki/Mannerheim-linja), both weaker. The Finns stop at the border when they push the Soviets back, but their guns can fire across it.
-- **Building defenses:** both sides can. Holes take hours and a trench takes days. Concrete bunkers take as long as they really did: before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line).
+- **Building defenses:** both sides can. Holes take hours and a trench takes days. Concrete bunkers take as long as they really did: before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line). [Asking for a certain defense](phase-5.md#requesting-defenses) comes in phase 5.
 - **Marching:** a click on the big map sends the player there, as Platoon Leader, Squad Leader or Soldier, and time can be sped up. Those they lead come along. The march stops when the clock slows down for a fight.
 - **Houses can burn**, from shells or because a general orders it before a retreat. A burned house gives no cover and no shelter.
 - **Attacks:** the Soviet generals choose when and where. They pause when they are too weak and wait for more men.
@@ -230,5 +230,6 @@ This is a proposal too: 18 of 24.
 - Commanders of regiments, battalions and companies who are simulated one by one: phase 3.
 - The Leader, production, imports and peace talks: phase 4.
 - [Stealth, special missions, air command, captured supplies and motti tactics](phase-5.md): phase 5.
-- [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects): after phase 4.
+- [Requesting defenses](phase-5.md#requesting-defenses): phase 5.
+- [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map): after phase 4.
 - A playable Soviet side.
