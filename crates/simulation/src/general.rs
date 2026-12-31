@@ -195,7 +195,9 @@ impl General {
         };
         let posts = first.iter().chain(&lost_supplies).chain(last);
         // Nobody stays behind when the division goes to another line.
-        let others = finns.behind.iter().filter(|_| goes_back || goes_ahead);
+        let moves = goes_back || goes_ahead;
+        let others = finns.behind.iter().cycle();
+        let others = others.take(if moves { free.len() } else { 0 });
         let posts = posts.chain(others);
         let posts: Vec<Place> = posts.copied().take(free.len()).collect();
         // Nobody leaves a post that someone else would have to go to.

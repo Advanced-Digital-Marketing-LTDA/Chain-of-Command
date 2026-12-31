@@ -10,6 +10,8 @@ signal goes_over(division: int)
 
 const SIDE_WIDTH := 500.0
 const TOP_BAR := 60.0
+## Left free below the map for what the bottom of the screen tells about the whole front.
+const BOTTOM_BAR := 44.0
 const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. A higher skill gets your Orders out faster. The mouse wheel zooms the map, and dragging with the right button moves it."
 const RULES_OF_THE_ISTHMUS := "The generals above you order every evening which line to hold or what to attack. Obeying raises your Standing if it ends well. So does ignoring them if you turn out to be right, and it costs much more if you don't. Below 25 you lose your Post. Your division's front moves once most of its companies are at another line. Flags show who holds the Strategic Points, and the rest of the map comes from Reports. The mouse wheel zooms, and dragging with the right button moves the map."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
@@ -40,6 +42,7 @@ var _war: WarSession
 var _map: SituationMap
 var _relations: Label
 var _rules: Label
+var _below: Control
 var _divisions: HBoxContainer
 var _generals: Label
 ## The last Order from above.
@@ -116,6 +119,9 @@ func _ready() -> void:
 	_rules = Ui.paragraph("", 0.0, &"QuietLabel")
 	left.add_child(_rules)
 	_build_surrender(left)
+	_below = Control.new()
+	_below.custom_minimum_size.y = BOTTOM_BAR
+	left.add_child(_below)
 	columns.add_child(left)
 	var side := VBoxContainer.new()
 	side.custom_minimum_size.x = SIDE_WIDTH
@@ -142,6 +148,9 @@ func _build_divisions(left: VBoxContainer) -> void:
 		button.toggle_mode = true
 		button.tooltip_text = "Take over from %s." % WarText.commander(division.general)
 		_divisions.add_child(button)
+	var rules := Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible)
+	rules.tooltip_text = "Shows or hides how the generals above you judge you."
+	_divisions.add_child(rules)
 	left.add_child(_divisions)
 	_generals = Ui.paragraph("", 0.0)
 	left.add_child(_generals)
@@ -255,6 +264,8 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_chosen = 0
 	_map.begin(walk)
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
+	_rules.visible = not WarText.is_the_isthmus
+	_below.visible = WarText.is_the_isthmus
 	_divisions.visible = WarText.is_the_isthmus
 	_generals.visible = WarText.is_the_isthmus
 	_from_above.visible = WarText.is_the_isthmus
@@ -610,7 +621,8 @@ func _show_choices() -> void:
 		_levels[level].set_pressed_no_signal(level == _level)
 	for group in _groups.get_child_count():
 		(_groups.get_child(group) as Button).set_pressed_no_signal(group == _group())
-	for division in _divisions.get_child_count() - 1:
+	# The first one is a label, and the last one is the button for the rules.
+	for division in _divisions.get_child_count() - 2:
 		var button: Button = _divisions.get_child(division + 1)
 		button.set_pressed_no_signal(division == _war.division())
 		button.disabled = WarText.is_the_isthmus and division != _war.division() and not _war.can_go_over_to(division)

@@ -11,6 +11,10 @@ signal post_pressed(post: String)
 signal announced(message: String)
 
 const MESSAGE_SECONDS := 6.0
+## How far the button for the generals is from the bottom, above the line that tells how the front stands.
+const ABOVE_THE_FRONT := 28
+## And how far to the left, where the general's Reports are not.
+const LEFT_OF_THE_MIDDLE := 90.0
 const SWITCHES: Dictionary[String, String] = {
 	"general": "General",
 	"platoon_leader": "Platoon Leader",
@@ -55,7 +59,8 @@ func _ready() -> void:
 	(%Sound as Button).add_sibling(_causes)
 	_generals_plan.toggle_mode = true
 	_generals_plan.tooltip_text = "The Corps and Army Generals plan every evening at 21:00. Without this, the last Orders go on and no new ones come."
-	_causes.add_sibling(_generals_plan)
+	add_child(_generals_plan)
+	_generals_plan.hide()
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
@@ -96,8 +101,11 @@ func show_the_front(told: String, waited: float) -> void:
 	_sectors.text = "%s. Longest wait for the War in a frame: %.1f ms" % [told, longest]
 
 
-## Messages stay clear of the Branch General's Orders, which are on the right.
+## Messages and the button for the generals stay clear of the Branch General's Orders, which are on the right.
 func keep_messages_left(left: bool) -> void:
+	_generals_plan.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, ABOVE_THE_FRONT)
+	if left:
+		_generals_plan.position.x -= LEFT_OF_THE_MIDDLE
 	_message_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
 
 

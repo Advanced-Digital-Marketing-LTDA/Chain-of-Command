@@ -1,7 +1,7 @@
 //! Who fights where on the Isthmus, and how the player gets from one division to another.
 
 use godot::prelude::*;
-use simulation::{Commander, Goal, Land, Seat, Side};
+use simulation::{Commander, Goal, Land, Line, Seat, Side};
 
 use crate::causes::{self, company};
 use crate::{WarSession, count, whole};
@@ -137,7 +137,7 @@ impl WarSession {
         judged.collect()
     }
 
-    /// Every line that the player's division can hold, from the border to the rear: its name, its course on
+    /// The line that the player's division holds, and every other one from the main line to the rear: its name, its course on
     /// the map, and whether the division holds it.
     #[func]
     fn lines(&self) -> Array<VarDictionary> {
@@ -151,7 +151,9 @@ impl WarSession {
                 "is_held" => line == land,
             }
         };
-        land.lines().into_iter().map(describe).collect()
+        let lines = land.lines().into_iter();
+        let shown = lines.filter(|line| *line == land || line.line() >= Line::Main);
+        shown.map(describe).collect()
     }
 
     /// Whether the Finnish generals above the divisions plan by themselves.
