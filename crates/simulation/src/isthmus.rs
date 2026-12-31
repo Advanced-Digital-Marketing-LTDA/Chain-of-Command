@@ -320,6 +320,7 @@ impl Isthmus {
                 height,
             }));
         }
+        walk::leaves_room(self, corner, side, &mut trees);
         trees
     }
 

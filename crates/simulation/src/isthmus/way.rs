@@ -4,10 +4,12 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
 use crate::terrain::Mover;
-use crate::{Ground, Isthmus, Place, Point};
+use crate::{Ground, Isthmus, Place, Point, Surface};
 
 /// Side of the squares that the ground between the roads is looked at in, in metres.
 const SQUARE: i32 = 100;
+/// How often the ground on a way is looked at, in metres.
+const LOOKS_EVERY: f32 = 10.0;
 const COLUMNS: usize = (Isthmus::WIDTH / SQUARE) as usize;
 const ROWS: usize = (Isthmus::DEPTH / SQUARE) as usize;
 const SQUARES: usize = COLUMNS * ROWS;
@@ -113,6 +115,7 @@ impl Ways {
 impl Isthmus {
     /// The fastest way there, along the roads where that is faster, ending exactly at `to`.
     pub fn way(&self, from: Point, to: Point) -> Vec<Point> {
+        let from = Self::inside(from);
         let ways = self.ways.get_or_init(|| Ways::new(self));
         let to = Self::inside(to);
         let (start, goal) = (square_at(from), square_at(to));
@@ -151,7 +154,36 @@ impl Isthmus {
             }
         }
         way.reverse();
+        // The squares are coarse, so that going straight there can be faster after all.
+        if self.takes(from, &[to]) < self.takes(from, &way) {
+            return vec![to];
+        }
         way
+    }
+
+    /// Metres each second on skis at this place.
+    pub(super) fn pace_at(&self, at: Point) -> f32 {
+        pace(match self.exactly(at) {
+            Surface::Ground(ground) => ground,
+            Surface::River => Ground::Ice,
+            Surface::Railway => Ground::Road,
+        })
+    }
+
+    /// How many seconds a way from here takes, if nothing stands in it.
+    fn takes(&self, from: Point, way: &[Point]) -> f32 {
+        let mut seconds = 0.0;
+        let mut before = from;
+        for next in way {
+            let far = before.distance(*next);
+            let count = (far / LOOKS_EVERY).ceil();
+            for part in 0..count as usize {
+                let at = before.towards(*next, (part as f32 + 0.5) / count);
+                seconds += far / count / self.pace_at(at);
+            }
+            before = *next;
+        }
+        seconds
     }
 }
 

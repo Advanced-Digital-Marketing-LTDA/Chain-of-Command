@@ -260,6 +260,24 @@ proptest! {
         }
     }
 
+    /// In one go and in many short ones.
+    #[test]
+    fn nobody_goes_straight_through_a_tree(
+        at in places(), from in bearings(), away in 10i32..45, tenths in 1i32..40,
+    ) {
+        let Some(trunk) = isthmus().trunks_around(at).first().copied() else {
+            return Ok(());
+        };
+        let start = beside(trunk, from, away as f32 / 10.0);
+        let mut walk = Walk::from(start);
+        walk.goes(Site::bearing(start, trunk), tenths as f32 / 10.0);
+        let (sin, cos) = Site::bearing(start, trunk).sin_cos();
+        let (east, north) = (walk.at().east - trunk.east, walk.at().north - trunk.north);
+        let is_behind_it = east * sin + north * cos > 0.0;
+        let beside_the_line = (east * cos - north * sin).abs();
+        prop_assert!(!is_behind_it || beside_the_line > 0.05);
+    }
+
     /// However long they go, on however bad ground.
     #[test]
     fn nobody_leaves_the_map_or_goes_faster_than_on_a_road(

@@ -1,8 +1,6 @@
 //! Someone who walks over the Isthmus on skis, by hand or along a way.
 
-use crate::{Ground, Isthmus, Place, Point, Site, Surface};
-
-use super::way::pace;
+use crate::{Isthmus, Place, Point, Site, Tree};
 
 /// Where the walker is, in metres. A step of a slow walk is smaller than what an `f32` can tell apart this
 /// far from the corner of the map.
@@ -67,10 +65,14 @@ impl Walk {
         self.halts();
         let mut left = seconds;
         while left > 0.0 {
-            left -= self.steps(bearing, left, STEP);
-            for trunk in Isthmus::get().trunks_around(self.at()) {
+            let trunks = Isthmus::get().trunks_around(self.at());
+            // In short steps between trees, or one could pass a trunk without coming near it.
+            let longest = if trunks.is_empty() { STEP } else { TRUNK / 2.0 };
+            left -= self.steps(bearing, left, longest);
+            for trunk in trunks {
                 self.stays_outside(trunk, TRUNK);
             }
+            self.stays_on_the_map();
         }
     }
 
@@ -93,21 +95,23 @@ impl Walk {
 
     /// Takes one step and says how many seconds it took.
     fn steps(&mut self, bearing: f32, seconds: f32, longest: f32) -> f32 {
-        let ground = match Isthmus::get().exactly(self.at()) {
-            Surface::Ground(ground) => ground,
-            Surface::River => Ground::Ice,
-            Surface::Railway => Ground::Road,
-        };
-        let pace = pace(ground);
+        let pace = Isthmus::get().pace_at(self.at());
         let takes = seconds.min(longest / pace);
         let far = f64::from(pace * takes);
         let (sin, cos) = f64::from(bearing).sin_cos();
-        self.east = (self.east + sin * far).clamp(0.0, f64::from(Isthmus::WIDTH - 1));
-        self.north = (self.north + cos * far).clamp(0.0, f64::from(Isthmus::DEPTH - 1));
+        self.east += sin * far;
+        self.north += cos * far;
+        self.stays_on_the_map();
         for (middle, reach) in what_stands_around(self.at()) {
             self.stays_outside(middle, reach);
         }
+        self.stays_on_the_map();
         takes
+    }
+
+    fn stays_on_the_map(&mut self) {
+        self.east = self.east.clamp(0.0, f64::from(Isthmus::WIDTH - 1));
+        self.north = self.north.clamp(0.0, f64::from(Isthmus::DEPTH - 1));
     }
 
     /// Nobody walks through what stands here.
@@ -147,26 +151,44 @@ impl Walk {
 
 /// The middle of each house and bunker around here, and how close one can come to it.
 fn what_stands_around(at: Point) -> Vec<(Point, f32)> {
+    what_stands_near(Isthmus::get(), at.into(), 0)
+}
+
+/// The same in and around a square, by its south-western corner.
+fn what_stands_near(isthmus: &Isthmus, corner: Place, side: i32) -> Vec<(Point, f32)> {
     const AROUND: i32 = 12;
-    let Place { east, north } = at.into();
     let corner = Place {
-        east: east - AROUND,
-        north: north - AROUND,
+        east: corner.east - AROUND,
+        north: corner.north - AROUND,
     };
-    let isthmus = Isthmus::get();
-    let houses = isthmus.houses(corner, 2 * AROUND);
-    let bunkers = isthmus.bunkers(corner, 2 * AROUND);
+    let houses = isthmus.houses(corner, side + 2 * AROUND);
+    let bunkers = isthmus.bunkers(corner, side + 2 * AROUND);
     let houses = houses.into_iter().map(|house| (house, HOUSE));
     houses
         .chain(bunkers.into_iter().map(|bunker| (bunker.at, BUNKER)))
         .collect()
 }
 
+/// Without the trees of a square that are so close to a house or a bunker that nobody could stand between.
+pub(super) fn leaves_room(isthmus: &Isthmus, corner: Place, side: i32, trees: &mut Vec<Tree>) {
+    let stands = what_stands_near(isthmus, corner, side);
+    trees.retain(|tree| {
+        let at = Point {
+            east: -tree.x,
+            north: tree.z,
+        };
+        let has_room = |&(middle, reach): &(Point, f32)| at.distance(middle) > reach + TRUNK;
+        stands.iter().all(has_room)
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
+    use super::super::way::pace;
     use super::*;
+    use crate::{Ground, Surface};
 
     fn on_the_map() -> impl Strategy<Value = Point> {
         (100..Isthmus::WIDTH - 100, 100..Isthmus::DEPTH - 100).prop_map(|(east, north)| Point {
