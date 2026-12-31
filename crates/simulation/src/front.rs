@@ -1806,7 +1806,7 @@ mod tests {
     #[test]
     fn a_leader_can_go_as_far_as_the_map_does() {
         let (west, south) = (0.0, 0.0);
-        let (east, north) = ((Terrain::WIDTH - 1) as f32, (Terrain::DEPTH - 1) as f32);
+        let (east, north) = ((crate::Terrain::WIDTH - 1) as f32, (crate::Terrain::DEPTH - 1) as f32);
         for (way, reaches) in [
             ((0.0, 1.0), |at: Point, edge: [f32; 4]| at.north - edge[3]),
             ((-1.0, 0.0), |at: Point, edge: [f32; 4]| at.east - edge[0]),

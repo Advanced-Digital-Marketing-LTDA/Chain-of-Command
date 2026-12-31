@@ -248,7 +248,7 @@ proptest! {
                 && !isthmus().is_cleared(here)
             {
                 looked_at += 1;
-                same += i32::from(ground == Land::summa().ground.lies_here(Terrain::inside(at)));
+                same += i32::from(ground == Land::summa().ground.lies_here(Land::summa().ground.within(at)));
             }
         }
         prop_assert!(same * 10 >= looked_at * 9, "{same} of {looked_at}");

@@ -821,7 +821,7 @@ mod tests {
         let mut platoon = Platoon::new(Land::summa(), 30, post, usual);
         platoon.men_run(30);
         platoon.flees = true;
-        platoon.runs(800.0);
+        platoon.runs(800.0, 0);
         assert_eq!((platoon.men(), platoon.away()), (0, 30));
         while platoon.is_on_the_way() {
             platoon.moves(60.0);
@@ -1036,8 +1036,8 @@ mod tests {
             let random = &mut SeededRandom::new(1);
             let soviets = Attackers::new(50, 0);
             platoon.is_attacked_by(0, soviets, 0, false, drill, random);
-            let first = platoon.strikes_back(soviets);
-            assert!(!platoon.strikes_back(soviets));
+            let first = platoon.strikes_back(soviets, 0);
+            assert!(!platoon.strikes_back(soviets, 0));
             first
         };
         assert!(strikes_back(15, true));

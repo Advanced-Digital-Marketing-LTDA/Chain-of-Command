@@ -97,30 +97,6 @@ pub(crate) struct Soviets {
     pub trucks: usize,
 }
 
-impl Soviets {
-    /// Where nobody attacks yet.
-    pub fn nobody() -> Self {
-        Self {
-            men: 0,
-            first_echelon: 0,
-            gives_up_below: 0,
-            groups_at_each_major_point: 0,
-            tanks: 0,
-            more_tanks_the_first_night: 0.0,
-            tanks_a_night: 0.0,
-            commander: None,
-            divisions: Vec::new(),
-            leaders_skill: Mastery::default(),
-            bases: Vec::new(),
-            guns: Place::default(),
-            shells_a_day: 0.0,
-            men_to_feed: 0,
-            tanks_to_fuel: 0,
-            trucks: 0,
-        }
-    }
-}
-
 impl Setting {
     /// Who leads the Finns here.
     pub fn general(&self) -> &Commander {
@@ -231,51 +207,6 @@ impl<'de> Deserialize<'de> for Land {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::terrain::Point;
-
-    fn beside(east: i32, north: i32, turned: i32) -> Bearings {
-        Bearings {
-            east,
-            north,
-            turned,
-        }
-    }
-
-    #[test]
-    fn the_same_sector_with_the_same_neighbours_is_the_same_land() {
-        let neighbours = [
-            (beside(7_000, 0, 0), Land::summa()),
-            (beside(-6_000, 6_000, 90), Land::summa()),
-        ];
-        let land = Land::summa().beside(&neighbours);
-        assert!(land == Land::summa().beside(&neighbours) && land != Land::summa());
-        let saved = serde_json::to_string(&land).unwrap();
-        assert!(serde_json::from_str::<Land>(&saved).unwrap() == land);
-        for wrong in [
-            "\"Atlantis\"",
-            "\"summa;summa\"",
-            "\"summa;summa@1,2\"",
-            "\"summa;summa@1,2,x\"",
-        ] {
-            assert!(serde_json::from_str::<Land>(wrong).is_err(), "{wrong}");
-        }
-    }
-
-    #[test]
-    fn a_sector_knows_the_ground_of_its_neighbour_up_to_two_kilometres_deep() {
-        let land = Land::summa().beside(&[(beside(7_000, 0, 0), Land::summa())]);
-        let at = |east: f32| Point {
-            east,
-            north: 2_600.0,
-        };
-        for east in [50.0, 700.0, 1_900.0] {
-            let there = land.ground.ground(at(7_000.0 + east));
-            assert_eq!(there, Land::summa().ground.ground(at(east)));
-        }
-        assert_eq!(land.ground.within(at(8_900.0)), at(8_900.0));
-        assert!(land.ground.within(at(9_200.0)).east < 9_100.0);
-        assert!(Land::summa().ground.within(at(7_100.0)).east < 7_000.0);
-    }
 
     #[test]
     fn the_towns_of_summa_are_the_village_and_the_junction() {

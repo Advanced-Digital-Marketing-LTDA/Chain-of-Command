@@ -713,6 +713,8 @@ What it counts is noted itself.
 - `general.seen[].tanks`
 - `general.seen`
 - `general.sent_at`
+- `sector.army.commander.holds[].east`
+- `sector.army.commander.holds[].north`
 - `sector.army.commander.known[].beaten_at`
 - `sector.army.commander.known[].finns`
 - `sector.army.commander.known[].written_at`

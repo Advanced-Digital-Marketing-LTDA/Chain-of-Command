@@ -15,6 +15,7 @@ mod close_by;
 mod commander;
 mod convoys;
 mod country;
+mod covering;
 mod crew;
 mod day;
 mod deserters;

@@ -126,16 +126,15 @@ impl General {
     fn fills_the_posts(&mut self, sector: &mut Sector) {
         let finns = &sector.land.finns;
         let now = sector.steps();
-        let units = sector.units().iter();
+        let units = sector.units().iter().enumerate();
         let mut free: Vec<(usize, Place)> = units
-            .map(|unit| middle(&unit.believed_at(now)))
-            .enumerate()
-            .filter_map(|(unit, at)| Some((unit, at?)))
+            .filter(|(_, unit)| !unit.is_covering())
+            .filter_map(|(number, unit)| Some((number, middle(&unit.believed_at(now))?)))
             .collect();
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
-                let is_ours = point.belongs_to == Side::Finns && point.brings_supplies();
+                let is_ours = point.belongs_to == Side::Finns && sector.land.supplies_come_through(point);
                 let goes = self.tactics.guards_supplies;
                 goes && is_ours && *holder == Side::Soviets && !finns.posts.contains(&point.place)
             })
@@ -196,6 +195,7 @@ impl General {
     pub fn reads(&mut self, sector: &mut Sector) {
         let now = sector.steps();
         for unit in 0..sector.units().len() {
+            let is_ours = !sector.units()[unit].is_covering();
             for report in sector.units()[unit].dispatches().arriving(now) {
                 sector.trace.acts_on(report.event);
                 match report.read.claim {
@@ -205,6 +205,8 @@ impl General {
                         self.seen.push(seen);
                         self.guards_the_supplies(sector, seen);
                     }
+                    // The rest is for its Corps General.
+                    _ if !is_ours => {}
                     Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
                     Claim::NeedSupplies => {
                         sector.command(SectorCommand::Prioritise(unit, Priority::High));
@@ -278,6 +280,9 @@ impl General {
                 continue;
             }
             let away = |unit: &usize| {
+                if sector.units()[*unit].is_covering() {
+                    return None;
+                }
                 let (men, _) = sector.units()[*unit].told_strength(now);
                 let at = middle(&sector.units()[*unit].believed_at(now))?;
                 (men >= FIT_TO_HELP).then_some(distance(at, seen.at))
@@ -325,7 +330,8 @@ impl General {
             return;
         }
         let ours = sector.land.setting().points.iter();
-        let ours = ours.filter(|it| it.belongs_to == Side::Finns && it.brings_supplies());
+        let ours = ours.filter(|it| it.belongs_to == Side::Finns);
+        let ours = ours.filter(|it| sector.land.supplies_come_through(it));
         let away = |point: &&StrategicPoint| distance(point.place, seen.at);
         let nearest = ours.min_by(|a, b| away(a).total_cmp(&away(b)));
         if let Some(point) = nearest.filter(|it| away(it) <= THREATENS_WITHIN) {
@@ -407,7 +413,7 @@ impl General {
         });
         let unit = &sector.units()[unit];
         let (men, _) = unit.told_strength(now);
-        !is_needed && men >= FIT_TO_HELP
+        !is_needed && !unit.is_covering() && men >= FIT_TO_HELP
     }
 }
 
@@ -496,14 +502,30 @@ mod tests {
         sector.guns().missions().len()
     }
 
-    #[test]
-    fn only_a_crowd_near_the_line_and_away_from_finns_is_shelled() {
-        assert_eq!(missions_after(&[(3_300, 1_700, 40)]), 1);
-        assert_eq!(missions_after(&[(3_300, 1_700, 39)]), 0);
-        assert_eq!(missions_after(&[(3_300, 1_401, 40)]), 1);
-        assert_eq!(missions_after(&[(3_300, 1_400, 40)]), 0);
-        let Place { east, north } = Land::summa().ground.towns[0];
-        assert_eq!(missions_after(&[(east, north, 40)]), 0);
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 32, ..Default::default() })]
+
+        #[test]
+        fn shells_fall_only_on_a_crowd_near_the_line_and_away_from_finns(
+            east in 1_300i32..6_200, before in 0i32..2_300, men in 0usize..80, more in 0usize..80,
+        ) {
+            let at = |men| [(east, 2_350 - before, men)];
+            let falls = missions_after(&at(men)) > 0;
+            // They are worth no less if more of them stand there.
+            proptest::prop_assert!(!falls || missions_after(&at(men + more)) > 0);
+            let place = Point::from(Place { east, north: 2_350 - before });
+            if falls {
+                let sector = Sector::new(1);
+                let mut finns = sector.units().iter().flat_map(|unit| unit.platoons());
+                proptest::prop_assert!(finns.all(|it| it.at.distance(place) >= TOO_CLOSE - 1.0));
+                let far = missions_after(&[(east, 2_350 - NEAR_THE_LINE as i32 - 300, men)]);
+                proptest::prop_assert_eq!(far, 0);
+            }
+            // Whoever is right in front of it counts, if there are enough of them.
+            let crowd = missions_after(&[(east, 1_700, 80)]);
+            proptest::prop_assert_eq!(crowd, 1);
+            proptest::prop_assert_eq!(missions_after(&[(east, 1_700, 0)]), 0);
+        }
     }
 
     #[test]

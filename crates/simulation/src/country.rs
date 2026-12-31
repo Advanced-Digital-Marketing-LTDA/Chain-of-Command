@@ -47,6 +47,11 @@ impl Country {
         let mut grounds: Vec<Ground> = (0..squares.count())
             .map(|square| isthmus.mostly(squares.middle_of(square)))
             .collect();
+        for strait in isthmus.straits() {
+            for along in every_metres(&strait, 25.0) {
+                grounds[squares.square_at(along)] = Ground::Ice;
+            }
+        }
         let waters = waters(squares, &grounds);
         for road in isthmus.roads() {
             for along in every_metres(road, 25.0) {
@@ -114,7 +119,7 @@ fn waters(squares: Squares, grounds: &[Ground]) -> Vec<Option<Water>> {
     let mut waters: Vec<Option<Water>> = (0..grounds.len())
         .map(|square| is_water(square).then_some(Water::Lake))
         .collect();
-    // Whatever hangs together with these is the same water.
+    // Whatever hangs together with these is the same water, also where it only does so at a corner.
     let mut fills = |from: Vec<usize>, water: Water, may: &dyn Fn(usize) -> bool| {
         let mut open = from;
         while let Some(square) = open.pop() {
@@ -122,7 +127,14 @@ fn waters(squares: Squares, grounds: &[Ground]) -> Vec<Option<Water>> {
                 continue;
             }
             waters[square] = Some(water);
-            open.extend(squares.around(square).into_iter().flatten());
+            let middle = squares.middle_of(square);
+            open.extend((0..8).map(|way| {
+                let (sin, cos) = (way as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                squares.square_at(Point {
+                    east: middle.east + sin.round() * 100.0,
+                    north: middle.north + cos.round() * 100.0,
+                })
+            }));
         }
     };
     let in_the_middle = [at(76_000, 68_000), at(100_500, 71_000)];

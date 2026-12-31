@@ -23,14 +23,14 @@
         { "name": "Terijoki", "place": [75600, 17200], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
         { "name": "Vammelsuu", "place": [68000, 17900], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
         { "name": "Inoniemi", "place": [60200, 13400], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
-        { "name": "Vammeljärvi", "place": [57600, 25300], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Vammeljärvi", "place": [57850, 25050], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
         { "name": "Uusikirkko", "place": [51000, 30600], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
         { "name": "Halila", "place": [44000, 33400], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
         { "name": "Karjalainen", "place": [36300, 26200], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
         { "name": "Pihkala", "place": [37700, 37900], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
         { "name": "Koivisto", "place": [16300, 34900], "feature": "Village", "is_major": true, "belongs_to": "Finns" },
         { "name": "Rautanen", "place": [28200, 42900], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns" },
-        { "name": "Makslahti station", "place": [19400, 43000], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Makslahti station", "place": [19350, 42750], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "Johannes station", "place": [18300, 54400], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
         { "name": "Beloostrov", "place": [95000, 11500], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
       ],
@@ -71,7 +71,7 @@
         { "name": "Joutselkä", "place": [83000, 25300], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
         { "name": "Raivola", "place": [70200, 23600], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
         { "name": "Mustamäki", "place": [63800, 28000], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
-        { "name": "Kanneljärvi", "place": [60600, 34500], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Kanneljärvi", "place": [60550, 34350], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
         { "name": "Lounatjoki", "place": [57300, 40700], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
         { "name": "Perkjärvi", "place": [57900, 46700], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns" },
         { "name": "Perkjärvi station", "place": [53200, 47700], "feature": "Village", "is_major": false, "belongs_to": "Finns" },
@@ -117,11 +117,11 @@
       "tank_guns": 0,
       "points": [
         { "name": "Muolaa station", "place": [53600, 62800], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns" },
-        { "name": "Heinjoki station", "place": [47400, 76300], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
+        { "name": "Heinjoki station", "place": [47350, 76150], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
         { "name": "Viipuri", "place": [23800, 73300], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" }
       ],
       "covering": null,
-      "soviets": null
+      "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
     },
     {
       "name": "11th Division",

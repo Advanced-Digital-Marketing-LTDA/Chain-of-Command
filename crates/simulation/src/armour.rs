@@ -15,7 +15,7 @@ use crate::tank_gun::{AGAINST_ANY_TANK, stops_at};
 use crate::terrain::{Mover, Point};
 use crate::trace::{EventId, Move, Shape, Thing, What, Who};
 use crate::unit_battle::hits;
-use crate::{Carrier, Dispatches, PLATOONS, Place, Side, Task};
+use crate::{Carrier, Dispatches, PLATOONS, Place, SeededRandom, Side, Task};
 
 /// Finnish tanks that move and fight as one, under the Orders of the Division General.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -26,6 +26,10 @@ pub struct TankCompany {
     pub(crate) way: Vec<Point>,
     pub(crate) dispatches: Dispatches,
 }
+
+/// The chance for each tank to break down on a kilometre of a march. The tanks of the time went a few
+/// hundred kilometres between repairs, and half of all that the Soviets lost in this war broke down.
+const BREAKS_DOWN_ON_A_KM: f32 = 0.003;
 
 impl TankCompany {
     pub fn tanks(&self) -> usize {
@@ -57,6 +61,14 @@ struct Volley {
     at: Who,
     stopped: usize,
     fired: EventId,
+}
+
+/// How many of these tanks break down on so many metres of a march.
+fn break_down(tanks: usize, driven: f32, random: &mut SeededRandom) -> usize {
+    if tanks == 0 || driven <= 0.0 {
+        return 0;
+    }
+    hits(tanks as f32, driven / 1_000.0 * BREAKS_DOWN_ON_A_KM, random)
 }
 
 impl Sector {
@@ -210,7 +222,34 @@ impl Sector {
             }
             let seconds = seconds * FASTER_ALONE * self.holders.haste(Side::Finns, its.at);
             let its = &mut self.tank_companies[company];
+            let from = its.at;
             its.at = advance(self.land, its.at, &mut its.way, Mover::Foot, seconds);
+            let driven = from.distance(its.at);
+            self.finnish_tanks_break_down(company, driven);
+        }
+    }
+
+    fn finnish_tanks_break_down(&mut self, company: usize, driven: f32) {
+        let tanks = self.tank_companies[company].tanks;
+        let broken = break_down(tanks, driven, &mut self.random);
+        if broken > 0 {
+            let because = self.trace.why(Thing::Post(Who::Tanks(company)));
+            let id = self.happens(Who::Tanks(company), What::TanksBreakDown(broken), because);
+            self.tank_company_loses(company, broken, &[id]);
+        }
+    }
+
+    /// Tanks of this group that break down on this many metres go back to where the others wait, and come
+    /// again with a new group once they are repaired.
+    pub(crate) fn soviet_tanks_break_down(&mut self, group: usize, driven: f32) {
+        let its = &mut self.army.groups[group];
+        let broken = break_down(its.tanks, driven, &mut self.random);
+        if broken > 0 {
+            its.tanks -= broken;
+            self.army.tanks_behind += broken;
+            let because = self.trace.why(Thing::Post(Who::Soviets(group)));
+            let id = self.happens(Who::Soviets(group), What::TanksBreakDown(broken), because);
+            self.group_fares(group, &[id]);
         }
     }
 
@@ -366,7 +405,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::SeededRandom;
     use crate::day::NOON;
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};

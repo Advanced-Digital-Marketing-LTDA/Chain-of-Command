@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn houses_stand_in_the_village_and_beside_the_road() {
-        let houses = Land::summa().setting().ground.houses();
+        let houses = Land::summa().setting().ground.houses(Place::default(), 7_000);
         assert!((20..60).contains(&houses.len()), "{}", houses.len());
         for (index, house) in houses.iter().enumerate() {
             assert_eq!(Land::summa().ground.exactly(*house), Ground::Village);

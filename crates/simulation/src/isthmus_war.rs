@@ -31,7 +31,7 @@ const FINNISH_LEADERS: f32 = 0.6;
 const SOVIET_LEADERS: f32 = 0.3;
 const FINNISH_SHELLS_A_DAY: usize = 1_200;
 const FINNISH_TRUCKS: usize = 36;
-const SOVIET_TRUCKS: usize = 12;
+const SOVIET_TRUCKS: usize = 36;
 
 #[derive(Debug, Deserialize)]
 struct War {
@@ -53,7 +53,7 @@ struct Division {
     tank_guns: usize,
     points: Vec<StrategicPoint>,
     covering: Option<Covering>,
-    soviets: Option<Attackers>,
+    soviets: Attackers,
 }
 
 /// A piece of the line by its name, or what is of it between these metres east.
@@ -83,7 +83,8 @@ struct Covering {
 
 #[derive(Debug, Deserialize)]
 struct Attackers {
-    commander: Commander,
+    /// Nobody, where the division is still a reserve.
+    commander: Option<Commander>,
     /// The generals under them.
     divisions: Vec<Commander>,
     men: usize,
@@ -207,7 +208,7 @@ impl Division {
             points: self.points,
             front,
             finns,
-            soviets: self.soviets.map_or_else(Soviets::nobody, Attackers::forces),
+            soviets: self.soviets.forces(),
             name: self.name,
         }
     }
@@ -234,14 +235,17 @@ impl Attackers {
             tanks: self.tanks,
             guns: self.bases[0],
             bases: self.bases,
-            commander: Some(self.commander),
+            commander: self.commander,
             divisions: self.divisions,
             leaders_skill: SOVIET_LEADERS.into(),
             shells_a_day: self.shells_a_day,
             men_to_feed: (first_echelon as f32 * FED_FOR_EACH) as usize,
             tanks_to_fuel: self.tanks,
-            trucks: SOVIET_TRUCKS,
-            ..Soviets::nobody()
+            trucks: if self.men > 0 { SOVIET_TRUCKS } else { 0 },
+            gives_up_below: 0,
+            groups_at_each_major_point: 0,
+            more_tanks_the_first_night: 0.0,
+            tanks_a_night: 0.0,
         }
     }
 }
@@ -271,5 +275,25 @@ impl Land {
                 .collect()
         });
         &DIVISIONS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terrain::Mover;
+
+    #[test]
+    fn debug_ways() {
+        let c = crate::country::Country::get();
+        for (e, n) in [(91_000, 71_500), (114_500, 67_000)] {
+            for row in 0..30 {
+                let line: String = (0..60).map(|k| {
+                    let s = c.squares.square_at(Point { east: (e + k * 100 + 50) as f32, north: (n - row * 100 + 50) as f32 });
+                    match (c.waters[s], c.grounds[s] == crate::Ground::Road) { (Some(w), true) => format!("{w:?}").chars().next().unwrap(), (Some(w), _) => format!("{w:?}").to_lowercase().chars().next().unwrap(), (_, true) => '+', _ => '.' }
+                }).collect();
+                println!("{} {line}", n - row * 100);
+            }
+        }
     }
 }

@@ -71,6 +71,10 @@ struct ByHand {
     /// Between Finland and the Soviet Union.
     border: Vec<Place>,
     trenches: Vec<PieceOfLine>,
+    /// Those that lead from the traced roads to the Strategic Points and to where the Soviets come from.
+    roads: Vec<Vec<Place>>,
+    /// Water that is too narrow to be seen on the maps at this size, but that nobody wades through.
+    straits: Vec<Vec<Place>>,
 }
 
 /// A bunker whose place is known.
@@ -196,9 +200,12 @@ impl Isthmus {
         Self {
             covers: Covers::packed(),
             heights: Heights::packed(),
-            roads: Lines::new(with_summas(&summa.roads, lines(&traced.roads))),
+            roads: Lines::new(with_summas(
+                &summa.roads,
+                lines(&[traced.roads, by_hand.roads.clone()].concat()),
+            )),
             railways: Lines::new(lines(&traced.railways)),
-            rivers: Lines::new(lines(&traced.rivers)),
+            rivers: Lines::new(lines(&[traced.rivers, by_hand.straits.clone()].concat())),
             trenches: Lines::new(with_summas(&summa.trenches, pieces)),
             houses: Places::new(traced.houses.iter().map(|at| (*at).into()).collect()),
             bunkers,
@@ -236,6 +243,11 @@ impl Isthmus {
     /// Every road, from corner to corner.
     pub(crate) fn roads(&self) -> &[Vec<Point>] {
         self.roads.all()
+    }
+
+    pub(crate) fn straits(&self) -> impl Iterator<Item = Vec<Point>> {
+        let straits = self.by_hand.straits.iter();
+        straits.map(|line| line.iter().copied().map(Point::from).collect())
     }
 
     /// Whether a road is this close, up to 60 metres.

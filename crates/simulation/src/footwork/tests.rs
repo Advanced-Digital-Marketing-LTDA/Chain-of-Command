@@ -205,7 +205,7 @@ fn everyone_goes_around_houses_and_trunks() {
     let trunks = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0);
     let trunks: Vec<_> = trunks.map(|it| (it, TRUNK)).collect();
     assert!(trunks.len() > 20);
-    let houses = houses_on(ground()).iter().map(|it| (*it, HOUSE));
+    let houses = ground().houses(Place::default(), 7_000).into_iter().map(|it| (it, HOUSE));
     for (thing, within) in houses.chain(trunks) {
         for way in 0..8 {
             let bearing = way as f32 * 0.785;
@@ -261,7 +261,7 @@ fn men_hide_in_the_nearest_hole_or_behind_a_trunk() {
         assert!(trunks_near(ground(), trunk, 0.05).next().is_some());
     }
     // Next to a house he is at one of its corners.
-    let house = houses_on(ground())[0];
+    let house = ground().houses(Place::default(), 7_000)[0];
     let beside_it = beside(house, NORTH, -3.5, 3.0);
     let (corner, stance) = cover_near(ground(), beside_it, NORTH, 1.0, &[], 0.5).expect("a corner");
     assert_eq!(stance, Stance::Kneels);

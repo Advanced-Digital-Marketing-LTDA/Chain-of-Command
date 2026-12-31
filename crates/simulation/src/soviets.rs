@@ -36,7 +36,7 @@ pub struct Group {
     /// The rest of the way, with the next point last.
     way: Vec<Point>,
     pub(crate) gathers_at: Point,
-    crosses_at: Point,
+    pub(crate) crosses_at: Point,
     /// What its commander wants it to do.
     pub(crate) aim: Aim,
     /// Which groups it goes with, and its place among them.
@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(group.stores.goods, Goods::kept_by(100, 2));
         assert_eq!(others.stores.goods, Goods::default());
         group.aim.target = Land::summa().ground.towns[0];
-        let tanks = group.sends_its_tanks_on().unwrap();
+        let tanks = group.sends_its_tanks_on(0).unwrap();
         assert_eq!(tanks.stores.goods, Goods::kept_by(0, 2));
         assert_eq!(group.stores.goods, Goods::kept_by(100, 0));
     }

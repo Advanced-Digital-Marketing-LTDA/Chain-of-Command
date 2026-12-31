@@ -35,6 +35,13 @@ const WORTH_A_NEW_PLAN: f32 = 165.0;
 /// Every kilometre to the side counts like this many more Finns.
 const EVERY_KILOMETRE: f32 = 35.0;
 const EVERY_KILOMETRE_OF_DETOUR: f32 = 55.0;
+/// So does every kilometre that they have to march before they are this close to the front, in metres.
+const CLOSE_TO_THE_LINE: f32 = 5_000.0;
+/// Every detachment that is already on its way to a point before the main line counts like this many
+/// Finns there.
+const EVERY_OTHER_DETACHMENT: f32 = 60.0;
+/// Scouts go no further than this from what the Soviets hold, in metres.
+const SCOUTS_GO: f32 = 8_000.0;
 /// They attack only with this many men for every Finn they expect, and never with fewer than this.
 const MEN_FOR_EACH_FINN: f32 = 1.5;
 const FEWEST_TO_ATTACK: usize = 500;
@@ -108,6 +115,9 @@ pub(crate) struct Target {
     pub place: Place,
     /// The others are where the supplies of the Finns come through.
     pub is_major: bool,
+    /// Whether it lies before the main line. Until all of those are taken, each detachment goes for
+    /// whatever is closest to it.
+    pub is_covered: bool,
     crossings: Vec<usize>,
 }
 
@@ -120,12 +130,13 @@ pub(crate) struct Aim {
 
 fn own_points(land: Land) -> impl Iterator<Item = &'static StrategicPoint> {
     let all = land.setting().points.iter();
-    all.filter(|point| point.belongs_to == Side::Soviets && matters(point))
+    all.filter(move |point| point.belongs_to == Side::Soviets && matters(land, point))
 }
 
-/// Whether losing this point loses the battle or a part of the supplies.
-pub(crate) fn matters(point: &StrategicPoint) -> bool {
-    point.is_major || point.brings_supplies()
+/// Whether losing this point loses the battle or a part of the supplies, or whether it is on the way to
+/// the main line.
+pub(crate) fn matters(land: Land, point: &StrategicPoint) -> bool {
+    point.is_major || point.brings_supplies() || land.is_covered(point)
 }
 
 /// How much harder than usual the ground in front of this part of the front makes an attack, and the
@@ -184,8 +195,9 @@ impl Commander {
     /// Before dawn, scouts go up to each part of the front and count. Not all of them come back.
     pub fn scouts_report(&mut self, now: u64, finns: &[(Point, usize)], random: &mut SeededRandom) {
         for part in 0..self.land.front.parts.len() {
-            if random.chance(SCOUTS_COME_BACK) {
-                let from = Sender::Runner(self.away_from_the_base(middle_of(self.land, part)));
+            let away = self.away_from_the_base(middle_of(self.land, part));
+            if away <= SCOUTS_GO && random.chance(SCOUTS_COME_BACK) {
+                let from = Sender::Runner(away);
                 self.counts(now, from, part, finns, random);
             }
         }
@@ -301,7 +313,9 @@ impl Commander {
             let crosses_at = middle_of(self.land, part);
             let aside = from.map_or(0.0, |from| self.kilometres_aside(from, crosses_at));
             let detour = self.kilometres_aside(crosses_at, target.place.into());
+            let march = from.map_or(0.0, |from| from.distance(crosses_at) - CLOSE_TO_THE_LINE);
             let hard = self.resistance(part, now)
+                + march.max(0.0) / 1_000.0 * EVERY_KILOMETRE
                 + aside * EVERY_KILOMETRE
                 + detour * EVERY_KILOMETRE_OF_DETOUR
                 + random.between(0.0, MISJUDGES * self.mastery.misjudges());
@@ -314,7 +328,9 @@ impl Commander {
             }
         }
         // Whatever isn't behind the front is gone for directly.
-        weakest.unwrap_or((Aim::directly(target.place), 0.0))
+        let away = from.map_or(0.0, |from| from.distance(target.place.into()));
+        let directly = Aim::directly(target.place);
+        weakest.unwrap_or((directly, away / 1_000.0 * EVERY_KILOMETRE))
     }
 
     /// The target that looks easiest from everything they have been told.
@@ -330,6 +346,29 @@ impl Commander {
             .collect();
         ranked.sort_by(|(_, a), (_, b)| a.total_cmp(b));
         ranked[0].0
+    }
+
+    /// What a detachment here goes for while there is still something to take before the main line.
+    /// `sent` says where the others go.
+    pub fn advances_on<'a>(
+        &self,
+        targets: &'a [Target],
+        sent: &[Place],
+        from: Point,
+        now: u64,
+        random: &mut SeededRandom,
+    ) -> &'a Target {
+        let hard = |target: &Target| {
+            let others = sent.iter().filter(|it| **it == target.place).count();
+            others as f32 * EVERY_OTHER_DETACHMENT
+        };
+        let wanted = targets.iter().filter(|it| it.is_major || it.is_covered);
+        let wanted = wanted.map(|target| {
+            let (_, march) = self.weakest(target, Some(from), now, random);
+            (target, march + hard(target))
+        });
+        let easiest = wanted.min_by(|(_, a), (_, b)| a.total_cmp(b));
+        easiest.expect("something is left to take").0
     }
 
     pub fn aims(
@@ -355,7 +394,9 @@ impl Commander {
         let part = (0..self.land.front.parts.len())
             .find(|part| middle_of(self.land, *part) == aim.crosses_at);
         let hard = part.map_or(0.0, |part| self.resistance(part, now));
-        let majors = targets.iter().filter(|target| target.is_major);
+        let majors = targets
+            .iter()
+            .filter(|target| target.is_major || target.is_covered);
         let easiest = majors
             .map(|target| self.weakest(target, Some(from), now, random))
             .min_by(|(_, a), (_, b)| a.total_cmp(b));
@@ -403,10 +444,11 @@ impl Aim {
 pub(crate) fn targets(holders: &Holders) -> Vec<Target> {
     let wanted = holders
         .each()
-        .filter(|(point, holder)| *holder == Side::Finns && matters(point));
+        .filter(|(point, holder)| *holder == Side::Finns && matters(holders.land(), point));
     let target = |(point, _): (&StrategicPoint, Side)| Target {
         place: point.place,
         is_major: point.is_major,
+        is_covered: holders.land().is_covered(point),
         crossings: match point.belongs_to {
             Side::Finns => holders.land().crossings_to(point.place),
             // Behind their own front.

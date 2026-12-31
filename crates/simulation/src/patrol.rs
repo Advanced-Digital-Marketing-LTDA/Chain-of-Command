@@ -281,13 +281,18 @@ mod tests {
         assert_eq!(patrol.doing, Doing::ComingBack);
     }
 
+    /// Midnight or noon.
+    fn at(dark: bool) -> u64 {
+        if dark { 0 } else { crate::day::DAY / 2 }
+    }
+
     /// How many of 4,000 Patrols are caught in a minute, and how many of those are lost.
     fn caught(nearest: f32, dark: bool, hides: f32) -> (usize, usize) {
         let random = &mut SeededRandom::new(1);
         let (mut caught, mut lost) = (0, 0);
         for _ in 0..4_000 {
             let mut patrol = on_its_way();
-            patrol.may_be_caught(nearest, dark, hides, HOME, random);
+            patrol.may_be_caught(nearest, at(dark), hides, HOME, random);
             match patrol.men() {
                 MEN => assert_eq!(patrol.doing, Doing::OnTheWay),
                 0 => {
@@ -358,13 +363,13 @@ mod tests {
         let mut fallen = [0, 0];
         for _ in 0..500 {
             let mut patrol = Patrol::new(Land::summa(), company, to, 0);
-            assert_eq!(patrol.raids(250.0, false, company, random), None);
-            assert_eq!(patrol.raids(251.0, true, company, random), None);
+            assert_eq!(patrol.raids(250.0, at(false), company, random), None);
+            assert_eq!(patrol.raids(251.0, at(true), company, random), None);
             assert!(!patrol.has_raided());
-            fallen[0] += patrol.raids(250.0, true, company, random).unwrap();
+            fallen[0] += patrol.raids(250.0, at(true), company, random).unwrap();
             fallen[1] += MEN - patrol.men();
             assert!(patrol.has_raided() && patrol.doing == Doing::ComingBack);
-            assert_eq!(patrol.raids(100.0, true, company, random), None);
+            assert_eq!(patrol.raids(100.0, at(true), company, random), None);
         }
         assert!((1_600..1_900).contains(&fallen[0]), "{fallen:?}");
         assert!((430..570).contains(&fallen[1]), "{fallen:?}");

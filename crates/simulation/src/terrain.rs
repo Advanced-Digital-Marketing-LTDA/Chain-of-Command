@@ -130,6 +130,8 @@ struct Known {
 pub(crate) const SQUARE: i32 = 100;
 /// Whoever looks for a way looks this far around the straight one first, and then further.
 const LOOKS_AROUND: usize = 30;
+/// If there is no way there, they look this many times as far around it, and no further.
+const WIDER: usize = 4;
 /// Neighbouring platoons stand this far apart.
 const BETWEEN_PLATOONS: f32 = 125.0;
 /// A company goes into prepared trenches if they are this close to where it was sent.
@@ -712,8 +714,8 @@ impl Terrain {
         }
         // Almost every way is close to the straight one.
         let straight = squares.window(start, goal, 0);
-        let mut around = LOOKS_AROUND.max(straight.squares().div_ceil(2));
-        loop {
+        let around = LOOKS_AROUND.max(straight.squares().div_ceil(2));
+        for around in [around, around * WIDER] {
             let window = squares.window(start, goal, around);
             let way = self.way_within(window, (start, goal), &grounds, &is_avoided);
             if let Some(squares_on_it) = way {
@@ -723,8 +725,37 @@ impl Terrain {
             if window.is_all_of(squares) {
                 return None;
             }
-            around *= 4;
         }
+        // Nobody marches around half the country.
+        None
+    }
+
+    /// Every square whose middle is this close to one of these points.
+    pub(crate) fn squares_near(&self, points: &[Point], metres: f32) -> SomeSquares {
+        let squares = self.known.squares;
+        let mut near = SomeSquares(vec![0; squares.count().div_ceil(64)]);
+        let reach = (metres / SQUARE as f32).ceil() as i32;
+        for point in points {
+            for (column, row) in
+                (-reach..=reach).flat_map(|it| (-reach..=reach).map(move |row| (it, row)))
+            {
+                let there = Point {
+                    east: point.east + (column * SQUARE) as f32,
+                    north: point.north + (row * SQUARE) as f32,
+                };
+                let square = squares.square_at(there);
+                if squares.middle_of(square).distance(*point) <= metres {
+                    near.0[square / 64] |= 1 << (square % 64);
+                }
+            }
+        }
+        near
+    }
+
+    /// Whether the middle of the square that this is in belongs to those.
+    pub(crate) fn is_in_one_of(&self, point: Point, squares: &SomeSquares) -> bool {
+        let square = self.known.squares.square_at(point);
+        squares.0[square / 64] >> (square % 64) & 1 == 1
     }
 
     /// How long it takes into this square from the one beside it and from the one across a corner, in
@@ -774,6 +805,15 @@ impl Terrain {
                 let Some(step) = self.step_into(on_the_map, steps) else {
                     continue;
                 };
+                // Nobody slips through where two squares of water touch at their corners.
+                if is_across
+                    && window.beside_both(square, next).into_iter().all(|it| {
+                        let it = window.on_the_map(squares, it);
+                        self.water_in(it).is_some() && self.step_into(it, steps).is_none()
+                    })
+                {
+                    continue;
+                }
                 let there = so_far + step[usize::from(is_across)];
                 if there < cost[next] && !is_avoided(squares.middle_of(on_the_map)) {
                     cost[next] = there;
@@ -996,6 +1036,9 @@ impl Squares {
     }
 }
 
+/// Some of the squares of a map, with a bit for each square there is.
+pub(crate) struct SomeSquares(Vec<u64>);
+
 /// A part of the map in which someone looks for a way.
 #[derive(Clone, Copy, Debug)]
 struct Window {
@@ -1053,6 +1096,15 @@ impl Window {
             .map(move |(right, up)| {
                 (up * self.columns + right, right != column && up != row)
             })
+    }
+
+    /// The two squares that are beside both of these, which lie across a corner from each other.
+    fn beside_both(self, one: usize, other: usize) -> [usize; 2] {
+        let (column, row) = (|it: usize| it % self.columns, |it: usize| it / self.columns);
+        [
+            row(one) * self.columns + column(other),
+            row(other) * self.columns + column(one),
+        ]
     }
 
     /// The fewest steps from one square to another, beside each other and across corners.
@@ -1125,6 +1177,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::Land;
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 2_000, ..Default::default() })]

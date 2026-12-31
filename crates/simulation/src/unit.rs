@@ -89,6 +89,9 @@ pub struct Unit {
     pub(crate) men_here: usize,
     /// An Order to withdraw that its commander hasn't acted on yet.
     withdraws_to: Option<(Place, u64)>,
+    /// Where it makes its next stands, if it covers the ground before the main line. The last one is
+    /// behind it.
+    pub(crate) stands: Vec<Place>,
     dispatches: Dispatches,
     /// One for the start of the day, and then one for each Report.
     whereabouts: Vec<Whereabouts>,
@@ -161,6 +164,7 @@ impl Unit {
             posts,
             men_here: MEN,
             withdraws_to: None,
+            stands: Vec::new(),
             dispatches: Dispatches::new(land, random.next_u64(), Task::Defend(place), MEN),
             whereabouts: vec![start],
             radio_breaks_at: random.pick(1..=RADIO_LASTS_UP_TO),
@@ -982,6 +986,10 @@ impl Unit {
         {
             return false;
         }
+        if self.is_covering() {
+            self.leaves_its_stand(now);
+            return false;
+        }
         let ordered = self.withdraws_to.take();
         let place = ordered.map_or_else(
             || {
@@ -991,14 +999,29 @@ impl Unit {
             },
             |(place, _)| place,
         );
-        self.goes_to(place, Stance::Withdrawing, now);
-        for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
-            platoon.breaks_off(now);
-        }
+        self.goes_back_to(place, now);
         if ordered.is_none() {
             self.disobeyed_at = Some(now);
         }
         ordered.is_none()
+    }
+
+    fn goes_back_to(&mut self, place: Place, now: u64) {
+        self.goes_to(place, Stance::Withdrawing, now);
+        for platoon in self.platoons.iter_mut().filter(|it| !it.by_hand) {
+            platoon.breaks_off(now);
+        }
+    }
+
+    /// Goes back to where it makes its next stand, as its Corps General has told it to. Whoever goes back
+    /// to the last one belongs to the division from then on.
+    pub(crate) fn leaves_its_stand(&mut self, now: u64) {
+        let next = self.stands.remove(0);
+        self.goes_back_to(next, now);
+    }
+
+    pub(crate) fn is_on_the_way_back(&self) -> bool {
+        self.stance == Stance::Withdrawing
     }
 
     /// Whether everyone who is left has just stopped where they were sent. A platoon that was thrown
@@ -1127,7 +1150,6 @@ mod tests {
     use super::*;
     use crate::Good;
     use crate::Sector;
-    use crate::Terrain;
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -1178,15 +1200,15 @@ mod tests {
             let mut unit = Sector::new(1).units()[1].clone();
             unit.stance = stance;
             let post = unit.platoons[1].at;
-            unit.throws_back(1, 800.0);
+            unit.throws_back(1, 800.0, 0);
             assert!(unit.platoons[1].gets_away() && !unit.platoons[1].can_attack());
             while unit.platoons[1].is_on_the_way() {
-                assert!(unit.rests(1, Land::summa().finns.general.skill).is_empty());
+                assert!(unit.rests(0, 1, Land::summa().finns.general.skill).is_empty());
                 unit.platoons[1].moves(60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
-            unit.rests(1, Land::summa().finns.general.skill);
+            unit.rests(0, 1, Land::summa().finns.general.skill);
             assert!(!unit.platoons[1].is_beaten);
             assert_eq!(unit.platoons[1].goes_to() == post, returns);
         }
@@ -1231,7 +1253,7 @@ mod tests {
                 }
                 for at in wrong {
                     let at = Point::from(at);
-                    assert_eq!(Terrain::inside(at), at);
+                    assert_eq!(Land::summa().ground.within(at), at);
                 }
             }
         }

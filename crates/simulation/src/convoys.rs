@@ -27,6 +27,8 @@ const UNLOADS_WITHIN: f32 = 500.0;
 /// A truck doesn't set out with less than this, unless someone runs short.
 const WORTH_A_TRIP: f32 = 400.0;
 
+/// Once there is no way to someone, or not enough fuel for it, the Staff looks for one again after this long.
+const LOOKS_AGAIN_AFTER: u64 = HOUR;
 /// Trucks keep this far away from enemies that their Staff knows of.
 const AVOIDS_WITHIN: f32 = 300.0;
 /// Enemies this close can stop one, with this chance for every minute.
@@ -48,8 +50,8 @@ const WRITES_EVERY: u64 = 6 * HOUR;
 const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
 /// Fire rations for each man that come each midnight.
 const FIRE_RATIONS_A_DAY: f32 = 2.0;
-/// Fuel for the trucks of a side that comes each midnight, in kg.
-const FUEL_FOR_TRUCKS: f32 = 600.0;
+/// Fuel for each truck that comes each midnight, in kg.
+const FUEL_FOR_A_TRUCK: f32 = 100.0;
 
 /// Where the goods of a side come in.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,6 +78,14 @@ enum Doing {
     Driving,
     Unloading(u64),
     Returning,
+}
+
+/// Someone whom no truck could get to and back when the Staff last looked.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct NoWay {
+    side: Side,
+    to: To,
+    until: u64,
 }
 
 /// A truck with its cargo.
@@ -243,6 +253,8 @@ pub(crate) struct Convoys {
     priorities: Vec<Priority>,
     /// The companies that no truck could reach the last time that one was to go there.
     cut_off: Vec<bool>,
+    /// The Staff doesn't look for a way to these again yet.
+    no_way: Vec<NoWay>,
     /// What the Soviet guns have beside them, in kg.
     soviet_shells: f32,
     /// For how long trucks of the Finns have been held up on each road.
@@ -270,7 +282,7 @@ fn a_day_for(land: Land, side: Side) -> Goods {
             (goods, land.soviets.shells_a_day)
         }
     };
-    goods[Good::Fuel] += FUEL_FOR_TRUCKS;
+    goods[Good::Fuel] += trucks_of(land, side) as f32 * FUEL_FOR_A_TRUCK;
     goods[Good::Shells] = shells * A_SHELL_WEIGHS;
     goods
 }
@@ -326,6 +338,7 @@ impl Convoys {
             depots,
             priorities: vec![Priority::default(); companies],
             cut_off: vec![false; companies],
+            no_way: Vec::new(),
             soviet_shells: land.soviets.shells_a_day * A_SHELL_WEIGHS,
             held_up: vec![0; land.ground.roads.len()],
             losses: Vec::new(),
@@ -597,10 +610,11 @@ impl Sector {
     /// The way to someone past every enemy that the Staff knows of, with the next point last. A truck
     /// stops as soon as it is close enough.
     fn way_for_a_truck(&self, side: Side, from: Point, to: Point) -> Option<Vec<Point>> {
-        let enemies = self.enemies_known_to(side);
+        let ground = &self.land.ground;
+        let enemies = ground.squares_near(&self.enemies_known_to(side), AVOIDS_WITHIN);
         let is_avoided = |at: Point| {
             let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
-            !is_an_end && enemies.iter().any(|it| it.distance(at) <= AVOIDS_WITHIN)
+            !is_an_end && ground.is_in_one_of(at, &enemies)
         };
         let way = self
             .land
@@ -638,11 +652,11 @@ impl Sector {
             return;
         };
         truck.depot = depot;
-        let enemies = self.enemies_known_to(truck.side);
+        let ground = &self.land.ground;
+        let enemies = ground.squares_near(&self.enemies_known_to(truck.side), AVOIDS_WITHIN);
         let (from, to) = (truck.at, self.convoys.depots[depot].at);
         let is_avoided = |at: Point| {
-            at.distance(from) > AVOIDS_WITHIN
-                && enemies.iter().any(|it| it.distance(at) <= AVOIDS_WITHIN)
+            at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies)
         };
         if let Some(mut way) = self
             .land
@@ -714,6 +728,8 @@ impl Sector {
     /// Every minute: trucks set out, and enemies close to them may stop them.
     pub(crate) fn runs_the_convoys(&mut self) {
         self.trucks_are_attacked();
+        let now = self.steps;
+        self.convoys.no_way.retain(|it| now < it.until);
         for side in [Side::Finns, Side::Soviets] {
             self.sends_trucks(side);
         }
@@ -798,7 +814,19 @@ impl Sector {
             if load < 1.0 || load < WORTH_A_TRIP && shortage <= 1.0 - RUNS_SHORT_BELOW {
                 continue;
             }
+            let had_no_way = |it: &NoWay| (it.side, it.to) == (side, need.to);
+            if self.convoys.no_way.iter().any(had_no_way) {
+                continue;
+            }
             let way = self.way_for_a_truck(side, depot.at, need.at);
+            let looks_again = NoWay {
+                side,
+                to: need.to,
+                until: self.steps + LOOKS_AGAIN_AFTER,
+            };
+            if way.is_none() {
+                self.convoys.no_way.push(looks_again);
+            }
             if let (To::Unit(unit), Side::Finns) = (need.to, side) {
                 self.convoys.cut_off[unit] = way.is_none();
                 self.is_cut_off_from_supply(unit, way.is_none());
@@ -811,6 +839,7 @@ impl Sector {
             let burns = 2.0 * metres / 1_000.0 * BURNS_A_KM;
             if depot.goods[Good::Fuel] - goods[Good::Fuel] < burns {
                 // It may be enough for someone closer.
+                self.convoys.no_way.push(looks_again);
                 continue;
             }
             let depot = &mut self.convoys.depots[self.convoys.trucks[truck].depot];
@@ -1505,7 +1534,7 @@ mod tests {
         let near =
             Land::summa()
                 .ground
-                .stretches_near(0, &[bend], Land::summa().front.main_line, 300.0);
+                .stretches_near(0, &[bend], |at| Land::summa().is_behind_the_line(at), 300.0);
         // It passes within 300 m of it for 600 m, in pieces of 50 m.
         assert!((9..=12).contains(&near.len()), "{}", near.len());
         assert!(
@@ -1521,13 +1550,13 @@ mod tests {
         assert!(
             Land::summa()
                 .ground
-                .stretches_near(0, &[in_front], Land::summa().front.main_line, 300.0)
+                .stretches_near(0, &[in_front], |at| Land::summa().is_behind_the_line(at), 300.0)
                 .is_empty()
         );
         assert!(
             Land::summa()
                 .ground
-                .stretches_near(0, &[], Land::summa().front.main_line, 300.0)
+                .stretches_near(0, &[], |at| Land::summa().is_behind_the_line(at), 300.0)
                 .is_empty()
         );
     }

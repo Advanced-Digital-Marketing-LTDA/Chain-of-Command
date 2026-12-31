@@ -196,6 +196,8 @@ pub enum What {
     TankGunFires,
     TankGunIsLost,
     TanksShell(Who),
+    /// So many of its tanks stay behind on a march, because something on them broke.
+    TanksBreakDown(usize),
     /// Tanks fire at tanks of the other side.
     TanksFireAt(Who),
     SovietGunsFire,

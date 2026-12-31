@@ -103,6 +103,7 @@ fn matter(what: What) -> &'static str {
         | What::GunsFire(_)
         | What::TankGunFires
         | What::TankGunIsLost
+        | What::TanksBreakDown(_)
         | What::TanksShell(_)
         | What::TanksFireAt(_)
         | What::SovietGunsFire
@@ -389,6 +390,7 @@ fn words(what: What) -> String {
         What::PatrolIsCaught(lost) => format!("its Patrol is caught and loses {}", men(lost)),
         What::GunsFire(_) => "the Finnish guns fire at the ground {place}".into(),
         What::TankGunFires => "its anti-tank gun fires".into(),
+        What::TanksBreakDown(number) => format!("{number} of its tanks break down"),
         What::TankGunIsLost => "the anti-tank gun is lost".into(),
         What::TanksFireAt(whom) => format!("its tanks fire at those of the {}", name(whom)),
         What::TanksShell(whom) => format!("its tanks shell the {}", name(whom)),

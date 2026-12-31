@@ -149,7 +149,7 @@
     "tanks_a_night": 6.0,
     "commander": { "name": "Filipp Gorelenko", "leads": "50th Rifle Corps", "skill": 0.4 },
     "leaders_skill": 0.3,
-    "bases": [[1250, 0], [2250, 0], [3250, 0], [4250, 0], [5250, 0], [6250, 0]],
+    "bases": [[1250, 500], [2250, 500], [3250, 500], [4250, 500], [5250, 500], [6250, 500]],
     "guns": [2600, 640],
     "shells_a_day": 1000.0,
     "men_to_feed": 3700,

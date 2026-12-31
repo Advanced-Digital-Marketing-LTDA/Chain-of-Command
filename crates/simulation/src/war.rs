@@ -1868,7 +1868,7 @@ impl War {
     /// Local time after this many steps of this day.
     pub fn unix_time_at(&self, steps: u64) -> i64 {
         if self.day.in_the_sector {
-            crate::day::unix_time(steps)
+            self.dispatches.land().unix_time(steps)
         } else {
             unix_time(self.relations.day, steps)
         }

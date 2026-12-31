@@ -673,6 +673,7 @@ impl Sector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::site::SOUTH;
 
     const PLATOON: Formation = Formation {
         side: Side::Finns,
