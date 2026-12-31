@@ -1888,10 +1888,10 @@ mod tests {
         #[test]
         fn a_squad_keeps_down_from_tanks_and_hunts_a_lone_one(
             middle in quarters(-40, 40), tanks in prop::collection::vec((
-                prop_oneof![Just(HUNTS_WITHIN), Just(HUNTS_WITHIN + 0.25), quarters(-50, 50)], prop::bool::weighted(0.7), state(), prop::bool::weighted(0.3),
-            ), 0..3),
+                prop_oneof![Just(HUNTS_WITHIN), Just(HUNTS_WITHIN + 0.25), quarters(-20, 50)], prop::bool::weighted(0.7), state(), prop::bool::weighted(0.3),
+            ), 0..4),
             infantry in prop::option::weighted(0.8, (prop_oneof![4 => Just(SQUADS_OPEN_FIRE_WITHIN), 1 => Just(SQUADS_OPEN_FIRE_WITHIN - 0.25), 1 => quarters(-20, 90)], rarely())),
-            hunted in prop::option::weighted(0.4, (0..3_usize, any::<bool>())), is_led in rarely(),
+            hunted in prop::option::weighted(0.4, (0..4_usize, any::<bool>())), is_led in rarely(),
         ) {
             let here = Spot::new(middle, LINE);
             let mut man = Fighter::new(Role::Finn(0), here, 0);
