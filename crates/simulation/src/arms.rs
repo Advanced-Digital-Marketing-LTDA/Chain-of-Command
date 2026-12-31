@@ -334,8 +334,9 @@ mod tests {
             0..300_u32,
             0..300_u32,
             0..4_u32,
+            0..=100_u32,
         )
-            .prop_map(|(arm, loaded, loading, rifle, pistol, grenades)| {
+            .prop_map(|(arm, loaded, loading, rifle, pistol, grenades, sight)| {
                 let loaded = arm.magazine() * loaded / 100;
                 Kit {
                     arm,
@@ -343,6 +344,7 @@ mod tests {
                     loading: (arm.magazine() - loaded) * loading / 100,
                     carries: Rounds { rifle, pistol },
                     grenades,
+                    sight: NOTCH * (sight * arm.sights_up_to() / NOTCH / 100).max(1),
                 }
             })
     }
@@ -483,9 +485,10 @@ mod tests {
             prop_assert_eq!((kit.spare(), kit.lacks()), (spare.max(new.spare()), 0));
             prop_assert_eq!(kit.had(), new.loaded + new.spare());
 
-            let grenades = kit.grenades;
+            // His sight stays where he set it.
+            let Kit { grenades, sight, .. } = kit;
             kit.is_supplied();
-            prop_assert_eq!(kit, Kit { grenades, ..new });
+            prop_assert_eq!(kit, Kit { grenades, sight, ..new });
             prop_assert!(new.loaded == new.arm.magazine() && new.loading == 0 && new.grenades == 0);
             prop_assert!(new.spare() > 0);
         }
