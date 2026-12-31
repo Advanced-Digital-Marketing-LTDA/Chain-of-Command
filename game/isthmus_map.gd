@@ -81,6 +81,13 @@ func _init(walk: IsthmusWalk, number: int, names: Array[Dictionary]) -> void:
 	clip_contents = true
 
 
+## Begins with a place in the middle, before any key has moved it.
+func begin_at(at: Vector2) -> void:
+	middle = at
+	_aims = false
+	grab_focus()
+
+
 func look_at(player: Vector2, heading: float) -> void:
 	if not is_visible_in_tree():
 		return

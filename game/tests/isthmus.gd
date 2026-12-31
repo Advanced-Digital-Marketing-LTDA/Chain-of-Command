@@ -218,6 +218,10 @@ func _check_the_keys_on_the_map() -> void:
 	await release_key(KEY_ENTER)
 	check(picked == [aims_at] and not view._big.visible, "and Enter picks the place in its middle")
 	view.walk.halt()
+	await _open_the_map()
+	await press_key(KEY_ENTER)
+	await release_key(KEY_ENTER)
+	check(view._big.visible and not view.walk.is_marching(), "but nothing once the map is opened again, before an arrow key moves it")
 
 
 ## The workers can finish an older picture after a newer one.

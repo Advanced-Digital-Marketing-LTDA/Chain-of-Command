@@ -140,7 +140,8 @@ struct IsthmusWalk {
     /// Pieces that were asked for and haven't come yet.
     awaited: HashSet<(i32, i32)>,
     pieces: VecDeque<Piece>,
-    maps: Vec<(i32, Sheet, Vec<u8>)>,
+    /// The newest picture of each map that hasn't been taken yet.
+    maps: HashMap<i32, (Sheet, Vec<u8>)>,
     /// How many wishes there were for ways and maps.
     wishes: Wish,
     /// The wish that each map's newest picture came from.
@@ -195,7 +196,7 @@ impl IsthmusWalk {
                     let newest = self.newest.entry(map).or_default();
                     if wish > *newest {
                         *newest = wish;
-                        self.maps.push((map, sheet, picture));
+                        self.maps.insert(map, (sheet, picture));
                     }
                 }
                 Ok(Done::Piece(piece)) => self.pieces.push_back(piece),
@@ -221,7 +222,7 @@ impl IsthmusWalk {
             workers: Workers::new(),
             awaited: HashSet::new(),
             pieces: VecDeque::new(),
-            maps: Vec::new(),
+            maps: HashMap::new(),
             wishes: 0,
             newest: HashMap::new(),
             awaited_way: None,
@@ -501,9 +502,7 @@ impl IsthmusWalk {
     fn next_map(&mut self, map: i32) -> VarDictionary {
         self.takes_what_is_done();
         let mut made = VarDictionary::new();
-        if let Some(found) = self.maps.iter().rposition(|done| done.0 == map) {
-            let (_, sheet, picture) = self.maps.swap_remove(found);
-            self.maps.retain(|done| done.0 != map);
+        if let Some((sheet, picture)) = self.maps.remove(&map) {
             made.set("from", on_the_map(sheet.from));
             made.set("metres", sheet.metres);
             made.set(

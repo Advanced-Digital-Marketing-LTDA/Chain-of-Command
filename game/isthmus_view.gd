@@ -182,8 +182,7 @@ func _show_the_big_map(shows: bool) -> void:
 	_big.visible = shows
 	_small.visible = not shows
 	if shows:
-		_big.middle = walk.place()
-		_big.grab_focus()
+		_big.begin_at(walk.place())
 	_hold_the_mouse()
 
 
