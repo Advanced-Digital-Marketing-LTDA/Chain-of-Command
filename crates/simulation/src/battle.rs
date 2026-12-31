@@ -4152,5 +4152,152 @@ mod tests {
                 proptest::prop_assert_eq!(man.spot.z, before.spot.z);
             }
         }
+
+        /// Whoever attacks and is further on already has come closer by just as much, men and tanks alike,
+        /// and only those who are left still come.
+        #[test]
+        fn an_attack_that_has_gone_on_is_closer_and_only_those_who_are_left_come(
+            (seed, closer) in (0..64_u64, 1.0..60.0_f32),
+            (men, tanks) in (1..40_usize, 0..4_usize),
+            (men_lost, tanks_lost) in (0..40_usize, 0..4_usize),
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = attacked(men, tanks, random);
+            battle.step(0, random);
+            let (left, tanks_left) = (men - men_lost.min(men), tanks - tanks_lost.min(tanks));
+            let before = battle.clone();
+            battle.has_gone_on((left, tanks_left), closer);
+            let spots = |battle: &Battle| -> Vec<Spot> {
+                let tanks = battle.tanks.iter().map(|tank| tank.spot);
+                soviets(battle).map(|man| man.spot).chain(tanks).collect()
+            };
+            let (now, all) = (spots(&battle), spots(&before));
+            proptest::prop_assert_eq!(now.len(), left + tanks_left);
+            proptest::prop_assert_eq!(battle.tanks.len(), tanks_left);
+            let stay = all[..left].iter().chain(&all[men..]);
+            for (now, before) in now.iter().zip(stay) {
+                proptest::prop_assert_eq!(*now, Spot::new(before.x, before.z + closer));
+            }
+            let was = soviets(&battle).map(|man| man.was);
+            proptest::prop_assert!(was.chain(battle.tanks.iter().map(|it| it.was)).eq(now));
+            let finns = |battle: &Battle| -> Vec<Spot> {
+                let all = battle.fighters.iter().filter(|man| !man.role.is_soviet());
+                all.map(|man| man.spot).collect()
+            };
+            proptest::prop_assert_eq!(finns(&battle), finns(&before));
+        }
+
+        /// The Platoon Leader goes where the player walks, more slowly if they crouch, and goes through the
+        /// country no faster than the platoon marches.
+        #[test]
+        fn the_platoon_leader_goes_the_way_the_player_walks(
+            seed in 0..64_u64,
+            way in 0.0..std::f32::consts::TAU,
+            march in proptest::option::of(0.5..1.5_f32),
+        ) {
+            let mut battle = quiet_platoon(&mut SeededRandom::new(seed));
+            battle.on_the_way = march.map(pace);
+            battle.walk(Spot::new(way.sin(), way.cos()));
+            let start = battle.leader().spot;
+            let goes = |crouches: bool| {
+                let mut battle = battle.clone();
+                battle.crouches = crouches;
+                battle.move_everyone(0);
+                Spot::new(battle.leader().spot.x - start.x, battle.leader().spot.z - start.z)
+            };
+            let (upright, crouching) = (goes(false), goes(true));
+            let far = |it: Spot| it.distance(Spot::new(0.0, 0.0));
+            let along = |it: Spot| it.x * way.sin() + it.z * way.cos();
+            for it in [upright, crouching] {
+                proptest::prop_assert!((along(it) - far(it)).abs() < 1e-3);
+            }
+            proptest::prop_assert!(0.0 < far(crouching) && far(crouching) < 0.9 * far(upright));
+            if let Some(march) = march {
+                proptest::prop_assert!((far(upright) - pace(march)).abs() < 1e-3);
+            }
+        }
+
+        /// Everyone goes for his own place in the platoon, except for whoever runs or is led away to the
+        /// rear and whoever takes a Report there. The fallen stay where they are, and nobody else takes
+        /// their places.
+        #[test]
+        fn everyone_goes_to_his_own_place_or_to_the_rear(
+            seed in 0..64_u64,
+            does in proptest::collection::vec(0..8_u8, 60),
+            strayed in proptest::collection::vec((-20.0..20.0_f32, -20.0..20.0_f32), 60),
+            march in proptest::option::of(0.5..1.5_f32),
+            breath in 0.0..1.0_f32,
+        ) {
+            const FALLS: u8 = 0;
+            const FLED: u8 = 1;
+            const MURDERED: u8 = 2;
+            const REPORTS: u8 = 3;
+            let mut battle = quiet_platoon(&mut SeededRandom::new(seed));
+            battle.on_the_way = march.map(pace);
+            for ((man, does), (x, z)) in battle.fighters[1..].iter_mut().zip(&does).zip(&strayed) {
+                man.spot = Spot::new(man.spot.x + x, man.spot.z + z);
+                man.breath = breath;
+                man.fallen = *does == FALLS;
+                man.flees = *does == FLED;
+                man.has_murdered = *does == MURDERED;
+                man.errand = (*does == REPORTS).then_some(Errand {
+                    report: 0,
+                    killed: false,
+                    back_at: u64::MAX,
+                    gone: false,
+                });
+            }
+            let mut before = battle.clone();
+            battle.move_everyone(0);
+            // The others follow the Platoon Leader from where they are now.
+            before.fighters[0].spot = battle.fighters[0].spot;
+            let mut men_seen = vec![0; before.tasks.len()];
+            let mut runners = 0;
+            let everyone = battle.fighters.iter().zip(&before.fighters).skip(1).zip(&does);
+            for ((man, was), does) in everyone {
+                let place = match was.role {
+                    Role::Finn(squad) => {
+                        men_seen[squad] += 1;
+                        let post = before.post_of(squad, men_seen[squad] - 1);
+                        Spot::new(post.x + was.aside, post.z)
+                    }
+                    role => {
+                        let place = before.beside_the_leader(role, runners);
+                        runners += usize::from(role == Role::PlatoonRunner && !was.fallen);
+                        place
+                    }
+                };
+                proptest::prop_assert_eq!(man.was, was.spot);
+                let metres = man.spot.distance(was.spot);
+                if *does == FALLS {
+                    proptest::prop_assert_eq!(man.spot, was.spot);
+                    continue;
+                }
+                proptest::prop_assert!(metres <= pace(FASTEST));
+                let runs = metres > TIRES_FROM && march.is_none();
+                proptest::prop_assert!(!runs || man.breath <= was.breath);
+                proptest::prop_assert!(runs || man.breath > was.breath);
+                match *does {
+                    FLED | MURDERED | REPORTS => {
+                        proptest::prop_assert_eq!(man.spot.x, was.spot.x);
+                        proptest::prop_assert!(man.spot.z > was.spot.z);
+                    }
+                    // He helps a machine gunner, and keeps beside him.
+                    _ if was.assists => {}
+                    _ => {
+                        let left = place.distance(was.spot) - place.distance(man.spot);
+                        proptest::prop_assert!((left - metres).abs() < 1e-3, "{left} {metres}");
+                        proptest::prop_assert!(metres > 0.0 || man.spot == place);
+                    }
+                }
+                // Whoever follows can catch up, but doesn't leave the others behind.
+                if let (Some(march), Role::Finn(_)) = (march, man.role)
+                    && *does > FLED
+                    && place.distance(was.spot) > 1.0
+                {
+                    proptest::prop_assert!(metres > pace(march) && metres < 2.0 * pace(march));
+                }
+            }
+        }
     }
 }
