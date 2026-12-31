@@ -4132,24 +4132,39 @@ mod tests {
             proptest::prop_assert_eq!(shoots, ago < STAYS_ENGAGED);
         }
 
+        /// He goes there until his time is over. Then he gets down to shoot, as low as his side has
+        /// learned, while those whose turn it is go on upright.
         #[test]
         fn an_attacker_who_changes_his_place_goes_to_the_side_he_chose(
             seed in 0..64_u64,
             away in 50.0..70.0_f32,
             now in 1_000..2_000_u64,
             (metres, left) in (1.0..5.0_f32, proptest::prelude::any::<bool>()),
+            (steps_left, rushes) in (0..2_u64, proptest::prelude::any::<bool>()),
         ) {
             let mut battle = attackers_in_the_open(seed, away);
+            battle.wave.drill.rushes = rushes;
             let aside = if left { -metres } else { metres };
             for man in &mut battle.fighters {
-                (man.aside, man.moves_until) = (aside, now + 1);
+                (man.aside, man.moves_until) = (aside, now + steps_left);
             }
             let before = battle.fighters.clone();
             battle.move_everyone(now);
             let men = battle.fighters.iter().zip(&before);
-            for (man, before) in men.filter(|(_, before)| before.stops_to_shoot(now)) {
-                proptest::prop_assert!((man.spot.x - before.spot.x) * aside > 0.0);
-                proptest::prop_assert_eq!(man.spot.z, before.spot.z);
+            for (man, before) in men.filter(|(man, _)| man.role.is_soviet()) {
+                if !before.stops_to_shoot(now) {
+                    proptest::prop_assert!(man.spot.z > before.spot.z);
+                    proptest::prop_assert_eq!(man.stops, Stance::Up);
+                } else if steps_left > 0 {
+                    proptest::prop_assert!((man.spot.x - before.spot.x) * aside > 0.0);
+                    proptest::prop_assert_eq!(man.spot.z, before.spot.z);
+                    proptest::prop_assert_eq!(man.stops, Stance::Up);
+                } else {
+                    let is_poor = before.tactics() == SoldierTactics::Poor;
+                    proptest::prop_assert_eq!(man.spot, before.spot);
+                    proptest::prop_assert_eq!(man.stops == Stance::Up, is_poor);
+                    proptest::prop_assert_eq!(man.stops == Stance::Lies, rushes && !is_poor);
+                }
             }
         }
 
@@ -4331,6 +4346,8 @@ mod tests {
                     continue;
                 }
                 proptest::prop_assert!(metres <= pace(FASTEST));
+                // Nobody attacks, so nobody kneels to shoot.
+                proptest::prop_assert_eq!(man.stops, Stance::Up);
                 let runs = metres > TIRES_FROM && march.is_none();
                 proptest::prop_assert!(!runs || man.breath <= was.breath);
                 proptest::prop_assert!(runs || man.breath > was.breath);
