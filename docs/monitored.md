@@ -795,7 +795,6 @@ What it counts is noted itself.
 - `sector.spotted[][][]`
 - `sector.spotted[]`
 - `sector.tank_guns[][].is_missed`
-- `sector.units[].seen`
 - `sector.units[].day_began`
 - `sector.units[].in_charge.afraid`
 - `sector.units[].in_charge.officer.offended`
@@ -806,6 +805,7 @@ What it counts is noted itself.
 - `sector.units[].lost_before`
 - `sector.units[].men`
 - `sector.units[].patrols`
+- `sector.units[].seen`
 - `sector.verdict`
 - `war.battle.holes[].east`
 - `war.battle.holes[].north`
