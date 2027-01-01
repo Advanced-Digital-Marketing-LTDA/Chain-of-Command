@@ -503,8 +503,7 @@ fn words(sector: &Sector, what: What) -> String {
             "the corps sends no {}, because {}",
             aircraft(mission),
             match refusal {
-                Refusal::Dark => "it would be dark by then",
-                Refusal::Weather => "nobody flies in this weather",
+                Refusal::Weather => "the weather is too bad",
                 Refusal::Lost => "it has none",
                 Refusal::NoneLeft => "all of them have flown today",
                 Refusal::InTheAir => "all of them are in the air",
@@ -739,8 +738,11 @@ fn words(sector: &Sector, what: What) -> String {
 
 fn aircraft(mission: AirMission) -> &'static str {
     match mission {
-        AirMission::Strike => "bombers",
-        AirMission::Fighters => "fighters",
+        AirMission::CloseSupport => "bombers against troops",
+        AirMission::Interdiction => "bombers against supplies",
+        AirMission::AirfieldAttack => "bombers against an airfield",
+        AirMission::Patrol => "fighters on patrol",
+        AirMission::Interception => "fighters against bombers",
         AirMission::Reconnaissance => "reconnaissance aircraft",
     }
 }

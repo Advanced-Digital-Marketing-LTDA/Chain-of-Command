@@ -9,10 +9,11 @@ const BESIDE := Vector2(-30.0, 16.0)
 const SIZE := 14
 ## The flights in the list of signs.
 const SIGNS: Array[Array] = [
-	["Our bombers", "strike", MapSigns.FINNISH],
-	["Our fighters", "fighters", MapSigns.FINNISH],
+	["Our bombers", "interdiction", MapSigns.FINNISH],
+	["Our fighters", "air_patrol", MapSigns.FINNISH],
 	["Our reconnaissance", "reconnaissance", MapSigns.FINNISH],
-	["Soviet bombers", "strike", MapSigns.SOVIET],
+	["Soviet bombers", "interdiction", MapSigns.SOVIET],
+	["Soviet fighters", "air_patrol", MapSigns.SOVIET],
 ]
 
 var _flights: Array[Dictionary] = []
@@ -54,6 +55,6 @@ func _draw() -> void:
 		draw_line(at + ahead * AHEAD.x, at + ahead * AHEAD.y, MapSigns.PAPER, 6.0, true)
 		draw_line(at + ahead * AHEAD.x, at + ahead * AHEAD.y, color, 3.0, true)
 		MapSigns.aircraft(self, at, flight.mission, color)
-		var count := str(flight.aircraft)
+		var count := "%d + %d" % [flight.aircraft, flight.escort] if flight.escort else str(flight.aircraft)
 		draw_string_outline(font, at + BESIDE, count, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SIZE, 5, MapSigns.PAPER)
 		draw_string(font, at + BESIDE, count, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SIZE, color)

@@ -4,7 +4,8 @@ extends RefCounted
 ## which Air Mission now.
 
 ## What is counted for each kind, by its title.
-const COUNTS: Dictionary[String, String] = {"Left": "left", "In the air": "in_the_air", "Flights left": "can_fly", "Lost": "lost"}
+const KINDS: Dictionary[String, String] = {"bombers": "Bombers", "fighters": "Fighters", "scouts": "Recon"}
+const COUNTS: Dictionary[String, String] = {"Left": "left", "In the air": "in_the_air", "Planned": "planned", "Flights left": "can_fly", "Lost": "lost"}
 
 var _tab: VBoxContainer
 var _shown := []
@@ -56,11 +57,11 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 static func make_a_table(fleets: Array) -> GridContainer:
 	var table := GridContainer.new()
 	table.columns = COUNTS.size() + 1
-	table.add_theme_constant_override("h_separation", 16)
+	table.add_theme_constant_override("h_separation", 12)
 	for title: String in [""] + COUNTS.keys():
 		table.add_child(Ui.label(title, &"SmallLabel"))
 	for fleet: Dictionary in fleets:
-		table.add_child(Ui.label(WarText.AIR_MISSIONS[fleet.mission]))
+		table.add_child(Ui.label(KINDS[fleet.aircraft]))
 		for title in COUNTS:
 			table.add_child(Ui.label(str(fleet[COUNTS[title]])))
 	return table

@@ -131,16 +131,20 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
 }
-## What a corps can send.
+## What a corps can send aircraft for.
 const AIR_MISSIONS: Dictionary[String, String] = {
-	"strike": "Bombers",
-	"fighters": "Fighters",
+	"close_support": "Close air support",
+	"interdiction": "Interdiction",
+	"airfield_attack": "Airfield attack",
+	"air_patrol": "Fighter patrol",
+	"interception": "Interception",
 	"reconnaissance": "Reconnaissance",
 }
+## What a division can ask its corps for.
+const ASKED_FOR: Array[String] = ["close_support", "air_patrol", "reconnaissance"]
 ## Why it sends nobody.
 const NO_AIRCRAFT: Dictionary[String, String] = {
-	"dark": "it would be dark by the time they were there",
-	"weather": "nobody can fly in the weather there",
+	"weather": "the weather there is too bad",
 	"none_left": "all of them have flown as often as they can today",
 	"others_first": "the last ones today are kept for generals with a higher Standing",
 	"lost": "the corps has none",
@@ -148,10 +152,33 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 	"corps_refuses": "the Corps General didn't allow it",
 }
 const AIRCRAFT: Dictionary[String, String] = {
-	"strike": "bombers",
-	"fighters": "fighters",
-	"reconnaissance": "on reconnaissance",
+	"bombers": "bomber",
+	"fighters": "fighter",
+	"scouts": "reconnaissance aircraft",
 }
+## The aircraft that fly each Air Mission.
+const FLOWN_BY: Dictionary[String, String] = {
+	"close_support": "bombers",
+	"interdiction": "bombers",
+	"airfield_attack": "bombers",
+	"air_patrol": "fighters",
+	"interception": "fighters",
+	"reconnaissance": "scouts",
+}
+## What aircraft do if the weather is bad when they should fly.
+const IN_BAD_WEATHER: Dictionary[String, String] = {
+	"waits": "Keep waiting: look again each day at that time",
+	"stays_home": "Call it off",
+	"flies": "Fly anyway, unless nobody can",
+}
+## The same in a list of what is planned.
+const IF_IT_IS_BAD: Dictionary[String, String] = {
+	"waits": "In bad weather they look again the next day.",
+	"stays_home": "In bad weather they stay at home.",
+	"flies": "They go in bad weather too.",
+}
+## What bombs go for, as `WarSession.air_outlook()` names it.
+const TARGETS: Dictionary[String, String] = {"depot": "the supplies", "railway": "the railway", "houses": "the houses"}
 ## What a flight is doing.
 const PHASES: Dictionary[String, String] = {
 	"gets_ready": "getting ready, there at %s",
@@ -341,7 +368,8 @@ static func _air_decision(answer: Dictionary, place: String) -> String:
 
 ## What a division wants, and how long the player has to answer.
 static func air_request(request: Dictionary, points: Array) -> String:
-	return "%s: %s, %s. Answer by %s." % [request.name, AIR_MISSIONS[request.mission], near(request.at, points), clock(request.asked_at + ANSWERS_WITHIN)]
+	var waits := " They would wait for good weather." if request.plan.in_bad_weather == "waits" else ""
+	return "%s: %s, %s.%s Answer by %s." % [request.name, AIR_MISSIONS[request.mission], near(request.at, points), waits, clock(request.asked_at + ANSWERS_WITHIN)]
 
 
 ## What the player hears when divisions have just asked.
@@ -356,28 +384,94 @@ static func air_mission(flight: Dictionary, points: Array) -> String:
 		phase %= clock(flight.arrives_at)
 	elif flight.phase == "flies_back":
 		phase += ", lands at %s" % clock(flight.lands_at)
-	return "%d %s, %s: %s." % [flight.aircraft, AIRCRAFT[flight.mission], near(flight.at, points), phase]
+	return "%s, %s. %s: %s." % [AIR_MISSIONS[flight.mission], near(flight.at, points), _first_up(who_flies(flight.mission, flight.aircraft, flight.escort)), phase]
+
+
+static func _first_up(text: String) -> String:
+	return text[0].to_upper() + text.substr(1)
+
+
+## Such as "12 bombers with 4 fighters".
+static func who_flies(mission: String, aircraft: int, escort: int) -> String:
+	var text := count_aircraft(FLOWN_BY[mission], aircraft)
+	return "%s with %s" % [text, count_aircraft("fighters", escort)] if escort else text
+
+
+static func count_aircraft(kind: String, number: int) -> String:
+	return "%d %s%s" % [number, AIRCRAFT[kind], "" if number == 1 or kind == "scouts" else "s"]
+
+
+## An Air Mission that is still to come, as `WarSession.corps_air()` describes it.
+static func planned_mission(planned: Dictionary, points: Array) -> String:
+	var who := who_flies(planned.mission, planned.aircraft, planned.escort)
+	var when := "%s at %s" % [date(planned.over_at), clock(planned.over_at)]
+	if planned.mission == "interception":
+		return "Interception, %s. %s on the ground for 12 hours from %s, until Soviet bombers come." % [near(planned.at, points), _first_up(who), when]
+	var text := "%s, %s. %s, there on %s. %s" % [AIR_MISSIONS[planned.mission], near(planned.at, points), _first_up(who), when, IF_IT_IS_BAD[planned.in_bad_weather]]
+	if planned.put_off:
+		text += " Put off for %s by the weather." % days(planned.put_off)
+	return text
+
+
+## What Headquarters expects of an Air Mission, as `WarSession.air_outlook()` describes it.
+static func air_outlook(mission: String, outlook: Dictionary) -> String:
+	var lines: PackedStringArray = []
+	var bombs := FLOWN_BY[mission] == "bombers"
+	if bombs and outlook.target in TARGETS:
+		var text := "They go for %s there." % TARGETS[outlook.target]
+		if outlook.has("destroys"):
+			text += " If all of them get through, they %s." % ("level everything" if outlook.destroys >= 1.0 else "destroy about %s" % percent(outlook.destroys))
+		lines.append(text)
+	elif bombs:
+		lines.append("Their bombs fall up to 300 m from there and hit anyone.")
+	if not outlook.can_fly:
+		lines.append("Forecast: a storm or deep cold, in which nobody can fly.")
+	else:
+		lines.append("Forecast: %s weather to fly%s." % ["good" if outlook.is_good else "bad", ", in the dark" if outlook.is_dark else ""])
+		var less: PackedStringArray = []
+		if outlook.is_dark:
+			less.append("the dark takes half")
+		if outlook.clear < 0.995:
+			less.append("clouds and poor sight take %s" % percent(1.0 - outlook.clear))
+		lines.append("Chance to %s: %s of a clear day's%s." % ["hit" if bombs else "find anyone", percent(outlook.chance), ", because " + " and ".join(less) if less else ""])
+	return "\n".join(lines)
+
+
+static func percent(part: float) -> String:
+	return "%d%%" % roundi(100.0 * part)
+
+
+## When one can fly, as `WarSession.flying_weather()` describes it.
+static func flying_weather(told: Dictionary, now: int) -> String:
+	if told.is_good:
+		return "It is good to fly now%s." % (", until about %s" % _soon(told.until, now) if told.has("until") and told.from <= now else "")
+	var why := "It is dark." if told.is_dark else "The weather is bad for flying."
+	if not told.has("from"):
+		return why + " No good hours are expected in the next 3 days."
+	return "%s It should be good from about %s to %s." % [why, _soon(told.from, now), _soon(told.until, now)]
+
+
+## The time, and the day too if it isn't today.
+static func _soon(time: int, now: int) -> String:
+	return clock(time) if date(time) == date(now) else "%s at %s" % [date(time), clock(time)]
 
 
 ## Which Air Mission a report is about.
 static func air_report_title(report: Dictionary, points: Array) -> String:
-	var aircraft := AIRCRAFT[report.mission]
-	if report.sent == 1:
-		aircraft = aircraft.trim_suffix("s")
-	return "%d %s, %s, over at %s" % [report.sent, aircraft, near(report.at, points), clock(report.ended_at)]
+	return "%s, %s, by %s, over at %s" % [AIR_MISSIONS[report.mission], near(report.at, points), who_flies(report.mission, report.sent, report.escort_sent), clock(report.ended_at)]
 
 
 ## What came of an Air Mission, as `WarSession.air_reports()` describes it.
 static func air_report(report: Dictionary) -> String:
-	if report.came_back == 0:
+	if report.came_back + report.escort_came_back == 0:
 		return "Nobody came back, so what they did is unknown."
 	var told: Dictionary = report.told
 	var lines: Array[String] = []
-	if report.mission == "strike":
+	if FLOWN_BY[report.mission] == "bombers":
 		lines.append(_bombs_did(told))
 	if told.has_fought:
 		lines.append("They met Soviet aircraft and shot down %s." % (str(told.shot_down) if told.shot_down else "none"))
-	elif report.mission == "fighters":
+	elif FLOWN_BY[report.mission] == "fighters":
 		lines.append("They met no Soviet aircraft.")
 	if told.places:
 		var tanks := " and %d tanks" % told.tanks if told.tanks else ""
@@ -385,7 +479,11 @@ static func air_report(report: Dictionary) -> String:
 	elif report.mission == "reconnaissance":
 		lines.append("They saw no Soviets.")
 	var lost: int = report.sent - report.came_back
-	lines.append("%d of %d shot down." % [lost, report.sent] if lost else "All came back.")
+	if report.escort_sent:
+		var escort: int = report.escort_sent - report.escort_came_back
+		lines.append("%d of %d bombers and %d of %d fighters shot down." % [lost, report.sent, escort, report.escort_sent] if lost + escort else "All came back.")
+	else:
+		lines.append("%d of %d shot down." % [lost, report.sent] if lost else "All came back.")
 	return " ".join(lines)
 
 
@@ -396,6 +494,8 @@ static func _bombs_did(told: Dictionary) -> String:
 	var own := _toll(told.finns, "Finns")
 	if hit.is_empty() and own.is_empty():
 		return "Their bombs hit nothing."
+	if told.get("destroyed", 0.0) > 0.0:
+		hit.append("the target leveled" if told.destroyed >= 1.0 else "%s of the target destroyed" % percent(told.destroyed))
 	var text := "Bombs: %s." % ", ".join(hit) if hit else "Their bombs hit no Soviets."
 	return text + (" On our own side: %s." % ", ".join(own) if own else "")
 
@@ -418,8 +518,8 @@ static func _weight(kg: float) -> String:
 
 
 ## The words on the button of an Air Mission.
-static func aircraft_left(fleet: Dictionary) -> String:
-	return "%s, %d left" % [AIR_MISSIONS[fleet.mission], fleet.left]
+static func aircraft_left(mission: String, fleet: Dictionary) -> String:
+	return "%s, %s" % [AIR_MISSIONS[mission], count_aircraft(FLOWN_BY[mission], fleet.left)]
 
 
 ## Whether any of these aircraft can set out now.
@@ -428,7 +528,7 @@ static func can_set_out(fleet: Dictionary) -> bool:
 
 
 static func fleet(of: Dictionary) -> String:
-	return "Your corps has %d left and has lost %d. %d are in the air, and there are %d more flights today." % [of.left, of.lost, of.in_the_air, of.can_fly]
+	return "Your corps has %d left and has lost %d. %d are in the air, %d are set aside for what is planned, and there are %d more flights today." % [of.left, of.lost, of.in_the_air, of.planned, of.can_fly]
 
 
 static func clock(unix_time: int) -> String:

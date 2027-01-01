@@ -8,7 +8,7 @@ signal takes_corps(name: String)
 const MAP := 3
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
-const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, and your divisions have to ask you for them, each once a day for every kind. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
+const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, now or at a day and time that you choose, and your divisions have to ask you for them, each once a day for every kind. More bombers destroy more, and darkness and bad weather each take up to half of the chance to hit. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
 const ATTACK := "attack"
@@ -312,8 +312,9 @@ func pick(at: Vector2) -> void:
 			if there < 0:
 				return
 			_war.corps_waits_behind(_chosen, there)
-		"strike", "fighters", "reconnaissance":
-			_war.corps_sends_aircraft(_picking, _target_at(at))
+		_ when _picking in AirDesk.KEYS:
+			_desk.show_tab(Desk.AIR)
+			_air.plan_for(_picking, _target_at(at))
 	pick_for("")
 
 

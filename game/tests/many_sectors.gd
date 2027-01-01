@@ -220,7 +220,7 @@ func _check_the_air() -> void:
 		var fleet := func() -> Dictionary: return war.air_support().filter(func(one: Dictionary) -> bool: return one.mission == mission)[0]
 		var before: Dictionary = fleet.call()
 		var button: Button = screen._place_buttons[mission]
-		check(button.text == WarText.aircraft_left(before), "the general sees how many are left")
+		check(button.text == WarText.aircraft_left(mission, before), "the general sees how many are left")
 		if not before.can_be_asked_for or not WarText.can_set_out(before):
 			check(button.disabled, "there is nothing to ask for")
 			continue

@@ -294,6 +294,9 @@ func _announce(alert: String) -> void:
 	if alert == "air_support_asked_for":
 		_hud.announce(WarText.air_requests(war.corps_air().requests, war.corps().points))
 		return
+	if alert == "good_to_fly":
+		_hud.announce(WarText.flying_weather(war.flying_weather(), war.unix_time()))
+		return
 	if alert == "army_answered":
 		_hud.announce(WarText.army_answer(war.corps()))
 		return
@@ -736,9 +739,13 @@ func _press_as_corps_general(key: Key) -> void:
 		KEY_W:
 			_corps.pick_for(CorpsScreen.WAIT)
 		KEY_T:
-			_corps.press_for_aircraft("strike")
+			_corps.press_for_aircraft("interdiction")
+		KEY_G:
+			_corps.press_for_aircraft("close_support")
 		KEY_V:
-			_corps.press_for_aircraft("fighters")
+			_corps.press_for_aircraft("air_patrol")
+		KEY_I:
+			_corps.press_for_aircraft("interception")
 		KEY_L:
 			_corps.press_for_aircraft("reconnaissance")
 		KEY_U:

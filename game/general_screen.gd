@@ -23,8 +23,8 @@ const BURN := "burn"
 const BUNKER := "bunker"
 const MEND := "mend"
 ## What the corps can be asked for.
-const STRIKE := "strike"
-const FIGHTERS := "fighters"
+const STRIKE := "close_support"
+const FIGHTERS := "air_patrol"
 const SCOUTS := "reconnaissance"
 ## What the whole division does at a place, and not a unit of it.
 const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS]
@@ -134,6 +134,8 @@ var _is_not_there := false
 var _relief: Button
 ## What the corps has answered last.
 var _air: Label
+## Whether the aircraft that the division asks for wait for good weather.
+var _waits := CheckBox.new()
 var _flights: Flights
 var _air_overview: AirOverview
 var _automate: Button
@@ -194,11 +196,15 @@ func _build_support(bottom: VBoxContainer) -> void:
 	bottom.add_child(row)
 	_add_place_button(row, GUNS, "", "G")
 	_add_place_button(row, FORT, "", "F")
-	for mission: String in WarText.AIR_MISSIONS:
+	for mission: String in WarText.ASKED_FOR:
 		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
 	_add_place_button(row, BURN, "Burn a village", "B")
 	_add_place_button(row, BUNKER, "Build a bunker", "K")
 	_add_place_button(row, MEND, "Repair", "M")
+	_waits.text = "Aircraft wait for good weather"
+	_waits.tooltip_text = "If the weather is bad, the aircraft that you ask for look again each day at the same time. Without this they stay at home."
+	_waits.focus_mode = Control.FOCUS_NONE
+	row.add_child(_waits)
 	_relief = Ui.tagged("", "R", func() -> void: _war.ask_for_relief())
 	row.add_child(_relief)
 	_automate = AirDesk.make_the_automate_button(func() -> void: AirDesk.automate(_war))
@@ -206,7 +212,7 @@ func _build_support(bottom: VBoxContainer) -> void:
 	for task in FOR_THE_DIVISION:
 		if task != GUNS:
 			_for_the_isthmus.append(_place_buttons[task])
-	_for_the_isthmus.append_array([_relief, _air, _automate])
+	_for_the_isthmus.append_array([_relief, _air, _waits, _automate])
 
 
 func _build_overview(stack: VBoxContainer) -> void:
@@ -625,7 +631,7 @@ func _show_the_defenses() -> void:
 ## Each kind can be asked for once a day.
 func _offer_aircraft(fleet: Dictionary) -> void:
 	var button := _place_buttons[fleet.mission]
-	button.text = WarText.aircraft_left(fleet)
+	button.text = WarText.aircraft_left(fleet.mission, fleet)
 	button.disabled = not fleet.can_be_asked_for or not WarText.can_set_out(fleet)
 	if fleet.is_asked_for:
 		button.tooltip_text = "The corps has to answer you."
@@ -900,7 +906,7 @@ func _pick(place: Vector2i) -> void:
 		BURN:
 			_war.burn(place)
 		STRIKE, FIGHTERS, SCOUTS:
-			_war.ask_for_aircraft(_picking, place)
+			_war.ask_for_aircraft(_picking, place, _waits.button_pressed)
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)
 			_war.build_a_bunker(place)
