@@ -27,7 +27,7 @@ impl Front {
     }
 
     /// Whether the player can become this one in this division now. Nobody goes over in the last minute of a
-    /// day.
+    /// day. The screens ask this about generals with every frame, so that never waits for the other divisions.
     pub fn can_take_in(&self, division: usize, seat: Seat) -> bool {
         let Some(others) = self.other_sectors() else {
             return false;
@@ -37,28 +37,27 @@ impl Front {
         }
         let is_underway = !self.sector.is_day_over() && !others.next_meeting().is_multiple_of(DAY);
         let left = self.elsewhere.get(division);
-        is_underway
-            && left.is_none_or(|left| !left.fell_today.contains(&seat))
-            && others.look_at(division, |sector| {
-                let has_men = |unit: usize, index: usize| {
-                    let company = sector.units().get(unit);
-                    let platoon = company.and_then(|it| it.platoons().get(index));
-                    platoon.is_some_and(|platoon| platoon.everyone() >= ENOUGH_TO_LEAD)
-                };
-                let has_a_corps = sector.roll().above.len() > 1;
-                match seat {
-                    Seat::CorpsGeneral if !has_a_corps => false,
-                    Seat::CorpsGeneral | Seat::BranchGeneral => {
-                        let (unit, index) = sector.strongest_platoon();
-                        has_men(unit, index)
-                    }
-                    Seat::Platoon(unit, index) => has_men(unit, index),
-                    Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
-                    Seat::Soldier(unit, index, squad, number) => {
-                        squad < SQUADS && can_be_a_man_of(squad, number) && has_men(unit, index)
-                    }
+        let is_open = is_underway && left.is_none_or(|left| !left.fell_today.contains(&seat));
+        let has_men = |unit: usize, index: usize| {
+            let there = others.look_at(division, |sector| {
+                let company = sector.units().get(unit);
+                let platoon = company.and_then(|it| it.platoons().get(index));
+                platoon.is_some_and(|platoon| platoon.everyone() >= ENOUGH_TO_LEAD)
+            });
+            there == Some(true)
+        };
+        is_open
+            && match seat {
+                Seat::CorpsGeneral => {
+                    others.rolls()[division].above.len() > 1 && others.left()[division].a_platoon
                 }
-            }) == Some(true)
+                Seat::BranchGeneral => others.left()[division].a_platoon,
+                Seat::Platoon(unit, index) => has_men(unit, index),
+                Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
+                Seat::Soldier(unit, index, squad, number) => {
+                    squad < SQUADS && can_be_a_man_of(squad, number) && has_men(unit, index)
+                }
+            }
     }
 
     /// The player is this one in this division from now on. In another division, they are there within a
@@ -159,6 +158,9 @@ impl Front {
 #[cfg(test)]
 mod tests {
     use std::mem::discriminant;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use proptest::prelude::*;
 
@@ -236,6 +238,34 @@ mod tests {
                 prop_assert_eq!(there, Some(others.next_meeting()));
                 prop_assert!(others.next_meeting() - front.sector().steps() <= MEETS_EVERY);
             }
+        }
+
+        /// The screens ask about generals with every frame, while the other divisions are still being calculated.
+        #[test]
+        fn nobody_waits_to_hear_which_divisions_can_be_commanded(
+            seed: u64, own in 0..DIVISIONS, fallen in 0..DIVISIONS,
+        ) {
+            let mut front = front(seed, own, Post::BranchGeneral);
+            front.elsewhere = vec![LeftBehind::default(); DIVISIONS];
+            front.elsewhere[fallen].fell_today.push(Seat::BranchGeneral);
+            let goes_on = front.other_sectors().unwrap().is_held_up();
+            // Whoever waits for them gets there only after this long.
+            let (go_on, told) = mpsc::channel::<()>();
+            let holds_up = thread::spawn(move || {
+                let _ = told.recv_timeout(Duration::from_secs(5));
+                drop(goes_on);
+            });
+            let began = Instant::now();
+            let open = |to: &usize| front.can_take_in(*to, Seat::BranchGeneral);
+            let open: Vec<usize> = (0..DIVISIONS).filter(open).collect();
+            let can_surrender = front.can_surrender();
+            let took = began.elapsed();
+            drop(go_on);
+            holds_up.join().unwrap();
+            prop_assert!(took < Duration::from_secs(2), "{:?}", took);
+            let others: Vec<usize> = (0..DIVISIONS).filter(|it| ![own, fallen].contains(it)).collect();
+            prop_assert_eq!(open, others);
+            prop_assert!(can_surrender);
         }
 
         #[test]

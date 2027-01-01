@@ -908,7 +908,7 @@ impl Front {
         };
         let fights = |it: &usize| {
             let is_led = others.desk.commands(&others.rolls()[*it]);
-            is_led && others.look_at(*it, Sector::has_anyone_left) == Some(true)
+            is_led && *it != own && others.left()[*it].anyone
         };
         let next = (0..others.sectors()).find(fights);
         next.is_some_and(|next| {

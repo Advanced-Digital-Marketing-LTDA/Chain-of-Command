@@ -151,11 +151,9 @@ impl Front {
         let others = self.other_sectors().into_iter();
         others.flat_map(move |others| {
             (0..others.sectors()).filter_map(move |division| {
-                let away = others.look_at(division, |sector| {
-                    let there = Point::from(sector.land.ground.headquarters);
-                    sector.has_anyone_left().then(|| there.distance(here))
-                });
-                Some((division, away??))
+                let is_there = Some(division) != others.own() && others.left()[division].anyone;
+                let there = Point::from(others.lands()[division].ground.headquarters);
+                is_there.then(|| (division, there.distance(here)))
             })
         })
     }
