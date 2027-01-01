@@ -380,6 +380,7 @@ mod tests {
     use super::*;
     use crate::battle::Fighter;
     use crate::day::NOON;
+    use crate::drawn::{about, is_about, quarters, rarely, sector_without_men};
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
@@ -395,33 +396,8 @@ mod tests {
     const FIRST: (usize, usize) = (1, 2);
     const SECOND: (usize, usize) = (1, 0);
 
-    /// Every distance is a quarter of a metre, so that it is exact along an axis.
-    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
-        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
-    }
-
-    /// Just within this, just beyond it, or anywhere up to twice as far.
-    fn about(limit: f32) -> impl Strategy<Value = f32> {
-        prop_oneof![
-            Just(limit - 0.25),
-            Just(limit + 0.25),
-            quarters(0, 2 * limit as i32)
-        ]
-    }
-
-    fn rarely() -> impl Strategy<Value = bool> {
-        prop::bool::weighted(0.15)
-    }
-
     fn spot() -> impl Strategy<Value = Spot> {
         (quarters(-60, 60), quarters(-60, 60)).prop_map(|(x, z)| Spot::new(x, z))
-    }
-
-    /// Whether so many of all of them are about this share, further off than chance would ever have it.
-    fn is_about(many: usize, all: usize, share: f32) -> bool {
-        let all = all as f32;
-        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
-        (many as f32 - all * share).abs() <= by_chance + 1.0
     }
 
     /// A leader who is nowhere near, then these.
@@ -461,13 +437,9 @@ mod tests {
     /// Two platoons so far south of the first gun, which is lost like the other. Each has these men and
     /// may fight a group of its own. The first group has nothing but tanks and stands by the gun.
     fn sector(platoons: [(usize, f32, bool); 2], tanks: usize) -> Sector {
-        let mut sector = Sector::new(1);
-        sector.steps = NOON;
+        let mut sector = sector_without_men(1, NOON);
         for gun in &mut sector.tank_guns {
             gun.1.lost = true;
-        }
-        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
-            platoon.men = 0;
         }
         let at = sector.tank_guns[0].0;
         let mut groups = vec![Group::arriving(Land::summa(), 0, tanks, at)];
