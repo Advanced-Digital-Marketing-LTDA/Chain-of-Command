@@ -177,6 +177,19 @@ static func way(on: Control, from: Vector2, to: Vector2, kind: String) -> void:
 		on.draw_dashed_line(from, to, IsthmusPicture.INKS[8], 3.5, 6.0)
 
 
+## Opens and closes the list.
+static func button(action: Callable) -> Button:
+	var key := InputEventKey.new()
+	key.keycode = KEY_F8
+	var made := Ui.tagged("Signs", "F8", action)
+	made.toggle_mode = true
+	made.tooltip_text = "What the signs on the map mean"
+	made.shortcut = Shortcut.new()
+	made.shortcut.events = [key]
+	made.shortcut_in_tooltip = false
+	return made
+
+
 ## How much room the list takes with so many lines, if no column is higher than this.
 static func key_size(lines: int, high: float) -> Vector2:
 	var most := maxi(1, int((high - GAP * 2.0) / SAMPLE.y))

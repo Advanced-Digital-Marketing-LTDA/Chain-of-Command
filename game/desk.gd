@@ -9,6 +9,7 @@ const OVERVIEW := "Overview"
 const DOCK_WIDTH := 400.0
 ## How wide text in the dock gets, clear of its scroll bar.
 const TEXT_WIDTH := 356.0
+const BEFORE_ALL_TIMES := -(1 << 62)
 const LINE := 1
 const PROMPT_WIDTH := 620.0
 
@@ -119,7 +120,8 @@ func count_the_news(title: String, all: int) -> void:
 
 ## The same for a list that keeps only the newest ones, from the times at which they came in.
 func count_the_arrivals(title: String, times: Array) -> void:
-	var newest: int = _newest.get(title, -1)
+	# The war was before 1970, so its times are below zero.
+	var newest: int = _newest.get(title, BEFORE_ALL_TIMES)
 	var fresh := times.filter(func(time: int) -> bool: return time > newest).size()
 	_newest[title] = times.reduce(func(last: int, time: int) -> int: return maxi(last, time), newest)
 	count_the_news(title, _news.get(title, 0) + fresh)

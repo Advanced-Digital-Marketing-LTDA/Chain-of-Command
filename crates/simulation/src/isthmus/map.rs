@@ -178,14 +178,21 @@ fn steps(line: &[Point], apart: f32) -> impl Iterator<Item = (Point, [f32; 2])> 
     })
 }
 
-/// Every other piece of a line, each this long.
+/// Every other piece of a line, each this long, in straight parts where the line bends.
 fn dashes(line: &[Point], long: f32) -> impl Iterator<Item = (Point, Point)> {
-    steps(line, 2.0 * long).map(move |(at, way)| {
-        let end = Point {
-            east: at.east + way[0] * long,
-            north: at.north + way[1] * long,
-        };
-        (at, end)
+    let mut far = 0.0;
+    line.windows(2).flat_map(move |leg| {
+        let (from, to) = (leg[0], leg[1]);
+        let start = far;
+        far += from.distance(to);
+        let end = far;
+        let numbers = (start / (2.0 * long)) as usize..=(end / (2.0 * long)) as usize;
+        numbers.filter_map(move |number| {
+            let dash = 2.0 * long * number as f32;
+            let (first, last) = (dash.max(start), (dash + long).min(end));
+            let at = |far: f32| from.towards(to, (far - start) / (end - start));
+            (first < last).then(|| (at(first), at(last)))
+        })
     })
 }
 
@@ -292,6 +299,25 @@ mod tests {
             }
             let whole = length(&line);
             prop_assert!((places.len() as f32 * apart - whole) > -0.2 && places[places.len() - 1] < whole + 0.2);
+        }
+
+        /// A railway is black and white in equal parts, and the white never leaves it at a bend.
+        #[test]
+        fn dashes_stay_on_their_line(line in lines(), long in 1i32..60) {
+            let long = long as f32;
+            let mut white = 0.0;
+            for (from, to) in dashes(&line, long) {
+                let middle = from.towards(to, 0.5);
+                let (far, away) = crate::terrain::along(&line, middle);
+                prop_assert!(away < 0.1, "{away} m beside the line");
+                prop_assert!(far % (2.0 * long) < long + 0.2, "{far} is between two dashes");
+                prop_assert!(from != to);
+                white += from.distance(to);
+            }
+            let whole = length(&line);
+            let pairs = (whole / (2.0 * long)).floor();
+            let should_be = pairs * long + (whole - pairs * 2.0 * long).min(long);
+            prop_assert!((white - should_be).abs() < 0.2, "{white} m instead of {should_be}");
         }
 
         /// The Soviets come from the right of a trench that is written down from its western end.
