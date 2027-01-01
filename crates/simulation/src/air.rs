@@ -1942,7 +1942,9 @@ mod tests {
             seed: u64, flights in prop::collection::vec((a_side(), a_mission(), a_place(), 0..HOUR, 0..6_usize), 1..6),
             men in prop::collection::vec((0..3_usize, 0..6_u32, 0..50_usize, 0..50_usize), 0..12), later in 0..2 * IS_TOLD_FOR,
         ) {
-            let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            let lands = Land::on_the_first_day().iter().take(3);
+            let mut sectors: Vec<Sector> = lands.map(|land| Sector::at(*land, seed)).collect();
+            let mut force = AirForce::new(seed);
             for (side, mission, target, leaves_at, falls) in flights {
                 let flight = force.has_left(side, mission, target, leaves_at);
                 let aircraft = flight.aircraft.saturating_sub(falls);
