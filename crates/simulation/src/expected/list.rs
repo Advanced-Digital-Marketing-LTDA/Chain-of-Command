@@ -203,6 +203,7 @@ pub(super) static LINKS: &[Expected] = links![
     Company: "gets supplies" (is!(What::IsSupplied { .. })) => Platoon: "the player's platoon gets new men" (is!(What::IsSupplied { .. }));
     Company: "gets supplies" (is!(What::IsSupplied { .. })) => Company: "has enough again" (is!(What::HasEnough(_)));
     Company: "gets supplies" (is!(What::IsSupplied { .. })) => Company: "runs short later" (is!(What::RunsShort(_)));
+    Company: "gets supplies" (is!(What::IsSupplied { .. })) => Company: "asks for more" (is!(What::Writes { .. }));
     Company: "gets supplies" (is!(What::IsSupplied { .. })) => Company: "is less hungry or cold" (is!(What::Comfort(before, now) if now > before));
     Company: "no truck gets through" (is!(What::NoWayThrough)) => Company: "runs short" (is!(What::RunsShort(_)));
     Company: "runs short" (is!(What::RunsShort(_))) => Company: "asks for supplies" (is!(What::Writes { .. }));
