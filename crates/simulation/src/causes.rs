@@ -891,11 +891,11 @@ impl Sector {
         there.min_by(|a, b| away(a).total_cmp(&away(b)))
     }
 
-    /// Why the nearest Soviets are where they are.
+    /// Why the nearest Soviets are where they are. Nobody here knows why those before another division are.
     pub(crate) fn soviets_there(&self, place: Point) -> Vec<EventId> {
         let nearest = self.nearest_group(place);
-        let post = nearest.map(|group| Thing::Post(Who::Soviets(group)));
-        self.trace.why_all(post)
+        let post = nearest.map_or(Thing::Day, |group| Thing::Post(Who::Soviets(group)));
+        self.trace.why(post)
     }
 
     pub(crate) fn finns_there(&self, place: Point) -> Vec<EventId> {
