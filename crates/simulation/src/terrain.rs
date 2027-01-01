@@ -46,27 +46,32 @@ pub(crate) enum Mover {
     Tanks,
     Trucks,
     SovietTrucks,
+    /// Sleds with a horse before each.
+    Sleds,
+    SovietSleds,
 }
 
 impl Mover {
     /// In their order.
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Skis,
         Self::Foot,
         Self::Tanks,
         Self::Trucks,
         Self::SovietTrucks,
+        Self::Sleds,
+        Self::SovietSleds,
     ];
 
     /// The Finns blow up their bridges behind them, so only they get over open water.
     fn has_bridges(self) -> bool {
-        matches!(self, Self::Skis | Self::Trucks)
+        matches!(self, Self::Skis | Self::Trucks | Self::Sleds)
     }
 
     /// The ice that bears them. A truck weighs almost as much as a light tank.
     fn needs(self) -> Ice {
         match self {
-            Self::Skis | Self::Foot => Ice::Men,
+            Self::Skis | Self::Foot | Self::Sleds | Self::SovietSleds => Ice::Men,
             Self::Tanks | Self::Trucks | Self::SovietTrucks => Ice::Tanks,
         }
     }
@@ -1164,18 +1169,20 @@ impl Ground {
     /// Metres each second, or nothing where this mover can't go.
     pub(crate) fn pace(self, mover: Mover) -> Option<f32> {
         // Trucks crawl through snow. Off the roads they follow tracks that men have trodden.
-        let (skis, foot, tanks, trucks) = match self {
-            Self::Road | Self::Village => (2.0, 1.4, Some(2.0), 5.0),
-            Self::Open => (1.5, 1.0, Some(1.5), 1.5),
-            Self::Ice => (1.6, 1.0, None, 2.5),
-            Self::Woods => (1.0, 0.6, None, 1.0),
-            Self::Swamp => (0.8, 0.5, None, 0.7),
+        // Horses walk.
+        let (skis, foot, tanks, trucks, sleds) = match self {
+            Self::Road | Self::Village => (2.0, 1.4, Some(2.0), 5.0, 1.5),
+            Self::Open => (1.5, 1.0, Some(1.5), 1.5, 1.2),
+            Self::Ice => (1.6, 1.0, None, 2.5, 1.4),
+            Self::Woods => (1.0, 0.6, None, 1.0, 0.9),
+            Self::Swamp => (0.8, 0.5, None, 0.7, 0.8),
         };
         match mover {
             Mover::Skis => Some(skis),
             Mover::Foot => Some(foot),
             Mover::Tanks => tanks,
             Mover::Trucks | Mover::SovietTrucks => Some(trucks),
+            Mover::Sleds | Mover::SovietSleds => Some(sleds),
         }
     }
 
@@ -1515,13 +1522,7 @@ pub(crate) mod tests {
     }
 
     fn a_mover() -> impl Strategy<Value = Mover> {
-        prop::sample::select(vec![
-            Mover::Skis,
-            Mover::Foot,
-            Mover::Tanks,
-            Mover::Trucks,
-            Mover::SovietTrucks,
-        ])
+        prop::sample::select(Mover::ALL.to_vec())
     }
 
     fn aside_of_it() -> impl Strategy<Value = (f32, f32)> {
@@ -1675,6 +1676,11 @@ pub(crate) mod tests {
             let to = close_to(from, aside);
             let is_there = |mover| ground.route(from, to, mover, ice).is_some();
             prop_assert!(!is_there(Mover::Foot) || is_there(Mover::Skis));
+            // Sleds get wherever the men of their side do, and trucks only where sleds do.
+            prop_assert_eq!(is_there(Mover::Sleds), is_there(Mover::Skis));
+            prop_assert_eq!(is_there(Mover::SovietSleds), is_there(Mover::Foot));
+            prop_assert!(!is_there(Mover::Trucks) || is_there(Mover::Sleds));
+            prop_assert!(!is_there(Mover::SovietTrucks) || is_there(Mover::SovietSleds));
         }
 
         #[test]

@@ -557,7 +557,7 @@ func show_war() -> void:
 		_show_the_order_from_above()
 		_show_the_defenses()
 		_map.show_railways(_war.railway_map())
-		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way())
+		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way(), _war.sleds_on_the_way())
 	_show_unit(units)
 	_show_guns(guns)
 	_weather.text = WarText.forecast(_war.forecast())

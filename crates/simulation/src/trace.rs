@@ -8,6 +8,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+use crate::convoys::Transport;
 use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
@@ -275,11 +276,12 @@ pub enum What {
     },
     TruckIsLoaded {
         side: Side,
+        by: Transport,
         /// The guns if nobody.
         to: Option<Who>,
         men: usize,
     },
-    TruckIsLost(Side),
+    TruckIsLost(Side, Transport),
     NoWayThrough,
     IsSupplied {
         men: usize,

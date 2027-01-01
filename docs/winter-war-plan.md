@@ -162,7 +162,7 @@ This is built. [Weather and daylight](weather.md) has the rules, the sources and
 
 ### 8. Trains, railheads and raids
 
-Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55. Built without sleds, and described in [trains to the front](logistics.md#trains-to-the-front).
+Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55. Built, and described in [horse sleds](logistics.md#horse-sleds) and [trains to the front](logistics.md#trains-to-the-front).
 
 - What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 4.
 - Repair crews and raids on supply roads work for both sides. [Captured supplies](phase-5.md#captured-supplies) come in phase 5.

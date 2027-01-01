@@ -33,6 +33,12 @@ EARTH = (0.21, 0.17, 0.14)
 CONCRETE = (0.42, 0.42, 0.41)
 DARK = (0.03, 0.03, 0.035)
 CANVAS = (0.42, 0.39, 0.29)
+CHESTNUT = (0.36, 0.20, 0.11)
+MANE = (0.55, 0.42, 0.26)
+HOOF = (0.12, 0.10, 0.09)
+LEATHER = (0.16, 0.10, 0.07)
+SKIN = (0.76, 0.55, 0.44)
+FUR = (0.33, 0.30, 0.27)
 GLASS = (0.10, 0.13, 0.16)
 GREY_BELOW = (0.52, 0.55, 0.57)
 BLUE_BELOW = (0.50, 0.60, 0.68)
@@ -435,6 +441,57 @@ def truck(paint):
     model.box((0, 1.12, 2.6), (1.95, 0.42, 0.05), LOG)
     arch = [((0, 1.3, z), 0.93 + 0.012 * (index % 2), 0.86 - 0.03 * (index % 2)) for index, z in enumerate(np.linspace(-0.08, 2.58, 7))]
     model.loft(arch, CANVAS, sides=14, squared=0.62)
+    return model
+
+
+def sled(sheet, coat):
+    """A sled with its load, a driver, and the horse before it in the middle of a step."""
+    model = Model()
+    # The horse, from its rump to its chest, and then its neck and head.
+    model.loft([
+        ((0, 1.2, 0.1), 0.1, 0.16), ((0, 1.18, -0.04), 0.25, 0.3), ((0, 1.14, -0.4), 0.29, 0.33), ((0, 1.1, -0.85), 0.3, 0.33),
+        ((0, 1.14, -1.25), 0.27, 0.34), ((0, 1.2, -1.5), 0.2, 0.28), ((0, 1.22, -1.6), 0.1, 0.15),
+    ], CHESTNUT, sides=12)
+    for start, end, thick, thin in (((0, 1.24, -1.3), (0, 1.66, -1.84), 0.24, 0.14), ((0, 1.7, -1.76), (0, 1.42, -2.22), 0.13, 0.075)):
+        model.rod(start, end, thick, CHESTNUT, sides=10, thin=thin)
+    model.outline([(-1.2, 1.46), (-1.42, 1.62), (-1.72, 1.84), (-1.86, 1.82), (-1.74, 1.66), (-1.4, 1.4)], 0.06, MANE)
+    model.rod((0, 1.3, 0.08), (0, 0.62, 0.26), 0.055, MANE, sides=7, thin=0.03)
+    for side in (-1, 1):
+        model.rod((0.06 * side, 1.78, -1.78), (0.075 * side, 1.93, -1.8), 0.035, CHESTNUT, sides=5, thin=0.005)
+        # Knees and hooves. The legs that are across from each other step together.
+        for hip, knee, hoof in (((1.0, -0.12), 0.58, 0.16), ((0.98, -1.36), 0.55, -0.2)):
+            step = 0.2 * side * (1 if hoof > 0 else -1)
+            top = (0.15 * side, hip[0], hip[1])
+            middle = (0.15 * side, knee, hip[1] + step * 0.45)
+            low = (0.15 * side, 0.1, hip[1] + step)
+            model.rod(top, middle, 0.12, CHESTNUT, sides=8, thin=0.06)
+            model.rod(middle, low, 0.055, CHESTNUT, sides=7, thin=0.04)
+            model.rod(low, (low[0], 0.0, low[2] - 0.02), 0.055, HOOF, sides=8, thin=0.07)
+        # A shaft from the collar to the sled, and a rein to the driver.
+        model.rod((0.34 * side, 1.02, -1.32), (0.36 * side, 0.42, 0.95), 0.028, LOG, sides=6)
+        model.rod((0.06 * side, 1.46, -2.02), (0.16 * side, 1.12, 1.3), 0.008, LEATHER, sides=4, caps=False)
+        # A runner that bends up at its front, and its posts.
+        for one, other in (((0.03, 3.3), (0.03, 1.15)), ((0.03, 1.15), (0.14, 0.92)), ((0.14, 0.92), (0.42, 0.82))):
+            model.rod((0.42 * side, one[0], one[1]), (0.42 * side, other[0], other[1]), 0.035, LOG_DARK, sides=6)
+        for z in (1.35, 2.2, 3.05):
+            model.rod((0.42 * side, 0.03, z), (0.4 * side, 0.32, z), 0.03, LOG_DARK, sides=6)
+    model.rod((-0.36, 1.06, -1.3), (-0.24, 1.72, -1.3), 0.025, LOG, sides=6)
+    model.rod((0.36, 1.06, -1.3), (0.24, 1.72, -1.3), 0.025, LOG, sides=6)
+    model.rod((-0.24, 1.72, -1.3), (0.24, 1.72, -1.3), 0.025, LOG, sides=6)
+    model.loft([((0, 1.2, -1.27), 0.3, 0.37), ((0, 1.2, -1.38), 0.29, 0.36)], LEATHER, sides=12)
+    # The bed and what lies on it, under a sheet with ropes around it.
+    model.box((0, 0.35, 2.15), (0.95, 0.06, 2.3), LOG)
+    model.loft([((0, 0.52, 1.72), 0.4, 0.15), ((0, 0.62, 1.9), 0.45, 0.27), ((0, 0.64, 2.5), 0.46, 0.3), ((0, 0.6, 3.05), 0.44, 0.25), ((0, 0.5, 3.25), 0.38, 0.13)], sheet, sides=12, squared=0.6)
+    for z in (2.0, 2.45, 2.9):
+        model.loft([((0, 0.63, z - 0.015), 0.475, 0.312), ((0, 0.63, z + 0.015), 0.475, 0.312)], LEATHER, sides=12, squared=0.6)
+    # The driver sits at the front of it.
+    model.rod((0, 0.66, 1.5), (0, 1.2, 1.56), 0.2, coat, sides=10, thin=0.17)
+    model.rod((0, 1.18, 1.56), (0, 1.42, 1.54), 0.085, SKIN, sides=10)
+    model.rod((0, 1.37, 1.55), (0, 1.52, 1.55), 0.115, FUR, sides=10, thin=0.1)
+    for side in (-1, 1):
+        model.rod((0.11 * side, 0.68, 1.5), (0.14 * side, 0.64, 1.08), 0.09, coat, sides=8, thin=0.07)
+        model.rod((0.14 * side, 0.64, 1.1), (0.14 * side, 0.36, 0.98), 0.07, LEATHER, sides=8)
+        model.rod((0.2 * side, 1.16, 1.54), (0.15 * side, 1.1, 1.26), 0.065, coat, sides=8, thin=0.05)
     return model
 
 
@@ -892,6 +949,7 @@ def main():
     standing = {
         "t26_hull": (t26_hull, 0.12), "t26_turret": (t26_turret, 0.12), "t28_hull": (t28_hull, 0.12), "t28_turret": (t28_turret, 0.12),
         "truck_white": (lambda: truck(WHITE), 0.4), "truck_green": (lambda: truck(OLIVE), 0.4),
+        "sled_finnish": (lambda: sled(WHITE, SLEEVE), 0.25), "sled_soviet": (lambda: sled(CANVAS, EARTH), 0.25),
         "tank_gun": (tank_gun, 0.3), "bunker": (bunker, 0.8), "ruin": (ruin, 0.1), "house": (house, 0.75),
         "crater": (crater, 0.0), "blood": (blood, 0.0),
     }

@@ -1141,6 +1141,8 @@ mod tests {
                 if can && waits > 0 {
                     prop_assert_eq!(it.corps_of(division), to.as_deref());
                     prop_assert_eq!(it.sectors[division].is_under_the_player, to.is_none());
+                    let has_to_ask_the_player = it.sectors[division].has_its_aircraft_from_the_player();
+                    prop_assert!(!has_to_ask_the_player, "an army has no desk for aircraft");
                     if let Some(to) = &to {
                         let others = it.divisions(to);
                         let names = others.iter().map(|other| &it.sectors[*other].roll.corps().unwrap().name);

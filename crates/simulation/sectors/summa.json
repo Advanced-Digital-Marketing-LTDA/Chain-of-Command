@@ -138,7 +138,8 @@
     "general": { "name": "Selim Isakson", "leads": "5th Division", "skill": 0.7 },
     "leaders_skill": 0.6,
     "shells_a_day": 1200,
-    "trucks": 12
+    "trucks": 12,
+    "sleds": 8
   },
   "soviets": {
     "men": 14000,
@@ -155,6 +156,7 @@
     "shells_a_day": 1000.0,
     "men_to_feed": 3700,
     "tanks_to_fuel": 60,
-    "trucks": 6
+    "trucks": 6,
+    "sleds": 4
   }
 }
