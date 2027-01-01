@@ -25,7 +25,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.effort`: IsToldTo
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].land`: MovesTheFront
-- `sector.army.groups[].men`: Fares, Joins, WaitsBehind
+- `sector.army.groups[].men`: Fares, Frostbite, Joins, WaitsBehind
 - `sector.army.groups[].tanks`: Fares, Joins, TanksBreakDown, WaitsBehind
 - `sector.army.land`: MovesTheFront
 - `sector.army.leaders`: DayBegins
@@ -558,6 +558,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.soviets_bring`
 - `war.battle.tanks_come_from`
 - `war.battle.they_stay_at`
+- `war.battle.visibility`
 - `war.battle.wanted`
 - `war.battle.wants_something_else`
 - `war.battle.wave.behind_tanks`

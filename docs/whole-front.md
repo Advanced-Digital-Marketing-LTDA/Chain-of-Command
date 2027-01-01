@@ -53,6 +53,8 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 
 ## Weather
 
+This is built. [Weather and daylight](weather.md) has the rules and the sources.
+
 - It changes from day to day and from place to place: temperature, clouds, wind, snowfall and fog. The stored random seed decides it, within what that month was really like.
 - The winter was very cold. The Isthmus reached [-43 °C on 16 January 1940](https://en.wikipedia.org/wiki/Winter_War).
 - **Snow on the ground** slows trucks and men. Skis help.

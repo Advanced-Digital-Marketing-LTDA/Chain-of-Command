@@ -61,6 +61,7 @@ const NOT_THERE: Dictionary[String, String] = {
 var _war: WarSession
 var _map: SituationMap
 var _relations: Label
+var _weather: Label
 var _rules: Label
 var _below: Control
 var _divisions: HBoxContainer
@@ -143,6 +144,8 @@ func _ready() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_divisions(left)
 	left.add_child(_map)
+	_weather = Ui.paragraph("", 0.0)
+	left.add_child(_weather)
 	_relations = Ui.paragraph("", 0.0)
 	left.add_child(_relations)
 	_rules = Ui.paragraph("", 0.0, &"QuietLabel")
@@ -498,6 +501,9 @@ func show_war() -> void:
 		_show_the_defenses()
 	_show_unit(units)
 	_show_guns(guns)
+	_weather.text = WarText.forecast(_war.forecast())
+	if WarText.is_the_isthmus:
+		_weather.text += "\n" + WarText.ice(_war.ice())
 	var relations := _war.relations()
 	_relations.text = "Standing with %s: %d.  Trust of the commanders: %d.  Fear: %d." % [WarText.superior(), relations.standing, relations.trust, relations.fear]
 	var came := _war.arrived()

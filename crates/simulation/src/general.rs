@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::causes::at;
-use crate::day::{DAY, is_dark};
+use crate::day::DAY;
 use crate::relations::COMMANDER_REMOVED_BELOW;
 use crate::sector::LOOKS_EVERY;
 use crate::tactics::FinnishTactics;
@@ -377,7 +377,8 @@ impl General {
     /// Once it is dark after a day of battle, what was lost is taken back and the enemy gets no rest.
     fn acts_at_night(&mut self, sector: &mut Sector) {
         let now = sector.steps();
-        if self.has_struck_back || !is_evening(now) {
+        let is_a_storm = sector.land.weather_here(now).is_a_storm();
+        if self.has_struck_back || is_a_storm || !is_evening(sector.land, now) {
             return;
         }
         self.has_struck_back = true;
@@ -589,8 +590,8 @@ fn sends_tanks(sector: &mut Sector, seen: Sighting) {
 }
 
 /// Whether a day of battle is over and it is dark.
-fn is_evening(now: u64) -> bool {
-    is_dark(now) && now % DAY > DAY / 2
+fn is_evening(land: crate::Land, now: u64) -> bool {
+    land.is_dark(now) && now % DAY > DAY / 2
 }
 
 fn middle(known: &Whereabouts) -> Option<Place> {
@@ -604,7 +605,7 @@ fn distance(a: Place, b: Place) -> f32 {
 /// Whether it makes sense to ask for more aircraft of this kind today.
 fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
     sector.has_generals_above()
-        && !is_dark(sector.steps())
+        && crate::air::grounds(sector.land, sector.land.front.parts[0], sector.steps()).is_none()
         && !sector.has_been_refused(mission)
         && !sector.waits_for_aircraft(mission)
 }
@@ -890,7 +891,7 @@ mod tests {
 
     #[test]
     fn it_is_evening_once_the_day_of_battle_is_over() {
-        let hours = (0..24).filter(|hour| is_evening(hour * DAY / 24));
+        let hours = (0..24).filter(|hour| is_evening(crate::Land::summa(), hour * DAY / 24));
         assert!(hours.eq(16..24));
     }
 

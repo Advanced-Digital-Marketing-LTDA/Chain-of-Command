@@ -21,7 +21,6 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
 - **[Automation](command-levels.md#automation):** anyone can be automatic or manual, with everyone below them.
 - **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
-- **Weather and daylight:** [The whole front](whole-front.md#weather) has the rules.
 - **The air force and anti-aircraft guns:** [built](air.md), and waiting for Andrew to play them.
 - **Logistics beyond trucks:** [trains, railheads, repair crews and raids](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
@@ -36,7 +35,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **After phase 4, once all eight command levels work**
 
-- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more and made with free tools. Ground, trees, buildings and light get better too.
+- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** land, light, vehicles and smoke at the level of War Thunder and men at the level of Easy Red 2, plus explosions, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more and made with free tools. [Graphics that run on modest computers](graphics.md) has the steps.
 - **[A more detailed map](pilot-plan.md#later-a-more-detailed-map):** real villages, farms, roads, woods and trench systems in place of small houses dotted around a trench.
 - **[A command wheel for the squad](pilot-plan.md#later-a-command-wheel-for-the-squad):** one key opens a wheel with categories and the options inside them, in place of a long list of keys.
 

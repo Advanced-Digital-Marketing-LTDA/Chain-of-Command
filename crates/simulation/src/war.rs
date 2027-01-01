@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{Event, MEN_IN_THE_RESERVE, PLATOON, Role};
-use crate::day::{DAY, is_dark};
+use crate::day::DAY;
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
 use crate::links::{Links, RADIO_IS_HIT_TOO, RadioRequest};
@@ -1261,7 +1261,7 @@ impl War {
 
     /// How long Headquarters waits for a Report before it demands one.
     fn patience(&self) -> u64 {
-        if self.day.in_the_sector && is_dark(self.steps) {
+        if self.day.in_the_sector && self.battle.sight(self.steps).dark {
             PATIENCE_AT_NIGHT
         } else {
             PATIENCE

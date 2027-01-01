@@ -98,7 +98,7 @@ pub(crate) fn camps(land: Land, at: Point, count: usize, now: u64) -> Vec<Place>
             east: at.east + east as f32 * CAMPS_APART,
             north: at.north + north as f32 * CAMPS_APART,
         };
-        Place::from(land.ground.shore(there, now))
+        Place::from(land.ground.shore(there, land.ice(now)))
     };
     all.into_iter().take(count).map(place).collect()
 }
@@ -415,6 +415,7 @@ pub(crate) fn who_arrives(now: u64, sectors: &[&Sector], random: &mut SeededRand
     let due = due.filter_map(|land| Some((*land, land.arrives?)));
     let due = due.filter(|(_, arrives)| arrives.from <= Day::at(now));
     due.filter_map(|(land, arrives)| {
+        let land = land.in_winter(sectors[0].land.winter());
         let at = arrives_at(arrives.at.into(), sectors)?;
         let starts = camps(land, at, land.finns.companies.len(), now);
         let mut sector = Sector::arriving(land, &starts, now, random.next_u64());
@@ -715,7 +716,7 @@ mod tests {
                 let trucks: Vec<_> = sector.trucks().iter().filter(|it| it.side() == Side::Finns).collect();
                 prop_assert_eq!(trucks.len(), sector.land.finns.trucks);
                 prop_assert!(trucks.iter().all(|it| it.at() == station), "all of its trucks come along");
-                prop_assert!(sector.companies_at().all(|at| !sector.land.ground.is_open_water(at, now)));
+                prop_assert!(sector.companies_at().all(|at| !sector.land.ground.is_open_water(at, sector.land.ice(now))));
             }
             sectors.extend(new);
             prop_assert!(arrive(now, &sectors).is_empty());

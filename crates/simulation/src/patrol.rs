@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use crate::day::is_dark;
 use crate::soviets::advance;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
@@ -62,7 +61,9 @@ impl Patrol {
 
     pub(crate) fn new(land: Land, from: Point, to: Place, now: u64) -> Self {
         let to = to.into();
-        let mut way = land.ground.way_for_men(from, to, Mover::Skis, now);
+        let mut way = land
+            .ground
+            .way_for_men(from, to, Mover::Skis, land.ice(now));
         // Nobody misses them before they have had twice the time it takes to go there and back.
         let there = seconds_for(land, from, &way);
         way.reverse();
@@ -109,7 +110,7 @@ impl Patrol {
         random: &mut SeededRandom,
     ) -> Option<usize> {
         let can = self.men > 0 && !self.has_raided && self.doing != Doing::ComingBack;
-        if !is_dark(now) || !can || nearest > RAIDS_WITHIN {
+        if !self.land.is_dark(now) || !can || nearest > RAIDS_WITHIN {
             return None;
         }
         self.has_raided = true;
@@ -130,7 +131,7 @@ impl Patrol {
         if self.men == 0 {
             return false;
         }
-        self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, seconds);
+        self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, now, seconds);
         if !self.way.is_empty() {
             return false;
         }
@@ -151,7 +152,7 @@ impl Patrol {
     fn turns_back(&mut self, company: Point, now: u64) {
         self.doing = Doing::ComingBack;
         let ground = &self.land.ground;
-        self.way = ground.way_for_men(self.at, company, Mover::Skis, now);
+        self.way = ground.way_for_men(self.at, company, Mover::Skis, self.land.ice(now));
         self.way.reverse();
     }
 
@@ -193,7 +194,7 @@ impl Patrol {
         company: Point,
         random: &mut SeededRandom,
     ) {
-        let within = if is_dark(now) {
+        let within = if self.land.is_dark(now) {
             CAUGHT_WITHIN_AT_NIGHT
         } else {
             CAUGHT_WITHIN

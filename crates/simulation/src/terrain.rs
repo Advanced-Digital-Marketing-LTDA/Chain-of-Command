@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::country::Country;
 use crate::footwork::Obstacles;
 use crate::unit::PLATOONS;
-use crate::{Ice, Isthmus, Surface, Water};
+use crate::{Frozen, Ice, Isthmus, Surface, Water};
 
 /// A place on the map of the sector, in whole metres from its south-western corner.
 #[derive(
@@ -49,7 +49,7 @@ pub(crate) enum Mover {
 
 impl Mover {
     /// In their order.
-    const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Skis,
         Self::Foot,
         Self::Tanks,
@@ -138,11 +138,11 @@ struct Known {
     obstacles: Obstacles,
 }
 
-/// Which squares hang together for everyone who moves, each time that the ice has changed. It is worked out
+/// Which squares hang together for everyone who moves, for each state of the ice. It is worked out
 /// once somebody asks.
 #[derive(Debug, Default)]
 pub(crate) struct Joined {
-    parts: [[OnceLock<Vec<u32>>; Water::CHANGES + 1]; Mover::ALL.len()],
+    parts: [[OnceLock<Vec<u32>>; Frozen::WAYS]; Mover::ALL.len()],
 }
 
 /// Side of the squares that the ground is worked out in.
@@ -322,7 +322,7 @@ impl Terrain {
             // Some trenches go on behind a lake or a bay, but nobody stands in the water.
             let mut parts = std::mem::take(&mut self.known.parts);
             for parts in &mut parts {
-                parts.retain(|part| self.shore(part.at, 0) == part.at);
+                parts.retain(|part| self.shore(part.at, Frozen::OPEN) == part.at);
             }
             self.known.parts = parts;
         } else {
@@ -381,15 +381,15 @@ impl Terrain {
 
     /// Whom the ground here bears, which is everyone where there is no water.
     #[cfg(test)]
-    pub(crate) fn bears(&self, point: Point, now: u64) -> Ice {
+    pub(crate) fn bears(&self, point: Point, ice: Frozen) -> Ice {
         self.water_in(self.known.squares.square_at(point))
-            .map_or(Ice::Tanks, |water| water.bears(now))
+            .map_or(Ice::Tanks, |water| ice.bears(water))
     }
 
     /// Whether this is open water. A bridge isn't.
     #[cfg(test)]
-    pub(crate) fn is_open_water(&self, point: Point, now: u64) -> bool {
-        self.ground(point) == Ground::Ice && self.bears(point, now) == Ice::None
+    pub(crate) fn is_open_water(&self, point: Point, ice: Frozen) -> bool {
+        self.ground(point) == Ground::Ice && self.bears(point, ice) == Ice::None
     }
 
     fn water_in(&self, square: usize) -> Option<Water> {
@@ -630,7 +630,7 @@ impl Terrain {
                     east: middle.east + from_the_middle * BETWEEN_PLATOONS,
                     ..middle
                 };
-                self.shore(self.cover_near(self.within(spot)), 0)
+                self.shore(self.cover_near(self.within(spot)), Frozen::OPEN)
             }),
         }
     }
@@ -670,21 +670,21 @@ impl Terrain {
         nearest
     }
 
-    /// The fastest way there at this time, ending exactly at `to`, or nothing if there is none.
+    /// The fastest way there over this ice, ending exactly at `to`, or nothing if there is none.
     pub(crate) fn route(
         &self,
         from: Point,
         to: Point,
         mover: Mover,
-        now: u64,
+        ice: Frozen,
     ) -> Option<Vec<Point>> {
-        self.route_around(from, to, mover, now, |_| false)
+        self.route_around(from, to, mover, ice, |_| false)
     }
 
     /// Whether they can stand here and get away again. Only some have bridges, so for the others even a narrow
     /// river is no place to go to.
-    fn is_firm(&self, square: usize, mover: Mover, now: u64) -> bool {
-        let bears = |water: Water| water.bears(now) > Ice::None;
+    fn is_firm(&self, square: usize, mover: Mover, ice: Frozen) -> bool {
+        let bears = |water: Water| ice.bears(water) > Ice::None;
         let is_bridged = mover.has_bridges() && self.known.grounds[square] != Ground::Ice;
         if !is_bridged && !self.water_in(square).is_none_or(bears) {
             return false;
@@ -695,14 +695,14 @@ impl Terrain {
 
     /// The nearest place to this one that bears anyone on foot now, with or without bridges. Nobody goes to
     /// an island.
-    pub(crate) fn shore(&self, point: Point, now: u64) -> Point {
-        self.shore_for(point, Mover::Foot, now)
+    pub(crate) fn shore(&self, point: Point, ice: Frozen) -> Point {
+        self.shore_for(point, Mover::Foot, ice)
     }
 
     /// The same for someone who may have bridges.
-    fn shore_for(&self, point: Point, mover: Mover, now: u64) -> Point {
+    fn shore_for(&self, point: Point, mover: Mover, ice: Frozen) -> Point {
         let point = self.within(point);
-        if self.is_firm(self.known.squares.square_at(point), mover, now) {
+        if self.is_firm(self.known.squares.square_at(point), mover, ice) {
             return point;
         }
         let squares = self.known.squares;
@@ -718,7 +718,7 @@ impl Terrain {
                 return squares.middle_of(square);
             }
             let edge = window.edge().map(|it| window.on_the_map(squares, it));
-            let dry = edge.filter(|it| self.is_firm(*it, mover, now));
+            let dry = edge.filter(|it| self.is_firm(*it, mover, ice));
             let nearest = dry
                 .map(|it| (it, away(&it)))
                 .chain(found)
@@ -730,8 +730,14 @@ impl Terrain {
 
     /// The way for men, or none at all if they can't get there. Whoever is sent onto open water only goes
     /// as far as the shore.
-    pub(crate) fn way_for_men(&self, from: Point, to: Point, mover: Mover, now: u64) -> Vec<Point> {
-        let way = self.route(from, self.shore_for(to, mover, now), mover, now);
+    pub(crate) fn way_for_men(
+        &self,
+        from: Point,
+        to: Point,
+        mover: Mover,
+        ice: Frozen,
+    ) -> Vec<Point> {
+        let way = self.route(from, self.shore_for(to, mover, ice), mover, ice);
         way.unwrap_or_default()
     }
 
@@ -741,16 +747,16 @@ impl Terrain {
         from: Point,
         to: Point,
         mover: Mover,
-        now: u64,
+        ice: Frozen,
         is_avoided: impl Fn(Point) -> bool,
     ) -> Option<Vec<Point>> {
         let squares = self.known.squares;
         let (start, goal) = (squares.square_at(from), squares.square_at(to));
-        let grounds = GroundSteps::of(mover, now);
+        let grounds = GroundSteps::of(mover, ice);
         if self.step_into(goal, &grounds).is_none() && start != goal {
             return None;
         }
-        if !self.hang_together(start, goal, mover, now) {
+        if !self.hang_together(start, goal, mover, ice) {
             return None;
         }
         // Almost every way is close to the straight one.
@@ -800,9 +806,9 @@ impl Terrain {
     }
 
     /// Whether there is any way at all from one square to the other.
-    fn hang_together(&self, start: usize, goal: usize, mover: Mover, now: u64) -> bool {
-        let parts = &self.known.joined.parts[mover as usize][Water::changes_before(now)];
-        let parts = parts.get_or_init(|| self.parts_for(&GroundSteps::of(mover, now)));
+    fn hang_together(&self, start: usize, goal: usize, mover: Mover, ice: Frozen) -> bool {
+        let parts = &self.known.joined.parts[mover as usize][ice.number()];
+        let parts = parts.get_or_init(|| self.parts_for(&GroundSteps::of(mover, ice)));
         // Whoever stands where nobody can go gets out on any side.
         parts[start] == NOWHERE || parts[start] == parts[goal]
     }
@@ -939,10 +945,10 @@ const fn steps_at(pace: f32) -> [u32; 2] {
 }
 
 impl GroundSteps {
-    fn of(mover: Mover, now: u64) -> Self {
+    fn of(mover: Mover, ice: Frozen) -> Self {
         let over = |ground: Ground| ground.pace(mover).map(steps_at);
         let over_water = Water::ALL.map(|water| {
-            let bears = water.bears(now);
+            let bears = ice.bears(water);
             match mover {
                 _ if bears == Ice::None => None,
                 Mover::Tanks if bears == Ice::Tanks => over(Ground::Open),
@@ -1260,7 +1266,7 @@ mod tests {
 
     use super::*;
     use crate::Land;
-    use crate::day::DAY;
+    use crate::water::tests::{any_frozen, ever_more_frozen};
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 2_000, ..Default::default() })]
@@ -1298,7 +1304,7 @@ mod tests {
         let (wide, deep) = Terrain::of_the_isthmus().size();
         (0..wide, 0..deep).prop_map(|(east, north)| {
             let ground = Terrain::of_the_isthmus();
-            ground.shore(Place { east, north }.into(), 0)
+            ground.shore(Place { east, north }.into(), Frozen::OPEN)
         })
     }
 
@@ -1309,7 +1315,7 @@ mod tests {
             east: from.east + east,
             north: from.north + north,
         };
-        ground.shore(there, 0)
+        ground.shore(there, Frozen::OPEN)
     }
 
     fn a_mover() -> impl Strategy<Value = Mover> {
@@ -1332,10 +1338,10 @@ mod tests {
         /// The ice has to bear whoever goes over it, and only the Finns have bridges.
         #[test]
         fn no_way_leads_over_water_that_does_not_bear_them(
-            from in on_the_isthmus(), aside in aside(), mover in a_mover(), day in 0..90_u64,
+            from in on_the_isthmus(), aside in aside(), mover in a_mover(), ice in any_frozen(),
         ) {
             let ground = Terrain::of_the_isthmus();
-            let way = ground.route(from, close_to(from, aside), mover, day * DAY);
+            let way = ground.route(from, close_to(from, aside), mover, ice);
             let needs = match mover {
                 Mover::Skis | Mover::Foot => Ice::Men,
                 Mover::Tanks | Mover::Trucks | Mover::SovietTrucks => Ice::Tanks,
@@ -1343,7 +1349,7 @@ mod tests {
             let mut before = from;
             for at in way.into_iter().flatten() {
                 let has_a_bridge = mover.has_bridges() && ground.ground(at) != Ground::Ice;
-                prop_assert!(ground.bears(at, day * DAY) >= needs || has_a_bridge, "{:?}", at);
+                prop_assert!(ground.bears(at, ice) >= needs || has_a_bridge, "{:?}", at);
                 // It goes from one square to the next.
                 prop_assert!(before.distance(at) <= 2.0 * SQUARE as f32 * std::f32::consts::SQRT_2);
                 before = at;
@@ -1353,45 +1359,45 @@ mod tests {
         #[test]
         fn a_way_that_is_there_stays_there_when_it_gets_colder(
             from in on_the_isthmus(), aside in aside(), mover in a_mover(),
-            day in 0..90_u64, later in 0..90_u64,
+            (ice, later) in ever_more_frozen(),
         ) {
             let ground = Terrain::of_the_isthmus();
             let to = close_to(from, aside);
             // However far the way around the water is, it isn't further than this.
-            let is_there = |day| ground.route(from, to, mover, day * DAY).is_some();
-            prop_assert!(!is_there(day) || is_there(day + later));
+            let is_there = |ice| ground.route(from, to, mover, ice).is_some();
+            prop_assert!(!is_there(ice) || is_there(later));
         }
 
         #[test]
         fn whoever_can_go_there_can_come_back(
-            from in on_the_isthmus(), aside in aside(), day in 0..90_u64,
+            from in on_the_isthmus(), aside in aside(), ice in any_frozen(),
         ) {
             let ground = Terrain::of_the_isthmus();
             let to = close_to(from, aside);
             for mover in [Mover::Skis, Mover::Foot] {
-                let there = ground.route(from, to, mover, day * DAY).is_some();
-                prop_assert_eq!(there, ground.route(to, from, mover, day * DAY).is_some());
+                let there = ground.route(from, to, mover, ice).is_some();
+                prop_assert_eq!(there, ground.route(to, from, mover, ice).is_some());
             }
         }
 
         /// The Finns get wherever the Soviets do, because they have the bridges too.
         #[test]
         fn a_bridge_never_closes_a_way(
-            from in on_the_isthmus(), aside in aside(), day in 0..90_u64,
+            from in on_the_isthmus(), aside in aside(), ice in any_frozen(),
         ) {
             let ground = Terrain::of_the_isthmus();
             let to = close_to(from, aside);
-            let is_there = |mover| ground.route(from, to, mover, day * DAY).is_some();
+            let is_there = |mover| ground.route(from, to, mover, ice).is_some();
             prop_assert!(!is_there(Mover::Foot) || is_there(Mover::Skis));
         }
 
         #[test]
         fn whoever_has_bridges_is_sent_at_least_as_close_as_whoever_has_none(
-            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH, day in 0..90_u64,
+            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH, ice in any_frozen(),
         ) {
             let ground = Terrain::of_the_isthmus();
             let at = Point::from(Place { east, north });
-            let sent = |mover| ground.shore_for(at, mover, day * DAY);
+            let sent = |mover| ground.shore_for(at, mover, ice);
             let away = |mover| sent(mover).distance(at);
             prop_assert!(away(Mover::Skis) <= away(Mover::Foot));
             // A bridge is a place to go to, but open water isn't.
@@ -1400,20 +1406,20 @@ mod tests {
                 && ground.water_in(square).is_some()
                 && (ground.known.mainland.is_empty() || ground.known.mainland[square]);
             prop_assert!(!is_on_a_bridge || sent(Mover::Skis) == at);
-            prop_assert!(!ground.is_open_water(sent(Mover::Skis), day * DAY));
+            prop_assert!(!ground.is_open_water(sent(Mover::Skis), ice));
         }
 
         #[test]
         fn the_shore_bears_men_and_is_no_further_once_the_water_freezes(
             east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH,
-            day in 0..90_u64, later in 0..90_u64,
+            (ice, later) in ever_more_frozen(),
         ) {
             let ground = Terrain::of_the_isthmus();
             let at = Point::from(Place { east, north });
-            let shore = ground.shore(at, day * DAY);
-            prop_assert!(!ground.is_open_water(shore, day * DAY));
-            prop_assert_eq!(ground.shore(shore, day * DAY), shore);
-            let later = ground.shore(at, (day + later) * DAY);
+            let shore = ground.shore(at, ice);
+            prop_assert!(!ground.is_open_water(shore, ice));
+            prop_assert_eq!(ground.shore(shore, ice), shore);
+            let later = ground.shore(at, later);
             prop_assert!(later.distance(at) <= shore.distance(at));
         }
     }

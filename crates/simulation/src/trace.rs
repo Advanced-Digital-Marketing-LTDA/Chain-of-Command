@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
 use crate::{
-    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority,
-    Punishment, RadioHelp, Reason, Refusal, Side, SquadTask, Task, Victory,
+    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, Ice, JobKind, Line, Place,
+    Priority, Punishment, RadioHelp, Reason, Refusal, Side, SquadTask, Task, Victory, Water,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -142,6 +142,18 @@ pub enum What {
     ShootsDownAircraft(Side),
     /// Most of the division is at another of its lines, which is its front from now on.
     MovesTheFront(Line),
+
+    /// A snowstorm holds up so many groups of Soviets who attack, and so many trucks of both sides.
+    StormBegins {
+        groups: usize,
+        trucks: usize,
+    },
+    StormIsOver,
+    /// The ice of this water bears others than the day before.
+    Freezes(Water, Ice),
+    Thaws(Water, Ice),
+    /// So many men can't go on, because the frost has got their hands and feet.
+    Frostbite(usize),
 
     /// Decisions of whoever commands.
     Orders(Who, Task),
@@ -322,6 +334,8 @@ pub struct Happening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Thing {
     Day,
+    /// What the weather has brought last.
+    Weather,
     /// Why a division is pulled out.
     Relief,
     /// Why a village is burnt.

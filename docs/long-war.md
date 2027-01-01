@@ -54,7 +54,7 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 - **Bunkers:** a Division General can have a concrete bunker built in a trench where one is missing. It takes 146 days, because Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line). Work goes on only while a platoon is within 500 m and nobody fights there.
 - **Fire:** houses burn in squares of 48 m. Each square under a shelling catches fire with a chance of 40%, and burns for three hours.
 - **Burning a village:** a Division General can order it. A platoon within 800 m lights every house within 400 m of the place. An AI general orders it for the villages that it leaves to the enemy when it goes back to another line.
-- **What is left** gives no cover. In first person the houses burn and then stand as ruins. That burnt houses give no warmth either comes with the weather, in step 7.
+- **What is left** gives no cover. In first person the houses burn and then stand as ruins. Burnt houses give [no warmth](weather.md#what-it-does) either.
 
 ## Supplies
 

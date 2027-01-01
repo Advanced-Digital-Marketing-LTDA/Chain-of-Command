@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::air::{AirAnswer, AirMission, Asked, BOMBS_REACH, Emplacement, Flak, Flight};
 use crate::causes::at;
-use crate::day::DAY;
+use crate::day::{DAY, HOUR};
 use crate::sector::{Falling, LOOKS_EVERY, is_known};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, What, Who};
 use crate::unit::PLATOONS;
 use crate::unit_battle::UnitBattle;
-use crate::{Alert, Place, Sector, Side, Sighting};
+use crate::{Alert, Place, Refusal, Sector, Side, Sighting};
 
 /// Men are seen from above this much farther away than from the ground.
 const FROM_ABOVE: f32 = 1.5;
@@ -120,7 +120,13 @@ impl Sector {
     /// Whether the air force has refused this kind today.
     pub(crate) fn has_been_refused(&self, mission: AirMission) -> bool {
         let mut answers = self.sky.answers.iter();
-        answers.any(|it| it.mission == mission && it.answer.is_err())
+        // The weather may be better in an hour.
+        let counts = |it: &AirAnswer| match it.answer {
+            Ok(_) => false,
+            Err(Refusal::Weather) => self.steps < it.answered_at + HOUR,
+            Err(_) => true,
+        };
+        answers.any(|it| it.mission == mission && counts(it))
     }
 
     /// Whether it has sent this kind today.
@@ -536,7 +542,7 @@ mod tests {
                 general.acts_on(&[], &mut sector);
             }
             let asked = |mission| sector.sky.asked.iter().filter(|it| it.mission == mission).count();
-            let can = !crate::day::is_dark(now) && !is_refused;
+            let can = !land.is_dark(now) && !is_refused;
             prop_assert_eq!(asked(AirMission::Fighters), usize::from(can && is_bombed));
             prop_assert_eq!(asked(AirMission::Reconnaissance), usize::from(can));
         }

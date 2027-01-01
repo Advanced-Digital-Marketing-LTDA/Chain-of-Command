@@ -602,4 +602,9 @@ pub(super) static LINKS: &[Expected] = links![
     SovietCommander: "aircraft drop bombs" (is!(What::AircraftBomb(..))) => General: "houses burn" (is!(What::HousesBurn(_)));
     SovietCommander: "aircraft drop bombs" (is!(What::AircraftBomb(..))) => General: "a truck is lost" (is!(What::TruckIsLost(_)));
     SovietCommander: "aircraft drop bombs" (is!(What::AircraftBomb(..))) => SovietCommander: "a truck is lost" (is!(What::TruckIsLost(_)));
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => General: "a snowstorm begins or ends" (is!(What::StormBegins { .. } | What::StormIsOver));
+    General: "a snowstorm begins" (is!(What::StormBegins { .. })) => General: "the snowstorm is over" (is!(What::StormIsOver));
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => General: "water freezes or thaws" (is!(What::Freezes(..) | What::Thaws(..)));
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => Soviets: "frost takes men" (is!(What::Frostbite(_)));
+    Soviets: "frost takes men" (is!(What::Frostbite(_))) => Soviets: "lose men" (loses_men);
 ];

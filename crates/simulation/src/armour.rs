@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::day::DAY;
 use crate::dispatches::Conditions;
-use crate::heavy_fire::{FarShell, shells_in_a_piece, sight, takes_longer};
+use crate::heavy_fire::{FarShell, shells_in_a_piece, takes_longer};
 use crate::jobs::Craft;
 use crate::links::runner_takes;
 use crate::sector::Sector;
@@ -146,7 +146,9 @@ impl Sector {
     }
 
     fn way_for_tanks(&self, from: Point, to: Point) -> Option<Vec<Point>> {
-        self.land.ground.route(from, to, Mover::Tanks, self.steps)
+        self.land
+            .ground
+            .route(from, to, Mover::Tanks, self.land.ice(self.steps))
     }
 
     /// The Staff passes this on, and then a runner takes it there.
@@ -223,7 +225,14 @@ impl Sector {
             let seconds = seconds * FASTER_ALONE * self.holders.haste(Side::Finns, its.at);
             let its = &mut self.tank_companies[company];
             let from = its.at;
-            its.at = advance(self.land, its.at, &mut its.way, Mover::Foot, seconds);
+            its.at = advance(
+                self.land,
+                its.at,
+                &mut its.way,
+                Mover::Foot,
+                self.steps,
+                seconds,
+            );
             let driven = from.distance(its.at);
             self.finnish_tanks_break_down(company, driven);
         }
@@ -259,7 +268,7 @@ impl Sector {
         let groups = self.army.groups.iter().enumerate();
         let there = groups.filter(|(_, group)| group.is_there() && group.tanks > 0);
         let there = there.map(move |(index, group)| (index, group.at.distance(at)));
-        there.filter(|(_, away)| *away <= sight(self.steps))
+        there.filter(|(_, away)| *away <= self.shells_see())
     }
 
     /// The nearest of them who are in no fight man by man.
@@ -276,7 +285,7 @@ impl Sector {
         let away = |company: &usize| self.tank_companies[*company].at.distance(at);
         let there = (0..self.tank_companies.len()).filter(|it| self.tank_companies[*it].tanks > 0);
         there
-            .filter(|company| away(company) <= sight(self.steps))
+            .filter(|company| away(company) <= self.shells_see())
             .min_by(|a, b| away(a).total_cmp(&away(b)))
     }
 
@@ -296,7 +305,7 @@ impl Sector {
             && groups.any(|(index, group)| {
                 let is_there = group.is_there() && group.men > 0;
                 let is_met = met.contains(&index) || is_real((Side::Soviets, index));
-                is_there && is_met && group.at.distance(at) <= sight(self.steps)
+                is_there && is_met && group.at.distance(at) <= self.shells_see()
             })
     }
 
@@ -404,6 +413,9 @@ impl Sector {
 mod tests {
     use proptest::prelude::*;
 
+    use crate::Land;
+    use crate::heavy_fire::FURTHEST_SHELL;
+
     use super::*;
     use crate::day::NOON;
     use crate::platoon::Attackers;
@@ -452,10 +464,11 @@ mod tests {
         ) {
             const EACH: usize = 3_000;
             let (finns, soviets) = left(duel(seed, now, EACH, EACH, metres), 4);
+            let see = Land::summa().sight(now).of(FURTHEST_SHELL);
             // At the very end of its range a round stops nothing.
-            prop_assume!((metres - sight(now)).abs() > 50.0);
-            prop_assert_eq!(finns < EACH, metres < sight(now));
-            prop_assert_eq!(soviets < EACH, metres < sight(now));
+            prop_assume!((metres - see).abs() > 50.0);
+            prop_assert_eq!(finns < EACH, metres < see);
+            prop_assert_eq!(soviets < EACH, metres < see);
         }
 
         #[test]

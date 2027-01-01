@@ -8,13 +8,13 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::calendar::Day;
-use crate::day::{DAY, daylight_gone, is_dark};
+use crate::day::DAY;
 use crate::dispatches::STAFF_TAKES;
 use crate::supply::A_SHELL_WEIGHS;
 use crate::terrain::Point;
 use crate::unit_battle::UnitBattle;
 use crate::war::steps_in;
-use crate::{Effort, Land, Place, Sector, SeededRandom, Side, War};
+use crate::{Effort, Land, Place, Sector, SeededRandom, Side, War, Weather};
 
 const FILE: &str = include_str!("../sectors/air.json");
 /// The bombs of a flight fall for this long, and this far from the middle at most, in metres.
@@ -28,6 +28,11 @@ const MEET_WITHIN: f32 = 5_000.0;
 const COMES_FIRST: i32 = 50;
 /// How often the Soviets go for Finns in the line, and not for what is behind it.
 const GO_FOR_THE_LINE: f32 = 0.4;
+/// Nobody flies under more clouds than this part of the sky, where one sees less far than this, in metres, or
+/// where it is colder than this, in °C.
+const CLOUDS: f32 = 0.5;
+const SEES_AHEAD: f32 = 3_000.0;
+const COLDEST: f32 = -40.0;
 /// The War that these numbers are about had this many days.
 const DAYS: u64 = 105;
 
@@ -48,6 +53,8 @@ pub enum AirMission {
 pub enum Refusal {
     /// It would be dark by the time they were there.
     Dark,
+    /// Nobody flies in the weather that they would meet there.
+    Weather,
     /// All of this kind have flown as often as they can today.
     NoneLeft,
     /// The last ones are kept for generals of whom those above think more.
@@ -432,6 +439,28 @@ fn airfield(side: Side) -> Point {
     }
 }
 
+/// Why nobody of either side flies to this place to be there then, if anything keeps them on the ground.
+pub(crate) fn grounds(land: Land, at: Place, then: u64) -> Option<Refusal> {
+    if land.is_dark(then) {
+        return Some(Refusal::Dark);
+    }
+    (!can_fly_in(land.weather(at.into(), then))).then_some(Refusal::Weather)
+}
+
+fn can_fly_in(weather: Weather) -> bool {
+    weather.clouds <= CLOUDS
+        && weather.visibility >= SEES_AHEAD
+        && weather.temperature >= COLDEST
+        && !weather.is_a_storm()
+}
+
+/// Which part of the light of this day is over, from 0 to 1.
+fn daylight_gone(land: Land, now: u64) -> f32 {
+    let [dawn, _, _, dusk] = land.daylight(now);
+    let now = (now % DAY).clamp(dawn, dusk);
+    (now - dawn) as f32 / (dusk - dawn) as f32
+}
+
 /// So many aircraft can fly on this day if so many fly on an average one. Parts of one add up over the days.
 fn on_day(day: Day, a_day: f64) -> usize {
     let by = |days: u64| (days as f64 * a_day) as usize;
@@ -496,7 +525,7 @@ impl AirForce {
         self.flights.retain(|flight| !flight.is_over(now));
         for sector in sectors.iter_mut() {
             for asked in std::mem::take(&mut sector.sky.asked) {
-                let answer = self.answers(asked, now);
+                let answer = self.answers(asked, sector.land, now);
                 sector.hears_from_the_air_force(AirAnswer {
                     mission: asked.mission,
                     at: asked.at,
@@ -577,7 +606,7 @@ impl AirForce {
     }
 
     /// Sends aircraft and says when they are there, or why nobody comes.
-    fn answers(&mut self, asked: Asked, now: u64) -> Result<u64, Refusal> {
+    fn answers(&mut self, asked: Asked, land: Land, now: u64) -> Result<u64, Refusal> {
         let Asked {
             mission,
             at,
@@ -586,8 +615,8 @@ impl AirForce {
         let leaves_at = now + self.random.pick(STAFF_TAKES);
         let mut flight = self.has_left(Side::Finns, mission, at, leaves_at);
         let arrives_at = flight.arrives_at();
-        if is_dark(arrives_at) {
-            return Err(Refusal::Dark);
+        if let Some(grounded) = grounds(land, at, arrives_at) {
+            return Err(grounded);
         }
         let today = self.today(mission, Day::at(now));
         let flown = self.flown.entry(mission).or_default();
@@ -644,7 +673,10 @@ impl AirForce {
     fn soviets_set_out(&mut self, now: u64, sectors: &[&mut Sector]) {
         let today = self.bombers_today(Day::at(now));
         let size = records().kinds.bombers.aircraft;
-        while self.bombers_flown + size <= (today as f32 * daylight_gone(now)) as usize {
+        let Some(land) = sectors.first().map(|it| it.land) else {
+            return;
+        };
+        while self.bombers_flown + size <= (today as f32 * daylight_gone(land, now)) as usize {
             self.bombers_flown += size;
             let weights: Vec<u64> = sectors.iter().map(|sector| wanted(sector)).collect();
             let all: u64 = weights.iter().sum();
@@ -662,7 +694,7 @@ impl AirForce {
                 continue;
             };
             let flight = self.has_left(Side::Soviets, AirMission::Strike, target, now);
-            if !is_dark(flight.arrives_at()) {
+            if grounds(sector.land, target, flight.arrives_at()).is_none() {
                 self.flights.push(flight);
             }
         }
@@ -726,9 +758,17 @@ mod tests {
         })
     }
 
-    fn front(seed: u64) -> Vec<Sector> {
+    /// In the winter of a war, or in calm and clear weather.
+    fn front(seed: u64, in_a_war: bool) -> Vec<Sector> {
         let lands = Land::isthmus().iter();
-        lands.map(|land| Sector::at(*land, seed)).collect()
+        let lands = lands.map(|land| {
+            if in_a_war {
+                land.in_the_winter_of(seed)
+            } else {
+                *land
+            }
+        });
+        lands.map(|land| Sector::at(land, seed)).collect()
     }
 
     fn meets(force: &mut AirForce, now: u64, sectors: &mut [Sector]) {
@@ -812,6 +852,33 @@ mod tests {
             prop_assert_eq!(lands.is_empty(), flight.bombs() == 0.0);
         }
 
+        /// Any weather that is worse in one way grounds everyone whom the better one does, and the worst of each
+        /// kind grounds them alone.
+        #[test]
+        fn bad_weather_grounds_everyone(
+            temperature in -45.0..5.0_f32, clouds in 0.0..1.0_f32, visibility in 0.0..20_000.0_f32,
+            colder in 0.0..20.0_f32, more in 0.0..1.0_f32, less in 0.0..1.0_f32,
+        ) {
+            let weather = Weather {
+                temperature, wind: 0.0, clouds, snowfall: 0.0, rain: 0.0, snow: 30.0, visibility,
+            };
+            let worse = [
+                Weather { temperature: temperature - colder, ..weather },
+                Weather { clouds: clouds + more * (1.0 - clouds), ..weather },
+                Weather { visibility: visibility * less, ..weather },
+            ];
+            prop_assert!(worse.iter().all(|it| !can_fly_in(*it) || can_fly_in(weather)));
+            let clear = Weather { temperature: -10.0, clouds: 0.0, visibility: 20_000.0, ..weather };
+            prop_assert!(can_fly_in(clear));
+            for bad in [
+                Weather { temperature: COLDEST - 0.1 - colder, ..clear },
+                Weather { clouds: 1.0, ..clear },
+                Weather { visibility: 500.0 * less, ..clear },
+            ] {
+                prop_assert!(!can_fly_in(bad));
+            }
+        }
+
         /// Over many days as many fly as the average says, however small it is.
         #[test]
         fn parts_of_a_flight_add_up(a_day in 0.0..50.0_f64, days in 1..120_u64) {
@@ -885,10 +952,10 @@ mod tests {
         /// flown, and whoever is refused is told the real reason.
         #[test]
         fn every_request_is_granted_or_refused_for_a_reason(
-            seed: u64, day in 0..104_u64,
+            seed: u64, in_a_war: bool, day in 0..104_u64,
             asks in prop::collection::vec((0..6_usize, a_mission(), a_place(), 0..100_i32, 1..180_u64), 1..30),
         ) {
-            let (mut sectors, mut force) = (front(seed), AirForce::new(seed));
+            let (mut sectors, mut force) = (front(seed, in_a_war), AirForce::new(seed));
             let mut now = day * DAY + 6 * HOUR;
             let mut granted = BTreeMap::new();
             for (number, mission, at, standing, minutes) in asks {
@@ -907,7 +974,7 @@ mod tests {
                 let left = today.saturating_sub(flown);
                 match answer.answer {
                     Ok(arrives_at) => {
-                        prop_assert!(!is_dark(arrives_at) && arrives_at > now);
+                        prop_assert!(grounds(sectors[number].land, at, arrives_at).is_none() && arrives_at > now);
                         prop_assert!(left > 0 && is_served(standing, left, today));
                         let new = force.flights.iter().find(|it| {
                             it.id >= sent && it.side == Side::Finns && it.target == at
@@ -922,6 +989,7 @@ mod tests {
                     Err(Refusal::OthersFirst) => {
                         prop_assert!(left > 0 && !is_served(standing, left, today));
                     }
+                    Err(Refusal::Weather) => prop_assert!(in_a_war),
                     Err(Refusal::Dark) => {
                         // At noon everyone could have come.
                         let off = now % DAY;
@@ -938,8 +1006,11 @@ mod tests {
         /// The Soviets fly as many bombers as they had that day, only while it is light, and never to a place
         /// where nobody fights any more.
         #[test]
-        fn the_soviets_fly_by_day_where_there_is_a_war(seed: u64, day in 0..104_u64, over in 0..6_usize) {
-            let (mut sectors, mut force) = (front(seed), AirForce::new(seed));
+        fn the_soviets_fly_by_day_where_there_is_a_war(
+            seed: u64, in_a_war: bool, day in 0..104_u64, over in 0..6_usize,
+        ) {
+            let land = front(seed, in_a_war)[0].land;
+            let (mut sectors, mut force) = (front(seed, in_a_war), AirForce::new(seed));
             for sector in &mut sectors[..over] {
                 sector.won = Some((Side::Finns, crate::Victory::WipedOut));
             }
@@ -949,7 +1020,7 @@ mod tests {
                 let before = force.next_id;
                 meets(&mut force, now, &mut sectors);
                 for flight in force.flights.iter().filter(|it| it.id >= before) {
-                    prop_assert!(!is_dark(flight.arrives_at()));
+                    prop_assert!(grounds(land, flight.target, flight.arrives_at()).is_none());
                     prop_assert_eq!(flight.side, Side::Soviets);
                     let is_wanted = sectors[over..].iter().any(|sector| {
                         sector.land.points.iter().any(|point| point.place == flight.target)
@@ -961,8 +1032,9 @@ mod tests {
             let today = force.bombers_today(Day(day));
             let size = records().kinds.bombers.aircraft;
             prop_assert_eq!(force.bombers_flown, today / size * size);
-            // Those who would have arrived after dusk stay at home.
-            prop_assert!(seen <= today && seen * 10 >= today * 8, "{seen} of {today}");
+            // Those who would have arrived after dusk or in bad weather stay at home.
+            prop_assert!(seen <= today, "{seen} of {today}");
+            prop_assert!(in_a_war || seen * 10 >= today * 8, "{seen} of {today}");
         }
 
         /// Flights fight only where they meet, each Finnish one once. Whoever is shot down is missing from

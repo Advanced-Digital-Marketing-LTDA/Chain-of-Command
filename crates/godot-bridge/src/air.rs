@@ -29,6 +29,7 @@ pub(crate) fn mission_name(mission: AirMission) -> &'static str {
 pub(crate) fn refusal_name(refusal: Refusal) -> &'static str {
     match refusal {
         Refusal::Dark => "dark",
+        Refusal::Weather => "weather",
         Refusal::NoneLeft => "none_left",
         Refusal::OthersFirst => "others_first",
     }

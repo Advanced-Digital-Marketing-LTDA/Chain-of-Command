@@ -12,6 +12,7 @@ mod player;
 mod record;
 mod sector;
 mod supplies;
+mod weather;
 
 use std::mem;
 use std::time::{Duration, Instant};

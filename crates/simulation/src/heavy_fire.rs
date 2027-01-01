@@ -1,10 +1,9 @@
 //! Tanks and anti-tank guns fire at anyone they see within a kilometre, also in other fights.
 
 use crate::battle::{Battle, Event, Shot, Weapon};
-use crate::day::is_dark;
 use crate::ground::hit_by_shells;
 use crate::neighbours::Fight;
-use crate::sector::{IN_THE_DARK, PART_OF_A_TRENCH, Sector};
+use crate::sector::{PART_OF_A_TRENCH, Sector};
 use crate::tank::{CANNON_MISSES_BY, CANNON_RELOAD, Model, SMALL_SHELL};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
@@ -12,7 +11,7 @@ use crate::unit::Unit;
 use crate::unit_battle::UnitBattle;
 use crate::{SeededRandom, Spot, TankGun};
 
-/// How far they fire, in metres.
+/// How far they fire, and see on a clear day, in metres.
 pub(crate) const FURTHEST_SHELL: f32 = 1_000.0;
 /// A shell falls as close as it ever does to what it is aimed at up to here. At the furthest it falls
 /// this many times further from it.
@@ -21,11 +20,6 @@ const WIDER_AT_THE_FURTHEST: f32 = 3.0;
 const SLOWER_AT_THE_FURTHEST: f32 = 3.0;
 /// How far to each side and how far back a platoon is spread out from its middle, in metres.
 const PLATOON_REACHES: (f32, f32) = (50.0, 15.0);
-
-/// How far they see now.
-pub(crate) fn sight(now: u64) -> f32 {
-    FURTHEST_SHELL * if is_dark(now) { IN_THE_DARK } else { 1.0 }
-}
 
 /// How far to each side a shell can fall from what it is aimed at, this far away.
 fn strays(misses_by: f32, metres: f32) -> f32 {
@@ -191,6 +185,11 @@ impl Battle {
 }
 
 impl Sector {
+    /// How far tanks and anti-tank guns see now.
+    pub(crate) fn shells_see(&self) -> f32 {
+        self.land.sight(self.steps()).of(FURTHEST_SHELL)
+    }
+
     /// Tanks that don't fight anyone yet shell the nearest platoon that does, because its fire gives it
     /// away.
     pub(crate) fn tanks_fire_from_afar(&mut self) {
@@ -200,7 +199,7 @@ impl Sector {
         if fighting.is_empty() {
             return;
         }
-        let sight = sight(self.steps());
+        let sight = self.shells_see();
         for group in 0..self.army.groups.len() {
             let its = &self.army.groups[group];
             let is_ready = its.is_there() && !its.is_retreating() && !its.fights;
@@ -309,7 +308,7 @@ impl Sector {
         (misses_by, throws): (f32, f32),
         by: Who,
     ) -> bool {
-        let sight = sight(self.steps());
+        let sight = self.shells_see();
         let away = |group: &usize| self.army.groups[*group].at.distance(from);
         let met = self.fought_by_hand();
         let seen = (0..self.army.groups.len()).filter(|index| {
@@ -541,7 +540,7 @@ mod tests {
         let ahead = Spot::new(bunker.x, bunker.z - 30.0);
         battle.crossfire.strangers = vec![stranger(ahead, true)];
         battle.bunkers_shoot(1, random);
-        assert_eq!(seen(&battle), f32::INFINITY);
+        assert!(seen(&battle) > FURTHEST_SHELL);
     }
 
     #[test]

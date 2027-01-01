@@ -1,6 +1,7 @@
 {
   "notes": [
     "Aircraft and anti-aircraft guns over the Isthmus. The sources, and everything that was worked out or chosen, are in docs/air.md.",
+    "The numbers for a day are those for one on which the weather lets everyone fly from dawn to dusk.",
     "Places are metres east and north on the map of the Isthmus. The airfields lie outside it."
   ],
   "kinds": {
@@ -12,8 +13,8 @@
   "finnish_airfield": [33000, 133000],
   "soviet_airfield": [104000, 4000],
   "finnish_days": [
-    {"from": "1939-11-30", "aircraft": 114, "strike": 3.0, "reconnaissance": 3.0, "fighters": 16.0},
-    {"from": "1940-01-30", "aircraft": 114, "strike": 3.0, "reconnaissance": 3.0, "fighters": 42.0}
+    {"from": "1939-11-30", "aircraft": 114, "strike": 8.0, "reconnaissance": 8.0, "fighters": 42.0},
+    {"from": "1940-01-30", "aircraft": 114, "strike": 8.0, "reconnaissance": 8.0, "fighters": 110.0}
   ],
   "soviet_days": [
     {"from": "1939-11-30", "aircraft": 1000, "bombers": 425},

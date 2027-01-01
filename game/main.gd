@@ -914,10 +914,14 @@ func _ahead_of_the_player() -> Vector2:
 
 func _show_war(delta: float) -> void:
 	var time := war.unix_time()
+	var weather := war.weather()
+	_daylight.show_weather(war.daylight(), weather)
 	_daylight.show_time(time)
+	IsthmusPicture.freeze(war.ice())
 	_battlefield.light_up(_daylight.on_everything(), _daylight.haze())
 	_battlefield.sight = _daylight.sight()
 	_hud.show_clock(time, war.speed(), war.is_paused())
+	_hud.show_weather(weather)
 	if war.sectors() > 1:
 		var waited := war.longest_wait()
 		_log.longest_wait = maxf(_log.longest_wait, waited)
@@ -934,7 +938,7 @@ func _show_war(delta: float) -> void:
 		_eye_level.show_war(war, _eyes, _leader.squads_from())
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
-		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused())
+		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), weather)
 		_sounds.listen(_eyes.global_transform)
 		_sounds.hear(war, _battlefield, delta)
 		return
