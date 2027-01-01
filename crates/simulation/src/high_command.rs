@@ -2,6 +2,8 @@
 //! advances or attacks. The Finnish Corps Generals command their divisions, and the General of the Army those
 //! without a corps. The Soviet Army General says where to attack, and sends men there.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::commander::{Target, matters, targets};
@@ -80,6 +82,40 @@ pub(crate) struct Mandate {
     pub goal: Goal,
     /// The division that takes the place, if that is the goal and nobody has it yet.
     attacker: Option<usize>,
+    /// The divisions that the enemy has broken through since, while too many are still before them.
+    went_back: BTreeSet<usize>,
+}
+
+impl Mandate {
+    fn of(corps: &str, goal: Goal) -> Self {
+        Self {
+            corps: corps.to_owned(),
+            goal,
+            attacker: None,
+            went_back: BTreeSet::new(),
+        }
+    }
+
+    /// What this division does this evening if it has to do that for the army, and would do this by itself.
+    fn goes_on(
+        &mut self,
+        division: usize,
+        it: &Situation,
+        own: (Goal, Reason),
+        asked: Goal,
+    ) -> (Goal, Reason) {
+        if own.1 == Reason::BrokenThrough {
+            self.went_back.insert(division);
+        } else if it.pressure < TOO_STRONG {
+            self.went_back.remove(&division);
+        }
+        under_orders(
+            own,
+            it.lines[it.holds],
+            asked,
+            self.went_back.contains(&division),
+        )
+    }
 }
 
 /// The army that the player commands, and how its generals act for them.
@@ -112,6 +148,12 @@ impl PlayersArmy {
     fn mandate(&self, roll: &Roll) -> Option<&Mandate> {
         let corps = roll.corps().filter(|_| self.has(roll))?;
         self.mandates.iter().find(|it| it.corps == corps.leads)
+    }
+
+    fn mandate_mut(&mut self, roll: &Roll) -> Option<&mut Mandate> {
+        let corps = roll.corps().filter(|_| self.has(roll))?;
+        let mut mandates = self.mandates.iter_mut();
+        mandates.find(|it| it.corps == corps.leads)
     }
 
     /// What this division has to do for its corps now, if it wouldn't do that anyway.
@@ -154,10 +196,13 @@ impl PlayersArmy {
 }
 
 /// What a division does if its corps has to do this for the army. To take back what was lost is no reason to
-/// leave the line, or to stay out of it.
-fn under_orders(own: (Goal, Reason), holds: Line, asked: Goal) -> (Goal, Reason) {
+/// leave the line, or to stay out of it. Whoever has the enemy behind their line, or went back because of that,
+/// isn't sent forward again.
+fn under_orders(own: (Goal, Reason), holds: Line, asked: Goal, went_back: bool) -> (Goal, Reason) {
     match (own.0, asked) {
         (Goal::Attack(_), Goal::Hold(line)) if line == holds => own,
+        (_, Goal::Hold(line)) if line > holds => (asked, Reason::ArmyWantsIt),
+        _ if went_back => own,
         _ => (asked, Reason::ArmyWantsIt),
     }
 }
@@ -565,8 +610,10 @@ impl HighCommand {
         army.finds_attackers(sectors, |it| refits.iter().any(|refit| refit.is_about(it)));
         let mut plans = plans(situations);
         for (number, (plan, sector)) in plans.iter_mut().zip(sectors).enumerate() {
-            if let Some(asked) = army.asks(number, sector) {
-                *plan = under_orders(*plan, sector.land.line(), asked);
+            if let Some(asked) = army.asks(number, sector)
+                && let Some(mandate) = army.mandate_mut(&sector.roll)
+            {
+                *plan = mandate.goes_on(number, &situations[number], *plan, asked);
             }
         }
         plans
@@ -580,11 +627,7 @@ impl HighCommand {
             return;
         };
         army.mandates.retain(|it| it.corps != corps);
-        army.mandates.push(Mandate {
-            corps: corps.to_owned(),
-            goal,
-            attacker: None,
-        });
+        army.mandates.push(Mandate::of(corps, goal));
         let is_busy = |number: usize| refits.iter().any(|it| it.is_about(number));
         army.finds_attackers(sectors, is_busy);
         for (number, sector) in sectors.iter_mut().enumerate() {
@@ -810,17 +853,55 @@ mod tests {
             prop_assert!(keeps(&main[number]) > keeps(&all[number]));
         }
 
-        /// What the army wants counts. Only whoever is in the line already may take back what was lost first.
+        /// What the army wants counts. Only whoever is in the line already may take back what was lost first, and
+        /// whoever the enemy has broken through goes back.
         #[test]
-        fn a_division_does_what_its_corps_is_told(
+        fn a_division_does_what_its_corps_is_told_unless_it_is_broken(
             it in a_situation(), to in any::<prop::sample::Index>(), place in prop::option::of(a_place()),
         ) {
             let holds = it.lines[it.holds];
             let asked = place.map_or(Goal::Hold(*to.get(&it.lines)), Goal::Attack);
             let own = it.alone();
-            let does = under_orders(own, holds, asked);
+            let does = Mandate::of("I Corps", asked).goes_on(0, &it, own, asked);
             let takes_back_first = matches!(own.0, Goal::Attack(_)) && asked == Goal::Hold(holds);
-            prop_assert_eq!(does, if takes_back_first { own } else { (asked, Reason::ArmyWantsIt) });
+            let is_sent_back = matches!(asked, Goal::Hold(line) if line > holds);
+            let can_go_back = it.is_broken() && it.holds + 1 < it.lines.len();
+            if takes_back_first || can_go_back && !is_sent_back {
+                prop_assert_eq!(does, own);
+            } else {
+                prop_assert_eq!(does, (asked, Reason::ArmyWantsIt));
+            }
+            if can_go_back {
+                prop_assert!(ends_at(&it, does.0) > it.holds);
+            }
+        }
+
+        /// The Order from before doesn't send a broken division forward again until fewer enemies are there. A
+        /// new one does, and the Order still counts for everyone else.
+        #[test]
+        fn whoever_went_back_stays_back_while_the_enemy_is_as_strong(
+            mut it in a_situation(), to in any::<prop::sample::Index>(), place in prop::option::of(a_place()),
+            evenings in prop::collection::vec(hundredths(0..400), 1..6),
+        ) {
+            prop_assume!(it.lines.len() > 1);
+            it.holds = it.holds.min(it.lines.len() - 2);
+            let asked = place.map_or(Goal::Hold(it.lines[to.index(it.holds + 1)]), Goal::Attack);
+            (it.breached_for, it.pressure) = (EVENINGS_TO_HOLD, TOO_STRONG);
+            let mut mandate = Mandate::of("I Corps", asked);
+            let back = mandate.goes_on(0, &it, it.alone(), asked);
+            it.holds = ends_at(&it, back.0);
+            it.breached_for = 0;
+            let mut is_back = true;
+            for pressure in evenings {
+                it.pressure = pressure;
+                is_back &= pressure >= TOO_STRONG;
+                let obeys = (asked, Reason::ArmyWantsIt);
+                let own = it.alone();
+                let does = mandate.goes_on(0, &it, own, asked);
+                prop_assert_eq!(does, if is_back { it.stays() } else { obeys });
+                prop_assert_eq!(mandate.clone().goes_on(1, &it, own, asked), obeys);
+                prop_assert_eq!(Mandate::of("I Corps", asked).goes_on(0, &it, own, asked), obeys);
+            }
         }
 
         #[test]
