@@ -529,18 +529,15 @@ static func forecast(expected: Dictionary) -> String:
 	return text
 
 
-## Whom the ice bears, as `WarSession.ice()` describes it, such as "The ice on the lakes is 23 cm thick and
-## bears men, and tanks in about 12 days."
+## Whom the ice bears, as `WarSession.ice()` describes it, such as "Ice: the lakes 23 cm, tanks in 12 days."
 static func ice(waters: Array[Dictionary]) -> String:
-	var lines: PackedStringArray = []
+	var parts: PackedStringArray = []
 	for water in waters:
-		var line := "The ice on %s is %d cm thick and %s" % [water.name, roundi(water.centimetres), water.in_words]
-		if water.bears == 0:
-			line = "Nobody can cross %s on the ice" % water.name
+		var part := "%s %s" % [water.name, "open" if water.bears == 0 else "%d cm, %s" % [roundi(water.centimetres), water.in_words]]
 		if water.has("days"):
-			line += ", and %s in about %s if the cold lasts" % ["men can" if water.bears == 0 else "tanks", days(water.days)]
-		lines.append(line + ".")
-	return " ".join(lines)
+			part += ", %s in %s" % ["men" if water.bears == 0 else "tanks", days(water.days)]
+		parts.append(part)
+	return "Ice, if it stays as cold: %s." % "; ".join(parts)
 
 
 static func days(number: int) -> String:

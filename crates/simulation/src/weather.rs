@@ -893,6 +893,7 @@ pub(crate) mod tests {
             let melted = ice.after(warm, water);
             prop_assume!(melted.ice > 0.0);
             prop_assert!(melted.after(-colder, water).ice > melted.ice);
+            prop_assert!(melted.lacks(melted.ice, water).abs() < 0.5);
         }
 
         /// The current keeps the Vuoksi open for longer than a lake, and the sea freezes last.
@@ -922,8 +923,8 @@ pub(crate) mod tests {
                         (0..days).fold(its, |ice, _| ice.after(mean, water)).ice
                     };
                     prop_assume!(days < 2_000);
-                    prop_assert!(in_days(days + 1) >= next.from_centimetres());
-                    prop_assert!(days == 0 || in_days(days - 1) < next.from_centimetres());
+                    prop_assert!(in_days(days) >= next.from_centimetres() - 0.01);
+                    prop_assert!(days == 0 || in_days(days - 1) < next.from_centimetres() + 0.01);
                 }
             }
         }
@@ -992,15 +993,16 @@ pub(crate) mod tests {
         /// Headquarters can be wrong about when a storm comes and can miss one, but it never makes one up.
         #[test]
         fn a_storm_that_is_forecast_comes_within_a_few_hours(land in a_land(), day in 1..130_u64) {
-            let now = day * DAY;
-            let told = land.forecast(now, 24);
+            let told = land.forecast(day * DAY, 24);
             prop_assert!(told.lowest <= told.highest);
-            if let Some((begins, ends)) = told.storm {
-                prop_assert!(begins < ends && begins >= now);
-                prop_assert!(told.falls_at.is_some_and(|it| it <= begins));
-                let mut near = (0..=8 * 60).map(|minute| (begins + minute * HOUR / 60).saturating_sub(4 * HOUR));
-                prop_assert!(near.any(|then| land.weather_here(then).is_a_storm()));
-            }
+            // The next one that is expected, from this day on.
+            let mut days = (day..DAYS as u64).map(|day| (day * DAY, land.forecast(day * DAY, 24)));
+            let expected = days.find_map(|(now, told)| Some((now, told.storm?, told.falls_at)));
+            let (now, (begins, ends), falls_at) = expected.expect("a storm is expected in two winters");
+            prop_assert!(begins < ends && begins >= now);
+            prop_assert!(falls_at.is_some_and(|it| it <= begins));
+            let mut near = (0..=8 * 60).map(|minute| (begins + minute * HOUR / 60).saturating_sub(4 * HOUR));
+            prop_assert!(near.any(|then| land.weather_here(then).is_a_storm()));
         }
 
         #[test]

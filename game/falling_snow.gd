@@ -2,13 +2,13 @@ class_name FallingSnow
 extends GPUParticles3D
 ## Flakes that come down around whoever looks, as many and as fast as the weather has them.
 
-const FLAKES := 7000
+const FLAKES := 12000
 ## All of them fall when so many millimetres of water come down in an hour.
 const AT_MOST := 1.5
 ## In this much wind they fly so many times as fast, in metres a second.
 const WILD_WIND := 15.0
 const FASTER := 5.0
-const REACHES := Vector3(26.0, 9.0, 26.0)
+const REACHES := Vector3(13.0, 6.0, 13.0)
 const FALLS_FOR := 12.0
 
 
@@ -33,7 +33,7 @@ func _init() -> void:
 	falls.scale_max = 1.3
 	process_material = falls
 	var flake := QuadMesh.new()
-	flake.size = Vector2.ONE * 0.028
+	flake.size = Vector2.ONE * 0.05
 	var white := StandardMaterial3D.new()
 	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	white.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -65,11 +65,17 @@ func _round() -> GradientTexture2D:
 ## Around this place, in the weather that `WarSession.weather()` describes, for as long as the war isn't
 ## paused.
 func fall(around: Vector3, light: Color, is_paused: bool, weather: Dictionary) -> void:
+	var fell := visible
 	visible = weather.snowfall > 0.0
 	if not visible:
 		return
+	if not fell:
+		# The air is full of them at once.
+		restart()
 	position = around
 	amount_ratio = clampf(weather.snowfall / AT_MOST, 0.05, 1.0)
 	speed_scale = 0.0 if is_paused else lerpf(1.0, FASTER, clampf(weather.wind / WILD_WIND, 0.0, 1.0))
 	var white := (draw_pass_1 as QuadMesh).material as StandardMaterial3D
-	white.albedo_color = Color(light.r, light.g, light.b, 0.8)
+	# They stand out from a grey sky.
+	var bright := light * 1.6
+	white.albedo_color = Color(bright.r, bright.g, bright.b, 0.9)

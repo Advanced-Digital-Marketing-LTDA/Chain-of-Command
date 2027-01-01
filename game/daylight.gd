@@ -6,8 +6,11 @@ const SECONDS_PER_DAY := 86400
 ## When the first light comes, the sun rises and sets, and the last light goes, in hours on a day early in
 ## the war.
 const USUAL: Array[float] = [8.25, 9.25, 15.0, 16.0]
-## How much light heavy clouds leave of the sun.
-const THROUGH_CLOUDS := 0.35
+## How much light a whole cover of clouds leaves of the sun, how much more comes from all sides then, and its color.
+const THROUGH_CLOUDS := 0.12
+const FROM_ALL_SIDES := 1.5
+const FOG_HIDES_THE_SKY_FROM := 1000.0
+const GREY := Color(0.72, 0.75, 0.79)
 
 ## How far men see in metres. At night, this is 40% of how far their rifles reach.
 const SEES_BY_DAY := 520.0
@@ -80,12 +83,15 @@ func show_time(unix_time: int) -> void:
 	var crossed := _crossing(hour)
 	# The nearer to the horizon, the redder it is.
 	var low := absf(crossed * 2.0 - 1.0) ** 2.0
+	# Fog hides the sky too.
+	var hidden := maxf(_clouds, 1.0 - _visibility / FOG_HIDES_THE_SKY_FROM)
+	var cover := hidden * hidden
 	_light.rotation_degrees = Vector3(lerpf(-24.0, -13.0, low), lerpf(40.0, 100.0, crossed), 0.0)
 	_light.light_color = MOON.lerp(SUN.lerp(LOW_SUN, low), day)
-	_light.light_energy = lerpf(0.3, 1.2, day) * lerpf(1.0, THROUGH_CLOUDS, _clouds)
-	_environment.ambient_light_color = NIGHT_LIGHT.lerp(DAY_LIGHT, day)
-	_environment.ambient_light_energy = lerpf(0.85, 0.62, day)
-	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON.lerp(Color(0.88, 0.74, 0.66), 0.55 * low), day)
+	_light.light_energy = lerpf(0.3, 1.2, day) * lerpf(1.0, THROUGH_CLOUDS, cover)
+	_environment.ambient_light_color = NIGHT_LIGHT.lerp(DAY_LIGHT.lerp(GREY, cover), day)
+	_environment.ambient_light_energy = lerpf(0.85, 0.62, day) * lerpf(1.0, FROM_ALL_SIDES, cover * day)
+	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON.lerp(Color(0.88, 0.74, 0.66), 0.55 * low).lerp(GREY, cover), day)
 	_environment.fog_light_color = horizon
 	_sight = minf(lerpf(SEES_BY_NIGHT, sees_by_day, day), _visibility)
 	var hazy := haze()
@@ -93,7 +99,7 @@ func show_time(unix_time: int) -> void:
 	_environment.fog_depth_end = hazy.y
 	_environment.tonemap_exposure = (EXPOSED_IN_PERSON if _is_hazy else EXPOSED_FROM_ABOVE) * lerpf(EXPOSED_BY_NIGHT, 1.0, day)
 	_sky.set_shader_parameter("day", day)
-	_sky.set_shader_parameter("cover", _clouds)
+	_sky.set_shader_parameter("cover", hidden)
 	_sky.set_shader_parameter("above", NIGHT_SKY.lerp(DAY_SKY, day))
 	_sky.set_shader_parameter("horizon", horizon)
 	_sky.set_shader_parameter("glow", Color(0.32, 0.38, 0.5).lerp(_light.light_color, day))
