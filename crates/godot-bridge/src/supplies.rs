@@ -231,7 +231,8 @@ impl WarSession {
 
     /// The newest Supply Report, or nothing before the first one. Goods are in kg by name, companies are
     /// numbers in `units()`, and roads are numbers from 0 to 3. `short` has the names of what each company runs
-    /// short of.
+    /// short of. `cut_off` has the place by which the enemy cuts off each company that nothing can reach, or no
+    /// place if something else is in the way.
     #[func]
     fn supply_report(&self) -> VarDictionary {
         let Some(report) = self.session.sector().supply_report() else {
@@ -244,6 +245,11 @@ impl WarSession {
             if !goods.is_empty() {
                 short.set(count(unit), &goods);
             }
+        }
+        let mut cut_off = VarDictionary::new();
+        for (unit, by) in &report.cut_off {
+            let by: Array<Vector2i> = by.iter().map(|at| vector(*at)).collect();
+            cut_off.set(count(*unit), &by);
         }
         vdict! {
             "written_at" => self.time_at(report.written_at),
@@ -258,7 +264,7 @@ impl WarSession {
             "depots" => &weights(report.depots),
             "men_waiting" => count(report.men_waiting),
             "short" => &short,
-            "cut_off" => &numbers(&report.cut_off),
+            "cut_off" => &cut_off,
             "full_roads" => &numbers(&report.full_roads),
             "cut_roads" => &numbers(&report.cut_roads),
             "rail" => &self.rail_news(&report.rail),

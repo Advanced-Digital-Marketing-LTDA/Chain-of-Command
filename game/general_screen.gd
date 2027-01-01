@@ -112,6 +112,8 @@ var _sure: VBoxContainer
 var _reports: ReportList
 var _reports_shown := -1
 ## When the Supply Report that is shown was written.
+## The place by which the enemy cuts off each company that no supplies can reach.
+var _cut_off := {}
 var _supply_shown := 0
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []
@@ -554,10 +556,12 @@ func show_war() -> void:
 	if arrived != _reports_shown or supply.get("written_at", 0) != _supply_shown:
 		_reports_shown = arrived
 		_supply_shown = supply.get("written_at", 0)
+		_cut_off = supply.get("cut_off", {})
 		_read_reports(units.size())
 		_desk.count_the_news(Desk.REPORTS, arrived)
 	var guns := _war.guns()
 	_map.show_cut_roads(_war.cut_roads())
+	_map.show_closed_places(_closed_places())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
 	_map.show_tank_guns(_war.known_tank_guns())
 	_flights.show_flights(_war.flights_in_the_air())
@@ -576,6 +580,15 @@ func show_war() -> void:
 	_relations.text = "Standing %d    Trust %d    Fear %d" % [relations.standing, relations.trust, relations.fear]
 	_relations.tooltip_text = "Your Standing with %s, and how much your commanders trust and fear you." % WarText.superior()
 	_show_the_staff()
+
+
+func _closed_places() -> Array[Vector2i]:
+	var closed: Array[Vector2i] = []
+	for places: Array in _cut_off.values():
+		for place: Vector2i in places:
+			if place not in closed:
+				closed.append(place)
+	return closed
 
 
 func _show_the_staff() -> void:
@@ -709,7 +722,7 @@ func _marks(units: Array[Dictionary]) -> Array[Dictionary]:
 ## Patrol goes until Headquarters hears of it.
 func _company(unit: int, known: Dictionary) -> Dictionary:
 	var mark := SituationMap.company(unit, known)
-	mark.merge({"men": known.men, "losses": known.losses, "ways": []})
+	mark.merge({"men": known.men, "losses": known.losses, "ways": [], "is_cut_off": unit in _cut_off})
 	var with_a_place := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
 	var orders := with_a_place.filter(func(order: Dictionary) -> bool: return order.task in PLACE_TASKS)
 	var patrols := with_a_place.filter(func(order: Dictionary) -> bool: return order.task == "patrol")
@@ -722,8 +735,9 @@ func _company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Several companies as one, as old as the oldest news of them.
 func _together(companies: Array[Dictionary], its_name: String, label: String) -> Dictionary:
-	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array(), "seen_at": 0}
+	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array(), "seen_at": 0, "is_cut_off": false}
 	for company in companies:
+		all.is_cut_off = all.is_cut_off or company.is_cut_off
 		all.men += company.men
 		all.losses += company.losses
 		for part: String in ["platoons", "labels", "ways", "located_at"]:
@@ -739,6 +753,7 @@ func _one_platoon(unit: int, company: Dictionary, index: int, number: int) -> Di
 	var mark := {
 		"name": "%s of the %s" % [WarText.PLATOONS[number], company.name], "label": company.labels[index],
 		"platoons": [at] as Array[Vector2i], "labels": [company.labels[index]] as Array[String], "written_at": company.written_at, "located_at": PackedInt64Array([company.located_at[index]]), "ways": [],
+		"is_cut_off": company.is_cut_off,
 	}
 	for order in _war.unit_orders(unit):
 		if order.task in PLACE_TASKS:

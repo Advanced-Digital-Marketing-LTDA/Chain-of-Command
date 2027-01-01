@@ -85,13 +85,22 @@ static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH)
 
 ## A ring with teeth towards those inside, who have no road behind them any more.
 static func surrounded(on: Control, at: Vector2) -> void:
+	_ring_with_teeth(on, at, FINNISH)
+
+
+## The same ring of the enemy, around our own men whom no supplies can reach.
+static func cut_off(on: Control, at: Vector2) -> void:
+	_ring_with_teeth(on, at, SOVIET)
+
+
+static func _ring_with_teeth(on: Control, at: Vector2, color: Color) -> void:
 	if not _is_near(on, at):
 		return
 	on.draw_arc(at, 25.0, 0.0, TAU, 40, PAPER, 6.0, true)
-	on.draw_arc(at, 25.0, 0.0, TAU, 40, FINNISH, 3.0, true)
+	on.draw_arc(at, 25.0, 0.0, TAU, 40, color, 3.0, true)
 	for tooth in 12:
 		var way := Vector2.from_angle(tooth * TAU / 12.0)
-		on.draw_line(at + way * 25.0, at + way * 19.0, FINNISH, 2.0)
+		on.draw_line(at + way * 25.0, at + way * 19.0, color, 2.0)
 
 
 ## A steam engine with two wagons. It is hollow while it waits.

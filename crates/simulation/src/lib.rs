@@ -17,6 +17,7 @@ mod calendar;
 mod causes;
 mod clock;
 mod close_by;
+mod closed_ways;
 mod commander;
 mod convoys;
 mod corps;

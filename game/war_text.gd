@@ -550,7 +550,11 @@ static func supply_report(report: Dictionary) -> String:
 	for unit: int in report.short:
 		lines.append("The %s runs short of %s." % [units[unit], goods(report.short[unit])])
 	for unit: int in report.cut_off:
-		lines.append("Neither trucks nor sleds can reach the %s." % units[unit])
+		var held: Array[Vector2i] = report.cut_off[unit]
+		if held:
+			lines.append("The Soviets cut off the %s %s. Neither trucks nor sleds can reach it." % [units[unit], where(held[0])])
+		else:
+			lines.append("Neither trucks nor sleds can reach the %s." % units[unit])
 	for number: int in report.cut_roads:
 		lines.append("No way through on %s." % road(number))
 	for number: int in report.full_roads:

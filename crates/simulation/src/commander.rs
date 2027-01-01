@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::closed_ways::cuts_off;
 use crate::day::{DAY, HOUR};
 use crate::dispatches::STAFF_TAKES;
 use crate::footing::{Digging, Footing};
@@ -40,6 +41,9 @@ const CLOSE_TO_THE_LINE: f32 = 5_000.0;
 /// Every detachment that is already on its way to a point before the main line counts like this many
 /// Finns there.
 const EVERY_OTHER_DETACHMENT: f32 = 60.0;
+/// A place that cuts all the Finns off from their supplies, or keeps all the Soviets from theirs, is worth an attack
+/// on this many more Finns. One that does so to a part of them is worth that part of it.
+const CUTS_THEM_ALL_OFF: f32 = 50.0;
 /// Scouts go no further than this from what the Soviets hold, in metres.
 const SCOUTS_GO: f32 = 8_000.0;
 /// They attack only with this many men for every Finn they expect, and never with fewer than this.
@@ -118,6 +122,8 @@ pub(crate) struct Target {
     /// Whether it lies before the main line. Until all of those are taken, each detachment goes for
     /// whatever is closest to it.
     pub is_covered: bool,
+    /// What part of either side it cuts off from its supplies, from 0 to 1.
+    pub cuts_off: f32,
     crossings: Vec<usize>,
 }
 
@@ -376,7 +382,10 @@ impl Commander {
     ) -> &'a Target {
         let mut ranked: Vec<_> = targets
             .iter()
-            .map(|target| (target, self.weakest(target, None, now, random).1))
+            .map(|target| {
+                let hard = self.weakest(target, None, now, random).1;
+                (target, hard - target.cuts_off * CUTS_THEM_ALL_OFF)
+            })
             .collect();
         ranked.sort_by(|(_, a), (_, b)| a.total_cmp(b));
         ranked[0].0
@@ -394,7 +403,7 @@ impl Commander {
     ) -> &'a Target {
         let hard = |target: &Target| {
             let others = sent.iter().filter(|it| **it == target.place).count();
-            others as f32 * EVERY_OTHER_DETACHMENT
+            others as f32 * EVERY_OTHER_DETACHMENT - target.cuts_off * CUTS_THEM_ALL_OFF
         };
         let wanted = targets.iter().filter(|it| it.is_major || it.is_covered);
         let wanted = wanted.map(|target| {
@@ -480,7 +489,20 @@ pub(crate) fn targets(holders: &Holders, further: Option<Place>) -> Vec<Target> 
     let wanted = holders
         .each()
         .filter(|(point, holder)| *holder == Side::Finns && matters(holders.land(), point));
+    let held_by = |side: Side, is_wanted: fn(&StrategicPoint) -> bool| -> Vec<Point> {
+        let held = holders.each().filter(|(_, holder)| *holder == side);
+        let held = held.filter(|(point, _)| is_wanted(point));
+        held.map(|(point, _)| point.place.into()).collect()
+    };
+    let depots = [Side::Finns, Side::Soviets].map(|side| held_by(side, StrategicPoint::is_a_depot));
+    let parts = &holders.land().setting().front.parts;
+    let line: Vec<Point> = parts.iter().map(|part| (*part).into()).collect();
+    let taken = held_by(Side::Soviets, |_| true);
     let target = |(point, _): (&StrategicPoint, Side)| Target {
+        cuts_off: {
+            let at = point.place.into();
+            cuts_off(at, &depots[0], &line).max(cuts_off(at, &depots[1], &taken))
+        },
         place: point.place,
         is_major: point.is_major,
         is_covered: holders.land().is_covered(point),
@@ -496,6 +518,7 @@ pub(crate) fn targets(holders: &Holders, further: Option<Place>) -> Vec<Target> 
             place,
             is_major: true,
             is_covered: false,
+            cuts_off: 0.0,
             crossings: Vec::new(),
         }));
     }
@@ -511,6 +534,8 @@ impl Target {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::Land;
 
@@ -593,18 +618,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn they_go_where_the_fewest_finns_are_reported() {
-        let random = &mut SeededRandom::new(2);
-        let mut everywhere: Vec<_> = (0..PARTS).map(|part| (part, 120)).collect();
-        for weak in [1, 4, 9] {
-            everywhere[weak].1 = 0;
-            let commander = told(&everywhere);
+    proptest! {
+        /// A commander who never misjudges goes where hardly any Finns are, if there are many everywhere else.
+        #[test]
+        fn they_go_where_the_fewest_finns_are_reported(
+            weak in 0..PARTS, few in 0..20_usize, many in 400..900_usize, seed: u64,
+        ) {
             let targets = all_targets();
+            let part = middle_of(Land::summa(), weak);
+            prop_assume!(targets.iter().any(|it| it.crossings.contains(&weak)));
+            let everywhere: Vec<_> = (0..PARTS).map(|it| (it, if it == weak { few } else { many })).collect();
+            let commander = Commander { mastery: 1.0.into(), ..told(&everywhere) };
+            let random = &mut SeededRandom::new(seed);
             let target = commander.picks(&targets, NOW, random);
-            let aim = commander.aims(target, None, NOW, random);
-            assert_eq!(aim.crosses_at.east, middle_of(Land::summa(), weak).east);
-            everywhere[weak].1 = 120;
+            prop_assert_eq!(commander.aims(target, None, NOW, random).crosses_at, part);
+        }
+
+        /// The more of anyone's supplies a place cuts off, the sooner they go for it, from the base and from
+        /// anywhere else.
+        #[test]
+        fn they_go_for_places_that_cut_someone_off(
+            which in any::<prop::sample::Index>(), parts in prop::array::uniform2(0..=100_u8), seed: u64,
+            east in 0..7_000_i16,
+        ) {
+            let commander = new_commander();
+            let from = Point { east: f32::from(east), north: 500.0 };
+            let at_first = all_targets();
+            let wanted = which.index(at_first.len());
+            let picked = |part: u8| {
+                let mut targets = at_first.clone();
+                targets.iter_mut().for_each(|it| (it.is_major, it.cuts_off) = (true, 0.0));
+                targets[wanted].cuts_off = f32::from(part) / 100.0;
+                let place = targets[wanted].place;
+                [
+                    commander.picks(&targets, NOW, &mut SeededRandom::new(seed)).place == place,
+                    commander.advances_on(&targets, &[], from, NOW, &mut SeededRandom::new(seed)).place == place,
+                ]
+            };
+            let [less, more] = [parts[0].min(parts[1]), parts[0].max(parts[1])].map(picked);
+            prop_assert!(less[0] <= more[0] && less[1] <= more[1]);
+        }
+
+        /// A target cuts someone off exactly if it lies between them and their closest depot.
+        #[test]
+        fn a_target_counts_whom_it_cuts_off(taken in prop::collection::vec(any::<prop::sample::Index>(), 0..5)) {
+            let mut holders = Holders::at_first(Land::summa());
+            for it in taken {
+                let at = Point::from(it.get(&Land::summa().setting().points).place);
+                holders.change(|side, there, _| side == Side::Soviets && there == at);
+            }
+            let points = |side: Side| {
+                let held = holders.each().filter(move |(_, holder)| *holder == side);
+                held.map(|(it, _)| (Point::from(it.place), it.is_a_depot())).collect::<Vec<_>>()
+            };
+            let line: Vec<Point> = places(Land::summa()).take(PARTS).collect();
+            let soviets: Vec<Point> = points(Side::Soviets).iter().map(|it| it.0).collect();
+            for target in targets(&holders, None) {
+                let at = Point::from(target.place);
+                let is_past = |side: Side, men: Point| {
+                    let depots = points(side).into_iter().filter(|(it, is_a_depot)| *is_a_depot && *it != at);
+                    let depot = depots.min_by(|a, b| a.0.distance(men).total_cmp(&b.0.distance(men)));
+                    depot.is_some_and(|(it, _)| crate::closed_ways::lies_between(at, (it, men)))
+                };
+                let anyone = line.iter().any(|it| is_past(Side::Finns, *it))
+                    || soviets.iter().any(|it| is_past(Side::Soviets, *it));
+                prop_assert_eq!(target.cuts_off > 0.0, anyone);
+                prop_assert!((0.0..=1.0).contains(&target.cuts_off));
+            }
         }
     }
 
