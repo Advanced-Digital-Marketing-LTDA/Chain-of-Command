@@ -110,6 +110,11 @@ impl Session {
         self.front.automates(whom, is_automatic);
     }
 
+    /// The player leaves every Air Mission to the Staffs, or takes them back.
+    pub fn automates_the_air(&mut self, is_automatic: bool) {
+        self.front.automates_the_air(is_automatic);
+    }
+
     /// The Platoon Leader's War.
     pub fn war(&self) -> &War {
         self.front().war()

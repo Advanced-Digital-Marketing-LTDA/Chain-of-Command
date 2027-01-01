@@ -152,7 +152,7 @@ pub enum SectorCommand {
     Shell(Place),
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
-    /// Asks the air force for aircraft over a place.
+    /// Asks the corps for aircraft over a place.
     AskForAircraft(AirMission, Place),
     /// Has whoever is there burn a village.
     Burn(Place),
@@ -3045,6 +3045,11 @@ impl Sector {
     /// The truth about the enemy, which the Branch General sees only once the day is over.
     pub fn soviets(&self) -> &[Group] {
         &self.army.groups
+    }
+
+    /// What the player has chosen about who acts by themselves.
+    pub fn automation(&self) -> &Automation {
+        &self.automation
     }
 
     /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the

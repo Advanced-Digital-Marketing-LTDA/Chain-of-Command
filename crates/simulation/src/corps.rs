@@ -16,8 +16,8 @@ use crate::tactics::Mastery;
 use crate::temperament::{Temperament, steadied};
 use crate::trace::{EventId, Thing, What, Who};
 use crate::{
-    Alert, Goal, Judged, Line, Place, Punishment, Reason, Regard, Relations, SeededRandom, Side,
-    StrategicPoint,
+    AirMission, Alert, Goal, Judged, Line, Place, Punishment, Reason, Regard, Relations,
+    SeededRandom, Side, StrategicPoint,
 };
 
 /// A division writes this often, and looks this often whether something has gone wrong.
@@ -59,6 +59,10 @@ pub enum CorpsCommand {
     Remove(usize),
     /// Asks the General of the Army for a division of the army's reserve.
     AskForADivision,
+    /// Sends aircraft of the corps to a place.
+    SendAircraft(AirMission, Place),
+    /// Grants or refuses this division the aircraft of this kind that it has asked for.
+    AnswerForAircraft(usize, AirMission, bool),
 }
 
 /// What a Division General does about an Order.
@@ -227,6 +231,8 @@ pub struct Desk {
     /// When the answer of the General of the Army arrives, and the last one.
     asked_until: Option<u64>,
     answer: Option<ArmyAnswer>,
+    /// Where the player has sent aircraft since the Sectors last met.
+    air_missions: Vec<(AirMission, Place)>,
     #[serde(skip)]
     news: Vec<Alert>,
 }
@@ -491,6 +497,7 @@ impl Desk {
             judged: None,
             asked_until: None,
             answer: None,
+            air_missions: Vec::new(),
             news: Vec::new(),
         }
     }
@@ -556,6 +563,25 @@ impl Desk {
         self.answer
     }
 
+    /// Where the player has sent aircraft that nobody has told the air force of yet.
+    pub fn air_missions(&self) -> &[(AirMission, Place)] {
+        &self.air_missions
+    }
+
+    pub(crate) fn takes_air_missions(&mut self) -> Vec<(AirMission, Place)> {
+        std::mem::take(&mut self.air_missions)
+    }
+
+    /// Whether the player has answered this request, and the division hears of it within a minute.
+    pub fn has_answered(&self, division: usize, mission: AirMission) -> bool {
+        let is_it = |it: &CorpsCommand| matches!(it, CorpsCommand::AnswerForAircraft(to, what, _) if (*to, *what) == (division, mission));
+        self.commands.iter().any(is_it)
+    }
+
+    pub(crate) fn hears(&mut self, news: Alert) {
+        self.news.push(news);
+    }
+
     /// What the player has to hear of now.
     pub(crate) fn takes_news(&mut self) -> Vec<Alert> {
         std::mem::take(&mut self.news)
@@ -578,6 +604,7 @@ impl Desk {
             }
             CorpsCommand::Remove(_) if self.commands.contains(&command) => {}
             CorpsCommand::AskForADivision if self.waits_for_an_answer() => {}
+            CorpsCommand::SendAircraft(mission, at) => self.air_missions.push((mission, at)),
             _ => self.commands.push(command),
         }
     }
@@ -590,6 +617,7 @@ impl Desk {
         }
         self.corps = corps;
         self.commands.clear();
+        self.air_missions.clear();
         self.reports.clear();
         self.news.clear();
         self.from_the_army = None;
@@ -660,6 +688,11 @@ impl Desk {
                 }
                 CorpsCommand::AskForADivision => {
                     self.asked_until = Some(now + 2 * self.random.pick(STAFF_TAKES));
+                }
+                CorpsCommand::AnswerForAircraft(division, mission, is_allowed)
+                    if divisions.contains(&division) =>
+                {
+                    sectors[division].is_allowed_aircraft(mission, is_allowed);
                 }
                 _ => {}
             }

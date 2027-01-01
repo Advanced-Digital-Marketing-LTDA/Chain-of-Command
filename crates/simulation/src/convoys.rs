@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
+use crate::air::{BOMBS_REACH, DESTROYS_WITHIN};
 use crate::battle::PLATOON;
 use crate::day::{DAY, HOUR};
 use crate::points::{Holders, TAKEN_WITHIN};
@@ -10,7 +11,7 @@ use crate::railways::RailNews;
 use crate::soviets::advance;
 use crate::supply::{A_SHELL_WEIGHS, Books, Good, Goods, Priority, RUNS_SHORT_BELOW};
 use crate::terrain::{Mover, Point};
-use crate::trace::{EventId, Who};
+use crate::trace::{EventId, What, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
 use crate::water::Frozen;
@@ -529,6 +530,11 @@ impl Convoys {
         has_them
     }
 
+    /// Where the goods of either side come in.
+    pub(crate) fn stations(&self) -> impl Iterator<Item = Point> {
+        self.depots.iter().map(|it| it.at)
+    }
+
     /// Shells land around a place.
     pub fn are_shelled(
         &mut self,
@@ -780,6 +786,24 @@ impl Sector {
             if had_any || !lost.is_empty() {
                 self.depot_is_lost(side, at, lost);
             }
+        }
+    }
+
+    /// So many bombs fall around this place, and each destroys what lies close to it.
+    pub(crate) fn depots_are_bombed(&mut self, middle: Point, bombs: usize, drops: EventId) {
+        let spared = 1.0 - (DESTROYS_WITHIN / BOMBS_REACH).powi(2);
+        let destroyed = 1.0 - spared.powi(bombs as i32);
+        for index in 0..self.convoys.depots.len() {
+            let depot = &mut self.convoys.depots[index];
+            if !depot.at.is_within(BOMBS_REACH, middle) || depot.goods.weight() == 0.0 {
+                continue;
+            }
+            let goods = depot.goods.times(destroyed);
+            depot.goods -= goods;
+            let (side, at) = (depot.side, depot.at);
+            self.convoys.books[number(side)].lost += goods;
+            let what = What::DepotIsBombed(side, at.into());
+            self.happens(Self::staff_of(side), what, [drops]);
         }
     }
 
@@ -1446,6 +1470,15 @@ fn takes_metres(mut from: Point, way: &[Point]) -> f32 {
 }
 
 #[cfg(test)]
+impl Convoys {
+    /// Where each depot is, and how much lies there in kg.
+    pub(crate) fn depots_hold(&self) -> Vec<(Point, f32)> {
+        let depots = self.depots.iter();
+        depots.map(|it| (it.at, it.goods.weight())).collect()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
@@ -1499,6 +1532,45 @@ mod tests {
     fn has_nothing(sector: &mut Sector, unit: usize) {
         sector.units[unit].stores.goods = Goods::default();
         sector.units[unit].everyone_knows_what_it_has();
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        /// Bombs destroy a part of what lies in a depot, more of them more, and whatever they destroy is in the
+        /// books. Depots farther away have everything left.
+        #[test]
+        fn bombs_destroy_goods_where_they_fall(
+            which in any::<prop::sample::Index>(), away in 0.0..600.0_f32, angle in 0.0..6.3_f32,
+            bombs in 0..40_usize, more in 1..40_usize,
+        ) {
+            let whole = quiet(None);
+            let at = which.get(&whole.convoys.depots).at;
+            let (north, east) = angle.sin_cos();
+            let middle = Point { east: at.east + away * east, north: at.north + away * north };
+            let after = |bombs| {
+                let mut sector = whole.clone();
+                let drops = sector.decides(Who::Above(0), What::Begins);
+                sector.depots_are_bombed(middle, bombs, drops);
+                sector
+            };
+            let (few, many) = (after(bombs), after(bombs + more));
+            for (number, depot) in whole.convoys.depots.iter().enumerate() {
+                let left = |sector: &Sector| sector.convoys.depots[number].goods.weight();
+                let is_hit = depot.at.is_within(BOMBS_REACH, middle) && depot.goods.weight() > 0.0;
+                prop_assert_eq!(left(&few) < left(&whole), is_hit && bombs > 0);
+                prop_assert_eq!(left(&many) < left(&few), is_hit);
+                prop_assert!(!is_hit || left(&many) > 0.0);
+            }
+            for side in [Side::Finns, Side::Soviets] {
+                let gone = in_the_depots(&whole, side).beyond(in_the_depots(&few, side));
+                let (before, then) = (whole.books(side), few.books(side));
+                for good in Good::ALL {
+                    let lost = then.lost[good] - before.lost[good];
+                    prop_assert!((lost - f64::from(gone[good])).abs() <= 0.01 * f64::from(gone[good]) + 0.1, "{lost} {gone:?}");
+                }
+            }
+        }
     }
 
     #[test]

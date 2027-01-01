@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromAbove, Goal, Judged, Land,
-    Place, Post, Roll, Side, Told, Word,
+    ArmyAnswer, Commander, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromAbove, Goal, Judged,
+    Land, Place, Post, Roll, Seat, Side, Told, Word,
 };
 
 use crate::causes;
@@ -47,12 +47,37 @@ fn describe_order(order: CorpsOrder, rolls: &[Roll]) -> VarDictionary {
 
 #[godot_api(secondary)]
 impl WarSession {
+    /// Every corps on the front: its `name`, its `general`, whether it is the player's, and whether the player
+    /// can become its general now.
+    fn every_corps(&self) -> Array<VarDictionary> {
+        let front = self.session.front();
+        let own = front.other_sectors().and_then(|it| it.desk().corps());
+        let describe_it = |it: &Commander| {
+            vdict! {
+                "name" => it.leads.as_str(),
+                "general" => &describe(it),
+                "is_own" => own == Some(it.leads.as_str()),
+                "can_be_taken" => front.where_to_take_corps(&it.leads).is_some(),
+            }
+        };
+        front.every_corps().into_iter().map(describe_it).collect()
+    }
+
     #[func]
     fn is_corps_general(&self) -> bool {
         self.session.post() == Post::CorpsGeneral
     }
 
-    /// Everything that the player knows as a Corps General: the name of the corps, who they are, their
+    /// The player becomes the general of this corps in the same war, and pauses it.
+    #[func]
+    fn take_corps(&mut self, name: GString) {
+        if let Some(division) = self.session.front().where_to_take_corps(&name.to_string()) {
+            self.session.take_in(division, Seat::CorpsGeneral);
+        }
+    }
+
+    /// Everything that the player knows as a Corps General: the name of the corps, every corps on the front with
+    /// its `name`, its `general`, and whether the player leads it or can lead it now, who they are, their
     /// Standing, the Order of the General of the Army and how the last one turned out, what that general
     /// answered, the Strategic Points, and every division with its Reports. Empty for anyone else.
     #[func]
@@ -91,6 +116,7 @@ impl WarSession {
         };
         vdict! {
             "name" => name,
+            "every_corps" => &self.every_corps(),
             "general" => &describe(&above[0]),
             "army" => &describe(above.last().expect("a corps is under an army")),
             "standing" => desk.standing(),

@@ -253,8 +253,10 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
-    /// The air force has answered the general.
+    /// The corps has answered a request for aircraft.
     AircraftAnswered,
+    /// A division asks the player for aircraft, who commands the corps.
+    AirSupportAskedFor,
     /// Bombs fall close to the platoon.
     BombsFall,
     /// A company of the player's division has written that something is wrong.

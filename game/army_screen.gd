@@ -28,6 +28,7 @@ var _war: WarSession
 var _map: ArmyMap
 var _desk: Desk
 var _strip: OrderStrip
+var _title := Ui.label("", &"TitleLabel")
 ## How each corps is, in a line or two.
 var _every_corps: VBoxContainer
 var _main_effort: HBoxContainer
@@ -52,7 +53,7 @@ var _shown := {}
 
 func _ready() -> void:
 	_desk = Desk.new(self)
-	_strip = OrderStrip.new(_desk.top)
+	_strip = OrderStrip.new(_desk.top, _title)
 	_build_the_chosen(_desk.add_tab(Desk.ORDERS))
 	_reports = _desk.add_tab(Desk.REPORTS)
 	var overview := _desk.add_tab(Desk.OVERVIEW)
@@ -130,6 +131,7 @@ func show_war() -> void:
 	if army == _shown:
 		return
 	_shown = army
+	_title.text = army.name
 	_strip.show_who_commands(army, army.supreme_commander, "army")
 	_offer_the_main_effort()
 	_offer_every_corps()

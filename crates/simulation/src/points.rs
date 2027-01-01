@@ -9,7 +9,7 @@ pub(crate) const TAKEN_WITHIN: f32 = 300.0;
 const HASTE: f32 = 1.25;
 const HASTENS_WITHIN: f32 = 1_500.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash, PartialOrd, Ord)]
 pub enum Side {
     Finns,
     Soviets,

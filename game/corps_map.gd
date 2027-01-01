@@ -10,6 +10,13 @@ const DIVISION := Vector2(44.0, 28.0)
 const POINT := 9.0
 const LINE_WIDTH := 5.0
 const TROUBLE := 10.0
+## The flights in the list of signs.
+const FLIGHTS: Array[Array] = [
+	["Our bombers", "strike", MapSigns.FINNISH],
+	["Our fighters", "fighters", MapSigns.FINNISH],
+	["Our reconnaissance", "reconnaissance", MapSigns.FINNISH],
+	["Soviet bombers", "strike", MapSigns.SOVIET],
+]
 
 ## Opens the list that explains the signs.
 var _signs := MapSigns.button(queue_redraw)
@@ -74,6 +81,8 @@ func _draw_key() -> void:
 	for color: Color in [FINNISH, SOVIET]:
 		var whose := "Finnish place" if color == FINNISH else "Soviet place"
 		lines.append(MapSigns.line(whose, func(at: Vector2) -> void: _draw_point(at, color)))
+	for flight: Array in FLIGHTS:
+		lines.append(MapSigns.line(flight[0], func(at: Vector2) -> void: MapSigns.aircraft(self, at - Vector2(3.0, 3.0), flight[1], flight[2]), 0.7))
 	var extent := MapSigns.key_size(lines.size(), _signs.position.y - MapSigns.GAP * 2.0)
 	MapSigns.draw_key(self, Rect2(Vector2(MapSigns.GAP, _signs.position.y - extent.y - MapSigns.GAP), extent), lines)
 

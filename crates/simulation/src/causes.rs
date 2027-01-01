@@ -1031,7 +1031,9 @@ impl Sector {
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
-            SectorCommand::AskForAircraft(..) => self.has_generals_above(),
+            SectorCommand::AskForAircraft(mission, _) => {
+                self.has_generals_above() && !self.has_asked_for_aircraft(mission)
+            }
             SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,
         }
@@ -1073,6 +1075,11 @@ impl Sector {
         let at = Point::from(cut.at);
         let because = match (cut.by, side) {
             (Cut::Shells, _) => self.trace.why(Thing::Plan),
+            // Nobody here knows of bombs that fell where another division is.
+            (Cut::Bombs, _) => match self.trace.why(Thing::Bombed(side)) {
+                bombs if bombs.is_empty() => self.trace.why(Thing::Day),
+                bombs => bombs,
+            },
             (_, Side::Finns) => self.soviets_there(at),
             (_, Side::Soviets) => self.finns_there(at),
         };

@@ -9,7 +9,7 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"bombs_fall": "Aircraft are dropping bombs close to you. Time is back to normal speed.",
-	"aircraft_answered": "The air force has answered you.",
+	"aircraft_answered": "Your corps has answered you about aircraft.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"soviets_close": "Soviets are close by. Time is back to normal speed.",
 	"attack_over": "The attack is over. Press N to send a Report.",
@@ -232,6 +232,7 @@ func _ready() -> void:
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
 	_general.goes_over.connect(go_over_to)
+	_corps.takes_corps.connect(take_corps)
 	if OS.has_feature("template"):
 		var here := OS.get_executable_path().get_base_dir()
 		log_path = here.path_join("play-log.txt")
@@ -289,6 +290,9 @@ func _announce(alert: String) -> void:
 		return
 	if alert == "corps_in_trouble":
 		_hud.announce(WarText.army_troubles(war.army(), war.unix_time()))
+		return
+	if alert == "air_support_asked_for":
+		_hud.announce(WarText.air_requests(war.corps_air().requests, war.corps().points))
 		return
 	if alert == "army_answered":
 		_hud.announce(WarText.army_answer(war.corps()))
@@ -424,6 +428,13 @@ func go_over_to(division: int) -> void:
 	war.go_over_to(division)
 	_begin()
 	_hud.announce("You are %s now." % WarText.commander(war.own_forces().general))
+
+
+## The player leads this corps from now on, and the AI the one before.
+func take_corps(corps: String) -> void:
+	war.take_corps(corps)
+	_begin()
+	_hud.announce("You are %s now." % WarText.commander(war.corps().general))
 
 
 func start_next_day() -> void:
@@ -724,6 +735,14 @@ func _press_as_corps_general(key: Key) -> void:
 			_corps.pick_for(CorpsScreen.RELIEVE)
 		KEY_W:
 			_corps.pick_for(CorpsScreen.WAIT)
+		KEY_T:
+			_corps.press_for_aircraft("strike")
+		KEY_V:
+			_corps.press_for_aircraft("fighters")
+		KEY_L:
+			_corps.press_for_aircraft("reconnaissance")
+		KEY_U:
+			AirDesk.automate(war)
 		KEY_ESCAPE:
 			_corps.pick_for("")
 
@@ -776,6 +795,8 @@ func _press_as_general(key: Key) -> void:
 			_general.press(GeneralScreen.SCOUTS)
 		KEY_R:
 			_general.press_for_relief()
+		KEY_U when WarText.is_the_isthmus:
+			AirDesk.automate(war)
 		KEY_ESCAPE:
 			_general.pick_a_place_for("")
 

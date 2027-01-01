@@ -131,7 +131,7 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
 }
-## What the air force can send.
+## What a corps can send.
 const AIR_MISSIONS: Dictionary[String, String] = {
 	"strike": "Bombers",
 	"fighters": "Fighters",
@@ -143,7 +143,24 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 	"weather": "nobody can fly in the weather there",
 	"none_left": "all of them have flown as often as they can today",
 	"others_first": "the last ones today are kept for generals with a higher Standing",
+	"lost": "the corps has none",
+	"in_the_air": "all of them are in the air",
+	"corps_refuses": "the Corps General didn't allow it",
 }
+const AIRCRAFT: Dictionary[String, String] = {
+	"strike": "bombers",
+	"fighters": "fighters",
+	"reconnaissance": "on reconnaissance",
+}
+## What a flight is doing.
+const PHASES: Dictionary[String, String] = {
+	"gets_ready": "getting ready, there at %s",
+	"flies_there": "on the way, there at %s",
+	"is_there": "over the target",
+	"flies_back": "on the way home",
+}
+## A Corps General has this long to answer a division, in seconds.
+const ANSWERS_WITHIN := 900
 ## Whatever trucks carry.
 const GOODS: Dictionary[String, String] = {
 	"ammunition": "ammunition",
@@ -304,12 +321,56 @@ static func road(number: int) -> String:
 	return "one of your roads" if is_the_isthmus else ROADS_OF_SUMMA[number]
 
 
-## What the air force has answered, as `WarSession.air_answers()` describes it.
+## What the corps has answered, as `WarSession.air_answers()` describes it.
 static func air_answer(answer: Dictionary) -> String:
-	var about := "%s, %s" % [AIR_MISSIONS[answer.mission], where(answer.at)]
+	return _air_decision(answer, where(answer.at))
+
+
+## What a corps has decided last, and for whom, as `WarSession.corps_air()` describes it.
+static func air_order(order: Dictionary, points: Array) -> String:
+	var who := "You" if order.is_from_the_corps else "For the %s" % order.name
+	return "%s. %s" % [who, _air_decision(order, near(order.at, points))]
+
+
+static func _air_decision(answer: Dictionary, place: String) -> String:
+	var about := "%s, %s" % [AIR_MISSIONS[answer.mission], place]
 	if answer.refusal:
 		return "%s: refused at %s, because %s." % [about, clock(answer.answered_at), NO_AIRCRAFT[answer.refusal]]
 	return "%s: there at %s." % [about, clock(answer.arrives_at)]
+
+
+## What a division wants, and how long the player has to answer.
+static func air_request(request: Dictionary, points: Array) -> String:
+	return "%s: %s, %s. Answer by %s." % [request.name, AIR_MISSIONS[request.mission], near(request.at, points), clock(request.asked_at + ANSWERS_WITHIN)]
+
+
+## What the player hears when divisions have just asked.
+static func air_requests(requests: Array, points: Array) -> String:
+	return " ".join(requests.map(func(request: Dictionary) -> String: return air_request(request, points)))
+
+
+## One Air Mission that is underway.
+static func air_mission(flight: Dictionary, points: Array) -> String:
+	var phase := PHASES[flight.phase]
+	if "%s" in phase:
+		phase %= clock(flight.arrives_at)
+	elif flight.phase == "flies_back":
+		phase += ", lands at %s" % clock(flight.lands_at)
+	return "%d %s, %s: %s." % [flight.aircraft, AIRCRAFT[flight.mission], near(flight.at, points), phase]
+
+
+## The words on the button of an Air Mission.
+static func aircraft_left(fleet: Dictionary) -> String:
+	return "%s, %d left" % [AIR_MISSIONS[fleet.mission], fleet.left]
+
+
+## Whether any of these aircraft can set out now.
+static func can_set_out(fleet: Dictionary) -> bool:
+	return fleet.can_fly > 0 and fleet.left > fleet.in_the_air
+
+
+static func fleet(of: Dictionary) -> String:
+	return "Your corps has %d left and has lost %d. %d are in the air, and there are %d more flights today." % [of.left, of.lost, of.in_the_air, of.can_fly]
 
 
 static func clock(unix_time: int) -> String:
@@ -413,6 +474,7 @@ static func supply(points: Dictionary) -> String:
 ## Who cut a railway, as the Supply Report says it.
 const CUT_BY: Dictionary[String, String] = {
 	"shells": "Shells hit the track.",
+	"bombs": "Bombs hit the track.",
 	"raiders": "Soviets blew up the track.",
 	"retreat": "It was blown up when men went back there.",
 	"taken": "The Soviets hold a station on it.",
@@ -758,9 +820,18 @@ static func where(place: Vector2i) -> String:
 	return _places[place]
 
 
+## The same for a Corps General, whose map has the Strategic Points of all their divisions.
+static func near(place: Vector2i, points: Array) -> String:
+	return _from_the_nearest(place, points)
+
+
 static func _from_the_nearest_name(place: Vector2i) -> String:
-	var nearest: Dictionary = _names[0]
-	for named: Dictionary in _names:
+	return _from_the_nearest(place, _names)
+
+
+static func _from_the_nearest(place: Vector2i, names: Array) -> String:
+	var nearest: Dictionary = names[0]
+	for named: Dictionary in names:
 		if Vector2(place).distance_to(named.at) < Vector2(place).distance_to(nearest.at):
 			nearest = named
 	var from_there := Vector2(place) - Vector2(nearest.at)

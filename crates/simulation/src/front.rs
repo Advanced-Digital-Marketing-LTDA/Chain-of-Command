@@ -1475,6 +1475,12 @@ impl Front {
             self.general.acts_on(&alerts, &mut self.sector);
             // The AI deals with it.
             alerts.retain(|it| *it != Alert::TroubleReported);
+        } else {
+            self.general
+                .asks_for_aircraft_alone(&alerts, &mut self.sector);
+        }
+        if self.general_is_the_ai() || self.sector.automation.is_air_automatic() {
+            alerts.retain(|it| *it != Alert::AircraftAnswered);
         }
         self.goes_with_the_sector();
         self.finds_what_has_changed();
@@ -1556,6 +1562,9 @@ impl Front {
         let alerts = self.sector.step();
         if self.general_is_the_ai() {
             self.general.acts_on(&alerts, &mut self.sector);
+        } else {
+            self.general
+                .asks_for_aircraft_alone(&alerts, &mut self.sector);
         }
         self.goes_with_the_sector();
         self.finds_what_has_changed();
