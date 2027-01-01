@@ -23,7 +23,7 @@ const MISCOUNTS: f32 = 0.3;
 /// So many evenings in a row with the enemy behind the line are too many, if there are this many enemies for
 /// each Finn.
 const EVENINGS_TO_HOLD: u32 = 4;
-const TOO_STRONG: f32 = 1.8;
+const TOO_STRONG: f32 = 1.2;
 /// With fewer enemies than this for each Finn, a division takes back what it has lost.
 const CAN_TAKE_BACK: f32 = 0.6;
 /// With fewer enemies than this for each Finn, the line can move forward.
@@ -148,6 +148,15 @@ impl Situation {
             Line::Intermediate => 1,
             Line::Rear => 2,
         }
+    }
+}
+
+/// How many evenings the enemy has been behind the line by now. While they rest, nobody has to leave it.
+fn evenings_of_a_breach(before: u32, is_breached: bool, they_rest: bool) -> u32 {
+    if is_breached {
+        before + u32::from(!they_rest)
+    } else {
+        0
     }
 }
 
@@ -384,11 +393,7 @@ impl HighCommand {
             let line = sector.land.line();
             let (before, evenings) = self.breached_for[number];
             let evenings = if before == line { evenings } else { 0 };
-            let evenings = if sector.is_breached() {
-                evenings + 1
-            } else {
-                0
-            };
+            let evenings = evenings_of_a_breach(evenings, sector.is_breached(), sector.army.rest());
             self.breached_for[number] = (line, evenings);
             let holds = sectors[self.who_holds(number)].told_strength();
             situations.push(sector.situation(holds, evenings, miscounts));
@@ -775,6 +780,21 @@ mod tests {
                 let last = |it: &Sector| it.directives.last().map(|it| (it.goal, it.arrives_at));
                 prop_assert_eq!(last(silent), last(sector));
             }
+        }
+
+        /// Days of rest bring nobody closer to leaving, and a line that is whole again starts from zero.
+        #[test]
+        fn only_days_of_attack_wear_out_a_broken_line(
+            before in 0..20_u32, days in prop::collection::vec(any::<[bool; 2]>(), 0..20),
+        ) {
+            let after = |days: &[[bool; 2]]| {
+                let each = days.iter();
+                each.fold(before, |it, [breached, rest]| evenings_of_a_breach(it, *breached, *rest))
+            };
+            let attacks: Vec<_> = days.iter().copied().filter(|[breached, rest]| !breached || !rest).collect();
+            prop_assert_eq!(after(&days), after(&attacks));
+            prop_assert_eq!(after(&[days.clone(), vec![[false, true]]].concat()), 0);
+            prop_assert!(after(&[days.clone(), vec![[true, false]]].concat()) > after(&days));
         }
 
         #[test]

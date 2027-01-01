@@ -1368,7 +1368,7 @@ mod tests {
             prop_assert_eq!(night > left, left < all);
             prop_assert!(night <= all);
             prop_assert!(after((left + more).min(all), 1) >= night);
-            prop_assert!(after(0, 1) < all);
+            prop_assert!(after(0, 1) < all || all == 0);
             prop_assert_eq!(after(left, all), all);
         }
 

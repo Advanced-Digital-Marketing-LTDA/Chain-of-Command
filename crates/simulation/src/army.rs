@@ -282,6 +282,11 @@ impl Army {
         }
     }
 
+    /// Whether nobody attacks today.
+    pub fn rest(&self) -> bool {
+        self.waits
+    }
+
     /// Whether their attacks on the main line have cost too much. They go on until they are there. A battle
     /// for one Sector is called off for good instead.
     fn is_called_off(&mut self, holders: &Holders, now: u64) -> bool {
