@@ -103,8 +103,10 @@ impl Sector {
         let free = numbers().filter(|it| !are_cut_off[*it] && groups[*it].is_surrounded());
         let free: Vec<usize> = free.filter(|it| !groups[*it].fights).collect();
         if !new.is_empty() {
-            let why = self.who_cuts_their_road();
-            let why = why.map_or(Vec::new(), |it| self.trace.why(Thing::Post(it)));
+            // They went there, and whoever cuts their road came or stayed.
+            let theirs = new.iter().map(|it| Who::Soviets(*it));
+            let why = theirs.chain(self.who_cuts_their_road()).map(Thing::Post);
+            let why = self.trace.why_all(why);
             let what = What::AreSurrounded(men(self, &new));
             let id = self.happens(Who::SovietCommander, what, why);
             self.trace.is_because(Thing::Pocket, [id]);
@@ -231,6 +233,7 @@ mod tests {
     use crate::soviets::Doing;
     use crate::terrain::Mover;
     use crate::terrain::tests::close_to;
+    use crate::trace::Happening;
     use crate::water::Frozen;
     use crate::{Ground, Land};
 
@@ -357,10 +360,16 @@ mod tests {
                 let gets_there = |by| sector.is_there_a_way_for_a_truck((Side::Soviets, by), *it, group);
                 Transport::ALL.into_iter().any(gets_there)
             });
+            let came = sector.happens(Who::Soviets(0), What::Arrives, []);
+            sector.trace.is_because(Thing::Post(Who::Soviets(0)), [came]);
             sector.soviets_look_behind_them();
             let its = &sector.army.groups[0];
             prop_assert_eq!(its.is_surrounded(), !has_a_way && !fights);
             if its.is_surrounded() {
+                // It is because they came there, among other things.
+                let is_known = |it: &Happening| matches!(it.what, What::AreSurrounded(_)) && it.causes.contains(&came);
+                let is_told = sector.trace.all().any(|(_, it)| is_known(it));
+                prop_assert!(is_told);
                 prop_assert!(its.doing == Doing::Holding && its.goes_to().is_none());
                 prop_assert!(!its.is_free() && !its.sets_out(DAY));
                 prop_assert!(sector.surrounded() >= its.men);
