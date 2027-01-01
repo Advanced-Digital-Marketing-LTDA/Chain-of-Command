@@ -1,0 +1,214 @@
+class_name MapSigns
+## The signs that every map draws the same way, and the list that explains them.
+
+const FINNISH := Color(0.08, 0.22, 0.5)
+const SOVIET := Color(0.55, 0.05, 0.05)
+const PAPER := Color(0.97, 0.97, 0.94)
+const INK := Color(0.12, 0.15, 0.2)
+const SMALL := 13
+## A trench has a tooth every so many pixels, this long, on the side of the enemy.
+const TEETH_APART := 9.0
+const TOOTH := 6.0
+## In the list, a sign has this much room, and each line is so high.
+const SAMPLE := Vector2(34.0, 24.0)
+const COLUMN := 184.0
+const GAP := 8.0
+
+## A bomber has two engines and a wide wing, a fighter is small and short, and a plane for reconnaissance has
+## one long straight wing. All of them fly to the top.
+const BOMBER: PackedVector2Array = [
+	Vector2(0, -12), Vector2(2, -9), Vector2(2, -4), Vector2(5, -4), Vector2(5, -8), Vector2(8, -8), Vector2(8, -3),
+	Vector2(17, 0), Vector2(17, 3), Vector2(2, 3), Vector2(1.5, 9), Vector2(7, 10), Vector2(7, 13),
+	Vector2(-7, 13), Vector2(-7, 10), Vector2(-1.5, 9), Vector2(-2, 3), Vector2(-17, 3), Vector2(-17, 0),
+	Vector2(-8, -3), Vector2(-8, -8), Vector2(-5, -8), Vector2(-5, -4), Vector2(-2, -4), Vector2(-2, -9),
+]
+const FIGHTER: PackedVector2Array = [
+	Vector2(0, -11), Vector2(2.5, -9), Vector2(2.5, -4), Vector2(10, 1), Vector2(9, 4), Vector2(2, 2), Vector2(1, 7),
+	Vector2(4, 10), Vector2(-4, 10), Vector2(-1, 7), Vector2(-2, 2), Vector2(-9, 4), Vector2(-10, 1), Vector2(-2.5, -4),
+	Vector2(-2.5, -9),
+]
+const SCOUT: PackedVector2Array = [
+	Vector2(-1.5, -10), Vector2(1.5, -10), Vector2(1.5, -5), Vector2(15, -5), Vector2(15, -1), Vector2(1.5, -1),
+	Vector2(1, 8), Vector2(5, 8), Vector2(5, 11), Vector2(-5, 11), Vector2(-5, 8), Vector2(-1, 8), Vector2(-1.5, -1),
+	Vector2(-15, -1), Vector2(-15, -5), Vector2(-1.5, -5),
+]
+const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"strike": BOMBER, "fighters": FIGHTER, "reconnaissance": SCOUT}
+
+
+static func _shape(on: Control, at: Vector2, corners: PackedVector2Array, fill: Color, times := 1.0) -> void:
+	var its := Transform2D(0.0, Vector2.ONE * times, 0.0, at) * corners
+	var around := its.duplicate()
+	around.append(its[0])
+	on.draw_polyline(around, PAPER, 4.0, true)
+	on.draw_colored_polygon(its, fill)
+
+
+## The aircraft of an Air Mission, with what they do beside them: bombs, a gunsight or an eye.
+static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH) -> void:
+	_shape(on, at, AIRCRAFT[mission], fill)
+	var badge := at + Vector2(15.0, 11.0)
+	on.draw_circle(badge, 9.0, PAPER)
+	on.draw_arc(badge, 8.0, 0.0, TAU, 24, fill, 1.5, true)
+	match mission:
+		"strike":
+			for aside: float in [-2.8, 2.8]:
+				on.draw_circle(badge + Vector2(aside, 1.5), 2.0, fill)
+				on.draw_rect(Rect2(badge + Vector2(aside - 1.5, -4.5), Vector2(3.0, 5.0)), fill)
+		"fighters":
+			on.draw_arc(badge, 3.5, 0.0, TAU, 16, fill, 1.5, true)
+			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				on.draw_line(badge + way * 2.0, badge + way * 6.5, fill, 1.5)
+		"reconnaissance":
+			on.draw_arc(badge + Vector2(0.0, 4.0), 6.5, PI * 1.2, PI * 1.8, 12, fill, 1.5, true)
+			on.draw_arc(badge - Vector2(0.0, 4.0), 6.5, PI * 0.2, PI * 0.8, 12, fill, 1.5, true)
+			on.draw_circle(badge, 2.0, fill)
+
+
+## A steam engine with two wagons. It is hollow while it waits.
+static func train(on: Control, at: Vector2, waits: bool) -> void:
+	on.draw_rect(Rect2(at + Vector2(-19.0, -9.0), Vector2(38.0, 17.0)), PAPER)
+	var parts: Array[Rect2] = [
+		Rect2(-17.0, -4.0, 10.0, 7.0), Rect2(-6.0, -4.0, 10.0, 7.0), Rect2(5.0, -7.0, 5.0, 10.0), Rect2(10.0, -3.0, 7.0, 6.0),
+	]
+	for part in parts:
+		part.position += at
+		on.draw_rect(part, FINNISH, not waits, 1.5 if waits else -1.0)
+	on.draw_rect(Rect2(at + Vector2(13.0, -7.0), Vector2(2.5, 4.0)), FINNISH)
+	for wheel: float in [-15.0, -9.0, -4.0, 2.0, 7.0, 11.0, 15.0]:
+		on.draw_circle(at + Vector2(wheel, 5.0), 2.0, FINNISH)
+
+
+static func truck(on: Control, at: Vector2) -> void:
+	on.draw_rect(Rect2(at + Vector2(-10.0, -7.0), Vector2(20.0, 14.0)), PAPER)
+	on.draw_rect(Rect2(at + Vector2(-8.0, -5.0), Vector2(10.0, 7.0)), FINNISH)
+	on.draw_colored_polygon([at + Vector2(3.0, -3.0), at + Vector2(6.0, -3.0), at + Vector2(8.5, 0.0), at + Vector2(8.5, 2.0), at + Vector2(3.0, 2.0)], FINNISH)
+	for wheel: float in [-5.0, 5.5]:
+		on.draw_circle(at + Vector2(wheel, 3.5), 2.5, INK)
+
+
+## The front of an engine on its rails, in a dark box.
+static func station(on: Control, at: Vector2) -> void:
+	var box := Rect2(at - Vector2(8.0, 8.0), Vector2(16.0, 16.0))
+	on.draw_rect(box.grow(1.5), PAPER)
+	on.draw_rect(box, INK)
+	on.draw_rect(Rect2(at + Vector2(-4.5, -5.5), Vector2(9.0, 8.5)), PAPER)
+	on.draw_rect(Rect2(at + Vector2(-3.0, -4.0), Vector2(6.0, 3.0)), INK)
+	for lamp: float in [-2.5, 2.5]:
+		on.draw_circle(at + Vector2(lamp, 1.2), 1.1, INK)
+		on.draw_line(at + Vector2(lamp, 3.0), at + Vector2(lamp * 2.2, 6.5), PAPER, 1.5)
+
+
+## Three shells in a blue box.
+static func depot(on: Control, at: Vector2) -> void:
+	var box := Rect2(at - Vector2(13.0, 10.0), Vector2(26.0, 20.0))
+	on.draw_rect(box.grow(2.0), PAPER)
+	on.draw_rect(box, FINNISH)
+	for aside: float in [-7.0, 0.0, 7.0]:
+		var foot := at + Vector2(aside, 7.0)
+		on.draw_colored_polygon([
+			foot + Vector2(-2.3, 0.0), foot + Vector2(-2.3, -8.5), foot + Vector2(0.0, -14.0), foot + Vector2(2.3, -8.5), foot + Vector2(2.3, 0.0),
+		], PAPER)
+		on.draw_line(foot + Vector2(-2.3, -2.5), foot + Vector2(2.3, -2.5), FINNISH, 1.0)
+
+
+## An aircraft on two runways.
+static func airfield(on: Control, at: Vector2, side: String) -> void:
+	var fill := FINNISH if side == "finns" else SOVIET
+	on.draw_circle(at, 14.0, PAPER)
+	on.draw_circle(at, 12.5, fill)
+	var its := Transform2D(0.0, Vector2.ONE * 0.85, 0.0, at) * FIGHTER
+	on.draw_colored_polygon(its, PAPER)
+	for aside: float in [-1.0, 1.0]:
+		on.draw_line(at + Vector2(aside * 17.0, -9.0), at + Vector2(aside * 17.0, 9.0), PAPER, 6.0)
+		on.draw_line(at + Vector2(aside * 17.0, -8.0), at + Vector2(aside * 17.0, 8.0), fill, 3.0)
+
+
+## A wall with battlements and a long gun that looks over it.
+static func fort(on: Control, at: Vector2) -> void:
+	on.draw_line(at + Vector2(0.0, -7.0), at + Vector2(21.0, -15.0), PAPER, 7.0)
+	var wall: PackedVector2Array = [Vector2(-15, 11), Vector2(-15, -7)]
+	for left: float in [-15.0, -5.0, 5.0]:
+		wall.append_array([Vector2(left, -9), Vector2(left + 5.0, -9), Vector2(left + 5.0, -4), Vector2(left + 10.0, -4)])
+	wall.append_array([Vector2(15, -9), Vector2(15, 11)])
+	_shape(on, at, wall, FINNISH)
+	on.draw_line(at + Vector2(0.0, -7.0), at + Vector2(20.0, -14.5), FINNISH, 3.5)
+	# An anchor, because its guns are there against ships.
+	on.draw_arc(at + Vector2(0.0, -1.5), 1.6, 0.0, TAU, 12, PAPER, 1.2, true)
+	on.draw_line(at, at + Vector2(0.0, 8.5), PAPER, 1.6)
+	on.draw_line(at + Vector2(-3.0, 2.0), at + Vector2(3.0, 2.0), PAPER, 1.4)
+	on.draw_arc(at + Vector2(0.0, 3.5), 5.0, PI * 0.1, PI * 0.9, 12, PAPER, 1.6, true)
+
+
+## A line with teeth towards the south and the east, where the Soviets come from. A line that nobody holds
+## has gaps.
+static func trench(on: Control, course: PackedVector2Array, wide := 3.0, is_held := true) -> void:
+	if is_held:
+		on.draw_polyline(course, PAPER, wide + 3.0, true)
+		on.draw_polyline(course, FINNISH, wide, true)
+	# How far the next tooth is from the start of the leg.
+	var next := TEETH_APART / 2.0
+	for index in course.size() - 1:
+		var from := course[index]
+		var long := from.distance_to(course[index + 1])
+		if long == 0.0:
+			continue
+		var along := (course[index + 1] - from) / long
+		var out := along.orthogonal()
+		if out.x + out.y < 0.0:
+			out = -out
+		while next < long:
+			var foot := from + along * next
+			if not is_held:
+				on.draw_line(foot - along * 3.0, foot + along * 3.0, FINNISH, wide)
+			on.draw_line(foot, foot + out * (wide / 2.0 + TOOTH), FINNISH, 2.0)
+			next += TEETH_APART
+		next -= long
+
+
+## What a railway or a road looks like on the picture of the Isthmus.
+static func way(on: Control, from: Vector2, to: Vector2, kind: String) -> void:
+	if kind == "road":
+		on.draw_line(from, to, IsthmusPicture.INKS[5], 3.0)
+		return
+	on.draw_line(from, to, IsthmusPicture.INKS[7], 6.0)
+	if kind == "paved":
+		on.draw_line(from, to, IsthmusPicture.INKS[6], 3.5)
+	else:
+		on.draw_dashed_line(from, to, IsthmusPicture.INKS[8], 3.5, 6.0)
+
+
+## How much room the list takes with so many lines, if no column is higher than this.
+static func key_size(lines: int, high: float) -> Vector2:
+	var most := maxi(1, int((high - GAP * 2.0) / SAMPLE.y))
+	var columns := ceili(float(lines) / most)
+	return Vector2(COLUMN * columns + GAP, ceili(float(lines) / columns) * SAMPLE.y + GAP * 2.0)
+
+
+## Each line has a `text` and a `sign`, which draws it around a spot, so many `times` as large.
+static func draw_key(on: Control, room: Rect2, lines: Array[Dictionary]) -> void:
+	on.draw_rect(room, PAPER)
+	on.draw_rect(room, INK, false, 1.0)
+	var rows := roundi((room.size.y - GAP * 2.0) / SAMPLE.y)
+	var font := on.get_theme_default_font()
+	for index in lines.size():
+		var corner := room.position + Vector2(GAP + index / rows * COLUMN, GAP + index % rows * SAMPLE.y)
+		on.draw_set_transform(corner + SAMPLE / 2.0, 0.0, Vector2.ONE * lines[index].times)
+		lines[index].sign.call(Vector2.ZERO)
+		on.draw_set_transform(Vector2.ZERO)
+		on.draw_string(font, corner + Vector2(SAMPLE.x + 8.0, SAMPLE.y / 2.0 + SMALL * 0.4), lines[index].text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, INK)
+
+
+static func line(text: String, sign: Callable, times := 0.85) -> Dictionary:
+	return {"text": text, "sign": sign, "times": times}
+
+
+## What the picture of the Isthmus itself shows.
+static func lines_of_the_ground(on: Control) -> Array[Dictionary]:
+	var left := Vector2(-SAMPLE.x / 2.0, 0.0)
+	var lines: Array[Dictionary] = []
+	for kind: Array in [["paved", "Paved road"], ["road", "Dirt road"], ["railway", "Railway"]]:
+		lines.append(line(kind[1], func(at: Vector2) -> void: way(on, at + left, at - left, kind[0])))
+	lines.append(line("Trench", func(at: Vector2) -> void: trench(on, [at + left, at - left])))
+	lines.append(line("Railway station", func(at: Vector2) -> void: station(on, at)))
+	lines.append(line("Airfield", func(at: Vector2) -> void: airfield(on, at, "finns"), 0.75))
+	return lines

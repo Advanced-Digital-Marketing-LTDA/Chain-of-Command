@@ -128,7 +128,9 @@ pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
-pub use isthmus::{Far, Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk};
+pub use isthmus::{
+    Airfield, Far, Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk,
+};
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;

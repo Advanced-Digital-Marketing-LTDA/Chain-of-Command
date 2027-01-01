@@ -15,3 +15,4 @@ Make a folder `g` for what they pass on to each other. Then, in this order:
 3. `topo.py <name>` for each sheet in `dl/maps`, such as `4041_RAASULI`, then `topomerge.py` and `roads1.py`.
 4. `roads2.py`, `rails.py`, `areas.py` and `heights.py`.
 5. `houses.py`, `front.py` and `bunkers.py`, which asks a server of OpenStreetMap, then `pack.py`.
+6. `paved.py`, which finds out which of the roads are paved.

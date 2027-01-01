@@ -28,16 +28,30 @@ pub struct Inks {
     /// Beyond the edge of the map.
     pub nothing: Paint,
     pub road: Paint,
+    pub paved_road: Paint,
+    /// Along both sides of a paved road, and a railway between its ties.
+    pub dark: Paint,
+    pub light: Paint,
     pub river: Paint,
-    pub railway: Paint,
     pub trench: Paint,
     pub border: Paint,
 }
 
 /// Roads get no wider on the map than this many pixels, and no thinner than a part of one.
 const WIDEST: f32 = 3.0;
-const ROAD: f32 = 12.0;
-const THINNEST: f32 = 0.45;
+const ROAD: f32 = 24.0;
+const THINNEST: f32 = 0.5;
+/// However far away, a paved road and a railway are this wide.
+const PAVED: f32 = 1.5;
+const RAILWAY: f32 = 3.0;
+/// What a paved road has on each side, in pixels for each pixel of a road.
+const EDGE: f32 = 0.6;
+/// The white parts of a railway are this long, and as far apart, in pixels for each pixel of its width.
+const DASH: f32 = 2.5;
+/// A trench has a tooth every so many pixels, this long, towards the enemy.
+const TEETH_APART: f32 = 9.0;
+const TOOTH: f32 = 5.0;
+const TRENCH: f32 = 2.4;
 
 impl Sheet {
     /// Where the middle of a pixel is on the ground. The rows run from north to south.
@@ -80,16 +94,24 @@ impl Isthmus {
         let road = (ROAD / sheet.metres).clamp(THINNEST, WIDEST);
         // Close to the ground they are as wide as they are.
         let border = [self.border()];
-        for (lines, wide, ink) in [
-            (self.rivers.all(), road, inks.river),
-            (self.roads.all(), road, inks.road),
-            (self.railways.all(), road * 1.4, inks.railway),
-            (&border, 2.0, inks.border),
-            (self.trenches.all(), 2.4, inks.trench),
-        ] {
-            for leg in lines.iter().flat_map(|line| line.windows(2)) {
-                drawing.draws(leg[0], leg[1], wide, ink);
-            }
+        let paved = (road * 1.3).max(PAVED);
+        let cased = paved + (2.0 * EDGE * road).max(1.0);
+        drawing.draws_all(self.rivers.all(), road, inks.river);
+        drawing.draws_all(self.roads.all(), road, inks.road);
+        drawing.draws_all(self.paved_roads(), cased, inks.dark);
+        drawing.draws_all(self.paved_roads(), paved, inks.paved_road);
+        let rail = cased.max(RAILWAY);
+        drawing.draws_all(self.railways.all(), rail, inks.dark);
+        let dash = DASH * rail * sheet.metres;
+        for (from, to) in (self.railways.all().iter()).flat_map(|line| dashes(line, dash)) {
+            drawing.draws(from, to, rail * 0.5, inks.light);
+        }
+        drawing.draws_all(&border, 2.0, inks.border);
+        // Nothing may hide them.
+        drawing.draws_all(self.trenches.all(), TRENCH, inks.trench);
+        let (apart, long) = (TEETH_APART * sheet.metres, TOOTH * sheet.metres);
+        for (from, to) in (self.trenches.all().iter()).flat_map(|line| teeth(line, apart, long)) {
+            drawing.draws(from, to, TRENCH * 0.8, inks.trench);
         }
         drawing.picture
     }
@@ -135,12 +157,61 @@ pub(super) fn cover_number(ground: Ground) -> usize {
     }
 }
 
+/// A point every so many metres along a line, each with the direction of the line there as a vector of one metre.
+fn steps(line: &[Point], apart: f32) -> impl Iterator<Item = (Point, [f32; 2])> {
+    // How far the next step is from the start of the leg.
+    let mut next = 0.0;
+    line.windows(2).flat_map(move |leg| {
+        let long = leg[0].distance(leg[1]);
+        let way = [
+            (leg[1].east - leg[0].east) / long,
+            (leg[1].north - leg[0].north) / long,
+        ];
+        let first = next;
+        let count = ((long - first) / apart).ceil().max(0.0);
+        next = first + count * apart - long;
+        let (from, to) = (leg[0], leg[1]);
+        (0..count as usize).map(move |step| {
+            let part = (first + step as f32 * apart) / long;
+            (from.towards(to, part), way)
+        })
+    })
+}
+
+/// Every other piece of a line, each this long.
+fn dashes(line: &[Point], long: f32) -> impl Iterator<Item = (Point, Point)> {
+    steps(line, 2.0 * long).map(move |(at, way)| {
+        let end = Point {
+            east: at.east + way[0] * long,
+            north: at.north + way[1] * long,
+        };
+        (at, end)
+    })
+}
+
+/// Short lines to the right of a trench, which is where its enemies are.
+fn teeth(trench: &[Point], apart: f32, long: f32) -> impl Iterator<Item = (Point, Point)> {
+    steps(trench, apart).map(move |(at, way)| {
+        let end = Point {
+            east: at.east + way[1] * long,
+            north: at.north - way[0] * long,
+        };
+        (at, end)
+    })
+}
+
 struct Drawing {
     sheet: Sheet,
     picture: Vec<u8>,
 }
 
 impl Drawing {
+    fn draws_all(&mut self, lines: &[Vec<Point>], wide: f32, ink: Paint) {
+        for leg in lines.iter().flat_map(|line| line.windows(2)) {
+            self.draws(leg[0], leg[1], wide, ink);
+        }
+    }
+
     /// A straight line this many pixels wide, with smooth edges.
     fn draws(&mut self, from: Point, to: Point, wide: f32, ink: Paint) {
         let (from, to) = (self.sheet.pixel(from), self.sheet.pixel(to));
@@ -184,7 +255,58 @@ mod tests {
 
     const SIDE: usize = 60;
 
+    fn lines() -> impl Strategy<Value = Vec<Point>> {
+        // No leg is so short that it has no direction.
+        let leg = (-3i32..=3, 1i32..50, 1i32..50);
+        prop::collection::vec(leg, 1..8).prop_map(|legs| {
+            let mut line = vec![Point {
+                east: 0.0,
+                north: 0.0,
+            }];
+            for (turn, east, north) in legs {
+                let last = line[line.len() - 1];
+                line.push(Point {
+                    east: last.east + east as f32,
+                    north: last.north + (north * turn) as f32,
+                });
+            }
+            line
+        })
+    }
+
+    fn length(line: &[Point]) -> f32 {
+        line.windows(2).map(|leg| leg[0].distance(leg[1])).sum()
+    }
+
     proptest! {
+        /// Around every bend too.
+        #[test]
+        fn the_signs_along_a_line_are_as_far_apart_as_they_should_be(line in lines(), apart in 2i32..60) {
+            let apart = apart as f32;
+            let places: Vec<f32> = steps(&line, apart)
+                .map(|(at, _)| crate::terrain::along(&line, at))
+                .map(|(far, away)| { assert!(away < 0.1); far })
+                .collect();
+            for (number, far) in places.iter().enumerate() {
+                prop_assert!((far - number as f32 * apart).abs() < 0.2, "{number} at {far}");
+            }
+            let whole = length(&line);
+            prop_assert!((places.len() as f32 * apart - whole) > -0.2 && places[places.len() - 1] < whole + 0.2);
+        }
+
+        /// The Soviets come from the right of a trench that is written down from its western end.
+        #[test]
+        fn the_teeth_of_a_trench_point_at_its_enemies(line in lines(), long in 1i32..20) {
+            let long = long as f32;
+            for (foot, tip) in teeth(&line, 5.0, long) {
+                let (_, way) = steps(&line, 5.0).find(|(at, _)| *at == foot).expect("a tooth stands on a step");
+                let out = [tip.east - foot.east, tip.north - foot.north];
+                prop_assert!((out[0].hypot(out[1]) - long).abs() < 0.01);
+                // To the right is a negative cross product.
+                prop_assert!(way[0] * out[1] - way[1] * out[0] < 0.0);
+            }
+        }
+
         /// Also when it is thinner than a pixel, and wherever it runs.
         #[test]
         fn a_line_is_as_wide_and_as_long_as_it_should_be(

@@ -35,9 +35,12 @@ func _draw() -> void:
 	var reserve: Array = _army.divisions.filter(func(division: Dictionary) -> bool: return division.corps.is_empty())
 	for division: Dictionary in reserve:
 		_draw_a_course(division.course, false, true)
+	var points: Array[Vector2] = []
+	points.assign(_army.points.map(func(point: Dictionary) -> Vector2: return point.at))
+	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
 	for point: Dictionary in _army.points:
-		_draw_point(point, _is_ours(point))
+		_draw_point(spot(Vector2(point.at)), FINNISH if is_finnish(point) else SOVIET)
 	for division: Dictionary in reserve:
 		if division.course.size() > 0:
 			var at: Vector2 = division.course[division.course.size() / 2]
@@ -46,6 +49,8 @@ func _draw() -> void:
 		if corps.reports and corps.reports[-1].at:
 			_draw_corps(corps)
 	_draw_scale()
+	if _signs.button_pressed:
+		_draw_key()
 	if _aims:
 		_draw_the_aim()
 
@@ -67,7 +72,7 @@ func _draw_a_course(course: PackedVector2Array, is_chosen: bool, is_held: bool) 
 
 
 ## Whether the Finns hold this Strategic Point, as far as the last Reports say.
-func _is_ours(point: Dictionary) -> bool:
+func is_finnish(point: Dictionary) -> bool:
 	for corps: Dictionary in _army.corps:
 		if corps.reports:
 			var last: Dictionary = corps.reports[-1]

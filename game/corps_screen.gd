@@ -206,7 +206,7 @@ func _show_every_division() -> void:
 		_divisions.add_child(Ui.label(division.name, &"TitleLabel"))
 		var last := WarText.of_a_division(division.reports[-1]) if division.reports else "No Report yet."
 		_divisions.add_child(Ui.paragraph(last, Desk.TEXT_WIDTH, &"QuietLabel"))
-	_desk.count_the_news(Desk.REPORTS, all.size())
+	_desk.count_the_arrivals(Desk.REPORTS, all.map(func(one: Dictionary) -> int: return one.report.arrived_at))
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.report.arrived_at > b.report.arrived_at)
 	_clear(_reports)
 	for one: Dictionary in all.slice(0, MOST_REPORTS):

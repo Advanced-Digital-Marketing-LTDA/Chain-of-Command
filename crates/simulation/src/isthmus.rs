@@ -18,7 +18,7 @@ use serde::Deserialize;
 use crate::ground::LINE;
 use crate::land::{CELL, trees_where};
 use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
-use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
+use crate::{Ground, Land, Place, Point, SeededRandom, Side, Site, Strongpoint, Terrain, Tree};
 use lines::{Lines, Places};
 use packed::{Covers, Heights};
 use way::Ways;
@@ -80,6 +80,16 @@ struct ByHand {
     roads: Vec<Vec<Place>>,
     /// Water that is too narrow to be seen on the maps at this size, but that nobody wades through.
     straits: Vec<Vec<Place>>,
+    airfields: Vec<Airfield>,
+}
+
+/// Where aircraft start and land.
+#[derive(Debug, Deserialize)]
+pub struct Airfield {
+    pub name: String,
+    pub at: Place,
+    /// Whose it was on the first day.
+    pub side: Side,
 }
 
 /// A bunker whose place is known.
@@ -92,6 +102,8 @@ struct Known {
 #[derive(Debug, Deserialize)]
 struct Traced {
     roads: Vec<Vec<Place>>,
+    /// The numbers of the roads that are paved.
+    paved: Vec<usize>,
     railways: Vec<Vec<Place>>,
     rivers: Vec<Vec<Place>>,
     houses: Vec<Place>,
@@ -103,6 +115,8 @@ pub struct Isthmus {
     covers: Covers,
     heights: Heights,
     roads: Lines,
+    /// Those of the roads that are paved.
+    paved: Vec<Vec<Point>>,
     railways: Lines,
     rivers: Lines,
     trenches: Lines,
@@ -205,6 +219,11 @@ impl Isthmus {
         Self {
             covers: Covers::packed(),
             heights: Heights::packed(),
+            paved: traced
+                .paved
+                .iter()
+                .map(|it| line(&traced.roads[*it]))
+                .collect(),
             roads: Lines::new(with_summas(
                 &summa.roads,
                 lines(&[traced.roads, by_hand.roads.clone()].concat()),
@@ -246,6 +265,15 @@ impl Isthmus {
     }
 
     /// Every road, from corner to corner.
+    pub fn airfields(&self) -> &[Airfield] {
+        &self.by_hand.airfields
+    }
+
+    /// The widest roads on the maps of the time, which had a hard surface.
+    pub fn paved_roads(&self) -> &[Vec<Point>] {
+        &self.paved
+    }
+
     pub(crate) fn roads(&self) -> &[Vec<Point>] {
         self.roads.all()
     }
