@@ -103,7 +103,8 @@ fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
 
 /// So many patches to each side are kept in one block, which is there once someone comes close to it.
 const PATCHES: i32 = 25;
-const BLOCK: i32 = PATCH * PATCHES;
+const BLOCK: i32 = 500;
+const _: () = assert!(BLOCK == PATCH * PATCHES);
 /// Everything closer than this to a wall counts as the same house.
 const ALL_OF_A_HOUSE: f32 = 10.0;
 
