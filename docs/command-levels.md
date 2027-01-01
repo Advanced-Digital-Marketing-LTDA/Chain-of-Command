@@ -21,7 +21,7 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | --- | --- | --- |
 | 1. The pilot | Division General, Platoon Leader, Squad Leader | Only Summa |
 | 2. After the pilot | Soldier, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
-| 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today. Also [kinds of Air Mission, and enemies on every map](air-and-reconnaissance.md), and [no Supply past enemy lines](cut-off-supply.md) |
+| 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today. Also [kinds of Air Mission, and enemies on every map](air-and-reconnaissance.md), [no Supply past enemy lines](cut-off-supply.md), and [automatic repairs and guns at airfields](repairs.md) |
 | 4. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
 | 5. Larger Wars | All eight | [Stealth, special missions, air command and their consequences](phase-5.md), Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
 

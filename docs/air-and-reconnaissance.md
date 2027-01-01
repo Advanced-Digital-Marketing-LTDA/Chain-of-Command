@@ -12,6 +12,7 @@ Whoever sends aircraft picks what they are for, and not only which ones fly.
 | --- | --- | --- |
 | Close air support | Bomb enemy troops and defenses near the front | The Corps General, when a Division General asks |
 | Interdiction | Bomb roads, bridges, railways, depots and columns behind the front, so that men and Supply come late or never | The Corps General close behind the front, and the Army General farther back |
+| Attacks on airfields | Crater the runway and destroy aircraft on the ground, as in [the plan for airfields](repairs.md#guns-at-airfields) | The Corps General and the Army General |
 | Strategic bombing | Bomb what keeps the enemy's whole War going: ports, main railway lines, oil stores and factories | The Supreme Commander |
 | Interception | Fighters wait on the ground, and take off against enemy aircraft that someone has reported | The Corps General |
 | Combat air patrol | Fighters circle over a place for a while and attack enemy aircraft that come near | The Corps General, also when a Division General asks |
@@ -25,6 +26,27 @@ Whoever sends aircraft picks what they are for, and not only which ones fly.
 - **Strategic bombing starts with targets that the game counts by then,** such as stations and main railway lines. Factories follow once [phase 4](leader.md#the-economy) counts production. Choosing strategic targets and what follows from them on all eight levels stays in [phase 5](phase-5.md#air-command).
 - **Both sides** use the same kinds and the same rules. The AI picks among them too, and "Automate air missions" covers all of them.
 - **The numbers stay historical.** More kinds of Air Mission don't bring more aircraft.
+
+## When to fly
+
+Andrew asked for this later the same day. Whoever sends an Air Mission plans the date and the time, now or days ahead.
+
+- **The player picks the time, never the weather.** The aircraft fly in whatever [weather](weather.md) and light there is at that hour. The planning screen shows the forecast, which can be wrong, and whether it will be light or dark.
+- **Flying at night is allowed.** Today darkness grounds everyone. Instead, it halves the chance to hit the target.
+- **Poor visibility counts the same way.** Clouds, fog and snowfall take away up to half of the chance to hit, and more of them takes away more.
+- **The penalties multiply.** A night with the worst visibility leaves a quarter of the chance.
+- **They count for everything that has to see in the air:** bombs on a target, fighters that look for aircraft, and reconnaissance that looks for troops. Anti-aircraft guns have the same trouble, so a night raid hits less and is hit less.
+- **Storms and extreme cold** still ground everyone. A mission planned for such an hour stays on the ground, and the general is told why.
+- **A planned mission can be changed or called off** until the aircraft take off. They are set aside for it, and can't be planned for something else at that hour.
+- **The screen tells the chance before the Order is given,** with each reason for it, as the [box at the mouse](effects.md) does for units on the ground.
+
+## Escorts
+
+Whoever sends bombers chooses whether fighters go along, and how many.
+
+- **With an escort,** enemy fighters have to fight the escort first. Fewer bombers are lost, and more reach the target.
+- **Without one,** the bombers are on their own, and the fighters are free for a patrol or an interception.
+- **Escorts are counted like all aircraft.** They come from the aircraft of whoever sends the bombers: the corps, the army or the Supreme Commander. If too few can fly at that hour, the screen says so before the Order is given.
 
 ## Enemies on every map
 
@@ -66,9 +88,11 @@ Each is a pull request of its own.
 2. Sightings add up to signs of every size in the table, from battalions to armies.
 3. Every Post's map shows them, in the look of [the new screens](screens.md).
 4. Close air support, interdiction, combat air patrol and interception can be chosen, by the player and the AI.
-5. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
+5. Missions are planned for a date and time, and can fly at night, with the penalties for darkness and poor visibility.
+6. Bombers can have an escort.
+7. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
 
-**Done when:** a general at any level can pick the kind of Air Mission, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
+**Done when:** whoever sends aircraft can pick the kind of Air Mission, its date and time and an escort for bombers, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
 
 ## Chosen by Claude
 
@@ -78,4 +102,8 @@ Andrew hasn't confirmed these.
 - Who sends which kind
 - Which sizes of enemy each map shows
 - When Sightings become a division, a corps or an army, and that its name has to be found out
-- Two more kinds that could be added: fighters that escort bombers, and attacks on airfields. [Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is planned for phase 5
+- That poor visibility takes away up to half, that the penalties multiply, and that guns and fighters have them too
+- That storms and extreme cold still ground everyone
+- That planned aircraft are set aside, and where escorts come from
+
+[Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is one more kind, planned for phase 5.

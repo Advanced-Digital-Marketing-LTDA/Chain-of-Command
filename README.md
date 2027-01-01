@@ -16,6 +16,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
 - [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and for showing what reconnaissance finds at every level
 - [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): the plan for units behind enemy lines, and for dropping Supply to them, with what really happened in the Winter War
+- [Repairs, and guns at airfields](docs/repairs.md): the plan for crews that repair everything by themselves, with real repair times
 - [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): how trucks, sleds and trains bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
