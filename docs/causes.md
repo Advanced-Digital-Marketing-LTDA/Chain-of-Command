@@ -45,3 +45,12 @@ The levels that aren't built yet join when they are.
 - Losses and shelling that go on for the same reason are one event until something comes of them.
 - The trace is part of the save.
 - A [whole front](sectors.md) keeps every event of the last day or two in every Sector, and forgets what is older. Its saves hold only the history of the player's own Sector. `history.txt` tells each Sector in turn.
+
+## Still to come
+
+The trace shows that one thing led to another, not how much a whole system matters. So the same battles are played again with one system switched off, such as Morale or Supply, and compared at every level of command.
+
+- Each soldier and each kind of roll gets random numbers of its own. Otherwise, switching one thing off would shift every roll after it.
+- A round has about 30 battles.
+
+It starts when Andrew says so.
