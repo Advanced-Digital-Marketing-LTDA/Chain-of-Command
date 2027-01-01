@@ -1193,6 +1193,9 @@ mod tests {
                 Response::PutsOff => prop_assert!(regard.dares_to_refuse() > 0.0 && objection < REFUSES_FROM),
                 Response::Refuses => prop_assert!(regard.dares_to_refuse() > 0.0 && (objection == 0.0 || objection >= REFUSES_FROM)),
             }
+            // Whoever is afraid and won't do it says that they do.
+            let afraid = Regard { trust: 0, fear: MOST, standing: 0 };
+            prop_assert_eq!(responds(1.0, &afraid, [0.5, 0.5, 0.5]), Response::Pretends);
             // Someone who would resist does, if nothing keeps them from it.
             let open = Regard { trust: 0, fear: 0, standing: 0 };
             prop_assert_ne!(responds(1.0, &open, [0.5, 0.5, 0.5]), Response::Obeys);
@@ -1215,6 +1218,7 @@ mod tests {
                 prop_assert!(lost >= lost_less && counted >= counted_less);
                 prop_assert!(is_bad(careful) || !is_bad(bold));
             }
+            prop_assert!(truth.losses_today < 2 || truth.men < truth.losses_today || all[0].2 > all[1].2 && all[1].2 > all[2].2);
             prop_assert!(truth.enemies < 10 || all[0].3 > all[1].3 && all[1].3 > all[2].3);
             for (who, (word, ..)) in WHO.into_iter().zip(all) {
                 let worse = Truth { enemies: truth.enemies + more, ..truth };
@@ -1528,6 +1532,41 @@ mod tests {
             }
         }
 
+        /// To go ahead or to attack takes more courage than to stay, and someone stubborn hates to go back.
+        /// What counts is the enemy at the place where the division is sent.
+        #[test]
+        fn what_is_asked_decides_who_resists(seed: u64, which: prop::sample::Index, one: prop::sample::Index) {
+            let mut it = Headquarters::new(seed, which);
+            let division = it.some(one);
+            let other = it.divisions().into_iter().find(|it| *it != division).unwrap();
+            // They refuse nothing without a reason.
+            it.desk.subordinates[division].regard = Regard::new(START, 0);
+            let mut obeys = |who: Temperament, order: CorpsOrder, [here, there]: [usize; 2]| {
+                it.desk.subordinates[division].temperament = who;
+                it.meets_enemies(division, here);
+                it.meets_enemies(other, there);
+                let sectors: Vec<_> = it.sectors.iter_mut().collect();
+                let answers = (0..200).map(|_| it.desk.is_answered(division, order, &sectors));
+                answers.filter(|it| *it == Response::Obeys).count()
+            };
+            let (steady, stubborn) = (Temperament::Steady, Temperament::Stubborn);
+            let [ahead, stays, back] = [Line::Ahead(0), Line::Main, Line::Rear].map(CorpsOrder::Hold);
+            prop_assert!(obeys(steady, ahead, [60, 0]) < obeys(steady, ahead, [0, 0]));
+            prop_assert!(obeys(stubborn, back, [0, 0]) < obeys(stubborn, stays, [0, 0]));
+            // Three for each man are too many to go out to, but not to wait for.
+            it.meets_enemies(division, 30);
+            let sectors: Vec<_> = it.sectors.iter_mut().collect();
+            let mut obeyed = |order: CorpsOrder| {
+                it.desk.subordinates[division].temperament = steady;
+                let answers = (0..400).map(|_| it.desk.is_answered(division, order, &sectors));
+                answers.filter(|it| *it == Response::Obeys).count()
+            };
+            prop_assert!(obeyed(ahead) < obeyed(stays));
+            let place = Place { east: 0, north: 0 };
+            prop_assert!(obeyed(CorpsOrder::Attack(division, place)) < obeyed(CorpsOrder::Attack(other, place)));
+            prop_assert_eq!(obeyed(CorpsOrder::WaitBehind(division)), obeyed(CorpsOrder::WaitBehind(other)));
+        }
+
         /// The next Order takes the place of the last one, and ends an exchange that it began.
         #[test]
         fn only_the_last_order_counts(
@@ -1622,7 +1661,7 @@ mod tests {
             it.desk.subordinates[division].temperament = Temperament::Steady;
             it.meets_enemies(division, 80);
             let mut heard = 0;
-            for _ in 0..3 * HOUR / MINUTE {
+            for _ in 0..14 * HOUR / MINUTE {
                 let alerts = it.meets(None);
                 heard += alerts.iter().filter(|it| **it == Alert::DivisionInTrouble).count();
             }
@@ -1664,6 +1703,7 @@ mod tests {
             it.orders(division, order);
             it.passes(1);
             it.desk.subordinates[division].has_offended = is_guilty;
+            it.desk.subordinates[division].regard.standing = 0;
             let was_answered = it.told(division).is_some_and(|it| it.response.is_some());
             let before = it.desk.subordinates.clone();
             let name = it.sectors[division].roll.general.name.clone();
@@ -1674,6 +1714,8 @@ mod tests {
             prop_assert_eq!(it.sectors[division].roll.served, 1, "once");
             prop_assert!(!was_answered || it.told(division).is_none(), "the new one starts afresh");
             prop_assert!(!it.desk.subordinates[division].has_offended);
+            let feared = it.desk.subordinates[division].regard;
+            prop_assert!(feared.standing == START && feared.fear > 0);
             for other in it.divisions().into_iter().filter(|it| *it != division) {
                 let (then, now) = (before[other].regard, it.desk.subordinates[other].regard);
                 prop_assert!(now.fear > then.fear);
@@ -1694,7 +1736,8 @@ mod tests {
         /// The army lends a division that has nothing to do to a corps in need that it trusts, and no other.
         #[test]
         fn the_army_lends_what_it_can_spare(
-            seed: u64, which: prop::sample::Index, is_needed: bool, is_free: bool, has_men: bool, standing in 0..=MOST,
+            seed: u64, which: prop::sample::Index, is_needed: bool, is_free: bool, has_men: bool, is_busy: bool,
+            standing in 0..=MOST,
         ) {
             let mut it = Headquarters::new(seed, which);
             let divisions = it.divisions();
@@ -1710,6 +1753,9 @@ mod tests {
             it.desk.careers.insert(corps.clone(), Career { standing, ..Career::default() });
             let straight_under_the_army = it.sectors.iter().position(|it| it.roll.above.len() == 1);
             let free = straight_under_the_army.expect("there is one");
+            if is_busy {
+                it.high_command.exchanges(it.now, divisions[0], free);
+            }
             it.desk.command(CorpsCommand::AskForADivision, it.now);
             prop_assert!(it.desk.waits_for_an_answer());
             let mut alerts = Vec::new();
@@ -1720,7 +1766,7 @@ mod tests {
             let answer = match () {
                 () if standing < LENDS_FROM => ArmyAnswer::HasNoConfidence,
                 () if !is_needed => ArmyAnswer::IsNotNeeded,
-                () if !is_free || !has_men => ArmyAnswer::NobodyIsFree,
+                () if !is_free || !has_men || is_busy => ArmyAnswer::NobodyIsFree,
                 () => ArmyAnswer::Lends(free),
             };
             prop_assert_eq!(it.desk.answer(), Some(answer));
