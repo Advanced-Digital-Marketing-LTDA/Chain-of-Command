@@ -238,7 +238,10 @@ func _check_the_air() -> void:
 		await fast_forward_until(func() -> bool: return war.unix_time() >= answer.arrives_at, 60)
 		var there := WarSession.drawn_at(place)
 		check(not war.aircraft("finns", mission == GeneralScreen.STRIKE, there, 2500.0, INF).is_empty(), "aircraft fly over the place when they said")
+		await check_the_sky(screen, screen._air_overview._tab, [war.own_corps()], war.strategic_points())
 		check(not fleet.call().can_be_asked_for and button.disabled, "once a day is enough")
+	# With whoever is in the air now, or nobody.
+	await check_the_sky(screen, screen._air_overview._tab, [war.own_corps()], war.strategic_points())
 	var was_automatic := war.is_air_automatic()
 	var everyone := war.leaders()
 	await press_key(KEY_U)

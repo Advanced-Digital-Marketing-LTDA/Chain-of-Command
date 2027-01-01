@@ -12,7 +12,7 @@ Andrew's decisions of 1 January 2027:
 - **The Corps General decides** where all of them go. A Division General asks the corps for close air support, to hit troops near the front, and can ask for each kind once a day. A request that nobody could fly, because of the dark, the weather or because all were in the air, doesn't count.
 - **The corps goes for targets behind the front:** supply points, stations and railways. It sees every enemy aircraft in the air, so that it can send its fighters there, and no enemy on the ground.
 - **The answer comes within 15 minutes.** The AI answers within one. A player who commands the corps hears of every request, and time slows down for it. Without an answer in 15 minutes the division gets none.
-- **The General of the Army** decides about no aircraft. While the player has the army, the AI sends those of every corps and of the reserve.
+- **The General of the Army** decides about no aircraft. While the player has the army, the AI sends those of every corps and of the reserve. The General sees all of them on the map, and in an Air tab how many each corps has left and what they do. So does a Division General for their own corps.
 - **"Automate air missions"** (U) leaves only the aircraft to the Staffs, whoever else is manual. Those of the divisions ask, and that of the corps answers and sends. It counts on every Post until the player turns it off.
 
 ## The Air Missions
