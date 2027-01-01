@@ -379,13 +379,14 @@ mod tests {
     use super::*;
     use crate::battle::Fighter;
     use crate::day::NOON;
-    use crate::drawn::{about, is_about, quarters, rarely, sector_without_men};
+    use crate::drawn::{about, is_about, quarters, rarely, sector_without_men, sight};
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
     use crate::tank::{Tank, TankState};
     use crate::trace::What;
+    use crate::weather::IN_THE_DARK;
     use crate::{Land, Role, Seat};
 
     const HERE: Spot = Spot::new(0.0, 0.0);
@@ -553,11 +554,8 @@ mod tests {
     proptest! {
         #[test]
         fn nobody_sees_as_far_in_the_dark(now in 0..2 * NOON) {
-            let mut sector = Sector::new(1);
-            sector.steps = now;
-            let (sees, is_dark) = (sector.shells_see(), sector.land.sight(now).dark);
-            prop_assert!(sees > 0.0 && sees <= FURTHEST_SHELL);
-            prop_assert_eq!(sees < FURTHEST_SHELL, is_dark);
+            prop_assert!(sight(now) > 0.0 && sight(now) <= FURTHEST_SHELL);
+            prop_assert_eq!(sight(now) < FURTHEST_SHELL, Land::summa().is_dark(now));
         }
 
         /// Up to some distance it makes no difference, and beyond the furthest shot it gets no worse.
@@ -632,7 +630,7 @@ mod tests {
                     battle.crossfire.strangers.push(man);
                 }
             }
-            let at_night = FURTHEST_SHELL.min(crate::battle::FURTHEST_SHOT * crate::weather::IN_THE_DARK);
+            let at_night = FURTHEST_SHELL.min(crate::battle::FURTHEST_SHOT * IN_THE_DARK);
             let is_seen = |man: &&(f32, bool, bool, (bool, bool, bool, bool))| {
                 let (away, is_soviet, is_here, (fallen, is_gone, keeps_down, flashes)) = **man;
                 let sees_within = match (is_here, flashes) {
@@ -774,7 +772,7 @@ mod tests {
             (0..PIECES).for_each(|_| sector.tanks_fire_from_afar());
             let is_target = |index: &usize| {
                 let (men, away, is_fighting) = platoons[*index];
-                men > 0 && is_fighting && !flees[*index] && away <= sector.shells_see()
+                men > 0 && is_fighting && !flees[*index] && away <= sight(sector.steps)
             };
             let nearest = [0, 1].into_iter().filter(is_target).map(|index| platoons[index].1).min_by(f32::total_cmp);
             let Some(away) = nearest.filter(|_| tanks > 0 && !fights && !retreats && !sees_a_tank) else {
@@ -977,7 +975,7 @@ mod tests {
             let soviet = |away: i32| Stranger::in_the_open(Spot::new(bunker.x, bunker.z - away as f32), true);
             battle.crossfire.strangers = away.map(soviet).into_iter().collect();
             battle.bunkers_shoot(1, &mut SeededRandom::new(seed));
-            let is_given_away = battle.is_seen_within(&battle.fighters[1]) == f32::INFINITY;
+            let is_given_away = battle.is_seen_within(&battle.fighters[1]) > FURTHEST_SHELL;
             prop_assert_eq!(is_given_away, inside && away.is_some());
         }
 

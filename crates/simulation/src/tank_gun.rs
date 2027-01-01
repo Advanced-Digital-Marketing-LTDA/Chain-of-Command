@@ -373,7 +373,7 @@ mod tests {
     use crate::Role;
     use crate::battle::Weapon;
     use crate::day::NOON;
-    use crate::drawn::{about, is_about, quarters, rarely, sector_without_men};
+    use crate::drawn::{about, is_about, quarters, rarely, sector_without_men, sight};
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
     use crate::soviets::Group;

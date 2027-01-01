@@ -407,12 +407,11 @@ mod tests {
     use proptest::prelude::*;
 
     use crate::Land;
-    use crate::heavy_fire::FURTHEST_SHELL;
 
     use super::*;
     use crate::Ground;
     use crate::day::{HOUR, NOON};
-    use crate::drawn::sector_without_men;
+    use crate::drawn::{sector_without_men, sight};
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
@@ -481,7 +480,7 @@ mod tests {
         ) {
             const EACH: usize = 3_000;
             let (finns, soviets) = left(duel(seed, now, EACH, EACH, metres), 4);
-            let see = Land::summa().sight(now).of(FURTHEST_SHELL);
+            let see = sight(now);
             // At the very end of its range a round stops nothing.
             prop_assume!((metres - see).abs() > 50.0);
             prop_assert_eq!(finns < EACH, metres < see);

@@ -2,6 +2,8 @@
 
 use proptest::prelude::*;
 
+use crate::Land;
+use crate::heavy_fire::FURTHEST_SHELL;
 use crate::sector::Sector;
 
 /// Every distance is a quarter of a metre, so that it is exact along an axis.
@@ -37,4 +39,9 @@ pub(crate) fn sector_without_men(seed: u64, now: u64) -> Sector {
         platoon.men = 0;
     }
     sector
+}
+
+/// How far tanks and anti-tank guns see at Summa, where the air is always clear.
+pub(crate) fn sight(now: u64) -> f32 {
+    Land::summa().sight(now).of(FURTHEST_SHELL)
 }
