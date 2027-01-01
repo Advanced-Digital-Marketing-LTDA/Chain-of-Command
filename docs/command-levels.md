@@ -110,7 +110,7 @@ The player can change the level they play at any time during a War. It stays the
 
 ## Automation
 
-Andrew's decision of 31 December 2026, which replaces the button for the higher generals. The player can make anyone automatic or manual, and every level at once. The Automation button or F7 opens the list from any Post. Time stands still meanwhile.
+Andrew's decision of 31 December 2026, which replaces the button for the higher generals. The player can make anyone automatic or manual, and every level at once. Automation in the Menu or F7 opens the list from any Post. Time stands still meanwhile.
 
 - **Automatic,** as everyone starts: they act by themselves, as the AI.
 - **Manual:** they only go where the player sends them. Their men still fight, and still run when their Morale breaks.

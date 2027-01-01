@@ -10,11 +10,10 @@ const COMPASS := Vector2(420.0, 34.0)
 ## How many degrees the compass shows from end to end, and between its marks.
 const COMPASS_SHOWS := 120.0
 const MARKS_APART := 15
-## Below the messages.
-const BELOW_THE_BAR := 130.0
+## Messages come below it.
+const BELOW_THE_BAR := 60.0
 const SMALL := 15
-const NOTES_WIDTH := 640.0
-const ABOVE_THE_SQUADS := 8.0
+const NOTES_WIDTH := 380.0
 ## How long each line of the crosshair is, in pixels.
 const LINE := 9.0
 const BINOCULARS := "
@@ -30,9 +29,10 @@ void fragment() {
 
 var _view := Control.new()
 var _binoculars := ColorRect.new()
-## Stands on top of what the leader's screen shows in the same corner.
+## In the corner opposite to what the player was ordered.
 var _carried: PanelContainer
 var _rifle: Label
+var _carries: Label
 var _notes: Label
 var _paused: Label
 var _heading := 0.0
@@ -50,19 +50,19 @@ func _ready() -> void:
 		add_child(shown)
 		shown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.draw.connect(_draw_view)
-	var stack := Ui.panel(self, Control.PRESET_BOTTOM_LEFT)
+	var stack := Ui.panel(self, Control.PRESET_BOTTOM_LEFT, &"GlassPanel")
 	_carried = stack.get_parent()
-	_rifle = Ui.label("", &"TitleLabel")
+	_rifle = Ui.label("", &"BigLabel")
 	stack.add_child(_rifle)
+	_carries = Ui.label("")
+	stack.add_child(_carries)
 	_notes = Ui.paragraph("", NOTES_WIDTH)
 	stack.add_child(_notes)
-	_paused = Ui.label("Paused. Space goes on, and H lists the keys.")
+	_paused = Ui.label("Paused. Space goes on, H lists the keys, I shows your squad.", &"SmallLabel")
 	stack.add_child(_paused)
 
 
-## The corner on the left is taken from this height down.
-func show_war(war: WarSession, eyes: FirstPerson, taken_from: float) -> void:
-	_carried.offset_bottom = taken_from - ABOVE_THE_SQUADS - _view.size.y
+func show_war(war: WarSession, eyes: FirstPerson) -> void:
 	_heading = eyes.rotation.y
 	var high := _view.size.y
 	var pixels := high / 2.0 / tan(deg_to_rad(eyes.fov) / 2.0)
@@ -72,6 +72,8 @@ func show_war(war: WarSession, eyes: FirstPerson, taken_from: float) -> void:
 	(_binoculars.material as ShaderMaterial).set_shader_parameter("size", _view.size)
 	_paused.visible = war.is_paused()
 	_rifle.text = _rounds(war)
+	_carries.visible = not war.player_has_fallen()
+	_carries.text = _weapon(war)
 	var notes: PackedStringArray = [] if war.player_has_fallen() else [_wounds(war), _found(war)]
 	notes = PackedStringArray(Array(notes).filter(func(note: String) -> bool: return not note.is_empty()))
 	_notes.text = "\n".join(notes)
@@ -82,15 +84,15 @@ func show_war(war: WarSession, eyes: FirstPerson, taken_from: float) -> void:
 func _rounds(war: WarSession) -> String:
 	if war.player_has_fallen():
 		return "You have fallen"
-	var rounds := war.rounds()
-	var carries := "%s, %d of %d rounds, %d more" % [WarText.ARMS[war.arm()], rounds, war.magazine(), war.spare_rounds()]
 	if war.is_loading():
-		carries = "Loading"
-	elif rounds == 0:
-		carries = "%s, no rounds left" % WarText.ARMS[war.arm()]
-	if war.grenades():
-		carries += ", " + WarText.grenades(war.grenades())
-	return carries + "\nSights set to %d m" % war.sight()
+		return "Loading"
+	var rounds := war.rounds()
+	return "%d of %d, %d more" % [rounds, war.magazine(), war.spare_rounds()] if rounds else "No rounds left"
+
+
+func _weapon(war: WarSession) -> String:
+	var weapon := "You carry %s, sights at %d m" % [WarText.ARMS[war.arm()], war.sight()]
+	return weapon + ("\n" + WarText.grenades(war.grenades()) if war.grenades() else "")
 
 
 func _wounds(war: WarSession) -> String:

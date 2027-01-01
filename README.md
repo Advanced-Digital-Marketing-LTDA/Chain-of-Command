@@ -7,6 +7,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
+- [The screens](docs/screens.md): the layout that every Post shares
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
 - [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
@@ -66,8 +67,8 @@ As the Platoon Leader, from above or in first person, and as the Squad Leader:
 | N | Send a Report |
 | O | Read the Order |
 | M | Open or close the map |
-| H | Hide or show the list of keys |
-| I | Hide or show your squads |
+| H | Show or hide the list of keys |
+| I | Show or hide your squads |
 | Tab | Take the next Post |
 
 In first person only:
@@ -82,8 +83,8 @@ As the Platoon Leader only:
 | Key | Does |
 | --- | --- |
 | P | Switch between first person and the view from above |
-| 1, 2, 3, 4 | Choose a squad (4 is the reserve, once it arrives) |
-| 5 | Choose every squad |
+| 1 to 5 | Choose a squad |
+| 6 | Choose every squad |
 | Right click, from above | Send the chosen squads there |
 | Arrow keys, or drag with the middle button | Move the view from above |
 | Mouse wheel | Zoom |
@@ -102,6 +103,7 @@ As the Branch General:
 | K | Have a bunker built in the trench that you pick next |
 | R | Ask to have your broken division pulled out |
 | Left click, or arrow keys and Enter | Pick the place |
+| N | Show the next tab on the right |
 | Esc | Pick no place after all |
 
 On a walk over the Isthmus:

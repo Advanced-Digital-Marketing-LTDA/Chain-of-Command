@@ -23,6 +23,8 @@ const PLATOON_AT_LEAST := Vector2(11.0, 9.0)
 const FRONT := 110.0
 ## The sign of a company, battalion or regiment stands this far above its platoons.
 const SIGN := Vector2(34.0, 20.0)
+## On the whole map, unless the player has chosen it.
+const SIGN_FROM_AFAR := Vector2(22.0, 13.0)
 const SIGN_ABOVE := 24.0
 const ENEMY := Vector2(24.0, 16.0)
 const TRAIN := Vector2(18.0, 7.0)
@@ -40,6 +42,7 @@ const AIRCRAFT: Array[Vector2] = [
 	Vector2(-5, 9), Vector2(-1, 7), Vector2(-2, 2), Vector2(-11, 3), Vector2(-11, 1), Vector2(-2, -3),
 ]
 const KEY_LINE := 20.0
+const KEY_GAP := 8.0
 const POINT := 18.0
 ## A click this close to a platoon or a sign chooses it.
 const CLOSE_ENOUGH := 26.0
@@ -111,7 +114,12 @@ var _marches_to := Vector2.INF
 var own_name := "Your platoon"
 var ordered_within := ORDERED_WITHIN
 ## Whether it is too small for the times of Reports.
-var is_small := false
+var is_small := false:
+	set(small):
+		is_small = small
+		_signs.visible = not small
+## Opens what explains the signs, which hides the ground below it.
+var _signs := Ui.button("Signs", queue_redraw, &"")
 ## Where there is text already.
 var _written: Array[Rect2] = []
 
@@ -123,6 +131,11 @@ func _init() -> void:
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ground)
 	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_signs.toggle_mode = true
+	_signs.tooltip_text = "What the signs on the map mean"
+	add_child(_signs)
+	_signs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, int(KEY_GAP))
+	_signs.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 ## Shows the ground of the war that is drawn now. The walk makes the pictures of the Isthmus.
@@ -319,7 +332,7 @@ func _draw() -> void:
 		_draw_cut_road(stretch[0], stretch[1])
 	if _railways:
 		_draw_railways()
-	if not is_small:
+	if _signs.button_pressed:
 		_written.append(_key())
 	for point in _points:
 		_draw_point(point)
@@ -348,7 +361,7 @@ func _draw() -> void:
 		_name_point(point)
 	if picks_a_place:
 		_draw_target()
-	if not is_small:
+	if _signs.button_pressed:
 		_draw_key()
 
 
@@ -564,8 +577,8 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 ## The corner where the signs are explained.
 func _key() -> Rect2:
-	var extent := Vector2(160.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1) + (4 if _railways else 0)) + 8.0)
-	return Rect2(Vector2(8.0, size.y - extent.y - 8.0), extent)
+	var extent := Vector2(160.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1) + (4 if _railways else 0) + (2 if _fieldworks else 0)) + 8.0)
+	return Rect2(Vector2(KEY_GAP, _signs.position.y - extent.y - KEY_GAP), extent)
 
 
 ## Only the General's map has Strategic Points, artillery and Patrols, and only a Squad Leader's a leader.
@@ -600,6 +613,11 @@ func _draw_key() -> void:
 		for index in signs.size():
 			signs[index].call(line + Vector2(ENEMY.x / 2.0, 9.0))
 			draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), ["Train", "Train that waits", "Repair crew", "Cut"][index], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
+			line.y += KEY_LINE
+	if _fieldworks:
+		for color: Color in [FIRE, BURNT]:
+			draw_rect(_around(line + Vector2(ENEMY.x / 2.0, 9.0), Vector2.ONE * ENEMY.y), color)
+			draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), "Houses on fire" if color == FIRE else "Burnt down", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
 			line.y += KEY_LINE
 	draw_string(font, line + Vector2(0.0, SMALL), "Finns", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, FINNISH)
 	draw_string(font, line + Vector2(48.0, SMALL), "Soviets", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, SOVIET)
@@ -650,7 +668,9 @@ func _draw_mark(mark: Dictionary) -> void:
 		_write_below(goal + Vector2(0.0, ENEMY.y / 2.0 + SMALL), "Patrol of the %s, ordered %s" % [mark.name, WarText.clock(mark.patrol.written_at)], FINNISH)
 	var is_chosen: bool = mark.get("chosen", false)
 	var its_size := (Vector2.ONE * _ground.pixels(FRONT)).clamp(PLATOON_AT_LEAST, PLATOON)
-	for index: int in mark.platoons.size():
+	# Under the sign of its unit, a platoon shows only once there is room for it.
+	var shows_platoons := is_chosen or not _has_a_sign(mark) or its_size > PLATOON_AT_LEAST
+	for index: int in mark.platoons.size() if shows_platoons else 0:
 		var box := Rect2(spot(mark.platoons[index]) - its_size / 2.0, its_size)
 		var fill := _fades_after(mark.located_at[index])
 		if is_chosen:
@@ -684,7 +704,9 @@ func _fades_after(located_at: int) -> Color:
 ## A box with a line to its platoons, and the bars of its size on top.
 func _draw_sign(mark: Dictionary, fill: Color) -> void:
 	var at := _sign_of(mark)
-	var box := Rect2(at - SIGN / 2.0, SIGN)
+	var has_room := _ground.pixels(FRONT) >= PLATOON.x
+	var its_size := SIGN if has_room or is_small or mark.get("chosen", false) else SIGN_FROM_AFAR
+	var box := Rect2(at - its_size / 2.0, its_size)
 	draw_line(at, at + Vector2(0.0, SIGN_ABOVE), INK, 1.5)
 	if mark.get("chosen", false):
 		draw_rect(box.grow(5.0), INK)
@@ -696,15 +718,14 @@ func _draw_sign(mark: Dictionary, fill: Color) -> void:
 	_number(Vector2(box.end.x + 5.0, box.get_center().y + SMALL * 0.36), mark.label, HORIZONTAL_ALIGNMENT_LEFT)
 	var bars: int = mark.size.length()
 	for bar in bars:
-		var foot := box.position + Vector2(SIGN.x / 2.0 + (bar - (bars - 1) / 2.0) * 5.0, -2.0)
+		var foot := box.position + Vector2(its_size.x / 2.0 + (bar - (bars - 1) / 2.0) * 5.0, -2.0)
 		draw_line(foot, foot - Vector2(0.0, 7.0), PAPER, 5.0)
 		draw_line(foot, foot - Vector2(0.0, 6.0), INK, 2.5)
 	_written.append(box)
 	# On the whole map there is room for only a few of these.
-	var has_room: bool = mark.get("chosen", false) or _ground.pixels(FRONT) >= PLATOON.x
-	if is_small or "men" not in mark or not has_room:
+	if is_small or "men" not in mark or not (has_room or mark.get("chosen", false)):
 		return
-	_write_above(box.position + Vector2(SIGN.x / 2.0, -10.0), "%s, %d men, %d lost" % [WarText.clock(mark.written_at), mark.men, mark.losses], INK)
+	_write_above(box.position + Vector2(its_size.x / 2.0, -10.0), "%s, %d men, %d lost" % [WarText.clock(mark.written_at), mark.men, mark.losses], INK)
 
 
 func _readable_on(fill: Color) -> Color:

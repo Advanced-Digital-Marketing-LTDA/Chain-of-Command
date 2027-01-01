@@ -1,5 +1,14 @@
 class_name Ui
-## Small helpers for building screens in code.
+## Small helpers for building screens in code. Every Post has the same screen: who the player is and what they
+## were ordered at the top left, the map or the battlefield in the middle, and what they can do around it.
+## Gold always means whoever the next Order goes to.
+
+## How high the bar at the top of every screen is.
+const BAR := 48.0
+const BACKGROUND := Color(0.086, 0.094, 0.102)
+const SCRIM := Color(0.04, 0.045, 0.05, 0.72)
+const GAP := 12
+const TAG_FROM_THE_EDGE := 10.0
 
 
 static func label(text: String, variation := &"") -> Label:
@@ -17,30 +26,103 @@ static func paragraph(text: String, width: float, variation := &"") -> Label:
 	return made
 
 
-static func button(text: String, action: Callable) -> Button:
+static func button(text: String, action: Callable, variation := &"") -> Button:
 	var made := Button.new()
 	made.text = text
 	made.focus_mode = Control.FOCUS_NONE
+	made.theme_type_variation = variation
 	made.pressed.connect(action)
 	return made
 
 
+## A button with a small tag at its right end: the key that does the same, or the military sign of a level.
+static func tagged(text: String, tag: String, action: Callable, variation := &"TaggedButton") -> Button:
+	var made := button(text, action, variation)
+	made.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var its_tag := label(tag, &"TagLabel")
+	its_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	its_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	its_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	made.add_child(its_tag)
+	its_tag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	its_tag.offset_right = -TAG_FROM_THE_EDGE
+	# The tag goes dark or dim with the name beside it.
+	made.draw.connect(func() -> void:
+		if made.disabled:
+			its_tag.self_modulate = made.get_theme_color("font_disabled_color")
+		else:
+			its_tag.self_modulate = made.get_theme_color("font_pressed_color") if made.button_pressed else Color.WHITE)
+	made.ready.connect(func() -> void:
+		if variation == &"SignButton":
+			return
+		var right := made.get_theme_stylebox("normal").content_margin_right
+		var wider := its_tag.get_minimum_size().x + 2.0 * TAG_FROM_THE_EDGE - right
+		if wider > 0.0:
+			made.custom_minimum_size.x = made.get_minimum_size().x + wider)
+	return made
+
+
+## A button with the military sign of a level above its name.
+static func with_a_sign(text: String, sign_of_it: String, action: Callable) -> Button:
+	var made := tagged(text, sign_of_it, action, &"SignButton")
+	made.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var its_sign: Label = made.get_child(0)
+	its_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	its_sign.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	its_sign.offset_right = 0.0
+	its_sign.offset_top = 3.0
+	return made
+
+
+## Makes buttons or other controls share the width of their row.
+static func share(row: Container) -> void:
+	for child: Control in row.get_children():
+		child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## A heading with a hairline above it, for one group of things in a stack.
+static func section(stack: VBoxContainer, title: String) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.add_child(HSeparator.new())
+	made.add_child(label(title, &"SmallLabel"))
+	stack.add_child(made)
+	return made
+
+
 static func background(parent: Node) -> void:
+	_fill(parent, BACKGROUND)
+
+
+## Darkens everything behind something that waits for an answer, and keeps clicks off it.
+static func scrim(parent: Node) -> ColorRect:
+	return _fill(parent, SCRIM)
+
+
+static func _fill(parent: Node, color: Color) -> ColorRect:
 	var made := ColorRect.new()
-	made.color = Color(0.12, 0.155, 0.215)
+	made.color = color
 	parent.add_child(made)
 	made.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return made
 
 
 ## A panel with its contents stacked from top to bottom. Returns the stack.
-static func panel(parent: Node, preset: Control.LayoutPreset) -> VBoxContainer:
+static func panel(parent: Node, preset: Control.LayoutPreset, variation := &"") -> VBoxContainer:
+	var stack := stack_in(parent, variation)
+	var made: PanelContainer = stack.get_parent()
+	made.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, GAP)
+	made.grow_horizontal = _growth(made.anchor_left)
+	made.grow_vertical = _growth(made.anchor_top)
+	return stack
+
+
+## The same inside a container, which gives it its place.
+static func stack_in(parent: Node, variation := &"") -> VBoxContainer:
 	var made := PanelContainer.new()
+	made.theme_type_variation = variation
 	var stack := VBoxContainer.new()
 	made.add_child(stack)
 	parent.add_child(made)
-	made.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, 16)
-	made.grow_horizontal = _growth(made.anchor_left)
-	made.grow_vertical = _growth(made.anchor_top)
 	return stack
 
 

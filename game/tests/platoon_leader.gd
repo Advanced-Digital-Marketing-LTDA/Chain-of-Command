@@ -7,6 +7,7 @@ var _last_seen: Array[Transform3D] = []
 func play() -> void:
 	await begin_in_summa("platoon_leader")
 	var war: WarSession = game.war
+	await press_key(KEY_I)
 	check(reads(WarText.supplies(war.own_supplies())), "the leader knows what the company has")
 	check(reads(WarText.order(war.order())), "the day starts with an Order and its reason")
 	await press_key(KEY_SPACE)
@@ -99,6 +100,7 @@ func play() -> void:
 	var squads := _who_can_hunt()
 	await _orders_with(KEY_G)
 	check(not squads.is_empty() and squads.all(func(squad: int) -> bool: return war.hunters(squad) > 0), "G sends men after the tank")
+	await press_key(KEY_H)
 	check(game._leader._keys.is_visible_in_tree(), "the keys are listed")
 	check(not game._leader._map.is_visible_in_tree(), "the map stays closed")
 	await press_key(KEY_M)
@@ -242,9 +244,9 @@ func _listen_to_the_fight() -> void:
 	var heard := _shots_heard(sounds) - before
 	var on_the_way := sounds._under_way.filter(func(sound: Dictionary) -> bool: return sound["name"] in ["rifle", "burst"]).size()
 	check(fired > 0 and heard > 0 and heard + on_the_way <= fired, "the shots of the fight are heard, none of them twice (%d of %d)" % [heard, fired])
-	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = false
+	game._hud._sound.button_pressed = false
 	check(AudioServer.is_bus_mute(0), "the Sound button turns all sound off")
-	(game.get_node("Hud").get_node("%Sound") as Button).button_pressed = true
+	game._hud._sound.button_pressed = true
 	check(not AudioServer.is_bus_mute(0), "and on again")
 	game.toggle_pause()
 
@@ -342,7 +344,7 @@ func _fill_the_table_of_reports() -> void:
 		many.append(report)
 	day_end._add_reports(many)
 	await frames(2)
-	var panel: Control = day_end.get_child(0)
+	var panel: Control = day_end._panel
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "many Reports still fit on the screen")
 	check(is_on_screen("Start a new war"), "the choices stay on the screen")
 

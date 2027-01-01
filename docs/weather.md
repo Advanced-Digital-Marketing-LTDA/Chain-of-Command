@@ -41,7 +41,7 @@ Nobody crosses open water. Cold makes ice, and a thaw takes it away again. It be
 
 ## What the player sees
 
-- The general's screen tells the weather, the light of the day and what Headquarters expects of the next 24 hours. The forecast can be three hours and three degrees off, and can miss a snowfall.
+- The Overview tab of a Division General tells the weather, the light of the day and what Headquarters expects of the next 24 hours. The forecast can be three hours and three degrees off, and can miss a snowfall.
 - It also says how thick the ice of each water is, whom it bears, and in how many days it will bear the next ones if it stays as cold.
 - The map draws open water, ice for men and ice for tanks in three colors.
 - A storm that begins or ends, and water that freezes or thaws, are events of the War with their [causes](causes.md).
