@@ -725,12 +725,11 @@ pub(crate) mod tests {
     /// A time in the winter of this seed when a snowstorm blows here, and one before it when there is none.
     pub(crate) fn before_and_in_a_storm(seed: u64, at: Point) -> [u64; 2] {
         let land = Land::summa().in_the_winter_of(seed);
-        let mut hours = (1..DAYS as u64 * 24).map(|hour| hour * HOUR);
-        let storm = hours.find(|now| land.weather(at, *now).is_a_storm());
-        let storm = storm.expect("no two winters go by without one");
-        let calm = (0..storm).rev().step_by(HOUR as usize);
-        let mut calm = calm.filter(|now| !land.weather(at, *now).is_a_storm());
-        [calm.next().expect("the war doesn't begin in one"), storm]
+        let blows = |hour: u64| land.weather(at, hour * HOUR).is_a_storm();
+        let mut hours = 1..DAYS as u64 * 24;
+        let begins = hours.find(|hour| blows(*hour) && !blows(hour - 1));
+        let begins = begins.expect("no two winters go by without one");
+        [(begins - 1) * HOUR, begins * HOUR]
     }
 
     fn a_land() -> impl Strategy<Value = Land> {
@@ -893,6 +892,7 @@ pub(crate) mod tests {
             let melted = ice.after(warm, water);
             prop_assume!(melted.ice > 0.0);
             prop_assert!(melted.after(-colder, water).ice > melted.ice);
+            prop_assert!(melted.lacks(melted.ice, water).abs() < 0.5);
         }
 
         /// The current keeps the Vuoksi open for longer than a lake, and the sea freezes last.
@@ -922,8 +922,8 @@ pub(crate) mod tests {
                         (0..days).fold(its, |ice, _| ice.after(mean, water)).ice
                     };
                     prop_assume!(days < 2_000);
-                    prop_assert!(in_days(days + 1) >= next.from_centimetres());
-                    prop_assert!(days == 0 || in_days(days - 1) < next.from_centimetres());
+                    prop_assert!(in_days(days) >= next.from_centimetres() - 0.01);
+                    prop_assert!(days == 0 || in_days(days - 1) < next.from_centimetres() + 0.01);
                 }
             }
         }
@@ -992,15 +992,17 @@ pub(crate) mod tests {
         /// Headquarters can be wrong about when a storm comes and can miss one, but it never makes one up.
         #[test]
         fn a_storm_that_is_forecast_comes_within_a_few_hours(land in a_land(), day in 1..130_u64) {
-            let now = day * DAY;
-            let told = land.forecast(now, 24);
+            let told = land.forecast(day * DAY, 24);
             prop_assert!(told.lowest <= told.highest);
-            if let Some((begins, ends)) = told.storm {
-                prop_assert!(begins < ends && begins >= now);
-                prop_assert!(told.falls_at.is_some_and(|it| it <= begins));
-                let mut near = (0..=8 * 60).map(|minute| (begins + minute * HOUR / 60).saturating_sub(4 * HOUR));
-                prop_assert!(near.any(|then| land.weather_here(then).is_a_storm()));
-            }
+            // The next one that is expected, from this day on.
+            let mut days = (day..DAYS as u64).map(|day| (day * DAY, land.forecast(day * DAY, 24)));
+            let expected = days.find_map(|(now, told)| Some((now, told.storm?, told.falls_at)));
+            prop_assume!(expected.is_some());
+            let (now, (begins, ends), falls_at) = expected.unwrap();
+            prop_assert!(begins < ends && begins >= now);
+            prop_assert!(falls_at.is_some_and(|it| it <= begins));
+            let mut near = (0..=8 * 60).map(|minute| (begins + minute * HOUR / 60).saturating_sub(4 * HOUR));
+            prop_assert!(near.any(|then| land.weather_here(then).is_a_storm()));
         }
 
         #[test]

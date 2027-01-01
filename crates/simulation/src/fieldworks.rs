@@ -114,6 +114,12 @@ impl Fieldworks {
         self.since(square_at(at)).is_ok()
     }
 
+    /// Whether there are houses here that keep the cold out.
+    pub(crate) fn keeps_warm(&self, land: Land, at: Point) -> bool {
+        let is_in_a_village = land.ground.ground(at) == Ground::Village;
+        is_in_a_village && !self.is_burnt(at) && has_houses(land, square_at(at))
+    }
+
     fn since(&self, square: (i32, i32)) -> Result<usize, usize> {
         self.fires.binary_search_by_key(&square, |it| it.square)
     }
@@ -390,6 +396,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::Group;
     use crate::supply::{Good, Stores};
 
     /// Squares with houses, all over the Isthmus.
@@ -495,7 +502,9 @@ mod tests {
         ) {
             let ground = &land.ground;
             let mut squares = squares_within(place.into(), 200.0).map(middle_of);
-            let Some(house) = squares.find(|at| ground.ground(*at) == Ground::Village) else {
+            let Some(house) = squares.find(|at| {
+                ground.ground(*at) == Ground::Village && has_houses(land, square_at(*at))
+            }) else {
                 return Err(TestCaseError::reject("no house there"));
             };
             let outside = (0..40).map(|it| Point { east: house.east + f32::from(away + it * 50), ..house });
@@ -503,6 +512,7 @@ mod tests {
             prop_assume!(outside.is_some());
             let mut sector = Sector::at(land, seed);
             sector.steps = 1;
+            sector.army.groups = vec![Group::arriving(land, 100, 0, house)];
             let burns = |sector: &mut Sector, at: Point| {
                 let group = &mut sector.army.groups[0];
                 group.at = at;

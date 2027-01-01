@@ -20,9 +20,11 @@ float star(vec3 way) {
 
 void sky() {
 	float high = max(EYEDIR.y, 0.0);
-	vec3 color = mix(horizon, above, pow(high, 0.45));
+	// Under a whole cover of clouds it is the same everywhere.
+	float open = 1.0 - cover * cover;
+	vec3 color = mix(horizon, above, pow(high, 0.45) * open);
 	float to_light = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-	color += glow * (pow(to_light, 6.0) * 0.28 + pow(to_light, 60.0) * 0.4) * (1.0 - 0.6 * high);
+	color += glow * (pow(to_light, 6.0) * 0.28 + pow(to_light, 60.0) * 0.4) * (1.0 - 0.6 * high) * open;
 	if (AT_QUARTER_RES_PASS) {
 		vec2 at = EYEDIR.xz / (high + 0.12) * 0.09;
 		float thick = texture(clouds, at).r * 0.6 + texture(clouds, at * 2.7 + 0.3).r * 0.4;
@@ -33,8 +35,8 @@ void sky() {
 		float thick = smoothstep(from, from + 0.36, QUARTER_RES_COLOR.r) * smoothstep(0.02, 0.22, high) * mix(0.7, 0.97, cover);
 		color += vec3(star(EYEDIR)) * (1.0 - day) * (1.0 - thick) * smoothstep(0.05, 0.3, high);
 		float disc = smoothstep(0.99975, 0.9999, to_light);
-		color = mix(color, glow * 3.0, disc * (1.0 - 0.8 * thick));
-		vec3 cloud = mix(horizon, glow, 0.25 + 0.4 * pow(to_light, 3.0) * day);
+		color = mix(color, glow * 3.0, disc * (1.0 - 0.8 * thick) * open);
+		vec3 cloud = mix(horizon, glow, (0.25 + 0.4 * pow(to_light, 3.0) * day) * open);
 		COLOR = mix(color, cloud, thick);
 	}
 }

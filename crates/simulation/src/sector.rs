@@ -42,9 +42,9 @@ use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
 use crate::weather::Sight;
 use crate::{
-    Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Ground, Hit, Isthmus, Officer, Order,
-    Place, Priority, Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side,
-    Sighting, StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict, Water,
+    Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Hit, Isthmus, Officer, Order, Place,
+    Priority, Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
+    StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict, Water,
 };
 
 /// The skill of a general who has never led a division before.
@@ -975,10 +975,9 @@ impl Sector {
     pub(crate) fn everyone_lives_on_what_they_have(&mut self) {
         const MINUTES: f32 = 1.0;
         let warmth = self.land.weather_here(self.steps).needs_warmth();
-        let (ground, works) = (&self.land.ground, &self.fieldworks);
-        // Houses keep the cold out, as long as they stand.
+        let (land, works) = (self.land, &self.fieldworks);
         let needs = |at: Point| {
-            let is_indoors = ground.ground(at) == Ground::Village && !works.is_burnt(at);
+            let is_indoors = works.keeps_warm(land, at);
             warmth * if is_indoors { IN_A_HOUSE } else { 1.0 }
         };
         for unit in &mut self.units {

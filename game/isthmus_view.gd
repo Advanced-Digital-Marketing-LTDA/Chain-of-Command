@@ -76,6 +76,7 @@ func _ready() -> void:
 	_eyes.make_current()
 	_daylight.sees_by_day = SEES
 	_daylight.show_haze(true)
+	IsthmusPicture.waters = IsthmusPicture.FROZEN
 	_daylight.show_weather(Daylight.USUAL, WEATHER)
 	_daylight.show_time(TIME)
 	_eyes.far = _daylight.haze().y
