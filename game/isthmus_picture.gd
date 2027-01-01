@@ -3,10 +3,12 @@ extends RefCounted
 ## A picture of a part of the Isthmus from above, with north at the top, for one map. The game draws it in the
 ## background, and the names of places are written on top.
 
-## Woods, open ground, swamp, villages, nothing, roads, rivers, railways, trenches and the border.
+## Woods, open ground, swamp, villages, nothing, roads, paved roads, the dark and the light parts of railways
+## and of the edges of paved roads, rivers, trenches and the border.
 const INKS: Array[Color] = [
 	Color(0.66, 0.74, 0.67), Color(0.93, 0.93, 0.89), Color(0.76, 0.75, 0.62), Color(0.9, 0.78, 0.66),
-	Color(0.12, 0.155, 0.215), Color(0.55, 0.4, 0.27), Color(0.42, 0.63, 0.8), Color(0.2, 0.2, 0.22), Color(0.08, 0.22, 0.5), Color(0.72, 0.16, 0.2),
+	Color(0.12, 0.155, 0.215), Color(0.55, 0.4, 0.27), Color(0.98, 0.6, 0.2),
+	Color(0.16, 0.15, 0.16), Color(1.0, 1.0, 1.0), Color(0.42, 0.63, 0.8), Color(0.08, 0.22, 0.5), Color(0.72, 0.16, 0.2),
 ]
 ## Water that is open, that bears men and that bears tanks.
 const ICE: Array[Color] = [Color(0.3, 0.5, 0.72), Color(0.5, 0.71, 0.89), Color(0.72, 0.86, 0.97)]
@@ -20,6 +22,13 @@ const NAME_HEIGHTS: Array[int] = [14, 15, 19]
 const BESIDE := 7.0
 ## The picture reaches this far beyond what is shown, as part of it, so that the map can move at once.
 const BEYOND := 0.2
+
+## Stations and airfields are smaller from further away than this, in metres for each pixel.
+const FULL_SIZE := 45.0
+const SMALLEST := 0.6
+## A station stands this far beside a Strategic Point that is at the same place.
+const SAME_PLACE := 400.0
+const BESIDE_A_POINT := Vector2(-28.0, 4.0)
 
 ## All of them bear tanks.
 const FROZEN: PackedColorArray = [ICE[2], ICE[2], ICE[2]]
@@ -38,6 +47,7 @@ var _asked_waters: PackedColorArray = []
 var _picture: ImageTexture
 ## The most important ones first.
 var _names := IsthmusWalk.names()
+var _landmarks := IsthmusWalk.landmarks()
 
 
 ## Every map of a walk has its own number.
@@ -78,6 +88,30 @@ func draw_on(map: Control, spot: Callable) -> void:
 		var corner: Vector2 = spot.call(Vector2(pictured.position.x, pictured.end.y))
 		var far: Vector2 = spot.call(Vector2(pictured.end.x, pictured.position.y))
 		map.draw_texture_rect(_picture, Rect2(corner, far - corner), false)
+
+
+## Draws the stations and airfields. `points` are the Strategic Points that have signs of their own.
+func draw_landmarks_on(map: Control, spot: Callable, metres: float, points: Array[Vector2] = []) -> void:
+	var times := clampf(FULL_SIZE / metres, SMALLEST, 1.0)
+	for landmark in landmarks_on(map, spot, points):
+		map.draw_set_transform(landmark.spot, 0.0, Vector2.ONE * times)
+		if landmark.kind == "station":
+			MapSigns.station(map, Vector2.ZERO)
+		else:
+			MapSigns.airfield(map, Vector2.ZERO, landmark.side)
+	map.draw_set_transform(Vector2.ZERO)
+
+
+## Those that are on the map, each with the `spot` that its sign is drawn on.
+func landmarks_on(map: Control, spot: Callable, points: Array[Vector2] = []) -> Array[Dictionary]:
+	var shown: Array[Dictionary] = []
+	for landmark in _landmarks:
+		var at: Vector2 = landmark.at
+		var is_taken := points.any(func(point: Vector2) -> bool: return point.distance_to(at) < SAME_PLACE)
+		var its: Vector2 = spot.call(at) + (BESIDE_A_POINT if is_taken else Vector2.ZERO)
+		if Rect2(Vector2.ZERO, map.size).has_point(its):
+			shown.append(landmark.merged({"spot": its}))
+	return shown
 
 
 func draw_names_on(map: Control, spot: Callable, metres: float) -> void:

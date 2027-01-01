@@ -199,6 +199,14 @@ impl WarSession {
         }
     }
 
+    /// Where the trucks are that bring the division its supplies, without those that wait at the depot.
+    #[func]
+    fn trucks_on_the_way(&self) -> Array<Vector2i> {
+        let own = self.session.sector().trucks().iter();
+        let own = own.filter(|truck| truck.side() == Side::Finns && truck.goes_to().is_some());
+        own.map(|truck| vector(truck.place())).collect()
+    }
+
     /// Has the repair crews mend the cut closest to this place first.
     #[func]
     fn mend_first(&mut self, at: Vector2i) {

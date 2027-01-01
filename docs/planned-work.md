@@ -64,6 +64,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | [First person, closer to a real shooter:](first-person-feel.md) a rifle with weight, being shot at, moving the body, hands and detailed weapons, with free tools | COC-115 |
 | [Better graphics and battle effects:](pilot-plan.md#later-better-graphics-and-battle-effects) land, light, vehicles and smoke at the level of War Thunder and men at the level of Easy Red 2, at 60 frames per second or more, with free tools. [Graphics that run on modest computers](graphics.md) has the steps. | COC-80 |
 | [A more detailed map:](pilot-plan.md#later-a-more-detailed-map) real villages, farms, roads, woods and trench systems | COC-104 |
+| [Paved roads and dirt roads](isthmus.md#what-is-on-it) differ in speed and in who can use them | COC-117 |
 | [A command wheel for the squad](pilot-plan.md#later-a-command-wheel-for-the-squad) in place of a long list of keys | COC-106 |
 
 ## Phase 5: new ways to fight, and larger Wars
