@@ -156,7 +156,7 @@ The count of a platoon's men after a battle. It always exposes a false Report ab
 _Avoid_: Debrief, summary
 
 **Air Mission**:
-A flight over a place: bombers, fighters or reconnaissance. A Corps General sends the aircraft of the corps, and a Division General asks the corps for them as close air support.
+A flight over a place, with its kind, its number of aircraft and its time: interdiction, an airfield attack, close air support, a fighter patrol, an interception or reconnaissance. A Corps General sends the aircraft of the corps, and a Division General asks the corps for them as close air support.
 _Avoid_: Airstrike ability, air support power
 
 **Special Mission**:

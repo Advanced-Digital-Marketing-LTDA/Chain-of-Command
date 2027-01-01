@@ -246,6 +246,9 @@ func _check_a_plan(mission: String) -> void:
 	var war: WarSession = game.war
 	var key := OS.find_keycode_from_string(AirDesk.KEYS[mission])
 	var point: Dictionary = war.corps().points.pick_random()
+	if mission == "airfield_attack":
+		point = WarSession.landmarks().filter(func(landmark: Dictionary) -> bool: return landmark.kind == "airfield" and landmark.side == "soviets").pick_random()
+		point = {"at": Vector2i(point.at)}
 	var planner := _screen._air._planner
 	await press_key(key)
 	await release_key(key)

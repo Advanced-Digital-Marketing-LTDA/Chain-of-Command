@@ -317,7 +317,7 @@ func pick(at: Vector2) -> void:
 			if airfield.is_empty():
 				return
 			_desk.show_tab(Desk.AIR)
-			_air.plan_for(_picking, airfield.at)
+			_air.plan_for(_picking, Vector2i(airfield.at))
 		_ when _picking in AirDesk.KEYS:
 			_desk.show_tab(Desk.AIR)
 			_air.plan_for(_picking, _target_at(at))

@@ -1,8 +1,6 @@
 # Kinds of Air Mission, and enemies on every map
 
-**Plan only.** Andrew asked for both on 1 January 2027, for the next phase. They are part of [phase 3](command-levels.md#when-each-level-comes). Tasks: COC-119 for the Air Missions and COC-120 for the maps. Words in capitals are in the [glossary](../CONTEXT.md).
-
-[The air](air.md) has what is built: bombers, fighters and reconnaissance, each sent to a place.
+**The Air Missions are built** (COC-119), except for strategic bombing: [the air](air.md) has their rules and numbers. The maps (COC-120) are a task of their own. Andrew asked for both on 1 January 2027, for the next phase. They are part of [phase 3](command-levels.md#when-each-level-comes). Tasks: COC-119 for the Air Missions and COC-120 for the maps. Words in capitals are in the [glossary](../CONTEXT.md).
 
 ## Kinds of Air Mission
 
@@ -32,7 +30,7 @@ Whoever sends aircraft picks what they are for, and not only which ones fly.
 Andrew asked for this later the same day. Whoever sends an Air Mission plans the date and the time, now or days ahead.
 
 - **The player picks the time, never the weather.** The aircraft fly in whatever [weather](weather.md) and light there is at that hour. The planning screen shows the forecast, which can be wrong, and whether it will be light or dark.
-- **Flying at night is allowed.** Today darkness grounds everyone. Instead, it halves the chance to hit the target.
+- **Flying at night is allowed.** Darkness halves the chance to hit the target.
 - **Poor visibility counts the same way.** Clouds, fog and snowfall take away up to half of the chance to hit, and more of them takes away more.
 - **The penalties multiply.** A night with the worst visibility leaves a quarter of the chance.
 - **They count for everything that has to see in the air:** bombs on a target, fighters that look for aircraft, and reconnaissance that looks for troops. Anti-aircraft guns have the same trouble, so a night raid hits less and is hit less.
@@ -40,9 +38,17 @@ Andrew asked for this later the same day. Whoever sends an Air Mission plans the
 - **A planned mission can be changed or called off** until the aircraft take off. They are set aside for it, and can't be planned for something else at that hour.
 - **The screen tells the chance before the Order is given,** with each reason for it, as the [box at the mouse](effects.md) does for units on the ground.
 
+## When the weather is bad
+
+Andrew's wish of 1 January 2027: bad weather keeps many flights on the ground, and nobody should have to stare at the weather report to know when they can go.
+
+- **Each Air Mission says what happens if the weather is bad at its time:** keep waiting and look again each day at that time, call it off, or fly anyway.
+- **The Air tab says when it is good to fly:** now and until when, or the next good hours that Headquarters expects in the coming three days. "Next good weather" in the plan picks such an hour.
+- **"Tell me when it is good to fly"** sends the Corps General a message once a day at most, as soon as it is light and the weather is good.
+
 ## How many aircraft
 
-Andrew asked for this on 1 January 2027 too. Today every Finnish flight of bombers has 3 aircraft, and every Soviet one has 9. Instead, whoever sends an Air Mission chooses how many go, from one aircraft to all that they have.
+Andrew asked for this on 1 January 2027 too. Whoever sends an Air Mission chooses how many go, from one aircraft to all that they have.
 
 - **The damage follows from the number.** Damage is the share of the target that is destroyed, from 0 to 100%. Every bomber that reaches the target adds to it, so 30 bombers do far more than 3.
 - **Everything else counts too:** darkness, clouds, fog and snowfall, as in [When to fly](#when-to-fly), the bombs that each type carries, and the bombers that guns and fighters shoot down or turn back on the way.
@@ -103,10 +109,10 @@ Each is a pull request of its own.
 1. Sightings from aircraft, Patrols and platoons all go through one list, with who saw it, when, and how sure they are.
 2. Sightings add up to signs of every size in the table, from battalions to armies.
 3. Every Post's map shows them, in the look of [the new screens](screens.md).
-4. Close air support, interdiction, combat air patrol and interception can be chosen, by the player and the AI.
-5. Missions are planned for a date and time, and can fly at night, with the penalties for darkness and poor visibility.
-6. The number of aircraft can be chosen, and the damage follows from it.
-7. Bombers can have an escort.
+4. Close air support, interdiction, attacks on airfields, combat air patrol and interception can be chosen, by the player and the AI. **Built.**
+5. Missions are planned for a date and time, and can fly at night, with the penalties for darkness and poor visibility. They wait for good weather if they are told to. **Built.**
+6. The number of aircraft can be chosen, and the damage follows from it. **Built.**
+7. Bombers can have an escort. **Built.**
 8. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
 
 **Done when:** whoever sends aircraft can pick the kind of Air Mission, how many aircraft go, its date and time and an escort for bombers, more bombers do more damage to the same target until it is leveled, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
