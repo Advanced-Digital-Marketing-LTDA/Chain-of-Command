@@ -675,16 +675,17 @@ impl AirForce {
     /// The Sectors meet: the air force hears who was shot down, flies what each corps has decided, and tells
     /// everyone what is in the air now.
     pub fn goes_on(&mut self, now: u64, sectors: &mut [&mut Sector], desk: &mut Desk) {
-        let corps = sectors
-            .iter()
-            .map(|it| corps_of(&it.roll).map(str::to_owned));
-        let before = std::mem::replace(&mut self.corps, corps.collect());
-        self.squadrons.resize(sectors.len(), Default::default());
+        // Whoever fell did so for the corps that had them then.
         for sector in sectors.iter_mut() {
             for (flight, aircraft) in std::mem::take(&mut sector.sky.shot_down) {
                 self.loses(flight, aircraft);
             }
         }
+        let corps = sectors
+            .iter()
+            .map(|it| corps_of(&it.roll).map(str::to_owned));
+        let before = std::mem::replace(&mut self.corps, corps.collect());
+        self.squadrons.resize(sectors.len(), Default::default());
         if now.is_multiple_of(DAY) {
             self.day_begins();
         }
@@ -1686,6 +1687,34 @@ mod tests {
                 prop_assert_eq!(fleet.lost, before[&corps].lost + gone);
                 prop_assert_eq!(fleet.in_the_air + gone, before[&corps].in_the_air);
             }
+        }
+
+        /// Whoever falls just as a division goes to another corps is missing where he would be, had he fallen
+        /// before.
+        #[test]
+        fn losses_come_before_a_division_changes_its_corps(
+            seed: u64, asks in prop::collection::vec((0..6_usize, a_mission(), a_place()), 1..8),
+            (moves, to) in (0..6_usize, 0..6_usize), falls in 1..6_usize, which in any::<prop::sample::Index>(),
+        ) {
+            let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            let now = 11 * HOUR;
+            for (division, mission, at) in asks {
+                is_asked(&mut sectors[division], mission, at, 100, now);
+            }
+            meets(&mut force, now, &mut sectors);
+            let ours = force.flights.iter().filter(|it| it.side == Side::Finns);
+            let ours: Vec<_> = ours.map(|it| it.id).collect();
+            let flight = ours[which.index(ours.len())];
+            let mut before = force.clone();
+            before.loses(flight, falls);
+            let above = sectors[to].roll.above.clone();
+            sectors[moves].roll.above = above;
+            let mut others = sectors.clone();
+            sectors[0].sky.shot_down.push((flight, falls));
+            meets(&mut force, now + MEETS_EVERY, &mut sectors);
+            meets(&mut before, now + MEETS_EVERY, &mut others);
+            prop_assert_eq!(force.squadrons, before.squadrons);
+            prop_assert_eq!(force.flights, before.flights);
         }
 
         /// A division waits only for a player who commands its corps and hasn't left the aircraft to the Staff,

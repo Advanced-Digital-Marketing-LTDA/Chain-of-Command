@@ -21,6 +21,7 @@ func play() -> void:
 	await _check_the_main_effort()
 	await _check_a_removal()
 	await _check_the_night()
+	await _check_the_aircraft()
 	await _check_a_save()
 	await _check_other_posts()
 
@@ -161,6 +162,14 @@ func _check_a_save() -> void:
 	war = game.war
 	DirAccess.remove_absolute(game.save_path)
 	check(war.save() == saved and war.army() == army, "the save holds everything on the desk")
+
+
+func _check_the_aircraft() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.air_missions().is_empty() and not war.flights_in_the_air().is_empty())
+	var army := war.army()
+	var corps: Array = army.corps.map(func(one: Dictionary) -> String: return one.name)
+	await check_the_sky(_screen, _screen._air._tab, corps + [army.name], army.points)
 
 
 func _check_other_posts() -> void:

@@ -16,7 +16,7 @@ const AUTOMATE := "Automate air missions"
 var buttons: Dictionary[String, Button] = {}
 
 var _war: WarSession
-var _fleets := GridContainer.new()
+var _fleets: VBoxContainer
 var _requests: VBoxContainer
 var _flights: VBoxContainer
 var _orders: VBoxContainer
@@ -29,9 +29,7 @@ var _shown := {}
 func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> void:
 	_requests = Ui.section(tab, "Divisions ask for")
 	_flights = Ui.section(tab, "Air Missions now")
-	_fleets.columns = 5
-	_fleets.add_theme_constant_override("h_separation", 16)
-	Ui.section(tab, "Aircraft of the corps").add_child(_fleets)
+	_fleets = Ui.section(tab, "Aircraft of the corps")
 	_orders = Ui.section(tab, "Decided today")
 	bottom.add_child(_last)
 	var row := HFlowContainer.new()
@@ -116,19 +114,15 @@ func _show_the_orders(orders: Array, points: Array) -> void:
 
 func _show_the_fleets(fleets: Array) -> void:
 	_clear(_fleets)
-	for title: String in ["", "Left", "In the air", "Flights left", "Lost"]:
-		_fleets.add_child(Ui.label(title, &"SmallLabel"))
+	_fleets.add_child(AirOverview.make_a_table(fleets))
 	for fleet: Dictionary in fleets:
-		_fleets.add_child(Ui.label(WarText.AIR_MISSIONS[fleet.mission]))
-		for what: String in ["left", "in_the_air", "can_fly", "lost"]:
-			_fleets.add_child(Ui.label(str(fleet[what])))
 		buttons[fleet.mission].text = WarText.aircraft_left(fleet)
 		buttons[fleet.mission].disabled = not WarText.can_set_out(fleet)
 		buttons[fleet.mission].tooltip_text = WarText.fleet(fleet)
 
 
-func _clear(box: Container) -> void:
+func _clear(box: VBoxContainer) -> void:
 	# A section keeps its line and its title.
-	for old in box.get_children().slice(2 if box is VBoxContainer else 0):
+	for old in box.get_children().slice(2):
 		box.remove_child(old)
 		old.queue_free()

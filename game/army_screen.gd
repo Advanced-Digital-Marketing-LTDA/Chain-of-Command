@@ -42,6 +42,8 @@ var _remove: Button
 var _sure: VBoxContainer
 var _prompt: Label
 var _reports: VBoxContainer
+var _flights: Flights
+var _air: AirOverview
 var _chosen := ""
 var _picking := ""
 ## The number of the division that goes somewhere else next.
@@ -54,6 +56,7 @@ func _ready() -> void:
 	_strip = OrderStrip.new(_desk.top, _title)
 	_build_the_chosen(_desk.add_tab(Desk.ORDERS))
 	_reports = _desk.add_tab(Desk.REPORTS)
+	_air = AirOverview.new(_desk.add_tab(Desk.AIR))
 	var overview := _desk.add_tab(Desk.OVERVIEW)
 	_every_corps = VBoxContainer.new()
 	overview.add_child(_every_corps)
@@ -104,6 +107,8 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map = ArmyMap.new(walk, MAP)
 	_map.can_be_moved = true
 	_map.picked.connect(pick)
+	_flights = Flights.new(_map.spot, _map.key)
+	_map.add_child(_flights)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()
 	var army := war.army()
@@ -126,6 +131,10 @@ func _show_all_of(army: Dictionary) -> void:
 func show_war() -> void:
 	var army := _war.army()
 	_map.shows_the_army(army, _chosen)
+	_flights.show_flights(_war.flights_in_the_air())
+	var corps: Array = army.corps.map(func(one: Dictionary) -> String: return one.name)
+	# The divisions in the reserve have aircraft of their own.
+	_air.show_war(_war, corps + [army.name], army.points)
 	if army == _shown:
 		return
 	_shown = army
@@ -138,7 +147,7 @@ func show_war() -> void:
 
 
 func _offer_the_main_effort() -> void:
-	_clear(_main_effort)
+	Ui.clear(_main_effort)
 	_main_effort.add_child(Ui.label("Main effort", &"SmallLabel"))
 	var names: Array = _shown.corps.map(func(corps: Dictionary) -> String: return corps.name)
 	for corps: String in names + [""]:
@@ -150,19 +159,13 @@ func _offer_the_main_effort() -> void:
 
 
 func _offer_every_corps() -> void:
-	_clear(_choices)
+	Ui.clear(_choices)
 	for number: int in _shown.corps.size():
 		var corps: Dictionary = _shown.corps[number]
 		var button := Ui.button(corps.name, choose.bind(number), &"ChoiceButton")
 		button.toggle_mode = true
 		button.button_pressed = corps.name == _chosen
 		_choices.add_child(button)
-
-
-func _clear(box: Container) -> void:
-	for old in box.get_children():
-		box.remove_child(old)
-		old.queue_free()
 
 
 ## The corps that Orders go to. One whose last division has gone isn't there any more.
@@ -184,13 +187,13 @@ func _show_the_chosen() -> void:
 	_told.text = "You have given no Order."
 	if corps.told:
 		_told.text = "Your last Order, %s: %s." % [WarText.clock(corps.told.written_at), WarText.goal(corps.told)]
-	_clear(_lines)
+	Ui.clear(_lines)
 	for number: int in corps.lines.size():
 		var title: String = corps.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
 		_lines.add_child(Ui.tagged(title, str(number + 1), _hold.bind(number)))
 	Ui.share(_lines)
 	_attack.set_pressed_no_signal(_picking == ATTACK)
-	_clear(_divisions)
+	Ui.clear(_divisions)
 	_show_divisions("Its divisions", corps.name)
 	_show_divisions(RESERVE, "")
 
@@ -219,7 +222,7 @@ func _show_divisions(title: String, corps: String) -> void:
 
 ## The last word of every corps, and what all of them have written, the newest first.
 func _show_what_came_in() -> void:
-	_clear(_every_corps)
+	Ui.clear(_every_corps)
 	var all: Array[Dictionary] = []
 	for corps: Dictionary in _shown.corps:
 		for report: Dictionary in corps.reports:
@@ -229,7 +232,7 @@ func _show_what_came_in() -> void:
 		_every_corps.add_child(Ui.paragraph(last, Desk.TEXT_WIDTH, &"QuietLabel"))
 	_desk.count_the_arrivals(Desk.REPORTS, all.map(func(one: Dictionary) -> int: return one.report.arrived_at))
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.report.arrived_at > b.report.arrived_at)
-	_clear(_reports)
+	Ui.clear(_reports)
 	for one: Dictionary in all.slice(0, MOST_REPORTS):
 		var written: int = one.report.written_at
 		_reports.add_child(Ui.label("%s, %s at %s" % [one.from, WarText.date(written), WarText.clock(written)], &"SmallLabel"))

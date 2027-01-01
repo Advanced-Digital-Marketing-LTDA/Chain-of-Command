@@ -14,6 +14,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
+- [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and for showing what reconnaissance finds at every level
 - [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): how trucks, sleds and trains bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed

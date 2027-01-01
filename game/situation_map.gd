@@ -354,7 +354,7 @@ func _draw() -> void:
 	for sled in _sleds:
 		MapSigns.sled(self, spot(sled))
 	if _signs.button_pressed:
-		_written.append(_key())
+		_written.append(key())
 	for point in _points:
 		_draw_point(point)
 	for depot in _depots:
@@ -627,7 +627,10 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 
 ## The corner where the signs are explained.
-func _key() -> Rect2:
+## What the list that explains the signs covers, if it is open.
+func key() -> Rect2:
+	if not _signs.button_pressed:
+		return Rect2()
 	var extent := MapSigns.key_size(_key_lines().size(), _signs.position.y - KEY_GAP * 2.0)
 	return Rect2(Vector2(KEY_GAP, _signs.position.y - extent.y - KEY_GAP), extent)
 
@@ -675,8 +678,8 @@ func _key_lines() -> Array[Dictionary]:
 		lines.append(MapSigns.line("Houses on fire", func(at: Vector2) -> void: draw_rect(_around(at, Vector2.ONE * ENEMY.y), FIRE)))
 		lines.append(MapSigns.line("Burnt down", func(at: Vector2) -> void: draw_rect(_around(at, Vector2.ONE * ENEMY.y), BURNT)))
 		lines.append(MapSigns.line("Fort with naval guns", func(at: Vector2) -> void: MapSigns.fort(self, at), 0.7))
-		for mission: String in WarText.AIR_MISSIONS:
-			lines.append(MapSigns.line(WarText.AIR_MISSIONS[mission], func(at: Vector2) -> void: MapSigns.aircraft(self, at - Vector2(3.0, 3.0), mission), 0.7))
+		for flight: Array in Flights.SIGNS:
+			lines.append(Flights.line(self, flight))
 	lines.append(MapSigns.line("Finns", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), FINNISH)))
 	lines.append(MapSigns.line("Surrounded", func(at: Vector2) -> void: MapSigns.surrounded(self, at), 0.45))
 	lines.append(MapSigns.line("Soviets", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), SOVIET)))
@@ -684,7 +687,7 @@ func _key_lines() -> Array[Dictionary]:
 
 
 func _draw_key() -> void:
-	MapSigns.draw_key(self, _key(), _key_lines())
+	MapSigns.draw_key(self, key(), _key_lines())
 
 
 ## Crews are rings, and whatever is cut has a cross.

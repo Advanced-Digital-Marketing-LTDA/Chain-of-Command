@@ -120,7 +120,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map = CorpsMap.new(walk, MAP)
 	_map.can_be_moved = true
 	_map.picked.connect(pick)
-	_flights = Flights.new(_map)
+	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()

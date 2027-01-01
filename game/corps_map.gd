@@ -17,13 +17,6 @@ const LINE_WIDTH := 5.0
 ## The map shows this much around the lines that are held when it opens, in metres.
 const AROUND := 28000.0
 const TROUBLE := 10.0
-## The flights in the list of signs.
-const FLIGHTS: Array[Array] = [
-	["Our bombers", "strike", MapSigns.FINNISH],
-	["Our fighters", "fighters", MapSigns.FINNISH],
-	["Our reconnaissance", "reconnaissance", MapSigns.FINNISH],
-	["Soviet bombers", "strike", MapSigns.SOVIET],
-]
 
 ## Opens the list that explains the signs.
 var _signs := MapSigns.button(queue_redraw)
@@ -102,16 +95,27 @@ func _draw() -> void:
 		_draw_the_aim()
 
 
-func _draw_key() -> void:
+func _key_lines() -> Array[Dictionary]:
 	var lines := MapSigns.lines_of_the_ground(self)
 	lines.append(MapSigns.line("Line that is held", func(at: Vector2) -> void: draw_line(at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0), FINNISH, LINE_WIDTH)))
 	for color: Color in [FINNISH, SOVIET]:
 		var whose := "Finnish place" if color == FINNISH else "Soviet place"
 		lines.append(MapSigns.line(whose, func(at: Vector2) -> void: _draw_point(at, color)))
-	for flight: Array in FLIGHTS:
-		lines.append(MapSigns.line(flight[0], func(at: Vector2) -> void: MapSigns.aircraft(self, at - Vector2(3.0, 3.0), flight[1], flight[2]), 0.7))
-	var extent := MapSigns.key_size(lines.size(), _signs.position.y - MapSigns.GAP * 2.0)
-	MapSigns.draw_key(self, Rect2(Vector2(MapSigns.GAP, _signs.position.y - extent.y - MapSigns.GAP), extent), lines)
+	for flight: Array in Flights.SIGNS:
+		lines.append(Flights.line(self, flight))
+	return lines
+
+
+## What the list that explains the signs covers, if it is open.
+func key() -> Rect2:
+	if not _signs.button_pressed:
+		return Rect2()
+	var extent := MapSigns.key_size(_key_lines().size(), _signs.position.y - MapSigns.GAP * 2.0)
+	return Rect2(Vector2(MapSigns.GAP, _signs.position.y - extent.y - MapSigns.GAP), extent)
+
+
+func _draw_key() -> void:
+	MapSigns.draw_key(self, key(), _key_lines())
 
 
 ## The line that the division wrote of last is a whole one, and those behind it are thin.
