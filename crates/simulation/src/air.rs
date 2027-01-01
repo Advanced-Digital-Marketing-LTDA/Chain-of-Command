@@ -1955,7 +1955,7 @@ mod tests {
             }
             let sectors: Vec<&mut Sector> = sectors.iter_mut().collect();
             let mut reports = Vec::new();
-            for now in (0..8 * HOUR).step_by(MEETS_EVERY as usize) {
+            for now in (0..8 * HOUR).step_by(HOUR as usize / 4) {
                 let flying = force.flights.clone();
                 force.flights_end(now, &sectors);
                 let over = flying.iter().filter(|it| it.side == Side::Finns && it.is_over(now));
