@@ -4,7 +4,7 @@ Everything that happens in the War remembers what led to it. Any result can be f
 
 ## In the game
 
-F6 or the Causes button shows everything that has happened, newest first, from any Post. Time stands still meanwhile. The buttons at the top choose whose events and which kind are listed. A click on an event shows what led to it and what came of it, three steps each way, and every one of those can be clicked in turn.
+F6 or Causes in the Menu shows everything that has happened, newest first, from any Post. Time stands still meanwhile. The buttons at the top choose whose events and which kind are listed. A click on an event shows what led to it and what came of it, three steps each way, and every one of those can be clicked in turn.
 
 The game also writes all of it to `history.txt` next to itself, whenever the war is saved, a day ends or the game is closed. It is always the same file, so it never piles up, and it is there to be sent to whoever checks the game.
 

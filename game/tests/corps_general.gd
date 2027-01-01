@@ -13,6 +13,8 @@ func play() -> void:
 	print("Drawn from CORPS_SEED=", war_seed)
 	_screen = game.get_node("CorpsScreen")
 	await _start()
+	await _check_the_tabs()
+	_check_the_news()
 	_check_what_is_known()
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
@@ -38,9 +40,50 @@ func _start() -> void:
 	check(war.is_corps_general() and _screen.visible, "the player starts as a Corps General")
 	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that the division is under")
 	var its := divisions.filter(func(division: Dictionary) -> bool: return division.above[0].leads == war.corps().name)
+	await press_button("Menu")
 	for button: String in ["Causes", "Soldier"]:
 		check(is_on_screen(button), "%s can be reached" % button)
+	await press_button("Menu")
 	check(war.corps().divisions.size() == its.size() and its.all(func(division: Dictionary) -> bool: return offers(division.name)), "with every division of it and no other")
+
+
+func _check_the_tabs() -> void:
+	var shown: Callable = func() -> Array: return _screen._desk._tabs.keys().filter(func(title: String) -> bool: return _screen._desk._tabs[title].is_visible_in_tree())
+	var first: Array = shown.call()
+	var seen := {}
+	for _tab in _screen._desk._tabs:
+		await press_key(KEY_N)
+		await release_key(KEY_N)
+		seen[shown.call()] = true
+	check(seen.size() == _screen._desk._tabs.size() and seen.keys().all(func(titles: Array) -> bool: return titles.size() == 1), "N shows each tab by itself")
+	check(shown.call() == first, "and then the first one again")
+
+
+## Any numbers of Reports, one after another, on a desk that nobody else uses.
+func _check_the_news() -> void:
+	var holds := true
+	for _try in 50:
+		var screen := CanvasLayer.new()
+		root.add_child(screen)
+		var desk := Desk.new(screen)
+		desk.add_tab(Desk.ORDERS)
+		desk.add_tab(Desk.REPORTS)
+		var badge: Label = desk._openers[Desk.REPORTS].get_child(0)
+		var old := randi_range(0, 100)
+		desk.count_the_news(Desk.REPORTS, old)
+		holds = holds and badge.text.is_empty()
+		var fresh := randi_range(1, 100)
+		desk.count_the_news(Desk.REPORTS, old + fresh)
+		holds = holds and badge.text == str(fresh)
+		if randf() < 0.5:
+			desk.show_tab(Desk.REPORTS)
+			desk.show_tab(Desk.ORDERS)
+		else:
+			desk.forget_the_news()
+			desk.count_the_news(Desk.REPORTS, randi_range(0, 100))
+		holds = holds and badge.text.is_empty()
+		screen.free()
+	check(holds, "the tab counts what came in since the player looked at it, and nothing from before they took over")
 
 
 func _check_what_is_known() -> void:
@@ -142,8 +185,8 @@ func _check_a_save() -> void:
 	war.set_paused(true)
 	var saved := war.save()
 	var corps := war.corps()
-	await press_button("Save")
-	await press_button("Load")
+	await press_in_the_menu("Save")
+	await press_in_the_menu("Load")
 	war = game.war
 	DirAccess.remove_absolute(game.save_path)
 	check(war.save() == saved and war.corps() == corps, "the save holds everything on the desk")

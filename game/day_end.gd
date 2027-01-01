@@ -85,12 +85,17 @@ const NOT_SERVED := ", and the reason for it was not served."
 
 ## Everything but the choices scrolls, so that those never leave the screen.
 var _scroll := ScrollContainer.new()
+var _panel: PanelContainer
 var _stack := VBoxContainer.new()
 var _choices := HBoxContainer.new()
 
 
 func _ready() -> void:
+	Ui.scrim(self).offset_top = Ui.BAR
 	var panel := Ui.panel(self, Control.PRESET_CENTER)
+	_panel = panel.get_parent()
+	_panel.offset_top = Ui.BAR / 2.0
+	_panel.offset_bottom = Ui.BAR / 2.0
 	panel.add_child(_scroll)
 	panel.add_child(_choices)
 	_scroll.add_child(_stack)
@@ -100,11 +105,10 @@ func _ready() -> void:
 
 ## Makes the panel as big as what is in it, but never bigger than the screen.
 func _fit() -> void:
-	var panel: PanelContainer = get_child(0)
-	var frame := panel.get_theme_stylebox("panel").get_minimum_size()
+	var frame := _panel.get_theme_stylebox("panel").get_minimum_size()
 	var gap := (_choices.get_parent() as VBoxContainer).get_theme_constant("separation")
 	var room := get_viewport().get_visible_rect().size - frame - Vector2.ONE * 2.0 * MARGIN
-	room.y -= _choices.get_combined_minimum_size().y + gap
+	room.y -= Ui.BAR + _choices.get_combined_minimum_size().y + gap
 	var needed := _stack.get_combined_minimum_size()
 	needed.x += _scroll.get_v_scroll_bar().get_combined_minimum_size().x
 	_scroll.custom_minimum_size = needed.min(room)
@@ -226,8 +230,8 @@ func _add_units(war: WarSession) -> void:
 			table.add_child(Ui.label("A new commander comes", &"QuietLabel"))
 			continue
 		var punish := HBoxContainer.new()
-		punish.add_child(Ui.button("Remove", _punish.bind(war, war.remove_commander.bind(unit))))
-		punish.add_child(Ui.button("Execute", _punish.bind(war, war.execute_commander.bind(unit))))
+		punish.add_child(Ui.button("Remove", _punish.bind(war, war.remove_commander.bind(unit)), &"DangerButton"))
+		punish.add_child(Ui.button("Execute", _punish.bind(war, war.execute_commander.bind(unit)), &"DangerButton"))
 		table.add_child(punish)
 	_stack.add_child(table)
 

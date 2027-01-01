@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal answered
 signal marched(to: Vector2i)
+## A button that does the same as this key.
+signal pressed(key: Key)
 
 const ANSWERS: Dictionary[String, String] = {
 	"obey": "Obey",
@@ -11,23 +13,34 @@ const ANSWERS: Dictionary[String, String] = {
 	"refuse": "Refuse",
 }
 const MEANINGS: Dictionary[String, String] = {
-	"obey": "Obey: you promise to do it.",
-	"improvise": "Improvise: you will serve the reason for it in your own way.",
-	"refuse": "Refuse: you say so openly. Headquarters will send no help.",
+	"obey": "You promise to do it.",
+	"improvise": "You will serve the reason for it in your own way.",
+	"refuse": "You say so openly. Headquarters will send no help.",
 }
-const MAP_SIZE := Vector2(980.0, 690.0)
 ## How far the small map reaches from the platoon to each side, in metres, and how far the platoon goes
 ## before it moves on.
 const SMALL_MAP_REACHES := Vector2(700.0, 700.0)
 const SMALL_MAP_MOVES := 60.0
-const BELOW_THE_BAR := 72.0
-const SMALL_MAP_SIZE := Vector2(260.0, 260.0)
+const SMALL_MAP_SIZE := Vector2(264.0, 200.0)
+const STRIP_WIDTH := 400.0
+const MODAL_WIDTH := 560.0
+const CARD := Vector2(132.0, 84.0)
+## Messages have room between the bar and a panel that opens on top of everything.
+const MAP_MARGIN := 16.0
+## What the chosen squads can be told with a button. Going and attacking need a place, so they have none.
+const COMMANDS: Dictionary[Key, String] = {
+	KEY_F: "Follow me", KEY_C: "Keep down", KEY_E: "Hold fire",
+	KEY_G: "Hunt a tank", KEY_K: "Praise", KEY_L: "Blame",
+}
+const OWN_ACTIONS: Dictionary[Key, String] = {
+	KEY_N: "Report", KEY_O: "Order", KEY_M: "Map", KEY_P: "First person",
+}
 const FACTS := "Your answer goes back as a Confirmation. What counts in the end is what you do."
 ## The same for the leader of a squad.
 const SQUAD_MEANINGS: Dictionary[String, String] = {
-	"obey": "Obey: you promise to do it, and your squad sets out.",
-	"improvise": "Improvise: you will serve the reason for it in your own way.",
-	"refuse": "Refuse: you say so openly.",
+	"obey": "You promise to do it, and your squad sets out.",
+	"improvise": "You will serve the reason for it in your own way.",
+	"refuse": "You say so openly.",
 }
 const SQUAD_FACTS := "What counts in the end is what your squad does."
 const SQUAD_CLAIMS: Array[String] = ["holding", "need_help", "withdrawing"]
@@ -71,11 +84,21 @@ var _untruth := 0
 var _two_runners: Button
 var _squads: Label
 ## What the player has open stays open in every Post.
-var _shows_squads := true
+var _shows_squads := false
 var _squads_button: Button
 var _keys: VBoxContainer
 var _keys_button: Button
 var _keys_text: Label
+var _shows_keys := false
+## Who the player leads, what they were ordered, and what others think of them.
+var _who: Label
+var _ordered: Label
+var _regard: Label
+## Whoever bleeds reads it here, whatever else is closed.
+var _wound: Label
+var _bottom: VBoxContainer
+var _cards: Array[SquadCard] = []
+var _scrim: ColorRect
 var _report_title: Label
 var _map_title: Label
 var _map_help: Label
@@ -88,21 +111,100 @@ var _here: Label
 
 
 func _ready() -> void:
-	var squads := Ui.panel(self, Control.PRESET_BOTTOM_LEFT)
-	_squads = Ui.label("")
-	_link = Ui.label("", &"QuietLabel")
-	_squads_button = _opener(show_or_hide_squads)
-	squads.add_child(_squads_button)
-	squads.add_child(_squads)
-	squads.add_child(_link)
-	_keys = Ui.panel(self, Control.PRESET_BOTTOM_RIGHT)
-	_keys_text = Ui.label("", &"QuietLabel")
-	_keys_button = _opener(show_or_hide_keys)
-	_keys.add_child(_keys_button)
-	_keys.add_child(_keys_text)
+	_build_the_left()
+	_build_the_right()
+	_build_the_bottom()
+	_scrim = Ui.scrim(self)
 	_build_map()
 	_build_order()
 	_build_report()
+
+
+## The same corner tells everyone who they are and what they were ordered.
+func _build_the_left() -> void:
+	var column := _column(Control.PRESET_TOP_LEFT)
+	var strip := Ui.stack_in(column)
+	strip.add_theme_constant_override("separation", 4)
+	_who = Ui.label("", &"TitleLabel")
+	strip.add_child(_who)
+	_ordered = Ui.paragraph("", STRIP_WIDTH)
+	strip.add_child(_ordered)
+	_regard = Ui.label("", &"SmallLabel")
+	strip.add_child(_regard)
+	_wound = Ui.label("You bleed. Z bandages you.", &"SmallLabel")
+	_wound.add_theme_color_override("font_color", SituationMap.CHOSEN)
+	strip.add_child(_wound)
+	_squads_button = Ui.button("", show_or_hide_squads)
+	_squads_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	strip.add_child(_squads_button)
+	_panel(strip).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var squads := Ui.stack_in(column)
+	_panel(squads).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_squads = Ui.label("", &"SmallLabel")
+	_link = Ui.label("", &"SmallLabel")
+	squads.add_child(_squads)
+	squads.add_child(_link)
+
+
+func _build_the_right() -> void:
+	var column := _column(Control.PRESET_TOP_RIGHT)
+	column.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var small := Ui.stack_in(column)
+	_small_map = SituationMap.new()
+	_small_map.is_small = true
+	_small_map.custom_minimum_size = SMALL_MAP_SIZE
+	small.add_child(_small_map)
+	_here = Ui.paragraph("", SMALL_MAP_SIZE.x, &"SmallLabel")
+	small.add_child(_here)
+	_panel(small).size_flags_horizontal = Control.SIZE_SHRINK_END
+	_keys = Ui.stack_in(column)
+	_panel(_keys).size_flags_horizontal = Control.SIZE_SHRINK_END
+	_keys_text = Ui.label("", &"SmallLabel")
+	_keys.add_child(_keys_text)
+
+
+## The squads, what they can be told, and what the Platoon Leader does alone.
+func _build_the_bottom() -> void:
+	_bottom = Ui.panel(self, Control.PRESET_CENTER_BOTTOM)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	_bottom.add_child(row)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 4)
+	for squad in 5:
+		var card := SquadCard.new(squad, choose.bind(squad))
+		card.custom_minimum_size = CARD
+		_cards.append(card)
+		cards.add_child(card)
+	row.add_child(cards)
+	row.add_child(_grid(COMMANDS, 3))
+	row.add_child(_grid(OWN_ACTIONS, 2))
+	var below := HBoxContainer.new()
+	_bottom.add_child(below)
+	var help := Ui.label("Right click sends them there. T attacks there. 6 chooses all.", &"SmallLabel")
+	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	below.add_child(help)
+	_keys_button = Ui.button("", show_or_hide_keys, &"FlatButton")
+	below.add_child(_keys_button)
+
+
+func _grid(keys: Dictionary[Key, String], columns: int) -> GridContainer:
+	var made := GridContainer.new()
+	made.columns = columns
+	for key in keys:
+		made.add_child(Ui.tagged(keys[key], OS.get_keycode_string(key), pressed.emit.bind(key)))
+	Ui.share(made)
+	return made
+
+
+## Panels below one another in a corner, which let clicks through between them.
+func _column(preset: Control.LayoutPreset) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(made)
+	made.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, Ui.GAP)
+	made.offset_top = Ui.BAR + Ui.GAP
+	return made
 
 
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
@@ -135,11 +237,6 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 
 func waits_for_an_answer() -> bool:
 	return visible and _panel(_order).visible
-
-
-## How high up the panel of the squads begins.
-func squads_from() -> float:
-	return _panel(_squads.get_parent()).position.y
 
 
 ## Whether something is open that takes clicks.
@@ -208,12 +305,7 @@ func close_report() -> void:
 
 
 func show_or_hide_keys() -> void:
-	show_keys(not _keys_text.visible)
-
-
-func show_keys(shows: bool) -> void:
-	_keys_text.visible = shows
-	_keys_button.text = "Hide (H)" if shows else "Keys (H)"
+	_shows_keys = not _shows_keys
 
 
 ## Who is in the squads, how they are and what they have.
@@ -291,6 +383,7 @@ func show_war(in_first_person: bool) -> void:
 		var others := _specialists(NO_SQUAD)
 		if others:
 			lines.append("      " + others)
+	lines.append("")
 	var you := _war.player_state()
 	lines.append("You: %s, %s" % [you.seasoning, you.mood])
 	var skills := _war.player_skills()
@@ -300,7 +393,6 @@ func show_war(in_first_person: bool) -> void:
 	var relations := _war.relations()
 	if _is_a_soldier():
 		var duty := _war.duty()
-		lines.append("Your Squad Leader: " + WarText.squad_order(duty, _war.player_place()))
 		if "fires_at" in duty:
 			lines.append("He says the enemy is %d m away" % duty.fires_at)
 		if "job" in duty:
@@ -313,14 +405,19 @@ func show_war(in_first_person: bool) -> void:
 	lines.append("Your charges against tanks: %d" % _war.player_charges())
 	if not in_first_person:
 		lines.append("You carry %s, %d of %d rounds and %d more" % [WarText.ARMS[_war.arm()], _war.rounds(), _war.magazine(), _war.spare_rounds()])
-		if _war.wounds().leg or _war.wounds().arm:
-			lines.append("You bleed. Z bandages you.")
 	_squads.text = "\n".join(lines)
-	_squads.visible = _shows_squads
+	_panel(_squads.get_parent()).visible = _shows_squads
+	_link.visible = not _is_in_a_squad()
 	_squads_button.text = "Hide (I)" if _shows_squads else ("Your squad (I)" if _is_in_a_squad() else "Your platoon (I)")
-	_link.visible = _shows_squads and not _is_in_a_squad()
-	# In first person there is no mouse to press it with, and it would only be in the way.
-	_panel(_keys).visible = _keys_text.visible or not in_first_person
+	_panel(_keys).visible = _shows_keys
+	_keys_button.text = "Hide the keys (H)" if _shows_keys else "All keys (H)"
+	# In first person there is no mouse to press anything with.
+	_squads_button.visible = not in_first_person
+	_bottom.get_parent().visible = not in_first_person
+	_show_the_strip(in_first_person)
+	if not in_first_person:
+		for card in _cards:
+			card.show_war(_war, card.number in chosen_squads)
 	_link.text = _links()
 	_show_map(in_first_person)
 	if not _is_a_soldier():
@@ -329,34 +426,59 @@ func show_war(in_first_person: bool) -> void:
 		close_report()
 		_map_panel().hide()
 		_panel(_order).hide()
+	_scrim.visible = has_a_panel_open()
 
 
-## The button that opens and closes a panel, in its corner.
-func _opener(action: Callable) -> Button:
-	var made := Ui.button("", action)
-	made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	return made
+func _show_the_strip(in_first_person: bool) -> void:
+	_panel(_who.get_parent()).theme_type_variation = &"GlassPanel" if in_first_person else &""
+	_who.text = _name_of_the_player()
+	var wounds := _war.wounds()
+	# In first person it stands next to the rifle.
+	_wound.visible = not in_first_person and (wounds.leg or wounds.arm)
+	if _is_a_soldier():
+		var duty := _war.duty()
+		_ordered.text = WarText.squad_order(duty, _war.player_place())
+		_regard.text = "Standing %d" % duty.standing
+		return
+	_ordered.text = WarText.squad_order(_war.order(), _war.player_place()) if _leads_a_squad() else WarText.order(_war.order())
+	var relations := _war.relations()
+	_regard.text = "Standing %d    Trust %d" % [relations.standing, relations.trust]
+	if in_first_person and not _leads_a_squad():
+		_regard.text += "    Orders go to %s" % _who_is_chosen()
+
+
+func _name_of_the_player() -> String:
+	if _is_a_soldier():
+		return "Soldier, Squad %d" % (_war.own_squad() + 1)
+	if _leads_a_squad():
+		return "Squad %d" % (_war.own_squad() + 1)
+	var own := _war.own_platoon()
+	return "%s, %s" % [WarText.PLATOONS[own.y], WarText.units[own.x]]
+
+
+func _who_is_chosen() -> String:
+	if chosen_squads.size() > 1:
+		return "all squads"
+	return SquadCard.name_of(chosen_squads[0])
 
 
 func _build_map() -> void:
-	var stack := Ui.panel(self, Control.PRESET_CENTER)
+	var stack := Ui.panel(self, Control.PRESET_FULL_RECT)
+	var panel := _panel(stack)
+	panel.offset_top = Ui.BAR + MAP_MARGIN
+	var top := HBoxContainer.new()
 	_map_title = Ui.label("", &"TitleLabel")
-	stack.add_child(_map_title)
+	top.add_child(_map_title)
 	_map_help = Ui.label("", &"QuietLabel")
-	stack.add_child(_map_help)
+	_map_help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_map_help)
+	top.add_child(Ui.tagged("Close", "M", show_or_hide_map))
+	stack.add_child(top)
 	_map = SituationMap.new()
-	_map.custom_minimum_size = MAP_SIZE
+	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map.place_pressed.connect(_march)
 	stack.add_child(_map)
 	_map_panel().hide()
-	var small := Ui.panel(self, Control.PRESET_TOP_RIGHT)
-	_panel(small).offset_top = BELOW_THE_BAR
-	_small_map = SituationMap.new()
-	_small_map.is_small = true
-	_small_map.custom_minimum_size = SMALL_MAP_SIZE
-	small.add_child(_small_map)
-	_here = Ui.label("", &"QuietLabel")
-	small.add_child(_here)
 
 
 func _march(to: Vector2i) -> void:
@@ -449,28 +571,33 @@ func _whereabouts() -> String:
 
 func _build_order() -> void:
 	_order = Ui.panel(self, Control.PRESET_CENTER)
-	_order_written = Ui.label("", &"QuietLabel")
+	_order.add_theme_constant_override("separation", 12)
+	_order_written = Ui.paragraph("", MODAL_WIDTH, &"QuietLabel")
 	_order.add_child(_order_written)
-	_order_text = Ui.paragraph("", 640.0, &"TitleLabel")
+	_order_text = Ui.paragraph("", MODAL_WIDTH, &"TitleLabel")
 	_order.add_child(_order_text)
-	_general = Ui.paragraph("", 640.0, &"QuietLabel")
+	_general = Ui.paragraph("", MODAL_WIDTH, &"QuietLabel")
 	_order.add_child(_general)
+	var answers := GridContainer.new()
+	answers.columns = 2
+	answers.add_theme_constant_override("h_separation", 16)
 	for answer in ANSWERS:
-		_answers[answer] = Ui.paragraph("", 640.0)
-		_order.add_child(_answers[answer])
-	_facts = Ui.paragraph("", 640.0, &"QuietLabel")
-	_order.add_child(_facts)
-	var answers := HBoxContainer.new()
-	for answer in ANSWERS:
-		answers.add_child(Ui.button(ANSWERS[answer], _answer.bind(answer)))
+		var button := Ui.button(ANSWERS[answer], _answer.bind(answer))
+		button.size_flags_horizontal = Control.SIZE_FILL
+		answers.add_child(button)
+		_answers[answer] = Ui.label("")
+		answers.add_child(_answers[answer])
 	_order.add_child(answers)
+	_facts = Ui.paragraph("", MODAL_WIDTH, &"SmallLabel")
+	_order.add_child(_facts)
 
 
 func _build_report() -> void:
 	_report = Ui.panel(self, Control.PRESET_CENTER)
+	_report.add_theme_constant_override("separation", 12)
 	_report_title = Ui.label("", &"TitleLabel")
 	_report.add_child(_report_title)
-	_report_note = Ui.paragraph("", 640.0)
+	_report_note = Ui.paragraph("", MODAL_WIDTH, &"QuietLabel")
 	_report.add_child(_report_note)
 	var losses := HBoxContainer.new()
 	losses.add_child(Ui.button("Fewer", _change_losses.bind(-1)))
@@ -480,14 +607,17 @@ func _build_report() -> void:
 	_report.add_child(losses)
 	_two_runners = Ui.button("Send two Runners", _show_report)
 	_two_runners.toggle_mode = true
+	_two_runners.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_report.add_child(_two_runners)
-	var claims := HFlowContainer.new()
+	var claims := VBoxContainer.new()
+	claims.add_theme_constant_override("separation", 4)
 	for claim in CLAIMS:
 		var button := Ui.button(WarText.CLAIMS[claim], _send_report.bind(claim))
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_report_buttons[claim] = button
 		claims.add_child(button)
 	_report.add_child(claims)
-	_report.add_child(Ui.button("Not now", close_report))
+	_report.add_child(Ui.button("Not now", close_report, &"FlatButton"))
 
 
 func _links() -> String:

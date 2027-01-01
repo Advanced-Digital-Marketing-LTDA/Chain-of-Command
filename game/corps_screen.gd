@@ -2,13 +2,12 @@ class_name CorpsScreen
 extends CanvasLayer
 ## What a Corps General knows and decides. They see only what their Division Generals write.
 
-const SIDE_WIDTH := 520.0
-const TOP_BAR := 60.0
-const BOTTOM_BAR := 44.0
 ## The number of the picture that the map draws, which no other map has.
 const MAP := 3
 ## The map shows this much around the divisions when it opens, in metres.
 const AROUND := 9000.0
+## What the strip above the map and the bar below it take, in pixels.
+const AROUND_THE_MAP := 130.0
 const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
@@ -21,26 +20,32 @@ const PROMPTS: Dictionary[String, String] = {
 	RELIEVE: "Click the division whose line the %s should take over. That one fills up behind the front, and comes back later. Esc cancels.",
 	WAIT: "Click the division behind which the %s should wait as a reserve, or its own sign. Its line is open then. Esc cancels.",
 }
+## The newest Reports of the whole corps that can be read.
+const MOST_REPORTS := 40
 ## A click this close to a Strategic Point picks it, in pixels.
 const CLOSE_ENOUGH := 24.0
 
 var _war: WarSession
 var _map: CorpsMap
-var _map_place: PanelContainer
+var _desk: Desk
 var _title: Label
+var _leader: Label
+var _order_from: Label
 var _order: Label
-var _rules: Label
+var _standing: Label
+## How each division is, in a line or two.
+var _divisions: VBoxContainer
 var _army: Label
 var _ask: Button
 var _choices: HFlowContainer
 var _name: Label
 var _last: Label
 var _told: Label
-var _lines: HFlowContainer
+var _lines: GridContainer
 var _tasks: Dictionary[String, Button] = {}
 var _remove: Button
 ## Asks once more before a general is removed.
-var _sure: HBoxContainer
+var _sure: VBoxContainer
 var _prompt: Label
 var _reports: VBoxContainer
 var _chosen := -1
@@ -49,88 +54,79 @@ var _shown := {}
 
 
 func _ready() -> void:
-	Ui.background(self)
-	var margin := MarginContainer.new()
-	add_child(margin)
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	margin.add_theme_constant_override("margin_top", int(TOP_BAR) + 12)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 20)
-	margin.add_child(columns)
-	columns.add_child(_build_the_map())
-	columns.add_child(_build_the_side())
-
-
-func _build_the_map() -> VBoxContainer:
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var top := HBoxContainer.new()
-	_title = Ui.label("", &"TitleLabel")
-	top.add_child(_title)
-	top.add_child(Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible))
-	left.add_child(top)
-	_order = Ui.paragraph("", 0.0)
-	left.add_child(_order)
-	_rules = Ui.paragraph(RULES, 0.0, &"QuietLabel")
-	_rules.hide()
-	left.add_child(_rules)
-	_map_place = PanelContainer.new()
-	_map_place.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(_map_place)
-	var below := Control.new()
-	below.custom_minimum_size.y = BOTTOM_BAR
-	left.add_child(below)
-	return left
-
-
-func _build_the_side() -> VBoxContainer:
-	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = SIDE_WIDTH
+	_desk = Desk.new(self)
+	_build_the_top(_desk.top)
+	_build_the_chosen(_desk.add_tab(Desk.ORDERS))
+	_reports = _desk.add_tab(Desk.REPORTS)
+	var overview := _desk.add_tab(Desk.OVERVIEW)
+	_divisions = VBoxContainer.new()
+	overview.add_child(_divisions)
+	Ui.section(overview, "Rules").add_child(Ui.paragraph(RULES, Desk.TEXT_WIDTH, &"QuietLabel"))
+	var request := HBoxContainer.new()
 	_ask = Ui.button("Ask the army for a division", func() -> void: _war.corps_asks_for_a_division())
 	_ask.tooltip_text = "The General of the Army lends you a division of the army's reserve, or says why not."
-	side.add_child(_ask)
-	_army = Ui.paragraph("", SIDE_WIDTH)
-	side.add_child(_army)
+	request.add_child(_ask)
+	_army = Ui.paragraph("", 0.0, &"QuietLabel")
+	_army.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_army.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	request.add_child(_army)
+	_desk.bottom.add_child(request)
+
+
+func _build_the_top(top: HBoxContainer) -> void:
+	var who := VBoxContainer.new()
+	who.add_theme_constant_override("separation", 2)
+	_title = Ui.label("", &"TitleLabel")
+	who.add_child(_title)
+	_leader = Ui.label("", &"SmallLabel")
+	who.add_child(_leader)
+	top.add_child(who)
+	var order := VBoxContainer.new()
+	order.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	order.add_theme_constant_override("separation", 2)
+	_order_from = Ui.label("", &"SmallLabel")
+	order.add_child(_order_from)
+	_order = Ui.paragraph("", 0.0)
+	order.add_child(_order)
+	top.add_child(order)
+	_standing = Ui.label("")
+	_standing.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(_standing)
+
+
+func _build_the_chosen(stack: VBoxContainer) -> void:
 	_choices = HFlowContainer.new()
-	side.add_child(_choices)
-	_name = Ui.paragraph("", SIDE_WIDTH, &"TitleLabel")
-	side.add_child(_name)
-	_last = Ui.paragraph("", SIDE_WIDTH)
-	side.add_child(_last)
-	_told = Ui.paragraph("", SIDE_WIDTH)
-	side.add_child(_told)
-	_lines = HFlowContainer.new()
-	side.add_child(_lines)
-	var tasks := HFlowContainer.new()
+	stack.add_child(_choices)
+	_name = Ui.paragraph("", Desk.TEXT_WIDTH, &"TitleLabel")
+	stack.add_child(_name)
+	_last = Ui.paragraph("", Desk.TEXT_WIDTH)
+	stack.add_child(_last)
+	_told = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
+	stack.add_child(_told)
+	_lines = GridContainer.new()
+	_lines.columns = 2
+	Ui.section(stack, "Hold a line (H, then its number)").add_child(_lines)
+	var other := Ui.section(stack, "Or send it somewhere")
 	for task: Array in [[ATTACK, "Attack", "A"], [RELIEVE, "Take over a line", "R"], [WAIT, "Wait in reserve", "W"]]:
-		var button := Ui.button(task[1], pick_for.bind(task[0]))
-		button.tooltip_text = "Key %s" % task[2]
+		var button := Ui.tagged(task[1], task[2], pick_for.bind(task[0]), &"TaggedChoice")
 		button.toggle_mode = true
 		_tasks[task[0]] = button
-		tasks.add_child(button)
-	side.add_child(tasks)
-	_remove = Ui.button("Remove the general", _ask_to_remove.bind(true))
-	_remove.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	side.add_child(_remove)
-	_sure = HBoxContainer.new()
+		other.add_child(button)
+	var general := Ui.section(stack, "Its general")
+	_remove = Ui.button("Remove the general", _ask_to_remove.bind(true), &"DangerButton")
+	general.add_child(_remove)
+	_sure = VBoxContainer.new()
 	_sure.add_child(Ui.label("The others will fear you more."))
-	_sure.add_child(Ui.button("Remove them", _remove_the_general))
-	_sure.add_child(Ui.button("Keep them", _ask_to_remove.bind(false)))
-	side.add_child(_sure)
-	_prompt = Ui.paragraph("", SIDE_WIDTH)
-	_prompt.add_theme_color_override("font_color", CorpsMap.CHOSEN)
-	side.add_child(_prompt)
-	side.add_child(Ui.label("Reports", &"TitleLabel"))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side.add_child(scroll)
-	_reports = VBoxContainer.new()
-	_reports.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_reports)
-	return side
+	var answers := HBoxContainer.new()
+	answers.add_child(Ui.button("Remove them", _remove_the_general, &"DangerButton"))
+	answers.add_child(Ui.button("Keep them", _ask_to_remove.bind(false)))
+	Ui.share(answers)
+	_sure.add_child(answers)
+	general.add_child(_sure)
+
+
+func show_the_next_tab() -> void:
+	_desk.show_the_next_tab()
 
 
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
@@ -141,7 +137,8 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map = CorpsMap.new(walk, MAP)
 	_map.can_be_moved = true
 	_map.picked.connect(pick)
-	_map_place.add_child(_map)
+	_prompt = _desk.show_map(_map)
+	_desk.forget_the_news()
 	var corps := war.corps()
 	_chosen = corps.divisions[0].number
 	_show_all_of(corps)
@@ -155,7 +152,7 @@ func _show_all_of(corps: Dictionary) -> void:
 		around = around.expand(Vector2(point.at))
 	around = around.grow(AROUND)
 	_map.middle = around.get_center()
-	var room := get_viewport().get_visible_rect().size - Vector2(SIDE_WIDTH + 52.0, TOP_BAR + 200.0)
+	var room := get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP)
 	_map.metres = maxf(around.size.x / room.x, around.size.y / room.y)
 
 
@@ -168,18 +165,19 @@ func show_war() -> void:
 	_show_the_army(corps)
 	_offer_the_divisions(corps)
 	_show_the_chosen()
+	_show_every_division()
 
 
 func _show_the_army(corps: Dictionary) -> void:
-	_title.text = "%s, %s. Standing %d" % [corps.name, corps.general.name, corps.standing]
-	var lines: PackedStringArray = []
-	if corps.order:
-		lines.append("Order from %s: %s" % [corps.army.name, WarText.for_the_corps(corps.order)])
-	else:
-		lines.append("%s writes the first Order this evening." % corps.army.name)
+	_title.text = corps.name
+	_leader.text = corps.general.name
+	_standing.text = "Standing %d" % corps.standing
+	_standing.tooltip_text = "With %s. Below 25 you lose the corps." % corps.army.name
+	_order_from.visible = not corps.order.is_empty()
+	_order_from.text = "Order from %s" % corps.army.name
+	_order.text = WarText.for_the_corps(corps.order) if corps.order else "%s writes the first Order this evening." % corps.army.name
 	if corps.judged:
-		lines.append("The last one. " + WarText.judged(corps.judged))
-	_order.text = "\n".join(lines)
+		_order.text += "\nThe last one. " + WarText.judged(corps.judged)
 	_ask.disabled = corps.waits_for_an_answer
 	_army.text = "%s has to answer your request." % corps.army.name if corps.waits_for_an_answer else WarText.army_answer(corps)
 	_army.visible = _army.text != ""
@@ -189,7 +187,7 @@ func _offer_the_divisions(corps: Dictionary) -> void:
 	_clear(_choices)
 	for number: int in corps.divisions.size():
 		var division: Dictionary = corps.divisions[number]
-		var button := Ui.button(division.name, choose.bind(number))
+		var button := Ui.button(division.name, choose.bind(number), &"ChoiceButton")
 		button.toggle_mode = true
 		button.button_pressed = division.number == _chosen
 		_choices.add_child(button)
@@ -223,20 +221,31 @@ func _show_the_chosen() -> void:
 	if division.told:
 		_told.text = "Your last Order, %s: %s." % [WarText.clock(division.told.written_at), WarText.goal(division.told)]
 	_clear(_lines)
-	_lines.add_child(Ui.label("Hold", &"QuietLabel"))
 	for number: int in division.lines.size():
-		var line := Ui.button(division.lines[number].name.trim_prefix("the ").replace("line", "").capitalize(), _hold.bind(number))
-		line.tooltip_text = "Hold this line. Key H, then %d." % (number + 1)
-		_lines.add_child(line)
+		var title: String = division.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
+		_lines.add_child(Ui.tagged(title, str(number + 1), _hold.bind(number)))
+	Ui.share(_lines)
 	for task in _tasks:
 		_tasks[task].set_pressed_no_signal(task == _picking)
 	_tasks[RELIEVE].disabled = _shown.divisions.size() < 2
+
+## The last word of every division, and what all of them have written, the newest first.
+func _show_every_division() -> void:
+	_clear(_divisions)
+	var all: Array[Dictionary] = []
+	for division: Dictionary in _shown.divisions:
+		for report: Dictionary in division.reports:
+			all.append({"from": division.name, "report": report})
+		_divisions.add_child(Ui.label(division.name, &"TitleLabel"))
+		var last := WarText.of_a_division(division.reports[-1]) if division.reports else "No Report yet."
+		_divisions.add_child(Ui.paragraph(last, Desk.TEXT_WIDTH, &"QuietLabel"))
+	_desk.count_the_news(Desk.REPORTS, all.size())
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.report.arrived_at > b.report.arrived_at)
 	_clear(_reports)
-	var reports: Array = division.reports.duplicate()
-	reports.reverse()
-	for report: Dictionary in reports:
-		var text := "%s, %s. %s" % [WarText.date(report.written_at), WarText.clock(report.written_at), WarText.of_a_division(report)]
-		_reports.add_child(Ui.paragraph(text, 0.0))
+	for one: Dictionary in all.slice(0, MOST_REPORTS):
+		var written: int = one.report.written_at
+		_reports.add_child(Ui.label("%s, %s at %s" % [one.from, WarText.date(written), WarText.clock(written)], &"SmallLabel"))
+		_reports.add_child(Ui.paragraph(WarText.of_a_division(one.report), Desk.TEXT_WIDTH))
 
 
 ## A number key picks a line to hold after H, and a division otherwise.
@@ -251,6 +260,7 @@ func press_number(number: int) -> void:
 func choose(number: int) -> void:
 	if number >= _shown.divisions.size():
 		return
+	_desk.show_tab(Desk.ORDERS)
 	_chosen = _shown.divisions[number].number
 	pick_for("")
 
@@ -258,7 +268,7 @@ func choose(number: int) -> void:
 ## The next click on the map is for this, or for nothing but choosing a division.
 func pick_for(task: String) -> void:
 	_picking = "" if task == _picking else task
-	_prompt.visible = _picking != ""
+	_desk.show_prompt(_picking != "")
 	if _shown:
 		if _picking:
 			_prompt.text = PROMPTS[_picking] % _division().name
@@ -271,6 +281,7 @@ func pick(at: Vector2) -> void:
 	var there := _map.division_at(at)
 	match _picking:
 		"" when there >= 0:
+			_desk.show_tab(Desk.ORDERS)
 			_chosen = there
 		ATTACK:
 			var point := _point_at(at)
@@ -311,3 +322,8 @@ func _ask_to_remove(asks: bool) -> void:
 func _remove_the_general() -> void:
 	_war.corps_removes(_chosen)
 	_ask_to_remove(false)
+
+
+## How far down the map begins.
+func map_from() -> float:
+	return _desk.map_from()

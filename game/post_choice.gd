@@ -5,14 +5,17 @@ extends CanvasLayer
 signal chosen(post: String, reloads: bool, division: int, in_the_main_line: bool)
 signal walks
 
-const TEXT_WIDTH := 1200.0
-const GAP := 24
+const DIVISION_WIDTH := 400.0
+const POST_WIDTH := 200.0
+const TEXT_WIDTH := 560.0
+const GAP := 48
+## From the top down, as the chain of command goes: the Post, its name, its military sign and what it is like.
 const POSTS: Array[Array] = [
-	["soldier", "Soldier", "Fight in first person as one man of a squad. Your Squad Leader gives you Orders and jobs. Run from the enemy alone, and your own side shouts, then shoots."],
-	["squad_leader", "Squad Leader", "Fight in first person with a Finnish M/27 rifle, and lead one squad. The Platoon Leader shouts your Orders, or sends a Runner."],
-	["platoon_leader", "Platoon Leader", "Lead 38 men anywhere on the Isthmus. Obey the Order you were given, improvise, or refuse. You can switch between the Posts at any time."],
-	["corps_general", "Corps General", "Command the divisions of a corps from the map, and see only what their generals write. They can be wrong, refuse or lie. The General of the Army commands you."],
-	["general", "Division General", "Command three regiments and their guns from the map. You see only Reports, which can be late, wrong or lost. You can take over any other division at any time."],
+	["corps_general", "Corps General", "XXX", "Command the divisions of a corps from the map. You know only what their generals write, and they can be wrong, refuse or lie."],
+	["general", "Division General", "XX", "Command three regiments and their guns from the map. Reports can be late, wrong or lost."],
+	["platoon_leader", "Platoon Leader", "•••", "Lead 38 men anywhere on the Isthmus. Obey your Order, improvise, or refuse."],
+	["squad_leader", "Squad Leader", "•", "Fight in first person with an M/27 rifle, and lead one squad."],
+	["soldier", "Soldier", "", "Fight in first person as one man of a squad. Run from the enemy alone, and your own side shouts, then shoots."],
 ]
 
 var _divisions := WarSession.divisions()
@@ -24,49 +27,81 @@ var _covers: Button
 var _holds: Button
 ## What only a division under a corps has.
 var _corps: Button
-var _places := HBoxContainer.new()
 var _reloads := CheckBox.new()
 
 
 func _ready() -> void:
 	Ui.background(self)
-	var stack := Ui.panel(self, Control.PRESET_CENTER)
-	stack.add_child(Ui.label("The Karelian Isthmus, 30 November 1939", &"TitleLabel"))
-	stack.add_child(Ui.paragraph("The Soviets cross the border this morning. Between it and the main line, covering groups delay them. Choose your division, and then your Post.", TEXT_WIDTH))
-	var row := HBoxContainer.new()
+	var middle := CenterContainer.new()
+	add_child(middle)
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	middle.offset_top = Ui.BAR
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 32)
+	middle.add_child(stack)
+	var heading := VBoxContainer.new()
+	heading.add_child(Ui.label("The Karelian Isthmus, 30 November 1939", &"BigLabel"))
+	heading.add_child(Ui.label("The Soviets cross the border this morning. Between it and the main line, covering groups delay them.", &"QuietLabel"))
+	stack.add_child(heading)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", GAP)
+	stack.add_child(columns)
+	columns.add_child(_build_the_divisions())
+	columns.add_child(_build_the_posts())
+	choose_division(0)
+
+
+func _build_the_divisions() -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.custom_minimum_size.x = DIVISION_WIDTH
+	made.add_child(Ui.label("Your division", &"TitleLabel"))
+	var grid := GridContainer.new()
+	grid.columns = 2
 	for number in _divisions.size():
-		var button := Ui.button(_divisions[number].name, choose_division.bind(number))
+		var button := Ui.button(_divisions[number].name, choose_division.bind(number), &"ChoiceButton")
 		button.toggle_mode = true
 		_choices.append(button)
-		row.add_child(button)
-	stack.add_child(row)
-	_generals = Ui.paragraph("", TEXT_WIDTH, &"QuietLabel")
-	stack.add_child(_generals)
-	_covers = Ui.button("", _stand_in_the_main_line.bind(false))
-	_holds = Ui.button("In the main line", _stand_in_the_main_line.bind(true))
+		grid.add_child(button)
+	Ui.share(grid)
+	made.add_child(grid)
+	_generals = Ui.paragraph("", DIVISION_WIDTH, &"QuietLabel")
+	# The longest text, so that nothing jumps when another division is chosen.
+	_generals.custom_minimum_size.y = 110.0
+	made.add_child(_generals)
+	var place := Ui.section(made, "Where you stand")
+	_covers = Ui.button("", _stand_in_the_main_line.bind(false), &"ChoiceButton")
+	_holds = Ui.button("In the main line", _stand_in_the_main_line.bind(true), &"ChoiceButton")
 	for button: Button in [_covers, _holds]:
 		button.toggle_mode = true
-		_places.add_child(button)
-	stack.add_child(_places)
+		place.add_child(button)
+	return made
+
+
+func _build_the_posts() -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.add_child(Ui.label("Take a Post to begin", &"TitleLabel"))
 	var posts := GridContainer.new()
 	posts.columns = 2
-	posts.add_theme_constant_override("h_separation", GAP)
+	posts.add_theme_constant_override("h_separation", 16)
+	posts.add_theme_constant_override("v_separation", 12)
 	for post in POSTS:
-		var one := VBoxContainer.new()
-		var button := Ui.button(post[1], _choose.bind(post[0]))
+		var button := Ui.tagged(post[1], post[2], _choose.bind(post[0]))
+		button.custom_minimum_size.x = POST_WIDTH
 		if post[0] == "corps_general":
 			_corps = button
-		one.add_child(button)
-		one.add_child(Ui.paragraph(post[2], (TEXT_WIDTH - GAP) / 2.0, &"QuietLabel"))
-		posts.add_child(one)
-	stack.add_child(posts)
-	stack.add_child(Ui.button("Walk the Isthmus", walks.emit))
-	stack.add_child(Ui.paragraph("Ski over the whole Karelian Isthmus of 1939, from the Gulf of Finland to Lake Ladoga, without a war.", TEXT_WIDTH, &"QuietLabel"))
-	_reloads.text = "Allow free reloading"
+		posts.add_child(button)
+		posts.add_child(Ui.paragraph(post[3], TEXT_WIDTH, &"QuietLabel"))
+	made.add_child(posts)
+	made.add_child(Ui.label("You can change to any other Post at any time.", &"SmallLabel"))
+	var rest := Ui.section(made, "Death is permanent: whoever falls goes on as the nearest leader at their level, from zero.")
+	_reloads.text = "Allow free reloading instead"
 	_reloads.focus_mode = Control.FOCUS_NONE
-	stack.add_child(_reloads)
-	stack.add_child(Ui.paragraph("Without it, death is permanent: when you fall or lose your Post, you go on as the nearest leader at your level, from zero, and you can't go back to an earlier save.", TEXT_WIDTH, &"QuietLabel"))
-	choose_division(0)
+	rest.add_child(_reloads)
+	var walk := Ui.section(made, "Or ski over the whole Isthmus of 1939, without a war.")
+	var button := Ui.button("Walk the Isthmus", walks.emit)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	walk.add_child(button)
+	return made
 
 
 func choose_division(number: int) -> void:

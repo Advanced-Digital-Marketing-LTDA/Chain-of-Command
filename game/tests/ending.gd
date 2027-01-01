@@ -30,6 +30,7 @@ func play() -> void:
 
 func _check_the_question(war: WarSession) -> void:
 	var division := war.division()
+	await press_button("Overview")
 	await press_button("Surrender")
 	check(reads(game._general.COSTS_THE_DIVISION), "whoever wants to surrender hears what it costs")
 	await press_button("Fight on")

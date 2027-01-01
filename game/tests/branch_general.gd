@@ -82,6 +82,7 @@ func play() -> void:
 	check(order.task == "patrol" and Vector2(order.to).distance_to(QUIET) < 10.0, "a Patrol is sent to the place that was clicked")
 	await fast_forward_until(func() -> bool: return _arrived().any(_is_from_a_patrol))
 	await frames(2)
+	await press_button("Reports")
 	check(reads(WarText.CLAIMS["patrol_saw_nobody"]), "the Patrol's Report is read")
 
 	await fast_forward_until(func() -> bool: return _arrived().any(_is_news))
@@ -110,7 +111,7 @@ func play() -> void:
 	check(war.unit_truths().size() == 9, "the truth comes out at the end of the day")
 	var is_told := func(truth: Dictionary) -> bool: return shows([truth.losses, truth.standing], game._day_end)
 	check(war.unit_truths().all(is_told), "the day ends with what has really become of the units")
-	var panel: Control = game.get_node("DayEnd").get_child(0)
+	var panel: Control = game._day_end._panel
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "it all fits on the screen")
 	check(is_on_screen("On to 18 December"), "the choices are on the screen")
 	var fear: int = war.relations().fear
@@ -123,12 +124,13 @@ func play() -> void:
 	check(war.ending() == "" and war.relations().fear == fear and _shows_the_relations(war), "the next day remembers the Fear")
 	check(posmod(war.unix_time(), 86400) == 0 and reads(WarText.short_date(war.unix_time())) and reads(WarText.clock(war.unix_time())), "it begins at midnight")
 	check(war.strategic_points() == points, "whoever held a Strategic Point still does")
-	check(shows([war.arrived().shells], game._general._relations), "the shells that came are shown")
+	await press_button("Overview")
+	check(shows([war.arrived().shells], game._general._staff), "the shells that came are shown")
 	var held: Vector2i = war.supply_points().finns
-	check(shows([held.x, held.y, roundi(100.0 * held.x / held.y)], game._general._relations), "the share of the supplies that gets through is shown")
-	check(shows([war.general_skill()], game._general._relations), "the General's own skill is shown")
+	check(shows([held.x, held.y, roundi(100.0 * held.x / held.y)], game._general._staff), "the share of the supplies that gets through is shown")
+	check(shows([war.general_skill()], game._general._staff), "the General's own skill is shown")
 	var nights: Vector2i = war.nights_held()
-	check(shows([nights.x, nights.y], game._general._relations), "the nights that the Finns have held on are shown")
+	check(shows([nights.x, nights.y], game._general._staff), "the nights that the Finns have held on are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	check(war.sector_truth().all_losses >= fallen, "the battle goes on")
 	await press_button("Start a new war")
@@ -139,6 +141,7 @@ func play() -> void:
 	await press_key(KEY_1 + asks as Key)
 	await press_button(WarText.RADIO_HELP[war.units()[asks].radio_needs])
 	check(not _needs_a_radio(war.units()[asks]), "a company that asks for a radio gets what it needs")
+	await press_button("Overview")
 	await press_button("Surrender")
 	check(war.ending() == "" and game._general._sure.visible, "the game asks before it gives up")
 	await press_button("Fight on")

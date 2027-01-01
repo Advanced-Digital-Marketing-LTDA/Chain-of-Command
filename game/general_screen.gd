@@ -1,6 +1,8 @@
 class_name GeneralScreen
 extends CanvasLayer
 ## What the Branch General or a Division General knows and decides. It never shows the truth, only Reports.
+## At the top stands who they are and what they were ordered, on the right whoever the next Order goes to, the
+## Reports or the whole division, and below the map what the division as a whole can do.
 
 signal surrendered
 ## The player wants to lead this platoon, or this squad of it, in person.
@@ -8,10 +10,6 @@ signal taken(post: String, platoon: Vector2i, squad: int)
 ## The player wants to be the general of another division.
 signal goes_over(division: int)
 
-const SIDE_WIDTH := 500.0
-const TOP_BAR := 60.0
-## Left free below the map for what the bottom of the screen tells about the whole front.
-const BOTTOM_BAR := 44.0
 const RULES := "Hold Summa and the Lähde road junction for five nights in a row to win, or take the Soviet guns and supply road. Ringed flags show who held these at midnight. The rest of the map comes from Reports, and fades as they get old. Infantry digs in after two hours in one place. A higher skill gets your Orders out faster. The mouse wheel zooms the map, and dragging with the right button moves it."
 const RULES_OF_THE_ISTHMUS := "The generals above you order every evening which line to hold or what to attack. Obeying raises your Standing if it ends well. So does ignoring them if you turn out to be right, and it costs much more if you don't. Below 25 you lose your Post. Your division's front moves once most of its companies are at another line. Flags show who holds the Strategic Points, and the rest of the map comes from Reports. The mouse wheel zooms, and dragging with the right button moves the map."
 const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
@@ -66,14 +64,20 @@ const COSTS_THE_DIVISION := "Everyone in your division becomes a prisoner, and t
 
 var _war: WarSession
 var _map: SituationMap
+var _desk: Desk
 var _relations: Label
 var _weather: Label
+## What the Staff keeps count of.
+var _staff: Label
 var _rules: Label
-var _below: Control
-var _divisions: HBoxContainer
-var _division_buttons: HBoxContainer
+## The name of the division, which opens the list of all of them.
+var _division: Button
+var _divisions: DropDown
+## Who the player is there.
+var _leader: Label
 var _generals: Label
-## The last Order from above.
+## The last Order from above, and who wrote it when.
+var _order_from: Label
 var _from_above: Label
 var _groups: HBoxContainer
 ## What only those are for whom the general commands.
@@ -82,6 +86,7 @@ var _levels: Array[Button] = []
 var _level := Level.COMPANY
 var _choices: Array[Button] = []
 var _name: Label
+var _place: Label
 var _record: Label
 var _regard: Label
 var _orders: Label
@@ -95,12 +100,14 @@ var _punish: Array[Button] = []
 ## Who gets their supplies first, by priority.
 var _priorities: Dictionary[String, Button] = {}
 var _supply_row: HBoxContainer
+var _supplies: VBoxContainer
+var _of_its_commander: VBoxContainer
 var _surrender: Button
 ## What it costs to surrender.
 var _cost := Ui.label("")
 var _surrenders := Ui.button("", surrendered.emit)
 ## Asks once more before the battle is given up.
-var _sure: HBoxContainer
+var _sure: VBoxContainer
 var _reports: ReportList
 var _reports_shown := -1
 ## When the Supply Report that is shown was written.
@@ -132,95 +139,117 @@ var _works_of := -1
 
 
 func _ready() -> void:
-	Ui.background(self)
-
-	var margin := MarginContainer.new()
-	add_child(margin)
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	margin.add_theme_constant_override("margin_top", int(TOP_BAR) + 12)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 20)
-	margin.add_child(columns)
-
+	_desk = Desk.new(self)
+	_build_the_top(_desk.top)
 	_map = SituationMap.new()
-	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map.mark_pressed.connect(_choose_mark)
 	_map.place_pressed.connect(_pick)
-	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_build_divisions(left)
-	left.add_child(_map)
-	_weather = Ui.paragraph("", 0.0)
-	left.add_child(_weather)
-	_relations = Ui.paragraph("", 0.0)
-	left.add_child(_relations)
-	_rules = Ui.paragraph("", 0.0, &"QuietLabel")
-	left.add_child(_rules)
-	_build_surrender(left)
-	_below = Control.new()
-	_below.custom_minimum_size.y = BOTTOM_BAR
-	left.add_child(_below)
-	columns.add_child(left)
-	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = SIDE_WIDTH
-	columns.add_child(side)
-	_build_unit(side)
-	side.add_child(Ui.label("Reports", &"TitleLabel"))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side.add_child(scroll)
-	_reports = ReportList.new(SIDE_WIDTH - 30.0)
-	scroll.add_child(_reports)
+	_prompt = _desk.show_map(_map)
+	_build_support(_desk.bottom)
+	_build_unit(_desk.add_tab(Desk.ORDERS))
+	_reports = ReportList.new(Desk.TEXT_WIDTH)
+	_desk.add_tab(Desk.REPORTS).add_child(_reports)
+	_build_overview(_desk.add_tab(Desk.OVERVIEW))
+	_divisions = DropDown.new(_division)
+	add_child(_divisions)
 
 
-## A button for each division, and the generals of both sides at the chosen one.
-func _build_divisions(left: VBoxContainer) -> void:
-	_divisions = HBoxContainer.new()
-	_divisions.add_child(Ui.label("Division"))
-	_division_buttons = HBoxContainer.new()
-	_divisions.add_child(_division_buttons)
-	var rules := Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible)
-	rules.tooltip_text = "Shows or hides how the generals above you judge you."
-	_divisions.add_child(rules)
-	left.add_child(_divisions)
-	_generals = Ui.paragraph("", 0.0)
-	left.add_child(_generals)
+func _build_the_top(top: HBoxContainer) -> void:
+	var who := VBoxContainer.new()
+	who.add_theme_constant_override("separation", 2)
+	_division = Button.new()
+	_division.focus_mode = Control.FOCUS_NONE
+	_division.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_division.tooltip_text = "Become the general of another division."
+	who.add_child(_division)
+	_leader = Ui.label("", &"SmallLabel")
+	who.add_child(_leader)
+	top.add_child(who)
+	var order := VBoxContainer.new()
+	order.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	order.add_theme_constant_override("separation", 2)
+	_order_from = Ui.label("", &"SmallLabel")
+	order.add_child(_order_from)
 	_from_above = Ui.paragraph("", 0.0)
-	left.add_child(_from_above)
+	order.add_child(_from_above)
+	top.add_child(order)
+	_relations = Ui.label("")
+	_relations.mouse_filter = Control.MOUSE_FILTER_STOP
+	_relations.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(_relations)
+
+
+## What the whole division can do at a place on the map.
+func _build_support(bottom: VBoxContainer) -> void:
+	_air = Ui.paragraph("", 0.0, &"SmallLabel")
+	bottom.add_child(_air)
+	var row := HFlowContainer.new()
+	bottom.add_child(row)
+	_add_place_button(row, GUNS, "", "G")
+	_add_place_button(row, FORT, "", "F")
+	for mission: String in WarText.AIR_MISSIONS:
+		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
+		_place_buttons[mission].tooltip_text = "Ask the air force for aircraft."
+	_add_place_button(row, BURN, "Burn a village", "B")
+	_add_place_button(row, BUNKER, "Build a bunker", "K")
+	_add_place_button(row, MEND, "Repair", "M")
+	_relief = Ui.tagged("", "R", func() -> void: _war.ask_for_relief())
+	row.add_child(_relief)
+	for task in FOR_THE_DIVISION:
+		if task != GUNS:
+			_for_the_isthmus.append(_place_buttons[task])
+	_for_the_isthmus.append_array([_relief, _air])
+
+
+func _build_overview(stack: VBoxContainer) -> void:
+	_generals = Ui.paragraph("", Desk.TEXT_WIDTH)
+	stack.add_child(_generals)
+	_weather = Ui.paragraph("", Desk.TEXT_WIDTH)
+	Ui.section(stack, "Weather").add_child(_weather)
+	_staff = Ui.paragraph("", Desk.TEXT_WIDTH)
+	Ui.section(stack, "Supplies and skill").add_child(_staff)
+	var rules := Ui.section(stack, "How you win and how you are judged")
+	rules.add_child(Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible))
+	_rules = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
+	rules.add_child(_rules)
+	_build_surrender(Ui.section(stack, "Giving up"))
 
 
 ## Divisions come during the war, and get other names and generals.
 func name_the_generals() -> void:
-	for old in _division_buttons.get_children():
-		_division_buttons.remove_child(old)
+	var list := _divisions.stack
+	for old in list.get_children():
+		list.remove_child(old)
 		old.queue_free()
 	var all := _war.divisions_now()
 	for number in all.size():
 		var division := all[number]
-		var button := Ui.button(division.name.trim_suffix(" Division"), goes_over.emit.bind(number))
+		var button := Ui.button(division.name, goes_over.emit.bind(number))
 		button.toggle_mode = true
 		button.tooltip_text = "Take over from %s." % WarText.commander(division.general)
-		_division_buttons.add_child(button)
+		_divisions.offer(button)
 	if WarText.is_the_isthmus:
-		_generals.text = _who_leads(_war.own_forces())
+		var forces := _war.own_forces()
+		_generals.text = _who_leads(forces)
+		_division.text = all[_war.division()].name
+		_leader.text = "%s, skill %d%%" % [forces.general.name, forces.general.skill]
 	_offer_the_groups()
 
 
-func _build_surrender(left: VBoxContainer) -> void:
-	_surrender = Ui.button("Surrender", _ask_to_surrender.bind(true))
-	_surrender.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	left.add_child(_surrender)
-	_sure = HBoxContainer.new()
+func _build_surrender(stack: VBoxContainer) -> void:
+	_surrender = Ui.button("Surrender", _ask_to_surrender.bind(true), &"DangerButton")
+	stack.add_child(_surrender)
+	_sure = VBoxContainer.new()
 	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cost.custom_minimum_size.x = Desk.TEXT_WIDTH
 	_sure.add_child(_cost)
-	_sure.add_child(_surrenders)
-	_sure.add_child(Ui.button("Fight on", _ask_to_surrender.bind(false)))
-	left.add_child(_sure)
+	_surrenders.theme_type_variation = &"DangerButton"
+	var answers := HBoxContainer.new()
+	answers.add_child(_surrenders)
+	answers.add_child(Ui.button("Fight on", _ask_to_surrender.bind(false)))
+	Ui.share(answers)
+	_sure.add_child(answers)
+	stack.add_child(_sure)
 
 
 func _ask_to_surrender(asks: bool) -> void:
@@ -230,117 +259,124 @@ func _ask_to_surrender(asks: bool) -> void:
 	_sure.visible = asks
 
 
-func _build_unit(side: VBoxContainer) -> void:
-	var levels := HBoxContainer.new()
-	for level in LEVELS.size():
-		var button := Ui.button(LEVELS[level], show_level.bind(level))
-		button.toggle_mode = true
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_levels.append(button)
-		levels.add_child(button)
-	side.add_child(levels)
-	_groups = HBoxContainer.new()
-	side.add_child(_groups)
-	var choices := HFlowContainer.new()
-	for number in MOST_CHOICES:
-		var choice := Ui.button("%d" % (number + 1), choose.bind(number))
-		choice.toggle_mode = true
-		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_choices.append(choice)
-		choices.add_child(choice)
-	side.add_child(choices)
-	_name = Ui.paragraph("", SIDE_WIDTH, &"TitleLabel")
-	side.add_child(_name)
-	_record = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
-	side.add_child(_record)
-	_strength = Ui.paragraph("", SIDE_WIDTH)
-	side.add_child(_strength)
-	_regard = Ui.paragraph("", SIDE_WIDTH)
-	side.add_child(_regard)
-	_covers = Ui.paragraph("It delays the Soviets from line to line, until you order it somewhere else.", SIDE_WIDTH)
-	side.add_child(_covers)
-	var tasks := HBoxContainer.new()
+func _build_unit(stack: VBoxContainer) -> void:
+	_build_the_choice(stack)
+	_name = Ui.paragraph("", Desk.TEXT_WIDTH, &"TitleLabel")
+	stack.add_child(_name)
+	_place = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
+	stack.add_child(_place)
+	_strength = Ui.paragraph("", Desk.TEXT_WIDTH)
+	stack.add_child(_strength)
+	_covers = Ui.paragraph("It delays the Soviets from line to line, until you order it somewhere else.", Desk.TEXT_WIDTH)
+	stack.add_child(_covers)
+	var tasks := GridContainer.new()
+	tasks.columns = 2
 	for task in PLACE_TASKS:
-		_add_place_button(tasks, task, WarText.UNIT_TASKS[task])
-	side.add_child(tasks)
-	var news := HBoxContainer.new()
-	_add_place_button(news, "patrol", WarText.UNIT_TASKS["patrol"])
-	news.add_child(Ui.button(WarText.UNIT_TASKS["send_report"], _demand_report))
-	side.add_child(news)
-	_for_a_company.append(_place_buttons["patrol"])
-	var support := HBoxContainer.new()
-	_engineers = Ui.button("", _send_engineers)
-	support.add_child(_engineers)
-	_radio = Ui.button("", _send_radio)
-	support.add_child(_radio)
-	_add_place_button(support, GUNS, "")
-	side.add_child(support)
-	var defenses := HBoxContainer.new()
-	_add_place_button(defenses, FORT, "")
-	_add_place_button(defenses, BURN, "Burn a village")
-	_add_place_button(defenses, BUNKER, "Build a bunker")
-	_add_place_button(defenses, MEND, "Repair")
-	side.add_child(defenses)
-	_relief = Ui.button("", func() -> void: _war.ask_for_relief())
-	side.add_child(_relief)
-	var air := HBoxContainer.new()
-	air.add_child(Ui.label("Aircraft:"))
-	for mission: String in WarText.AIR_MISSIONS:
-		_add_place_button(air, mission, WarText.AIR_MISSIONS[mission])
-	side.add_child(air)
-	_air = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
-	side.add_child(_air)
-	_for_the_isthmus = [defenses, _relief, air, _air]
+		_add_place_button(tasks, task, WarText.UNIT_TASKS[task], {"defend": "D", "attack": "A", "withdraw_to": "W"}[task])
+	_add_place_button(tasks, "patrol", WarText.UNIT_TASKS["patrol"], "P")
+	tasks.add_child(Ui.tagged(WarText.UNIT_TASKS["send_report"], "", _demand_report))
+	_engineers = Ui.tagged("", "", _send_engineers)
+	tasks.add_child(_engineers)
+	_radio = Ui.tagged("", "", _send_radio)
+	tasks.add_child(_radio)
+	Ui.share(tasks)
+	stack.add_child(tasks)
+	_orders = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
+	stack.add_child(_orders)
 	_supply_row = HBoxContainer.new()
 	for priority in WarText.PRIORITIES:
 		var button := Ui.button(WarText.PRIORITIES[priority], _prioritise.bind(priority))
 		button.toggle_mode = true
 		_priorities[priority] = button
 		_supply_row.add_child(button)
-	side.add_child(_supply_row)
-	_punish = [Ui.button("Remove commander", _remove_commander), Ui.button("Execute commander", _execute_commander)]
+	Ui.share(_supply_row)
+	_supplies = Ui.section(stack, "Supplies")
+	_supplies.add_child(_supply_row)
+	_build_its_commander(stack)
+	_build_the_leads(stack)
+	_for_a_company.append_array([_place, _place_buttons["patrol"], _engineers, _radio, _of_its_commander])
+
+
+## Who the next Order goes to: the level, the regiment, and the number of the unit in it.
+func _build_the_choice(stack: VBoxContainer) -> void:
+	var levels := HBoxContainer.new()
+	levels.add_theme_constant_override("separation", 2)
+	for level in LEVELS.size():
+		var button := Ui.with_a_sign(LEVELS[level], LEVEL_SIGNS[level], show_level.bind(level))
+		button.toggle_mode = true
+		button.tooltip_text = "Key F%d" % (level + 1)
+		_levels.append(button)
+		levels.add_child(button)
+	Ui.share(levels)
+	stack.add_child(levels)
+	_groups = HBoxContainer.new()
+	_groups.add_theme_constant_override("separation", 2)
+	stack.add_child(_groups)
+	var choices := HFlowContainer.new()
+	choices.add_theme_constant_override("h_separation", 2)
+	for number in MOST_CHOICES:
+		var choice := Ui.button("%d" % (number + 1), choose.bind(number), &"ChoiceButton")
+		choice.toggle_mode = true
+		_choices.append(choice)
+		choices.add_child(choice)
+	Ui.share(choices)
+	stack.add_child(choices)
+
+
+func _build_its_commander(stack: VBoxContainer) -> void:
+	_of_its_commander = Ui.section(stack, "Its commander")
+	_record = Ui.paragraph("", Desk.TEXT_WIDTH)
+	_of_its_commander.add_child(_record)
+	_regard = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
+	_of_its_commander.add_child(_regard)
+	_punish = [Ui.button("Remove commander", _remove_commander, &"DangerButton"), Ui.button("Execute commander", _execute_commander, &"DangerButton")]
 	var punish := HBoxContainer.new()
 	for button in _punish:
 		punish.add_child(button)
-	side.add_child(punish)
-	_for_a_company.append_array([_record, _regard, _engineers, _radio, punish])
-	_leads = VBoxContainer.new()
+	Ui.share(punish)
+	_of_its_commander.add_child(punish)
+
+
+func _build_the_leads(stack: VBoxContainer) -> void:
+	_leads = Ui.section(stack, "Lead it in person")
 	var as_leader := HBoxContainer.new()
 	_offer(as_leader, "Lead this platoon", "platoon_leader", 0)
-	for squad in SQUADS:
-		_offer(as_leader, "Squad %d" % (squad + 1), "squad_leader", squad)
 	_leads.add_child(as_leader)
-	var as_soldier := HBoxContainer.new()
-	as_soldier.add_child(Ui.label("Be a soldier in"))
-	for squad in SQUADS:
-		_offer(as_soldier, "Squad %d" % (squad + 1), "soldier", squad)
-	_leads.add_child(as_soldier)
-	side.add_child(_leads)
-	_prompt = Ui.paragraph("", SIDE_WIDTH)
-	_prompt.add_theme_color_override("font_color", SituationMap.CHOSEN)
-	side.add_child(_prompt)
-	_orders = Ui.paragraph("", SIDE_WIDTH)
-	side.add_child(_orders)
+	for row: Array in [["Lead one of its squads", "squad_leader"], ["Be a soldier in one of its squads", "soldier"]]:
+		_leads.add_child(Ui.label(row[0], &"SmallLabel"))
+		var squads := HBoxContainer.new()
+		for squad in SQUADS:
+			_offer(squads, "Squad %d" % (squad + 1), row[1], squad)
+		_leads.add_child(squads)
+	for row in _leads.get_children():
+		if row is HBoxContainer:
+			Ui.share(row)
 
 
-func _add_place_button(row: HBoxContainer, task: String, text: String) -> void:
-	var button := Ui.button(text, pick_a_place_for.bind(task))
+func _add_place_button(row: Container, task: String, text: String, key: String) -> void:
+	var button := Ui.tagged(text, key, pick_a_place_for.bind(task), &"TaggedChoice")
 	button.toggle_mode = true
 	_place_buttons[task] = button
 	row.add_child(button)
+
+
+func show_the_next_tab() -> void:
+	_desk.show_the_next_tab()
 
 
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_war = war
 	_reports_shown = -1
 	_reports.start_over()
+	_desk.forget_the_news()
 	_chosen = 0
 	_map.begin(walk)
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
-	_rules.visible = not WarText.is_the_isthmus
-	_below.visible = WarText.is_the_isthmus
-	_divisions.visible = WarText.is_the_isthmus
+	_rules.hide()
+	_division.visible = WarText.is_the_isthmus
+	_leader.visible = WarText.is_the_isthmus
 	_generals.visible = WarText.is_the_isthmus
+	_order_from.visible = WarText.is_the_isthmus
 	_from_above.visible = WarText.is_the_isthmus
 	for control in _for_the_isthmus:
 		control.visible = WarText.is_the_isthmus
@@ -352,7 +388,8 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 			for platoon: Vector2i in unit.platoons:
 				places.append(platoon)
 		_map.show_all_of(places, MAP_REACHES)
-	show_level(Level.COMPANY)
+	_level = Level.COMPANY
+	pick_a_place_for("")
 	_ask_to_surrender(false)
 
 
@@ -373,7 +410,7 @@ func _offer_the_groups() -> void:
 	var groups := WarText.groups()
 	_groups.visible = groups.size() > 1
 	for group in groups.size():
-		var button := Ui.button(groups[group].trim_prefix("Infantry Regiment ").trim_prefix("Group "), _choose_group.bind(group))
+		var button := Ui.button(groups[group].trim_prefix("Infantry Regiment ").trim_prefix("Group "), _choose_group.bind(group), &"ChoiceButton")
 		button.toggle_mode = true
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_groups.add_child(button)
@@ -403,6 +440,7 @@ func _covers_the_main_line() -> bool:
 
 ## Chooses among regiments, battalions, companies or platoons from now on.
 func show_level(level: Level) -> void:
+	_desk.show_tab(Desk.ORDERS)
 	_level = level
 	if level == Level.BATTALION and _covers_the_main_line():
 		_chosen = 0
@@ -411,6 +449,7 @@ func show_level(level: Level) -> void:
 
 ## Chooses the battalion, the company or the platoon that the next Orders go to, by its number.
 func choose(number: int) -> void:
+	_desk.show_tab(Desk.ORDERS)
 	var its := WarText.companies_of(_group())
 	match _level:
 		Level.REGIMENT when number < WarText.groups().size():
@@ -426,6 +465,7 @@ func choose(number: int) -> void:
 
 
 func _choose_mark(mark: int) -> void:
+	_desk.show_tab(Desk.ORDERS)
 	_choose_company(_marked[mark].x)
 	_platoon = _marked[mark].y
 
@@ -505,6 +545,7 @@ func show_war() -> void:
 		_reports_shown = arrived
 		_supply_shown = supply.get("written_at", 0)
 		_read_reports(units.size())
+		_desk.count_the_news(Desk.REPORTS, arrived)
 	var guns := _war.guns()
 	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
@@ -520,18 +561,24 @@ func show_war() -> void:
 	if WarText.is_the_isthmus:
 		_weather.text += "\n" + WarText.ice(_war.ice())
 	var relations := _war.relations()
-	_relations.text = "Standing with %s: %d.  Trust of the commanders: %d.  Fear: %d." % [WarText.superior(), relations.standing, relations.trust, relations.fear]
+	_relations.text = "Standing %d    Trust %d    Fear %d" % [relations.standing, relations.trust, relations.fear]
+	_relations.tooltip_text = "Your Standing with %s, and how much your commanders trust and fear you." % WarText.superior()
+	_show_the_staff()
+
+
+func _show_the_staff() -> void:
+	var lines: PackedStringArray = []
+	for station in _war.supply_station():
+		lines.append("Your supplies come in %s." % WarText.where(station))
 	var came := _war.arrived()
 	if came:
-		_relations.text += "\nCame to the depots since midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
+		lines.append("Came to the depots since midnight: %d shells and %s." % [came.shells, WarText.men(came.men)])
 	if not WarText.is_the_isthmus:
-		_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
+		lines.append(WarText.supply(_war.supply_points()))
+		lines.append("Your skill as a General: %d%%. %s" % [_war.general_skill(), WarText.nights(_war.nights_held())])
 	var leaders := _war.leaders_skill()
-	_relations.text += "\nSkill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y]
-	if not WarText.is_the_isthmus:
-		_relations.text += "\n" + WarText.supply(_war.supply_points())
-	for station in _war.supply_station():
-		_relations.text += "\nYour supplies come in %s." % WarText.where(station)
+	lines.append("Skill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y])
+	_staff.text = "\n".join(lines)
 
 
 func _show_the_defenses() -> void:
@@ -542,24 +589,28 @@ func _show_the_defenses() -> void:
 		_map.show_fieldworks(_war.fieldworks(), forts)
 	var fort := _place_buttons[FORT]
 	fort.visible = not forts.is_empty()
-	fort.text = "Ask the fort for fire, %d shells left" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
+	fort.text = "Fort, %d shells" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
 	if not fort.visible and _picking == FORT:
 		pick_a_place_for("")
 	var answers := _war.air_answers()
-	_air.text = WarText.air_answer(answers[-1]) if answers else ""
+	_air.visible = not answers.is_empty()
+	if answers:
+		_air.text = WarText.air_answer(answers[-1])
 	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
 	var relief := _war.relief()
 	_relief.visible = relief.is_broken or relief.is_asked_for
 	_relief.disabled = relief.is_asked_for
-	_relief.text = "You have asked to be pulled out" if relief.is_asked_for else "Ask to pull the broken division out"
+	_relief.text = "Asked to be pulled out" if relief.is_asked_for else "Ask to be pulled out"
 
 
 func _show_the_order_from_above() -> void:
 	var order := _war.order_from_above()
+	_order_from.visible = not order.is_empty()
 	if order.is_empty():
 		_from_above.text = "No Orders from above yet."
 		return
-	_from_above.text = "Order from %s, written at %s, here at %s: %s" % [order.from, WarText.clock(order.written_at), WarText.clock(order.arrived_at), WarText.from_above(order)]
+	_order_from.text = "Order from %s, written at %s, here at %s" % [order.from, WarText.clock(order.written_at), WarText.clock(order.arrived_at)]
+	_from_above.text = WarText.from_above(order)
 
 
 func _read_reports(units: int) -> void:
@@ -674,7 +725,7 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	for control in _for_a_company:
 		control.visible = _level == Level.COMPANY
 	_leads.visible = _level == Level.PLATOON
-	_supply_row.visible = _level != Level.PLATOON
+	_supplies.visible = _level != Level.PLATOON
 	for priority in _priorities:
 		var has_it := func(company: int) -> bool: return units[company].priority == priority
 		_priorities[priority].set_pressed_no_signal(_companies().all(has_it))
@@ -690,10 +741,11 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	var where := "nobody left"
 	if platoons:
 		where = WarText.where(platoons[platoons.size() / 2])
-	_name.text = "%s, %s" % [WarText.units[_chosen], where]
+	_name.text = WarText.units[_chosen]
+	_place.text = where[0].to_upper() + where.substr(1)
 	var records: Array = WarText.SERVICE_RECORDS[_war.unit_temperament(_chosen)]
-	_record.text = "Its commander: %s %s" % [records[_war.unit_service_record(_chosen, records.size())], WarText.STRENGTHS[_war.unit_strength(_chosen)]]
-	_regard.text = "Standing with you: %d.  Trust in you: %d.  Fear of you: %d.  Fights of the company: %d." % [unit.standing, unit.trust, unit.fear, unit.fights]
+	_record.text = "%s %s" % [records[_war.unit_service_record(_chosen, records.size())], WarText.STRENGTHS[_war.unit_strength(_chosen)]]
+	_regard.text = "Standing with you %d, trust in you %d, fear of you %d. Fights of the company: %d." % [unit.standing, unit.trust, unit.fear, unit.fights]
 	_strength.text = WarText.strength(unit)
 	_regard.visible = not unit.awaits_a_replacement
 	if unit.awaits_a_replacement:
@@ -735,9 +787,12 @@ func _show_choices() -> void:
 	for level in _levels.size():
 		_levels[level].set_pressed_no_signal(level == _level)
 	for group in _groups.get_child_count():
-		(_groups.get_child(group) as Button).set_pressed_no_signal(group == _group())
-	for division in _division_buttons.get_child_count():
-		var button: Button = _division_buttons.get_child(division)
+		var button: Button = _groups.get_child(group)
+		button.set_pressed_no_signal(group == _group())
+		# Gold is only for what the Order goes to.
+		button.theme_type_variation = &"ChoiceButton" if _level == Level.REGIMENT else &""
+	for division in _divisions.stack.get_child_count():
+		var button: Button = _divisions.stack.get_child(division)
 		button.set_pressed_no_signal(division == _war.division())
 		button.disabled = WarText.is_the_isthmus and division != _war.division() and not _war.can_go_over_to(division)
 	var names: Array = []
@@ -763,13 +818,13 @@ func _show_choices() -> void:
 
 func _show_guns(guns: Dictionary) -> void:
 	var button := _place_buttons[GUNS]
-	button.text = "Fire the guns, %d shells left" % guns.shells
+	button.text = "Guns, %d shells" % guns.shells
 	button.disabled = guns.shells < guns.shells_a_mission
 	if button.disabled and _picking == GUNS:
 		pick_a_place_for("")
 	for task in _place_buttons:
 		_place_buttons[task].set_pressed_no_signal(task == _picking)
-	_prompt.visible = _picking != ""
+	_desk.show_prompt(_picking != "")
 	if _picking:
 		var prompt := PROMPTS[_picking]
 		_prompt.text = prompt if _picking in FOR_THE_DIVISION else prompt % _name_of_the_chosen()
@@ -862,3 +917,8 @@ func _remove_commander() -> void:
 
 func _execute_commander() -> void:
 	_war.execute_commander(_chosen)
+
+
+## How far down the map begins.
+func map_from() -> float:
+	return _desk.map_from()

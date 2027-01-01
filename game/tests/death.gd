@@ -14,6 +14,7 @@ func play() -> void:
 	await begin_in_summa("platoon_leader")
 	await press_button("Obey")
 	var war: WarSession = game.war
+	await press_key(KEY_I)
 	check(not war.reloads(), "it is, unless the player chooses otherwise")
 	var skills := war.player_skills()
 	check(skills.aim > 0 and skills.hiding > 0 and skills.stamina > 0 and _shows_the_skills(), "the player starts with some Skill")

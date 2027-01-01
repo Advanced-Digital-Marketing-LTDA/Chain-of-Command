@@ -51,6 +51,11 @@ func press_button(text: String) -> void:
 	check(false, "there is a button for " + text)
 
 
+func press_in_the_menu(text: String) -> void:
+	await press_button("Menu")
+	await press_button(text)
+
+
 ## Whether there is a visible button that reads this.
 func offers(text: String) -> bool:
 	for button: Button in root.find_children("*", "Button", true, false):

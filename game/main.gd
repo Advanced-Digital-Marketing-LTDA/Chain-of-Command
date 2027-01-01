@@ -108,6 +108,8 @@ const SHOWN_IN_PERSON := 12.0
 const HEARS_FROM := 0.35
 ## In seconds.
 const SILENT_BEFORE_THE_END := 0.15
+## How much lower messages stand there, in pixels.
+const BELOW_THE_COMPASS := 48.0
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -223,6 +225,7 @@ func _ready() -> void:
 	_day_end.switched.connect(take_post.bind("general"))
 	_leader.answered.connect(_on_answered)
 	_leader.marched.connect(_on_marched)
+	_leader.pressed.connect(_press)
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
 	_general.goes_over.connect(go_over_to)
@@ -241,7 +244,8 @@ func _process(delta: float) -> void:
 		_hud.show_clock(IsthmusView.TIME, _isthmus.speed, _isthmus.is_paused)
 	if war == null:
 		return
-	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible and not _automation.visible)
+	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible and not _automation.visible and not _hud.has_the_menu_open())
+	_hud.show_only_the_clock(_holds_the_mouse)
 	if _in_first_person():
 		_lead_in_person()
 	elif not _is_at_headquarters():
@@ -526,7 +530,7 @@ func walk_the_isthmus() -> void:
 	_isthmus.told.connect(_hud.announce)
 	_isthmus.left.connect(_choose_post)
 	add_child(_isthmus)
-	_hud.show_a_war(false)
+	_hud.show_a_walk()
 	_sounds.begin_a_walk()
 
 
@@ -696,6 +700,8 @@ func _press(key: Key) -> void:
 
 func _press_as_corps_general(key: Key) -> void:
 	match key:
+		KEY_N:
+			_corps.show_the_next_tab()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			_corps.press_number(key - KEY_1)
 		KEY_H:
@@ -712,6 +718,8 @@ func _press_as_corps_general(key: Key) -> void:
 
 func _press_as_general(key: Key) -> void:
 	match key:
+		KEY_N:
+			_general.show_the_next_tab()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			_general.choose(key - KEY_1)
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4:
@@ -824,8 +832,7 @@ func _choose_the_view() -> void:
 	_daylight.show_haze(in_person)
 	_eye_level.visible = in_person
 	_snow.visible = in_person
-	# They would hide the rifle.
-	_leader.show_keys(not in_person)
+	_hud.place_messages(BELOW_THE_COMPASS if in_person else 0.0, 0.0)
 
 
 func _choose_post() -> void:
@@ -839,6 +846,7 @@ func _choose_post() -> void:
 	_general.hide()
 	_corps.hide()
 	_hud.show_a_war(false)
+	_hud.show_only_the_clock(false)
 	_post_choice.show()
 
 
@@ -866,7 +874,6 @@ func _begin() -> void:
 	_general.visible = war.is_general()
 	_corps.visible = war.is_corps_general()
 	_battlefield.visible = not _is_at_headquarters()
-	_hud.keep_messages_left(_is_at_headquarters())
 	# A Corps General knows only what the divisions write.
 	_hud.has_a_front(war.sectors() > 1 and not war.is_corps_general())
 	if war.is_general():
@@ -999,19 +1006,21 @@ func _show_war(delta: float) -> void:
 		var waited := war.longest_wait()
 		_log.longest_wait = maxf(_log.longest_wait, waited)
 		_hud.show_the_front(WarText.whole_front(war), waited)
-	_hud.offer_the_other_posts(war.post(), _open_posts())
+	_hud.offer_the_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()
+		_hud.place_messages(_general.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
 	if war.is_corps_general():
 		_corps.show_war()
+		_hud.place_messages(_corps.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
 	var in_person := _in_first_person()
 	_measure_from_closer(war.player_spot() if in_person or _follows else _looks_at)
 	_leader.show_war(in_person)
 	if in_person:
 		_eyes.show_war(war, delta)
-		_eye_level.show_war(war, _eyes, _leader.squads_from())
+		_eye_level.show_war(war, _eyes)
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
 		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), weather)

@@ -12,6 +12,7 @@ func play() -> void:
 	var war: WarSession = game.war
 	var eyes: FirstPerson = game.get_node("FirstPerson")
 	check(war.post() == "squad_leader" and eyes.is_current(), "a Squad Leader sees through their own eyes")
+	await press_key(KEY_I)
 	await frames(3)
 	check(_carried_is_clear(), "with what they carry clear of their squad")
 	check(war.order().shouted and reads(WarText.squad_order(war.order(), war.player_place())), "the Platoon Leader shouts the first Order")
@@ -349,7 +350,7 @@ func _fell_or_over() -> bool:
 func _carried_is_clear() -> bool:
 	var leader: LeaderScreen = game.get_node("LeaderScreen")
 	var squads: Control = leader._panel(leader._squads.get_parent())
-	return not (game.get_node("EyeLevel")._carried as Control).get_rect().intersects(squads.get_rect())
+	return squads.is_visible_in_tree() and not (game.get_node("EyeLevel")._carried as Control).get_global_rect().intersects(squads.get_global_rect())
 
 
 func _answer() -> void:

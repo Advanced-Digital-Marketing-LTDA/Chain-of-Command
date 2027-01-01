@@ -72,8 +72,10 @@ func _check_the_divisions(divisions: Array) -> void:
 	for number: int in order:
 		var time := war.unix_time()
 		if number != war.division():
-			await press_button(divisions[number].name.trim_suffix(" Division"))
+			await press_button(divisions[war.division()].name)
+			await press_button(divisions[number].name)
 		check(war.division() == number and war.is_general() and war.unix_time() - time <= 60, "the player goes over to the %s" % divisions[number].name)
+		await press_button("Overview")
 		check(reads("You are %s" % divisions[number].general.name), "and is its general")
 		check(divisions[number].above.all(func(general: Dictionary) -> bool: return reads(general.name)), "those above him are named")
 		await _check_the_groups(war)
@@ -88,6 +90,7 @@ func _check_the_weather() -> void:
 	var cold := func(celsius: float) -> int: return absi(roundi(celsius))
 	check(shows([cold.call(war.weather().temperature)], game._hud), "the temperature is at the top of the screen")
 	var expected := war.forecast()
+	await press_button("Overview")
 	check(shows([cold.call(expected.lowest), cold.call(expected.highest)], root), "the general has the forecast")
 	for water: Dictionary in war.ice():
 		if water.has("days"):
@@ -113,6 +116,7 @@ func _check_the_ice_on_the_map(ice: Array[Dictionary]) -> void:
 
 ## Every regiment gets Orders of its own, and so does the group that covers the main line.
 func _check_the_groups(war: WarSession) -> void:
+	await press_button("Orders")
 	await press_button("Regiment")
 	var groups := WarText.groups()
 	var group := randi_range(0, groups.size() - 1)
@@ -251,7 +255,7 @@ func _check_who_is_automatic() -> void:
 	var screen: AutomationScreen = game._automation
 	for post: String in ["platoon_leader", "general"]:
 		game.take_post(post)
-		await press_button("Automation")
+		await press_in_the_menu("Automation")
 		check(screen.visible and war.is_paused(), "a %s sees who is automatic, while time stands still" % post)
 		var leaders := war.leaders()
 		var top := leaders.find_custom(func(leader: Dictionary) -> bool: return leader.above < 0)
@@ -306,7 +310,9 @@ func _check_the_end_of_the_day() -> void:
 	await press_button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())))
 	check(war.ending() == "" and not war.order_from_above().is_empty(), "and the last Order still counts on the next one")
 	var stations := war.supply_station()
+	await press_button("Overview")
 	check(stations.size() == 1 and reads(WarText.where(stations[0])), "the general reads where the division's supplies come in")
+	await press_button("Reports")
 	check(reads("Trains that came: %d." % war.supply_report().rail.came), "the Supply Report counts the trains")
 
 
@@ -317,8 +323,8 @@ func _check_a_save() -> void:
 	var time := war.unix_time()
 	var saved := war.save()
 	var division := war.division()
-	await press_button("Save")
-	await press_button("Load")
+	await press_in_the_menu("Save")
+	await press_in_the_menu("Load")
 	war = game.war
 	DirAccess.remove_absolute(game.save_path)
 	check(war.unix_time() == time and war.division() == division and war.save() == saved, "the save holds the whole front")
