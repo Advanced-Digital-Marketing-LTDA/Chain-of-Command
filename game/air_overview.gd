@@ -28,8 +28,12 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 	if all == _shown:
 		return times
 	_shown = all
-	for list: AirReports in _reports.values():
-		list.get_parent().remove_child(list)
+	for name: String in _reports.keys():
+		if name in corps:
+			_reports[name].get_parent().remove_child(_reports[name])
+		else:
+			# The tab frees what it still holds.
+			_reports.erase(name)
 	Ui.clear(_tab)
 	for number in corps.size():
 		var stack := Ui.section(_tab, corps[number])
