@@ -66,8 +66,7 @@ jobs:
           path: plan
           if-no-files-found: error
 
-  # Compiles everything once, so that each machine only has to compile its mutants. A test that fails without
-  # any mutant would seem to catch all of them, so every test has to pass here first.
+  # Compiles everything once, so that each machine only has to compile its mutants.
   compile:
     needs: plan
     if: needs.plan.outputs.parts != '[]'
@@ -82,7 +81,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.154
           fallback: none
-      - run: cargo nextest run --profile mutants --locked --package simulation
+      - run: cargo nextest run --no-run --profile mutants --locked --package simulation
       - run: tar --zstd -cf target.tar.zst target
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -92,8 +91,29 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # A test that fails without any mutant would seem to catch all of them, so every test has to pass here first.
+  # That is a job of its own, because a slow machine can't both compile and test within 5 minutes.
+  unchanged:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-nextest@0.9.154
+          fallback: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-target
+      - run: tar --zstd -xf target.tar.zst && rm target.tar.zst
+      - run: cargo nextest run --profile mutants --locked --package simulation
+
   part:
-    needs: [plan, compile]
+    needs: [plan, compile, unchanged]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     strategy:
