@@ -72,7 +72,7 @@ impl Sector {
         match side {
             Side::Finns => {
                 let groups = self.army.groups.iter().chain(&self.beyond.soviets);
-                let mut there = groups.filter(|it| it.is_there() && it.men > 0);
+                let mut there = groups.filter(|it| it.is_there());
                 there.any(|it| is_near(it.at))
             }
             Side::Soviets => {
@@ -222,11 +222,12 @@ mod tests {
         #[test]
         fn guns_that_are_overrun_are_silent(
             land in a_line(), seed in 0..9_u64, gun: Index, part in 0.0..2.0_f32, turn in a_turn(),
+            (men, tanks) in prop_oneof![Just((50, 0)), Just((0, 5)), Just((50, 5))],
         ) {
             let mut sector = quiet(land, seed);
             let all = sector.gun_positions();
             let enemy = away(*gun.get(&all), part * OVERRUN_WITHIN, turn);
-            sector.army.groups.push(soviets(land, enemy));
+            sector.army.groups.push(Group::arriving(land, men, tanks, enemy));
             let left = sector.gun_positions();
             for at in all {
                 prop_assert_eq!(left.contains(&at), at.distance(enemy) > OVERRUN_WITHIN);
