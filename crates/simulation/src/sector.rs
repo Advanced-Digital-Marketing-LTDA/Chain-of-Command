@@ -965,13 +965,15 @@ impl Sector {
         let was_a_storm = land.weather_here(now - LOOKS_EVERY).is_a_storm();
         let is_a_storm = land.weather_here(now).is_a_storm();
         if is_a_storm != was_a_storm {
-            let (what, because) = if is_a_storm {
+            let mut because = self.trace.why(Thing::Day);
+            let what = if is_a_storm {
                 let groups = self.army.groups.iter().filter(|it| it.is_held_up(now));
                 let groups = groups.count();
                 let trucks = self.trucks_held_up();
-                (What::StormBegins { groups, trucks }, Vec::new())
+                What::StormBegins { groups, trucks }
             } else {
-                (What::StormIsOver, self.trace.why(Thing::Weather))
+                because.extend(self.trace.why(Thing::Weather));
+                What::StormIsOver
             };
             let storm = self.happens(Who::General, what, because);
             self.trace.is_because(Thing::Weather, [storm]);
@@ -987,7 +989,8 @@ impl Sector {
                 Ordering::Greater => What::Thaws(water, is),
                 Ordering::Equal => continue,
             };
-            self.happens(Who::General, what, Vec::new());
+            let because = self.trace.why(Thing::Day);
+            self.happens(Who::General, what, because);
         }
     }
 
@@ -998,7 +1001,7 @@ impl Sector {
         if part == 0.0 {
             return;
         }
-        let because = self.trace.why(Thing::Weather);
+        let because = self.trace.why(Thing::Day);
         for number in 0..self.army.groups.len() {
             let group = &mut self.army.groups[number];
             if !group.is_there() {

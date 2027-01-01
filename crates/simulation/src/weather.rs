@@ -849,6 +849,8 @@ pub(crate) mod tests {
             let snows = |times: f32| {
                 let mut days = winter.days.clone();
                 days[day].falls *= times;
+                // Fog could hide even more.
+                days.iter_mut().for_each(|it| it.fog = None);
                 let days = days.into_iter();
                 Winter::from_days(None, days, FIRST_SNOW)
             };
@@ -858,7 +860,8 @@ pub(crate) mod tests {
             prop_assert!(more.visibility <= less.visibility);
             prop_assert!(more.snow >= less.snow);
             prop_assert!(!less.is_a_storm() || more.is_a_storm());
-            let snows_more = more.snowfall > less.snowfall && less.visibility < CLEAR;
+            let shows = SEEN_AT_LEAST < less.visibility && less.visibility < CLEAR;
+            let snows_more = more.snowfall > less.snowfall && shows;
             prop_assert!(!snows_more || more.visibility < less.visibility);
         }
 

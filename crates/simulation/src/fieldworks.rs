@@ -503,7 +503,7 @@ mod tests {
             prop_assume!(outside.is_some());
             let mut sector = Sector::at(land, seed);
             sector.steps = 1;
-            let mut burns = |sector: &mut Sector, at: Point| {
+            let burns = |sector: &mut Sector, at: Point| {
                 let group = &mut sector.army.groups[0];
                 group.at = at;
                 group.stores = Stores::full(group.men, group.tanks);
