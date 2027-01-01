@@ -1030,6 +1030,7 @@ impl Unit {
         self.stance = stance;
         self.is_expected = true;
         self.men_here = self.believed();
+        let mut shared: Vec<Vec<Point>> = Vec::new();
         for (index, post) in posts.into_iter().enumerate() {
             if self.leaves_alone(index) {
                 continue;
@@ -1039,7 +1040,10 @@ impl Unit {
             platoon.attacks_alone = None;
             if platoon.men > 0 && !platoon.flees && !platoon.by_hand {
                 platoon.is_beaten = false;
-                platoon.sets_out(post, now);
+                if !shared.iter().any(|way| platoon.goes_along(way, post, now)) {
+                    platoon.sets_out(post, now);
+                    shared.extend(platoon.way_to_share());
+                }
             }
         }
     }
@@ -1241,6 +1245,7 @@ impl Unit {
 
 #[cfg(test)]
 mod tests {
+    use crate::isthmus::Extent;
     use proptest::prelude::*;
 
     use super::*;
@@ -1470,6 +1475,69 @@ mod tests {
             prop_assert!(!unit.radio_works(now));
             let help = unit.asks_for_radio(Lines { now, cut_wires: &[] });
             prop_assert!(help.is_some_and(RadioHelp::brings_a_man));
+        }
+    }
+
+    /// Two places on the same ground, as far apart as platoons share a way, or much closer together.
+    fn a_trip() -> impl Strategy<Value = (Land, Place, Place)> {
+        let lands = Land::on_the_first_day().iter();
+        let places = lands.flat_map(|land| land.points.iter().map(move |it| (*land, it.place)));
+        let places: Vec<(Land, Place)> = places.collect();
+        let mut pairs = Vec::new();
+        for (land, from) in &places {
+            let ground = |place: Place| Extent::of(place.into());
+            let there = places.iter().filter(|(_, to)| ground(*to) == ground(*from));
+            pairs.extend(there.map(|(_, to)| (*land, *from, *to)));
+        }
+        let away = |(_, from, to): &(Land, Place, Place)| Point::from(*from).distance((*to).into());
+        let (far, close): (Vec<_>, Vec<_>) = pairs.into_iter().partition(|it| away(it) > 55_000.0);
+        prop_oneof![3 => prop::sample::select(far), 1 => prop::sample::select(close)]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { max_shrink_iters: 0, ..ProptestConfig::with_cases(8) })]
+
+        /// Every platoon gets to its own post without a gap in its way, and none goes much further than it would
+        /// alone. On a long trip they march together for most of it.
+        #[test]
+        fn a_company_goes_far_away_together(
+            (land, from, to) in a_trip(), apart in prop::collection::vec(-1_500..1_500_i32, 2 * PLATOONS),
+        ) {
+            let mut unit = on_the_radio();
+            unit.land = land;
+            for (platoon, apart) in unit.platoons.iter_mut().zip(apart.chunks(2)) {
+                platoon.land = land;
+                let at = Place { east: from.east + apart[0], north: from.north + apart[1] };
+                platoon.at = land.ground.shore(at.into(), land.ice(0));
+            }
+            let mut alone = unit.platoons[PLATOONS - 1].clone();
+            unit.goes_to(to, Stance::Defending, 0);
+            let length = |platoon: &Platoon| -> f32 {
+                let whole: Vec<Point> = platoon.way.iter().copied().chain([platoon.at]).collect();
+                whole.windows(2).map(|leg| leg[0].distance(leg[1])).sum()
+            };
+            for (platoon, post) in unit.platoons.iter().zip(&unit.posts) {
+                prop_assert!(platoon.way.is_empty() || platoon.way[0] == *post);
+                let steps = platoon.way.iter().copied().chain([platoon.at]).collect::<Vec<_>>();
+                let longest = steps.windows(2).map(|leg| leg[0].distance(leg[1])).fold(0.0, f32::max);
+                prop_assert!(longest <= 2.0 * crate::terrain::SQUARE as f32 * std::f32::consts::SQRT_2, "{longest}");
+            }
+            alone.sets_out(unit.posts[PLATOONS - 1], 0);
+            let last = &unit.platoons[PLATOONS - 1];
+            prop_assert_eq!(last.way.is_empty(), alone.way.is_empty());
+            let (length, by_itself) = (length(last), length(&alone));
+            prop_assert!(length <= 1.1 * by_itself + 15_000.0, "{length} instead of {by_itself}");
+            let far = |it: &&Platoon| it.way.first().is_some_and(|to| to.distance(it.at) > 55_000.0);
+            let far: Vec<&Platoon> = unit.platoons.iter().filter(far).collect();
+            let joins = |one: &Platoon, other: &Platoon| {
+                let middle = &other.way[40..other.way.len() - 40];
+                one.way.windows(middle.len()).any(|it| it == middle)
+            };
+            let goes_with = |one: &Platoon, other: &Platoon| {
+                !std::ptr::eq(one, other) && (joins(one, other) || joins(other, one))
+            };
+            let together = far.iter().filter(|one| far.iter().any(|other| goes_with(one, other))).count();
+            prop_assert!(far.len() < 2 || together * 2 > far.len(), "{together} of {}", far.len());
         }
     }
 

@@ -35,6 +35,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | --- | --- |
 | [Step 9:](logistics.md#what-each-level-decides) Army and Corps Generals choose supply routes and depots | COC-108 |
 | [Step 12:](winter-war-plan.md#12-supreme-commander) the Supreme Commander, who splits men, Supply and aircraft, decides on big retreats, and can be [automatic or manual](command-levels.md#automation) | COC-20 |
+| [Step 12:](supreme-commander.md#objectives) the Supreme Commander marks objectives for all Corps Generals or for chosen ones, to attack at once or to capture between two dates | COC-20 |
 | [Step 13:](winter-war-plan.md#13-balance-and-playtest) balance over whole Wars, and a playtest | COC-90 |
 | [Between divisions:](sectors.md) guns hit units of other Sectors, and the player sees the neighbour's units in 3D | COC-109 |
 
@@ -44,7 +45,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | --- | --- |
 | [Commanders of regiments, battalions and companies](command-levels.md#the-commanders-in-between) as people of their own, in place of the unseen Staff | COC-27 |
 | [What helps and hurts a unit:](effects.md) a box at the mouse tells what a place does to attack, defense and speed, and a tab tells it for the chosen unit, from corps to squad | COC-118 |
-| [Kinds of Air Mission:](air-and-reconnaissance.md#kinds-of-air-mission) close air support, interdiction, strategic bombing, interception and combat air patrol, [planned for a date and time](air-and-reconnaissance.md#when-to-fly), also at night, with or without [an escort](air-and-reconnaissance.md#escorts) | COC-119 |
+| [Kinds of Air Mission:](air-and-reconnaissance.md#kinds-of-air-mission) close air support, interdiction, strategic bombing, interception and combat air patrol, [planned for a date and time](air-and-reconnaissance.md#when-to-fly), also at night, with [as many aircraft](air-and-reconnaissance.md#how-many-aircraft) as the player wants, and with or without [an escort](air-and-reconnaissance.md#escorts) | COC-119 |
 | [Enemies on every map:](air-and-reconnaissance.md#enemies-on-every-map) what aircraft, Patrols and platoons report is shown at every level, up to enemy divisions and corps | COC-120 |
 | [No Supply past enemy lines:](cut-off-supply.md#no-supply-past-enemy-lines) the second the enemy takes a strategic point between units and their supply point, they are cut off | COC-121 |
 | [Guns at airfields:](repairs.md#guns-at-airfields) every airfield has anti-aircraft guns, and can be bombed and repaired | COC-123 |
@@ -86,7 +87,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | [Captured supplies:](phase-5.md#captured-supplies) whoever overruns a place or convoy takes what is really left there | COC-91 |
 | [Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics) against columns stuck on forest roads | COC-92 |
 | [Supply from the air](cut-off-supply.md#supply-from-the-air) for units that are cut off, with a number of supply aircraft for each side and War that can be 0 | COC-122 |
-| Germany's invasion of the Soviet Union in 1941: several fronts, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |
+| Germany's invasion of the Soviet Union in 1941: [several fronts](supreme-commander.md#several-fronts), for which the Supreme Commander decides what each gets and goes after, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |
 | A [playable air force](command-levels.md#air-force-and-navy) general, who decides which Air Missions are flown | COC-26 |
 | All of Europe, then Asia and the rest of the world | COC-73 |
 | A playable navy, where a Theater needs it | COC-31 |
