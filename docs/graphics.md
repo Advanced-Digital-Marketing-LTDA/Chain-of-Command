@@ -31,7 +31,19 @@ No single trick does it. War Thunder draws little at a time, reuses work, and le
 
 **What is harder here:** War Thunder shows a few dozen vehicles. This game shows hundreds of men on foot, along with the smoke of whole barrages, while it also calculates the war. So men, smoke and the processor need the most care.
 
-**What is easier here:** it is one player on one computer, winter has little grass, and the haze and the dark nights hide what is far away.
+**What is easier here:** it is one player on one computer, winter has little grass, and the haze and the dark nights hide what is far away from a man on the ground.
+
+## Airplanes
+
+Andrew added on 31 December 2026 that the game will have airplanes too. [Phase 2](whole-front.md#aircraft) has them fly over and bomb, and a [playable air force](command-levels.md#air-force-and-navy) comes later. They need different things from the graphics:
+
+- **Seen from the ground,** they cost little: there are few of them, and they get simpler with distance like everything else. They stay visible as far away as a man could really see them.
+- **Seen from the cockpit,** the whole land lies open. No house or hill hides what is behind it, and the haze is much further off. So distant woods, villages and ground have to be cheap by themselves, which is what the pictures of trees and the joined villages of step 2 are for.
+- **The furthest woods** aren't single trees any more, but a dark, rough surface on the ground, as they already are beyond about 660 m.
+- **Trees below the airplane stay:** War Thunder now measures the distance to trees [along the ground](https://warthunder.com/en/news/10336-development-eagles-shadow-new-rendering-part-3-en), because they used to vanish under high airplanes. This game does the same.
+- **Speed over the ground:** land has to load faster than an airplane flies, and coarse land comes first, so that there is never a hole.
+- **Shadows** close by are fine ones. Those of distant woods and villages are painted into the ground, because War Thunder's way of drawing them [starts at its High setting](https://warthunder.com/en/news/10336-development-eagles-shadow-new-rendering-part-3-en).
+- **Men and small things** aren't drawn from high up, where nobody could see them. That leaves room for the land.
 
 ## The target
 
@@ -46,20 +58,20 @@ Each step ends with a build and starts only when Andrew says so. Speed comes bef
 
 ### 1. Measure
 
-- A night barrage with as many men as the largest battle, a village and a deep wood, each played the same way every time.
+- Four scenes, each played the same way every time: a night barrage with as many men as the largest battle, a village, a deep wood, and a fast flight over woods and villages on a clear day, first low and then high.
 - A panel shows how long the processor and the graphics card take for each frame, and what takes longest.
 
 **Done when:** the slowest part of each scene is known on both computers.
 
 ### 2. Draw less
 
-- **Trees:** a script photographs each kind of tree from several sides, as Dagor does. The pictures replace distant models, and cast no shadows.
+- **Trees:** a script photographs each kind of tree from several sides and from above, for airplanes. The pictures replace distant models, and cast no shadows.
 - **Men:** a third, very simple version for those far away.
 - **Hidden things:** houses, bunkers and hills [hide what is behind them](https://docs.godotengine.org/en/stable/tutorials/3d/occlusion_culling.html). Godot warns that this costs more than it saves where little is hidden, so it stays only in scenes where step 1 shows a gain.
 - **Villages:** a distant group of houses becomes [one model](https://docs.godotengine.org/en/stable/tutorials/3d/visibility_ranges.html).
 - **Shadows:** [less distance and fewer layers](https://docs.godotengine.org/en/stable/tutorials/3d/lights_and_shadows.html) on Low.
 
-**Done when:** all three scenes reach the target on both computers, with room left for step 4.
+**Done when:** all four scenes reach the target on both computers, with room left for step 4.
 
 ### 3. Settings
 
@@ -80,7 +92,7 @@ In this order, from the most effect for the least cost:
 
 Textures are [loaded by distance](https://godotengine.org/releases/4.8/), also new in Godot 4.8, so that they fit on a modest card. They come from CC0 libraries such as [Poly Haven](https://polyhaven.com/license), and models from [scripts in this repo](assets.md).
 
-**Done when:** Andrew likes how it looks, and all three scenes still reach the target on both computers.
+**Done when:** Andrew likes how it looks, and all four scenes still reach the target on both computers.
 
 ## Left out
 
