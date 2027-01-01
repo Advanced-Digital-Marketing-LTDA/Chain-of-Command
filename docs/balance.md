@@ -36,6 +36,7 @@ Played with the same seeds before and after, from 1 to 2 January 2027:
 | --- | --- | --- | --- |
 | Skill of the Finnish leaders | 60% | 75% | The Finns lost one man for two Soviets |
 | Skill of the Soviet leaders | 30% | 20% | The same. Everyone gains 1% a day, so by February they are far better |
+| A Finnish division goes back to the next line | After two evenings with Soviets behind its line | After four | The main line was left in December in 2 of 3 Wars. The real order came [four days after the breakthrough of 11 February](https://fi.wikipedia.org/wiki/Mannerheim-linja) |
 | A Finnish division takes back what it has lost | Under 1.2 Soviets for each Finn | Under 0.6 | One day of such attacks cost a division 1,350 men |
 | A Finnish division goes ahead to the line before | Under 0.5 Soviets for each Finn | Under 0.2 | Divisions left the main line in December |
 | Soviet attacks that take nothing | Went on every day | Are called off for eight days, and then twice as long each further time | One division lost 5,000 Soviets in a day. The real Soviets prepared from late December to February |

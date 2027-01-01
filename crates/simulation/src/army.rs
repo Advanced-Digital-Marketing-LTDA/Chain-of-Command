@@ -60,6 +60,8 @@ struct Toll {
     rests_until: u64,
     /// How often they were called off since they last took something.
     failed: u32,
+    /// Whether they have been at the main line.
+    got_there: bool,
 }
 
 impl Toll {
@@ -77,6 +79,9 @@ impl Toll {
         if held > self.held {
             (self.lost_until_then, self.held) = (lost, held);
             (self.rests_until, self.failed) = (now, 0);
+        } else if now < self.rests_until {
+            // Whoever falls while the last ones come back is no new attack.
+            self.lost_until_then = lost;
         } else if since as f32 >= left as f32 * leaders.at_best(CALLED_OFF_AT, WELL_LED)
             && since > 0
         {
@@ -281,7 +286,8 @@ impl Army {
     /// for one Sector is called off for good instead.
     fn is_called_off(&mut self, holders: &Holders, now: u64) -> bool {
         let is_held = |(point, side)| side == Side::Finns && self.land.is_covered(point);
-        if holders.each().any(is_held) {
+        self.toll.got_there |= !holders.each().any(is_held);
+        if !self.toll.got_there {
             return false;
         }
         let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
@@ -723,7 +729,7 @@ mod tests {
             let led = |skill: u8| (left, Mastery::from(f32::from(skill.min(100)) / 100.0));
             let (worse, better) = (led(skill.min(better)), led(skill.max(better)));
             let midnight = day * DAY;
-            let toll = Toll { lost_until_then: before, held, rests_until: 0, failed };
+            let toll = Toll { lost_until_then: before, held, rests_until: 0, failed, got_there: true };
             let under = |leaders, falls, held| {
                 let mut toll = toll;
                 toll.makes_them_rest(before + falls, leaders, held, midnight)
@@ -756,6 +762,12 @@ mod tests {
             let first = beaten(held, 2_000);
             let second = beaten(held, 4_000);
             prop_assert!(first < second && second.is_some());
+            // Those who fall while they rest don't make the rest longer.
+            let mut resting = Toll { lost_until_then: 0, held, failed, ..Default::default() };
+            prop_assert!(resting.makes_them_rest(left, worse, held, 0));
+            let mut undisturbed = resting;
+            let falls_on = |toll: &mut Toll, lost| days_of_rest(toll, lost, held, 1);
+            prop_assert_eq!(falls_on(&mut resting, 2 * left), falls_on(&mut undisturbed, left));
             prop_assert_eq!(beaten(held + taken, 6_000), Some(0));
             prop_assert!(beaten(held + taken, 8_000) < second);
         }
@@ -1147,6 +1159,9 @@ mod tests {
             let mut held = holders.each().filter(|(_, side)| *side == Side::Finns);
             let is_before_the_line = held.any(|(point, _)| land.is_covered(point));
             proptest::prop_assert_eq!(army.is_called_off(&holders, DAY), !is_before_the_line);
+            // What the Finns take back later changes nothing.
+            let taken_back = Holders::at_first(land);
+            proptest::prop_assert_eq!(army.is_called_off(&taken_back, DAY), !is_before_the_line);
         }
 
         #[test]

@@ -50,7 +50,7 @@ The real Corps Generals, the General of the Army of the Isthmus and the General 
 
 | The Order | When |
 | --- | --- |
-| Go back to the next line | Two evenings behind the line, and at least 1.2 Soviets for each Finn |
+| Go back to the next line | Four evenings behind the line, and at least 1.2 Soviets for each Finn |
 | Go back to the next line | Another division under the same general would be more than one line further back |
 | Take back a place | It is lost and not before the line, and there are fewer than 0.6 Soviets for each Finn |
 | Go ahead to the next line | Nobody is behind the line, and there are fewer than 0.2 Soviets for each Finn |
