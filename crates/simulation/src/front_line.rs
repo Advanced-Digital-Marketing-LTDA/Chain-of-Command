@@ -165,8 +165,10 @@ mod tests {
             let from = Point::from(*part.get(&land.front.parts));
             let there = land.beside(from, (right, back));
             let found = land.seen_from(from, there);
-            prop_assert!((found.0 - right).abs() < 0.1 && (found.1 - back).abs() < 0.1);
-            prop_assert!((from.distance(there) - right.hypot(back)).abs() < 0.1);
+            // Places are rounded more, the further north they are.
+            let rounded = 0.05 + 2.0 * f32::EPSILON * from.east.max(from.north);
+            prop_assert!((found.0 - right).abs() < rounded && (found.1 - back).abs() < rounded);
+            prop_assert!((from.distance(there) - right.hypot(back)).abs() < rounded);
             // The enemy is on the other side.
             let (sin, cos) = land.faces().sin_cos();
             let ahead = Point { east: from.east + sin * 100.0, north: from.north + cos * 100.0 };
