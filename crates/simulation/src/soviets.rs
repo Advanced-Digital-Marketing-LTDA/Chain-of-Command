@@ -198,11 +198,9 @@ impl Group {
     /// Whether tanks can drive all the way.
     pub(crate) fn can_drive(&self, plan: &Plan, now: u64) -> bool {
         let terrain = &self.land.ground;
-        let drives = |from, to| {
-            terrain
-                .route(from, to, Mover::Tanks, self.land.ice(now))
-                .is_some()
-        };
+        let ice = self.land.ice(now);
+        let drives =
+            |from, to| terrain.is_there_a_way_around(from, to, Mover::Tanks, ice, |_| false);
         drives(self.at, plan.crosses_at) && drives(plan.crosses_at, plan.aim.target.into())
     }
 

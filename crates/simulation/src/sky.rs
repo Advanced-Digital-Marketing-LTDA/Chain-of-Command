@@ -468,7 +468,7 @@ mod tests {
         /// down is missing from the flight at once, and is told to the air force.
         #[test]
         fn guns_fire_only_at_the_other_side(
-            number in 0..6_usize, side in prop_oneof![Just(Side::Finns), Just(Side::Soviets)],
+            number in 0..Land::on_the_first_day().len(), side in prop_oneof![Just(Side::Finns), Just(Side::Soviets)],
             is_held: bool, seed: u64, day in 0..104_u64,
         ) {
             let land = Land::on_the_first_day()[number];
@@ -510,7 +510,7 @@ mod tests {
                 Just(AirMission::Strike), Just(AirMission::Fighters), Just(AirMission::Reconnaissance)
             ],
         ) {
-            let land = if on_the_isthmus { Land::on_the_first_day()[seed as usize % 6] } else { Land::summa() };
+            let land = if on_the_isthmus { Land::on_the_first_day()[seed as usize % Land::on_the_first_day().len()] } else { Land::summa() };
             let mut sector = Sector::at(land, seed);
             let place = land.ground.headquarters;
             sector.command(SectorCommand::AskForAircraft(mission, place));
@@ -522,7 +522,7 @@ mod tests {
         /// for nothing twice, and for nothing more once it was refused.
         #[test]
         fn the_ai_asks_for_what_it_needs(
-            number in 0..6_usize, seed: u64, is_bombed: bool, is_refused: bool, hour in 0..24_u64,
+            number in 0..Land::on_the_first_day().len(), seed: u64, is_bombed: bool, is_refused: bool, hour in 0..24_u64,
         ) {
             let land = Land::on_the_first_day()[number];
             let mut sector = Sector::at(land, seed);
@@ -555,7 +555,7 @@ mod tests {
         /// it asks for fewer of them, it also asks for more.
         #[test]
         fn the_ai_bombs_crowds_away_from_its_own_men(
-            number in 0..6_usize, seed: u64, part in any::<prop::sample::Index>(),
+            number in 0..Land::on_the_first_day().len(), seed: u64, part in any::<prop::sample::Index>(),
             away in offset(3_000.0), men in 0..400_usize, more in 0..400_usize, just_now: bool,
         ) {
             let land = Land::on_the_first_day()[number];

@@ -3,17 +3,8 @@ extends Control
 ## The ground of the war, drawn from above with north at the top: Summa line by line, and the Isthmus as a
 ## picture that is made in the background.
 
-const COLORS: Dictionary[String, Color] = {
-	"woods": Color(0.66, 0.74, 0.67),
-	"open": Color(0.93, 0.93, 0.89),
-	"swamp": Color(0.76, 0.79, 0.68),
-	"ice": Color(0.74, 0.86, 0.94),
-	"village": Color(0.9, 0.82, 0.72),
-}
 const TREE := Color(0.44, 0.57, 0.48)
 const REED := Color(0.5, 0.56, 0.42)
-const ROAD := Color(0.55, 0.4, 0.27)
-const RIVER := Color(0.42, 0.63, 0.8)
 const CONTOUR := Color(0.62, 0.45, 0.3)
 const INK := Color(0.12, 0.15, 0.2)
 const HOUSE := Color(0.35, 0.25, 0.2)
@@ -36,6 +27,7 @@ const LENGTHS: Array[int] = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 
 const NAME_HEIGHT := 17
 ## How close a place is to a name on the ground that it needs none of its own, in metres.
 const NAMED_WITHIN := 300.0
+const SAME_NAME_WITHIN := 6000.0
 
 ## The part of the ground that is shown, in metres from its south-western corner.
 var shown: Rect2:
@@ -65,6 +57,7 @@ var _number := _maps
 
 func _init() -> void:
 	_maps += 1
+	add_to_group(MapColors.MAPS)
 	clip_contents = true
 
 
@@ -93,23 +86,23 @@ func _draw() -> void:
 		_picture.draw_names_on(self, spot, 1.0 / _scale())
 		_draw_scale()
 		return
-	draw_rect(Rect2(spot(Vector2(0.0, bounds().size.y)), bounds().size * _scale()), COLORS.woods)
+	draw_rect(Rect2(spot(Vector2(0.0, bounds().size.y)), bounds().size * _scale()), MapColors.of("woods"))
 	for area: Dictionary in _terrain.areas:
 		if area.ground == "village":
-			draw_colored_polygon(_spots(area.corners), COLORS.village)
+			draw_colored_polygon(_spots(area.corners), MapColors.of("village"))
 	# Nothing hides anyone in front of a trench.
 	for corners: PackedVector2Array in _terrain.cleared:
-		draw_colored_polygon(_spots(corners), COLORS.open)
+		draw_colored_polygon(_spots(corners), MapColors.of("open"))
 	for area: Dictionary in _terrain.areas:
 		if area.ground != "village":
-			draw_colored_polygon(_spots(area.corners), COLORS[area.ground])
+			draw_colored_polygon(_spots(area.corners), MapColors.WATERS[2] if area.ground == "ice" else MapColors.of(area.ground))
 	for hill: Dictionary in _terrain.hills:
 		for part: float in [1.0, 0.65, 0.3]:
 			draw_arc(spot(hill.top), hill.reach * part * _scale(), 0.0, TAU, 48, CONTOUR, 1.5, true)
 	for river: PackedVector2Array in _terrain.rivers:
-		draw_polyline(_spots(river), RIVER, maxf(4.0, pixels(RIVER_WIDTH)), true)
+		draw_polyline(_spots(river), MapColors.of("river"), maxf(4.0, pixels(RIVER_WIDTH)), true)
 	for road: PackedVector2Array in _terrain.roads:
-		draw_polyline(_spots(road), ROAD, maxf(3.0, pixels(ROAD_WIDTH)), true)
+		draw_polyline(_spots(road), MapColors.of("road"), maxf(3.0, pixels(ROAD_WIDTH)), true)
 	_draw_houses()
 	if _scale() < SHOWS_TREES:
 		_draw_marks()
@@ -184,10 +177,13 @@ func name_boxes() -> Array[Rect2]:
 	return boxes
 
 
-## Whether the ground has a name written next to this place, such as Lähde by its road junction.
-func has_name_at(place: Vector2) -> bool:
+## Whether the ground has a name written next to this place, such as Lähde by its road junction, or the same
+## name a little further away.
+func has_name_at(place: Vector2, called: String) -> bool:
 	if _picture != null:
-		return _names_on_the_picture().any(func(written: Dictionary) -> bool: return place.distance_to(written.named.at) < NAMED_WITHIN)
+		return _names_on_the_picture().any(func(written: Dictionary) -> bool:
+			var within := SAME_NAME_WITHIN if written.named.name == called else NAMED_WITHIN
+			return place.distance_to(written.named.at) < within)
 	return _terrain.names.any(func(named: Dictionary) -> bool: return place.distance_to(named.at) < NAMED_WITHIN)
 
 
@@ -266,7 +262,7 @@ func _draw_houses() -> void:
 func _draw_name(text: String, at: Vector2) -> void:
 	var left := _name_box(text, at).position + Vector2(0.0, NAME_HEIGHT)
 	draw_circle(at, 3.0, INK)
-	draw_string_outline(get_theme_default_font(), left, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_HEIGHT, 6, COLORS.open)
+	draw_string_outline(get_theme_default_font(), left, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_HEIGHT, 6, MapColors.of("open"))
 	draw_string(get_theme_default_font(), left, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_HEIGHT, INK)
 
 
@@ -286,5 +282,5 @@ func _draw_scale() -> void:
 	var left := right - Vector2(pixels(length), 0.0)
 	draw_line(left, right, INK, 3.0)
 	var text := "%d km" % (length / 1000) if length >= 1000 else "%d m" % length
-	draw_string_outline(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, 5, COLORS.open)
+	draw_string_outline(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, 5, MapColors.of("open"))
 	draw_string(get_theme_default_font(), left - Vector2(20.0, 8.0), text, HORIZONTAL_ALIGNMENT_CENTER, right.x - left.x + 40.0, 15, INK)

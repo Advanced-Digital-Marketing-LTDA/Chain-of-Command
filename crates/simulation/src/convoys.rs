@@ -1674,7 +1674,7 @@ mod tests {
         /// Lost trucks are replaced over some nights, and a side never gets more than it began with.
         #[test]
         fn lost_trucks_are_replaced_little_by_little(
-            division in 0..6_usize, left in 0..40_usize, more in 0..40_usize, is_finnish: bool,
+            division in 0..Land::on_the_first_day().len(), left in 0..40_usize, more in 0..40_usize, is_finnish: bool,
         ) {
             let land = Land::on_the_first_day()[division];
             let side = if is_finnish { Side::Finns } else { Side::Soviets };

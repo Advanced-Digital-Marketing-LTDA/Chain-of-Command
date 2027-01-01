@@ -160,8 +160,8 @@ struct Kinds {
 #[derive(Debug, Deserialize)]
 struct Records {
     kinds: Kinds,
-    finnish_airfield: Place,
-    soviet_airfield: Place,
+    finnish_airfields: Vec<Place>,
+    soviet_airfields: Vec<Place>,
     finnish_days: Vec<FinnishDays>,
     soviet_days: Vec<SovietDays>,
     lost_in_the_war: Lost,
@@ -299,7 +299,7 @@ impl Flight {
     }
 
     fn airfield(&self) -> Point {
-        airfield(self.side)
+        airfield(self.side, self.target.into())
     }
 
     /// In metres.
@@ -445,12 +445,17 @@ fn kind(side: Side, mission: AirMission) -> &'static Kind {
     }
 }
 
-fn airfield(side: Side) -> Point {
+/// The airfield of this side that is closest to there.
+fn airfield(side: Side, target: Point) -> Point {
     let records = records();
-    match side {
-        Side::Finns => records.finnish_airfield.into(),
-        Side::Soviets => records.soviet_airfield.into(),
-    }
+    let all = match side {
+        Side::Finns => &records.finnish_airfields,
+        Side::Soviets => &records.soviet_airfields,
+    };
+    let away = |at: &Point| at.distance(target);
+    let all = all.iter().map(|at| Point::from(*at));
+    let nearest = all.min_by(|a, b| away(a).total_cmp(&away(b)));
+    nearest.expect("both sides have airfields")
 }
 
 /// Why nobody of either side flies to this place to be there then, if anything keeps them on the ground.
@@ -763,7 +768,8 @@ mod tests {
     }
 
     fn a_place() -> impl Strategy<Value = Place> {
-        (15_000..125_000_i32, 10_000..85_000_i32).prop_map(|(east, north)| Place { east, north })
+        let all = (15_000..250_000_i32, 10_000..1_080_000_i32);
+        all.prop_map(|(east, north)| Place { east, north })
     }
 
     fn a_flight() -> impl Strategy<Value = Flight> {
@@ -797,6 +803,11 @@ mod tests {
         fn a_flight_goes_to_its_target_and_back(flight in a_flight(), part in 0.0..1.0_f32) {
             prop_assert!(flight.leaves_at == 0 || flight.is_at(flight.leaves_at - 1).is_none());
             let home = flight.airfield();
+            let all = [&records().finnish_airfields, &records().soviet_airfields];
+            let own = all[usize::from(flight.side == Side::Soviets)];
+            let target = Point::from(flight.target);
+            let is_closer = |it: &Place| target.distance((*it).into()) < target.distance(home);
+            prop_assert!(own.contains(&home.into()) && !own.iter().any(is_closer));
             prop_assert!(flight.is_at(flight.leaves_at).unwrap().distance(home) <= 1.0);
             let over_it = flight.is_at(flight.arrives_at()).unwrap();
             prop_assert!(over_it.distance(flight.target.into()) <= 2.0 * flight.step());
@@ -970,7 +981,7 @@ mod tests {
         #[test]
         fn every_request_is_granted_or_refused_for_a_reason(
             seed: u64, in_a_war: bool, day in 0..104_u64,
-            asks in prop::collection::vec((0..6_usize, a_mission(), a_place(), 0..100_i32, 1..180_u64), 1..30),
+            asks in prop::collection::vec((0..Land::on_the_first_day().len(), a_mission(), a_place(), 0..100_i32, 1..180_u64), 1..30),
         ) {
             let (mut sectors, mut force) = (front(seed, in_a_war), AirForce::new(seed));
             let mut now = day * DAY + 6 * HOUR;
@@ -1029,7 +1040,7 @@ mod tests {
         /// where nobody fights any more.
         #[test]
         fn the_soviets_fly_by_day_where_there_is_a_war(
-            seed: u64, in_a_war: bool, day in 0..104_u64, over in 0..6_usize,
+            seed: u64, in_a_war: bool, day in 0..104_u64, over in 0..Land::on_the_first_day().len(),
         ) {
             let land = front(seed, in_a_war)[0].land;
             let (mut sectors, mut force) = (front(seed, in_a_war), AirForce::new(seed));

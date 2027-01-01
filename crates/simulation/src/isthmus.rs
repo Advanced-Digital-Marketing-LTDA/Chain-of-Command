@@ -488,7 +488,7 @@ impl Isthmus {
 
     /// Where the trees stand that are a few metres from here.
     fn trunks_around(&self, at: Point) -> Vec<Point> {
-        let cell = |metres: f32| (metres as i32).div_euclid(CELL) * CELL - CELL;
+        let cell = |metres: f32| (metres.floor() as i32).div_euclid(CELL) * CELL - CELL;
         let corner = Place {
             east: cell(at.east),
             north: cell(at.north),

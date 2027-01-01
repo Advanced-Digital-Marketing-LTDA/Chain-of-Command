@@ -263,6 +263,13 @@
           "belongs_to": "Finns"
         },
         {
+          "name": "Hinthaara",
+          "place": [-157035, 46227],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
           "name": "Beloostrov",
           "place": [95000, 11500],
           "feature": "Supplies",
@@ -633,6 +640,27 @@
           "belongs_to": "Finns"
         },
         {
+          "name": "Harjunkorpi",
+          "place": [-97559, 70898],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Numminen",
+          "place": [-166724, 64498],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Tuomarinkylä",
+          "place": [-186279, 32027],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
           "name": "The road to Mainila",
           "place": [88500, 19000],
           "feature": "Supplies",
@@ -895,6 +923,34 @@
           "feature": "Village",
           "is_major": false,
           "belongs_to": "Finns"
+        },
+        {
+          "name": "Salo-Turkia",
+          "place": [-49383, 86272],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Villikkala",
+          "place": [-94946, 76373],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Valkamanpelto",
+          "place": [-163513, 73873],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pakila",
+          "place": [-187964, 30536],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
         }
       ],
       "further_back": [
@@ -1139,6 +1195,34 @@
           "name": "Kaarela",
           "place": [-191167, 31100],
           "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Virokoski",
+          "place": [-48321, 87621],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Löytty",
+          "place": [-94424, 82861],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Lukonkulma",
+          "place": [-164214, 80356],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pirkkola",
+          "place": [-189658, 29765],
+          "feature": "Supplies",
           "is_major": false,
           "belongs_to": "Finns"
         },
@@ -1436,6 +1520,27 @@
           "belongs_to": "Finns"
         },
         {
+          "name": "Kuukso",
+          "place": [-100424, 91319],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Marttila",
+          "place": [-160572, 92563],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Laajalahti",
+          "place": [-196186, 26590],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
           "name": "The road to Lipola",
           "place": [101500, 42500],
           "feature": "Supplies",
@@ -1667,6 +1772,27 @@
           "belongs_to": "Finns"
         },
         {
+          "name": "Pyöräkangas",
+          "place": [-102549, 96708],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Järvelän teollisuusalue",
+          "place": [-164196, 100893],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Otaniemi",
+          "place": [-194301, 24837],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
           "name": "The road to Metsäpirtti",
           "place": [120000, 41500],
           "feature": "Supplies",
@@ -1886,6 +2012,27 @@
           "feature": "Village",
           "is_major": false,
           "belongs_to": "Finns"
+        },
+        {
+          "name": "Maaskola",
+          "place": [-45586, 72399],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Myllyaho",
+          "place": [-104261, 70657],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Malmi",
+          "place": [-184123, 31257],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
         }
       ],
       "further_back": [
@@ -2064,6 +2211,34 @@
           "name": "Konala",
           "place": [-193185, 30493],
           "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Somerharju",
+          "place": [-47826, 98241],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kukonoja",
+          "place": [-97019, 89607],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Saari",
+          "place": [-157839, 83280],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pitäjänmäki",
+          "place": [-192389, 28753],
+          "feature": "Supplies",
           "is_major": false,
           "belongs_to": "Finns"
         }
@@ -2256,6 +2431,34 @@
           "name": "Kontula",
           "place": [-180175, 29337],
           "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Nopala",
+          "place": [-48072, 64204],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Hopenbacken",
+          "place": [-112535, 63544],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vähä Laukkoski",
+          "place": [-159679, 51977],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Myllypuro",
+          "place": [-181459, 28213],
+          "feature": "Supplies",
           "is_major": false,
           "belongs_to": "Finns"
         }

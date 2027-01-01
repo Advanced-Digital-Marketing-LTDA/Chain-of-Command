@@ -447,6 +447,12 @@ mod tests {
         prop::sample::select(HOUSES.clone())
     }
 
+    /// Somewhere with bunkers. Much of the long border has none.
+    fn a_fortified_land() -> impl Strategy<Value = Land> {
+        let lands = Land::on_the_first_day().iter().copied();
+        prop::sample::select(lands.filter(|it| it.ground.own_strongpoints().next().is_some()).collect::<Vec<_>>())
+    }
+
     /// Everyone else is far away from this place.
     fn only_one_platoon_at(land: Land, at: Point, seed: u64) -> Sector {
         let mut sector = Sector::at(land, seed);
@@ -642,10 +648,9 @@ mod tests {
         /// A bunker is only as far as men have worked on it in peace, and then it is one more.
         #[test]
         fn a_bunker_is_built_only_while_men_work_on_it(
-            seed: u64, part in any::<prop::sample::Index>(), left in 1..60_u64,
+            land in a_fortified_land(), seed: u64, part in any::<prop::sample::Index>(), left in 1..60_u64,
             minutes in prop::collection::vec(any::<bool>(), 1..120),
         ) {
-            let land = Land::on_the_first_day()[seed as usize % Land::on_the_first_day().len()];
             let parts: Vec<Point> = land.ground.own_strongpoints().map(|it| it.at).collect();
             let at = *part.get(&parts);
             let mut sector = only_one_platoon_at(land, at, seed);

@@ -73,6 +73,7 @@ var _rules: Label
 ## The name of the division, which opens the list of all of them.
 var _division: Button
 var _divisions: DropDown
+var _division_buttons: Array[Button] = []
 ## Who the player is there.
 var _leader: Label
 var _generals: Label
@@ -222,12 +223,13 @@ func name_the_generals() -> void:
 		list.remove_child(old)
 		old.queue_free()
 	var all := _war.divisions_now()
-	for number in all.size():
-		var division := all[number]
-		var button := Ui.button(division.name, goes_over.emit.bind(number))
+	_division_buttons.clear()
+	Ui.by_front(list, all, func(number: int) -> Button:
+		var button := Ui.button(all[number].name, goes_over.emit.bind(number))
 		button.toggle_mode = true
-		button.tooltip_text = "Take over from %s." % WarText.commander(division.general)
-		_divisions.offer(button)
+		button.tooltip_text = "Take over from %s." % WarText.commander(all[number].general)
+		_division_buttons.append(button)
+		return _divisions.closes_it(button))
 	if WarText.is_the_isthmus:
 		var forces := _war.own_forces()
 		_generals.text = _who_leads(forces)
@@ -577,6 +579,9 @@ func _show_the_staff() -> void:
 	if not WarText.is_the_isthmus:
 		lines.append(WarText.supply(_war.supply_points()))
 		lines.append("Your skill as a General: %d%%. %s" % [_war.general_skill(), WarText.nights(_war.nights_held())])
+	var surrounded := _war.surrounded()
+	if surrounded:
+		lines.append("%s Soviets are surrounded. Hold the road behind them and they starve." % surrounded)
 	var leaders := _war.leaders_skill()
 	lines.append("Skill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y])
 	_staff.text = "\n".join(lines)
@@ -792,8 +797,8 @@ func _show_choices() -> void:
 		button.set_pressed_no_signal(group == _group())
 		# Gold is only for what the Order goes to.
 		button.theme_type_variation = &"ChoiceButton" if _level == Level.REGIMENT else &""
-	for division in _divisions.stack.get_child_count():
-		var button: Button = _divisions.stack.get_child(division)
+	for division in _division_buttons.size():
+		var button := _division_buttons[division]
 		button.set_pressed_no_signal(division == _war.division())
 		button.disabled = WarText.is_the_isthmus and division != _war.division() and not _war.can_go_over_to(division)
 	var names: Array = []

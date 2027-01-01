@@ -80,6 +80,22 @@ static func share(row: Container) -> void:
 		child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+## A heading for each part of the border, and below it a button for each of its divisions. `made` makes the
+## button of a division from its number.
+static func by_front(stack: VBoxContainer, divisions: Array[Dictionary], made: Callable) -> void:
+	var grids: Dictionary[String, GridContainer] = {}
+	for number in divisions.size():
+		var front: String = divisions[number].front
+		if front not in grids:
+			stack.add_child(label(front, &"SmallLabel"))
+			grids[front] = GridContainer.new()
+			grids[front].columns = 3
+			stack.add_child(grids[front])
+		grids[front].add_child(made.call(number))
+	for front in grids:
+		share(grids[front])
+
+
 ## A heading with a hairline above it, for one group of things in a stack.
 static func section(stack: VBoxContainer, title: String) -> VBoxContainer:
 	var made := VBoxContainer.new()

@@ -1375,7 +1375,7 @@ mod tests {
         /// other one is much closer.
         #[test]
         fn supplies_come_to_the_closest_station_that_trains_get_to(
-            seed: u64, lost in prop::collection::vec(any::<bool>(), 6),
+            seed: u64, lost in prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
             cuts in prop::collection::vec((any::<prop::sample::Index>(), 0..=4_u8), 0..4),
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1494,7 +1494,7 @@ mod tests {
         fn no_load_appears_or_disappears(
             seed: u64,
             events in prop::collection::vec(
-                (1..600_u64, 0..6_usize, any::<prop::sample::Index>(), 0..3_u8), 1..8,
+                (1..600_u64, 0..Land::on_the_first_day().len(), any::<prop::sample::Index>(), 0..3_u8), 1..8,
             ),
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1569,7 +1569,7 @@ mod tests {
         /// A train is lost if the track is cut right under it. Any other one never gets past the cut.
         #[test]
         fn a_train_stops_before_a_cut(
-            seed: u64, side in sides(), division in 0..6_usize, forwards: bool,
+            seed: u64, side in sides(), division in 0..Land::on_the_first_day().len(), forwards: bool,
             at in 0..=20_u8, ahead in prop_oneof![Just(0.0), Just(IS_HIT_WITHIN - 1.0), Just(IS_HIT_WITHIN + 1.0), (-40..40_i32).prop_map(|it| it as f32 * 50.0)],
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1618,7 +1618,7 @@ mod tests {
         /// come somewhere else.
         #[test]
         fn a_station_that_is_taken_is_cut_off_and_its_trains_are_lost(
-            seed: u64, side in sides(), division in 0..6_usize,
+            seed: u64, side in sides(), division in 0..Land::on_the_first_day().len(),
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);
@@ -1659,7 +1659,7 @@ mod tests {
         #[test]
         fn a_division_hears_of_a_cut_until_trains_get_through(
             seed: u64, side in sides(), lost in prop::collection::vec(prop_oneof![
-                Just(vec![true; 6]), Just(vec![false; 6]), prop::collection::vec(any::<bool>(), 6),
+                Just(vec![true; Land::on_the_first_day().len()]), Just(vec![false; Land::on_the_first_day().len()]), prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
             ], 1..6),
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1693,7 +1693,7 @@ mod tests {
         #[test]
         fn crews_mend_what_they_can_get_to(
             seed: u64, cuts in prop::collection::vec((any::<prop::sample::Index>(), 1..=7_u8, any::<bool>()), 1..8),
-            ordered in any::<prop::sample::Index>(), division in 0..6_usize, minutes in 1..900_u64,
+            ordered in any::<prop::sample::Index>(), division in 0..Land::on_the_first_day().len(), minutes in 1..900_u64,
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);

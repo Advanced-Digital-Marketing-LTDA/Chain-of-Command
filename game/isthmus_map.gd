@@ -57,6 +57,7 @@ func _init(walk: IsthmusWalk, number: int) -> void:
 	_walk = walk
 	_picture = IsthmusPicture.new(walk, number)
 	clip_contents = true
+	add_to_group(MapColors.MAPS)
 
 
 ## Begins with a place in the middle, before any key has moved it.

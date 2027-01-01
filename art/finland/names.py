@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from grid import SHEETS
-from hand import BORDERS, NAMES, NOT_A_NAME, ROADS, STRAITS, TRENCHES
+from hand import BORDERS, NAMES, NOT_A_NAME, ROADS, SPELLED, STRAITS, TRENCHES
 from make import OUT, extracts
 
 SIZES = {"city": 2, "town": 1, "village": 1, "suburb": 0, "hamlet": 0}
@@ -14,7 +14,7 @@ def name_of(place):
     for key in ("name:fi", "old_name:fi", "name"):
         name = place.get(key, "").split(";")[0].split(" - ")[0].strip()
         if name and all(ord(c) < 0x250 for c in name):
-            return name
+            return SPELLED.get(name, name)
     return None
 
 

@@ -49,6 +49,8 @@ var _sure: VBoxContainer
 var _prompt: Label
 var _reports: VBoxContainer
 var _chosen := -1
+## The part of the border that the map was moved to last.
+var _front := ""
 var _picking := ""
 var _shown := {}
 
@@ -141,19 +143,29 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_desk.forget_the_news()
 	var corps := war.corps()
 	_chosen = corps.divisions[0].number
-	_show_all_of(corps)
+	_show_the_front(corps)
 	pick_for("")
 	show_war()
 
 
-func _show_all_of(corps: Dictionary) -> void:
-	var around := Rect2(Vector2(corps.points[0].at), Vector2.ZERO)
-	for point: Dictionary in corps.points:
+## Moves the map to the part of the border where the chosen division is, with everyone else who is there.
+func _show_the_front(corps: Dictionary) -> void:
+	_front = _front_of(corps, _chosen)
+	var near: Array = corps.points.filter(func(point: Dictionary) -> bool: return _front_of(corps, point.division) == _front)
+	var around := Rect2(Vector2(near[0].at), Vector2.ZERO)
+	for point: Dictionary in near:
 		around = around.expand(Vector2(point.at))
 	around = around.grow(AROUND)
 	_map.middle = around.get_center()
 	var room := get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP)
 	_map.metres = maxf(around.size.x / room.x, around.size.y / room.y)
+
+
+func _front_of(corps: Dictionary, number: int) -> String:
+	for division: Dictionary in corps.divisions:
+		if division.number == number:
+			return division.front
+	return ""
 
 
 func show_war() -> void:
@@ -262,6 +274,8 @@ func choose(number: int) -> void:
 		return
 	_desk.show_tab(Desk.ORDERS)
 	_chosen = _shown.divisions[number].number
+	if _front_of(_shown, _chosen) != _front:
+		_show_the_front(_shown)
 	pick_for("")
 
 

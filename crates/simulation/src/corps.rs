@@ -110,6 +110,8 @@ pub struct DivisionReport {
     pub men: usize,
     pub losses_today: usize,
     pub enemies: usize,
+    /// How many of them are surrounded.
+    pub surrounded: usize,
     /// The Strategic Points that it has lost.
     pub lost: Vec<Place>,
     /// The Strategic Points of the enemy that it has taken.
@@ -303,6 +305,7 @@ struct Truth {
     men: usize,
     losses_today: usize,
     enemies: usize,
+    surrounded: usize,
     is_breached: bool,
     asks_for_relief: bool,
 }
@@ -815,6 +818,7 @@ impl Desk {
             men,
             losses_today,
             enemies,
+            surrounded: truth.surrounded_of(enemies),
             lost: if is_a_lie { Vec::new() } else { places(&lost) },
             taken: places(&taken),
             written_at: now.max(sector.steps()),
@@ -1049,9 +1053,15 @@ impl Truth {
             men: everyone(sector),
             losses_today: sector.losses_today(),
             enemies: sector.army.standing(),
+            surrounded: sector.surrounded(),
             is_breached: sector.is_breached(),
             asks_for_relief: sector.asks_for_relief(),
         }
+    }
+
+    /// Of so many enemies that someone counts, the surrounded ones are the same part as they really are.
+    fn surrounded_of(self, counted: usize) -> usize {
+        counted * self.surrounded / self.enemies.max(1)
     }
 }
 
@@ -1086,11 +1096,12 @@ mod tests {
 
     fn a_truth() -> impl Strategy<Value = Truth> {
         let numbers = (1..12_000_usize, 0..4_000_usize, 0..40_000_usize);
-        (numbers, any::<(bool, bool)>()).prop_map(
-            |((men, losses_today, enemies), (is_breached, asks_for_relief))| Truth {
+        (numbers, any::<(bool, bool)>(), any::<prop::sample::Index>()).prop_map(
+            |((men, losses_today, enemies), (is_breached, asks_for_relief), part)| Truth {
                 men,
                 losses_today,
                 enemies,
+                surrounded: part.index(enemies + 1),
                 is_breached,
                 asks_for_relief,
             },
@@ -1244,6 +1255,19 @@ mod tests {
             for who in WHO {
                 prop_assert_eq!(writes(quiet, who, miscounts, false).0, Word::Holds);
                 prop_assert_eq!(writes(overrun, who, miscounts, false).0, Word::NeedsHelp);
+            }
+        }
+
+        /// Nobody writes of more surrounded enemies than enemies, and of none or all only if that is so.
+        #[test]
+        fn a_report_tells_how_many_are_surrounded(truth in a_truth(), counted in 0..60_000_usize, more in 0..5_000_usize) {
+            let surrounded = truth.surrounded_of(counted);
+            prop_assert!(surrounded <= counted);
+            let more = Truth { surrounded: (truth.surrounded + more).min(truth.enemies), ..truth };
+            prop_assert!(more.surrounded_of(counted) >= surrounded);
+            prop_assert_eq!(Truth { surrounded: 0, ..truth }.surrounded_of(counted), 0);
+            if truth.enemies > 0 {
+                prop_assert_eq!(Truth { surrounded: truth.enemies, ..truth }.surrounded_of(counted), counted);
             }
         }
 
@@ -1871,7 +1895,7 @@ mod tests {
 
         /// Divisions without enemies hold whatever line they like, and nobody judges the corps by them.
         #[test]
-        fn the_army_looks_only_at_divisions_that_fight(seed: u64, which: prop::sample::Index, one: prop::sample::Index, lines in prop::collection::vec(a_line(), 6)) {
+        fn the_army_looks_only_at_divisions_that_fight(seed: u64, which: prop::sample::Index, one: prop::sample::Index, lines in prop::collection::vec(a_line(), Land::on_the_first_day().len())) {
             let mut it = Headquarters::new(seed, which);
             let fights = it.some(one);
             for division in it.divisions() {

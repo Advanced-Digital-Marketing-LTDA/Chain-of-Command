@@ -245,21 +245,20 @@ mod tests {
     use crate::{Rung, Speed};
 
     proptest! {
-        #![proptest_config(ProptestConfig { cases: 4, ..Default::default() })]
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
 
         #[test]
-        fn anyone_can_begin_in_the_main_line_of_every_division(seed: u64) {
-            for division in 0..Land::on_the_first_day().len() {
-                for post in [Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader, Post::Soldier] {
-                    let mut session = Session::on_the_isthmus(seed, post, division);
-                    session.begins_in_the_main_line();
-                    prop_assert_eq!(session.post(), post);
-                    prop_assert_eq!(session.front().division(), Some(division));
-                    let (unit, _) = session.front().platoon();
-                    let covers = session.sector().units()[unit].is_covering();
-                    prop_assert!(post == Post::BranchGeneral || !covers);
-                }
-            }
+        fn anyone_can_begin_in_the_main_line_of_every_division(
+            seed: u64, division in 0..Land::on_the_first_day().len(),
+            post in prop::sample::select(vec![Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader, Post::Soldier]),
+        ) {
+            let mut session = Session::on_the_isthmus(seed, post, division);
+            session.begins_in_the_main_line();
+            prop_assert_eq!(session.post(), post);
+            prop_assert_eq!(session.front().division(), Some(division));
+            let (unit, _) = session.front().platoon();
+            let covers = session.sector().units()[unit].is_covering();
+            prop_assert!(post == Post::BranchGeneral || !covers);
         }
     }
 

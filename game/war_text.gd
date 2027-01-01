@@ -645,6 +645,8 @@ static func is_trouble(report: Dictionary) -> bool:
 ## What a Division General has written, such as "The line holds. At the main line with 8208 men, ..."
 static func of_a_division(report: Dictionary) -> String:
 	var told := "%s It is at %s with %d men, lost %d today, and counts %d enemies." % [WORDS[report.word], report.line, report.men, report.losses, report.enemies]
+	if report.surrounded:
+		told += " %s of them are surrounded." % report.surrounded
 	if report.lost:
 		told += " Strategic Points lost: %d." % report.lost.size()
 	if report.taken:

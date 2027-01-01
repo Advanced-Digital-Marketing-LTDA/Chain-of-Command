@@ -26,6 +26,7 @@ fn describe_land(land: Land, roll: &Roll) -> VarDictionary {
     let regiments = roll.regiments.iter().map(GString::from);
     vdict! {
         "name" => roll.name.as_str(),
+        "front" => land.front(),
         "general" => &describe(&roll.general),
         "above" => &above.collect::<Array<VarDictionary>>(),
         "soviets" => &soviets.collect::<Array<VarDictionary>>(),

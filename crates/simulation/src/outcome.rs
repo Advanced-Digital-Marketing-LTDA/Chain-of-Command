@@ -242,6 +242,14 @@ mod tests {
         )
     }
 
+    /// Every division on the same ground as Helsinki. There is no way there from the others' maps.
+    fn by_helsinki() -> Vec<Land> {
+        let all = || Land::on_the_first_day().iter().copied();
+        let has_it = |it: &Land| it.points.iter().any(|point| point.is_in_the_city);
+        let its = all().find(has_it).expect("someone is to hold it").ground.region;
+        all().filter(|it| it.ground.region == its).collect()
+    }
+
     fn men(sector: &Sector) -> usize {
         sector.units().iter().map(Unit::everyone).sum()
     }
@@ -349,11 +357,11 @@ mod tests {
         /// only the Finns have bridges over open water.
         #[test]
         fn soviets_and_finns_can_get_to_every_place_in_the_city(
-            land in prop::sample::select(Land::on_the_first_day()), from in any::<prop::sample::Index>(),
+            land in prop::sample::select(by_helsinki()), from in any::<prop::sample::Index>(),
             base in any::<prop::sample::Index>(), ice in any_frozen(),
         ) {
-            let ground = &land.ground;
-            let all_points = || Land::on_the_first_day().iter().flat_map(|land| &land.setting().points);
+            let (lands, ground) = (by_helsinki(), &land.ground);
+            let all_points = || lands.iter().flat_map(|land| &land.setting().points);
             let theirs: Vec<_> = all_points().filter(|it| it.belongs_to == Side::Soviets).collect();
             let soviets = Point::from(base.get(&theirs).place);
             let finns = Point::from(from.get(&land.setting().points).place);

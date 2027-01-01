@@ -821,7 +821,7 @@ mod tests {
 
         #[test]
         fn men_who_march_to_another_division_are_never_lost(
-            seed: u64, left in prop::collection::vec(0..5_u8, 6), evenings in 1..4_u64,
+            seed: u64, left in prop::collection::vec(0..5_u8, Land::on_the_first_day().len()), evenings in 1..4_u64,
         ) {
             let mut sectors = an_evening(seed, &left);
             let mut command = HighCommand::new(sectors.len(), seed);
@@ -842,7 +842,7 @@ mod tests {
         /// A manual general takes nothing back and changes nothing for the enemy.
         #[test]
         fn generals_who_may_not_plan_write_nothing_and_plan_as_before_later(
-            seed: u64, left in prop::collection::vec(0..5_u8, 6), who: prop::sample::Index, high: bool,
+            seed: u64, left in prop::collection::vec(0..5_u8, Land::on_the_first_day().len()), who: prop::sample::Index, high: bool,
         ) {
             let mut sectors = an_evening(seed, &left);
             let mut command = HighCommand::new(sectors.len(), seed);
@@ -890,7 +890,7 @@ mod tests {
 
         #[test]
         fn generals_plan_in_the_evening_only(seed: u64, minute in 0..24 * 60_u64) {
-            let mut sectors = an_evening(seed, &[4; 6]);
+            let mut sectors = an_evening(seed, &vec![4; Land::on_the_first_day().len()]);
             let mut command = HighCommand::new(sectors.len(), seed);
             let now = minute * HOUR / 60;
             goes_on(&mut command, now, &mut sectors);

@@ -158,7 +158,7 @@ proptest! {
 
         let depots: Vec<&Depot> = sector.convoys.depots.iter().filter(|it| it.side == side).collect();
         let own = land.setting().points.iter().filter(|it| it.belongs_to == side);
-        let own = own.filter(|it| it.is_a_depot());
+        let own = own.filter(|it| it.is_a_depot() && !land.is_far_behind(it));
         let places: Vec<Point> = own.map(|it| it.place.into()).collect();
         prop_assert_eq!(depots.iter().map(|it| it.at).collect::<Vec<_>>(), places);
         prop_assert!(are_about(in_the_depots(&sector, side), needs));

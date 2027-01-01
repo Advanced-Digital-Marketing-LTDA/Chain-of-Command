@@ -133,6 +133,7 @@ var _written: Array[Rect2] = []
 
 func _init() -> void:
 	clip_contents = true
+	add_to_group(MapColors.MAPS)
 	_ground = GroundMap.new()
 	_ground.show_behind_parent = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -467,7 +468,7 @@ func _draw_point(point: Dictionary) -> void:
 
 ## Unless the ground has its name already.
 func _name_point(point: Dictionary) -> void:
-	if _ground.has_name_at(point.at):
+	if _ground.has_name_at(point.at, point.name):
 		return
 	var at := spot(point.at)
 	if at.y + POINT + SMALL < size.y:
@@ -560,10 +561,13 @@ func _draw_enemies(enemies: Dictionary) -> void:
 		types.append("tanks")
 	# Side by side, with the place in the middle.
 	var apart := ENEMY.x + 5.0
+	if enemies.is_surrounded:
+		MapSigns.surrounded(self, at)
 	for index in types.size():
 		var middle := at + Vector2((index - (types.size() - 1) / 2.0) * apart, 0.0)
 		_draw_box(types[index], _around(middle, ENEMY), SOVIET, left)
-	_write_below(at + Vector2(0.0, ENEMY.y / 2.0 + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
+	var below := 40.0 if enemies.is_surrounded else ENEMY.y / 2.0 + 15.0
+	_write_below(at + Vector2(0.0, below), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
 
 
 ## The gun's sign, with a line to its place, because a platoon stands there too.
@@ -639,6 +643,12 @@ func _key_lines() -> Array[Dictionary]:
 	var lines: Array[Dictionary] = []
 	if _ground.is_the_isthmus():
 		lines = MapSigns.lines_of_the_ground(self)
+	else:
+		lines = MapSigns.lines_of_the_covers(self)
+		lines.append(MapSigns.cover(self, "Ice", MapColors.WATERS[2]))
+		for its: Array in [["River", "river", 4.0], ["Road", "road", 3.0]]:
+			lines.append(MapSigns.line(its[0], func(at: Vector2) -> void: draw_line(at - ASIDE, at + ASIDE, MapColors.of(its[1]), its[2])))
+		lines.append(MapSigns.line("Hill", func(at: Vector2) -> void: draw_arc(at, 9.0, 0.0, TAU, 24, GroundMap.CONTOUR, 1.5, true)))
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
 	if _lines:
@@ -660,6 +670,7 @@ func _key_lines() -> Array[Dictionary]:
 		for mission: String in WarText.AIR_MISSIONS:
 			lines.append(MapSigns.line(WarText.AIR_MISSIONS[mission], func(at: Vector2) -> void: MapSigns.aircraft(self, at - Vector2(3.0, 3.0), mission), 0.7))
 	lines.append(MapSigns.line("Finns", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), FINNISH)))
+	lines.append(MapSigns.line("Surrounded", func(at: Vector2) -> void: MapSigns.surrounded(self, at), 0.45))
 	lines.append(MapSigns.line("Soviets", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), SOVIET)))
 	return lines
 

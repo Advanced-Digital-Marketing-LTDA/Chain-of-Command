@@ -344,7 +344,7 @@ mod tests {
         /// The corps is the player's for as long as they are its general, and only where there is one.
         #[test]
         fn a_corps_is_led_only_by_its_general(
-            seed: u64, own in 0..6_usize, to in 0..6_usize, post in a_post(), seat in a_seat(),
+            seed: u64, own in 0..Land::on_the_first_day().len(), to in 0..Land::on_the_first_day().len(), post in a_post(), seat in a_seat(),
         ) {
             let mut front = isthmus(seed, post, own);
             let corps = |front: &Front| {
@@ -385,7 +385,7 @@ mod tests {
         /// A Corps General goes on with the others when one of their divisions is gone, and is the general of
         /// a division elsewhere once all of them are. Their War never goes by itself.
         #[test]
-        fn a_corps_fights_on_without_one_of_its_divisions(seed: u64, own in 0..6_usize) {
+        fn a_corps_fights_on_without_one_of_its_divisions(seed: u64, own in 0..Land::on_the_first_day().len()) {
             let mut front = isthmus(seed, Post::BranchGeneral, own);
             prop_assume!(front.can_take(Seat::CorpsGeneral));
             front.take(Seat::CorpsGeneral);

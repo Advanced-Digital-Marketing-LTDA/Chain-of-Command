@@ -70,6 +70,8 @@ NAMES = [
     ("Arctic Ocean", 130_000, 1_088_000, 2, "Water"),
     ("Gulf of Finland", -60_000, 20_000, 2, "Water"),
 ]
+# What the war called a village that the map spells in another way.
+SPELLED = {"Kiitelä": "Kitelä"}
 NOT_A_NAME = {"Zapoljarnyi", "Sputnik", "Korzunovo", "Jäniskosken voimalaitos", "Rajakosken vesivoimalaitos", "Kostamus"}
 # The ring of 1915 around Helsinki, from the sea in the east to the sea in the west, roughly. Each division has a part.
 TRENCHES = [

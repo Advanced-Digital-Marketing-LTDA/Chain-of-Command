@@ -5,15 +5,15 @@ extends CanvasLayer
 signal chosen(post: String, reloads: bool, division: int, in_the_main_line: bool)
 signal walks
 
-const DIVISION_WIDTH := 400.0
+const DIVISION_WIDTH := 480.0
 const POST_WIDTH := 200.0
 const TEXT_WIDTH := 560.0
 const GAP := 48
 ## From the top down, as the chain of command goes: the Post, its name, its military sign and what it is like.
 const POSTS: Array[Array] = [
 	["corps_general", "Corps General", "XXX", "Command the divisions of a corps from the map. You know only what their generals write, and they can be wrong, refuse or lie."],
-	["general", "Division General", "XX", "Command three regiments and their guns from the map. Reports can be late, wrong or lost."],
-	["platoon_leader", "Platoon Leader", "•••", "Lead 38 men anywhere on the Isthmus. Obey your Order, improvise, or refuse."],
+	["general", "Division General", "XX", "Command a division or a single battalion and its guns from the map. Reports can be late, wrong or lost."],
+	["platoon_leader", "Platoon Leader", "•••", "Lead 38 men anywhere on the border. Obey your Order, improvise, or refuse."],
 	["squad_leader", "Squad Leader", "•", "Fight in first person with an M/27 rifle, and lead one squad."],
 	["soldier", "Soldier", "", "Fight in first person as one man of a squad. Run from the enemy alone, and your own side shouts, then shoots."],
 ]
@@ -40,8 +40,8 @@ func _ready() -> void:
 	stack.add_theme_constant_override("separation", 32)
 	middle.add_child(stack)
 	var heading := VBoxContainer.new()
-	heading.add_child(Ui.label("The Karelian Isthmus, 30 November 1939", &"BigLabel"))
-	heading.add_child(Ui.label("The Soviets cross the border this morning. Between it and the main line, covering groups delay them.", &"QuietLabel"))
+	heading.add_child(Ui.label("The Winter War, 30 November 1939", &"BigLabel"))
+	heading.add_child(Ui.label("The Soviets cross the whole border this morning, from the Gulf of Finland to the Arctic Ocean. They win if they take Helsinki.", &"QuietLabel"))
 	stack.add_child(heading)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", GAP)
@@ -55,15 +55,11 @@ func _build_the_divisions() -> VBoxContainer:
 	var made := VBoxContainer.new()
 	made.custom_minimum_size.x = DIVISION_WIDTH
 	made.add_child(Ui.label("Your division", &"TitleLabel"))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	for number in _divisions.size():
+	Ui.by_front(made, _divisions, func(number: int) -> Button:
 		var button := Ui.button(_divisions[number].name, choose_division.bind(number), &"ChoiceButton")
 		button.toggle_mode = true
 		_choices.append(button)
-		grid.add_child(button)
-	Ui.share(grid)
-	made.add_child(grid)
+		return button)
 	_generals = Ui.paragraph("", DIVISION_WIDTH, &"QuietLabel")
 	# The longest text, so that nothing jumps when another division is chosen.
 	_generals.custom_minimum_size.y = 110.0
@@ -97,8 +93,8 @@ func _build_the_posts() -> VBoxContainer:
 	_reloads.text = "Allow free reloading instead"
 	_reloads.focus_mode = Control.FOCUS_NONE
 	rest.add_child(_reloads)
-	var walk := Ui.section(made, "Or ski over the whole Isthmus of 1939, without a war.")
-	var button := Ui.button("Walk the Isthmus", walks.emit)
+	var walk := Ui.section(made, "Or ski over Finland of 1939, without a war.")
+	var button := Ui.button("Walk in Finland", walks.emit)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	walk.add_child(button)
 	return made

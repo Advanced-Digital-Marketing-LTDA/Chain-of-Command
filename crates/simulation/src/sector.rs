@@ -3272,6 +3272,7 @@ mod tests {
             let company = &mut sector.tank_companies[company];
             (company.at, company.way) = (at, vec![at]);
             sector.army.groups = vec![Group::arriving(land, 50, 0, at)];
+            let unit = unit % sector.units.len();
             let its = &mut sector.units[unit];
             its.platoons[index].at = at;
             its.patrols = vec![Patrol::new(land, at, at.into(), 0)];
@@ -3609,7 +3610,7 @@ mod tests {
     proptest! {
         /// Whoever commands from above for the first time is noted, and nobody who has done so before.
         #[test]
-        fn only_those_who_are_new_above_the_general_are_told(division in 0..6_usize, day in 1..105_u64, seed: u64) {
+        fn only_those_who_are_new_above_the_general_are_told(division in 0..Land::on_the_first_day().len(), day in 1..105_u64, seed: u64) {
             let land = Land::on_the_first_day()[division];
             let mut sector = Sector::at(land, seed);
             sector.roll = Roll::on(land, Day(day - 1), 0);

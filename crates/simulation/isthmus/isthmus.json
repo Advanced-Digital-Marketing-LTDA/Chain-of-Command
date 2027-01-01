@@ -437,6 +437,7 @@
   ],
 "airfields": [
 {"name":"Suur-Merijoki","at":[16000,77200],"side":"Finns"},
+{"name":"Värtsilä","at":[124000,238600],"side":"Finns"},
 {"name":"Levashovo","at":[104000,4000],"side":"Soviets"}
 ]
 }

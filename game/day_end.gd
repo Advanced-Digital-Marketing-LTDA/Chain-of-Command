@@ -126,7 +126,7 @@ func show_result(war: WarSession) -> void:
 			_stack.add_child(Ui.label(VICTORIES[war.victory()], &"QuietLabel"))
 		if war.division() >= 0:
 			var cost := war.cost_of_the_war()
-			_stack.add_child(Ui.label("On the whole Isthmus the Finns lost %d men, and the Soviets %d men and %d tanks." % [cost.finns, cost.soviets, cost.tanks]))
+			_stack.add_child(Ui.label("On the whole border the Finns lost %d men, and the Soviets %d men and %d tanks." % [cost.finns, cost.soviets, cost.tanks]))
 	if war.is_general():
 		_show_sector(war)
 	elif not war.is_corps_general():

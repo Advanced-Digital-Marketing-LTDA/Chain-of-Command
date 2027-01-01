@@ -3,15 +3,6 @@ extends RefCounted
 ## A picture of a part of the Isthmus from above, with north at the top, for one map. The game draws it in the
 ## background, and the names of places are written on top.
 
-## Woods, open ground, swamp, villages, nothing, roads, paved roads, the dark and the light parts of railways
-## and of the edges of paved roads, rivers, trenches and the border.
-const INKS: Array[Color] = [
-	Color(0.66, 0.74, 0.67), Color(0.93, 0.93, 0.89), Color(0.76, 0.75, 0.62), Color(0.9, 0.78, 0.66),
-	Color(0.12, 0.155, 0.215), Color(0.55, 0.4, 0.27), Color(0.98, 0.6, 0.2),
-	Color(0.16, 0.15, 0.16), Color(1.0, 1.0, 1.0), Color(0.42, 0.63, 0.8), Color(0.08, 0.22, 0.5), Color(0.72, 0.16, 0.2),
-]
-## Water that is open, that bears men and that bears tanks.
-const ICE: Array[Color] = [Color(0.3, 0.5, 0.72), Color(0.5, 0.71, 0.89), Color(0.72, 0.86, 0.97)]
 const INK := Color(0.12, 0.15, 0.2)
 const PAPER := Color(0.97, 0.97, 0.94)
 const NAME_INKS: Dictionary[String, Color] = {"place": INK, "water": Color(0.1, 0.32, 0.6), "swamp": Color(0.4, 0.36, 0.14)}
@@ -31,7 +22,7 @@ const SAME_PLACE := 400.0
 const BESIDE_A_POINT := Vector2(-28.0, 4.0)
 
 ## All but the Arctic Ocean bear tanks.
-const FROZEN: PackedColorArray = [ICE[2], ICE[2], ICE[2], ICE[0]]
+const FROZEN: PackedColorArray = [MapColors.WATERS[2], MapColors.WATERS[2], MapColors.WATERS[2], MapColors.WATERS[0]]
 ## How the lakes, the rivers with a current, the sea and the Arctic Ocean are drawn on every map.
 static var waters := FROZEN
 
@@ -44,6 +35,7 @@ var _walk: IsthmusWalk
 var _number: int
 var _asked_metres := 0.0
 var _asked_waters: PackedColorArray = []
+var _asked_inks: PackedColorArray = []
 var _picture: ImageTexture
 ## The most important ones first.
 var _names := IsthmusWalk.names()
@@ -60,13 +52,15 @@ func _init(walk: IsthmusWalk, number: int) -> void:
 ## Asks for a picture of this part, with so many metres for each pixel, unless the last one has it. Returns
 ## whether a new one has come.
 func shows(part: Rect2, metres: float) -> bool:
-	if _asked_metres != metres or _asked_waters != waters or not asked.encloses(part):
+	var inks := MapColors.all()
+	if _asked_metres != metres or _asked_waters != waters or _asked_inks != inks or not asked.encloses(part):
 		asked = part.grow_individual(part.size.x * BEYOND, part.size.y * BEYOND, part.size.x * BEYOND, part.size.y * BEYOND)
 		_asked_metres = metres
 		_asked_waters = waters
+		_asked_inks = inks
 		var pixels := Vector2i((asked.size / metres).ceil())
 		asked.size = Vector2(pixels) * metres
-		_walk.ask_for_a_map(_number, asked.position, metres, pixels, PackedColorArray(INKS), waters)
+		_walk.ask_for_a_map(_number, asked.position, metres, pixels, inks, waters)
 	var made := _walk.next_map(_number)
 	if made.is_empty():
 		return false
@@ -78,12 +72,12 @@ func shows(part: Rect2, metres: float) -> bool:
 
 ## From now on the maps show this ice, as `WarSession.ice()` describes it.
 static func freeze(ice: Array[Dictionary]) -> void:
-	waters = PackedColorArray(ice.map(func(water: Dictionary) -> Color: return ICE[water.bears]))
+	waters = PackedColorArray(ice.map(func(water: Dictionary) -> Color: return MapColors.WATERS[water.bears]))
 
 
 ## Draws it on a map. `spot` says where a place on the ground is there.
 func draw_on(map: Control, spot: Callable) -> void:
-	map.draw_rect(Rect2(Vector2.ZERO, map.size), INKS[4])
+	map.draw_rect(Rect2(Vector2.ZERO, map.size), MapColors.of("nothing"))
 	if _picture != null:
 		var corner: Vector2 = spot.call(Vector2(pictured.position.x, pictured.end.y))
 		var far: Vector2 = spot.call(Vector2(pictured.end.x, pictured.position.y))

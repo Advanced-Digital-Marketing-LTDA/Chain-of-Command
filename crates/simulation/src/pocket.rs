@@ -63,6 +63,12 @@ impl Sector {
         groups.filter(|it| it.is_surrounded()).map(Group::men).sum()
     }
 
+    /// Whether enemies who were seen here are surrounded now.
+    pub fn is_surrounded_at(&self, place: Place) -> bool {
+        let mut groups = self.army.groups.iter().filter(|it| it.is_there());
+        groups.any(|it| it.is_surrounded() && it.at.is_within(TOGETHER, place.into()))
+    }
+
     /// Where the Finns can cut the road of those who have gone on past it, as far as they know.
     pub(crate) fn place_to_cut_their_road(&self, enemies: &[Point]) -> Option<Place> {
         if !self.land.is_without_a_front() {
@@ -246,12 +252,13 @@ mod tests {
         prop::sample::select(all)
     }
 
-    /// A place close to the way from the base of the Soviets here to the middle of the line.
+    /// A place close to the way from the base of the Soviets here to the first part of the line that they can
+    /// walk to. Lakes cover some others.
     fn on_their_way(land: Land, along: f32, aside: (f32, f32)) -> Point {
-        let parts = &land.front.parts;
-        let line = Point::from(parts[parts.len() / 2]);
-        let base = land.base_near(line);
-        let way = land.ground.route(base, line, Mover::Foot, Frozen::OPEN);
+        let way = land.front.parts.iter().find_map(|part| {
+            let line = Point::from(*part);
+            land.ground.route(land.base_near(line), line, Mover::Foot, Frozen::OPEN)
+        });
         let way = way.expect("they can come here");
         close_to(way[((way.len() - 1) as f32 * along) as usize], aside)
     }
