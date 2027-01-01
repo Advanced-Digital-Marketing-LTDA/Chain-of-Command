@@ -379,11 +379,14 @@ impl Convoys {
         }
     }
 
-    /// Both sides use everything at their depots.
+    /// Both sides use up these goods at their depots.
     #[cfg(test)]
-    pub(crate) fn depots_are_used_up(&mut self) {
+    pub(crate) fn depots_use_up(&mut self, goods: &[Good]) {
         for depot in &mut self.depots {
-            self.books[number(depot.side)].used += std::mem::take(&mut depot.goods);
+            for good in goods {
+                let used = std::mem::take(&mut depot.goods[*good]);
+                self.books[number(depot.side)].used += Goods::of(*good, used);
+            }
         }
     }
 

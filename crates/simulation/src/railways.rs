@@ -13,7 +13,7 @@ use crate::day::{DAY, HOUR};
 use crate::isthmus::Isthmus;
 use crate::points::Side;
 use crate::sector::{Mission, Sector};
-use crate::supply::{Books, Goods};
+use crate::supply::{Books, Good, Goods};
 use crate::terrain::{Point, along};
 use crate::unit::Unit;
 use crate::war::steps_in;
@@ -41,8 +41,8 @@ const IS_HIT_WITHIN: f32 = 300.0;
 /// A station holds as much as a division gets in so many days, which lasts longer without a great battle. The
 /// rest waits at the national depot.
 const DAYS_AT_A_STATION: f32 = 1.0;
-/// A train goes once so much of what a division gets in a day is missing there, or if new men have waited
-/// for a day.
+/// A train goes once so much of any good that a division gets in a day is missing there, or if new men have
+/// waited for a day.
 const WORTH_A_TRAIN: f32 = 0.5;
 /// A loaded train that waits for longer than this has to do so because the railway is full.
 const IS_FULL_AFTER: u64 = 4 * HOUR;
@@ -1137,7 +1137,10 @@ impl Railways {
                     .beyond(has)
                     .at_most(line.goods);
                 let men_wait = line.men > 0 && now >= line.last_at + DAY;
-                if goods.weight() < WORTH_A_TRAIN * a_day.weight() && !men_wait {
+                let runs_low = |good: &Good| {
+                    goods[*good] > 0.0 && goods[*good] >= WORTH_A_TRAIN * a_day[*good]
+                };
+                if !Good::ALL.iter().any(runs_low) && !men_wait {
                     continue;
                 }
                 let weighs = weight(goods, line.men);
@@ -1251,7 +1254,6 @@ mod tests {
 
     use super::*;
     use crate::Feature;
-    use crate::supply::Good;
 
     const MINUTE: u64 = MEETS_EVERY;
 
@@ -1285,7 +1287,7 @@ mod tests {
     /// So many divisions use up what is at their stations.
     fn stations_are_empty(sectors: &mut [Sector]) {
         for sector in sectors {
-            sector.convoys.depots_are_used_up();
+            sector.convoys.depots_use_up(&Good::ALL);
         }
     }
 
@@ -1436,6 +1438,22 @@ mod tests {
                 let news = sectors[division].convoys.rail;
                 prop_assert!(news.cut.is_some_and(|it| it.by == Cut::Shells && it.mended_at.is_none()));
             }
+        }
+
+        /// Whatever runs out at a station is brought there, even if there is enough of everything else.
+        #[test]
+        fn trains_bring_whatever_runs_out(
+            seed: u64, side in sides(), which in any::<prop::sample::Index>(),
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            let a_day = |division: usize| sectors[division].needs_a_day(side);
+            let all = (0..sectors.len()).flat_map(|it| Good::ALL.map(|good| (it, good)));
+            let all: Vec<_> = all.filter(|(it, good)| a_day(*it)[*good] > 0.0).collect();
+            let (division, good) = all[which.index(all.len())];
+            goes_on(&mut rails, &mut sectors, 0..LONG_ENOUGH);
+            sectors[division].convoys.depots_use_up(&[good]);
+            goes_on(&mut rails, &mut sectors, LONG_ENOUGH..2 * LONG_ENOUGH);
+            prop_assert!(sectors[division].at_the_station(side)[good] > 0.0);
         }
 
         /// Whatever happens to tracks, stations and trains, everything that came is there, used or lost.
