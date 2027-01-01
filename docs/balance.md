@@ -57,3 +57,5 @@ Three Wars from 29 January 1940 on, with everything in the table, on 1 January 2
 | 1 | 5 March | 48,200 | 245,100 |
 | 2 | 20 March | 58,900 | 284,200 |
 | 3 | 14 March | 48,200 | 232,000 |
+
+A whole War with seed 4, from 30 November on with everything in the table: the Soviets had held Viipuri for 24 hours on 27 February.

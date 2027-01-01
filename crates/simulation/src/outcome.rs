@@ -151,11 +151,9 @@ impl Front {
         let others = self.other_sectors().into_iter();
         others.flat_map(move |others| {
             (0..others.sectors()).filter_map(move |division| {
-                let away = others.look_at(division, |sector| {
-                    let there = Point::from(sector.land.ground.headquarters);
-                    sector.has_anyone_left().then(|| there.distance(here))
-                });
-                Some((division, away??))
+                let is_there = Some(division) != others.own() && others.left()[division].anyone;
+                let there = Point::from(others.lands()[division].ground.headquarters);
+                is_there.then(|| (division, there.distance(here)))
             })
         })
     }
@@ -168,9 +166,12 @@ impl Front {
     }
 
     /// A player whose division has nobody left is the general of the nearest other one, whom nobody knows
-    /// yet. Returns whether they are.
+    /// yet. Returns whether they are. A Corps General stays one while any of their divisions has men.
     pub(crate) fn leaves_a_lost_division(&mut self) -> bool {
         if self.is_led() || self.sector.has_anyone_left() {
+            return false;
+        }
+        if self.seat() == Seat::CorpsGeneral && self.follows_another_division() {
             return false;
         }
         let Some(division) = self.nearest_general() else {
@@ -199,10 +200,12 @@ impl Front {
         true
     }
 
-    /// Whether the player is a general on the whole front who leaves everything to the AI. The War goes on by
-    /// itself then.
+    /// Whether the player is a general on the whole front who leaves their division to the AI. The War goes on
+    /// by itself then.
     pub fn goes_by_itself(&self) -> bool {
-        !self.is_led() && self.other_sectors().is_some() && self.general_is_the_ai()
+        self.seat() == Seat::BranchGeneral
+            && self.other_sectors().is_some()
+            && self.general_is_the_ai()
     }
 }
 
@@ -212,6 +215,7 @@ mod tests {
 
     use super::*;
     use crate::terrain::Mover;
+    use crate::water::tests::any_frozen;
     use crate::whole_front::MEETS_EVERY;
     use crate::{Alert, Land, Post, SectorCommand, Unit};
 
@@ -334,7 +338,7 @@ mod tests {
         #[test]
         fn soviets_and_finns_can_get_to_every_place_in_the_city(
             land in prop::sample::select(Land::isthmus()), from in any::<prop::sample::Index>(),
-            base in any::<prop::sample::Index>(), now in 0..Day::THE_WAR_ENDED.0 * DAY,
+            base in any::<prop::sample::Index>(), ice in any_frozen(),
         ) {
             let ground = &land.ground;
             let all_points = || Land::isthmus().iter().flat_map(|land| &land.setting().points);
@@ -344,7 +348,7 @@ mod tests {
             for point in all_points().filter(|point| point.is_in_the_city) {
                 let to = Point::from(point.place);
                 for (from, mover) in [(soviets, Mover::Foot), (finns, Mover::Skis)] {
-                    let way = ground.way_for_men(from, to, mover, now);
+                    let way = ground.way_for_men(from, to, mover, ice);
                     let end = way.last().copied().unwrap_or(from);
                     prop_assert!(end.distance(to) <= crate::points::TAKEN_WITHIN, "{} from {from:?}", point.name);
                 }
@@ -383,6 +387,24 @@ mod tests {
             (0..2 * MEETS_EVERY).for_each(|_| { front.step(); });
             prop_assert_eq!(front.sector().winner(), None);
             prop_assert!(!front.can_take_in(own, Seat::BranchGeneral));
+        }
+
+        /// Only a general without men goes over to another division. A platoon leader never does, nor does a
+        /// general who still has someone.
+        #[test]
+        fn nobody_else_leaves_their_division(seed: u64, own in 0..DIVISIONS, leads_a_platoon: bool, is_lost: bool) {
+            let mut front = front(seed, own);
+            if leads_a_platoon {
+                front.take(Seat::Platoon(0, 0));
+            }
+            if is_lost {
+                front.sector.command(SectorCommand::Surrender);
+            }
+            let (seat, leaves) = (front.seat(), is_lost && !leads_a_platoon);
+            prop_assert_eq!(front.is_led(), leads_a_platoon);
+            prop_assert_eq!(front.leaves_a_lost_division(), leaves);
+            prop_assert_eq!(front.division() != Some(own), leaves);
+            prop_assert_eq!(front.seat(), seat);
         }
 
         /// The War is over everywhere once nobody is left to surrender.

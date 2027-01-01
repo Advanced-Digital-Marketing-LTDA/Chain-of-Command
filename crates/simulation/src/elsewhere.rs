@@ -6,7 +6,7 @@ use crate::battle::{SQUADS, can_be_a_man_of};
 use crate::day::DAY;
 use crate::front::{Character, ENOUGH_TO_LEAD};
 use crate::ranks::Held;
-use crate::trace::{Thing, Who};
+use crate::trace::Thing;
 use crate::whole_front::Quarter;
 use crate::{Front, Seat, Site, Works};
 
@@ -27,7 +27,7 @@ impl Front {
     }
 
     /// Whether the player can become this one in this division now. Nobody goes over in the last minute of a
-    /// day.
+    /// day. The screens ask this about generals with every frame, so that never waits for the other divisions.
     pub fn can_take_in(&self, division: usize, seat: Seat) -> bool {
         let Some(others) = self.other_sectors() else {
             return false;
@@ -37,26 +37,27 @@ impl Front {
         }
         let is_underway = !self.sector.is_day_over() && !others.next_meeting().is_multiple_of(DAY);
         let left = self.elsewhere.get(division);
-        is_underway
-            && left.is_none_or(|left| !left.fell_today.contains(&seat))
-            && others.look_at(division, |sector| {
-                let has_men = |unit: usize, index: usize| {
-                    let company = sector.units().get(unit);
-                    let platoon = company.and_then(|it| it.platoons().get(index));
-                    platoon.is_some_and(|platoon| platoon.everyone() >= ENOUGH_TO_LEAD)
-                };
-                match seat {
-                    Seat::BranchGeneral => {
-                        let (unit, index) = sector.strongest_platoon();
-                        has_men(unit, index)
-                    }
-                    Seat::Platoon(unit, index) => has_men(unit, index),
-                    Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
-                    Seat::Soldier(unit, index, squad, number) => {
-                        squad < SQUADS && can_be_a_man_of(squad, number) && has_men(unit, index)
-                    }
+        let is_open = is_underway && left.is_none_or(|left| !left.fell_today.contains(&seat));
+        let has_men = |unit: usize, index: usize| {
+            let there = others.look_at(division, |sector| {
+                let company = sector.units().get(unit);
+                let platoon = company.and_then(|it| it.platoons().get(index));
+                platoon.is_some_and(|platoon| platoon.everyone() >= ENOUGH_TO_LEAD)
+            });
+            there == Some(true)
+        };
+        is_open
+            && match seat {
+                Seat::CorpsGeneral => {
+                    others.rolls()[division].above.len() > 1 && others.left()[division].a_platoon
                 }
-            }) == Some(true)
+                Seat::BranchGeneral => others.left()[division].a_platoon,
+                Seat::Platoon(unit, index) => has_men(unit, index),
+                Seat::Squad(unit, index, squad) => squad < SQUADS && has_men(unit, index),
+                Seat::Soldier(unit, index, squad, number) => {
+                    squad < SQUADS && can_be_a_man_of(squad, number) && has_men(unit, index)
+                }
+            }
     }
 
     /// The player is this one in this division from now on. In another division, they are there within a
@@ -71,7 +72,7 @@ impl Front {
         if self.is_led() {
             self.take(Seat::BranchGeneral);
         }
-        self.goes_over_to(own, division);
+        self.goes_over_to(own, division, Seat::BranchGeneral);
         if seat != Seat::BranchGeneral
             && let Some(seat) = self.someone_like(seat)
         {
@@ -93,7 +94,7 @@ impl Front {
         let has_one = platoons.filter_map(|((unit, index), men)| {
             let squads = 0..SQUADS;
             let seat = match seat {
-                Seat::BranchGeneral => None,
+                Seat::CorpsGeneral | Seat::BranchGeneral => None,
                 Seat::Platoon(..) => Some(Seat::Platoon(unit, index)),
                 Seat::Squad(..) => squads
                     .map(|squad| Seat::Squad(unit, index, squad))
@@ -109,12 +110,15 @@ impl Front {
         strongest.map(|(_, seat)| seat)
     }
 
-    /// The Division General of one division becomes that of another one.
-    fn goes_over_to(&mut self, own: usize, division: usize) {
+    /// The Division General of one division becomes that of another one. A Corps General only follows another
+    /// one of their divisions.
+    pub(crate) fn goes_over_to(&mut self, own: usize, division: usize, seat: Seat) {
         let mut others = self.others.take().expect("there are other divisions");
         self.sector.trace.is_over(Thing::PlayerTookOver);
         self.sector.real.clear();
-        self.general.takes_over(&self.sector);
+        if !self.general_is_the_ai() {
+            self.general.takes_over(&self.sector);
+        }
         let left = Quarter {
             sector: self.sector.clone(),
             general: self.general.clone(),
@@ -132,7 +136,7 @@ impl Front {
         let known = std::mem::take(&mut elsewhere[division]);
         let random = self.random.clone();
         let (names, log) = (self.names, self.log.take());
-        *self = Self::without_names(random, there.sector, there.general, Seat::BranchGeneral);
+        *self = Self::without_names(random, there.sector, there.general, seat);
         self.characters = known.characters;
         self.fell_today = known.fell_today;
         self.held = known.held;
@@ -147,19 +151,22 @@ impl Front {
         self.others = Some(others);
         self.others_go_along();
         self.names_everyone();
-        self.sector.player_takes_over(Who::General);
+        self.takes_a_headquarters(seat);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::mem::discriminant;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use proptest::prelude::*;
 
     use super::LeftBehind;
     use crate::whole_front::MEETS_EVERY;
-    use crate::{Front, Land, Post, Seat, Sector};
+    use crate::{CorpsCommand, Front, Land, Post, Seat, Sector, SectorCommand};
 
     const DIVISIONS: usize = 3;
 
@@ -233,6 +240,34 @@ mod tests {
             }
         }
 
+        /// The screens ask about generals with every frame, while the other divisions are still being calculated.
+        #[test]
+        fn nobody_waits_to_hear_which_divisions_can_be_commanded(
+            seed: u64, own in 0..DIVISIONS, fallen in 0..DIVISIONS,
+        ) {
+            let mut front = front(seed, own, Post::BranchGeneral);
+            front.elsewhere = vec![LeftBehind::default(); DIVISIONS];
+            front.elsewhere[fallen].fell_today.push(Seat::BranchGeneral);
+            let goes_on = front.other_sectors().unwrap().is_held_up();
+            // Whoever waits for them gets there only after this long.
+            let (go_on, told) = mpsc::channel::<()>();
+            let holds_up = thread::spawn(move || {
+                let _ = told.recv_timeout(Duration::from_secs(5));
+                drop(goes_on);
+            });
+            let began = Instant::now();
+            let open = |to: &usize| front.can_take_in(*to, Seat::BranchGeneral);
+            let open: Vec<usize> = (0..DIVISIONS).filter(open).collect();
+            let can_surrender = front.can_surrender();
+            let took = began.elapsed();
+            drop(go_on);
+            holds_up.join().unwrap();
+            prop_assert!(took < Duration::from_secs(2), "{:?}", took);
+            let others: Vec<usize> = (0..DIVISIONS).filter(|it| ![own, fallen].contains(it)).collect();
+            prop_assert_eq!(open, others);
+            prop_assert!(can_surrender);
+        }
+
         #[test]
         fn whoever_cannot_be_played_is_replaced_by_someone_with_the_same_post(
             seed: u64, seat in a_seat(), fallen in prop::collection::vec(a_seat(), 0..200),
@@ -296,6 +331,79 @@ mod tests {
             prop_assert!(front.characters == known);
             prop_assert_eq!(&front.fell_today, &[fallen]);
             prop_assert!(!front.can_take_in(own, fallen));
+        }
+    }
+
+    fn isthmus(seed: u64, post: Post, own: usize) -> Front {
+        Front::of_many(seed, post, Land::isthmus(), own)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 12, ..Default::default() })]
+
+        /// The corps is the player's for as long as they are its general, and only where there is one.
+        #[test]
+        fn a_corps_is_led_only_by_its_general(
+            seed: u64, own in 0..6_usize, to in 0..6_usize, post in a_post(), seat in a_seat(),
+        ) {
+            let mut front = isthmus(seed, post, own);
+            let corps = |front: &Front| {
+                let desk = front.other_sectors().unwrap().desk();
+                desk.corps().map(str::to_owned)
+            };
+            let has_one = |front: &Front, division: usize| {
+                front.other_sectors().unwrap().rolls()[division].above.len() > 1
+            };
+            prop_assert_eq!(corps(&front), None);
+            prop_assert_eq!(front.can_take(Seat::CorpsGeneral), has_one(&front, own));
+            prop_assert_eq!(front.can_take_in(to, Seat::CorpsGeneral), has_one(&front, to));
+            front.command_corps(CorpsCommand::AskForADivision);
+            prop_assert!(!front.other_sectors().unwrap().desk().waits_for_an_answer());
+            prop_assume!(has_one(&front, own));
+            front.take(Seat::CorpsGeneral);
+            prop_assert_eq!(front.post(), Post::CorpsGeneral);
+            prop_assert!(!front.can_take(Seat::CorpsGeneral) && !front.is_led());
+            prop_assert!(front.general_is_the_ai());
+            prop_assert_eq!(corps(&front), Some(front.sector.roll.above[0].leads.clone()));
+            front.command_corps(CorpsCommand::AskForADivision);
+            prop_assert!(front.other_sectors().unwrap().desk().waits_for_an_answer());
+            // Companies are none of their business.
+            let orders = front.sector.trace.len();
+            front.command_sector(SectorCommand::SendEngineers(0));
+            prop_assert_eq!(front.sector.trace.len(), orders);
+            let saved = serde_json::to_string(&front).unwrap();
+            let loaded: Front = serde_json::from_str(&saved).unwrap();
+            prop_assert_eq!(corps(&loaded), corps(&front));
+            prop_assert_eq!(loaded.seat(), front.seat());
+            prop_assume!(front.can_take_in(to, seat));
+            front.take_in(to, seat);
+            prop_assert_eq!(front.seat(), seat);
+            prop_assert_eq!(corps(&front), None);
+            prop_assert!(!front.sector.is_under_the_player);
+        }
+
+        /// A Corps General goes on with the others when one of their divisions is gone, and is the general of
+        /// a division elsewhere once all of them are. Their War never goes by itself.
+        #[test]
+        fn a_corps_fights_on_without_one_of_its_divisions(seed: u64, own in 0..6_usize) {
+            let mut front = isthmus(seed, Post::BranchGeneral, own);
+            prop_assume!(front.can_take(Seat::CorpsGeneral));
+            front.take(Seat::CorpsGeneral);
+            let corps = front.sector.roll.above[0].leads.clone();
+            let its = front.rolls().iter().filter(|it| it.above[0].leads == corps).count();
+            for left in (0..its).rev() {
+                let gone = front.division();
+                prop_assert!(!front.goes_by_itself());
+                front.sector.division_gives_up();
+                prop_assert_eq!(front.leaves_a_lost_division(), left == 0);
+                prop_assert_ne!(front.division(), gone);
+                prop_assert!(front.sector.has_anyone_left());
+                prop_assert_eq!(front.sector.roll.above[0].leads == corps, left > 0);
+                let leads = front.other_sectors().unwrap().desk().corps();
+                prop_assert_eq!(leads, (left > 0).then_some(corps.as_str()));
+                let post = if left > 0 { Post::CorpsGeneral } else { Post::BranchGeneral };
+                prop_assert_eq!(front.post(), post);
+            }
         }
     }
 }

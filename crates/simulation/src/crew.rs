@@ -3,7 +3,7 @@
 use std::ops::{Deref, DerefMut};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 use std::thread;
 
 /// Something that one core at a time works on. Whoever wants to look at it waits until that is done.
@@ -53,6 +53,16 @@ impl<T> Shared<T> {
 
     fn state(&self) -> MutexGuard<'_, State<T>> {
         self.state.lock().expect("a Sector was calculated wrongly")
+    }
+
+    /// Whether nobody works on it any more.
+    pub fn is_done(&self) -> bool {
+        // Whoever works on it holds the lock, unless they haven't begun.
+        match self.state.try_lock() {
+            Ok(state) => !state.is_waited_for,
+            Err(TryLockError::WouldBlock) => false,
+            Err(TryLockError::Poisoned(_)) => panic!("a Sector was calculated wrongly"),
+        }
     }
 
     /// Waits until nobody works on it any more.
@@ -168,6 +178,29 @@ mod tests {
                     its.look().push(0);
                     expected.push(0);
                 }
+            }
+        }
+
+        #[test]
+        fn it_is_done_only_once_nobody_works_on_it_any_more(threads in 1..4_usize, works in 1..6_usize) {
+            let crew = Crew::of(threads);
+            let (goes_on, may_go_on) = channel::<()>();
+            let may_go_on = Arc::new(Mutex::new(may_go_on));
+            // Some wait for a thread and some are worked on. None of them is done.
+            let all: Vec<_> = (0..works).map(|_| Arc::new(Shared::new(()))).collect();
+            prop_assert!(all.iter().all(|its| its.is_done()));
+            for its in &all {
+                let may_go_on = Arc::clone(&may_go_on);
+                its.is_worked_on(&crew, move |()| {
+                    let _ = may_go_on.lock().map(|it| it.recv());
+                });
+            }
+            thread::sleep(Duration::from_millis(1));
+            prop_assert!(!all.iter().any(|its| its.is_done()));
+            drop(goes_on);
+            for its in &all {
+                prop_assert!(seen(its).is_some());
+                prop_assert!(its.is_done());
             }
         }
 

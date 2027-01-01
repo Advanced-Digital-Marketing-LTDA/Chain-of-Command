@@ -3,16 +3,17 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::causes::at;
-use crate::day::{DAY, is_dark};
+use crate::day::DAY;
 use crate::relations::COMMANDER_REMOVED_BELOW;
+use crate::sector::LOOKS_EVERY;
 use crate::tactics::FinnishTactics;
 use crate::terrain::{Mover, Point};
 use crate::trace::{Thing, Who};
 use crate::unit::Whereabouts;
 use crate::war::steps_in;
 use crate::{
-    Alert, Carrier, Claim, Goal, Ground, Mission, Place, Priority, Sector, SectorCommand,
-    SeededRandom, Side, Sighting, StrategicPoint, Task, War,
+    AirMission, Alert, Carrier, Claim, Goal, Ground, Mission, Place, Priority, Sector,
+    SectorCommand, SeededRandom, Side, Sighting, StrategicPoint, Task, War,
 };
 
 /// Fewer enemies than this are not worth shells.
@@ -23,6 +24,12 @@ const WASTED_ON: usize = 15;
 const TOO_CLOSE: f32 = 350.0;
 /// Enemies this close to the main line, or behind it, are worth shells.
 const NEAR_THE_LINE: f32 = 950.0;
+/// So many enemies are worth a flight of bombers, which never bombs this close to where the general thinks that
+/// Finns are.
+const WORTH_BOMBS: usize = 150;
+const TOO_CLOSE_TO_BOMB: f32 = 800.0;
+/// Fighters are asked for only while the last bombs are this recent.
+const BOMBED_LATELY: u64 = steps_in(60 * 60);
 /// A company stays where it was sent for this long, and one with fewer men than this isn't sent to
 /// help.
 const STAYS_FOR: u64 = steps_in(70 * 60);
@@ -142,6 +149,42 @@ impl General {
         }
         if alerts.contains(&Alert::ReportArrived) {
             self.reads(sector);
+            self.hears_from_crews(sector);
+        }
+        if sector.has_generals_above() && sector.steps().is_multiple_of(LOOKS_EVERY) {
+            looks_to_the_sky(sector);
+        }
+    }
+
+    /// Acts on whomever aircraft have just seen, as if a company had written about them.
+    fn hears_from_crews(&mut self, sector: &mut Sector) {
+        let now = sector.steps();
+        let seen = sector.seen_from_the_air().iter();
+        let new: Vec<Sighting> = seen.filter(|it| it.seen_at == now).copied().collect();
+        for seen in new {
+            sector.trace.acts_on(sector.trace.why(at(seen.at)));
+            self.goes_by(sector, seen);
+        }
+        sector.trace.has_acted();
+    }
+
+    /// Enemies were seen here.
+    fn goes_by(&mut self, sector: &mut Sector, seen: Sighting) {
+        self.shells(sector, seen);
+        self.bombs(sector, seen);
+        sends_tanks(sector, seen);
+        self.seen.push(seen);
+        self.guards_the_supplies(sector, seen);
+    }
+
+    /// Asks for bombs on many enemies, until there are none left today.
+    fn bombs(&self, sector: &mut Sector, seen: Sighting) {
+        let units = sector.units().iter();
+        let believed = units.flat_map(|unit| unit.believed_at(sector.steps()).platoons);
+        let mut finns = believed.flatten();
+        let is_safe = finns.all(|at| distance(at, seen.at) > TOO_CLOSE_TO_BOMB);
+        if is_safe && seen.men >= WORTH_BOMBS && can_ask_for(sector, AirMission::Strike) {
+            sector.command(SectorCommand::AskForAircraft(AirMission::Strike, seen.at));
         }
     }
 
@@ -298,10 +341,7 @@ impl General {
                 sector.trace.acts_on(report.event);
                 match report.read.claim {
                     Claim::Spotted(seen) | Claim::PatrolSaw(seen) => {
-                        self.shells(sector, seen);
-                        sends_tanks(sector, seen);
-                        self.seen.push(seen);
-                        self.guards_the_supplies(sector, seen);
+                        self.goes_by(sector, seen);
                     }
                     Claim::NeedRadio(help) => sector.command(SectorCommand::SendRadio(unit, help)),
                     Claim::NeedSupplies => {
@@ -337,7 +377,8 @@ impl General {
     /// Once it is dark after a day of battle, what was lost is taken back and the enemy gets no rest.
     fn acts_at_night(&mut self, sector: &mut Sector) {
         let now = sector.steps();
-        if self.has_struck_back || !is_evening(now) {
+        let is_a_storm = sector.land.weather_here(now).is_a_storm();
+        if self.has_struck_back || is_a_storm || !is_evening(sector.land, now) {
             return;
         }
         self.has_struck_back = true;
@@ -397,6 +438,29 @@ impl General {
                 sector.trace.acts_on(sector.trace.why(at(seen.at)));
                 sector.command(SectorCommand::Order { unit, task });
             }
+        }
+        self.goes_for_their_supplies(sector, &sent);
+    }
+
+    /// One more Patrol goes to the closest road or railway behind the enemy, and cuts it if nobody is there.
+    fn goes_for_their_supplies(&self, sector: &mut Sector, sent: &[bool]) {
+        let now = sector.steps();
+        let middle_of = |unit: usize| {
+            let company = &sector.units()[unit];
+            let can = !sent[unit] && !company.is_covering() && !company.is_manual;
+            (can && company.told_strength(now).0 >= FIT_TO_HELP)
+                .then(|| middle(&company.believed_at(now)))?
+        };
+        let from = (0..sent.len()).filter_map(|unit| Some((unit, middle_of(unit)?)));
+        let ways = from.filter_map(|(unit, from)| {
+            Some((unit, from, sector.supply_way_near(from.into(), RAIDS_FROM)?))
+        });
+        let closest = ways
+            .min_by(|(_, a, to), (_, b, other)| distance(*a, *to).total_cmp(&distance(*b, *other)));
+        if let Some((unit, _, place)) = closest {
+            let task = Task::Patrol(place);
+            sector.trace.acts_on(sector.trace.why(Thing::Day));
+            sector.command(SectorCommand::Order { unit, task });
         }
     }
 
@@ -549,8 +613,8 @@ fn sends_tanks(sector: &mut Sector, seen: Sighting) {
 }
 
 /// Whether a day of battle is over and it is dark.
-fn is_evening(now: u64) -> bool {
-    is_dark(now) && now % DAY > DAY / 2
+fn is_evening(land: crate::Land, now: u64) -> bool {
+    land.is_dark(now) && now % DAY > DAY / 2
 }
 
 fn middle(known: &Whereabouts) -> Option<Place> {
@@ -561,8 +625,40 @@ fn distance(a: Place, b: Place) -> f32 {
     Point::from(a).distance(b.into())
 }
 
+/// Whether it makes sense to ask for more aircraft of this kind today.
+fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
+    sector.has_generals_above()
+        && crate::air::grounds(sector.land, sector.land.front.parts[0], sector.steps()).is_none()
+        && !sector.has_been_refused(mission)
+        && !sector.waits_for_aircraft(mission)
+}
+
+/// Every morning someone looks at the ground in front of the line, and fighters come once bombs have fallen.
+fn looks_to_the_sky(sector: &mut Sector) {
+    let now = sector.steps();
+    if can_ask_for(sector, AirMission::Reconnaissance)
+        && !sector.has_been_sent(AirMission::Reconnaissance)
+    {
+        let parts = &sector.land.front.parts;
+        let middle = parts[parts.len() / 2];
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
+        let command = SectorCommand::AskForAircraft(AirMission::Reconnaissance, middle);
+        sector.command(command);
+        sector.trace.has_acted();
+    }
+    let bombed = sector.sky.bombed.filter(|(_, at)| now < at + BOMBED_LATELY);
+    let Some((place, _)) = bombed else { return };
+    if can_ask_for(sector, AirMission::Fighters) && !sector.has_been_sent(AirMission::Fighters) {
+        sector.trace.acts_on(sector.trace.why(Thing::Bombed));
+        sector.command(SectorCommand::AskForAircraft(AirMission::Fighters, place));
+        sector.trace.has_acted();
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::{Land, Reason};
 
@@ -820,7 +916,7 @@ mod tests {
 
     #[test]
     fn it_is_evening_once_the_day_of_battle_is_over() {
-        let hours = (0..24).filter(|hour| is_evening(hour * DAY / 24));
+        let hours = (0..24).filter(|hour| is_evening(crate::Land::summa(), hour * DAY / 24));
         assert!(hours.eq(16..24));
     }
 
@@ -878,6 +974,45 @@ mod tests {
             {
                 assert_eq!(general.posts[unit], Some(*post), "{unit}");
             }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// With nobody else to raid, one Patrol goes for the supplies of the enemy, if a company is close
+        /// enough to their roads or railways. Without other Sectors, nobody does.
+        #[test]
+        fn a_company_goes_for_the_closest_supplies_of_the_enemy(
+            seed: u64, land in any::<prop::sample::Index>(), is_alone: bool,
+        ) {
+            let lands = Land::isthmus();
+            let mut sector = Sector::at(lands[land.index(lands.len())], seed);
+            if is_alone {
+                sector.roll.above.clear();
+            }
+            prop_assert_eq!(sector.has_generals_above(), !is_alone);
+            let mut general = good_general(&mut sector);
+            general.seen.clear();
+            let companies = sector.units().iter().filter(|it| !it.is_covering());
+            let companies = companies.filter_map(|it| middle(&it.believed_at(0)));
+            let ways = companies.filter_map(|at| {
+                let way = sector.supply_way_near(at.into(), RAIDS_FROM)?;
+                Some(distance(at, way))
+            });
+            let nearest = ways.min_by(f32::total_cmp);
+            general.raids(&mut sector);
+            let mut raids = Vec::new();
+            for unit in sector.units() {
+                for order in unit.dispatches().orders() {
+                    if let (Task::Patrol(to), Some(at)) = (order.task, middle(&unit.believed_at(0))) {
+                        prop_assert!(!sector.land().is_behind_the_line(to.into()));
+                        raids.push(distance(at, to));
+                    }
+                }
+            }
+            prop_assert!(!is_alone || raids.is_empty());
+            prop_assert_eq!(raids, Vec::from_iter(nearest));
         }
     }
 }

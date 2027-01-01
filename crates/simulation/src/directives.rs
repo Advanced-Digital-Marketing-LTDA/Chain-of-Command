@@ -52,6 +52,8 @@ pub enum Reason {
     IsBroken,
     /// Another division has.
     OneIsBroken,
+    /// The player wants it, who is the Corps General.
+    CorpsWantsIt,
 }
 
 /// An Order from a general above the division.
@@ -109,6 +111,28 @@ impl Sector {
             from,
             written_at: self.steps,
             arrives_at: self.steps + takes,
+            event,
+            has_arrived: false,
+            is_judged: false,
+        });
+    }
+
+    /// The player writes the division an Order as its Corps General. Its general hears of it later.
+    pub(crate) fn is_ordered_by_the_corps(&mut self, goal: Goal) -> EventId {
+        self.trace.acts_as_the_player();
+        let id = self.decides(Who::Above(0), What::Directs(goal, Reason::CorpsWantsIt));
+        self.trace.has_acted();
+        id
+    }
+
+    /// The general does what the Corps General has written.
+    pub(crate) fn takes_it_up(&mut self, goal: Goal, written_at: u64, event: EventId) {
+        self.directives.push(Directive {
+            goal,
+            reason: Reason::CorpsWantsIt,
+            from: 0,
+            written_at,
+            arrives_at: self.steps,
             event,
             has_arrived: false,
             is_judged: false,

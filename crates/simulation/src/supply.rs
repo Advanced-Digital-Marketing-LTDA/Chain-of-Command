@@ -165,6 +165,59 @@ impl Goods {
     }
 }
 
+/// How much of each, in kg, added up over a whole War.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tally([f64; Good::ALL.len()]);
+
+impl Index<Good> for Tally {
+    type Output = f64;
+
+    fn index(&self, good: Good) -> &f64 {
+        &self.0[good as usize]
+    }
+}
+
+impl AddAssign<Goods> for Tally {
+    fn add_assign(&mut self, more: Goods) {
+        for (sum, more) in self.0.iter_mut().zip(more.0) {
+            *sum += f64::from(more);
+        }
+    }
+}
+
+impl SubAssign<Goods> for Tally {
+    fn sub_assign(&mut self, less: Goods) {
+        *self += less.times(-1.0);
+    }
+}
+
+impl AddAssign for Tally {
+    fn add_assign(&mut self, more: Self) {
+        for (sum, more) in self.0.iter_mut().zip(more.0) {
+            *sum += more;
+        }
+    }
+}
+
+/// What became of everything that a side has had since the War began. Whatever came is still there, or was
+/// used or lost.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Books {
+    pub came: Tally,
+    pub there: Tally,
+    pub used: Tally,
+    pub lost: Tally,
+}
+
+impl AddAssign for Books {
+    fn add_assign(&mut self, more: Self) {
+        self.came += more.came;
+        self.there += more.there;
+        self.used += more.used;
+        self.lost += more.lost;
+    }
+}
+
 /// What a company or a group of Soviets has with it, and how it has fared.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Stores {
@@ -172,24 +225,51 @@ pub(crate) struct Stores {
     /// For how many days its men have eaten nothing, and have been cold.
     hunger: f32,
     cold: f32,
+    /// What it has used since someone last counted it.
+    used: Goods,
 }
 
 impl Stores {
+    /// What it has used since this was last asked.
+    pub fn counts(&mut self) -> Goods {
+        std::mem::take(&mut self.used)
+    }
+
     /// Everything that so many men and tanks keep.
     pub fn full(men: usize, tanks: usize) -> Self {
         Self {
             goods: Goods::kept_by(men, tanks),
             hunger: 0.0,
             cold: 0.0,
+            used: Goods::default(),
         }
     }
 
-    /// So many men eat and keep warm for this many minutes, and tanks keep their engines from freezing.
-    pub fn last(&mut self, minutes: f32, men: usize, tanks: usize) {
+    /// Everything that it has goes to someone else.
+    pub fn gives_all(&mut self) -> Self {
+        let all = *self;
+        *self = self.none_left();
+        all
+    }
+
+    /// The same without any goods.
+    pub fn none_left(self) -> Self {
+        Self {
+            goods: Goods::default(),
+            used: Goods::default(),
+            ..self
+        }
+    }
+
+    /// So many men eat and keep warm for this many minutes, and tanks keep their engines from freezing. To
+    /// keep warm they need so many times what they usually do.
+    pub fn last(&mut self, minutes: f32, men: usize, tanks: usize, warmth: f32) {
         let days = minutes / DAY_IN_MINUTES;
-        let needs = Goods::for_a_day(men, tanks, 0.0).times(days);
+        let mut needs = Goods::for_a_day(men, tanks, 0.0).times(days);
+        needs[Good::Winter] *= warmth;
         let gets = self.goods.at_most(needs);
         self.goods -= gets;
+        self.used += gets;
         for (good, lacks) in [
             (Good::Food, &mut self.hunger),
             (Good::Winter, &mut self.cold),
@@ -225,7 +305,9 @@ impl Stores {
     /// This many rounds are fired, as far as there are any.
     pub fn fires(&mut self, rounds: f32) {
         let left = &mut self.goods[Good::Ammunition];
-        *left = (*left - rounds / ROUNDS_IN_A_KG).max(0.0);
+        let fired = left.min(rounds / ROUNDS_IN_A_KG);
+        *left -= fired;
+        self.used[Good::Ammunition] += fired;
     }
 
     pub fn rounds(&self) -> f32 {
@@ -247,6 +329,7 @@ impl Stores {
     /// Others join with theirs.
     pub fn is_joined_by(&mut self, others: &mut Self) {
         self.goods += std::mem::take(&mut others.goods);
+        self.used += others.counts();
     }
 
     /// The tanks go on alone, with all the fuel.
@@ -254,6 +337,7 @@ impl Stores {
         let fuel = std::mem::take(&mut self.goods[Good::Fuel]);
         Self {
             goods: Goods::of(Good::Fuel, fuel),
+            used: Goods::default(),
             ..*self
         }
     }
@@ -323,6 +407,7 @@ mod tests {
             goods,
             hunger: f32::from(hunger) / 4.0,
             cold: f32::from(cold) / 4.0,
+            used: Goods::default(),
         })
     }
 
@@ -399,7 +484,7 @@ mod tests {
         ) {
             let minutes = f32::from(minutes);
             let mut after = before;
-            after.last(minutes, men, tanks);
+            after.last(minutes, men, tanks, 1.0);
             let needs = Goods::for_a_day(men, tanks, 0.0).times(minutes / A_DAY);
             prop_assert!(are_close(after.goods, before.goods.beyond(needs)));
             for good in [Good::Ammunition, Good::Shells] {
@@ -416,18 +501,37 @@ mod tests {
             let mut stores = Stores::full(men, tanks);
             let lasts = DAYS_KEPT * A_DAY;
             for _ in 0..steps {
-                stores.last(part * lasts / f32::from(steps), men, tanks);
+                stores.last(part * lasts / f32::from(steps), men, tanks, 1.0);
             }
             prop_assert_eq!((stores.comfort(), stores.sickens(lasts)), (1.0, 0.0));
-            stores.last((1.0 - part) * lasts + 1.0, men, tanks);
+            stores.last((1.0 - part) * lasts + 1.0, men, tanks, 1.0);
             prop_assert!(stores.comfort() < 1.0 && stores.sickens(1.0) > 0.0);
 
             let mut stores = Stores::full(men, tanks);
             let burns = TANK_HOLDS / TANK_BURNS_A_DAY * A_DAY;
-            stores.last(part * burns, men, tanks);
+            stores.last(part * burns, men, tanks, 1.0);
             prop_assert!(stores.has_fuel());
-            stores.last((1.0 - part) * burns + 1.0, men, tanks);
+            stores.last((1.0 - part) * burns + 1.0, men, tanks, 1.0);
             prop_assert!(!stores.has_fuel());
+        }
+
+        /// In the cold men burn and wear out more, but they eat the same.
+        #[test]
+        fn the_more_warmth_men_need_the_sooner_they_are_cold(
+            men in 1..300_usize, minutes in 1..3_000_u16, warmth in hundredths(0..=200),
+            more in hundredths(1..=100),
+        ) {
+            let minutes = f32::from(minutes);
+            let after = |warmth: f32| {
+                let mut stores = Stores::full(men, 0);
+                stores.last(minutes, men, 0, warmth);
+                stores
+            };
+            let (mild, cold) = (after(warmth), after(warmth + more));
+            prop_assert!(mild.goods[Good::Winter] == 0.0 || cold.goods[Good::Winter] < mild.goods[Good::Winter]);
+            prop_assert!(cold.comfort() <= mild.comfort());
+            prop_assert_eq!(cold.goods[Good::Food], mild.goods[Good::Food]);
+            prop_assert_eq!(after(0.0).goods[Good::Winter], Goods::kept_by(men, 0)[Good::Winter]);
         }
 
         #[test]
@@ -441,7 +545,7 @@ mod tests {
                 for &good in has {
                     stores.goods[good] = plenty[good];
                 }
-                stores.last(days * A_DAY, men, 0);
+                stores.last(days * A_DAY, men, 0, 1.0);
                 stores.comfort()
             };
             prop_assert_eq!(after(&[Good::Food, Good::Winter], part), 1.0);
@@ -459,13 +563,13 @@ mod tests {
         ) {
             let mut stores = Stores::full(men, 0);
             stores.goods = Goods::default();
-            stores.last(suffered * A_DAY, men, 0);
+            stores.last(suffered * A_DAY, men, 0, 1.0);
             let worst = stores.comfort();
             stores.goods = Goods::kept_by(men, 0).times(10.0);
             let recovers = suffered / RECOVERS * A_DAY;
-            stores.last(part * recovers, men, 0);
+            stores.last(part * recovers, men, 0, 1.0);
             prop_assert!((worst..1.0).contains(&stores.comfort()));
-            stores.last((1.0 - part) * recovers + 1.0, men, 0);
+            stores.last((1.0 - part) * recovers + 1.0, men, 0, 1.0);
             prop_assert_eq!(stores.comfort(), 1.0);
             prop_assert!(recovers < suffered * A_DAY);
         }
@@ -541,6 +645,8 @@ mod tests {
             after.fires(rounds);
             prop_assert_eq!(after.rounds(), (before.rounds() - rounds).max(0.0));
             prop_assert_eq!(after.rounds(), after.goods.rounds());
+            let fired = before.goods[Good::Ammunition] - after.goods[Good::Ammunition];
+            prop_assert_eq!(after.counts(), Goods::of(Good::Ammunition, fired));
             after.goods[Good::Ammunition] = before.goods[Good::Ammunition];
             prop_assert_eq!(after, before);
         }

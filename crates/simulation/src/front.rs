@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::battle::{PLATOON, SQUADS, can_be_a_man_of};
 use crate::close_by::{CLOSE_BY, CloseBy};
+use crate::day::DAY;
 use crate::elsewhere::LeftBehind;
 use crate::ground::LINE;
 use crate::morale::Morale;
@@ -17,11 +18,12 @@ use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
+use crate::water::Frozen;
 use crate::whole_front::WholeFront;
 use crate::{
-    Alert, Automation, Band, Command, Dead, Fighter, Formation, General, Look, Mission, Neighbour,
-    Place, Post, Priority, Punishment, Relations, Sector, SectorCommand, SeededRandom, Side, Site,
-    Spot, TankGun, Task, UnitBattle, War, Works, Wreck,
+    Alert, Automation, Band, Command, CorpsCommand, Dead, Fighter, Formation, General, Look,
+    Mission, Neighbour, Place, Post, Priority, Punishment, Relations, Sector, SectorCommand,
+    SeededRandom, Side, Site, Spot, TankGun, Task, UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
@@ -59,6 +61,8 @@ const FROM_THE_SIDE: f32 = PI / 3.0;
 const MEETS_AT: RangeInclusive<f32> = 60.0..=110.0;
 /// Shells of the Finnish guns are shown one by one if they are meant for a place this close.
 const HEARS_GUNS_WITHIN: f32 = 500.0;
+/// Bombs fall on more ground than shells.
+const HEARS_BOMBS_WITHIN: f32 = 700.0;
 
 /// How often the men fill their pockets from what their company has, while nobody attacks.
 const FILLS_POCKETS_EVERY: u64 = steps_in(60);
@@ -68,6 +72,8 @@ const TAKES_UP_THE_LINE_WITHIN: f32 = 25.0;
 /// Someone whom the player can be, wherever in the sector they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Seat {
+    /// The general of the corps that the player's division is under.
+    CorpsGeneral,
     BranchGeneral,
     /// The leader of this platoon, by its company and its number there.
     Platoon(usize, usize),
@@ -132,6 +138,8 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
+    /// The flights whose bombs the player hears falling close to the platoon, by their numbers.
+    bombs_heard: Vec<u32>,
     /// How much had been dug and burnt when the platoon last looked around.
     fieldworks_known: usize,
     /// When someone outside the player's own fight has last shot at them or close to them.
@@ -195,6 +203,7 @@ impl Front {
                 });
                 front
             }
+            Post::CorpsGeneral => panic!("one division alone has no corps"),
             Post::BranchGeneral => {
                 let sector = Sector::at(land, seed);
                 let general = General::who_waits(&sector);
@@ -207,10 +216,18 @@ impl Front {
     /// The player's battle is one of many that go on side by side, at this place in their line.
     pub fn of_many(seed: u64, post: Post, lands: &[Land], own: usize) -> Self {
         let others = WholeFront::new(seed, lands, Some(own));
-        let mut front = Self::at_a_post_on(lands[own], seed, post);
+        // The Corps General is above the general of one of the divisions.
+        let begins_as = match post {
+            Post::CorpsGeneral => Post::BranchGeneral,
+            _ => post,
+        };
+        let mut front = Self::at_a_post_on(lands[own].in_the_winter_of(seed), seed, begins_as);
         front.others = Some(others);
         front.sector.is_automated_as(&Automation::default(), own);
         front.others_go_along();
+        if post == Post::CorpsGeneral {
+            front.take(Seat::CorpsGeneral);
+        }
         front
     }
 
@@ -224,6 +241,12 @@ impl Front {
         if self.others.is_some() {
             self.sector.forgets_all_but_the_last_day();
         }
+    }
+
+    /// Whether the next step doesn't have to wait for the rest of the front.
+    pub(crate) fn others_are_ready(&self) -> bool {
+        let others = self.others.as_ref();
+        others.is_none_or(|others| others.is_ready_after(self.sector.steps()))
     }
 
     /// The rest of the front gets as far as the player's Sector has. Returns whether a Strategic Point has
@@ -289,6 +312,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
+            bombs_heard: Vec::new(),
             fieldworks_known: 0,
             shot_at: None,
             close_by: CloseBy::default(),
@@ -356,7 +380,12 @@ impl Front {
     /// The way of the platoon from one place to another.
     fn way_from(&self, from: Point, to: Point) -> Vec<Point> {
         let ground = &self.sector.land.ground;
-        ground.way_for_men(from, to, Mover::Skis, self.sector.steps())
+        ground.way_for_men(
+            from,
+            to,
+            Mover::Skis,
+            self.sector.land.ice(self.sector.steps()),
+        )
     }
 
     fn leader_at(&self) -> Point {
@@ -501,12 +530,20 @@ impl Front {
 
     /// Whoever leads the platoon or marches without it stays where they are.
     fn stops_marching(&mut self) {
-        let stand = Spot::new(0.0, 0.0);
         if self.is_led_by_the_ai() {
             self.own_way.clear();
-            self.war.player_marches(None, stand);
+            self.stands_still();
         } else if !self.way.is_empty() {
             self.way.clear();
+            self.stands_still();
+        }
+    }
+
+    fn stands_still(&mut self) {
+        let stand = Spot::new(0.0, 0.0);
+        if self.is_led_by_the_ai() {
+            self.war.player_marches(None, stand);
+        } else {
             self.war.command(Command::Walk(stand));
         }
     }
@@ -530,7 +567,7 @@ impl Front {
             return;
         };
         let spot = self.war.battle().player().spot;
-        let pace = self.sector.land.ground.ground(here).pace(Mover::Skis);
+        let pace = (self.sector.land).pace(here, Mover::Skis, self.sector.steps);
         self.war.player_marches(
             pace.map(crate::battle::pace),
             Spot::new(ahead.x - spot.x, ahead.z - spot.z),
@@ -545,7 +582,7 @@ impl Front {
     /// Whether the player is with the platoon, as its leader or the leader of a squad. Otherwise they
     /// command the sector.
     pub fn is_led(&self) -> bool {
-        self.seat != Seat::BranchGeneral
+        !matches!(self.seat, Seat::BranchGeneral | Seat::CorpsGeneral)
     }
 
     /// Who the player is.
@@ -562,6 +599,7 @@ impl Front {
 
     pub fn post(&self) -> Post {
         match self.seat {
+            Seat::CorpsGeneral => Post::CorpsGeneral,
             Seat::BranchGeneral => Post::BranchGeneral,
             Seat::Platoon(..) => Post::PlatoonLeader,
             Seat::Squad(..) => Post::SquadLeader,
@@ -575,7 +613,7 @@ impl Front {
     }
 
     pub fn command_sector(&mut self, command: SectorCommand) {
-        if !self.is_led() {
+        if self.seat == Seat::BranchGeneral {
             self.sector.trace.acts_as_the_player();
             self.sector.command(command);
             self.sector.trace.has_acted();
@@ -591,6 +629,7 @@ impl Front {
             && seat != self.seat()
             && !self.has_fallen(seat)
             && match seat {
+                Seat::CorpsGeneral => self.has_a_corps(),
                 Seat::BranchGeneral => true,
                 Seat::Platoon(unit, index) => self.has_enough_men((unit, index), None),
                 Seat::Squad(unit, index, squad) => self.has_enough_men((unit, index), Some(squad)),
@@ -646,6 +685,7 @@ impl Front {
     /// The same Post as the player has now, in this platoon.
     pub fn like_mine_in(&self, (unit, index): (usize, usize)) -> Seat {
         match self.seat {
+            Seat::CorpsGeneral => Seat::CorpsGeneral,
             Seat::BranchGeneral => Seat::BranchGeneral,
             Seat::Platoon(..) => Seat::Platoon(unit, index),
             Seat::Squad(.., squad) => Seat::Squad(unit, index, squad),
@@ -679,6 +719,8 @@ impl Front {
     /// Removal or Execution.
     pub fn loses_the_post(&self) -> bool {
         match self.seat {
+            // The next one goes on in the same Post.
+            Seat::CorpsGeneral => false,
             Seat::BranchGeneral => self.sector.loses_its_general(),
             Seat::Platoon(..) => self.war.is_followed_by_a_replacement(),
             Seat::Squad(..) | Seat::Soldier(..) => self.war.loses_the_squad(),
@@ -717,7 +759,7 @@ impl Front {
         for ((unit, index), at) in platoons {
             let is_its_own = (unit, index) == self.platoon;
             match self.seat {
-                Seat::BranchGeneral => return None,
+                Seat::CorpsGeneral | Seat::BranchGeneral => return None,
                 Seat::Platoon(..) => seats.push((Seat::Platoon(unit, index), at)),
                 Seat::Squad(..) if is_its_own => {
                     let battle = self.war.battle();
@@ -757,6 +799,7 @@ impl Front {
     fn becomes(&mut self, seat: Seat, someone: Option<Someone>) {
         assert!(self.can_take(seat), "there is someone to be");
         let was_led = self.is_led();
+        let was_the_general = self.seat == Seat::BranchGeneral;
         self.own_way.clear();
         self.war.player_marches(None, Spot::new(0.0, 0.0));
         self.leaves_the_neighbours();
@@ -767,18 +810,23 @@ impl Front {
         | Seat::Squad(unit, index, _)
         | Seat::Soldier(unit, index, ..)) = seat
         else {
-            self.leaves_the_platoon();
+            if was_led {
+                self.leaves_the_platoon();
+            }
             // Nobody sees where they go from now on.
             self.ranks.clear();
             self.runaways.clear();
-            self.seat = seat;
-            self.sector.player_takes_over(Who::General);
+            if was_the_general {
+                self.general.takes_over(&self.sector);
+            }
+            self.takes_a_headquarters(seat);
             return;
         };
+        self.leads_a_corps(None);
         let is_the_same = self.platoon == (unit, index);
-        if !was_led {
+        if was_the_general {
             self.general.takes_over(&self.sector);
-        } else if !is_the_same {
+        } else if was_led && !is_the_same {
             self.leaves_the_platoon();
         }
         if !is_the_same {
@@ -817,6 +865,69 @@ impl Front {
         if !is_the_same {
             self.meets_the_soldiers();
         }
+    }
+
+    /// The player is the general of the division, or of the corps that it is under.
+    pub(crate) fn takes_a_headquarters(&mut self, seat: Seat) {
+        self.seat = seat;
+        if seat == Seat::CorpsGeneral {
+            let corps = self.sector.roll.above[0].leads.clone();
+            self.leads_a_corps(Some(corps));
+            self.sector.player_takes_over(Who::Above(0));
+        } else {
+            self.leads_a_corps(None);
+            self.sector.player_takes_over(Who::General);
+        }
+    }
+
+    fn leads_a_corps(&mut self, corps: Option<String>) {
+        if let Some(others) = &mut self.others {
+            others.corps_is_led(corps, &mut self.sector);
+        }
+    }
+
+    fn has_a_corps(&self) -> bool {
+        self.others.is_some() && self.sector.roll.above.len() > 1
+    }
+
+    /// The player does something as the general of a corps. Nobody else can.
+    pub fn command_corps(&mut self, command: CorpsCommand) {
+        let now = self.sector.steps();
+        if self.seat == Seat::CorpsGeneral
+            && let Some(others) = &mut self.others
+        {
+            others.desk.command(command, now);
+        }
+    }
+
+    /// The war goes on where the corps still has men, once the division that the player has been following has
+    /// nobody left. Returns whether there is such a division.
+    pub(crate) fn follows_another_division(&mut self) -> bool {
+        let Some((own, others)) = self.division().zip(self.others.as_ref()) else {
+            return false;
+        };
+        let fights = |it: &usize| {
+            let is_led = others.desk.commands(&others.rolls()[*it]);
+            is_led && *it != own && others.left()[*it].anyone
+        };
+        let next = (0..others.sectors()).find(fights);
+        next.is_some_and(|next| {
+            self.goes_over_to(own, next, Seat::CorpsGeneral);
+            true
+        })
+    }
+
+    /// The general of a corps hears only of what their divisions write. Their nights pass without them.
+    fn step_of_the_corps(&mut self) -> Vec<Alert> {
+        if self.sector.winner().is_some() {
+            return vec![Alert::BattleOver];
+        }
+        if self.sector.is_day_over() && !self.next_day_of_the_general() {
+            return Vec::new();
+        }
+        self.step_without_the_player();
+        let others = self.others.as_mut();
+        others.map_or_else(Vec::new, |others| others.desk.takes_news())
     }
 
     /// Keeps whoever the player is for when they come back, unless they have fallen.
@@ -1080,6 +1191,8 @@ impl Front {
     pub fn step(&mut self) -> Vec<Alert> {
         let alerts = if self.is_led() {
             self.step_with_the_player()
+        } else if self.seat == Seat::CorpsGeneral {
+            self.step_of_the_corps()
         } else {
             self.step_without_the_player()
         };
@@ -1150,6 +1263,7 @@ impl Front {
         self.goes_along(&mut alerts);
         self.player_marches_on(&mut alerts);
         self.is_shelled_by_our_guns(&mut alerts);
+        self.is_bombed(&mut alerts);
         // The gun next to the platoon may also fire at others.
         let line = self.site.line();
         if self.war.battle().works().tank_gun.is_some() {
@@ -1293,7 +1407,38 @@ impl Front {
             if is_close {
                 self.war.our_shell_lands(self.site.spot(at));
             }
-            self.our_shell_lands_among_the_neighbours(at, fires);
+            self.a_shell_lands_among_the_neighbours(at, true, fires);
+        }
+    }
+
+    /// So do the bombs of both sides.
+    fn is_bombed(&mut self, alerts: &mut Vec<Alert>) {
+        let now = self.sector.steps();
+        let bombing = self.sector.flights().iter().filter(|it| it.is_bombing(now));
+        let bombing: Vec<crate::Flight> = bombing.copied().collect();
+        self.bombs_heard
+            .retain(|heard| bombing.iter().any(|it| it.id == *heard));
+        for flight in bombing {
+            let middle = Point::from(flight.target);
+            if !self.fights_close_to(middle, HEARS_BOMBS_WITHIN) {
+                continue;
+            }
+            let drops = self.sector.drops_bombs(flight);
+            let is_close = middle.distance(self.site.line()) <= HEARS_BOMBS_WITHIN;
+            if is_close {
+                self.sector.trace.is_because(Thing::BombsNear, [drops]);
+                if !self.bombs_heard.contains(&flight.id) {
+                    self.bombs_heard.push(flight.id);
+                    alerts.push(Alert::BombsFall);
+                }
+            }
+            if let Some(at) = flight.lands_a_bomb(now) {
+                let is_ours = flight.side == Side::Finns;
+                if is_close {
+                    self.war.bomb_lands(self.site.spot(at), is_ours);
+                }
+                self.a_shell_lands_among_the_neighbours(at, is_ours, drops);
+            }
         }
     }
 
@@ -1392,7 +1537,33 @@ impl Front {
         }
         self.goes_with_the_sector();
         self.finds_what_has_changed();
+        self.plans_its_way_again();
         self.others_go_along()
+    }
+
+    /// The platoon and the player don't march over ice that has become too thin for them.
+    fn plans_its_way_again(&mut self) {
+        let (land, now) = (self.sector.land, self.sector.steps());
+        if !now.is_multiple_of(DAY) {
+            return;
+        }
+        self.marches_around((land.ice(now - 1), land.ice(now)));
+    }
+
+    fn marches_around(&mut self, ice: (Frozen, Frozen)) {
+        let land = self.sector.land;
+        let (platoon, player) = (self.within(self.leader_at()), self.player_place().into());
+        let again = |way: &[Point], from: Point| {
+            let mut way = way.to_vec();
+            land.ground.plans_again(&mut way, from, Mover::Skis, ice);
+            way
+        };
+        let (way, own_way) = (again(&self.way, platoon), again(&self.own_way, player));
+        let marched = self.marches_to().is_some();
+        (self.way, self.own_way) = (way, own_way);
+        if marched && self.marches_to().is_none() {
+            self.stands_still();
+        }
     }
 
     /// The sector knows where the platoon is, and how many are left on both sides.
@@ -1509,8 +1680,8 @@ impl Front {
             }
         }
         let is_on_the_way = !self.site.is_built || !self.way.is_empty();
-        let ground = self.sector.land.ground.ground(here);
-        let pace = ground.pace(Mover::Skis).filter(|_| is_on_the_way);
+        let pace = (self.sector.land).pace(here, Mover::Skis, self.sector.steps);
+        let pace = pace.filter(|_| is_on_the_way);
         self.war.is_on_the_way(pace.map(crate::battle::pace));
         let is_off = if self.site.is_built {
             leader.x.abs() > LEAVES_A_STRONGPOINT || leader.z.abs() > LEAVES_A_STRONGPOINT
@@ -1761,7 +1932,7 @@ impl Front {
         let (squad, number) = match self.seat() {
             Seat::Squad(_, _, squad) => (squad, None),
             Seat::Soldier(_, _, squad, number) => (squad, Some(number)),
-            Seat::BranchGeneral | Seat::Platoon(..) => return None,
+            Seat::CorpsGeneral | Seat::BranchGeneral | Seat::Platoon(..) => return None,
         };
         let brings = if self.war.loses_the_squad() {
             (Skills::OF_A_NEW_FINN, 0.0)
@@ -1904,12 +2075,15 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     /// The platoon by the main road, in the company in front of Summa.
     const PLATOON: (usize, usize) = (4, 0);
-    use crate::Role;
     use crate::platoon::Attackers;
+    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::{Role, Water};
 
     #[test]
     fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
@@ -1924,6 +2098,29 @@ mod tests {
         assert_eq!(platoon.at, front.sector.units()[4].post(0));
         assert_eq!(front.at, platoon.at);
         assert_eq!(front.war.battle().alive(), platoon.men());
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 16, ..Default::default() })]
+
+        /// Whoever leads the platoon.
+        #[test]
+        fn nobody_marches_on_over_ice_that_thaws(
+            at in on_the_water(), leads: bool, division in 0..Land::isthmus().len(),
+        ) {
+            let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
+            let mut front = Front::of_many(1, post, Land::isthmus(), division);
+            let home = front.within(front.leader_at());
+            (front.way, front.own_way) = (vec![at, home], vec![at, home]);
+            let thick = Frozen::of([100.0; Water::ALL.len()]);
+            front.marches_around((thick, thick));
+            prop_assert!(front.way.contains(&at) && front.own_way.contains(&at));
+            front.marches_around((thick, Frozen::OPEN));
+            prop_assert!(!front.way.contains(&at) && !front.own_way.contains(&at));
+            for next in front.way.iter().chain(&front.own_way) {
+                prop_assert!(bears_them(*next, Mover::Skis, Frozen::OPEN));
+            }
+        }
     }
 
     /// A front whose guns fire at a place this far from the platoon for a whole mission, with what the
@@ -2800,6 +2997,36 @@ mod tests {
                     last = Some(now);
                 }
             }
+        }
+
+        /// However many flights bomb at once, each of their bombs lands among the platoon, and the player is
+        /// told of each flight once.
+        #[test]
+        fn every_flight_overhead_drops_all_its_bombs_and_is_heard_once(
+            seed in 0..64_u64,
+            flights in proptest::collection::vec((0..400_u64, proptest::bool::ANY), 1..5),
+        ) {
+            let mut front = Front::new(seed);
+            let target = front.site.line().into();
+            let flights: Vec<crate::Flight> = flights.into_iter().zip(0..).map(|((later, is_ours), id)| {
+                let side = if is_ours { Side::Finns } else { Side::Soviets };
+                let flight = crate::Flight::on_its_way(side, crate::AirMission::Strike, target);
+                // They come from different airfields and meet here.
+                let leaves_at = 2 * crate::war::HOUR + later - flight.arrives_at();
+                crate::Flight { id, leaves_at, ..flight }
+            }).collect();
+            front.sector.sky.flights.clone_from(&flights);
+            let craters = front.war.craters().len();
+            let (mut alerts, mut fallen) = (Vec::new(), 0);
+            for now in 2 * crate::war::HOUR..2 * crate::war::HOUR + 400 + crate::air::BOMBS_FALL_FOR {
+                front.sector.steps = now;
+                fallen += flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
+                front.is_bombed(&mut alerts);
+                front.war.fight(None, &mut Vec::new());
+            }
+            proptest::prop_assert!(fallen > 0);
+            proptest::prop_assert_eq!(front.war.craters().len() - craters, fallen);
+            proptest::prop_assert_eq!(alerts, vec![Alert::BombsFall; flights.len()]);
         }
 
         /// Whether they lead their squad or are one of its men, only those of it who are with them count.

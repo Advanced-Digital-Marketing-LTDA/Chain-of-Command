@@ -4,8 +4,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use simulation::{
-    Alert, Answer, Claim, Command, Front, General, Judgement, Land, News, Place, Post, Priority,
-    RadioHelp, Seat, Sector, SectorCommand, Side, Spot, Task, Trace, War, WholeFront,
+    Alert, Answer, Claim, Command, CorpsCommand, CorpsOrder, Front, General, Judgement, Land, News,
+    Place, Post, Priority, RadioHelp, Seat, Sector, SectorCommand, Side, Spot, Task, Trace, War,
+    WholeFront,
 };
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
@@ -23,6 +24,8 @@ pub enum Led {
     BySoldier(u32),
     /// The AI, in three Sectors next to each other.
     OnTheIsthmus(u32),
+    /// The player as a Corps General, who gives every division Orders and removes a general a day.
+    InACorps(u32),
 }
 
 /// Plays all of them, as many at once as there are cores. Returns what has happened in each Sector.
@@ -51,6 +54,7 @@ fn plays_one(led: Led, seed: u64) -> Vec<Trace> {
         Led::ByASquadLeader(days) => vec![by_a_leader(Front::of_a_squad_leader(seed), seed, days)],
         Led::BySoldier(days) => vec![by_a_soldier(seed, days)],
         Led::OnTheIsthmus(days) => on_the_isthmus(seed, days),
+        Led::InACorps(days) => in_a_corps(seed, days),
     }
 }
 
@@ -295,4 +299,49 @@ fn on_the_isthmus(seed: u64, days: u32) -> Vec<Trace> {
     traces
         .map(|trace| trace.expect("nobody leads it"))
         .collect()
+}
+
+/// Nobody has to begin a day for a Corps General, so their war goes on with every step.
+fn in_a_corps(seed: u64, days: u32) -> Vec<Trace> {
+    let mut front = Front::of_many(seed, Post::CorpsGeneral, Land::isthmus(), 0);
+    let until = 24 * HOUR * u64::from(days);
+    while front.sector().steps() < until {
+        let now = front.sector().steps();
+        if now % (3 * HOUR) == HOUR {
+            for command in to_the_divisions(&front, seed + now / HOUR) {
+                front.command_corps(command);
+            }
+        }
+        front.step();
+        assert!(front.sector().steps() > now, "the war goes on by itself");
+    }
+    let others = front.other_sectors().expect("there are other divisions");
+    let traces = (0..others.sectors()).map(|it| others.look_at(it, |it| it.trace().clone()));
+    let own = front.sector().trace().clone();
+    traces.flatten().chain([own]).collect()
+}
+
+fn to_the_divisions(front: &Front, turn: u64) -> Vec<CorpsCommand> {
+    let others = front.other_sectors().expect("there are other divisions");
+    let rolls = others.rolls().iter().enumerate();
+    let its = rolls.filter(|(_, roll)| others.desk().commands(roll));
+    let its: Vec<usize> = its.map(|(number, _)| number).collect();
+    let mut commands = vec![CorpsCommand::AskForADivision];
+    for (number, division) in its.iter().enumerate() {
+        let next = its[(number + 1) % its.len()];
+        let land = others.lands()[*division];
+        let (point, lines) = (land.points[0].place, land.lines());
+        let order = match (turn + number as u64) % 5 {
+            0 => CorpsOrder::Hold(lines[lines.len() - 2].line()),
+            1 => CorpsOrder::Attack(*division, point),
+            2 => CorpsOrder::Relieve(next),
+            3 => CorpsOrder::WaitBehind(next),
+            _ => CorpsOrder::Hold(lines[0].line()),
+        };
+        commands.push(CorpsCommand::Order(*division, order));
+    }
+    if turn.is_multiple_of(8) {
+        commands.push(CorpsCommand::Remove(its[turn as usize / 8 % its.len()]));
+    }
+    commands
 }

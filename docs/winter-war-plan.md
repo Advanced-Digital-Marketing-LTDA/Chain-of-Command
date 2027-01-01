@@ -134,7 +134,7 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **Orders from above:** the Division General now gets Orders from an AI Corps General, and can ignore them or retreat without asking. At every level, Standing goes up if that turns out well and down if it turns out badly. When it falls too low, Removal follows.
 - **The clock** goes back to normal speed when something important happens to the command the player has, and when any Strategic Point is lost, major or minor, anywhere on the front.
 - **Supply, until step 8:** each division's real daily amount appears at the nearest station that its side holds, and trucks take it from there.
-- **Ice, until step 7:** the lakes, the rivers and Vyborg Bay freeze on fixed, realistic dates, first for men and later for tanks. Until then nobody crosses open water, so it decides where the Soviets can go in the first weeks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
+- **Ice:** the lakes, the rivers and Vyborg Bay freeze as [the cold](weather.md#ice) has it, first for men and later for tanks. Until then nobody crosses open water, so it decides where the Soviets can go in the first weeks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
 - **Coastal forts:** [Koivisto and Kaarnajoki](https://en.wikipedia.org/wiki/Winter_War) have their real guns, which can't be moved. The generals nearby can ask them for fire. There are no ships.
 - **Surrender:** a Division General who surrenders gives up only their own division, and the War goes on. The player is then the nearest other Division General and starts from zero.
 - **Winning, until step 11:** the Soviets win by holding all of Viipuri for 24 hours. Finland wins if [no Soviets are left on its territory](whole-front.md#the-course-of-the-war) on 13 March 1940 or any day after it. Only the Isthmus counts until then. Until one of the two happens, the War goes on.
@@ -150,7 +150,7 @@ It is built in four parts. Each ends with a build to play, and the next one star
 | 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, burning houses, Supply at the stations and coastal forts | COC-102 |
 | 4. Winning | Winning, losing and surrender, whole Wars from start to end at full speed, and [the balance](balance.md) | COC-103 |
 
-All four parts are built. [Sectors side by side](sectors.md) has the rules of the first two and what was measured, [the long war](long-war.md) those of the third, [Winning the war](winning.md) those of the fourth, and [the ground of the Isthmus](isthmus.md#ice) the days on which the water freezes.
+All four parts are built. [Sectors side by side](sectors.md) has the rules of the first two and what was measured, [the long war](long-war.md) those of the third, [Winning the war](winning.md) those of the fourth, and [the weather](weather.md#ice) the days on which the water freezes.
 
 ### 7. Weather and daylight
 
@@ -158,9 +158,11 @@ Temperature, clouds, wind, snow, fog, ice and the length of the day, as in [The 
 
 **Done when:** a snowstorm stops an attack or a convoy, a frozen lake opens a way around the line, and the Situation Map says so in time for the player to use it.
 
+This is built. [Weather and daylight](weather.md) has the rules, the sources and the numbers that Claude chose.
+
 ### 8. Trains, railheads and raids
 
-Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55.
+Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55. Built without sleds, and described in [trains to the front](logistics.md#trains-to-the-front).
 
 - What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 4.
 - Repair crews and raids on supply roads work for both sides. [Captured supplies](phase-5.md#captured-supplies) come in phase 5.
@@ -175,13 +177,13 @@ Two Posts with a map and Reports of their own. Tasks: COC-51, COC-50.
 - **Corps General:** gives divisions their areas and objectives and moves reserves. They see Division Generals and nothing below.
 - **Army General:** splits the front between corps and picks the main effort. They see Corps Generals.
 - Their Orders are obeyed, bent, refused and lied about as at every other level.
-- The Corps General comes first. The Army General is built once that is fun.
+- The Corps General comes first, and is built: [The Corps General](corps.md) has the rules. The Army General is built once that is fun.
 
 **Done when:** a wrong Report from one division can make the player move the wrong reserve, and an Order from the Army General changes what a single platoon does the next day.
 
 ### 10. The air
 
-Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole front](whole-front.md#aircraft). Tasks: COC-63, COC-39, COC-71.
+Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole front](whole-front.md#aircraft). Tasks: COC-63, COC-39, COC-71. [The air](air.md) has what is built.
 
 **Done when:** a general's request is accepted or refused with a reason, the player sees the aircraft from the ground, and bad weather grounds both sides.
 

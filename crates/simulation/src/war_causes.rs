@@ -113,7 +113,9 @@ impl War {
             return;
         }
         if let SoldierNews::ToldToFire(metres) = news {
-            let because = self.under_fire();
+            // Those who attack the next platoon can be closer to them than the rest of their group.
+            let mut because = self.under_fire();
+            because.extend(self.trace.why(Thing::InReach));
             self.happens(squad, What::TellsToFireAt(metres), because);
             return;
         }
@@ -230,6 +232,12 @@ impl War {
         because.extend(self.trace.why(Thing::InReach));
         if matches!(what, What::MenRun(_)) {
             because.extend(self.trace.why(Thing::Nerves(who)));
+            // What has just shaken their squads isn't noted for the whole platoon yet.
+            for number in 0..self.battle.squads() {
+                if self.battle.men_running(number) > 0 {
+                    because.extend(self.trace.why(Thing::Nerves(self.trace.squad(number))));
+                }
+            }
         }
         self.happens(who, what, because)
     }
@@ -246,13 +254,8 @@ impl War {
         self.trace.is_because(Thing::SovietShells, [id]);
     }
 
-    /// A shell has landed among the men.
-    pub(crate) fn shell_has_landed(&mut self, is_ours: bool) {
-        let shells = if is_ours {
-            Thing::GunsFired
-        } else {
-            Thing::SovietShells
-        };
+    /// A shell or a bomb has landed among the men. `shells` is why it was fired.
+    pub(crate) fn shell_has_landed(&mut self, shells: Thing) {
         for id in self.trace.why(shells) {
             self.trace.is_also_because(Thing::UnderFire, id);
         }
@@ -602,7 +605,7 @@ mod tests {
         assert_eq!((known, war.trace.len()), (0, 0), "nothing has changed");
         let fight = cause(&mut war, Thing::Fight(US));
         let shell = cause(&mut war, Thing::SovietShells);
-        war.shell_has_landed(false);
+        war.shell_has_landed(Thing::SovietShells);
         let men = war.battle.strength(1);
         let his = Role::Finn(1);
         let mut fighters = war.battle.fighters.iter_mut();
@@ -654,14 +657,14 @@ mod tests {
     }
 
     #[test]
-    fn our_own_shells_are_told_from_theirs() {
-        for is_ours in [true, false] {
+    fn shells_and_bombs_are_told_apart() {
+        let all = [Thing::GunsFired, Thing::SovietShells, Thing::BombsNear];
+        for landed in all {
             let mut war = war();
-            let ours = cause(&mut war, Thing::GunsFired);
-            let theirs = cause(&mut war, Thing::SovietShells);
-            war.shell_has_landed(is_ours);
-            let landed = if is_ours { ours } else { theirs };
-            assert_eq!(war.trace.why(Thing::UnderFire), [landed]);
+            let why = all.map(|thing| cause(&mut war, thing));
+            war.shell_has_landed(landed);
+            let which = all.iter().position(|thing| *thing == landed).unwrap();
+            assert_eq!(war.trace.why(Thing::UnderFire), [why[which]]);
         }
     }
 
@@ -691,6 +694,48 @@ mod tests {
     }
 
     proptest! {
+        /// Whoever attacks the platoon or is in reach of it is why a Squad Leader has his men fire.
+        #[test]
+        fn a_squad_is_told_to_fire_because_of_whoever_is_in_reach(
+            seed in 0..64_u64, there in proptest::collection::vec(any::<bool>(), 4), metres in 0..400,
+        ) {
+            let mut war = crate::Front::at_a_post(seed, Post::Soldier).war;
+            let reasons = [Thing::Fight(US), Thing::UnderFire, Thing::Close, Thing::InReach].into_iter().zip(there);
+            let expected: Vec<EventId> = reasons
+                .filter(|(_, is_there)| *is_there)
+                .map(|(thing, _)| cause(&mut war, thing))
+                .collect();
+            war.soldier_has_done(SoldierNews::ToldToFire(metres));
+            let told = war.trace.all().find(|(_, it)| it.what == What::TellsToFireAt(metres));
+            prop_assert_eq!(&told.expect("it is noted").1.causes, &expected);
+        }
+
+        /// Only what shook the platoon and the squads whose men run is why they do.
+        #[test]
+        fn men_run_because_of_what_shook_their_squads(
+            running in proptest::collection::vec(any::<bool>(), 4), shaken in proptest::collection::vec(any::<bool>(), 4),
+            is_platoon_shaken: bool,
+        ) {
+            let mut war = war();
+            war.squads_fare(&[]);
+            let mut expected = Vec::new();
+            if is_platoon_shaken {
+                expected.push(cause(&mut war, Thing::Nerves(US)));
+            }
+            for (squad, (runs, is_shaken)) in running.iter().zip(&shaken).enumerate() {
+                if *is_shaken {
+                    let id = cause(&mut war, Thing::Nerves(Who::Squad(0, 0, squad)));
+                    expected.extend(runs.then_some(id));
+                }
+                let his = Role::Finn(squad);
+                war.battle.fighters.iter_mut().find(|man| man.role == his).unwrap().flees = *runs;
+            }
+            let ran = war.is_hit(US, What::MenRun(1));
+            let mut causes = war.trace.get(ran).causes.clone();
+            causes.sort();
+            prop_assert_eq!(causes, expected);
+        }
+
         #[test]
         fn whoever_leads_a_platoon_or_squad_that_is_wiped_out_answers_for_the_lost_fight(
             squad in proptest::option::of(0..4_usize), seed: u64,

@@ -4,17 +4,8 @@ use crate::war::steps_in;
 pub(crate) const HOUR: u64 = steps_in(60 * 60);
 /// From 00:00 to 23:59.
 pub(crate) const DAY: u64 = 24 * HOUR;
-/// The last of the light is gone, and the first of it comes back.
-const DUSK: u64 = 16 * HOUR;
-const DAWN: u64 = 8 * HOUR + HOUR / 4;
-
 #[cfg(test)]
 pub(crate) const NOON: u64 = 12 * HOUR;
-
-/// Whether it is dark after this many steps from the first midnight.
-pub(crate) fn is_dark(steps: u64) -> bool {
-    !(DAWN..DUSK).contains(&(steps % DAY))
-}
 
 impl Land {
     /// Local time after this many steps from the first midnight, in seconds from 1970.

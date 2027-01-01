@@ -23,8 +23,13 @@ const GUNS := "guns"
 const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
+const MEND := "mend"
+## What the air force can be asked for.
+const STRIKE := "strike"
+const FIGHTERS := "fighters"
+const SCOUTS := "reconnaissance"
 ## What the whole division does at a place, and not a unit of it.
-const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER]
+const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS]
 ## Squads in a platoon that hasn't been sent any more.
 const SQUADS := 4
 ## The buttons for companies and platoons. No group has more of either.
@@ -44,11 +49,16 @@ const PROMPTS: Dictionary[String, String] = {
 	FORT: "Choose where the coastal fort should fire. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
+	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
+	STRIKE: "Choose what the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
+	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
+	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 ## Why nothing can be done at the place that was picked.
 const NOT_THERE: Dictionary[String, String] = {
 	FORT: "No fort can fire there now. It has to be within reach, held by the Finns, and done with its last mission.",
 	BUNKER: "Bunkers are built in the trenches of the map, where one is missing. Choose a place closer to one.",
+	MEND: "Nothing that we hold is cut there. Choose a place closer to one of the crosses.",
 }
 
 const COSTS_THE_BATTLE := "The Soviets win the battle if you surrender."
@@ -57,6 +67,7 @@ const COSTS_THE_DIVISION := "Everyone in your division becomes a prisoner, and t
 var _war: WarSession
 var _map: SituationMap
 var _relations: Label
+var _weather: Label
 var _rules: Label
 var _below: Control
 var _divisions: HBoxContainer
@@ -90,7 +101,7 @@ var _cost := Ui.label("")
 var _surrenders := Ui.button("", surrendered.emit)
 ## Asks once more before the battle is given up.
 var _sure: HBoxContainer
-var _reports: VBoxContainer
+var _reports: ReportList
 var _reports_shown := -1
 ## When the Supply Report that is shown was written.
 var _supply_shown := 0
@@ -113,6 +124,8 @@ var _picking := ""
 ## Whether the last place that was picked for it was a wrong one.
 var _is_not_there := false
 var _relief: Button
+## What the air force has answered last.
+var _air: Label
 var _for_the_isthmus: Array[Control] = []
 ## The minute of the war whose fieldworks are on the map.
 var _works_of := -1
@@ -140,6 +153,8 @@ func _ready() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_divisions(left)
 	left.add_child(_map)
+	_weather = Ui.paragraph("", 0.0)
+	left.add_child(_weather)
 	_relations = Ui.paragraph("", 0.0)
 	left.add_child(_relations)
 	_rules = Ui.paragraph("", 0.0, &"QuietLabel")
@@ -158,8 +173,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	side.add_child(scroll)
-	_reports = VBoxContainer.new()
-	_reports.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reports = ReportList.new(SIDE_WIDTH - 30.0)
 	scroll.add_child(_reports)
 
 
@@ -265,10 +279,18 @@ func _build_unit(side: VBoxContainer) -> void:
 	_add_place_button(defenses, FORT, "")
 	_add_place_button(defenses, BURN, "Burn a village")
 	_add_place_button(defenses, BUNKER, "Build a bunker")
+	_add_place_button(defenses, MEND, "Repair")
 	side.add_child(defenses)
 	_relief = Ui.button("", func() -> void: _war.ask_for_relief())
 	side.add_child(_relief)
-	_for_the_isthmus = [defenses, _relief]
+	var air := HBoxContainer.new()
+	air.add_child(Ui.label("Aircraft:"))
+	for mission: String in WarText.AIR_MISSIONS:
+		_add_place_button(air, mission, WarText.AIR_MISSIONS[mission])
+	side.add_child(air)
+	_air = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
+	side.add_child(_air)
+	_for_the_isthmus = [defenses, _relief, air, _air]
 	_supply_row = HBoxContainer.new()
 	for priority in WarText.PRIORITIES:
 		var button := Ui.button(WarText.PRIORITIES[priority], _prioritise.bind(priority))
@@ -311,6 +333,7 @@ func _add_place_button(row: HBoxContainer, task: String, text: String) -> void:
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_war = war
 	_reports_shown = -1
+	_reports.start_over()
 	_chosen = 0
 	_map.begin(walk)
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
@@ -490,13 +513,17 @@ func show_war() -> void:
 		_map.show_lines(_war.lines())
 		_show_the_order_from_above()
 		_show_the_defenses()
+		_map.show_railways(_war.railway_map())
 	_show_unit(units)
 	_show_guns(guns)
+	_weather.text = WarText.forecast(_war.forecast())
+	if WarText.is_the_isthmus:
+		_weather.text += "\n" + WarText.ice(_war.ice())
 	var relations := _war.relations()
 	_relations.text = "Standing with %s: %d.  Trust of the commanders: %d.  Fear: %d." % [WarText.superior(), relations.standing, relations.trust, relations.fear]
 	var came := _war.arrived()
 	if came:
-		_relations.text += "\nCame to the depots at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
+		_relations.text += "\nCame to the depots since midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
 	if not WarText.is_the_isthmus:
 		_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
 	var leaders := _war.leaders_skill()
@@ -518,6 +545,9 @@ func _show_the_defenses() -> void:
 	fort.text = "Ask the fort for fire, %d shells left" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
 	if not fort.visible and _picking == FORT:
 		pick_a_place_for("")
+	var answers := _war.air_answers()
+	_air.text = WarText.air_answer(answers[-1]) if answers else ""
+	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
 	var relief := _war.relief()
 	_relief.visible = relief.is_broken or relief.is_asked_for
 	_relief.disabled = relief.is_asked_for
@@ -549,8 +579,7 @@ func _read_reports(units: int) -> void:
 					patrolled_at = maxf(patrolled_at, report.written_at)
 		_refused_at.append(refused_at)
 		_patrolled_at.append(patrolled_at)
-	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
-	_list(arrived)
+	_reports.show_reports(_war.supply_report(), arrived)
 
 
 ## What the map shows at this level.
@@ -772,24 +801,6 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 	return "\n".join(lines)
 
 
-func _list(arrived: Array[Dictionary]) -> void:
-	for old in _reports.get_children():
-		_reports.remove_child(old)
-		old.queue_free()
-	var supply := _war.supply_report()
-	if supply:
-		_reports.add_child(Ui.label("Supply Report of the Staff at %s" % WarText.clock(supply.written_at), &"QuietLabel"))
-		_reports.add_child(Ui.paragraph(WarText.supply_report(supply), SIDE_WIDTH - 30.0))
-	if arrived.is_empty():
-		_reports.add_child(Ui.label("None yet.", &"QuietLabel"))
-	for report in arrived:
-		var facts := [WarText.units[report.unit], WarText.clock(report.written_at), WarText.CARRIERS[report.carrier], WarText.clock(report.arrives_at)]
-		_reports.add_child(Ui.label("%s at %s, by %s, here at %s" % facts, &"QuietLabel"))
-		_reports.add_child(Ui.paragraph(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies), SIDE_WIDTH - 30.0))
-		if report.contradicts:
-			_reports.add_child(Ui.label("An earlier Report gave higher losses.", &"QuietLabel"))
-
-
 func _pick(place: Vector2i) -> void:
 	match _picking:
 		GUNS:
@@ -799,9 +810,14 @@ func _pick(place: Vector2i) -> void:
 			_war.ask_a_fort(place)
 		BURN:
 			_war.burn(place)
+		STRIKE, FIGHTERS, SCOUTS:
+			_war.ask_for_aircraft(_picking, place)
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)
 			_war.build_a_bunker(place)
+		MEND:
+			_is_not_there = not _war.can_mend_at(place)
+			_war.mend_first(place)
 		_:
 			_order(_picking, place)
 	if _is_not_there:

@@ -34,6 +34,8 @@ CONCRETE = (0.42, 0.42, 0.41)
 DARK = (0.03, 0.03, 0.035)
 CANVAS = (0.42, 0.39, 0.29)
 GLASS = (0.10, 0.13, 0.16)
+GREY_BELOW = (0.52, 0.55, 0.57)
+BLUE_BELOW = (0.50, 0.60, 0.68)
 BRICK = (0.36, 0.19, 0.14)
 RED_PAINT = (0.38, 0.13, 0.10)
 BIRCH = (0.46, 0.27, 0.13)
@@ -436,6 +438,83 @@ def truck(paint):
     return model
 
 
+def wings(model, span, chord, at, color, thick=0.16, sweep=0.35, rises=0.0):
+    """Both wings in one piece, thinner and narrower towards their tips. `at` is the middle of their front edge."""
+    x, y, z = at
+    for side in (-1, 1):
+        part = bmesh.new()
+        ends = []
+        for out, width, deep, back in ((0.0, chord, thick, 0.0), (span / 2, chord * 0.45, thick * 0.35, sweep)):
+            corners = ((0.0, 0.0), (0.3, 0.5), (1.0, 0.0), (0.3, -0.5))
+            high = y + rises * out
+            ends.append([part.verts.new((x + side * out, high + up * deep, z + back + along * width)) for along, up in corners])
+        for index in range(4):
+            after = (index + 1) % 4
+            part.faces.new((ends[0][index], ends[0][after], ends[1][after], ends[1][index]))
+        part.faces.new(ends[1])
+        bmesh.ops.recalc_face_normals(part, faces=part.faces)
+        model.add(part, color)
+
+
+def propeller(model, at, radius, across):
+    """Blades that turn too fast to be seen one by one, as a thin cross. `across` is how wide each is."""
+    x, y, z = at
+    model.rod((x, y, z - 0.25), (x, y, z + 0.1), 0.05, DARK, sides=8, thin=0.16)
+    for angle in (0.5, 0.5 + np.pi / 2):
+        model.box((x, y, z - 0.1), (2 * radius, across, 0.03), DARK, about("Z", angle))
+
+
+def bomber(paint, below):
+    """A bomber with two engines, about as large as the Bristol Blenheim and the Tupolev SB."""
+    model = Model()
+    model.loft([
+        ((0, 0, -5.9), 0.18, 0.2), ((0, 0.02, -5.4), 0.5, 0.52), ((0, 0.06, -4.0), 0.62, 0.72), ((0, 0.08, -1.5), 0.62, 0.78),
+        ((0, 0.1, 1.5), 0.52, 0.66), ((0, 0.2, 5.0), 0.24, 0.34), ((0, 0.26, 6.4), 0.06, 0.1),
+    ], paint, sides=12)
+    model.loft([((0, 0.02, -5.95), 0.2, 0.22), ((0, 0.04, -5.35), 0.52, 0.54), ((0, 0.06, -4.9), 0.57, 0.6)], GLASS, sides=12)
+    model.loft([((0, 0.72, -3.9), 0.1, 0.05), ((0, 0.82, -3.2), 0.38, 0.26), ((0, 0.82, -1.9), 0.3, 0.16)], GLASS, sides=8)
+    model.loft([((0, 0.7, 0.7), 0.2, 0.1), ((0, 0.8, 1.2), 0.34, 0.3), ((0, 0.72, 1.9), 0.2, 0.1)], GLASS, sides=8)
+    wings(model, 18.5, 3.4, (0, -0.05, -2.3), paint, thick=0.5, sweep=0.9, rises=0.06)
+    wings(model, 18.3, 3.3, (0, -0.2, -2.25), below, thick=0.3, sweep=0.9, rises=0.07)
+    for side in (-1, 1):
+        x = 2.75 * side
+        model.loft([((x, 0.05, -4.1), 0.5, 0.5), ((x, 0.05, -3.9), 0.62, 0.62), ((x, 0.05, -2.9), 0.62, 0.62), ((x, 0.0, -0.8), 0.45, 0.45), ((x, 0.05, 1.2), 0.1, 0.1)], paint, sides=12)
+        model.rod((x, 0.05, -4.13), (x, 0.05, -4.0), 0.47, DARK, sides=12)
+        propeller(model, (x, 0.05, -4.3), 1.6, 0.16)
+    wings(model, 6.0, 1.7, (0, 0.34, 4.6), paint, thick=0.14, sweep=0.4)
+    model.outline([(4.2, 0.4), (5.3, 2.1), (6.1, 2.15), (6.5, 0.3)], 0.12, paint)
+    return model
+
+
+def fighter(paint, below):
+    """A fighter with one engine and wheels that stay out, about as large as the Fokker D.XXI."""
+    model = Model()
+    model.loft([
+        ((0, 0, -3.3), 0.52, 0.52), ((0, 0, -3.1), 0.64, 0.64), ((0, 0, -2.1), 0.62, 0.66), ((0, 0.05, -0.4), 0.46, 0.66),
+        ((0, 0.08, 1.2), 0.34, 0.5), ((0, 0.14, 4.2), 0.05, 0.14),
+    ], paint, sides=12)
+    model.rod((0, 0, -3.34), (0, 0, -3.2), 0.5, DARK, sides=12)
+    propeller(model, (0, 0, -3.5), 1.5, 0.15)
+    model.loft([((0, 0.62, -0.9), 0.14, 0.05), ((0, 0.78, -0.4), 0.3, 0.24), ((0, 0.74, 0.5), 0.22, 0.12)], GLASS, sides=8)
+    wings(model, 11.0, 2.2, (0, -0.35, -1.9), paint, thick=0.34, sweep=0.5, rises=0.07)
+    wings(model, 10.9, 2.1, (0, -0.45, -1.85), below, thick=0.2, sweep=0.5, rises=0.075)
+    for side in (-1, 1):
+        model.rod((0.95 * side, -0.35, -1.5), (1.05 * side, -1.45, -1.9), 0.1, paint, sides=8)
+        model.loft([((1.05 * side, -1.5, -2.35), 0.05, 0.08), ((1.05 * side, -1.5, -1.95), 0.15, 0.34), ((1.05 * side, -1.45, -1.2), 0.05, 0.06)], paint, sides=8)
+        model.rod((1.0 * side, -1.72, -1.95), (1.1 * side, -1.72, -1.95), 0.3, RUBBER, sides=12)
+    wings(model, 3.4, 1.1, (0, 0.2, 3.1), paint, thick=0.1, sweep=0.3)
+    model.outline([(2.9, 0.25), (3.7, 1.3), (4.2, 1.3), (4.5, 0.15)], 0.08, paint)
+    return model
+
+
+def bomb():
+    model = Model()
+    model.loft([((0, 0, -0.55), 0.03, 0.03), ((0, 0, -0.35), 0.13, 0.13), ((0, 0, 0.15), 0.13, 0.13), ((0, 0, 0.5), 0.04, 0.04)], OLIVE_DARK, sides=8)
+    for angle in (0.0, np.pi / 2):
+        model.box((0, 0, 0.55), (0.3, 0.012, 0.25), OLIVE_DARK, about("Z", angle))
+    return model
+
+
 def tank_gun():
     """The Bofors gun, 37 mm."""
     model = Model()
@@ -822,6 +901,13 @@ def main():
         build().write(name, snow=snow, on_the_ground=name not in ("crater", "blood"))
         if name.startswith("t2"):
             build().write(name + "_wreck", repaint=burnt)
+    flying = {
+        "bomber_finnish": lambda: bomber(OLIVE_DARK, GREY_BELOW), "bomber_soviet": lambda: bomber(OLIVE, BLUE_BELOW),
+        "fighter_finnish": lambda: fighter(OLIVE_DARK, GREY_BELOW), "bomb": bomb,
+    }
+    for name, build in flying.items():
+        if not wanted or name in wanted:
+            build().write(name, on_the_ground=False, shade=0.5)
     held = {"m27": m27, "mosin": mosin, "svt38": svt38, "suomi": suomi, "lahti_saloranta": lahti_saloranta, "degtyarev": degtyarev, "rifle_bolt": rifle_bolt, "rifle_clip": rifle_clip}
     for name, build in held.items():
         if not wanted or name in wanted:

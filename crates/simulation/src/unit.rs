@@ -518,9 +518,14 @@ impl Unit {
         asks
     }
 
-    /// Its men eat and keep warm for this long. Those who can't fall sick.
-    pub(crate) fn lives_on_its_stores(&mut self, minutes: f32, random: &mut SeededRandom) {
-        self.stores.last(minutes, self.everyone(), 0);
+    /// Its men eat and keep warm for this long, for which they need so many times the usual. Those who can't fall sick.
+    pub(crate) fn lives_on_its_stores(
+        &mut self,
+        minutes: f32,
+        warmth: f32,
+        random: &mut SeededRandom,
+    ) {
+        self.stores.last(minutes, self.everyone(), 0, warmth);
         let chance = self.stores.sickens(minutes);
         if chance > 0.0 {
             let free = |it: &&mut Platoon| !it.is_fighting() && !it.by_hand;
@@ -1298,7 +1303,7 @@ mod tests {
                     unit.rests(0, 1, Land::summa().finns.general.skill)
                         .is_empty()
                 );
-                unit.platoons[1].moves(60.0);
+                unit.platoons[1].moves(0, 60.0);
             }
             // The attack is over, and it defends where it is.
             unit.stance = Stance::Defending;
@@ -1708,7 +1713,7 @@ mod tests {
         unit.platoons[0].by_hand = true;
         unit.stores.goods = Goods::default();
         for _ in 0..24 * 60 {
-            unit.lives_on_its_stores(1.0, random);
+            unit.lives_on_its_stores(1.0, 1.0, random);
         }
         assert!(unit.usual_morale(Land::summa().finns.general.skill).left() + 0.1 < usual.left());
         let [first, others @ ..] = &unit.platoons[..] else {

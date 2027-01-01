@@ -66,10 +66,19 @@ func look(war: WarSession, sounds: Sounds) -> void:
 		return
 	_next_look = LOOKS_EVERY
 	tell("[%s] %d fps, sound to %s %.1f s ago, heard so far %s" % [_clock(war), Engine.get_frames_per_second(), AudioServer.output_device, AudioServer.get_time_since_last_mix(), sounds.heard])
+	tell("    " + _what_takes_long())
 	if war.sectors() > 1:
 		tell("    %s. Longest wait for the War in a frame so far: %.1f ms" % [WarText.whole_front(war), longest_wait])
 	for line in war.in_words():
 		tell("    " + line)
+
+
+## What a slow frame was spent on: the game itself, or drawing it. A window that nobody sees can be drawn less often.
+func _what_takes_long() -> String:
+	var screen := (Engine.get_main_loop() as SceneTree).root
+	var drawn := screen.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(drawn, true)
+	return "In a frame the game takes up to %.1f ms, and drawing %.1f ms and %.1f ms on the graphics card. The window is %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(drawn), RenderingServer.viewport_get_measured_render_time_gpu(drawn), "in front" if screen.has_focus() else "not in front"]
 
 
 func _clock(war: WarSession) -> String:

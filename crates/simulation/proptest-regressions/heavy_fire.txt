@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc c6f1fbf1dcfef103794311301edfd98e25ab75ed22e17922cfec23830429765e # shrinks to seed = 13292139801565918030, away = 50, fights = false
+cc b26ac1cba36697d05e5cd566e6487391a0c01517e5f9fc5c9b5e4026ee041d9c # shrinks to away = Some(5), inside = true, which = 0, seed = 0

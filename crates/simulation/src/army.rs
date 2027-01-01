@@ -10,7 +10,7 @@ use crate::points::{Holders, Side, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::skill;
 use crate::soviets::{Doing, Group, Plan};
-use crate::supply::Stores;
+use crate::supply::{Books, Stores};
 use crate::tactics::{Mastery, SovietTactics};
 use crate::terrain::Point;
 use crate::war::steps_in;
@@ -116,7 +116,7 @@ pub(crate) struct Army {
     /// Whether nobody attacks today.
     waits: bool,
     toll: Toll,
-    men_behind: usize,
+    pub(crate) men_behind: usize,
     pub(crate) tanks_behind: usize,
     /// Everyone and every tank that ever came.
     pub(crate) men_came: usize,
@@ -128,6 +128,8 @@ pub(crate) struct Army {
     pub(crate) tanks_came: usize,
     /// Men who have surrendered.
     pub prisoners: usize,
+    /// What groups have brought with them, used up and left behind.
+    books: Books,
 }
 
 impl Army {
@@ -164,7 +166,11 @@ impl Army {
             replacements: Replacements::default(),
             replaced: 0,
             prisoners: 0,
+            books: Books::default(),
         };
+        for group in &army.groups {
+            army.books.came += group.stores.goods;
+        }
         army.arrive(forces.men - army.men_came, forces.tanks);
         army.plan_the_day(0, &Holders::at_first(land), random);
         army
@@ -194,6 +200,28 @@ impl Army {
         self.men_came += men;
         self.tanks_behind += tanks;
         self.tanks_came += tanks;
+    }
+
+    /// Counts what every group has used since the last time.
+    pub(crate) fn counts_its_goods(&mut self) {
+        for group in &mut self.groups {
+            self.books.used += group.stores.counts();
+        }
+    }
+
+    /// What became of everything that groups have had with them. What the dead had is lost.
+    pub(crate) fn books(&self) -> Books {
+        let mut books = self.books;
+        for group in &self.groups {
+            let mut stores = group.stores;
+            books.used += stores.counts();
+            if group.is_there() {
+                books.there += stores.goods;
+            } else {
+                books.lost += stores.goods;
+            }
+        }
+        books
     }
 
     /// Soviets who have fallen or surrendered since the first day.
@@ -316,6 +344,22 @@ impl Army {
                 .makes_them_rest(lost, (left, self.leaders), held.count(), now)
     }
 
+    pub fn knows_of_finns_at(&self, now: u64) -> impl Iterator<Item = Place> {
+        self.commander.knows_of_finns_at(now)
+    }
+
+    /// Crews write how many Finns they saw where they flew.
+    pub fn is_told_by_aircraft(
+        &mut self,
+        now: u64,
+        seen: &[(Point, usize)],
+        can_see: impl Fn(Point) -> bool,
+        random: &mut SeededRandom,
+    ) {
+        self.commander
+            .is_told(now, Sender::Radio, seen, can_see, random);
+    }
+
     /// The commander reads what has come in, and tells whoever waits what to do now.
     pub fn is_led(&mut self, now: u64, holders: &Holders, random: &mut SeededRandom) {
         self.commander.follows_the_front(holders);
@@ -396,7 +440,7 @@ impl Army {
             if gives.men == 0 {
                 gives.doing = Doing::Gone;
                 let tanks = std::mem::take(&mut gives.tanks);
-                let mut stores = gives.stores;
+                let mut stores = gives.stores.gives_all();
                 self.groups[group].is_joined_by(men, tanks, &mut stores);
             } else {
                 self.groups[group].is_joined_by(men, 0, &mut Stores::full(0, 0));
@@ -423,7 +467,7 @@ impl Army {
                 std::mem::take(&mut joins.men),
                 std::mem::take(&mut joins.tanks),
             );
-            let mut stores = joins.stores;
+            let mut stores = joins.stores.gives_all();
             self.groups[group].is_joined_by(men, tanks, &mut stores);
         }
     }
@@ -507,6 +551,10 @@ impl Army {
             Effort::Attack => self.commander.waits(men, &targets, midnight),
             Effort::Hold | Effort::GoBack => true,
         };
+        self.waits |= self
+            .land
+            .forecast(midnight, 24)
+            .spoils_the_day(self.land, midnight);
         if self.effort == Effort::GoBack {
             self.goes_back(&free, holders, midnight, random);
         }
@@ -664,8 +712,11 @@ impl Army {
                 north: 0.0,
             };
             let group = Group::arriving(self.land, MEN_IN_A_WAVE, tanks, base);
+            self.books.came += group.stores.goods;
             let empty = self.groups.iter().position(Group::is_gone);
             if let Some(index) = empty {
+                self.books.used += self.groups[index].stores.counts();
+                self.books.lost += self.groups[index].stores.goods;
                 self.groups[index] = group;
                 formed.push(index);
             } else {
@@ -704,7 +755,7 @@ impl Route {
     fn point(&self, from: Point, beside: usize, before: f32, now: u64) -> Point {
         let aside = (beside as f32 - 1.0) * SIDE_BY_SIDE;
         let there = self.land.beside(from, (aside, -before));
-        self.land.ground.shore(there, now)
+        self.land.ground.shore(there, self.land.ice(now))
     }
 
     fn crossing(&self) -> Point {

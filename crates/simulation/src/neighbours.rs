@@ -11,7 +11,6 @@ use crate::battle::{
     closeness,
 };
 use crate::bullet::{Body, Muzzle};
-use crate::day::is_dark;
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
 use crate::nerves::Nerves;
@@ -25,6 +24,7 @@ use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
 use crate::unit_battle::ATTACKS_START_AT;
 use crate::war::steps_in;
+use crate::weather::Sight;
 use crate::wounds::{HitBy, Part};
 use crate::{Front, SeededRandom, Side, Site, Spot, UnitBattle, War, Works};
 
@@ -386,12 +386,13 @@ impl Battle {
     }
 }
 
-fn shoots_from(now: u64) -> f32 {
-    if is_dark(now) {
+fn shoots_from(sight: Sight) -> f32 {
+    let far = if sight.dark {
         SHOOTS_FROM_AT_NIGHT
     } else {
         SHOOTS_FROM
-    }
+    };
+    far.min(sight.visibility)
 }
 
 impl Neighbour {
@@ -427,7 +428,7 @@ impl Neighbour {
         if attacks {
             let there = Spot::new(0.0, LINE - underway.distance);
             battle.will_meet(now, underway.soviets, there);
-            let closes_in = (there.z + shoots_from(now)).min(LINE);
+            let closes_in = (there.z + shoots_from(battle.sight(now))).min(LINE);
             battle.squads_attack(closes_in);
         } else {
             battle.will_be_attacked(now, underway.soviets);
@@ -458,7 +459,7 @@ impl Neighbour {
             let stops = if self.storms {
                 LEADS_FROM
             } else {
-                shoots_from(now)
+                shoots_from(self.battle.sight(now))
             };
             let is_there = self.battle.leader().spot.z < self.goes_for() + stops;
             let ahead = if is_there { 0.0 } else { -1.0 };
@@ -879,13 +880,20 @@ impl Front {
         bursts
     }
 
-    /// A shell of the Finnish guns lands here, among the neighbours too.
-    pub(crate) fn our_shell_lands_among_the_neighbours(&mut self, at: Point, fires: EventId) {
+    /// A shell of the Finnish guns or a bomb lands here, among the neighbours too.
+    pub(crate) fn a_shell_lands_among_the_neighbours(
+        &mut self,
+        at: Point,
+        is_ours: bool,
+        fires: EventId,
+    ) {
         for it in &mut self.neighbours {
             let before = it.battle.alive();
             it.battle.shell_lands(it.site.spot(at), &mut self.random);
             let fallen = before - it.battle.alive();
-            self.sector.hits_by_hand(it.platoon, fallen);
+            if is_ours {
+                self.sector.hits_by_hand(it.platoon, fallen);
+            }
             if fallen > 0 {
                 let shelled = Thing::Shelled(Who::Platoon(it.platoon.0, it.platoon.1));
                 self.sector.trace.is_also_because(shelled, fires);
@@ -912,7 +920,6 @@ mod tests {
     use crate::Role;
     use crate::battle::PLATOON;
     use crate::day::NOON;
-    use crate::heavy_fire::sight;
     use crate::jobs::Craft;
     use crate::morale::Morale;
     use crate::platoon::Attackers;
@@ -1361,7 +1368,7 @@ mod tests {
             let at = front.sector.tank_companies[0].at;
             let name = (Side::Finns, front.sector.number_of_tanks(0));
             let is_real = front.bands.iter().any(|band| band.name() == name);
-            let reaches = front.fights_close_to(at, sight(front.sector.steps()));
+            let reaches = front.fights_close_to(at, front.sector.shells_see());
             prop_assume!(front.player_at().distance(at) > REAL_WITHIN + 100.0);
             prop_assert_eq!(is_real, reaches);
         }
@@ -1587,7 +1594,7 @@ mod tests {
         let fires = front.sector.guns_fire(mission);
         for man in 0..10 {
             let at = its_man(&front, man);
-            front.our_shell_lands_among_the_neighbours(at, fires);
+            front.a_shell_lands_among_the_neighbours(at, true, fires);
         }
         let fallen = men - front.neighbours[0].battle.alive();
         assert!(fallen > 0);

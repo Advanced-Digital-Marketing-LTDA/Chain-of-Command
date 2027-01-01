@@ -3,9 +3,9 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
-    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side,
-    SquadTask, Task, Victory, What, Who,
+    AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
+    Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Refusal,
+    Response, Roll, Sector, Side, SquadTask, Task, Victory, Water, What, Who, Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -113,10 +113,16 @@ fn matter(what: What) -> &'static str {
         | What::DoesAJob(_)
         | What::DodgesAJob(_)
         | What::AsksForRelief
+        | What::AnswersTheCorps(_)
+        | What::RemovesTheGeneral
         | What::OrdersABunker(_)
         | What::OrdersToBurn(_)
-        | What::AsksAFort(_) => "commands",
+        | What::AsksAFort(_)
+        | What::AsksForAircraft(..) => "commands",
         What::IsDirected(_)
+        | What::AircraftAreSent(..)
+        | What::AircraftAreRefused(..)
+        | What::AircraftSpot(..)
         | What::OrderGoesByRunner(_)
         | What::OrderArrives(_)
         | What::OrderIsLost(_)
@@ -124,6 +130,7 @@ fn matter(what: What) -> &'static str {
         | What::SquadOrderIsLost(_)
         | What::Writes { .. }
         | What::ReportArrives(..)
+        | What::WritesToTheCorps(_)
         | What::ReportIsLost(_)
         | What::CatchesALie(_)
         | What::WireIsCut
@@ -150,6 +157,8 @@ fn matter(what: What) -> &'static str {
         | What::BunkerIsBuilt(_)
         | What::DigsATrench(_)
         | What::HousesBurn(_)
+        | What::AircraftBomb(..)
+        | What::ShootsDownAircraft(_)
         | What::TakesPoint(..)
         | What::NeighboursTakePoint(..) => "fights",
         What::Fares { .. }
@@ -171,6 +180,7 @@ fn matter(what: What) -> &'static str {
         | What::GoesOver(_)
         | What::ComesOver { .. }
         | What::Joins(_)
+        | What::Frostbite(_)
         | What::WaitsBehind
         | What::TanksGoOnFrom(_)
         | What::Wanders
@@ -186,8 +196,20 @@ fn matter(what: What) -> &'static str {
         | What::RunsShort(_)
         | What::HasEnough(_)
         | What::Comfort(..)
+        | What::LineIsCut(..)
+        | What::LineIsOpen(_)
+        | What::TrainIsLost(..)
+        | What::SuppliesComeTo(..)
+        | What::MendsFirst(_)
         | What::DepotIsLost(..) => "supply",
-        What::Begins | What::DayBegins | What::DayEnds(_) | What::Wins(..) => "days",
+        What::Begins
+        | What::DayBegins
+        | What::DayEnds(_)
+        | What::Wins(..)
+        | What::StormBegins { .. }
+        | What::StormIsOver
+        | What::Freezes(..)
+        | What::Thaws(..) => "days",
     }
 }
 
@@ -346,6 +368,7 @@ pub fn reason(reason: Reason) -> &'static str {
         Reason::Arrives => "it has just come to the front",
         Reason::IsBroken => "it has lost too many men to stay there",
         Reason::OneIsBroken => "the division there has lost too many men",
+        Reason::CorpsWantsIt => "the Corps General wants it",
     }
 }
 
@@ -358,11 +381,35 @@ fn effort(effort: Effort) -> &'static str {
     }
 }
 
+pub fn on_the(water: Water) -> &'static str {
+    match water {
+        Water::Lake => "the lakes",
+        Water::Vuoksi => "the Vuoksi",
+        Water::Sea => "the sea and Lake Ladoga",
+    }
+}
+
+pub fn bears(ice: Ice) -> &'static str {
+    match ice {
+        Ice::None => "bears nobody",
+        Ice::Men => "bears men",
+        Ice::Tanks => "bears tanks and trucks",
+    }
+}
+
 /// What has happened, with `{place}` for where, and the claim or the like that GDScript has words for.
 fn words(sector: &Sector, what: What) -> String {
     match what {
         What::Begins => "the battle begins".into(),
         What::DayBegins => "a new day begins".into(),
+        What::StormBegins { groups, trucks } => {
+            format!("a snowstorm begins and holds up {groups} Soviet groups and {trucks} trucks")
+        }
+        What::StormIsOver => "the snowstorm is over".into(),
+        What::Freezes(water, ice) | What::Thaws(water, ice) => {
+            format!("the ice on {} now {}", on_the(water), bears(ice))
+        }
+        What::Frostbite(lost) => format!("loses {} to frostbite", men(lost)),
         What::DayEnds(ending) => match ending {
             Ending::Held => "the day ends, and the line is held",
             Ending::Overrun => "the day ends, and the line is overrun",
@@ -396,12 +443,52 @@ fn words(sector: &Sector, what: What) -> String {
         }
         What::IsDirected(what) => format!("gets the Order from above to {}", goal(what)),
         What::AsksForRelief => "asks those above to pull the broken division out".into(),
+        What::AnswersTheCorps(response) => match response {
+            Response::Obeys => "obeys the Order of the Corps General",
+            Response::PutsOff => "puts the Order of the Corps General off for some hours",
+            Response::Refuses => "refuses the Order of the Corps General",
+            Response::Pretends => "writes that the Order is carried out, and doesn't do it",
+        }
+        .into(),
+        What::WritesToTheCorps(word) => match word {
+            Word::Holds => "writes to the corps that the division holds",
+            Word::NeedsHelp => "writes to the corps that the division needs help",
+            Word::BrokenThrough => "writes to the corps that the enemy has broken through",
+            Word::AsksForRelief => "asks the corps to pull the division out",
+            Word::Obeys => "writes to the corps that its Order is carried out",
+            Word::PutsOff => "writes to the corps that its Order has to wait",
+            Word::Refuses => "writes to the corps that its Order is refused",
+            Word::NowhereToGo => "writes to the corps that no station is left behind the front",
+            Word::TakesOver => "writes to the corps that someone else leads the division",
+            Word::HasLied => "finds out that the Division General has lied",
+        }
+        .into(),
+        What::RemovesTheGeneral => "takes the division away from its general".into(),
         What::DigsATrench(_) => "has dug a trench {place}".into(),
         What::OrdersABunker(_) => "orders a concrete bunker {place}".into(),
         What::BunkerIsBuilt(_) => "a new concrete bunker is ready {place}".into(),
         What::OrdersToBurn(_) => "orders the houses {place} to be burnt".into(),
         What::HousesBurn(_) => "houses burn {place}".into(),
         What::AsksAFort(_) => "asks a coastal fort to fire at the ground {place}".into(),
+        What::AsksForAircraft(mission, _) => {
+            format!("asks the air force for {} {{place}}", aircraft(mission))
+        }
+        What::AircraftAreSent(mission, _) => {
+            format!("the air force sends {} {{place}}", aircraft(mission))
+        }
+        What::AircraftAreRefused(mission, refusal) => format!(
+            "the air force sends no {}, because {}",
+            aircraft(mission),
+            match refusal {
+                Refusal::Dark => "it would be dark by then",
+                Refusal::Weather => "nobody flies in this weather",
+                Refusal::NoneLeft => "all of them have flown today",
+                Refusal::OthersFirst => "the last ones are kept for other generals",
+            }
+        ),
+        What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
+        What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
+        What::ShootsDownAircraft(side) => format!("shoots down a {} aircraft", whose(side)),
         What::MovesTheFront(line) => format!("the front is at {line} from now on"),
         What::IsSentOn(_) => "is told to go on to {place}".into(),
         What::IsToldTo(what) => format!("is told to {}", effort(what)),
@@ -564,6 +651,21 @@ fn words(sector: &Sector, what: What) -> String {
             )
         }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
+        What::LineIsCut(whose, _, by) => {
+            let by = match by {
+                Cut::Shells => "shells",
+                Cut::Raiders => "raiders",
+                Cut::Retreat => "men who went back",
+                Cut::Taken => "the enemy, who took a station on it",
+            };
+            format!("the {} railway is cut {{place}} by {by}", side(whose))
+        }
+        What::LineIsOpen(whose) => format!("{} trains get through again", side(whose)),
+        What::TrainIsLost(whose, _) => format!("a {} train is lost {{place}}", side(whose)),
+        What::SuppliesComeTo(whose, _) => {
+            format!("the {} supplies come in {{place}} from now on", side(whose))
+        }
+        What::MendsFirst(_) => "has the repair crews go {place} first".into(),
         What::Plans => "makes a plan for the day".into(),
         What::WaitsBehind => "waits behind the front with those who are left".into(),
         What::GoesBack => "is calm again and goes back to its post".into(),
@@ -595,6 +697,21 @@ fn words(sector: &Sector, what: What) -> String {
     }
 }
 
+fn aircraft(mission: AirMission) -> &'static str {
+    match mission {
+        AirMission::Strike => "bombers",
+        AirMission::Fighters => "fighters",
+        AirMission::Reconnaissance => "reconnaissance aircraft",
+    }
+}
+
+fn whose(side: Side) -> &'static str {
+    match side {
+        Side::Finns => "Finnish",
+        Side::Soviets => "Soviet",
+    }
+}
+
 fn place(what: What) -> Option<Place> {
     match what {
         What::Orders(_, task)
@@ -611,6 +728,10 @@ fn place(what: What) -> Option<Place> {
         | What::OrdersToBurn(place)
         | What::HousesBurn(place)
         | What::AsksAFort(place)
+        | What::AsksForAircraft(_, place)
+        | What::AircraftAreSent(_, place)
+        | What::AircraftBomb(_, place)
+        | What::AircraftSpot(_, place)
         | What::CallsShells(place)
         | What::SendsAPatrol(place)
         | What::GunsFire(place)
@@ -618,6 +739,10 @@ fn place(what: What) -> Option<Place> {
         | What::NeighboursTakePoint(_, place)
         | What::DepotIsLost(_, place)
         | What::IsSentOn(place)
+        | What::LineIsCut(_, place, _)
+        | What::TrainIsLost(_, place)
+        | What::SuppliesComeTo(_, place)
+        | What::MendsFirst(place)
         | What::Sends(_, place)
         | What::Moves(_, place) => Some(place),
         _ => None,

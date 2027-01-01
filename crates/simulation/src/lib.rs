@@ -1,6 +1,7 @@
 //! Every rule of the War. This crate never references Godot.
 
 mod aim;
+mod air;
 mod area;
 mod armour;
 mod arms;
@@ -17,6 +18,7 @@ mod clock;
 mod close_by;
 mod commander;
 mod convoys;
+mod corps;
 mod country;
 mod covering;
 mod crew;
@@ -58,6 +60,7 @@ mod patrol;
 mod people;
 mod platoon;
 mod points;
+mod railways;
 mod random;
 mod ranks;
 mod relations;
@@ -71,6 +74,7 @@ mod setting;
 mod shelling;
 mod site;
 mod skill;
+mod sky;
 mod soldier;
 mod soldier_tactics;
 mod soviets;
@@ -89,10 +93,12 @@ mod unit_battle;
 mod war;
 mod war_causes;
 mod water;
+mod weather;
 mod whole_front;
 mod wounds;
 
 pub use aim::Look;
+pub use air::{AirAnswer, AirMission, Flight, Refusal};
 pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use automation::{Automation, Chain, Leader, Mixture, Rung, Whom};
@@ -103,6 +109,10 @@ pub use bullet::{Into, Landing};
 pub use calendar::{Fort, Roll};
 pub use clock::{Clock, Speed};
 pub use convoys::{SupplyReport, Truck};
+pub use corps::{
+    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromTheArmy, Response, Subordinate,
+    Told, Word,
+};
 pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
@@ -123,6 +133,7 @@ pub use patrol::Patrol;
 pub use people::{Class, Event, Fault, KEPT, Owner, PIECE, Person, Sample, Seen, Watch};
 pub use platoon::Platoon;
 pub use points::{Feature, Side, StrategicPoint};
+pub use railways::{Cut, LineCut, RailNews, Railways};
 pub use random::SeededRandom;
 pub use ranks::Others;
 pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength, Verdict};
@@ -140,7 +151,7 @@ pub use soldier::{Duty, Job, JobKind, SoldierDay, SoldierPost};
 pub use soviets::Group;
 pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use squad_drill::{Judgement, SquadDrill};
-pub use supply::{Good, Goods, Priority};
+pub use supply::{Books, Good, Goods, Priority, Tally};
 pub use taking::Found;
 pub use tank::{CantHunt, Model, Tank, TankState};
 pub use tank_gun::TankGun;
@@ -150,6 +161,7 @@ pub use trace::{EventId, FightResult, Happening, Move, Shape, Trace, What, Who};
 pub use unit::{PLATOONS, Unit, Whereabouts};
 pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};
-pub use water::{Ice, Water};
+pub use water::{Frozen, Ice, Water};
+pub use weather::{Forecast, Weather};
 pub use whole_front::{Taken, WholeFront};
 pub use wounds::{HitBy, Wounds};

@@ -52,7 +52,7 @@ Every level has its own view of the map and its own list of units. In the end, e
 - **Leader:** runs everything about the country except the military decisions, which belong to the Supreme Commander.
 - **Supreme Commander:** makes the high-level strategic decisions, commands the troops and gives Army Generals their objectives.
 - **Army General:** splits the sector and its divisions between the Corps Generals and gives each of them objectives. In the German invasion of the Soviet Union, this is the general of the north, center or south.
-- **Corps General:** decides where the corps' divisions go and which objectives they take, then sends the Orders.
+- **Corps General:** decides where the corps' divisions go and which objectives they take, then sends the Orders. [The Corps General](corps.md) has the rules.
 - **Division General:** commands the regiments, battalions, companies and platoons in one area from a Situation Map. The game still calls this level Branch General.
 - **Platoon Leader:** directs squads in real time from above, and can switch to first person and back.
 - **Squad Leader:** fights in first person and commands the squad.
@@ -116,7 +116,7 @@ Andrew's decision of 31 December 2026, which replaces the button for the higher 
 - **Manual:** they only go where the player sends them. Their men still fight, and still run when their Morale breaks.
 - **Passed down, never up:** a choice also counts for everyone below. Automating a division automates its companies, platoons and squads. Automating one platoon changes nothing for its company or division. The last choice about someone counts.
 - **Every level at once:** each level has "All automatic" and "All manual". Between them, "Mixed" appears once some of them, or of those below them, are automatic and some are manual. Everyone in the list with such a mix below them is marked too.
-- **Generals above the divisions:** a manual one plans nothing. What they have already ordered still happens. In the game so far these are the Corps Generals and the General of the Army of the Isthmus. The Supreme Commander and the Leader join on top once they are built.
+- **Generals above the divisions:** a manual one plans nothing. What they have already ordered still happens. The divisions of a corps that the player commands get their Orders from the player. In the game so far these are the Corps Generals and the General of the Army of the Isthmus. The Supreme Commander and the Leader join on top once they are built.
 - **Division General:** no AI commands a manual division. The player gives its companies Orders by taking it over, and Orders from above still arrive. Who takes over a division leads it by hand, unless they have made it automatic. The AI then leads on, the player can still give Orders, and trouble no longer slows time.
 - **Company:** a manual one gets no Orders from the AI, and never goes back by itself.
 - **Platoon:** a manual one doesn't go along with its automatic company, only where the player sends that platoon. It doesn't strike back or return to its post by itself. If its company is manual too, the player has given it that post, so it does return there.

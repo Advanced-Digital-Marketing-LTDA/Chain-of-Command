@@ -123,7 +123,7 @@ Each lie or disobedience adds 40% to the chance of a punishment.
 
 The generals above also pull a [broken division](long-war.md#broken-divisions) out and send another one to its line. Both are judged by where most of their companies are.
 
-These rules hold for AI generals too.
+These rules hold for AI generals too. What they do about the Orders of a player who is their Corps General, and what they write to them, is in [The Corps General](corps.md).
 
 ## Units under a Division General
 

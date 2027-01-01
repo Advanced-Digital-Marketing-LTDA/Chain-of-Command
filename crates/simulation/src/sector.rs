@@ -1,8 +1,10 @@
+use std::cmp::Ordering;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
+use crate::air::{AirMission, Flak};
 use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::automation::Automation;
@@ -12,7 +14,7 @@ use crate::calendar::{Calendar, Day, Fort, Roll};
 use crate::causes::who;
 use crate::commander::WRITES_EVERY;
 use crate::convoys::Convoys;
-use crate::day::{DAY, HOUR, is_dark};
+use crate::day::{DAY, HOUR};
 use crate::directives::{Directive, Judged};
 use crate::fieldworks::Fieldworks;
 use crate::footing::Footing;
@@ -28,19 +30,22 @@ use crate::replacements::Replacements;
 use crate::scene::{Dead, TheDead, Wreck};
 use crate::shelling::{SHELLED_WITHIN, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
+use crate::sky::Sky;
 use crate::soviets::{Doing, Group};
-use crate::supply::{A_SHELL_WEIGHS, Rations};
+use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Rations};
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
-use crate::terrain::{Around, Point};
+use crate::terrain::{Around, Mover, Point};
 use crate::trace::{EventId, FightResult, Thing, Trace, What, Who};
 use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
+use crate::water::Frozen;
+use crate::weather::Sight;
 use crate::{
     Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Hit, Isthmus, Officer, Order, Place,
     Priority, Punishment, RadioHelp, Regard, Relations, Report, Role, SeededRandom, Side, Sighting,
-    StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict,
+    StrategicPoint, TankGun, Task, Unit, UnitBattle, Verdict, Water,
 };
 
 /// The skill of a general who has never led a division before.
@@ -66,9 +71,9 @@ const HOLDS_THE_LINE_WITHIN: f32 = 1_000.0;
 const RUNS: f32 = 800.0;
 /// Someone on a hill sees this much farther.
 const FROM_A_HILL: f32 = 1.5;
+/// What men in houses need to keep warm, compared with those in the open.
+const IN_A_HOUSE: f32 = 0.5;
 const SEEN_AT_MOST: f32 = crate::Ground::SEEN_FROM_AFAR * FROM_A_HILL;
-/// How much of that is left in the dark.
-pub(crate) const IN_THE_DARK: f32 = 0.4;
 /// Tanks are heard from this far away, day and night.
 const TANKS_HEARD: f32 = 700.0;
 pub(crate) const LOOKS_EVERY: u64 = steps_in(60);
@@ -90,7 +95,7 @@ const REPORTED_WITHIN: u64 = steps_in(30 * 60);
 /// The Branch General isn't interrupted twice by the same company within this time.
 const TROUBLE_AGAIN_AFTER: u64 = steps_in(60 * 60);
 /// How long a reported enemy stays on the map.
-const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
+pub(crate) const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
 const WORTH_WRITING: usize = 20;
 /// Machine guns in the bunkers of a prepared trench, for each platoon's part of it, and how far that
@@ -152,10 +157,14 @@ pub enum SectorCommand {
     Shell(Place),
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
+    /// Asks the air force for aircraft over a place.
+    AskForAircraft(AirMission, Place),
     /// Has whoever is there burn a village.
     Burn(Place),
     /// Has a concrete bunker built in a trench, which takes months.
     BuildABunker(Place),
+    /// Has the repair crews mend the cut closest to a place before any other.
+    MendFirst(Place),
     SendEngineers(usize),
     /// Sends a company another radio, radio man or both.
     SendRadio(usize, RadioHelp),
@@ -190,16 +199,38 @@ pub enum Victory {
     Freed,
 }
 
-/// How many shells of a shelling land in one piece of it, counted as shells of the usual weight, and on how large an area, in square metres.
-fn shells_in_a_piece(mission: Mission) -> (f32, f32) {
-    let shells = mission.weight() * UnitBattle::PIECE as f32 / Mission::LASTS as f32;
-    let area = std::f32::consts::PI * (Mission::REACH as f32).powi(2);
-    (shells, area)
+/// Shells or bombs that fall in one piece of time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Falling {
+    pub middle: Point,
+    /// How far from the middle they can land, in metres.
+    pub reach: f32,
+    /// How many, counted as shells of the usual weight.
+    pub shells: f32,
+    /// Whether the Finns fire them.
+    pub is_ours: bool,
 }
 
-/// Whether a place is hit by a shelling that is aimed at this one.
-fn is_hit_from(middle: Point) -> impl Fn(Point) -> bool {
-    move |at| at.distance(middle) <= Mission::REACH as f32
+impl Falling {
+    /// What a shelling fires in one piece of time.
+    fn from_guns(mission: Mission) -> Self {
+        Self {
+            middle: mission.at.into(),
+            reach: Mission::REACH as f32,
+            shells: mission.weight() * UnitBattle::PIECE as f32 / Mission::LASTS as f32,
+            is_ours: true,
+        }
+    }
+
+    /// On how many square metres they land.
+    fn area(self) -> f32 {
+        std::f32::consts::PI * self.reach.powi(2)
+    }
+
+    /// Whether they hit this place.
+    fn hits(self, at: Point) -> bool {
+        at.distance(self.middle) <= self.reach
+    }
 }
 
 /// The sector's own artillery.
@@ -335,10 +366,14 @@ pub struct Sector {
     pub(crate) judged: Vec<Judged>,
     /// Whether the general has asked to be pulled out.
     pub(crate) asks_for_relief: bool,
+    /// Whether the player is the Corps General above the division, and nobody else gives it Orders.
+    pub(crate) is_under_the_player: bool,
     /// What men have dug, built and burnt here.
     pub(crate) fieldworks: Fieldworks,
     /// The coastal forts that reach this far.
     pub(crate) forts: Vec<Battery>,
+    /// What flies over the front, and what fires at it here.
+    pub(crate) sky: Sky,
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
@@ -370,7 +405,7 @@ pub(crate) struct Morning {
     soviet_prisoners: usize,
 }
 
-/// What reached the depots of the Finns at the last midnight.
+/// What has reached the depots of the Finns since the last midnight.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrivals {
     pub shells: usize,
@@ -426,10 +461,11 @@ impl Sector {
             })
             .collect();
         let holders = Holders::at_first(land);
-        let forts = if roll.above.is_empty() {
-            Vec::new()
+        let (forts, flak) = if roll.above.is_empty() {
+            (Vec::new(), Vec::new())
         } else {
-            forts::at_first(land.front.parts.iter().copied().map(Point::from))
+            let front = land.front.parts.iter().copied().map(Point::from);
+            (forts::at_first(front), Flak::of(land))
         };
         let mut sector = Self {
             land,
@@ -474,8 +510,10 @@ impl Sector {
             directives: Vec::new(),
             judged: Vec::new(),
             asks_for_relief: false,
+            is_under_the_player: false,
             fieldworks: Fieldworks::default(),
             forts,
+            sky: Sky::over(flak),
             nights_held: 0,
             general: roll.general.skill,
             roll,
@@ -486,6 +524,7 @@ impl Sector {
             quiet_until: 0,
             trace: Trace::default(),
         };
+        sector.begins_its_books();
         sector.begins();
         sector
     }
@@ -543,28 +582,40 @@ impl Sector {
         true
     }
 
-    /// Goods come to the depots every midnight, and men on some. Out of favour, the men go to others.
+    /// On the Isthmus, goods and men come by train during the day. In a Sector that is played alone they are
+    /// at the depots every midnight. Out of favour, the men go to others.
     fn receive_supplies(&mut self) {
-        let sent = if self.has_generals_above() {
-            self.replacements.those_sent()
-        } else {
-            let due = self
-                .replacements
-                .tonight(self.losses_today(), self.supply());
-            if self.relations.has_a_reserve() {
-                due
-            } else {
-                0
+        self.arrived = Some(Arrivals::default());
+        if self.has_generals_above() {
+            for side in [Side::Soviets, Side::Finns] {
+                self.convoys.gets_trucks(side, &self.holders);
             }
+            return;
+        }
+        let due = self
+            .replacements
+            .tonight(self.losses_today(), self.supply());
+        let sent = if self.relations.has_a_reserve() {
+            due
+        } else {
+            0
         };
         let (men, shells) = self.depots_are_filled(sent);
+        self.depots_get_more(shells, men);
+        self.replacements.wait(sent - men);
+    }
+
+    /// So many shells and men have reached the depots of the Finns.
+    pub(crate) fn depots_get_more(&mut self, shells: usize, men: usize) {
         let supplies = (0..self.land.points.len()).map(Thing::Point);
-        let because = self.trace.why_all(supplies.chain([Thing::Day]));
+        let railway = Thing::Railway(Who::General);
+        let because = self.trace.why_all(supplies.chain([railway, Thing::Day]));
         let what = What::DepotsAreFilled { shells, men };
         let id = self.happens(Who::General, what, because);
         self.trace.is_because(Thing::Depots, [id]);
-        self.replacements.wait(sent - men);
-        self.arrived = Some(Arrivals { shells, men });
+        let arrived = self.arrived.get_or_insert_default();
+        arrived.shells += shells;
+        arrived.men += men;
     }
 
     /// Whether those above the general remove them today.
@@ -576,15 +627,18 @@ impl Sector {
     /// Whoever is due takes over their Post today. If the general was removed, that is the next one, whom
     /// nobody above knows yet.
     fn commands_change(&mut self, is_removed: bool) {
+        self.commands_change_because(is_removed, self.trace.why(Thing::Day));
+    }
+
+    pub(crate) fn commands_change_because(&mut self, is_removed: bool, because: Vec<EventId>) {
         let served = self.roll.served + usize::from(is_removed);
-        let roll = Roll::on(self.land, Day::at(self.steps), served);
-        let before = std::mem::replace(&mut self.roll, roll);
+        let before = self.roll.clone();
+        self.roll = (before.clone()).after(self.land, Day::at(self.steps), served);
         // A corps that forms stands between the division and whoever commanded it until now.
         let between = self.roll.above.len() - before.above.len();
         for directive in &mut self.directives {
             directive.from += between;
         }
-        let because = self.trace.why(Thing::Day);
         if self.roll.served != before.served {
             self.relations = if is_removed {
                 self.relations.starting_over(self.relations.trust)
@@ -700,6 +754,10 @@ impl Sector {
             SectorCommand::AskAFort(at) => self.asks_a_fort(at),
             SectorCommand::Burn(at) => self.orders_to_burn(at),
             SectorCommand::BuildABunker(at) => self.begins_a_bunker(at),
+            SectorCommand::MendFirst(at) => {
+                self.convoys.mend_first = Some(at);
+                self.decides(Who::General, What::MendsFirst(at));
+            }
             _ if !has_an_effect => {}
             SectorCommand::OrderTanks { company, task } => self.orders_tanks(company, task),
             SectorCommand::SendEngineers(unit) => {
@@ -719,6 +777,7 @@ impl Sector {
                 let id = self.decides(Who::General, What::Prioritises(unit, priority));
                 self.trace.is_because(Thing::Priority(unit), [id]);
             }
+            SectorCommand::AskForAircraft(mission, at) => self.asks_for_aircraft(mission, at),
             SectorCommand::AskForRelief => self.asks_to_be_relieved(),
             SectorCommand::Surrender if !self.land.setting().can_be_won => {
                 self.division_gives_up();
@@ -808,6 +867,8 @@ impl Sector {
             return;
         }
         self.guns.shells -= Mission::SHELLS;
+        let fired = Mission::SHELLS as f32 * A_SHELL_WEIGHS;
+        self.convoys.finns_use(Goods::of(Good::Shells, fired));
         let takes = self.random.pick(crate::dispatches::STAFF_TAKES) as f32;
         let ready_at = self.steps + (takes * self.general.slows_the_staff()) as u64;
         let mut own = self.guns.missions.iter();
@@ -888,6 +949,7 @@ impl Sector {
             self.begin_fights();
             self.fight();
             self.fire_the_guns();
+            self.aircraft_go_on();
             self.mend_wires();
             self.rebuild_bunkers();
             self.engineers_go_back();
@@ -904,6 +966,7 @@ impl Sector {
             self.fieldworks_go_on();
             self.depots_fall();
             self.runs_the_convoys();
+            self.watches_the_weather();
             self.everyone_lives_on_what_they_have();
             self.army.rests(LOOKS_EVERY);
             let units = self.units.iter_mut();
@@ -918,6 +981,10 @@ impl Sector {
             .flat_map(|unit| unit.dispatches().arriving(now));
         let news = arriving.filter(|report| self.is_news(report));
         let mut alerts: Vec<Alert> = news.map(|_| Alert::ReportArrived).collect();
+        if self.sky.seen_just_now(now) {
+            alerts.push(Alert::ReportArrived);
+        }
+        alerts.extend(self.sky.takes_the_answer());
         if self.troubles().next().is_some() {
             alerts.push(Alert::TroubleReported);
         }
@@ -942,16 +1009,106 @@ impl Sector {
     }
 
     /// Both sides eat, keep warm and fall sick alike.
-    fn everyone_lives_on_what_they_have(&mut self) {
+    pub(crate) fn everyone_lives_on_what_they_have(&mut self) {
         const MINUTES: f32 = 1.0;
+        let warmth = self.land.weather_here(self.steps).needs_warmth();
+        let (land, works) = (self.land, &self.fieldworks);
+        let needs = |at: Point| {
+            let is_indoors = works.keeps_warm(land, at);
+            warmth * if is_indoors { IN_A_HOUSE } else { 1.0 }
+        };
         for unit in &mut self.units {
-            unit.lives_on_its_stores(MINUTES, &mut self.random);
+            let warmth = needs(unit.command_post());
+            unit.lives_on_its_stores(MINUTES, warmth, &mut self.random);
+            self.convoys.finns_use(unit.stores.counts());
         }
         for group in self.army.groups.iter_mut().filter(|it| it.is_there()) {
-            group.lives_on_its_stores(MINUTES, &mut self.random);
+            group.lives_on_its_stores(MINUTES, needs(group.at), &mut self.random);
         }
+        if self.steps.is_multiple_of(HOUR) {
+            self.the_frost_bites();
+        }
+        self.army.counts_its_goods();
         self.everyone_counts_their_goods();
         self.everyone_suffers();
+    }
+
+    /// Tells of every storm and of the ice when they come and go.
+    fn watches_the_weather(&mut self) {
+        let (land, now) = (self.land, self.steps);
+        let was_a_storm = land.weather_here(now - LOOKS_EVERY).is_a_storm();
+        let is_a_storm = land.weather_here(now).is_a_storm();
+        if is_a_storm != was_a_storm {
+            let mut because = self.trace.why(Thing::Day);
+            let what = if is_a_storm {
+                let groups = self.army.groups.iter().filter(|it| it.is_held_up(now));
+                let groups = groups.count();
+                let trucks = self.trucks_held_up();
+                What::StormBegins { groups, trucks }
+            } else {
+                because.extend(self.trace.why(Thing::Weather));
+                What::StormIsOver
+            };
+            let storm = self.happens(Who::General, what, because);
+            self.trace.is_because(Thing::Weather, [storm]);
+        }
+        if !now.is_multiple_of(DAY) || !land.ground.is_isthmus {
+            return;
+        }
+        let (before, after) = (land.ice(now - 1), land.ice(now));
+        for water in Water::ALL {
+            let (was, is) = (before.bears(water), after.bears(water));
+            let what = match was.cmp(&is) {
+                Ordering::Less => What::Freezes(water, is),
+                Ordering::Greater => What::Thaws(water, is),
+                Ordering::Equal => continue,
+            };
+            let because = self.trace.why(Thing::Day);
+            self.happens(Who::General, what, because);
+        }
+        self.everyone_plans_again((before, after));
+    }
+
+    /// Nobody goes on over ice that has become too thin for them.
+    pub(crate) fn everyone_plans_again(&mut self, ice: (Frozen, Frozen)) {
+        for unit in &mut self.units {
+            unit.platoons.iter_mut().for_each(|it| it.plans_again(ice));
+            unit.patrols.iter_mut().for_each(|it| it.plans_again(ice));
+        }
+        self.army
+            .groups
+            .iter_mut()
+            .for_each(|it| it.plans_again(ice));
+        self.trucks_plan_again(ice);
+        let ground = &self.land.ground;
+        for its in &mut self.tank_companies {
+            ground.plans_again(&mut its.way, its.at, Mover::Tanks, ice);
+        }
+    }
+
+    /// Every hour of deep cold costs the Soviets men.
+    fn the_frost_bites(&mut self) {
+        const HOURS: f32 = 1.0 / 24.0;
+        let part = self.land.weather_here(self.steps).frostbites() * HOURS;
+        if part == 0.0 {
+            return;
+        }
+        let because = self.trace.why(Thing::Day);
+        for number in 0..self.army.groups.len() {
+            let group = &mut self.army.groups[number];
+            if !group.is_there() {
+                continue;
+            }
+            let bitten = group.is_frostbitten(part, &mut self.random);
+            if bitten > 0 {
+                let frost = self.happens(
+                    Who::Soviets(number),
+                    What::Frostbite(bitten),
+                    because.clone(),
+                );
+                self.group_fares(number, &[frost]);
+            }
+        }
     }
 
     /// The Soviets call the attack off once it has gained nothing for long enough.
@@ -999,7 +1156,13 @@ impl Sector {
             Relations::judge_general(ending, losses)
         } else {
             let standing = self.is_judged_by_those_above(ending, Relations::are_few(losses));
-            self.relations.judge_a_division(standing, losses)
+            let verdict = self.relations.judge_a_division(standing, losses);
+            // Then only the player removes a Division General.
+            let punishment = verdict.punishment.filter(|_| !self.is_under_the_player);
+            Verdict {
+                punishment,
+                ..verdict
+            }
         };
         let (trust, _) = self.on_average(Unit::regard_tomorrow);
         let verdict = Verdict {
@@ -1020,9 +1183,9 @@ impl Sector {
             let standing = platoons.filter(|platoon| platoon.men > 0);
             let finns = standing.map(|it| (it.at, it.men));
             let finns: Vec<_> = finns.chain(self.beyond.finns.iter().copied()).collect();
-            let dark = is_dark(now);
+            let sight = self.land.sight(now);
             let land = self.land;
-            let sees = |from, at| can_see(land, from, at, dark, 1.0);
+            let sees = |from, at| can_see(land, from, at, sight, 1.0);
             self.army.write_reports(now, &finns, sees, &mut self.random);
         }
         let (before, told) = (self.soviets_do(), self.soviets_told());
@@ -1089,7 +1252,7 @@ impl Sector {
     }
 
     /// Has a company write a Report.
-    fn report(&mut self, unit: usize, claim: Claim, because: &[EventId]) {
+    pub(crate) fn report(&mut self, unit: usize, claim: Claim, because: &[EventId]) {
         let lines = Lines {
             now: self.steps,
             cut_wires: &self.cut_wires,
@@ -1114,7 +1277,10 @@ impl Sector {
             let waits = self.wait_for_the_others(index);
             for (platoon, waits) in self.units[index].platoons.iter_mut().zip(waits) {
                 if platoon.is_on_the_way() && !waits {
-                    platoon.moves(seconds * self.holders.haste(Side::Finns, platoon.at));
+                    platoon.moves(
+                        self.steps,
+                        seconds * self.holders.haste(Side::Finns, platoon.at),
+                    );
                 }
                 platoon.digs(UnitBattle::PIECE);
                 if !platoon.by_hand {
@@ -1204,7 +1370,7 @@ impl Sector {
 
     /// Patrols look for enemies, keep away from them, and are sometimes caught.
     fn patrols_look_around(&mut self) {
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         for unit in 0..self.units.len() {
             let company = self.units[unit].command_post();
             let hides = (1.0 + FINNS_ARE_BETTER_BY) * grown(self.units[unit].experience());
@@ -1214,7 +1380,7 @@ impl Sector {
                 let there = self.army.groups.iter().chain(&self.beyond.soviets);
                 let there = there.filter(|group| group.is_there());
                 let seen = (patrol.men() > 0)
-                    .then(|| self.bodies(|group| sees(from, group, dark, SEES_FARTHER)));
+                    .then(|| self.bodies(|group| sees(from, group, sight, SEES_FARTHER)));
                 let nearest = there.map(|group| group.at.distance(from));
                 let nearest = nearest.fold(f32::INFINITY, f32::min);
                 let patrol = &mut self.units[unit].patrols[index];
@@ -1275,7 +1441,7 @@ impl Sector {
             let group = &mut self.army.groups[index];
             let haste = |at| self.holders.haste(Side::Soviets, at) * slowed;
             match meets {
-                Meets::Finns(at) => group.close_in(at, seconds * haste(was_at)),
+                Meets::Finns(at) => group.close_in(at, self.steps, seconds * haste(was_at)),
                 Meets::ALineThatFights if !alone => {}
                 Meets::ALineThatFights => {
                     let tanks = group.sends_its_tanks_on(self.steps);
@@ -1462,8 +1628,8 @@ impl Sector {
                 if let Some(attacker) = attacker {
                     self.defend(unit, index, attacker);
                 } else if goes_at_them && let Some(target) = nearest(FIGHTS_WITHIN, |_| true) {
-                    let dark = is_dark(self.steps);
-                    let seen_from = FURTHEST_SHOT * if dark { IN_THE_DARK } else { 1.0 };
+                    let sight = self.land.sight(self.steps);
+                    let seen_from = sight.of(FURTHEST_SHOT);
                     let group = &mut self.army.groups[target];
                     group.fights = true;
                     let (defenders, at) = (group.as_attackers(), group.at);
@@ -1675,9 +1841,9 @@ impl Sector {
     }
 
     pub(crate) fn any_finn_sees(&self, at: Point) -> bool {
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         let mut platoons = self.units.iter().flat_map(Unit::platoons);
-        let sees = |from| can_see(self.land, from, at, dark, 1.0);
+        let sees = |from| can_see(self.land, from, at, sight, 1.0);
         platoons.any(|it| it.men > 0 && sees(it.at))
             || self.beyond.finns.iter().any(|(finns, _)| sees(*finns))
     }
@@ -2028,7 +2194,7 @@ impl Sector {
     /// shells onto them. It never brings them too close to other Finns.
     fn correct_the_fire(&mut self, mission: usize) {
         let aim = Point::from(self.guns.missions[mission].at);
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         let everyone = || self.units.iter().flat_map(Unit::platoons);
         let observers = (0..self.units.len()).filter(|unit| self.carrier(*unit) != Carrier::Runner);
         let observers = observers.flat_map(|unit| self.units[unit].platoons());
@@ -2048,7 +2214,7 @@ impl Sector {
                 && group.at.distance(aim) <= CORRECTED_WITHIN
                 && observers
                     .iter()
-                    .any(|from| can_see(self.land, *from, group.at, dark, 1.0))
+                    .any(|from| can_see(self.land, *from, group.at, sight, 1.0))
                 && is_safe(group.at)
         });
         let distance = |group: &&Group| group.at.distance(aim);
@@ -2074,22 +2240,27 @@ impl Sector {
         self.correct_the_fire(index);
         let mission = self.guns.missions[index];
         let fires = self.guns_fire(mission);
-        let middle = Point::from(mission.at);
-        let lost = self
-            .convoys
-            .are_shelled(is_hit_from(middle), &mut self.random);
-        self.trucks_are_lost(lost, &[fires]);
-        self.shells_fall_on_the_finns(mission, fires);
-        self.shells_fall_on_the_soviets(mission, fires);
+        let shells = Falling::from_guns(mission);
+        self.fall_on_everyone(shells, fires);
         if self.steps - mission.begins_at < UnitBattle::PIECE {
-            self.shells_set_fire_to(middle, Mission::REACH as f32, fires);
+            self.shells_set_fire_to(shells.middle, shells.reach, fires);
         }
     }
 
+    /// What one piece of a shelling does to everyone around where it is aimed.
+    pub(crate) fn fall_on_everyone(&mut self, falling: Falling, fires: EventId) {
+        let lost = self
+            .convoys
+            .are_shelled(|at| falling.hits(at), &mut self.random);
+        self.trucks_are_lost(lost, &[fires]);
+        self.fall_on_the_finns(falling, fires);
+        self.fall_on_the_soviets(falling, fires);
+    }
+
     /// What one piece of a shelling does to the Finns around where it is aimed.
-    fn shells_fall_on_the_finns(&mut self, mission: Mission, fires: EventId) {
-        let (shells, area) = shells_in_a_piece(mission);
-        let within = is_hit_from(mission.at.into());
+    fn fall_on_the_finns(&mut self, falling: Falling, fires: EventId) {
+        let (shells, area) = (falling.shells, falling.area());
+        let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         let (mut fell, mut hit) = (Vec::new(), Vec::new());
         for (number, unit) in self.units.iter_mut().enumerate() {
@@ -2115,8 +2286,10 @@ impl Sector {
                 fell.push(((number, index), killed.0, had_the_radio));
             }
             let fallen: usize = killed_here.iter().map(|(killed, _)| killed).sum();
-            unit.hit_by_our_guns += fallen;
-            self.guns.finns_hit += fallen;
+            if falling.is_ours {
+                unit.hit_by_our_guns += fallen;
+                self.guns.finns_hit += fallen;
+            }
         }
         for (which, fallen, had_the_radio) in fell {
             self.falls(which, fallen);
@@ -2131,9 +2304,9 @@ impl Sector {
     }
 
     /// What one piece of a shelling does to the Soviets around where it is aimed.
-    fn shells_fall_on_the_soviets(&mut self, mission: Mission, fires: EventId) {
-        let (shells, area) = shells_in_a_piece(mission);
-        let within = is_hit_from(mission.at.into());
+    fn fall_on_the_soviets(&mut self, falling: Falling, fires: EventId) {
+        let (shells, area) = (falling.shells, falling.area());
+        let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         for index in 0..self.army.groups.len() {
             let group = &mut self.army.groups[index];
@@ -2195,7 +2368,7 @@ impl Sector {
 
     /// Engineers work in the dark on a bunker of the company they are with.
     fn rebuild_bunkers(&mut self) {
-        if !is_dark(self.steps) {
+        if !self.land.is_dark(self.steps) {
             return;
         }
         let mut rebuilt = Vec::new();
@@ -2352,12 +2525,12 @@ impl Sector {
 
     /// Every platoon keeps in mind whom it sees. Men count those in front of them to the nearest ten.
     fn platoons_look_around(&mut self) {
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         for unit in 0..self.units.len() {
             for index in 0..PLATOONS {
                 let platoon = &self.units[unit].platoons[index];
                 let (at, is_there) = (platoon.at, platoon.men > 0);
-                let seen = self.bodies(|group| is_there && sees(at, group, dark, 1.0));
+                let seen = self.bodies(|group| is_there && sees(at, group, sight, 1.0));
                 let saw = &mut self.platoons_saw[unit][index];
                 saw.extend(seen.into_iter().map(|seen| Sighting {
                     men: (seen.men + 5) / 10 * 10,
@@ -2371,7 +2544,7 @@ impl Sector {
 
     /// Headquarters always knows where a platoon is while Finns of another company or division see it.
     fn companies_see_each_other(&mut self) {
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         let platoons = self.units.iter().enumerate().flat_map(|(unit, company)| {
             let its = company.platoons.iter().filter(|it| it.men > 0);
             its.map(move |it| (Some(unit), it.at))
@@ -2384,7 +2557,7 @@ impl Sector {
                 let sees = |(whose, from): &(Option<usize>, Point)| {
                     *whose != Some(unit)
                         && from.distance(platoon.at) <= SEEN_AT_MOST
-                        && can_see(self.land, *from, platoon.at, dark, 1.0)
+                        && can_see(self.land, *from, platoon.at, sight, 1.0)
                 };
                 if platoon.men > 0 && finns.iter().any(sees) {
                     self.units[unit].is_seen(index, self.steps);
@@ -2395,16 +2568,16 @@ impl Sector {
 
     /// The bodies of enemies that this company really sees.
     pub(crate) fn seen_by(&self, unit: usize) -> Vec<Sighting> {
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         self.bodies(|group| {
             let platoons = self.units[unit].platoons.iter();
             let mut standing = platoons.filter(|platoon| platoon.men > 0);
-            standing.any(|platoon| sees(platoon.at, group, dark, 1.0))
+            standing.any(|platoon| sees(platoon.at, group, sight, 1.0))
         })
     }
 
     /// The bodies of enemies whom someone sees.
-    fn bodies(&self, is_seen: impl Fn(&Group) -> bool) -> Vec<Sighting> {
+    pub(crate) fn bodies(&self, is_seen: impl Fn(&Group) -> bool) -> Vec<Sighting> {
         let mut bodies: Vec<Sighting> = Vec::new();
         let groups = self.army.groups.iter().chain(&self.beyond.soviets);
         for group in groups.filter(|group| group.is_there() && is_seen(group)) {
@@ -2429,7 +2602,7 @@ impl Sector {
     }
 
     /// Nobody counts exactly from far away.
-    fn estimate(&mut self, seen: Sighting, care: f32) -> Sighting {
+    pub(crate) fn estimate(&mut self, seen: Sighting, care: f32) -> Sighting {
         const OFF_BY: f32 = 100.0;
         let guess = self.random.between(1.0 - 0.4 / care, 1.0 + 0.5 / care);
         let men = seen.men as f32 * guess;
@@ -2533,7 +2706,7 @@ impl Sector {
         self.army.prisoners - self.morning.soviet_prisoners
     }
 
-    /// What reached the Finns at the last midnight, or nothing on the first day.
+    /// What has reached the Finns since the last midnight, or nothing before the first supplies.
     pub fn arrived(&self) -> Option<Arrivals> {
         self.arrived
     }
@@ -2876,9 +3049,9 @@ impl Sector {
     }
 
     pub(crate) fn any_soviet_sees(&self, at: Point) -> bool {
-        let dark = is_dark(self.steps);
+        let sight = self.land.sight(self.steps);
         let mut groups = self.army.groups.iter().filter(|group| group.is_there());
-        groups.any(|group| can_see(self.land, group.at, at, dark, 1.0))
+        groups.any(|group| can_see(self.land, group.at, at, sight, 1.0))
     }
 
     /// Whether Soviets are this close to a place, in metres.
@@ -2923,10 +3096,11 @@ impl Sector {
         &self.army.groups
     }
 
-    /// The enemies on the map: what arrived Reports of the last hour say. A newer sighting takes the
+    /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {
-        the_newest(self.units.iter().flat_map(|unit| self.reported_by(unit)))
+        let reported = self.units.iter().flat_map(|unit| self.reported_by(unit));
+        the_newest(reported.chain(self.seen_from_the_air().iter().copied()))
     }
 
     /// The enemies on a Platoon Leader's map: what arrived Reports of their company say, and whom their
@@ -3033,7 +3207,7 @@ fn the_newest(seen: impl IntoIterator<Item = Sighting>) -> Vec<Sighting> {
 }
 
 /// Whether these are the same enemies as before, as far as anyone can tell.
-fn is_known(seen: Sighting, before: Sighting) -> bool {
+pub(crate) fn is_known(seen: Sighting, before: Sighting) -> bool {
     let more = if seen.is_only_tanks() {
         seen.tanks >= before.tanks * MANY_MORE
     } else {
@@ -3043,17 +3217,17 @@ fn is_known(seen: Sighting, before: Sighting) -> bool {
 }
 
 /// Whether someone here can see this group. Whoever goes out to look sees this much farther.
-fn sees(from: Point, group: &Group, dark: bool, farther: f32) -> bool {
+fn sees(from: Point, group: &Group, sight: Sight, farther: f32) -> bool {
     let away = from.distance(group.at);
     // Most are much too far away.
     away <= (SEEN_AT_MOST * farther).max(TANKS_HEARD)
         && (group.tanks > 0 && away <= TANKS_HEARD
-            || can_see(group.land, from, group.at, dark, farther))
+            || can_see(group.land, from, group.at, sight, farther))
 }
 
-fn can_see(land: Land, from: Point, at: Point, dark: bool, farther: f32) -> bool {
+fn can_see(land: Land, from: Point, at: Point, sight: Sight, farther: f32) -> bool {
     let away = from.distance(at);
-    let within = |far: f32| away <= if dark { far * IN_THE_DARK } else { far };
+    let within = |far: f32| away <= sight.of(far);
     let far = land.ground.ground(at).seen_from() * farther;
     within(far) || within(far * FROM_A_HILL) && land.ground.is_on_a_hill(from)
 }
@@ -3107,6 +3281,7 @@ mod tests {
     use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
+    use crate::terrain::tests::{bears_them, on_the_water};
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -3137,6 +3312,34 @@ mod tests {
 
     proptest! {
            #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        #[test]
+        fn everyone_gets_off_ice_that_thaws(
+            at in on_the_water(), unit in 0..9_usize, index in 0..PLATOONS, tanks in 1..20_usize,
+        ) {
+            let land = Land::isthmus()[0];
+            let mut sector = Sector::at(land, 1);
+            let company = sector.is_lent_tanks(tanks, at.into());
+            let company = &mut sector.tank_companies[company];
+            (company.at, company.way) = (at, vec![at]);
+            sector.army.groups = vec![Group::arriving(land, 50, 0, at)];
+            let its = &mut sector.units[unit];
+            its.platoons[index].at = at;
+            its.patrols = vec![Patrol::new(land, at, at.into(), 0)];
+            let thick = Frozen::of([100.0; Water::ALL.len()]);
+            sector.everyone_plans_again((thick, Frozen::OPEN));
+            let its = &sector.units[unit];
+            let everyone = [
+                (sector.tank_companies.last().unwrap().way.last().copied(), Mover::Tanks),
+                (sector.army.groups[0].goes_to(), Mover::Foot),
+                (its.platoons[index].way.last().copied(), Mover::Skis),
+                (its.patrols[0].goes_to(), Mover::Skis),
+            ];
+            for (next, mover) in everyone {
+                let next = next.expect("they leave");
+                prop_assert!(bears_them(next, mover, Frozen::OPEN), "{:?}", mover);
+            }
+        }
 
            /// A division may have nobody left when those next door take a point in its Sector.
            #[test]
@@ -4251,7 +4454,7 @@ mod tests {
             let platoon = &mut sector.units[1].platoons[2];
             if is_there {
                 for _ in 0..2 * 60 * 60 {
-                    platoon.moves(1.0);
+                    platoon.moves(steps, 1.0);
                 }
                 prop_assert_eq!(platoon.at, rear);
             }

@@ -1,6 +1,6 @@
 # Logistics
 
-Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). The trucks and depots of the pilot are [built](#what-the-pilot-uses), and the rest is a plan. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). The trucks and depots of the pilot are [built](#what-the-pilot-uses), and so are the [trains of the Isthmus](#trains-to-the-front). The rest is a plan. Terms are in the [glossary](../CONTEXT.md).
 
 ## Where Supply comes from
 
@@ -70,11 +70,12 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 ## When it is built
 
 - **Pilot, step 12, built on 29 December 2026:** trucks, depots, ammunition, food, fuel, shells and winter equipment, on the Summa map.
-- **After the pilot, with the higher levels:** trains, production, imports and the rest.
+- **Phase 2, step 8:** trains, repair crews and raids, on the Isthmus.
+- **With the higher levels:** production, imports and the rest.
 
 ## What the pilot uses
 
-On the whole Isthmus, everything comes to one station of each division instead, as in [the long war](long-war.md#supplies).
+On the whole Isthmus, everything comes [by train](#trains-to-the-front) instead.
 
 The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 
@@ -106,7 +107,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 - A day without food takes half of a unit's comfort, and a day in the cold the other half. Its Morale falls with it, and up to one man in ten falls sick each day.
 - Tanks without fuel stay where they are.
 - The Finnish guns keep up to 2,400 shells beside them and the Soviet ones 4,000. The Soviet guns get 1,000 a day.
-- Ammunition for two fire rations of 55 rounds a man comes each midnight.
+- Ammunition for two fire rations of 55 rounds a man comes each midnight, and 350 kg of fuel for each truck. That is what a truck burns that drives all day on the long roads of the Isthmus.
 
 **What the player does**
 
@@ -116,6 +117,54 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 - Trucks can be seen on the ground around the player.
 
 An AI General for the Finns wins 144 of 192 battles with these numbers.
+
+## Trains to the front
+
+This is how Supply and new men get to the divisions on the Isthmus. Both sides follow the same rules.
+
+**The way there**
+
+- Each midnight, what a division really got in a day reaches the national depots: Kouvola and Elisenvaara for the Finns, and Leningrad for the Soviets.
+- Trains take it to the station closest to the division. Where a division's place has no railway, lorries go on from the last station.
+- A train carries 300 tons and goes 25 km/h. Loading takes three hours and unloading two. A station unloads one train at a time.
+- The Finns have 24 trains for the Isthmus and the Soviets 40. Each midnight, one that was lost is replaced.
+- The tracks are single. A Finnish train can enter a stretch every 98 minutes in each direction, and a Soviet one every 80.
+- A station holds as much as its division gets in a day, which lasts about three days without a great battle. The rest waits at the national depots. New men wait a day at most for their train.
+
+**What cuts a railway or road**
+
+| Cause | How | Repair |
+| --- | --- | --- |
+| Shells | The long Soviet guns reach 15 km behind the front, fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
+| Raiders | Men within 200 m of an enemy track blow it up with a chance of 10% each minute. Patrols and small groups of Soviets cut roads in the same way, and that stops the lorries that go by there. | 8 hours |
+| Whoever leaves a station | They blow up the tracks to it. | 24 hours |
+
+- Trains stop before a cut. They turn back if another way is faster. A train on the very spot, or in a station that is taken, is lost with everything on it.
+- If a station has been cut off for a day, the supplies come to another one.
+- Each night, an AI general who raids sends a Patrol to an enemy road or railway within 2.5 km, if his other raids leave a company free.
+
+**Repair crews**
+
+- Each division has two on each side. They go to the closest cut within 40 km, and first to one on their own division's railway. They wait until no enemy is within 600 m.
+- The general can name the cut that they mend first, with "Repair" or M and a click on the map.
+
+**What the general sees**
+
+- The Supply Report says how many trains came, what was lost with others, what is on the way, whether the railway is full, and where it is cut, since when, by whom and until when.
+- The map shows trains, repair crews and cuts.
+
+**The books**
+
+Every load is counted from the day it comes into the War until it is used or lost. What came equals what is there, was used and was lost, for each side and each kind of goods.
+
+**Sources**
+
+- Finland could send 44 pairs of trains a day to the Isthmus and the Soviet Union 36, from a [study of railways in the Winter War](https://history.rsuh.ru/jour/article/download/257/258). The pairs are split over three Finnish and two Soviet lines.
+- The railways themselves: [Saint Petersburg to Hiitola](https://en.wikipedia.org/wiki/Saint_Petersburg-Hiitola_railroad) and [Viipuri to Joensuu](https://en.wikipedia.org/wiki/Viipuri%E2%80%93Joensuu_railroad).
+
+**Chosen by Claude**
+
+Andrew hasn't confirmed these yet: what a train carries, its speed, loading and unloading, the number of trains, how much a station holds, every chance, distance and repair time above, and two repair crews for each division.
 
 ## Numbers from history
 

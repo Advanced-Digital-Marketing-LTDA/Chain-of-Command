@@ -8,14 +8,19 @@ use std::thread;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::air::AirForce;
 use crate::border::{Area, Beyond, Prey};
+use crate::corps::Desk;
 use crate::crew::{Crew, Look, Shared};
 use crate::day::DAY;
 use crate::forts::forts_are_shared;
+use crate::front::ENOUGH_TO_LEAD;
 use crate::high_command::HighCommand;
 use crate::long_war::{stations_are_watched, who_arrives, works_are_shared};
 use crate::outcome::Outcome;
 use crate::points::Holders;
+use crate::railways::Railways;
+use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory};
 
@@ -49,8 +54,14 @@ pub struct WholeFront {
     /// Who held what when they last met, and what has been taken since the time before.
     holders: Vec<Holders>,
     taken: Vec<Taken>,
+    /// Who was left in each of them when they last met.
+    left: Vec<Left>,
     high_command: HighCommand,
     outcome: Outcome,
+    railways: Railways,
+    air_force: AirForce,
+    /// Of the player, while they are a Corps General.
+    pub(crate) desk: Desk,
     crew: Arc<Crew>,
 }
 
@@ -63,6 +74,9 @@ struct Saved {
     holders: Vec<Holders>,
     high_command: HighCommand,
     outcome: Outcome,
+    railways: Railways,
+    air_force: AirForce,
+    desk: Desk,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -74,6 +88,24 @@ pub struct Taken {
     /// Its number there.
     pub point: usize,
     pub by: Side,
+}
+
+/// Who is left in a division.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub anyone: bool,
+    /// Whether there is a platoon with enough men for the player to lead.
+    pub a_platoon: bool,
+}
+
+impl Left {
+    fn of(sector: &Sector) -> Self {
+        let strongest = sector.platoon(sector.strongest_platoon());
+        Self {
+            anyone: sector.has_anyone_left(),
+            a_platoon: strongest.everyone() >= ENOUGH_TO_LEAD,
+        }
+    }
 }
 
 impl Quarter {
@@ -121,6 +153,9 @@ impl WholeFront {
 
     fn with(seed: u64, lands: &[Land], own: Option<usize>, crew: Arc<Crew>) -> Self {
         let mut random = SeededRandom::new(seed);
+        // They are all in the same winter.
+        let lands = lands.iter().map(|land| land.in_the_winter_of(seed));
+        let lands: Vec<Land> = lands.collect();
         let quarters = lands.iter().enumerate().map(|(number, land)| {
             let seed = random.next_u64();
             let is_there = Some(number) != own;
@@ -129,20 +164,30 @@ impl WholeFront {
         let quarters = quarters.collect();
         let holders = lands.iter().map(|land| Holders::at_first(*land));
         let saved = Saved {
-            lands: lands.to_vec(),
             rolls: lands.iter().map(|it| Roll::at_first(*it)).collect(),
             next_meeting: 0,
             holders: holders.collect(),
             high_command: HighCommand::new(lands.len(), random.next_u64()),
             outcome: Outcome::default(),
+            railways: Railways::new(random.next_u64()),
+            air_force: AirForce::new(random.next_u64()),
+            desk: Desk::new(random.next_u64()),
             quarters,
+            lands,
         };
         Self::of(saved, crew)
     }
 
     fn of(saved: Saved, crew: Arc<Crew>) -> Self {
+        let quarters = saved.quarters.iter();
+        let left = quarters.map(|it| {
+            it.as_ref()
+                .map_or_else(Left::default, |it| Left::of(&it.sector))
+        });
+        let left = left.collect();
         let shared = |quarter: Option<Quarter>| quarter.map(|it| Arc::new(Shared::new(it)));
         Self {
+            left,
             lands: saved.lands,
             rolls: saved.rolls,
             next_meeting: saved.next_meeting,
@@ -150,6 +195,9 @@ impl WholeFront {
             taken: Vec::new(),
             high_command: saved.high_command,
             outcome: saved.outcome,
+            railways: saved.railways,
+            air_force: saved.air_force,
+            desk: saved.desk,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -163,6 +211,11 @@ impl WholeFront {
     /// Who commands in each of them.
     pub fn rolls(&self) -> &[Roll] {
         &self.rolls
+    }
+
+    /// Who was left in each division when all Sectors last met. Nobody has to wait for it.
+    pub(crate) fn left(&self) -> &[Left] {
+        &self.left
     }
 
     /// How many Sectors there are, with the player's.
@@ -185,9 +238,16 @@ impl WholeFront {
     pub(crate) fn changes_places(&mut self, mut left: Quarter, to: usize) -> Quarter {
         let from = self.own().expect("the player has a Sector");
         left.goes_on(self.next_meeting);
+        self.left[from] = Left::of(&left.sector);
         self.quarters[from] = Some(Arc::new(Shared::new(left)));
         let there = self.quarters[to].take().expect("it isn't the player's");
         there.look().clone()
+    }
+
+    /// Whether the player's Sector, which is at this step now, can take another one without having to wait
+    /// for the others.
+    pub(crate) fn is_ready_after(&self, steps: u64) -> bool {
+        steps + 1 < self.next_meeting || self.quarters.iter().flatten().all(|it| it.is_done())
     }
 
     /// Follows the player's Sector, which has just taken a step. The others are always calculated up to
@@ -200,6 +260,22 @@ impl WholeFront {
         self.meet(Some(own));
         self.set_out();
         self.taken.iter().any(|taken| taken.by == Side::Soviets)
+    }
+
+    /// The player leads the corps with this name from now on, or none.
+    pub(crate) fn corps_is_led(&mut self, corps: Option<String>, own: &mut Sector) {
+        let mut own = Some(own);
+        let mut quarters = all(&self.quarters);
+        let sectors = quarters.iter_mut().map(|quarter| match quarter {
+            Some(quarter) => &mut quarter.sector,
+            None => own.take().expect("only the player's Sector is missing"),
+        });
+        self.desk.is_led(corps, &mut sectors.collect::<Vec<_>>());
+    }
+
+    /// What lies on the desk of the player, while they are a Corps General.
+    pub fn desk(&self) -> &Desk {
+        &self.desk
     }
 
     /// Who has won the War, and how, once it is over everywhere.
@@ -238,6 +314,7 @@ impl WholeFront {
         self.divisions_arrive(own.as_deref());
         let holders = self.meets(own.as_deref_mut());
         self.rolls = self.rolls_with(own.as_deref());
+        self.left = self.who_is_left(own.as_deref());
         let sectors = holders.iter().zip(&self.holders).enumerate();
         let taken = sectors.flat_map(|(sector, (now, before))| {
             now.taken_since(before).map(move |(point, by)| Taken {
@@ -259,6 +336,15 @@ impl WholeFront {
             None => own.clone().expect("only the player's Sector is missing"),
         });
         rolls.collect()
+    }
+
+    fn who_is_left(&self, own: Option<&Sector>) -> Vec<Left> {
+        let quarters = self.all().into_iter();
+        let left = quarters.map(|it| match it {
+            Some(quarter) => Left::of(&quarter.sector),
+            None => own.map_or_else(Left::default, Left::of),
+        });
+        left.collect()
     }
 
     /// New divisions take their place on the front. They come after all others.
@@ -311,10 +397,18 @@ impl WholeFront {
             .collect();
         soviets_go_over(&mut sectors);
         if sectors.iter().all(|sector| sector.has_generals_above()) {
-            self.high_command.goes_on(self.next_meeting, &mut sectors);
+            let plans = self.high_command.goes_on(self.next_meeting, &mut sectors);
+            self.desk.goes_on(
+                self.next_meeting,
+                &mut sectors,
+                &mut self.high_command,
+                plans,
+            );
+            self.railways.go_on(self.next_meeting, &mut sectors);
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
+            self.air_force.goes_on(self.next_meeting, &mut sectors);
             self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
@@ -339,9 +433,27 @@ impl WholeFront {
         &self.taken
     }
 
+    /// How many aircraft the Finns and the Soviets have lost over the front.
+    pub fn aircraft_lost(&self) -> (usize, usize) {
+        self.air_force.lost()
+    }
+
     /// Who held each Strategic Point of this Sector when they last met.
     pub fn holders(&self, number: usize) -> impl Iterator<Item = (&'static StrategicPoint, Side)> {
         self.holders[number].each()
+    }
+
+    pub fn railways(&self) -> &Railways {
+        &self.railways
+    }
+
+    /// What became of everything that this side has had anywhere, if none of the Sectors is the player's.
+    pub fn books(&self, side: Side) -> Books {
+        let mut books = self.railways.books(side);
+        for quarter in self.all().iter().flatten() {
+            books += quarter.sector.books(side);
+        }
+        books
     }
 
     /// Shows one Sector to someone, unless it is the player's.
@@ -376,6 +488,23 @@ fn soviets_go_over(sectors: &mut [&mut Sector]) {
     }
 }
 
+#[cfg(test)]
+impl WholeFront {
+    /// Somebody works on every other Sector until this is dropped.
+    pub(crate) fn is_held_up(&self) -> std::sync::mpsc::Sender<()> {
+        let (goes_on, may_go_on) = std::sync::mpsc::channel();
+        let may_go_on = Arc::new(std::sync::Mutex::new(may_go_on));
+        for quarter in self.quarters.iter().flatten() {
+            drop(quarter.look());
+            let may_go_on = Arc::clone(&may_go_on);
+            quarter.is_worked_on(&self.crew, move |_| {
+                let _ = may_go_on.lock().map(|it| it.recv());
+            });
+        }
+        goes_on
+    }
+}
+
 impl Clone for WholeFront {
     fn clone(&self) -> Self {
         let quarters = self.all().into_iter();
@@ -387,6 +516,9 @@ impl Clone for WholeFront {
             holders: self.holders.clone(),
             high_command: self.high_command.clone(),
             outcome: self.outcome,
+            railways: self.railways.clone(),
+            air_force: self.air_force.clone(),
+            desk: self.desk.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -408,6 +540,9 @@ impl PartialEq for WholeFront {
             )
             && self.high_command == other.high_command
             && self.outcome == other.outcome
+            && self.railways == other.railways
+            && self.air_force == other.air_force
+            && self.desk == other.desk
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -425,12 +560,15 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 7)?;
+        let mut save = to.serialize_struct("WholeFront", 10)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
         save.serialize_field("high_command", &self.high_command)?;
         save.serialize_field("outcome", &self.outcome)?;
+        save.serialize_field("railways", &self.railways)?;
+        save.serialize_field("air_force", &self.air_force)?;
+        save.serialize_field("desk", &self.desk)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);
@@ -454,7 +592,9 @@ mod tests {
 
     use super::*;
     use crate::Unit;
+    use crate::day::HOUR;
     use crate::soviets::Doing;
+    use crate::supply::Good;
     use crate::terrain::Point;
 
     /// So many Sectors on the same ground, and a crew of this many for them.
@@ -522,6 +662,27 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig { cases: 2, ..Default::default() })]
+
+        /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.
+        #[test]
+        fn whatever_came_is_there_or_was_used_or_lost(seed: u64, hours in 4..8_u64) {
+            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            front.go_on(hours * HOUR);
+            for side in [Side::Finns, Side::Soviets] {
+                let books = front.books(side);
+                let used = Good::ALL.iter().map(|it| books.used[*it]).sum::<f64>();
+                prop_assert!(used > 0.0);
+                for good in Good::ALL {
+                    let left = books.there[good] + books.used[good] + books.lost[good];
+                    let missing = books.came[good] - left;
+                    prop_assert!(missing.abs() < 1e-3 * books.came[good].max(1_000.0), "{good:?}: {books:?}");
+                }
+            }
+        }
+    }
+
+    proptest! {
         #[test]
         fn every_sector_meets_every_other_one_once(sectors in 0..12_usize) {
             let mut all: Vec<_> = pairs(sectors).collect();
@@ -556,6 +717,42 @@ mod tests {
             soviets_go_over(&mut [one, other]);
             prop_assert_eq!(both[0].army.groups[0].is_there(), !over.is_empty());
             prop_assert_eq!(both[1].army.groups.len() > groups, over.is_empty());
+        }
+
+        /// Whoever asks who is left hears what was so when all Sectors last met, before and after a save, and
+        /// never waits for those who work on them.
+        #[test]
+        fn who_is_left_is_known_from_the_last_meeting_without_waiting(
+            seed: u64, own in 0..3_usize, strongest in prop::collection::vec(0..2 * ENOUGH_TO_LEAD, 3),
+            platoon in any::<prop::sample::Index>(),
+        ) {
+            let mut front = front(seed, 3, Some(own), 3);
+            let mut player = Sector::at(Land::summa(), seed);
+            let leaves = |sector: &mut Sector, men: usize| {
+                let mut all: Vec<_> = sector.units.iter_mut().flat_map(|it| &mut it.platoons).collect();
+                all.iter_mut().for_each(|it| (it.men, it.away) = (0, 0));
+                let one = platoon.index(all.len());
+                all[one].men = men;
+            };
+            for (number, men) in strongest.iter().enumerate() {
+                if number == own {
+                    leaves(&mut player, *men);
+                } else {
+                    change(&front, number, |sector| leaves(sector, *men));
+                }
+            }
+            front.go_along(&mut player);
+            let goes_on = front.is_held_up();
+            let left = front.left().to_vec();
+            drop(goes_on);
+            for (men, left) in strongest.iter().zip(&left) {
+                prop_assert_eq!((left.anyone, left.a_platoon), (*men > 0, *men >= ENOUGH_TO_LEAD));
+            }
+            let text = serde_json::to_string(&front).unwrap();
+            let loaded: WholeFront = serde_json::from_str(&text).unwrap();
+            for number in (0..3).filter(|it| *it != own) {
+                prop_assert_eq!(loaded.left()[number], change(&front, number, |it| Left::of(it)));
+            }
         }
 
         #[test]

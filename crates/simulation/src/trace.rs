@@ -8,10 +8,12 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
-    Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority, Punishment,
-    RadioHelp, Reason, Side, SquadTask, Task, Victory,
+    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, Ice, JobKind, Line, Place,
+    Priority, Punishment, RadioHelp, Reason, Refusal, Response, Side, SquadTask, Task, Victory,
+    Water, Word,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -119,6 +121,12 @@ pub enum What {
     /// A general above orders the division to do this. Then the Order arrives.
     Directs(Goal, Reason),
     IsDirected(Goal),
+    /// What the general says to an Order of the Corps General, unless they just carry it out.
+    AnswersTheCorps(Response),
+    /// The general writes to the Corps General.
+    WritesToTheCorps(Word),
+    /// The Corps General takes the division away from its general.
+    RemovesTheGeneral,
     /// The general of a broken division asks to be pulled out.
     AsksForRelief,
     /// A trench is ready that men have dug where they stay.
@@ -131,8 +139,29 @@ pub enum What {
     HousesBurn(Place),
     /// The general asks a coastal fort to fire at this place.
     AsksAFort(Place),
+    /// The general asks the air force for aircraft over a place, and it sends some or doesn't.
+    AsksForAircraft(AirMission, Place),
+    AircraftAreSent(AirMission, Place),
+    AircraftAreRefused(AirMission, Refusal),
+    /// Aircraft of this side drop their bombs, or see enemies.
+    AircraftBomb(Side, Place),
+    AircraftSpot(Side, Place),
+    /// Anti-aircraft guns shoot down an aircraft of this side.
+    ShootsDownAircraft(Side),
     /// Most of the division is at another of its lines, which is its front from now on.
     MovesTheFront(Line),
+
+    /// A snowstorm holds up so many groups of Soviets who attack, and so many trucks of both sides.
+    StormBegins {
+        groups: usize,
+        trucks: usize,
+    },
+    StormIsOver,
+    /// The ice of this water bears others than the day before.
+    Freezes(Water, Ice),
+    Thaws(Water, Ice),
+    /// So many men can't go on, because the frost has got their hands and feet.
+    Frostbite(usize),
 
     /// Decisions of whoever commands.
     Orders(Who, Task),
@@ -264,6 +293,13 @@ pub enum What {
     /// Men of the division next door have taken a point here.
     NeighboursTakePoint(Side, Place),
     DepotIsLost(Side, Place),
+    /// The railway or the road that brings the supplies of this side doesn't let any through.
+    LineIsCut(Side, Place, Cut),
+    LineIsOpen(Side),
+    TrainIsLost(Side, Place),
+    /// The Staff has the supplies of this side come somewhere else.
+    SuppliesComeTo(Side, Place),
+    MendsFirst(Place),
 
     /// A company goes no further, because it was thrown back on its way.
     StopsOnTheWay,
@@ -317,6 +353,8 @@ pub struct Happening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Thing {
     Day,
+    /// What the weather has brought last.
+    Weather,
     /// Why a division is pulled out.
     Relief,
     /// Why a village is burnt.
@@ -394,9 +432,18 @@ pub(crate) enum Thing {
     GunsSupplied(Who),
     /// Shells that have hit them where men fight one by one, until those losses are counted.
     Shelled(Who),
+    /// What has become of a request for aircraft over a place.
+    Aircraft(AirMission, Place),
+    /// The bombs of a flight, by its number, the last ones that hit the Finns, and those around the platoon
+    /// that is fought man by man.
+    Bombs(u32),
+    Bombed,
+    BombsNear,
     /// The last shells from the tanks of a group.
     TanksShell(usize),
     Depots,
+    /// What cut the railway of this Staff, until its trains come again.
+    Railway(Who),
     /// Why no truck gets to a company.
     CutOff(usize),
     /// What the Soviet commander goes by.

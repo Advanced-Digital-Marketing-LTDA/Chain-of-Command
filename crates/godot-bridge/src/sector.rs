@@ -446,7 +446,7 @@ impl WarSession {
         vdict! { "finns" => of(Side::Finns), "soviets" => of(Side::Soviets) }
     }
 
-    /// The station that the supplies of the division come to, or nothing before the first ones have come.
+    /// The station that the supplies of the division come to, or nothing while it has none.
     #[func]
     fn supply_station(&self) -> Array<Vector2i> {
         let station = self.session.sector().supplies_come_to();
@@ -474,7 +474,7 @@ impl WarSession {
         Vector2i::new(count(held), count(CALLED_OFF_AFTER))
     }
 
-    /// The shells and men that reached the depots of the Finns at the last midnight. Empty on the first day.
+    /// The shells and men that reached the depots of the Finns since the last midnight. Empty before any have come.
     #[func]
     fn arrived(&self) -> VarDictionary {
         let Some(arrived) = self.session.sector().arrived() else {

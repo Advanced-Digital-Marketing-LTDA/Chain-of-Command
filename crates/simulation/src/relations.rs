@@ -228,8 +228,12 @@ impl Regard {
 
     /// The chance that they refuse an Order. Fear keeps them from it.
     pub(crate) fn refuses(&self) -> f32 {
-        share(REFUSES_BELOW - self.trust, 60)
-            * share(TOO_AFRAID_TO_REFUSE - self.fear, TOO_AFRAID_TO_REFUSE)
+        share(REFUSES_BELOW - self.trust, 60) * self.dares_to_refuse()
+    }
+
+    /// The chance that someone who won't do what they are told says so.
+    pub(crate) fn dares_to_refuse(&self) -> f32 {
+        share(TOO_AFRAID_TO_REFUSE - self.fear, TOO_AFRAID_TO_REFUSE)
     }
 
     /// The chance that they lie until they are replaced or the day is over.
@@ -540,11 +544,11 @@ fn few(times: usize) -> i32 {
     times.min(3) as i32
 }
 
-fn within(value: i32) -> i32 {
+pub(crate) fn within(value: i32) -> i32 {
     value.clamp(0, MOST)
 }
 
-fn share(part: i32, whole: i32) -> f32 {
+pub(crate) fn share(part: i32, whole: i32) -> f32 {
     (part as f32 / whole as f32).clamp(0.0, 1.0)
 }
 

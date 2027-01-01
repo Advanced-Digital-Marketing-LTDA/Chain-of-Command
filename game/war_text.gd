@@ -8,6 +8,19 @@ const TELEPHONE: Dictionary[String, String] = {
 	"is_cut": "Telephone: wire cut",
 }
 const SECTOR := "Sector %s\n"
+## What a Division General writes to the corps, or its Staff about them.
+const WORDS: Dictionary[String, String] = {
+	"holds": "The division holds.",
+	"needs_help": "The division needs help.",
+	"broken_through": "The enemy has broken through.",
+	"asks_for_relief": "The division has lost too many men and asks to be pulled out.",
+	"obeys": "Your Order is being carried out.",
+	"puts_off": "Your Order has to wait for some hours.",
+	"refuses": "I refuse your Order.",
+	"nowhere_to_go": "No station behind the front is left where the division could wait.",
+	"takes_over": "I have taken over the division.",
+	"has_lied": "Your Staff has found out that the general lied to you.",
+}
 const TASKS: Dictionary[String, String] = {
 	"hold_until_dark": "Hold the tree line until dark, at 16:00",
 	"hold_until_noon": "Hold the tree line until noon, then withdraw",
@@ -111,6 +124,19 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
 }
+## What the air force can send.
+const AIR_MISSIONS: Dictionary[String, String] = {
+	"strike": "Bombers",
+	"fighters": "Fighters",
+	"reconnaissance": "Reconnaissance",
+}
+## Why it sends nobody.
+const NO_AIRCRAFT: Dictionary[String, String] = {
+	"dark": "it would be dark by the time they were there",
+	"weather": "nobody can fly in the weather there",
+	"none_left": "all of them have flown as often as they can today",
+	"others_first": "the last ones today are kept for generals with a higher Standing",
+}
 ## Whatever trucks carry.
 const GOODS: Dictionary[String, String] = {
 	"ammunition": "ammunition",
@@ -197,6 +223,9 @@ const GENERALS: Dictionary[String, Array] = {
 
 ## Who fights in the war that is told about: what each company is called, its regiments, and the group that
 ## covers the main line, if there is one. Its companies come after the others.
+## Beyond this nobody asks how far one sees, in metres.
+const CLEAR := 2000.0
+
 static var units: PackedStringArray = []
 static var regiments: Array[String] = []
 static var covering_group := ""
@@ -268,6 +297,14 @@ static func road(number: int) -> String:
 	return "one of your roads" if is_the_isthmus else ROADS_OF_SUMMA[number]
 
 
+## What the air force has answered, as `WarSession.air_answers()` describes it.
+static func air_answer(answer: Dictionary) -> String:
+	var about := "%s, %s" % [AIR_MISSIONS[answer.mission], where(answer.at)]
+	if answer.refusal:
+		return "%s: refused at %s, because %s." % [about, clock(answer.answered_at), NO_AIRCRAFT[answer.refusal]]
+	return "%s: there at %s." % [about, clock(answer.arrives_at)]
+
+
 static func clock(unix_time: int) -> String:
 	var time := Time.get_datetime_dict_from_unix_time(unix_time)
 	return "%02d:%02d" % [time.hour, time.minute]
@@ -276,6 +313,12 @@ static func clock(unix_time: int) -> String:
 static func date(unix_time: int) -> String:
 	var day := Time.get_datetime_dict_from_unix_time(unix_time)
 	return "%d %s" % [day.day, Hud.MONTHS[day.month - 1]]
+
+
+## The date in the bar at the top, where there is little room.
+static func short_date(unix_time: int) -> String:
+	var day := Time.get_datetime_dict_from_unix_time(unix_time)
+	return "%d %s %d" % [day.day, Hud.MONTHS[day.month - 1].left(3), day.year]
 
 
 ## The midnight that ends the day this time is part of. Midnight itself is the end of a day.
@@ -360,9 +403,20 @@ static func supply(points: Dictionary) -> String:
 	]
 
 
+## Who cut a railway, as the Supply Report says it.
+const CUT_BY: Dictionary[String, String] = {
+	"shells": "Shells hit the track.",
+	"raiders": "Soviets blew up the track.",
+	"retreat": "It was blown up when men went back there.",
+	"taken": "The Soviets hold a station on it.",
+}
+
+
 ## The newest Supply Report, one fact a line.
 static func supply_report(report: Dictionary) -> String:
-	var lines: PackedStringArray = ["Arrived: %s." % _load(report.came, report.men_came)]
+	var lines: PackedStringArray = ["Brought by our trucks: %s." % _load(report.came, report.men_came)]
+	if is_the_isthmus:
+		lines.append_array(_railway(report.rail))
 	if report.trucks_lost:
 		lines.append("Lost on the way: %s, with %s." % [_trucks(report.trucks_lost), _load(report.lost, report.men_lost)])
 	lines.append("At the depots: %s. We have %s." % [_load(report.depots, report.men_waiting), _trucks(report.trucks)])
@@ -371,10 +425,30 @@ static func supply_report(report: Dictionary) -> String:
 	for unit: int in report.cut_off:
 		lines.append("No truck can reach the %s." % units[unit])
 	for number: int in report.cut_roads:
-		lines.append("Soviets on %s." % road(number))
+		lines.append("No way through on %s." % road(number))
 	for number: int in report.full_roads:
 		lines.append("Too much traffic on %s." % road(number))
 	return "\n".join(lines)
+
+
+## What the trains of a division have brought, and what keeps the others.
+static func _railway(rail: Dictionary) -> PackedStringArray:
+	var lines: PackedStringArray = ["Trains that came: %d." % rail.came]
+	if rail.lost:
+		lines.append("Trains that were lost: %d, with %s." % [rail.lost, _load(rail.goods_lost, rail.men_lost)])
+	if rail.on_the_way or rail.men_on_the_way:
+		lines.append("On the way by rail: %s." % _load(rail.on_the_way, rail.men_on_the_way))
+	if rail.cut:
+		lines.append("The railway was cut %s at %s. %s" % [where(rail.cut.at), clock(rail.cut.since), CUT_BY[rail.cut.by]])
+		if "mended_at" in rail.cut:
+			lines.append("A repair crew should be done by %s." % clock(rail.cut.mended_at))
+		else:
+			lines.append("No repair crew can get to it yet.")
+	if rail.waiting:
+		lines.append("Trains that wait before the cut: %d." % rail.waiting)
+	if rail.is_full:
+		lines.append("The railway is full, and some of our supplies wait for room on it.")
+	return lines
 
 
 ## Names of goods in a row, such as "food and fuel".
@@ -489,6 +563,63 @@ static func whole_front(war: WarSession) -> String:
 	return "%s. The Soviets hold all of Viipuri and win at %s on %s" % [stands, clock(falls_at), date(falls_at)]
 
 
+## Such as "−12 °C, snow".
+static func weather_in_short(weather: Dictionary) -> String:
+	var sky := "clear"
+	if weather.is_a_storm:
+		sky = "snowstorm"
+	elif weather.snowfall > 0.0:
+		sky = "snow"
+	elif weather.rain > 0.0:
+		sky = "rain"
+	elif weather.is_foggy:
+		sky = "fog"
+	elif weather.clouds > 0.5:
+		sky = "clouds"
+	return "%s, %s" % [degrees(weather.temperature), sky]
+
+
+static func weather(now: Dictionary) -> String:
+	var text := "Wind %d m/s, %d cm of snow on the ground." % [roundi(now.wind), roundi(now.snow)]
+	if now.visibility < CLEAR:
+		text += " You see no further than %d m through the air." % snappedi(now.visibility, 10)
+	if now.is_a_storm:
+		text += " Nobody starts an attack, and trucks wait until the storm is over."
+	return text
+
+
+## With a real minus sign.
+static func degrees(celsius: float) -> String:
+	return ("%d °C" % roundi(celsius)).replace("-", "−")
+
+
+static func forecast(expected: Dictionary) -> String:
+	var text := "Forecast for the next 24 hours: %s to %s" % [degrees(expected.lowest), degrees(expected.highest)]
+	if expected.has("falls_at") and not expected.has("storm_from"):
+		text += ", %s from %s" % ["rain" if expected.lowest > 0.0 else "snow", clock(expected.falls_at)]
+	if expected.fog:
+		text += ", fog"
+	text += "."
+	if expected.has("storm_from"):
+		text += " A snowstorm from %s to %s stops attacks and trucks." % [clock(expected.storm_from), clock(expected.storm_until)]
+	return text
+
+
+## Whom the ice bears, as `WarSession.ice()` describes it, such as "Ice: the lakes 23 cm, tanks in 12 days."
+static func ice(waters: Array[Dictionary]) -> String:
+	var parts: PackedStringArray = []
+	for water in waters:
+		var part := "%s %s" % [water.name, "open" if water.bears == 0 else "%d cm, %s" % [roundi(water.centimetres), water.in_words]]
+		if water.has("days"):
+			part += ", %s in %s" % ["men" if water.bears == 0 else "tanks", days(water.days)]
+		parts.append(part)
+	return "Ice, if it stays as cold: %s." % "; ".join(parts)
+
+
+static func days(number: int) -> String:
+	return "%d %s" % [number, "day" if number == 1 else "days"]
+
+
 ## What the division was told from above, such as "Hold the main line, because the line can be held."
 static func from_above(order: Dictionary) -> String:
 	return "%s, because %s." % [goal(order), order.reason]
@@ -500,6 +631,49 @@ static func goal(order: Dictionary) -> String:
 	if "to" in order:
 		told = told.format({"place": where(order.to)})
 	return told[0].to_upper() + told.substr(1)
+
+
+## What the corps has to do. To hold a line means that no division goes further back.
+static func for_the_corps(order: Dictionary) -> String:
+	return "%s, because %s." % [goal(order), order.reason]
+
+
+static func is_trouble(report: Dictionary) -> bool:
+	return report.word not in ["holds", "obeys", "takes_over"]
+
+
+## What a Division General has written, such as "The line holds. At the main line with 8208 men, ..."
+static func of_a_division(report: Dictionary) -> String:
+	var told := "%s It is at %s with %d men, lost %d today, and counts %d enemies." % [WORDS[report.word], report.line, report.men, report.losses, report.enemies]
+	if report.lost:
+		told += " Strategic Points lost: %d." % report.lost.size()
+	if report.taken:
+		told += " Strategic Points taken: %d." % report.taken.size()
+	return told
+
+
+## Everything that has gone wrong in the corps in the last minute, such as "The 4th Division: The enemy has broken through."
+static func corps_troubles(corps: Dictionary, now: int) -> String:
+	var lines: PackedStringArray = []
+	for division: Dictionary in corps.divisions:
+		for report: Dictionary in division.reports:
+			if is_trouble(report) and now - report.arrived_at < 60:
+				lines.append("The %s: %s" % [division.name, WORDS[report.word]])
+	return " ".join(lines)
+
+
+## What the General of the Army said to the last request for a division, or nothing.
+static func army_answer(corps: Dictionary) -> String:
+	match corps.answer:
+		"lends":
+			return "%s lends you the %s." % [corps.army.name, corps.lends]
+		"nobody_is_free":
+			return "%s has no division to lend. All of them have enemies before them, or too few men." % corps.army.name
+		"is_not_needed":
+			return "%s lends you nobody, because your divisions can hold out." % corps.army.name
+		"has_no_confidence":
+			return "%s lends you nobody. Your Standing has to be 35 at least." % corps.army.name
+	return ""
 
 
 ## How an Order from above turned out, and what that did to the Standing of the general.

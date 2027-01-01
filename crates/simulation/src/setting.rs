@@ -11,6 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use crate::front_line::FrontLine;
 use crate::isthmus_war::Arrival;
 use crate::tactics::Mastery;
+use crate::weather::Winter;
 use crate::{Place, StrategicPoint, Terrain};
 
 /// The Sectors that come with the game.
@@ -57,7 +58,7 @@ pub enum Line {
 impl fmt::Display for Line {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
         to.write_str(match self {
-            Self::Ahead(_) => "the covering line",
+            Self::Ahead(number) => return write!(to, "covering line {}", number + 1),
             Self::Main => "the main line",
             Self::Intermediate => "the intermediate line",
             Self::Rear => "the rear line",
@@ -163,10 +164,16 @@ impl Commander {
     }
 }
 
-/// A Sector's setting, which never changes and is kept once however many need it. A save only holds its
-/// name.
+/// A Sector's setting and the winter that it is in. Neither ever changes, and both are kept once however
+/// many need them. A save only holds its name and the seed of the winter.
 #[derive(Clone, Copy)]
-pub struct Land(&'static Setting);
+pub struct Land {
+    setting: &'static Setting,
+    winter: &'static Winter,
+}
+
+/// Between its name and the seed of its winter in a save. No Sector has it in its name.
+const IN_THE_WINTER_OF: char = '#';
 
 static LANDS: LazyLock<Mutex<HashMap<String, Land>>> = LazyLock::new(Mutex::default);
 
@@ -207,32 +214,43 @@ impl Land {
     pub(crate) fn of(setting: Setting) -> Self {
         let mut lands = LANDS.lock().expect("nobody panics with it");
         let name = setting.name.clone();
-        let new = || Self(Box::leak(Box::new(setting)));
+        let new = || Self {
+            setting: Box::leak(Box::new(setting)),
+            winter: Winter::usual(),
+        };
         *lands.entry(name).or_insert_with(new)
     }
 
     /// What it stands for, for as long as the game runs.
     pub fn setting(self) -> &'static Setting {
-        self.0
+        self.setting
+    }
+
+    pub(crate) fn winter(self) -> &'static Winter {
+        self.winter
+    }
+
+    pub(crate) fn in_winter(self, winter: &'static Winter) -> Self {
+        Self { winter, ..self }
     }
 
     pub fn name(self) -> &'static str {
-        &self.0.name
+        &self.setting.name
     }
 
     /// Who holds it, whichever of their lines this is.
     pub fn division(self) -> &'static str {
-        &self.0.division
+        &self.setting.division
     }
 
     /// Which of the division's lines this is.
     pub fn line(self) -> Line {
-        self.0.line
+        self.setting.line
     }
 
     /// What that line is called.
     pub fn line_name(self) -> &'static str {
-        &self.0.line_name
+        &self.setting.line_name
     }
 }
 
@@ -240,7 +258,7 @@ impl Deref for Land {
     type Target = Setting;
 
     fn deref(&self) -> &'static Setting {
-        self.0
+        self.setting
     }
 }
 
@@ -251,9 +269,10 @@ impl fmt::Debug for Land {
     }
 }
 
+/// Whether it is the same Sector, whatever winter it is in.
 impl PartialEq for Land {
     fn eq(&self, other: &Self) -> bool {
-        std::ptr::eq(self.0, other.0)
+        std::ptr::eq(self.setting, other.setting)
     }
 }
 
@@ -261,14 +280,22 @@ impl Eq for Land {}
 
 impl Serialize for Land {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(self.name())
+        match self.winter.seed {
+            Some(seed) => to.collect_str(&format_args!("{}{IN_THE_WINTER_OF}{seed}", self.name())),
+            None => to.serialize_str(self.name()),
+        }
     }
 }
 
 impl<'de> Deserialize<'de> for Land {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         let text = String::deserialize(from)?;
-        Self::named(&text).map_err(de::Error::custom)
+        let Some((name, seed)) = text.split_once(IN_THE_WINTER_OF) else {
+            return Self::named(&text).map_err(de::Error::custom);
+        };
+        let seed = seed.parse().map_err(de::Error::custom)?;
+        let land = Self::named(name).map_err(de::Error::custom)?;
+        Ok(land.in_the_winter_of(seed))
     }
 }
 

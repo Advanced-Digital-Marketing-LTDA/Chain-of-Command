@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::battle::{Event, MEN_IN_THE_RESERVE, PLATOON, Role};
-use crate::day::{DAY, is_dark};
+use crate::day::DAY;
 use crate::dispatches::{Conditions, Task};
 use crate::in_charge::InCharge;
 use crate::links::{Links, RADIO_IS_HIT_TOO, RadioRequest};
@@ -47,6 +47,8 @@ pub enum Post {
     SquadLeader,
     PlatoonLeader,
     BranchGeneral,
+    /// Only on a front of many divisions.
+    CorpsGeneral,
 }
 
 /// Everything a player can do. What their Post can't do is ignored, and so is everything from someone who
@@ -152,6 +154,8 @@ pub struct War {
     leader_fell_at: Option<u64>,
     /// Where a shell of the Finnish guns lands on this step.
     our_shell: Option<Spot>,
+    /// The same for the bombs of every flight, and whether they are Finnish.
+    bombs: Vec<(Spot, bool)>,
     hit_by_our_guns: usize,
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
@@ -247,10 +251,21 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
+    /// The air force has answered the general.
+    AircraftAnswered,
+    /// Bombs fall close to the platoon.
+    BombsFall,
     /// A company of the player's division has written that something is wrong.
     TroubleReported,
     /// A general above the division wants something else from it.
     Directed,
+    /// A division of the player's corps has written that something is wrong, or that it doesn't do what it
+    /// was told, or the Staff has found out that its general lied.
+    DivisionInTrouble,
+    /// The General of the Army has answered the player's request.
+    ArmyAnswered,
+    /// The General of the Army has removed the player from their corps, and they are the next one now.
+    LostTheCorps,
     /// The Soviets have taken a Strategic Point somewhere on the front.
     PointLost,
     BattleOver,
@@ -259,7 +274,7 @@ pub enum Alert {
 impl Alert {
     /// Whether the player reads of it whenever they like, and time goes on as fast as before.
     pub(crate) fn can_wait(self) -> bool {
-        self == Self::ReportArrived
+        matches!(self, Self::ReportArrived | Self::AircraftAnswered)
     }
 
     /// Whether nobody marches on after this.
@@ -378,6 +393,7 @@ impl War {
             gets_supplies: false,
             leader_fell_at: None,
             our_shell: None,
+            bombs: Vec::new(),
             hit_by_our_guns: 0,
             caught_lying: false,
             ending: None,
@@ -467,6 +483,10 @@ impl War {
     /// A shell of the Finnish guns lands here on the next step.
     pub(crate) fn our_shell_lands(&mut self, spot: Spot) {
         self.our_shell = Some(spot);
+    }
+
+    pub(crate) fn bomb_lands(&mut self, spot: Spot, is_ours: bool) {
+        self.bombs.push((spot, is_ours));
     }
 
     /// How many of the platoon the Finnish guns have hit since this was last asked.
@@ -804,7 +824,7 @@ impl War {
             Post::PlatoonLeader => self.command_as_leader(command),
             Post::SquadLeader => self.command_as_squad_leader(command),
             Post::Soldier => self.command_as_soldier(command),
-            Post::BranchGeneral => self.command_as_general(command),
+            Post::BranchGeneral | Post::CorpsGeneral => self.command_as_general(command),
         }
         self.trace.has_acted();
     }
@@ -1133,7 +1153,7 @@ impl War {
             |alert: &Alert| matches!(alert, Alert::ReportArrived | Alert::BattleOver);
         match self.post {
             // The rest happens at the front, out of the Branch General's sight.
-            Post::BranchGeneral => alerts.retain(general_hears),
+            Post::BranchGeneral | Post::CorpsGeneral => alerts.retain(general_hears),
             Post::PlatoonLeader => alerts.retain(|alert| *alert != Alert::ReportArrived),
             Post::SquadLeader | Post::Soldier => {
                 alerts.retain(|alert| !alert.is_for_the_platoon_leader());
@@ -1252,7 +1272,7 @@ impl War {
 
     /// How long Headquarters waits for a Report before it demands one.
     fn patience(&self) -> u64 {
-        if self.day.in_the_sector && is_dark(self.steps) {
+        if self.day.in_the_sector && self.battle.sight(self.steps).dark {
             PATIENCE_AT_NIGHT
         } else {
             PATIENCE
@@ -1273,14 +1293,24 @@ impl War {
         let radio_man_stood = self.battle.radio_man_stands();
         let mut events = self.battle.step(now, &mut self.random);
         let ours = self.our_shell.take();
-        if let Some(spot) = ours {
+        let bombs = std::mem::take(&mut self.bombs);
+        for spot in ours.into_iter().chain(bombs.iter().map(|it| it.0)) {
             self.shelling.is_joined_by(now, spot, &mut self.random);
         }
-        for (spot, is_ours) in [(shell, false), (ours, true)] {
-            let Some(spot) = spot else { continue };
+        let shells = [
+            (shell, false, Thing::SovietShells),
+            (ours, true, Thing::GunsFired),
+        ];
+        let shells = shells
+            .into_iter()
+            .filter_map(|(spot, is_ours, whose)| Some((spot?, is_ours, whose)));
+        let bombs = bombs
+            .into_iter()
+            .map(|(spot, is_ours)| (spot, is_ours, Thing::BombsNear));
+        for (spot, is_ours, whose) in shells.chain(bombs) {
             let before = self.battle.alive();
             events.extend(self.battle.shell_lands(spot, &mut self.random));
-            self.shell_has_landed(is_ours);
+            self.shell_has_landed(whose);
             if is_ours {
                 self.hit_by_our_guns += before - self.battle.alive();
             }
@@ -1768,7 +1798,7 @@ impl War {
         let roll_call = self.judge();
         self.in_charge.officer.offended = self.leads_itself() && self.leader_is_guilty();
         match self.post {
-            Post::BranchGeneral => Relations::judge_general(ending, losses),
+            Post::BranchGeneral | Post::CorpsGeneral => Relations::judge_general(ending, losses),
             Post::SquadLeader => {
                 let post = self.squad_post.as_mut().expect("the player leads a squad");
                 post.is_judged(&self.battle, roll_call.reason_served, &mut self.random)

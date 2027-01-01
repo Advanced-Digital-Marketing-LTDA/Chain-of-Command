@@ -63,12 +63,12 @@ A division goes one line at a time. The AI Division Generals carry these Orders 
 
 Attacks that have cost too many of their men without taking a place are [called off for two to ten days](balance.md#what-was-changed), the main attack too. The better their leaders, the shorter. Every further time that they fail, they prepare twice as long for the next one. Before they are at the main line, they always go on. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
 
-A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
+A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. For [the corps that the player commands](corps.md), only the player writes Orders. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 
 ## On the march
 
 - **By a click on the big map** a Platoon Leader takes the platoon along, a Squad Leader the squad, and a soldier goes alone. The march stops for a fight, or once the player takes a step by hand.
-- **Water** has to [bear whoever goes over it](isthmus.md#ice).
+- **Water** has to [bear whoever goes over it](weather.md#ice).
 - **Tanks** go on roads and over open ground, not through woods. On the way to the main line they stay with their infantry. For each of them, the chance to break down is 0.3% on each kilometre. A Soviet tank is repaired and comes again with a new group. A Finnish one is lost.
 
 ## A Sector is data
@@ -80,7 +80,7 @@ The roads and trenches, the Strategic Points, the starting places, the units and
 They meet once in every minute of the War:
 
 - **Seeing:** each learns who is within 2 km of its own people. Finns see and report Soviets there, and Soviets see Finns. Those men count when it is decided who holds a place, who is cut off, and whether shells would hit their own side.
-- **Moving:** Soviets who attack go over to another Sector if its Finns are the nearest ones within 1 km, and at least 200 m nearer than any other. A group takes its men, tanks, Morale and Supply along. Nobody goes to or from a Sector that is won.
+- **Moving:** Soviets who attack go over to another Sector if its Finns are the nearest ones within 1 km, and at least 200 m nearer than any other. A group takes its men, tanks, Morale and Supply along. If their new commander has nothing left to take, they stay with those Finns until the next plan. Nobody goes to or from a Sector that is won.
 - **Around the player:** Soviets within 1,300 m of the player's platoon belong to the player's Sector, so everyone there is real.
 - **A lost Strategic Point** anywhere slows the clock, and the player is told which one it was.
 
@@ -101,5 +101,13 @@ Between two meetings no Sector needs another, so each is calculated on whichever
 | 99 of 100 frames of a general at 960× | 8 ms | 2.8 ms |
 | The longest frame of a general at 960× | 8 ms | 5.1 ms |
 | A saved game | 50 MB | 3.2 MB |
+
+With nobody at the controls, three days of January and three of the February attack were played in real time at 960× on 1 January 2027, on the same machine, together with the changes of PR 113:
+
+| | Limit | 30 December to 1 January | 18 to 20 February |
+| --- | --- | --- | --- |
+| A day | 90 s | 91 to 96 s | 96 to 99 s |
+| 99 of 100 frames | 16.7 ms | 7.0 to 8.2 ms | 10.3 to 31.5 ms |
+| The longest frame | 16.7 ms | 39 ms | 139 ms |
 
 Most of the covering groups were back at the main line between 5 and 7 December. The real ones were [by 6 December](https://en.wikipedia.org/wiki/Winter_War).

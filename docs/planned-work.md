@@ -20,15 +20,10 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | --- | --- |
 | [Step 1:](sectors.md) 61 battles at once at the highest speed | COC-86 |
 | Step 6: [the long war](long-war.md) and [winning it](winning.md) | COC-17, COC-102, COC-103 |
-
-**In [pull request 116](https://github.com/Advanced-Digital-Marketing-LTDA/Chain-of-Command/pull/116)**
-
-| What | Task |
-| --- | --- |
-| [Step 7:](whole-front.md#weather) weather, daylight and ice | COC-64 |
+| [Step 7:](weather.md) weather, daylight and ice | COC-64 |
 | [Step 8:](winter-war-plan.md#8-trains-railheads-and-raids) trains, railheads, repair crews and raids | COC-53, COC-55 |
-| [Step 9:](winter-war-plan.md#9-corps-general-and-army-general) the Corps General | COC-51 |
-| [Step 10:](whole-front.md#aircraft) Air Missions, aerial reconnaissance and anti-aircraft guns | COC-63, COC-39, COC-71 |
+| [Step 9:](corps.md) the Corps General | COC-51 |
+| [Step 10:](air.md) Air Missions, aerial reconnaissance and anti-aircraft guns | COC-63, COC-39, COC-71 |
 
 **To be built**
 

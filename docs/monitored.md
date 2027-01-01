@@ -26,7 +26,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.further`: IsSentOn
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].land`: MovesTheFront
-- `sector.army.groups[].men`: Fares, Joins, WaitsBehind
+- `sector.army.groups[].men`: Fares, Frostbite, Joins, WaitsBehind
 - `sector.army.groups[].tanks`: Fares, Joins, TanksBreakDown, WaitsBehind
 - `sector.army.land`: MovesTheFront
 - `sector.army.leaders`: DayBegins
@@ -40,6 +40,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.arrived.shells`: DepotsAreFilled
 - `sector.convoys.cut_off`: NoWayThrough
 - `sector.convoys.depots[].side`: DepotIsLost
+- `sector.convoys.mend_first`: MendsFirst
 - `sector.convoys.priorities`: Prioritises
 - `sector.convoys.soviet_shells`: IsAttacked, SovietGunsFire, GunsAreSupplied, DepotsAreFilled, DayBegins
 - `sector.convoys.trucks[].is_lost`: TruckIsLost
@@ -59,14 +60,18 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.leaders`: DayBegins
 - `sector.roll.above`: ReplacementArrives
 - `sector.roll.general.leads`: ReplacementArrives
+- `sector.sky.answers`: AircraftAreSent, AircraftAreRefused, DayBegins, DayEnds
+- `sector.sky.asked`: AsksForAircraft, AircraftAreSent, AircraftAreRefused
 - `sector.roll.general.name`: ReplacementArrives
 - `sector.roll.general.skill`: ReplacementArrives
+- `sector.roll.lent_to`: ReplacementArrives
 - `sector.roll.served`: ReplacementArrives
 - `sector.roll.soviet_divisions`: ReplacementArrives
 - `sector.roll.soviets.leads`: ReplacementArrives
 - `sector.roll.soviets.name`: ReplacementArrives
 - `sector.roll.soviets.skill`: ReplacementArrives
 - `sector.roll.soviets_above`: ReplacementArrives
+- `sector.roll.successors`: ReplacementArrives
 - `sector.tank_companies[].dispatches.answer`: OrderArrives
 - `sector.tank_companies[].dispatches.land`: MovesTheFront
 - `sector.tank_companies[].tanks`: Fares
@@ -188,6 +193,7 @@ They are noted for whoever they belong to as soon as they add up, or once someth
 - `sector.army.groups[].stores.cold`
 - `sector.army.groups[].stores.goods`
 - `sector.army.groups[].stores.hunger`
+- `sector.army.groups[].stores.used`
 - `sector.fieldworks.buildings`
 - `sector.tank_guns[][].armor_piercing`
 - `sector.tank_guns[][].high_explosive`
@@ -206,6 +212,7 @@ They are noted for whoever they belong to as soon as they add up, or once someth
 - `sector.units[].stores.cold`
 - `sector.units[].stores.goods`
 - `sector.units[].stores.hunger`
+- `sector.units[].stores.used`
 - `war.battle.fighters[].craft`
 - `war.battle.fighters[].leads.hard`
 - `war.battle.fighters[].leads.taught`
@@ -265,6 +272,7 @@ What happens to them is noted for that one.
 - `close_by.news_at`
 - `fell_today`
 - `follows`
+- `bombs_heard`
 - `guns_heard`
 - `shot_at`
 - `is_lined_up`
@@ -556,6 +564,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.soviets_bring`
 - `war.battle.tanks_come_from`
 - `war.battle.they_stay_at`
+- `war.battle.visibility`
 - `war.battle.wanted`
 - `war.battle.wants_something_else`
 - `war.battle.wave.behind_tanks`
@@ -762,6 +771,7 @@ What it counts is noted itself.
 - `sector.army.lost_before`
 - `sector.army.men_behind`
 - `sector.army.men_came`
+- `sector.army.books`
 - `sector.army.replaced`
 - `sector.army.replacements.lost`
 - `sector.army.replacements.waiting`
@@ -770,11 +780,14 @@ What it counts is noted itself.
 - `sector.army.toll`
 - `sector.army.waits`
 - `sector.asks_for_relief`
+- `sector.convoys.books`
 - `sector.convoys.came`
+- `sector.convoys.cut_by_raiders`
 - `sector.convoys.depots[].lent`
 - `sector.convoys.depots[].men`
 - `sector.convoys.losses`
 - `sector.convoys.men_came`
+- `sector.convoys.rail`
 - `sector.convoys.report.came`
 - `sector.convoys.report.cut_off`
 - `sector.convoys.report.cut_roads`
@@ -784,6 +797,7 @@ What it counts is noted itself.
 - `sector.convoys.report.men_came`
 - `sector.convoys.report.men_lost`
 - `sector.convoys.report.men_waiting`
+- `sector.convoys.report.rail`
 - `sector.convoys.report.short`
 - `sector.convoys.report.trucks_lost`
 - `sector.convoys.report.trucks`
@@ -844,6 +858,7 @@ What it counts is noted itself.
 - `war.left_line`
 - `war.left_line[]`
 - `war.men_ran`
+- `war.bombs`
 - `war.our_shell`
 - `war.parted`
 - `war.relations.day`
@@ -1006,6 +1021,7 @@ One that breaks, works again or is lost with its men is noted.
 Who is [automatic or manual](command-levels.md#automation). It isn't something that happens in the War. Whatever they do because of it is noted.
 
 - `sector.automation`
+- `sector.is_under_the_player`
 - `sector.number`
 - `sector.units[].is_manual`
 - `sector.units[].platoons[].is_manual`
@@ -1018,3 +1034,9 @@ Each of them is stored like the player's Sector and has a trace of its own. What
 - `elsewhere`
 - `sector.beyond.finns`
 - `sector.beyond.soviets`
+- `sector.sky.bombed`
+- `sector.sky.flak`
+- `sector.sky.flights`
+- `sector.sky.has_an_answer`
+- `sector.sky.seen`
+- `sector.sky.shot_down`

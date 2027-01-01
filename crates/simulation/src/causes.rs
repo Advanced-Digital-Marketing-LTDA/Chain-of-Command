@@ -5,6 +5,7 @@ use crate::day::DAY;
 use crate::morale::Morale;
 use crate::platoon::Platoon;
 use crate::points::TAKEN_WITHIN;
+use crate::railways::{Cut, LineCut};
 use crate::sector::Sector;
 use crate::soviets::Doing;
 use crate::terrain::Point;
@@ -949,6 +950,9 @@ impl Sector {
                 if let Who::Company(unit) = who {
                     because.extend(self.trace.why(Thing::CutOff(unit)));
                 }
+                if let Some(staff) = Self::staff_above(who) {
+                    because.extend(self.trace.why(Thing::Railway(staff)));
+                }
                 let id = self.happens(who, What::RunsShort(good), because);
                 self.trace.is_because(lacks, [id]);
             }
@@ -1027,6 +1031,7 @@ impl Sector {
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
+            SectorCommand::AskForAircraft(..) => self.has_generals_above(),
             SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,
         }
@@ -1047,11 +1052,62 @@ impl Sector {
         }
     }
 
-    fn staff_of(side: Side) -> Who {
+    pub(crate) fn staff_of(side: Side) -> Who {
         match side {
             Side::Finns => Who::General,
             Side::Soviets => Who::SovietCommander,
         }
+    }
+
+    /// Whose Staff sends them what they need.
+    fn staff_above(who: Who) -> Option<Who> {
+        match who {
+            Who::Company(_) => Some(Who::General),
+            Who::Soviets(_) => Some(Who::SovietCommander),
+            _ => None,
+        }
+    }
+
+    /// Nothing gets through to them any more.
+    pub(crate) fn line_is_cut(&mut self, side: Side, cut: LineCut) {
+        let at = Point::from(cut.at);
+        let because = match (cut.by, side) {
+            (Cut::Shells, _) => self.trace.why(Thing::Plan),
+            (_, Side::Finns) => self.soviets_there(at),
+            (_, Side::Soviets) => self.finns_there(at),
+        };
+        let staff = Self::staff_of(side);
+        let id = self.happens(staff, What::LineIsCut(side, cut.at, cut.by), because);
+        self.trace.is_because(Thing::Railway(staff), [id]);
+    }
+
+    pub(crate) fn line_is_open(&mut self, side: Side) {
+        let staff = Self::staff_of(side);
+        let because = self.trace.is_over(Thing::Railway(staff));
+        self.happens(staff, What::LineIsOpen(side), because);
+    }
+
+    /// A train has come, and nothing keeps the next one.
+    pub(crate) fn railway_works(&mut self) {
+        self.trace.is_over(Thing::Railway(Who::General));
+    }
+
+    pub(crate) fn a_train_is_missed(&mut self, side: Side, at: Point) {
+        let staff = Self::staff_of(side);
+        let because = self.trace.why(Thing::Railway(staff));
+        let id = self.happens(staff, What::TrainIsLost(side, at.into()), because);
+        self.trace.is_also_because(Thing::Railway(staff), id);
+    }
+
+    pub(crate) fn supplies_come_elsewhere_now(&mut self, side: Side, station: Point) {
+        let staff = Self::staff_of(side);
+        let mut because = self.trace.why(Thing::Railway(staff));
+        if because.is_empty() {
+            // Someone holds other places now, or is further from the old station.
+            let points = (0..self.land.points.len()).map(Thing::Point);
+            because = self.trace.why_all(points.chain([Thing::Day]));
+        }
+        self.happens(staff, What::SuppliesComeTo(side, station.into()), because);
     }
 
     pub(crate) fn depot_is_lost(&mut self, side: Side, place: Point, trucks: Vec<LostTruck>) {

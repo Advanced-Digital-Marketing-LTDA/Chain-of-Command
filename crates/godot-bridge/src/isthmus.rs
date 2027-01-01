@@ -537,7 +537,8 @@ impl IsthmusWalk {
         fields().map(|(_, part)| part.width).collect()
     }
 
-    /// Asks for a picture of the map, from this south-western corner on. A newer wish of the same map
+    /// Asks for a picture of the map, from this south-western corner on. `waters` has a color for the lakes,
+    /// the Vuoksi and the sea. A newer wish of the same map
     /// replaces the older one.
     #[func]
     fn ask_for_a_map(
@@ -547,12 +548,12 @@ impl IsthmusWalk {
         metres: f32,
         size: Vector2i,
         inks: PackedColorArray,
+        waters: PackedColorArray,
     ) {
         let [
             woods,
             open,
             swamp,
-            ice,
             village,
             nothing,
             road,
@@ -568,7 +569,9 @@ impl IsthmusWalk {
             height: size.y as usize,
         };
         let inks = Inks {
-            covers: [woods, open, swamp, ice, village],
+            covers: [woods, open, swamp],
+            village,
+            waters: paints(&waters),
             nothing,
             road,
             river,

@@ -155,6 +155,10 @@ impl Front {
             Seat::BranchGeneral => {
                 return own == chain && self.sector.chosen_for_the_general().is_none();
             }
+            Seat::CorpsGeneral => {
+                let above = self.sector.roll.chain_above();
+                return above == chain && self.sector.automation.chosen(chain).is_none();
+            }
             Seat::Platoon(unit, index) => {
                 own.extend([Leader::Company(unit), Leader::Platoon(index)]);
             }
@@ -268,6 +272,11 @@ impl Sector {
     /// Whether nobody above the division gives it Orders.
     pub(crate) fn gets_nothing_from_above(&self) -> bool {
         self.automation.is_manual(&self.roll.chain_above())
+    }
+
+    /// Whether the player has chosen that the generals above it act by themselves.
+    pub(crate) fn is_automatic_from_above(&self) -> bool {
+        self.automation.chosen(&self.roll.chain_above()) == Some(true)
     }
 
     /// Whether this squad only does what the player tells it.

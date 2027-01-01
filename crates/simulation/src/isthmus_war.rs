@@ -11,7 +11,7 @@ use crate::sector::BATTALION;
 use crate::setting::{Commander, Finns, Land, Line, Setting, Soviets};
 use crate::terrain::{Point, every_metres};
 use crate::unit::PLATOONS;
-use crate::{Isthmus, Place, StrategicPoint, Terrain};
+use crate::{Frozen, Isthmus, Place, StrategicPoint, Terrain};
 
 const FILE: &str = include_str!("../sectors/isthmus.json");
 
@@ -230,7 +230,9 @@ impl Division {
                 line: Line::Ahead(number),
                 name: format!("the line at {near}"),
                 rear: self.rear,
-                headquarters: Terrain::of_the_isthmus().shore(headquarters, 0).into(),
+                headquarters: Terrain::of_the_isthmus()
+                    .shore(headquarters, Frozen::OPEN)
+                    .into(),
                 trenches: Vec::new(),
                 main: 0,
                 corners,
@@ -308,14 +310,14 @@ impl Division {
         let (sin, cos) = stand.rear.to_radians().sin_cos();
         let plain = Terrain::of_the_isthmus();
         // Two companies of each battalion in the line, and the third behind them.
-        let is_dry = |at: &Point| plain.shore(*at, 0) == *at;
+        let is_dry = |at: &Point| plain.shore(*at, Frozen::OPEN) == *at;
         let in_line = evenly_where(line, COMPANIES / BATTALION * 2, is_dry);
         let behind = evenly(line, COMPANIES / BATTALION).into_iter().map(|at| {
             let there = Point {
                 east: at.east + sin * RESERVE_BEHIND,
                 north: at.north + cos * RESERVE_BEHIND,
             };
-            Place::from(plain.shore(there, 0))
+            Place::from(plain.shore(there, Frozen::OPEN))
         });
         let behind: Vec<Place> = behind.collect();
         let in_line: Vec<Place> = in_line.into_iter().map(Place::from).collect();
@@ -333,7 +335,7 @@ impl Division {
             by_the_roads(fine.into_iter(), self.tank_guns)
         };
         let stands = self.covering.as_ref().map_or_else(Vec::new, |covering| {
-            covering.stands(|at| plain.shore(at, 0).into())
+            covering.stands(|at| plain.shore(at, Frozen::OPEN).into())
         });
         assert_eq!(companies.len(), COMPANIES);
         // Someone who begins in a covering group is in the war from its first morning.
@@ -482,7 +484,8 @@ impl Land {
         }
         let mut divisions = LINES.iter();
         let its = divisions.find(|lines| lines[0].division() == self.division());
-        its.expect("it is on the Isthmus").clone()
+        let its = its.expect("it is on the Isthmus").iter();
+        its.map(|line| line.in_winter(self.winter())).collect()
     }
 
     /// The same division in another of its lines.
@@ -499,7 +502,7 @@ impl Land {
         }
         let mut divisions = Self::whole_war().iter();
         let its = divisions.find(|land| land.name() == self.division());
-        *its.expect("it is on the Isthmus")
+        its.expect("it is on the Isthmus").in_winter(self.winter())
     }
 }
 
@@ -508,8 +511,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::day::DAY;
     use crate::terrain::Mover;
+    use crate::water::tests::any_frozen;
 
     fn a_division() -> impl Strategy<Value = Land> {
         prop::sample::select(Land::whole_war())
@@ -539,23 +542,23 @@ mod tests {
             let places = finns.companies.iter().chain(&finns.posts).chain(&finns.behind);
             let places: Vec<Place> = places.chain(finns.covering.iter().flatten()).copied().collect();
             let place = Point::from(*which.get(&places));
-            prop_assert!(!ground.is_open_water(place, 0));
-            let headquarters = ground.shore(ground.headquarters.into(), 0);
-            prop_assert!(ground.route(headquarters, place, Mover::Skis, 0).is_some());
+            prop_assert!(!ground.is_open_water(place, Frozen::OPEN));
+            let headquarters = ground.shore(ground.headquarters.into(), Frozen::OPEN);
+            prop_assert!(ground.route(headquarters, place, Mover::Skis, Frozen::OPEN).is_some());
             // The same goes for where the Staff puts the platoons of a company there.
             for at in ground.positions(place.into()) {
-                prop_assert!(!ground.is_open_water(at, 0));
+                prop_assert!(!ground.is_open_water(at, Frozen::OPEN));
             }
         }
 
         #[test]
         fn the_soviets_get_to_everyone_who_covers_the_border(
-            land in a_division(), which in any::<prop::sample::Index>(), day in 0..60_u64,
+            land in a_division(), which in any::<prop::sample::Index>(), ice in any_frozen(),
         ) {
             prop_assume!(land.soviets.men > 0 && !land.finns.covering.is_empty());
             let first = Point::from(which.get(&land.finns.covering)[0]);
-            let base = land.ground.shore(land.base_near(first), 0);
-            prop_assert!(land.ground.route(base, first, Mover::Foot, day * DAY).is_some());
+            let base = land.ground.shore(land.base_near(first), Frozen::OPEN);
+            prop_assert!(land.ground.route(base, first, Mover::Foot, ice).is_some());
         }
 
         #[test]

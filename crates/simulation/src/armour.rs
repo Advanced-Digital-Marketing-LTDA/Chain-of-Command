@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::day::DAY;
 use crate::dispatches::Conditions;
-use crate::heavy_fire::{FarShell, shells_in_a_piece, sight, takes_longer};
+use crate::heavy_fire::{FarShell, shells_in_a_piece, takes_longer};
 use crate::jobs::Craft;
 use crate::links::runner_takes;
 use crate::sector::Sector;
-use crate::soviets::{FASTER_ALONE, advance};
+use crate::soviets::{FASTER_ALONE, drive};
 use crate::tank::{CANNON_MISSES_BY, Model};
 use crate::tank_gun::{AGAINST_ANY_TANK, stops_at};
 use crate::terrain::{Mover, Point};
@@ -146,7 +146,9 @@ impl Sector {
     }
 
     fn way_for_tanks(&self, from: Point, to: Point) -> Option<Vec<Point>> {
-        self.land.ground.route(from, to, Mover::Tanks, self.steps)
+        self.land
+            .ground
+            .route(from, to, Mover::Tanks, self.land.ice(self.steps))
     }
 
     /// The Staff passes this on, and then a runner takes it there.
@@ -223,7 +225,7 @@ impl Sector {
             let seconds = seconds * FASTER_ALONE * self.holders.haste(Side::Finns, its.at);
             let its = &mut self.tank_companies[company];
             let from = its.at;
-            its.at = advance(self.land, its.at, &mut its.way, Mover::Foot, seconds);
+            its.at = drive(self.land, its.at, &mut its.way, self.steps, seconds);
             let driven = from.distance(its.at);
             self.finnish_tanks_break_down(company, driven);
         }
@@ -259,7 +261,7 @@ impl Sector {
         let groups = self.army.groups.iter().enumerate();
         let there = groups.filter(|(_, group)| group.is_there() && group.tanks > 0);
         let there = there.map(move |(index, group)| (index, group.at.distance(at)));
-        there.filter(|(_, away)| *away <= sight(self.steps))
+        there.filter(|(_, away)| *away <= self.shells_see())
     }
 
     /// The nearest of them who are in no fight man by man.
@@ -276,7 +278,7 @@ impl Sector {
         let away = |company: &usize| self.tank_companies[*company].at.distance(at);
         let there = (0..self.tank_companies.len()).filter(|it| self.tank_companies[*it].tanks > 0);
         there
-            .filter(|company| away(company) <= sight(self.steps))
+            .filter(|company| away(company) <= self.shells_see())
             .min_by(|a, b| away(a).total_cmp(&away(b)))
     }
 
@@ -296,7 +298,7 @@ impl Sector {
             && groups.any(|(index, group)| {
                 let is_there = group.is_there() && group.men > 0;
                 let is_met = met.contains(&index) || is_real((Side::Soviets, index));
-                is_there && is_met && group.at.distance(at) <= sight(self.steps)
+                is_there && is_met && group.at.distance(at) <= self.shells_see()
             })
     }
 
@@ -404,12 +406,16 @@ impl Sector {
 mod tests {
     use proptest::prelude::*;
 
+    use crate::Land;
+
     use super::*;
-    use crate::day::NOON;
-    use crate::drawn::sector_without_men;
+    use crate::Ground;
+    use crate::day::{HOUR, NOON};
+    use crate::drawn::{sector_without_men, sight};
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
+    use crate::terrain::tests::on_the_isthmus;
     use crate::war::steps_in;
 
     /// A sector with nothing but these tanks: Finns behind Summa, and Soviets this far south of them.
@@ -441,6 +447,31 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
 
+        /// At 30 cm of snow everyone goes as fast as usual.
+        #[test]
+        fn deep_snow_hinders_our_tanks_less_than_men(
+            seed: u64, at in on_the_isthmus(), hour in 0..100 * 24_u64,
+        ) {
+            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let mut sector = Sector::at(land, 1);
+            sector.steps = hour * HOUR;
+            sector.army.groups.clear();
+            let number = sector.is_lent_tanks(1, at.into());
+            let company = &mut sector.tank_companies[number];
+            (company.at, company.way) = (at, vec![Point { north: at.north + 1_000.0, ..at }]);
+            sector.move_the_tank_companies(60.0);
+            let driven = sector.tank_companies[number].at.distance(at);
+            let of_men = land.pace(at, Mover::Foot, sector.steps).expect("it is on the shore");
+            let men = 60.0 * FASTER_ALONE * sector.holders.haste(Side::Finns, at) * of_men;
+            let snow = land.weather(at, sector.steps).snow;
+            let is_hindered = !matches!(land.ground.ground(at), Ground::Road | Ground::Village);
+            if is_hindered && (snow - 30.0).abs() > 1.0 {
+                prop_assert_eq!(driven > men, snow > 30.0, "{} and {}", driven, men);
+            } else {
+                prop_assert!((driven / men - 1.0).abs() < 0.03, "{} and {}", driven, men);
+            }
+        }
+
         #[test]
         fn tanks_of_both_sides_stop_each_other_as_far_as_they_see(
             seed: u64,
@@ -449,10 +480,11 @@ mod tests {
         ) {
             const EACH: usize = 3_000;
             let (finns, soviets) = left(duel(seed, now, EACH, EACH, metres), 4);
+            let see = sight(now);
             // At the very end of its range a round stops nothing.
-            prop_assume!((metres - sight(now)).abs() > 50.0);
-            prop_assert_eq!(finns < EACH, metres < sight(now));
-            prop_assert_eq!(soviets < EACH, metres < sight(now));
+            prop_assume!((metres - see).abs() > 50.0);
+            prop_assert_eq!(finns < EACH, metres < see);
+            prop_assert_eq!(soviets < EACH, metres < see);
         }
 
         #[test]

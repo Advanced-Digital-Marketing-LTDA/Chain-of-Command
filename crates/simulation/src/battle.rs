@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::arms::{Arm, Kit};
 use crate::bullet::{Body, Bullet, Landing, Muzzle, OwnHit};
-use crate::day::is_dark;
 use crate::footwork::{Stance, cover_near, own, way_around};
 use crate::grenades::FUSE;
 use crate::ground::{BARBED_WIRE, LINE};
@@ -17,7 +16,6 @@ use crate::people::Person;
 use crate::platoon::Attackers;
 use crate::ranks::Departed;
 use crate::runners::{Delivery, Message, RUN};
-use crate::sector::IN_THE_DARK;
 use crate::skill::{
     self, A_DAY_TEACHES, FINNS_ARE_BETTER_BY, FINNS_SHOOT, LEAST_NERVE, PlayerSkills,
     SOVIETS_SHOOT, Seasoning, Skills, an_attack_teaches, grown,
@@ -29,6 +27,7 @@ use crate::tank::{STAYS_ENGAGED, TANKS, THROWS_WITHIN};
 use crate::terrain::Point;
 use crate::unit_battle::Odds;
 use crate::war::steps_in;
+use crate::weather::{CLEAR, IN_THE_DARK, Sight, Winter};
 use crate::wounds::{HitBy, Wounds};
 use crate::{
     Battlefield, Cover, Formation, Hit, SeededRandom, Side, Site, Tank, TankState, War, Works, wire,
@@ -523,6 +522,8 @@ pub struct Battle {
     pub(crate) in_the_sector: bool,
     /// Which step it is while it is dark.
     dark: Option<u64>,
+    /// How far one sees through the air now, in metres.
+    visibility: f32,
     /// Whether engineers have come and gone since midnight.
     engineers_were_here: bool,
     /// Where the Soviets of this wave wait for the platoon, if they don't come to it.
@@ -604,6 +605,7 @@ impl Battle {
             old_wrecks: 0,
             in_the_sector: false,
             dark: None,
+            visibility: CLEAR,
             engineers_were_here: false,
             they_stay_at: None,
             on_the_way: None,
@@ -1686,16 +1688,30 @@ impl Battle {
 
     /// From now on it is dark or not.
     pub(crate) fn sees_the_clock(&mut self, now: u64) {
-        self.dark = is_dark(now).then_some(now);
+        let sight = self.sight(now);
+        self.dark = sight.dark.then_some(now);
+        self.visibility = sight.visibility;
+    }
+
+    /// How far anyone here sees now. Ground that is in no Sector has the usual weather.
+    pub(crate) fn sight(&self, now: u64) -> Sight {
+        const NOWHERE: Point = Point {
+            east: 0.0,
+            north: 0.0,
+        };
+        let usual = || Winter::usual().sight(NOWHERE, now);
+        let site = self.works.site();
+        site.map_or_else(usual, |site| site.land().sight(now))
     }
 
     /// How far off this man can be seen, if nothing hides him. At night that is no further than the player can
-    /// see, unless he has just fired.
+    /// see, unless he has just fired. Snow and fog hide him all the same.
     pub(crate) fn is_seen_within(&self, man: &Fighter) -> f32 {
         match self.dark {
             Some(now) if man.flashes_until <= now => FURTHEST_SHOT * IN_THE_DARK,
             _ => f32::INFINITY,
         }
+        .min(self.visibility)
     }
 
     /// How many steps are left until the player's rifle can fire.
@@ -3273,9 +3289,14 @@ impl Fighter {
         self.errand.is_some() || self.delivery.is_some()
     }
 
+    /// Whether they are still with the others, also while they are on an errand.
+    pub(crate) fn has_stayed(&self) -> bool {
+        !self.fallen && !self.flees && !self.is_led_away()
+    }
+
     /// Whether they are standing and free to fight.
     pub fn can_fight(&self) -> bool {
-        !self.fallen && !self.flees && !self.is_led_away() && self.is_free_to_fight()
+        self.has_stayed() && self.is_free_to_fight()
     }
 
     /// Whether the others have taken his weapon and lead him to the rear. Nobody does that to the Platoon

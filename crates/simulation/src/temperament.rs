@@ -66,7 +66,7 @@ impl Temperament {
 }
 
 /// Average judgement, 1, leaves their own limit as it is. Half as much again makes it the steady one.
-fn steadied(own: f32, steady: f32, judgement: f32) -> f32 {
+pub(crate) fn steadied(own: f32, steady: f32, judgement: f32) -> f32 {
     own + (steady - own) * ((judgement - 1.0) * 2.0).clamp(0.0, 1.0)
 }
 

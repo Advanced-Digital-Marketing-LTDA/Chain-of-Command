@@ -13,9 +13,11 @@ func play() -> void:
 	for title in POSTS:
 		await _start(divisions, title)
 	await _check_the_divisions(divisions)
+	await _check_the_weather()
 	await _check_a_march()
 	await _check_the_front()
 	await _check_the_defenses(divisions)
+	await _check_the_air()
 	_check_the_news_of_who_commands()
 	await _check_who_is_automatic()
 	await _check_the_orders_from_above()
@@ -35,7 +37,7 @@ func _start(divisions: Array, title: String) -> void:
 	await press_button(title)
 	var war: WarSession = game.war
 	check(war.post() == POSTS[title] and war.division() == number and war.is_paused(), "a %s starts in the %s" % [title, division.name])
-	check(reads("30 November 1939"), "on the day that the war began")
+	check(reads("30 Nov 1939"), "on the day that the war began")
 	if war.post() != "general":
 		check(war.units()[war.own_platoon().x].covers != stands_in_the_main_line, "in the main line, or in the group that covers it")
 		await _check_the_ground()
@@ -77,6 +79,36 @@ func _check_the_divisions(divisions: Array) -> void:
 		await _check_the_groups(war)
 		game.play_at(60)
 		await frames(20)
+
+
+## The player can read what the weather is and will be, and whom the ice bears. The map shows open water apart.
+func _check_the_weather() -> void:
+	var war: WarSession = game.war
+	await frames(2)
+	var cold := func(celsius: float) -> int: return absi(roundi(celsius))
+	check(shows([cold.call(war.weather().temperature)], game._hud), "the temperature is at the top of the screen")
+	var expected := war.forecast()
+	check(shows([cold.call(expected.lowest), cold.call(expected.highest)], root), "the general has the forecast")
+	for water: Dictionary in war.ice():
+		if water.has("days"):
+			check(reads(WarText.days(water.days)), "and is told when %s freeze" % water.name)
+	_check_the_ice_on_the_map(war.ice())
+	for time in 20:
+		var ice: Array[Dictionary] = []
+		for water in randi_range(2, 6):
+			ice.append({"bears": randi_range(0, 2)})
+		IsthmusPicture.freeze(ice)
+		_check_the_ice_on_the_map(ice)
+	IsthmusPicture.freeze(war.ice())
+
+
+## The more the ice bears, the paler it is. Open water is the darkest.
+func _check_the_ice_on_the_map(ice: Array[Dictionary]) -> void:
+	var waters := IsthmusPicture.waters
+	for one in ice.size():
+		for other in ice.size():
+			var paler := signf(waters[one].get_luminance() - waters[other].get_luminance())
+			check(paler == signf(ice[one].bears - ice[other].bears), "the map shows whom the ice bears")
 
 
 ## Every regiment gets Orders of its own, and so does the group that covers the main line.
@@ -155,6 +187,7 @@ func _check_the_defenses(divisions: Array) -> void:
 	check(own in war.fieldworks().to_burn, "a village is burnt where the general says")
 	var tasks: Dictionary[String, Callable] = {
 		GeneralScreen.FORT: war.a_fort_can_fire_at, GeneralScreen.BUNKER: war.can_build_a_bunker_at,
+		GeneralScreen.MEND: war.can_mend_at,
 	}
 	var fort: Vector2i = war.forts()[0].at
 	var left := func() -> int: return war.forts().reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
@@ -169,6 +202,30 @@ func _check_the_defenses(divisions: Array) -> void:
 			check(screen._picking == ("" if can_be_done else task), "and may choose another place")
 			check((left.call() < shells) == (can_be_done and task == GeneralScreen.FORT), "only a fort that fires uses shells")
 			screen.pick_a_place_for("")
+
+
+## The air force answers every request with a time or a reason, and aircraft that it sends fly over the place.
+func _check_the_air() -> void:
+	var war: WarSession = game.war
+	game.take_post("general")
+	var screen: GeneralScreen = game.get_node("GeneralScreen")
+	var keys: Dictionary[String, Key] = {GeneralScreen.STRIKE: KEY_T, GeneralScreen.FIGHTERS: KEY_V, GeneralScreen.SCOUTS: KEY_L}
+	for mission: String in keys:
+		var place: Vector2i = war.strategic_points().pick_random().at
+		var its := func() -> Array: return war.air_answers().filter(func(answer: Dictionary) -> bool: return answer.mission == mission and answer.at == place)
+		await press_key(keys[mission])
+		screen._pick(place)
+		await fast_forward_until(func() -> bool: return not its.call().is_empty(), 60)
+		var answer: Dictionary = its.call()[-1]
+		await frames(2)
+		check(reads(WarText.air_answer(answer)), "and the general reads which")
+		if answer.refusal:
+			check(reads(WarText.NO_AIRCRAFT[answer.refusal]), "in plain words")
+			continue
+		check(answer.arrives_at > answer.answered_at, "aircraft need time to get there")
+		await fast_forward_until(func() -> bool: return war.unix_time() >= answer.arrives_at, 60)
+		var there := WarSession.drawn_at(place)
+		check(not war.aircraft("finns", mission == GeneralScreen.STRIKE, there, 2500.0, INF).is_empty(), "aircraft fly over the place when they said")
 
 
 ## Whatever changes about the player's division and those above it is told, and nothing else.
@@ -250,6 +307,7 @@ func _check_the_end_of_the_day() -> void:
 	check(war.ending() == "" and not war.order_from_above().is_empty(), "and the last Order still counts on the next one")
 	var stations := war.supply_station()
 	check(stations.size() == 1 and reads(WarText.where(stations[0])), "the general reads where the division's supplies come in")
+	check(reads("Trains that came: %d." % war.supply_report().rail.came), "the Supply Report counts the trains")
 
 
 func _check_a_save() -> void:
