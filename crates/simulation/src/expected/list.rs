@@ -340,6 +340,7 @@ pub(super) static LINKS: &[Expected] = links![
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Platoon: "its radio is lost" (is!(What::RadioIsLost));
     Soviets: "move" (is!(What::Moves(..))) => Platoon: "its radio is lost when they come close" (is!(What::RadioIsLost));
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Squad: "loses men or Morale" (fares);
+    General: "the guns fire" (is!(What::GunsFire(_))) => General: "men of the repair crews fall to its own guns" (is!(What::RepairCrewsFall(_)));
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => General: "men of the repair crews fall" (is!(What::RepairCrewsFall(_)));
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Squad: "its leader falls" (is!(What::LeaderFalls));
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Platoon: "its leader falls" (is!(What::LeaderFalls));
