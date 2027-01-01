@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 8f6456bf68fa7b90f31088c53b095d1ac0cef70daa152cf45efa204c44296a70 # shrinks to seed = 22000, division = 0, manual = [true, true, false, true, false, false, false, true, false, true, false, true], place = Index(13678582515707052496)
+cc e75068a90bb5239dc08906ea37f34ae080bef74bf353638f68864b56cc1aa85b # shrinks to seed = 1491200947028949642, unit = 3, index = 0, to = Place { east: 3300, north: 2650 }, its = Place { east: 3300, north: 2650 }, is_manual = false, with_its_company = false

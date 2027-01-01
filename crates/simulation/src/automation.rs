@@ -548,7 +548,11 @@ mod tests {
                 sector.step();
             }
             if is_told(&sector) {
-                prop_assert_eq!(sector.units[unit].posts[index], sector.land.ground.position(its));
+                // An officer on the way may let the attack end before the place.
+                let order = sector.units[unit].dispatches().orders().last().copied().unwrap();
+                prop_assert_eq!(order.asked.place(), Some(its));
+                let there = order.task.place().unwrap();
+                prop_assert_eq!(sector.units[unit].posts[index], sector.land.ground.position(there));
             }
         }
 

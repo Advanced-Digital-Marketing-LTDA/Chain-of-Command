@@ -6,6 +6,7 @@ extends CanvasLayer
 const LEVELS: Dictionary[String, String] = {
 	"": "Everyone",
 	"general": "General",
+	"superiors": "Regiments and battalions",
 	"companies": "Companies",
 	"platoons": "Platoons",
 	"squads": "Squads",

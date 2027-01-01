@@ -83,6 +83,7 @@ mod soldier_tactics;
 mod soviets;
 mod squad;
 mod squad_drill;
+mod superiors;
 mod supply;
 mod tactics;
 mod taking;
@@ -152,7 +153,7 @@ pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength,
 pub use save::SaveError;
 pub use scene::{Dead, Formation, Hit, SeenShot, Standing, Wire, Wreck};
 pub use sector::{
-    Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
+    Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, REGIMENT, Sector, SectorCommand, Victory,
 };
 pub use session::Session;
 pub use setting::{Commander, Land, Line, Setting};
@@ -163,6 +164,7 @@ pub use soldier::{Duty, Job, JobKind, SoldierDay, SoldierPost};
 pub use soviets::Group;
 pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use squad_drill::{Judgement, SquadDrill};
+pub use superiors::{Change, Leads, OfficerName, PassedOn, Superior};
 pub use supply::{Books, Good, Goods, Priority, Tally};
 pub use taking::Found;
 pub use tank::{CantHunt, Model, Tank, TankState};

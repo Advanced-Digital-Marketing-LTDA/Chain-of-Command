@@ -12,9 +12,9 @@ use crate::convoys::Transport;
 use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
-    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, Ice, JobKind, Line, Place,
-    Priority, Punishment, RadioHelp, Reason, Refusal, Response, Side, SquadTask, Task, Victory,
-    Water, Word,
+    AirMission, Answer, Change, Claim, Command, Effort, Ending, Goal, Good, Ice, JobKind, Line,
+    Place, Priority, Punishment, RadioHelp, Reason, Refusal, Response, Side, SquadTask, Task,
+    Victory, Water, Word,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -66,6 +66,8 @@ pub enum Who {
     Above(usize),
     /// The Branch General and their Staff.
     General,
+    /// The commander of a regiment, a battalion or the covering group, by the officer's number.
+    Superior(usize),
     /// A company, by its number.
     Company(usize),
     /// A platoon, by its company and its number there.
@@ -189,6 +191,9 @@ pub enum What {
     OrderIsLost(Task),
     SquadOrderArrives(SquadTask),
     SquadOrderIsLost(SquadTask),
+    /// An officer on the way passes on an Order to this company, or a Report from it, and changes it.
+    ChangesTheOrder(Who, Change),
+    ChangesTheReport(Who, Change),
     Refuses(Task),
     /// Those who lead it now do what it had refused to do.
     Obeys(Task),

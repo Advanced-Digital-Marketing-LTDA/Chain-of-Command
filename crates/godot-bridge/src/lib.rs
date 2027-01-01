@@ -23,10 +23,10 @@ use crate::others::{IN_A_TRENCH, LIES_AT, lying, prone};
 use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
-    Alert, Answer, Battle, CantHunt, Carrier, Claim, Command, Cover, Deed, Detachment, Dispatches,
-    Ending, Fighter, Harshness, HitBy, Judgement, Mistake, Mood, News, Post, Punishment, RadioHelp,
-    Relations, Report, Role, Seasoning, Session, Side, Site, Speed, Spot, SquadPost, Tank,
-    TankState, Task, War, Works,
+    Alert, Answer, Battle, CantHunt, Carrier, Change, Claim, Command, Cover, Deed, Detachment,
+    Dispatches, Ending, Fighter, Harshness, HitBy, Judgement, Mistake, Mood, News, PassedOn, Post,
+    Punishment, RadioHelp, Relations, Report, Role, Seasoning, Session, Side, Site, Speed, Spot,
+    SquadPost, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -881,12 +881,39 @@ impl WarSession {
                 "true_losses" => count(report.true_losses),
                 "is_lie" => report.is_lie,
                 "mistake" => report.mistake.map(mistake_name).unwrap_or_default(),
+                "passed_on" => &self.passed_on(&report.passed_on),
                 "contradicts" => dispatches.contradicts_an_earlier(report, now),
                 "written_enemies" => &self.enemies_in(report.written.claim),
                 "read_enemies" => &self.enemies_in(report.read.claim),
             }
         };
         dispatches.reports().iter().map(describe).collect()
+    }
+
+    /// The officers who have passed on an Order or a Report by now, in this order, and what Headquarters knows
+    /// that they have changed: stops_short, later, more_losses, fewer_losses, more_enemies or hides_trouble.
+    fn passed_on(&self, officers: &[Option<PassedOn>]) -> Array<VarDictionary> {
+        let sector = self.session.sector();
+        let describe = |it: &PassedOn| {
+            let change = match sector.known_change(it) {
+                None => "",
+                Some(Change::StopsShort) => "stops_short",
+                Some(Change::Later) => "later",
+                Some(Change::MoreLosses) => "more_losses",
+                Some(Change::FewerLosses) => "fewer_losses",
+                Some(Change::MoreEnemies) => "more_enemies",
+                Some(Change::HidesTrouble) => "hides_trouble",
+            };
+            vdict! {
+                "by" => count(it.by),
+                "name" => it.name.to_string().as_str(),
+                "at" => self.time_at(it.at),
+                "change" => change,
+            }
+        };
+        let officers = officers.iter().flatten();
+        let by_now = officers.filter(|it| it.at <= sector.steps());
+        by_now.map(describe).collect()
     }
 
     fn describe(&self, sent: Option<Detachment>) -> VarDictionary {

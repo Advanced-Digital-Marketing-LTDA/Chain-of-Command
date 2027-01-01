@@ -4,14 +4,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::Land;
 use crate::jobs::Craft;
+use crate::superiors::BETWEEN;
 use crate::terrain::Point;
 use crate::trace::EventId;
 use crate::war::steps_in;
-use crate::{Carrier, Place, RadioHelp, SeededRandom};
+use crate::{Carrier, Change, OfficerName, PassedOn, Place, RadioHelp, SeededRandom};
 
 /// How long the Staff takes to pass a message on, up or down.
 pub(crate) const STAFF_TAKES: RangeInclusive<u64> = steps_in(5 * 60)..=steps_in(15 * 60);
-const MARCH_TAKES: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(35 * 60);
+pub(crate) const MARCH_TAKES: RangeInclusive<u64> = steps_in(20 * 60)..=steps_in(35 * 60);
 /// A Report read out over the telephone when the wire is cut arrives half heard.
 const CALL_TAKES: u64 = steps_in(60);
 
@@ -91,7 +92,12 @@ impl Task {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Order {
+    /// What it says, as the officers on its way have passed it on.
     pub task: Task,
+    /// What the general has ordered.
+    pub asked: Task,
+    /// The officers on its way down to a company, the highest first.
+    pub passed_on: [Option<PassedOn>; BETWEEN],
     pub written_at: u64,
     /// When the Staff has passed it on.
     pub leaves_at: u64,
@@ -247,6 +253,8 @@ pub struct Report {
     /// isn't lying.
     pub is_lie: bool,
     pub mistake: Option<Mistake>,
+    /// The officers who have passed it on to the general, the lowest first.
+    pub passed_on: [Option<PassedOn>; BETWEEN],
     pub written_at: u64,
     pub carrier: Carrier,
     /// When it is read, if anyone gets through with it.
@@ -262,6 +270,8 @@ impl Order {
     fn already_there(task: Task, now: u64) -> Self {
         Self {
             task,
+            asked: task,
+            passed_on: [None; BETWEEN],
             written_at: now,
             leaves_at: now,
             carrier: Some(Carrier::Telephone),
@@ -274,6 +284,11 @@ impl Order {
 impl Report {
     pub fn is_lost(&self) -> bool {
         self.getting_through == 0
+    }
+
+    /// The losses that nobody gets wrong.
+    pub(crate) fn counted(&self) -> usize {
+        self.counted
     }
 
     pub fn has_arrived(&self, now: u64) -> bool {
@@ -554,15 +569,97 @@ impl Dispatches {
 
     /// `slows` is how much longer than usual the Staff takes.
     pub(crate) fn give(&mut self, task: Task, now: u64, slows: f32) {
+        self.give_through(task, now, slows, [None; BETWEEN]);
+    }
+
+    /// The same through these officers, each with their number, their name and how well they lead. They share
+    /// the time that the Staff takes, and whoever leads better needs less of it.
+    pub(crate) fn give_through(
+        &mut self,
+        task: Task,
+        now: u64,
+        slows: f32,
+        officers: [Option<(usize, OfficerName, f32)>; BETWEEN],
+    ) {
         let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
+        let share = takes / officers.iter().flatten().count().max(1) as f32;
+        let mut at = now;
+        let passed_on = officers.map(|officer| {
+            officer.map(|(by, name, leading)| {
+                at += (share / leading) as u64;
+                PassedOn {
+                    by,
+                    name,
+                    at,
+                    change: None,
+                    is_hidden: false,
+                }
+            })
+        });
         self.orders.push(Order {
             task,
+            asked: task,
+            passed_on,
             written_at: now,
-            leaves_at: now + takes as u64,
+            leaves_at: if at > now { at } else { now + takes as u64 },
             carrier: None,
             arrives_at: None,
             event: None,
         });
+    }
+
+    /// The Orders that an officer passes on to the next one now, by their number, and which officer on their
+    /// way that is.
+    pub(crate) fn reach_officers(&self, now: u64) -> Vec<(usize, usize)> {
+        let orders = self.orders.iter().enumerate();
+        let reached = orders.flat_map(|(number, order)| {
+            let passed_on = order.passed_on.iter().flatten().enumerate();
+            let now = passed_on.filter(move |(_, it)| it.at == now);
+            now.map(move |(place, _)| (number, place + 1))
+        });
+        let there = |(number, place): &(usize, usize)| {
+            let order = &self.orders[*number];
+            order.passed_on.get(*place).is_some_and(Option::is_some)
+        };
+        reached.filter(there).collect()
+    }
+
+    /// An officer has decided what becomes of an Order: who they are, what they change, whether they keep
+    /// quiet about it, what the Order says from now on, and how much longer they keep it.
+    pub(crate) fn order_is_passed_on(
+        &mut self,
+        number: usize,
+        place: usize,
+        (name, change, is_hidden): (OfficerName, Option<Change>, bool),
+        task: Task,
+        waits: u64,
+    ) {
+        let order = &mut self.orders[number];
+        order.task = task;
+        order.leaves_at += waits;
+        for it in order.passed_on[place..].iter_mut().flatten() {
+            it.at += waits;
+        }
+        if let Some(it) = &mut order.passed_on[place] {
+            (it.name, it.change, it.is_hidden) = (name, change, is_hidden);
+        }
+    }
+
+    pub(crate) fn report_is_passed_on(
+        &mut self,
+        number: usize,
+        place: usize,
+        by: PassedOn,
+        read: News,
+    ) {
+        let report = &mut self.reports[number];
+        report.passed_on[place] = Some(by);
+        report.read = read;
+    }
+
+    /// Everyone there is to lose.
+    pub(crate) fn men(&self) -> usize {
+        self.men
     }
 
     /// Whether any Order leaves Headquarters or reaches the platoon now.
@@ -574,7 +671,11 @@ impl Dispatches {
     /// When the next message leaves or arrives, or the next men do.
     pub(crate) fn next_event(&self, now: u64) -> u64 {
         let orders = self.orders.iter();
-        let orders = orders.flat_map(|order| [Some(order.leaves_at), order.arrives_at]);
+        let orders = orders.flat_map(|order| {
+            let passed_on = order.passed_on.map(|it| it.map(|it| it.at));
+            let moves = [Some(order.leaves_at), order.arrives_at];
+            passed_on.into_iter().chain(moves)
+        });
         let reports = self.reports.iter().map(|report| Some(report.arrives_at));
         let radio = self.radio.map(|(sent, _)| sent);
         let men = [self.reserve, self.engineers, radio];
@@ -649,6 +750,7 @@ impl Dispatches {
             is_lie,
             // Without anything to get wrong, nobody notices one.
             mistake: mistake.filter(|_| read != written),
+            passed_on: [None; BETWEEN],
             written_at: conditions.now,
             carrier: conditions.carrier,
             arrives_at: conditions.now + conditions.on_the_way() + self.random.pick(STAFF_TAKES),
@@ -696,6 +798,13 @@ impl Dispatches {
             .filter(|report| report.arrives_at == now && !report.is_lost())
             .copied()
             .collect()
+    }
+
+    /// The numbers of the Reports that are read now.
+    pub(crate) fn arriving_now(&self, now: u64) -> Vec<usize> {
+        let reports = self.reports.iter().enumerate();
+        let now = reports.filter(|(_, it)| it.arrives_at == now && !it.is_lost());
+        now.map(|(number, _)| number).collect()
     }
 
     pub(crate) fn send_reserve(&mut self, now: u64) {

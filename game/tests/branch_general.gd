@@ -160,7 +160,7 @@ func play() -> void:
 func _check_levels(war: WarSession) -> void:
 	await press_button("Regiment")
 	check(_has_chosen(WarText.regiments[0]) and shows([_men_of(war, 0, 9)], game._general._strength), "the regiment can be chosen")
-	check(not offers("Remove commander"), "and has no company commander to punish")
+	check(war.superiors()[0].name in game._general._record.text and offers("Remove commander"), "and has a commander of its own")
 	await press_button("Attack")
 	await click_map(SUMMA)
 	check(_companies_ordered(war, "attack") == [0, 1, 2, 3, 4, 5, 6, 7, 8], "an Order goes to all nine companies")
