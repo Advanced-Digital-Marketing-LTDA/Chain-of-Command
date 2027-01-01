@@ -12,15 +12,13 @@ const LINE_WIDTH := 5.0
 const TROUBLE := 10.0
 
 ## Opens the list that explains the signs.
-var _signs := Ui.button("Signs", queue_redraw, &"")
+var _signs := MapSigns.button(queue_redraw)
 var _corps := {}
 var _chosen := -1
 
 
 func _init(walk: IsthmusWalk, number: int) -> void:
 	super(walk, number)
-	_signs.toggle_mode = true
-	_signs.tooltip_text = "What the signs on the map mean"
 	add_child(_signs)
 	_signs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, int(MapSigns.GAP))
 	_signs.grow_vertical = Control.GROW_DIRECTION_BEGIN

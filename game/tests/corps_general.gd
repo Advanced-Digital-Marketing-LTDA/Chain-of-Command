@@ -91,7 +91,8 @@ func _check_the_news() -> void:
 func _counts_a_list_that_forgets(desk: Desk, badge: Label) -> bool:
 	desk.forget_the_news()
 	var keeps := randi_range(1, 20)
-	var times := range(keeps)
+	var began := randi_range(-2_000_000_000, 2_000_000_000)
+	var times := range(began, began + keeps)
 	desk.count_the_arrivals(Desk.REPORTS, times)
 	var unread := 0
 	for _time in randi_range(1, 10):
