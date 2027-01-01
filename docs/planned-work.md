@@ -59,10 +59,13 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | [Endings:](leader.md#how-a-war-ends) a War can end early or run long, and is judged for the country and for the player's Post | COC-22 |
 | [Medical supplies, weapons](logistics.md#the-goods) and [the way back for the wounded](logistics.md#moving-it) | COC-110 |
 
-## After phase 4: graphics, map and controls
+## Phase 4.5: first person, graphics, map and controls
+
+Andrew named this phase on 1 January 2027. It comes after phase 4.
 
 | What | Task |
 | --- | --- |
+| [First person, closer to a real shooter:](first-person-feel.md) a rifle with weight, being shot at, moving the body, hands and detailed weapons, with free tools | COC-115 |
 | [Better graphics and battle effects:](pilot-plan.md#later-better-graphics-and-battle-effects) land, light, vehicles and smoke at the level of War Thunder and men at the level of Easy Red 2, at 60 frames per second or more, with free tools. [Graphics that run on modest computers](graphics.md) has the steps. | COC-80 |
 | [A more detailed map:](pilot-plan.md#later-a-more-detailed-map) real villages, farms, roads, woods and trench systems | COC-104 |
 | [A command wheel for the squad](pilot-plan.md#later-a-command-wheel-for-the-squad) in place of a long list of keys | COC-106 |
