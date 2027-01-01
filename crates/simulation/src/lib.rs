@@ -1,6 +1,7 @@
 //! Every rule of the War. This crate never references Godot.
 
 mod aim;
+mod air;
 mod area;
 mod armour;
 mod arms;
@@ -68,6 +69,7 @@ mod setting;
 mod shelling;
 mod site;
 mod skill;
+mod sky;
 mod soldier;
 mod soldier_tactics;
 mod soviets;
@@ -90,6 +92,7 @@ mod whole_front;
 mod wounds;
 
 pub use aim::Look;
+pub use air::{AirAnswer, AirMission, Flight, Refusal};
 pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use automation::{Automation, Chain, Leader, Mixture, Rung, Whom};

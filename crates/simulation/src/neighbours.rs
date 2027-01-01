@@ -879,13 +879,20 @@ impl Front {
         bursts
     }
 
-    /// A shell of the Finnish guns lands here, among the neighbours too.
-    pub(crate) fn our_shell_lands_among_the_neighbours(&mut self, at: Point, fires: EventId) {
+    /// A shell of the Finnish guns or a bomb lands here, among the neighbours too.
+    pub(crate) fn a_shell_lands_among_the_neighbours(
+        &mut self,
+        at: Point,
+        is_ours: bool,
+        fires: EventId,
+    ) {
         for it in &mut self.neighbours {
             let before = it.battle.alive();
             it.battle.shell_lands(it.site.spot(at), &mut self.random);
             let fallen = before - it.battle.alive();
-            self.sector.hits_by_hand(it.platoon, fallen);
+            if is_ours {
+                self.sector.hits_by_hand(it.platoon, fallen);
+            }
             if fallen > 0 {
                 let shelled = Thing::Shelled(Who::Platoon(it.platoon.0, it.platoon.1));
                 self.sector.trace.is_also_because(shelled, fires);
@@ -1587,7 +1594,7 @@ mod tests {
         let fires = front.sector.guns_fire(mission);
         for man in 0..10 {
             let at = its_man(&front, man);
-            front.our_shell_lands_among_the_neighbours(at, fires);
+            front.a_shell_lands_among_the_neighbours(at, true, fires);
         }
         let fallen = men - front.neighbours[0].battle.alive();
         assert!(fallen > 0);

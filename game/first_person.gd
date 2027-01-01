@@ -58,7 +58,7 @@ var _loads := 0
 
 func _init() -> void:
 	near = 0.03
-	far = 900.0
+	far = BattlefieldView.AIRCRAFT_WITHIN
 	fov = SEES
 	add_child(_rifle)
 

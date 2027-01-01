@@ -244,6 +244,15 @@ impl Commander {
         }
     }
 
+    /// Where there are Finns, as far as they have been told in the last day.
+    pub fn knows_of_finns_at(&self, now: u64) -> impl Iterator<Item = Place> {
+        let all = places(self.land).zip(&self.known);
+        let there = all.filter(move |(_, known)| {
+            known.is_some_and(|it| it.finns > 0 && it.written_at + DAY > now)
+        });
+        there.map(|(at, _)| at.into())
+    }
+
     fn counts(
         &mut self,
         now: u64,

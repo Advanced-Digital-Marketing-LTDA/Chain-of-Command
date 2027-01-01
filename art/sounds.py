@@ -249,6 +249,11 @@ def engine(length, fires, clatter):
     return sound
 
 
+def drone(length):
+    """Two aircraft engines that don't run quite alike, so that they throb, from far enough away to be deep."""
+    return low(engine(length, 88, False) + 0.8 * engine(length, 90, False), 700)
+
+
 def write(name, sound, loud=0.95):
     SOUNDS.mkdir(exist_ok=True)
     sound = sound / np.abs(sound).max() * loud
@@ -285,6 +290,7 @@ def main():
     write("front", loop(30, front))
     write("tank", loop(6, lambda length: engine(length, 34, True)))
     write("truck", loop(6, lambda length: engine(length, 52, False)))
+    write("plane", loop(6, drone))
 
 
 if __name__ == "__main__":

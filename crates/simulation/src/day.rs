@@ -16,6 +16,12 @@ pub(crate) fn is_dark(steps: u64) -> bool {
     !(DAWN..DUSK).contains(&(steps % DAY))
 }
 
+/// Which part of the light of this day is over, from 0 to 1.
+pub(crate) fn daylight_gone(steps: u64) -> f32 {
+    let now = (steps % DAY).clamp(DAWN, DUSK);
+    (now - DAWN) as f32 / (DUSK - DAWN) as f32
+}
+
 impl Land {
     /// Local time after this many steps from the first midnight, in seconds from 1970.
     pub(crate) fn unix_time(self, steps: u64) -> i64 {

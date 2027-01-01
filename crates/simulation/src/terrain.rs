@@ -10,7 +10,9 @@ use crate::unit::PLATOONS;
 use crate::{Ice, Isthmus, Surface, Water};
 
 /// A place on the map of the sector, in whole metres from its south-western corner.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct Place {
     pub east: i32,
     pub north: i32,

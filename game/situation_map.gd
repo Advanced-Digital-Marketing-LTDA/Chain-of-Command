@@ -28,10 +28,16 @@ const ENEMY := Vector2(24.0, 16.0)
 ## Every type of unit has its own military sign in a box, blue for the Finns and red for the Soviets.
 const TYPES: Dictionary[String, String] = {
 	"infantry": "Infantry", "tanks": "Tanks", "tank_gun": "Anti-tank gun", "artillery": "Artillery",
-	"patrol": "Patrol", "leader": "Platoon Leader",
+	"air_gun": "Anti-aircraft gun", "patrol": "Patrol", "leader": "Platoon Leader",
 }
 ## The sign of a gun or a Patrol stands this far from its place.
 const GUN := Vector2(-20.0, 38.0)
+const AIR_GUN := Vector2(20.0, 20.0)
+## An aircraft from above.
+const AIRCRAFT: Array[Vector2] = [
+	Vector2(0, -9), Vector2(2, -3), Vector2(11, 1), Vector2(11, 3), Vector2(2, 2), Vector2(1, 7), Vector2(5, 9),
+	Vector2(-5, 9), Vector2(-1, 7), Vector2(-2, 2), Vector2(-11, 3), Vector2(-11, 1), Vector2(-2, -3),
+]
 const KEY_LINE := 20.0
 const POINT := 18.0
 ## A click this close to a platoon or a sign chooses it.
@@ -83,6 +89,10 @@ var _lines: Array[Dictionary] = []
 var _fieldworks: Dictionary = {}
 ## The coastal forts, as `WarSession.forts()` describes them.
 var _forts: Array[Dictionary] = []
+## The Air Missions that are on their way, as `WarSession.air_answers()` describes them, and the Finnish
+## anti-aircraft guns.
+var _air_missions: Array[Dictionary] = []
+var _air_guns: Array[Dictionary] = []
 ## Where the Finnish anti-tank guns are.
 var _tank_guns: Array[Vector2i] = []
 var _now := 0
@@ -197,6 +207,13 @@ func show_fieldworks(fieldworks: Dictionary, forts: Array[Dictionary]) -> void:
 		queue_redraw()
 
 
+func show_the_air(missions: Array[Dictionary], guns: Array[Dictionary]) -> void:
+	if missions != _air_missions or guns != _air_guns:
+		_air_missions = missions
+		_air_guns = guns
+		queue_redraw()
+
+
 func show_cut_roads(cut: Array[Vector2i]) -> void:
 	if cut != _cut_roads:
 		_cut_roads = cut
@@ -303,6 +320,12 @@ func _draw() -> void:
 		_draw_tank_gun(spot(gun))
 	for fort in _forts:
 		_draw_fort(fort)
+	for guns in _air_guns:
+		var box := _air_gun(guns)
+		_draw_box("air_gun", box, FINNISH)
+		_written.append(box)
+	for mission in _air_missions:
+		_draw_air_mission(mission)
 	# Whatever is chosen comes on top, where nothing hides it.
 	for chosen: bool in [false, true]:
 		for mark in _marks:
@@ -356,6 +379,18 @@ func _draw_fort(fort: Dictionary) -> void:
 	_write_above(box.get_center() - Vector2(0.0, ENEMY.y), "Fort %s, %d shells" % [fort.name, fort.shells], FINNISH)
 
 
+## Anti-aircraft guns stand at places that have signs already.
+func _air_gun(guns: Dictionary) -> Rect2:
+	return _around(spot(guns.at) + AIR_GUN, ENEMY)
+
+
+func _draw_air_mission(mission: Dictionary) -> void:
+	var at := spot(mission.at)
+	draw_arc(at, POINT, 0.0, TAU, 40, ORDERED, 2.5, true)
+	draw_colored_polygon(PackedVector2Array(AIRCRAFT.map(func(corner: Vector2) -> Vector2: return at + corner)), ORDERED)
+	_write_below(at + Vector2(0.0, POINT + SMALL), "%s at %s" % [WarText.AIR_MISSIONS[mission.mission], WarText.clock(mission.arrives_at)], ORDERED)
+
+
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
 ## for the Soviets. Major points stand in a ring.
 func _draw_point(point: Dictionary) -> void:
@@ -397,6 +432,9 @@ func _get_tooltip(at: Vector2) -> String:
 	for fort in _forts:
 		if _around(spot(fort.at) - Vector2(0.0, ENEMY.y), ENEMY).has_point(at):
 			return "The coastal fort %s has %s, which reach %d km" % [fort.name, fort.guns, roundi(fort.reach / 1000.0)]
+	for guns in _air_guns:
+		if _air_gun(guns).has_point(at):
+			return "%d anti-aircraft guns of %d mm" % [guns.guns, guns.mm]
 	for point in _points:
 		if spot(point.at).distance_to(at) <= POINT:
 			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
@@ -500,6 +538,9 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 			draw_polyline([left_below, Vector2(middle.x, box.position.y), box.end], color, 2.0, true)
 		"artillery":
 			draw_circle(middle, box.size.y * 0.27, color, true, -1.0, true)
+		"air_gun":
+			var radius := box.size.y * 0.35
+			draw_arc(Vector2(middle.x, box.end.y - 3.0), radius * 1.6, PI, TAU, 16, color, 2.0, true)
 		"patrol":
 			draw_line(right_above, left_below, color, 1.5, true)
 		"leader":
@@ -512,7 +553,7 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 ## The corner where the signs are explained.
 func _key() -> Rect2:
-	var extent := Vector2(148.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1)) + 8.0)
+	var extent := Vector2(160.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1)) + 8.0)
 	return Rect2(Vector2(8.0, size.y - extent.y - 8.0), extent)
 
 
@@ -524,6 +565,8 @@ func _types_shown() -> Array[String]:
 		shown.append("leader")
 	if _points:
 		shown.append_array(["artillery", "patrol"])
+	if _air_guns:
+		shown.append("air_gun")
 	return shown
 
 

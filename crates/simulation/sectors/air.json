@@ -1,0 +1,40 @@
+{
+  "notes": [
+    "Aircraft and anti-aircraft guns over the Isthmus. The sources, and everything that was worked out or chosen, are in docs/air.md.",
+    "Places are metres east and north on the map of the Isthmus. The airfields lie outside it."
+  ],
+  "kinds": {
+    "strike": {"aircraft": 3, "bombs": 5, "bomb_kg": 100, "speed": 95, "height": 600, "turns": 0, "radius": 1500},
+    "fighters": {"aircraft": 4, "bombs": 0, "bomb_kg": 0, "speed": 110, "height": 1200, "turns": 20, "radius": 2000},
+    "reconnaissance": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "speed": 80, "height": 600, "turns": 2, "radius": 1500},
+    "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000}
+  },
+  "finnish_airfield": [33000, 133000],
+  "soviet_airfield": [104000, 4000],
+  "finnish_days": [
+    {"from": "1939-11-30", "aircraft": 114, "strike": 3.0, "reconnaissance": 3.0, "fighters": 16.0},
+    {"from": "1940-01-30", "aircraft": 114, "strike": 3.0, "reconnaissance": 3.0, "fighters": 42.0}
+  ],
+  "soviet_days": [
+    {"from": "1939-11-30", "aircraft": 1000, "bombers": 425},
+    {"from": "1940-01-01", "aircraft": 1300, "bombers": 550},
+    {"from": "1940-02-01", "aircraft": 2000, "bombers": 850},
+    {"from": "1940-03-01", "aircraft": 2500, "bombers": 1060}
+  ],
+  "lost_in_the_war": {"finns": 49, "soviets": 269},
+  "fighters_for_each_kill": 23,
+  "finns_for_each_loss": 122,
+  "guns": {
+    "20": {"shots_for_each_kill": 474, "shots_a_minute": 120, "shells_a_day": 13, "reach": 2200},
+    "40": {"shots_for_each_kill": 392, "shots_a_minute": 80, "shells_a_day": 17, "reach": 5000}
+  },
+  "finnish_guns": [
+    {"with": "4th Division", "at": "Viipuri", "mm": 40, "guns": 2, "from": "1939-11-30"},
+    {"with": "5th Division", "at": "Tali", "mm": 40, "guns": 2, "from": "1939-11-30"},
+    {"with": "11th Division", "at": "Muolaa", "mm": 40, "guns": 2, "from": "1939-11-30"},
+    {"with": "11th Division", "at": "Äyräpää station", "mm": 40, "guns": 2, "from": "1939-11-30"},
+    {"with": "8th Division", "at": "The railway north of Kiviniemi", "mm": 40, "guns": 2, "from": "1939-11-30"}
+  ],
+  "guns_of_every_division": {"mm": 20, "guns": 2, "from": "1940-02-01"},
+  "soviet_batteries": {"mm": 40, "guns": 4, "batteries": 2}
+}

@@ -153,7 +153,7 @@ The count of a platoon's men after a battle. It always exposes a false Report ab
 _Avoid_: Debrief, summary
 
 **Air Mission**:
-A sortie that a Division General requests from the air force, such as a strike or an interception. The air force decides how it is flown and may be unable to provide it.
+A flight that a general requests from the air force over a place: bombers, fighters or reconnaissance. The air force decides how it is flown, or refuses it with a reason.
 _Avoid_: Airstrike ability, air support power
 
 **Special Mission**:

@@ -10,6 +10,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
 - [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
+- [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
 - [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed

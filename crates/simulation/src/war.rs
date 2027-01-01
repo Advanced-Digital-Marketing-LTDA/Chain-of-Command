@@ -152,6 +152,8 @@ pub struct War {
     leader_fell_at: Option<u64>,
     /// Where a shell of the Finnish guns lands on this step.
     our_shell: Option<Spot>,
+    /// The same for bombs, and whether they are Finnish.
+    bomb: Option<(Spot, bool)>,
     hit_by_our_guns: usize,
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
@@ -245,6 +247,10 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
+    /// The air force has answered the general.
+    AircraftAnswered,
+    /// Bombs fall close to the platoon.
+    BombsFall,
     /// A company of the player's division has written that something is wrong.
     TroubleReported,
     /// A general above the division wants something else from it.
@@ -257,7 +263,7 @@ pub enum Alert {
 impl Alert {
     /// Whether the player reads of it whenever they like, and time goes on as fast as before.
     pub(crate) fn can_wait(self) -> bool {
-        self == Self::ReportArrived
+        matches!(self, Self::ReportArrived | Self::AircraftAnswered)
     }
 
     /// Whether nobody marches on after this.
@@ -376,6 +382,7 @@ impl War {
             gets_supplies: false,
             leader_fell_at: None,
             our_shell: None,
+            bomb: None,
             hit_by_our_guns: 0,
             caught_lying: false,
             ending: None,
@@ -465,6 +472,10 @@ impl War {
     /// A shell of the Finnish guns lands here on the next step.
     pub(crate) fn our_shell_lands(&mut self, spot: Spot) {
         self.our_shell = Some(spot);
+    }
+
+    pub(crate) fn bomb_lands(&mut self, spot: Spot, is_ours: bool) {
+        self.bomb = Some((spot, is_ours));
     }
 
     /// How many of the platoon the Finnish guns have hit since this was last asked.
@@ -1271,14 +1282,24 @@ impl War {
         let radio_man_stood = self.battle.radio_man_stands();
         let mut events = self.battle.step(now, &mut self.random);
         let ours = self.our_shell.take();
-        if let Some(spot) = ours {
+        let bomb = self.bomb.take();
+        for spot in ours.into_iter().chain(bomb.map(|(spot, _)| spot)) {
             self.shelling.is_joined_by(now, spot, &mut self.random);
         }
-        for (spot, is_ours) in [(shell, false), (ours, true)] {
+        let shells = [
+            (shell, false, Thing::SovietShells),
+            (ours, true, Thing::GunsFired),
+            (
+                bomb.map(|(spot, _)| spot),
+                bomb.is_some_and(|(_, is_ours)| is_ours),
+                Thing::BombsNear,
+            ),
+        ];
+        for (spot, is_ours, whose) in shells {
             let Some(spot) = spot else { continue };
             let before = self.battle.alive();
             events.extend(self.battle.shell_lands(spot, &mut self.random));
-            self.shell_has_landed(is_ours);
+            self.shell_has_landed(whose);
             if is_ours {
                 self.hit_by_our_guns += before - self.battle.alive();
             }

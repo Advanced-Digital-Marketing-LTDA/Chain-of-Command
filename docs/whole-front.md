@@ -37,6 +37,8 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 
 ## Aircraft
 
+[The air](air.md) has the rules as they are built.
+
 - The number of flights is the historical one. Finland flew [about 5,900 combat sorties, and the Soviets 83,000 to 100,000](https://www.oocities.org/finnmilpge/fmp_faf_statistics39_40.html), 63% of them over the Isthmus. Over the 105 days of the war, that is about 57 a day against 800 to 950.
 - Weather, daylight and the general's Standing decide which Air Missions are accepted. Every refusal gives a reason.
 - From above and in first person, the player sees aircraft fly by and drop bombs.

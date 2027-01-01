@@ -16,6 +16,7 @@ func play() -> void:
 	await _check_a_march()
 	await _check_the_front()
 	await _check_the_defenses(divisions)
+	await _check_the_air()
 	_check_the_news_of_who_commands()
 	await _check_who_is_automatic()
 	await _check_the_orders_from_above()
@@ -169,6 +170,30 @@ func _check_the_defenses(divisions: Array) -> void:
 			check(screen._picking == ("" if can_be_done else task), "and may choose another place")
 			check((left.call() < shells) == (can_be_done and task == GeneralScreen.FORT), "only a fort that fires uses shells")
 			screen.pick_a_place_for("")
+
+
+## The air force answers every request with a time or a reason, and aircraft that it sends fly over the place.
+func _check_the_air() -> void:
+	var war: WarSession = game.war
+	game.take_post("general")
+	var screen: GeneralScreen = game.get_node("GeneralScreen")
+	var keys: Dictionary[String, Key] = {GeneralScreen.STRIKE: KEY_T, GeneralScreen.FIGHTERS: KEY_V, GeneralScreen.SCOUTS: KEY_L}
+	for mission: String in keys:
+		var place: Vector2i = war.strategic_points().pick_random().at
+		var its := func() -> Array: return war.air_answers().filter(func(answer: Dictionary) -> bool: return answer.mission == mission and answer.at == place)
+		await press_key(keys[mission])
+		screen._pick(place)
+		await fast_forward_until(func() -> bool: return not its.call().is_empty(), 60)
+		var answer: Dictionary = its.call()[-1]
+		await frames(2)
+		check(reads(WarText.air_answer(answer)), "and the general reads which")
+		if answer.refusal:
+			check(reads(WarText.NO_AIRCRAFT[answer.refusal]), "in plain words")
+			continue
+		check(answer.arrives_at > answer.answered_at, "aircraft need time to get there")
+		await fast_forward_until(func() -> bool: return war.unix_time() >= answer.arrives_at, 60)
+		var there := WarSession.drawn_at(place)
+		check(not war.aircraft("finns", mission == GeneralScreen.STRIKE, there, 2500.0, INF).is_empty(), "aircraft fly over the place when they said")
 
 
 ## Whatever changes about the player's division and those above it is told, and nothing else.

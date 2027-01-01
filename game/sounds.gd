@@ -35,10 +35,10 @@ const ROUNDED := 0.00001
 ## Those that sound different from far away.
 const FROM_FAR: Array[String] = ["rifle", "burst", "cannon", "explosion"]
 const WEAPONS: Dictionary[int, String] = {0: "rifle", 1: "burst", 2: "cannon", 3: "grenade", 4: "grenade"}
-## How far the engines of tanks and trucks carry, and how many of each are heard, the nearest ones first.
-const ENGINES: Dictionary[String, float] = {"tank": 9.0, "truck": 4.0}
+## How far the engines of tanks, trucks and aircraft carry, and how many of each are heard, the nearest ones first.
+const ENGINES: Dictionary[String, float] = {"tank": 9.0, "truck": 4.0, "plane": 70.0}
 const ENGINES_HEARD := 3
-const NO_ENGINES := {"tank": [], "truck": []}
+const NO_ENGINES := {"tank": [], "truck": [], "plane": []}
 ## The wind, and the guns of the rest of the front, in decibels.
 const ALWAYS: Dictionary[String, float] = {"wind": -21.0, "front": -17.0}
 ## How loud the player's own things are, in decibels.

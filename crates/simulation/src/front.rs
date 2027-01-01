@@ -59,6 +59,8 @@ const FROM_THE_SIDE: f32 = PI / 3.0;
 const MEETS_AT: RangeInclusive<f32> = 60.0..=110.0;
 /// Shells of the Finnish guns are shown one by one if they are meant for a place this close.
 const HEARS_GUNS_WITHIN: f32 = 500.0;
+/// Bombs fall on more ground than shells.
+const HEARS_BOMBS_WITHIN: f32 = 700.0;
 
 /// How often the men fill their pockets from what their company has, while nobody attacks.
 const FILLS_POCKETS_EVERY: u64 = steps_in(60);
@@ -132,6 +134,8 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
+    /// The same for the last flight that dropped its bombs close to them, by its number.
+    bombs_heard: Option<u32>,
     /// How much had been dug and burnt when the platoon last looked around.
     fieldworks_known: usize,
     /// When someone outside the player's own fight has last shot at them or close to them.
@@ -289,6 +293,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
+            bombs_heard: None,
             fieldworks_known: 0,
             shot_at: None,
             close_by: CloseBy::default(),
@@ -1147,6 +1152,7 @@ impl Front {
         self.goes_along(&mut alerts);
         self.player_marches_on(&mut alerts);
         self.is_shelled_by_our_guns(&mut alerts);
+        self.is_bombed(&mut alerts);
         // The gun next to the platoon may also fire at others.
         let line = self.site.line();
         if self.war.battle().works().tank_gun.is_some() {
@@ -1290,7 +1296,36 @@ impl Front {
             if is_close {
                 self.war.our_shell_lands(self.site.spot(at));
             }
-            self.our_shell_lands_among_the_neighbours(at, fires);
+            self.a_shell_lands_among_the_neighbours(at, true, fires);
+        }
+    }
+
+    /// So do the bombs of both sides.
+    fn is_bombed(&mut self, alerts: &mut Vec<Alert>) {
+        let now = self.sector.steps();
+        let bombing = self.sector.flights().iter().filter(|it| it.is_bombing(now));
+        let bombing: Vec<crate::Flight> = bombing.copied().collect();
+        for flight in bombing {
+            let middle = Point::from(flight.target);
+            if !self.fights_close_to(middle, HEARS_BOMBS_WITHIN) {
+                continue;
+            }
+            let drops = self.sector.drops_bombs(flight);
+            let is_close = middle.distance(self.site.line()) <= HEARS_BOMBS_WITHIN;
+            if is_close {
+                self.sector.trace.is_because(Thing::BombsNear, [drops]);
+                if self.bombs_heard != Some(flight.id) {
+                    self.bombs_heard = Some(flight.id);
+                    alerts.push(Alert::BombsFall);
+                }
+            }
+            if let Some(at) = flight.lands_a_bomb(now) {
+                let is_ours = flight.side == Side::Finns;
+                if is_close {
+                    self.war.bomb_lands(self.site.spot(at), is_ours);
+                }
+                self.a_shell_lands_among_the_neighbours(at, is_ours, drops);
+            }
         }
     }
 

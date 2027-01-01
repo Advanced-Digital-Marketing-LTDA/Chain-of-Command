@@ -1010,6 +1010,7 @@ impl Sector {
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
+            SectorCommand::AskForAircraft(..) => self.has_generals_above(),
             SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,
         }
@@ -1030,7 +1031,7 @@ impl Sector {
         }
     }
 
-    fn staff_of(side: Side) -> Who {
+    pub(crate) fn staff_of(side: Side) -> Who {
         match side {
             Side::Finns => Who::General,
             Side::Soviets => Who::SovietCommander,

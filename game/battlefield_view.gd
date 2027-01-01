@@ -15,6 +15,11 @@ const KEEPS_WITHIN := 700.0
 ## Other platoons, Soviets and the dead are drawn this close to it.
 const PEOPLE_WITHIN := 600.0
 ## Barbed wire is built this close to it.
+## Aircraft are drawn this close to someone's eyes, and this close to where a camera above looks. That camera
+## sees only those that are drawn below it, so none is higher then, in metres.
+const AIRCRAFT_WITHIN := 3000.0
+const AIRCRAFT_FROM_ABOVE := 800.0
+const BELOW_THE_CAMERA := 60.0
 const WIRE_WITHIN := 560.0
 ## Snow beyond the pieces that are loaded.
 const SNOW_REACHES := 2400.0
@@ -37,8 +42,13 @@ var _house_fires := HouseFires.new()
 var _people: Dictionary[String, Men] = {}
 var _tank_guns := MultiMeshInstance3D.new()
 var _trucks: Dictionary[String, MultiMeshInstance3D] = {"finns": MultiMeshInstance3D.new(), "soviets": MultiMeshInstance3D.new()}
+## The aircraft by side and whether they are bombers.
+var _aircraft: Dictionary[Array, MultiMeshInstance3D] = {
+	["finns", true]: MultiMeshInstance3D.new(), ["finns", false]: MultiMeshInstance3D.new(), ["soviets", true]: MultiMeshInstance3D.new(),
+}
+var _bombs := MultiMeshInstance3D.new()
 ## Where the engines run that can be heard, by what they drive.
-var engines: Dictionary[String, PackedVector3Array] = {"tank": PackedVector3Array(), "truck": PackedVector3Array()}
+var engines: Dictionary[String, PackedVector3Array] = {"tank": PackedVector3Array(), "truck": PackedVector3Array(), "plane": PackedVector3Array()}
 ## What was fired and what has burst, as the war gave it last.
 var gunfire := PackedFloat32Array()
 var bursts := PackedVector4Array()
@@ -80,6 +90,11 @@ func _ready() -> void:
 	for side in _trucks:
 		_trucks[side].multimesh = _many(Models.mesh("truck_white" if side == "finns" else "truck_green"))
 		add_child(_trucks[side])
+	for kind: Array in _aircraft:
+		_aircraft[kind].multimesh = _many(Models.in_the_sky("%s_%s" % ["bomber" if kind[1] else "fighter", "finnish" if kind[0] == "finns" else "soviet"]))
+		add_child(_aircraft[kind])
+	_bombs.multimesh = _many(Models.in_the_sky("bomb"))
+	add_child(_bombs)
 	for medium: bool in [false, true]:
 		for turret: bool in [false, true]:
 			for wreck: bool in [false, true]:
@@ -236,6 +251,13 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 		var trucks := war.trucks(side, around, PEOPLE_WITHIN)
 		_fill(_trucks[side].multimesh, trucks)
 		engines["truck"].append_array(_places(trucks))
+	var within := AIRCRAFT_WITHIN if in_first_person else AIRCRAFT_FROM_ABOVE
+	var highest := INF if in_first_person else BELOW_THE_CAMERA
+	for kind: Array in _aircraft:
+		var aircraft := war.aircraft(kind[0], kind[1], around, within, highest)
+		_fill(_aircraft[kind].multimesh, aircraft)
+		engines["plane"].append_array(_places(aircraft))
+	_fill(_bombs.multimesh, war.falling_bombs(around, within, highest))
 	_place(_bunkers.multimesh, war.bunker_transforms(false))
 	_place(_ruins.multimesh, war.bunker_transforms(true))
 	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))

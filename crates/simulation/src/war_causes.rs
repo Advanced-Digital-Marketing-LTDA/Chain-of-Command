@@ -246,13 +246,8 @@ impl War {
         self.trace.is_because(Thing::SovietShells, [id]);
     }
 
-    /// A shell has landed among the men.
-    pub(crate) fn shell_has_landed(&mut self, is_ours: bool) {
-        let shells = if is_ours {
-            Thing::GunsFired
-        } else {
-            Thing::SovietShells
-        };
+    /// A shell or a bomb has landed among the men. `shells` is why it was fired.
+    pub(crate) fn shell_has_landed(&mut self, shells: Thing) {
         for id in self.trace.why(shells) {
             self.trace.is_also_because(Thing::UnderFire, id);
         }
@@ -602,7 +597,7 @@ mod tests {
         assert_eq!((known, war.trace.len()), (0, 0), "nothing has changed");
         let fight = cause(&mut war, Thing::Fight(US));
         let shell = cause(&mut war, Thing::SovietShells);
-        war.shell_has_landed(false);
+        war.shell_has_landed(Thing::SovietShells);
         let men = war.battle.strength(1);
         let his = Role::Finn(1);
         let mut fighters = war.battle.fighters.iter_mut();
@@ -654,14 +649,14 @@ mod tests {
     }
 
     #[test]
-    fn our_own_shells_are_told_from_theirs() {
-        for is_ours in [true, false] {
+    fn shells_and_bombs_are_told_apart() {
+        let all = [Thing::GunsFired, Thing::SovietShells, Thing::BombsNear];
+        for landed in all {
             let mut war = war();
-            let ours = cause(&mut war, Thing::GunsFired);
-            let theirs = cause(&mut war, Thing::SovietShells);
-            war.shell_has_landed(is_ours);
-            let landed = if is_ours { ours } else { theirs };
-            assert_eq!(war.trace.why(Thing::UnderFire), [landed]);
+            let why = all.map(|thing| cause(&mut war, thing));
+            war.shell_has_landed(landed);
+            let which = all.iter().position(|thing| *thing == landed).unwrap();
+            assert_eq!(war.trace.why(Thing::UnderFire), [why[which]]);
         }
     }
 

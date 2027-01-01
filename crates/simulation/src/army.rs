@@ -229,6 +229,22 @@ impl Army {
         }
     }
 
+    pub fn knows_of_finns_at(&self, now: u64) -> impl Iterator<Item = Place> {
+        self.commander.knows_of_finns_at(now)
+    }
+
+    /// Crews write how many Finns they saw where they flew.
+    pub fn is_told_by_aircraft(
+        &mut self,
+        now: u64,
+        seen: &[(Point, usize)],
+        can_see: impl Fn(Point) -> bool,
+        random: &mut SeededRandom,
+    ) {
+        self.commander
+            .is_told(now, Sender::Radio, seen, can_see, random);
+    }
+
     /// The commander reads what has come in, and tells whoever waits what to do now.
     pub fn is_led(&mut self, now: u64, holders: &Holders, random: &mut SeededRandom) {
         self.commander.follows_the_front(holders);

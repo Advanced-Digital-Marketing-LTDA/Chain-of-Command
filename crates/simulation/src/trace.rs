@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::war::steps_in;
 use crate::{
-    Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority, Punishment,
-    RadioHelp, Reason, Side, SquadTask, Task, Victory,
+    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority,
+    Punishment, RadioHelp, Reason, Refusal, Side, SquadTask, Task, Victory,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -131,6 +131,15 @@ pub enum What {
     HousesBurn(Place),
     /// The general asks a coastal fort to fire at this place.
     AsksAFort(Place),
+    /// The general asks the air force for aircraft over a place, and it sends some or doesn't.
+    AsksForAircraft(AirMission, Place),
+    AircraftAreSent(AirMission, Place),
+    AircraftAreRefused(AirMission, Refusal),
+    /// Aircraft of this side drop their bombs, or see enemies.
+    AircraftBomb(Side, Place),
+    AircraftSpot(Side, Place),
+    /// Anti-aircraft guns shoot down an aircraft of this side.
+    ShootsDownAircraft(Side),
     /// Most of the division is at another of its lines, which is its front from now on.
     MovesTheFront(Line),
 
@@ -390,6 +399,13 @@ pub(crate) enum Thing {
     GunsSupplied(Who),
     /// Shells that have hit them where men fight one by one, until those losses are counted.
     Shelled(Who),
+    /// What has become of a request for aircraft over a place.
+    Aircraft(AirMission, Place),
+    /// The bombs of a flight, by its number, the last ones that hit the Finns, and those around the platoon
+    /// that is fought man by man.
+    Bombs(u32),
+    Bombed,
+    BombsNear,
     /// The last shells from the tanks of a group.
     TanksShell(usize),
     Depots,
