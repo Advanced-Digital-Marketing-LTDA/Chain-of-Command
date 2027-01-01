@@ -837,9 +837,19 @@ impl AirForce {
         // Divisions can change places with each other, so all of them go at once.
         let heirs: Vec<Option<usize>> = (0..self.corps.len()).map(heir).collect();
         for flight in &mut self.flights {
-            if let Some(heir) = flight.division.and_then(|it| heirs[it]) {
-                flight.division = Some(heir);
-            }
+            let Some(division) = flight.division else {
+                continue;
+            };
+            let Some(heir) = heirs[division] else {
+                continue;
+            };
+            flight.division = Some(heir);
+            // What they fly today counts for whoever has sent them.
+            let kind = flight.mission as usize;
+            let flown = &mut self.squadrons[division][kind].flown_today;
+            let stays = flight.aircraft.min(*flown);
+            *flown -= stays;
+            self.squadrons[heir][kind].flown_today += stays;
         }
         for mission in AirMission::ALL {
             let kind = mission as usize;
@@ -1676,11 +1686,11 @@ mod tests {
         }
 
         /// However many divisions change places at once, a flight stays with the corps that sent it, which still has
-        /// those aircraft. None appears or is gone.
+        /// those aircraft and has used them today. None appears or is gone.
         #[test]
         fn a_corps_keeps_its_flights_when_divisions_change_places(
-            seed: u64, asks in prop::collection::vec((0..6_usize, a_mission(), a_place()), 1..12),
-            from in prop::collection::vec(0..6_usize, 6),
+            seed: u64, asks in prop::collection::vec((0..Land::on_the_first_day().len(), a_mission(), a_place()), 1..12),
+            from in prop::collection::vec(0..Land::on_the_first_day().len(), Land::on_the_first_day().len()),
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
             let now = 11 * HOUR;
@@ -1695,7 +1705,8 @@ mod tests {
             let all = |force: &AirForce| AirMission::ALL.map(|mission| {
                 force.squadrons.iter().map(|it| it[mission as usize].left).sum::<usize>()
             });
-            let (before, had) = (sent_by(&force), all(&force));
+            let flown = |force: &AirForce| -> usize { force.squadrons.iter().flatten().map(|it| it.flown_today).sum() };
+            let (before, had, have_flown) = (sent_by(&force), all(&force), flown(&force));
             let above: Vec<_> = from.iter().map(|it| sectors[*it].roll.above.clone()).collect();
             for (sector, above) in sectors.iter_mut().zip(above) {
                 sector.roll.above = above;
@@ -1707,6 +1718,13 @@ mod tests {
                 prop_assert!(!is_still_there || after[&id] == corps);
             }
             prop_assert_eq!(all(&force), had);
+            prop_assert_eq!(flown(&force), have_flown);
+            for division in 0..force.corps.len() {
+                for mission in AirMission::ALL {
+                    let its = force.allies(division).map(|it| force.squadrons[it][mission as usize].flown_today);
+                    prop_assert!(its.sum::<usize>() >= force.in_the_air(division, mission));
+                }
+            }
             for fleet in fleets(&force, &sectors, now).values() {
                 prop_assert!(fleet.in_the_air <= fleet.left, "{fleet:?}");
             }
@@ -1858,7 +1876,11 @@ mod tests {
             meets_with(&mut desk, &mut force, now, &mut sectors);
             let thinks_for = |division: usize| is_automatic || !desk.commands(&sectors[division].roll);
             let guards = sent_by_a_corps(&force, AirMission::Fighters);
-            let should = bombed.filter(|it| thinks_for(*it) && ago < BOMBED_LATELY);
+            // A small corps has few, and none can fly on some days.
+            let has_fighters = |it: usize| {
+                force.fleet(&sectors[it].roll.above[0].leads, AirMission::Fighters, now).today > 0
+            };
+            let should = bombed.filter(|it| thinks_for(*it) && ago < BOMBED_LATELY && has_fighters(*it));
             prop_assert_eq!(guards.first().map(|it| (it.division, it.answer.at)), should.map(|it| (it, at)));
             let raids = sent_by_a_corps(&force, AirMission::Strike);
             let is_late = daylight_gone(sectors[0].land, now) >= GOES_FOR_THE_REAR_FROM;
