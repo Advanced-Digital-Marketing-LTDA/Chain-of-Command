@@ -133,6 +133,7 @@ var _written: Array[Rect2] = []
 
 func _init() -> void:
 	clip_contents = true
+	add_to_group(MapColors.MAPS)
 	_ground = GroundMap.new()
 	_ground.show_behind_parent = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -639,6 +640,12 @@ func _key_lines() -> Array[Dictionary]:
 	var lines: Array[Dictionary] = []
 	if _ground.is_the_isthmus():
 		lines = MapSigns.lines_of_the_ground(self)
+	else:
+		lines = MapSigns.lines_of_the_covers(self)
+		lines.append(MapSigns.cover(self, "Ice", MapColors.WATERS[2]))
+		for its: Array in [["River", "river", 4.0], ["Road", "road", 3.0]]:
+			lines.append(MapSigns.line(its[0], func(at: Vector2) -> void: draw_line(at - ASIDE, at + ASIDE, MapColors.of(its[1]), its[2])))
+		lines.append(MapSigns.line("Hill", func(at: Vector2) -> void: draw_arc(at, 9.0, 0.0, TAU, 24, GroundMap.CONTOUR, 1.5, true)))
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
 	if _lines:
