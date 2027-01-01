@@ -4,7 +4,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::air::{AirMission, Flak};
+use crate::air::{AirMission, Deeds, Flak};
 use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::automation::Automation;
@@ -82,7 +82,7 @@ const ON_THE_SPOT: f32 = 50.0;
 const TOGETHER: f32 = 500.0;
 /// A company doesn't write again about enemies this close to those it wrote about this recently,
 /// unless there are many more of them.
-const SAME_ENEMIES: f32 = 400.0;
+pub(crate) const SAME_ENEMIES: f32 = 400.0;
 const WROTE_WITHIN: u64 = steps_in(60 * 60);
 const MANY_MORE: usize = 2;
 /// Headquarters already knows of enemies that were reported this recently.
@@ -2198,17 +2198,25 @@ impl Sector {
     }
 
     /// What one piece of a shelling does to everyone around where it is aimed.
-    pub(crate) fn fall_on_everyone(&mut self, falling: Falling, fires: EventId) {
+    pub(crate) fn fall_on_everyone(&mut self, falling: Falling, fires: EventId) -> Deeds {
+        let mut deeds = Deeds::default();
         let lost = self
             .convoys
             .are_shelled(|at| falling.hits(at), &mut self.random);
+        for ((side, _), ..) in &lost {
+            deeds.to(*side).trucks += 1;
+        }
         self.trucks_are_lost(lost, &[fires]);
-        self.fall_on_the_finns(falling, fires);
-        self.fall_on_the_soviets(falling, fires);
+        let (finns, attackers) = self.fall_on_the_finns(falling, fires);
+        deeds.finns.men = finns;
+        deeds.soviets.men = attackers + self.fall_on_the_soviets(falling, fires);
+        deeds
     }
 
-    /// What one piece of a shelling does to the Finns around where it is aimed.
-    fn fall_on_the_finns(&mut self, falling: Falling, fires: EventId) {
+    /// What one piece of a shelling does to the Finns around where it is aimed, and to whoever fights them. Returns
+    /// how many of each fall.
+    fn fall_on_the_finns(&mut self, falling: Falling, fires: EventId) -> (usize, usize) {
+        let mut attackers = 0;
         let (shells, area) = (falling.shells, falling.area());
         let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
@@ -2227,7 +2235,7 @@ impl Sector {
                 let enemies = platoon.fight.as_ref().map(|fight| fight.group);
                 let enemies = enemies.map(|it| &self.army.groups[it]);
                 if let Some(group) = enemies.filter(|group| within(group.at)) {
-                    platoon.shell_its_enemies(chance(group), &mut self.random);
+                    attackers += platoon.shell_its_enemies(chance(group), &mut self.random);
                     hit.push((number, index));
                 }
             }
@@ -2241,6 +2249,7 @@ impl Sector {
                 self.guns.finns_hit += fallen;
             }
         }
+        let finns = fell.iter().map(|(_, fallen, _)| fallen).sum();
         for (which, fallen, had_the_radio) in fell {
             self.falls(which, fallen);
             self.platoon_fares(which, &[fires]);
@@ -2251,10 +2260,12 @@ impl Sector {
         for which in hit {
             self.trace.is_also_because(Thing::Fight(who(which)), fires);
         }
+        (finns, attackers)
     }
 
-    /// What one piece of a shelling does to the Soviets around where it is aimed.
-    fn fall_on_the_soviets(&mut self, falling: Falling, fires: EventId) {
+    /// What one piece of a shelling does to the Soviets around where it is aimed. Returns how many fall.
+    fn fall_on_the_soviets(&mut self, falling: Falling, fires: EventId) -> usize {
+        let mut all = 0;
         let (shells, area) = (falling.shells, falling.area());
         let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
@@ -2266,12 +2277,14 @@ impl Sector {
             let (chance, before) = (chance(group), group.men);
             let has_had_enough = group.is_shelled(chance, self.steps, &mut self.random);
             let fallen = before - group.men;
+            all += fallen;
             self.soviets_fall(index, fallen);
             self.group_fares(index, &[fires]);
             if has_had_enough {
                 self.goes_back_or_gives_up(index, &[fires]);
             }
         }
+        all
     }
 
     /// This was the last straw for a group.

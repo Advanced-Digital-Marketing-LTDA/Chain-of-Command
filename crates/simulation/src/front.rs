@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
+use crate::air::Deeds;
 use crate::battle::{PLATOON, SQUADS, can_be_a_man_of};
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::day::DAY;
@@ -1323,6 +1324,9 @@ impl Front {
         });
         let hit = self.war.hit_by_our_guns();
         self.sector.hits_by_hand(self.platoon, hit);
+        for (flight, hit) in self.war.hit_by_bombs() {
+            self.sector.sky.has_done(flight, Deeds::of_men(hit));
+        }
         self.men_arrive(&alerts);
         if let Some(parted) = self.war.parted() {
             self.parts_from_them(parted, &mut alerts);
@@ -1455,9 +1459,12 @@ impl Front {
             if let Some(at) = flight.lands_a_bomb(now) {
                 let is_ours = flight.side == Side::Finns;
                 if is_close {
-                    self.war.bomb_lands(self.site.spot(at), is_ours);
+                    self.war.bomb_lands(self.site.spot(at), is_ours, flight.id);
                 }
-                self.a_shell_lands_among_the_neighbours(at, is_ours, drops);
+                let hit = self.a_shell_lands_among_the_neighbours(at, is_ours, drops);
+                if is_ours {
+                    self.sector.sky.has_done(flight.id, Deeds::of_men(hit));
+                }
             }
         }
     }
@@ -3064,13 +3071,25 @@ mod tests {
             front.sector.sky.flights.clone_from(&flights);
             let craters = front.war.craters().len();
             let (mut alerts, mut fallen) = (Vec::new(), 0);
+            let (men, mut hit) = (front.war.battle().alive(), vec![[0; 2]; flights.len()]);
             for now in 2 * crate::war::HOUR..2 * crate::war::HOUR + 400 + crate::air::BOMBS_FALL_FOR {
                 front.sector.steps = now;
                 fallen += flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
                 front.is_bombed(&mut alerts);
                 front.war.fight(None, &mut Vec::new());
+                for (flight, [finns, soviets]) in front.war.hit_by_bombs() {
+                    let all = &mut hit[flight as usize];
+                    *all = [all[0] + finns, all[1] + soviets];
+                }
             }
             proptest::prop_assert!(fallen > 0);
+            // Each Finnish flight is told of its own hits, and nobody is told of Soviet ones.
+            let by_finns: usize = hit.iter().map(|it| it[0]).sum();
+            proptest::prop_assert!(by_finns <= men - front.war.battle().alive());
+            proptest::prop_assert_eq!(by_finns, front.war.hit_by_our_guns());
+            for (flight, hit) in flights.iter().zip(&hit) {
+                proptest::prop_assert!(flight.side == Side::Finns || *hit == [0, 0]);
+            }
             proptest::prop_assert_eq!(front.war.craters().len() - craters, fallen);
             proptest::prop_assert_eq!(alerts, vec![Alert::BombsFall; flights.len()]);
         }

@@ -24,8 +24,8 @@ use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{
-    AirMission, AirOrder, AirRequest, ArmyCommand, Automation, Fleet, General, Land, Roll, Sector,
-    SeededRandom, Side, StrategicPoint, Victory,
+    AirMission, AirOrder, AirReport, AirRequest, ArmyCommand, Automation, Fleet, General, Land,
+    Roll, Sector, SeededRandom, Side, StrategicPoint, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -449,9 +449,9 @@ impl WholeFront {
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
             self.air_force
+                .bombs_cut(self.next_meeting, &mut self.railways);
+            self.air_force
                 .goes_on(self.next_meeting, &mut sectors, &mut self.desk);
-            self.railways
-                .are_bombed(&self.air_force.craters(self.next_meeting));
             self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
@@ -494,6 +494,11 @@ impl WholeFront {
     /// What every corps has decided about aircraft since midnight, the last one at the end.
     pub fn air_orders(&self) -> &[AirOrder] {
         self.air_force.orders()
+    }
+
+    /// What came of the Finnish Air Missions that ended in the last day, the last one at the end.
+    pub fn air_reports(&self) -> &[AirReport] {
+        self.air_force.reports()
     }
 
     /// Who held each Strategic Point of this Sector when they last met.
@@ -738,7 +743,7 @@ mod tests {
                 change(&front, number, |sector| sector.steps = now);
             }
             for _ in 0..bombers {
-                front.air_force.have_just_bombed(track.into(), now);
+                front.air_force.have_just_bombed(Side::Finns, track.into(), now);
             }
             let craters = front.air_force.craters(now);
             let hits = craters.iter().any(|at| {
@@ -751,6 +756,12 @@ mod tests {
                 front.railways.cuts(it).any(|(_, by)| by == crate::Cut::Bombs)
             });
             prop_assert!(!craters.is_empty() && (!hits || is_cut));
+            // Once they have landed, the reports tell of every cut.
+            front.air_force.have_landed(now + HOUR);
+            let told = front.air_reports().iter().filter_map(|it| it.told.as_ref());
+            let told: usize = told.map(|it| it.deeds.finns.cuts + it.deeds.soviets.cuts).sum();
+            let cuts = sides.into_iter().flat_map(|it| front.railways.cuts(it));
+            prop_assert_eq!(told, cuts.filter(|(_, by)| *by == crate::Cut::Bombs).count());
         }
 
         /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.

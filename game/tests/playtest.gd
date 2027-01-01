@@ -131,6 +131,8 @@ func check_the_sky(screen: CanvasLayer, tab: VBoxContainer, corps: Array, points
 			check(row in part, "the %s has its %s counted" % [name, fleet.mission])
 		for mission: Dictionary in war.air_missions().filter(func(one: Dictionary) -> bool: return one.corps == name):
 			check(WarText.air_mission(mission, points) in part, "and the player reads what they do")
+		for report: Dictionary in war.air_reports().filter(func(one: Dictionary) -> bool: return one.corps == name).slice(0, AirReports.NEWEST):
+			check(WarText.air_report(report) in part, "and what came of it")
 
 
 func check(held: bool, what: String) -> void:

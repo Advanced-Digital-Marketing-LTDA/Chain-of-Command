@@ -19,6 +19,7 @@ var _war: WarSession
 var _fleets: VBoxContainer
 var _requests: VBoxContainer
 var _flights: VBoxContainer
+var _reports := AirReports.new()
 var _orders: VBoxContainer
 ## The last decision, where the player has just pressed a button.
 var _last := Ui.paragraph("", 0.0, &"SmallLabel")
@@ -29,6 +30,7 @@ var _shown := {}
 func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> void:
 	_requests = Ui.section(tab, "Divisions ask for")
 	_flights = Ui.section(tab, "Air Missions now")
+	Ui.section(tab, "Back from Air Missions").add_child(_reports)
 	_fleets = Ui.section(tab, "Aircraft of the corps")
 	_orders = Ui.section(tab, "Decided today")
 	bottom.add_child(_last)
@@ -60,7 +62,7 @@ func begin(war: WarSession) -> void:
 	_shown = {}
 
 
-## When each request that waits for an answer was made, the oldest first.
+## When each request that waits for an answer was made, and when each Air Mission on the list ended.
 func show_war(corps: Dictionary) -> Array:
 	var air := _war.corps_air()
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
@@ -70,9 +72,9 @@ func show_war(corps: Dictionary) -> Array:
 		_show_the_flights(air, corps.points)
 		_show_the_fleets(air.fleets)
 		_show_the_orders(air.orders, corps.points)
+		_reports.show_reports(air.reports, corps.points)
 	var times: Array = air.requests.map(func(request: Dictionary) -> int: return request.asked_at)
-	times.sort()
-	return times
+	return times + air.reports.map(func(report: Dictionary) -> int: return report.ended_at)
 
 
 func _show_the_requests(requests: Array, points: Array) -> void:

@@ -32,6 +32,16 @@ Andrew's decisions of 1 January 2027:
 - **On the map,** a mission on its way has an orange ring with the time of arrival.
 - **The player's men hear and see them,** from above and in first person, and see the bombs fall.
 
+## Reports
+
+When a flight has landed, its crews tell what they did. The report stays in the Air tab for a day, for the Corps General, the Division General and the General of the Army.
+
+- **Bombers:** how many Soviets were hit, how much of their supplies was destroyed and how many trucks or columns of sleds, where a railway was cut, and whether houses burn. Hits on Finns are told too, and so is that the bombs hit nothing.
+- **Fighters:** whether they met Soviet aircraft, and how many they shot down
+- **Everyone:** how many Soviets they saw, in how many places, and how many of them were shot down. If nobody came back, nobody knows what they did.
+
+Three bombers that hit a supply depot destroy about 4% of what lies there, one to three tons in the first days. Over a group of men in the open they hit 10 to 30, and over dug-in ones about 3.
+
 ## What aircraft do
 
 - **Bombs** hit everyone who is there, on both sides, like shells of the same weight. They set fire to houses.
@@ -96,4 +106,5 @@ Andrew hasn't confirmed these.
 - How close a bomb has to land to cut a railway or destroy supplies
 - The aircraft that were under repair count as the others do
 - That two in five Soviet flights go for the line, and that they fly four times as often where the main attack is as where nobody attacks
+- That the crews' reports of hits are exact, that the numbers of those they saw are estimates, and that a report comes when they land and doesn't slow time
 - When an AI general asks: for bombers once it knows of 150 Soviets in one place, at least 800 m from its own men

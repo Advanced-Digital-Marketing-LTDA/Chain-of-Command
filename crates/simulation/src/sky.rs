@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::air::{AirAnswer, AirMission, Asked, BOMBS_REACH, Emplacement, Flak, Flight};
+use crate::air::{AirAnswer, AirMission, Asked, BOMBS_REACH, Deeds, Emplacement, Flak, Flight};
 use crate::causes::at;
 use crate::day::{DAY, HOUR};
 use crate::sector::{Falling, LOOKS_EVERY, is_known};
@@ -30,6 +30,8 @@ pub(crate) struct Sky {
     pub flights: Vec<Flight>,
     /// Who was shot down here since the Sectors last met: how many aircraft of which flight.
     pub shot_down: Vec<(u32, usize)>,
+    /// What the Finnish flights in the air have done here so far, by their numbers.
+    deeds: Vec<(u32, Deeds)>,
     /// Enemies whom the crews have seen in the last hour.
     seen: Vec<Sighting>,
     pub flak: Vec<Flak>,
@@ -45,10 +47,32 @@ impl Sky {
             has_an_answer: false,
             flights: Vec::new(),
             shot_down: Vec::new(),
+            deeds: Vec::new(),
             seen: Vec::new(),
             flak,
             bombed: None,
         }
+    }
+
+    /// These are in the air now, and whatever others have done was told.
+    pub fn knows_of(&mut self, flights: &[Flight]) {
+        self.flights.clear();
+        self.flights.extend(flights);
+        let is_flying = |id: u32| flights.iter().any(|it| it.id == id);
+        self.deeds.retain(|(id, _)| is_flying(*id));
+    }
+
+    /// The Finnish flight with this number has done this too.
+    pub fn has_done(&mut self, flight: u32, deeds: Deeds) {
+        match self.deeds.iter_mut().find(|(id, _)| *id == flight) {
+            Some((_, before)) => before.add(deeds),
+            None => self.deeds.push((flight, deeds)),
+        }
+    }
+
+    pub fn deeds_of(&self, flight: u32) -> Deeds {
+        let its = self.deeds.iter().find(|(id, _)| *id == flight);
+        its.map_or_else(Deeds::default, |(_, deeds)| deeds.clone())
     }
 
     /// Whether a crew has just seen enemies.
@@ -259,32 +283,40 @@ impl Sector {
             shells: flight.bombs() / pieces as f32,
             is_ours: flight.side == Side::Finns,
         };
-        self.fall_on_everyone(bombs, drops);
+        let mut deeds = self.fall_on_everyone(bombs, drops);
         if self.steps - flight.arrives_at() < UnitBattle::PIECE {
-            self.shells_set_fire_to(middle, BOMBS_REACH, drops);
-            self.depots_are_bombed(middle, flight.whole_bombs(), drops);
+            deeds.burns = self.shells_set_fire_to(middle, BOMBS_REACH, drops);
+            deeds.add(self.depots_are_bombed(middle, flight.whole_bombs(), drops));
             self.trace
                 .is_because(Thing::Bombed(flight.side.other()), [drops]);
             if flight.side == Side::Soviets {
                 self.sky.bombed = Some((flight.target, self.steps));
             }
         }
+        if flight.side == Side::Finns {
+            self.sky.has_done(flight.id, deeds);
+        }
     }
 
     /// Headquarters hears of every enemy that a crew sees, and of every platoon.
     fn finns_look_down(&mut self, flight: Flight, from: Point) {
         let land = self.land;
+        let mut deeds = Deeds::default();
         for seen in self.bodies(|group| is_seen_from(land, from, group.at)) {
-            if self.sky.seen.iter().any(|before| is_known(seen, *before)) {
+            let mut known = self.sky.seen.iter();
+            if let Some(known) = known.find(|before| is_known(seen, **before)) {
+                deeds.sees(*known);
                 continue;
             }
             let seen = self.estimate(seen, 1.0);
             self.sky.seen.push(seen);
+            deeds.sees(seen);
             let because = self.why_it_flies(flight);
             let what = What::AircraftSpot(Side::Finns, seen.at);
             let id = self.happens(Who::General, what, because);
             self.trace.is_because(at(seen.at), [id]);
         }
+        self.sky.has_done(flight.id, deeds);
         for unit in 0..self.units.len() {
             for index in 0..PLATOONS {
                 let platoon = &self.units[unit].platoons[index];
@@ -431,6 +463,10 @@ mod tests {
             let fallen = before.0[0].0 - after.0[0].0;
             prop_assert_eq!(sector.hit_by_our_guns(), if is_ours { fallen } else { 0 });
             prop_assert_eq!(sector.sky.bombed.is_some(), !is_ours);
+            // Only Finnish crews tell, and they tell what happened.
+            let deeds = sector.sky.deeds_of(flight.id);
+            let told = (deeds.finns.men, deeds.soviets.men);
+            prop_assert_eq!(told, if is_ours { (fallen, before.1 - after.1) } else { (0, 0) });
         }
 
         /// Headquarters knows of whoever a Finnish crew flies over, friend or enemy. The farther away
@@ -455,6 +491,14 @@ mod tests {
             prop_assert_eq!(known_by_aircraft(&sector), usize::from(sees(soviets)));
             prop_assert_eq!(sector.known_enemies().len() > known, sees(soviets));
             prop_assert_eq!(sector.sky.seen_just_now(NOON), sees(soviets));
+            // Whoever flies over them later tells of them too, though they are no news any more.
+            let later = Flight { id: flight.id + 1, ..flight };
+            sector.sky.flights.push(later);
+            sector.aircraft_go_on();
+            for its in [flight, later] {
+                prop_assert_eq!(sector.sky.deeds_of(its.id).seen.len(), usize::from(sees(soviets)));
+            }
+            sector.sky.flights.pop();
             let believed = sector.units[0].believed_at(NOON).platoons[0];
             prop_assert_eq!(believed == Some(finns.into()), sees(finns));
             for it in [finns, soviets] {

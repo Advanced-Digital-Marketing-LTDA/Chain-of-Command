@@ -208,6 +208,7 @@ func _check_the_aircraft() -> void:
 		check(reads(WarText.air_order(order, war.corps().points)), "the player reads what was decided")
 		for flight: Dictionary in flights:
 			check(reads(WarText.air_mission(flight, war.corps().points)), "the player sees what they do")
+	await _check_the_reports()
 	await _check_an_answer()
 	var was_automatic := war.is_air_automatic()
 	var everyone := war.leaders()
@@ -216,6 +217,17 @@ func _check_the_aircraft() -> void:
 	await press_key(KEY_U)
 	await release_key(KEY_U)
 	check(war.is_air_automatic() == was_automatic, "and not any more")
+
+
+## Once aircraft are back, the player reads what each of their Air Missions did.
+func _check_the_reports() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.corps_air().reports.is_empty())
+	war.set_paused(true)
+	await frames(2)
+	var reports: Array = war.corps_air().reports
+	for report: Dictionary in reports.slice(0, AirReports.NEWEST):
+		check(reads(WarText.air_report_title(report, war.corps().points)) and reads(WarText.air_report(report)), "the player reads what the %s did" % report.mission)
 
 
 ## A division that has asked gets what the player says.

@@ -300,8 +300,8 @@ impl Sector {
         self.bunkers_are_built();
     }
 
-    /// Shells land among houses here, and some catch fire.
-    pub(crate) fn shells_set_fire_to(&mut self, at: Point, within: f32, because: EventId) {
+    /// Shells land among houses here, and some catch fire. Returns whether any did.
+    pub(crate) fn shells_set_fire_to(&mut self, at: Point, within: f32, because: EventId) -> bool {
         let (land, now) = (self.land, self.steps);
         let is_there = |square: &(i32, i32)| has_houses(land, *square);
         let squares: Vec<_> = squares_within(at, within).filter(is_there).collect();
@@ -314,6 +314,7 @@ impl Sector {
         if burns {
             self.happens(Who::General, What::HousesBurn(at.into()), [because]);
         }
+        burns
     }
 
     /// The general orders whoever is there to burn a village, so that the enemy finds no houses.

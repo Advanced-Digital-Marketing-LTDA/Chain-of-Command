@@ -8,20 +8,28 @@ const COUNTS: Dictionary[String, String] = {"Left": "left", "In the air": "in_th
 
 var _tab: VBoxContainer
 var _shown := []
+## What came of the Air Missions of each corps, by its name. They stay when everything else is made anew.
+var _reports: Dictionary[String, AirReports] = {}
 
 
 func _init(tab: VBoxContainer) -> void:
 	_tab = tab
 
 
-## The names of the corps, and the Strategic Points that places are named by.
-func show_war(war: WarSession, corps: Array, points: Array) -> void:
+## The names of the corps, and the Strategic Points that places are named by. Returns when each Air Mission for the
+## player's own division ended.
+func show_war(war: WarSession, corps: Array, points: Array) -> Array:
+	var reports := war.air_reports()
+	var own := reports.filter(func(report: Dictionary) -> bool: return report.is_for_the_player)
+	var times := own.map(func(report: Dictionary) -> int: return report.ended_at)
 	var missions := war.air_missions()
 	var fleets := corps.map(func(its: String) -> Array: return war.aircraft_of(its))
-	var all := [corps, missions, fleets]
+	var all := [corps, missions, fleets, reports]
 	if all == _shown:
-		return
+		return times
 	_shown = all
+	for list: AirReports in _reports.values():
+		list.get_parent().remove_child(list)
 	Ui.clear(_tab)
 	for number in corps.size():
 		var stack := Ui.section(_tab, corps[number])
@@ -31,6 +39,13 @@ func show_war(war: WarSession, corps: Array, points: Array) -> void:
 			stack.add_child(Ui.paragraph(WarText.air_mission(mission, points), Desk.TEXT_WIDTH))
 		if its.is_empty():
 			stack.add_child(Ui.label("No Air Missions now.", &"QuietLabel"))
+		stack.add_child(Ui.label("Back from Air Missions", &"SmallLabel"))
+		if corps[number] not in _reports:
+			_reports[corps[number]] = AirReports.new()
+		var list := _reports[corps[number]]
+		stack.add_child(list)
+		list.show_reports(reports.filter(func(report: Dictionary) -> bool: return report.corps == corps[number]), points)
+	return times
 
 
 static func make_a_table(fleets: Array) -> GridContainer:

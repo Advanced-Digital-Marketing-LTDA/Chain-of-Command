@@ -613,7 +613,7 @@ func _show_the_defenses() -> void:
 		_air.text = WarText.air_answer(answers[-1])
 	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
-	_air_overview.show_war(_war, [_war.own_corps()], _war.strategic_points())
+	_desk.count_the_arrivals(Desk.AIR, _air_overview.show_war(_war, [_war.own_corps()], _war.strategic_points()))
 	for fleet: Dictionary in _war.air_support():
 		_offer_aircraft(fleet)
 	var relief := _war.relief()

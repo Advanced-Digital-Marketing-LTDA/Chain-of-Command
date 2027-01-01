@@ -886,11 +886,14 @@ impl Front {
         at: Point,
         is_ours: bool,
         fires: EventId,
-    ) {
+    ) -> [usize; 2] {
+        let mut hit = [0; 2];
         for it in &mut self.neighbours {
-            let before = it.battle.alive();
+            let (before, soviets) = (it.battle.alive(), it.battle.soviet_losses());
             it.battle.shell_lands(it.site.spot(at), &mut self.random);
             let fallen = before - it.battle.alive();
+            hit[0] += fallen;
+            hit[1] += it.battle.soviet_losses() - soviets;
             if is_ours {
                 self.sector.hits_by_hand(it.platoon, fallen);
             }
@@ -899,6 +902,7 @@ impl Front {
                 self.sector.trace.is_also_because(shelled, fires);
             }
         }
+        hit
     }
 
     /// The nearest ground with a fight on it.
@@ -1592,11 +1596,13 @@ mod tests {
             fort: None,
         };
         let fires = front.sector.guns_fire(mission);
+        let mut told = 0;
         for man in 0..10 {
             let at = its_man(&front, man);
-            front.a_shell_lands_among_the_neighbours(at, true, fires);
+            told += front.a_shell_lands_among_the_neighbours(at, true, fires)[0];
         }
         let fallen = men - front.neighbours[0].battle.alive();
+        assert_eq!(told, fallen);
         assert!(fallen > 0);
         let hit = front.sector.units()[platoon.0].hit_by_our_guns;
         assert_eq!(hit - before, fallen);

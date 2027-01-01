@@ -156,8 +156,9 @@ pub struct War {
     leader_fell_at: Option<u64>,
     /// Where a shell of the Finnish guns lands on this step.
     our_shell: Option<Spot>,
-    /// The same for the bombs of every flight, and whether they are Finnish.
-    bombs: Vec<(Spot, bool)>,
+    /// The same for the bombs of every flight, whether they are Finnish, and the number of the flight.
+    bombs: Vec<(Spot, bool, u32)>,
+    hit_by_bombs: Vec<(u32, [usize; 2])>,
     hit_by_our_guns: usize,
     /// Whether Headquarters has caught the Platoon Leader in a lie. It then sends no more help.
     caught_lying: bool,
@@ -403,6 +404,7 @@ impl War {
             leader_fell_at: None,
             our_shell: None,
             bombs: Vec::new(),
+            hit_by_bombs: Vec::new(),
             hit_by_our_guns: 0,
             caught_lying: false,
             ending: None,
@@ -494,8 +496,14 @@ impl War {
         self.our_shell = Some(spot);
     }
 
-    pub(crate) fn bomb_lands(&mut self, spot: Spot, is_ours: bool) {
-        self.bombs.push((spot, is_ours));
+    /// A bomb of the flight with this number.
+    pub(crate) fn bomb_lands(&mut self, spot: Spot, is_ours: bool, flight: u32) {
+        self.bombs.push((spot, is_ours, flight));
+    }
+
+    /// How many Finns and Soviets each Finnish bomb has hit since this was last asked, with the number of its flight.
+    pub(crate) fn hit_by_bombs(&mut self) -> Vec<(u32, [usize; 2])> {
+        std::mem::take(&mut self.hit_by_bombs)
     }
 
     /// How many of the platoon the Finnish guns have hit since this was last asked.
@@ -1311,21 +1319,26 @@ impl War {
             self.shelling.is_joined_by(now, spot, &mut self.random);
         }
         let shells = [
-            (shell, false, Thing::SovietShells),
-            (ours, true, Thing::GunsFired),
+            (shell, false, Thing::SovietShells, None),
+            (ours, true, Thing::GunsFired, None),
         ];
         let shells = shells
             .into_iter()
-            .filter_map(|(spot, is_ours, whose)| Some((spot?, is_ours, whose)));
+            .filter_map(|(spot, is_ours, whose, flight)| Some((spot?, is_ours, whose, flight)));
         let bombs = bombs
             .into_iter()
-            .map(|(spot, is_ours)| (spot, is_ours, Thing::BombsNear));
-        for (spot, is_ours, whose) in shells.chain(bombs) {
-            let before = self.battle.alive();
+            .map(|(spot, is_ours, flight)| (spot, is_ours, Thing::BombsNear, Some(flight)));
+        for (spot, is_ours, whose, flight) in shells.chain(bombs) {
+            let (before, soviets) = (self.battle.alive(), self.battle.soviet_losses());
             events.extend(self.battle.shell_lands(spot, &mut self.random));
             self.shell_has_landed(whose);
             if is_ours {
-                self.hit_by_our_guns += before - self.battle.alive();
+                let hit = before - self.battle.alive();
+                self.hit_by_our_guns += hit;
+                if let Some(flight) = flight {
+                    let soviets = self.battle.soviet_losses() - soviets;
+                    self.hit_by_bombs.push((flight, [hit, soviets]));
+                }
             }
             if self.links.shell_lands(spot) {
                 self.dispatches.wire_is_cut(now);

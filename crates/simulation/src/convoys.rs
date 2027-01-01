@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::air::{BOMBS_REACH, DESTROYS_WITHIN};
+use crate::air::{BOMBS_REACH, DESTROYS_WITHIN, Deeds};
 use crate::battle::PLATOON;
 use crate::day::{DAY, HOUR};
 use crate::points::{Holders, TAKEN_WITHIN};
@@ -902,7 +902,13 @@ impl Sector {
     }
 
     /// So many bombs fall around this place, and each destroys what lies close to it.
-    pub(crate) fn depots_are_bombed(&mut self, middle: Point, bombs: usize, drops: EventId) {
+    pub(crate) fn depots_are_bombed(
+        &mut self,
+        middle: Point,
+        bombs: usize,
+        drops: EventId,
+    ) -> Deeds {
+        let mut deeds = Deeds::default();
         let spared = 1.0 - (DESTROYS_WITHIN / BOMBS_REACH).powi(2);
         let destroyed = 1.0 - spared.powi(bombs as i32);
         for index in 0..self.convoys.depots.len() {
@@ -914,9 +920,11 @@ impl Sector {
             depot.goods -= goods;
             let (side, at) = (depot.side, depot.at);
             self.convoys.books[number(side)].lost += goods;
+            deeds.to(side).goods += goods.weight();
             let what = What::DepotIsBombed(side, at.into());
             self.happens(Self::staff_of(side), what, [drops]);
         }
+        deeds
     }
 
     /// One piece of the battle for every truck.
@@ -1711,7 +1719,15 @@ mod tests {
             let after = |bombs| {
                 let mut sector = whole.clone();
                 let drops = sector.decides(Who::Above(0), What::Begins);
-                sector.depots_are_bombed(middle, bombs, drops);
+                let deeds = sector.depots_are_bombed(middle, bombs, drops);
+                for side in [Side::Finns, Side::Soviets] {
+                    let all = |sector: &Sector| -> f32 {
+                        let its = sector.convoys.depots.iter().filter(|it| it.side == side);
+                        its.map(|it| it.goods.weight()).sum()
+                    };
+                    let (had, gone) = (all(&whole), all(&whole) - all(&sector));
+                    assert!((deeds.clone().to(side).goods - gone).abs() <= had * 1e-4, "{deeds:?}");
+                }
                 sector
             };
             let (few, many) = (after(bombs), after(bombs + more));

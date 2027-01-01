@@ -566,11 +566,11 @@ impl Railways {
         self.holders[Network::get().sections[section].nearest_end(metres)]
     }
 
-    /// Cuts a track, unless it is cut there already.
-    fn is_cut_at(&mut self, on: (usize, f32), by: Cut) {
+    /// Cuts a track, unless it is cut there already. Returns whether that is new.
+    fn is_cut_at(&mut self, on: (usize, f32), by: Cut) -> bool {
         let (section, metres) = on;
         let at = point_on(&Network::get().sections[section].way, metres);
-        self.breaks(at, Some(on), false, self.holder_on(on), by);
+        self.breaks(at, Some(on), false, self.holder_on(on), by)
     }
 
     /// Cuts a road that this side holds, and with it the lorries' way that goes there.
@@ -580,12 +580,19 @@ impl Railways {
         self.breaks(at, on, true, side, Cut::Raiders);
     }
 
-    fn breaks(&mut self, at: Point, on: Option<(usize, f32)>, is_road: bool, side: Side, by: Cut) {
+    fn breaks(
+        &mut self,
+        at: Point,
+        on: Option<(usize, f32)>,
+        is_road: bool,
+        side: Side,
+        by: Cut,
+    ) -> bool {
         let section = |on: Option<(usize, f32)>| on.map(|(section, _)| section);
         let is_same =
             |it: &Broken| section(it.on) == section(on) && it.at.is_within(CUTS_APART, at);
         if self.broken.iter().any(is_same) {
-            return;
+            return false;
         }
         self.broken.push(Broken {
             number: self.next_number,
@@ -598,6 +605,7 @@ impl Railways {
         });
         self.next_number += 1;
         self.has_changed = true;
+        true
     }
 
     fn lines_are_attacked(&mut self, now: u64, sectors: &mut [&mut Sector], everyone: &Everyone) {
@@ -639,13 +647,18 @@ impl Railways {
         }
     }
 
-    /// Bombs have landed at these places, and cut every track that they hit.
-    pub(crate) fn are_bombed(&mut self, craters: &[Point]) {
+    /// Bombs have landed at these places, and cut every track that they hit. Returns whose was cut, once for each
+    /// new cut.
+    pub(crate) fn are_bombed(&mut self, craters: &[Point]) -> Vec<Side> {
+        let mut cut = Vec::new();
         for at in craters {
-            if let Some(on) = Network::get().track_near(*at, CUTS_WITHIN) {
-                self.is_cut_at(on, Cut::Bombs);
+            if let Some(on) = Network::get().track_near(*at, CUTS_WITHIN)
+                && self.is_cut_at(on, Cut::Bombs)
+            {
+                cut.push(self.holder_on(on));
             }
         }
+        cut
     }
 
     /// The long guns of the Soviets fire at a track of the Finns that they reach, if they have the shells.
@@ -1458,10 +1471,13 @@ mod tests {
             let on = point_on(&track.way, track.long * part);
             let lands = Point { east: on.east + east, north: on.north + north };
             let is_hit = Network::get().track_near(lands, CUTS_WITHIN).is_some();
-            rails.are_bombed(&[]);
+            prop_assert!(rails.are_bombed(&[]).is_empty());
             prop_assert!(rails.broken.is_empty());
-            rails.are_bombed(&[lands]);
+            let cut = rails.are_bombed(&[lands, lands]);
             prop_assert_eq!(rails.broken.len(), usize::from(is_hit));
+            // Whoever holds it is told of the cut, and of no second one at the same place.
+            let whose: Vec<Side> = rails.broken.iter().map(|it| it.side).collect();
+            prop_assert_eq!(cut, whose);
             prop_assert!(rails.broken.iter().all(|it| it.by == Cut::Bombs && it.at.distance(lands) <= CUTS_WITHIN + 1.0));
             rails.are_bombed(&[on]);
             prop_assert!(!rails.broken.is_empty());

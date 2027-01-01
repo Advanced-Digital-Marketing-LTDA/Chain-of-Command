@@ -1040,6 +1040,7 @@ Each of them is stored like the player's Sector and has a trace of its own. What
 - `sector.beyond.finns`
 - `sector.beyond.soviets`
 - `sector.sky.bombed`
+- `sector.sky.deeds`
 - `sector.sky.flak`
 - `sector.sky.flights`
 - `sector.sky.has_an_answer`

@@ -4,8 +4,8 @@ use std::f32::consts::PI;
 
 use godot::prelude::*;
 use simulation::{
-    AirAnswer, AirMission, CorpsCommand, Flight, Point, Railways, Refusal, Roll, SectorCommand,
-    Side, Site,
+    AirAnswer, AirMission, AirReport, CorpsCommand, CrewsTell, Deeds, Flight, Point, Railways,
+    Refusal, Roll, SectorCommand, Side, Site, Toll,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -59,6 +59,35 @@ fn formation(flight: &Flight, at: Point, ahead: Point) -> impl Iterator<Item = P
             north: at.north + ahead.north * back - ahead.east * aside,
         }
     })
+}
+
+fn describe_toll(toll: &Toll) -> VarDictionary {
+    vdict! {
+        "men" => count(toll.men),
+        "trucks" => count(toll.trucks),
+        "goods" => toll.goods,
+        "cuts" => count(toll.cuts),
+    }
+}
+
+/// What the crews tell: what they have hit on both sides, whom they saw, and how they fought.
+fn describe_told(told: &CrewsTell) -> VarDictionary {
+    let Deeds {
+        finns,
+        soviets,
+        burns,
+        seen,
+    } = &told.deeds;
+    vdict! {
+        "finns" => &describe_toll(finns),
+        "soviets" => &describe_toll(soviets),
+        "burns" => *burns,
+        "places" => count(seen.len()),
+        "men" => count(seen.iter().map(|it| it.men).sum()),
+        "tanks" => count(seen.iter().map(|it| it.tanks).sum()),
+        "has_fought" => told.has_fought,
+        "shot_down" => count(told.shot_down),
+    }
 }
 
 #[godot_api(secondary)]
@@ -139,6 +168,7 @@ impl WarSession {
             "requests" => &requests.collect::<Array<VarDictionary>>(),
             "flights" => &flights,
             "sent" => &sent.collect::<Array<VarDictionary>>(),
+            "reports" => &self.describe_air_reports(|roll| desk.commands(roll)),
             "orders" => &orders.take(NEWEST).collect::<Array<VarDictionary>>(),
         }
     }
@@ -148,6 +178,13 @@ impl WarSession {
     #[func]
     fn air_missions(&self) -> Array<VarDictionary> {
         self.describe_flights(|_| true)
+    }
+
+    /// What came of every Finnish Air Mission that ended in the last day, the last one first, for the generals who
+    /// don't decide about them.
+    #[func]
+    fn air_reports(&self) -> Array<VarDictionary> {
+        self.describe_air_reports(|_| true)
     }
 
     /// The name of the corps that the player's division is under, or of the army if it is straight under that.
@@ -313,6 +350,31 @@ impl WarSession {
             })
         });
         flights.collect()
+    }
+
+    /// What came of the Air Missions for these divisions, the last one first. `told` is empty if nobody came back.
+    fn describe_air_reports(&self, whose: impl Fn(&Roll) -> bool) -> Array<VarDictionary> {
+        let front = self.session.front();
+        let Some(others) = front.other_sectors() else {
+            return Array::new();
+        };
+        let (rolls, own) = (front.rolls(), others.own());
+        let reports = others.air_reports().iter().rev();
+        let reports = reports.filter(|it| whose(&rolls[it.division]));
+        let describe = |it: &AirReport| {
+            let roll = &rolls[it.division];
+            vdict! {
+                "corps" => roll.above.first().map_or("", |it| it.leads.as_str()),
+                "is_for_the_player" => own == Some(it.division),
+                "mission" => mission_name(it.mission),
+                "at" => vector(it.at),
+                "ended_at" => self.time_at(it.ended_at),
+                "sent" => count(it.sent),
+                "came_back" => count(it.came_back),
+                "told" => &it.told.as_ref().map(describe_told).unwrap_or_default(),
+            }
+        };
+        reports.map(describe).collect()
     }
 
     fn describe_fleets(&self, corps: &str) -> Array<VarDictionary> {

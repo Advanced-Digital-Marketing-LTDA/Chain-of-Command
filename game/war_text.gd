@@ -359,6 +359,61 @@ static func air_mission(flight: Dictionary, points: Array) -> String:
 	return "%d %s, %s: %s." % [flight.aircraft, AIRCRAFT[flight.mission], near(flight.at, points), phase]
 
 
+## Which Air Mission a report is about.
+static func air_report_title(report: Dictionary, points: Array) -> String:
+	return "%d %s, %s, over at %s" % [report.sent, AIRCRAFT[report.mission], near(report.at, points), clock(report.ended_at)]
+
+
+## What came of an Air Mission, as `WarSession.air_reports()` describes it.
+static func air_report(report: Dictionary) -> String:
+	if report.came_back == 0:
+		return "Nobody came back, so what they did is unknown."
+	var told: Dictionary = report.told
+	var lines: Array[String] = []
+	if report.mission == "strike":
+		lines.append(_bombs_did(told))
+	if told.has_fought:
+		lines.append("They met Soviet aircraft and shot down %s." % (str(told.shot_down) if told.shot_down else "none"))
+	elif report.mission == "fighters":
+		lines.append("They met no Soviet aircraft.")
+	if told.places:
+		var tanks := " and %d tanks" % told.tanks if told.tanks else ""
+		lines.append("They saw about %d Soviets%s in %d %s." % [told.men, tanks, told.places, "place" if told.places == 1 else "places"])
+	elif report.mission == "reconnaissance":
+		lines.append("They saw no Soviets.")
+	var lost: int = report.sent - report.came_back
+	lines.append("%d of %d were shot down." % [lost, report.sent] if lost else "All came back.")
+	return " ".join(lines)
+
+
+static func _bombs_did(told: Dictionary) -> String:
+	var hit := _toll(told.soviets, "Soviets")
+	if told.burns:
+		hit.append("houses set on fire")
+	var own := _toll(told.finns, "Finns")
+	if hit.is_empty() and own.is_empty():
+		return "Their bombs hit nothing."
+	var text := "Bombs: %s." % ", ".join(hit) if hit else "Their bombs hit no Soviets."
+	return text + (" On our own side: %s." % ", ".join(own) if own else "")
+
+
+static func _toll(toll: Dictionary, who: String) -> Array[String]:
+	var all: Array[String] = []
+	if toll.men:
+		all.append("%d %s hit" % [toll.men, who])
+	if toll.goods >= 1.0:
+		all.append("%s of supplies destroyed" % _weight(toll.goods))
+	if toll.trucks:
+		all.append("%d %s destroyed" % [toll.trucks, "truck or sled column" if toll.trucks == 1 else "trucks or sled columns"])
+	if toll.cuts:
+		all.append("railway cut" if toll.cuts == 1 else "railway cut in %d places" % toll.cuts)
+	return all
+
+
+static func _weight(kg: float) -> String:
+	return "%d kg" % kg if kg < 100 else "%.1f t" % (kg / 1000.0)
+
+
 ## The words on the button of an Air Mission.
 static func aircraft_left(fleet: Dictionary) -> String:
 	return "%s, %d left" % [AIR_MISSIONS[fleet.mission], fleet.left]
@@ -531,7 +586,7 @@ static func goods(names: PackedStringArray) -> String:
 static func _load(kg: Dictionary, its_men: int) -> String:
 	var parts: PackedStringArray = []
 	for good: String in kg:
-		var amount := "%d kg" % kg[good] if kg[good] < 100 else "%.1f t" % (kg[good] / 1000.0)
+		var amount := _weight(kg[good])
 		parts.append("%s of %s" % [amount, GOODS[good]])
 	if its_men:
 		parts.append(men(its_men))

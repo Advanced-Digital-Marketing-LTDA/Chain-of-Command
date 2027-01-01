@@ -613,13 +613,15 @@ impl Platoon {
     }
 
     /// Shells hit each of the Soviets who fight it with this chance.
-    pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) {
+    pub(crate) fn shell_its_enemies(&mut self, chance: f32, random: &mut SeededRandom) -> usize {
         match self.fight.as_mut().map(|fight| &mut fight.kind) {
             Some(Kind::Defence(battle)) => battle.shell_the_attackers(chance, random),
             Some(Kind::Attack(assault)) => {
-                assault.soviets -= hits(assault.soviets as f32, chance, random);
+                let fallen = hits(assault.soviets as f32, chance, random);
+                assault.soviets -= fallen;
+                fallen
             }
-            Some(Kind::ByHand { .. } | Kind::Watched(_)) | None => {}
+            Some(Kind::ByHand { .. } | Kind::Watched(_)) | None => 0,
         }
     }
 }
