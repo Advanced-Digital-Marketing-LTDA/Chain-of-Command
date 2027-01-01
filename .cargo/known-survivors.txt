@@ -35,7 +35,6 @@ crates/simulation/src/footwork.rs: replace ^ with | in own #1
 crates/simulation/src/footwork.rs: replace ^ with | in own #2
 
 # More trees and houses are looked at, or more room is kept for them. The same ones are found, only slower.
-crates/simulation/src/footwork.rs: replace * with + #3
 crates/simulation/src/footwork.rs: replace / with * in Obstacles::on #1
 crates/simulation/src/footwork.rs: replace / with * in Obstacles::on #2
 crates/simulation/src/footwork.rs: replace / with * in is_clear #2
