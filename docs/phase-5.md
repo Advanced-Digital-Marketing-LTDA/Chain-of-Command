@@ -159,7 +159,8 @@ Andrew added this on 29 December 2026.
 
 - Engineers come from Headquarters to a bunker that was destroyed, just as they come to a cut telephone wire.
 - The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
-- Until then, the pilot rebuilds bunkers out of sight at night.
+- Until then, bunkers are rebuilt out of sight.
+- Phase 3 already makes [repairs](repairs.md#repairs) automatic, with realistic times and a fixed number of engineers. This adds seeing them at work.
 
 ## Requesting defenses
 
@@ -183,6 +184,7 @@ Andrew asked for this on 31 December 2026. A commander can ask for a certain def
 | Squad Leader | The same for the squad's own piece of ground |
 
 - Andrew didn't name the Army General. That Post is in the table because it stands between two levels that can ask.
+- **The same engineers** also do all [repairs](repairs.md#a-fixed-number-of-crews), so building takes them away from that.
 - **From above,** the request is an Order. Engineers, soldiers and material are taken from what that commander really has.
 - **From below,** it goes up the chain like any other [Report](orders-and-reports.md): from the Squad Leader to the Platoon Leader, then through the commanders of the company, battalion and regiment to the Division General. If one level can't decide or has nothing to give, it asks the next one.
 - **The answer** is yes, no, later or something smaller. It depends on what is there, how much danger that place is in, and the Standing of whoever asks. A request can be late or lost on the way.
