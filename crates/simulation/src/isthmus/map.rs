@@ -3,6 +3,7 @@
 use crate::country::Country;
 use crate::{Ground, Isthmus, Point, Water};
 
+use super::between::{Cover, cover};
 use super::packed::WIDE_PIXEL;
 use super::piece::{Paint, bytes, shade};
 use super::region::{Extent, REGIONS};
@@ -26,7 +27,7 @@ pub struct Inks {
     pub village: Paint,
     /// Each water in the order of `Water::ALL`, open or frozen.
     pub waters: [Paint; Water::ALL.len()],
-    /// Beyond the edge of the map.
+    /// Beyond the edge of the map. Where nobody can go, the land fades into it.
     pub nothing: Paint,
     pub road: Paint,
     pub paved_road: Paint,
@@ -53,6 +54,21 @@ const DASH: f32 = 2.5;
 const TEETH_APART: f32 = 9.0;
 const TOOTH: f32 = 5.0;
 const TRENCH: f32 = 2.4;
+
+/// How much of its color the land has where nobody can go.
+const FADED: f32 = 0.5;
+
+impl Inks {
+    /// What a place between the grounds of the war looks like.
+    fn between(&self, at: Point) -> Paint {
+        let ink = match cover(at) {
+            None => return self.nothing,
+            Some(Cover::Land(ground)) => self.covers[cover_number(ground)],
+            Some(Cover::Water(water)) => self.waters[water as usize],
+        };
+        std::array::from_fn(|part| ink[part] * FADED + self.nothing[part] * (1.0 - FADED))
+    }
+}
 
 impl Sheet {
     /// Where the middle of a pixel is on the ground. The rows run from north to south.
@@ -90,7 +106,7 @@ impl Isthmus {
             for column in 0..sheet.width {
                 let at = sheet.at(column, row);
                 picture.extend(if Self::inside(at).distance(at) > 1.0 {
-                    bytes(inks.nothing, 1.0)
+                    bytes(inks.between(at), 1.0)
                 } else {
                     let covers = match self.on_a_map(at, sheet.metres) {
                         Ground::Ice => inks.waters[Country::water_at(at) as usize],

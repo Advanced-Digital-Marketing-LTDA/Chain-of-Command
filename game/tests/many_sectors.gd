@@ -33,7 +33,7 @@ func _start(divisions: Array, title: String) -> void:
 	check(division.soviets.all(func(general: Dictionary) -> bool: return reads(general.name)), "and those who come at it are named")
 	var stands_in_the_main_line: bool = randf() < 0.5 or division.covering_group == ""
 	if division.covering_group:
-		await press_button("In the main line" if stands_in_the_main_line else "Before it, in %s" % division.covering_group)
+		await press_button("In the %s line" % division.line if stands_in_the_main_line else "Before the %s line, in %s" % [division.line, division.covering_group])
 	await press_button(title)
 	var war: WarSession = game.war
 	check(war.post() == POSTS[title] and war.division() == number and war.is_paused(), "a %s starts in the %s" % [title, division.name])

@@ -9,6 +9,8 @@ def crs(lon, x, y):
     return CRS.from_proj4(f"+proj=tmerc +lat_0=60.05 +lon_0={lon} +k=1 +x_0={x} +y_0={y} +ellps=WGS84 +units=m")
 
 
+# Those of download.openstreetmap.fr that hold the sheets.
+EXTRACTS = ["finland", "karelia_republic", "murmansk_oblast", "leningrad_oblast"]
 ISTHMUS = crs(29.6, 70_000, 0)
 
 

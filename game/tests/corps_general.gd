@@ -17,6 +17,7 @@ func play() -> void:
 	await _check_the_tabs()
 	_check_the_news()
 	_check_what_is_known()
+	_check_where_names_go()
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
 	await _check_the_aircraft()
@@ -128,13 +129,36 @@ func _check_what_is_known() -> void:
 	check(not reads("Strategic Points. Longest wait"), "nobody tells the truth about the front")
 
 
+## The name of a line goes where the line can be seen and no sign is on it, and a further sign leaves it no more
+## room than before.
+func _check_where_names_go() -> void:
+	var room := Rect2(0.0, 0.0, 1000.0, 600.0)
+	var is_right := true
+	for _time in 200:
+		var course := PackedVector2Array()
+		for _corner in randi_range(2, 6):
+			course.append(Vector2(randf_range(-400.0, 1400.0), randf_range(-300.0, 900.0)))
+		var signs: Array[Rect2] = []
+		var before := INF
+		for _sign in 4:
+			var seen := MapSigns._longest_part_in_sight(course, room, signs)
+			for at in seen:
+				is_right = is_right and room.has_point(at) and not signs.any(func(box: Rect2) -> bool: return box.has_point(at))
+			is_right = is_right and seen.size() <= before
+			before = seen.size()
+			# The next sign is right where the name would go.
+			if seen:
+				signs.append(Rect2(seen[seen.size() / 2] - Vector2(20.0, 10.0), Vector2(40.0, 20.0)))
+	check(is_right, "names of lines stay in sight and clear of signs")
+
+
 func _check_an_order_to_hold() -> void:
 	var war: WarSession = game.war
 	var number := randi_range(0, war.corps().divisions.size() - 1)
 	await press_key(KEY_1 + number as Key)
 	var division: Dictionary = war.corps().divisions[number]
 	check(reads(division.general.name), "its general is named")
-	await press_button(division.lines[0].name.trim_prefix("the ").replace("line", "").capitalize())
+	await press_button(division.lines[0].name)
 	var last := mini(division.lines.size(), Ui.KEYS_IN_A_ROW.size()) - 1
 	await press_key(KEY_H)
 	await press_key(Ui.KEYS_IN_A_ROW[last])

@@ -76,7 +76,7 @@ func _build_the_chosen(stack: VBoxContainer) -> void:
 	stack.add_child(_told)
 	_lines = GridContainer.new()
 	_lines.columns = 2
-	Ui.section(stack, "Hold a line (H, then its key)").add_child(_lines)
+	Ui.section(stack, "Hold a line, from the border to the rear (H, then its key)").add_child(_lines)
 	_attack = Ui.tagged("Attack", "A", pick_for.bind(ATTACK), &"TaggedChoice")
 	_attack.toggle_mode = true
 	Ui.section(stack, "Or take a place").add_child(_attack)
@@ -189,8 +189,10 @@ func _show_the_chosen() -> void:
 		_told.text = "Your last Order, %s: %s." % [WarText.clock(corps.told.written_at), WarText.goal(corps.told)]
 	Ui.clear(_lines)
 	for number: int in corps.lines.size():
-		var title: String = corps.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
-		_lines.add_child(Ui.tagged(title, Ui.key_in_a_row(number), _hold.bind(number)))
+		var line: Dictionary = corps.lines[number]
+		var button := Ui.tagged(line.name, Ui.key_in_a_row(number), _hold.bind(number))
+		button.tooltip_text = WarText.which_line(line)
+		_lines.add_child(button)
 	Ui.share(_lines)
 	_attack.set_pressed_no_signal(_picking == ATTACK)
 	Ui.clear(_divisions)

@@ -10,13 +10,12 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from grid import SHEETS
+from grid import EXTRACTS, SHEETS
 from hand import NEWER_RAILWAYS, TOWNS
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
 OUT = Path(__file__).parents[2] / "crates/simulation/isthmus"
-EXTRACTS = ["finland", "karelia_republic", "murmansk_oblast", "leningrad_oblast"]
 WOODS, OPEN, SWAMP, ICE, VILLAGE = range(5)
 # How many metres a cover and a height stand for, and the side of a block.
 PIXEL, NODE, BLOCK = 20, 80, 2000
@@ -70,7 +69,7 @@ def pieces_inside(sheet, line):
 
 def joined(lines):
     """Lines that go on into each other where no third one comes in."""
-    lines = {i: l for i, l in enumerate(lines)}
+    lines = dict(enumerate(lines))
     ends = {}
     for i, l in lines.items():
         for end in (tuple(l[0]), tuple(l[-1])):
@@ -212,7 +211,7 @@ def heights(sheet, out):
     g = d - np.clip(canopy, 0, 20) * blur(tree, 30)
     land = (~wet).astype(np.float32)
     g = blur(g * land, 60) / np.maximum(blur(land, 60), 1e-3)
-    count, label, stats, _ = cv2.connectedComponentsWithStats(wet.astype(np.uint8), connectivity=8)
+    count, label, _, _ = cv2.connectedComponentsWithStats(wet.astype(np.uint8), connectivity=8)
     flat = label.ravel()
     order = np.argsort(flat, kind="stable")
     values, begins = d.ravel()[order], np.searchsorted(flat[order], np.arange(count + 1))

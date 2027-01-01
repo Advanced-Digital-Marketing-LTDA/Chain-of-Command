@@ -1,7 +1,6 @@
 """Writes what lies beyond the Isthmus by name: places, borders, trenches and straits, from `hand.py` and the villages in `g`."""
 
 import json
-from pathlib import Path
 
 from grid import SHEETS
 from hand import BORDERS, NAMES, NOT_A_NAME, ROADS, SPELLED, STRAITS, TRENCHES

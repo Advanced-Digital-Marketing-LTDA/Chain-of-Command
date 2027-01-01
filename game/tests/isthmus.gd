@@ -132,6 +132,8 @@ func _check_the_keys() -> void:
 		var ahead := Vector2(-sin(view._heading), -cos(view._heading))
 		var goes: Vector2 = {KEY_W: ahead, KEY_S: -ahead, KEY_D: Vector2(-ahead.y, ahead.x), KEY_A: Vector2(ahead.y, -ahead.x)}[key]
 		var seconds := randf_range(0.5, 20.0)
+		# Both begin at exactly the same spot, or they could pass a tree on different sides.
+		view.walk.stand_at(view.walk.place())
 		var other := IsthmusWalk.start(view.walk.place())
 		other.go(goes, seconds)
 		await press_key(key)
