@@ -22,12 +22,12 @@ const MISCOUNTS: f32 = 0.3;
 /// So many evenings in a row with the enemy behind the line are too many, if there are this many enemies for
 /// each Finn.
 const EVENINGS_TO_HOLD: u32 = 2;
-const TOO_STRONG: f32 = 1.2;
+pub(crate) const TOO_STRONG: f32 = 1.2;
 /// With fewer enemies than this for each Finn, the line can move forward.
 const WEAK: f32 = 0.5;
 /// A division with fewer enemies than this for each of its men has nobody to fight, and can help another that
 /// is no further away than this, in metres.
-const NOBODY: f32 = 0.1;
+pub(crate) const NOBODY: f32 = 0.1;
 const HELPS_WITHIN: f32 = 20_000.0;
 /// So many Soviets behind the line have broken through it.
 const A_BREACH: usize = 300;
@@ -218,7 +218,7 @@ fn efforts(forces: &[Option<Force>]) -> Vec<Option<Effort>> {
 
 impl Sector {
     /// Whether the enemy is behind the line, or holds what the division has to hold.
-    fn is_breached(&self) -> bool {
+    pub(crate) fn is_breached(&self) -> bool {
         let groups = self.army.groups.iter();
         let through = groups.filter(|it| it.is_there() && !it.is_retreating());
         let through = through.filter(|it| self.land.is_behind_the_line(it.at));
@@ -321,7 +321,12 @@ impl HighCommand {
 
     /// Whoever is on the march arrives, and in the evening everyone plans. The Sectors are the divisions from
     /// the west to the east.
-    pub fn goes_on(&mut self, now: u64, sectors: &mut [&mut Sector]) {
+    /// Returns what each division should do now, if they have just planned.
+    pub fn goes_on(
+        &mut self,
+        now: u64,
+        sectors: &mut [&mut Sector],
+    ) -> Option<Vec<(Goal, Reason)>> {
         for march in self.marches.extract_if(.., |it| it.arrives_at <= now) {
             sectors[march.to].soviets_are_sent(march.men, march.tanks);
         }
@@ -329,7 +334,7 @@ impl HighCommand {
             a_day_begins(now, sectors, &self.refits);
         }
         if now % DAY != PLANS_AT {
-            return;
+            return None;
         }
         // Whoever plans nothing still draws the same chances, so that nothing else changes.
         let mut situations = Vec::new();
@@ -347,25 +352,53 @@ impl HighCommand {
             let holds = sectors[self.who_holds(number)].told_strength();
             situations.push(sector.situation(holds, evenings, miscounts));
         }
-        let reserve = |it: &Situation| Reserve {
+        let reserve = |(it, sector): (&Situation, &&mut Sector)| Reserve {
             has_enemies: it.pressure >= NOBODY,
+            is_the_players: sector.is_under_the_player,
         };
-        let reserves: Vec<Reserve> = situations.iter().map(reserve).collect();
+        let reserves = situations.iter().zip(sectors.iter());
+        let reserves: Vec<Reserve> = reserves.map(reserve).collect();
         refits_go_on(&mut self.refits, now, sectors, &reserves);
-        let mut plans = plans(&situations);
+        let wanted = plans(&situations);
+        let mut plans = wanted.clone();
+        // The player gives their own divisions new Orders. Only an exchange that has begun goes on.
+        for (plan, sector) in plans.iter_mut().zip(sectors.iter()) {
+            if sector.is_under_the_player {
+                *plan = (Goal::Hold(sector.land.line()), Reason::StandFast);
+            }
+        }
         for refit in &self.refits {
             for (number, plan) in refit.orders(sectors, &plans) {
                 plans[number] = plan;
             }
         }
-        for (sector, plan) in sectors.iter_mut().zip(plans) {
+        for (number, (sector, plan)) in sectors.iter_mut().zip(plans).enumerate() {
             let slows = sector.roll.above[0].skill.slows_the_staff();
             let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
-            if !sector.gets_nothing_from_above() && sector.winner().is_none() {
+            let is_told = !sector.is_under_the_player || self.is_in_an_exchange(number);
+            if is_told && !sector.gets_nothing_from_above() && sector.winner().is_none() {
                 sector.is_directed(0, plan, takes as u64);
             }
         }
         self.soviets_plan(now, sectors);
+        Some(wanted)
+    }
+
+    pub fn is_in_an_exchange(&self, division: usize) -> bool {
+        self.refits.iter().any(|it| it.is_about(division))
+    }
+
+    /// The Corps General wants one division to take over the line of another one, which fills up behind the
+    /// front until it can come back. The relief has its Order already.
+    pub fn exchanges(&mut self, now: u64, broken: usize, relief: usize) {
+        self.ends_the_exchange_of(broken);
+        self.ends_the_exchange_of(relief);
+        self.refits.push(Refit::of(now, broken, relief));
+    }
+
+    /// Someone in it has got another Order.
+    pub fn ends_the_exchange_of(&mut self, division: usize) {
+        self.refits.retain(|it| !it.is_about(division));
     }
 
     fn soviets_plan(&mut self, now: u64, sectors: &mut [&mut Sector]) {

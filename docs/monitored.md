@@ -60,12 +60,14 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.roll.general.leads`: ReplacementArrives
 - `sector.roll.general.name`: ReplacementArrives
 - `sector.roll.general.skill`: ReplacementArrives
+- `sector.roll.lent_to`: ReplacementArrives
 - `sector.roll.served`: ReplacementArrives
 - `sector.roll.soviet_divisions`: ReplacementArrives
 - `sector.roll.soviets.leads`: ReplacementArrives
 - `sector.roll.soviets.name`: ReplacementArrives
 - `sector.roll.soviets.skill`: ReplacementArrives
 - `sector.roll.soviets_above`: ReplacementArrives
+- `sector.roll.successors`: ReplacementArrives
 - `sector.tank_companies[].dispatches.answer`: OrderArrives
 - `sector.tank_companies[].dispatches.land`: MovesTheFront
 - `sector.tank_companies[].tanks`: Fares
@@ -1002,6 +1004,7 @@ One that breaks, works again or is lost with its men is noted.
 Who is [automatic or manual](command-levels.md#automation). It isn't something that happens in the War. Whatever they do because of it is noted.
 
 - `sector.automation`
+- `sector.is_under_the_player`
 - `sector.number`
 - `sector.units[].is_manual`
 - `sector.units[].platoons[].is_manual`

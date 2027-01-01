@@ -1,0 +1,96 @@
+class_name CorpsMap
+extends IsthmusMap
+## The map of a Corps General. It shows the divisions, their lines and the lost Strategic Points only as the
+## last Reports have them.
+
+const FINNISH := Color(0.08, 0.22, 0.5)
+const SOVIET := Color(0.55, 0.05, 0.05)
+const CHOSEN := Color(1.0, 0.76, 0.2)
+const DIVISION := Vector2(44.0, 28.0)
+const POINT := 9.0
+const LINE_WIDTH := 5.0
+const TROUBLE := 7.0
+
+var _corps := {}
+var _chosen := -1
+
+
+## What the corps knows, and the number of the division that Orders go to.
+func shows_the_corps(corps: Dictionary, chosen: int) -> void:
+	_corps = corps
+	_chosen = chosen
+	# It has no size before it is laid out for the first time.
+	if size >= Vector2.ONE:
+		look_at(middle, 0.0)
+
+
+## The number of the division whose sign is at this place, or -1.
+func division_at(at: Vector2) -> int:
+	for division: Dictionary in _corps.divisions:
+		if division.reports and division.reports[-1].at and _sign_of(division).has_point(spot(at)):
+			return division.number
+	return -1
+
+
+func _sign_of(division: Dictionary) -> Rect2:
+	return Rect2(spot(Vector2(division.reports[-1].at[0])) - DIVISION / 2.0, DIVISION)
+
+
+func _draw() -> void:
+	_picture.draw_on(self, spot)
+	if _corps.is_empty():
+		return
+	for division: Dictionary in _corps.divisions:
+		_draw_lines(division)
+	_picture.draw_names_on(self, spot, metres)
+	_draw_points()
+	for division: Dictionary in _corps.divisions:
+		if division.reports and division.reports[-1].at:
+			_draw_division(division)
+	_draw_scale()
+	if _aims:
+		_draw_the_aim()
+
+
+## The line that the division wrote of last is a whole one, and those behind it are thin.
+func _draw_lines(division: Dictionary) -> void:
+	var color := CHOSEN if division.number == _chosen else FINNISH
+	for line: Dictionary in division.lines:
+		var course := PackedVector2Array()
+		for at: Vector2 in line.course:
+			course.append(spot(at))
+		if course.size() < 2:
+			continue
+		var is_held: bool = division.reports and division.reports[-1].line == line.name
+		if is_held:
+			draw_polyline(course, PAPER, LINE_WIDTH + 3.0, true)
+			draw_polyline(course, color, LINE_WIDTH, true)
+		elif division.number == _chosen:
+			draw_polyline(course, Color(FINNISH, 0.45), 2.0, true)
+
+
+func _draw_points() -> void:
+	var lost: Array = []
+	for division: Dictionary in _corps.divisions:
+		if division.reports:
+			lost.append_array(division.reports[-1].lost)
+	for point: Dictionary in _corps.points:
+		var at := spot(Vector2(point.at))
+		draw_circle(at, POINT, PAPER)
+		draw_circle(at, POINT - 2.5, SOVIET if point.at in lost else FINNISH)
+
+
+## The sign of a division is a box with two crosses above it. A red dot means that its last word was of trouble.
+func _draw_division(division: Dictionary) -> void:
+	var box := _sign_of(division)
+	draw_rect(box.grow(3.0), PAPER)
+	draw_rect(box, CHOSEN if division.number == _chosen else PAPER)
+	draw_rect(box, FINNISH, false, 2.0)
+	var font := get_theme_default_font()
+	draw_string_outline(font, box.position - Vector2(0.0, 5.0), "XX", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 14, 5, PAPER)
+	draw_string(font, box.position - Vector2(0.0, 5.0), "XX", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 14, FINNISH)
+	var title: String = division.name.trim_suffix(" Division")
+	draw_string(font, box.position + Vector2(0.0, 20.0), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 15, INK)
+	if WarText.is_trouble(division.reports[-1]):
+		draw_circle(Vector2(box.end.x, box.position.y), TROUBLE, PAPER)
+		draw_circle(Vector2(box.end.x, box.position.y), TROUBLE - 2.0, SOVIET)

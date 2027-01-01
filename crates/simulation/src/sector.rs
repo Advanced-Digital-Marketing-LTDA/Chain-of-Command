@@ -331,6 +331,8 @@ pub struct Sector {
     pub(crate) judged: Vec<Judged>,
     /// Whether the general has asked to be pulled out.
     pub(crate) asks_for_relief: bool,
+    /// Whether the player is the Corps General above the division, and nobody else gives it Orders.
+    pub(crate) is_under_the_player: bool,
     /// What men have dug, built and burnt here.
     pub(crate) fieldworks: Fieldworks,
     /// The coastal forts that reach this far.
@@ -470,6 +472,7 @@ impl Sector {
             directives: Vec::new(),
             judged: Vec::new(),
             asks_for_relief: false,
+            is_under_the_player: false,
             fieldworks: Fieldworks::default(),
             forts,
             nights_held: 0,
@@ -572,15 +575,18 @@ impl Sector {
     /// Whoever is due takes over their Post today. If the general was removed, that is the next one, whom
     /// nobody above knows yet.
     fn commands_change(&mut self, is_removed: bool) {
+        self.commands_change_because(is_removed, self.trace.why(Thing::Day));
+    }
+
+    pub(crate) fn commands_change_because(&mut self, is_removed: bool, because: Vec<EventId>) {
         let served = self.roll.served + usize::from(is_removed);
-        let roll = Roll::on(self.land, Day::at(self.steps), served);
-        let before = std::mem::replace(&mut self.roll, roll);
+        let before = self.roll.clone();
+        self.roll = (before.clone()).after(self.land, Day::at(self.steps), served);
         // A corps that forms stands between the division and whoever commanded it until now.
         let between = self.roll.above.len() - before.above.len();
         for directive in &mut self.directives {
             directive.from += between;
         }
-        let because = self.trace.why(Thing::Day);
         if self.roll.served != before.served {
             self.relations = if is_removed {
                 self.relations.starting_over(self.relations.trust)
@@ -990,7 +996,13 @@ impl Sector {
             Relations::judge_general(ending, losses)
         } else {
             let standing = self.is_judged_by_those_above(ending, Relations::are_few(losses));
-            self.relations.judge_a_division(standing, losses)
+            let verdict = self.relations.judge_a_division(standing, losses);
+            // Then only the player removes a Division General.
+            let punishment = verdict.punishment.filter(|_| !self.is_under_the_player);
+            Verdict {
+                punishment,
+                ..verdict
+            }
         };
         let (trust, _) = self.on_average(Unit::regard_tomorrow);
         let verdict = Verdict {

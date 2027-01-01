@@ -57,7 +57,7 @@ pub enum Line {
 impl fmt::Display for Line {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
         to.write_str(match self {
-            Self::Ahead(_) => "the covering line",
+            Self::Ahead(number) => return write!(to, "covering line {}", number + 1),
             Self::Main => "the main line",
             Self::Intermediate => "the intermediate line",
             Self::Rear => "the rear line",

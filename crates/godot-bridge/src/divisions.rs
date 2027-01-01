@@ -8,7 +8,7 @@ use simulation::{Commander, Goal, Land, Leader, Line, Mixture, Roll, Rung, Seat,
 use crate::causes::{self, company, ordinal};
 use crate::{WarSession, claim_name, count, whole};
 
-fn describe(commander: &Commander) -> VarDictionary {
+pub fn describe(commander: &Commander) -> VarDictionary {
     vdict! {
         "name" => commander.name.as_str(),
         "leads" => commander.leads.as_str(),
@@ -34,7 +34,7 @@ fn describe_land(land: Land, roll: &Roll) -> VarDictionary {
 }
 
 /// What the division has to do in words, and the place on the map if it is one.
-fn describe_goal(goal: Goal) -> VarDictionary {
+pub fn describe_goal(goal: Goal) -> VarDictionary {
     let mut told = vdict! { "goal" => causes::goal(goal).as_str() };
     if let Goal::Attack(place) | Goal::FillUp(place) = goal {
         told.set("to", Vector2i::new(place.east, place.north));

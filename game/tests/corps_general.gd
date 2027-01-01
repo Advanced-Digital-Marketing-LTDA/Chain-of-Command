@@ -1,0 +1,151 @@
+extends "res://tests/playtest.gd"
+## Commands a corps: what is known comes from Reports, and every Order gets an answer.
+
+var _screen: CorpsScreen
+
+
+func play() -> void:
+	_screen = game.get_node("CorpsScreen")
+	await _start()
+	_check_what_is_known()
+	await _check_an_order_to_hold()
+	await _check_orders_on_the_map()
+	await _check_a_request()
+	await _check_a_removal()
+	await _check_the_night()
+	await _check_a_save()
+	await _check_other_posts()
+	_check_the_words()
+
+
+func _start() -> void:
+	var divisions := WarSession.divisions()
+	var choice: PostChoice = game.get_node("PostChoice")
+	for number in divisions.size():
+		choice.choose_division(number)
+		check(choice._corps.disabled == (divisions[number].above.size() < 2), "only a division under a corps has a Corps General")
+	var under_one := range(divisions.size()).filter(func(number: int) -> bool: return divisions[number].above.size() > 1)
+	var chosen: Dictionary = divisions[under_one.pick_random()]
+	await press_button(chosen.name)
+	await press_button("Corps General")
+	var war: WarSession = game.war
+	check(war.is_corps_general() and _screen.visible, "the player starts as a Corps General")
+	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that the division is under")
+	var its := divisions.filter(func(division: Dictionary) -> bool: return division.above[0].leads == war.corps().name)
+	for button: String in ["Causes", "Soldier"]:
+		check(is_on_screen(button), "%s can be reached" % button)
+	check(war.corps().divisions.size() == its.size() and its.all(func(division: Dictionary) -> bool: return offers(division.name)), "with every division of it and no other")
+
+
+func _check_what_is_known() -> void:
+	var war: WarSession = game.war
+	for division: Dictionary in war.corps().divisions:
+		check(division.reports.size() == 1 and division.reports[0].men > 0, "the %s has written how it is" % division.name)
+	check(not reads("Strategic Points. Longest wait"), "nobody tells the truth about the front")
+
+
+func _check_an_order_to_hold() -> void:
+	var war: WarSession = game.war
+	var number := randi_range(0, war.corps().divisions.size() - 1)
+	await press_key(KEY_1 + number as Key)
+	var division: Dictionary = war.corps().divisions[number]
+	check(reads(division.general.name), "its general is named")
+	await press_button(division.lines[0].name.trim_prefix("the ").replace("line", "").capitalize())
+	check(reads("Your last Order") and reads(WarText.goal(war.corps().divisions[number].told)), "the screen shows what was ordered")
+	await _hears_from(number, ["obeys", "puts_off", "refuses"])
+
+
+## Waits until this division has written one of these.
+func _hears_from(number: int, words: Array) -> void:
+	var war: WarSession = game.war
+	var from := war.unix_time()
+	var has_written := func() -> bool:
+		return war.corps().divisions[number].reports.any(func(report: Dictionary) -> bool: return report.word in words and report.written_at >= from)
+	await fast_forward_until(has_written)
+	war.set_paused(true)
+	await frames(2)
+	check(words.any(func(word: String) -> bool: return reads(WarText.WORDS[word])), "its general writes back")
+
+
+func _check_orders_on_the_map() -> void:
+	var war: WarSession = game.war
+	var divisions: Array = war.corps().divisions
+	_screen.choose(0)
+	var point: Dictionary = war.corps().points.pick_random()
+	await press_button("Attack")
+	check(reads(CorpsScreen.PROMPTS["attack"] % divisions[0].name), "the player is asked where")
+	_screen.pick(Vector2(point.at))
+	await frames(2)
+	check(war.corps().divisions[0].told.to == point.at, "an attack goes to the Strategic Point that was picked")
+	var other: Dictionary = divisions[1]
+	for button: String in ["Take over a line", "Wait in reserve"]:
+		await press_button(button)
+		_screen.pick(Vector2(other.reports[-1].at[0]))
+		await frames(2)
+		check(other.name in war.corps().divisions[0].told.goal, "%s is about the division that was picked" % button)
+	await press_button("Attack")
+	await press_key(KEY_ESCAPE)
+	check(not reads(CorpsScreen.PROMPTS["attack"] % divisions[0].name), "Esc cancels")
+
+
+func _check_a_request() -> void:
+	var war: WarSession = game.war
+	await press_button("Ask the army for a division")
+	check(war.corps().waits_for_an_answer, "the army is asked")
+	await fast_forward_until(func() -> bool: return not war.corps().waits_for_an_answer)
+	await frames(2)
+	check(war.corps().answer != "" and reads(WarText.army_answer(war.corps())), "and answers")
+	if war.corps().answer == "lends":
+		check(war.corps().divisions.any(func(division: Dictionary) -> bool: return division.name == war.corps().lends), "a division that is lent is one of the corps")
+
+
+func _check_a_removal() -> void:
+	var war: WarSession = game.war
+	_screen.choose(0)
+	var before: String = war.corps().divisions[0].general.name
+	await press_button("Remove the general")
+	await press_button("Keep them")
+	check(war.corps().divisions[0].general.name == before, "nobody is removed by accident")
+	await press_button("Remove the general")
+	await press_button("Remove them")
+	await fast_forward_until(func() -> bool: return war.corps().divisions[0].general.name != before, 60)
+	await frames(2)
+	check(reads(war.corps().divisions[0].general.name), "someone else leads the division")
+
+
+## The General of the Army writes in the evening, and the night passes by itself.
+func _check_the_night() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.corps().order.is_empty())
+	await frames(2)
+	check(reads(WarText.for_the_corps(war.corps().order)), "the Order from the army can be read")
+	var day := war.unix_time() / 86400
+	await fast_forward_until(func() -> bool: return war.unix_time() / 86400 > day)
+	check(war.ending() == "" and not game.get_node("DayEnd").visible and war.is_corps_general(), "nobody stops the war at midnight")
+
+
+func _check_a_save() -> void:
+	var war: WarSession = game.war
+	game.save_path = "user://corps_general.json"
+	war.set_paused(true)
+	var saved := war.save()
+	var corps := war.corps()
+	await press_button("Save")
+	await press_button("Load")
+	war = game.war
+	DirAccess.remove_absolute(game.save_path)
+	check(war.save() == saved and war.corps() == corps, "the save holds everything on the desk")
+
+
+func _check_other_posts() -> void:
+	var war: WarSession = game.war
+	for button: String in ["Division", "Corps", "Platoon", "Corps"]:
+		await press_button(button)
+		check(war.is_corps_general() == (button == "Corps") and war.corps().is_empty() != war.is_corps_general(), "%s changes the Post" % button)
+
+
+func _check_the_words() -> void:
+	var war: WarSession = game.war
+	var corps := war.corps()
+	for answer: String in ["lends", "nobody_is_free", "is_not_needed", "has_no_confidence"]:
+		check(corps.army.name in WarText.army_answer(corps.merged({"answer": answer}, true)), "the army says %s in words" % answer)

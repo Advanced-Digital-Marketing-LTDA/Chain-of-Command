@@ -35,7 +35,7 @@ func _start(divisions: Array, title: String) -> void:
 	await press_button(title)
 	var war: WarSession = game.war
 	check(war.post() == POSTS[title] and war.division() == number and war.is_paused(), "a %s starts in the %s" % [title, division.name])
-	check(reads("30 November 1939"), "on the day that the war began")
+	check(reads("30 Nov 1939"), "on the day that the war began")
 	if war.post() != "general":
 		check(war.units()[war.own_platoon().x].covers != stands_in_the_main_line, "in the main line, or in the group that covers it")
 		await _check_the_ground()

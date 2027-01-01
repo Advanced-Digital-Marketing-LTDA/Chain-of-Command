@@ -4,8 +4,8 @@
 use godot::prelude::*;
 use simulation::{
     Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
-    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side,
-    SquadTask, Task, Victory, What, Who,
+    Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Response, Roll, Sector,
+    Side, SquadTask, Task, Victory, What, Who, Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -112,6 +112,8 @@ fn matter(what: What) -> &'static str {
         | What::DoesAJob(_)
         | What::DodgesAJob(_)
         | What::AsksForRelief
+        | What::AnswersTheCorps(_)
+        | What::RemovesTheGeneral
         | What::OrdersABunker(_)
         | What::OrdersToBurn(_)
         | What::AsksAFort(_) => "commands",
@@ -123,6 +125,7 @@ fn matter(what: What) -> &'static str {
         | What::SquadOrderIsLost(_)
         | What::Writes { .. }
         | What::ReportArrives(..)
+        | What::WritesToTheCorps(_)
         | What::ReportIsLost(_)
         | What::CatchesALie(_)
         | What::WireIsCut
@@ -344,6 +347,7 @@ pub fn reason(reason: Reason) -> &'static str {
         Reason::Arrives => "it has just come to the front",
         Reason::IsBroken => "it has lost too many men to stay there",
         Reason::OneIsBroken => "the division there has lost too many men",
+        Reason::CorpsWantsIt => "the Corps General wants it",
     }
 }
 
@@ -388,6 +392,27 @@ fn words(sector: &Sector, what: What) -> String {
         }
         What::IsDirected(what) => format!("gets the Order from above to {}", goal(what)),
         What::AsksForRelief => "asks those above to pull the broken division out".into(),
+        What::AnswersTheCorps(response) => match response {
+            Response::Obeys => "obeys the Order of the Corps General",
+            Response::PutsOff => "puts the Order of the Corps General off for some hours",
+            Response::Refuses => "refuses the Order of the Corps General",
+            Response::Pretends => "writes that the Order is carried out, and doesn't do it",
+        }
+        .into(),
+        What::WritesToTheCorps(word) => match word {
+            Word::Holds => "writes to the corps that the division holds",
+            Word::NeedsHelp => "writes to the corps that the division needs help",
+            Word::BrokenThrough => "writes to the corps that the enemy has broken through",
+            Word::AsksForRelief => "asks the corps to pull the division out",
+            Word::Obeys => "writes to the corps that its Order is carried out",
+            Word::PutsOff => "writes to the corps that its Order has to wait",
+            Word::Refuses => "writes to the corps that its Order is refused",
+            Word::NowhereToGo => "writes to the corps that no station is left behind the front",
+            Word::TakesOver => "writes to the corps that someone else leads the division",
+            Word::HasLied => "finds out that the Division General has lied",
+        }
+        .into(),
+        What::RemovesTheGeneral => "takes the division away from its general".into(),
         What::DigsATrench(_) => "has dug a trench {place}".into(),
         What::OrdersABunker(_) => "orders a concrete bunker {place}".into(),
         What::BunkerIsBuilt(_) => "a new concrete bunker is ready {place}".into(),

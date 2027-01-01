@@ -17,6 +17,7 @@ mod clock;
 mod close_by;
 mod commander;
 mod convoys;
+mod corps;
 mod country;
 mod covering;
 mod crew;
@@ -100,6 +101,10 @@ pub use bullet::{Into, Landing};
 pub use calendar::{Fort, Roll};
 pub use clock::{Clock, Speed};
 pub use convoys::{SupplyReport, Truck};
+pub use corps::{
+    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromTheArmy, Response, Subordinate,
+    Told, Word,
+};
 pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,

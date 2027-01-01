@@ -1,6 +1,6 @@
 use crate::{
-    Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector,
-    SectorCommand, Spot, War, Whom,
+    Alert, Clock, Command, CorpsCommand, Formation, Front, Land, Look, Post, SaveError, Seat,
+    Sector, SectorCommand, Spot, War, Whom,
     save::{self, Rules},
 };
 
@@ -146,6 +146,11 @@ impl Session {
     /// Has the sector do something. A Platoon Leader has none to command.
     pub fn command_sector(&mut self, command: SectorCommand) {
         self.front.command_sector(command);
+    }
+
+    /// The player does something as the general of a corps. Nobody else can.
+    pub fn command_corps(&mut self, command: CorpsCommand) {
+        self.front.command_corps(command);
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal

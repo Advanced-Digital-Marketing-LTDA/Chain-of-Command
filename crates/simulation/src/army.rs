@@ -59,7 +59,7 @@ pub(crate) struct Army {
     pub effort: Effort,
     /// Whether nobody attacks today.
     waits: bool,
-    men_behind: usize,
+    pub(crate) men_behind: usize,
     pub(crate) tanks_behind: usize,
     /// Everyone and every tank that ever came.
     pub(crate) men_came: usize,
