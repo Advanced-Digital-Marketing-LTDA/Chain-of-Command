@@ -12,6 +12,7 @@ Whoever sends aircraft picks what they are for, and not only which ones fly.
 | --- | --- | --- |
 | Close air support | Bomb enemy troops and defenses near the front | The Corps General, when a Division General asks |
 | Interdiction | Bomb roads, bridges, railways, depots and columns behind the front, so that men and Supply come late or never | The Corps General close behind the front, and the Army General farther back |
+| Attacks on airfields | Crater the runway and destroy aircraft on the ground, as in [the plan for airfields](repairs.md#guns-at-airfields) | The Corps General and the Army General |
 | Strategic bombing | Bomb what keeps the enemy's whole War going: ports, main railway lines, oil stores and factories | The Supreme Commander |
 | Interception | Fighters wait on the ground, and take off against enemy aircraft that someone has reported | The Corps General |
 | Combat air patrol | Fighters circle over a place for a while and attack enemy aircraft that come near | The Corps General, also when a Division General asks |
@@ -45,7 +46,7 @@ Whoever sends bombers chooses whether fighters go along, and how many.
 
 - **With an escort,** enemy fighters have to fight the escort first. Fewer bombers are lost, and more reach the target.
 - **Without one,** the bombers are on their own, and the fighters are free for a patrol or an interception.
-- **Escorts are counted like all aircraft.** They come from the same corps or army as the bombers. If too few can fly at that hour, the screen says so before the Order is given.
+- **Escorts are counted like all aircraft.** They come from the aircraft of whoever sends the bombers: the corps, the army or the Supreme Commander. If too few can fly at that hour, the screen says so before the Order is given.
 
 ## Enemies on every map
 
@@ -91,7 +92,7 @@ Each is a pull request of its own.
 6. Bombers can have an escort.
 7. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
 
-**Done when:** a general at any level can pick the kind of Air Mission, its date and time and an escort, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
+**Done when:** whoever sends aircraft can pick the kind of Air Mission, its date and time and an escort for bombers, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
 
 ## Chosen by Claude
 
@@ -104,4 +105,5 @@ Andrew hasn't confirmed these.
 - That poor visibility takes away up to half, that the penalties multiply, and that guns and fighters have them too
 - That storms and extreme cold still ground everyone
 - That planned aircraft are set aside, and where escorts come from
-- One more kind that could be added: attacks on airfields. [Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is planned for phase 5
+
+[Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is one more kind, planned for phase 5.
