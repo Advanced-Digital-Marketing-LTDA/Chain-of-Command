@@ -224,6 +224,7 @@ impl WarSession {
             "men" => count(it.men),
             "losses" => count(it.losses_today),
             "enemies" => count(it.enemies),
+            "surrounded" => count(it.surrounded),
             "lost" => &it.lost.iter().copied().map(at).collect::<Array<Vector2i>>(),
             "taken" => &it.taken.iter().copied().map(at).collect::<Array<Vector2i>>(),
             "written_at" => self.time_at(it.written_at),

@@ -53,7 +53,17 @@ pub enum Line {
     Main,
     Intermediate,
     Rear,
+    /// Beyond Viipuri: on the way to Helsinki, and around it at last.
+    Behind(usize),
 }
+
+/// What the lines beyond Viipuri are called.
+const BEHIND: [&str; 4] = [
+    "the line at Luumäki",
+    "the line on the Kymi",
+    "the line at Porvoo",
+    "the line around Helsinki",
+];
 
 impl fmt::Display for Line {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -62,6 +72,7 @@ impl fmt::Display for Line {
             Self::Main => "the main line",
             Self::Intermediate => "the intermediate line",
             Self::Rear => "the rear line",
+            Self::Behind(number) => BEHIND[*number],
         })
     }
 }
@@ -123,11 +134,12 @@ pub(crate) struct Soviets {
     pub tanks_a_night: f32,
     /// Nobody, where there are no Soviets.
     pub commander: Option<Commander>,
-    /// Who commands them, from the closest to the highest, and where they all want to get.
+    /// Who commands them, from the closest to the highest, and where they want to get, one place after the
+    /// other.
     #[serde(default)]
     pub above: Vec<Commander>,
     #[serde(default)]
-    pub goal: Option<Place>,
+    pub goals: Vec<Place>,
     /// The generals under them.
     #[serde(default)]
     pub divisions: Vec<Commander>,

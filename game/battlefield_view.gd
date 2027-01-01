@@ -213,7 +213,7 @@ func show_ground(around: Vector2) -> void:
 			_pieces.erase(corner)
 	var next := Vector2i.MAX
 	var closest := LOADS_WITHIN
-	var size: Vector2i = WarSession.map_size()
+	var size := Vector2i(WarSession.map_bounds().size)
 	var first := Vector2i(((here - Vector2.ONE * LOADS_WITHIN) / LandMesh.SIDE).floor()).max(Vector2i.ZERO)
 	var last := Vector2i(((here + Vector2.ONE * LOADS_WITHIN) / LandMesh.SIDE).floor()).min(size / LandMesh.SIDE - Vector2i.ONE)
 	for column in range(first.x, last.x + 1):

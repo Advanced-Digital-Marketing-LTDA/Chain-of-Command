@@ -34,7 +34,7 @@ fn transport() -> impl Strategy<Value = Transport> {
 
 /// The pilot's sector, or any part of the Isthmus.
 fn land() -> impl Strategy<Value = Land> {
-    prop_oneof![Just(Land::summa()), select(Land::isthmus())]
+    prop_oneof![Just(Land::summa()), select(Land::on_the_first_day())]
 }
 
 /// A sector without any Soviets.
@@ -164,7 +164,7 @@ proptest! {
 
         let depots: Vec<&Depot> = sector.convoys.depots.iter().filter(|it| it.side == side).collect();
         let own = land.setting().points.iter().filter(|it| it.belongs_to == side);
-        let own = own.filter(|it| [Feature::Supplies, Feature::Road].contains(&it.feature));
+        let own = own.filter(|it| it.is_a_depot() && !land.is_far_behind(it));
         let places: Vec<Point> = own.map(|it| it.place.into()).collect();
         prop_assert_eq!(depots.iter().map(|it| it.at).collect::<Vec<_>>(), places);
         prop_assert!(are_about(in_the_depots(&sector, side), needs));
@@ -455,7 +455,7 @@ proptest! {
     /// All trucks that leave a depot together get home as if each had looked for the way alone.
     #[test]
     fn trucks_that_leave_together_all_find_the_way_home(
-        land in select(Land::isthmus()), side in side(), to: Index, has_wrecks: bool,
+        land in select(Land::on_the_first_day()), side in side(), to: Index, has_wrecks: bool,
     ) {
         let mut sector = quiet(land, 1);
         let held = sector.convoys.held_by(side, &sector.holders);

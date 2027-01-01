@@ -194,6 +194,7 @@ Task: COC-89.
 - **Ladoga Karelia,** where IV Corps fought the 8th Army, and **the north,** where the 9th and 14th Armies attacked.
 - There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles. The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.
 - **Southern Finland from Viipuri to Helsinki,** because the Soviets win by taking Helsinki.
+- [The whole border](border.md) has what is built.
 
 **Done when:** in AI Wars on the whole border the Soviets sometimes take Helsinki and are sometimes held, and a surrounded Soviet division can hold out, break out or surrender.
 

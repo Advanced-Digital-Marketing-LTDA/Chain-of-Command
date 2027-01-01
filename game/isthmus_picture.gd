@@ -21,9 +21,9 @@ const SMALLEST := 0.6
 const SAME_PLACE := 400.0
 const BESIDE_A_POINT := Vector2(-28.0, 4.0)
 
-## All of them bear tanks.
-const FROZEN: PackedColorArray = [MapColors.WATERS[2], MapColors.WATERS[2], MapColors.WATERS[2]]
-## How the lakes, the Vuoksi and the sea are drawn on every map.
+## All but the Arctic Ocean bear tanks.
+const FROZEN: PackedColorArray = [MapColors.WATERS[2], MapColors.WATERS[2], MapColors.WATERS[2], MapColors.WATERS[0]]
+## How the lakes, the rivers with a current, the sea and the Arctic Ocean are drawn on every map.
 static var waters := FROZEN
 
 ## What the picture shows, in metres from the south-western corner of the Isthmus.

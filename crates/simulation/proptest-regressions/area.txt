@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 006158ff50d07d2e8ef10684d99e1c030b39b6cae9581b4595f618fe6ce09611 # shrinks to (held, other) = (Land(4th Division, the line at Terijoki), Land(4th Division, the line at Terijoki)), seed = 0, looks = 3
+cc 2feaa6c17b7ab5acf47b76efdcb839b7a5d726fb19b7b1707a040afc12070ce4 # shrinks to (held, other) = (Land(4th Division, the line at Terijoki), Land(4th Division, the line at Terijoki)), seed = 0

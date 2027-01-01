@@ -34,12 +34,13 @@ func play() -> void:
 
 ## Where the eye is on the map: anywhere, or near its edge.
 func _pick_a_place() -> Vector2:
-	var size := Vector2(IsthmusWalk.size())
-	var place := Vector2(randf_range(0.0, size.x), randf_range(0.0, size.y))
+	var bounds := IsthmusWalk.bounds()
+	var region := IsthmusWalk.region_around(Vector2(randf_range(bounds.position.x, bounds.end.x), randf_range(bounds.position.y, bounds.end.y)))
+	var place := region.position + Vector2(randf() * region.size.x, randf() * region.size.y)
 	if randf() < 0.7:
 		var from_the_edge := randf_range(0.0, ACROSS / 3.0)
 		var axis := randi() % 2
-		place[axis] = from_the_edge if randf() < 0.5 else size[axis] - from_the_edge
+		place[axis] = region.position[axis] + from_the_edge if randf() < 0.5 else region.end[axis] - from_the_edge
 	return place
 
 
@@ -83,7 +84,7 @@ func _plane(cuts: int) -> PlaneMesh:
 func _check_what_shows(picture: Image, place: Vector2) -> void:
 	# Heights in between are this close to one that has sunk and one that hasn't.
 	var between := IsthmusWalk.far_apart() * sqrt(2.0) + 1.0
-	var map := Rect2(Vector2.ZERO, IsthmusWalk.size())
+	var map := IsthmusWalk.region_around(place)
 	var ends := IsthmusGround.pieces_end()
 	var pixel := ACROSS / PIXELS
 	var hides := true

@@ -792,14 +792,12 @@ impl Sector {
     /// The battalions of a regiment. After the last regiment comes the group that covers the main line, however
     /// many it has.
     fn battalions_of(&self, regiment: usize) -> Vec<usize> {
+        let commanded = self.land.companies() / BATTALION;
+        if regiment == self.roll.regiments.len() {
+            return (commanded..self.units.len() / BATTALION).collect();
+        }
         let first = regiment * REGIMENT;
-        let covers = regiment == self.roll.regiments.len();
-        let last = if covers {
-            self.units.len() / BATTALION
-        } else {
-            first + REGIMENT
-        };
-        (first..last).collect()
+        (first..commanded.min(first + REGIMENT)).collect()
     }
 
     pub(crate) fn companies_of(battalion: usize) -> Range<usize> {
@@ -917,6 +915,7 @@ impl Sector {
             self.fieldworks_go_on();
             self.depots_fall();
             self.runs_the_convoys();
+            self.soviets_look_behind_them();
             self.watches_the_weather();
             self.everyone_lives_on_what_they_have();
             self.army.rests(LOOKS_EVERY);
@@ -1003,7 +1002,7 @@ impl Sector {
             let storm = self.happens(Who::General, what, because);
             self.trace.is_because(Thing::Weather, [storm]);
         }
-        if !now.is_multiple_of(DAY) || !land.ground.is_isthmus {
+        if !now.is_multiple_of(DAY) || land.ground.region.is_none() {
             return;
         }
         let (before, after) = (land.ice(now - 1), land.ice(now));
@@ -1801,7 +1800,7 @@ impl Sector {
 
     /// How many of the bunkers around here don't stand. A trench that was dug in the field never had any.
     pub(crate) fn bunkers_lost_at(&self, line: Point) -> usize {
-        if self.land.ground.is_isthmus && Isthmus::get().is_field_trench(line) {
+        if self.land.ground.region.is_some() && Isthmus::get().is_field_trench(line) {
             return BUNKERS.saturating_sub(self.fieldworks.bunkers_built_at(line));
         }
         let near = |(at, _): &&(Point, usize)| at.distance(line) < PART_OF_A_TRENCH;
@@ -3209,13 +3208,13 @@ fn is_cut_off(enemies: impl Iterator<Item = (f32, f32)>) -> bool {
 
 #[cfg(test)]
 impl Sector {
-    /// Every division of the Isthmus before the first step. It is one of two such fronts, because to make one takes
+    /// Every division of the first day before the first step. It is one of two such fronts, because to make one takes
     /// longer than most tests of whoever commands them.
-    pub(crate) fn on_the_whole_isthmus(seed: u64) -> Vec<Self> {
+    pub(crate) fn on_the_whole_border(seed: u64) -> Vec<Self> {
         static FRONTS: [std::sync::OnceLock<Vec<Sector>>; 2] =
             [const { std::sync::OnceLock::new() }; 2];
         let which = seed % FRONTS.len() as u64;
-        let all = || Land::isthmus().iter().zip(0..);
+        let all = || Land::on_the_first_day().iter().zip(0..);
         let made = || {
             all()
                 .map(|(land, it)| Self::at(*land, which ^ it))
@@ -3256,7 +3255,7 @@ mod tests {
     use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
-    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -3292,12 +3291,13 @@ mod tests {
         fn everyone_gets_off_ice_that_thaws(
             at in on_the_water(), unit in 0..9_usize, index in 0..PLATOONS, tanks in 1..20_usize,
         ) {
-            let land = Land::isthmus()[0];
+            let land = a_land_at(at);
             let mut sector = Sector::at(land, 1);
             let company = sector.is_lent_tanks(tanks, at.into());
             let company = &mut sector.tank_companies[company];
             (company.at, company.way) = (at, vec![at]);
             sector.army.groups = vec![Group::arriving(land, 50, 0, at)];
+            let unit = unit % sector.units.len();
             let its = &mut sector.units[unit];
             its.platoons[index].at = at;
             its.patrols = vec![Patrol::new(land, at, at.into(), 0)];
@@ -3699,8 +3699,8 @@ mod tests {
     proptest! {
         /// Whoever commands from above for the first time is noted, and nobody who has done so before.
         #[test]
-        fn only_those_who_are_new_above_the_general_are_told(division in 0..6_usize, day in 1..105_u64, seed: u64) {
-            let land = Land::isthmus()[division];
+        fn only_those_who_are_new_above_the_general_are_told(division in 0..Land::on_the_first_day().len(), day in 1..105_u64, seed: u64) {
+            let land = Land::on_the_first_day()[division];
             let mut sector = Sector::at(land, seed);
             sector.roll = Roll::on(land, Day(day - 1), 0);
             let before = sector.roll.above.clone();
@@ -4529,7 +4529,7 @@ mod tests {
         fn a_general_whom_nobody_above_trusts_is_replaced(
             which in any::<prop::sample::Index>(), seed in 0..9_u64, standing in 0..=100_i32,
         ) {
-            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            let mut sector = Sector::at(*which.get(Land::on_the_first_day()), seed);
             sector.relations.standing = standing;
             sector.end_the_day();
             let verdict = sector.verdict.unwrap();

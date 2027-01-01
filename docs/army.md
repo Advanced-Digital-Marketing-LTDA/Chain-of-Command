@@ -35,4 +35,4 @@ The nights pass by themselves. The clock goes back to normal speed for trouble i
 
 ## Chosen by Claude
 
-Andrew chose what an Army General does: split the divisions between the corps, give each an objective and pick the main effort. The rest was chosen while it was built: every number on this page, that each corps keeps a division, that the reserve waits for the player, what the main effort does, and Mannerheim's skill of 55%.
+Andrew chose what an Army General does: split the divisions between the corps, give each an objective and pick the main effort. The rest was chosen while it was built: every number on this page, that each corps keeps a division, that the reserve waits for the player, what the main effort does, and that the divisions north of Lake Ladoga, which were straight under Mannerheim, are in no army.

@@ -26,8 +26,10 @@ fn describe_land(land: Land, roll: &Roll) -> VarDictionary {
     let regiments = roll.regiments.iter().map(GString::from);
     vdict! {
         "name" => roll.name.as_str(),
+        "front" => land.front(),
         "general" => &describe(&roll.general),
         "above" => &above.collect::<Array<VarDictionary>>(),
+        "is_in_an_army" => roll.army_general().is_some(),
         "soviets" => &soviets.collect::<Array<VarDictionary>>(),
         "regiments" => &regiments.collect::<Array<GString>>(),
         "companies" => count(setting.companies()),
@@ -58,7 +60,7 @@ impl WarSession {
     /// after the others.
     #[func]
     fn divisions() -> Array<VarDictionary> {
-        let all = Land::isthmus().iter();
+        let all = Land::on_the_first_day().iter();
         all.map(|land| describe_land(*land, &Roll::at_first(*land)))
             .collect()
     }
@@ -108,7 +110,7 @@ impl WarSession {
         self.session.take_in(whole(division), Seat::BranchGeneral);
     }
 
-    /// When the Soviets win the War if they keep all of Viipuri until then, in seconds from 1970. Nothing while
+    /// When the Soviets win the War if they keep all of Helsinki until then, in seconds from 1970. Nothing while
     /// they don't have all of it.
     #[func]
     fn viipuri_falls_at(&self) -> Variant {

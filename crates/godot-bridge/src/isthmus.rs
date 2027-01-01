@@ -8,10 +8,11 @@ use std::thread::JoinHandle;
 
 use godot::prelude::*;
 use simulation::{
-    Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, Railways, Sheet, Strongpoint, Walk,
+    Extent, Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, REGIONS, Railways, Sheet,
+    Strongpoint, Walk,
 };
 
-use crate::land::facing;
+use crate::land::{facing, rectangle};
 use crate::map::place;
 use crate::{count, own_number, rows, side_name};
 
@@ -293,10 +294,24 @@ impl IsthmusWalk {
         self.walk = Walk::from(point(at));
     }
 
-    /// How far the map reaches east and north, in metres.
+    /// The rectangle around all the grounds of the war, in metres.
     #[func]
-    fn size() -> Vector2i {
-        Vector2i::new(Isthmus::WIDTH, Isthmus::DEPTH)
+    fn bounds() -> Rect2 {
+        let all = REGIONS.into_iter().map(rectangle);
+        all.reduce(|one, other| one.merge(other))
+            .expect("there is a region")
+    }
+
+    /// The rectangle of the ground that this place is on, or that is closest to it.
+    #[func]
+    fn region_around(at: Vector2) -> Rect2 {
+        rectangle(Extent::around(point(at)))
+    }
+
+    /// The place on a ground that is closest to this one.
+    #[func]
+    fn inside(at: Vector2) -> Vector2 {
+        on_the_map(Isthmus::inside(point(at)))
     }
 
     /// The side of a piece of ground, in metres.
@@ -540,8 +555,8 @@ impl IsthmusWalk {
     }
 
     /// Asks for a picture of the map, from this south-western corner on. `waters` has a color for the lakes,
-    /// the Vuoksi and the sea. A newer wish of the same map
-    /// replaces the older one.
+    /// the rivers with a current, the sea and the Arctic Ocean. A newer wish of the same map replaces the
+    /// older one.
     #[func]
     fn ask_for_a_map(
         &mut self,
@@ -655,7 +670,6 @@ impl IsthmusWalk {
 const ONE_PINE_IN: f32 = 0.3;
 
 fn fields() -> impl Iterator<Item = (Point, Strongpoint)> {
-    let everywhere = Place { east: 0, north: 0 };
-    let parts = Isthmus::get().strongpoints(everywhere, Isthmus::WIDTH);
-    parts.into_iter().map(|part| (Isthmus::field(&part), part))
+    let parts = Isthmus::get().strongpoints();
+    parts.iter().map(|part| (Isthmus::field(part), *part))
 }

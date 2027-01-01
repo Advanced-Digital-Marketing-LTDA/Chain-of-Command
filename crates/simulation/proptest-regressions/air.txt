@@ -4,4 +4,8 @@
 #
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
+cc 9412ae91f824104818e9c7c8cf866fc95aa0f87a2ea5384061a53c1523c2bb64 # shrinks to seed = 56971, in_a_war = true, day = 38, over = 3
+cc ae2cdffb72344563600be49de2229b9a26fe3e14789721d767fe320f8b4f0101 # shrinks to seed = 0, in_a_war = false, day = 0, asks = [(0, Strike, Place { east: 17843, north: 77821 }, 3, 27)]
 cc 5bb2fae6fe2ef27be751a0cbc3df3a742c9e97353975555f3a2338d7a5a5d650 # shrinks to seed = 18100, in_a_war = false, day = 61, over = 0
+cc 5c82e34143d67fad96e6ae0001f005d4ffab079792602c4820c9524d3a87ed6c # shrinks to seed = 0, which = Index(12770822821102733697), mission = Strike, at = Place { east: 213408, north: 869745 }, is_automatic = false
+cc bf1552fb7e05546e70ce4c04e13cd4cf75b99966d8776280896ef775801f925d # shrinks to seed = 0, which = Index(31222599), asks = 2, mission = Reconnaissance, at = Place { east: 223905, north: 500940 }, is_automatic = true, says = None, after = 0

@@ -206,7 +206,7 @@ Aircraft per unit: not found. Each army's units share the air totals above.
 
 ## Finnish command
 
-Mannerheim is the commander in chief.
+Gustaf Mannerheim is the commander in chief (70%, because he led the whole army in 1918). Everyone north of Lake Ladoga is straight under him.
 
 | Command | Commanders (starting skill) | Where | Arrived | Sources |
 |---|---|---|---|---|

@@ -379,7 +379,7 @@ mod tests {
     }
 
     fn a_spot() -> impl Strategy<Value = (Land, Point)> {
-        let lands = Land::isthmus();
+        let lands = Land::on_the_first_day();
         (0..lands.len(), any::<prop::sample::Index>()).prop_map(move |(land, part)| {
             let land = lands[land];
             (land, (*part.get(&land.front.parts)).into())
@@ -475,10 +475,10 @@ mod tests {
         /// down is missing from the flight at once, and is told to the air force.
         #[test]
         fn guns_fire_only_at_the_other_side(
-            number in 0..6_usize, side in prop_oneof![Just(Side::Finns), Just(Side::Soviets)],
+            number in 0..Land::on_the_first_day().len(), side in prop_oneof![Just(Side::Finns), Just(Side::Soviets)],
             is_held: bool, seed: u64, day in 0..104_u64,
         ) {
-            let land = Land::isthmus()[number];
+            let land = Land::on_the_first_day()[number];
             let mut sector = Sector::at(land, seed);
             sector.steps = day * DAY + NOON;
             if !is_held {
@@ -517,7 +517,7 @@ mod tests {
                 Just(AirMission::Strike), Just(AirMission::Fighters), Just(AirMission::Reconnaissance)
             ],
         ) {
-            let land = if on_the_isthmus { Land::isthmus()[seed as usize % 6] } else { Land::summa() };
+            let land = if on_the_isthmus { Land::on_the_first_day()[seed as usize % Land::on_the_first_day().len()] } else { Land::summa() };
             let mut sector = Sector::at(land, seed);
             let place = land.ground.headquarters;
             sector.command(SectorCommand::AskForAircraft(mission, place));
@@ -529,13 +529,13 @@ mod tests {
         /// day.
         #[test]
         fn each_kind_can_be_asked_for_once_a_day(
-            number in 0..6_usize, seed: u64, asked in 0..3_usize, other in 0..3_usize, granted: bool,
+            number in 0..Land::on_the_first_day().len(), seed: u64, asked in 0..3_usize, other in 0..3_usize, granted: bool,
             why in prop::sample::select(vec![
                 Refusal::Dark, Refusal::Weather, Refusal::Lost, Refusal::NoneLeft, Refusal::InTheAir,
                 Refusal::OthersFirst, Refusal::CorpsRefuses,
             ]),
         ) {
-            let mut sector = Sector::at(Land::isthmus()[number], seed);
+            let mut sector = Sector::at(Land::on_the_first_day()[number], seed);
             sector.steps = NOON;
             let place = sector.land.ground.headquarters;
             let (asked, other) = (AirMission::ALL[asked], AirMission::ALL[other]);
@@ -563,9 +563,9 @@ mod tests {
         /// for nothing twice, and for nothing more once it was refused.
         #[test]
         fn the_ai_asks_for_what_it_needs(
-            number in 0..6_usize, seed: u64, is_bombed: bool, is_refused: bool, hour in 0..24_u64,
+            number in 0..Land::on_the_first_day().len(), seed: u64, is_bombed: bool, is_refused: bool, hour in 0..24_u64,
         ) {
-            let land = Land::isthmus()[number];
+            let land = Land::on_the_first_day()[number];
             let mut sector = Sector::at(land, seed);
             let mut general = General::new(&mut sector);
             sector.steps = hour * crate::day::HOUR;
@@ -593,9 +593,9 @@ mod tests {
         /// Whoever was refused because of the dark asks again once it is light, unless it was getting dark.
         #[test]
         fn a_refusal_before_dawn_ends_with_the_night(
-            number in 0..6_usize, seed: u64, minutes in prop::collection::btree_set(0..24 * 60_u64, 2),
+            number in 0..Land::on_the_first_day().len(), seed: u64, minutes in prop::collection::btree_set(0..24 * 60_u64, 2),
         ) {
-            let land = Land::isthmus()[number];
+            let land = Land::on_the_first_day()[number];
             let mut sector = Sector::at(land, seed);
             let mut general = General::new(&mut sector);
             let minute = crate::day::HOUR / 60;
@@ -619,9 +619,9 @@ mod tests {
         /// that to it, and gives nobody any Orders.
         #[test]
         fn the_staff_asks_only_for_aircraft_and_only_if_it_may(
-            number in 0..6_usize, seed: u64, is_bombed: bool, is_automatic: bool, hour in 0..24_u64,
+            number in 0..Land::on_the_first_day().len(), seed: u64, is_bombed: bool, is_automatic: bool, hour in 0..24_u64,
         ) {
-            let land = Land::isthmus()[number];
+            let land = Land::on_the_first_day()[number];
             let mut sector = Sector::at(land, seed);
             let general = General::new(&mut sector);
             sector.automation.leaves_the_air_to_the_staffs(is_automatic);
@@ -644,10 +644,10 @@ mod tests {
         /// A flight that bombs a depot destroys goods there, whoever they belong to, and none out of reach.
         #[test]
         fn bombers_destroy_what_lies_in_a_depot(
-            number in 0..6_usize, seed: u64, side in prop_oneof![Just(Side::Finns), Just(Side::Soviets)],
+            number in 0..Land::on_the_first_day().len(), seed: u64, side in prop_oneof![Just(Side::Finns), Just(Side::Soviets)],
             which in any::<prop::sample::Index>(), aside in 0..2_000_i32,
         ) {
-            let mut sector = Sector::at(Land::isthmus()[number], seed);
+            let mut sector = Sector::at(Land::on_the_first_day()[number], seed);
             sector.steps = NOON;
             let before = sector.convoys.depots_hold();
             let depot = Place::from(which.get(&before).0);
@@ -667,11 +667,11 @@ mod tests {
         /// it asks for fewer of them, it also asks for more.
         #[test]
         fn the_ai_bombs_crowds_away_from_its_own_men(
-            number in 0..6_usize, seed: u64, part in any::<prop::sample::Index>(),
+            number in 0..Land::on_the_first_day().len(), seed: u64, part in any::<prop::sample::Index>(),
             away in offset(3_000.0), men in 0..400_usize, more in 0..400_usize, just_now: bool,
             only_the_air: bool,
         ) {
-            let land = Land::isthmus()[number];
+            let land = Land::on_the_first_day()[number];
             let asks = |at: Place, men| {
                 let mut sector = Sector::at(land, seed);
                 let mut general = General::new(&mut sector);

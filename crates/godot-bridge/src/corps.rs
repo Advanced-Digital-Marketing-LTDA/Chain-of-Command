@@ -238,6 +238,8 @@ impl WarSession {
         vdict! {
             "number" => count(division),
             "name" => roll.name.as_str(),
+            "front" => land.front(),
+            "companies" => count(land.setting().companies()),
             "general" => &describe(&roll.general),
             "standing" => it.map_or(0, |it| it.regard.standing),
             "has_offended" => it.is_some_and(|it| it.has_offended),
@@ -255,6 +257,7 @@ impl WarSession {
             "men" => count(it.men),
             "losses" => count(it.losses_today),
             "enemies" => count(it.enemies),
+            "surrounded" => count(it.surrounded),
             "lost" => &it.lost.iter().copied().map(at).collect::<Array<Vector2i>>(),
             "taken" => &it.taken.iter().copied().map(at).collect::<Array<Vector2i>>(),
             "written_at" => self.time_at(it.written_at),

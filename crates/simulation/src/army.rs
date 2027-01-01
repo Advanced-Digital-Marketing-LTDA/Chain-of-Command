@@ -680,6 +680,7 @@ impl Army {
         let others = taken.flat_map(|point| {
             let there =
                 (0..self.groups.len()).filter(|index| self.groups[*index].holds(point.place));
+            let there = there.filter(|index| !self.groups[*index].is_surrounded());
             there.skip(IN_A_DETACHMENT)
         });
         // Where the front has gone on from, or in the Sector of another division, nobody stays.
@@ -688,13 +689,14 @@ impl Army {
             points.any(|point| point.place == place && matters(self.land, point))
         };
         let is_left_behind = |place: Place| {
-            self.land.ground.is_isthmus
+            self.land.ground.region.is_some()
                 && !matters_here(place)
                 && targets.iter().all(|target| target.place != place)
         };
         let left = (0..self.groups.len()).filter(|index| {
             let place = self.groups[*index].aim.target;
-            self.groups[*index].holds(place) && is_left_behind(place)
+            let group = &self.groups[*index];
+            group.holds(place) && !group.is_surrounded() && is_left_behind(place)
         });
         others.chain(left).collect()
     }
@@ -955,7 +957,7 @@ mod tests {
         /// On the Isthmus the front moves, and nobody stays at a place that no longer matters.
         #[test]
         fn only_those_at_a_place_that_no_longer_matters_all_go_on(
-            land in prop::sample::select(Land::isthmus()), aside in 1_000..5_000_i32,
+            land in prop::sample::select(Land::on_the_first_day()), aside in 1_000..5_000_i32,
             which in any::<prop::sample::Index>(), groups in 1..12_usize, is_sent_there: bool,
         ) {
             let points = &land.setting().points;
@@ -1201,7 +1203,7 @@ mod tests {
         fn soviets_who_are_told_to_hold_do_not_attack(
             division in 0usize..6, seed: u64, goes_back: bool,
         ) {
-            let land = Land::isthmus()[division];
+            let land = Land::on_the_first_day()[division];
             let mut random = SeededRandom::new(seed);
             let mut army = Army::new(land, &mut random);
             army.effort = if goes_back { Effort::GoBack } else { Effort::Hold };
@@ -1221,7 +1223,7 @@ mod tests {
             division in proptest::sample::select(vec![0usize, 1, 3, 4, 5]), seed: u64,
             skill in 0.0f32..=1.0, better in 0.0f32..=1.0, behind in 0usize..60_000,
         ) {
-            let land = Land::isthmus()[division];
+            let land = Land::on_the_first_day()[division];
             let brings_up = |skill: f32, behind: usize| {
                 let mut random = SeededRandom::new(seed);
                 let mut army = Army::new(land, &mut random);
@@ -1246,7 +1248,7 @@ mod tests {
         fn soviets_go_on_until_they_are_at_the_main_line(
             division in 0usize..6, seed: u64, taken in proptest::collection::vec(proptest::bool::weighted(0.9), 30),
         ) {
-            let land = Land::isthmus()[division];
+            let land = Land::on_the_first_day()[division];
             let mut army = Army::new(land, &mut SeededRandom::new(seed));
             let mut holders = Holders::at_first(land);
             let places = holders.each().map(|(point, _)| Point::from(point.place));
@@ -1266,7 +1268,7 @@ mod tests {
         fn a_better_staff_tells_them_sooner_to_go_back(
             division in 0usize..6, seed: u64, skill in 0.1f32..0.9,
         ) {
-            let land = Land::isthmus()[division];
+            let land = Land::on_the_first_day()[division];
             let told_by = |mastery| {
                 let mut army = Army::new(land, &mut SeededRandom::new(seed));
                 army.commander.mastery = mastery;
@@ -1287,7 +1289,7 @@ mod tests {
         #[test]
         fn men_who_are_sent_on_arrive_there(division in 0usize..6, seed: u64, part in 1usize..9) {
             let mut random = SeededRandom::new(seed);
-            let mut army = Army::new(Land::isthmus()[division], &mut random);
+            let mut army = Army::new(Land::on_the_first_day()[division], &mut random);
             let before = army.clone();
             let (men, tanks) = army.sends_on(part);
             proptest::prop_assert_eq!(army.standing() + men, before.standing());

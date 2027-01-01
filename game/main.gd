@@ -725,8 +725,8 @@ func _press_as_corps_general(key: Key) -> void:
 	match key:
 		KEY_N:
 			_corps.show_the_next_tab()
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-			_corps.press_number(key - KEY_1)
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+			_corps.press_number(Ui.KEYS_IN_A_ROW.find(key))
 		KEY_H:
 			_corps.pick_for(CorpsScreen.HOLD)
 		KEY_A:
@@ -751,8 +751,8 @@ func _press_as_army_general(key: Key) -> void:
 	match key:
 		KEY_N:
 			_army.show_the_next_tab()
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-			_army.press_number(key - KEY_1)
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+			_army.press_number(Ui.KEYS_IN_A_ROW.find(key))
 		KEY_H:
 			_army.pick_for(ArmyScreen.HOLD)
 		KEY_A:
@@ -1035,7 +1035,7 @@ func _look_around(by: Vector2) -> void:
 	# The camera looks down at an angle, so the ground is longer than it looks from top to bottom.
 	by.y /= CAMERA_SIDE.y
 	var place := WarSession.place_under(_looks_at + by.rotated(SCREEN_TO_GROUND))
-	_looks_at = WarSession.drawn_at(place.clamp(Vector2.ZERO, WarSession.map_size()))
+	_looks_at = WarSession.drawn_at(place.clamp(WarSession.map_bounds().position, WarSession.map_bounds().end))
 
 
 func _zoom(by: float) -> void:

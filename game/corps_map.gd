@@ -7,8 +7,15 @@ const FINNISH := Color(0.08, 0.22, 0.5)
 const SOVIET := Color(0.55, 0.05, 0.05)
 const CHOSEN := Color(1.0, 0.76, 0.2)
 const DIVISION := Vector2(44.0, 28.0)
+const TITLE := 15
+const BESIDE_A_TITLE := 8.0
+## What stands above the sign of whoever has up to so many companies.
+const SIZES: Array[Array] = [[3, "II"], [9, "III"], [INF, "XX"]]
+const KINDS: Array[String] = ["Division", "Detachment", "Separate Battalion", "Infantry Regiment", "Brigade"]
 const POINT := 9.0
 const LINE_WIDTH := 5.0
+## The map shows this much around the lines that are held when it opens, in metres.
+const AROUND := 28000.0
 const TROUBLE := 10.0
 
 ## Opens the list that explains the signs.
@@ -37,6 +44,16 @@ func shows_the_corps(corps: Dictionary, chosen: int) -> void:
 		queue_redraw()
 
 
+## Shows all of these places in a room of this size on the screen.
+func looks_at(places: PackedVector2Array, room: Vector2) -> void:
+	var around := Rect2(places[0], Vector2.ZERO)
+	for place in places:
+		around = around.expand(place)
+	around = around.grow(AROUND)
+	middle = around.get_center()
+	metres = maxf(around.size.x / room.x, around.size.y / room.y)
+
+
 ## The number of the division whose sign is at this place, or -1.
 func division_at(at: Vector2) -> int:
 	for division: Dictionary in _corps.divisions:
@@ -46,7 +63,17 @@ func division_at(at: Vector2) -> int:
 
 
 func _sign_of(division: Dictionary) -> Rect2:
-	return Rect2(spot(Vector2(division.reports[-1].at[0])) - DIVISION / 2.0, DIVISION)
+	var wide := get_theme_default_font().get_string_size(_title_of(division), HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE).x
+	var extent := Vector2(maxf(DIVISION.x, wide + 2.0 * BESIDE_A_TITLE), DIVISION.y)
+	return Rect2(spot(Vector2(division.reports[-1].at[0])) - extent / 2.0, extent)
+
+
+## The name without what kind of unit it is, which stands above the sign.
+func _title_of(division: Dictionary) -> String:
+	var title: String = division.name
+	for kind in KINDS:
+		title = title.replace(kind, "")
+	return title.strip_edges()
 
 
 func _draw() -> void:
@@ -150,11 +177,11 @@ func _draw_point(at: Vector2, color: Color) -> void:
 	draw_circle(at, POINT - 2.5, color)
 
 
-## The sign of a division is a box with two crosses above it. A red dot with a ! means that its last word was
-## of trouble.
+## The sign of a division is a box with two crosses above it, and smaller units have bars. A red dot with a !
+## means that its last word was of trouble.
 func _draw_division(division: Dictionary) -> void:
-	var title: String = division.name.trim_suffix(" Division")
-	_draw_sign(_sign_of(division), "XX", title, division.number == _chosen, WarText.is_trouble(division.reports[-1]))
+	var how_large: String = "X" if division.name.begins_with("Brigade") else SIZES[SIZES.find_custom(func(one: Array) -> bool: return division.companies <= one[0])][1]
+	_draw_sign(_sign_of(division), how_large, _title_of(division), division.number == _chosen, WarText.is_trouble(division.reports[-1]))
 
 
 func _draw_sign(box: Rect2, size_of_it: String, title: String, is_chosen: bool, is_in_trouble: bool) -> void:
@@ -163,7 +190,7 @@ func _draw_sign(box: Rect2, size_of_it: String, title: String, is_chosen: bool, 
 	draw_rect(box, FINNISH, false, 2.0)
 	_write_by(box, -5.0, size_of_it)
 	var font := get_theme_default_font()
-	draw_string(font, box.position + Vector2(0.0, 20.0), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 15, INK)
+	draw_string(font, box.position + Vector2(0.0, 20.0), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, TITLE, INK)
 	if is_in_trouble:
 		var corner := Vector2(box.end.x, box.position.y)
 		draw_circle(corner, TROUBLE, PAPER)

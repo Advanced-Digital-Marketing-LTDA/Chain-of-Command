@@ -728,7 +728,7 @@ mod tests {
         /// The Sectors meet after bombs have fallen around a railway, and it is cut where one hit it.
         #[test]
         fn bombs_cut_railways_when_the_sectors_meet(seed: u64, minute in 1..60_u64, bombers in 1..9_usize) {
-            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            let mut front = WholeFront::with(seed, Land::on_the_first_day(), None, Arc::new(Crew::of(4)));
             // The stations are chosen when they meet for the first time.
             front.meet(None);
             let track = change(&front, 0, |sector| sector.convoys.station(Side::Finns).unwrap());
@@ -756,7 +756,7 @@ mod tests {
         /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.
         #[test]
         fn whatever_came_is_there_or_was_used_or_lost(seed: u64, hours in 4..8_u64) {
-            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            let mut front = WholeFront::with(seed, Land::on_the_first_day(), None, Arc::new(Crew::of(4)));
             front.go_on(hours * HOUR);
             for side in [Side::Finns, Side::Soviets] {
                 let books = front.books(side);

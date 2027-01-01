@@ -75,6 +75,12 @@ impl WarSession {
         known.map(|seen| self.describe_enemies(seen)).collect()
     }
 
+    /// How many Soviets have no road behind them any more.
+    #[func]
+    fn surrounded(&self) -> i32 {
+        count(self.session.sector().surrounded())
+    }
+
     /// Where the regiment's anti-tank guns are, as far as Headquarters knows.
     #[func]
     fn known_tank_guns(&self) -> Array<Vector2i> {

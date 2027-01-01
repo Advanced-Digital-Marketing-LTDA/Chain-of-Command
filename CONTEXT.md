@@ -64,6 +64,9 @@ _Avoid_: Group, army, squad
 A marked place in the Sector that both sides want. Holding all the major ones wins the battle, and minor ones bring an advantage.
 _Avoid_: Objective, capture point, victory location
 
+**Surrounded**:
+Soviets north of Lake Ladoga whom neither a truck nor a sled can get to any more, because Finns hold their road. They dig in, break out, or give up once they starve.
+
 **Morale**:
 How willing a man or a group is to keep fighting. When it breaks, they run to the rear against their Orders, or surrender if they are surrounded.
 _Avoid_: Trust, Standing, Fear

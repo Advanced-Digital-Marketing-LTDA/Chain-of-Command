@@ -1,8 +1,8 @@
 # The ground of the Isthmus
 
-The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and 92 km from south to north, from the Gulf of Finland to Lake Ladoga, with Viipuri and the old border. This is step 5 of [the full Winter War](winter-war-plan.md).
+The Karelian Isthmus as it was in 1939, one to one: 140 km from west to east and 92 km from south to north, from the Gulf of Finland to Lake Ladoga, with Viipuri and the old border. This is step 5 of [the full Winter War](winter-war-plan.md). The ground from there to Helsinki and up to Petsamo has [its own page](border.md).
 
-The [war](sectors.md) is fought on it. "Walk the Isthmus" on the first screen leads there without the war.
+The [war](sectors.md) is fought on it. "Walk in Finland" on the first screen leads there without the war.
 
 ## What is on it
 
@@ -67,3 +67,4 @@ Nobody crosses open water. The cold of each winter decides [when the lakes, the 
 - **Today's land cover:** [ESA WorldCover 2021](https://esa-worldcover.org/), CC BY 4.0. © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
 - **The line and how many bunkers it had:** [Mannerheim-linja](https://fi.wikipedia.org/wiki/Mannerheim-linja).
 - **Where the bunkers stand:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `crates/simulation/isthmus/bunkers.json` is taken from it and is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Everything beyond the Isthmus:** heights from Copernicus and woods, fields, swamps and water from ESA WorldCover, as above. Roads, railways, rivers, villages and names are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The files of those sheets and `beyond.json` are made from it and are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

@@ -46,8 +46,16 @@ func play() -> void:
 
 
 func _anywhere() -> Vector2:
-	var far := Vector2(IsthmusWalk.size()) - Vector2.ONE * FROM_THE_EDGE
-	return Vector2(randf_range(FROM_THE_EDGE, far.x), randf_range(FROM_THE_EDGE, far.y))
+	var bounds := IsthmusWalk.bounds()
+	var somewhere := Vector2(randf_range(bounds.position.x, bounds.end.x), randf_range(bounds.position.y, bounds.end.y))
+	var region := IsthmusWalk.region_around(somewhere).grow(-FROM_THE_EDGE)
+	return region.position + Vector2(randf() * region.size.x, randf() * region.size.y)
+
+
+## So far from here, but on the same ground.
+func _near(here: Vector2, away: Vector2) -> Vector2:
+	var region := IsthmusWalk.region_around(here)
+	return (here + away).clamp(region.position, region.end - Vector2.ONE)
 
 
 func _away(least: float, most: float) -> Vector2:
@@ -83,7 +91,7 @@ func _check_the_menu() -> void:
 	var time := randi_range(0, Daylight.SECONDS_PER_DAY)
 	game._daylight.show_time(time)
 	var sight: float = game._daylight.sight()
-	await press_button("Walk the Isthmus")
+	await press_button("Walk in Finland")
 	var sees_far: bool = game._daylight.sight() > sight
 	await press_button("Menu")
 	check(offers("Load") and game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
@@ -91,7 +99,7 @@ func _check_the_menu() -> void:
 	await _check_the_speed_buttons()
 	await press_key(KEY_ESCAPE)
 	await release_key(KEY_ESCAPE)
-	check(game._isthmus == null and offers("Walk the Isthmus"), "Escape leads back to the choice of a Post")
+	check(game._isthmus == null and offers("Walk in Finland"), "Escape leads back to the choice of a Post")
 	game._daylight.show_time(time)
 	check(sees_far and game._daylight.sight() == sight, "men in a battle see as far as before, and less far than on the walk")
 
@@ -256,7 +264,7 @@ func _check_the_mouse_on_the_map() -> void:
 	_shuffle_the_map()
 	view._big.middle = view.walk.place()
 	var spot := _spot_on_the_map()
-	var there := view._big.place(spot).clamp(Vector2.ZERO, IsthmusWalk.size())
+	var there := IsthmusWalk.inside(view._big.place(spot))
 	var picked: Array[Vector2] = []
 	view._big.picked.connect(func(at: Vector2) -> void: picked.append(at))
 	for pressed: bool in [true, false]:
@@ -272,7 +280,7 @@ func _check_the_mouse_on_the_map() -> void:
 
 func _check_the_keys_on_the_map() -> void:
 	await _open_the_map()
-	view._big.middle = Vector2(IsthmusWalk.size()) / 2.0
+	view._big.middle = IsthmusWalk.bounds().get_center()
 	view._big.metres = randf_range(IsthmusMap.CLOSEST, 50.0)
 	var ways := {KEY_UP: Vector2(0.0, 1.0), KEY_DOWN: Vector2(0.0, -1.0), KEY_LEFT: Vector2(-1.0, 0.0), KEY_RIGHT: Vector2(1.0, 0.0)}
 	var moves := true
@@ -323,9 +331,9 @@ func _check_the_pictures_of_the_map() -> void:
 ## The way to the first one can be found after the player has changed their mind, or before.
 func _check_a_new_destination() -> void:
 	var here := view.walk.place()
-	view.walk.march((here + _away(1000.0, 40000.0)).clamp(Vector2.ZERO, IsthmusWalk.size()))
+	view.walk.march(_near(here, _away(1000.0, 40000.0)))
 	OS.delay_msec(randi_range(0, 30))
-	var to := (here + _away(1000.0, 40000.0)).clamp(Vector2.ZERO, IsthmusWalk.size())
+	var to := _near(here, _away(1000.0, 40000.0))
 	view.walk.march(to)
 	check(await _wait_until(func() -> bool: return not view.walk.way().is_empty()), "a way is found")
 	var leads_there := true
@@ -338,7 +346,7 @@ func _check_a_new_destination() -> void:
 
 
 func _check_a_march() -> void:
-	var to := (view.walk.place() + _away(900.0, 1500.0)).clamp(Vector2.ZERO, IsthmusWalk.size())
+	var to := _near(view.walk.place(), _away(900.0, 1500.0))
 	await _wait_until(_is_there_all_around)
 	view.walk.march(to)
 	view.go_at(IsthmusView.FASTEST)

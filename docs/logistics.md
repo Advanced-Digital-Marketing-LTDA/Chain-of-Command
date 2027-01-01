@@ -75,7 +75,7 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 
 ## What the pilot uses
 
-On the whole Isthmus, everything comes [by train](#trains-to-the-front) instead.
+On the whole front, everything comes [by train](#trains-to-the-front) instead.
 
 The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 
@@ -141,7 +141,7 @@ This is how Supply and new men get to the divisions on the Isthmus. Both sides f
 | Whoever leaves a station | They blow up the tracks to it. | 24 hours |
 
 - Trains stop before a cut. They turn back if another way is faster. A train on the very spot, or in a station that is taken, is lost with everything on it.
-- If a station has been cut off for a day, the supplies come to another one.
+- If a station has been cut off for a day, the supplies come to another one. It may be a station of another division within 60 km. If there is none, trucks and sleds live off the depots until the track is mended.
 - Each night, an AI general who raids sends a Patrol to an enemy road or railway within 2.5 km, if his other raids leave a company free.
 
 **Repair crews**
@@ -165,7 +165,7 @@ Every load is counted from the day it comes into the War until it is used or los
 
 **Chosen by Claude**
 
-Andrew hasn't confirmed these yet: what a train carries, its speed, loading and unloading, the number of trains, how much a station holds, every chance, distance and repair time above, and two repair crews for each division.
+Andrew hasn't confirmed these yet: what a train carries, its speed, loading and unloading, the number of trains, how much a station holds, every chance, distance (also the 60 km to a station of another division) and repair time above, and two repair crews for each division.
 
 ## Horse sleds
 
@@ -182,7 +182,8 @@ Both sides send columns of horse sleds from the same depots as their trucks, and
 | Ice that bears it | From 40 cm | From 10 cm, like men |
 | Furthest way to a unit | As far as its fuel lasts | 30 km |
 | Sets out again | At once | After a rest, so that no horse goes more than 30 km a day |
-| Each division on the Isthmus | 36 on each side | 24 Finnish and 12 Soviet columns |
+| Each whole division | 36 on each side | 24 Finnish and 12 Soviet columns |
+| A single Finnish battalion | 4 | 2 columns |
 | Summa on its own | 12 Finnish and 6 Soviet | 8 Finnish and 4 Soviet columns |
 
 - **Who goes:** the Staff loads trucks first, because they are faster. Sleds take what is left, and go to whoever trucks can't reach.

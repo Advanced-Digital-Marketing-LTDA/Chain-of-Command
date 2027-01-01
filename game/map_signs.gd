@@ -78,6 +78,17 @@ static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH)
 			on.draw_circle(badge, 2.0, fill)
 
 
+## A ring with teeth towards those inside, who have no road behind them any more.
+static func surrounded(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
+	on.draw_arc(at, 25.0, 0.0, TAU, 40, PAPER, 6.0, true)
+	on.draw_arc(at, 25.0, 0.0, TAU, 40, FINNISH, 3.0, true)
+	for tooth in 12:
+		var way := Vector2.from_angle(tooth * TAU / 12.0)
+		on.draw_line(at + way * 25.0, at + way * 19.0, FINNISH, 2.0)
+
+
 ## A steam engine with two wagons. It is hollow while it waits.
 static func train(on: Control, at: Vector2, waits: bool) -> void:
 	if not _is_near(on, at):
@@ -242,7 +253,17 @@ static func _longest_part_in_sight(course: PackedVector2Array, room: Rect2, sign
 	var next := 0.0
 	for index in course.size() - 1:
 		var long := course[index].distance_to(course[index + 1])
+		# From close by, most of a line is far outside the room.
+		var nearest := (room.get_center() - course[index]).dot(course[index].direction_to(course[index + 1]))
+		var skipped := ceilf((minf(nearest - room.size.length(), long) - next) / STEP)
+		if skipped > 0.0:
+			part.clear()
+			next += skipped * STEP
 		while next < long:
+			if next > nearest + room.size.length():
+				part.clear()
+				next += floorf((long - next) / STEP) * STEP + STEP
+				break
 			var at := course[index].lerp(course[index + 1], next / long)
 			if room.has_point(at) and not signs.any(func(box: Rect2) -> bool: return box.grow(SMALL).has_point(at)):
 				part.append(at)

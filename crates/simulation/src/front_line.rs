@@ -113,6 +113,24 @@ impl Land {
             .collect()
     }
 
+    /// Whether the divisions here stand far apart, each on its road through the woods, and no line goes from one
+    /// to the next. That is so everywhere north of Lake Ladoga.
+    pub(crate) fn is_without_a_front(self) -> bool {
+        self.ground.region.is_some_and(|region| region != 0)
+    }
+
+    /// What the part of the border is called that the division defends on the first day.
+    pub fn front(self) -> &'static str {
+        let fronts = [
+            "Karelian Isthmus",
+            "Ladoga Karelia",
+            "Kainuu",
+            "Salla",
+            "Petsamo",
+        ];
+        fronts[self.ground.region.unwrap_or_default()]
+    }
+
     /// The nearest place that the Soviets come from.
     pub(crate) fn base_near(self, at: Point) -> Point {
         let bases = self.setting().soviets.bases.iter();
@@ -130,7 +148,7 @@ mod tests {
     use crate::Terrain;
 
     fn any_land() -> impl Strategy<Value = Land> {
-        let mut lands = Land::isthmus().to_vec();
+        let mut lands = Land::on_the_first_day().to_vec();
         lands.push(Land::summa());
         prop::sample::select(lands)
     }
@@ -157,7 +175,7 @@ mod tests {
 
         #[test]
         fn they_cross_the_front_near_whatever_is_behind_it(
-            land in prop::sample::select(Land::isthmus()), right in metres(), back in metres(),
+            land in prop::sample::select(Land::on_the_first_day()), right in metres(), back in metres(),
             part in any::<prop::sample::Index>(),
         ) {
             let from = Point::from(*part.get(&land.front.parts));

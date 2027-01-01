@@ -294,6 +294,12 @@ impl Roll {
         self.above.last()
     }
 
+    /// The same, if someone stands between the corps and the Supreme Commander.
+    pub fn army_general(&self) -> Option<&Commander> {
+        let supreme = Self::supreme_commander();
+        self.army().filter(|it| it.leads != supreme.leads)
+    }
+
     /// Who tells the General of the Army what to do.
     pub fn supreme_commander() -> &'static Commander {
         &Calendar::get().supreme_commander
@@ -615,7 +621,12 @@ mod tests {
         fn a_day_later_everyone_still_has_a_place(land in a_land(), day in 0..200_u64) {
             let (first, now) = (Roll::at_first(land), Roll::on(land, Day(day), 0));
             prop_assert!(now.above.len() >= first.above.len());
-            prop_assert_eq!(&now.above.last().unwrap().leads, &first.above.last().unwrap().leads);
+            // Only the real war puts a division under someone else.
+            let highest = |roll: &Roll| roll.above.last().map(|it| it.leads.clone());
+            let career = Calendar::get().divisions.get(land.division());
+            let orders = career.and_then(|it| last(&it.under, Day(day), |it| it.from));
+            let under = orders.map_or(highest(&first), |it| it.posts.last().cloned());
+            prop_assert_eq!(highest(&now), under);
             prop_assert_eq!(now.regiments.len(), first.regiments.len());
             prop_assert_eq!(now.companies(), first.companies());
             prop_assert_eq!(&now.general.leads, &now.name);
