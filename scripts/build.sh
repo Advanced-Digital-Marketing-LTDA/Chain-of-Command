@@ -18,7 +18,7 @@ mkdir -p game/.godot
 echo "res://simulation.gdextension" >game/.godot/extension_list.cfg
 "$GODOT" --headless --path game --import
 # Every check of the game. playtest.gd is what they are built on.
-checks=(clock_and_saves drawing camera platoon_leader report_list branch_general changing_command squad_leader soldier death causes many_sectors isthmus)
+checks=(clock_and_saves drawing camera platoon_leader report_list branch_general changing_command squad_leader soldier death causes many_sectors ending isthmus)
 # These look at the picture, so they need a screen. xvfb-run gives them one that nobody sees.
 seen=(far_ground)
 for file in game/tests/*.gd; do

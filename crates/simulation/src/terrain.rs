@@ -760,8 +760,13 @@ impl Terrain {
         now: u64,
         is_avoided: impl Fn(Point) -> bool,
     ) -> bool {
+        let squares = self.known.squares;
         let found = self.looks_around(from, to, mover, now, |window, ends, steps| {
-            self.hangs_together_within(window, ends, steps, &is_avoided)
+            let ends = (
+                window.within(squares, ends.0),
+                window.within(squares, ends.1),
+            );
+            self.can_meet_within(window, ends, steps, &is_avoided)
                 .then_some(())
         });
         found.is_some()
@@ -887,51 +892,56 @@ impl Terrain {
         }
     }
 
-    /// Every square that one can go to from this one, and how long it takes.
-    fn steps_from(
+    /// Whether these hang together within a part of the map. It looks from both ends at once, each side going on
+    /// from where it is closest to the other end, so that an end with enemies all around it is found out after a few squares.
+    fn can_meet_within(
         &self,
         window: Window,
-        square: usize,
-        steps: &GroundSteps,
-    ) -> impl Iterator<Item = (usize, u32)> {
-        window.around(square).filter_map(move |(next, is_across)| {
-            let step = self.step_into(window.on_the_map(self.known.squares, next), steps)?;
-            let is_open = !is_across || !self.is_between_waters(window, (square, next), steps);
-            is_open.then_some((next, step[usize::from(is_across)]))
-        })
-    }
-
-    /// Whether there is any way within a part of the map. It always goes on from where it is closest to the
-    /// goal, so it sees far fewer squares than whoever needs the fastest way.
-    fn hangs_together_within(
-        &self,
-        window: Window,
-        (start, goal): (usize, usize),
+        ends: (usize, usize),
         steps: &GroundSteps,
         is_avoided: &impl Fn(Point) -> bool,
     ) -> bool {
         let squares = self.known.squares;
-        let (start, goal) = (window.within(squares, start), window.within(squares, goal));
-        let left = |square: usize| {
-            let (beside, across) = window.fewest_steps(square, goal);
+        let (start, goal) = ends;
+        let is_open = |square: usize| {
+            let square = window.on_the_map(squares, square);
+            self.step_into(square, steps).is_some() && !is_avoided(squares.middle_of(square))
+        };
+        if start == goal || !is_open(goal) {
+            return start == goal;
+        }
+        let first = |square: usize, towards: usize| {
+            let (beside, across) = window.fewest_steps(square, towards);
             Reverse((beside + across, square))
         };
-        let mut is_seen = vec![false; window.count()];
-        is_seen[start] = true;
-        let mut open = BinaryHeap::from([left(start)]);
-        while let Some(Reverse((_, square))) = open.pop() {
-            if square == goal {
-                return true;
-            }
-            for (next, _) in self.steps_from(window, square, steps) {
-                let at = || squares.middle_of(window.on_the_map(squares, next));
-                if !is_seen[next] && !is_avoided(at()) {
-                    is_seen[next] = true;
-                    open.push(left(next));
+        let mut seen_by: Vec<Option<bool>> = vec![None; window.count()];
+        (seen_by[start], seen_by[goal]) = (Some(true), Some(false));
+        let from_start = BinaryHeap::from([first(start, goal)]);
+        let mut sides = [
+            (from_start, goal, true),
+            (BinaryHeap::from([first(goal, start)]), start, false),
+        ];
+        loop {
+            for (open, towards, side) in &mut sides {
+                let Some(Reverse((_, square))) = open.pop() else {
+                    return false;
+                };
+                for (next, is_across) in window.around(square) {
+                    if seen_by[next] == Some(*side)
+                        || is_across && self.is_between_waters(window, (square, next), steps)
+                    {
+                        continue;
+                    }
+                    if seen_by[next].is_some() {
+                        return true;
+                    }
+                    if is_open(next) {
+                        seen_by[next] = Some(*side);
+                        open.push(first(next, *towards));
+                    }
                 }
             }
         }
-        false
     }
 
     /// The squares on the fastest way within a part of the map, without the first and the last.
@@ -944,6 +954,9 @@ impl Terrain {
     ) -> Option<Vec<usize>> {
         let squares = self.known.squares;
         let (start, goal) = (window.within(squares, start), window.within(squares, goal));
+        if !self.can_meet_within(window, (start, goal), steps, is_avoided) {
+            return None;
+        }
         let mut cost = vec![u32::MAX; window.count()];
         let mut before = vec![start; window.count()];
         let left = |square: usize| window.fewest_steps(square, goal);
@@ -965,10 +978,16 @@ impl Terrain {
             if takes > so_far + left(square) {
                 continue;
             }
-            for (next, step) in self.steps_from(window, square, steps) {
-                let there = so_far + step;
-                let at = || squares.middle_of(window.on_the_map(squares, next));
-                if there < cost[next] && !is_avoided(at()) {
+            for (next, is_across) in window.around(square) {
+                let on_the_map = window.on_the_map(squares, next);
+                let Some(step) = self.step_into(on_the_map, steps) else {
+                    continue;
+                };
+                if is_across && self.is_between_waters(window, (square, next), steps) {
+                    continue;
+                }
+                let there = so_far + step[usize::from(is_across)];
+                if there < cost[next] && !is_avoided(squares.middle_of(on_the_map)) {
                     cost[next] = there;
                     before[next] = square;
                     open.push(first(there + left(next), next));
@@ -1452,6 +1471,49 @@ mod tests {
             // The last one is where it was told to go.
             let on_it = way.iter().flat_map(|way| &way[..way.len() - 1]);
             prop_assert!(on_it.copied().all(|at| !is_avoided(at)));
+        }
+
+        /// Enemies stand around either end, with or without a gap, and across the country. Whoever goes from square to
+        /// square until there are no more finds the same.
+        #[test]
+        fn two_places_meet_exactly_if_one_can_go_all_the_way(
+            from in on_the_isthmus(), aside in aside(), mover in a_mover(), day in 0..90_u64,
+            (around_the_goal, standing) in (any::<bool>(), 0..=16_usize), away in 300.0..1_500.0f32,
+            others in prop::collection::vec(aside(), 0..20), close in 0.0..600.0f32, wider in 0..60_usize,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let to = close_to(from, aside);
+            let middle = if around_the_goal { to } else { from };
+            let ring = (0..standing).map(|it| {
+                let (sin, cos) = (std::f32::consts::TAU * it as f32 / 16.0).sin_cos();
+                Point { east: middle.east + away * sin, north: middle.north + away * cos }
+            });
+            let others = others.into_iter().map(|aside| close_to(from, aside));
+            let enemies = ground.squares_near(&ring.chain(others).collect::<Vec<_>>(), close);
+            let is_avoided = |at| ground.is_in_one_of(at, &enemies);
+            let steps = GroundSteps::of(mover, day * DAY);
+            let squares = ground.known.squares;
+            let ends = (squares.square_at(from), squares.square_at(to));
+            let window = squares.window(ends.0, ends.1, wider);
+            let (start, goal) = (window.within(squares, ends.0), window.within(squares, ends.1));
+            let mut is_seen = vec![false; window.count()];
+            is_seen[start] = true;
+            let mut left = vec![start];
+            while let Some(square) = left.pop() {
+                for (next, is_across) in window.around(square) {
+                    let on_the_map = window.on_the_map(squares, next);
+                    let is_open = ground.step_into(on_the_map, &steps).is_some()
+                        && !is_avoided(squares.middle_of(on_the_map))
+                        && !(is_across && ground.is_between_waters(window, (square, next), &steps));
+                    if is_open && !is_seen[next] {
+                        is_seen[next] = true;
+                        left.push(next);
+                    }
+                }
+            }
+            prop_assert_eq!(ground.can_meet_within(window, (start, goal), &steps, &is_avoided), is_seen[goal]);
+            let way = ground.way_within(window, ends, &steps, &is_avoided);
+            prop_assert_eq!(way.is_some(), is_seen[goal]);
         }
 
         #[test]

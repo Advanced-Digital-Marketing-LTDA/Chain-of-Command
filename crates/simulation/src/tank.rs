@@ -43,7 +43,7 @@ pub(crate) const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
 /// anyone for this long.
 const REACTS_IN: RangeInclusive<u64> = steps_in(2)..=steps_in(8);
 const ON_GUARD_FOR: u64 = steps_in(60);
-const CANNON_AIM: f32 = 0.2;
+pub(crate) const CANNON_AIM: f32 = 0.2;
 pub(crate) const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
 /// Its shells fall this far from the man they are aimed at, at most.
 pub(crate) const CANNON_MISSES_BY: f32 = 7.0;
@@ -870,6 +870,7 @@ mod tests {
     use super::*;
     use crate::Command;
     use crate::day::NOON;
+    use crate::drawn::{is_about, quarters, rarely};
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
@@ -930,6 +931,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig { cases: 1024, ..Default::default() })]
+
         /// A tank drives straight to where it wants to be, with its turret turned as it was. It stays
         /// where it is if it can't drive or was told to stay, and under fire while it waits for its
         /// infantry. Whoever is back in the woods is gone, and whoever is past the line drives about there.
@@ -1229,11 +1232,6 @@ mod tests {
         }
     }
 
-    /// Every coordinate is a quarter of a metre, so that distances along an axis are exact.
-    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
-        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
-    }
-
     fn spot(within: i32) -> impl Strategy<Value = Spot> {
         (quarters(-within, within), quarters(-within, within)).prop_map(|(x, z)| Spot::new(x, z))
     }
@@ -1264,10 +1262,6 @@ mod tests {
         ]
     }
 
-    fn rarely() -> impl Strategy<Value = bool> {
-        prop::bool::weighted(0.15)
-    }
-
     fn at(spot: Spot) -> Tank {
         Tank::that_stays(spot, 0)
     }
@@ -1279,13 +1273,6 @@ mod tests {
         battle.fighters.extend(men);
         battle.tanks = tanks;
         battle
-    }
-
-    /// Whether so many of all of them are about this share, further off than chance would ever have it.
-    fn is_about(many: usize, all: usize, share: f32) -> bool {
-        let all = all as f32;
-        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
-        (many as f32 - all * share).abs() <= by_chance + 1.0
     }
 
     /// Someone near a tank, how far from it and whether he has fallen.

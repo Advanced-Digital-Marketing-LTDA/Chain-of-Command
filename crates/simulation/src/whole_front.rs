@@ -14,9 +14,10 @@ use crate::day::DAY;
 use crate::forts::forts_are_shared;
 use crate::high_command::HighCommand;
 use crate::long_war::{stations_are_watched, who_arrives, works_are_shared};
+use crate::outcome::Outcome;
 use crate::points::Holders;
 use crate::war::steps_in;
-use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint};
+use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -49,6 +50,7 @@ pub struct WholeFront {
     holders: Vec<Holders>,
     taken: Vec<Taken>,
     high_command: HighCommand,
+    outcome: Outcome,
     crew: Arc<Crew>,
 }
 
@@ -60,6 +62,7 @@ struct Saved {
     next_meeting: u64,
     holders: Vec<Holders>,
     high_command: HighCommand,
+    outcome: Outcome,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -131,6 +134,7 @@ impl WholeFront {
             next_meeting: 0,
             holders: holders.collect(),
             high_command: HighCommand::new(lands.len(), random.next_u64()),
+            outcome: Outcome::default(),
             quarters,
         };
         Self::of(saved, crew)
@@ -145,6 +149,7 @@ impl WholeFront {
             holders: saved.holders,
             taken: Vec::new(),
             high_command: saved.high_command,
+            outcome: saved.outcome,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -203,9 +208,20 @@ impl WholeFront {
         self.taken.iter().any(|taken| taken.by == Side::Soviets)
     }
 
-    /// Has every Sector go on up to this step or a little further, if none of them is the player's.
+    /// Who has won the War, and how, once it is over everywhere.
+    pub fn won(&self) -> Option<(Side, Victory)> {
+        self.outcome.won()
+    }
+
+    /// When the Soviets win if they keep the whole city until then, or nothing while they don't have it.
+    pub fn city_falls_at(&self) -> Option<u64> {
+        self.outcome.city_falls_at()
+    }
+
+    /// Has every Sector go on up to this step or a little further, if none of them is the player's. It stops
+    /// where the War is over.
     pub fn go_on(&mut self, until: u64) {
-        while self.next_meeting < until {
+        while self.next_meeting < until && self.won().is_none() {
             self.meet(None);
             self.set_out();
         }
@@ -305,6 +321,7 @@ impl WholeFront {
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
+            self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
         let mut beyond = vec![Beyond::default(); sectors.len()];
@@ -392,6 +409,7 @@ impl Clone for WholeFront {
             next_meeting: self.next_meeting,
             holders: self.holders.clone(),
             high_command: self.high_command.clone(),
+            outcome: self.outcome,
             quarters: quarters.collect(),
         };
         Self {
@@ -412,6 +430,7 @@ impl PartialEq for WholeFront {
                 &other.holders,
             )
             && self.high_command == other.high_command
+            && self.outcome == other.outcome
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -429,11 +448,12 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 6)?;
+        let mut save = to.serialize_struct("WholeFront", 7)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
         save.serialize_field("high_command", &self.high_command)?;
+        save.serialize_field("outcome", &self.outcome)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);
@@ -457,7 +477,6 @@ mod tests {
 
     use super::*;
     use crate::Unit;
-    use crate::sector::Victory;
     use crate::soviets::Doing;
     use crate::terrain::Point;
 

@@ -184,6 +184,10 @@ pub enum Victory {
     Surrender,
     /// The Soviets have attacked for days and hold no major point of the Finns.
     CalledOff,
+    /// The Soviets have held the whole city that they came for, for a day.
+    City,
+    /// No Soviets are left in Finland, on the day the real War ended or later.
+    Freed,
 }
 
 /// How many shells of a shelling land in one piece of it, counted as shells of the usual weight, and on how large an area, in square metres.
@@ -322,7 +326,7 @@ pub struct Sector {
     platoons_saw: Vec<[Vec<Sighting>; PLATOONS]>,
     pub(crate) morning: Morning,
     arrived: Option<Arrivals>,
-    relations: Relations,
+    pub(crate) relations: Relations,
     verdict: Option<Verdict>,
     ending: Option<Ending>,
     pub(crate) won: Option<(Side, Victory)>,
@@ -716,6 +720,9 @@ impl Sector {
                 self.trace.is_because(Thing::Priority(unit), [id]);
             }
             SectorCommand::AskForRelief => self.asks_to_be_relieved(),
+            SectorCommand::Surrender if !self.land.setting().can_be_won => {
+                self.division_gives_up();
+            }
             SectorCommand::Surrender => {
                 let what = What::Wins(Side::Soviets, Victory::Surrender);
                 let id = self.decides(Who::General, what);
@@ -919,7 +926,9 @@ impl Sector {
         }
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.everyone_is_accounted_for();
-            self.won = self.wins().filter(|_| self.land.setting().can_be_won);
+            if self.land.setting().can_be_won {
+                self.won = self.wins();
+            }
         }
         if now.is_multiple_of(DAY) {
             self.count_the_nights();
@@ -974,7 +983,7 @@ impl Sector {
         self.nights_held
     }
 
-    fn end_the_day(&mut self) {
+    pub(crate) fn end_the_day(&mut self) {
         let ending = self.ends();
         let because = self.what_counts();
         let mut id = self.happens(Who::General, What::DayEnds(ending), because);
@@ -1864,6 +1873,7 @@ impl Sector {
             Outcome::Overrun => platoon.morale.is_overrun(losses),
             Outcome::LetGo => platoon.morale.learns(an_attack_teaches(losses)),
         }
+        platoon.got_away = outcome == Outcome::LetGo && is_withdrawing;
         let is_beaten_back = outcome == Outcome::LetGo && is_attacking;
         let mut because = vec![ended];
         if outcome == Outcome::Overrun && gives_up {
@@ -1896,6 +1906,18 @@ impl Sector {
             let claim = company.claim_after_an_attack();
             because.extend(self.trace.why(Thing::Losses(unit)));
             self.report(unit, claim, &because);
+        }
+    }
+
+    /// A platoon breaks off whatever fight it is in.
+    pub(crate) fn stops_fighting(&mut self, (unit, index): (usize, usize)) {
+        if let Some(fight) = &self.platoon((unit, index)).fight {
+            let group = fight.group;
+            let (men, tanks) = fight.soviets_left();
+            self.army.groups[group].has_left(men, tanks);
+            let because = self.fight_of((unit, index), group);
+            self.group_fares(group, &because);
+            self.end_fight(unit, index, group, Outcome::LetGo);
         }
     }
 
@@ -3114,105 +3136,158 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+           #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
 
-        #[test]
-        fn the_general_hears_of_every_trouble_once_an_hour(
-            seed: u64, written in vec((0..3_usize, a_claim(), 1..steps_in(40 * 60)), 1..20),
-        ) {
-            let mut sector = Sector::new(seed);
-            sector.steps = DAY / 3;
-            for (unit, claim, wait) in written {
-                sector.steps += wait;
-                sector.report(unit, claim, &[]);
-            }
-            let arrived = |sector: &Sector, unit: usize| -> Vec<(u64, bool)> {
-                let reports = sector.units[unit].dispatches().reports().iter();
-                let reports = reports.filter(|it| it.has_arrived(u64::MAX - 1));
-                let mut arrived: Vec<_> = reports.map(|it| (it.arrives_at, it.read.claim.is_trouble())).collect();
-                arrived.sort_unstable();
-                arrived
-            };
-            for unit in 0..3 {
-                let reports = arrived(&sector, unit);
-                let mut told_at = Vec::new();
-                for (now, _) in &reports {
-                    sector.steps = *now;
-                    if sector.troubles().any(|(who, claim)| who == unit && claim.is_trouble()) {
-                        told_at.push(*now);
-                    }
-                }
-                told_at.dedup();
-                for (now, is_trouble) in &reports {
-                    // Trouble that goes on keeps the general from being told again.
-                    let mut others = reports.iter().filter(|(at, trouble)| *trouble && at < now);
-                    let goes_on = others.any(|(at, _)| now - at < TROUBLE_AGAIN_AFTER);
-                    if *is_trouble {
-                        prop_assert_eq!(told_at.contains(now), !goes_on);
-                    }
-                }
-                for at in &told_at {
-                    prop_assert!(reports.contains(&(*at, true)));
-                }
-            }
-        }
-
-        #[test]
-        fn a_platoon_is_known_to_be_where_finns_of_another_company_see_it(
-            seed: u64, unit in 0..9_usize, index in 0..PLATOONS, hour in 0..24_u64,
-            to in 0..Land::summa().finns.posts.len(), away in 0..40_u8,
-            beside in prop::sample::select(vec![
-                Company::ItsOwn, Company::Another, Company::AnotherDivision, Company::Fallen, Company::Nobody,
-            ]),
-        ) {
-            let mut sector = Sector::new(seed);
-            sector.steps = hour * HOUR + LOOKS_EVERY;
-            let to = Point::from(sector.land.finns.posts[to]);
-            let near = Point { east: to.east + f32::from(away), ..to };
-            for platoon in sector.units.iter_mut().flat_map(|it| &mut it.platoons) {
-                platoon.men = 0;
-            }
-            let platoon = &mut sector.units[unit].platoons[index];
-            (platoon.men, platoon.at) = (30, to);
-            let men = 10;
-            match beside {
-                Company::ItsOwn => {
-                    let other = &mut sector.units[unit].platoons[(index + 1) % PLATOONS];
-                    (other.men, other.at) = (men, near);
-                }
-                Company::Another | Company::Fallen => {
-                    let other = &mut sector.units[(unit + 1) % 9].platoons[index];
-                    (other.men, other.at) = (if beside == Company::Another { men } else { 0 }, near);
-                }
-                Company::AnotherDivision => sector.beyond.finns = vec![(near, men)],
-                Company::Nobody => {}
-            }
-            let before = sector.units[unit].believed_at(sector.steps);
-            sector.companies_see_each_other();
-            let is_seen = matches!(beside, Company::Another | Company::AnotherDivision);
-            let seen_at = sector.steps;
-            // It goes on alone, and nobody hears of that.
-            sector.beyond.finns.clear();
-            sector.units[(unit + 1) % 9].platoons[index].men = 0;
-            sector.units[unit].platoons[index].at.north += 300.0;
-            sector.steps += LOOKS_EVERY;
-            sector.companies_see_each_other();
-            let company = &sector.units[unit];
-            let after = company.believed_at(sector.steps);
-            let expected = if is_seen { Some(Place::from(to)) } else { before.platoons[index] };
-            prop_assert_eq!(after.platoons[index], expected);
-            let located_at = if is_seen { seen_at } else { before.written_at };
-            prop_assert_eq!(company.located_at(sector.steps, index), located_at);
-            prop_assert_eq!((after.men, after.written_at), (before.men, before.written_at));
-            // A newer Report counts more than what others saw before it.
-            sector.report(unit, Claim::Holding, &[]);
-            let reports = sector.units[unit].dispatches().reports();
-            let arrives_at = reports.last().unwrap().arrives_at;
-            prop_assume!(arrives_at < u64::MAX && reports.last().unwrap().has_arrived(arrives_at));
-            let written = sector.steps;
-            prop_assert_eq!(sector.units[unit].located_at(arrives_at, index), written);
-        }
+           /// A division may have nobody left when those next door take a point in its Sector.
+           #[test]
+           fn whoever_takes_a_point_is_who_was_there(
+               seed: u64, point: prop::sample::Index, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+               own in prop::option::of(0.0..2.0 * TAKEN_WITHIN), others in prop::option::of(0.0..2.0 * TAKEN_WITHIN),
+               men in 1..100_usize,
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point::from(point.get(&sector.land.points).place);
+               let mut group = sector.army.groups[0].clone();
+               group.men = men;
+               sector.army.groups.clear();
+               for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+                   platoon.men = 0;
+               }
+               let theirs = if whose == Side::Finns { Side::Soviets } else { Side::Finns };
+               sector.holders.are_known_from(|_| theirs);
+               let away = |it: f32| Point { east: place.east + it, ..place };
+               if let Some(own) = own {
+                   match whose {
+                       Side::Finns => {
+                           let platoon = &mut sector.units[0].platoons[0];
+                           (platoon.men, platoon.at) = (men, away(own));
+                       }
+                       Side::Soviets => {
+    let mut own_group = group.clone();
+    own_group.at = away(own);
+    sector.army.groups.push(own_group);
     }
+                   }
+               }
+               if let Some(others) = others {
+                   match whose {
+                       Side::Finns => sector.beyond.finns = vec![(away(others), men)],
+                       Side::Soviets => {
+    group.at = away(others);
+    sector.beyond.soviets = vec![group];
+    }
+                   }
+               }
+               let before = sector.trace.len();
+               sector.take_points();
+               let holds = sector.holders.holder_at(place) == whose;
+               let is_there = |it: Option<f32>| it.is_some_and(|it| place.distance(away(it)) <= TAKEN_WITHIN);
+               prop_assert_eq!(holds, is_there(own) || is_there(others));
+               let events: Vec<_> = sector.trace.all().skip(before).map(|(_, it)| it.what).collect();
+               let is_theirs = |it: &What| matches!(it, What::NeighboursTakePoint(..));
+            prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| is_theirs(&it.what)));
+            let by_its_own = events.iter().any(|it| matches!(it, What::TakesPoint(side, at) if *side == whose && Point::from(*at) == place));
+               let by_others = events.iter().any(|it| matches!(it, What::NeighboursTakePoint(side, at) if *side == whose && Point::from(*at) == place));
+               prop_assert_eq!((by_its_own, by_others), (is_there(own), is_there(others) && !is_there(own)));
+           }
+
+           #[test]
+           fn the_general_hears_of_every_trouble_once_an_hour(
+               seed: u64, written in vec((0..3_usize, a_claim(), 1..steps_in(40 * 60)), 1..20),
+           ) {
+               let mut sector = Sector::new(seed);
+               sector.steps = DAY / 3;
+               for (unit, claim, wait) in written {
+                   sector.steps += wait;
+                   sector.report(unit, claim, &[]);
+               }
+               let arrived = |sector: &Sector, unit: usize| -> Vec<(u64, bool)> {
+                   let reports = sector.units[unit].dispatches().reports().iter();
+                   let reports = reports.filter(|it| it.has_arrived(u64::MAX - 1));
+                   let mut arrived: Vec<_> = reports.map(|it| (it.arrives_at, it.read.claim.is_trouble())).collect();
+                   arrived.sort_unstable();
+                   arrived
+               };
+               for unit in 0..3 {
+                   let reports = arrived(&sector, unit);
+                   let mut told_at = Vec::new();
+                   for (now, _) in &reports {
+                       sector.steps = *now;
+                       if sector.troubles().any(|(who, claim)| who == unit && claim.is_trouble()) {
+                           told_at.push(*now);
+                       }
+                   }
+                   told_at.dedup();
+                   for (now, is_trouble) in &reports {
+                       // Trouble that goes on keeps the general from being told again.
+                       let mut others = reports.iter().filter(|(at, trouble)| *trouble && at < now);
+                       let goes_on = others.any(|(at, _)| now - at < TROUBLE_AGAIN_AFTER);
+                       if *is_trouble {
+                           prop_assert_eq!(told_at.contains(now), !goes_on);
+                       }
+                   }
+                   for at in &told_at {
+                       prop_assert!(reports.contains(&(*at, true)));
+                   }
+               }
+           }
+
+           #[test]
+           fn a_platoon_is_known_to_be_where_finns_of_another_company_see_it(
+               seed: u64, unit in 0..9_usize, index in 0..PLATOONS, hour in 0..24_u64,
+               to in 0..Land::summa().finns.posts.len(), away in 0..40_u8,
+               beside in prop::sample::select(vec![
+                   Company::ItsOwn, Company::Another, Company::AnotherDivision, Company::Fallen, Company::Nobody,
+               ]),
+           ) {
+               let mut sector = Sector::new(seed);
+               sector.steps = hour * HOUR + LOOKS_EVERY;
+               let to = Point::from(sector.land.finns.posts[to]);
+               let near = Point { east: to.east + f32::from(away), ..to };
+               for platoon in sector.units.iter_mut().flat_map(|it| &mut it.platoons) {
+                   platoon.men = 0;
+               }
+               let platoon = &mut sector.units[unit].platoons[index];
+               (platoon.men, platoon.at) = (30, to);
+               let men = 10;
+               match beside {
+                   Company::ItsOwn => {
+                       let other = &mut sector.units[unit].platoons[(index + 1) % PLATOONS];
+                       (other.men, other.at) = (men, near);
+                   }
+                   Company::Another | Company::Fallen => {
+                       let other = &mut sector.units[(unit + 1) % 9].platoons[index];
+                       (other.men, other.at) = (if beside == Company::Another { men } else { 0 }, near);
+                   }
+                   Company::AnotherDivision => sector.beyond.finns = vec![(near, men)],
+                   Company::Nobody => {}
+               }
+               let before = sector.units[unit].believed_at(sector.steps);
+               sector.companies_see_each_other();
+               let is_seen = matches!(beside, Company::Another | Company::AnotherDivision);
+               let seen_at = sector.steps;
+               // It goes on alone, and nobody hears of that.
+               sector.beyond.finns.clear();
+               sector.units[(unit + 1) % 9].platoons[index].men = 0;
+               sector.units[unit].platoons[index].at.north += 300.0;
+               sector.steps += LOOKS_EVERY;
+               sector.companies_see_each_other();
+               let company = &sector.units[unit];
+               let after = company.believed_at(sector.steps);
+               let expected = if is_seen { Some(Place::from(to)) } else { before.platoons[index] };
+               prop_assert_eq!(after.platoons[index], expected);
+               let located_at = if is_seen { seen_at } else { before.written_at };
+               prop_assert_eq!(company.located_at(sector.steps, index), located_at);
+               prop_assert_eq!((after.men, after.written_at), (before.men, before.written_at));
+               // A newer Report counts more than what others saw before it.
+               sector.report(unit, Claim::Holding, &[]);
+               let reports = sector.units[unit].dispatches().reports();
+               let arrives_at = reports.last().unwrap().arrives_at;
+               prop_assume!(arrives_at < u64::MAX && reports.last().unwrap().has_arrived(arrives_at));
+               let written = sector.steps;
+               prop_assert_eq!(sector.units[unit].located_at(arrives_at, index), written);
+           }
+       }
 
     #[test]
     fn soviets_who_break_under_shells_give_up_if_they_are_surrounded() {
@@ -4153,6 +4228,39 @@ mod tests {
         );
         sector.those_who_wait_join();
         assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (38, 0));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        #[test]
+        fn whoever_gets_away_on_the_way_back_is_caught_again_only_after_the_march(
+            aside in -400.0..400.0_f32, away in 10.0..CATCHES_WITHIN, marches in 200.0..1_500.0_f32,
+            is_there: bool,
+        ) {
+            let mut sector = alone(from_the_line(aside, 0.0), from_the_line(aside, -away), 0);
+            sector.units[1].stance = Stance::Withdrawing;
+            let rear = from_the_line(aside, marches);
+            sector.units[1].platoons[2].sets_out(rear, sector.steps);
+            sector.begin_fights();
+            prop_assert!(sector.units[1].is_fighting());
+            sector.stops_fighting((1, 2));
+            sector.begin_fights();
+            prop_assert!(!sector.units[1].is_fighting());
+            let steps = sector.steps;
+            let platoon = &mut sector.units[1].platoons[2];
+            if is_there {
+                for _ in 0..2 * 60 * 60 {
+                    platoon.moves(1.0);
+                }
+                prop_assert_eq!(platoon.at, rear);
+            }
+            platoon.sets_out(from_the_line(aside, marches + 200.0), steps);
+            let at = platoon.at;
+            sector.army.groups[0].at = Point { north: at.north - away, ..at };
+            sector.begin_fights();
+            prop_assert!(sector.units[1].is_fighting());
+        }
     }
 
     proptest! {
