@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::air::{BOMBS_REACH, DESTROYS_WITHIN, Deeds};
+use crate::air::Deeds;
 use crate::battle::PLATOON;
 use crate::day::{DAY, HOUR};
 use crate::points::{Holders, TAKEN_WITHIN};
@@ -901,26 +901,26 @@ impl Sector {
         }
     }
 
-    /// So many bombs fall around this place, and each destroys what lies close to it.
+    /// Bombs fall within `reach` metres of this place, and destroy this part of the goods there.
     pub(crate) fn depots_are_bombed(
         &mut self,
         middle: Point,
-        bombs: usize,
+        reach: f32,
+        part: f32,
         drops: EventId,
     ) -> Deeds {
         let mut deeds = Deeds::default();
-        let spared = 1.0 - (DESTROYS_WITHIN / BOMBS_REACH).powi(2);
-        let destroyed = 1.0 - spared.powi(bombs as i32);
         for index in 0..self.convoys.depots.len() {
             let depot = &mut self.convoys.depots[index];
-            if !depot.at.is_within(BOMBS_REACH, middle) || depot.goods.weight() == 0.0 {
+            if !depot.at.is_within(reach, middle) || depot.goods.weight() == 0.0 || part == 0.0 {
                 continue;
             }
-            let goods = depot.goods.times(destroyed);
+            let goods = depot.goods.times(part);
             depot.goods -= goods;
             let (side, at) = (depot.side, depot.at);
             self.convoys.books[number(side)].lost += goods;
             deeds.to(side).goods += goods.weight();
+            deeds.destroyed = Some(part);
             let what = What::DepotIsBombed(side, at.into());
             self.happens(Self::staff_of(side), what, [drops]);
         }
@@ -1705,21 +1705,21 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
 
-        /// Bombs destroy a part of what lies in a depot, more of them more, and whatever they destroy is in the
+        /// Bombs destroy a part of what lies in a depot, and whatever they destroy is in the
         /// books. Depots farther away have everything left.
         #[test]
         fn bombs_destroy_goods_where_they_fall(
             which in any::<prop::sample::Index>(), away in 0.0..600.0_f32, angle in 0.0..6.3_f32,
-            bombs in 0..40_usize, more in 1..40_usize,
+            reach in 50.0..1_000.0_f32, part in prop_oneof![Just(0.0), 0.01..0.5_f32], more in 0.01..0.4_f32,
         ) {
             let whole = quiet(None);
             let at = which.get(&whole.convoys.depots).at;
             let (north, east) = angle.sin_cos();
             let middle = Point { east: at.east + away * east, north: at.north + away * north };
-            let after = |bombs| {
+            let after = |part: f32| {
                 let mut sector = whole.clone();
                 let drops = sector.decides(Who::Above(0), What::Begins);
-                let deeds = sector.depots_are_bombed(middle, bombs, drops);
+                let deeds = sector.depots_are_bombed(middle, reach, part, drops);
                 for side in [Side::Finns, Side::Soviets] {
                     let all = |sector: &Sector| -> f32 {
                         let its = sector.convoys.depots.iter().filter(|it| it.side == side);
@@ -1730,11 +1730,11 @@ mod tests {
                 }
                 sector
             };
-            let (few, many) = (after(bombs), after(bombs + more));
+            let (few, many) = (after(part), after(part + more));
             for (number, depot) in whole.convoys.depots.iter().enumerate() {
                 let left = |sector: &Sector| sector.convoys.depots[number].goods.weight();
-                let is_hit = depot.at.is_within(BOMBS_REACH, middle) && depot.goods.weight() > 0.0;
-                prop_assert_eq!(left(&few) < left(&whole), is_hit && bombs > 0);
+                let is_hit = depot.at.is_within(reach, middle) && depot.goods.weight() > 0.0;
+                prop_assert_eq!(left(&few) < left(&whole), is_hit && part > 1e-6);
                 prop_assert_eq!(left(&many) < left(&few), is_hit);
                 prop_assert!(!is_hit || left(&many) > 0.0);
             }

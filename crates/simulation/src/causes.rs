@@ -1031,8 +1031,10 @@ impl Sector {
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
-            SectorCommand::AskForAircraft(mission, _) => {
-                self.has_generals_above() && !self.has_asked_for_aircraft(mission)
+            SectorCommand::AskForAircraft(plan) => {
+                self.has_generals_above()
+                    && crate::AirMission::FOR_DIVISIONS.contains(&plan.mission)
+                    && !self.has_asked_for_aircraft(plan.mission)
             }
             SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,

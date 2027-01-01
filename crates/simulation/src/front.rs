@@ -3063,7 +3063,7 @@ mod tests {
             let target = front.site.line().into();
             let flights: Vec<crate::Flight> = flights.into_iter().zip(0..).map(|((later, is_ours), id)| {
                 let side = if is_ours { Side::Finns } else { Side::Soviets };
-                let flight = crate::Flight::on_its_way(side, crate::AirMission::Strike, target);
+                let flight = crate::Flight::on_its_way(side, crate::AirMission::CloseSupport, target);
                 // They come from different airfields and meet here.
                 let leaves_at = 2 * crate::war::HOUR + later - flight.arrives_at();
                 crate::Flight { id, leaves_at, ..flight }
@@ -3072,7 +3072,8 @@ mod tests {
             let craters = front.war.craters().len();
             let (mut alerts, mut fallen) = (Vec::new(), 0);
             let (men, mut hit) = (front.war.battle().alive(), vec![[0; 2]; flights.len()]);
-            for now in 2 * crate::war::HOUR..2 * crate::war::HOUR + 400 + crate::air::BOMBS_FALL_FOR {
+            let until = flights.iter().map(|it| it.arrives_at() + it.bombs_fall_for()).max().unwrap();
+            for now in 2 * crate::war::HOUR..=until {
                 front.sector.steps = now;
                 fallen += flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
                 front.is_bombed(&mut alerts);

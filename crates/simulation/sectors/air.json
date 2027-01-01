@@ -5,10 +5,11 @@
     "Places are metres east and north on the map of the Isthmus. Most airfields lie outside it."
   ],
   "kinds": {
-    "strike": {"aircraft": 3, "bombs": 5, "bomb_kg": 100, "speed": 95, "height": 600, "turns": 0, "radius": 1500},
-    "fighters": {"aircraft": 4, "bombs": 0, "bomb_kg": 0, "speed": 110, "height": 1200, "turns": 20, "radius": 2000},
-    "reconnaissance": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "speed": 80, "height": 600, "turns": 2, "radius": 1500},
-    "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000}
+    "strike": {"aircraft": 3, "bombs": 5, "bomb_kg": 100, "speed": 95, "height": 600, "turns": 0, "radius": 1500, "aims_within": 100},
+    "fighters": {"aircraft": 4, "bombs": 0, "bomb_kg": 0, "speed": 110, "height": 1200, "turns": 20, "radius": 2000, "aims_within": 300},
+    "interceptors": {"aircraft": 4, "bombs": 0, "bomb_kg": 0, "speed": 110, "height": 1200, "turns": 3, "radius": 2000, "aims_within": 300},
+    "reconnaissance": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "speed": 80, "height": 600, "turns": 2, "radius": 1500, "aims_within": 300},
+    "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000, "aims_within": 300}
   },
   "finnish_airfields": [[33000, 133000], [123700, 236700], [-97300, 730700]],
   "soviet_airfields": [[104000, 4000], [309400, 212900], [143500, 574900], [197300, 976700]],
@@ -38,6 +39,7 @@
   "soviets_lost_in_the_war": 269,
   "fighters_for_each_kill": 23,
   "finns_for_each_loss": 122,
+  "bombers_for_each_loss": 10,
   "guns": {
     "20": {"shots_for_each_kill": 474, "shots_a_minute": 120, "shells_a_day": 13, "reach": 2200},
     "40": {"shots_for_each_kill": 392, "shots_a_minute": 80, "shells_a_day": 17, "reach": 5000}

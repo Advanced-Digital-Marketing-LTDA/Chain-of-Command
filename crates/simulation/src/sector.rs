@@ -4,7 +4,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::air::{AirMission, Deeds, Flak};
+use crate::air::{AirPlan, Deeds, Flak};
 use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::automation::Automation;
@@ -153,7 +153,7 @@ pub enum SectorCommand {
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
     /// Asks the corps for aircraft over a place.
-    AskForAircraft(AirMission, Place),
+    AskForAircraft(AirPlan),
     /// Has whoever is there burn a village.
     Burn(Place),
     /// Has a concrete bunker built in a trench, which takes months.
@@ -774,7 +774,7 @@ impl Sector {
                 let id = self.decides(Who::General, What::Prioritises(unit, priority));
                 self.trace.is_because(Thing::Priority(unit), [id]);
             }
-            SectorCommand::AskForAircraft(mission, at) => self.asks_for_aircraft(mission, at),
+            SectorCommand::AskForAircraft(plan) => self.asks_for_aircraft(plan),
             SectorCommand::AskForRelief => self.asks_to_be_relieved(),
             SectorCommand::Surrender if !self.land.setting().can_be_won => {
                 self.division_gives_up();

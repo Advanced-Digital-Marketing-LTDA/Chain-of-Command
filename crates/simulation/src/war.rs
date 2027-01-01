@@ -258,6 +258,8 @@ pub enum Alert {
     AircraftAnswered,
     /// A division asks the player for aircraft, who commands the corps.
     AirSupportAskedFor,
+    /// The weather has become good to fly in, for a Corps General who decides about aircraft.
+    GoodToFly,
     /// Bombs fall close to the platoon.
     BombsFall,
     /// A company of the player's division has written that something is wrong.

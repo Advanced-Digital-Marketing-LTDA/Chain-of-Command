@@ -24,8 +24,8 @@ use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{
-    AirMission, AirOrder, AirReport, AirRequest, ArmyCommand, Automation, Fleet, General, Land,
-    Roll, Sector, SeededRandom, Side, StrategicPoint, Victory,
+    AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, ArmyCommand, Automation, Fleet,
+    General, Land, PlannedMission, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -482,8 +482,8 @@ impl WholeFront {
     }
 
     /// The aircraft of this kind that the corps with this name has.
-    pub fn fleet(&self, corps: &str, mission: AirMission) -> Fleet {
-        self.air_force.fleet(corps, mission, self.next_meeting)
+    pub fn fleet(&self, corps: &str, aircraft: Aircraft) -> Fleet {
+        self.air_force.fleet(corps, aircraft, self.next_meeting)
     }
 
     /// What the divisions of the player's corps have asked for and have no answer to.
@@ -494,6 +494,21 @@ impl WholeFront {
     /// What every corps has decided about aircraft since midnight, the last one at the end.
     pub fn air_orders(&self) -> &[AirOrder] {
         self.air_force.orders()
+    }
+
+    /// What every corps has planned and hasn't sent out yet.
+    pub fn air_plans(&self) -> impl Iterator<Item = &PlannedMission> {
+        self.air_force.planned()
+    }
+
+    /// What Headquarters expects if the player's corps sends these aircraft.
+    pub fn air_outlook(&self, plan: AirPlan) -> Option<AirOutlook> {
+        let corps = self.desk.corps()?;
+        let at = plan.at.into();
+        let away = |it: &&Land| crate::terrain::Point::from(it.ground.headquarters).distance(at);
+        let nearest = self.lands.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
+        let land = *nearest.expect("the front has divisions");
+        Some(self.air_force.outlook(corps, plan, land, self.next_meeting))
     }
 
     /// What came of the Finnish Air Missions that ended in the last day, the last one at the end.
