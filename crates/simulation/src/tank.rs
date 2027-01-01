@@ -871,7 +871,7 @@ mod tests {
 
     use super::*;
     use crate::day::NOON;
-    use crate::drawn::{is_about, quarters, rarely};
+    use crate::drawn::{is_about, quarters, rarely, sight};
 
     /// Whatever a tank can do, and whether it already is where it wants to be.
     fn any_tank() -> impl Strategy<Value = (Tank, bool)> {
