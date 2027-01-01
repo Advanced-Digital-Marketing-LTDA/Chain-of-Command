@@ -4,7 +4,6 @@ use super::between::{Cover, MAPPED, cover};
 use super::map::cover_number;
 use super::way::pace;
 use super::*;
-use crate::Airfield;
 use crate::Battlefield;
 
 fn isthmus() -> &'static Isthmus {
@@ -722,14 +721,15 @@ proptest! {
         prop_assert!(pixel[1] > 200, "{pixel:?}");
     }
 
-    /// Aircraft need dry and even ground, except where they wait for ice.
+    /// Aircraft need dry and even ground, or the ice of a lake.
     #[test]
-    fn airfields_lie_on_dry_ground(which in any::<prop::sample::Index>(), east in -200i32..200, north in -200i32..200) {
-        let fields = Airfield::all().into_iter().filter(Airfield::has_ice).map(|it| it.at());
-        let fields: Vec<Point> = fields.filter(|it| Isthmus::inside(*it).distance(*it) < 1.0).collect();
-        let field = which.get(&fields);
-        let at = Point { east: field.east + east as f32, north: field.north + north as f32 };
-        prop_assert!(isthmus().mostly(at) != Ground::Ice);
+    fn airfields_lie_on_dry_ground_or_on_ice(which in any::<prop::sample::Index>(), east in -200i32..200, north in -200i32..200) {
+        let all = crate::Airfield::all();
+        let field = which.get(&all);
+        let middle = field.at();
+        prop_assume!(Isthmus::inside(middle).distance(middle) < 1.0);
+        let at = Point { east: middle.east + east as f32, north: middle.north + north as f32 };
+        prop_assert_eq!(isthmus().mostly(at) == Ground::Ice, field.is_on_ice(), "{}", field.name());
     }
 
     /// From close up and from afar.

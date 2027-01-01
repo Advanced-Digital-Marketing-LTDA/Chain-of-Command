@@ -3952,6 +3952,7 @@ mod tests {
             seed: u64, which in any::<prop::sample::Index>(), waits in 0..3 * HOUR, has_a_radio: bool,
         ) {
             let mut sector = Sector::new(seed);
+            sector.repairs_by_hand = true;
             sector.army.groups.clear();
             let has_one = |unit: &usize| sector.units[*unit].telephone().is_some();
             let with_one: Vec<usize> = (0..sector.units.len()).filter(has_one).collect();
