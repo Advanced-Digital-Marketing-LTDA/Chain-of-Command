@@ -870,6 +870,7 @@ mod tests {
     use super::*;
     use crate::Command;
     use crate::day::NOON;
+    use crate::drawn::{is_about, quarters, rarely};
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
@@ -1003,22 +1004,6 @@ mod tests {
             let turret = battle.tanks[0].turret;
             assert!((turret - battle.tanks[0].spot.heading_to(last)).cos() > 0.9);
         }
-    }
-
-    #[test]
-    fn the_guns_in_a_hull_only_reach_ahead() {
-        let mut tank = Tank::new(0.0, 0);
-        (tank.spot, tank.model) = (Spot::new(0.0, 0.0), Model::T28);
-        for (x, z, reaches) in [
-            (0.0, 9.0, true),
-            (9.0, 9.0, true),
-            (9.0, 1.0, false),
-            (0.0, -9.0, false),
-        ] {
-            assert_eq!(tank.hull_guns_reach(Spot::new(x, z)), reaches, "{x} {z}");
-        }
-        tank.model = Model::T26;
-        assert!(!tank.hull_guns_reach(Spot::new(0.0, 9.0)));
     }
 
     #[test]
@@ -1243,17 +1228,317 @@ mod tests {
             let is_in_range = moves <= HAS_THE_RANGE_WITHIN;
             prop_assert_eq!(tank.misses_by(moved) < tank.misses_by(Spot::new(0.0, 5_000.0)), is_in_range);
         }
+    }
+
+    fn spot(within: i32) -> impl Strategy<Value = Spot> {
+        (quarters(-within, within), quarters(-within, within)).prop_map(|(x, z)| Spot::new(x, z))
+    }
+
+    /// Exactly this far, a little further, or anywhere up to twice as far.
+    fn about(limit: f32) -> impl Strategy<Value = f32> {
+        prop_oneof![
+            Just(limit),
+            Just(limit + 0.25),
+            quarters(0, 2 * limit as i32)
+        ]
+    }
+
+    /// Whoever is this far from here, looking this many radians to the left of -z.
+    fn ahead(from: Spot, heading: f32, metres: f32) -> Spot {
+        Spot::new(
+            from.x - heading.sin() * metres,
+            from.z - heading.cos() * metres,
+        )
+    }
+
+    fn state() -> impl Strategy<Value = TankState> {
+        prop_oneof![
+            3 => Just(TankState::Attacking),
+            1 => Just(TankState::Returning),
+            1 => Just(TankState::Destroyed),
+            1 => Just(TankState::Gone),
+        ]
+    }
+
+    fn at(spot: Spot) -> Tank {
+        Tank::that_stays(spot, 0)
+    }
+
+    /// A leader who is nowhere near, then these.
+    fn battle_of(men: impl IntoIterator<Item = Fighter>, tanks: Vec<Tank>) -> Battle {
+        let mut battle = crate::aim::tests::alone();
+        battle.fighters[0].spot = FAR;
+        battle.fighters.extend(men);
+        battle.tanks = tanks;
+        battle
+    }
+
+    /// Someone near a tank, how far from it and whether he has fallen.
+    fn near(limit: f32) -> impl Strategy<Value = (f32, bool)> {
+        (
+            prop_oneof![3 => quarters(0, limit as i32), 2 => about(limit)],
+            rarely(),
+        )
+    }
+
+    proptest! {
+        #[test]
+        fn the_guns_in_a_hull_only_reach_ahead(
+            model in model(), spot in spot(90), heading in -314..=314_i32, off in -314..=314_i32, away in 1..90_i32,
+        ) {
+            let heading = heading as f32 / 100.0;
+            // Never exactly on the limit, where rounding would decide.
+            let off = (off as f32 + 0.5) / 100.0;
+            let tank = Tank { model, heading, ..at(spot) };
+            let reaches = tank.hull_guns_reach(ahead(spot, heading + off, away as f32));
+            prop_assert_eq!(reaches, model == Model::T28 && off.abs() <= HULL_GUN_TURNS);
+        }
+
+        /// What happens to a tank only happens to one that can still drive.
+        #[test]
+        fn only_a_tank_that_runs_turns_back_or_leaves((before, _) in any_tank(), loads: u64, x in quarters(-50, 50)) {
+            let after = |change: fn(&mut Tank)| {
+                let mut tank = before;
+                change(&mut tank);
+                tank
+            };
+            let runs = [TankState::Attacking, TankState::Returning].contains(&before.state);
+            prop_assert_eq!(before.runs(), runs);
+            prop_assert_eq!(before.returns(), before.state == TankState::Returning);
+            let state = if runs { TankState::Gone } else { before.state };
+            prop_assert_eq!(after(Tank::leaves), Tank { state, ..before });
+            let goal = Spot::new(before.spot.x, -EDGE);
+            let turned = Tank { state: TankState::Returning, stays: false, goal, ..before };
+            let attacks = before.state == TankState::Attacking;
+            prop_assert_eq!(after(Tank::turn_back), if attacks { turned } else { before });
+            let wreck = Tank { state: TankState::Destroyed, was: before.spot, ..before };
+            prop_assert_eq!(after(Tank::is_stopped), wreck);
+            prop_assert_eq!(after(Tank::sets_off), Tank { stays: false, ..before });
+            // One that comes from somewhere keeps its way ahead.
+            let here = Spot::new(x, before.spot.z);
+            let goal = Spot::new(x, before.goal.z);
+            prop_assert_eq!(before.from(Some(&here)), Tank { spot: here, was: here, goal, ..before });
+            prop_assert_eq!(before.from(None), before);
+            let loaded = before.still_loads(NOON, &mut SeededRandom::new(loads));
+            prop_assert!((NOON..=NOON + CANNON_RELOAD.end()).contains(&loaded.cannon_ready_at));
+            prop_assert_eq!(Tank { cannon_ready_at: before.cannon_ready_at, ..loaded }, before);
+        }
 
         #[test]
-        fn a_tank_never_catches_up_faster_than_it_drives(
-            east in -500.0..500.0f32,
-            north in -500.0..500.0f32,
-            steps in 1.0..200.0f32,
+        fn a_new_tank_faces_the_other_side_and_drives_there(x in quarters(-50, 50), spot in spot(90), now in 0..NOON) {
+            let (comes, stays) = (Tank::new(x, now), Tank::that_stays(spot, now));
+            prop_assert!(comes.runs() && comes.is_soviet() && comes.spot.z < 0.0 && (LINE..EDGE).contains(&comes.goal.z));
+            let faces = comes.spot.heading_to(comes.goal);
+            prop_assert!((faces - comes.heading).cos() > 0.999 && (faces - comes.turret).cos() > 0.999);
+            prop_assert_eq!((stays.spot, stays.was, stays.stays, comes.stays), (spot, spot, true, false));
+            let finnish = stays.is_finnish();
+            prop_assert!(!finnish.is_soviet() && finnish.spot == spot);
+            prop_assert!(finnish.heading.cos() > 0.999 && finnish.turret.cos() > 0.999);
+        }
+
+        #[test]
+        fn some_soviet_tanks_are_medium_ones(seed: u64, spot in spot(90)) {
+            let random = &mut SeededRandom::new(seed);
+            let all: Vec<Tank> = (0..400).map(|_| at(spot).is_any_model(random)).collect();
+            let medium = all.iter().filter(|tank| tank.model == Model::T28).count();
+            prop_assert!(all.iter().all(Tank::is_soviet) && is_about(medium, all.len(), MEDIUM), "{}", medium);
+        }
+
+        #[test]
+        fn wrecks_of_today_are_those_that_werent_there_before(
+            states in prop::collection::vec(state(), 0..6), old in 0..3_usize,
         ) {
-            let mut tank = Tank::that_stays(Spot::new(0.0, 0.0), 0);
-            tank.goes_with_its_men(Spot::new(east, north));
-            tank.keeps_up(steps);
-            prop_assert!(tank.was.distance(tank.spot) <= DRIVE + 1e-4);
+            let tanks = states.iter().map(|state| Tank { state: *state, ..at(FAR) });
+            let mut battle = battle_of([], tanks.collect());
+            let wrecks = states.iter().filter(|it| **it == TankState::Destroyed).count();
+            battle.old_wrecks = old.min(wrecks);
+            prop_assert_eq!((battle.wrecks(), battle.tanks_destroyed()), (wrecks, wrecks - old.min(wrecks)));
+            prop_assert_eq!(battle.tanks_run(), battle.tanks().iter().any(Tank::runs));
+        }
+
+        /// It stays at the same place on the map, and looks the same way there.
+        #[test]
+        fn a_tank_measured_from_elsewhere_hasnt_moved(
+            (tank, _) in any_tank(), aimed_at in prop::option::of(spot(90)), was in spot(90),
+            (first, second) in (spot(400), spot(400)), (faces, turns) in (-300..=300_i32, -300..=300_i32),
+        ) {
+            let tank = Tank { was, has_the_range_of: aimed_at, ..tank };
+            let land = crate::Land::summa();
+            let middle = Site::in_the_country(land, land.ground.by_the_main_roads()[0], 0.0);
+            let site = |spot: Spot, faces: i32| {
+                Site::in_the_country(land, middle.point(spot), faces as f32 / 100.0)
+            };
+            let (from, to) = (site(first, faces), site(second, turns));
+            let mut moved = tank;
+            moved.is_measured_from(&from, &to);
+            let is_same = |before: Spot, after: Spot| from.point(before).distance(to.point(after)) < 0.1;
+            prop_assert!(is_same(tank.spot, moved.spot) && is_same(tank.was, moved.was));
+            prop_assert!(is_same(tank.goal, moved.goal));
+            prop_assert_eq!(aimed_at.is_some(), moved.has_the_range_of.is_some());
+            if let (Some(before), Some(after)) = (aimed_at, moved.has_the_range_of) {
+                prop_assert!(is_same(before, after));
+            }
+            // Someone in front of the tank is still in front of it, and in front of its turret.
+            for (before, after) in [(tank.heading, moved.heading), (tank.turret, moved.turret)] {
+                let there = from.moved(ahead(tank.spot, before, 50.0), &to);
+                prop_assert!((moved.spot.heading_to(there) - after).cos() > 0.999);
+            }
+        }
+
+        /// It spreads its way over the steps it has, within what it can drive, and stops where it wants to be.
+        #[test]
+        fn a_tank_keeps_up_with_its_group_as_fast_as_it_can(
+            spot in spot(400), heading in -314..=314_i32, steps in 1..200_i32, percent in prop_oneof![0..=120_i32, 0..=10_000],
+        ) {
+            // From standing still to far more than it can drive in those steps.
+            let metres = steps as f32 * DRIVE * percent as f32 / 100.0;
+            let goal = ahead(spot, heading as f32 / 100.0, metres);
+            let mut tank = Tank { was: FAR, ..at(spot) };
+            tank.goes_with_its_men(goal);
+            tank.keeps_up(steps as f32);
+            let away = spot.distance(goal);
+            let gets = (away / steps as f32).clamp(DRIVE / 2.0, DRIVE).min(away);
+            prop_assert_eq!(tank.was, spot);
+            if away > 0.2 {
+                prop_assert!((tank.spot.distance(spot) - gets).abs() < 1e-3);
+                prop_assert!((tank.spot.distance(goal) - (away - gets)).abs() < 1e-3);
+                prop_assert_eq!(tank.heading, spot.heading_to(goal));
+            }
+            prop_assert_eq!((tank.drawn_at(0.0), tank.goal), (tank.was, goal));
+            let half = tank.drawn_at(0.5);
+            prop_assert!((half.distance(tank.was) - half.distance(tank.spot)).abs() < 1e-3);
+        }
+
+        /// While the platoon shoots, a tank in the field doesn't get ahead of its infantry, unless they need it
+        /// to open the wire.
+        #[test]
+        fn a_tank_under_fire_waits_for_its_infantry(
+            state in state(), z in prop_oneof![Just(SUPPORTS_FROM), Just(LINE), quarters(-30, 40)],
+            behind in prop::collection::vec((prop_oneof![Just(LEAD), Just(LEAD + 0.25), quarters(-20, 40)], rarely()), 0..3),
+            is_open: bool, is_soviet in prop::bool::weighted(0.8), ago in prop_oneof![Just(STAYS_ENGAGED - 1), Just(STAYS_ENGAGED)],
+        ) {
+            let role = if is_soviet { Role::Soviet(0) } else { Role::Finn(0) };
+            let men = behind.iter().map(|(behind, fallen)| {
+                let mut man = Fighter::new(role, Spot::new(20.0, z - behind), 0);
+                man.fallen = *fallen;
+                man
+            });
+            let tank = Tank { state, goal: Spot::new(0.0, 90.0), stays: false, ..at(Spot::new(0.0, z)) };
+            let mut battle = battle_of(men, vec![tank]);
+            if is_open {
+                battle.works.opens_at(0.0);
+            }
+            battle.last_fire_at = NOON - ago;
+            let opens_the_wire = !is_open && z <= *crate::ground::BARBED_WIRE.end();
+            let waits = state == TankState::Attacking
+                && ago < STAYS_ENGAGED
+                && (SUPPORTS_FROM..LINE).contains(&z)
+                && !opens_the_wire
+                && is_soviet
+                && behind.iter().any(|(behind, fallen)| *behind > LEAD && !fallen);
+            battle.drive_tanks(NOON, &mut SeededRandom::new(1));
+            prop_assert_eq!(battle.tanks[0].spot != tank.spot, tank.runs() && !waits);
+        }
+
+        #[test]
+        fn a_tank_is_alone_without_enough_men_around_it(
+            spot in spot(60), model in model(), soviets in prop::collection::vec(near(ESCORTS_WITHIN), 0..5),
+            strangers in prop::collection::vec((near(ESCORTS_WITHIN), any::<bool>()), 0..6), finns in 0..4_usize,
+        ) {
+            let man = |role, away: f32| Fighter::new(role, Spot::new(spot.x + away, spot.z), 0);
+            let men = soviets.iter().map(|(away, fallen)| {
+                let mut man = man(Role::Soviet(0), *away);
+                man.fallen = *fallen;
+                man
+            });
+            let tank = Tank { model, ..at(spot) };
+            let mut battle = battle_of(men.chain((0..finns).map(|_| man(Role::Finn(0), 1.0))), vec![tank]);
+            battle.crossfire.strangers = strangers.iter().map(|((away, _), is_soviet)| {
+                crate::neighbours::Stranger::in_the_open(Spot::new(spot.x, spot.z + away), *is_soviet)
+            }).collect();
+            let escorts = soviets.iter().filter(|(away, fallen)| *away <= ESCORTS_WITHIN && !fallen).count();
+            let own = strangers.iter().filter(|((away, _), is_soviet)| {
+                *away <= ESCORTS_WITHIN && *is_soviet == tank.is_soviet()
+            });
+            prop_assert_eq!(battle.is_alone(&tank), escorts < ESCORT);
+            prop_assert_eq!(battle.has_eyes(&tank), escorts >= ESCORT || own.count() >= ESCORT);
+        }
+
+        /// It sees less without infantry around it, and hardly any men who keep down. At night it sees only
+        /// those who are close or have just fired.
+        #[test]
+        fn a_crew_sees_the_nearest_enemy_who_isnt_hidden(
+            model in model(), escorts in prop_oneof![Just(0), Just(ESCORT)], is_night: bool,
+            men in prop::collection::vec((
+                prop_oneof![
+                    2 => Just(BLIND_WITHIN), 2 => Just(FINDS_HIDDEN_WITHIN), 2 => Just(SEES_ALONE_WITHIN),
+                    1 => Just(SEES_WITHIN), 6 => quarters(0, 100),
+                ],
+                (rarely(), rarely(), any::<bool>(), any::<bool>(), rarely(), any::<bool>()),
+            ), 0..6),
+        ) {
+            let now = if is_night { 0 } else { NOON };
+            let tank = Tank { model, turret: 0.0, ..at(Spot::new(0.0, 0.0)) };
+            let is_enemy = |man: &Fighter| man.role.is_soviet() != tank.is_soviet();
+            let all = men.iter().map(|(away, (is_own, fallen, is_down, flashes, is_away, is_behind))| {
+                let role = match (is_own == &tank.is_soviet(), is_down) {
+                    (true, _) => Role::Soviet(0),
+                    (false, down) => Role::Finn(usize::from(*down)),
+                };
+                // Ahead of the turret or behind it, where only a hunter is out of sight.
+                let z = if *is_behind { *away } else { -away };
+                let mut man = Fighter::new(role, Spot::new(0.0, z), 0);
+                if *is_away {
+                    man.is_nobody();
+                }
+                man.fallen = *fallen;
+                man.flashes_until = if *flashes { now + 1 } else { now };
+                man.hunts = is_down.then_some(0);
+                man
+            });
+            let guards = (0..escorts).map(|_| Fighter::new(Role::Soviet(0), Spot::new(1.0, 0.0), 0));
+            let mut battle = battle_of(all.chain(guards), vec![tank]);
+            battle.sees_the_clock(now);
+            battle.down[1] = true;
+            // Hunters run at a tank this close, so those who only keep down hunt nothing.
+            for man in &mut battle.fighters {
+                if man.spot.z < 0.0 {
+                    man.hunts = None;
+                }
+            }
+            let furthest = if battle.is_alone(&tank) { SEES_ALONE_WITHIN } else { SEES_WITHIN };
+            let is_seen = |man: &Fighter| {
+                let is_there = is_enemy(man) && !man.fallen && man.is_here();
+                let within = if battle.keeps_down(man) {
+                    FINDS_HIDDEN_WITHIN
+                } else {
+                    furthest.min(battle.is_seen_within(man))
+                };
+                let creeps_up = man.hunts.is_some() && man.spot.z > 0.0;
+                let away = man.spot.distance(tank.spot);
+                is_there && !creeps_up && away >= BLIND_WITHIN && away <= within
+            };
+            let seen = battle.fighters.iter().filter(|man| is_seen(man));
+            let nearest = seen.map(|man| man.spot.distance(tank.spot)).min_by(f32::total_cmp);
+            let found = battle.seen_from(&tank, SEES_WITHIN).map(|index| &battle.fighters[index]);
+            prop_assert!(found.is_none_or(is_seen));
+            prop_assert_eq!(found.map(|man| man.spot.distance(tank.spot)), nearest);
+            // Whoever holds the trench is shot at blindly, but not by a tank on its own.
+            let is_shot_at = |man: &Fighter| {
+                let creeps_up = man.hunts.is_some() && man.spot.z > 0.0;
+                let away = man.spot.distance(tank.spot);
+                let within = SEES_WITHIN.min(battle.is_seen_within(man));
+                !battle.is_alone(&tank) && man.holds() && !creeps_up && away >= BLIND_WITHIN && away <= within
+            };
+            let hidden = battle.fighters.iter().filter(|man| is_shot_at(man));
+            let nearest = hidden.map(|man| man.spot.distance(tank.spot)).min_by(f32::total_cmp);
+            let found = battle.hidden_from(&tank).map(|index| battle.fighters[index].spot);
+            prop_assert_eq!(found.map(|spot| spot.distance(tank.spot)), nearest);
+            // Without a trench there is nothing to shoot at.
+            let land = crate::Land::summa();
+            let site = Site::in_the_country(land, land.ground.by_the_main_roads()[0], 0.0);
+            battle.works = crate::ground::Works::on(site);
+            prop_assert_eq!(battle.hidden_from(&tank), None);
         }
     }
 }
