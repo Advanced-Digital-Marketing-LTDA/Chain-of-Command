@@ -192,14 +192,15 @@ Both sides use the same list.
 On 31 December 2026 Andrew added that everything should look better, not only soldiers and battles, without slowing the game down and without needing lots of paid tools.
 
 - **Everything:** ground, snow, trees, buildings, trenches, vehicles, weapons, sky and light all get better models, textures and lighting.
-- **Models:** soldiers, textures and animations at the level of [Easy Red 2](https://store.steampowered.com/app/1324780/).
+- **Land, light, vehicles and smoke:** at the level of [War Thunder](https://store.steampowered.com/app/236390/War_Thunder/), which Andrew chose on 31 December 2026.
+- **Men:** models, textures and animations at the level of [Easy Red 2](https://store.steampowered.com/app/1324780/), so that hundreds of them can be drawn at once.
 - **Battle effects:** explosions, smoke, muzzle flashes, tracers, and nights lit by flares.
 - **Speed:** the game stays at 60 frames per second or more all the time. Lights and smoke in big barrages are limited to keep it there. Fine detail is drawn only close to the player, with the [tools the engine already has](https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html) for simpler models far away and for skipping what is hidden.
 - **Cost:** free tools do the work. Models keep coming from [scripts in this repo](assets.md), and textures and models can also come from free CC0 libraries such as [Poly Haven](https://polyhaven.com/license). Nothing is bought unless Andrew says yes to it first.
 
 The first part is a test scene on Andrew's machine: a night barrage with as many soldiers as the largest battle. It shows how many lights and how much smoke the game can draw, and how long the rest of the work takes.
 
-Near photo-real graphics are not planned.
+[Graphics that run on modest computers](graphics.md) has the steps, and what War Thunder does to look good on them.
 
 **Done when:** the largest battle, at night and under a barrage, never drops below 60 frames per second on Andrew's machine, and Andrew likes how it looks.
 
