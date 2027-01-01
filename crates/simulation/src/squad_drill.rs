@@ -301,6 +301,7 @@ mod tests {
 
     use super::*;
     use crate::battle::{MEN_IN_A_SECTION, PLATOON, size_of};
+    use crate::drawn::is_about;
     use crate::morale::Morale;
     use crate::nerves::Nerves;
     use crate::platoon::Attackers;
@@ -417,13 +418,6 @@ mod tests {
         up.retain(|(_, man)| !man.by_hand || battle.led == Some(squad));
         up.sort_by_key(|(_, man)| !man.by_hand);
         up.first().map(|(index, _)| *index)
-    }
-
-    /// Whether it is about this large a part of all, as far as chance allows.
-    fn is_about(many: usize, all: usize, share: f32) -> bool {
-        let (all, share) = (all as f32, share.clamp(0.0, 1.0));
-        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
-        (many as f32 - all * share).abs() <= by_chance + 1.0
     }
 
     proptest! {
