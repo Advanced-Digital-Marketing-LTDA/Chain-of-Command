@@ -373,6 +373,7 @@ mod tests {
     use crate::Role;
     use crate::battle::Weapon;
     use crate::day::NOON;
+    use crate::drawn::{about, is_about, quarters, rarely, sector_without_men};
     use crate::neighbours::Stranger;
     use crate::platoon::Attackers;
     use crate::soviets::Group;
@@ -382,24 +383,6 @@ mod tests {
     const FAR: Spot = Spot::new(0.0, 5_000.0);
     /// The company and the platoon of it that stands by the first gun.
     const CREW: (usize, usize) = (1, 2);
-
-    /// Every coordinate is a quarter of a metre, so that distances along an axis are exact.
-    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
-        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
-    }
-
-    /// Just within this, just beyond it, or anywhere up to twice as far.
-    fn about(limit: f32) -> impl Strategy<Value = f32> {
-        prop_oneof![
-            Just(limit - 0.25),
-            Just(limit + 0.25),
-            quarters(0, 2 * limit as i32)
-        ]
-    }
-
-    fn rarely() -> impl Strategy<Value = bool> {
-        prop::bool::weighted(0.15)
-    }
 
     fn model() -> impl Strategy<Value = Model> {
         prop::sample::select(vec![Model::T26, Model::T28, Model::Vickers])
@@ -426,13 +409,6 @@ mod tests {
         })
     }
 
-    /// Whether so many of all of them are about this share, further off than chance would ever have it.
-    fn is_about(many: usize, all: usize, share: f32) -> bool {
-        let all = all as f32;
-        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
-        (many as f32 - all * share).abs() <= by_chance + 1.0
-    }
-
     /// A strongpoint with this gun, a leader who is nowhere near, and these men.
     fn strongpoint(gun: TankGun, men: impl IntoIterator<Item = Fighter>) -> Battle {
         let mut battle = crate::aim::tests::alone();
@@ -454,11 +430,7 @@ mod tests {
 
     /// Only one platoon, by the first gun, with these Soviets each so far south of it.
     fn sector(men: usize, groups: &[(usize, usize, f32)], now: u64) -> Sector {
-        let mut sector = Sector::new(1);
-        sector.steps = now;
-        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
-            platoon.men = 0;
-        }
+        let mut sector = sector_without_men(1, now);
         let at = sector.tank_guns[0].0;
         let platoon = &mut sector.units[CREW.0].platoons[CREW.1];
         (platoon.men, platoon.at) = (men, at);
@@ -649,7 +621,7 @@ mod tests {
         fn a_round_stops_as_many_tanks_as_its_chance_allows(
             seed: u64, model in prop::sample::select(vec![Model::T26, Model::T28]), away in 1..900_i32, is_here: bool,
         ) {
-            const ROUNDS: usize = 600;
+            const ROUNDS: usize = 2_000;
             let there = Spot::new(TankGun::SPOT.x, TankGun::SPOT.z - away as f32);
             let mut battle = strongpoint(TankGun::new(), [at_the_gun()]);
             let random = &mut SeededRandom::new(seed);
@@ -753,7 +725,7 @@ mod tests {
             for _ in 0..DUELS {
                 sector.army.groups[0].tanks = tanks;
                 sector.tank_guns[0].1 = TankGun::new();
-                sector.duels(0, 0, CREW);
+                sector.tank_guns_fire();
                 stopped += tanks - sector.army.groups[0].tanks;
                 lost += usize::from(sector.tank_guns[0].1.lost);
             }

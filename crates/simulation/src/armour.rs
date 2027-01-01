@@ -406,6 +406,7 @@ mod tests {
 
     use super::*;
     use crate::day::NOON;
+    use crate::drawn::sector_without_men;
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
@@ -413,11 +414,7 @@ mod tests {
 
     /// A sector with nothing but these tanks: Finns behind Summa, and Soviets this far south of them.
     fn duel(seed: u64, now: u64, finns: usize, soviets: usize, metres: f32) -> Sector {
-        let mut sector = Sector::new(seed);
-        sector.steps = now;
-        for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
-            platoon.men = 0;
-        }
+        let mut sector = sector_without_men(seed, now);
         let at = Point::from(sector.land.ground.headquarters);
         sector.is_lent_tanks(finns, at.into());
         let at = sector.tank_companies[0].at;
