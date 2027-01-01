@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::air::{BOMBS_REACH, DESTROYS_WITHIN, Deeds};
 use crate::battle::PLATOON;
-use crate::closed_ways::closes;
+use crate::closed_ways::{NEEDS_A_ROAD_WITHIN, closes};
 use crate::day::{DAY, HOUR};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::railways::RailNews;
@@ -40,6 +40,8 @@ const WORTH_A_TRIP: f32 = 400.0;
 
 /// Once there is no way to someone, or not enough fuel for it, the Staff looks for one again after this long.
 const LOOKS_AGAIN_AFTER: u64 = HOUR;
+/// Trucks and sleds without a way back look for one this often, and whenever a place changes hands.
+const STRANDED_LOOKS_EVERY: u64 = steps_in(15 * 60);
 /// Trucks keep this far away from enemies that their Staff knows of, and from where others were lost for so
 /// long after they should have been back.
 const AVOIDS_WITHIN: f32 = 300.0;
@@ -985,8 +987,8 @@ impl Sector {
                 let is_back = truck.at.distance(depot.at) < 1.0;
                 if is_back && depot.is_held(&self.holders) {
                     self.is_back(truck);
-                } else if truck.way.is_empty() && now.is_multiple_of(steps_in(60)) {
-                    // Its depot was lost, or there was no way back until now.
+                } else if truck.way.is_empty() && now.is_multiple_of(STRANDED_LOOKS_EVERY) {
+                    // There was no way back until now.
                     self.goes_home(truck);
                 }
             }
@@ -1164,10 +1166,15 @@ impl Sector {
 
     /// Whether the enemy holds something that closes a place to those who go from one of these to the other.
     fn is_closed_to(&self, side: Side, ends: (Point, Point)) -> impl Fn(Point) -> bool {
-        let (ground, points) = (&self.land.ground, self.closed_to(side));
+        let (ground, mut points) = (&self.land.ground, self.closed_to(side));
+        // Every square of a long way asks this, so it only looks at the points close to it.
+        points.sort_by(|a, b| a.north.total_cmp(&b.north));
         move |at| {
-            let mut points = points.iter();
-            points.any(|point| closes(*point, ends, at, |at| ground.ground(at)))
+            let first = points.partition_point(|it| it.north < at.north - NEEDS_A_ROAD_WITHIN);
+            let mut near = points[first..]
+                .iter()
+                .take_while(|it| it.north <= at.north + NEEDS_A_ROAD_WITHIN);
+            near.any(|point| closes(*point, ends, at, |at| ground.ground(at)))
         }
     }
 
@@ -1191,14 +1198,19 @@ impl Sector {
     fn trucks_turn_back(&mut self, side: Side) {
         for index in 0..self.convoys.trucks.len() {
             let truck = &self.convoys.trucks[index];
-            let Some(&to) = truck.way.first().filter(|_| truck.side == side) else {
+            if truck.side != side {
                 continue;
+            }
+            let depot = self.convoys.depots[truck.depot];
+            let has_a_home = truck.doing != Doing::Returning || depot.is_held(&self.holders);
+            let is_open = match truck.way.first() {
+                Some(to) => {
+                    let is_closed = self.is_closed_to(side, (truck.at, *to));
+                    !truck.way.iter().any(|at| is_closed(*at))
+                }
+                None => truck.doing != Doing::Returning,
             };
-            let is_open = {
-                let is_closed = self.is_closed_to(side, (truck.at, to));
-                !truck.way.iter().any(|at| is_closed(*at))
-            };
-            if is_open {
+            if is_open && has_a_home {
                 continue;
             }
             let mut truck = truck.clone();
@@ -1317,6 +1329,7 @@ impl Sector {
         let ground = &self.land.ground;
         let enemies = ground.squares_near(&self.avoided_by(side), AVOIDS_WITHIN);
         let ice = self.land.ice(self.steps);
+        let mover = by.mover(side);
         let way_to = |depot: usize| {
             let to = self.convoys.depots[depot].at;
             let is_closed = self.is_closed_to(side, (from, to));
@@ -1324,7 +1337,7 @@ impl Sector {
                 at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies)
                     || is_closed(at)
             };
-            ground.route_around(from, to, by.mover(side), ice, is_avoided)
+            ground.route_around(from, to, mover, ice, is_avoided)
         };
         let open = held.iter().find_map(|it| Some((*it, way_to(*it)?)));
         let (depot, mut way) = match open {

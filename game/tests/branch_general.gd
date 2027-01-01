@@ -99,6 +99,7 @@ func play() -> void:
 	check(shows([war.supply_report().trucks], game._general._reports), "it counts the trucks")
 	check(shows([war.supply_report().sleds], game._general._reports), "it counts the sleds")
 	_check_who_brings_supplies(game._general._map)
+	_check_who_is_cut_off()
 	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
 	check(war.guns().missions.is_empty(), "the guns have fired")
 
@@ -362,6 +363,30 @@ func _check_who_brings_supplies(map: SituationMap) -> void:
 		holds = holds and truck.contains("truck") and sleds.contains("sleds") and not sleds.contains("truck")
 		map.show_supplies(nobody, nobody, nobody)
 	check(holds, "the map tells trucks from sleds")
+
+
+## Whoever reads the Supply Report or points at a company learns that it is cut off, and by which place.
+func _check_who_is_cut_off() -> void:
+	var war: WarSession = game.war
+	var screen: Variant = game._general
+	var points: Array = war.strategic_points()
+	var holds := true
+	for unit in war.units().size():
+		var by: Array[Vector2i] = [points.pick_random().at]
+		var report := war.supply_report()
+		report.cut_off = {unit: by}
+		var told := WarText.supply_report(report)
+		report.cut_off = {}
+		holds = holds and told.contains(WarText.where(by[0])) and not WarText.supply_report(report).contains(WarText.where(by[0]))
+		var known: Dictionary = war.units()[unit]
+		var tooltips: Array[bool] = []
+		for cut_off: Dictionary in [{}, {unit: by}]:
+			screen._cut_off = cut_off
+			tooltips.append(screen._company(unit, known).is_cut_off)
+			holds = holds and screen._closed_places() == ([] as Array[Vector2i] if cut_off.is_empty() else by)
+		holds = holds and tooltips == [false, true]
+	screen._cut_off = war.supply_report().cut_off
+	check(holds, "the General learns who is cut off, and by which place")
 
 
 func _arrived() -> Array[Dictionary]:

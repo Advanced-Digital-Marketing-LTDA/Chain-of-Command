@@ -111,9 +111,9 @@ var _surrenders := Ui.button("", surrendered.emit)
 var _sure: VBoxContainer
 var _reports: ReportList
 var _reports_shown := -1
-## When the Supply Report that is shown was written.
 ## The place by which the enemy cuts off each company that no supplies can reach.
 var _cut_off := {}
+## When the Supply Report that is shown was written.
 var _supply_shown := 0
 ## When each company last wrote that it refuses an Order.
 var _refused_at: Array[float] = []

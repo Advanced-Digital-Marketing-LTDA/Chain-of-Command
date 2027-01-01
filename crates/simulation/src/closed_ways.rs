@@ -1,13 +1,13 @@
 //! No Supply gets past the enemy. A Strategic Point that the enemy holds closes every road and railway that runs
 //! past it, from the moment it is taken until it is retaken. Trains, trucks and sleds all follow the same rule.
 
-use crate::Ground;
 use crate::terrain::{Point, along};
+use crate::{Extent, Ground};
 
 /// A point closes everything this close to it, in metres.
 pub(crate) const CLOSES_WITHIN: f32 = 1_500.0;
 /// This close to it, nobody makes a new track through the country to get around it. They need a road.
-const NEEDS_A_ROAD_WITHIN: f32 = 3_000.0;
+pub(crate) const NEEDS_A_ROAD_WITHIN: f32 = 3_000.0;
 /// Only this far from either end of a way are there tracks.
 const FROM_THE_ROAD: f32 = 1_500.0;
 /// Nobody gets this close to the point itself, whichever side of it they come from.
@@ -47,6 +47,11 @@ pub(crate) fn closes(
     }
     is_closed
         || !is_near_an_end(FROM_THE_ROAD) && !matches!(ground(at), Ground::Road | Ground::Village)
+}
+
+/// Whether a point can close anything on this ground.
+pub(crate) fn reaches(point: Point, ground: Extent) -> bool {
+    ground.inside(point).is_within(NEEDS_A_ROAD_WITHIN, point)
 }
 
 /// Whether a place lies between these men and where their Supply comes from, as a commander sees it on the map.

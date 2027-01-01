@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::air::CUTS_WITHIN;
-use crate::closed_ways::CLOSES_WITHIN;
+use crate::closed_ways::{CLOSES_WITHIN, reaches};
 use crate::convoys::weight;
 use crate::day::{DAY, HOUR};
 use crate::isthmus::Isthmus;
@@ -617,10 +617,11 @@ impl Railways {
                 .each()
                 .map(|(it, _)| it.place.into())
                 .collect();
+            let ground = sector.land.setting().ground.extent();
             for side in SIDES {
-                let others = points
-                    .iter()
-                    .filter(|(at, holder)| *holder != side && !own.contains(at));
+                let others = points.iter().filter(|(at, holder)| {
+                    *holder != side && !own.contains(at) && reaches(*at, ground)
+                });
                 let elsewhere: Vec<Point> = others.map(|(at, _)| *at).collect();
                 sector.convoys.closed_elsewhere[side as usize] = elsewhere;
             }
