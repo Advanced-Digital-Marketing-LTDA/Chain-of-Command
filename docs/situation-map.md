@@ -47,6 +47,7 @@ The game itself now starts on [the whole border on 30 November 1939](border.md).
 - A commander's [Skill and experience](skill-and-experience.md) reduce the errors in what they report.
 - Commanders can lie about the enemy. A frightened one may report too many to get help, or hide that enemies got through.
 - Two companies that see the same enemies can put two markers on the map.
+- Enemies are shown in the size that the general's own units are shown in: a regiment, battalions, companies or platoons. Sightings close to each other [add up](air-and-reconnaissance.md#enemies-on-every-map) to larger units. A mouse over a sign tells how many men, who found them and when.
 - A Patrol is about ten men who leave a company, go to a place, look around and come back. They see more than platoons in the line. Their Report comes only when they return, and a Patrol that is caught may never return.
 
 ## Playing as Platoon Leader

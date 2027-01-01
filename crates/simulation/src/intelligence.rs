@@ -130,12 +130,11 @@ impl Chart {
         let signs = self.signs.iter();
         let signs = signs.filter(|it| now < it.seen_at + it.size.lasts());
         let mut signs: Vec<EnemyUnit> = signs.cloned().collect();
-        let steps: [(Size, fn(&Enemy) -> Option<&String>); 2] = [
-            (Size::Corps, |it| it.corps.as_ref()),
-            (Size::Army, |it| it.army.as_ref()),
-        ];
-        for (size, whole) in steps.into_iter().filter(|(size, _)| *size <= self.largest) {
-            signs = belong_together(signs, size, whole);
+        if self.largest >= Size::Corps {
+            signs = belong_together(signs, Size::Corps, |it| it.corps.as_ref());
+        }
+        if self.largest >= Size::Army {
+            signs = belong_together(signs, Size::Army, |it| it.army.as_ref());
         }
         signs
     }

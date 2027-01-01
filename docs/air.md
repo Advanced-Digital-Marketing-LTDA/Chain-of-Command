@@ -10,7 +10,7 @@ Andrew's decisions of 1 January 2027:
 
 - **Aircraft are counted.** Each corps has its own, and whoever is shot down is gone. Every screen that sends aircraft shows how many are left.
 - **The Corps General decides** where all of them go. A Division General asks the corps for close air support, to hit troops near the front, and can ask for each kind once a day. A request that nobody could fly, because of the dark, the weather or because all were in the air, doesn't count.
-- **The corps goes for targets behind the front:** supply points, stations and railways. It sees every enemy aircraft in the air, so that it can send its fighters there, and no enemy on the ground.
+- **The corps goes for targets behind the front:** supply points, stations and railways. It sees every enemy aircraft in the air, so that it can send its fighters there. Of the enemy on the ground it sees only [what was reported](air-and-reconnaissance.md#enemies-on-every-map), as divisions in an area and never as exact units.
 - **The answer comes within 15 minutes.** The AI answers within one. A player who commands the corps hears of every request, and time slows down for it. Without an answer in 15 minutes the division gets none.
 - **The General of the Army** decides about no aircraft. While the player has the army, the AI sends those of every corps and of the reserve. The General sees all of them on the map, and in an Air tab how many each corps has left and what they do. So does a Division General for their own corps.
 - **"Automate air missions"** (U) leaves only the aircraft to the Staffs, whoever else is manual. Those of the divisions ask, and that of the corps answers and sends. It counts on every Post until the player turns it off.
@@ -47,7 +47,7 @@ Three bombers that hit a supply depot destroy about 4% of what lies there, one t
 - **Bombs** hit everyone who is there, on both sides, like shells of the same weight. They set fire to houses.
 - **Bombs cut a railway** if they land within 5 m of it. [Repair crews](logistics.md) need 3 hours, as for shells.
 - **Bombs destroy supplies.** Each one that falls around a depot destroys what lies within 15 m of it, with the goods spread over the 300 m that bombs reach.
-- **Spotting:** enemies under an aircraft come on the Situation Map for an hour, like those whom other Finns have seen. Own platoons are marked where they are. Men in woods are harder to see than those in the open.
+- **Spotting:** enemies under an aircraft come on the map of the corps at once and on the Situation Map for an hour, like those whom other Finns have seen. Own platoons are marked where they are. Men in woods are harder to see than those in the open.
 - **The Soviets** spread their flights over the daylight and fly most where their army attacks. Two in five go for Finns whom they know of in the line, and the others for stations and towns that Finnish supplies come through. Their crews tell the Soviet commander whom they saw.
 - **Fights:** a Finnish flight that meets a Soviet one fights once. Only fighters shoot anyone down.
 

@@ -512,6 +512,9 @@ func _get_tooltip(at: Vector2) -> String:
 	for fort in _forts:
 		if _around(_fort(fort), FORT).has_point(at):
 			return "The coastal fort %s has naval guns: %s, which reach %d km" % [fort.name, fort.guns, roundi(fort.reach / 1000.0)]
+	var unit := MapSigns.enemy_unit_at(_enemy_units, at, spot)
+	if unit:
+		return WarText.enemy_unit(unit, true)
 	for depot in _depots:
 		if _around(spot(depot) + DEPOT, DEPOT_SIZE).has_point(at):
 			return "The supply depot of the division, with its ammunition, shells, food and fuel"
@@ -533,9 +536,6 @@ func _get_tooltip(at: Vector2) -> String:
 			var holder := "The Finns" if point.held_by == "finns" else "The Soviets"
 			return "%s, %s. %s held it at midnight." % [point.name, MapSigns.kind_of_point(point), holder]
 	var near := _mark_near(at)
-	var unit := MapSigns.enemy_unit_at(_enemy_units, at, spot)
-	if unit:
-		return WarText.enemy_unit(unit, true)
 	if near < 0:
 		for landmark in _ground.landmarks():
 			if landmark.spot.distance_to(at) < NEAR:

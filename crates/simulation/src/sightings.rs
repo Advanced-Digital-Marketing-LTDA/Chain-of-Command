@@ -678,6 +678,10 @@ mod tests {
             let off_by = || parts.iter().filter(|it| it.men > 0).map(|it| it.off_by);
             prop_assert!(whole.men == 0 || off_by().min() <= Some(whole.off_by) && Some(whole.off_by) <= off_by().max());
         }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
 
         /// The Soviet divisions stand side by side, and every one of them is somewhere.
         #[test]
@@ -701,7 +705,7 @@ mod tests {
     }
 
     proptest! {
-            #![proptest_config(ProptestConfig::with_cases(64))]
+        #![proptest_config(ProptestConfig::with_cases(64))]
 
             /// Only a Report that was written after a raid, and by whoever was there, tells whom it was against. It is
             /// forgotten after as long as any Sighting.
@@ -721,12 +725,14 @@ mod tests {
                 sector.a_patrol_meets(unit, Point { east: at.east + away, ..at });
                 prop_assert_eq!(sector.contacts.len(), if far { 2 } else { 1 });
                 sector.report(other, claim, &[]);
-                let wrote = sector.units()[other].dispatches().reports().last().unwrap().clone();
+                let wrote = *sector.units()[other].dispatches().reports().last().unwrap();
                 sector.steps = wrote.arrives_at - 1;
                 prop_assert!(sector.names_found().is_empty());
                 sector.steps = wrote.arrives_at;
                 let told = sector.names_found();
-                prop_assert_eq!(!told.is_empty(), unit == other && is_the_patrol && !wrote.is_lost());
+                // Some divisions have nobody in front of them on the first day.
+            let is_anyone_there = sector.roll.soviets_at(0, 1).is_some();
+            prop_assert_eq!(!told.is_empty(), is_anyone_there && unit == other && is_the_patrol && !wrote.is_lost());
                 prop_assert!(told.iter().all(|it| it.told_at == wrote.arrives_at));
                 let met_at = sector.contacts[0].met_at;
                 sector.steps = met_at + ON_THE_MAP_FOR - 1;
@@ -749,7 +755,7 @@ mod tests {
                 let (from_above, by_others) = (at(crews, 0), [Claim::Spotted(at(company, 1)), Claim::PatrolSaw(at(patrol, 2))]);
                 sector.sky.seen = vec![from_above];
                 by_others.into_iter().for_each(|claim| sector.report(unit, claim, &[]));
-                let arrived = |sector: &Sector| sector.reports_about_enemies(&sector.units()[unit]).cloned().collect::<Vec<_>>();
+                let arrived = |sector: &Sector| sector.reports_about_enemies(&sector.units()[unit]).copied().collect::<Vec<_>>();
                 prop_assert_eq!(sector.found().len(), 1 + arrived(&sector).len());
                 sector.steps += ON_THE_MAP_FOR / 2;
                 let found = sector.found();
