@@ -4,7 +4,7 @@ import json
 import numpy as np, cv2
 from pathlib import Path
 from scipy.ndimage import map_coordinates, percentile_filter
-from grid import *
+from grid import DEEP, WIDE
 
 FILE = Path(__file__).parents[2] / "crates/simulation/isthmus/lines.json"
 # A road of the widest kind has this much red across it, in metres on the ground.
