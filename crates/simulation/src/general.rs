@@ -404,13 +404,13 @@ impl General {
     /// One more Patrol goes to the closest road or railway behind the enemy, and cuts it if nobody is there.
     fn goes_for_their_supplies(&self, sector: &mut Sector, sent: &[bool]) {
         let now = sector.steps();
-        let fit = |unit: usize| {
+        let middle_of = |unit: usize| {
             let company = &sector.units()[unit];
             let can = !sent[unit] && !company.is_covering() && !company.is_manual;
             (can && company.told_strength(now).0 >= FIT_TO_HELP)
                 .then(|| middle(&company.believed_at(now)))?
         };
-        let from = (0..sent.len()).filter_map(|unit| Some((unit, fit(unit)?)));
+        let from = (0..sent.len()).filter_map(|unit| Some((unit, middle_of(unit)?)));
         let ways = from.filter_map(|(unit, from)| {
             Some((unit, from, sector.supply_way_near(from.into(), RAIDS_FROM)?))
         });

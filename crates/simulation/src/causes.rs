@@ -1083,7 +1083,12 @@ impl Sector {
 
     pub(crate) fn supplies_come_elsewhere_now(&mut self, side: Side, station: Point) {
         let staff = Self::staff_of(side);
-        let because = self.trace.why(Thing::Railway(staff));
+        let mut because = self.trace.why(Thing::Railway(staff));
+        if because.is_empty() {
+            // Someone holds other places now, or is further from the old station.
+            let points = (0..self.land.points.len()).map(Thing::Point);
+            because = self.trace.why_all(points.chain([Thing::Day]));
+        }
         self.happens(staff, What::SuppliesComeTo(side, station.into()), because);
     }
 
