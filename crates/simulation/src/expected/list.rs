@@ -268,6 +268,7 @@ pub(super) static LINKS: &[Expected] = links![
     Squad: "loses men" (loses_men) => Platoon: "loses them too" (loses_men);
     Squad: "loses Morale" (loses_morale) => Platoon: "loses Morale too" (loses_morale);
     Squad: "loses men or Morale" (fares) => Squad: "runs" (is!(What::Runs));
+    Squad: "loses men or Morale" (fares) => Platoon: "men run" (is!(What::MenRun(_)));
     Squad: "loses men or Morale" (fares) => Platoon: "goes back" (is!(What::Withdraws { .. }));
     Squad: "loses men or Morale" (fares) => Platoon: "writes about it" (is!(What::Writes { .. }));
     Squad: "runs" (is!(What::Runs)) => Platoon: "fewer are left to fight" (fares);
