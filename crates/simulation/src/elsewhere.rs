@@ -95,8 +95,11 @@ impl Front {
     }
 
     /// A division in which the player can become the general of this corps now, if there is one. That is their
-    /// own if it is under that corps.
+    /// own if it is under that corps. Nobody takes the one that they lead already.
     pub fn where_to_take_corps(&self, corps: &str) -> Option<usize> {
+        if self.other_sectors()?.desk().corps() == Some(corps) {
+            return None;
+        }
         let rolls = self.rolls();
         let own = self.division();
         let all = own.into_iter().chain(0..rolls.len());

@@ -149,6 +149,11 @@ impl Fleet {
             () => Ok(self.can_fly.min(on_the_ground)),
         }
     }
+
+    /// Whether some can set out, and none of them are in the air.
+    fn is_idle(self) -> bool {
+        self.in_the_air == 0 && self.ready().is_ok()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -676,11 +681,7 @@ impl AirForce {
             }
         }
         if now.is_multiple_of(DAY) {
-            for squadron in self.squadrons.iter_mut().flatten() {
-                squadron.flown_today = 0;
-            }
-            self.orders.clear();
-            self.bombers_flown = 0;
+            self.day_begins();
         }
         self.aircraft_come(Day::at(now), sectors);
         self.flights_meet(now);
@@ -705,6 +706,14 @@ impl AirForce {
         for sector in sectors.iter_mut() {
             sector.sky.flights.clone_from(&self.flights);
         }
+    }
+
+    fn day_begins(&mut self) {
+        for squadron in self.squadrons.iter_mut().flatten() {
+            squadron.flown_today = 0;
+        }
+        self.orders.clear();
+        self.bombers_flown = 0;
     }
 
     /// How many Finnish and how many Soviet aircraft have been shot down.
@@ -974,57 +983,75 @@ impl AirForce {
         sector.aircraft_are_decided_on(answer);
     }
 
-    /// Every Corps General of the AI sends fighters to where the Soviets bomb, as long as half of them are kept for
-    /// the divisions, and has bombers left over go for the supplies of the Soviets.
+    /// Every Corps General of the AI guards what the Soviets bomb, and then goes for their supplies.
     fn corps_think(&mut self, sectors: &mut [&mut Sector], now: u64) {
         for first in 0..sectors.len() {
             let its: Vec<usize> = self.allies(first).collect();
             let Some(corps) = self.corps[first].clone().filter(|_| its[0] == first) else {
                 continue;
             };
-            if sectors[first].has_its_aircraft_from_the_player() {
-                continue;
+            if !sectors[first].has_its_aircraft_from_the_player() {
+                self.guards_what_is_bombed(&corps, &its, sectors, now);
+                self.goes_for_supplies(&corps, &its, sectors, now);
             }
-            let is_idle = |fleet: Fleet| fleet.in_the_air == 0 && fleet.ready().is_ok();
-            let can_go = |sector: &Sector, at: Place| grounds(sector.land, at, now).is_none();
-            let fighters = self.fleet(&corps, AirMission::Fighters, now);
-            let bombed = its
-                .iter()
-                .filter_map(|it| Some((*it, sectors[*it].sky.bombed?)));
-            let bombed = bombed.filter(|(_, (_, at))| now < at + BOMBED_LATELY);
-            let last = bombed.max_by_key(|(_, (_, at))| *at);
-            if let Some((division, (at, _))) = last
-                && is_idle(fighters)
-                && 2 * fighters.can_fly > fighters.today
-                && can_go(sectors[division], at)
-            {
-                let sector = &mut *sectors[division];
-                sector
-                    .trace
-                    .acts_on(sector.trace.why(Thing::Bombed(Side::Finns)));
-                self.corps_sends(division, AirMission::Fighters, at, sectors, now);
-            }
-            if !is_idle(self.fleet(&corps, AirMission::Strike, now))
-                || daylight_gone(sectors[first].land, now) < GOES_FOR_THE_REAR_FROM
-            {
-                continue;
-            }
-            let held = its.iter().flat_map(|it| {
-                let held = sectors[*it].holders.each();
-                held.map(move |(point, side)| (*it, point, side))
-            });
-            let rear =
-                held.filter(|(_, point, side)| *side == Side::Soviets && point.brings_supplies());
-            let rear: Vec<(usize, Place)> = rear.map(|(it, point, _)| (it, point.place)).collect();
-            let Some(last) = rear.len().checked_sub(1) else {
-                continue;
-            };
-            let (division, at) = rear[self.random.whole_between(0, last as u64) as usize];
-            if can_go(sectors[division], at) {
-                let sector = &mut *sectors[division];
-                sector.trace.acts_on(sector.trace.why(Thing::Day));
-                self.corps_sends(division, AirMission::Strike, at, sectors, now);
-            }
+        }
+    }
+
+    /// Fighters go to where the Soviets have bombed last, as long as half of them are kept for the divisions.
+    fn guards_what_is_bombed(
+        &mut self,
+        corps: &str,
+        its: &[usize],
+        sectors: &mut [&mut Sector],
+        now: u64,
+    ) {
+        let fighters = self.fleet(corps, AirMission::Fighters, now);
+        let bombed = its
+            .iter()
+            .filter_map(|it| Some((*it, sectors[*it].sky.bombed?)));
+        let bombed = bombed.filter(|(_, (_, at))| now < at + BOMBED_LATELY);
+        let last = bombed.max_by_key(|(_, (_, at))| *at);
+        if let Some((division, (at, _))) = last
+            && fighters.is_idle()
+            && 2 * fighters.can_fly > fighters.today
+            && grounds(sectors[division].land, at, now).is_none()
+        {
+            let sector = &mut *sectors[division];
+            sector
+                .trace
+                .acts_on(sector.trace.why(Thing::Bombed(Side::Finns)));
+            self.corps_sends(division, AirMission::Fighters, at, sectors, now);
+        }
+    }
+
+    /// Bombers that no division has asked for go for a place that brings the Soviets supplies.
+    fn goes_for_supplies(
+        &mut self,
+        corps: &str,
+        its: &[usize],
+        sectors: &mut [&mut Sector],
+        now: u64,
+    ) {
+        if !self.fleet(corps, AirMission::Strike, now).is_idle()
+            || daylight_gone(sectors[its[0]].land, now) < GOES_FOR_THE_REAR_FROM
+        {
+            return;
+        }
+        let held = its.iter().flat_map(|it| {
+            let held = sectors[*it].holders.each();
+            held.map(move |(point, side)| (*it, point, side))
+        });
+        let rear =
+            held.filter(|(_, point, side)| *side == Side::Soviets && point.brings_supplies());
+        let rear: Vec<(usize, Place)> = rear.map(|(it, point, _)| (it, point.place)).collect();
+        let Some(last) = rear.len().checked_sub(1) else {
+            return;
+        };
+        let (division, at) = rear[self.random.whole_between(0, last as u64) as usize];
+        if grounds(sectors[division].land, at, now).is_none() {
+            let sector = &mut *sectors[division];
+            sector.trace.acts_on(sector.trace.why(Thing::Day));
+            self.corps_sends(division, AirMission::Strike, at, sectors, now);
         }
     }
 
