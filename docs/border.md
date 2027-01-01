@@ -58,7 +58,7 @@ The weather, the daylight and the ice are those of the Isthmus on the whole bord
 
 North of Lake Ladoga no line goes from one division to the next. Each holds its road.
 
-- **Help comes from afar.** Mannerheim commands everyone there without an army in between, so the game has no Army General in the north. He sends a division that has nobody to fight to any other there, however far that is.
+- **Help comes from afar.** Mannerheim commands everyone there without an army in between, so the game has no Army General in the north. He sends a division that has nobody to fight to any other on the same ground, however far that is.
 - **Soviet trucks need the road.** They don't drive through woods or swamps within 2 km of Finns whom their Staff knows of. They can still go over open fields and firm ice.
 - **Finns go around.** In the evening a good General sends half of the companies that nobody needs to the Strategic Point closest to the Soviet base that has enemies beyond it and none close by.
 

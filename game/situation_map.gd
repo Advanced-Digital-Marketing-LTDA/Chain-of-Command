@@ -449,37 +449,47 @@ func _draw_air_mission(mission: Dictionary) -> void:
 
 
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
-## for the Soviets. Major points stand in a ring.
+## for the Soviets. Major points have a star below it.
 func _draw_point(point: Dictionary) -> void:
 	var at := spot(point.at)
-	var color := FINNISH if point.held_by == "finns" else SOVIET
-	if point.is_major:
-		draw_circle(at, POINT, Color(PAPER, 0.8))
-		draw_arc(at, POINT, 0.0, TAU, 40, color, 3.5, true)
-	# The pole stands right on the place.
-	var flag := Rect2(at + Vector2(0.0, -15.0), Vector2(14.0, 11.0))
-	draw_line(at, flag.position, INK, 2.0)
-	draw_circle(at, 2.5, INK)
-	draw_rect(flag, color)
-	if point.held_by == "finns":
+	_draw_flag(at, point.held_by == "finns", point.is_major)
+	if point.held_by != "finns" and point.has_guns:
+		_draw_box("artillery", _around(at + Vector2(-ENEMY.x / 2.0 - (MapSigns.MAJOR_POINT if point.is_major else 4.0), 2.0), ENEMY), SOVIET)
+
+
+func _draw_flag(at: Vector2, is_finnish: bool, is_major: bool) -> void:
+	if is_major:
+		MapSigns.strategic_point(self, at, is_finnish, true)
+	else:
+		draw_circle(at, 2.5, INK)
+	# The pole stands right on the place, or on the disc of a major point.
+	var foot := at - Vector2(0.0, MapSigns.MAJOR_POINT if is_major else 0.0)
+	var flag := Rect2(foot + Vector2(0.0, -15.0), Vector2(14.0, 11.0))
+	draw_line(foot, flag.position, INK, 2.0)
+	draw_rect(flag, FINNISH if is_finnish else SOVIET)
+	if is_finnish:
 		draw_line(flag.position + Vector2(0.0, 5.5), flag.position + Vector2(14.0, 5.5), PAPER, 2.5)
 		draw_line(flag.position + Vector2(5.0, 0.0), flag.position + Vector2(5.0, 11.0), PAPER, 2.5)
 	else:
 		draw_line(flag.position, flag.end, PAPER, 2.0)
 		draw_line(flag.position + Vector2(14.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
-		if point.has_guns:
-			_draw_box("artillery", _around(at + Vector2(-ENEMY.x / 2.0 - 4.0, 2.0), ENEMY), SOVIET)
 
 
-## Unless the ground has its name already.
+## The ground may have its name already. Major points are always called so.
 func _name_point(point: Dictionary) -> void:
-	if _ground.has_name_at(point.at, point.name):
+	var words: PackedStringArray = []
+	if not _ground.has_name_at(point.at, point.name):
+		words.append(point.name)
+	if point.is_major:
+		words.append("major point" if words else "Major point")
+	if words.is_empty():
 		return
+	var text := ", ".join(words)
 	var at := spot(point.at)
 	if at.y + POINT + SMALL < size.y:
-		_write_below(at + Vector2(0.0, POINT + SMALL), point.name, INK)
+		_write_below(at + Vector2(0.0, POINT + SMALL), text, INK)
 	else:
-		_write_above(at - Vector2(0.0, POINT), point.name, INK)
+		_write_above(at - Vector2(0.0, POINT), text, INK)
 
 
 func _get_tooltip(at: Vector2) -> String:
@@ -507,9 +517,8 @@ func _get_tooltip(at: Vector2) -> String:
 			return "%d anti-aircraft guns of %d mm" % [guns.guns, guns.mm]
 	for point in _points:
 		if spot(point.at).distance_to(at) <= POINT:
-			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
 			var holder := "The Finns" if point.held_by == "finns" else "The Soviets"
-			return "%s, %s. %s held it at midnight." % [point.name, kind, holder]
+			return "%s, %s. %s held it at midnight." % [point.name, MapSigns.kind_of_point(point), holder]
 	var near := _mark_near(at)
 	if near < 0:
 		for landmark in _ground.landmarks():
@@ -669,6 +678,11 @@ func _key_lines() -> Array[Dictionary]:
 		lines.append(MapSigns.line("Truck", func(at: Vector2) -> void: MapSigns.truck(self, at)))
 		lines.append(MapSigns.line("Horse sleds", func(at: Vector2) -> void: MapSigns.sled(self, at)))
 	if _points:
+		lines.append_array(MapSigns.lines_of_the_points(func(at: Vector2, is_ours: bool, is_major: bool) -> void:
+			if is_major:
+				MapSigns.strategic_point(self, at, is_ours, true)
+			else:
+				_draw_flag(at + Vector2(0.0, 7.0), is_ours, false)))
 		lines.append(MapSigns.line("No supplies here", func(at: Vector2) -> void: _draw_cut_road(at - ASIDE, at + ASIDE)))
 	if _railways:
 		lines.append(MapSigns.line("Train", func(at: Vector2) -> void: MapSigns.train(self, at, false)))

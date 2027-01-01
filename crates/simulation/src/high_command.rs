@@ -245,9 +245,10 @@ impl Situation {
     }
 
     /// North of the Isthmus a general has few men for a front of hundreds of kilometres, and sends them
-    /// wherever they are needed.
+    /// wherever they are needed on the same ground. There is no way to another one.
     fn is_sent_far_to(&self, other: &Self) -> bool {
-        Extent::of(self.middle) != 0 && self.under[0] == other.under[0]
+        let here = Extent::of(self.middle);
+        here != 0 && here == Extent::of(other.middle) && self.under[0] == other.under[0]
     }
 
     fn stays(&self) -> (Goal, Reason) {
@@ -966,6 +967,8 @@ mod tests {
                             && other.pressure > it.pressure
                             && (other.middle.distance(it.middle) <= HELPS_WITHIN
                                 || Extent::of(it.middle) != 0 && other.under[0] == it.under[0])
+                            // Nobody can walk from one ground to another.
+                            && Extent::of(it.middle) == Extent::of(other.middle)
                     };
                     prop_assert!(all.iter().any(|other| helped(&other)));
                 }
@@ -1048,8 +1051,9 @@ mod tests {
     }
 
     fn in_the_north() -> impl Strategy<Value = Place> {
-        a_place().prop_map(|at| Place {
-            north: at.north + 450_000,
+        let grounds = prop::sample::select(vec![450_000, 730_000]);
+        (a_place(), grounds).prop_map(|(at, north)| Place {
+            north: at.north + north,
             ..at
         })
     }

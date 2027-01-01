@@ -139,6 +139,9 @@ fn mainland(squares: Squares, grounds: &[Ground]) -> Vec<bool> {
     let mut mainland = vec![false; grounds.len()];
     let mut is_known = vec![false; grounds.len()];
     for first in 0..grounds.len() {
+        if is_known[first] || grounds[first] == Ground::Ice {
+            continue;
+        }
         let mut together = Vec::new();
         let mut open = vec![first];
         while let Some(square) = open.pop() {
