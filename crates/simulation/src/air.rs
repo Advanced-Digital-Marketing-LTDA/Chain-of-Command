@@ -412,12 +412,26 @@ impl Flight {
     pub fn falling_bombs(&self, now: u64, part_of_step: f32) -> impl Iterator<Item = (Point, f32)> {
         let takes = (2.0 * self.height() / GRAVITY).sqrt();
         let latest = now + (takes * War::STEPS_PER_SECOND as f32) as u64;
-        let landing = (now + 1..=latest).filter_map(move |at| Some((at, self.lands_a_bomb(at)?)));
+        let landing = (now + 1..=latest).filter(|at| self.is_hit_by_a_whole_bomb(*at));
+        let landing = landing.filter_map(|at| Some((at, self.lands_a_bomb(at)?)));
         landing.map(move |(lands_at, place)| {
             let left = (lands_at - now) as f32 - part_of_step;
             let fallen = takes - left / War::STEPS_PER_SECOND as f32;
             (place, self.height() - GRAVITY / 2.0 * fallen * fallen)
         })
+    }
+
+    /// Each bomb counts as several shells. Only one of them is seen to fall.
+    fn is_hit_by_a_whole_bomb(&self, at: u64) -> bool {
+        if !self.is_bombing(at) {
+            return false;
+        }
+        let bombs = (self.aircraft * self.kind().bombs) as f32;
+        let each = self.bombs() / bombs;
+        let landed = |steps: u64| (self.bombs() * steps as f32 / BOMBS_FALL_FOR as f32) as usize;
+        let fallen = at - self.arrives_at();
+        let whole = |shells: usize| ((shells as f32 / each).ceil()).min(bombs) as usize;
+        whole(landed(fallen + 1)) > whole(landed(fallen))
     }
 }
 
@@ -835,12 +849,15 @@ mod tests {
                     lands.insert(now, at);
                 }
             }
+            let mut whole = 0;
             for (now, at) in &lands {
                 let height = |before: u64| {
                     let mut falling = flight.falling_bombs(now - before, 0.0);
-                    falling.find(|(place, _)| place == at).unwrap().1
+                    falling.find(|(place, _)| place == at).map(|(_, height)| height)
                 };
-                let heights = [height(41), height(21), height(1)];
+                let Some(now_is) = height(1) else { continue };
+                whole += 1;
+                let heights = [height(41).unwrap(), height(21).unwrap(), now_is];
                 prop_assert!(heights[2] >= 0.0 && heights[2] < 0.1 * heights[0], "{heights:?}");
                 prop_assert!(heights[0] - heights[1] < heights[1] - heights[2], "{heights:?}");
                 prop_assert!(flight.falling_bombs(*now, part).all(|(place, _)| place != *at));
@@ -849,7 +866,7 @@ mod tests {
                     prop_assert!(lands.values().any(|landed| *landed == place));
                 }
             }
-            prop_assert_eq!(lands.is_empty(), flight.bombs() == 0.0);
+            prop_assert_eq!(whole, flight.aircraft * flight.kind().bombs);
         }
 
         /// Any weather that is worse in one way grounds everyone whom the better one does, and the worst of each

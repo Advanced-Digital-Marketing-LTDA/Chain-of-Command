@@ -14,7 +14,8 @@ A Division General asks for one of three Air Missions over a place on the map. T
 | Fighters | V | 4 aircraft | Circle over the place for about 40 minutes and attack Soviet aircraft within 5 km |
 | Reconnaissance | L | 1 aircraft | Circles twice and reports whom it sees |
 
-- **The answer** comes within a minute: when they will be there, or why nobody comes. The reasons are darkness, that all of them have flown today, or that the last ones are kept for others.
+- **The answer** comes within a minute: when they will be there, or why nobody comes. The reasons are darkness, bad weather, that all of them have flown today, or that the last ones are kept for others.
+- **[Weather](weather.md)** grounds both sides alike. Nobody flies to a place where clouds cover more than half of the sky, where one sees less than 3 km, in a storm, or below -40 °C.
 - **Standing:** from 50 on, a general gets aircraft as long as any are left. Below that, some are kept for the others, and with a Standing of 0 only the first of the day are granted.
 - **On the map,** a mission on its way has an orange ring with the time of arrival.
 - **The player's men hear and see them,** from above and in first person, and see the bombs fall.
@@ -47,7 +48,8 @@ Each shot has the same small chance to hit. It takes 474 shots of 20 mm for each
 
 ## Worked out from them
 
-- **Sorties a day** over the Isthmus: 63% of all of them, divided by the days. For the Soviets, 425 bombers a day at first and 1,060 in March.
+- **Flying weather:** the Soviets flew on 39 of the 105 days, and with the limits above the game has flying weather in about 38% of its daylight.
+- **Sorties on a day with flying weather** over the Isthmus: 63% of all of them, divided by those days. For the Soviets, 425 bombers at first and 1,060 in March. For the Finns, 42 fighters, 110 from 30 January on, 8 bombers and 8 aircraft for reconnaissance. Each hour of bad weather keeps its share of the Soviet bombers at home.
 - **Bombs of a Soviet bomber:** 590 kg, from the tons and the sorties.
 - **Fights:** one Soviet aircraft for every 23 fighters who meet them, and one Finnish one for every 122 aircraft.
 - **Shells a day for each gun:** 13 of 20 mm and 17 of 40 mm, from the aircraft that they shot down and the shots that each took.
@@ -57,6 +59,7 @@ Each shot has the same small chance to hit. It takes 474 shots of 20 mm for each
 
 Andrew hasn't confirmed these.
 
+- The limits for clouds and for how far one sees. Only the cold is from a source, which says that [flights stopped at -40 to -42 °C](https://uchzap.petrsu.ru/).
 - The same 63% for the Finns as for the Soviets
 - How many aircraft fly together, how fast and how high, and that Soviet bombers fly in nines
 - Bombs of 100 kg that fall up to 300 m from the place

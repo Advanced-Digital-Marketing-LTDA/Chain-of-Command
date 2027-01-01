@@ -58,7 +58,7 @@ This is built. [Weather and daylight](weather.md) has the rules and the sources.
 - It changes from day to day and from place to place: temperature, clouds, wind, snowfall and fog. The stored random seed decides it, within what that month was really like.
 - The winter was very cold. The Isthmus reached [-43 °C on 16 January 1940](https://en.wikipedia.org/wiki/Winter_War).
 - **Snow on the ground** slows trucks and men. Skis help.
-- **Snowfall and fog** shorten sight and ground aircraft.
+- **Snowfall and fog** shorten sight and [ground aircraft](air.md).
 - **Deep cold** causes frostbite in men without winter equipment.
 - **Ice** on lakes and the sea gets thicker with the cold. It carries men first, and tanks later.
 - **Daylight** follows the date and how far north a place is.
