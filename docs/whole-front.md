@@ -17,7 +17,7 @@ Andrew's decisions of 28 December 2026 for phase 2, after the pilot. This is a p
 
 - **Corps General:** gives divisions their areas and objectives, and moves reserves.
 - **Army General:** splits the front between corps, and picks where the main effort goes.
-- **Supreme Commander:** splits men, Supply and aircraft between armies, and decides on big retreats. In later, larger Wars they manage several fronts.
+- **Supreme Commander:** splits men, Supply and aircraft between armies, and decides on big retreats. They mark [objectives](supreme-commander.md) for the corps. In later, larger Wars they manage several fronts.
 - AI generals follow the same rules as company commanders today: they obey, refuse and lie. Their skill and Temperament follow the real person.
 - The player can make [anyone automatic or manual](command-levels.md#automation), from the generals above the divisions down to a squad.
 - Generals change on the dates when they really did. [Step 6](winter-war-plan.md#6-the-war-on-the-isthmus) says who follows one who dies earlier.
