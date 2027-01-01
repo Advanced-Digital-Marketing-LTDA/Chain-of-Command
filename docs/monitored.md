@@ -59,12 +59,12 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.land`: MovesTheFront
 - `sector.leaders`: DayBegins
 - `sector.roll.above`: ReplacementArrives
+- `sector.roll.assigned`: ReplacementArrives
 - `sector.roll.general.leads`: ReplacementArrives
 - `sector.sky.answers`: AircraftAreSent, AircraftAreRefused, DayBegins, DayEnds
 - `sector.sky.asked`: AsksForAircraft, AircraftAreSent, AircraftAreRefused
 - `sector.roll.general.name`: ReplacementArrives
 - `sector.roll.general.skill`: ReplacementArrives
-- `sector.roll.lent_to`: ReplacementArrives
 - `sector.roll.served`: ReplacementArrives
 - `sector.roll.soviet_divisions`: ReplacementArrives
 - `sector.roll.soviets.leads`: ReplacementArrives
