@@ -90,7 +90,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 **Danger**
 
 - Trucks keep 300 m away from enemies their Staff knows of. A company that can't be reached that way is cut off.
-- Enemies within 250 m of a truck stop it with a chance of 30% each minute. Shells of the guns can destroy it too.
+- Enemies within 250 m of a truck stop it with a chance of 10% each minute. Shells of the guns can destroy it too. Once a truck should have been back, the others keep 300 m away from where it was lost for a day.
 - The Staff gives a truck up only when it is overdue, so a loss is reported hours later.
 
 **What units keep and use**

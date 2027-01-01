@@ -873,6 +873,7 @@ What it counts is noted itself.
 - `sector.arrived`
 - `sector.convoys.held_up`
 - `sector.convoys.no_way`
+- `sector.convoys.wrecks`
 - `sector.convoys.trucks[].arrives_at`
 - `sector.convoys.trucks[].due_back`
 - `sector.fieldworks.fires`

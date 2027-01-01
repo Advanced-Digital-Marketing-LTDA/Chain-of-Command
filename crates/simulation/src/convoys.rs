@@ -29,11 +29,13 @@ const WORTH_A_TRIP: f32 = 400.0;
 
 /// Once there is no way to someone, or not enough fuel for it, the Staff looks for one again after this long.
 const LOOKS_AGAIN_AFTER: u64 = HOUR;
-/// Trucks keep this far away from enemies that their Staff knows of.
+/// Trucks keep this far away from enemies that their Staff knows of, and from where others were lost for so
+/// long after they should have been back.
 const AVOIDS_WITHIN: f32 = 300.0;
+const AVOIDS_FOR: u64 = DAY;
 /// Enemies this close can stop one, with this chance for every minute.
 const ATTACKED_WITHIN: f32 = 250.0;
-const IS_STOPPED: f32 = 0.3;
+const IS_STOPPED: f32 = 0.1;
 /// Chance for one under the shells of the guns, for each piece of the battle.
 const IS_SHELLED: f32 = 0.015;
 /// Everyone else on the same stretch of a road slows a truck down by this much.
@@ -51,7 +53,7 @@ const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
 /// Fire rations for each man that come each midnight.
 const FIRE_RATIONS_A_DAY: f32 = 2.0;
 /// Fuel for each truck that comes each midnight, in kg.
-const FUEL_FOR_A_TRUCK: f32 = 100.0;
+const FUEL_FOR_A_TRUCK: f32 = 350.0;
 
 /// Where the goods of a side come in.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -221,6 +223,14 @@ impl Need {
     }
 }
 
+/// Where a truck was lost, and when the Staff misses it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Wreck {
+    side: Side,
+    at: Point,
+    known_at: u64,
+}
+
 /// Something that was lost on the way.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Loss {
@@ -271,6 +281,7 @@ pub(crate) struct Convoys {
     /// For how long trucks of the Finns have been held up on each road.
     held_up: Vec<u64>,
     losses: Vec<Loss>,
+    wrecks: Vec<Wreck>,
     /// What the next Supply Report will say has arrived.
     came: Goods,
     men_came: usize,
@@ -356,6 +367,7 @@ impl Convoys {
             soviet_shells: land.soviets.shells_a_day * A_SHELL_WEIGHS,
             held_up: vec![0; land.ground.roads.len()],
             losses: Vec::new(),
+            wrecks: Vec::new(),
             came: Goods::default(),
             men_came: 0,
             stations: [None; 2],
@@ -492,6 +504,12 @@ impl Convoys {
     fn miss_those_lost(&mut self) -> Vec<LostTruck> {
         let lost = self.trucks.iter().filter(|truck| truck.is_lost);
         let lost = lost.map(|it| (it.side, it.is_for(), it.event)).collect();
+        let wrecks = self.trucks.iter().filter(|truck| truck.is_lost);
+        self.wrecks.extend(wrecks.map(|truck| Wreck {
+            side: truck.side,
+            at: truck.at,
+            known_at: truck.due_back,
+        }));
         let losses = &mut self.losses;
         self.trucks.retain(|truck| {
             if truck.is_lost && truck.side == Side::Finns {
@@ -711,11 +729,14 @@ impl Sector {
         Some(way)
     }
 
-    /// Where the Staff of a side thinks that enemies are.
+    /// Where the Staff of a side thinks that enemies are, also because trucks don't come back from there.
     fn enemies_known_to(&self, side: Side) -> Vec<Point> {
         let points = self.known_holders();
         let points = points.filter(|(point, holder)| point.belongs_to == side && *holder != side);
         let mut enemies: Vec<Point> = points.map(|(point, _)| point.place.into()).collect();
+        let wrecks = self.convoys.wrecks.iter().filter(|it| it.side == side);
+        let known = wrecks.filter(|it| it.known_at <= self.steps);
+        enemies.extend(known.map(|it| it.at));
         match side {
             Side::Finns => enemies.extend(self.known_enemies().iter().map(|it| Point::from(it.at))),
             Side::Soviets => {
@@ -822,6 +843,8 @@ impl Sector {
         self.trucks_are_attacked();
         let now = self.steps;
         self.convoys.no_way.retain(|it| now < it.until);
+        let wrecks = &mut self.convoys.wrecks;
+        wrecks.retain(|it| now < it.known_at + AVOIDS_FOR);
         for side in [Side::Finns, Side::Soviets] {
             self.sends_trucks(side);
         }
@@ -1317,6 +1340,33 @@ mod tests {
                 minutes += 10;
                 prop_assert!(minutes < 24 * 60, "nobody gets there within a day");
             }
+        }
+
+        /// The Staff doesn't know before it misses the truck, and tries the way again later.
+        #[test]
+        fn trucks_keep_away_from_where_others_were_lost_for_a_while(
+            unit in 0..RESERVE, part in 0.0..1.0_f32, late in 1..DAY, after in 0..AVOIDS_FOR,
+        ) {
+            let mut sector = quiet(None);
+            let truck = own_trucks(&sector)[0].clone();
+            let (from, to) = (truck.at, sector.units[unit].command_post());
+            let way = |sector: &Sector| sector.way_for_a_truck(Side::Finns, from, to);
+            let before = way(&sector).expect("there is one");
+            let wreck = before[(part * before.len() as f32) as usize];
+            let keeps_away = |way: &[Point]| !way.iter().any(|at| at.distance(wreck) <= AVOIDS_WITHIN);
+            prop_assume!([from, to].iter().all(|end| end.distance(wreck) > 2.0 * AVOIDS_WITHIN));
+            let due_back = sector.steps + late;
+            let lost = Truck { at: wreck, due_back, is_lost: true, ..truck };
+            sector.convoys.trucks = vec![lost];
+            sector.convoys.miss_those_lost();
+            prop_assert_eq!(way(&sector), Some(before.clone()));
+            sector.steps = due_back + after;
+            sector.runs_the_convoys();
+            let around = way(&sector);
+            prop_assert!(around.is_none_or(|way| keeps_away(&way)));
+            sector.steps = due_back + AVOIDS_FOR;
+            sector.runs_the_convoys();
+            prop_assert_eq!(way(&sector), Some(before));
         }
 
         /// Whom one depot can't get to can still be supplied from another one.

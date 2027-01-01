@@ -46,7 +46,8 @@ const RAIDS: f32 = 0.1;
 const MAIN_TARGET: f32 = 0.7;
 
 /// Attacks that have cost this part of their men and taken nothing are called off, for so many days. The
-/// best leaders keep their men going until this much more has fallen.
+/// best leaders keep their men going until this much more has fallen. Every further time that they have
+/// taken nothing, they prepare twice as long for the next attack.
 const CALLED_OFF_AT: f32 = 0.03;
 const WELL_LED: f32 = 0.2;
 const CALLED_OFF_FOR: u64 = 8;
@@ -57,6 +58,8 @@ struct Toll {
     lost_until_then: usize,
     held: usize,
     rests_until: u64,
+    /// How often they were called off since they last took something.
+    failed: u32,
 }
 
 impl Toll {
@@ -73,12 +76,13 @@ impl Toll {
         // A place that goes back and forth counts only once.
         if held > self.held {
             (self.lost_until_then, self.held) = (lost, held);
-            self.rests_until = now;
+            (self.rests_until, self.failed) = (now, 0);
         } else if since as f32 >= left as f32 * leaders.at_best(CALLED_OFF_AT, WELL_LED)
             && since > 0
         {
             (self.lost_until_then, self.held) = (lost, held);
-            self.rests_until = now + CALLED_OFF_FOR * DAY;
+            self.rests_until = now + (CALLED_OFF_FOR << self.failed) * DAY;
+            self.failed += 1;
         }
         now < self.rests_until
     }
@@ -273,8 +277,13 @@ impl Army {
         }
     }
 
-    /// Whether their attacks have cost too much. A battle for one Sector is called off for good instead.
+    /// Whether their attacks on the main line have cost too much. They go on until they are there. A battle
+    /// for one Sector is called off for good instead.
     fn is_called_off(&mut self, holders: &Holders, now: u64) -> bool {
+        let is_held = |(point, side)| side == Side::Finns && self.land.is_covered(point);
+        if holders.each().any(is_held) {
+            return false;
+        }
         let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
         let (lost, left) = (self.losses(), self.standing());
         !self.land.can_be_won
@@ -709,12 +718,12 @@ mod tests {
         fn attacks_that_cost_too_much_are_called_off_until_they_have_rested(
             before in 0..5_000_usize, falls in 0..5_000_usize, more in 0..5_000_usize,
             left in 1..20_000_usize, held in 0..10_usize, taken in 1..5_usize, day in 0..100_u64,
-            skill in 0..=100_u8, better in 0..=100_u8,
+            skill in 0..=100_u8, better in 0..=100_u8, failed in 0..4_u32,
         ) {
             let led = |skill: u8| (left, Mastery::from(f32::from(skill.min(100)) / 100.0));
             let (worse, better) = (led(skill.min(better)), led(skill.max(better)));
             let midnight = day * DAY;
-            let toll = Toll { lost_until_then: before, held, rests_until: 0 };
+            let toll = Toll { lost_until_then: before, held, rests_until: 0, failed };
             let under = |leaders, falls, held| {
                 let mut toll = toll;
                 toll.makes_them_rest(before + falls, leaders, held, midnight)
@@ -732,14 +741,23 @@ mod tests {
                 prop_assert_eq!((first, then), (false, rests(falls, held)));
             }
             // Without new losses, they attack again after a while.
+            let days_of_rest = |toll: &mut Toll, lost: usize, held: usize, from: u64| {
+                let mut days = from..from + 1_000;
+                days.position(|day| !toll.makes_them_rest(lost, worse, held, day * DAY))
+            };
             let mut toll = toll;
-            let mut rested = 0;
-            let mut now = midnight;
-            while toll.makes_them_rest(before + falls, worse, held, now) {
-                (rested, now) = (rested + 1, now + DAY);
-                prop_assert!(rested <= CALLED_OFF_FOR);
-            }
-            prop_assert_eq!(rested > 0, rests(falls, held));
+            let rested = days_of_rest(&mut toll, before + falls, held, day);
+            prop_assert!(rested.is_some_and(|it| (it > 0) == rests(falls, held)));
+            // They prepare longer for every attack after one that has failed, until one succeeds.
+            let mut beaten = |held, from| {
+                let lost = toll.lost_until_then + left;
+                days_of_rest(&mut toll, lost, held, from)
+            };
+            let first = beaten(held, 2_000);
+            let second = beaten(held, 4_000);
+            prop_assert!(first < second && second.is_some());
+            prop_assert_eq!(beaten(held + taken, 6_000), Some(0));
+            prop_assert!(beaten(held + taken, 8_000) < second);
         }
     }
 
@@ -1111,6 +1129,24 @@ mod tests {
             for told in army.groups.iter().filter_map(|group| group.told) {
                 proptest::prop_assert!(goes_back && held.contains(&told.1));
             }
+        }
+
+        /// However much it costs, nobody calls it off as long as the Finns hold anything before their main line.
+        #[test]
+        fn soviets_go_on_until_they_are_at_the_main_line(
+            division in 0usize..6, seed: u64, taken in proptest::collection::vec(proptest::bool::weighted(0.9), 30),
+        ) {
+            let land = Land::isthmus()[division];
+            let mut army = Army::new(land, &mut SeededRandom::new(seed));
+            let mut holders = Holders::at_first(land);
+            let places = holders.each().map(|(point, _)| Point::from(point.place));
+            let fall: Vec<Point> = places.zip(taken).filter_map(|(at, it)| it.then_some(at)).collect();
+            holders.change(|side, at, _| side == Side::Soviets && fall.contains(&at));
+            army.is_called_off(&holders, DAY);
+            army.men_came += army.standing() + 1;
+            let mut held = holders.each().filter(|(_, side)| *side == Side::Finns);
+            let is_before_the_line = held.any(|(point, _)| land.is_covered(point));
+            proptest::prop_assert_eq!(army.is_called_off(&holders, DAY), !is_before_the_line);
         }
 
         #[test]

@@ -28,7 +28,7 @@ They stand between the border and the main line and delay the Soviets. The Divis
 - **Lines:** each company makes a stand at one line after the other, up to five of them.
 - **Going back:** a company goes to its next line once it sees twice as many enemies as it has men, or once the Soviets hold a place behind it. A tank counts as ten men. No date makes it go.
 - **How far aside that place can be:** 10 km, and as much more as it is behind the company.
-- **Mines:** they have mined the roads. Soviets who march on a place before the main line that the Finns still hold go at 35% of their pace.
+- **Mines:** they have mined the roads. Soviets who march on a place before the main line that the Finns still hold go at 15% of their pace.
 - **Orders:** a company goes from line to line until the general sends it anywhere else. From then on it only does what it is ordered to. One Order can go to the whole group. An AI general leaves them to delay, until the division has to go back to another line. Then they go along.
 - **Getting away:** a platoon that is caught on its way back breaks off its fight, and nobody on foot catches it again before it gets there. The same goes for every company that withdraws.
 - **At the end** a company goes behind the main line and belongs to the division from then on.
@@ -61,7 +61,7 @@ A division goes one line at a time. The AI Division Generals carry these Orders 
 
 **The Soviets.** The Army General picks one division for the main attack: many Soviets for each Finn, and close to Viipuri. A quarter of the men and tanks who wait behind the other divisions leave for it every night and get there a day later. The main attack doesn't wait for more men. Elsewhere they attack once they are strong enough, stay with fewer men than the Finns have, and go back to what they hold with fewer than 0.6 for each Finn.
 
-Attacks that have cost too many of their men without taking a place are [called off for eight days](balance.md#what-was-changed), the main attack too. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
+Attacks that have cost too many of their men without taking a place are [called off for eight days](balance.md#what-was-changed), the main attack too. Every further time that they fail, they prepare twice as long for the next one. Before they are at the main line, they always go on. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
 
 A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 
@@ -102,4 +102,4 @@ Between two meetings no Sector needs another, so each is calculated on whichever
 | The longest frame of a general at 960× | 8 ms | 5.1 ms |
 | A saved game | 50 MB | 3.2 MB |
 
-The covering groups were back at the main line after four days. The real ones were [by 6 December](https://en.wikipedia.org/wiki/Winter_War).
+Most of the covering groups were back at the main line between 5 and 7 December. The real ones were [by 6 December](https://en.wikipedia.org/wiki/Winter_War).
