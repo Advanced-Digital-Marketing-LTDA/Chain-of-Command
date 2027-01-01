@@ -28,11 +28,7 @@ const CLOSE_ENOUGH := 24.0
 var _war: WarSession
 var _map: CorpsMap
 var _desk: Desk
-var _title: Label
-var _leader: Label
-var _order_from: Label
-var _order: Label
-var _standing: Label
+var _strip: OrderStrip
 ## How each division is, in a line or two.
 var _divisions: VBoxContainer
 var _army: Label
@@ -55,7 +51,7 @@ var _shown := {}
 
 func _ready() -> void:
 	_desk = Desk.new(self)
-	_build_the_top(_desk.top)
+	_strip = OrderStrip.new(_desk.top)
 	_build_the_chosen(_desk.add_tab(Desk.ORDERS))
 	_reports = _desk.add_tab(Desk.REPORTS)
 	var overview := _desk.add_tab(Desk.OVERVIEW)
@@ -71,27 +67,6 @@ func _ready() -> void:
 	_army.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	request.add_child(_army)
 	_desk.bottom.add_child(request)
-
-
-func _build_the_top(top: HBoxContainer) -> void:
-	var who := VBoxContainer.new()
-	who.add_theme_constant_override("separation", 2)
-	_title = Ui.label("", &"TitleLabel")
-	who.add_child(_title)
-	_leader = Ui.label("", &"SmallLabel")
-	who.add_child(_leader)
-	top.add_child(who)
-	var order := VBoxContainer.new()
-	order.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	order.add_theme_constant_override("separation", 2)
-	_order_from = Ui.label("", &"SmallLabel")
-	order.add_child(_order_from)
-	_order = Ui.paragraph("", 0.0)
-	order.add_child(_order)
-	top.add_child(order)
-	_standing = Ui.label("")
-	_standing.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	top.add_child(_standing)
 
 
 func _build_the_chosen(stack: VBoxContainer) -> void:
@@ -169,15 +144,7 @@ func show_war() -> void:
 
 
 func _show_the_army(corps: Dictionary) -> void:
-	_title.text = corps.name
-	_leader.text = corps.general.name
-	_standing.text = "Standing %d" % corps.standing
-	_standing.tooltip_text = "With %s. Below 25 you lose the corps." % corps.army.name
-	_order_from.visible = not corps.order.is_empty()
-	_order_from.text = "Order from %s" % corps.army.name
-	_order.text = WarText.for_the_corps(corps.order) if corps.order else "%s writes the first Order this evening." % corps.army.name
-	if corps.judged:
-		_order.text += "\nThe last one. " + WarText.judged(corps.judged)
+	_strip.show_who_commands(corps, corps.army, "corps")
 	_ask.disabled = corps.waits_for_an_answer
 	_army.text = "%s has to answer your request." % corps.army.name if corps.waits_for_an_answer else WarText.army_answer(corps)
 	_army.visible = _army.text != ""

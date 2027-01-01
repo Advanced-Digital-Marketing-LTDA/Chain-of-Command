@@ -8,7 +8,8 @@ use simulation::{
 
 use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, whole};
 
-pub const POSTS: [Post; 5] = [
+pub const POSTS: [Post; 6] = [
+    Post::ArmyGeneral,
     Post::CorpsGeneral,
     Post::BranchGeneral,
     Post::PlatoonLeader,
@@ -18,6 +19,7 @@ pub const POSTS: [Post; 5] = [
 
 pub fn post_name(post: Post) -> &'static str {
     match post {
+        Post::ArmyGeneral => "army_general",
         Post::CorpsGeneral => "corps_general",
         Post::BranchGeneral => "general",
         Post::PlatoonLeader => "platoon_leader",
@@ -28,7 +30,7 @@ pub fn post_name(post: Post) -> &'static str {
 
 #[godot_api(secondary)]
 impl WarSession {
-    /// The player's Post: corps_general, general, platoon_leader, squad_leader or soldier.
+    /// The player's Post: army_general, corps_general, general, platoon_leader, squad_leader or soldier.
     #[func]
     fn post(&self) -> GString {
         post_name(self.session.post()).into()
@@ -456,6 +458,7 @@ impl WarSession {
         let (unit, index) = (whole(platoon.x), whole(platoon.y));
         let front = self.session.front();
         let seat = match crate::by_name(post, &POSTS, post_name) {
+            Post::ArmyGeneral => Seat::ArmyGeneral,
             Post::CorpsGeneral => Seat::CorpsGeneral,
             Post::BranchGeneral => Seat::BranchGeneral,
             Post::PlatoonLeader => Seat::Platoon(unit, index),

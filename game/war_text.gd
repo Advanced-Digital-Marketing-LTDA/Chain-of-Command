@@ -21,6 +21,13 @@ const WORDS: Dictionary[String, String] = {
 	"takes_over": "I have taken over the division.",
 	"has_lied": "Your Staff has found out that the general lied to you.",
 }
+## What a Corps General writes to the army instead, where it is something else.
+const CORPS_WORDS: Dictionary[String, String] = {
+	"holds": "The corps holds.",
+	"needs_help": "The corps needs help.",
+	"asks_for_relief": "A division has lost too many men and asks to be pulled out.",
+	"takes_over": "I have taken over the corps.",
+}
 const TASKS: Dictionary[String, String] = {
 	"hold_until_dark": "Hold the tree line until dark, at 16:00",
 	"hold_until_noon": "Hold the tree line until noon, then withdraw",
@@ -633,8 +640,8 @@ static func goal(order: Dictionary) -> String:
 	return told[0].to_upper() + told.substr(1)
 
 
-## What the corps has to do. To hold a line means that no division goes further back.
-static func for_the_corps(order: Dictionary) -> String:
+## What a corps or an army has to do. To hold a line means that no division goes further back.
+static func with_its_reason(order: Dictionary) -> String:
 	return "%s, because %s." % [goal(order), order.reason]
 
 
@@ -644,7 +651,20 @@ static func is_trouble(report: Dictionary) -> bool:
 
 ## What a Division General has written, such as "The line holds. At the main line with 8208 men, ..."
 static func of_a_division(report: Dictionary) -> String:
-	var told := "%s It is at %s with %d men, lost %d today, and counts %d enemies." % [WORDS[report.word], report.line, report.men, report.losses, report.enemies]
+	return WORDS[report.word] + " It is at %s with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
+
+
+## What a Corps General has written. It names the line of its division furthest back.
+static func of_a_corps(report: Dictionary) -> String:
+	return corps_word(report.word) + " It holds %s with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
+
+
+static func corps_word(word: String) -> String:
+	return CORPS_WORDS.get(word, WORDS[word])
+
+
+static func _of_points(report: Dictionary) -> String:
+	var told := ""
 	if report.lost:
 		told += " Strategic Points lost: %d." % report.lost.size()
 	if report.taken:
@@ -674,6 +694,16 @@ static func army_answer(corps: Dictionary) -> String:
 		"has_no_confidence":
 			return "%s lends you nobody. Your Standing has to be 35 at least." % corps.army.name
 	return ""
+
+
+## The same for the corps of an army.
+static func army_troubles(army: Dictionary, now: int) -> String:
+	var lines: PackedStringArray = []
+	for corps: Dictionary in army.corps:
+		for report: Dictionary in corps.reports:
+			if is_trouble(report) and now - report.arrived_at < 60:
+				lines.append("The %s: %s" % [corps.name, corps_word(report.word)])
+	return " ".join(lines)
 
 
 ## How an Order from above turned out, and what that did to the Standing of the general.

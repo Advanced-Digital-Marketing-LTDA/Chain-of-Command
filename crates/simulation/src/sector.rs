@@ -634,10 +634,11 @@ impl Sector {
         let served = self.roll.served + usize::from(is_removed);
         let before = self.roll.clone();
         self.roll = (before.clone()).after(self.land, Day::at(self.steps), served);
-        // A corps that forms stands between the division and whoever commanded it until now.
-        let between = self.roll.above.len() - before.above.len();
+        // A corps can come to stand between the division and the army, or go.
         for directive in &mut self.directives {
-            directive.from += between;
+            let who = &before.above[directive.from].leads;
+            let mut above = self.roll.above.iter();
+            directive.from = above.position(|it| it.leads == *who).unwrap_or(0);
         }
         if self.roll.served != before.served {
             self.relations = if is_removed {
@@ -656,9 +657,9 @@ impl Sector {
             before.is_none_or(|before| (&before.name, &before.leads) != (&above.name, &above.leads))
         };
         let above = self.roll.above.iter().enumerate();
-        let new = above.filter(|(number, it)| {
-            let before = number.checked_sub(between).map(|it| &before.above[it]);
-            is_new(it, before)
+        let new = above.filter(|(_, it)| {
+            let mut before = before.above.iter();
+            before.all(|before| is_new(it, Some(before)))
         });
         let new: Vec<usize> = new.map(|(number, _)| number).collect();
         for number in new {

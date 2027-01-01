@@ -2,8 +2,8 @@ use std::thread;
 use std::time::Duration;
 
 use crate::{
-    Alert, Clock, Command, CorpsCommand, Formation, Front, Land, Look, Post, SaveError, Seat,
-    Sector, SectorCommand, Spot, War, Whom,
+    Alert, ArmyCommand, Clock, Command, CorpsCommand, Formation, Front, Land, Look, Post,
+    SaveError, Seat, Sector, SectorCommand, Spot, War, Whom,
     save::{self, Rules},
 };
 
@@ -159,6 +159,11 @@ impl Session {
     /// The player does something as the general of a corps. Nobody else can.
     pub fn command_corps(&mut self, command: CorpsCommand) {
         self.front.command_corps(command);
+    }
+
+    /// The player does something as the General of the Army. Nobody else can.
+    pub fn command_army(&mut self, command: ArmyCommand) {
+        self.front.command_army(command);
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal

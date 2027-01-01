@@ -16,6 +16,7 @@ const WIDEST_MESSAGE := 620.0
 const BELOW_THE_BAR := 12.0
 ## The levels of command from the top down, each with its name and the military sign of what it leads.
 const POSTS: Dictionary[String, Array] = {
+	"army_general": ["Army", "XXXX"],
 	"corps_general": ["Corps", "XXX"],
 	"general": ["Division", "XX"],
 	"platoon_leader": ["Platoon", "•••"],

@@ -495,6 +495,14 @@ impl Land {
         there.expect("nobody is ordered to a line that isn't there")
     }
 
+    /// The same division in this line, or in the closest one ahead of it if it has no such line. If there is none
+    /// ahead, it is in its first one.
+    pub fn or_ahead(self, line: Line) -> Self {
+        let lines = self.lines();
+        let there = lines.iter().rev().find(|land| land.line() <= line);
+        *there.unwrap_or(&lines[0])
+    }
+
     /// The line that the division here began in. The ground is the same in all of its lines.
     pub(crate) fn at_the_start(self) -> Self {
         if !self.ground.is_isthmus {

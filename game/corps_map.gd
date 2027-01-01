@@ -56,7 +56,6 @@ func _draw() -> void:
 
 ## The line that the division wrote of last is a whole one, and those behind it are thin.
 func _draw_lines(division: Dictionary) -> void:
-	var color := CHOSEN if division.number == _chosen else FINNISH
 	for line: Dictionary in division.lines:
 		var course := PackedVector2Array()
 		for at: Vector2 in line.course:
@@ -64,11 +63,16 @@ func _draw_lines(division: Dictionary) -> void:
 		if course.size() < 2:
 			continue
 		var is_held: bool = division.reports and division.reports[-1].line == line.name
-		if is_held:
-			draw_polyline(course, INK if division.number == _chosen else PAPER, LINE_WIDTH + 3.0, true)
-			draw_polyline(course, color, LINE_WIDTH, true)
-		elif division.number == _chosen:
-			draw_polyline(course, Color(FINNISH, 0.45), 2.0, true)
+		_draw_line(course, division.number == _chosen, is_held)
+
+
+## A line on the screen, of whoever has been chosen or of someone else. Nobody else's is drawn if it isn't held.
+func _draw_line(course: PackedVector2Array, is_chosen: bool, is_held: bool) -> void:
+	if is_held:
+		draw_polyline(course, INK if is_chosen else PAPER, LINE_WIDTH + 3.0, true)
+		draw_polyline(course, CHOSEN if is_chosen else FINNISH, LINE_WIDTH, true)
+	elif is_chosen:
+		draw_polyline(course, Color(FINNISH, 0.45), 2.0, true)
 
 
 ## Whether the corps holds this Strategic Point, as far as the last Reports say.
@@ -83,25 +87,40 @@ func is_finnish(point: Dictionary) -> bool:
 
 func _draw_points() -> void:
 	for point: Dictionary in _corps.points:
-		var at := spot(Vector2(point.at))
-		draw_circle(at, POINT, PAPER)
-		draw_circle(at, POINT - 2.5, FINNISH if is_finnish(point) else SOVIET)
+		_draw_point(point, is_finnish(point))
+
+
+func _draw_point(point: Dictionary, is_ours: bool) -> void:
+	var at := spot(Vector2(point.at))
+	draw_circle(at, POINT, PAPER)
+	draw_circle(at, POINT - 2.5, FINNISH if is_ours else SOVIET)
 
 
 ## The sign of a division is a box with two crosses above it. A red dot with a ! means that its last word was
 ## of trouble.
 func _draw_division(division: Dictionary) -> void:
-	var box := _sign_of(division)
-	draw_rect(box.grow(3.0), PAPER)
-	draw_rect(box, CHOSEN if division.number == _chosen else PAPER)
-	draw_rect(box, FINNISH, false, 2.0)
-	var font := get_theme_default_font()
-	draw_string_outline(font, box.position - Vector2(0.0, 5.0), "XX", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 14, 5, PAPER)
-	draw_string(font, box.position - Vector2(0.0, 5.0), "XX", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 14, FINNISH)
 	var title: String = division.name.trim_suffix(" Division")
+	_draw_sign(_sign_of(division), "XX", title, division.number == _chosen, WarText.is_trouble(division.reports[-1]))
+
+
+func _draw_sign(box: Rect2, size_of_it: String, title: String, is_chosen: bool, is_in_trouble: bool) -> void:
+	draw_rect(box.grow(3.0), PAPER)
+	draw_rect(box, CHOSEN if is_chosen else PAPER)
+	draw_rect(box, FINNISH, false, 2.0)
+	_write_by(box, -5.0, size_of_it)
+	var font := get_theme_default_font()
 	draw_string(font, box.position + Vector2(0.0, 20.0), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 15, INK)
-	if WarText.is_trouble(division.reports[-1]):
+	if is_in_trouble:
 		var corner := Vector2(box.end.x, box.position.y)
 		draw_circle(corner, TROUBLE, PAPER)
 		draw_circle(corner, TROUBLE - 2.0, SOVIET)
 		draw_string(font, corner + Vector2(-TROUBLE, 5.0), "!", HORIZONTAL_ALIGNMENT_CENTER, 2.0 * TROUBLE, 14, PAPER)
+
+
+## A word above or below a sign, this far from its upper edge.
+func _write_by(box: Rect2, below: float, word: String) -> void:
+	var font := get_theme_default_font()
+	var wide := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var at := Vector2(box.get_center().x - wide / 2.0, box.position.y + below)
+	draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, PAPER)
+	draw_string(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, FINNISH)

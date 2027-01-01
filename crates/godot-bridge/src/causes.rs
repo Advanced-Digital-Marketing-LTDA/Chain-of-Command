@@ -369,6 +369,7 @@ pub fn reason(reason: Reason) -> &'static str {
         Reason::IsBroken => "it has lost too many men to stay there",
         Reason::OneIsBroken => "the division there has lost too many men",
         Reason::CorpsWantsIt => "the Corps General wants it",
+        Reason::ArmyWantsIt => "the General of the Army wants it",
     }
 }
 

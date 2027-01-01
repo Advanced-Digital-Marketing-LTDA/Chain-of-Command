@@ -159,6 +159,11 @@ impl Front {
                 let above = self.sector.roll.chain_above();
                 return above == chain && self.sector.automation.chosen(chain).is_none();
             }
+            Seat::ArmyGeneral => {
+                let above = self.sector.roll.chain_above();
+                return above.get(..1) == Some(chain)
+                    && self.sector.automation.chosen(chain).is_none();
+            }
             Seat::Platoon(unit, index) => {
                 own.extend([Leader::Company(unit), Leader::Platoon(index)]);
             }
