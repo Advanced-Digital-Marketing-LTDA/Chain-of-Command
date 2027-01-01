@@ -15,6 +15,8 @@ const SAME_WITHIN: f32 = 150.0;
 /// How many sleds go in a column, and how far each is behind the one before it, in metres.
 const SLEDS: usize = 5;
 const SLEDS_APART: f32 = 8.0;
+/// How far sleds keep to the right, in metres, so that they don't stand in the trucks at the same depot.
+const BESIDE_TRUCKS: f32 = 5.0;
 
 /// A truck as it is drawn, or the first sled of a column.
 #[derive(Clone, Copy)]
@@ -29,9 +31,10 @@ impl Drawn {
     /// Where the sled is that comes so many after the first one of its column.
     fn behind(self, sleds: usize) -> Self {
         let back = sleds as f32 * SLEDS_APART;
+        let (sin, cos) = self.faces.sin_cos();
         let at = Point {
-            east: self.at.east - back * self.faces.sin(),
-            north: self.at.north - back * self.faces.cos(),
+            east: self.at.east - back * sin + BESIDE_TRUCKS * cos,
+            north: self.at.north - back * cos - BESIDE_TRUCKS * sin,
         };
         Self { at, ..self }
     }
