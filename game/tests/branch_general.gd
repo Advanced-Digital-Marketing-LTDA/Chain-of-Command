@@ -239,6 +239,10 @@ func _check_the_signs() -> void:
 		var columns := roundi((room.x - MapSigns.GAP) / MapSigns.COLUMN)
 		check(room.y <= high and rows * columns >= lines and rows * (columns - 1) < lines, "%d signs fit within %.0f" % [lines, high])
 	check(Rect2(Vector2.ZERO, map.size).encloses(map._key()), "the list of signs is on the map")
+	for _turn in 2:
+		var was := map._signs.button_pressed
+		await press_key(KEY_F8)
+		check(map._signs.button_pressed != was, "its key opens and closes it")
 
 
 func _check_zoom() -> void:
