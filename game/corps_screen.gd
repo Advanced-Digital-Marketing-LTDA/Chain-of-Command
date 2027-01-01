@@ -326,7 +326,7 @@ func pick(at: Vector2) -> void:
 
 ## The Soviet airfield whose sign is close to where the player clicked.
 func _enemy_airfield_at(at: Vector2) -> Dictionary:
-	for landmark in WarSession.landmarks():
+	for landmark in IsthmusWalk.landmarks():
 		if landmark.kind == "airfield" and landmark.side == "soviets" and Vector2(landmark.at).distance_to(at) <= CLOSE_ENOUGH * _map.metres:
 			return landmark
 	return {}
