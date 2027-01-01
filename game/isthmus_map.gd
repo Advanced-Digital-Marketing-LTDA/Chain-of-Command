@@ -151,6 +151,7 @@ func _draw() -> void:
 	if way.size() > 1:
 		draw_polyline(way, WAY, 3.0, true)
 		draw_circle(way[-1], 6.0, WAY)
+	_picture.draw_landmarks_on(self, spot, metres)
 	_picture.draw_names_on(self, spot, metres)
 	_draw_player()
 	_draw_scale()
