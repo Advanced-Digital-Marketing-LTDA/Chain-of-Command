@@ -66,6 +66,9 @@ const MEANT_WITHIN: f32 = 1_500.0;
 const CUTS_APART: f32 = 1_000.0;
 /// Men this close to a track or a road of the enemy can cut it, with this chance for each minute.
 const CUT_WITHIN: f32 = 200.0;
+/// Lorries go straight from one stop to the next in the calculation, and by the roads this close to that line
+/// in the War, in metres.
+const LORRIES_WITHIN: f32 = 1_500.0;
 const IS_BLOWN_UP: f32 = 0.1;
 /// Chance that a shelling cuts the track that it is aimed at, for each minute.
 const IS_SHELLED: f32 = 0.2;
@@ -308,6 +311,19 @@ impl Network {
         let (section, (metres, away)) = nearest?;
         (away <= within).then_some((section, metres))
     }
+
+    /// The lorries' way that goes by this place, and how far along it that is.
+    fn lorries_by(&self, at: Point) -> Option<(usize, f32)> {
+        let ways = self
+            .sections
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| it.is_road);
+        let ways = ways.map(|(number, it)| (number, along(&it.way, at)));
+        let nearest = ways.min_by(|(_, a), (_, b)| a.1.total_cmp(&b.1));
+        let (section, (metres, away)) = nearest?;
+        (away <= LORRIES_WITHIN).then_some((section, metres))
+    }
 }
 
 impl Section {
@@ -339,8 +355,11 @@ impl Section {
 struct Broken {
     number: u64,
     at: Point,
-    /// The railway that it is on, and how far along it. A road, if none.
+    /// The railway or the lorries' way that it is on, and how far along it. Any other road, if none.
     on: Option<(usize, f32)>,
+    is_road: bool,
+    /// Who holds it.
+    side: Side,
     by: Cut,
     /// How much work is left.
     left: u64,
@@ -525,7 +544,7 @@ impl Railways {
             for (number, section) in network.sections.iter().enumerate() {
                 if section.ends.contains(&stop) && !section.is_road {
                     let from = BLOWN_UP_FROM.min(section.long / 2.0);
-                    self.is_cut_at(Some((number, section.from(stop, from))), None, Cut::Retreat);
+                    self.is_cut_at((number, section.from(stop, from)), Cut::Retreat);
                 }
             }
         }
@@ -535,17 +554,24 @@ impl Railways {
         self.holders[Network::get().sections[section].nearest_end(metres)]
     }
 
-    /// Cuts a track, or the road at this place, unless it is cut there already.
-    fn is_cut_at(&mut self, on: Option<(usize, f32)>, road: Option<Point>, by: Cut) {
-        let sections = &Network::get().sections;
-        let on_it = |(section, metres): (usize, f32)| point_on(&sections[section].way, metres);
-        let Some(at) = on.map(on_it).or(road) else {
-            return;
-        };
-        let is_same = |it: &Broken| {
-            it.on.map(|(section, _)| section) == on.map(|(section, _)| section)
-                && it.at.is_within(CUTS_APART, at)
-        };
+    /// Cuts a track, unless it is cut there already.
+    fn is_cut_at(&mut self, on: (usize, f32), by: Cut) {
+        let (section, metres) = on;
+        let at = point_on(&Network::get().sections[section].way, metres);
+        self.breaks(at, Some(on), false, self.holder_on(on), by);
+    }
+
+    /// Cuts a road that this side holds, and with it the lorries' way that goes there.
+    fn road_is_cut(&mut self, at: Point, side: Side) {
+        let on = Network::get().lorries_by(at);
+        let on = on.filter(|on| self.holder_on(*on) == side);
+        self.breaks(at, on, true, side, Cut::Raiders);
+    }
+
+    fn breaks(&mut self, at: Point, on: Option<(usize, f32)>, is_road: bool, side: Side, by: Cut) {
+        let section = |on: Option<(usize, f32)>| on.map(|(section, _)| section);
+        let is_same =
+            |it: &Broken| section(it.on) == section(on) && it.at.is_within(CUTS_APART, at);
         if self.broken.iter().any(is_same) {
             return;
         }
@@ -553,6 +579,8 @@ impl Railways {
             number: self.next_number,
             at,
             on,
+            is_road,
+            side,
             by,
             left: by.takes(),
         });
@@ -568,7 +596,7 @@ impl Railways {
                     continue;
                 };
                 if self.holder_on(on) == side && self.random.chance(IS_BLOWN_UP) {
-                    self.is_cut_at(Some(on), None, Cut::Raiders);
+                    self.is_cut_at(on, Cut::Raiders);
                 }
             }
         }
@@ -578,19 +606,19 @@ impl Railways {
                     && self.holder_on(on) != by
                     && self.random.chance(IS_BLOWN_UP)
                 {
-                    self.is_cut_at(Some(on), None, Cut::Raiders);
+                    self.is_cut_at(on, Cut::Raiders);
                 }
                 if sector.is_by_a_road_of_the_enemy(by, at, CUT_WITHIN)
                     && self.random.chance(IS_BLOWN_UP)
                 {
-                    self.is_cut_at(None, Some(at), Cut::Raiders);
+                    self.road_is_cut(at, by.other());
                 }
             }
             for mission in sector.guns.missions.iter().filter(|it| it.is_firing(now)) {
                 if let Some(on) = network.track_near(mission.at.into(), Mission::REACH as f32)
                     && self.random.chance(IS_SHELLED)
                 {
-                    self.is_cut_at(Some(on), None, Cut::Shells);
+                    self.is_cut_at(on, Cut::Shells);
                 }
             }
             if self.random.chance(1.0 / FIRE_AGAIN_AFTER) {
@@ -624,7 +652,7 @@ impl Railways {
         }
         let target = targets[self.random.pick(0..=targets.len() as u64 - 1) as usize];
         if self.random.chance(LONG_GUNS_HIT) {
-            self.is_cut_at(Some(target), None, Cut::Shells);
+            self.is_cut_at(target, Cut::Shells);
         }
     }
 
@@ -646,16 +674,15 @@ impl Railways {
         if self.broken.is_empty() {
             return;
         }
-        let owners: Vec<Side> = self
-            .broken
-            .iter()
-            .map(|it| self.owner_of(it, sectors))
-            .collect();
-        let can_work = |side: Side, broken: usize| {
-            owners[broken] == side && !everyone.has_enemies_of(side, self.broken[broken].at)
-        };
+        let owners = self.broken.iter().map(|it| self.owner_of(it, sectors));
+        let owners: Vec<Side> = owners.collect();
+        for (broken, owner) in self.broken.iter_mut().zip(owners) {
+            broken.side = owner;
+        }
+        let can_work =
+            |side: Side, it: &Broken| it.side == side && !everyone.has_enemies_of(side, it.at);
         let free: [Vec<bool>; 2] =
-            SIDES.map(|side| (0..owners.len()).map(|it| can_work(side, it)).collect());
+            SIDES.map(|side| self.broken.iter().map(|it| can_work(side, it)).collect());
         for number in 0..self.crews.len() {
             let crew = self.crews[number];
             let is_free = &free[crew.side as usize];
@@ -1154,7 +1181,7 @@ impl Railways {
     }
 
     fn divisions_hear(&mut self, now: u64, sectors: &mut [&mut Sector]) {
-        let roads = self.broken.iter().filter(|it| it.on.is_none());
+        let roads = self.broken.iter().filter(|it| it.is_road);
         let roads: Vec<Point> = roads.map(|it| it.at).collect();
         for (division, sector) in sectors.iter_mut().enumerate() {
             if sector.convoys.cut_by_raiders != roads {
@@ -1213,10 +1240,7 @@ impl Railways {
 
     /// Where railways and roads are cut that this side holds, and by what.
     pub fn cuts(&self, side: Side) -> impl Iterator<Item = (Point, Cut)> {
-        let own = self
-            .broken
-            .iter()
-            .filter(move |it| it.on.is_none_or(|on| self.holder_on(on) == side));
+        let own = self.broken.iter().filter(move |it| it.side == side);
         own.map(|it| (it.at, it.by))
     }
 }
@@ -1325,11 +1349,12 @@ mod tests {
                     sector.holders.are_known_from(|_| Side::Soviets);
                 }
             }
+            rails.stops_change_hands(&sectors.iter_mut().collect::<Vec<_>>());
             for (section, part) in cuts {
                 let section = section.index(Network::get().sections.len());
                 let its = &Network::get().sections[section];
                 if !its.is_road {
-                    rails.is_cut_at(Some((section, its.long * f32::from(part) / 4.0)), None, Cut::Shells);
+                    rails.is_cut_at((section, its.long * f32::from(part) / 4.0), Cut::Shells);
                 }
             }
             goes_on(&mut rails, &mut sectors, 0..1);
@@ -1374,7 +1399,7 @@ mod tests {
             let cut = on_the_way_of(&rails, side, division, f32::from(part) / 4.0);
             let cut = cut.expect("trains get there at first");
             let (mut whole, mut all) = (rails.clone(), sectors.clone());
-            rails.is_cut_at(Some(cut), None, Cut::Shells);
+            rails.is_cut_at(cut, Cut::Shells);
             if !has_crews {
                 rails.crews.clear();
             }
@@ -1440,7 +1465,7 @@ mod tests {
                         let train = rails.trains[which.index(rails.trains.len())];
                         if let Where::On { section, from, gone } = train.place {
                             let metres = Network::get().sections[section].from(from, gone);
-                            rails.is_cut_at(Some((section, metres)), None, Cut::Shells);
+                            rails.is_cut_at((section, metres), Cut::Shells);
                         }
                     }
                 }
@@ -1514,7 +1539,7 @@ mod tests {
                 doing: Doing::Travelling,
                 waits: false,
             }];
-            rails.is_cut_at(Some((section, cut)), None, Cut::Shells);
+            rails.is_cut_at((section, cut), Cut::Shells);
             let is_hit = ahead.abs() < IS_HIT_WITHIN;
             let is_on_it = |it: &&Train| it.goods == Goods::of(Good::Food, 1_000.0);
             for minute in 1..300 {
@@ -1593,7 +1618,7 @@ mod tests {
                 let its = &Network::get().sections[section];
                 let on = (section, its.long * f32::from(part) / 8.0);
                 if !its.is_road {
-                    rails.is_cut_at(Some(on), None, Cut::Retreat);
+                    rails.is_cut_at(on, Cut::Retreat);
                     if has_enemies {
                         enemies.push(point_on(&its.way, on.1));
                     }
@@ -1639,6 +1664,36 @@ mod tests {
             }
         }
 
+        /// A cut road stops the lorries that go by there. Its own side sees it and can mend it, and the other
+        /// one can't.
+        #[test]
+        fn a_cut_road_stops_lorries(
+            seed: u64, section in any::<prop::sample::Index>(), part in 0..=8_u8, east in -4..=4_i32,
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let sections = &Network::get().sections;
+            let roads = (0..sections.len()).filter(|it| sections[*it].is_road);
+            let roads: Vec<usize> = roads.collect();
+            let its = &sections[roads[section.index(roads.len())]];
+            let mut at = point_on(&its.way, its.long * f32::from(part) / 8.0);
+            at.east += east as f32 * 300.0;
+            let (way, metres) = Network::get().lorries_by(at).expect("it is close");
+            let side = rails.holder_on((way, metres));
+            rails.road_is_cut(at, side);
+            for delay in [0, 1] {
+                // It stays so once the crews have looked who holds it.
+                goes_on(&mut rails, &mut sectors, 1 + delay..2 + delay);
+                prop_assert!(rails.cuts_on(way).any(|it| it.at == at));
+                for sector in &sectors {
+                    prop_assert!(sector.convoys.cut_by_raiders.contains(&at));
+                }
+                let owner = rails.broken[0].side;
+                prop_assert!(rails.is_cut_near(owner, at.into()));
+                prop_assert!(!rails.is_cut_near(owner.other(), at.into()));
+            }
+        }
+
         /// Men cut the tracks of their enemies where they stand, and never their own.
         #[test]
         fn men_cut_only_what_the_enemy_has(seed: u64, section in any::<prop::sample::Index>(), part in 1..8_u8) {
@@ -1658,7 +1713,7 @@ mod tests {
             goes_on(&mut rails, &mut sectors, 0..300);
             rails.crews.clear();
             let is_theirs = rails.holder_on(on) == Side::Soviets;
-            let mut cuts = rails.broken.iter().filter(|it| it.on.is_some()).peekable();
+            let mut cuts = rails.broken.iter().filter(|it| !it.is_road).peekable();
             prop_assert_eq!(cuts.peek().is_none(), is_theirs);
             prop_assert!(cuts.all(|it| it.by == Cut::Raiders && it.at.distance(at) <= CUTS_APART));
         }

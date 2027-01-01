@@ -51,8 +51,9 @@ const WRITES_AT: u64 = 6 * HOUR;
 const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
 /// Fire rations for each man that come each midnight.
 const FIRE_RATIONS_A_DAY: f32 = 2.0;
-/// Fuel for each truck that comes each midnight, in kg.
-const FUEL_FOR_A_TRUCK: f32 = 100.0;
+/// Fuel for each truck that comes each midnight, in kg. One that is always on the long roads of the Isthmus
+/// burns about as much.
+const FUEL_FOR_A_TRUCK: f32 = 350.0;
 
 /// Where the goods of a side come in.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -641,7 +642,8 @@ impl Sector {
         }
     }
 
-    /// What became of everything that a side has had here. What is still on a railway isn't in it.
+    /// What became of everything that a side has had here. What is still on a railway isn't in it, and what
+    /// groups bring over from another Sector came in that one.
     pub fn books(&self, side: Side) -> Books {
         let mut books = self.convoys.books[number(side)];
         for depot in self.convoys.depots.iter().filter(|it| it.side == side) {

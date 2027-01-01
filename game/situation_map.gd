@@ -523,7 +523,7 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 ## The corner where the signs are explained.
 func _key() -> Rect2:
-	var extent := Vector2(148.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1) + (3 if _railways else 0)) + 8.0)
+	var extent := Vector2(148.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1) + (4 if _railways else 0)) + 8.0)
 	return Rect2(Vector2(8.0, size.y - extent.y - 8.0), extent)
 
 
@@ -553,10 +553,10 @@ func _draw_key() -> void:
 		draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), "No trucks here", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
 		line.y += KEY_LINE
 	if _railways:
-		var signs: Array[Callable] = [_draw_train.bind(false), _draw_crew, _draw_cut]
+		var signs: Array[Callable] = [_draw_train.bind(false), _draw_train.bind(true), _draw_crew, _draw_cut]
 		for index in signs.size():
 			signs[index].call(line + Vector2(ENEMY.x / 2.0, 9.0))
-			draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), ["Train", "Repair crew", "Cut"][index], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
+			draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), ["Train", "Train that waits", "Repair crew", "Cut"][index], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
 			line.y += KEY_LINE
 	draw_string(font, line + Vector2(0.0, SMALL), "Finns", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, FINNISH)
 	draw_string(font, line + Vector2(48.0, SMALL), "Soviets", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, SOVIET)

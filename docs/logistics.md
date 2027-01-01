@@ -107,7 +107,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 - A day without food takes half of a unit's comfort, and a day in the cold the other half. Its Morale falls with it, and up to one man in ten falls sick each day.
 - Tanks without fuel stay where they are.
 - The Finnish guns keep up to 2,400 shells beside them and the Soviet ones 4,000. The Soviet guns get 1,000 a day.
-- Ammunition for two fire rations of 55 rounds a man comes each midnight.
+- Ammunition for two fire rations of 55 rounds a man comes each midnight, and 350 kg of fuel for each truck. That is what a truck burns that drives all day on the long roads of the Isthmus.
 
 **What the player does**
 
@@ -136,7 +136,7 @@ This is how Supply and new men get to the divisions on the Isthmus. Both sides f
 | Cause | How | Repair |
 | --- | --- | --- |
 | Shells | The long Soviet guns reach 15 km behind the front, fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
-| Raiders | Men within 200 m of an enemy track blow it up with a chance of 10% each minute. Patrols and small groups of Soviets cut roads in the same way. | 8 hours |
+| Raiders | Men within 200 m of an enemy track blow it up with a chance of 10% each minute. Patrols and small groups of Soviets cut roads in the same way, and that stops the lorries that go by there. | 8 hours |
 | Whoever leaves a station | They blow up the tracks to it. | 24 hours |
 
 - Trains stop before a cut. They turn back if another way is faster. A train on the very spot, or in a station that is taken, is lost with everything on it.
