@@ -52,6 +52,8 @@ const IS_FULL_AFTER: u64 = 4 * HOUR;
 /// The Staff has the supplies come elsewhere only if that is this much closer, in metres, or once the
 /// railway has been cut for this long.
 const WORTH_A_MOVE: f32 = 3_000.0;
+/// How far from its men a station of another division may be.
+const FETCHES_WITHIN: f32 = 60_000.0;
 const WAITS_FOR_REPAIRS: u64 = DAY;
 
 /// Repair crews of each division on each side, how fast they get around, in metres a second, and how far
@@ -867,8 +869,8 @@ impl Railways {
         ways.min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Each division gets its supplies at the closest station that trains get to. The Staff waits a day for
-    /// repairs before it moves everything.
+    /// Each division gets its supplies at the closest station that trains get to, its own or one of another
+    /// division nearby. The Staff waits a day for repairs before it moves everything.
     fn railheads_are_chosen(&mut self, now: u64, sectors: &mut [&mut Sector]) {
         let network = Network::get();
         for side in SIDES {
@@ -885,8 +887,12 @@ impl Railways {
                 let men = sector.middle_of(side);
                 let away = |stop: usize| network.stops[stop].at.distance(men);
                 let line = self.lines[side as usize][division];
-                let all = whole.iter().copied();
-                let nearest = all.min_by(|a, b| away(*a).total_cmp(&away(*b)));
+                let own: Vec<Point> = sector.railheads(side).collect();
+                let is_near = |it: &usize| {
+                    away(*it) <= FETCHES_WITHIN || own.contains(&network.stops[*it].at)
+                };
+                let nearest = whole.iter().copied().filter(is_near);
+                let nearest = nearest.min_by(|a, b| away(*a).total_cmp(&away(*b)));
                 let cut = line
                     .railhead
                     .and_then(|it| self.cut_before(side, it, now, line.cut));
@@ -1387,7 +1393,7 @@ mod tests {
         }
 
         /// Whoever holds what, supplies come to a station that their side holds and that trains get to. No
-        /// other one is much closer.
+        /// other one is much closer. One of another division counts only if it is near.
         #[test]
         fn supplies_come_to_the_closest_station_that_trains_get_to(
             seed: u64, lost in prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
@@ -1417,6 +1423,12 @@ mod tests {
                 for (division, sector) in sectors.iter().enumerate() {
                     let men = sector.middle_of(side);
                     let away = |stop: usize| Network::get().stops[stop].at.distance(men);
+                    let own: Vec<Point> = sector.railheads(side).collect();
+                    let is_near = |stop: usize| {
+                        away(stop) <= FETCHES_WITHIN || own.contains(&Network::get().stops[stop].at)
+                    };
+                    let held = held.iter().copied().filter(|it| is_near(*it));
+                    let held: Vec<usize> = held.collect();
                     let railhead = rails.lines[side as usize][division].railhead;
                     let station = railhead.map(|it| Network::get().stops[it].at);
                     prop_assert_eq!(sector.convoys.station(side), station);
@@ -1529,7 +1541,8 @@ mod tests {
             let (division, good) = all[which.index(all.len())];
             goes_on(&mut rails, &mut sectors, 0..LONG_ENOUGH);
             sectors[division].convoys.depots_use_up(&[good]);
-            goes_on(&mut rails, &mut sectors, LONG_ENOUGH..2 * LONG_ENOUGH);
+            // Lorries take more than a day to the far north.
+            goes_on(&mut rails, &mut sectors, LONG_ENOUGH..3 * LONG_ENOUGH);
             prop_assert!(sectors[division].at_the_station(side)[good] > 0.0);
         }
 
