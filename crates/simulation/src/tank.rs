@@ -43,7 +43,7 @@ pub(crate) const GUN_RELOAD: RangeInclusive<u64> = steps_in(1)..=steps_in(3);
 /// anyone for this long.
 const REACTS_IN: RangeInclusive<u64> = steps_in(2)..=steps_in(8);
 const ON_GUARD_FOR: u64 = steps_in(60);
-const CANNON_AIM: f32 = 0.2;
+pub(crate) const CANNON_AIM: f32 = 0.2;
 pub(crate) const CANNON_RELOAD: RangeInclusive<u64> = steps_in(8)..=steps_in(14);
 /// Its shells fall this far from the man they are aimed at, at most.
 pub(crate) const CANNON_MISSES_BY: f32 = 7.0;

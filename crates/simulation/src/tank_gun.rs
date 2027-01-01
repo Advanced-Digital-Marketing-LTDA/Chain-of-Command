@@ -378,7 +378,7 @@ mod tests {
     use crate::platoon::Attackers;
     use crate::soviets::Group;
     use crate::tactics::FinnishDrill;
-    use crate::tank::{Tank, TankState};
+    use crate::tank::{CANNON_AIM, Tank, TankState};
 
     const FAR: Spot = Spot::new(0.0, 5_000.0);
     /// The company and the platoon of it that stands by the first gun.
@@ -638,6 +638,33 @@ mod tests {
             });
             let (stops, share) = (stops.count(), stops_at(away as f32) * model.lets_through());
             prop_assert!(is_about(stops, ROUNDS, share), "{} {}", stops, share);
+        }
+
+        /// Once it has fired they shoot back, and hit it less often the further they are.
+        #[test]
+        fn tanks_hit_a_gun_that_has_fired(seed: u64, has_fired in prop::bool::weighted(0.8), away in 20..1_200_i32) {
+            const SHELLS: usize = 400;
+            let random = &mut SeededRandom::new(seed);
+            let there = Spot::new(TankGun::SPOT.x, TankGun::SPOT.z - away as f32);
+            let crew_on_guard = tank(there, Model::T26, TankState::Attacking).with_a_crew_on_guard();
+            let mut gun = TankGun::new();
+            if has_fired {
+                gun.fires(NOON);
+            }
+            let mut battle = strongpoint(gun, []);
+            let mut hits = 0;
+            for _ in 0..SHELLS {
+                battle.tanks = vec![crew_on_guard];
+                battle.works.tank_gun = Some(gun);
+                let mut events = Vec::new();
+                battle.tanks_shoot(NOON, random, &mut events);
+                let is_lost = battle.works.tank_gun.unwrap().lost;
+                prop_assert_eq!(events.contains(&Event::TankGunLost), is_lost);
+                hits += usize::from(is_lost);
+            }
+            let share = CANNON_AIM * (1.0 - away as f32 / FURTHEST_SHELL).max(0.0);
+            prop_assert!(hits == 0 || has_fired && share > 0.0);
+            prop_assert!(!has_fired || is_about(hits, SHELLS, share), "{} {}", hits, share);
         }
 
         #[test]
