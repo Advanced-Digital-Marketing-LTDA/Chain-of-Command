@@ -3397,6 +3397,24 @@ mod tests {
                prop_assert_eq!(sector.army.groups[0].morale.left() > felt, is_there);
            }
 
+           /// A train can be hit where the division knows of no cut. The loss has a cause all the same, and so has the
+           /// loss of the next one.
+           #[test]
+           fn every_lost_train_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+               places in vec((0.0..200_000.0_f32, 0.0..200_000.0_f32), 1..4),
+           ) {
+               let mut sector = Sector::new(seed);
+               for (east, north) in &places {
+                   sector.a_train_is_missed(whose, Point { east: *east, north: *north });
+               }
+               let is_lost = |it: &What| matches!(it, What::TrainIsLost(..));
+               let lost: Vec<_> = sector.trace.all().filter(|(_, it)| is_lost(&it.what)).collect();
+               prop_assert_eq!(lost.len(), places.len());
+               prop_assert!(lost.iter().all(|(_, it)| !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| is_lost(&it.what)));
+           }
+
            #[test]
            fn the_lost_depot_of_another_division_has_a_cause(
                seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
