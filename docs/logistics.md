@@ -82,7 +82,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 
 - Each side has two depots: the Finns their western and eastern supply points, and the Soviets their supply point and supply road. Goods come in at midnight, by the share of them that the side still holds, and are split between those it holds.
 - When a depot is taken, everything in it is destroyed, with the trucks that stand there. New men who waited there come another night.
-- The Finns have 12 trucks and the Soviets 6. One lost truck a night is replaced.
+- The Finns have 12 trucks and the Soviets 6. One lost truck a night is replaced. On the Isthmus each division has 36, and up to three a night are replaced.
 - A truck carries 1,500 kg, and a man counts for 75 kg of it. Loading and unloading take 40 minutes each. A depot loads six trucks at a time.
 - Trucks drive 5 m/s on the snowy roads and 1 to 1.5 m/s beside them. They burn 1 kg of fuel per km, and stop within 500 m of whoever they are for.
 - Everyone within 100 m on the same road slows a truck down.
@@ -90,7 +90,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 **Danger**
 
 - Trucks keep 300 m away from enemies their Staff knows of. A company that can't be reached that way is cut off.
-- Enemies within 250 m of a truck stop it with a chance of 30% each minute. Shells of the guns can destroy it too.
+- Enemies within 250 m of a truck stop it with a chance of 10% each minute. Shells of the guns can destroy it too. Once a truck should have been back, the others keep 300 m away from where it was lost for a day.
 - The Staff gives a truck up only when it is overdue, so a loss is reported hours later.
 
 **What units keep and use**

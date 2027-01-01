@@ -52,6 +52,8 @@ pub struct Platoon {
     pub(crate) attacks_alone: Option<bool>,
     /// Whether it has just got away from the Soviets, who have lost sight of it.
     pub(crate) is_out_of_sight: bool,
+    /// Whether it has broken off a fight on its way back, and nobody has caught up with it since.
+    pub(crate) got_away: bool,
     pub(crate) radio_man: bool,
     /// How good he is, and its machine gunners.
     pub(crate) on_the_radio: Craft,
@@ -205,6 +207,7 @@ impl Platoon {
             is_manual: false,
             attacks_alone: None,
             is_out_of_sight: false,
+            got_away: false,
             radio_man: men > 0,
             on_the_radio: Craft::TRAINED,
             gunners: Gunners::trained(men),
@@ -272,6 +275,7 @@ impl Platoon {
     }
 
     pub(crate) fn sets_out(&mut self, to: Point, now: u64) {
+        self.got_away = false;
         if self.at == to {
             self.way.clear();
             return;
@@ -283,6 +287,7 @@ impl Platoon {
 
     pub(crate) fn moves(&mut self, seconds: f32) {
         self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, seconds);
+        self.got_away &= self.is_on_the_way();
     }
 
     pub(crate) fn is_on_the_way(&self) -> bool {
@@ -488,9 +493,11 @@ impl Platoon {
         self.men > 0 && !self.is_beaten && !self.flees && !self.by_hand
     }
 
-    /// Whether it is running away. Nobody on foot catches men on skis.
+    /// Whether it is running away, or has got away from a fight and goes on. Nobody on foot catches men on
+    /// skis.
     pub(crate) fn gets_away(&self) -> bool {
-        self.is_out_of_sight || (self.flees || self.is_beaten) && self.is_on_the_way()
+        self.is_out_of_sight
+            || (self.flees || self.is_beaten || self.got_away) && self.is_on_the_way()
     }
 
     /// Breaks off as soon as it can.
