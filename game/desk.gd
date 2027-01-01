@@ -12,6 +12,7 @@ const DOCK_WIDTH := 400.0
 const TEXT_WIDTH := 356.0
 const BEFORE_ALL_TIMES := -(1 << 62)
 const LINE := 1
+const NEWS_FROM_THE_EDGE := 4.0
 const PROMPT_WIDTH := 620.0
 
 var top := HBoxContainer.new()
@@ -81,6 +82,9 @@ func add_tab(title: String) -> VBoxContainer:
 	opener.toggle_mode = true
 	opener.tooltip_text = "Key N goes through the tabs"
 	opener.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A longer name gets more room, and the number of news beside it stays clear of it.
+	opener.size_flags_stretch_ratio = title.length() + 4.0
+	(opener.get_child(0) as Label).offset_right = -NEWS_FROM_THE_EDGE
 	_openers[title] = opener
 	_tab_buttons.add_child(opener)
 	var scroll := ScrollContainer.new()

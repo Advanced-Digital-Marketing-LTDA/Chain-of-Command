@@ -508,7 +508,7 @@ mod tests {
             }
         }
 
-        /// Requests reach the air force wherever it flies, and nobody hears of them where it doesn't.
+        /// Requests reach the corps wherever aircraft fly, and nobody hears of them where it doesn't.
         #[test]
         fn requests_are_heard_only_where_aircraft_fly(
             on_the_isthmus: bool, seed: u64, mission in prop_oneof![

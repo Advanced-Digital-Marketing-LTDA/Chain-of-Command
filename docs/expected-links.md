@@ -102,7 +102,7 @@ The cause happened, but nothing came of it.
 | Platoon: a fight ends | Platoon: has dug a trench | 0 of 6301 |
 | Platoon: loses or gets men or Morale | Platoon: has dug a trench | 0 of 75235 |
 | Soviet group: move | Soviet group: have dug a trench | 0 of 30738 |
-| General above the division: the air force sends aircraft | Soviet commander: one is shot down | 0 of 30 |
+| General above the division: the corps sends aircraft | Soviet commander: one is shot down | 0 of 30 |
 | Branch General: a day begins | Soviet commander: an aircraft for another division is shot down | 0 of 157 |
 | Branch General: the War begins | Soviet commander: aircraft drop bombs | 0 of 43 |
 | Branch General: the War begins | Branch General: a Soviet aircraft is shot down | 0 of 43 |
@@ -614,10 +614,10 @@ Something came of it at least once.
 | Branch General: reads a Report | Branch General: asks for aircraft | 2 of 70248 |
 | Branch General: aircraft see enemies | Branch General: asks for aircraft | 3 of 33 |
 | Soviet commander: aircraft drop bombs | Branch General: asks for aircraft | 12 of 111 |
-| Branch General: asks for aircraft | General above the division: the air force sends some | 30 of 31 |
-| Branch General: asks for aircraft | General above the division: the air force refuses | 1 of 31 |
-| General above the division: the air force sends aircraft | Branch General: they drop bombs | 3 of 30 |
-| General above the division: the air force sends aircraft | Branch General: they see enemies | 5 of 30 |
+| Branch General: asks for aircraft | General above the division: the corps sends some | 30 of 31 |
+| Branch General: asks for aircraft | General above the division: the corps refuses | 1 of 31 |
+| General above the division: the corps sends aircraft | Branch General: they drop bombs | 3 of 30 |
+| General above the division: the corps sends aircraft | Branch General: they see enemies | 5 of 30 |
 | Branch General: a day begins | Branch General: aircraft for another division drop bombs | 2 of 157 |
 | Branch General: a day begins | Branch General: aircraft for another division see enemies | 2 of 157 |
 | Soviet commander: makes a plan | Soviet commander: aircraft drop bombs | 11 of 157 |

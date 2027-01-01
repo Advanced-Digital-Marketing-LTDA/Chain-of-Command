@@ -19,7 +19,9 @@ var _war: WarSession
 var _fleets := GridContainer.new()
 var _requests: VBoxContainer
 var _flights: VBoxContainer
-var _last := Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
+var _orders: VBoxContainer
+## The last decision, where the player has just pressed a button.
+var _last := Ui.paragraph("", 0.0, &"SmallLabel")
 var _automate: Button
 var _shown := {}
 
@@ -30,7 +32,8 @@ func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> voi
 	_fleets.columns = 5
 	_fleets.add_theme_constant_override("h_separation", 16)
 	Ui.section(tab, "Aircraft of the corps").add_child(_fleets)
-	Ui.section(tab, "Decided last").add_child(_last)
+	_orders = Ui.section(tab, "Decided today")
+	bottom.add_child(_last)
 	var row := HFlowContainer.new()
 	bottom.add_child(row)
 	for mission in KEYS:
@@ -68,7 +71,7 @@ func show_war(corps: Dictionary) -> Array:
 		_show_the_requests(air.requests, corps.points)
 		_show_the_flights(air, corps.points)
 		_show_the_fleets(air.fleets)
-		_last.text = WarText.air_order(air.last, corps.points) if air.last else "Nothing today."
+		_show_the_orders(air.orders, corps.points)
 	var times: Array = air.requests.map(func(request: Dictionary) -> int: return request.asked_at)
 	times.sort()
 	return times
@@ -99,6 +102,16 @@ func _show_the_flights(air: Dictionary, points: Array) -> void:
 		_flights.add_child(Ui.paragraph(WarText.air_mission(flight, points), Desk.TEXT_WIDTH))
 	if air.sent.is_empty() and air.flights.is_empty():
 		_flights.add_child(Ui.label("None.", &"QuietLabel"))
+
+
+func _show_the_orders(orders: Array, points: Array) -> void:
+	_clear(_orders)
+	for order: Dictionary in orders:
+		_orders.add_child(Ui.paragraph(WarText.air_order(order, points), Desk.TEXT_WIDTH, &"QuietLabel"))
+	if orders.is_empty():
+		_orders.add_child(Ui.label("Nothing yet.", &"QuietLabel"))
+	_last.visible = not orders.is_empty()
+	_last.text = WarText.air_order(orders[0], points) if orders else ""
 
 
 func _show_the_fleets(fleets: Array) -> void:

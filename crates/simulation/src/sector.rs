@@ -157,7 +157,7 @@ pub enum SectorCommand {
     Shell(Place),
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
-    /// Asks the air force for aircraft over a place.
+    /// Asks the corps for aircraft over a place.
     AskForAircraft(AirMission, Place),
     /// Has whoever is there burn a village.
     Burn(Place),

@@ -15,6 +15,8 @@ use crate::{WarSession, buffer, by_name, count, side_name, whole};
 /// Aircraft of a flight are this far behind and beside the one before, in metres.
 const BEHIND: f32 = 28.0;
 const BESIDE: f32 = 32.0;
+/// So many of the last decisions of a corps are shown.
+const NEWEST: usize = 8;
 
 pub(crate) fn mission_name(mission: AirMission) -> &'static str {
     match mission {
@@ -93,9 +95,9 @@ impl WarSession {
         fleets
     }
 
-    /// Everything about the aircraft of the player's corps: how many of each
-    /// kind there are, the requests of the divisions that wait, every flight, and the last thing that was
-    /// decided. Empty for anyone but a Corps General.
+    /// Everything about the aircraft of the player's corps: how many of each kind there are, the requests of the
+    /// divisions that wait, every flight, where the player has just sent some, and what was decided today, the
+    /// last one first. Empty for anyone but a Corps General.
     #[func]
     fn corps_air(&self) -> VarDictionary {
         let front = self.session.front();
@@ -137,20 +139,20 @@ impl WarSession {
         let sent = sent.map(
             |(mission, at)| vdict! { "mission" => mission_name(*mission), "at" => vector(*at) },
         );
-        let mut orders = others.air_orders().iter().rev();
-        let last = orders.find(|it| desk.commands(&rolls[it.division]));
-        let last = last.map(|it| {
-            let mut last = self.describe_answer(&it.answer);
-            last.set("name", rolls[it.division].name.as_str());
-            last.set("is_from_the_corps", it.is_from_the_corps);
-            last
+        let orders = others.air_orders().iter().rev();
+        let orders = orders.filter(|it| desk.commands(&rolls[it.division]));
+        let orders = orders.map(|it| {
+            let mut order = self.describe_answer(&it.answer);
+            order.set("name", rolls[it.division].name.as_str());
+            order.set("is_from_the_corps", it.is_from_the_corps);
+            order
         });
         vdict! {
             "fleets" => &self.describe_fleets(corps),
             "requests" => &requests.collect::<Array<VarDictionary>>(),
             "flights" => &flights.collect::<Array<VarDictionary>>(),
             "sent" => &sent.collect::<Array<VarDictionary>>(),
-            "last" => &last.unwrap_or_default(),
+            "orders" => &orders.take(NEWEST).collect::<Array<VarDictionary>>(),
         }
     }
 

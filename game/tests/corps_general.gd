@@ -190,7 +190,9 @@ func _check_the_aircraft() -> void:
 		await frames(2)
 		air = war.corps_air()
 		var flights: Array = air.flights.filter(func(flight: Dictionary) -> bool: return flight.mission == mission and flight.at == point.at)
-		check(flights.size() == 1 or air.last.refusal != "", "they set out, or the Staff says why not")
+		var order: Dictionary = air.orders.filter(func(one: Dictionary) -> bool: return one.mission == mission and one.at == point.at)[0]
+		check((flights.size() == 1) == (order.refusal == ""), "they set out, or the Staff says why not")
+		check(reads(WarText.air_order(order, war.corps().points)), "the player reads what was decided")
 		for flight: Dictionary in flights:
 			check(reads(WarText.air_mission(flight, war.corps().points)), "the player sees what they do")
 	await _check_an_answer()
@@ -213,8 +215,7 @@ func _check_an_answer() -> void:
 	check(reads(WarText.air_request(request, war.corps().points)), "the player reads who wants what")
 	await press_button("Refuse")
 	check(request not in war.corps_air().requests, "and answers once")
-	await fast_forward_until(func() -> bool: return war.corps_air().last.get("refusal", "") == "corps_refuses", 60)
-	check(war.corps_air().last.name == request.name, "the division gets the answer")
+	await fast_forward_until(func() -> bool: return war.corps_air().orders.any(func(order: Dictionary) -> bool: return order.refusal == "corps_refuses" and order.name == request.name and order.mission == request.mission), 60)
 
 
 func _check_a_request() -> void:
