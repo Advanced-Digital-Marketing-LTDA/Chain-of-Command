@@ -2,6 +2,7 @@
 //! houses that burn down.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +32,8 @@ const SQUARE: i32 = 48;
 const BURNS_FOR: u64 = 3 * HOUR;
 /// Chance that a square with houses begins to burn under one shelling.
 const CATCHES_FIRE: f32 = 0.4;
+/// Houses this close to each other belong to one village, in metres.
+const NEXT_HOUSES: f32 = 200.0;
 /// Men who are ordered to burn a village set fire to every house this close to it, if they are this close
 /// themselves.
 const BURNS_WITHIN: f32 = 400.0;
@@ -95,6 +98,25 @@ fn has_houses(land: Land, (east, north): (i32, i32)) -> bool {
         north: north * SQUARE,
     };
     !land.ground.houses(corner, SQUARE).is_empty()
+}
+
+/// How far the houses of the village or town around this place reach from it, in metres, if there are any.
+pub(crate) fn village_around(land: Land, at: Point) -> Option<f32> {
+    const REACHES: f32 = 2_000.0;
+    let begins = squares_within(at, NEXT_HOUSES).filter(|it| has_houses(land, *it));
+    let mut waiting: Vec<(i32, i32)> = begins.collect();
+    let mut all: BTreeSet<(i32, i32)> = waiting.iter().copied().collect();
+    while let Some(square) = waiting.pop() {
+        for next in squares_within(middle_of(square), NEXT_HOUSES) {
+            let is_one = middle_of(next).distance(at) <= REACHES && has_houses(land, next);
+            if is_one && all.insert(next) {
+                waiting.push(next);
+            }
+        }
+    }
+    let away = all.iter().map(|it| middle_of(*it).distance(at));
+    let furthest = away.reduce(f32::max)?;
+    Some(furthest + SQUARE as f32)
 }
 
 /// A concrete bunker that is being built, and how much work is left.
@@ -302,12 +324,34 @@ impl Sector {
 
     /// Shells land among houses here, and some catch fire. Returns whether any did.
     pub(crate) fn shells_set_fire_to(&mut self, at: Point, within: f32, because: EventId) -> bool {
+        self.sets_fire_to(at, within, CATCHES_FIRE, because)
+    }
+
+    /// Which part of the houses around this place has burnt or burns, if there are any.
+    pub(crate) fn burnt_within(&self, at: Point, within: f32) -> Option<f32> {
+        let houses = squares_within(at, within).filter(|it| has_houses(self.land, *it));
+        let (mut all, mut burnt) = (0, 0);
+        for square in houses {
+            all += 1;
+            burnt += usize::from(self.fieldworks.since(square).is_ok());
+        }
+        (all > 0).then(|| burnt as f32 / all as f32)
+    }
+
+    /// The same for anything that sets this part of them on fire.
+    pub(crate) fn sets_fire_to(
+        &mut self,
+        at: Point,
+        within: f32,
+        part: f32,
+        because: EventId,
+    ) -> bool {
         let (land, now) = (self.land, self.steps);
         let is_there = |square: &(i32, i32)| has_houses(land, *square);
         let squares: Vec<_> = squares_within(at, within).filter(is_there).collect();
         let mut burns = false;
         for square in squares {
-            if self.random.chance(CATCHES_FIRE) {
+            if self.random.chance(part) {
                 burns |= self.fieldworks.catches_fire(land, square, now);
             }
         }
@@ -660,7 +704,7 @@ mod tests {
             let at = *part.get(&parts);
             let mut sector = only_one_platoon_at(land, at, seed);
             prop_assert_eq!(sector.can_build_a_bunker_at(at.into()), sector.bunkers_lost_at(at) > 0);
-            sector.lost_bunkers.push((at, 1));
+            sector.bunkers_are_lost(at, (1, 0), None);
             let lacks = sector.bunkers_lost_at(at);
             prop_assert!(sector.can_build_a_bunker_at(at.into()));
             sector.begins_a_bunker(at.into());

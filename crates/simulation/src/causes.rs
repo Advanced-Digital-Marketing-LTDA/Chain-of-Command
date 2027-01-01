@@ -1024,15 +1024,17 @@ impl Sector {
     pub(crate) fn has_an_effect(&self, command: SectorCommand) -> bool {
         match command {
             SectorCommand::SendEngineers(unit) => {
-                self.units[unit].dispatches().engineers().is_none()
+                self.units[unit].dispatches().engineers().is_none() && self.engineers().0 > 0
             }
             SectorCommand::SendRadio(unit, _) => {
                 let radio = self.units[unit].dispatches().radio();
                 radio.is_none_or(|(sent, _)| sent.arrives_at <= self.steps)
             }
             SectorCommand::Prioritise(unit, priority) => self.priority(unit) != priority,
-            SectorCommand::AskForAircraft(mission, _) => {
-                self.has_generals_above() && !self.has_asked_for_aircraft(mission)
+            SectorCommand::AskForAircraft(plan) => {
+                self.has_generals_above()
+                    && crate::AirMission::FOR_DIVISIONS.contains(&plan.mission)
+                    && !self.has_asked_for_aircraft(plan.mission)
             }
             SectorCommand::OrderTanks { company, task } => self.tanks_can(company, task),
             _ => true,

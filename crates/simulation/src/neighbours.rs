@@ -11,7 +11,7 @@ use crate::battle::{
     closeness,
 };
 use crate::bullet::{Body, Muzzle};
-use crate::ground::LINE;
+use crate::ground::{Bunker, LINE};
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard};
 use crate::nerves::Nerves;
 use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
@@ -519,12 +519,14 @@ impl Neighbour {
     fn goes(&self) -> Watched {
         let (men, tanks) = self.battle.wave_left();
         let bunkers = self.battle.works().bunkers().iter();
+        let (lost, standing): (Vec<&Bunker>, Vec<&Bunker>) = bunkers.partition(|it| it.destroyed);
         Watched {
             attacks: self.attacks,
             finns: self.battle.alive(),
             soviets: men,
             tanks,
-            bunkers: bunkers.filter(|bunker| !bunker.destroyed).count(),
+            bunkers: standing.len(),
+            blown_up: lost.iter().filter(|it| it.is_blown_up).count(),
             outcome: self.outcome,
             flees: self.battle.has_run(),
             withdraws: self.withdraws,

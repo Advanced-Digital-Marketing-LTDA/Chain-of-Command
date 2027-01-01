@@ -1273,6 +1273,15 @@ impl Point {
         self.distance(other) <= metres
     }
 
+    /// Which way another point is, as a part of the way to the east and to the north.
+    pub(crate) fn heads_for(self, other: Self) -> Self {
+        let away = self.distance(other);
+        Self {
+            east: (other.east - self.east) / away,
+            north: (other.north - self.north) / away,
+        }
+    }
+
     /// This far of the way to another point, from 0 to 1.
     pub fn towards(self, other: Self, part: f32) -> Self {
         Self {

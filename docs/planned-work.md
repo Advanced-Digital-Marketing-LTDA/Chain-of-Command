@@ -45,10 +45,9 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | --- | --- |
 | [Commanders of regiments, battalions and companies](command-levels.md#the-commanders-in-between) as people of their own, in place of the unseen Staff | COC-27 |
 | [What helps and hurts a unit:](effects.md) a box at the mouse tells what a place does to attack, defense and speed, and a tab tells it for the chosen unit, from corps to squad | COC-118 |
-| [Kinds of Air Mission:](air-and-reconnaissance.md#kinds-of-air-mission) close air support, interdiction, strategic bombing, interception and combat air patrol, [planned for a date and time](air-and-reconnaissance.md#when-to-fly), also at night, with [as many aircraft](air-and-reconnaissance.md#how-many-aircraft) as the player wants, and with or without [an escort](air-and-reconnaissance.md#escorts) | COC-119 |
+| [Kinds of Air Mission:](air-and-reconnaissance.md#kinds-of-air-mission) close air support, interdiction, attacks on airfields, interception and combat air patrol, [planned for a date and time](air-and-reconnaissance.md#when-to-fly), also at night, [waiting for good weather](air-and-reconnaissance.md#when-the-weather-is-bad), with [as many aircraft as the player chooses](air-and-reconnaissance.md#how-many-aircraft) and [an escort](air-and-reconnaissance.md#escorts). Built, except for strategic bombing. | COC-119 |
 | [Enemies on every map:](air-and-reconnaissance.md#enemies-on-every-map) what aircraft, Patrols and platoons report is shown at every level, up to enemy divisions and corps | COC-120 |
-| [Guns at airfields:](repairs.md#guns-at-airfields) every airfield has anti-aircraft guns, and can be bombed and repaired | COC-123 |
-| [Automatic repairs:](repairs.md#repairs) runways, railways, bridges and bunkers are repaired without an Order, in realistic times, by a fixed number of crews | COC-124 |
+| [Bombed stations, bridges and roads](repairs.md#not-built-yet) that crews repair, and engineers who are lent to other divisions | COC-124 |
 
 ## Phase 4: the country
 

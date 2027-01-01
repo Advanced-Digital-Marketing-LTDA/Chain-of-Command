@@ -131,6 +131,12 @@ func drag(by: Vector2) -> void:
 	_show(shown.position + Vector2(-by.x, by.y) / _scale(), shown.size)
 
 
+## Moves the ground so that this place is in the middle, unless it is in sight already.
+func brings_into_view(at: Vector2) -> void:
+	if not _in_view().has_point(at):
+		_show(at - shown.size / 2.0, shown.size)
+
+
 func _show(corner: Vector2, its_size: Vector2) -> void:
 	shown = Rect2(corner.clamp(bounds().position, bounds().end - its_size), its_size)
 

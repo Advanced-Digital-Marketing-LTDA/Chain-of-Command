@@ -4,7 +4,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::air::{AirMission, Deeds, Flak};
+use crate::air::{AirPlan, Deeds, Flak};
 use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::automation::Automation;
@@ -16,6 +16,7 @@ use crate::commander::WRITES_EVERY;
 use crate::convoys::Convoys;
 use crate::day::{DAY, HOUR};
 use crate::directives::{Directive, Judged};
+use crate::engineers::{CutWire, Engineers, Ruin};
 use crate::fieldworks::Fieldworks;
 use crate::footing::Footing;
 use crate::forts::{self, Battery};
@@ -99,9 +100,7 @@ const BUNKERS: usize = 2;
 pub(crate) const PART_OF_A_TRENCH: f32 = 60.0;
 /// Chance that the shells before an attack cut the telephone wire.
 const WIRE_CUT: f32 = 0.35;
-const REPAIR_TAKES: u64 = steps_in(5 * 60);
-/// How long engineers need for a destroyed bunker. They work on it only in the dark.
-const REBUILD_TAKES: u64 = 3 * HOUR;
+pub(crate) const REPAIR_TAKES: u64 = steps_in(5 * 60);
 /// A company moves the shells to enemies this close to where they fall, but not this close to Finns.
 const CORRECTED_WITHIN: f32 = 400.0;
 const TOO_CLOSE_TO_CORRECT: f32 = 250.0;
@@ -153,7 +152,7 @@ pub enum SectorCommand {
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
     /// Asks the corps for aircraft over a place.
-    AskForAircraft(AirMission, Place),
+    AskForAircraft(AirPlan),
     /// Has whoever is there burn a village.
     Burn(Place),
     /// Has a concrete bunker built in a trench, which takes months.
@@ -218,12 +217,12 @@ impl Falling {
     }
 
     /// On how many square metres they land.
-    fn area(self) -> f32 {
+    pub(crate) fn area(self) -> f32 {
         std::f32::consts::PI * self.reach.powi(2)
     }
 
     /// Whether they hit this place.
-    fn hits(self, at: Point) -> bool {
+    pub(crate) fn hits(self, at: Point) -> bool {
         at.distance(self.middle) <= self.reach
     }
 }
@@ -326,16 +325,18 @@ pub struct Sector {
     /// Who here acts by themselves, as the player wants it, and the number of the division on the front.
     pub(crate) automation: Automation,
     pub(crate) number: usize,
+    /// Whether the player leads this division and wants to send its repair crews.
+    pub(crate) repairs_by_hand: bool,
     pub(crate) army: Army,
     pub(crate) guns: Guns,
     pub(crate) convoys: Convoys,
     pub(crate) holders: Holders,
     /// Who held what at the last midnight, which is all that Headquarters knows of it.
     pub(crate) known_holders: Holders,
-    /// For each telephone, how long engineers have worked on its wire since it was cut.
-    pub(crate) cut_wires: Vec<Option<u64>>,
-    /// Bunkers that were destroyed, by where the platoon stood that had them.
-    pub(crate) lost_bunkers: Vec<(Point, usize)>,
+    /// For each telephone, what is known of the cut in its wire.
+    pub(crate) cut_wires: Vec<Option<CutWire>>,
+    /// Its engineers, with every bunker that is lost.
+    pub(crate) engineers: Engineers,
     /// The regiment's anti-tank guns, by the strongpoints that they stand in.
     pub(crate) tank_guns: Vec<(Point, TankGun)>,
     /// The Finnish tanks that higher Posts have lent it.
@@ -482,6 +483,7 @@ impl Sector {
             convoys: Convoys::at_first(land),
             join_by_hand: 0,
             automation: Automation::default(),
+            repairs_by_hand: false,
             number: 0,
             units,
             guns: Guns {
@@ -491,7 +493,7 @@ impl Sector {
             },
             known_holders: holders.clone(),
             holders,
-            lost_bunkers: Vec::new(),
+            engineers: Engineers::of_a_division(land.ground.headquarters.into()),
             tank_guns: crate::tank_gun::at_first(land),
             tank_companies: Vec::new(),
             real: Vec::new(),
@@ -595,6 +597,7 @@ impl Sector {
         } else {
             0
         };
+        let sent = sent - self.engineers_get_some_of(sent);
         let (men, shells) = self.depots_are_filled(sent);
         self.depots_get_more(shells, men);
         self.replacements.wait(sent - men);
@@ -758,7 +761,8 @@ impl Sector {
             _ if !has_an_effect => {}
             SectorCommand::OrderTanks { company, task } => self.orders_tanks(company, task),
             SectorCommand::SendEngineers(unit) => {
-                self.units[unit].send_engineers(now);
+                self.engineers_are_ordered_to(unit);
+                self.engineers_set_out(unit);
                 let company = Who::Company(unit);
                 let id = self.decides(Who::General, What::SendsEngineers(company));
                 self.trace.is_because(Thing::Engineers(company), [id]);
@@ -774,7 +778,7 @@ impl Sector {
                 let id = self.decides(Who::General, What::Prioritises(unit, priority));
                 self.trace.is_because(Thing::Priority(unit), [id]);
             }
-            SectorCommand::AskForAircraft(mission, at) => self.asks_for_aircraft(mission, at),
+            SectorCommand::AskForAircraft(plan) => self.asks_for_aircraft(plan),
             SectorCommand::AskForRelief => self.asks_to_be_relieved(),
             SectorCommand::Surrender if !self.land.setting().can_be_won => {
                 self.division_gives_up();
@@ -900,10 +904,10 @@ impl Sector {
             self.fire_the_guns();
             self.aircraft_go_on();
             self.mend_wires();
-            self.rebuild_bunkers();
             self.engineers_go_back();
         }
         if now.is_multiple_of(LOOKS_EVERY) {
+            self.engineers_go_on();
             self.look_around();
             self.covering_groups_look_around();
             self.platoons_look_around();
@@ -1616,7 +1620,14 @@ impl Sector {
             },
             ..group.as_attackers()
         };
+        let at = self.units[unit].platoons[index].at;
+        let broken = if barrage {
+            self.shells_break_logs(at)
+        } else {
+            0
+        };
         let bunkers = self.bunkers_for(&self.units[unit].platoons[index]);
+        let bunkers = bunkers.saturating_sub(broken);
         let company = &mut self.units[unit];
         let platoon = &mut company.platoons[index];
         let before = platoon.men;
@@ -1634,6 +1645,7 @@ impl Sector {
             let at = self.units[unit].platoons[index].at;
             self.shells_set_fire_to(at, SHELLED_WITHIN, began);
         }
+        self.bunkers_fall((unit, index), (broken, broken), &mut vec![began]);
         self.platoon_fares((unit, index), &[began]);
         let company = &mut self.units[unit];
         if company.loses(index, (fallen, before), &mut self.random) {
@@ -1650,7 +1662,10 @@ impl Sector {
         };
         let holds = self.cut_wires[telephone].is_none();
         if barrage && holds && self.random.chance(WIRE_CUT) {
-            self.cut_wires[telephone] = Some(0);
+            self.cut_wires[telephone] = Some(CutWire {
+                since: self.steps,
+                worked: 0,
+            });
             let company = &mut self.units[unit];
             company.wire_is_cut(self.steps);
             let has_engineers = company.has_engineers;
@@ -1803,27 +1818,27 @@ impl Sector {
         if self.land.ground.region.is_some() && Isthmus::get().is_field_trench(line) {
             return BUNKERS.saturating_sub(self.fieldworks.bunkers_built_at(line));
         }
-        let near = |(at, _): &&(Point, usize)| at.distance(line) < PART_OF_A_TRENCH;
-        let lost = self.lost_bunkers.iter().filter(near);
-        let lost: usize = lost.map(|(_, lost)| lost).sum();
+        let near = |it: &&Ruin| it.at.distance(line) < PART_OF_A_TRENCH;
+        let lost = self.engineers.ruins.iter().filter(near).count();
         lost.saturating_sub(self.fieldworks.bunkers_built_at(line))
     }
 
-    /// Around this platoon, this many bunkers are destroyed.
+    /// Around this platoon, so many bunkers are lost, and so many of those were blown up.
     fn bunkers_fall(
         &mut self,
         which: (usize, usize),
-        destroyed: usize,
+        (lost, blown_up): (usize, usize),
         because: &mut Vec<EventId>,
     ) {
-        if destroyed > 0 {
-            self.lost_bunkers.push((self.platoon(which).at, destroyed));
-        }
-        for _ in 0..destroyed {
+        let first = because.len();
+        for _ in 0..lost {
             let lost = self.happens(who(which), What::BunkerIsLost, because.clone());
             self.trace.is_also_because(Thing::Fight(who(which)), lost);
             because.push(lost);
         }
+        let at = self.platoon(which).at;
+        let why = because.get(first).copied();
+        self.bunkers_are_lost(at, (lost - blown_up, blown_up), why);
     }
 
     /// One piece of every fight.
@@ -1838,7 +1853,7 @@ impl Sector {
                     continue;
                 };
                 let group = fight.group;
-                let bunkers = fight.bunkers();
+                let bunkers = (fight.bunkers(), fight.blown_up());
                 let fire = self.fire_of((unit, index));
                 let gunners = self.army.groups[group].gunners.fire();
                 let platoon = &mut self.units[unit].platoons[index];
@@ -1855,9 +1870,9 @@ impl Sector {
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let (men, tanks) = fight.soviets_left();
                 let fallen = before - platoon.men;
-                let destroyed = bunkers - fight.bunkers();
+                let lost = (bunkers.0 - fight.bunkers(), fight.blown_up() - bunkers.1);
                 let mut because = self.fight_of((unit, index), group);
-                self.bunkers_fall((unit, index), destroyed, &mut because);
+                self.bunkers_fall((unit, index), lost, &mut because);
                 let platoon = &mut self.units[unit].platoons[index];
                 let fight = platoon.fight.as_ref().expect("it was fighting");
                 let soviets_fallen = self.army.groups[group].men - men;
@@ -2208,7 +2223,7 @@ impl Sector {
         }
         self.trucks_are_lost(lost, &[fires]);
         let (finns, attackers) = self.fall_on_the_finns(falling, fires);
-        deeds.finns.men = finns;
+        deeds.finns.men = finns + self.fall_on_the_engineers(falling, fires);
         deeds.soviets.men = attackers + self.fall_on_the_soviets(falling, fires);
         deeds
     }
@@ -2329,35 +2344,6 @@ impl Sector {
         }
     }
 
-    /// Engineers work in the dark on a bunker of the company they are with.
-    fn rebuild_bunkers(&mut self) {
-        if !self.land.is_dark(self.steps) {
-            return;
-        }
-        let mut rebuilt = Vec::new();
-        for (number, unit) in self.units.iter_mut().enumerate() {
-            if !unit.has_engineers || unit.is_fighting() {
-                continue;
-            }
-            let Some(index) = lost_bunker_of(unit, &self.lost_bunkers) else {
-                continue;
-            };
-            unit.worked_on_a_bunker += UnitBattle::PIECE;
-            if unit.worked_on_a_bunker >= unit.engineers.takes(REBUILD_TAKES) {
-                unit.engineers.repairs_something();
-                unit.worked_on_a_bunker = 0;
-                self.lost_bunkers[index].1 -= 1;
-                self.lost_bunkers.retain(|(_, lost)| *lost > 0);
-                rebuilt.push(Who::Company(number));
-            }
-        }
-        for company in rebuilt {
-            let why = self.trace.why(Thing::Engineers(company));
-            let id = self.happens(company, What::BunkerIsRebuilt, why);
-            self.trace.is_because(Thing::Repairs(company), [id]);
-        }
-    }
-
     /// Engineers work on the wire of the company they are with.
     fn mend_wires(&mut self) {
         for index in 0..self.units.len() {
@@ -2368,9 +2354,9 @@ impl Sector {
             let Some(telephone) = unit.telephone() else {
                 continue;
             };
-            if let Some(worked) = &mut self.cut_wires[telephone] {
-                *worked += UnitBattle::PIECE;
-                if *worked >= unit.engineers.takes(REPAIR_TAKES) {
+            if let Some(cut) = &mut self.cut_wires[telephone] {
+                cut.worked += UnitBattle::PIECE;
+                if cut.worked >= unit.engineers.takes(REPAIR_TAKES) {
                     self.units[index].engineers.repairs_something();
                     self.cut_wires[telephone] = None;
                     let company = Who::Company(index);
@@ -2391,10 +2377,9 @@ impl Sector {
                 continue;
             }
             let is_cut = |telephone: usize| self.cut_wires[telephone].is_some();
-            let has_work = unit.telephone().is_some_and(is_cut)
-                || lost_bunker_of(unit, &self.lost_bunkers).is_some();
-            if !has_work {
+            if !unit.telephone().is_some_and(is_cut) {
                 unit.engineers_go_back();
+                self.engineers_come_back(index);
                 let company = Who::Company(index);
                 let mut why = self.trace.is_over(Thing::Engineers(company));
                 why.extend(self.trace.is_over(Thing::Repairs(company)));
@@ -2757,12 +2742,12 @@ impl Sector {
     ) {
         let platoon = &mut self.units[unit].platoons[index];
         if let Some(fight) = &mut platoon.fight {
-            let bunkers = fight.bunkers();
+            let bunkers = (fight.bunkers(), fight.blown_up());
             fight.goes_man_by_man(now);
-            let destroyed = bunkers - fight.bunkers();
+            let lost = (bunkers.0 - fight.bunkers(), fight.blown_up() - bunkers.1);
             platoon.morale = morale.unwrap_or(platoon.morale);
             let mut because = self.trace.why(Thing::Fight(who((unit, index))));
-            self.bunkers_fall((unit, index), destroyed, &mut because);
+            self.bunkers_fall((unit, index), lost, &mut because);
             self.platoon_fares((unit, index), &because);
         }
     }
@@ -3250,15 +3235,6 @@ impl Sector {
     }
 }
 
-/// The first of these destroyed bunkers that is in a trench of this company.
-fn lost_bunker_of(unit: &Unit, lost: &[(Point, usize)]) -> Option<usize> {
-    let near = |at: Point| {
-        let mut platoons = unit.platoons.iter().filter(|platoon| platoon.men > 0);
-        platoons.any(|it| it.at.distance(at) < PART_OF_A_TRENCH && it.is_entrenched())
-    };
-    lost.iter().position(|(at, _)| near(*at))
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::collection::vec;
@@ -3634,7 +3610,7 @@ mod tests {
                 FinnishDrill::default(),
             );
             sector.army.groups = vec![group];
-            sector.cut_wires.fill(Some(0));
+            sector.cut_wires.fill(Some(CutWire::NEW));
             let aim = Point {
                 north: at.north - off_by,
                 ..at
@@ -3892,7 +3868,7 @@ mod tests {
         };
         sector.army.groups = vec![Group::arriving(Land::summa(), 50, 0, at)];
         if !can_tell {
-            sector.cut_wires.fill(Some(0));
+            sector.cut_wires.fill(Some(CutWire::NEW));
             for platoon in &mut sector.units[0].platoons {
                 platoon.radio_man = false;
             }
@@ -3968,33 +3944,6 @@ mod tests {
         assert_eq!(sector.wins(), Some((Side::Soviets, Victory::WipedOut)));
     }
 
-    #[test]
-    fn engineers_rebuild_a_bunker_in_three_hours_of_darkness() {
-        let mut sector = Sector::new(1);
-        let units = sector.units.iter().enumerate();
-        let mut entrenched = units.filter_map(|(index, unit)| {
-            let platoon = unit.platoons.iter().find(|platoon| platoon.is_entrenched());
-            platoon.map(|platoon| (index, platoon.at))
-        });
-        let (unit, at) = entrenched.next().expect("some are in the trenches");
-        sector.lost_bunkers = vec![(at, 2)];
-        let work = |sector: &mut Sector, pieces: u64| {
-            for _ in 0..pieces {
-                sector.rebuild_bunkers();
-            }
-            sector.lost_bunkers.clone()
-        };
-        let takes = 3 * HOUR / UnitBattle::PIECE;
-        assert_eq!(work(&mut sector, takes), [(at, 2)]);
-        sector.units[unit].has_engineers = true;
-        assert_eq!(work(&mut sector, takes - 1), [(at, 2)]);
-        assert_eq!(work(&mut sector, 1), [(at, 1)]);
-        sector.steps = 12 * HOUR;
-        assert_eq!(work(&mut sector, takes), [(at, 1)]);
-        sector.steps = 0;
-        assert_eq!(work(&mut sector, takes), []);
-    }
-
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
 
@@ -4008,7 +3957,7 @@ mod tests {
             let with_one: Vec<usize> = (0..sector.units.len()).filter(has_one).collect();
             let unit = *which.get(&with_one);
             prop_assert_eq!(sector.carrier(unit), Carrier::Telephone);
-            sector.cut_wires[sector.units[unit].telephone().unwrap()] = Some(0);
+            sector.cut_wires[sector.units[unit].telephone().unwrap()] = Some(CutWire::NEW);
             if !has_a_radio {
                 sector.units[unit].loses_radio(RadioHelp::Both);
             }
@@ -4028,45 +3977,6 @@ mod tests {
             // They need five minutes for the wire itself, or a bit less if they are good at it.
             prop_assert!(sector.steps - sent > HOUR / 4, "{}", sector.steps - sent);
         }
-    }
-
-    #[test]
-    fn engineers_stay_with_a_company_until_everything_is_repaired() {
-        let mut sector = Sector::new(1);
-        let unit = (0..sector.units.len()).find(|unit| {
-            let unit = &sector.units[*unit];
-            unit.telephone().is_some() && unit.platoons.iter().any(Platoon::is_entrenched)
-        });
-        let unit = unit.expect("some have a telephone in a trench");
-        let telephone = sector.units[unit].telephone().unwrap();
-        let mut entrenched = sector.units[unit].platoons.iter();
-        let at = entrenched.find(|it| it.is_entrenched()).unwrap().at;
-        sector.units[unit].send_engineers(0);
-        sector.units[unit].has_engineers = true;
-        sector.cut_wires[telephone] = Some(0);
-        sector.lost_bunkers = vec![(at, 1)];
-        let has_them = |sector: &mut Sector| {
-            sector.engineers_go_back();
-            let company = &sector.units[unit];
-            assert_eq!(
-                company.has_engineers,
-                company.dispatches().engineers().is_some()
-            );
-            company.has_engineers
-        };
-        assert!(has_them(&mut sector));
-        sector.cut_wires[telephone] = None;
-        assert!(has_them(&mut sector));
-        sector.lost_bunkers.clear();
-        let company = Who::Company(unit);
-        let sent = sector.happens(company, What::EngineersArrive, []);
-        let mended = sector.happens(company, What::WireIsMended, [sent]);
-        sector.trace.is_because(Thing::Engineers(company), [sent]);
-        sector.trace.is_because(Thing::Repairs(company), [mended]);
-        assert!(!has_them(&mut sector));
-        let (_, back) = sector.trace.all().last().unwrap();
-        assert_eq!(back.what, What::EngineersGoBack);
-        assert_eq!(back.causes, [sent, mended]);
     }
 
     #[test]
@@ -4369,7 +4279,7 @@ mod tests {
         };
         let cut = |now| Lines {
             now,
-            cut_wires: &[Some(0); TELEPHONES],
+            cut_wires: &[Some(CutWire::NEW); TELEPHONES],
         };
         let mut sector = Sector::new(1);
         let mut now = 0;

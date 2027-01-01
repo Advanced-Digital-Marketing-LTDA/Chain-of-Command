@@ -43,8 +43,10 @@ func play() -> void:
 	var before := range(9).map(func(unit: int) -> int: return war.unit_orders(unit).size())
 	await press_key(KEY_5)
 	check(_has_chosen(WarText.units[4]), "a number chooses a company")
+	var free: int = war.engineers().free
 	await press_button("Send engineers")
 	check(war.units()[4].engineers_sent and not war.units()[5].engineers_sent, "engineers go to the chosen company")
+	check(war.engineers().free < free, "and are free no more")
 	await press_button("Defend")
 	check(_asks_for_a_place("defend", WarText.units[4]), "the game asks for a place")
 	await press_key(KEY_ESCAPE)
@@ -134,6 +136,11 @@ func play() -> void:
 	var held: Vector2i = war.supply_points().finns
 	check(shows([held.x, held.y, roundi(100.0 * held.x / held.y)], game._general._staff), "the share of the supplies that gets through is shown")
 	check(shows([war.general_skill()], game._general._staff), "the General's own skill is shown")
+	check(shows([war.engineers().free, war.engineers().all], game._general._free_engineers), "the engineers who are free are counted")
+	for _press in 2:
+		var were_automatic := war.are_repairs_automatic()
+		await press_button(GeneralScreen.AUTOMATE_REPAIRS)
+		check(war.are_repairs_automatic() != were_automatic, "repairs are automated, or not any more")
 	var nights: Vector2i = war.nights_held()
 	check(shows([nights.x, nights.y], game._general._staff), "the nights that the Finns have held on are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")

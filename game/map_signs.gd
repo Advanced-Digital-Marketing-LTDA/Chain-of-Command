@@ -43,7 +43,7 @@ const SCOUT: PackedVector2Array = [
 	Vector2(1, 8), Vector2(5, 8), Vector2(5, 11), Vector2(-5, 11), Vector2(-5, 8), Vector2(-1, 8), Vector2(-1.5, -1),
 	Vector2(-15, -1), Vector2(-15, -5), Vector2(-1.5, -5),
 ]
-const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"strike": BOMBER, "fighters": FIGHTER, "reconnaissance": SCOUT}
+const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"bombers": BOMBER, "fighters": FIGHTER, "scouts": SCOUT}
 
 
 ## Whether a sign at this spot can be seen. Far outside of a map, its corners are too close together for the
@@ -64,12 +64,13 @@ static func _shape(on: Control, at: Vector2, corners: PackedVector2Array, fill: 
 static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH) -> void:
 	if not _is_near(on, at):
 		return
-	_shape(on, at, AIRCRAFT[mission], fill)
+	var kind := WarText.FLOWN_BY[mission]
+	_shape(on, at, AIRCRAFT[kind], fill)
 	var badge := at + Vector2(15.0, 11.0)
 	on.draw_circle(badge, 9.0, PAPER)
 	on.draw_arc(badge, 8.0, 0.0, TAU, 24, fill, 1.5, true)
-	match mission:
-		"strike":
+	match kind:
+		"bombers":
 			for aside: float in [-2.8, 2.8]:
 				on.draw_circle(badge + Vector2(aside, 1.5), 2.0, fill)
 				on.draw_rect(Rect2(badge + Vector2(aside - 1.5, -4.5), Vector2(3.0, 5.0)), fill)
@@ -77,7 +78,7 @@ static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH)
 			on.draw_arc(badge, 3.5, 0.0, TAU, 16, fill, 1.5, true)
 			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 				on.draw_line(badge + way * 2.0, badge + way * 6.5, fill, 1.5)
-		"reconnaissance":
+		"scouts":
 			on.draw_arc(badge + Vector2(0.0, 4.0), 6.5, PI * 1.2, PI * 1.8, 12, fill, 1.5, true)
 			on.draw_arc(badge - Vector2(0.0, 4.0), 6.5, PI * 0.2, PI * 0.8, 12, fill, 1.5, true)
 			on.draw_circle(badge, 2.0, fill)

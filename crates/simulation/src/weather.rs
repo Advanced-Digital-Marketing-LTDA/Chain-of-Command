@@ -535,18 +535,25 @@ impl Winter {
         (cold > 0.0 && lacks.is_finite()).then(|| (lacks / cold).ceil().max(0.0) as u64)
     }
 
+    /// What Headquarters thinks now that the weather will be like then.
+    fn expects(&self, at: Point, now: u64, then: u64) -> Weather {
+        let its = self.day(now / DAY);
+        let late = (its.late_by * HOUR as f32) as i64;
+        let expected = self.weather_if(at, then.saturating_add_signed(-late), !its.misses_snow);
+        Weather {
+            temperature: expected.temperature + its.off_by,
+            ..expected
+        }
+    }
+
     /// What Headquarters thinks of the hours from now on.
     fn forecast(&self, at: Point, now: u64, hours: u64) -> Forecast {
         const EACH: u64 = HOUR / 2;
-        let its = self.day(now / DAY);
-        let late = (its.late_by * HOUR as f32) as i64;
-        let expected =
-            |then: u64| self.weather_if(at, then.saturating_add_signed(-late), !its.misses_snow);
         let times: Vec<(u64, Weather)> = (0..=hours * HOUR / EACH)
             .map(|step| now + step * EACH)
-            .map(|then| (then, expected(then)))
+            .map(|then| (then, self.expects(at, now, then)))
             .collect();
-        let felt = times.iter().map(|(_, it)| it.temperature + its.off_by);
+        let felt = times.iter().map(|(_, it)| it.temperature);
         let first = |is: fn(&Weather) -> bool| times.iter().position(|(_, it)| is(it));
         let storm = first(Weather::is_a_storm).map(|begins| {
             let on = times[begins..].iter().take_while(|(_, it)| it.is_a_storm());
@@ -669,6 +676,11 @@ impl Land {
     /// What Headquarters expects of so many hours from now on. It can be wrong.
     pub fn forecast(self, now: u64, hours: u64) -> Forecast {
         self.winter().forecast(self.middle(), now, hours)
+    }
+
+    /// What Headquarters expects now of the weather at this place then. It can be wrong.
+    pub(crate) fn expects(self, at: Point, now: u64, then: u64) -> Weather {
+        self.winter().expects(at, now, then)
     }
 
     /// Which waters bear whom.

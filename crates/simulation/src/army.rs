@@ -122,7 +122,7 @@ pub(crate) struct Army {
     pub(crate) men_came: usize,
     /// How many had fallen when the day began, and who comes for them.
     lost_before: usize,
-    replacements: Replacements,
+    pub(crate) replacements: Replacements,
     /// Of everyone who ever came, those who replaced someone.
     replaced: usize,
     pub(crate) tanks_came: usize,

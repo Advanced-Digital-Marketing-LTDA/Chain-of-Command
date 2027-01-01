@@ -136,8 +136,12 @@ The man in a platoon or company who carries and works its radio. Headquarters se
 _Avoid_: Operator, signaller
 
 **Engineer**:
-A man from Headquarters who is trained to repair a cut telephone wire.
+A man from Headquarters who is trained to repair telephone wires and bunkers.
 _Avoid_: Sapper, technician
+
+**Repair Crew**:
+Men who repair together and can only be in one place: a platoon of Engineers, a railway crew, or the crew of an airfield.
+_Avoid_: Work party, gang
 
 **Charge**:
 Explosives that a man carries to destroy a tank from a few metres away.
@@ -156,7 +160,7 @@ The count of a platoon's men after a battle. It always exposes a false Report ab
 _Avoid_: Debrief, summary
 
 **Air Mission**:
-A flight over a place: bombers, fighters or reconnaissance. A Corps General sends the aircraft of the corps, and a Division General asks the corps for them as close air support.
+A flight over a place, with its kind, its number of aircraft and its time: interdiction, an airfield attack, close air support, a fighter patrol, an interception or reconnaissance. A Corps General sends the aircraft of the corps, and a Division General asks the corps for them as close air support.
 _Avoid_: Airstrike ability, air support power
 
 **Special Mission**:

@@ -127,8 +127,8 @@ func check_the_sky(screen: CanvasLayer, tab: VBoxContainer, corps: Array, points
 	for name: String in corps:
 		var part := told.substr(told.find(name))
 		for fleet: Dictionary in war.aircraft_of(name):
-			var row := "|".join([WarText.AIR_MISSIONS[fleet.mission], fleet.left, fleet.in_the_air, fleet.can_fly, fleet.lost])
-			check(row in part, "the %s has its %s counted" % [name, fleet.mission])
+			var row := "|".join([AirOverview.KINDS[fleet.aircraft], fleet.left, fleet.in_the_air, fleet.planned, fleet.can_fly, fleet.lost])
+			check(row in part, "the %s has its %s counted" % [name, fleet.aircraft])
 		for mission: Dictionary in war.air_missions().filter(func(one: Dictionary) -> bool: return one.corps == name):
 			check(WarText.air_mission(mission, points) in part, "and the player reads what they do")
 		for report: Dictionary in war.air_reports().filter(func(one: Dictionary) -> bool: return one.corps == name).slice(0, AirReports.NEWEST):

@@ -215,8 +215,8 @@ impl General {
         let believed = units.flat_map(|unit| unit.believed_at(sector.steps()).platoons);
         let mut finns = believed.flatten();
         let is_safe = finns.all(|at| distance(at, seen.at) > TOO_CLOSE_TO_BOMB);
-        if is_safe && seen.men >= WORTH_BOMBS && can_ask_for(sector, AirMission::Strike) {
-            sector.command(SectorCommand::AskForAircraft(AirMission::Strike, seen.at));
+        if is_safe && seen.men >= WORTH_BOMBS && can_ask_for(sector, AirMission::CloseSupport) {
+            sector.command(ask_for(AirMission::CloseSupport, seen.at));
         }
     }
 
@@ -381,7 +381,8 @@ impl General {
                     Claim::NeedSupplies => {
                         sector.command(SectorCommand::Prioritise(unit, Priority::High));
                     }
-                    Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
+                    // Engineers go to every cut wire by themselves.
+                    Claim::NeedEngineers => {}
                     Claim::NeedHelp
                     | Claim::BrokenThrough
                     | Claim::Withdrawing
@@ -696,9 +697,14 @@ fn distance(a: Place, b: Place) -> f32 {
 /// Whether it makes sense to ask for more aircraft of this kind today.
 fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
     sector.has_generals_above()
-        && crate::air::grounds(sector.land, sector.land.front.parts[0], sector.steps()).is_none()
+        && crate::air::is_flown_in(sector.land, sector.land.front.parts[0], sector.steps())
         && !sector.has_asked_for_aircraft(mission)
         && !sector.has_just_been_refused(mission)
+}
+
+/// An AI never sends anyone into bad weather.
+fn ask_for(mission: AirMission, at: Place) -> SectorCommand {
+    SectorCommand::AskForAircraft(crate::AirPlan::usual(mission, at))
 }
 
 /// Every morning someone looks at the ground in front of the line, and fighters come once bombs have fallen.
@@ -708,17 +714,17 @@ fn looks_to_the_sky(sector: &mut Sector) {
         let parts = &sector.land.front.parts;
         let middle = parts[parts.len() / 2];
         sector.trace.acts_on(sector.trace.why(Thing::Day));
-        let command = SectorCommand::AskForAircraft(AirMission::Reconnaissance, middle);
+        let command = ask_for(AirMission::Reconnaissance, middle);
         sector.command(command);
         sector.trace.has_acted();
     }
     let bombed = sector.sky.bombed.filter(|(_, at)| now < at + BOMBED_LATELY);
     let Some((place, _)) = bombed else { return };
-    if can_ask_for(sector, AirMission::Fighters) {
+    if can_ask_for(sector, AirMission::Patrol) {
         sector
             .trace
             .acts_on(sector.trace.why(Thing::Bombed(Side::Finns)));
-        sector.command(SectorCommand::AskForAircraft(AirMission::Fighters, place));
+        sector.command(ask_for(AirMission::Patrol, place));
         sector.trace.has_acted();
     }
 }

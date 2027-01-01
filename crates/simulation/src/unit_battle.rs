@@ -87,6 +87,8 @@ pub struct UnitBattle {
     in_tanks: Footing,
     finns: usize,
     bunkers: usize,
+    /// How many bunkers assault groups have blown up. Tanks have shot the others that are lost.
+    blown_up: usize,
     withdrew_at: Option<u64>,
     attack: Option<Attack>,
     waves_sent: usize,
@@ -172,6 +174,7 @@ impl UnitBattle {
             in_tanks: Footing::EVEN,
             finns: PLATOON,
             bunkers: 2,
+            blown_up: 0,
             withdrew_at: None,
             attack: None,
             waves_sent: 0,
@@ -203,6 +206,7 @@ impl UnitBattle {
             in_tanks: attackers.in_tanks,
             finns: men,
             bunkers,
+            blown_up: 0,
             withdrew_at: None,
             attack: Some(Attack::by(attackers, entrenched)),
             waves_sent: WAVES,
@@ -287,6 +291,11 @@ impl UnitBattle {
 
     pub(crate) fn bunkers(&self) -> usize {
         self.bunkers
+    }
+
+    /// How many bunkers assault groups have blown up.
+    pub(crate) fn blown_up(&self) -> usize {
+        self.blown_up
     }
 
     /// Finns who have taken part, fallen or not.
@@ -464,7 +473,9 @@ impl UnitBattle {
             self.fight_tanks(attack, down, random);
         }
         if attack.blows_up_bunkers && !attack.beaten && distance <= ASSAULTS_WITHIN {
+            let before = self.bunkers;
             self.lose_bunkers(1.0, BUNKER_BLOWN_UP, random);
+            self.blown_up += before - self.bunkers;
         }
         if !attack.beaten && self.withdrew_at.is_none() && attack.front > LINE {
             self.fight_hand_to_hand(attack, random);

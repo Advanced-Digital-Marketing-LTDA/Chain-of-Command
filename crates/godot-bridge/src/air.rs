@@ -4,8 +4,9 @@ use std::f32::consts::PI;
 
 use godot::prelude::*;
 use simulation::{
-    AirAnswer, AirMission, AirReport, CorpsCommand, CrewsTell, Deeds, Flight, Point, Railways,
-    Refusal, Roll, SectorCommand, Side, Site, Toll,
+    AirAnswer, AirMission, AirPlan, AirReport, Aircraft, CorpsCommand, CrewsTell, Deeds, Fleet,
+    Flight, FlyingWeather, InBadWeather, PlannedMission, Point, Railways, Refusal, Roll,
+    SectorCommand, Side, Site, Target, Toll, War,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -20,21 +21,50 @@ const NEWEST: usize = 8;
 
 pub(crate) fn mission_name(mission: AirMission) -> &'static str {
     match mission {
-        AirMission::Strike => "strike",
-        AirMission::Fighters => "fighters",
+        AirMission::CloseSupport => "close_support",
+        AirMission::Interdiction => "interdiction",
+        AirMission::AirfieldAttack => "airfield_attack",
+        AirMission::Patrol => "air_patrol",
+        AirMission::Interception => "interception",
         AirMission::Reconnaissance => "reconnaissance",
+    }
+}
+
+pub(crate) fn aircraft_name(aircraft: Aircraft) -> &'static str {
+    match aircraft {
+        Aircraft::Bombers => "bombers",
+        Aircraft::Fighters => "fighters",
+        Aircraft::Scouts => "scouts",
+    }
+}
+
+fn in_bad_weather_name(choice: InBadWeather) -> &'static str {
+    match choice {
+        InBadWeather::Waits => "waits",
+        InBadWeather::StaysHome => "stays_home",
+        InBadWeather::Flies => "flies",
+    }
+}
+
+fn target_name(target: Target) -> &'static str {
+    match target {
+        Target::Depot => "depot",
+        Target::Railway => "railway",
+        Target::Houses(_) => "houses",
+        Target::Airfield => "airfield",
+        Target::Ground => "ground",
     }
 }
 
 pub(crate) fn refusal_name(refusal: Refusal) -> &'static str {
     match refusal {
-        Refusal::Dark => "dark",
         Refusal::Weather => "weather",
         Refusal::Lost => "lost",
         Refusal::NoneLeft => "none_left",
         Refusal::InTheAir => "in_the_air",
         Refusal::OthersFirst => "others_first",
         Refusal::CorpsRefuses => "corps_refuses",
+        Refusal::NoAirfield => "no_airfield",
     }
 }
 
@@ -67,6 +97,8 @@ fn describe_toll(toll: &Toll) -> VarDictionary {
         "trucks" => count(toll.trucks),
         "goods" => toll.goods,
         "cuts" => count(toll.cuts),
+        "craters" => count(toll.craters),
+        "aircraft" => count(toll.aircraft),
     }
 }
 
@@ -76,9 +108,10 @@ fn describe_told(told: &CrewsTell) -> VarDictionary {
         finns,
         soviets,
         burns,
+        destroyed,
         seen,
     } = &told.deeds;
-    vdict! {
+    let mut all = vdict! {
         "finns" => &describe_toll(finns),
         "soviets" => &describe_toll(soviets),
         "burns" => *burns,
@@ -87,16 +120,28 @@ fn describe_told(told: &CrewsTell) -> VarDictionary {
         "tanks" => count(seen.iter().map(|it| it.tanks).sum()),
         "has_fought" => told.has_fought,
         "shot_down" => count(told.shot_down),
+    };
+    if let Some(destroyed) = *destroyed {
+        all.set("destroyed", destroyed);
     }
+    all
 }
 
 #[godot_api(secondary)]
 impl WarSession {
-    /// Asks the corps for aircraft over a place.
+    /// Asks the corps for aircraft over a place, which wait for good weather or stay at home without it.
     #[func]
-    fn ask_for_aircraft(&mut self, mission: GString, at: Vector2i) {
+    fn ask_for_aircraft(&mut self, mission: GString, at: Vector2i, waits: bool) {
         let mission = by_name(&mission, &AirMission::ALL, mission_name);
-        let command = SectorCommand::AskForAircraft(mission, place(at));
+        let in_bad_weather = if waits {
+            InBadWeather::Waits
+        } else {
+            InBadWeather::StaysHome
+        };
+        let command = SectorCommand::AskForAircraft(AirPlan {
+            in_bad_weather,
+            ..AirPlan::usual(mission, place(at))
+        });
         self.session.command_sector(command);
     }
 
@@ -108,24 +153,33 @@ impl WarSession {
         answers.map(|it| self.describe_answer(it)).collect()
     }
 
-    /// The aircraft of each kind that the corps of the player's division has, and whether the division can still
-    /// ask for them today.
+    /// What a division can ask its corps for: each `mission`, the `aircraft` that fly it with how many of them the
+    /// corps has, and whether the division can still ask today.
     #[func]
     fn air_support(&self) -> Array<VarDictionary> {
         let sector = self.session.sector();
         let Some(corps) = sector.roll().above.first().map(|it| it.leads.as_str()) else {
             return Array::new();
         };
-        let fleets = self.describe_fleets(corps);
-        for (mut fleet, mission) in fleets.iter_shared().zip(AirMission::ALL) {
+        let Some(others) = self.session.front().other_sectors() else {
+            return Array::new();
+        };
+        let describe = |mission: AirMission| {
+            let aircraft = mission.aircraft();
+            let mut fleet = describe_fleet(aircraft, others.fleet(corps, aircraft));
+            fleet.set("mission", mission_name(mission));
             fleet.set("is_asked_for", sector.waits_for_aircraft(mission));
             fleet.set("can_be_asked_for", !sector.has_asked_for_aircraft(mission));
-        }
-        fleets
+            fleet
+        };
+        AirMission::FOR_DIVISIONS
+            .into_iter()
+            .map(describe)
+            .collect()
     }
 
     /// Everything about the aircraft of the player's corps: how many of each kind there are, the requests of the
-    /// divisions that wait, every flight, where the player has just sent some, and what was decided today, the
+    /// divisions that wait, every flight, where the player has just sent some, what is planned, and what was decided today, the
     /// last one first. Empty for anyone but a Corps General.
     #[func]
     fn corps_air(&self) -> VarDictionary {
@@ -140,21 +194,24 @@ impl WarSession {
         let waits = others
             .air_requests()
             .iter()
-            .filter(|it| !desk.has_answered(it.division, it.mission));
+            .filter(|it| !desk.has_answered(it.division, it.plan.mission));
         let requests = waits.map(|it| {
             vdict! {
                 "division" => count(it.division),
                 "name" => rolls[it.division].name.as_str(),
-                "mission" => mission_name(it.mission),
-                "at" => vector(it.at),
+                "mission" => mission_name(it.plan.mission),
+                "at" => vector(it.plan.at),
+                "plan" => &self.describe_plan(&it.plan),
                 "asked_at" => self.time_at(it.asked_at),
             }
         });
         let flights = self.describe_flights(|roll| desk.commands(roll));
         let sent = desk.air_missions().iter();
-        let sent = sent.map(
-            |(mission, at)| vdict! { "mission" => mission_name(*mission), "at" => vector(*at) },
-        );
+        let sent = sent.map(|it| self.describe_plan(it));
+        let planned = others.air_plans();
+        let planned =
+            planned.filter(|it| desk.commands(&rolls[it.division]) && !desk.has_called_off(it.id));
+        let planned = planned.map(|it| self.describe_planned(it, &rolls[it.division].name));
         let orders = others.air_orders().iter().rev();
         let orders = orders.filter(|it| desk.commands(&rolls[it.division]));
         let orders = orders.map(|it| {
@@ -168,6 +225,7 @@ impl WarSession {
             "requests" => &requests.collect::<Array<VarDictionary>>(),
             "flights" => &flights,
             "sent" => &sent.collect::<Array<VarDictionary>>(),
+            "planned" => &planned.collect::<Array<VarDictionary>>(),
             "reports" => &self.describe_air_reports(|roll| desk.commands(roll)),
             "orders" => &orders.take(NEWEST).collect::<Array<VarDictionary>>(),
         }
@@ -203,20 +261,101 @@ impl WarSession {
         self.describe_fleets(&corps.to_string())
     }
 
-    /// Sends aircraft of the player's corps to a place.
+    /// A plan as most are: as many aircraft as usually fly together, at once and only in good weather. It has the
+    /// `mission`, where it goes (`at`), whether bombers go for the `houses` there, how many `aircraft` go, the
+    /// fighters that go along (`escort`), what they do `in_bad_weather` ("waits", "stays_home" or "flies"), and
+    /// `over_at`, the time to be there, if it isn't at once.
     #[func]
-    fn corps_sends_aircraft(&mut self, mission: GString, at: Vector2i) {
+    fn usual_air_plan(&self, mission: GString, at: Vector2i) -> VarDictionary {
         let mission = by_name(&mission, &AirMission::ALL, mission_name);
-        self.session
-            .command_corps(CorpsCommand::SendAircraft(mission, place(at)));
+        self.describe_plan(&AirPlan::usual(mission, place(at)))
     }
 
-    /// Grants or refuses a division the aircraft that it has asked for.
+    /// What Headquarters expects if the player's corps sends aircraft with this plan: when they arrive, what they
+    /// find there, the weather and the light, the chance that is left, which part of the target they destroy, and how
+    /// many aircraft could go.
     #[func]
-    fn corps_answers_for_aircraft(&mut self, division: i32, mission: GString, is_allowed: bool) {
+    fn air_outlook(&self, plan: VarDictionary) -> VarDictionary {
+        let others = self.session.front().other_sectors();
+        let plan = self.plan_from(&plan);
+        let Some(it) = others.and_then(|others| others.air_outlook(plan)) else {
+            return VarDictionary::new();
+        };
+        let mut all = vdict! {
+            "arrives_at" => self.time_at(it.arrives_at),
+            "target" => target_name(it.target),
+            "has_houses" => it.has_houses,
+            "is_dark" => it.is_dark,
+            "clear" => it.clear,
+            "chance" => it.chance,
+            "is_good" => it.is_good,
+            "can_fly" => it.can_fly,
+            "bombs" => count(it.bombs),
+            "free" => count(it.free),
+            "free_escort" => count(it.free_escort),
+            "can_have_an_escort" => plan.mission.can_have_an_escort(),
+        };
+        if let Some(craters) = it.craters {
+            all.set("craters", craters);
+        }
+        if let Some(destroys) = it.destroys {
+            all.set("destroys", destroys);
+        }
+        all
+    }
+
+    /// Sends aircraft of the player's corps as `usual_air_plan` describes it, now or later.
+    #[func]
+    fn corps_sends_aircraft(&mut self, plan: VarDictionary) {
+        let plan = self.plan_from(&plan);
+        self.session.command_corps(CorpsCommand::SendAircraft(plan));
+    }
+
+    /// Calls off an Air Mission that hasn't set out yet.
+    #[func]
+    fn corps_calls_off_aircraft(&mut self, id: i64) {
+        let id = u32::try_from(id).expect("it is one of corps_air()");
+        self.session
+            .command_corps(CorpsCommand::CallOffAircraft(id));
+    }
+
+    /// Grants a division the aircraft that it has asked for, with the plan for them, or refuses them with an empty
+    /// one.
+    #[func]
+    fn corps_answers_for_aircraft(&mut self, division: i32, mission: GString, plan: VarDictionary) {
         let mission = by_name(&mission, &AirMission::ALL, mission_name);
-        let answer = CorpsCommand::AnswerForAircraft(whole(division), mission, is_allowed);
+        let plan = (!plan.is_empty()).then(|| self.plan_from(&plan));
+        let answer = CorpsCommand::AnswerForAircraft(whole(division), mission, plan);
         self.session.command_corps(answer);
+    }
+
+    /// Whether it `is_good` to fly where the player is, whether it `is_dark`, and the good hours that Headquarters
+    /// expects next in the coming three days, `from` and `until`, if it expects any.
+    #[func]
+    fn flying_weather(&self) -> VarDictionary {
+        let sector = self.session.sector();
+        // Headquarters looks at it once a minute.
+        let minute = u64::from(War::STEPS_PER_SECOND) * 60;
+        let it = FlyingWeather::of(sector.land(), sector.steps() / minute * minute);
+        let mut told = vdict! { "is_good" => it.is_good, "is_dark" => it.is_dark };
+        if let Some((from, until)) = it.expected {
+            told.set("from", sector.unix_time_at(from));
+            told.set("until", sector.unix_time_at(until));
+        }
+        told
+    }
+
+    /// Whether the player, as a Corps General, hears when it becomes good to fly.
+    #[func]
+    fn hears_of_flying_weather(&self) -> bool {
+        let others = self.session.front().other_sectors();
+        others.is_some_and(|it| it.desk().hears_of_flying_weather())
+    }
+
+    #[func]
+    fn hear_of_flying_weather(&mut self, wants: bool) {
+        self.session
+            .command_corps(CorpsCommand::HearOfFlyingWeather(wants));
     }
 
     /// Leaves every Air Mission to the Staffs, whoever else is manual, or takes them back.
@@ -251,6 +390,7 @@ impl WarSession {
                 "side" => side_name(flight.side),
                 "mission" => mission_name(flight.mission),
                 "aircraft" => count(flight.aircraft),
+                "escort" => count(flight.escort),
                 "at" => Vector2::new(at.east, at.north),
                 "ahead" => Vector2::new(ahead.east, ahead.north),
             })
@@ -258,14 +398,22 @@ impl WarSession {
         here.collect()
     }
 
-    /// The Finnish anti-aircraft guns around: where they stand, how large they are in millimetres, and how many.
+    /// The Finnish anti-aircraft guns of the division and of every airfield: where they stand, how large they are in millimetres, and how many.
     #[func]
     fn anti_aircraft_guns(&self) -> Array<VarDictionary> {
         let guns = self.session.sector().anti_aircraft_guns();
         let describe = |(at, mm, guns): (simulation::Place, u32, usize)| {
             vdict! { "at" => vector(at), "mm" => mm, "guns" => count(guns) }
         };
-        guns.map(describe).collect()
+        let now = self.session.sector().steps();
+        let others = self.session.front().other_sectors().into_iter();
+        let fields = others.flat_map(|it| it.airfields());
+        let fields = fields.filter(|it| it.side() == Side::Finns);
+        let at_airfields = fields.flat_map(|field| {
+            let there = field.guns().filter(|(_, _, from)| *from <= now);
+            there.map(|(mm, guns, _)| (field.place(), mm, guns))
+        });
+        guns.chain(at_airfields).map(describe).collect()
     }
 
     /// The aircraft of one side within so many metres of a drawn x and z, as the buffer of a MultiMesh, either
@@ -284,10 +432,9 @@ impl WarSession {
         let around = point_under(around.x, around.y);
         let sector = self.session.sector();
         let (now, part) = (sector.steps(), self.session.part_of_step());
-        let flights = sector
-            .flights()
-            .iter()
-            .filter(|it| it.side == side && (it.mission == AirMission::Strike) == bombers);
+        let flights = sector.flights().iter().filter(|it| {
+            it.side == side && (it.mission.aircraft() == Aircraft::Bombers) == bombers
+        });
         let near = flights.filter_map(|flight| {
             let (at, ahead) = flight.at(now, part)?;
             (at.distance(around) <= within).then_some((flight, at, ahead))
@@ -320,7 +467,67 @@ impl WarSession {
     }
 }
 
+fn describe_fleet(aircraft: Aircraft, fleet: Fleet) -> VarDictionary {
+    vdict! {
+        "aircraft" => aircraft_name(aircraft),
+        "left" => count(fleet.left),
+        "in_the_air" => count(fleet.in_the_air),
+        "planned" => count(fleet.planned),
+        "can_fly" => count(fleet.can_fly),
+        "lost" => count(fleet.lost),
+    }
+}
+
 impl WarSession {
+    fn describe_plan(&self, it: &AirPlan) -> VarDictionary {
+        let mut plan = vdict! {
+            "mission" => mission_name(it.mission),
+            "at" => vector(it.at),
+            "houses" => it.goes_for_houses,
+            "aircraft" => count(it.aircraft),
+            "escort" => count(it.escort),
+            "in_bad_weather" => in_bad_weather_name(it.in_bad_weather),
+        };
+        if let Some(over_at) = it.over_at {
+            plan.set("over_at", self.time_at(over_at));
+        }
+        plan
+    }
+
+    /// The other way round, from a plan that `describe_plan` made and the player has changed.
+    fn plan_from(&self, plan: &VarDictionary) -> AirPlan {
+        let name = |key: &str| plan.at(key).to::<GString>();
+        let number = |key: &str| whole(plan.at(key).to::<i32>());
+        let over_at = plan.get("over_at").map(|it| {
+            let seconds = it.to::<i64>() - self.time_at(0);
+            u64::try_from(seconds).map_or(0, |it| it * u64::from(War::STEPS_PER_SECOND))
+        });
+        AirPlan {
+            mission: by_name(&name("mission"), &AirMission::ALL, mission_name),
+            at: place(plan.at("at").to::<Vector2i>()),
+            goes_for_houses: plan.at("houses").to::<bool>(),
+            aircraft: number("aircraft"),
+            escort: number("escort"),
+            over_at,
+            in_bad_weather: by_name(
+                &name("in_bad_weather"),
+                &InBadWeather::ALL,
+                in_bad_weather_name,
+            ),
+        }
+    }
+
+    /// An Air Mission that hasn't set out, with the division that it is for.
+    fn describe_planned(&self, it: &PlannedMission, division: &str) -> VarDictionary {
+        let mut planned = self.describe_plan(&it.plan);
+        planned.set("id", i64::from(it.id));
+        planned.set("name", division);
+        planned.set("was_asked_for", it.was_asked_for);
+        planned.set("over_at", self.time_at(it.over_at));
+        planned.set("put_off", i64::from(it.put_off));
+        planned
+    }
+
     fn describe_answer(&self, it: &AirAnswer) -> VarDictionary {
         vdict! {
             "mission" => mission_name(it.mission),
@@ -343,6 +550,7 @@ impl WarSession {
                     "mission" => mission_name(it.mission),
                     "at" => vector(it.target),
                     "aircraft" => count(it.aircraft),
+                    "escort" => count(it.escort),
                     "phase" => phase(it, now),
                     "arrives_at" => self.time_at(it.arrives_at()),
                     "lands_at" => self.time_at(it.lands_at()),
@@ -371,6 +579,8 @@ impl WarSession {
                 "ended_at" => self.time_at(it.ended_at),
                 "sent" => count(it.sent),
                 "came_back" => count(it.came_back),
+                "escort_sent" => count(it.escort_sent),
+                "escort_came_back" => count(it.escort_came_back),
                 "told" => &it.told.as_ref().map(describe_told).unwrap_or_default(),
             }
         };
@@ -381,16 +591,8 @@ impl WarSession {
         let Some(others) = self.session.front().other_sectors() else {
             return Array::new();
         };
-        let describe = |mission: AirMission| {
-            let fleet = others.fleet(corps, mission);
-            vdict! {
-                "mission" => mission_name(mission),
-                "left" => count(fleet.left),
-                "in_the_air" => count(fleet.in_the_air),
-                "can_fly" => count(fleet.can_fly),
-                "lost" => count(fleet.lost),
-            }
-        };
-        AirMission::ALL.into_iter().map(describe).collect()
+        let all = Aircraft::ALL.into_iter();
+        all.map(|it| describe_fleet(it, others.fleet(corps, it)))
+            .collect()
     }
 }

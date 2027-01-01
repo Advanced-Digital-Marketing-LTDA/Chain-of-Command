@@ -12,6 +12,7 @@ mod map;
 mod others;
 mod player;
 mod record;
+mod repairs;
 mod sector;
 mod supplies;
 mod weather;
@@ -942,8 +943,10 @@ fn alert_name(alert: Alert) -> GString {
     let name = match alert {
         Alert::ShellingBegan => "shelling_began",
         Alert::BombsFall => "bombs_fall",
+        Alert::AirfieldBombed => "airfield_bombed",
         Alert::AircraftAnswered => "aircraft_answered",
         Alert::AirSupportAskedFor => "air_support_asked_for",
+        Alert::GoodToFly => "good_to_fly",
         Alert::OurGunsFire => "our_guns_fire",
         Alert::AttackBegan => "attack_began",
         Alert::SovietsClose => "soviets_close",
