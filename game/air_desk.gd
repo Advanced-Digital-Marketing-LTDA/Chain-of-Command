@@ -4,9 +4,10 @@ extends RefCounted
 ## for some and where all of them are. The bar below the map sends them.
 
 ## The buttons of each Air Mission, by their key.
-const KEYS: Dictionary[String, String] = {"interdiction": "T", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L"}
+const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L"}
 const PROMPTS: Dictionary[String, String] = {
 	"interdiction": "Click what the bombers should destroy behind the front: a depot, a station, a railway or a town. Esc cancels.",
+	"airfield_attack": "Click the Soviet airfield that the bombers should attack. Esc cancels.",
 	"close_support": "Click the troops that the bombers should hit. Esc cancels.",
 	"air_patrol": "Click where the fighters should wait in the air for Soviet aircraft. Esc cancels.",
 	"interception": "Click what the fighters should guard. They wait on the ground until Soviet bombers come. Esc cancels.",

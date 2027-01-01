@@ -740,6 +740,8 @@ func _press_as_corps_general(key: Key) -> void:
 			_corps.pick_for(CorpsScreen.WAIT)
 		KEY_T:
 			_corps.press_for_aircraft("interdiction")
+		KEY_F:
+			_corps.press_for_aircraft("airfield_attack")
 		KEY_G:
 			_corps.press_for_aircraft("close_support")
 		KEY_V:

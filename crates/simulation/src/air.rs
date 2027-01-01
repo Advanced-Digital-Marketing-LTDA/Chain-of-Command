@@ -304,7 +304,7 @@ impl Fleet {
             () if self.left == 0 => Err(Refusal::Lost),
             () if self.can_fly == 0 => Err(Refusal::NoneLeft),
             () if on_the_ground == 0 => Err(Refusal::InTheAir),
-            () => Ok(self.can_fly.min(on_the_ground)),
+            () => Ok(on_the_ground),
         }
     }
 
@@ -857,6 +857,7 @@ fn is_served(standing: i32, left: usize, today: usize) -> bool {
 struct Squadron {
     left: usize,
     lost: usize,
+    /// Those of the days before too, if more flew than a day has.
     flown_today: usize,
 }
 
@@ -933,7 +934,7 @@ impl AirForce {
         let before = std::mem::replace(&mut self.corps, corps.collect());
         self.squadrons.resize(sectors.len(), Default::default());
         if now.is_multiple_of(DAY) {
-            self.day_begins();
+            self.day_begins(Day::at(now.saturating_sub(1)));
         }
         self.aircraft_change_hands(&before, sectors);
         self.aircraft_come(Day::at(now), sectors);
@@ -1029,10 +1030,8 @@ impl AirForce {
         &self.reports
     }
 
-    fn day_begins(&mut self) {
-        for squadron in self.squadrons.iter_mut().flatten() {
-            squadron.flown_today = 0;
-        }
+    fn day_begins(&mut self, ended: Day) {
+        self.is_rested(ended);
         self.orders.clear();
         self.bombers_flown = 0;
     }
@@ -2045,10 +2044,10 @@ mod tests {
                         });
                         let new = new.expect("they set out");
                         prop_assert_eq!(new.arrives_at(), arrives_at);
-                        prop_assert!(new.aircraft > 0 && new.aircraft <= left);
+                        prop_assert!(new.aircraft > 0);
                         prop_assert!(new.aircraft + fleet.in_the_air <= fleet.left);
                         let then = force.fleet(&corps, mission.aircraft(), now);
-                        prop_assert_eq!(then.can_fly + new.aircraft, left);
+                        prop_assert_eq!(then.can_fly, left.saturating_sub(new.aircraft));
                         prop_assert_eq!(then.in_the_air, fleet.in_the_air + new.aircraft);
                         prop_assert!(sectors.iter().all(|it| it.flights() == force.flights));
                     }

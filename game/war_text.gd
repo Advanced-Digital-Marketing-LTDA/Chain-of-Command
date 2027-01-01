@@ -154,7 +154,7 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 const AIRCRAFT: Dictionary[String, String] = {
 	"bombers": "bomber",
 	"fighters": "fighter",
-	"scouts": "reconnaissance aircraft",
+	"scouts": "aircraft",
 }
 ## The aircraft that fly each Air Mission.
 const FLOWN_BY: Dictionary[String, String] = {
@@ -178,7 +178,7 @@ const IF_IT_IS_BAD: Dictionary[String, String] = {
 	"flies": "They go in bad weather too.",
 }
 ## What bombs go for, as `WarSession.air_outlook()` names it.
-const TARGETS: Dictionary[String, String] = {"depot": "the supplies", "railway": "the railway", "houses": "the houses"}
+const TARGETS: Dictionary[String, String] = {"depot": "the supplies", "railway": "the railway", "houses": "the houses", "airfield": "the airfield"}
 ## What a flight is doing.
 const PHASES: Dictionary[String, String] = {
 	"gets_ready": "getting ready, there at %s",
@@ -424,6 +424,8 @@ static func air_outlook(mission: String, outlook: Dictionary) -> String:
 		lines.append(text)
 	elif bombs:
 		lines.append("Their bombs fall up to 300 m from there and hit anyone.")
+	if bombs and outlook.can_fly:
+		lines.append("About %d %s should land where they are aimed." % [outlook.bombs, "bomb" if outlook.bombs == 1 else "bombs"])
 	if not outlook.can_fly:
 		lines.append("Forecast: a storm or deep cold, in which nobody can fly.")
 	else:

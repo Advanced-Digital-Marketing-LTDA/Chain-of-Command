@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AirMission, BOMBS_REACH, kind};
+use super::{AirMission, AirPlan, BOMBS_REACH, kind};
 use crate::day::HOUR;
 use crate::terrain::Point;
 use crate::weather::CLEAR;
@@ -37,6 +37,8 @@ pub enum Target {
     Railway,
     /// Houses, which reach so many metres from there.
     Houses(u32),
+    /// A runway, with what stands beside it.
+    Airfield,
     /// Troops, or whatever else is around.
     Ground,
 }
@@ -57,6 +59,8 @@ pub struct AirOutlook {
     /// Whether the weather is expected to be good, and whether anyone could fly in it.
     pub is_good: bool,
     pub can_fly: bool,
+    /// How many bombs should land where they are aimed.
+    pub bombs: usize,
     /// Which part of the depot or the village would be destroyed if all bombers got there.
     pub destroys: Option<f32>,
     /// How many aircraft could go then, and how many fighters along with them.
@@ -120,6 +124,14 @@ pub(crate) fn reach_of(side: Side, mission: AirMission, target: Target) -> f32 {
 }
 
 impl Target {
+    pub(super) fn of(land: Land, plan: AirPlan) -> Self {
+        if plan.mission == AirMission::AirfieldAttack {
+            Self::Airfield
+        } else {
+            Self::at(land, plan.at, plan.goes_for_houses)
+        }
+    }
+
     /// What bombers find at this place. Where there is a depot or a railway too, they go for the houses only if they
     /// are told to.
     pub(crate) fn at(land: Land, at: Place, goes_for_houses: bool) -> Self {
@@ -161,7 +173,7 @@ pub(super) fn destroys(target: Target, bombs: f32, reach: f32) -> Option<f32> {
     match target {
         Target::Depot => Some(goods),
         Target::Houses(_) => Some(houses),
-        Target::Railway | Target::Ground => None,
+        Target::Railway | Target::Airfield | Target::Ground => None,
     }
 }
 
@@ -174,13 +186,15 @@ impl FlyingWeather {
     /// What it is like here now, and what Headquarters expects, which can be wrong.
     pub fn of(land: Land, now: u64) -> Self {
         let (at, is_dark) = (land.ground.headquarters.into(), land.is_dark(now));
-        let times = (0..=LOOKS_AHEAD * HOUR / LOOKS_EACH).map(|it| now + it * LOOKS_EACH);
+        // Now, and then every full and half hour.
+        let next = (1..=LOOKS_AHEAD * HOUR / LOOKS_EACH).map(|it| (now / LOOKS_EACH + it) * LOOKS_EACH);
+        let times = std::iter::once(now).chain(next);
         let is_good =
             |then: &u64| !land.is_dark(*then) && is_good_to_fly(land.expects(at, now, *then));
         let mut good = times.skip_while(|then| !is_good(then));
         let expected = good.next().map(|from| {
             let last = good.take_while(is_good).last().unwrap_or(from);
-            (from, last + LOOKS_EACH)
+            (from, (last / LOOKS_EACH + 1) * LOOKS_EACH)
         });
         Self {
             is_good: Self::is_good_now(land, now),
@@ -279,9 +293,8 @@ mod tests {
 
         /// The hours that Headquarters expects are still to come, by day, and as good as it is told.
         #[test]
-        fn good_hours_are_expected_by_day(seed: u64, number: prop::sample::Index, hours in 0..100 * 24_u64) {
+        fn good_hours_are_expected_by_day(seed: u64, number: prop::sample::Index, now in 0..100 * DAY) {
             let land = number.get(Land::on_the_first_day()).in_the_winter_of(seed);
-            let now = hours * HOUR;
             let told = FlyingWeather::of(land, now);
             prop_assert_eq!(told.is_dark, land.is_dark(now));
             prop_assert!(!told.is_good || !told.is_dark && is_good_to_fly(land.weather_here(now)));
@@ -289,10 +302,14 @@ mod tests {
                 let at = land.ground.headquarters.into();
                 !land.is_dark(then) && is_good_to_fly(land.expects(at, now, then))
             };
-            let first = (now..=now + 3 * DAY).step_by(LOOKS_EACH as usize).find(|it| is_expected(*it));
+            // Now, or at a full or half hour.
+            let next = (now + 1).next_multiple_of(LOOKS_EACH);
+            let mut times = std::iter::once(now).chain((next..=now + 3 * DAY).step_by(LOOKS_EACH as usize));
+            let first = times.find(|it| is_expected(*it));
             prop_assert_eq!(told.expected.map(|(from, _)| from), first);
             if let Some((from, until)) = told.expected {
-                prop_assert!((from..until).step_by(LOOKS_EACH as usize).all(is_expected));
+                let next = (from + 1).next_multiple_of(LOOKS_EACH);
+                prop_assert!((next..until).step_by(LOOKS_EACH as usize).all(is_expected));
                 prop_assert!(until > now + 3 * DAY || !is_expected(until));
             }
         }

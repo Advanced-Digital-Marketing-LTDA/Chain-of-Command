@@ -51,6 +51,7 @@ fn target_name(target: Target) -> &'static str {
         Target::Depot => "depot",
         Target::Railway => "railway",
         Target::Houses(_) => "houses",
+        Target::Airfield => "airfield",
         Target::Ground => "ground",
     }
 }
@@ -283,6 +284,7 @@ impl WarSession {
             "chance" => it.chance,
             "is_good" => it.is_good,
             "can_fly" => it.can_fly,
+            "bombs" => count(it.bombs),
             "free" => count(it.free),
             "free_escort" => count(it.free_escort),
             "can_have_an_escort" => plan.mission.can_have_an_escort(),
@@ -327,7 +329,9 @@ impl WarSession {
     #[func]
     fn flying_weather(&self) -> VarDictionary {
         let sector = self.session.sector();
-        let it = FlyingWeather::of(sector.land(), sector.steps());
+        // Headquarters looks at it once a minute.
+        let minute = u64::from(War::STEPS_PER_SECOND) * 60;
+        let it = FlyingWeather::of(sector.land(), sector.steps() / minute * minute);
         let mut told = vdict! { "is_good" => it.is_good, "is_dark" => it.is_dark };
         if let Some((from, until)) = it.expected {
             told.set("from", sector.unix_time_at(from));

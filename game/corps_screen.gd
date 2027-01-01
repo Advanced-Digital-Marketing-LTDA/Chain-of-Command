@@ -312,10 +312,24 @@ func pick(at: Vector2) -> void:
 			if there < 0:
 				return
 			_war.corps_waits_behind(_chosen, there)
+		"airfield_attack":
+			var airfield := _enemy_airfield_at(at)
+			if airfield.is_empty():
+				return
+			_desk.show_tab(Desk.AIR)
+			_air.plan_for(_picking, airfield.at)
 		_ when _picking in AirDesk.KEYS:
 			_desk.show_tab(Desk.AIR)
 			_air.plan_for(_picking, _target_at(at))
 	pick_for("")
+
+
+## The Soviet airfield whose sign is close to where the player clicked.
+func _enemy_airfield_at(at: Vector2) -> Dictionary:
+	for landmark in WarSession.landmarks():
+		if landmark.kind == "airfield" and landmark.side == "soviets" and Vector2(landmark.at).distance_to(at) <= CLOSE_ENOUGH * _map.metres:
+			return landmark
+	return {}
 
 
 ## A Strategic Point close to where the player clicked, or else a railway, or else the place itself.

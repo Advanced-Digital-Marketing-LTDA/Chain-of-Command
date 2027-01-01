@@ -1,6 +1,8 @@
 //! What a general orders an Air Mission to be: how many aircraft go, when, and what they do if the weather is bad.
 //! Whoever is planned is set aside on the ground until then.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::raids::destroys;
@@ -138,7 +140,8 @@ impl AirForce {
         its.filter(move |it| self.corps[it.it.division].as_deref() == Some(corps))
     }
 
-    /// How many flights of these aircraft are left on the day of this time, and how many that day has.
+    /// How many flights of these aircraft are left on the day of this time, and how many that day has. Whatever flies
+    /// more than a day has is missing on the next one.
     fn on_that_day(
         &self,
         corps: &str,
@@ -147,14 +150,42 @@ impl AirForce {
         but: Option<u32>,
         now: u64,
     ) -> (usize, usize) {
-        let (day, fleet) = (Day::at(from), self.fleet(corps, aircraft, now));
+        let fleet = self.fleet(corps, aircraft, now);
         let each = records().finnish_aircraft.of(aircraft).sorties_a_day;
-        let flown = if day == Day::at(now) { fleet.flown } else { 0 };
-        let others = self.plans_of(corps).filter(|it| Some(it.it.id) != but);
-        let others = others.filter(|it| Day::at(it.from) == day);
-        let planned: usize = others.map(|it| it.of(aircraft)).sum();
-        let all = on_day(day, each * fleet.left as f64);
-        (all.saturating_sub(flown + planned), all)
+        let booked_on = |day: Day, before: usize| {
+            let others = self.plans_of(corps).filter(|it| Some(it.it.id) != but);
+            let others = others.filter(|it| Day::at(it.from) == day);
+            before + others.map(|it| it.of(aircraft)).sum::<usize>()
+        };
+        let all = |day| on_day(day, each * fleet.left as f64);
+        let (today, then) = (Day::at(now), Day::at(from));
+        let before = (today.0..then.0).map(Day).fold(fleet.flown, |before, day| {
+            booked_on(day, before).saturating_sub(all(day))
+        });
+        (
+            all(then).saturating_sub(booked_on(then, before)),
+            all(then),
+        )
+    }
+
+    /// A day is over. Whoever has flown more than it had begins the next one with what is too much.
+    pub(super) fn is_rested(&mut self, ended: Day) {
+        for aircraft in Aircraft::ALL {
+            let each = records().finnish_aircraft.of(aircraft).sorties_a_day;
+            let corps: BTreeSet<&Option<String>> = self.corps.iter().collect();
+            for corps in corps {
+                let its = self.corps.iter().zip(&mut self.squadrons);
+                let its = its.filter(|(of, _)| *of == corps);
+                let mut its: Vec<_> = its.map(|(_, all)| &mut all[aircraft as usize]).collect();
+                let left: usize = its.iter().map(|it| it.left).sum();
+                let mut rest = on_day(ended, each * left as f64);
+                for squadron in &mut its {
+                    let rests = squadron.flown_today.min(rest);
+                    squadron.flown_today -= rests;
+                    rest -= rests;
+                }
+            }
+        }
     }
 
     /// How many aircraft of this kind the corps could send out then, for so long, if it planned nothing with the
@@ -186,7 +217,7 @@ impl AirForce {
         let flying: usize = flying.map(|it| it.of(aircraft)).sum();
         match fleet.left.saturating_sub(set_aside + flying) {
             0 => Err(Refusal::InTheAir),
-            there => Ok(there.min(can_fly)),
+            there => Ok(there),
         }
     }
 
@@ -209,7 +240,7 @@ impl AirForce {
         };
         let weather = land.expects(plan.at.into(), now, over_at);
         let is_dark = land.is_dark(over_at);
-        let target = Target::at(land, plan.at, plan.goes_for_houses);
+        let target = Target::of(land, plan);
         let chance = chance_in(weather, is_dark);
         let flight = Flight {
             aircraft: plan.aircraft,
@@ -227,6 +258,7 @@ impl AirForce {
             chance,
             is_good: is_good_to_fly(weather),
             can_fly: !never_flies_in(weather),
+            bombs: bombs.round() as usize,
             destroys: destroys(target, bombs, reach).filter(|_| bombs > 0.0),
             free: free(plan.mission.aircraft()),
             free_escort: if plan.mission.can_have_an_escort() {
@@ -328,7 +360,7 @@ impl AirForce {
         let free = |aircraft| self.free(corps, aircraft, when, Some(id), now);
         let aircraft = plan.aircraft.min(free(plan.mission.aircraft())?);
         let escort = plan.escort.min(free(Aircraft::Fighters).unwrap_or(0));
-        let target = Target::at(sector.land, plan.at, plan.goes_for_houses);
+        let target = Target::of(sector.land, plan);
         let flight = Flight {
             division: Some(division),
             aims_at: target,
@@ -541,6 +573,30 @@ mod tests {
             prop_assert_eq!((flight.escort, flight.escort_sent), (escort, escort));
             let (larger, ..) = sent(plan.aircraft + more);
             prop_assert!(larger[0].aircraft > flight.aircraft || flight.aircraft == can_go);
+        }
+
+        /// All can go at once, whatever a day usually has. Over the days nobody flies more often for it.
+        #[test]
+        fn sending_everyone_borrows_from_the_next_days(seed: u64, at in a_place(), days in 2..12_u64) {
+            let mut corps = Corps::on_the_isthmus(seed, false, 0);
+            let plan = AirPlan {
+                aircraft: 1_000, in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(AirMission::Interdiction, at)
+            };
+            let (mut flown, mut usual) = (0, 0);
+            for day in 0..days {
+                for time in [0, 11 * HOUR] {
+                    corps.now = day * DAY + time;
+                    corps.waits(1);
+                }
+                let bombers = corps.fleet(Aircraft::Bombers);
+                usual += bombers.today;
+                corps.orders(CorpsCommand::SendAircraft(plan));
+                let sent: usize = corps.own_flights().iter().map(|it| it.aircraft).sum();
+                prop_assert_eq!(sent, if bombers.can_fly > 0 { bombers.left } else { 0 });
+                flown += sent;
+                prop_assert!(flown < usual + bombers.left.max(1));
+                corps.force.flights.clear();
+            }
         }
 
         /// Whoever is planned stays on the ground until they have to leave, is over the place at the time that was
