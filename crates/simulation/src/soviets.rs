@@ -172,6 +172,13 @@ impl Group {
         self.set_out(self.crosses_at, now);
     }
 
+    /// Everyone in it is elsewhere now, and only its number is left.
+    pub(crate) fn is_left_behind(&mut self) {
+        (self.men, self.tanks, self.doing) = (0, 0, Doing::Gone);
+        self.way.clear();
+        self.stores = self.stores.none_left();
+    }
+
     /// The same group in a neighbouring Sector, where it has no plan yet.
     pub(crate) fn in_the_sector(&self, land: Land) -> Self {
         Self {

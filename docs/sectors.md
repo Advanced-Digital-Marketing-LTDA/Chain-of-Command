@@ -80,7 +80,7 @@ The roads and trenches, the Strategic Points, the starting places, the units and
 They meet once in every minute of the War:
 
 - **Seeing:** each learns who is within 2 km of its own people. Finns see and report Soviets there, and Soviets see Finns. Those men count when it is decided who holds a place, who is cut off, and whether shells would hit their own side.
-- **Moving:** Soviets who attack go over to another Sector if its Finns are the nearest ones within 1 km, and at least 200 m nearer than any other. A group takes its men, tanks, Morale and Supply along. Nobody goes to or from a Sector that is won.
+- **Moving:** Soviets who attack go over to another Sector if its Finns are the nearest ones within 1 km, and at least 200 m nearer than any other. A group takes its men, tanks, Morale and Supply along. If their new commander has nothing left to take, they stay with those Finns until the next plan. Nobody goes to or from a Sector that is won.
 - **Around the player:** Soviets within 1,300 m of the player's platoon belong to the player's Sector, so everyone there is real.
 - **A lost Strategic Point** anywhere slows the clock, and the player is told which one it was.
 

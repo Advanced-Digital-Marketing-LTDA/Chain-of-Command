@@ -98,9 +98,7 @@ impl Army {
     /// This group doesn't belong to them any more.
     fn lets_go(&mut self, group: usize) -> Group {
         let gone = self.groups[group].clone();
-        let its = &mut self.groups[group];
-        (its.men, its.tanks, its.doing) = (0, 0, Doing::Gone);
-        its.stores = its.stores.none_left();
+        self.groups[group].is_left_behind();
         self.men_came -= gone.men;
         self.tanks_came -= gone.tanks;
         gone
@@ -153,7 +151,8 @@ impl Sector {
         let mut group = group.in_the_sector(self.land);
         group.detachment += DETACHMENTS_FROM_ELSEWHERE * (from + 1);
         group.gaps.clear();
-        let wanted = targets(&self.holders, self.army.further);
+        // Those who would go on to a place beyond the Sector at once came past the next Finns there and back.
+        let wanted = targets(&self.holders, None);
         let away = |place: Place| Point::from(place).distance(group.at);
         let nearest = wanted
             .iter()
@@ -294,6 +293,28 @@ mod tests {
             prop_assert!(last(&from, What::GoesOver(number)));
             let came = What::ComesOver { from: number, because: left };
             prop_assert!(last(&to, came));
+        }
+
+        /// Whoever comes where nothing is left to take stays with the Finns there, wherever its army goes on to.
+        #[test]
+        fn a_group_stays_where_it_came_over_if_nothing_is_left_to_take(
+            seed: u64, group in any::<prop::sample::Index>(), further in prop::option::of((0..6_000, 0..5_000)),
+            is_left: bool,
+        ) {
+            let mut from = Sector::at(Land::summa(), seed);
+            let mut to = Sector::at(Land::summa(), seed.wrapping_add(1));
+            to.army.further = further.map(|(east, north)| Place { east, north });
+            if !is_left {
+                to.holders.are_known_from(|_| Side::Soviets);
+            }
+            let group = group.index(from.army.groups.len());
+            let at = from.army.groups[group].at;
+            let gone = from.goes_over(group, 0);
+            to.comes_over(1, gone);
+            let target = to.army.groups.last().unwrap().aim.target;
+            let is_a_place = to.holders.each().any(|(point, side)| point.place == target && side == Side::Finns);
+            prop_assert_eq!(is_a_place, is_left);
+            prop_assert!(is_left || target == Place::from(at));
         }
 
         #[test]
