@@ -31,8 +31,8 @@ const BY_A_ROAD: f32 = 60.0;
 const FIRST_ECHELON: usize = 6_000;
 /// Men on the map for every one of the first echelon, with those who bring supplies.
 const FED_FOR_EACH: f32 = 1.2;
-const FINNISH_LEADERS: f32 = 0.6;
-const SOVIET_LEADERS: f32 = 0.3;
+const FINNISH_LEADERS: f32 = 0.75;
+const SOVIET_LEADERS: f32 = 0.2;
 const FINNISH_SHELLS_A_DAY: usize = 1_200;
 const FINNISH_TRUCKS: usize = 36;
 const SOVIET_TRUCKS: usize = 36;

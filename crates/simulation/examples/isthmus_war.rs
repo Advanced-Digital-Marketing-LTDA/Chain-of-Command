@@ -1,5 +1,8 @@
 //! Measures and shows the War on the whole Isthmus: `isthmus_war <days> [seed]`.
 //!
+//! `isthmus_war watch <days> [seed]` plays as many days at 960x with nobody at the controls, as on screen, and
+//! times every frame.
+//!
 //! The War runs as fast as it can without a player, and every Strategic Point that is taken is
 //! printed. After no more than one day, a Branch General commands the 5th Division at 960x for six hours of War, and how
 //! long they wait for each of 60 frames a second is timed.
@@ -7,7 +10,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use simulation::{Land, Post, Sector, Session, Speed, WholeFront};
+use simulation::{Land, Post, Rung, Sector, Session, Speed, WholeFront, Whom};
 
 const MINUTE: u64 = 60 * 20;
 const DAY: u64 = 24 * 60 * MINUTE;
@@ -17,11 +20,15 @@ const HOUR: u64 = DAY / 24;
 const PLAYED: usize = 1;
 
 fn main() {
-    let mut numbers = std::env::args()
-        .skip(1)
-        .map(|it| it.parse().expect("a number"));
+    let (watches, numbers): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|it| it == "watch");
+    let mut numbers = numbers.iter().map(|it| it.parse().expect("a number"));
     let days: u64 = numbers.next().unwrap_or(1);
     let seed = numbers.next().unwrap_or(1);
+    if !watches.is_empty() {
+        with_nobody_at_the_controls(seed, days);
+        return;
+    }
     without_a_player(days, seed);
     if days <= 1 {
         with_a_general(seed);
@@ -79,8 +86,44 @@ fn tells(sector: &Sector) -> String {
     )
 }
 
+const FRAME: Duration = Duration::from_micros(16_667);
+
+/// How long the slowest frames of this day took.
+fn tells_the_waits(who: &str, waits: &mut [Duration]) {
+    waits.sort();
+    let at = |part: f64| waits[((waits.len() - 1) as f64 * part) as usize];
+    println!(
+        "{who}: {} frames, half take {:.2?}, 99% up to {:.2?}, the longest {:.2?}",
+        waits.len(),
+        at(0.5),
+        at(0.99),
+        at(1.0)
+    );
+}
+
+fn with_nobody_at_the_controls(seed: u64, days: u64) {
+    let mut session = Session::on_the_isthmus(seed, Post::BranchGeneral, PLAYED);
+    session.automates(Whom::All(Rung::Division), true);
+    session.clock.set_paused(false);
+    session.clock.set_speed(Speed::Fastest);
+    for day in 0..days {
+        let mut waits = Vec::new();
+        while session.sector().steps() < (day + 1) * DAY && session.sector().winner().is_none() {
+            let began = Instant::now();
+            session.advance(FRAME.as_secs_f64());
+            let waited = began.elapsed();
+            waits.push(waited);
+            thread::sleep(FRAME.saturating_sub(waited));
+        }
+        tells_the_waits(&format!("day {day}"), &mut waits);
+        if let Some(side) = session.sector().winner() {
+            println!("{side:?} win on day {day}");
+            return;
+        }
+    }
+}
+
 fn with_a_general(seed: u64) {
-    const FRAME: Duration = Duration::from_micros(16_667);
     let mut session = Session::on_the_isthmus(seed, Post::BranchGeneral, PLAYED);
     let mut waits = Vec::new();
     while session.sector().steps() < DAY / 4 {
@@ -96,13 +139,5 @@ fn with_a_general(seed: u64) {
     let save = session.save();
     let megabytes = save.len() as f64 / 1e6;
     println!("a save: {megabytes:.1} MB in {:.0?}", began.elapsed());
-    waits.sort();
-    let at = |part: f64| waits[((waits.len() - 1) as f64 * part) as usize];
-    println!(
-        "with a general: {} frames, half take {:.2?}, 99% up to {:.2?}, the longest {:.2?}",
-        waits.len(),
-        at(0.5),
-        at(0.99),
-        at(1.0)
-    );
+    tells_the_waits("with a general", &mut waits);
 }

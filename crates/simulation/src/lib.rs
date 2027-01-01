@@ -52,6 +52,7 @@ mod monitored;
 mod morale;
 mod neighbours;
 mod nerves;
+mod outcome;
 mod own_men;
 mod patrol;
 mod people;
