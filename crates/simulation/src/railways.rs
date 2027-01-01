@@ -30,8 +30,9 @@ const LORRIES_GO: f32 = 3.5;
 /// How long it takes to load a train and to unload it. A station unloads one at a time.
 const LOADS_FOR: u64 = 3 * HOUR;
 const UNLOADS_FOR: u64 = 2 * HOUR;
-/// How many trains each side has for the Isthmus, Finns first. It gets one a day for those that it lost.
-const TRAINS: [usize; 2] = [24, 40];
+/// How many trains each side has, Finns first: 24 and 40 for the Isthmus, and for the rest of the border as many
+/// for each battalion there. It gets one a day for those that it lost.
+const TRAINS: [usize; 2] = [34, 56];
 /// Finland could send 44 trains a day to the Isthmus and back, and the Soviet Union 36. That is one this
 /// often in each direction, on each of three Finnish and two Soviet lines.
 const ONE_EVERY: [u64; 2] = [steps_in(98 * 60), steps_in(80 * 60)];
@@ -148,8 +149,11 @@ struct DrawnStop {
 
 #[derive(Deserialize)]
 struct DrawnLine {
-    /// Which of the railways on the maps it is. The others go straight from one stop to the next.
+    /// Which of the railways on the maps of the Isthmus it is.
     track: Option<usize>,
+    /// Where it runs from its first stop to its last one, if it only has two. Whatever has neither goes
+    /// straight from one stop to the next.
+    way: Option<Vec<Place>>,
     #[serde(default)]
     is_road: bool,
     stops: Vec<String>,
@@ -173,7 +177,7 @@ struct Section {
     is_road: bool,
 }
 
-/// Every railway that brings supplies to the Isthmus.
+/// Every railway that brings supplies to the front.
 #[derive(Debug)]
 struct Network {
     stops: Vec<Stop>,
@@ -265,9 +269,12 @@ impl Network {
             for two in line.stops.windows(2) {
                 let ends = [number(&two[0]), number(&two[1])];
                 let [from, to] = ends.map(|end| stops[end].at);
-                let way = match line.track {
-                    Some(track) => part_of(&Isthmus::get().railways_in(0)[track], from, to),
-                    None => vec![from, to],
+                let way = match (line.track, &line.way) {
+                    (Some(track), _) => {
+                        part_of(&Isthmus::get().railways_in(0)[track], from, to)
+                    }
+                    (None, Some(way)) => way.iter().map(|at| (*at).into()).collect(),
+                    (None, None) => vec![from, to],
                 };
                 sections.push(Section {
                     ends,
@@ -1259,7 +1266,7 @@ mod tests {
 
     /// The divisions of the first day, with nobody and no shells to cut anything.
     fn front(seed: u64) -> (Railways, Vec<Sector>) {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         let sectors = lands.map(|land| {
             let mut sector = Sector::at(*land, seed);
             sector.army.groups.clear();

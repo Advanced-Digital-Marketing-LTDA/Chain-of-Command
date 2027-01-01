@@ -19,6 +19,9 @@ const MINES_LEAVE: f32 = 0.15;
 /// It also goes back when the enemy holds a Strategic Point behind it that is no further aside than this,
 /// in metres. The further behind it that is, the further aside it can be.
 const PASSED_WITHIN: f32 = 10_000.0;
+/// What lies further behind the line than this, in metres, is for the lines behind it. No supplies come to
+/// those who hold this one from there, and no Soviets raid it.
+const FAR_BEHIND: f32 = 40_000.0;
 
 impl Land {
     /// Whether this Finnish Strategic Point lies between the border and the main line.
@@ -39,9 +42,17 @@ impl Land {
         covers.map_or(&[], |unit| &finns.covering[unit])
     }
 
+    /// Whether this Finnish Strategic Point lies so far behind the line that it doesn't matter yet.
+    pub(crate) fn is_far_behind(self, point: &StrategicPoint) -> bool {
+        let at = Point::from(point.place);
+        point.belongs_to == Side::Finns
+            && !self.is_covered(point)
+            && self.away_from_the_line(at) > FAR_BEHIND
+    }
+
     /// Whether goods for this side come through here. Nothing comes to the Finns from before their line.
     pub(crate) fn supplies_come_through(self, point: &StrategicPoint) -> bool {
-        point.brings_supplies() && !self.is_covered(point)
+        point.brings_supplies() && !self.is_covered(point) && !self.is_far_behind(point)
     }
 }
 
@@ -119,7 +130,7 @@ mod tests {
     /// A division with a covering group, on the first day.
     fn a_division() -> impl Strategy<Value = Sector> {
         let covered = |land: &&Land| !land.finns.covering.is_empty();
-        let lands: Vec<Land> = Land::isthmus().iter().filter(covered).copied().collect();
+        let lands: Vec<Land> = Land::on_the_first_day().iter().filter(covered).copied().collect();
         (prop::sample::select(lands), any::<u64>()).prop_map(|(land, seed)| {
             let mut sector = Sector::at(land, seed);
             sector.steps = NOON;

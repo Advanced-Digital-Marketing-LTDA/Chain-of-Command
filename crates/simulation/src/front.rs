@@ -2106,10 +2106,10 @@ mod tests {
         /// Whoever leads the platoon.
         #[test]
         fn nobody_marches_on_over_ice_that_thaws(
-            at in on_the_water(), leads: bool, division in 0..Land::isthmus().len(),
+            at in on_the_water(), leads: bool, division in 0..Land::on_the_first_day().len(),
         ) {
             let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
-            let mut front = Front::of_many(1, post, Land::isthmus(), division);
+            let mut front = Front::of_many(1, post, Land::on_the_first_day(), division);
             let home = front.within(front.leader_at());
             (front.way, front.own_way) = (vec![at, home], vec![at, home]);
             let thick = Frozen::of([100.0; Water::ALL.len()]);

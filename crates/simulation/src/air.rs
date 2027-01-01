@@ -774,7 +774,7 @@ mod tests {
 
     /// In the winter of a war, or in calm and clear weather.
     fn front(seed: u64, in_a_war: bool) -> Vec<Sector> {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         let lands = lands.map(|land| {
             if in_a_war {
                 land.in_the_winter_of(seed)
@@ -940,7 +940,7 @@ mod tests {
             sector in any::<prop::sample::Index>(), number in any::<prop::sample::Index>(),
             passes in prop::collection::vec((0.0..8_000.0_f32, 500.0..4_000.0_f32), 1..80),
         ) {
-            let mut all = Flak::of(*sector.get(Land::isthmus()));
+            let mut all = Flak::of(*sector.get(Land::on_the_first_day()));
             let flak = number.get_mut(&mut all);
             let had = flak.shells;
             prop_assert_eq!(had, flak.guns * flak.gun().shells_a_day);

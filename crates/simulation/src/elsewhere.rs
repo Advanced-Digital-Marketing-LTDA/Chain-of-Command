@@ -335,7 +335,7 @@ mod tests {
     }
 
     fn isthmus(seed: u64, post: Post, own: usize) -> Front {
-        Front::of_many(seed, post, Land::isthmus(), own)
+        Front::of_many(seed, post, Land::on_the_first_day(), own)
     }
 
     proptest! {

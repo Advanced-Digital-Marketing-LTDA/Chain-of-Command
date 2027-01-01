@@ -36,7 +36,7 @@ TOWNS = {
     "salla": [(-25_300, 743_900, 400)],
 }
 # The border of 1939 in Ladoga Karelia, Kainuu, Salla and Petsamo, from the south to the north, with Finland to the left.
-# The ground at Salla ends before the border, so there the line is where the map ends.
+# The ground at Salla ends before the border, so there the line is 2 km before the map ends.
 BORDERS = [
     [
         [206_500, 137_000], [209_700, 138_600], [212_700, 139_000], [212_700, 142_700], [210_600, 145_700], [209_300, 150_800],
@@ -50,7 +50,7 @@ BORDERS = [
         [98_500, 493_000], [96_500, 505_000], [96_000, 515_000], [92_500, 522_500], [93_000, 528_500], [84_000, 531_000],
         [79_500, 533_000], [80_500, 545_000], [82_000, 557_000], [84_500, 566_500], [76_500, 576_500], [77_000, 586_000],
     ],
-    [[86_000, 714_000], [86_000, 816_000]],
+    [[84_000, 714_000], [84_000, 816_000]],
     [
         [28_000, 982_000], [70_000, 1_003_000], [103_000, 1_013_000], [128_000, 1_030_000], [146_000, 1_048_000],
         [152_000, 1_062_000], [157_000, 1_072_000], [164_000, 1_082_000], [168_000, 1_094_000],
@@ -71,6 +71,17 @@ NAMES = [
     ("Gulf of Finland", -60_000, 20_000, 2, "Water"),
 ]
 NOT_A_NAME = {"Zapoljarnyi", "Sputnik", "Korzunovo", "Jäniskosken voimalaitos", "Rajakosken vesivoimalaitos", "Kostamus"}
-TRENCHES = []
+# The ring of 1915 around Helsinki, from the sea in the east to the sea in the west, roughly. Each division has a part.
+TRENCHES = [
+    {"name": "Helsinki 1", "corners": [[-177500, 26500], [-177756, 30339]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 2", "corners": [[-177756, 30339], [-177800, 31000], [-179745, 33521]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 3", "corners": [[-179745, 33521], [-180500, 34500], [-182945, 35417]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 4", "corners": [[-182945, 35417], [-184500, 36000], [-186672, 35759]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 5", "corners": [[-186672, 35759], [-189000, 35500], [-190276, 34702]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 6", "corners": [[-190276, 34702], [-193000, 33000], [-193482, 32587]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 7", "corners": [[-193482, 32587], [-196403, 30083]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 8", "corners": [[-196403, 30083], [-196500, 30000], [-198345, 26770]], "bunkers": 0, "is_field": True},
+    {"name": "Helsinki 9", "corners": [[-198345, 26770], [-198500, 26500], [-199000, 23000]], "bunkers": 0, "is_field": True},
+]
 ROADS = []
 STRAITS = []

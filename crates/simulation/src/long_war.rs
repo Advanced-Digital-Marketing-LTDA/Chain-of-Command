@@ -391,7 +391,7 @@ pub(crate) fn who_arrives(now: u64, sectors: &[&Sector], random: &mut SeededRand
             .iter()
             .any(|it| it.land.division() == land.division())
     };
-    if !now.is_multiple_of(DAY) || !Land::isthmus().iter().all(is_there) {
+    if !now.is_multiple_of(DAY) || !Land::on_the_first_day().iter().all(is_there) {
         return Vec::new();
     }
     let due = Land::whole_war().iter().filter(|land| !is_there(land));
@@ -595,7 +595,7 @@ mod tests {
     use crate::soviets::Doing;
 
     fn front(seed: u64) -> Vec<Sector> {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         lands.map(|land| Sector::at(*land, seed)).collect()
     }
 

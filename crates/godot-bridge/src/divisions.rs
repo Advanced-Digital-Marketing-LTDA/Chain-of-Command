@@ -52,7 +52,7 @@ impl WarSession {
     /// after the others.
     #[func]
     fn divisions() -> Array<VarDictionary> {
-        let all = Land::isthmus().iter();
+        let all = Land::on_the_first_day().iter();
         all.map(|land| describe_land(*land, &Roll::at_first(*land)))
             .collect()
     }

@@ -21,7 +21,7 @@ fn main() {
         let mut ice = [0.0; 3];
         let mut light = 0.0;
         for seed in 0..seeds {
-            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
             let mut was = false;
             for now in (from * 24..to * 24).map(|it| it * hour) {
                 let weather = land.weather_here(now);
@@ -55,7 +55,7 @@ fn main() {
         for (whom, thick) in [("men", 10.0), ("tanks", 40.0)] {
             let mut days: Vec<u64> = (0..seeds)
                 .map(|seed| {
-                    let land = Land::isthmus()[0].in_the_winter_of(seed);
+                    let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
                     (0..365)
                         .find(|day| land.ice_on(water, day * 24 * hour) >= thick)
                         .unwrap_or(365)

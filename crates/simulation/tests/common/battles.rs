@@ -293,7 +293,7 @@ fn writes(claim: Claim, losses: usize) -> Command {
 }
 
 fn on_the_isthmus(seed: u64, days: u32) -> Vec<Trace> {
-    let mut front = WholeFront::new(seed, Land::isthmus(), None);
+    let mut front = WholeFront::new(seed, Land::on_the_first_day(), None);
     front.go_on(24 * HOUR * u64::from(days));
     let traces = (0..front.sectors()).map(|it| front.look_at(it, |sector| sector.trace().clone()));
     traces
@@ -303,7 +303,7 @@ fn on_the_isthmus(seed: u64, days: u32) -> Vec<Trace> {
 
 /// Nobody has to begin a day for a Corps General, so their war goes on with every step.
 fn in_a_corps(seed: u64, days: u32) -> Vec<Trace> {
-    let mut front = Front::of_many(seed, Post::CorpsGeneral, Land::isthmus(), 0);
+    let mut front = Front::of_many(seed, Post::CorpsGeneral, Land::on_the_first_day(), 0);
     let until = 24 * HOUR * u64::from(days);
     while front.sector().steps() < until {
         let now = front.sector().steps();

@@ -140,7 +140,7 @@ fn reaches(front: &WholeFront, day: u64) -> Vec<&'static str> {
 
 fn war(seed: u64, folder: &Path) {
     fs::create_dir_all(folder).expect("the folder can be made");
-    let mut front = WholeFront::new(seed, Land::isthmus(), None);
+    let mut front = WholeFront::new(seed, Land::on_the_first_day(), None);
     let mut saved: Vec<&str> = Vec::new();
     for day in 0..=LAST_DAY {
         for point in reaches(&front, day) {

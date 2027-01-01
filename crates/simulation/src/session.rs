@@ -23,7 +23,7 @@ impl Session {
 
     /// The War on the whole Isthmus, in which the player begins with this division.
     pub fn on_the_isthmus(seed: u64, post: Post, division: usize) -> Self {
-        Self::of(Front::of_many(seed, post, Land::isthmus(), division), seed)
+        Self::of(Front::of_many(seed, post, Land::on_the_first_day(), division), seed)
     }
 
     fn of(front: Front, seed: u64) -> Self {
@@ -249,7 +249,7 @@ mod tests {
 
         #[test]
         fn anyone_can_begin_in_the_main_line_of_every_division(seed: u64) {
-            for division in 0..Land::isthmus().len() {
+            for division in 0..Land::on_the_first_day().len() {
                 for post in [Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader, Post::Soldier] {
                     let mut session = Session::on_the_isthmus(seed, post, division);
                     session.begins_in_the_main_line();

@@ -435,7 +435,7 @@ mod tests {
 
     /// Squares with houses, all over the Isthmus.
     static HOUSES: LazyLock<Vec<(Land, Place)>> = LazyLock::new(|| {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         let all = lands.flat_map(|land| land.points.iter().map(move |it| (*land, it.place)));
         let near = |(land, place): &(Land, Place)| {
             squares_within((*place).into(), 200.0).any(|square| has_houses(*land, square))
@@ -597,7 +597,7 @@ mod tests {
             let mut works = Fieldworks::default();
             for (by_finns, land, east, north) in dug {
                 let by = if by_finns { Side::Finns } else { Side::Soviets };
-                works.digs(by, Land::isthmus()[land % Land::isthmus().len()], at(east, north));
+                works.digs(by, Land::on_the_first_day()[land % Land::on_the_first_day().len()], at(east, north));
                 prop_assert!(works.is_trench(at(east, north)));
             }
             let here = at(east, north);
@@ -645,7 +645,7 @@ mod tests {
             seed: u64, part in any::<prop::sample::Index>(), left in 1..60_u64,
             minutes in prop::collection::vec(any::<bool>(), 1..120),
         ) {
-            let land = Land::isthmus()[seed as usize % Land::isthmus().len()];
+            let land = Land::on_the_first_day()[seed as usize % Land::on_the_first_day().len()];
             let parts: Vec<Point> = land.ground.own_strongpoints().map(|it| it.at).collect();
             let at = *part.get(&parts);
             let mut sector = only_one_platoon_at(land, at, seed);

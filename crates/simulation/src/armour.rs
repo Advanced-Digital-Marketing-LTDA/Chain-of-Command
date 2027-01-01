@@ -452,7 +452,7 @@ mod tests {
         fn deep_snow_hinders_our_tanks_less_than_men(
             seed: u64, at in on_the_isthmus(), hour in 0..100 * 24_u64,
         ) {
-            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
             let mut sector = Sector::at(land, 1);
             sector.steps = hour * HOUR;
             sector.army.groups.clear();

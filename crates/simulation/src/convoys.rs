@@ -354,13 +354,13 @@ impl Convoys {
     /// Everyone has what they need, and the depots have enough for a day, except shells.
     pub fn at_first(land: Land) -> Self {
         let companies = land.finns.companies.len();
+        let is_near = |it: &&StrategicPoint| is_a_depot(it) && !land.is_far_behind(it);
         let depots: Vec<Depot> = land
             .points
             .iter()
-            .filter(|point| is_a_depot(point))
+            .filter(is_near)
             .map(|point| {
-                let own =
-                    |it: &&StrategicPoint| is_a_depot(it) && it.belongs_to == point.belongs_to;
+                let own = |it: &&StrategicPoint| is_near(it) && it.belongs_to == point.belongs_to;
                 let share = 1.0 / land.points.iter().filter(own).count() as f32;
                 let mut goods = a_day_for(land, point.belongs_to).times(share);
                 goods[Good::Shells] = 0.0;
@@ -1593,7 +1593,7 @@ mod tests {
             at in on_the_water(), which in any::<prop::sample::Index>(), goes: bool,
             (ice, before) in ever_more_frozen(),
         ) {
-            let mut sector = Sector::at(Land::isthmus()[0], 1);
+            let mut sector = Sector::at(Land::on_the_first_day()[0], 1);
             let truck = which.index(sector.convoys.trucks.len());
             let truck = &mut sector.convoys.trucks[truck];
             (truck.at, truck.way) = (at, if goes { vec![at] } else { Vec::new() });
@@ -1662,7 +1662,7 @@ mod tests {
         fn lost_trucks_are_replaced_little_by_little(
             division in 0..6_usize, left in 0..40_usize, more in 0..40_usize, is_finnish: bool,
         ) {
-            let land = Land::isthmus()[division];
+            let land = Land::on_the_first_day()[division];
             let side = if is_finnish { Side::Finns } else { Side::Soviets };
             let holders = Holders::at_first(land);
             let all = trucks_of(land, side);

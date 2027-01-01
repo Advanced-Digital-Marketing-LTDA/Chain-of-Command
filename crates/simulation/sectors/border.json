@@ -1,0 +1,813 @@
+{
+  "notes": [
+    [
+      "T",
+      "h",
+      "e",
+      " ",
+      "w",
+      "a",
+      "r",
+      " ",
+      "f",
+      "r",
+      "o",
+      "m",
+      " ",
+      "L",
+      "a",
+      "k",
+      "e",
+      " ",
+      "L",
+      "a",
+      "d",
+      "o",
+      "g",
+      "a",
+      " ",
+      "t",
+      "o",
+      " ",
+      "t",
+      "h",
+      "e",
+      " ",
+      "A",
+      "r",
+      "c",
+      "t",
+      "i",
+      "c",
+      " ",
+      "O",
+      "c",
+      "e",
+      "a",
+      "n",
+      " ",
+      "o",
+      "n",
+      " ",
+      "3",
+      "0",
+      " ",
+      "N",
+      "o",
+      "v",
+      "e",
+      "m",
+      "b",
+      "e",
+      "r",
+      " ",
+      "1",
+      "9",
+      "3",
+      "9",
+      ".",
+      " ",
+      "T",
+      "h",
+      "e",
+      " ",
+      "s",
+      "o",
+      "u",
+      "r",
+      "c",
+      "e",
+      "s",
+      " ",
+      "f",
+      "o",
+      "r",
+      " ",
+      "t",
+      "h",
+      "e",
+      " ",
+      "m",
+      "e",
+      "n",
+      ",",
+      " ",
+      "t",
+      "a",
+      "n",
+      "k",
+      "s",
+      " ",
+      "a",
+      "n",
+      "d",
+      " ",
+      "c",
+      "o",
+      "m",
+      "m",
+      "a",
+      "n",
+      "d",
+      "e",
+      "r",
+      "s",
+      " ",
+      "a",
+      "r",
+      "e",
+      " ",
+      "i",
+      "n",
+      " ",
+      "d",
+      "o",
+      "c",
+      "s",
+      "/",
+      "r",
+      "e",
+      "a",
+      "l",
+      "-",
+      "f",
+      "o",
+      "r",
+      "c",
+      "e",
+      "s",
+      ".",
+      "m",
+      "d",
+      ",",
+      " ",
+      "a",
+      "n",
+      "d",
+      " ",
+      "t",
+      "h",
+      "o",
+      "s",
+      "e",
+      " ",
+      "f",
+      "o",
+      "r",
+      " ",
+      "t",
+      "h",
+      "e",
+      " ",
+      "g",
+      "r",
+      "o",
+      "u",
+      "n",
+      "d",
+      " ",
+      "i",
+      "n",
+      " ",
+      "d",
+      "o",
+      "c",
+      "s",
+      "/",
+      "i",
+      "s",
+      "t",
+      "h",
+      "m",
+      "u",
+      "s",
+      ".",
+      "m",
+      "d",
+      "."
+    ],
+    "Nobody had dug a line there. Each formation holds the places where it really made its stands, so a line has corners and no trenches.",
+    "Soviet riflemen: nine battalions of 778 men for each division, in proportion to how full its rolls were."
+  ],
+  "fronts": [
+    {
+      "soviet_army": {"name": "Ivan Khabarov", "leads": "8th Army", "skill": 0.4},
+      "divisions": [
+        {
+          "name": "13th Division",
+          "general": {"name": "Hannu Hannuksela", "leads": "13th Division", "skill": 0.7},
+          "regiments": ["Infantry Regiment 37", "Infantry Regiment 38", "Infantry Regiment 39"],
+          "battalions": 9,
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}],
+          "rear": 300,
+          "headquarters": [163202, 189790],
+          "main_line": {"corners": [[159500, 181000], [160500, 185000], [164000, 188000], [169000, 190600], [173500, 193000]]},
+          "tank_guns": 12,
+          "shells_a_day": 1200,
+          "points": [
+            {"name": "Salmi", "place": [188518, 148852], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Käsnäselkä", "place": [195881, 179378], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Uuksu", "place": [174159, 163278], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Pitkäranta", "place": [167856, 171689], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Koirinoja", "place": [164638, 180277], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Lemetti", "place": [169037, 182922], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Impilahti", "place": [150969, 182809], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Kitelä", "place": [158759, 183721], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Syskyjärvi", "place": [169756, 191973], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Leppäsyrjä", "place": [161537, 203164], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Läskelä", "place": [143236, 192841], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Sortavala", "place": [126752, 186884], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Salmi", "place": [209931, 158330], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"},
+            {"name": "The road to Käsnäselkä", "place": [204435, 180705], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "covering": {
+            "name": "Group Salmi",
+            "companies": 6,
+            "lines": [
+              [[187000, 151000], [190000, 160000], [196000, 180000]],
+              [[175000, 163000], [180000, 172000], [187000, 183000]],
+              [[169000, 171500], [173000, 178000], [177000, 185000]],
+              [[165500, 180500], [170000, 184000], [174000, 189000]]
+            ],
+            "home": [[157000, 187000], [167000, 194000]]
+          },
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 270,
+              "headquarters": [136282, 199640],
+              "corners": [[141500, 188000], [141500, 195000], [141500, 201000], [139500, 207000]],
+              "majors": ["Läskelä"]
+            },
+            {
+              "line": "Rear",
+              "rear": 270,
+              "headquarters": [124689, 192682],
+              "corners": [[129000, 184500], [131500, 192000], [131000, 201000]],
+              "majors": ["Sortavala"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Alexander Cherepanov", "leads": "56th Rifle Corps", "skill": 0.4},
+            "divisions": [
+              {"name": "Andrei Bondarev", "leads": "168th Rifle Division", "skill": 0.55},
+              {"name": "Grigory Kondrashev", "leads": "18th Rifle Division", "skill": 0.4}
+            ],
+            "men": 12318,
+            "tanks": 46,
+            "bases": [[209931, 158330], [204435, 180705]],
+            "shells_a_day": 1500,
+            "goals": [[126752, 186884]]
+          }
+        },
+        {
+          "name": "12th Division",
+          "general": {"name": "Lauri Tiainen", "leads": "12th Division", "skill": 0.7},
+          "regiments": ["Infantry Regiment 34", "Infantry Regiment 35", "Infantry Regiment 36"],
+          "battalions": 9,
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}],
+          "rear": 270,
+          "headquarters": [184939, 221191],
+          "main_line": {"corners": [[186500, 212500], [189500, 217000], [190300, 221000], [191000, 225000], [191000, 229000]]},
+          "tank_guns": 12,
+          "shells_a_day": 1200,
+          "points": [
+            {"name": "Naistenjärvi", "place": [229418, 251371], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Suojärvi", "place": [214986, 229130], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Piitsjoki", "place": [201627, 223504], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Kollaa", "place": [189840, 220962], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Loimola", "place": [181974, 216946], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Roikonkoski", "place": [172199, 210634], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Jänisjärvi", "place": [140177, 207202], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Matkaselkä", "place": [119205, 216867], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Suojärvi", "place": [237070, 222630], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "covering": {
+            "name": "Group Suojärvi",
+            "companies": 6,
+            "lines": [
+              [[222000, 221000], [223000, 230000], [224000, 238000]],
+              [[210000, 222000], [212500, 228000], [209000, 233000]],
+              [[201000, 217000], [201500, 223000], [202000, 229000]]
+            ],
+            "home": [[185500, 214000], [187000, 226000]]
+          },
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 270,
+              "headquarters": [164232, 215254],
+              "corners": [[172500, 206000], [173500, 212000], [172500, 219000], [173500, 227000]],
+              "majors": ["Roikonkoski"]
+            },
+            {
+              "line": "Rear",
+              "rear": 270,
+              "headquarters": [126934, 218211],
+              "corners": [[136000, 203000], [131500, 212000], [132000, 221000], [130000, 230000]],
+              "majors": ["Matkaselkä"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Mikhail Evstigneyev", "leads": "56th Rifle Division", "skill": 0.55},
+            "divisions": [],
+            "men": 7002,
+            "tanks": 35,
+            "bases": [[237070, 222630]],
+            "shells_a_day": 500,
+            "goals": [[119205, 216867]]
+          }
+        },
+        {
+          "name": "Detachment Räsänen",
+          "general": {"name": "Veikko Räsänen", "leads": "Detachment Räsänen", "skill": 0.4},
+          "regiments": ["Detachment Räsänen"],
+          "battalions": 3,
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}],
+          "rear": 285,
+          "headquarters": [162183, 251988],
+          "main_line": {"corners": [[166500, 245500], [167800, 250500], [168500, 255000]]},
+          "tank_guns": 2,
+          "shells_a_day": 200,
+          "points": [
+            {"name": "Vegarus", "place": [200489, 252504], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Ägläjärvi", "place": [183916, 251821], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Tolvajärvi", "place": [167239, 250472], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Korpiselkä", "place": [143905, 257362], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Värtsilä", "place": [123395, 241801], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Vegarus", "place": [237209, 253641], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "covering": {
+            "name": "Group Ägläjärvi",
+            "companies": 3,
+            "lines": [[[199000, 248000], [199500, 256000]], [[186000, 248000], [187000, 255500]]],
+            "home": [[164500, 248000], [164500, 253000]]
+          },
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 275,
+              "headquarters": [139235, 257302],
+              "corners": [[144500, 250000], [145500, 257000], [146000, 264000]],
+              "majors": ["Korpiselkä"]
+            },
+            {
+              "line": "Rear",
+              "rear": 275,
+              "headquarters": [120898, 243537],
+              "corners": [[126500, 235000], [127000, 243000], [127500, 251000]],
+              "majors": ["Värtsilä"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Roman Panin", "leads": "1st Rifle Corps", "skill": 0.4},
+            "divisions": [{"name": "Nikolai Belyaev", "leads": "139th Rifle Division", "skill": 0.4}],
+            "men": 6690,
+            "tanks": 35,
+            "bases": [[237209, 253641]],
+            "shells_a_day": 500,
+            "goals": [[123395, 241801]]
+          }
+        },
+        {
+          "name": "Separate Battalion 11",
+          "general": {"name": "Vilho Nikoskelainen", "leads": "Separate Battalion 11", "skill": 0.4},
+          "regiments": ["Separate Battalion 11"],
+          "battalions": 1,
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}],
+          "rear": 255,
+          "headquarters": [148411, 287062],
+          "main_line": {"corners": [[153500, 286000], [154300, 289000], [153500, 291500]]},
+          "tank_guns": 1,
+          "shells_a_day": 100,
+          "points": [
+            {"name": "Kuolismaa", "place": [177403, 299625], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Möhkö", "place": [158537, 290349], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Oinassalmi", "place": [153814, 288686], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Ilomantsi", "place": [140518, 294281], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Tuupovaara", "place": [123814, 274987], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Kuolismaa", "place": [186586, 298349], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 255,
+              "headquarters": [139444, 293572],
+              "corners": [[143000, 286000], [143500, 294000], [141000, 302000]],
+              "majors": ["Ilomantsi"]
+            },
+            {
+              "line": "Rear",
+              "rear": 235,
+              "headquarters": [124001, 273809],
+              "corners": [[126000, 270000], [129000, 277000], [128000, 285000]],
+              "majors": ["Tuupovaara"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Pyotr Aleksandrov", "leads": "155th Rifle Division", "skill": 0.4},
+            "divisions": [],
+            "men": 7002,
+            "tanks": 14,
+            "bases": [[186586, 298349]],
+            "shells_a_day": 500,
+            "goals": [[140518, 294281], [123814, 274987]]
+          }
+        }
+      ],
+      "later": [
+        {
+          "name": "Infantry Regiment 16",
+          "arrives": {"from": "1939-12-07", "at": [143211, 257895]},
+          "general": {"name": "Aaro Pajari", "leads": "Infantry Regiment 16", "skill": 0.4},
+          "regiments": ["Infantry Regiment 16"],
+          "battalions": 3,
+          "above": [{"name": "Paavo Talvela", "leads": "Group Talvela", "skill": 0.4}],
+          "rear": 285,
+          "headquarters": [159708, 253162],
+          "main_line": {"corners": [[163500, 244000], [163500, 250000], [164500, 256000]]},
+          "tank_guns": 2,
+          "shells_a_day": 400,
+          "points": [
+            {"name": "Ristisalmi", "place": [163382, 251766], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Korpiselkä church", "place": [143211, 257895], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Värtsilä ironworks", "place": [122515, 242180], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 275,
+              "headquarters": [139235, 257302],
+              "corners": [[144500, 250000], [145500, 257000], [146000, 264000]],
+              "majors": ["Korpiselkä church"]
+            },
+            {
+              "line": "Rear",
+              "rear": 275,
+              "headquarters": [120898, 243537],
+              "corners": [[126500, 235000], [127000, 243000], [127500, 251000]],
+              "majors": ["Värtsilä ironworks"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[237209, 253641]], "shells_a_day": 0, "goals": []}
+        },
+        {
+          "name": "Detachment Ekholm",
+          "arrives": {"from": "1939-12-08", "at": [139876, 293925]},
+          "general": {"name": "Per Ekholm", "leads": "Detachment Ekholm", "skill": 0.4},
+          "regiments": ["Detachment Ekholm"],
+          "battalions": 3,
+          "above": [{"name": "Paavo Talvela", "leads": "Group Talvela", "skill": 0.4}],
+          "rear": 250,
+          "headquarters": [139065, 298140],
+          "main_line": {"corners": [[146000, 297000], [145000, 301000], [144500, 305500]]},
+          "tank_guns": 1,
+          "shells_a_day": 200,
+          "points": [
+            {"name": "Kallioniemi", "place": [143714, 304330], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Ilomantsi church", "place": [139876, 293925], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Tuupovaara church", "place": [123062, 275052], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 255,
+              "headquarters": [139444, 293572],
+              "corners": [[143000, 286000], [143500, 294000], [141000, 302000]],
+              "majors": ["Ilomantsi church"]
+            },
+            {
+              "line": "Rear",
+              "rear": 235,
+              "headquarters": [124001, 273809],
+              "corners": [[126000, 270000], [129000, 277000], [128000, 285000]],
+              "majors": ["Tuupovaara church"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[186586, 298349]], "shells_a_day": 0, "goals": []}
+        }
+      ]
+    },
+    {
+      "soviet_army": {"name": "Mikhail Dukhanov", "leads": "9th Army", "skill": 0.4},
+      "divisions": [
+        {
+          "name": "Separate Battalion 15",
+          "general": {"name": "Leo Kyander", "leads": "Separate Battalion 15", "skill": 0.4},
+          "regiments": ["Separate Battalion 15"],
+          "battalions": 1,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 225,
+          "headquarters": [35224, 531945],
+          "main_line": {"corners": [[34000, 535000], [39500, 536500], [45000, 534000]]},
+          "tank_guns": 0,
+          "shells_a_day": 0,
+          "points": [
+            {"name": "Raate", "place": [72573, 530748], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Haukila", "place": [55541, 537950], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Juntusranta", "place": [63749, 576374], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Palovaara", "place": [45135, 556321], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Suomussalmi", "place": [37356, 539002], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Hyrynsalmi", "place": [17141, 516063], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Raate", "place": [83605, 532508], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"},
+            {"name": "The road to Juntusranta", "place": [78524, 581844], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 250,
+              "headquarters": [17511, 513388],
+              "corners": [[22500, 508000], [23500, 515000], [22000, 523000]],
+              "majors": ["Hyrynsalmi"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Ivan Dashichev", "leads": "47th Rifle Corps", "skill": 0.4},
+            "divisions": [{"name": "Andrei Zelentsov", "leads": "163rd Rifle Division", "skill": 0.4}],
+            "men": 5725,
+            "tanks": 35,
+            "bases": [[83605, 532508], [78524, 581844]],
+            "shells_a_day": 500,
+            "goals": [[37356, 539002], [17141, 516063]]
+          }
+        },
+        {
+          "name": "Separate Battalion 14",
+          "general": {"name": "Frans Ilomäki", "leads": "Separate Battalion 14", "skill": 0.4},
+          "regiments": ["Separate Battalion 14"],
+          "battalions": 1,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 260,
+          "headquarters": [68896, 444051],
+          "main_line": {"corners": [[72500, 440000], [75500, 446000], [75500, 451000]]},
+          "tank_guns": 0,
+          "shells_a_day": 0,
+          "points": [
+            {"name": "Saunajärvi", "place": [88729, 432535], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Hotakka", "place": [87334, 452230], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Tyrävaara", "place": [74693, 449392], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Kuhmo", "place": [66084, 454478], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
+            {"name": "The road to Kajaani", "place": [50023, 448715], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Kiekinkoski", "place": [114591, 448890], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 265,
+              "headquarters": [55522, 448455],
+              "corners": [[59000, 442000], [61500, 449000], [61000, 456000]],
+              "majors": ["The road to Kajaani"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Nikolai Gusevsky", "leads": "54th Rifle Division", "skill": 0.55},
+            "divisions": [],
+            "men": 5874,
+            "tanks": 35,
+            "bases": [[114591, 448890]],
+            "shells_a_day": 500,
+            "goals": [[66084, 454478], [50023, 448715]]
+          }
+        },
+        {
+          "name": "Detachment Roininen",
+          "general": {"name": "Vilho Roininen", "leads": "Detachment Roininen", "skill": 0.4},
+          "regiments": ["Detachment Roininen"],
+          "battalions": 1,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 260,
+          "headquarters": [25740, 755611],
+          "main_line": {"corners": [[31500, 753000], [32000, 757000], [31500, 761000]]},
+          "tank_guns": 0,
+          "shells_a_day": 0,
+          "points": [
+            {"name": "Kuolajärvi", "place": [54610, 772431], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Salla", "place": [28962, 756387], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Kursu", "place": [5902, 748879], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Joutsijärvi", "place": [-1477, 740516], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Kemijärvi", "place": [-25294, 743976], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Kuolajärvi", "place": [85254, 768058], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 260,
+              "headquarters": [-5318, 739749],
+              "corners": [[1000, 735500], [1000, 740000], [500, 746000]],
+              "majors": ["Joutsijärvi"]
+            },
+            {
+              "line": "Rear",
+              "rear": 265,
+              "headquarters": [-25535, 744026],
+              "corners": [[-17000, 739000], [-19500, 745000], [-21000, 751000]],
+              "majors": ["Kemijärvi"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Maxim Shmyrov", "leads": "Special Rifle Corps", "skill": 0.4},
+            "divisions": [{"name": "Pyotr Shevchenko", "leads": "122nd Rifle Division", "skill": 0.55}],
+            "men": 6340,
+            "tanks": 35,
+            "bases": [[85254, 768058]],
+            "shells_a_day": 500,
+            "goals": [[-25294, 743976]]
+          }
+        }
+      ],
+      "later": [
+        {
+          "name": "Brigade Vuokko",
+          "arrives": {"from": "1939-12-06", "at": [65528, 453823]},
+          "general": {"name": "Aksel Vuokko", "leads": "Brigade Vuokko", "skill": 0.4},
+          "regiments": ["Infantry Regiment 25"],
+          "battalions": 3,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 255,
+          "headquarters": [63227, 440277],
+          "main_line": {"corners": [[69500, 436000], [70500, 440000], [71500, 444500]]},
+          "tank_guns": 1,
+          "shells_a_day": 0,
+          "points": [
+            {"name": "Rastinkylä", "place": [72400, 437321], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Kuhmo church", "place": [65528, 453823], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Katerma", "place": [44018, 449780], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 265,
+              "headquarters": [52449, 438437],
+              "corners": [[57500, 435000], [58500, 440000], [59000, 442000]],
+              "majors": ["Katerma"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[114591, 448890]], "shells_a_day": 0, "goals": []}
+        },
+        {
+          "name": "9th Division",
+          "arrives": {"from": "1939-12-08", "at": [16064, 514607]},
+          "general": {"name": "Hjalmar Siilasvuo", "leads": "9th Division", "skill": 0.7},
+          "regiments": ["Infantry Regiment 27"],
+          "battalions": 3,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 225,
+          "headquarters": [28315, 526038],
+          "main_line": {"corners": [[27000, 527500], [33000, 530500], [39000, 529000]]},
+          "tank_guns": 2,
+          "shells_a_day": 0,
+          "points": [
+            {"name": "Haukiperä", "place": [34793, 532183], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Hyrynsalmi station", "place": [16064, 514607], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 250,
+              "headquarters": [17511, 513388],
+              "corners": [[22500, 508000], [23500, 515000], [22000, 523000]],
+              "majors": ["Hyrynsalmi station"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[83605, 532508]], "shells_a_day": 0, "goals": []}
+        },
+        {
+          "name": "Infantry Regiment 40",
+          "arrives": {"from": "1939-12-16", "at": [-26448, 744489]},
+          "general": {"name": "Armas Perksalo", "leads": "Infantry Regiment 40", "skill": 0.4},
+          "regiments": ["Infantry Regiment 40"],
+          "battalions": 3,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 255,
+          "headquarters": [-22032, 785411],
+          "main_line": {"corners": [[-17000, 783000], [-17500, 788000], [-18000, 793000]]},
+          "tank_guns": 1,
+          "shells_a_day": 0,
+          "points": [
+            {"name": "Saija", "place": [35758, 785216], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Savukoski", "place": [7243, 807680], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Pelkosenniemi", "place": [-20950, 787542], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Kemijärvi station", "place": [-26448, 744489], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Rear",
+              "rear": 265,
+              "headquarters": [-27007, 757136],
+              "corners": [[-21000, 751000], [-21500, 757000], [-20000, 763000]],
+              "majors": ["Kemijärvi station"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[85254, 768058]], "shells_a_day": 0, "goals": []}
+        },
+        {
+          "name": "Infantry Regiment 64",
+          "arrives": {"from": "1939-12-20", "at": [23211, 519080]},
+          "general": {"name": "Frans Fagernäs", "leads": "Infantry Regiment 64", "skill": 0.4},
+          "regiments": ["Infantry Regiment 64"],
+          "battalions": 3,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 215,
+          "headquarters": [40883, 522118],
+          "main_line": {"corners": [[39000, 529000], [46000, 527000], [51000, 525000]]},
+          "tank_guns": 1,
+          "shells_a_day": 200,
+          "points": [
+            {"name": "Karhulanvaara", "place": [51203, 520232], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "The road to Hyrynsalmi", "place": [23211, 519080], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 250,
+              "headquarters": [16478, 502131],
+              "corners": [[24000, 501000], [23000, 505000], [22500, 508000]],
+              "majors": ["The road to Hyrynsalmi"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[83605, 532508]], "shells_a_day": 0, "goals": []}
+        },
+        {
+          "name": "Infantry Regiment 65",
+          "arrives": {"from": "1939-12-22", "at": [17124, 533557]},
+          "general": {"name": "Karl Mandelin", "leads": "Infantry Regiment 65", "skill": 0.4},
+          "regiments": ["Infantry Regiment 65"],
+          "battalions": 3,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 240,
+          "headquarters": [25935, 543086],
+          "main_line": {"corners": [[28000, 542000], [31000, 546000], [32000, 551000]]},
+          "tank_guns": 1,
+          "shells_a_day": 200,
+          "points": [
+            {"name": "Vuokki", "place": [26805, 535779], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
+            {"name": "The road to Puolanka", "place": [17124, 533557], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 250,
+              "headquarters": [18316, 525653],
+              "corners": [[22000, 523000], [22500, 528000], [22000, 534000]],
+              "majors": ["The road to Puolanka"]
+            }
+          ],
+          "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[78524, 581844]], "shells_a_day": 0, "goals": []}
+        }
+      ]
+    },
+    {
+      "soviet_army": {"name": "Valerian Frolov", "leads": "14th Army", "skill": 0.4},
+      "divisions": [
+        {
+          "name": "Detachment Pennanen",
+          "general": {"name": "Antti Pennanen", "leads": "Detachment Pennanen", "skill": 0.4},
+          "regiments": ["Detachment Pennanen"],
+          "battalions": 1,
+          "above": [{"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4}],
+          "rear": 240,
+          "headquarters": [125763, 1043182],
+          "main_line": {"corners": [[130500, 1040000], [132000, 1044000], [131500, 1048000]]},
+          "tank_guns": 0,
+          "shells_a_day": 100,
+          "points": [
+            {"name": "Liinahamari", "place": [137439, 1069117], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Petsamo", "place": [133244, 1059448], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Luostari", "place": [129304, 1042824], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
+            {"name": "Salmijärvi", "place": [90752, 1046932], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Nautsi", "place": [46879, 997862], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Ivalo", "place": [30508, 991010], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "The road to Titovka", "place": [148100, 1049422], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"},
+            {"name": "The road to Petsamo", "place": [157669, 1071120], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
+          ],
+          "further_back": [
+            {
+              "line": "Intermediate",
+              "rear": 235,
+              "headquarters": [81318, 1038995],
+              "corners": [[85000, 1037000], [87000, 1040000], [87000, 1044000]],
+              "majors": ["Salmijärvi"]
+            },
+            {
+              "line": "Rear",
+              "rear": 215,
+              "headquarters": [46530, 997748],
+              "corners": [[45000, 1004000], [49500, 1003000], [53000, 1000000]],
+              "majors": ["Nautsi"]
+            }
+          ],
+          "soviets": {
+            "commander": {"name": "Vladimir Shcherbakov", "leads": "104th Mountain Rifle Division", "skill": 0.4},
+            "divisions": [{"name": "Nikolai Nikishin", "leads": "52nd Rifle Division", "skill": 0.55}],
+            "men": 12272,
+            "tanks": 70,
+            "bases": [[148100, 1049422], [157669, 1071120]],
+            "shells_a_day": 1000,
+            "goals": [[133244, 1059448], [90752, 1046932], [46879, 997862]]
+          }
+        }
+      ],
+      "later": []
+    }
+  ]
+}

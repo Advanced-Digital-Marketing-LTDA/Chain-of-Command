@@ -30,7 +30,7 @@ fn side() -> impl Strategy<Value = Side> {
 
 /// The pilot's sector, or any part of the Isthmus.
 fn land() -> impl Strategy<Value = Land> {
-    prop_oneof![Just(Land::summa()), select(Land::isthmus())]
+    prop_oneof![Just(Land::summa()), select(Land::on_the_first_day())]
 }
 
 /// A sector without any Soviets.
@@ -443,7 +443,7 @@ proptest! {
     /// All trucks that leave a depot together get home as if each had looked for the way alone.
     #[test]
     fn trucks_that_leave_together_all_find_the_way_home(
-        land in select(Land::isthmus()), side in side(), to: Index, has_wrecks: bool,
+        land in select(Land::on_the_first_day()), side in side(), to: Index, has_wrecks: bool,
     ) {
         let mut sector = quiet(land, 1);
         let held = sector.convoys.held_by(side, &sector.holders);

@@ -1315,7 +1315,7 @@ mod tests {
 
     impl Headquarters {
         fn without_a_corps(seed: u64) -> Self {
-            let lands = Land::isthmus();
+            let lands = Land::on_the_first_day();
             let all = lands.iter().zip(0..);
             Self {
                 sectors: all.map(|(land, it)| Sector::at(*land, seed ^ it)).collect(),

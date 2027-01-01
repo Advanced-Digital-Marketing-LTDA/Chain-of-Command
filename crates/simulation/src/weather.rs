@@ -739,7 +739,7 @@ pub(crate) mod tests {
     }
 
     fn a_land() -> impl Strategy<Value = Land> {
-        any::<u64>().prop_map(|seed| Land::isthmus()[0].in_the_winter_of(seed))
+        any::<u64>().prop_map(|seed| Land::on_the_first_day()[0].in_the_winter_of(seed))
     }
 
     /// At any time in two years.

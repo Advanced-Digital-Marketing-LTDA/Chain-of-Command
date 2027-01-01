@@ -735,7 +735,7 @@ mod tests {
         fn the_whole_division_goes_where_it_is_told_to(
             division in 0usize..6, held in 0usize..4, other in 0usize..4, seed in 0u64..9,
         ) {
-            let lines = Land::isthmus()[division].lines();
+            let lines = Land::on_the_first_day()[division].lines();
             let (held, other) = (lines[held % lines.len()], lines[other % lines.len()]);
             let sector = &mut Sector::at(held, seed);
             let mut general = good_general(sector);
@@ -761,7 +761,7 @@ mod tests {
             division in 0usize..6, seed in 0u64..9, men in 0usize..900, more in 0usize..900,
         ) {
             let attackers = |men: usize| {
-                let sector = &mut Sector::at(Land::isthmus()[division], seed);
+                let sector = &mut Sector::at(Land::on_the_first_day()[division], seed);
                 let mut general = good_general(sector);
                 let place = sector.land.points[0].place;
                 general.seen = vec![Sighting { at: place, men, tanks: 0, seen_at: 0 }];
@@ -986,7 +986,7 @@ mod tests {
         fn a_company_goes_for_the_closest_supplies_of_the_enemy(
             seed: u64, land in any::<prop::sample::Index>(), is_alone: bool,
         ) {
-            let lands = Land::isthmus();
+            let lands = Land::on_the_first_day();
             let mut sector = Sector::at(lands[land.index(lands.len())], seed);
             if is_alone {
                 sector.roll.above.clear();

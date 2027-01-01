@@ -694,7 +694,7 @@ mod tests {
         fn deep_snow_hinders_tanks_less_than_men_and_little_snow_helps_them_less(
             seed: u64, at in on_the_isthmus(), hour in 0..100 * 24_u64, closes_in: bool,
         ) {
-            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
             let (now, weather) = (hour * HOUR, land.weather(at, hour * HOUR));
             let ahead = Point { north: at.north + 1_000.0, ..at };
             let goes = |men: usize, tanks: usize, faster: f32| {
@@ -724,7 +724,7 @@ mod tests {
         fn a_group_only_goes_over_ice_that_bears_all_of_it(
             seed: u64, at in on_the_water(), aside in aside(), tanks in 0..3_usize, day in 0..100_u64,
         ) {
-            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
             let needs = if tanks > 0 { Ice::Tanks } else { Ice::Men };
             let shore = land.ground.shore(at, Frozen::OPEN);
             let mut group = Group::arriving(land, 50, tanks, shore);

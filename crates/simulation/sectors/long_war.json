@@ -1,14 +1,17 @@
 {
   "notes": [
-    "What changed on which day of the war on the Isthmus after 30 November 1939. The sources are in docs/long-war.md and docs/real-forces.md.",
-    "Everyone and everything that was there on the first day is in isthmus.json.",
+    "What changed on which day of the war after 30 November 1939. The sources are in docs/long-war.md and docs/real-forces.md.",
+    "Everyone and everything that was there on the first day is in isthmus.json and border.json.",
     "Riflemen of a Soviet division: nine battalions of 778 men, in proportion to how full its rolls were."
   ],
   "finnish_posts": {
     "Army of the Isthmus": [{"from": "1940-02-19", "name": "Erik Heinrichs", "skill": 0.4}],
     "I Corps": [{"from": "1940-02-19", "name": "Taavetti Laatikainen", "skill": 0.55}],
     "II Corps": [{"from": "1939-11-30", "name": "Harald Öhquist", "skill": 0.4}],
-    "III Corps": [{"from": "1940-02-19", "name": "Paavo Talvela", "skill": 0.4}]
+    "III Corps": [{"from": "1940-02-19", "name": "Paavo Talvela", "skill": 0.4}],
+    "IV Corps": [{"from": "1939-12-04", "name": "Woldemar Hägglund", "skill": 0.4}],
+    "Group Talvela": [{"from": "1939-12-05", "name": "Paavo Talvela", "skill": 0.4}],
+    "Lapland Group": [{"from": "1939-12-13", "name": "Kurt Wallenius", "skill": 0.4}, {"from": "1940-02-22", "name": "Ernst Linder", "skill": 0.4}]
   },
   "divisions": {
     "4th Division": {"generals": [{"from": "1939-12-06", "name": "Auno Kaila", "skill": 0.4}, {"from": "1940-03-01", "name": "Johan Arajuuri", "skill": 0.7}]},
@@ -33,7 +36,15 @@
       "renamed": {"from": "1940-01-01", "name": "3rd Division", "regiments": ["Infantry Regiment 7", "Infantry Regiment 8", "Infantry Regiment 9"]}
     },
     "21st Division": {},
-    "23rd Division": {"generals": [{"from": "1940-02-27", "name": "Woldemar Oinonen", "skill": 0.7}]}
+    "23rd Division": {"generals": [{"from": "1940-02-27", "name": "Woldemar Oinonen", "skill": 0.7}]},
+    "13th Division": {},
+    "12th Division": {"generals": [{"from": "1940-02-02", "name": "Antero Svensson", "skill": 0.4}]},
+    "Detachment R\u00e4s\u00e4nen": {"under": [{"from": "1939-12-06", "posts": ["Group Talvela"]}]},
+    "Separate Battalion 11": {"under": [{"from": "1939-12-06", "posts": ["Group Talvela"]}]},
+    "Separate Battalion 15": {"generals": [{"from": "1939-12-07", "name": "Martti Harola", "skill": 0.4}, {"from": "1939-12-12", "name": "Veikko Karhunen", "skill": 0.4}]},
+    "Detachment Roininen": {"under": [{"from": "1939-12-13", "posts": ["Lapland Group"]}]},
+    "Detachment Pennanen": {"under": [{"from": "1939-12-13", "posts": ["Lapland Group"]}]},
+    "Infantry Regiment 40": {}
   },
   "invented_officers": [
     "Toivo Lahtela",
@@ -59,15 +70,37 @@
     "150th Rifle Division": [{"from": "1940-02-16", "name": "Alexander Pastrevich", "skill": 0.4}],
     "4th Rifle Division": [{"from": "1940-01-25", "name": "Ivan Muzychenko", "skill": 0.55}],
     "113th Rifle Division": [{"from": "1940-02-11", "name": "Khristofor Alaverdov", "skill": 0.4}],
-    "80th Rifle Division": [{"from": "1940-02-22", "name": "Vasily Prokhorov", "skill": 0.4}]
+    "80th Rifle Division": [{"from": "1940-02-22", "name": "Vasily Prokhorov", "skill": 0.4}],
+    "8th Army": [{"from": "1940-01-03", "name": "Grigory Shtern", "skill": 0.55}],
+    "9th Army": [{"from": "1939-12-22", "name": "Vasily Chuikov", "skill": 0.55}],
+    "15th Army": [{"from": "1940-02-12", "name": "Mikhail Kovalev", "skill": 0.55}, {"from": "1940-02-25", "name": "Vladimir Kurdyumov", "skill": 0.4}]
   },
   "soviet_sectors": [
     {"from": "1939-12-15", "against": ["4th Division"], "commander": "10th Rifle Corps"},
     {"from": "1939-12-26", "against": ["11th Division", "8th Division", "10th Division"], "above": ["13th Army"]},
     {"from": "1940-01-07", "against": ["4th Division", "5th Division"], "above": ["7th Army", "Northwestern Front"]},
-    {"from": "1940-01-07", "against": ["11th Division", "8th Division", "10th Division"], "above": ["13th Army", "Northwestern Front"]}
+    {"from": "1940-01-07", "against": ["11th Division", "8th Division", "10th Division"], "above": ["13th Army", "Northwestern Front"]},
+    {"from": "1940-02-12", "against": ["13th Division"], "above": ["15th Army"]}
   ],
   "soviet_arrivals": [
+    {
+      "from": "1939-12-09",
+      "against": "Separate Battalion 15",
+      "leads": "44th Rifle Division",
+      "name": "Alexei Vinogradov",
+      "skill": 0.4,
+      "men": 6802,
+      "tanks": 35
+    },
+    {
+      "from": "1939-12-12",
+      "against": "13th Division",
+      "leads": "34th Light Tank Brigade",
+      "name": "Stepan Kondratyev",
+      "skill": 0.4,
+      "men": 778,
+      "tanks": 181
+    },
     {
       "from": "1939-12-13",
       "against": "11th Division",
@@ -78,6 +111,15 @@
       "tanks": 35
     },
     {
+      "from": "1939-12-14",
+      "against": "Detachment Räsänen",
+      "leads": "75th Rifle Division",
+      "name": "Alexander Stepanov",
+      "skill": 0.7,
+      "men": 6314,
+      "tanks": 54
+    },
+    {
       "from": "1939-12-16",
       "against": "8th Division",
       "leads": "4th Rifle Division",
@@ -86,7 +128,15 @@
       "men": 5494,
       "tanks": 35
     },
-    {"from": "1939-12-16", "against": "5th Division", "leads": "100th Rifle Division", "name": "Arkady Yermakov", "skill": 0.4, "men": 6155, "tanks": 35},
+    {
+      "from": "1939-12-16",
+      "against": "5th Division",
+      "leads": "100th Rifle Division",
+      "name": "Arkady Yermakov",
+      "skill": 0.4,
+      "men": 6155,
+      "tanks": 35
+    },
     {
       "from": "1939-12-24",
       "against": "4th Division",
@@ -96,9 +146,61 @@
       "men": 4903,
       "tanks": 35
     },
-    {"from": "1940-01-06", "against": "11th Division", "leads": "50th Rifle Division", "name": "Stepan Eremin", "skill": 0.55, "men": 6911, "tanks": 35},
-    {"from": "1940-01-08", "against": "5th Division", "leads": "80th Rifle Division", "name": "Semyon Monakhov", "skill": 0.4, "men": 3783, "tanks": 35},
+    {
+      "from": "1939-12-25",
+      "against": "12th Division",
+      "leads": "164th Rifle Division",
+      "name": "Sergei Denisov",
+      "skill": 0.4,
+      "men": 3783,
+      "tanks": 25
+    },
+    {
+      "from": "1939-12-26",
+      "against": "Detachment Roininen",
+      "leads": "88th Rifle Division",
+      "name": "Pavel Yegorov",
+      "skill": 0.55,
+      "men": 7002,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-06",
+      "against": "11th Division",
+      "leads": "50th Rifle Division",
+      "name": "Stepan Eremin",
+      "skill": 0.55,
+      "men": 6911,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-08",
+      "against": "5th Division",
+      "leads": "80th Rifle Division",
+      "name": "Semyon Monakhov",
+      "skill": 0.4,
+      "men": 3783,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-09",
+      "against": "13th Division",
+      "leads": "60th Rifle Division",
+      "name": "Markis Salikhov",
+      "skill": 0.4,
+      "men": 4814,
+      "tanks": 35
+    },
     {"from": "1940-01-11", "against": "5th Division", "leads": "7th Rifle Division", "name": "Sergei Verzin", "skill": 0.4, "men": 4824, "tanks": 35},
+    {
+      "from": "1940-01-12",
+      "against": "13th Division",
+      "leads": "11th Rifle Division",
+      "name": "Pyotr Borisov",
+      "skill": 0.4,
+      "men": 5436,
+      "tanks": 46
+    },
     {"from": "1940-01-13", "against": "11th Division", "leads": "8th Rifle Division", "name": "R. N. Rubtsov", "skill": 0.4, "men": 4644, "tanks": 35},
     {
       "from": "1940-01-14",
@@ -107,6 +209,15 @@
       "name": "Semyon Kondrusev",
       "skill": 0.55,
       "men": 7002,
+      "tanks": 35
+    },
+    {
+      "from": "1940-01-16",
+      "against": "13th Division",
+      "leads": "25th Motor Cavalry Division",
+      "name": "Nikolai Dedaev",
+      "skill": 0.4,
+      "men": 2768,
       "tanks": 35
     },
     {
@@ -145,7 +256,24 @@
       "men": 3914,
       "tanks": 35
     },
-    {"from": "1940-01-25", "against": "5th Division", "leads": "95th Rifle Division", "name": "Daniil Yegorov", "skill": 0.4, "men": 3133, "tanks": 35},
+    {
+      "from": "1940-01-24",
+      "against": "13th Division",
+      "leads": "72nd Rifle Division",
+      "name": "Viktor Vizzhilin",
+      "skill": 0.4,
+      "men": 4303,
+      "tanks": 31
+    },
+    {
+      "from": "1940-01-25",
+      "against": "5th Division",
+      "leads": "95th Rifle Division",
+      "name": "Daniil Yegorov",
+      "skill": 0.4,
+      "men": 3133,
+      "tanks": 35
+    },
     {
       "from": "1940-01-25",
       "against": "4th Division",
@@ -173,11 +301,62 @@
       "men": 7001,
       "tanks": 35
     },
-    {"from": "1940-02-01", "against": "4th Division", "leads": "42nd Rifle Division", "name": "Ivan Lazarenko", "skill": 0.4, "men": 5303, "tanks": 35}
+    {
+      "from": "1940-02-01",
+      "against": "4th Division",
+      "leads": "42nd Rifle Division",
+      "name": "Ivan Lazarenko",
+      "skill": 0.4,
+      "men": 5303,
+      "tanks": 35
+    },
+    {
+      "from": "1940-02-01",
+      "against": "13th Division",
+      "leads": "37th Motor Rifle Division",
+      "name": "Vladimir Borisov",
+      "skill": 0.4,
+      "men": 5427,
+      "tanks": 2
+    },
+    {
+      "from": "1940-02-08",
+      "against": "12th Division",
+      "leads": "24th Motor Cavalry Division",
+      "name": "Pyotr Akhlyustin",
+      "skill": 0.55,
+      "men": 3212,
+      "tanks": 64
+    },
+    {
+      "from": "1940-02-14",
+      "against": "12th Division",
+      "leads": "128th Motor Rifle Division",
+      "name": "Alexander Zotov",
+      "skill": 0.4,
+      "men": 5982,
+      "tanks": 35
+    },
+    {
+      "from": "1940-03-02",
+      "against": "12th Division",
+      "leads": "87th Rifle Division",
+      "name": "Filipp Matykin",
+      "skill": 0.55,
+      "men": 6603,
+      "tanks": 79
+    }
   ],
   "replacements": {
-    "finns": [{"from": "1939-11-30", "men": 320}, {"from": "1940-01-16", "men": 175}, {"from": "1940-02-01", "men": 333}],
-    "soviets": {"7th Army": [{"from": "1939-12-17", "men": 1261}], "13th Army": [{"from": "1939-12-26", "men": 722}]}
+    "finns": [{"from": "1939-11-30", "men": 445}, {"from": "1940-01-16", "men": 243}, {"from": "1940-02-01", "men": 463}],
+    "soviets": {
+      "7th Army": [{"from": "1939-12-17", "men": 1261}],
+      "13th Army": [{"from": "1939-12-26", "men": 722}],
+      "8th Army": [{"from": "1939-12-17", "men": 770}],
+      "9th Army": [{"from": "1939-12-17", "men": 470}],
+      "14th Army": [{"from": "1939-12-17", "men": 285}],
+      "15th Army": [{"from": "1940-02-12", "men": 590}]
+    }
   },
   "finnish_tanks": [{"from": "1940-02-25", "with": "5th Division", "at": "Honkaniemi station", "tanks": 13}],
   "forts": [

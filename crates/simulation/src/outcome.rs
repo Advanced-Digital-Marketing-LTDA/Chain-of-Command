@@ -237,7 +237,7 @@ mod tests {
         Front::of_many(
             seed,
             Post::BranchGeneral,
-            &Land::isthmus()[..DIVISIONS],
+            &Land::on_the_first_day()[..DIVISIONS],
             own,
         )
     }
@@ -316,7 +316,7 @@ mod tests {
         }
 
         #[test]
-        fn what_belongs_to_a_side_is_in_its_country(land in prop::sample::select(Land::isthmus())) {
+        fn what_belongs_to_a_side_is_in_its_country(land in prop::sample::select(Land::on_the_first_day())) {
             for point in &land.setting().points {
                 let is_there = Isthmus::get().is_in_finland(point.place.into());
                 prop_assert_eq!(is_there, point.belongs_to == Side::Finns);
@@ -349,11 +349,11 @@ mod tests {
         /// only the Finns have bridges over open water.
         #[test]
         fn soviets_and_finns_can_get_to_every_place_in_the_city(
-            land in prop::sample::select(Land::isthmus()), from in any::<prop::sample::Index>(),
+            land in prop::sample::select(Land::on_the_first_day()), from in any::<prop::sample::Index>(),
             base in any::<prop::sample::Index>(), ice in any_frozen(),
         ) {
             let ground = &land.ground;
-            let all_points = || Land::isthmus().iter().flat_map(|land| &land.setting().points);
+            let all_points = || Land::on_the_first_day().iter().flat_map(|land| &land.setting().points);
             let theirs: Vec<_> = all_points().filter(|it| it.belongs_to == Side::Soviets).collect();
             let soviets = Point::from(base.get(&theirs).place);
             let finns = Point::from(from.get(&land.setting().points).place);

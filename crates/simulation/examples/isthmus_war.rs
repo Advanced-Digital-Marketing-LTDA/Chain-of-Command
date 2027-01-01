@@ -40,7 +40,7 @@ fn main() {
 
 fn without_a_player(days: u64, seed: u64) {
     let began = Instant::now();
-    let mut front = WholeFront::new(seed, Land::isthmus(), None);
+    let mut front = WholeFront::new(seed, Land::on_the_first_day(), None);
     println!("ready after {:.1} s", began.elapsed().as_secs_f64());
     for day in 1..=days {
         let began = Instant::now();

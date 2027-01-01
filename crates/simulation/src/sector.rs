@@ -3317,7 +3317,7 @@ mod tests {
         fn everyone_gets_off_ice_that_thaws(
             at in on_the_water(), unit in 0..9_usize, index in 0..PLATOONS, tanks in 1..20_usize,
         ) {
-            let land = Land::isthmus()[0];
+            let land = Land::on_the_first_day()[0];
             let mut sector = Sector::at(land, 1);
             let company = sector.is_lent_tanks(tanks, at.into());
             let company = &mut sector.tank_companies[company];
@@ -3661,7 +3661,7 @@ mod tests {
         /// Whoever commands from above for the first time is noted, and nobody who has done so before.
         #[test]
         fn only_those_who_are_new_above_the_general_are_told(division in 0..6_usize, day in 1..105_u64, seed: u64) {
-            let land = Land::isthmus()[division];
+            let land = Land::on_the_first_day()[division];
             let mut sector = Sector::at(land, seed);
             sector.roll = Roll::on(land, Day(day - 1), 0);
             let before = sector.roll.above.clone();
@@ -4474,7 +4474,7 @@ mod tests {
         fn a_general_whom_nobody_above_trusts_is_replaced(
             which in any::<prop::sample::Index>(), seed in 0..9_u64, standing in 0..=100_i32,
         ) {
-            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            let mut sector = Sector::at(*which.get(Land::on_the_first_day()), seed);
             sector.relations.standing = standing;
             sector.end_the_day();
             let verdict = sector.verdict.unwrap();

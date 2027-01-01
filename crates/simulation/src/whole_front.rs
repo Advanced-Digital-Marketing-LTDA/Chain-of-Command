@@ -667,7 +667,7 @@ mod tests {
         /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.
         #[test]
         fn whatever_came_is_there_or_was_used_or_lost(seed: u64, hours in 4..8_u64) {
-            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            let mut front = WholeFront::with(seed, Land::on_the_first_day(), None, Arc::new(Crew::of(4)));
             front.go_on(hours * HOUR);
             for side in [Side::Finns, Side::Soviets] {
                 let books = front.books(side);
