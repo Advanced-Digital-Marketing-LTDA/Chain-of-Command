@@ -167,7 +167,7 @@ func show_war() -> void:
 	var corps := _war.corps()
 	_map.shows_the_corps(corps, _chosen)
 	_flights.show_flights(_war.flights_in_the_air())
-	_desk.count_the_news(Desk.AIR, _air.show_war(corps))
+	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
 	if corps == _shown:
 		return
 	_shown = corps

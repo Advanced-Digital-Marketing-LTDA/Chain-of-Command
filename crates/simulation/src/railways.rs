@@ -1428,7 +1428,8 @@ mod tests {
             seed: u64, section in any::<prop::sample::Index>(), part in 0.1..0.9_f32,
             east in -40.0..40.0_f32, north in -40.0..40.0_f32,
         ) {
-            let (mut rails, _) = front(seed);
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
             let tracks = Network::get().sections.iter().filter(|it| !it.is_road && it.long > 200.0);
             let tracks: Vec<_> = tracks.collect();
             let track = tracks[section.index(tracks.len())];

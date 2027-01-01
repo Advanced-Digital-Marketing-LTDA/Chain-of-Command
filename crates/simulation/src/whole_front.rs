@@ -692,6 +692,8 @@ mod tests {
         #[test]
         fn bombs_cut_railways_when_the_sectors_meet(seed: u64, minute in 1..60_u64, bombers in 1..9_usize) {
             let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            // The stations are chosen when they meet for the first time.
+            front.meet(None);
             let track = change(&front, 0, |sector| sector.convoys.station(Side::Finns).unwrap());
             let now = crate::day::NOON + minute * MEETS_EVERY;
             front.next_meeting = now;

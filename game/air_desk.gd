@@ -59,8 +59,8 @@ func begin(war: WarSession) -> void:
 	_shown = {}
 
 
-## How many requests wait for an answer.
-func show_war(corps: Dictionary) -> int:
+## When each request that waits for an answer was made, the oldest first.
+func show_war(corps: Dictionary) -> Array:
 	var air := _war.corps_air()
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
 	if air != _shown:
@@ -69,7 +69,9 @@ func show_war(corps: Dictionary) -> int:
 		_show_the_flights(air, corps.points)
 		_show_the_fleets(air.fleets)
 		_last.text = WarText.air_order(air.last, corps.points) if air.last else "Nothing today."
-	return air.requests.size()
+	var times: Array = air.requests.map(func(request: Dictionary) -> int: return request.asked_at)
+	times.sort()
+	return times
 
 
 func _show_the_requests(requests: Array, points: Array) -> void:
