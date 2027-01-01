@@ -202,10 +202,23 @@ def choose(every, on_changed_lines, kind, survivors, once_caught, seed):
     if room < 0:
         raise SystemExit(f"{len(chosen)} mutants have to be tested, more than there are machines for.")
     must = [name for name in chosen if key[name] not in survivors]
+    # Each that is known to survive takes the time of another one of the sample as well.
+    room = max(0, room - (len(chosen) - len(must)))
     if kind == "changed":
         room = min(room, MACHINES_FOR_A_SAMPLE * SHARE)
     others = [name for name in candidates if name not in chosen]
     return [*chosen, *random.Random(seed).sample(others, min(room, len(others)))], must
+
+
+def share_out(names, is_slow):
+    """Which machine tests what. A mutant that nothing catches takes as long as all tests together, so no machine
+    gets more of them than it has to, and one that has them gets less of the others."""
+    slow = {name for name in names if is_slow(name)}
+    shares = [[] for _ in range(min(MACHINES, -(-(len(names) + len(slow)) // SHARE)))]
+    for name in sorted(names, key=lambda name: name not in slow):
+        with_room = [share for share in shares if len(share) < SHARE]
+        min(with_room, key=lambda share: len(share) + len(slow.intersection(share))).append(name)
+    return shares
 
 
 def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
@@ -213,13 +226,10 @@ def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
     every = listed([])
     on_changed_lines = listed(["--in-diff", str(folder / "changes.diff")]) if kind == "changed" else every
     names, must = choose(every, on_changed_lines, kind, survivors, once_caught, seed)
-    machines = -(-len(names) // SHARE)
-    # Each mutant that nothing catches takes as long as all tests together, so no machine gets more of them than
-    # it has to.
     key = keys(every)
-    names.sort(key=lambda name: key[name] not in survivors)
+    shares = share_out(names, lambda name: key[name] in survivors)
     save(folder / SHARES, {"kind": kind, "must": must, "is_whole": set(on_changed_lines) <= set(names), "keys": {name: key[name] for name in sorted(names)},
-                           "shares": [names[machine::machines] for machine in range(machines)]})
+                           "shares": shares})
     save(folder / "plan.json", {
         "format": 1, **run, "planned_at": now(), "jobs": {},
         "digests": {"Cargo.lock": hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest()},
@@ -227,8 +237,8 @@ def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
         "breaks": {"ids": names, "min_score": GOAL, "may_be_empty": kind == "changed" and not names},
         "exceptions": [],
     })
-    print(f"This run tests {len(names)} of {len(every)} mutants on {machines} machines. {len(must)} have to be caught.")
-    return machines
+    print(f"This run tests {len(names)} of {len(every)} mutants on {len(shares)} machines. {len(must)} have to be caught.")
+    return len(shares)
 
 
 def only(names):
