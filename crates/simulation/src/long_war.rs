@@ -29,6 +29,8 @@ const RELIEVES_WITHIN: f32 = 60_000.0;
 const AT_THE_LINE: f32 = 3_000.0;
 /// A division fills up at a station that is at least this far behind the front.
 const BEHIND_THE_FRONT: f32 = 8_000.0;
+/// Nobody who is worn out walks further than this to rest, in metres.
+const RESTS_WITHIN: f32 = 60_000.0;
 /// Nobody waits for a relief longer than this.
 const RELIEVED_WITHIN: u64 = 4 * DAY;
 /// A division that fills up gets so many new men for each one that another one gets.
@@ -490,7 +492,9 @@ pub(crate) fn refits_go_on(
                 .any(|it| [it.broken, it.relief].contains(&number))
         };
         let is_left_there = reserves[broken].is_the_players || is_busy(broken);
-        if !sectors[broken].asks_for_relief || is_left_there {
+        // Whoever has nowhere to rest stays at the front.
+        let has_a_camp = || fills_up_at(&*sectors[broken], sectors).is_some();
+        if !sectors[broken].asks_for_relief || is_left_there || !has_a_camp() {
             continue;
         }
         let Some(from) = middle(sectors[broken].companies_at()) else {
@@ -597,13 +601,14 @@ impl Refit {
     }
 }
 
-/// The nearest station of the Finns that is far enough behind the front.
+/// The nearest station of the Finns that is far enough behind the front, if there is one within reach.
 pub(crate) fn fills_up_at(broken: &Sector, sectors: &[&mut Sector]) -> Option<Place> {
     let from = middle(broken.companies_at())?;
     let all = sectors.iter().flat_map(|it| it.stations(Side::Finns));
     let is_behind = |at: &Point| {
         broken.land.is_behind_the_line(*at)
             && broken.land.away_from_the_line(*at) >= BEHIND_THE_FRONT
+            && at.distance(from) <= RESTS_WITHIN
     };
     nearest(from, all.filter(is_behind)).map(Place::from)
 }
@@ -828,6 +833,17 @@ mod tests {
             // The AI leaves the divisions of the player alone.
             let asked = sectors.iter().zip(&players);
             let asked: Vec<bool> = asked.map(|(it, is_theirs)| it.asks_for_relief && it.is_broken() && !is_theirs).collect();
+            // Nor does anyone leave without a camp to go to.
+            let camps: Vec<Option<Place>> = {
+                let mut all = sectors.clone();
+                let all = everyone(&mut all);
+                all.iter().map(|it| fills_up_at(it, &all)).collect()
+            };
+            for (sector, camp) in sectors.iter().zip(&camps) {
+                let from = middle(sector.companies_at()).unwrap();
+                prop_assert!(camp.is_none_or(|it| from.distance(it.into()) <= RESTS_WITHIN));
+            }
+            let asked: Vec<bool> = asked.iter().zip(&camps).map(|(asks, camp)| *asks && camp.is_some()).collect();
             let mut refits = Vec::new();
             // Nobody helps a corps that they aren't in, if the player commands the army.
             let apart: Vec<Reserve> = reserves.iter().enumerate().map(|(number, it)| Reserve {
