@@ -99,8 +99,15 @@ func play() -> void:
 	check(shows([war.supply_report().trucks], game._general._reports), "it counts the trucks")
 	check(shows([war.supply_report().sleds], game._general._reports), "it counts the sleds")
 	_check_who_brings_supplies(game._general._map)
-	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
-	check(war.guns().missions.is_empty(), "the guns have fired")
+	# Its commander trusts the General less since the removal, and may refuse.
+	var refuses := func(report: Dictionary) -> bool: return report.has_arrived and report.read_claim == "refuses"
+	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET) or war.unit_reports(4).any(refuses))
+	await fast_forward_until(func() -> bool: return war.guns().missions.is_empty())
+	var order_to_defend: Dictionary = war.unit_orders(4).filter(func(it: Dictionary) -> bool: return it.task == "defend").back()
+	var passed_on: Array = order_to_defend.passed_on.map(func(officer: Dictionary) -> int: return officer.by)
+	check(passed_on == Array(war.superiors_of(4)), "the commanders of its regiment and its battalion have passed the Order on")
+	await press_key(KEY_5)
+	check(order_to_defend.passed_on.all(func(officer: Dictionary) -> bool: return officer.name in game._general._orders.text), "and the General sees who they are")
 
 	var saved := war.save()
 	game.save_path = "user://test-general.json"
@@ -115,6 +122,7 @@ func play() -> void:
 	check(war.unit_truths().size() == 9, "the truth comes out at the end of the day")
 	var is_told := func(truth: Dictionary) -> bool: return shows([truth.losses, truth.standing], game._day_end)
 	check(war.unit_truths().all(is_told), "the day ends with what has really become of the units")
+	check(war.superiors().all(func(superior: Dictionary) -> bool: return reads("%s, %s" % [superior.name, superior.temperament])), "and with what the commanders of regiments and battalions did")
 	var panel: Control = game._day_end._panel
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "it all fits on the screen")
 	check(is_on_screen("On to 18 December"), "the choices are on the screen")

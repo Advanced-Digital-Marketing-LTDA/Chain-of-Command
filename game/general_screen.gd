@@ -930,7 +930,7 @@ func _order(task: String, place: Vector2i) -> void:
 		Level.REGIMENT:
 			_war.order_regiment(_group(), task, place)
 		Level.BATTALION:
-			_war.orderWarText.battalion(_chosen / WarSession.battalion_size(), task, place)
+			_war.order_battalion(_chosen / WarSession.battalion_size(), task, place)
 		Level.COMPANY:
 			_war.order_unit(_chosen, task, place)
 		Level.PLATOON:
