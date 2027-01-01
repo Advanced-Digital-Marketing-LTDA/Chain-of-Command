@@ -204,7 +204,6 @@ not (
     test(=elsewhere::tests::a_corps_is_led_only_by_its_general) |
     test(=railways::tests::a_cut_road_stops_lorries) |
     test(=railways::tests::a_station_that_is_taken_is_cut_off_and_its_trains_are_lost) |
-    test(=elsewhere::tests::a_corps_fights_on_without_one_of_its_divisions) |
     test(=railways::tests::supplies_come_to_the_closest_station_that_trains_get_to) |
     test(=air::tests::every_request_is_granted_or_refused_for_a_reason) |
     test(=air::tests::the_soviets_fly_by_day_where_there_is_a_war) |
