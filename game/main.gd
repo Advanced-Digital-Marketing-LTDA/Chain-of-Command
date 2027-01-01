@@ -33,6 +33,7 @@ const ALERTS: Dictionary[String, String] = {
 	"order_arrived": "A new Order has arrived.",
 	"directed": "Your division has a new Order from above.",
 	"lost_the_corps": "The General of the Army has removed you from your corps. You are the officer who takes it over, with no Standing of your own.",
+	"lost_the_army": "The Supreme Commander has removed you from your army. You are the officer who takes it over, with no Standing of your own.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press N.",
 	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
 	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
@@ -82,10 +83,11 @@ const LEADERS: Dictionary[String, String] = {
 	"squad_leader": "Squad Leader",
 	"soldier": "soldier",
 }
-const POSTS: Array[String] = ["corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
+const POSTS: Array[String] = ["army_general", "corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
 ## How far a soldier's squad has to be sent before they are told so again, in metres.
 const A_NEW_PLACE := 20
 const TAKEN: Dictionary[String, String] = {
+	"army_general": "You are the General of the Army now. Your Corps Generals command the divisions, as far as they obey you.",
 	"corps_general": "You are the Corps General now. The AI commands your divisions, as far as they obey you.",
 	"general": "You are the %s now. The AI leads your platoon.",
 	"platoon_leader": "You lead your platoon now. The AI commands the sector.",
@@ -181,6 +183,7 @@ var _isthmus: IsthmusView
 @onready var _leader: LeaderScreen = $LeaderScreen
 @onready var _general: GeneralScreen = $GeneralScreen
 @onready var _corps: CorpsScreen = $CorpsScreen
+@onready var _army: ArmyScreen = $ArmyScreen
 @onready var _day_end: DayEnd = $DayEnd
 @onready var _post_choice: PostChoice = $PostChoice
 
@@ -284,13 +287,19 @@ func _announce(alert: String) -> void:
 	if alert == "division_in_trouble":
 		_hud.announce(WarText.corps_troubles(war.corps(), war.unix_time()))
 		return
+	if alert == "corps_in_trouble":
+		_hud.announce(WarText.army_troubles(war.army(), war.unix_time()))
+		return
 	if alert == "army_answered":
 		_hud.announce(WarText.army_answer(war.corps()))
 		return
 	if alert == "directed" and war.is_corps_general():
 		_hud.announce("%s has a new Order for your corps." % war.corps().army.name)
 		return
-	if alert == "lost_the_corps" and not war.reloads():
+	if alert == "directed" and war.is_army_general():
+		_hud.announce("%s has a new Order for your army." % war.army().supreme_commander.name)
+		return
+	if alert in ["lost_the_corps", "lost_the_army"] and not war.reloads():
 		_save_over_this_war()
 	if alert == "trouble_reported":
 		_hud.announce(WarText.troubles(war.troubles()))
@@ -330,8 +339,8 @@ func _hear_who_commands() -> void:
 	var divisions := war.divisions_now()
 	if divisions == _divisions:
 		return
-	# A Corps General learns it from the Reports.
-	var news := "" if war.is_corps_general() else WarText.who_commands_now(_divisions, divisions, war.division(), war.is_general())
+	# Whoever is above the divisions learns it from the Reports.
+	var news := "" if _knows_only_reports() else WarText.who_commands_now(_divisions, divisions, war.division(), war.is_general())
 	_divisions = divisions
 	WarText.begin(war)
 	if war.is_general():
@@ -642,6 +651,9 @@ func _press(key: Key) -> void:
 	if war.is_corps_general():
 		_press_as_corps_general(key)
 		return
+	if war.is_army_general():
+		_press_as_army_general(key)
+		return
 	if war.player_has_fallen() or war.ending() or war.post() == "soldier" and key in LEADERS_KEYS:
 		return
 	match key:
@@ -714,6 +726,20 @@ func _press_as_corps_general(key: Key) -> void:
 			_corps.pick_for(CorpsScreen.WAIT)
 		KEY_ESCAPE:
 			_corps.pick_for("")
+
+
+func _press_as_army_general(key: Key) -> void:
+	match key:
+		KEY_N:
+			_army.show_the_next_tab()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+			_army.press_number(key - KEY_1)
+		KEY_H:
+			_army.pick_for(ArmyScreen.HOLD)
+		KEY_A:
+			_army.pick_for(ArmyScreen.ATTACK)
+		KEY_ESCAPE:
+			_army.pick_for("")
 
 
 func _press_as_general(key: Key) -> void:
@@ -845,6 +871,7 @@ func _choose_post() -> void:
 	_leader.hide()
 	_general.hide()
 	_corps.hide()
+	_army.hide()
 	_hud.show_a_war(false)
 	_hud.show_only_the_clock(false)
 	_post_choice.show()
@@ -852,7 +879,12 @@ func _choose_post() -> void:
 
 ## Whether the player commands from the map, and nobody's eyes.
 func _is_at_headquarters() -> bool:
-	return war.is_general() or war.is_corps_general()
+	return war.is_general() or _knows_only_reports()
+
+
+## Whether the player knows nothing but what the generals under them write.
+func _knows_only_reports() -> bool:
+	return war.is_corps_general() or war.is_army_general()
 
 
 func _begin() -> void:
@@ -873,13 +905,15 @@ func _begin() -> void:
 	_leader.visible = not _is_at_headquarters()
 	_general.visible = war.is_general()
 	_corps.visible = war.is_corps_general()
+	_army.visible = war.is_army_general()
 	_battlefield.visible = not _is_at_headquarters()
-	# A Corps General knows only what the divisions write.
-	_hud.has_a_front(war.sectors() > 1 and not war.is_corps_general())
+	_hud.has_a_front(war.sectors() > 1 and not _knows_only_reports())
 	if war.is_general():
 		_general.begin(war, _battlefield.walk)
 	elif war.is_corps_general():
 		_corps.begin(war, _battlefield.walk)
+	elif war.is_army_general():
+		_army.begin(war, _battlefield.walk)
 	else:
 		_follows = true
 		# A new seat starts where the camera wants to be, without gliding over from the last one.
@@ -1014,6 +1048,10 @@ func _show_war(delta: float) -> void:
 	if war.is_corps_general():
 		_corps.show_war()
 		_hud.place_messages(_corps.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
+		return
+	if war.is_army_general():
+		_army.show_war()
+		_hud.place_messages(_army.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
 	var in_person := _in_first_person()
 	_measure_from_closer(war.player_spot() if in_person or _follows else _looks_at)

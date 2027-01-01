@@ -19,6 +19,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
 - [The ground of the Isthmus](docs/isthmus.md): what it is made from, and how to walk over it
+- [The Army General](docs/army.md): splitting the divisions between the corps, and the main effort
 - [The Corps General](docs/corps.md): commanding whole divisions, and how their generals report, refuse and lie
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [The long war](docs/long-war.md): what changes on the Isthmus from day to day

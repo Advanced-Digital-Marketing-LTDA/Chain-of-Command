@@ -192,7 +192,7 @@ func _check_the_night() -> void:
 	var war: WarSession = game.war
 	await fast_forward_until(func() -> bool: return not war.corps().order.is_empty())
 	await frames(2)
-	check(reads(WarText.for_the_corps(war.corps().order)), "the Order from the army can be read")
+	check(reads(WarText.with_its_reason(war.corps().order)), "the Order from the army can be read")
 	var day := war.unix_time() / 86400
 	await fast_forward_until(func() -> bool: return war.unix_time() / 86400 > day)
 	check(war.ending() == "" and not game.get_node("DayEnd").visible and war.is_corps_general(), "nobody stops the war at midnight")

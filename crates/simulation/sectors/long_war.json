@@ -4,6 +4,7 @@
     "Everyone and everything that was there on the first day is in isthmus.json.",
     "Riflemen of a Soviet division: nine battalions of 778 men, in proportion to how full its rolls were."
   ],
+  "supreme_commander": {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.55},
   "finnish_posts": {
     "Army of the Isthmus": [{"from": "1940-02-19", "name": "Erik Heinrichs", "skill": 0.4}],
     "I Corps": [{"from": "1940-02-19", "name": "Taavetti Laatikainen", "skill": 0.55}],

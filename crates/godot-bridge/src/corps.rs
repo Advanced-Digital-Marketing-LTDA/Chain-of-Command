@@ -2,19 +2,19 @@
 
 use godot::prelude::*;
 use simulation::{
-    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, Goal, Land, Place, Post, Roll,
-    Side, Told, Word,
+    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromAbove, Goal, Judged, Land,
+    Place, Post, Roll, Side, Told, Word,
 };
 
 use crate::causes;
 use crate::divisions::{describe, describe_goal};
 use crate::{WarSession, count, whole};
 
-fn at(place: Place) -> Vector2i {
+pub fn at(place: Place) -> Vector2i {
     Vector2i::new(place.east, place.north)
 }
 
-fn word_name(word: Word) -> &'static str {
+pub fn word_name(word: Word) -> &'static str {
     match word {
         Word::Holds => "holds",
         Word::NeedsHelp => "needs_help",
@@ -94,8 +94,8 @@ impl WarSession {
             "general" => &describe(&above[0]),
             "army" => &describe(above.last().expect("a corps is under an army")),
             "standing" => desk.standing(),
-            "order" => &self.describe_the_armys_order(desk),
-            "judged" => &describe_what_was_judged(desk),
+            "order" => &self.describe_from_above(desk.from_the_army()),
+            "judged" => &describe_what_was_judged(desk.judged()),
             "waits_for_an_answer" => desk.waits_for_an_answer(),
             "answer" => answer,
             "lends" => lends,
@@ -149,8 +149,9 @@ impl WarSession {
     }
 }
 
-fn describe_what_was_judged(desk: &Desk) -> VarDictionary {
-    let Some(it) = desk.judged() else {
+/// How the last Order from above turned out.
+pub fn describe_what_was_judged(judged: Option<&Judged>) -> VarDictionary {
+    let Some(it) = judged else {
         return VarDictionary::new();
     };
     let mut told = describe_goal(it.goal);
@@ -166,8 +167,9 @@ impl WarSession {
             .command_corps(CorpsCommand::Order(whole(division), order));
     }
 
-    fn describe_the_armys_order(&self, desk: &Desk) -> VarDictionary {
-        let Some(it) = desk.from_the_army() else {
+    /// What those above the player want, and why.
+    pub fn describe_from_above(&self, order: Option<&FromAbove>) -> VarDictionary {
+        let Some(it) = order else {
             return VarDictionary::new();
         };
         let mut told = describe_goal(it.goal);
