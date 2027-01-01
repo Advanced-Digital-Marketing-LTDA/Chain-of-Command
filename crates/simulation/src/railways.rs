@@ -1470,8 +1470,10 @@ mod tests {
             // Nobody sends trains where no Soviets have to be fed.
             let fed = (0..sectors.len()).filter(|it| sectors[*it].needs_a_day(side).weight() > 0.0);
             let fed: Vec<usize> = fed.collect();
-            let division = fed[which.index(fed.len())];
             goes_on(&mut rails, &mut sectors, 0..1);
+            // Lorries alone go to some of those in the north.
+            let fed: Vec<usize> = fed.into_iter().filter(|it| on_the_way_of(&rails, side, *it, 0.0).is_some()).collect();
+            let division = fed[which.index(fed.len())];
             stations_are_empty(&mut sectors);
             let cut = on_the_way_of(&rails, side, division, f32::from(part) / 4.0);
             let cut = cut.expect("trains get there at first");
@@ -1616,7 +1618,10 @@ mod tests {
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);
-            let (section, _) = on_the_way_of(&rails, side, division, 0.0).expect("there is one");
+            // Lorries alone go to some of those in the north.
+            let on_rails = on_the_way_of(&rails, side, division, 0.0);
+            prop_assume!(on_rails.is_some());
+            let (section, _) = on_rails.unwrap();
             let its = &Network::get().sections[section];
             let from = its.ends[usize::from(forwards)];
             let middle = its.long * (0.4 + 0.01 * f32::from(at));

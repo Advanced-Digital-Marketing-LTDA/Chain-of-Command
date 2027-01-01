@@ -182,7 +182,8 @@ Both sides send columns of horse sleds from the same depots as their trucks, and
 | Ice that bears it | From 40 cm | From 10 cm, like men |
 | Furthest way to a unit | As far as its fuel lasts | 30 km |
 | Sets out again | At once | After a rest, so that no horse goes more than 30 km a day |
-| Each division on the Isthmus | 36 on each side | 24 Finnish and 12 Soviet columns |
+| Each whole division | 36 on each side | 24 Finnish and 12 Soviet columns |
+| A single Finnish battalion | 4 | 2 columns |
 | Summa on its own | 12 Finnish and 6 Soviet | 8 Finnish and 4 Soviet columns |
 
 - **Who goes:** the Staff loads trucks first, because they are faster. Sleds take what is left, and go to whoever trucks can't reach.

@@ -1779,7 +1779,7 @@
           "belongs_to": "Finns"
         },
         {
-          "name": "Järvelän teollisuusalue",
+          "name": "Järvelä",
           "place": [-164196, 100893],
           "feature": "Supplies",
           "is_major": false,

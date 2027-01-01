@@ -22,6 +22,8 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 ## The map
 
 - The Signs button (F8) explains every sign that the map can show. The maps of the Corps General and the Army General have one too.
+- Surrounded Soviets have a blue ring around them with teeth that point inward. Overview says how many they are.
+- The lists of divisions are sorted by part of the border, and the map of a general opens on the part where the chosen division is.
 - Paved roads are orange with dark edges, and dirt roads are thin and brown. Railways are black and white. Trenches are blue with teeth towards the enemy, and a line to go back to has gaps.
 - Woods are green, open ground is white, swamps are olive, and villages and towns are peach. Water is blue, and paler the more its ice bears. Light and shade show the hills.
 - "Red-green color blind" in the Menu gives the ground other colors, which differ in how light and how blue or yellow they are. The game remembers it. Every map takes its colors from `game/map_colors.gd`.
