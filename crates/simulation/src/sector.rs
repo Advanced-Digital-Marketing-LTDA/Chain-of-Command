@@ -2421,10 +2421,14 @@ impl Sector {
                     }
                 }
                 Side::Soviets => {
-                    for group in self.army.groups.iter_mut().filter(|group| near(group.at)) {
-                        group.morale.takes_a_point(point.is_major);
+                    // Whoever has gone home or is further away has nothing to do with it.
+                    for number in 0..self.army.groups.len() {
+                        let group = &mut self.army.groups[number];
+                        if group.is_there() && near(group.at) {
+                            group.morale.takes_a_point(point.is_major);
+                            self.group_fares(number, &[taken]);
+                        }
                     }
-                    self.groups_fare(&[taken]);
                 }
             }
         }
@@ -3343,6 +3347,48 @@ mod tests {
             let by_its_own = events.iter().any(|it| matches!(it, What::TakesPoint(side, at) if *side == whose && Point::from(*at) == place));
                let by_others = events.iter().any(|it| matches!(it, What::NeighboursTakePoint(side, at) if *side == whose && Point::from(*at) == place));
                prop_assert_eq!((by_its_own, by_others), (is_there(own), is_there(others) && !is_there(own)));
+           }
+
+           #[test]
+           fn only_soviets_who_are_there_are_glad_of_a_point(
+               seed: u64, point: prop::sample::Index, away in 0.0..2.0 * TAKEN_WITHIN, has_gone: bool,
+               (men, fallen) in (2..100_usize).prop_flat_map(|men| (Just(men), 1..men)),
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point::from(point.get(&sector.land.points).place);
+               let mut other = sector.army.groups[0].clone();
+               (other.men, other.at) = (men, place);
+               let mut group = other.clone();
+               group.at.east += away;
+               group.has_left(men - fallen, 0);
+               if has_gone {
+                   group.doing = Doing::Gone;
+               }
+               let felt = group.morale.left();
+               let is_there = !has_gone && group.at.distance(place) <= TAKEN_WITHIN;
+               sector.army.groups = vec![group];
+               sector.beyond.soviets = vec![other];
+               for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+                   platoon.men = 0;
+               }
+               sector.holders.are_known_from(|_| Side::Finns);
+               sector.take_points();
+               prop_assert_eq!(sector.holders.holder_at(place), Side::Soviets);
+               prop_assert_eq!(sector.army.groups[0].morale.left() > felt, is_there);
+           }
+
+           #[test]
+           fn the_lost_depot_of_another_division_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32),
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point { east, north };
+               prop_assume!(sector.land.points.iter().all(|it| Point::from(it.place) != place));
+               sector.depot_is_lost(whose, place, vec![]);
+               let is_lost = |it: &What| matches!(it, What::DepotIsLost(..));
+               prop_assert!(sector.trace.all().any(|(_, it)| is_lost(&it.what) && !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| is_lost(&it.what)));
            }
 
            #[test]

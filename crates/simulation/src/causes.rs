@@ -1113,10 +1113,11 @@ impl Sector {
     pub(crate) fn depot_is_lost(&mut self, side: Side, place: Point, trucks: Vec<LostTruck>) {
         let points = self.land.setting().points.iter();
         let mut points = points.filter(|point| Point::from(point.place) == place);
-        // Nobody here knows why the station of another division was lost.
-        let because = points.next().map_or_else(Vec::new, |point| {
-            self.trace.why(Thing::Point(self.land.number_of(point)))
-        });
+        // The station of another division was lost on a day like this one, and nobody here knows more.
+        let thing = points
+            .next()
+            .map_or(Thing::Day, |point| Thing::Point(self.land.number_of(point)));
+        let because = self.trace.why(thing);
         let what = What::DepotIsLost(side, place.into());
         let id = self.happens(Self::staff_of(side), what, because);
         self.trucks_are_lost(trucks, &[id]);
