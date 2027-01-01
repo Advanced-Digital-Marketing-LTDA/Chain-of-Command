@@ -38,6 +38,8 @@ Phase 3 puts people in place of the unseen Staff between the Division General an
 
 **Done when:** the player can see which officer passed on each Order and how they changed it.
 
+Phase 3 also shows the player [what helps and hurts each unit](effects.md), on the map and in a tab.
+
 ## What each level sees
 
 Every level has its own view of the map and its own list of units. In the end, each one plays in a way of its own.
