@@ -1,7 +1,8 @@
 use std::cmp::Reverse;
+use std::collections::VecDeque;
 use std::collections::{BinaryHeap, HashSet};
 use std::ops::Range;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -153,19 +154,42 @@ struct Known {
     obstacles: Obstacles,
 }
 
-/// Which squares hang together for everyone who moves, for each state of the ice. It is worked out
-/// once somebody asks.
-#[derive(Debug)]
+/// The number of the part of the map that each square belongs to, for one state of the ice.
+type Parts = (Frozen, Arc<[u32]>);
+
+/// Which squares hang together for everyone who moves, for the last states of the ice that somebody asked
+/// about. One of them takes megabytes for a whole region, and a winter has many.
+#[derive(Debug, Default)]
 pub(crate) struct Joined {
-    parts: [[OnceLock<Vec<u32>>; Frozen::WAYS]; Mover::ALL.len()],
+    parts: [RwLock<VecDeque<Parts>>; Mover::ALL.len()],
 }
 
-impl Default for Joined {
-    fn default() -> Self {
-        let none = || std::array::from_fn(|_| OnceLock::new());
-        Self {
-            parts: std::array::from_fn(|_| none()),
+impl Joined {
+    /// Today's ice, with and without tanks, and as much again for the next change of the weather.
+    const KEEPS: usize = 4;
+
+    /// The parts for this ice, which `finds` works out unless they are still there.
+    fn parts(&self, mover: Mover, ice: Frozen, finds: impl FnOnce() -> Vec<u32>) -> Arc<[u32]> {
+        const WHOLE: &str = "nobody fails while they work them out";
+        let all = &self.parts[mover as usize];
+        let kept = |all: &VecDeque<Parts>| {
+            let its = all.iter().find(|(its, _)| *its == ice);
+            its.map(|(_, parts)| Arc::clone(parts))
+        };
+        if let Some(parts) = kept(&all.read().expect(WHOLE)) {
+            return parts;
         }
+        let mut all = all.write().expect(WHOLE);
+        // Someone else may have worked them out in the meantime.
+        if let Some(parts) = kept(&all) {
+            return parts;
+        }
+        let parts: Arc<[u32]> = finds().into();
+        if all.len() == Self::KEEPS {
+            all.pop_front();
+        }
+        all.push_back((ice, Arc::clone(&parts)));
+        parts
     }
 }
 
@@ -961,8 +985,8 @@ impl Terrain {
 
     /// Whether there is any way at all from one square to the other.
     fn hang_together(&self, start: usize, goal: usize, mover: Mover, ice: Frozen) -> bool {
-        let parts = &self.known.joined.parts[mover as usize][ice.number()];
-        let parts = parts.get_or_init(|| self.parts_for(&GroundSteps::of(mover, ice)));
+        let finds = || self.parts_for(&GroundSteps::of(mover, ice));
+        let parts = self.known.joined.parts(mover, ice, finds);
         // Whoever stands where nobody can go gets out on any side.
         parts[start] == NOWHERE || parts[start] == parts[goal]
     }
@@ -1695,6 +1719,28 @@ pub(crate) mod tests {
             // The last one is where it was told to go.
             let on_it = way.iter().flat_map(|way| &way[..way.len() - 1]);
             prop_assert!(on_it.copied().all(|at| !is_avoided(at)));
+        }
+
+        /// Whatever was asked before, the parts are those for this mover and this ice, and not many are kept.
+        #[test]
+        fn the_parts_for_the_ice_are_found_again_and_only_a_few_are_kept(
+            asks in prop::collection::vec((0..Mover::ALL.len(), 0..6_usize, any::<bool>()), 1..40),
+            ices in prop::collection::vec(any_frozen(), 6),
+        ) {
+            let joined = Joined::default();
+            for (mover, ice, again) in asks {
+                let (mover, ice) = (Mover::ALL[mover], ices[ice]);
+                // They only have to differ between movers and states of the ice.
+                let its = || format!("{mover:?} {ice:?}").bytes().map(u32::from).collect::<Vec<u32>>();
+                let found = joined.parts(mover, ice, its);
+                prop_assert_eq!(&found[..], &its()[..]);
+                if again {
+                    let worked_out_twice = || -> Vec<u32> { panic!("the last one is still there") };
+                    prop_assert!(Arc::ptr_eq(&found, &joined.parts(mover, ice, worked_out_twice)));
+                }
+                let kept = joined.parts.iter().map(|it| it.read().unwrap().len()).max();
+                prop_assert!(kept <= Some(Joined::KEEPS));
+            }
         }
 
         #[test]

@@ -82,11 +82,14 @@ fn unpacked(bytes: &[u8]) -> Vec<u8> {
 #[derive(Debug)]
 struct Block<T> {
     packed: &'static [u8],
-    unpack: fn(&[u8]) -> Box<[T]>,
+    unpack: Unpack<T>,
     values: OnceLock<Box<[T]>>,
 }
 
-/// Blocks of `side` by `side` values, `apart` metres from each other, from the south-west.
+/// Blocks o/// Turns the bytes of a block into its values.
+type Unpack<T> = fn(&[u8]) -> Box<[T]>;
+
+f `side` by `side` values, `apart` metres from each other, from the south-west.
 #[derive(Debug)]
 struct Blocks<T> {
     blocks: Vec<Block<T>>,
@@ -101,7 +104,7 @@ impl<T: Copy> Blocks<T> {
         region: Extent,
         apart: i32,
         file: impl Fn(&'static Packed) -> &'static [u8],
-        [fine, coarse]: [fn(&[u8]) -> Box<[T]>; 2],
+        [fine, coarse]: [Unpack<T>; 2],
     ) -> Self {
         let (columns, rows) = (region.wide / BLOCK, region.deep / BLOCK);
         let blocks = (0..rows).flat_map(|row| (0..columns).map(move |column| (column, row)));

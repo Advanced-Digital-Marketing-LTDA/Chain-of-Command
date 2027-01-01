@@ -67,9 +67,6 @@ impl Ice {
 impl Frozen {
     /// All water is open.
     pub const OPEN: Self = Self([Ice::None; Water::ALL.len()]);
-    /// In how many ways the waters can be frozen.
-    pub(crate) const WAYS: usize = Ice::ALL.len().pow(Water::ALL.len() as u32);
-
     /// Whom this much ice bears, in centimetres.
     pub(crate) fn of(centimetres: [f32; Water::ALL.len()]) -> Self {
         Self(centimetres.map(Ice::of))
@@ -85,12 +82,6 @@ impl Frozen {
             self.0
                 .map(|ice| if ice == Ice::Tanks { ice } else { Ice::None }),
         )
-    }
-
-    /// Below `WAYS`, and different for each way.
-    pub(crate) fn number(self) -> usize {
-        let each = self.0.into_iter();
-        each.fold(0, |number, ice| number * Ice::ALL.len() + ice as usize)
     }
 }
 
@@ -117,14 +108,6 @@ pub(crate) mod tests {
     }
 
     proptest! {
-        #[test]
-        fn each_way_in_which_the_waters_are_frozen_has_a_number(
-            one in any_frozen(), other in any_frozen(),
-        ) {
-            prop_assert!(one.number() < Frozen::WAYS);
-            prop_assert_eq!(one == other, one.number() == other.number());
-        }
-
         #[test]
         fn thicker_ice_bears_at_least_as_many(thick in 0.0..80.0_f32, more in 0.0..80.0_f32) {
             prop_assert!(Ice::of(thick) <= Ice::of(thick + more));
