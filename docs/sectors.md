@@ -102,4 +102,12 @@ Between two meetings no Sector needs another, so each is calculated on whichever
 | The longest frame of a general at 960× | 8 ms | 5.1 ms |
 | A saved game | 50 MB | 3.2 MB |
 
+With nobody at the controls, three days of January and three of the February attack were played in real time at 960× on 1 January 2027, on the same machine, together with the changes of PR 113:
+
+| | Limit | 30 December to 1 January | 18 to 20 February |
+| --- | --- | --- | --- |
+| A day | 90 s | 91 to 96 s | 96 to 99 s |
+| 99 of 100 frames | 16.7 ms | 7.0 to 8.2 ms | 10.3 to 31.5 ms |
+| The longest frame | 16.7 ms | 39 ms | 139 ms |
+
 Most of the covering groups were back at the main line between 5 and 7 December. The real ones were [by 6 December](https://en.wikipedia.org/wiki/Winter_War).
