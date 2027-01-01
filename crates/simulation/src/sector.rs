@@ -54,11 +54,6 @@ pub(crate) const NEW_GENERAL: f32 = 0.4;
 pub const BATTALION: usize = 3;
 /// Battalions in each regiment.
 pub const REGIMENT: usize = 3;
-/// How wide a front the Staff gives a company and a battalion, and how far the third company of a
-/// battalion stays behind the two others, in metres.
-const FRONT_OF_A_COMPANY: f32 = 750.0;
-const FRONT_OF_A_BATTALION: f32 = 1_500.0;
-const THIRD_COMPANY_BEHIND: f32 = 600.0;
 /// A company goes for enemies this close, and so do the Soviets.
 const FIGHTS_WITHIN: f32 = 250.0;
 /// Whoever goes back without fighting is caught only from this close.
@@ -139,12 +134,12 @@ pub enum SectorCommand {
         unit: usize,
         task: Task,
     },
-    /// Sends the three companies of a battalion, side by side, with one behind the others.
+    /// Sends the three companies of a battalion, side by side.
     OrderBattalion {
         battalion: usize,
         task: Task,
     },
-    /// Sends the whole regiment, with its battalions side by side.
+    /// Sends the whole regiment, whose companies stay close together.
     OrderRegiment {
         regiment: usize,
         task: Task,
@@ -736,6 +731,7 @@ impl Sector {
 
     pub fn command(&mut self, command: SectorCommand) {
         self.quiet_until = 0;
+        let command = self.land.on_dry_land(command);
         let now = self.steps;
         let has_an_effect = self.ending.is_none() && self.has_an_effect(command);
         match command {
@@ -810,56 +806,10 @@ impl Sector {
         battalion * BATTALION..(battalion + 1) * BATTALION
     }
 
-    fn gives(&mut self, unit: usize, task: Task) {
+    pub(crate) fn gives(&mut self, unit: usize, task: Task) {
         self.units[unit].give(task, self.steps, self.general);
         let id = self.decides(Who::General, What::Orders(Who::Company(unit), task));
         self.units[unit].dispatches_mut().newest_order_is(id);
-    }
-
-    /// Every company of these battalions gets an Order for a place of its own around the one that is
-    /// meant. Whoever is farthest west goes to the west, and whoever is farthest back stays behind.
-    fn orders_together(&mut self, battalions: &[usize], task: Task) {
-        let companies = Self::companies_of;
-        let now = self.steps;
-        let Some(to) = task.place() else {
-            for unit in battalions.iter().flat_map(|it| companies(*it)) {
-                self.gives(unit, task);
-            }
-            return;
-        };
-        let at = |unit: usize| self.units[unit].believed_at(now).middle();
-        // How far to the right of the place it is, and how far behind it, in whole metres.
-        let from_there = |unit: usize| {
-            at(unit).map_or((0, 0), |at| {
-                let (right, back) = self.land.seen_from(to.into(), at.into());
-                (right as i32, back as i32)
-            })
-        };
-        let right = |unit: &usize| from_there(*unit).0;
-        let mut from_the_left = battalions.to_vec();
-        from_the_left
-            .sort_by_key(|battalion| companies(*battalion).map(|it| right(&it)).sum::<i32>());
-        let half = FRONT_OF_A_BATTALION * battalions.len() as f32 / 2.0;
-        let mut orders = Vec::new();
-        for (place, battalion) in from_the_left.into_iter().enumerate() {
-            let its_middle = (place as f32 + 0.5) * FRONT_OF_A_BATTALION - half;
-            let mut its: Vec<usize> = companies(battalion).collect();
-            its.sort_by_key(|unit| from_there(*unit).1);
-            let last = its.pop().expect("a battalion has companies");
-            its.sort_by_key(right);
-            let spots = [
-                (its[0], -FRONT_OF_A_COMPANY / 2.0, 0.0),
-                (its[1], FRONT_OF_A_COMPANY / 2.0, 0.0),
-                (last, 0.0, THIRD_COMPANY_BEHIND),
-            ];
-            orders.extend(spots.map(|(unit, right, back)| {
-                let spot = self.land.beside(to.into(), (its_middle + right, back));
-                (unit, self.land.ground.within(spot).into())
-            }));
-        }
-        for (unit, to) in orders {
-            self.gives(unit, task.elsewhere(to));
-        }
     }
 
     /// The guns fire once the Staff has passed it on and they are done with what came before.
