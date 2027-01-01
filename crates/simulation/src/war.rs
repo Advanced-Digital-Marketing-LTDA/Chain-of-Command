@@ -238,6 +238,8 @@ pub enum Alert {
     /// The player has fallen, and is someone else now.
     /// This hit them last.
     Replaced(Option<HitBy>),
+    /// Nobody is left in the player's division, and they are the general of another one now.
+    DivisionLost,
     /// Someone who isn't in the player's fight shoots at them or close to them.
     ShotAt,
     /// The Platoon Leader of the player's squad has fallen, and a sergeant has taken over.

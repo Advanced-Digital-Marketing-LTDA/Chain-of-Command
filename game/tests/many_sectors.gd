@@ -267,8 +267,13 @@ func _check_the_orders_from_above() -> void:
 			check(WarText.goal(order) in told and not "{" in told, "what became of an Order is told in plain words")
 
 
+## With everyone automatic the nights pass by themselves, and a general who leads in person ends the day.
 func _check_the_end_of_the_day() -> void:
 	var war: WarSession = game.war
+	var midnight := WarText.next_midnight(war.unix_time())
+	await fast_forward_until(func() -> bool: return war.unix_time() > midnight or war.ending() != "")
+	check(war.ending() == "" and not war.is_paused(), "with nobody at the controls the night passes by itself")
+	war.automate_all(war.leaders().filter(func(leader: Dictionary) -> bool: return leader.above < 0)[0].level, false)
 	await fast_forward_until(func() -> bool: return war.ending() != "")
 	await frames(2)
 	check(reads("Standing with the generals above you: "), "the day ends with what the generals above think")

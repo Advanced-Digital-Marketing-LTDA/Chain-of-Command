@@ -1,6 +1,8 @@
 //! What men make of the ground during the War: trenches that they dig, concrete bunkers that they build, and
 //! houses that burn down.
 
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 
 use crate::day::{DAY, HOUR};
@@ -49,6 +51,22 @@ impl Dug {
     fn away(&self, at: Point) -> f32 {
         along(&[self.from, self.to], at).1
     }
+
+    /// Which of two comes first where they are kept.
+    fn order(&self, other: &Self) -> Ordering {
+        let all = |it: &Self| {
+            [
+                f32::from(it.by == Side::Finns),
+                it.from.east,
+                it.from.north,
+                it.to.east,
+                it.to.north,
+            ]
+        };
+        let pairs = all(self).into_iter().zip(all(other));
+        let order = pairs.map(|(one, other)| one.total_cmp(&other));
+        order.fold(Ordering::Equal, Ordering::then)
+    }
 }
 
 /// A square of a village that burns or has burnt down, by its number, and since when.
@@ -89,6 +107,7 @@ struct Building {
 /// Everything that men have changed in a Sector.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Fieldworks {
+    /// In their own order, so that those of many days are found at once.
     trenches: Vec<Dug>,
     /// In the order of their squares.
     fires: Vec<Fire>,
@@ -106,7 +125,17 @@ impl Fieldworks {
 
     /// Whether someone here is in a trench that was dug during the War.
     pub(crate) fn is_trench(&self, at: Point) -> bool {
-        self.trenches.iter().any(|it| it.away(at) <= IN_IT)
+        // Only those that begin close enough in the east or in the west, because there are thousands of them.
+        const FAR: f32 = 2.0 * TRENCH_REACHES + IN_IT + 1.0;
+        [false, true].into_iter().any(|by_finns| {
+            let begins_west_of = |east: f32| {
+                let place = |it: &Dug| (it.by == Side::Finns, it.from.east);
+                self.trenches
+                    .partition_point(|it| place(it) < (by_finns, east))
+            };
+            let near = begins_west_of(at.east - FAR)..begins_west_of(at.east + FAR);
+            self.trenches[near].iter().any(|it| it.away(at) <= IN_IT)
+        })
     }
 
     /// Whether the houses here burn or have burnt.
@@ -150,11 +179,18 @@ impl Fieldworks {
             east: at.east + cos * along,
             north: at.north - sin * along,
         };
-        self.trenches.push(Dug {
+        self.has_trench(Dug {
             by,
             from: end(-TRENCH_REACHES),
             to: end(TRENCH_REACHES),
         });
+    }
+
+    /// There is this trench from now on, if there wasn't yet.
+    fn has_trench(&mut self, trench: Dug) {
+        if let Err(place) = self.trenches.binary_search_by(|it| it.order(&trench)) {
+            self.trenches.insert(place, trench);
+        }
     }
 
     /// The houses in this square begin to burn. Returns whether there are any that don't yet.
@@ -177,15 +213,13 @@ impl Fieldworks {
             }
         }
         for trench in &other.trenches {
-            if !self.trenches.contains(trench) {
-                self.trenches.push(*trench);
-            }
+            self.has_trench(*trench);
         }
     }
 
     /// Whether the same has been dug and burnt here.
     pub(crate) fn is_as(&self, other: &Self) -> bool {
-        self.trenches.iter().all(|it| other.trenches.contains(it)) && self.fires == other.fires
+        self.trenches == other.trenches && self.fires == other.fires
     }
 
     /// How much there is, which only ever grows.
@@ -553,6 +587,24 @@ mod tests {
             prop_assert_eq!(sector.villages_to_burn().count(), 0, "the Order is not carried out later");
         }
 
+        /// Whoever is in any of the trenches is found, however many there are and whoever has dug them.
+        #[test]
+        fn every_trench_is_found_among_many(
+            dug in prop::collection::vec((any::<bool>(), 0..8_usize, 0..2_000_u16, 0..2_000_u16), 0..60),
+            (east, north) in (0..2_000_u16, 0..2_000_u16),
+        ) {
+            let at = |east: u16, north: u16| Point { east: east.into(), north: north.into() };
+            let mut works = Fieldworks::default();
+            for (by_finns, land, east, north) in dug {
+                let by = if by_finns { Side::Finns } else { Side::Soviets };
+                works.digs(by, Land::isthmus()[land % Land::isthmus().len()], at(east, north));
+                prop_assert!(works.is_trench(at(east, north)));
+            }
+            let here = at(east, north);
+            let is_one = works.trenches.iter().any(|it| it.away(here) <= IN_IT);
+            prop_assert_eq!(works.is_trench(here), is_one);
+        }
+
         /// Neighbours who tell each other what they know end up knowing the same, whoever tells first.
         #[test]
         fn neighbours_agree_on_what_has_changed(
@@ -578,6 +630,10 @@ mod tests {
             for fire in one.fires.iter().chain(&other.fires) {
                 prop_assert!(first.is_burnt(middle_of(fire.square)));
             }
+            for trench in one.trenches.iter().chain(&other.trenches) {
+                prop_assert_eq!(first.trenches.iter().filter(|it| *it == trench).count(), 1);
+            }
+            prop_assert!(first.trenches.iter().all(|it| one.trenches.contains(it) || other.trenches.contains(it)));
             let known = first.clone();
             first.hears_of(&second);
             prop_assert_eq!(first, known, "and hear nothing new after that");

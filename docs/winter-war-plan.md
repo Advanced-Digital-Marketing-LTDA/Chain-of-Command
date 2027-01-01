@@ -148,9 +148,9 @@ It is built in four parts. Each ends with a build to play, and the next one star
 | 1. The first days | The real forces and generals at their real places on 30 November, the covering groups, open water and the dates on which it freezes, marches with a click on the map, breakdowns of tanks, and the fight back to the main line | COC-100, COC-58 |
 | 2. The generals | Corps and Army Generals who plan on both sides, Orders to the Division General, a front that moves, and automatic or manual for anyone | COC-101, COC-93 |
 | 3. The long war | Arrivals, replacements, broken divisions, changes of command, building defenses, burning houses, Supply at the stations and coastal forts | COC-102 |
-| 4. Winning | Winning, losing and surrender, and whole Wars from start to end at full speed | COC-103 |
+| 4. Winning | Winning, losing and surrender, whole Wars from start to end at full speed, and [the balance](balance.md) | COC-103 |
 
-Parts 1 to 3 are built. [Sectors side by side](sectors.md) has the rules of the first two and what was measured, [the long war](long-war.md) those of the third, and [the weather](weather.md#ice) the days on which the water freezes.
+All four parts are built. [Sectors side by side](sectors.md) has the rules of the first two and what was measured, [the long war](long-war.md) those of the third, [Winning the war](winning.md) those of the fourth, and [the weather](weather.md#ice) the days on which the water freezes.
 
 ### 7. Weather and daylight
 

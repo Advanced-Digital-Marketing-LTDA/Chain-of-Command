@@ -199,7 +199,7 @@ A player who is the Branch General makes their own decisions, and their skill ch
 
 **Skill and tactics of the platoons**
 
-The leaders of the platoons and groups have a skill too. The Finns start at 60%, because their reservists had trained in these woods. The Soviets start at 30%, because many officers were new to their command after the purges and were told to keep to the plan. Both gain 1% per day, and up to 30% more with the experience of their men. In each fight, a leader uses each good tactic with that chance.
+The leaders of the platoons and groups have a skill too. The Finns start at 60%, because their reservists had trained in these woods. The Soviets start at 30%, because many officers were new to their command after the purges and were told to keep to the plan. Both gain 1% per day, and up to 30% more with the experience of their men. On the Isthmus they start at 75% and 20%, so that [the losses are like the real ones](balance.md). In each fight, a leader uses each good tactic with that chance.
 
 | Good tactic | What it does |
 |---|---|

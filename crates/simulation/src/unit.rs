@@ -229,6 +229,16 @@ impl Unit {
         self.platoons.iter().map(Platoon::everyone).sum::<usize>() + on_patrol
     }
 
+    /// Everyone gives up, wherever they are.
+    pub(crate) fn surrenders(&mut self) {
+        self.prisoners += self.everyone();
+        self.patrols.clear();
+        for platoon in &mut self.platoons {
+            platoon.surrenders();
+            platoon.away = 0;
+        }
+    }
+
     /// Everyone who is left as far as its commander knows, who hasn't missed the fallen of a Patrol
     /// that is still out.
     fn believed(&self) -> usize {

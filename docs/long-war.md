@@ -59,7 +59,7 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 ## Supplies
 
 - **Until step 8,** the full daily amount of each division comes to the nearest station that its side holds, whichever division's ground that is in. The Staff changes to another one only if it is more than 3 km closer.
-- **Trucks** of an empty depot drive to the new station.
+- **Trucks** drive to the new station once their old depot has nothing that anyone needs.
 - **Stations that were taken from the enemy** don't count.
 
 ## Coastal forts

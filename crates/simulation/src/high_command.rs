@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::commander::{Target, matters, targets};
 use crate::day::{DAY, HOUR};
 use crate::dispatches::STAFF_TAKES;
 use crate::long_war::{Refit, Reserve, a_day_begins, refits_go_on};
@@ -21,10 +22,12 @@ const PLANS_AT: u64 = 21 * HOUR;
 const MISCOUNTS: f32 = 0.3;
 /// So many evenings in a row with the enemy behind the line are too many, if there are this many enemies for
 /// each Finn.
-const EVENINGS_TO_HOLD: u32 = 2;
+const EVENINGS_TO_HOLD: u32 = 4;
 const TOO_STRONG: f32 = 1.2;
+/// With fewer enemies than this for each Finn, a division takes back what it has lost.
+const CAN_TAKE_BACK: f32 = 0.6;
 /// With fewer enemies than this for each Finn, the line can move forward.
-const WEAK: f32 = 0.5;
+const WEAK: f32 = 0.2;
 /// A division with fewer enemies than this for each of its men has nobody to fight, and can help another that
 /// is no further away than this, in metres.
 const NOBODY: f32 = 0.1;
@@ -37,6 +40,8 @@ const CAN_ATTACK: f32 = 1.0;
 const GO_BACK: f32 = 0.6;
 /// An attack that is this much further from where they want to get, in metres, promises half as much.
 const HALF_AS_GOOD: f32 = 50_000.0;
+/// An attack with more men than this for each Finn doesn't promise more than one with as many.
+const ENOUGH: f32 = 3.0;
 /// The part of those who wait behind one division that is sent to where the main attack is, each night, and
 /// how long they march.
 const SENT_ON: usize = 4;
@@ -119,7 +124,7 @@ impl Situation {
         {
             return back;
         }
-        if let Some(place) = self.lost.filter(|_| self.pressure < TOO_STRONG) {
+        if let Some(place) = self.lost.filter(|_| self.pressure < CAN_TAKE_BACK) {
             return (Goal::Attack(place), Reason::CanBeTakenBack);
         }
         let ahead = self.holds.checked_sub(1).map(|ahead| self.lines[ahead]);
@@ -143,6 +148,15 @@ impl Situation {
             Line::Intermediate => 1,
             Line::Rear => 2,
         }
+    }
+}
+
+/// How many evenings the enemy has been behind the line by now. While they rest, nobody has to leave it.
+fn evenings_of_a_breach(before: u32, is_breached: bool, they_rest: bool) -> u32 {
+    if is_breached {
+        before + u32::from(!they_rest)
+    } else {
+        0
     }
 }
 
@@ -195,7 +209,7 @@ struct Force {
 impl Force {
     /// How much an attack here promises.
     fn promises(&self) -> f32 {
-        self.strength / (1.0 + self.to_the_goal / HALF_AS_GOOD)
+        self.strength.min(ENOUGH) / (1.0 + self.to_the_goal / HALF_AS_GOOD)
     }
 }
 
@@ -257,6 +271,28 @@ impl Sector {
     }
 }
 
+/// Where Soviets from here go once nothing is left to take in their own Sector: to the closest of these places
+/// of the Finns that brings them closer to where they want to get, or else to the closest one of all.
+fn further(from: Point, goal: Place, held: &[Place]) -> Option<Place> {
+    let to_the_goal = |at: Point| at.distance(goal.into());
+    let brings_closer = |place: &Place| to_the_goal((*place).into()) < to_the_goal(from);
+    let away = |place: &Place| from.distance((*place).into());
+    held.iter().copied().min_by(|a, b| {
+        let first = brings_closer(b).cmp(&brings_closer(a));
+        first.then(away(a).total_cmp(&away(b)))
+    })
+}
+
+impl Sector {
+    /// Everything here that the Soviets want and the Finns still hold.
+    fn held_by_the_finns(&self) -> impl Iterator<Item = Place> {
+        let held = self.holders().filter(|(point, side)| {
+            *side == Side::Finns && (point.is_in_the_city || matters(self.land, point))
+        });
+        held.map(|(point, _)| point.place)
+    }
+}
+
 impl Sector {
     /// The Army General has told their commander here what to do from the next day on.
     fn soviets_are_directed(&mut self, effort: Effort) {
@@ -267,6 +303,25 @@ impl Sector {
         let because = self.trace.why(Thing::Plan);
         let id = self.happens(Who::SovietCommander, What::IsToldTo(effort), because);
         self.trace.is_also_because(Thing::SovietDirective, id);
+    }
+
+    /// Where nothing is left to take, they go on to one of these places, which the Finns still hold.
+    fn soviets_go_further(&mut self, held: &[Place]) {
+        let has_an_aim = targets(&self.holders, None).iter().any(Target::is_an_aim);
+        let Some(goal) = self.land.soviets.goal.filter(|_| !has_an_aim) else {
+            return;
+        };
+        let from = self.army.middle();
+        let from = from.unwrap_or_else(|| self.land.soviets.bases[0].into());
+        let Some(place) = further(from, goal, held) else {
+            return;
+        };
+        if self.army.further != Some(place) {
+            self.army.further = Some(place);
+            let because = self.trace.why(Thing::Plan);
+            let id = self.happens(Who::SovietCommander, What::IsSentOn(place), because);
+            self.trace.is_also_because(Thing::SovietDirective, id);
+        }
     }
 
     /// This part of those who wait behind the front, and of their tanks, leaves for another division.
@@ -338,11 +393,7 @@ impl HighCommand {
             let line = sector.land.line();
             let (before, evenings) = self.breached_for[number];
             let evenings = if before == line { evenings } else { 0 };
-            let evenings = if sector.is_breached() {
-                evenings + 1
-            } else {
-                0
-            };
+            let evenings = evenings_of_a_breach(evenings, sector.is_breached(), sector.army.rest());
             self.breached_for[number] = (line, evenings);
             let holds = sectors[self.who_holds(number)].told_strength();
             situations.push(sector.situation(holds, evenings, miscounts));
@@ -402,10 +453,15 @@ impl HighCommand {
             .enumerate()
             .map(|(number, army)| of_the_same(army)[number])
             .collect();
+        let held: Vec<Place> = sectors
+            .iter()
+            .flat_map(|it| it.held_by_the_finns())
+            .collect();
         for (sector, effort) in sectors.iter_mut().zip(&efforts) {
             if let Some(effort) = effort {
                 sector.soviets_are_directed(*effort);
             }
+            sector.soviets_go_further(&held);
         }
         for (number, sector) in sectors.iter_mut().enumerate() {
             let is_main =
@@ -449,18 +505,14 @@ mod tests {
     fn a_situation() -> impl Strategy<Value = Situation> {
         let lines = [Line::Ahead(1), Line::Main, Line::Intermediate, Line::Rear];
         let its_lines = prop::sample::subsequence(lines.to_vec(), 1..=4);
-        let place = (0..60_i32, 0..60_i32).prop_map(|(east, north)| Place {
-            east: east * 1_000,
-            north: north * 1_000,
-        });
         (
             0..3_usize,
             its_lines,
             any::<prop::sample::Index>(),
             hundredths(0..400),
             0..5_u32,
-            prop::option::of(place.clone()),
-            place,
+            prop::option::of(a_place()),
+            a_place(),
         )
             .prop_map(
                 |(corps, lines, holds, pressure, breached_for, lost, middle)| {
@@ -611,6 +663,33 @@ mod tests {
         }
     }
 
+    proptest! {
+        #[test]
+        fn soviets_with_nothing_left_to_take_go_on_towards_their_goal(
+            from in a_place(), goal in a_place(), held in prop::collection::vec(a_place(), 0..8),
+        ) {
+            let away = |a: Place, b: Place| Point::from(a).distance(b.into());
+            let there = further(from.into(), goal, &held);
+            prop_assert_eq!(there.is_some(), !held.is_empty());
+            if let Some(there) = there {
+                prop_assert!(held.contains(&there));
+                let brings_closer = |it: Place| away(it, goal) < away(from, goal);
+                for other in held {
+                    let is_as_good = brings_closer(other) || !brings_closer(there);
+                    prop_assert!(!is_as_good || away(from, there) <= away(from, other));
+                    prop_assert!(brings_closer(there) || !brings_closer(other));
+                }
+            }
+        }
+    }
+
+    fn a_place() -> impl Strategy<Value = Place> {
+        (0..60_i32, 0..60_i32).prop_map(|(east, north)| Place {
+            east: east * 1_000,
+            north: north * 1_000,
+        })
+    }
+
     /// Every division at the start of the war, on an evening, after some of those who wait behind the front have left.
     fn an_evening(seed: u64, left: &[u8]) -> Vec<Sector> {
         let lands = Land::isthmus().iter();
@@ -701,6 +780,21 @@ mod tests {
                 let last = |it: &Sector| it.directives.last().map(|it| (it.goal, it.arrives_at));
                 prop_assert_eq!(last(silent), last(sector));
             }
+        }
+
+        /// Days of rest bring nobody closer to leaving, and a line that is whole again starts from zero.
+        #[test]
+        fn only_days_of_attack_wear_out_a_broken_line(
+            before in 0..20_u32, days in prop::collection::vec(any::<[bool; 2]>(), 0..20),
+        ) {
+            let after = |days: &[[bool; 2]]| {
+                let each = days.iter();
+                each.fold(before, |it, [breached, rest]| evenings_of_a_breach(it, *breached, *rest))
+            };
+            let attacks: Vec<_> = days.iter().copied().filter(|[breached, rest]| !breached || !rest).collect();
+            prop_assert_eq!(after(&days), after(&attacks));
+            prop_assert_eq!(after(&[days.clone(), vec![[false, true]]].concat()), 0);
+            prop_assert!(after(&[days.clone(), vec![[true, false]]].concat()) > after(&days));
         }
 
         #[test]

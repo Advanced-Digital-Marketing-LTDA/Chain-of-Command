@@ -36,6 +36,9 @@ pub struct StrategicPoint {
     pub is_major: bool,
     /// Who holds it on the first day.
     pub belongs_to: Side,
+    /// Whether it is a part of the city that the Soviets have to hold to win the War.
+    #[serde(default)]
+    pub is_in_the_city: bool,
 }
 
 impl StrategicPoint {

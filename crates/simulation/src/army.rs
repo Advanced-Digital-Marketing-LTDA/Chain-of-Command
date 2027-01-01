@@ -45,6 +45,60 @@ const SETS_OUT_BY_NIGHT: RangeInclusive<u64> = HOUR..=3 * HOUR;
 const RAIDS: f32 = 0.1;
 const MAIN_TARGET: f32 = 0.7;
 
+/// So many times the men of the first echelon can attack at once under the best leaders.
+const BRINGS_UP: f32 = 2.25;
+
+/// Attacks that have cost this part of their men and taken nothing are called off, for so many days. The
+/// best leaders keep their men going until this much more has fallen. Every further time that they have
+/// taken nothing, they prepare twice as long for the next attack. The best leaders need only this part of the
+/// time of the worst.
+const CALLED_OFF_AT: f32 = 0.03;
+const WELL_LED: f32 = 0.2;
+const CALLED_OFF_FOR: f32 = 10.0;
+const READY_SOONER: f32 = 0.2;
+
+/// What their attacks have cost since they last held more places than ever before, or rested.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Toll {
+    lost_until_then: usize,
+    held: usize,
+    rests_until: u64,
+    /// How often they were called off since they last took something.
+    failed: u32,
+    /// Whether they have been at the main line.
+    got_there: bool,
+}
+
+impl Toll {
+    /// Whether they rest now. So many have fallen since the first day, so many are left under these
+    /// leaders, and they hold so many places.
+    fn makes_them_rest(
+        &mut self,
+        lost: usize,
+        (left, leaders): (usize, Mastery),
+        held: usize,
+        now: u64,
+    ) -> bool {
+        let since = lost - self.lost_until_then;
+        // A place that goes back and forth counts only once.
+        if held > self.held {
+            (self.lost_until_then, self.held) = (lost, held);
+            (self.rests_until, self.failed) = (now, 0);
+        } else if now < self.rests_until {
+            // Whoever falls while the last ones come back is no new attack.
+            self.lost_until_then = lost;
+        } else if since as f32 >= left as f32 * leaders.at_best(CALLED_OFF_AT, WELL_LED)
+            && since > 0
+        {
+            (self.lost_until_then, self.held) = (lost, held);
+            let days = CALLED_OFF_FOR * leaders.at_best(1.0, READY_SOONER - 1.0);
+            self.rests_until = now + ((days.round() as u64) << self.failed) * DAY;
+            self.failed += 1;
+        }
+        now < self.rests_until
+    }
+}
+
 /// The Soviets in the sector: those on the map, those who wait behind it, and their commander.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Army {
@@ -57,8 +111,11 @@ pub(crate) struct Army {
     pub tactics: SovietTactics,
     /// What the Army General wants from them.
     pub effort: Effort,
+    /// Where they go once nothing is left to take here.
+    pub further: Option<Place>,
     /// Whether nobody attacks today.
     waits: bool,
+    toll: Toll,
     men_behind: usize,
     pub(crate) tanks_behind: usize,
     /// Everyone and every tank that ever came.
@@ -97,7 +154,9 @@ impl Army {
             leaders: forces.leaders_skill,
             tactics: SovietTactics::default(),
             effort: Effort::default(),
+            further: None,
             waits: false,
+            toll: Toll::default(),
             men_behind: 0,
             tanks_behind: 0,
             tanks_came: 0,
@@ -229,6 +288,34 @@ impl Army {
         }
     }
 
+    /// How many they bring up at once. Good leaders find room for more than the usual number, and the best
+    /// for more than twice as many.
+    fn first_echelon(&self) -> usize {
+        let brings = self.leaders.at_best(0.0, BRINGS_UP).max(1.0);
+        (self.land.soviets.first_echelon as f32 * brings) as usize
+    }
+
+    /// Whether nobody attacks today.
+    pub fn rest(&self) -> bool {
+        self.waits
+    }
+
+    /// Whether their attacks on the main line have cost too much. They go on until they are there. A battle
+    /// for one Sector is called off for good instead.
+    fn is_called_off(&mut self, holders: &Holders, now: u64) -> bool {
+        let is_held = |(point, side)| side == Side::Finns && self.land.is_covered(point);
+        self.toll.got_there |= !holders.each().any(is_held);
+        if !self.toll.got_there {
+            return false;
+        }
+        let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
+        let (lost, left) = (self.losses(), self.standing());
+        !self.land.can_be_won
+            && self
+                .toll
+                .makes_them_rest(lost, (left, self.leaders), held.count(), now)
+    }
+
     /// The commander reads what has come in, and tells whoever waits what to do now.
     pub fn is_led(&mut self, now: u64, holders: &Holders, random: &mut SeededRandom) {
         self.commander.follows_the_front(holders);
@@ -239,10 +326,11 @@ impl Army {
         for group in &mut self.groups {
             group.hears(now);
         }
+        self.waits |= self.is_called_off(holders, now);
         if self.waits {
             return;
         }
-        let targets = targets(holders);
+        let targets = targets(holders, self.further);
         let mut ready: Vec<usize> = (0..self.groups.len())
             .filter(|index| self.groups[*index].sets_out(now))
             .collect();
@@ -399,9 +487,9 @@ impl Army {
         self.commander.follows_the_front(holders);
         self.commander.reads(midnight);
         self.tactics = self.commander.mastery.soviet_tactics(random);
-        let targets = targets(holders);
+        let targets = targets(holders, self.further);
         let advances = targets.iter().any(|target| target.is_covered);
-        if !advances && targets.iter().all(|target| !target.is_major) {
+        if !targets.iter().any(Target::is_an_aim) {
             return;
         }
         let mut free: Vec<usize> = (0..self.groups.len())
@@ -409,14 +497,12 @@ impl Army {
             .collect();
         free.extend(self.not_needed_where_they_are(&targets));
         let on_the_map: usize = free.iter().map(|index| self.groups[*index].men).sum();
-        let room = self
-            .land
-            .soviets
-            .first_echelon
-            .saturating_sub(self.on_the_map());
+        let room = self.first_echelon().saturating_sub(self.on_the_map());
         let new = room.min(self.men_behind);
         let men = new + on_the_map;
+        let is_called_off = self.is_called_off(holders, midnight);
         self.waits = match self.effort {
+            _ if is_called_off => true,
             Effort::Main => false,
             Effort::Attack => self.commander.waits(men, &targets, midnight),
             Effort::Hold | Effort::GoBack => true,
@@ -552,7 +638,21 @@ impl Army {
                 (0..self.groups.len()).filter(|index| self.groups[*index].holds(point.place));
             there.skip(IN_A_DETACHMENT)
         });
-        others.collect()
+        // Where the front has gone on from, or in the Sector of another division, nobody stays.
+        let matters_here = |place: Place| {
+            let mut points = self.land.setting().points.iter();
+            points.any(|point| point.place == place && matters(self.land, point))
+        };
+        let is_left_behind = |place: Place| {
+            self.land.ground.is_isthmus
+                && !matters_here(place)
+                && targets.iter().all(|target| target.place != place)
+        };
+        let left = (0..self.groups.len()).filter(|index| {
+            let place = self.groups[*index].aim.target;
+            self.groups[*index].holds(place) && is_left_behind(place)
+        });
+        others.chain(left).collect()
     }
 
     /// Turns those who wait behind into groups, which take the places of groups that are gone.
@@ -636,6 +736,67 @@ mod tests {
 
     use super::*;
     use crate::day::DAY;
+
+    proptest! {
+        #[test]
+        fn attacks_that_cost_too_much_are_called_off_until_they_have_rested(
+            before in 0..5_000_usize, falls in 0..5_000_usize, more in 0..5_000_usize,
+            left in 1..20_000_usize, held in 0..10_usize, taken in 1..5_usize, day in 0..100_u64,
+            skill in 0..=100_u8, better in 0..=100_u8, failed in 0..4_u32,
+        ) {
+            let led = |skill: u8| (left, Mastery::from(f32::from(skill.min(100)) / 100.0));
+            let (worse, better) = (led(skill.min(better)), led(skill.max(better)));
+            let midnight = day * DAY;
+            let toll = Toll { lost_until_then: before, held, rests_until: 0, failed, got_there: true };
+            let under = |leaders, falls, held| {
+                let mut toll = toll;
+                toll.makes_them_rest(before + falls, leaders, held, midnight)
+            };
+            let rests = |falls, held| under(worse, falls, held);
+            prop_assert!(rests(falls, held) || !under(better, falls, held));
+            prop_assert!(!rests(falls, held) || rests(falls + more, held));
+            prop_assert!(!rests(0, held) && rests(left, held));
+            prop_assert!(!rests(falls, held + taken));
+            // The better they are led, the sooner they are ready again.
+            let ready = |leaders| {
+                let mut toll = toll;
+                toll.makes_them_rest(before + left, leaders, held, midnight);
+                toll.rests_until
+            };
+            prop_assert!(ready(better) <= ready(worse) && ready(led(100)) < ready(led(0)));
+            // Taking back what the Finns have just taken back is no progress.
+            if held > 0 {
+                let mut toll = toll;
+                let first = toll.makes_them_rest(before, worse, held - 1, midnight);
+                let then = toll.makes_them_rest(before + falls, worse, held, midnight);
+                prop_assert_eq!((first, then), (false, rests(falls, held)));
+            }
+            // Without new losses, they attack again after a while.
+            let days_of_rest = |toll: &mut Toll, lost: usize, held: usize, from: u64| {
+                let mut days = from..from + 1_000;
+                days.position(|day| !toll.makes_them_rest(lost, worse, held, day * DAY))
+            };
+            let mut toll = toll;
+            let rested = days_of_rest(&mut toll, before + falls, held, day);
+            prop_assert!(rested.is_some_and(|it| (it > 0) == rests(falls, held)));
+            // They prepare longer for every attack after one that has failed, until one succeeds.
+            let mut beaten = |held, from| {
+                let lost = toll.lost_until_then + left;
+                days_of_rest(&mut toll, lost, held, from)
+            };
+            let first = beaten(held, 2_000);
+            let second = beaten(held, 4_000);
+            prop_assert!(first < second && second.is_some());
+            // Those who fall while they rest don't make the rest longer.
+            let mut resting = Toll { lost_until_then: 0, held, failed, ..Default::default() };
+            prop_assert!(resting.makes_them_rest(left, worse, held, 0));
+            let mut undisturbed = resting;
+            let falls_on = |toll: &mut Toll, lost| days_of_rest(toll, lost, held, 1);
+            prop_assert_eq!(falls_on(&mut resting, 2 * left), falls_on(&mut undisturbed, left));
+            prop_assert_eq!(beaten(held + taken, 6_000), Some(0));
+            prop_assert!(beaten(held + taken, 8_000) < second);
+        }
+    }
 
     #[test]
     fn they_give_up_when_too_few_are_left_to_do_anything() {
@@ -737,7 +898,41 @@ mod tests {
                 army.groups.push(group);
             }
         }
-        assert_eq!(army.not_needed_where_they_are(&targets(&holders)), [3, 4]);
+        assert_eq!(
+            army.not_needed_where_they_are(&targets(&holders, None)),
+            [3, 4]
+        );
+    }
+
+    proptest! {
+        /// On the Isthmus the front moves, and nobody stays at a place that no longer matters.
+        #[test]
+        fn only_those_at_a_place_that_no_longer_matters_all_go_on(
+            land in prop::sample::select(Land::isthmus()), aside in 1_000..5_000_i32,
+            which in any::<prop::sample::Index>(), groups in 1..12_usize, is_sent_there: bool,
+        ) {
+            let points = &land.setting().points;
+            let all: Vec<Place> = points.iter().filter(|it| matters(land, it)).map(|it| it.place).collect();
+            prop_assume!(!all.is_empty());
+            let matters_here = *which.get(&all);
+            let elsewhere = Place { east: matters_here.east + aside, ..matters_here };
+            prop_assume!(points.iter().all(|point| point.place != elsewhere));
+            let mut army = Army::new(land, &mut SeededRandom::new(1));
+            let mut stay = |place: Place, further: Option<Place>| {
+                army.groups = (0..groups).map(|_| {
+                    let mut group = Group::guarding(land, MEN_IN_A_WAVE, place.into());
+                    group.guards = false;
+                    group
+                }).collect();
+                let mut holders = Holders::at_first(land);
+                holders.change(|side, at, _| side == Side::Soviets && at == Point::from(matters_here));
+                groups - army.not_needed_where_they_are(&targets(&holders, further)).len()
+            };
+            prop_assert_eq!(stay(matters_here, None), groups.min(IN_A_DETACHMENT));
+            let sent = is_sent_there.then_some(elsewhere);
+            let left = stay(elsewhere, sent);
+            prop_assert!(is_sent_there || left == 0);
+        }
     }
 
     #[test]
@@ -971,6 +1166,53 @@ mod tests {
             for told in army.groups.iter().filter_map(|group| group.told) {
                 proptest::prop_assert!(goes_back && held.contains(&told.1));
             }
+        }
+
+        /// Better leaders bring up more men at once, as long as there are any, and nobody less than usual.
+        #[test]
+        fn better_leaders_attack_with_more_men_at_once(
+            division in proptest::sample::select(vec![0usize, 1, 3, 4, 5]), seed: u64,
+            skill in 0.0f32..=1.0, better in 0.0f32..=1.0, behind in 0usize..60_000,
+        ) {
+            let land = Land::isthmus()[division];
+            let brings_up = |skill: f32, behind: usize| {
+                let mut random = SeededRandom::new(seed);
+                let mut army = Army::new(land, &mut random);
+                (army.leaders, army.effort) = (skill.into(), Effort::Main);
+                army.groups.clear();
+                army.men_behind = behind;
+                army.men_came = army.men_came.max(behind);
+                army.plan_the_day(DAY, &Holders::at_first(land), &mut random);
+                (army.on_the_map(), army.men_behind)
+            };
+            let (fewer, more) = (skill.min(better), skill.max(better));
+            let (there, left) = brings_up(fewer, behind);
+            proptest::prop_assert_eq!(there + left, behind);
+            proptest::prop_assert!(brings_up(more, behind).0 >= there);
+            let usual = brings_up(0.0, 60_000).0;
+            proptest::prop_assert!(usual > land.soviets.first_echelon / 2);
+            proptest::prop_assert!(brings_up(1.0, 60_000).0 > usual);
+        }
+
+        /// However much it costs, nobody calls it off as long as the Finns hold anything before their main line.
+        #[test]
+        fn soviets_go_on_until_they_are_at_the_main_line(
+            division in 0usize..6, seed: u64, taken in proptest::collection::vec(proptest::bool::weighted(0.9), 30),
+        ) {
+            let land = Land::isthmus()[division];
+            let mut army = Army::new(land, &mut SeededRandom::new(seed));
+            let mut holders = Holders::at_first(land);
+            let places = holders.each().map(|(point, _)| Point::from(point.place));
+            let fall: Vec<Point> = places.zip(taken).filter_map(|(at, it)| it.then_some(at)).collect();
+            holders.change(|side, at, _| side == Side::Soviets && fall.contains(&at));
+            army.is_called_off(&holders, DAY);
+            army.men_came += army.standing() + 1;
+            let mut held = holders.each().filter(|(_, side)| *side == Side::Finns);
+            let is_before_the_line = held.any(|(point, _)| land.is_covered(point));
+            proptest::prop_assert_eq!(army.is_called_off(&holders, DAY), !is_before_the_line);
+            // What the Finns take back later changes nothing.
+            let taken_back = Holders::at_first(land);
+            proptest::prop_assert_eq!(army.is_called_off(&taken_back, DAY), !is_before_the_line);
         }
 
         #[test]
