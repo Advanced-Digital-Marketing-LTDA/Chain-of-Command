@@ -45,6 +45,34 @@ const SETS_OUT_BY_NIGHT: RangeInclusive<u64> = HOUR..=3 * HOUR;
 const RAIDS: f32 = 0.1;
 const MAIN_TARGET: f32 = 0.7;
 
+/// Attacks that have cost this part of their men and taken nothing are called off, for this many days.
+const CALLED_OFF_AT: f32 = 0.1;
+const CALLED_OFF_FOR: u64 = 5;
+
+/// What their attacks have cost since they last took a place or rested.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Toll {
+    lost_until_then: usize,
+    held: usize,
+    rests_until: u64,
+}
+
+impl Toll {
+    /// Whether they rest now. So many have fallen since the first day, so many are left, and they hold so
+    /// many places.
+    fn makes_them_rest(&mut self, lost: usize, left: usize, held: usize, now: u64) -> bool {
+        let takes_places = held > std::mem::replace(&mut self.held, held);
+        let since = lost - self.lost_until_then;
+        if takes_places {
+            (self.lost_until_then, self.rests_until) = (lost, now);
+        } else if since as f32 >= left as f32 * CALLED_OFF_AT && since > 0 {
+            self.lost_until_then = lost;
+            self.rests_until = now + CALLED_OFF_FOR * DAY;
+        }
+        now < self.rests_until
+    }
+}
+
 /// The Soviets in the sector: those on the map, those who wait behind it, and their commander.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Army {
@@ -57,8 +85,11 @@ pub(crate) struct Army {
     pub tactics: SovietTactics,
     /// What the Army General wants from them.
     pub effort: Effort,
+    /// Where they go once nothing is left to take here.
+    pub further: Option<Place>,
     /// Whether nobody attacks today.
     waits: bool,
+    toll: Toll,
     men_behind: usize,
     pub(crate) tanks_behind: usize,
     /// Everyone and every tank that ever came.
@@ -97,7 +128,9 @@ impl Army {
             leaders: forces.leaders_skill,
             tactics: SovietTactics::default(),
             effort: Effort::default(),
+            further: None,
             waits: false,
+            toll: Toll::default(),
             men_behind: 0,
             tanks_behind: 0,
             tanks_came: 0,
@@ -229,6 +262,13 @@ impl Army {
         }
     }
 
+    /// Whether their attacks have cost too much. A battle for one Sector is called off for good instead.
+    fn is_called_off(&mut self, holders: &Holders, now: u64) -> bool {
+        let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
+        let (lost, left) = (self.losses(), self.standing());
+        !self.land.can_be_won && self.toll.makes_them_rest(lost, left, held.count(), now)
+    }
+
     /// The commander reads what has come in, and tells whoever waits what to do now.
     pub fn is_led(&mut self, now: u64, holders: &Holders, random: &mut SeededRandom) {
         self.commander.follows_the_front(holders);
@@ -239,10 +279,11 @@ impl Army {
         for group in &mut self.groups {
             group.hears(now);
         }
+        self.waits |= self.is_called_off(holders, now);
         if self.waits {
             return;
         }
-        let targets = targets(holders);
+        let targets = targets(holders, self.further);
         let mut ready: Vec<usize> = (0..self.groups.len())
             .filter(|index| self.groups[*index].sets_out(now))
             .collect();
@@ -399,9 +440,9 @@ impl Army {
         self.commander.follows_the_front(holders);
         self.commander.reads(midnight);
         self.tactics = self.commander.mastery.soviet_tactics(random);
-        let targets = targets(holders);
+        let targets = targets(holders, self.further);
         let advances = targets.iter().any(|target| target.is_covered);
-        if !advances && targets.iter().all(|target| !target.is_major) {
+        if !targets.iter().any(Target::is_an_aim) {
             return;
         }
         let mut free: Vec<usize> = (0..self.groups.len())
@@ -416,7 +457,9 @@ impl Army {
             .saturating_sub(self.on_the_map());
         let new = room.min(self.men_behind);
         let men = new + on_the_map;
+        let is_called_off = self.is_called_off(holders, midnight);
         self.waits = match self.effort {
+            _ if is_called_off => true,
             Effort::Main => false,
             Effort::Attack => self.commander.waits(men, &targets, midnight),
             Effort::Hold | Effort::GoBack => true,
@@ -548,7 +591,21 @@ impl Army {
                 (0..self.groups.len()).filter(|index| self.groups[*index].holds(point.place));
             there.skip(IN_A_DETACHMENT)
         });
-        others.collect()
+        // Where the front has gone on from, or in the Sector of another division, nobody stays.
+        let matters_here = |place: Place| {
+            let mut points = self.land.setting().points.iter();
+            points.any(|point| point.place == place && matters(self.land, point))
+        };
+        let is_left_behind = |place: Place| {
+            self.land.ground.is_isthmus
+                && !matters_here(place)
+                && targets.iter().all(|target| target.place != place)
+        };
+        let left = (0..self.groups.len()).filter(|index| {
+            let place = self.groups[*index].aim.target;
+            self.groups[*index].holds(place) && is_left_behind(place)
+        });
+        others.chain(left).collect()
     }
 
     /// Turns those who wait behind into groups, which take the places of groups that are gone.
@@ -632,6 +689,30 @@ mod tests {
 
     use super::*;
     use crate::day::DAY;
+
+    proptest! {
+        #[test]
+        fn attacks_that_cost_too_much_are_called_off_until_they_have_rested(
+            before in 0..5_000_usize, falls in 0..5_000_usize, more in 0..5_000_usize,
+            left in 1..20_000_usize, held in 0..10_usize, taken in 1..5_usize, day in 0..100_u64,
+        ) {
+            let midnight = day * DAY;
+            let toll = Toll { lost_until_then: before, held, rests_until: 0 };
+            let rests = |falls, held| toll.clone().makes_them_rest(before + falls, left, held, midnight);
+            prop_assert!(!rests(falls, held) || rests(falls + more, held));
+            prop_assert!(!rests(0, held) && rests(left, held));
+            prop_assert!(!rests(falls, held + taken));
+            // Without new losses, they attack again after a while.
+            let mut toll = toll;
+            let mut rested = 0;
+            let mut now = midnight;
+            while toll.makes_them_rest(before + falls, left, held, now) {
+                (rested, now) = (rested + 1, now + DAY);
+                prop_assert!(rested <= CALLED_OFF_FOR);
+            }
+            prop_assert_eq!(rested > 0, rests(falls, held));
+        }
+    }
 
     #[test]
     fn they_give_up_when_too_few_are_left_to_do_anything() {
@@ -733,7 +814,41 @@ mod tests {
                 army.groups.push(group);
             }
         }
-        assert_eq!(army.not_needed_where_they_are(&targets(&holders)), [3, 4]);
+        assert_eq!(
+            army.not_needed_where_they_are(&targets(&holders, None)),
+            [3, 4]
+        );
+    }
+
+    proptest! {
+        /// On the Isthmus the front moves, and nobody stays at a place that no longer matters.
+        #[test]
+        fn only_those_at_a_place_that_no_longer_matters_all_go_on(
+            land in prop::sample::select(Land::isthmus()), aside in 1_000..5_000_i32,
+            which in any::<prop::sample::Index>(), groups in 1..12_usize, is_sent_there: bool,
+        ) {
+            let points = &land.setting().points;
+            let all: Vec<Place> = points.iter().filter(|it| matters(land, it)).map(|it| it.place).collect();
+            prop_assume!(!all.is_empty());
+            let matters_here = *which.get(&all);
+            let elsewhere = Place { east: matters_here.east + aside, ..matters_here };
+            prop_assume!(points.iter().all(|point| point.place != elsewhere));
+            let mut army = Army::new(land, &mut SeededRandom::new(1));
+            let mut stay = |place: Place, further: Option<Place>| {
+                army.groups = (0..groups).map(|_| {
+                    let mut group = Group::guarding(land, MEN_IN_A_WAVE, place.into());
+                    group.guards = false;
+                    group
+                }).collect();
+                let mut holders = Holders::at_first(land);
+                holders.change(|side, at, _| side == Side::Soviets && at == Point::from(matters_here));
+                groups - army.not_needed_where_they_are(&targets(&holders, further)).len()
+            };
+            prop_assert_eq!(stay(matters_here, None), groups.min(IN_A_DETACHMENT));
+            let sent = is_sent_there.then_some(elsewhere);
+            let left = stay(elsewhere, sent);
+            prop_assert!(is_sent_there || left == 0);
+        }
     }
 
     #[test]

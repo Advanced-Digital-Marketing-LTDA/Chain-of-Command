@@ -1,0 +1,30 @@
+# Balance
+
+How a War on the Isthmus that nobody plays compares with the real one, and how to check that. It is only for one's own machine, never for GitHub. The rules for the end of a War are in [Winning the war](winning.md).
+
+## The goal
+
+- **Who wins:** the Soviets have held all of Viipuri for 24 hours by 31 March 1940 in 3 of 4 Wars. Of 30 Wars that is 23. Fewer than 20 or more than 27 is too far off.
+- **Like the real war:** the same things happen at about the same time, and cost about as much.
+
+| What happened | The real war |
+| --- | --- |
+| The covering groups are back at the main line | [By 6 December](https://en.wikipedia.org/wiki/Winter_War) |
+| The Soviets break through the main line | [About 13 February, two days after the great attack began](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/) |
+| They reach the suburbs of Viipuri | [5 March, and they hadn't taken the city on 13 March](https://en.wikipedia.org/wiki/Winter_War) |
+| Finns lost on all fronts | [About 70,000 dead, missing and wounded](https://en.wikipedia.org/wiki/Winter_War) |
+| Soviets lost on all fronts | [321,000 to 381,000](https://en.wikipedia.org/wiki/Winter_War) |
+
+That is about one Finn for every five Soviets.
+
+## What may change
+
+Skill, tactics, Morale and other modifiers. **Never the numbers of men or material**, which are those of [the real forces](real-forces.md). What one shot does may not change either, because fights that are calculated as a whole have to go like those that are calculated man by man.
+
+## How to check
+
+`cargo build --release --example balance` first. Then:
+
+- **After a change, about ten minutes:** `balance check <folder>` goes on for five days from each of four saved Wars: the border, the first attack on the main line, the day before the great attack of February, and the fight for Viipuri. Compare its RESULT lines with those from before the change. Skill is saved with a War, so a change of Skill only shows in a new one.
+- **At night:** `balance war <seed> <folder>` plays a whole War up to 31 March 1940 and saves it at these four points. Run as many as fit into eight hours, at most 30, and only if something changed that day that matters for the balance.
+

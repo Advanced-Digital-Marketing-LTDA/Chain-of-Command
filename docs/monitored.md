@@ -23,6 +23,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.commander.land`: MovesTheFront
 - `sector.army.commander.mastery`: DayBegins
 - `sector.army.effort`: IsToldTo
+- `sector.army.further`: IsSentOn
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].land`: MovesTheFront
 - `sector.army.groups[].men`: Fares, Joins, WaitsBehind
@@ -766,6 +767,7 @@ What it counts is noted itself.
 - `sector.army.replacements.waiting`
 - `sector.army.tanks_behind`
 - `sector.army.tanks_came`
+- `sector.army.toll`
 - `sector.army.waits`
 - `sector.asks_for_relief`
 - `sector.convoys.came`
@@ -956,6 +958,7 @@ Every move that is decided is noted.
 - `sector.units[].platoons[].at.north`
 - `sector.units[].platoons[].by_hand`
 - `sector.units[].platoons[].flees`
+- `sector.units[].platoons[].got_away`
 - `sector.units[].platoons[].is_out_of_sight`
 - `sector.units[].platoons[].way`
 - `sector.units[].platoons[].way[].east`

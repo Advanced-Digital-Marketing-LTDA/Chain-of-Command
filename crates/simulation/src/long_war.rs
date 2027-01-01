@@ -128,7 +128,7 @@ fn nearest(to: Point, all: impl Iterator<Item = Point>) -> Option<Point> {
 }
 
 impl Army {
-    fn middle(&self) -> Option<Point> {
+    pub(crate) fn middle(&self) -> Option<Point> {
         let there = self.groups.iter().filter(|it| it.is_there());
         middle(there.map(|it| it.at))
     }

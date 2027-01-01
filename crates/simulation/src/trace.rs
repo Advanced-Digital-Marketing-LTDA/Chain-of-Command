@@ -284,6 +284,8 @@ pub enum What {
     },
     /// Their Army General has told the commander what to do.
     IsToldTo(Effort),
+    /// The commander has nothing left to take, and is told to go on to a place beyond the division.
+    IsSentOn(Place),
     /// So many who waited behind the front leave for another division, or come from one.
     SendsMenAway(usize),
     GetsMen(usize),

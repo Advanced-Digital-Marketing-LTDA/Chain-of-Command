@@ -893,15 +893,11 @@ impl Sector {
         }
     }
 
-    /// Whether this depot is empty and the supplies of the side now come to another station that it holds.
+    /// Whether the supplies of the side now come to another station that it holds.
     fn supplies_come_elsewhere(&self, side: Side, depot: usize) -> bool {
-        const EMPTY: f32 = 1.0;
-        let it = &self.convoys.depots[depot];
-        let is_empty = it.men == 0 && it.goods.weight() - it.goods[Good::Fuel] < EMPTY;
         let chosen = self.convoys.stations[number(side)];
         let mut held = self.convoys.held_by(side, &self.holders).into_iter();
-        is_empty
-            && Some(it.at) != chosen
+        Some(self.convoys.depots[depot].at) != chosen
             && held.any(|it| Some(self.convoys.depots[it].at) == chosen)
     }
 
@@ -1292,6 +1288,36 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// What is left at the old one doesn't keep them there, if nobody needs it.
+        #[test]
+        fn trucks_go_where_the_supplies_come_once_their_depot_has_nothing_to_send(
+            unit in 0..RESERVE, rounds in 0.0..50_000.0_f32, food in 5_000.0..50_000.0_f32,
+        ) {
+            let mut sector = quiet(None);
+            sector.convoys.trucks.retain(|it| it.side == Side::Finns);
+            let old = sector.convoys.trucks[0].depot;
+            let held = sector.convoys.held_by(Side::Finns, &sector.holders);
+            let new = held.into_iter().find(|it| *it != old).expect("there are others");
+            for truck in &mut sector.convoys.trucks {
+                *truck = Truck::waiting(old, Side::Finns, sector.convoys.depots[old].at);
+            }
+            for depot in &mut sector.convoys.depots {
+                depot.goods = Goods::of(Good::Fuel, 1_000.0);
+            }
+            sector.convoys.depots[old].goods += Goods::of(Good::Ammunition, rounds);
+            sector.convoys.depots[new].goods += Goods::of(Good::Food, food);
+            let station = sector.convoys.depots[new].at;
+            sector.convoys.comes_to(Side::Finns, Some(station));
+            sector.units[unit].stores.goods[Good::Food] = 0.0;
+            sector.units[unit].everyone_knows_what_it_has();
+            let mut minutes = 0;
+            while sector.units[unit].goods()[Good::Food] == 0.0 {
+                drive_on(&mut sector, 10);
+                minutes += 10;
+                prop_assert!(minutes < 24 * 60, "nobody gets there within a day");
+            }
+        }
 
         /// Whom one depot can't get to can still be supplied from another one.
         #[test]

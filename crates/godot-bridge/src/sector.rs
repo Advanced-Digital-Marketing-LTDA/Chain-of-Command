@@ -382,7 +382,14 @@ impl WarSession {
         self.session.command_sector(SectorCommand::Surrender);
     }
 
-    /// How the winner has won: points, wiped_out or surrender. Nothing while the battle goes on.
+    /// Whether the player can surrender now.
+    #[func]
+    fn can_surrender(&self) -> bool {
+        self.session.front().can_surrender()
+    }
+
+    /// How the winner has won: points, wiped_out, surrender, called_off, city or freed. Nothing while the
+    /// battle goes on.
     #[func]
     fn victory(&self) -> GString {
         let name = match self.session.sector().victory() {
@@ -391,6 +398,8 @@ impl WarSession {
             Some(Victory::WipedOut) => "wiped_out",
             Some(Victory::Surrender) => "surrender",
             Some(Victory::CalledOff) => "called_off",
+            Some(Victory::City) => "city",
+            Some(Victory::Freed) => "freed",
         };
         name.into()
     }

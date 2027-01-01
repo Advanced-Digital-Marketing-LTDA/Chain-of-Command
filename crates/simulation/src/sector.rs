@@ -184,6 +184,10 @@ pub enum Victory {
     Surrender,
     /// The Soviets have attacked for days and hold no major point of the Finns.
     CalledOff,
+    /// The Soviets have held the whole city that they came for, for a day.
+    City,
+    /// No Soviets are left in Finland, on the day the real War ended or later.
+    Freed,
 }
 
 /// How many shells of a shelling land in one piece of it, counted as shells of the usual weight, and on how large an area, in square metres.
@@ -322,7 +326,7 @@ pub struct Sector {
     platoons_saw: Vec<[Vec<Sighting>; PLATOONS]>,
     pub(crate) morning: Morning,
     arrived: Option<Arrivals>,
-    relations: Relations,
+    pub(crate) relations: Relations,
     verdict: Option<Verdict>,
     ending: Option<Ending>,
     pub(crate) won: Option<(Side, Victory)>,
@@ -716,6 +720,9 @@ impl Sector {
                 self.trace.is_because(Thing::Priority(unit), [id]);
             }
             SectorCommand::AskForRelief => self.asks_to_be_relieved(),
+            SectorCommand::Surrender if !self.land.setting().can_be_won => {
+                self.division_gives_up();
+            }
             SectorCommand::Surrender => {
                 let what = What::Wins(Side::Soviets, Victory::Surrender);
                 let id = self.decides(Who::General, what);
@@ -919,7 +926,9 @@ impl Sector {
         }
         if now.is_multiple_of(UnitBattle::PIECE) {
             self.everyone_is_accounted_for();
-            self.won = self.wins().filter(|_| self.land.setting().can_be_won);
+            if self.land.setting().can_be_won {
+                self.won = self.wins();
+            }
         }
         if now.is_multiple_of(DAY) {
             self.count_the_nights();
@@ -974,7 +983,7 @@ impl Sector {
         self.nights_held
     }
 
-    fn end_the_day(&mut self) {
+    pub(crate) fn end_the_day(&mut self) {
         let ending = self.ends();
         let because = self.what_counts();
         let mut id = self.happens(Who::General, What::DayEnds(ending), because);
@@ -1864,6 +1873,7 @@ impl Sector {
             Outcome::Overrun => platoon.morale.is_overrun(losses),
             Outcome::LetGo => platoon.morale.learns(an_attack_teaches(losses)),
         }
+        platoon.got_away = outcome == Outcome::LetGo && is_withdrawing;
         let is_beaten_back = outcome == Outcome::LetGo && is_attacking;
         let mut because = vec![ended];
         if outcome == Outcome::Overrun && gives_up {
@@ -1896,6 +1906,18 @@ impl Sector {
             let claim = company.claim_after_an_attack();
             because.extend(self.trace.why(Thing::Losses(unit)));
             self.report(unit, claim, &because);
+        }
+    }
+
+    /// A platoon breaks off whatever fight it is in.
+    pub(crate) fn stops_fighting(&mut self, (unit, index): (usize, usize)) {
+        if let Some(fight) = &self.platoon((unit, index)).fight {
+            let group = fight.group;
+            let (men, tanks) = fight.soviets_left();
+            self.army.groups[group].has_left(men, tanks);
+            let because = self.fight_of((unit, index), group);
+            self.group_fares(group, &because);
+            self.end_fight(unit, index, group, Outcome::LetGo);
         }
     }
 
@@ -4153,6 +4175,39 @@ mod tests {
         );
         sector.those_who_wait_join();
         assert_eq!((sector.platoon((1, 2)).men, sector.join_by_hand), (38, 0));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        #[test]
+        fn whoever_gets_away_on_the_way_back_is_caught_again_only_after_the_march(
+            aside in -400.0..400.0_f32, away in 10.0..CATCHES_WITHIN, marches in 200.0..1_500.0_f32,
+            is_there: bool,
+        ) {
+            let mut sector = alone(from_the_line(aside, 0.0), from_the_line(aside, -away), 0);
+            sector.units[1].stance = Stance::Withdrawing;
+            let rear = from_the_line(aside, marches);
+            sector.units[1].platoons[2].sets_out(rear, sector.steps);
+            sector.begin_fights();
+            prop_assert!(sector.units[1].is_fighting());
+            sector.stops_fighting((1, 2));
+            sector.begin_fights();
+            prop_assert!(!sector.units[1].is_fighting());
+            let steps = sector.steps;
+            let platoon = &mut sector.units[1].platoons[2];
+            if is_there {
+                for _ in 0..2 * 60 * 60 {
+                    platoon.moves(1.0);
+                }
+                prop_assert_eq!(platoon.at, rear);
+            }
+            platoon.sets_out(from_the_line(aside, marches + 200.0), steps);
+            let at = platoon.at;
+            sector.army.groups[0].at = Point { north: at.north - away, ..at };
+            sector.begin_fights();
+            prop_assert!(sector.units[1].is_fighting());
+        }
     }
 
     proptest! {

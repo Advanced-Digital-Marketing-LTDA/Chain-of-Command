@@ -30,6 +30,7 @@ They stand between the border and the main line and delay the Soviets. The Divis
 - **How far aside that place can be:** 10 km, and as much more as it is behind the company.
 - **Mines:** they have mined the roads. Soviets who march on a place before the main line that the Finns still hold go at 35% of their pace.
 - **Orders:** a company goes from line to line until the general sends it anywhere else. From then on it only does what it is ordered to. One Order can go to the whole group. An AI general leaves them to delay, until the division has to go back to another line. Then they go along.
+- **Getting away:** a platoon that is caught on its way back breaks off its fight, and nobody on foot catches it again before it gets there. The same goes for every company that withdraws.
 - **At the end** a company goes behind the main line and belongs to the division from then on.
 
 ## Lines
@@ -51,14 +52,16 @@ The real Corps Generals, the General of the Army of the Isthmus and the General 
 | --- | --- |
 | Go back to the next line | Two evenings behind the line, and at least 1.2 Soviets for each Finn |
 | Go back to the next line | Another division under the same general would be more than one line further back |
-| Take back a place | It is lost and not before the line, and there are fewer than 1.2 Soviets for each Finn |
-| Go ahead to the next line | Nobody is behind the line, and there are fewer than 0.5 Soviets for each Finn |
+| Take back a place | It is lost and not before the line, and there are fewer than 0.6 Soviets for each Finn |
+| Go ahead to the next line | Nobody is behind the line, and there are fewer than 0.2 Soviets for each Finn |
 | Take a place for a neighbour | The division has almost no enemies, and one within 20 km is too weak to take back what it has lost |
 | Hold the line | Anything else |
 
 A division goes one line at a time. The AI Division Generals carry these Orders out with the companies they have. A player can do so or not.
 
-**The Soviets.** The Army General picks one division for the main attack: many Soviets for each Finn, and close to Viipuri. A quarter of the men and tanks who wait behind the other divisions leave for it every night and get there a day later. The main attack doesn't wait for anything. Elsewhere they attack once they are strong enough, stay with fewer men than the Finns have, and go back to what they hold with fewer than 0.6 for each Finn.
+**The Soviets.** The Army General picks one division for the main attack: many Soviets for each Finn, and close to Viipuri. A quarter of the men and tanks who wait behind the other divisions leave for it every night and get there a day later. The main attack doesn't wait for more men. Elsewhere they attack once they are strong enough, stay with fewer men than the Finns have, and go back to what they hold with fewer than 0.6 for each Finn.
+
+Attacks that have cost a tenth of their men without taking a place are [called off for five days](balance.md#what-was-changed), the main attack too. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
 
 A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 

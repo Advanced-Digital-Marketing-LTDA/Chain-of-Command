@@ -85,6 +85,7 @@ fn matter(what: What) -> &'static str {
     match what {
         What::Directs(..)
         | What::IsToldTo(_)
+        | What::IsSentOn(_)
         | What::SendsMenAway(_)
         | What::Orders(..)
         | What::CallsShells(_)
@@ -373,9 +374,15 @@ fn words(sector: &Sector, what: What) -> String {
                 Victory::WipedOut => "the other has nobody left",
                 Victory::Surrender => "the other has given up",
                 Victory::CalledOff => "the attack is called off",
+                Victory::City => "it has held all of Viipuri for 24 hours",
+                Victory::Freed => "no Soviets are left in Finland",
+            };
+            let won = match victory {
+                Victory::City | Victory::Freed => "war",
+                _ => "battle",
             };
             format!(
-                "the {} side wins the battle, because {because}",
+                "the {} side wins the {won}, because {because}",
                 side(winner)
             )
         }
@@ -395,6 +402,7 @@ fn words(sector: &Sector, what: What) -> String {
         What::HousesBurn(_) => "houses burn {place}".into(),
         What::AsksAFort(_) => "asks a coastal fort to fire at the ground {place}".into(),
         What::MovesTheFront(line) => format!("the front is at {line} from now on"),
+        What::IsSentOn(_) => "is told to go on to {place}".into(),
         What::IsToldTo(what) => format!("is told to {}", effort(what)),
         What::SendsMenAway(number) => format!("sends {} to another division", men(number)),
         What::GetsMen(number) => format!("gets {} from another division", men(number)),
@@ -601,6 +609,7 @@ fn place(what: What) -> Option<Place> {
         | What::GunsFire(place)
         | What::TakesPoint(_, place)
         | What::DepotIsLost(_, place)
+        | What::IsSentOn(place)
         | What::Sends(_, place)
         | What::Moves(_, place) => Some(place),
         _ => None,
