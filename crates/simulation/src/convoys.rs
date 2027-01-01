@@ -1826,10 +1826,11 @@ mod tests {
             has_nothing(&mut sector, unit);
             let mut trips = Vec::new();
             for _ in 0..24 * 60 {
-                let waited = sector.trucks()[0].doing == Doing::Waiting;
+                let loads = |sector: &Sector| matches!(sector.trucks()[0].doing, Doing::Loading(_));
+                let loaded_before = loads(&sector);
                 drive_on(&mut sector, 1);
                 let truck = &sector.trucks()[0];
-                if waited && truck.doing != Doing::Waiting {
+                if !loaded_before && loads(&sector) {
                     trips.push((sector.steps, takes_metres(truck.at, &truck.way)));
                 }
                 // There is always more to bring, and somebody who needs it.
