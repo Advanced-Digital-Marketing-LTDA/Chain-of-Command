@@ -163,9 +163,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::LeftBehind;
-    use crate::sector::Victory;
     use crate::whole_front::MEETS_EVERY;
-    use crate::{Alert, CorpsCommand, Front, Land, Post, Seat, Sector, SectorCommand, Side};
+    use crate::{CorpsCommand, Front, Land, Post, Seat, Sector, SectorCommand};
 
     const DIVISIONS: usize = 3;
 
@@ -353,20 +352,28 @@ mod tests {
             prop_assert!(!front.sector.is_under_the_player);
         }
 
-        /// Once one of their divisions has given up, a Corps General goes on with the others.
+        /// A Corps General goes on with the others when one of their divisions is gone, and is the general of
+        /// a division elsewhere once all of them are. Their War never goes by itself.
         #[test]
         fn a_corps_fights_on_without_one_of_its_divisions(seed: u64, own in 0..6_usize) {
             let mut front = isthmus(seed, Post::BranchGeneral, own);
             prop_assume!(front.can_take(Seat::CorpsGeneral));
             front.take(Seat::CorpsGeneral);
             let corps = front.sector.roll.above[0].leads.clone();
-            front.sector.won = Some((Side::Soviets, Victory::WipedOut));
-            let alerts = front.step();
-            prop_assert!(!alerts.contains(&Alert::BattleOver));
-            prop_assert_ne!(front.division(), Some(own));
-            prop_assert_eq!(front.post(), Post::CorpsGeneral);
-            prop_assert_eq!(&front.sector.roll.above[0].leads, &corps);
-            prop_assert_eq!(front.other_sectors().unwrap().desk().corps(), Some(corps.as_str()));
+            let its = front.rolls().iter().filter(|it| it.above[0].leads == corps).count();
+            for left in (0..its).rev() {
+                let gone = front.division();
+                prop_assert!(!front.goes_by_itself());
+                front.sector.division_gives_up();
+                prop_assert_eq!(front.leaves_a_lost_division(), left == 0);
+                prop_assert_ne!(front.division(), gone);
+                prop_assert!(front.sector.has_anyone_left());
+                prop_assert_eq!(front.sector.roll.above[0].leads == corps, left > 0);
+                let leads = front.other_sectors().unwrap().desk().corps();
+                prop_assert_eq!(leads, (left > 0).then_some(corps.as_str()));
+                let post = if left > 0 { Post::CorpsGeneral } else { Post::BranchGeneral };
+                prop_assert_eq!(front.post(), post);
+            }
         }
     }
 }
