@@ -464,6 +464,32 @@ impl Isthmus {
         border.map(|at| (*at).into()).collect()
     }
 
+    /// Whether this is on the Finnish side of the border, which runs from the south to the east.
+    pub(crate) fn is_in_finland(&self, at: Point) -> bool {
+        let border = self.border();
+        let corner = |east: f32, north: f32| Point { east, north };
+        let (wide, deep) = (Self::WIDTH as f32, Self::DEPTH as f32);
+        let (first, last) = (border[0], border[border.len() - 1]);
+        // The rest of the way around Finland, along the edges of the map.
+        let mut around = border;
+        around.extend([
+            corner(wide, last.north),
+            corner(wide, deep),
+            corner(0.0, deep),
+            corner(0.0, 0.0),
+            corner(first.east, 0.0),
+        ]);
+        let next = around.iter().cycle().skip(1);
+        let crossed = around.iter().zip(next).filter(|(a, b)| {
+            let is_beside = (a.north > at.north) != (b.north > at.north);
+            is_beside && {
+                let part = (at.north - a.north) / (b.north - a.north);
+                at.east < a.east + part * (b.east - a.east)
+            }
+        });
+        crossed.count() % 2 == 1
+    }
+
     /// What covers most of the 50 metres around here, for maps from far away.
     pub fn mostly(&self, at: Point) -> Ground {
         let (there, outside) = self.on_summas_map(at);

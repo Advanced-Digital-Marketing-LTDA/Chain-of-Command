@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use godot::prelude::*;
-use simulation::{Commander, Goal, Land, Leader, Line, Mixture, Roll, Rung, Seat, Side, Whom};
+use simulation::{
+    Commander, Goal, Land, Leader, Line, Mixture, Roll, Rung, Seat, Sector, Side, Whom,
+};
 
 use crate::causes::{self, company, ordinal};
 use crate::{WarSession, claim_name, count, whole};
@@ -98,6 +100,46 @@ impl WarSession {
     #[func]
     fn go_over_to(&mut self, division: i32) {
         self.session.take_in(whole(division), Seat::BranchGeneral);
+    }
+
+    /// When the Soviets win the War if they keep all of Viipuri until then, in seconds from 1970. Nothing while
+    /// they don't have all of it.
+    #[func]
+    fn viipuri_falls_at(&self) -> Variant {
+        let others = self.session.front().other_sectors();
+        let falls_at = others.and_then(|others| others.city_falls_at());
+        falls_at.map_or(Variant::nil(), |steps| self.time_at(steps).to_variant())
+    }
+
+    /// Whether the player is a general on the Isthmus who leaves everything to the AI, so that the War goes on by
+    /// itself.
+    #[func]
+    fn goes_by_itself(&self) -> bool {
+        self.session.front().goes_by_itself()
+    }
+
+    /// What the War has cost both sides on the whole front so far.
+    #[func]
+    fn cost_of_the_war(&self) -> VarDictionary {
+        let own = self.session.sector();
+        let others = self.session.front().other_sectors();
+        let cost = |sector: &Sector| {
+            [
+                sector.losses(),
+                sector.soviet_losses(),
+                sector.tanks_destroyed(),
+            ]
+        };
+        let sectors = others.map_or(0, simulation::WholeFront::sectors);
+        let all = (0..sectors).filter_map(|number| others?.look_at(number, cost));
+        let all = all.fold(cost(own), |sum, its| {
+            [sum[0] + its[0], sum[1] + its[1], sum[2] + its[2]]
+        });
+        vdict! {
+            "finns" => count(all[0]),
+            "soviets" => count(all[1]),
+            "tanks" => count(all[2]),
+        }
     }
 
     /// The Strategic Points that the Soviets have just taken anywhere on the front: the name of each, and of
