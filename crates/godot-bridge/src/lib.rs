@@ -1,5 +1,6 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
+mod air;
 mod causes;
 mod crowd;
 mod divisions;
@@ -925,6 +926,8 @@ impl WarSession {
 fn alert_name(alert: Alert) -> GString {
     let name = match alert {
         Alert::ShellingBegan => "shelling_began",
+        Alert::BombsFall => "bombs_fall",
+        Alert::AircraftAnswered => "aircraft_answered",
         Alert::OurGunsFire => "our_guns_fire",
         Alert::AttackBegan => "attack_began",
         Alert::SovietsClose => "soviets_close",

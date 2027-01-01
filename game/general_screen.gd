@@ -24,8 +24,12 @@ const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
 const MEND := "mend"
+## What the air force can be asked for.
+const STRIKE := "strike"
+const FIGHTERS := "fighters"
+const SCOUTS := "reconnaissance"
 ## What the whole division does at a place, and not a unit of it.
-const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND]
+const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS]
 ## Squads in a platoon that hasn't been sent any more.
 const SQUADS := 4
 ## The buttons for companies and platoons. No group has more of either.
@@ -46,6 +50,9 @@ const PROMPTS: Dictionary[String, String] = {
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
 	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
+	STRIKE: "Choose what the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
+	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
+	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 ## Why nothing can be done at the place that was picked.
 const NOT_THERE: Dictionary[String, String] = {
@@ -117,6 +124,8 @@ var _picking := ""
 ## Whether the last place that was picked for it was a wrong one.
 var _is_not_there := false
 var _relief: Button
+## What the air force has answered last.
+var _air: Label
 var _for_the_isthmus: Array[Control] = []
 ## The minute of the war whose fieldworks are on the map.
 var _works_of := -1
@@ -274,7 +283,14 @@ func _build_unit(side: VBoxContainer) -> void:
 	side.add_child(defenses)
 	_relief = Ui.button("", func() -> void: _war.ask_for_relief())
 	side.add_child(_relief)
-	_for_the_isthmus = [defenses, _relief]
+	var air := HBoxContainer.new()
+	air.add_child(Ui.label("Aircraft:"))
+	for mission: String in WarText.AIR_MISSIONS:
+		_add_place_button(air, mission, WarText.AIR_MISSIONS[mission])
+	side.add_child(air)
+	_air = Ui.paragraph("", SIDE_WIDTH, &"QuietLabel")
+	side.add_child(_air)
+	_for_the_isthmus = [defenses, _relief, air, _air]
 	_supply_row = HBoxContainer.new()
 	for priority in WarText.PRIORITIES:
 		var button := Ui.button(WarText.PRIORITIES[priority], _prioritise.bind(priority))
@@ -529,6 +545,9 @@ func _show_the_defenses() -> void:
 	fort.text = "Ask the fort for fire, %d shells left" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
 	if not fort.visible and _picking == FORT:
 		pick_a_place_for("")
+	var answers := _war.air_answers()
+	_air.text = WarText.air_answer(answers[-1]) if answers else ""
+	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
 	var relief := _war.relief()
 	_relief.visible = relief.is_broken or relief.is_asked_for
 	_relief.disabled = relief.is_asked_for
@@ -791,6 +810,8 @@ func _pick(place: Vector2i) -> void:
 			_war.ask_a_fort(place)
 		BURN:
 			_war.burn(place)
+		STRIKE, FIGHTERS, SCOUTS:
+			_war.ask_for_aircraft(_picking, place)
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)
 			_war.build_a_bunker(place)

@@ -4,6 +4,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
+use crate::air::{AirMission, Flak};
 use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::automation::Automation;
@@ -29,6 +30,7 @@ use crate::replacements::Replacements;
 use crate::scene::{Dead, TheDead, Wreck};
 use crate::shelling::{SHELLED_WITHIN, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
+use crate::sky::Sky;
 use crate::soviets::{Doing, Group};
 use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Rations};
 use crate::tactics::{Mastery, SovietDrill};
@@ -93,7 +95,7 @@ const REPORTED_WITHIN: u64 = steps_in(30 * 60);
 /// The Branch General isn't interrupted twice by the same company within this time.
 const TROUBLE_AGAIN_AFTER: u64 = steps_in(60 * 60);
 /// How long a reported enemy stays on the map.
-const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
+pub(crate) const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
 const WORTH_WRITING: usize = 20;
 /// Machine guns in the bunkers of a prepared trench, for each platoon's part of it, and how far that
@@ -155,6 +157,8 @@ pub enum SectorCommand {
     Shell(Place),
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
+    /// Asks the air force for aircraft over a place.
+    AskForAircraft(AirMission, Place),
     /// Has whoever is there burn a village.
     Burn(Place),
     /// Has a concrete bunker built in a trench, which takes months.
@@ -195,16 +199,38 @@ pub enum Victory {
     Freed,
 }
 
-/// How many shells of a shelling land in one piece of it, counted as shells of the usual weight, and on how large an area, in square metres.
-fn shells_in_a_piece(mission: Mission) -> (f32, f32) {
-    let shells = mission.weight() * UnitBattle::PIECE as f32 / Mission::LASTS as f32;
-    let area = std::f32::consts::PI * (Mission::REACH as f32).powi(2);
-    (shells, area)
+/// Shells or bombs that fall in one piece of time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Falling {
+    pub middle: Point,
+    /// How far from the middle they can land, in metres.
+    pub reach: f32,
+    /// How many, counted as shells of the usual weight.
+    pub shells: f32,
+    /// Whether the Finns fire them.
+    pub is_ours: bool,
 }
 
-/// Whether a place is hit by a shelling that is aimed at this one.
-fn is_hit_from(middle: Point) -> impl Fn(Point) -> bool {
-    move |at| at.distance(middle) <= Mission::REACH as f32
+impl Falling {
+    /// What a shelling fires in one piece of time.
+    fn from_guns(mission: Mission) -> Self {
+        Self {
+            middle: mission.at.into(),
+            reach: Mission::REACH as f32,
+            shells: mission.weight() * UnitBattle::PIECE as f32 / Mission::LASTS as f32,
+            is_ours: true,
+        }
+    }
+
+    /// On how many square metres they land.
+    fn area(self) -> f32 {
+        std::f32::consts::PI * self.reach.powi(2)
+    }
+
+    /// Whether they hit this place.
+    fn hits(self, at: Point) -> bool {
+        at.distance(self.middle) <= self.reach
+    }
 }
 
 /// The sector's own artillery.
@@ -344,6 +370,8 @@ pub struct Sector {
     pub(crate) fieldworks: Fieldworks,
     /// The coastal forts that reach this far.
     pub(crate) forts: Vec<Battery>,
+    /// What flies over the front, and what fires at it here.
+    pub(crate) sky: Sky,
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
@@ -431,10 +459,11 @@ impl Sector {
             })
             .collect();
         let holders = Holders::at_first(land);
-        let forts = if roll.above.is_empty() {
-            Vec::new()
+        let (forts, flak) = if roll.above.is_empty() {
+            (Vec::new(), Vec::new())
         } else {
-            forts::at_first(land.front.parts.iter().copied().map(Point::from))
+            let front = land.front.parts.iter().copied().map(Point::from);
+            (forts::at_first(front), Flak::of(land))
         };
         let mut sector = Self {
             land,
@@ -481,6 +510,7 @@ impl Sector {
             asks_for_relief: false,
             fieldworks: Fieldworks::default(),
             forts,
+            sky: Sky::over(flak),
             nights_held: 0,
             general: roll.general.skill,
             roll,
@@ -741,6 +771,7 @@ impl Sector {
                 let id = self.decides(Who::General, What::Prioritises(unit, priority));
                 self.trace.is_because(Thing::Priority(unit), [id]);
             }
+            SectorCommand::AskForAircraft(mission, at) => self.asks_for_aircraft(mission, at),
             SectorCommand::AskForRelief => self.asks_to_be_relieved(),
             SectorCommand::Surrender if !self.land.setting().can_be_won => {
                 self.division_gives_up();
@@ -912,6 +943,7 @@ impl Sector {
             self.begin_fights();
             self.fight();
             self.fire_the_guns();
+            self.aircraft_go_on();
             self.mend_wires();
             self.rebuild_bunkers();
             self.engineers_go_back();
@@ -943,6 +975,10 @@ impl Sector {
             .flat_map(|unit| unit.dispatches().arriving(now));
         let news = arriving.filter(|report| self.is_news(report));
         let mut alerts: Vec<Alert> = news.map(|_| Alert::ReportArrived).collect();
+        if self.sky.seen_just_now(now) {
+            alerts.push(Alert::ReportArrived);
+        }
+        alerts.extend(self.sky.takes_the_answer());
         if self.troubles().next().is_some() {
             alerts.push(Alert::TroubleReported);
         }
@@ -2192,22 +2228,27 @@ impl Sector {
         self.correct_the_fire(index);
         let mission = self.guns.missions[index];
         let fires = self.guns_fire(mission);
-        let middle = Point::from(mission.at);
-        let lost = self
-            .convoys
-            .are_shelled(is_hit_from(middle), &mut self.random);
-        self.trucks_are_lost(lost, &[fires]);
-        self.shells_fall_on_the_finns(mission, fires);
-        self.shells_fall_on_the_soviets(mission, fires);
+        let shells = Falling::from_guns(mission);
+        self.fall_on_everyone(shells, fires);
         if self.steps - mission.begins_at < UnitBattle::PIECE {
-            self.shells_set_fire_to(middle, Mission::REACH as f32, fires);
+            self.shells_set_fire_to(shells.middle, shells.reach, fires);
         }
     }
 
+    /// What one piece of a shelling does to everyone around where it is aimed.
+    pub(crate) fn fall_on_everyone(&mut self, falling: Falling, fires: EventId) {
+        let lost = self
+            .convoys
+            .are_shelled(|at| falling.hits(at), &mut self.random);
+        self.trucks_are_lost(lost, &[fires]);
+        self.fall_on_the_finns(falling, fires);
+        self.fall_on_the_soviets(falling, fires);
+    }
+
     /// What one piece of a shelling does to the Finns around where it is aimed.
-    fn shells_fall_on_the_finns(&mut self, mission: Mission, fires: EventId) {
-        let (shells, area) = shells_in_a_piece(mission);
-        let within = is_hit_from(mission.at.into());
+    fn fall_on_the_finns(&mut self, falling: Falling, fires: EventId) {
+        let (shells, area) = (falling.shells, falling.area());
+        let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         let (mut fell, mut hit) = (Vec::new(), Vec::new());
         for (number, unit) in self.units.iter_mut().enumerate() {
@@ -2233,8 +2274,10 @@ impl Sector {
                 fell.push(((number, index), killed.0, had_the_radio));
             }
             let fallen: usize = killed_here.iter().map(|(killed, _)| killed).sum();
-            unit.hit_by_our_guns += fallen;
-            self.guns.finns_hit += fallen;
+            if falling.is_ours {
+                unit.hit_by_our_guns += fallen;
+                self.guns.finns_hit += fallen;
+            }
         }
         for (which, fallen, had_the_radio) in fell {
             self.falls(which, fallen);
@@ -2249,9 +2292,9 @@ impl Sector {
     }
 
     /// What one piece of a shelling does to the Soviets around where it is aimed.
-    fn shells_fall_on_the_soviets(&mut self, mission: Mission, fires: EventId) {
-        let (shells, area) = shells_in_a_piece(mission);
-        let within = is_hit_from(mission.at.into());
+    fn fall_on_the_soviets(&mut self, falling: Falling, fires: EventId) {
+        let (shells, area) = (falling.shells, falling.area());
+        let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
         for index in 0..self.army.groups.len() {
             let group = &mut self.army.groups[index];
@@ -2522,7 +2565,7 @@ impl Sector {
     }
 
     /// The bodies of enemies whom someone sees.
-    fn bodies(&self, is_seen: impl Fn(&Group) -> bool) -> Vec<Sighting> {
+    pub(crate) fn bodies(&self, is_seen: impl Fn(&Group) -> bool) -> Vec<Sighting> {
         let mut bodies: Vec<Sighting> = Vec::new();
         let groups = self.army.groups.iter().chain(&self.beyond.soviets);
         for group in groups.filter(|group| group.is_there() && is_seen(group)) {
@@ -2547,7 +2590,7 @@ impl Sector {
     }
 
     /// Nobody counts exactly from far away.
-    fn estimate(&mut self, seen: Sighting, care: f32) -> Sighting {
+    pub(crate) fn estimate(&mut self, seen: Sighting, care: f32) -> Sighting {
         const OFF_BY: f32 = 100.0;
         let guess = self.random.between(1.0 - 0.4 / care, 1.0 + 0.5 / care);
         let men = seen.men as f32 * guess;
@@ -3041,10 +3084,11 @@ impl Sector {
         &self.army.groups
     }
 
-    /// The enemies on the map: what arrived Reports of the last hour say. A newer sighting takes the
+    /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {
-        the_newest(self.units.iter().flat_map(|unit| self.reported_by(unit)))
+        let reported = self.units.iter().flat_map(|unit| self.reported_by(unit));
+        the_newest(reported.chain(self.seen_from_the_air().iter().copied()))
     }
 
     /// The enemies on a Platoon Leader's map: what arrived Reports of their company say, and whom their
@@ -3151,7 +3195,7 @@ fn the_newest(seen: impl IntoIterator<Item = Sighting>) -> Vec<Sighting> {
 }
 
 /// Whether these are the same enemies as before, as far as anyone can tell.
-fn is_known(seen: Sighting, before: Sighting) -> bool {
+pub(crate) fn is_known(seen: Sighting, before: Sighting) -> bool {
     let more = if seen.is_only_tanks() {
         seen.tanks >= before.tanks * MANY_MORE
     } else {

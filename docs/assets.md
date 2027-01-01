@@ -18,6 +18,9 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 | `t28_hull.glb`, `t28_hull_wreck.glb`, `t28_turret.glb`, `t28_turret_wreck.glb` | T-28 tank, and its wreck | `art/models.py` | CC0 |
 | `truck_white.glb` | Finnish truck | `art/models.py` | CC0 |
 | `truck_green.glb` | Soviet truck | `art/models.py` | CC0 |
+| `bomber_finnish.glb`, `bomber_soviet.glb` | Bomber with two engines | `art/models.py` | CC0 |
+| `fighter_finnish.glb` | Finnish fighter, and the aircraft for reconnaissance | `art/models.py` | CC0 |
+| `bomb.glb` | Bomb | `art/models.py` | CC0 |
 | `tank_gun.glb` | Anti-tank gun | `art/models.py` | CC0 |
 | `bunker.glb` | Bunker | `art/models.py` | CC0 |
 | `ruin.glb` | Destroyed bunker | `art/models.py` | CC0 |
@@ -58,3 +61,4 @@ The ground of the Karelian Isthmus is made from maps and measurements of others:
 | `front.ogg` | Guns on the rest of the front | `art/sounds.py` | CC0 |
 | `tank.ogg` | Tank engine and tracks | `art/sounds.py` | CC0 |
 | `truck.ogg` | Truck engine | `art/sounds.py` | CC0 |
+| `plane.ogg` | Aircraft engines | `art/sounds.py` | CC0 |

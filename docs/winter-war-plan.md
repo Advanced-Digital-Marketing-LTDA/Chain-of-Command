@@ -183,7 +183,7 @@ Two Posts with a map and Reports of their own. Tasks: COC-51, COC-50.
 
 ### 10. The air
 
-Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole front](whole-front.md#aircraft). Tasks: COC-63, COC-39, COC-71.
+Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole front](whole-front.md#aircraft). Tasks: COC-63, COC-39, COC-71. [The air](air.md) has what is built.
 
 **Done when:** a general's request is accepted or refused with a reason, the player sees the aircraft from the ground, and bad weather grounds both sides.
 

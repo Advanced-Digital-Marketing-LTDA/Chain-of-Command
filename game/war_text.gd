@@ -111,6 +111,19 @@ const SHORT_CLAIMS: Dictionary[String, String] = {
 	"will_obey": "Will obey",
 	"refuses": "Refuses",
 }
+## What the air force can send.
+const AIR_MISSIONS: Dictionary[String, String] = {
+	"strike": "Bombers",
+	"fighters": "Fighters",
+	"reconnaissance": "Reconnaissance",
+}
+## Why it sends nobody.
+const NO_AIRCRAFT: Dictionary[String, String] = {
+	"dark": "it would be dark by the time they were there",
+	"weather": "nobody can fly in the weather there",
+	"none_left": "all of them have flown as often as they can today",
+	"others_first": "the last ones today are kept for generals with a higher Standing",
+}
 ## Whatever trucks carry.
 const GOODS: Dictionary[String, String] = {
 	"ammunition": "ammunition",
@@ -269,6 +282,14 @@ static func commander(who: Dictionary) -> String:
 
 static func road(number: int) -> String:
 	return "one of your roads" if is_the_isthmus else ROADS_OF_SUMMA[number]
+
+
+## What the air force has answered, as `WarSession.air_answers()` describes it.
+static func air_answer(answer: Dictionary) -> String:
+	var about := "%s, %s" % [AIR_MISSIONS[answer.mission], where(answer.at)]
+	if answer.refusal:
+		return "%s: refused at %s, because %s." % [about, clock(answer.answered_at), NO_AIRCRAFT[answer.refusal]]
+	return "%s: there at %s." % [about, clock(answer.arrives_at)]
 
 
 static func clock(unix_time: int) -> String:

@@ -8,6 +8,7 @@ use std::thread;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::air::AirForce;
 use crate::border::{Area, Beyond, Prey};
 use crate::crew::{Crew, Look, Shared};
 use crate::day::DAY;
@@ -54,6 +55,7 @@ pub struct WholeFront {
     high_command: HighCommand,
     outcome: Outcome,
     railways: Railways,
+    air_force: AirForce,
     crew: Arc<Crew>,
 }
 
@@ -67,6 +69,7 @@ struct Saved {
     high_command: HighCommand,
     outcome: Outcome,
     railways: Railways,
+    air_force: AirForce,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -142,6 +145,7 @@ impl WholeFront {
             high_command: HighCommand::new(lands.len(), random.next_u64()),
             outcome: Outcome::default(),
             railways: Railways::new(random.next_u64()),
+            air_force: AirForce::new(random.next_u64()),
             quarters,
             lands,
         };
@@ -159,6 +163,7 @@ impl WholeFront {
             high_command: saved.high_command,
             outcome: saved.outcome,
             railways: saved.railways,
+            air_force: saved.air_force,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -331,6 +336,7 @@ impl WholeFront {
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
+            self.air_force.goes_on(self.next_meeting, &mut sectors);
             self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
@@ -353,6 +359,11 @@ impl WholeFront {
     /// What was taken in the minute before the Sectors last met, anywhere on the front.
     pub fn taken(&self) -> &[Taken] {
         &self.taken
+    }
+
+    /// How many aircraft the Finns and the Soviets have lost over the front.
+    pub fn aircraft_lost(&self) -> (usize, usize) {
+        self.air_force.lost()
     }
 
     /// Who held each Strategic Point of this Sector when they last met.
@@ -434,6 +445,7 @@ impl Clone for WholeFront {
             high_command: self.high_command.clone(),
             outcome: self.outcome,
             railways: self.railways.clone(),
+            air_force: self.air_force.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -456,6 +468,7 @@ impl PartialEq for WholeFront {
             && self.high_command == other.high_command
             && self.outcome == other.outcome
             && self.railways == other.railways
+            && self.air_force == other.air_force
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -473,13 +486,14 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 8)?;
+        let mut save = to.serialize_struct("WholeFront", 9)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
         save.serialize_field("high_command", &self.high_command)?;
         save.serialize_field("outcome", &self.outcome)?;
         save.serialize_field("railways", &self.railways)?;
+        save.serialize_field("air_force", &self.air_force)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);

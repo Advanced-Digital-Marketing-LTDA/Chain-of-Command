@@ -8,6 +8,8 @@ const NO_HUNT: Dictionary[String, String] = {
 const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
+	"bombs_fall": "Aircraft are dropping bombs close to you. Time is back to normal speed.",
+	"aircraft_answered": "The air force has answered you.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"soviets_close": "Soviets are close by. Time is back to normal speed.",
 	"attack_over": "The attack is over. Press N to send a Report.",
@@ -698,6 +700,12 @@ func _press_as_general(key: Key) -> void:
 			_general.press(GeneralScreen.BUNKER)
 		KEY_M:
 			_general.press(GeneralScreen.MEND)
+		KEY_T:
+			_general.press(GeneralScreen.STRIKE)
+		KEY_V:
+			_general.press(GeneralScreen.FIGHTERS)
+		KEY_L:
+			_general.press(GeneralScreen.SCOUTS)
 		KEY_R:
 			_general.press_for_relief()
 		KEY_ESCAPE:

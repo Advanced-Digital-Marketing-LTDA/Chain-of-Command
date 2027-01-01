@@ -60,6 +60,8 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.leaders`: DayBegins
 - `sector.roll.above`: ReplacementArrives
 - `sector.roll.general.leads`: ReplacementArrives
+- `sector.sky.answers`: AircraftAreSent, AircraftAreRefused, DayBegins, DayEnds
+- `sector.sky.asked`: AsksForAircraft, AircraftAreSent, AircraftAreRefused
 - `sector.roll.general.name`: ReplacementArrives
 - `sector.roll.general.skill`: ReplacementArrives
 - `sector.roll.served`: ReplacementArrives
@@ -268,6 +270,7 @@ What happens to them is noted for that one.
 - `close_by.news_at`
 - `fell_today`
 - `follows`
+- `bombs_heard`
 - `guns_heard`
 - `shot_at`
 - `is_lined_up`
@@ -853,6 +856,7 @@ What it counts is noted itself.
 - `war.left_line`
 - `war.left_line[]`
 - `war.men_ran`
+- `war.bombs`
 - `war.our_shell`
 - `war.parted`
 - `war.relations.day`
@@ -1027,3 +1031,9 @@ Each of them is stored like the player's Sector and has a trace of its own. What
 - `elsewhere`
 - `sector.beyond.finns`
 - `sector.beyond.soviets`
+- `sector.sky.bombed`
+- `sector.sky.flak`
+- `sector.sky.flights`
+- `sector.sky.has_an_answer`
+- `sector.sky.seen`
+- `sector.sky.shot_down`

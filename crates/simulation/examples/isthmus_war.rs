@@ -7,10 +7,13 @@
 //! printed. After no more than one day, a Branch General commands the 5th Division at 960x for six hours of War, and how
 //! long they wait for each of 60 frames a second is timed.
 
+use std::collections::BTreeMap;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use simulation::{Good, Land, Post, Rung, Sector, Session, Side, Speed, Tally, WholeFront, Whom};
+use simulation::{
+    Good, Land, Post, Rung, Sector, Session, Side, Speed, Tally, What, Who, WholeFront, Whom,
+};
 
 const MINUTE: u64 = 60 * 20;
 const DAY: u64 = 24 * 60 * MINUTE;
@@ -57,6 +60,10 @@ fn without_a_player(days: u64, seed: u64) {
             println!("  {}", front.look_at(sector, tells).expect("nobody plays"));
             println!(
                 "    {}",
+                front.look_at(sector, in_the_air).expect("nobody plays")
+            );
+            println!(
+                "    {}",
                 front
                     .look_at(sector, tells_of_supply)
                     .expect("nobody plays")
@@ -65,6 +72,7 @@ fn without_a_player(days: u64, seed: u64) {
         for side in [Side::Finns, Side::Soviets] {
             println!("  {}", tells_of_the_railways(&front, side));
         }
+        println!("  aircraft lost: {:?}", front.aircraft_lost());
     }
 }
 
@@ -175,6 +183,37 @@ fn with_nobody_at_the_controls(seed: u64, days: u64) {
             return;
         }
     }
+}
+
+/// What aircraft have done since the last midnight, and how many men their bombs have cost both sides.
+fn in_the_air(sector: &Sector) -> String {
+    let trace = sector.trace();
+    let today = sector.steps().saturating_sub(DAY);
+    let mut counts: BTreeMap<String, i32> = BTreeMap::new();
+    for (_, event) in trace.all().filter(|(_, it)| it.at >= today) {
+        let kind = match event.what {
+            What::AsksForAircraft(mission, _) => format!("asks for {mission:?}"),
+            What::AircraftAreSent(mission, _) => format!("gets {mission:?}"),
+            What::AircraftAreRefused(mission, why) => format!("no {mission:?}: {why:?}"),
+            What::AircraftBomb(side, _) => format!("bombs of {side:?}"),
+            What::AircraftSpot(..) => "sightings".into(),
+            What::ShootsDownAircraft(side) => format!("shot down, {side:?}"),
+            What::Fares { men, .. } if men < 0 => {
+                let causes = event.causes.iter().filter_map(|id| trace.known(*id));
+                let bombs = causes.filter(|it| matches!(it.what, What::AircraftBomb(..)));
+                if bombs.count() == 0 {
+                    continue;
+                }
+                let who = matches!(event.who, Who::Soviets(_));
+                let side = if who { "Soviets" } else { "Finns" };
+                *counts.entry(format!("{side} hit by bombs")).or_default() += -men;
+                continue;
+            }
+            _ => continue,
+        };
+        *counts.entry(kind).or_default() += 1;
+    }
+    format!("{counts:?}")
 }
 
 fn with_a_general(seed: u64) {

@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6a09fdc73a15d1645e2e9ebb95a4306f0f5670c9c2c86d41f8c687d5cff97413 # shrinks to (land, at) = (Land(1st Division), Point { east: 55179.0, north: 60520.0 }), finns = (0.0, 0.0), soviets = (0.0, 0.0), is_ours = false, mission = Strike, seed = 0
+cc 6fe40354835e5a640613c223c9fe6f93c3965f3cdb3d7b753b4ae3933999fb36 # shrinks to (land, at) = (Land(1st Division), Point { east: 55179.0, north: 60520.0 }), finns = (0.0, 0.0), soviets = (0.0, 0.0), is_ours = false, seed = 0
+cc 7419e8e57ba0fd78a476fda08b907fce29342be2e52dfc42ac2e98b596c86e6b # shrinks to number = 0, side = Finns, is_held = true, seed = 0, day = 0
+cc fc674de910b5af0da3946b716f53a9082b2651ede8c5efc01a582aa669a24af6 # shrinks to number = 2, side = Finns, is_held = true, seed = 0, day = 0

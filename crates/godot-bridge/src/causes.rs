@@ -3,9 +3,9 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening, Ice,
-    JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector,
-    Side, SquadTask, Task, Victory, Water, What, Who,
+    AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
+    Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Refusal,
+    Roll, Sector, Side, SquadTask, Task, Victory, Water, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -115,8 +115,12 @@ fn matter(what: What) -> &'static str {
         | What::AsksForRelief
         | What::OrdersABunker(_)
         | What::OrdersToBurn(_)
-        | What::AsksAFort(_) => "commands",
+        | What::AsksAFort(_)
+        | What::AsksForAircraft(..) => "commands",
         What::IsDirected(_)
+        | What::AircraftAreSent(..)
+        | What::AircraftAreRefused(..)
+        | What::AircraftSpot(..)
         | What::OrderGoesByRunner(_)
         | What::OrderArrives(_)
         | What::OrderIsLost(_)
@@ -150,6 +154,8 @@ fn matter(what: What) -> &'static str {
         | What::BunkerIsBuilt(_)
         | What::DigsATrench(_)
         | What::HousesBurn(_)
+        | What::AircraftBomb(..)
+        | What::ShootsDownAircraft(_)
         | What::TakesPoint(..)
         | What::NeighboursTakePoint(..) => "fights",
         What::Fares { .. }
@@ -439,6 +445,25 @@ fn words(sector: &Sector, what: What) -> String {
         What::OrdersToBurn(_) => "orders the houses {place} to be burnt".into(),
         What::HousesBurn(_) => "houses burn {place}".into(),
         What::AsksAFort(_) => "asks a coastal fort to fire at the ground {place}".into(),
+        What::AsksForAircraft(mission, _) => {
+            format!("asks the air force for {} {{place}}", aircraft(mission))
+        }
+        What::AircraftAreSent(mission, _) => {
+            format!("the air force sends {} {{place}}", aircraft(mission))
+        }
+        What::AircraftAreRefused(mission, refusal) => format!(
+            "the air force sends no {}, because {}",
+            aircraft(mission),
+            match refusal {
+                Refusal::Dark => "it would be dark by then",
+                Refusal::Weather => "nobody flies in this weather",
+                Refusal::NoneLeft => "all of them have flown today",
+                Refusal::OthersFirst => "the last ones are kept for other generals",
+            }
+        ),
+        What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
+        What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
+        What::ShootsDownAircraft(side) => format!("shoots down a {} aircraft", whose(side)),
         What::MovesTheFront(line) => format!("the front is at {line} from now on"),
         What::IsSentOn(_) => "is told to go on to {place}".into(),
         What::IsToldTo(what) => format!("is told to {}", effort(what)),
@@ -647,6 +672,21 @@ fn words(sector: &Sector, what: What) -> String {
     }
 }
 
+fn aircraft(mission: AirMission) -> &'static str {
+    match mission {
+        AirMission::Strike => "bombers",
+        AirMission::Fighters => "fighters",
+        AirMission::Reconnaissance => "reconnaissance aircraft",
+    }
+}
+
+fn whose(side: Side) -> &'static str {
+    match side {
+        Side::Finns => "Finnish",
+        Side::Soviets => "Soviet",
+    }
+}
+
 fn place(what: What) -> Option<Place> {
     match what {
         What::Orders(_, task)
@@ -663,6 +703,10 @@ fn place(what: What) -> Option<Place> {
         | What::OrdersToBurn(place)
         | What::HousesBurn(place)
         | What::AsksAFort(place)
+        | What::AsksForAircraft(_, place)
+        | What::AircraftAreSent(_, place)
+        | What::AircraftBomb(_, place)
+        | What::AircraftSpot(_, place)
         | What::CallsShells(place)
         | What::SendsAPatrol(place)
         | What::GunsFire(place)

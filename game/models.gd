@@ -11,6 +11,13 @@ static func mesh(name: String) -> Mesh:
 	return model
 
 
+## The same for what flies so high that the haze over the ground doesn't hide it.
+static func in_the_sky(name: String) -> Mesh:
+	var model := mesh(name)
+	(model.surface_get_material(0) as StandardMaterial3D).disable_fog = true
+	return model
+
+
 static func painted(roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
