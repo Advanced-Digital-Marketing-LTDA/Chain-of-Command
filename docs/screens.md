@@ -20,5 +20,5 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 
 ## The map
 
-- The Signs button explains the military signs.
+- The Signs button explains the military signs and the colors of burning and burnt houses.
 - From afar a company is one small sign. Its platoons appear when the player chooses it or zooms in.

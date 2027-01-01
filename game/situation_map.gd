@@ -577,7 +577,7 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 ## The corner where the signs are explained.
 func _key() -> Rect2:
-	var extent := Vector2(160.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1) + (4 if _railways else 0)) + 8.0)
+	var extent := Vector2(160.0, KEY_LINE * (_types_shown().size() + (2 if _points else 1) + (4 if _railways else 0) + (2 if _fieldworks else 0)) + 8.0)
 	return Rect2(Vector2(KEY_GAP, _signs.position.y - extent.y - KEY_GAP), extent)
 
 
@@ -613,6 +613,11 @@ func _draw_key() -> void:
 		for index in signs.size():
 			signs[index].call(line + Vector2(ENEMY.x / 2.0, 9.0))
 			draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), ["Train", "Train that waits", "Repair crew", "Cut"][index], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
+			line.y += KEY_LINE
+	if _fieldworks:
+		for color: Color in [FIRE, BURNT]:
+			draw_rect(_around(line + Vector2(ENEMY.x / 2.0, 9.0), Vector2.ONE * ENEMY.y), color)
+			draw_string(font, line + Vector2(ENEMY.x + 8.0, SMALL), "Houses on fire" if color == FIRE else "Burnt down", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, INK)
 			line.y += KEY_LINE
 	draw_string(font, line + Vector2(0.0, SMALL), "Finns", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, FINNISH)
 	draw_string(font, line + Vector2(48.0, SMALL), "Soviets", HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL - 1, SOVIET)
