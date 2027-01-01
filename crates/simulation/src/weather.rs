@@ -996,11 +996,21 @@ pub(crate) mod tests {
         }
 
         /// Headquarters can be wrong about when a storm comes and can miss one, but it never makes one up.
-        /// Nobody takes snow that the forecast misses for fog.
+        /// Fog on a dry day is forecast, and nobody takes snow for fog, even snow that the forecast misses.
         #[test]
-        fn fog_is_only_forecast_around_a_day_that_has_some(land in a_land(), day in 1..130_u64) {
-            let mut around = (day - 1..=day + 2).map(|it| land.winter().day(it).fog);
-            prop_assert!(!land.forecast(day * DAY, 24).fog || around.any(|it| it.is_some()));
+        fn a_forecast_says_fog_only_where_some_lies(
+            land in a_land(), day in 1..130_usize, seen in 50.0..900.0_f32,
+        ) {
+            let told = |fog: Option<f32>, falls: f32| {
+                let mut days = land.winter().days.clone();
+                days.iter_mut().for_each(|it| (it.fog, it.falls) = (None, it.falls * falls));
+                days[day].fog = fog;
+                let winter = Winter::from_days(None, days.into_iter(), FIRST_SNOW);
+                let at = Point { east: 0.0, north: 0.0 };
+                winter.forecast(at, day as u64 * DAY, 24).fog
+            };
+            prop_assert!(told(Some(seen), 0.0));
+            prop_assert!(!told(None, 1.0));
         }
 
         #[test]
