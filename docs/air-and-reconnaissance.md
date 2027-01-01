@@ -40,6 +40,22 @@ Andrew asked for this later the same day. Whoever sends an Air Mission plans the
 - **A planned mission can be changed or called off** until the aircraft take off. They are set aside for it, and can't be planned for something else at that hour.
 - **The screen tells the chance before the Order is given,** with each reason for it, as the [box at the mouse](effects.md) does for units on the ground.
 
+## How many aircraft
+
+Andrew asked for this on 1 January 2027 too. Today every flight of bombers has the same 3 aircraft. Instead, whoever sends an Air Mission chooses how many go, from one aircraft to all that they have.
+
+- **The damage follows from the number.** Damage is the share of the target that is destroyed, from 0 to 100%. Every bomber that reaches the target adds to it, so 30 bombers do far more than 3.
+- **Everything else counts too:** darkness, clouds, fog and snowfall, as in [When to fly](#when-to-fly), the bombs that each type carries, and the bombers that guns and fighters shoot down or turn back on the way.
+- **The size of the target counts.** The same 30 bombers can level a depot and still leave most of a city standing.
+- **A target can be leveled.** With enough bombers, nothing useful is left: a depot loses all its goods, a station or railway stops working, and a town is ruins that give no cover or warmth.
+- **Bombs on ruins add nothing.** Twice as many bombers do more damage, but less than twice as much once a large part is destroyed.
+- **Damage stays** until it is repaired, so a second raid goes on where the first one stopped.
+- **Sending everyone has a price.** Those bombers can't fly anywhere else at that hour, and a large raid that meets guns and fighters can lose many at once.
+- **Other kinds of mission** choose their number too. More fighters on a patrol or as an escort win more fights, and more reconnaissance aircraft see more.
+- **The screen tells the expected damage** as the number changes, with the reasons for it. What was really destroyed is known only from Reports and reconnaissance.
+
+The number of aircraft each side has stays historical, so a raid is never larger than what can really fly.
+
 ## Escorts
 
 Whoever sends bombers chooses whether fighters go along, and how many.
@@ -89,10 +105,11 @@ Each is a pull request of its own.
 3. Every Post's map shows them, in the look of [the new screens](screens.md).
 4. Close air support, interdiction, combat air patrol and interception can be chosen, by the player and the AI.
 5. Missions are planned for a date and time, and can fly at night, with the penalties for darkness and poor visibility.
-6. Bombers can have an escort.
-7. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
+6. The number of aircraft can be chosen, and the damage follows from it.
+7. Bombers can have an escort.
+8. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
 
-**Done when:** whoever sends aircraft can pick the kind of Air Mission, its date and time and an escort for bombers, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
+**Done when:** whoever sends aircraft can pick the kind of Air Mission, how many aircraft go, its date and time and an escort for bombers, more bombers do more damage to the same target until it is leveled, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
 
 ## Chosen by Claude
 
@@ -104,6 +121,7 @@ Andrew hasn't confirmed these.
 - When Sightings become a division, a corps or an army, and that its name has to be found out
 - That poor visibility takes away up to half, that the penalties multiply, and that guns and fighters have them too
 - That storms and extreme cold still ground everyone
+- That bombs on ruins add nothing, that the size of the target counts, and that the number can be chosen for every kind of mission
 - That planned aircraft are set aside, and where escorts come from
 
 [Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is one more kind, planned for phase 5.
