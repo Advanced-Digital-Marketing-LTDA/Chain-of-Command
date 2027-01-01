@@ -47,6 +47,7 @@ var _load := Ui.tagged("Load", "F9", load_pressed.emit)
 var _causes := Ui.tagged("Causes", "F6", causes_pressed.emit)
 var _automation := Ui.tagged("Automation", "F7", automation_pressed.emit)
 var _sound := CheckBox.new()
+var _color_blind := CheckBox.new()
 var _frame_rate := Ui.label("", &"SmallLabel")
 var _longest_wait := Ui.label("", &"SmallLabel")
 var _drop_down: DropDown
@@ -97,12 +98,19 @@ func _build_the_menu() -> void:
 	_sound.button_pressed = true
 	_sound.focus_mode = Control.FOCUS_NONE
 	_sound.toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
+	MapColors.remember()
+	_color_blind.text = "Red-green color blind"
+	_color_blind.tooltip_text = "Gives the maps colors that don't need red and green to be told apart"
+	_color_blind.button_pressed = MapColors.is_for_color_blind
+	_color_blind.focus_mode = Control.FOCUS_NONE
+	_color_blind.toggled.connect(func(on: bool) -> void: MapColors.choose(on, get_tree()))
 	var rest := MarginContainer.new()
 	rest.add_theme_constant_override("margin_left", 12)
 	rest.add_theme_constant_override("margin_right", 12)
 	var stack := VBoxContainer.new()
 	rest.add_child(stack)
 	stack.add_child(_sound)
+	stack.add_child(_color_blind)
 	_frame_rate.tooltip_text = "Frames per second, and the lowest in the last 10 seconds"
 	_frame_rate.mouse_filter = Control.MOUSE_FILTER_STOP
 	stack.add_child(_frame_rate)

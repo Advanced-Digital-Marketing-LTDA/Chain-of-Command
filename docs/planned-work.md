@@ -43,6 +43,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | What | Task |
 | --- | --- |
 | [Commanders of regiments, battalions and companies](command-levels.md#the-commanders-in-between) as people of their own, in place of the unseen Staff | COC-27 |
+| [What helps and hurts a unit:](effects.md) a box at the mouse tells what a place does to attack, defense and speed, and a tab tells it for the chosen unit, from corps to squad | COC-118 |
 
 ## Phase 4: the country
 

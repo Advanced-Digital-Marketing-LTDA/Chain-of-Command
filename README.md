@@ -8,6 +8,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [The screens](docs/screens.md): the layout that every Post shares
+- [What helps and hurts a unit](docs/effects.md): the plan for a box at the mouse and a tab that explain attack, defense and speed
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
 - [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
