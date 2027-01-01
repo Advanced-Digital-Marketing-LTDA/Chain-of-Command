@@ -20,7 +20,7 @@ Andrew's decisions of 1 January 2027:
 | Air Mission | Key for the corps | For the division | Usually | What they do |
 | --- | --- | --- | --- | --- |
 | Interdiction | T | | 3 bombers | Bomb a depot, a railway or houses behind the front. Their bombs fall within 100 m of a depot or a railway, or all over a village. |
-| Airfield attack | F | | 3 bombers | Bomb a Soviet airfield |
+| Airfield attack | F | | 3 bombers | Bomb the aircraft, the fuel and bombs, and the runway of a Soviet airfield. Every one of them is on the map. |
 | Close air support | G | T | 3 bombers | Bomb troops. The bombs fall up to 300 m from the place. |
 | Fighter patrol | V | V | 4 fighters | Circle over the place for about 40 minutes and attack Soviet aircraft within 5 km |
 | Interception | I | | 4 fighters | Wait on the ground for 12 hours, and take off within 3 minutes against Soviet bombers that go to a place within 30 km |
@@ -35,20 +35,22 @@ Each Finnish bomber drops 5 bombs of 100 kg.
 - **When:** now, or at a day and time up to 30 days ahead. "Next good weather" picks the next good hours in the forecast. Whoever is planned is set aside and can't go elsewhere at that hour. The plan can be called off until they set out.
 - **If the weather is bad then:** keep waiting and look again each day at that time, call it off, or fly anyway.
 - **Depot or town:** where both are in one place, the bombers go for the one that the player picks.
-- **The screen tells what to expect** before anyone goes: when they arrive, the forecast, the chance to hit with its reasons, how many bombs should land where they are aimed, and how much of a depot or a town they destroy.
+- **The screen tells what to expect** before anyone goes: when they arrive, the forecast, the chance to hit with its reasons, how many bombs should land where they are aimed, and how much of a depot, a town or an airfield they destroy.
 
 **Rules**
 
 - **Damage follows from the bombs that hit.** Each one destroys the goods within 15 m of it and sets houses within 30 m on fire, and bombs on what is destroyed already add nothing. Once 90% is gone, the target is leveled and nothing useful is left.
+- **At an airfield** the bombs fall up to 300 m from the middle, where the aircraft and ten stores of fuel and bombs stand. Each bomb that gets through counts for itself: on a clear day, 15 bombers destroy about 17% of both and put 8 craters in the runway, and 37 destroy about 37%. [One crater closes it](repairs.md#guns-at-airfields).
 - **Good weather to fly** is light, with no more than half of the sky under clouds, a sight of at least 3 km, no storm, and no less than -40 °C.
 - **Darkness halves the chance to hit or to find anyone.** Clouds, fog and snowfall take up to half too, and both multiply. Anti-aircraft guns and fighters see as badly.
 - **Nobody flies** in a storm or below -40 °C, whatever they were told. That goes for both sides, as the [weather](weather.md) does.
 - **Good to fly:** the Air tab says whether it is good to fly now and until when, or when it should be in the next three days. With "Tell me when it is good to fly", the Corps General gets a message once a day at most.
 - **A Division General** asks for close air support, a fighter patrol or reconnaissance with the usual number, and chooses whether they wait for good weather. The Corps General sends them as asked, plans them anew, or refuses.
-- **The answer** is when they will be there, or why nobody comes: bad weather, no aircraft left, all in the air, all of them have flown today, the last ones are kept for others, or the Corps General said no.
+- **The answer** is when they will be there, or why nobody comes: bad weather, no aircraft left, all in the air, all of them have flown today, the last ones are kept for others, no airfield is open, or the Corps General said no.
 - **Standing:** if the AI decides, a general with 50 or more gets aircraft as long as any are left. Below that, some are kept for the others, and with a Standing of 0 only the first of the day are granted.
 - **The AI's Corps General** sends a fighter patrol to where bombs fell in the last hour, as long as half of the day's flights are left for the divisions, and keeps other fighters on the ground to guard its supplies. From the middle of the day on, bombers that no division has asked for go for a supply point of the Soviets, with half of the free fighters as an escort. The AI of both sides flies by day and in good weather.
 - **They start** from the open airfield closest to the target, which has [guns, and can be bombed](repairs.md#guns-at-airfields). The Finns have Suur-Merijoki, Immola, Ruokolahti, [Värtsilä](https://www.geocities.ws/finnmilpge/fmp_faf_lelv16.html) and [Rovaniemi](https://www.geocities.ws/finnmilpge/fmp_faf_f19.html), and the Soviets Levashovo, [Besovets and Murmashi](https://slon-76.livejournal.com/5822.html), and [Ukhta](https://slon-76.livejournal.com/11424.html).
+- **Every aircraft takes fuel and bombs** from its airfield, escorts too. If there is less than they need, fewer go, and bombers come first.
 - **On the map,** a mission on its way has an orange ring with the time of arrival.
 - **The player's men hear and see them,** from above and in first person, and see the bombs fall.
 
@@ -56,7 +58,7 @@ Each Finnish bomber drops 5 bombs of 100 kg.
 
 When a flight has landed, its crews tell what they did. The report stays in the Air tab for a day, for the Corps General, the Division General and the General of the Army.
 
-- **Bombers:** how many Soviets were hit, how much of their supplies was destroyed and how many trucks or columns of sleds, where a railway was cut, and whether houses burn. Hits on Finns are told too, and so is that the bombs hit nothing.
+- **Bombers:** how many Soviets were hit, how much of their supplies was destroyed and how many trucks or columns of sleds, where a railway was cut, how many aircraft were destroyed on the ground, the craters in a runway, and whether houses burn. Hits on Finns are told too, and so is that the bombs hit nothing.
 - **Fighters:** whether they met Soviet aircraft, and how many they shot down
 - **Everyone:** how many Soviets they saw, in how many places, and how many of them were shot down. If nobody came back, nobody knows what they did.
 
@@ -72,7 +74,7 @@ Over a group of men in the open they hit 10 to 30, and over dug-in ones about 3.
 
 ## Anti-aircraft guns
 
-They never move. They stop firing once the Soviets hold the place.
+Only a Corps General [moves them](repairs.md#guns-at-airfields). They stop firing once the Soviets hold the place.
 
 | Guns | Where | From |
 | --- | --- | --- |
@@ -116,6 +118,7 @@ Andrew hasn't confirmed these.
 - How many aircraft fly together, how fast and how high, and that Soviet bombers fly in nines
 - Bombs of 100 kg that fall up to 300 m from the place, or 100 m for Finnish crews who aim at a depot or a railway
 - That a bomb destroys goods within 15 m and houses within 30 m, and that a target counts as leveled at 90%
+- That aircraft and stores at an airfield stand within 300 m of its middle
 - That one bomber in ten is lost for each fighter that gets through
 - That fighters wait on the ground for 12 hours, take off after 3 minutes, and guard 30 km around
 - That a corps can send more than it usually flies in a day, and flies less on the next days for it

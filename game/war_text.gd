@@ -286,6 +286,7 @@ static var commanded := 0
 ## The Post of whoever commands the player's platoon, or of the player.
 static var general := "Branch General"
 static var is_the_isthmus := false
+static var _airfields := []
 static var _names: Array[Dictionary] = []
 static var _places: Dictionary[Vector2i, String] = {}
 
@@ -1060,8 +1061,13 @@ static func where(place: Vector2i) -> String:
 	return _places[place]
 
 
-## The same for a Corps General, whose map has the Strategic Points of all their divisions.
+## The same for a Corps General, whose map has the Strategic Points of all their divisions, and airfields.
 static func near(place: Vector2i, points: Array) -> String:
+	if _airfields.is_empty():
+		_airfields = IsthmusWalk.landmarks().filter(func(landmark: Dictionary) -> bool: return landmark.kind == "airfield")
+	for airfield: Dictionary in _airfields:
+		if Vector2(place).distance_to(airfield.at) <= AT_WITHIN:
+			return "at the airfield %s" % airfield.name
 	return _from_the_nearest(place, points)
 
 

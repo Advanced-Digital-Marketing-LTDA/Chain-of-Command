@@ -2424,10 +2424,13 @@ mod tests {
             {
                 let flown = flight.step() * second as f32;
                 let away = here.distance(there);
-                prop_assert!((away - flown).abs() <= 0.02 * flown + 0.5, "{away} of {flown}");
+                prop_assert!(away <= 1.02 * flown + 0.5, "{away} of {flown}");
                 let ahead = (there.east - here.east) * heading.east
                     + (there.north - here.north) * heading.north;
-                prop_assert!(ahead > 0.9 * flown, "it flies where it points");
+                // Close to home, it has a sharp turn to take once it leaves its circles.
+                let turns = (now..=now + second).contains(&flight.turns_back_at());
+                prop_assert!(turns || away >= 0.98 * flown - 0.5, "{away} of {flown}");
+                prop_assert!(turns || ahead > 0.9 * flown, "it flies where it points");
                 now += second;
             }
             let last = flight.at(now, part).or_else(|| flight.at(now - second, part)).unwrap().0;
