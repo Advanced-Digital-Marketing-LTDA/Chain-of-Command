@@ -46,6 +46,12 @@ static func tagged(text: String, tag: String, action: Callable, variation := &"T
 	made.add_child(its_tag)
 	its_tag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	its_tag.offset_right = -TAG_FROM_THE_EDGE
+	# The tag goes dark or dim with the name beside it.
+	made.draw.connect(func() -> void:
+		if made.disabled:
+			its_tag.self_modulate = made.get_theme_color("font_disabled_color")
+		else:
+			its_tag.self_modulate = made.get_theme_color("font_pressed_color") if made.button_pressed else Color.WHITE)
 	made.ready.connect(func() -> void:
 		if variation == &"SignButton":
 			return

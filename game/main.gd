@@ -700,6 +700,8 @@ func _press(key: Key) -> void:
 
 func _press_as_corps_general(key: Key) -> void:
 	match key:
+		KEY_N:
+			_corps.show_the_next_tab()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			_corps.press_number(key - KEY_1)
 		KEY_H:
@@ -716,6 +718,8 @@ func _press_as_corps_general(key: Key) -> void:
 
 func _press_as_general(key: Key) -> void:
 	match key:
+		KEY_N:
+			_general.show_the_next_tab()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			_general.choose(key - KEY_1)
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4:

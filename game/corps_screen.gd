@@ -125,6 +125,10 @@ func _build_the_chosen(stack: VBoxContainer) -> void:
 	general.add_child(_sure)
 
 
+func show_the_next_tab() -> void:
+	_desk.show_the_next_tab()
+
+
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_war = war
 	_shown = {}

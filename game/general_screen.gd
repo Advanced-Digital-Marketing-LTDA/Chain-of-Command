@@ -360,6 +360,10 @@ func _add_place_button(row: Container, task: String, text: String, key: String) 
 	row.add_child(button)
 
 
+func show_the_next_tab() -> void:
+	_desk.show_the_next_tab()
+
+
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_war = war
 	_reports_shown = -1

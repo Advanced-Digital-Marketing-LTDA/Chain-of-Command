@@ -103,6 +103,7 @@ As the Branch General:
 | K | Have a bunker built in the trench that you pick next |
 | R | Ask to have your broken division pulled out |
 | Left click, or arrow keys and Enter | Pick the place |
+| N | Show the next tab on the right |
 | Esc | Pick no place after all |
 
 On a walk over the Isthmus:

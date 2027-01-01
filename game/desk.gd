@@ -75,6 +75,7 @@ func add_tab(title: String) -> VBoxContainer:
 	var opener := Ui.tagged(title, "", show_tab.bind(title), &"TabButton")
 	opener.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	opener.toggle_mode = true
+	opener.tooltip_text = "Key N goes through the tabs"
 	opener.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_openers[title] = opener
 	_tab_buttons.add_child(opener)
@@ -100,12 +101,17 @@ func show_tab(title: String) -> void:
 		count_the_news(title, _news[title])
 
 
+func show_the_next_tab() -> void:
+	var titles := _tabs.keys()
+	show_tab(titles[(titles.find(_shown) + 1) % titles.size()])
+
+
 ## Shows how much has come in since the player last looked at this tab.
 func count_the_news(title: String, all: int) -> void:
 	_news[title] = all
-	if title == _shown or all < _read.get(title, 0):
+	if title == _shown or title not in _read or all < _read[title]:
 		_read[title] = all
-	var unread: int = all - _read.get(title, 0)
+	var unread: int = all - _read[title]
 	(_openers[title].get_child(0) as Label).text = str(unread) if unread else ""
 
 
