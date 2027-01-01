@@ -436,7 +436,11 @@ impl ArmyDesk {
         let counts = |it: &mut Transfer| it.counts_from.is_some_and(|from| from <= now);
         for it in self.transfers.extract_if(.., counts) {
             high_command.ends_the_exchange_of(it.division);
+            let is_in_reserve = it.to.is_none();
             is_put_under(it.division, it.to, sectors);
+            if is_in_reserve {
+                sectors[it.division].waits_in_the_reserve();
+            }
         }
         self.knows_its_generals(sectors);
         for corps in self.every_corps(sectors) {
@@ -1173,6 +1177,37 @@ mod tests {
             for sector in &it.sectors {
                 prop_assert_eq!(unexpected(&sector.trace).count(), 0);
             }
+        }
+
+        /// Whatever a division was told before, it stays in its line once it is in the reserve. In another corps its
+        /// old Orders still count.
+        #[test]
+        fn a_division_in_the_reserve_forgets_its_orders(
+            seed: u64, (division, to) in a_gift(), takes in 0..3 * HOUR, hours in 1..4_u64,
+            place in prop::option::of((0..200_000_i32, 0..200_000_i32)), line in any::<Index>(),
+        ) {
+            let mut it = Headquarters::new(seed);
+            let division = division.index(it.sectors.len());
+            let to = to.map(|to| to.get(&it.every_corps()).clone());
+            prop_assume!(it.desk.can_give(division, to.as_deref(), &it.rolls()));
+            let sector = &mut it.sectors[division];
+            let (holds, lines) = (sector.land.line(), sector.land.lines());
+            let asked = match place {
+                Some((east, north)) => Goal::Attack(Place { east, north }),
+                None => Goal::Hold(line.get(&lines).line()),
+            };
+            sector.is_directed(0, (asked, Reason::StandFast), takes);
+            it.writes(ArmyCommand::Give(division, to.clone()));
+            it.passes(hours);
+            let sector = &mut it.sectors[division];
+            sector.directives_arrive();
+            let is_here = takes <= sector.steps();
+            let told = if to.is_none() { Some(Goal::Hold(holds)) } else { is_here.then_some(asked) };
+            prop_assert_eq!(sector.goal(), told);
+            sector.steps += takes;
+            sector.directives_arrive();
+            prop_assert_eq!(sector.goal(), Some(if to.is_none() { Goal::Hold(holds) } else { asked }));
+            prop_assert_eq!(unexpected(&sector.trace).count(), 0);
         }
 
         /// A Report counts everyone in the corps, and everything that its divisions have lost or taken.

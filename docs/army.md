@@ -19,7 +19,7 @@ Every Report passes through two hands. The Division Generals count, each with th
 | Attack a Strategic Point | One of its divisions takes it, also in the area of another corps |
 
 - **Put a division somewhere else:** under another corps, or in the army's own reserve. It counts within half an hour. Every corps keeps at least one division. It stays there until the real war put that division under another general.
-- **The reserve:** a division straight under the army waits where it is. Its general gets no Orders until the player puts it under a corps.
+- **The reserve:** a division straight under the army waits where it is. Whatever its corps had told it no longer counts, and its companies go back to their line. Its general gets no other Orders until the player puts it under a corps.
 - **Put the main effort with one corps,** or with none. Each man whom it lacks counts twice when the new men of the day are shared out. Its divisions dare to take back what they have lost against up to 0.9 Soviets for each Finn, instead of [0.6](sectors.md#generals-above-the-divisions).
 - **Remove a Corps General:** someone else leads the corps at once. The other Corps Generals fear the player more, and trust them less if the one removed had done nothing wrong.
 
