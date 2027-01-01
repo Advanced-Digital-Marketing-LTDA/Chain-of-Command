@@ -243,15 +243,41 @@ func _check_the_aircraft() -> void:
 	check(war.is_air_automatic() == was_automatic, "and not any more")
 
 
-## Once aircraft are back, the player reads what each of their Air Missions did.
+## Once aircraft are back, the player reads what each of their Air Missions did. The weather can keep all of them
+## on the ground.
 func _check_the_reports() -> void:
 	var war: WarSession = game.war
+	for _report in 20:
+		_check_a_report(_any_report())
+	if war.corps_air().flights.is_empty():
+		return
 	await fast_forward_until(func() -> bool: return not war.corps_air().reports.is_empty())
 	war.set_paused(true)
 	await frames(2)
-	var reports: Array = war.corps_air().reports
-	for report: Dictionary in reports.slice(0, AirReports.NEWEST):
+	for report: Dictionary in war.corps_air().reports.slice(0, AirReports.NEWEST):
 		check(reads(WarText.air_report_title(report, war.corps().points)) and reads(WarText.air_report(report)), "the player reads what the %s did" % report.mission)
+
+
+## What a mission could have done, with numbers that are all different. One cut is told without a number.
+func _any_report() -> Dictionary:
+	var numbers := range(2, 99)
+	numbers.shuffle()
+	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back()}
+	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back()}
+	var sent: int = randi_range(1, 4)
+	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "told": told}
+
+
+## The player reads every number that the crews know, and none if nobody came back to tell.
+func _check_a_report(report: Dictionary) -> void:
+	var text := WarText.air_report(report)
+	var told: Dictionary = report.told
+	var numbers: Array = [told.men, told.tanks, told.places, told.shot_down]
+	if report.mission == "strike":
+		numbers += told.finns.values() + told.soviets.values()
+	var words := RegEx.create_from_string("\\d+").search_all(text).map(func(found: RegExMatch) -> int: return int(found.get_string()))
+	var reads_all := numbers.all(func(number: float) -> bool: return int(number) in words)
+	check(reads_all if report.came_back else words.is_empty(), "the report of the %s says what is known" % report.mission)
 
 
 ## A division that has asked gets what the player says.

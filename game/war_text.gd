@@ -361,7 +361,10 @@ static func air_mission(flight: Dictionary, points: Array) -> String:
 
 ## Which Air Mission a report is about.
 static func air_report_title(report: Dictionary, points: Array) -> String:
-	return "%d %s, %s, over at %s" % [report.sent, AIRCRAFT[report.mission], near(report.at, points), clock(report.ended_at)]
+	var aircraft := AIRCRAFT[report.mission]
+	if report.sent == 1:
+		aircraft = aircraft.trim_suffix("s")
+	return "%d %s, %s, over at %s" % [report.sent, aircraft, near(report.at, points), clock(report.ended_at)]
 
 
 ## What came of an Air Mission, as `WarSession.air_reports()` describes it.
@@ -382,7 +385,7 @@ static func air_report(report: Dictionary) -> String:
 	elif report.mission == "reconnaissance":
 		lines.append("They saw no Soviets.")
 	var lost: int = report.sent - report.came_back
-	lines.append("%d of %d were shot down." % [lost, report.sent] if lost else "All came back.")
+	lines.append("%d of %d shot down." % [lost, report.sent] if lost else "All came back.")
 	return " ".join(lines)
 
 
