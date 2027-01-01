@@ -245,7 +245,8 @@ func _check_the_aircraft() -> void:
 	check(war.is_air_automatic() == was_automatic, "and not any more")
 
 
-## The player reads how each airfield is, and guns that are sent from one place are missing there.
+## The player reads how each airfield is, and guns that are sent from one place are missing there. Early in the
+## war, some corps have no guns but those of the airfields.
 func _check_the_airfields() -> void:
 	var war: WarSession = game.war
 	war.set_paused(true)
@@ -253,6 +254,8 @@ func _check_the_airfields() -> void:
 	await frames(2)
 	for field in war.airfields():
 		check(reads(WarText.airfield(field)), "%s is on the list" % field.name)
+	if war.corps_guns().is_empty():
+		return
 	var guns: Dictionary = war.corps_guns().pick_random()
 	var to: Dictionary = war.airfields().pick_random()
 	var at_divisions := _count_of(war.corps_guns(), guns.mm)

@@ -87,6 +87,7 @@ pub(super) static LINKS: &[Expected] = links![
     General: "executes a commander who did nothing wrong" (is!(What::Punishes(Who::Company(_), Punishment::Execution))) => General: "their own Standing falls" (is!(What::Stands(before, now) if now < before));
     General: "reads a Report" (is!(What::ReportArrives(..))) => General: "sends an Order" (is!(What::Orders(..)));
     General: "reads of enemies" (is_a_sighting) => General: "calls for shells" (is!(What::CallsShells(_)));
+    General: "reads that a wire is cut" (is!(What::ReportArrives(_, Claim::NeedEngineers))) => General: "sends engineers" (is!(What::SendsEngineers(_)));
     Company: "its wire is cut" (is!(What::WireIsCut)) => General: "sends engineers" (is!(What::SendsEngineers(_)));
     Platoon: "loses a bunker" (is!(What::BunkerIsLost)) => General: "engineers rebuild it" (is!(What::BunkerIsRebuilt(..)));
     General: "reads that a radio is lost" (is!(What::ReportArrives(_, Claim::NeedRadio(_)))) => General: "sends a radio or its man" (is!(What::SendsRadio(..)));

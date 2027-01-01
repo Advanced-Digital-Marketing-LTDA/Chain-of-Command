@@ -2001,6 +2001,11 @@ mod tests {
             prop_assert!(!any_open || force.flights.iter().all(|it| is_open(it.home)));
         }
 
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
         /// Aircraft that are destroyed on the ground are gone, the flight that did it tells of them, and nobody
         /// loses one that isn't there.
         #[test]
