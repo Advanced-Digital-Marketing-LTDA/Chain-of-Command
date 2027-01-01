@@ -22,7 +22,10 @@ use crate::points::Holders;
 use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
-use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory};
+use crate::{
+    AirMission, AirOrder, AirRequest, Automation, Fleet, General, Land, Roll, Sector, SeededRandom,
+    Side, StrategicPoint, Victory,
+};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -128,6 +131,9 @@ impl Quarter {
             let alerts = self.sector.step();
             if self.is_led_by_the_ai() {
                 self.general.acts_on(&alerts, &mut self.sector);
+            } else {
+                self.general
+                    .asks_for_aircraft_alone(&alerts, &mut self.sector);
             }
         }
     }
@@ -408,7 +414,10 @@ impl WholeFront {
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
-            self.air_force.goes_on(self.next_meeting, &mut sectors);
+            self.air_force
+                .goes_on(self.next_meeting, &mut sectors, &mut self.desk);
+            self.railways
+                .are_bombed(&self.air_force.craters(self.next_meeting));
             self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
@@ -436,6 +445,21 @@ impl WholeFront {
     /// How many aircraft the Finns and the Soviets have lost over the front.
     pub fn aircraft_lost(&self) -> (usize, usize) {
         self.air_force.lost()
+    }
+
+    /// The aircraft of this kind that the corps with this name has.
+    pub fn fleet(&self, corps: &str, mission: AirMission) -> Fleet {
+        self.air_force.fleet(corps, mission, self.next_meeting)
+    }
+
+    /// What the divisions of the player's corps have asked for and have no answer to.
+    pub fn air_requests(&self) -> &[AirRequest] {
+        self.air_force.requests()
+    }
+
+    /// What every corps has decided about aircraft since midnight, the last one at the end.
+    pub fn air_orders(&self) -> &[AirOrder] {
+        self.air_force.orders()
     }
 
     /// Who held each Strategic Point of this Sector when they last met.
@@ -663,6 +687,32 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 2, ..Default::default() })]
+
+        /// The Sectors meet after bombs have fallen around a railway, and it is cut where one hit it.
+        #[test]
+        fn bombs_cut_railways_when_the_sectors_meet(seed: u64, minute in 1..60_u64, bombers in 1..9_usize) {
+            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            let track = change(&front, 0, |sector| sector.convoys.station(Side::Finns).unwrap());
+            let now = crate::day::NOON + minute * MEETS_EVERY;
+            front.next_meeting = now;
+            for number in 0..front.sectors() {
+                change(&front, number, |sector| sector.steps = now);
+            }
+            for _ in 0..bombers {
+                front.air_force.have_just_bombed(track.into(), now);
+            }
+            let craters = front.air_force.craters(now);
+            let hits = craters.iter().any(|at| {
+                let track = Railways::track_at((*at).into(), crate::air::CUTS_WITHIN - 2.0);
+                track.is_some()
+            });
+            front.meet(None);
+            let sides = [Side::Finns, Side::Soviets];
+            let is_cut = sides.into_iter().any(|it| {
+                front.railways.cuts(it).any(|(_, by)| by == crate::Cut::Bombs)
+            });
+            prop_assert!(!craters.is_empty() && (!hits || is_cut));
+        }
 
         /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.
         #[test]

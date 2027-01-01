@@ -6,6 +6,7 @@ extends RefCounted
 const ORDERS := "Orders"
 const REPORTS := "Reports"
 const OVERVIEW := "Overview"
+const AIR := "Air"
 const DOCK_WIDTH := 400.0
 ## How wide text in the dock gets, clear of its scroll bar.
 const TEXT_WIDTH := 356.0

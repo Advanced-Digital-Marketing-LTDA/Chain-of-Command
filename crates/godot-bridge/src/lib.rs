@@ -934,6 +934,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::ShellingBegan => "shelling_began",
         Alert::BombsFall => "bombs_fall",
         Alert::AircraftAnswered => "aircraft_answered",
+        Alert::AirSupportAskedFor => "air_support_asked_for",
         Alert::OurGunsFire => "our_guns_fire",
         Alert::AttackBegan => "attack_began",
         Alert::SovietsClose => "soviets_close",

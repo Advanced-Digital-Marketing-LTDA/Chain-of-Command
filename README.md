@@ -101,8 +101,22 @@ As the Branch General:
 | F | Have a coastal fort fire on the place you pick next |
 | B | Have the village that you pick next burnt |
 | K | Have a bunker built in the trench that you pick next |
+| T, V, L | Ask the corps for bombers, fighters or reconnaissance over the place you pick next |
+| U | Automate air missions, or stop it |
 | R | Ask to have your broken division pulled out |
 | Left click, or arrow keys and Enter | Pick the place |
+| N | Show the next tab on the right |
+| Esc | Pick no place after all |
+
+As the Corps General:
+
+| Key | Does |
+| --- | --- |
+| 1 to 9, or left click on a division | Choose a division |
+| H, then a number | Have it hold that line |
+| A, R, W | Have it attack, take over a line, or wait in reserve, at the place you click next |
+| T, V, L | Send bombers, fighters or reconnaissance to the place you click next |
+| U | Automate air missions, or stop it |
 | N | Show the next tab on the right |
 | Esc | Pick no place after all |
 

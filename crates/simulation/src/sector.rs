@@ -3096,6 +3096,11 @@ impl Sector {
         &self.army.groups
     }
 
+    /// What the player has chosen about who acts by themselves.
+    pub fn automation(&self) -> &Automation {
+        &self.automation
+    }
+
     /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {

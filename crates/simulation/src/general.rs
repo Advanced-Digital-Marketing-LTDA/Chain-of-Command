@@ -156,6 +156,38 @@ impl General {
         }
     }
 
+    /// Asks for aircraft and does nothing else, if the player has left that to the Staff of a division that they
+    /// command themselves.
+    pub fn asks_for_aircraft_alone(&self, alerts: &[Alert], sector: &mut Sector) {
+        if !sector.automation.is_air_automatic() || !sector.has_generals_above() {
+            return;
+        }
+        let now = sector.steps();
+        if alerts.contains(&Alert::ReportArrived) {
+            let mut new = Vec::new();
+            for report in sector
+                .units()
+                .iter()
+                .flat_map(|it| it.dispatches().arriving(now))
+            {
+                if let Claim::Spotted(seen) | Claim::PatrolSaw(seen) = report.read.claim {
+                    new.push((Vec::from_iter(report.event), seen));
+                }
+            }
+            let crews = sector.seen_from_the_air().iter();
+            let crews = crews.filter(|it| it.seen_at == now);
+            new.extend(crews.map(|it| (sector.trace.why(at(it.at)), *it)));
+            for (why, seen) in new {
+                sector.trace.acts_on(why);
+                self.bombs(sector, seen);
+            }
+            sector.trace.has_acted();
+        }
+        if now.is_multiple_of(LOOKS_EVERY) {
+            looks_to_the_sky(sector);
+        }
+    }
+
     /// Acts on whomever aircraft have just seen, as if a company had written about them.
     fn hears_from_crews(&mut self, sector: &mut Sector) {
         let now = sector.steps();
@@ -629,16 +661,14 @@ fn distance(a: Place, b: Place) -> f32 {
 fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
     sector.has_generals_above()
         && crate::air::grounds(sector.land, sector.land.front.parts[0], sector.steps()).is_none()
-        && !sector.has_been_refused(mission)
-        && !sector.waits_for_aircraft(mission)
+        && !sector.has_asked_for_aircraft(mission)
+        && !sector.has_just_been_refused(mission)
 }
 
 /// Every morning someone looks at the ground in front of the line, and fighters come once bombs have fallen.
 fn looks_to_the_sky(sector: &mut Sector) {
     let now = sector.steps();
-    if can_ask_for(sector, AirMission::Reconnaissance)
-        && !sector.has_been_sent(AirMission::Reconnaissance)
-    {
+    if can_ask_for(sector, AirMission::Reconnaissance) {
         let parts = &sector.land.front.parts;
         let middle = parts[parts.len() / 2];
         sector.trace.acts_on(sector.trace.why(Thing::Day));
@@ -648,8 +678,10 @@ fn looks_to_the_sky(sector: &mut Sector) {
     }
     let bombed = sector.sky.bombed.filter(|(_, at)| now < at + BOMBED_LATELY);
     let Some((place, _)) = bombed else { return };
-    if can_ask_for(sector, AirMission::Fighters) && !sector.has_been_sent(AirMission::Fighters) {
-        sector.trace.acts_on(sector.trace.why(Thing::Bombed));
+    if can_ask_for(sector, AirMission::Fighters) {
+        sector
+            .trace
+            .acts_on(sector.trace.why(Thing::Bombed(Side::Finns)));
         sector.command(SectorCommand::AskForAircraft(AirMission::Fighters, place));
         sector.trace.has_acted();
     }

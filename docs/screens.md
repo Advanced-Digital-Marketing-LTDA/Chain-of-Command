@@ -14,7 +14,8 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 
 ## By Post
 
-- **Corps and Division General:** the right side has three tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, and Overview holds the weather, the supplies and who commands. N goes through them.
+- **Corps and Division General:** the right side has tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, and Overview holds the weather, the supplies and who commands. N goes through them.
+- **Corps General:** the Air tab holds the requests for aircraft, every Air Mission underway and how many aircraft are left. The map shows every flight over the front.
 - **Platoon Leader:** each squad has a card with its men and Morale. I opens everything about the platoon, and H lists every key. An Order that waits for an answer darkens the rest of the screen.
 - **Squad Leader and Soldier:** only the Order, the compass and the weapon are on the screen. While the mouse turns the player's head, the top bar shrinks to the time, the weather and the speed. Pausing brings it back.
 

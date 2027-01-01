@@ -84,15 +84,26 @@ impl Mixture {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Automation {
     choices: Vec<(Whom, bool)>,
+    /// Whether the Staffs ask for aircraft and send them on their own, whoever else is manual.
+    air: bool,
 }
 
 impl Automation {
+    /// Whether the Staffs decide about all aircraft, and not the player.
+    pub fn is_air_automatic(&self) -> bool {
+        self.air
+    }
+
     pub(crate) fn choose(&mut self, whom: Whom, is_automatic: bool) {
         self.choices.retain(|(before, _)| match before {
             Whom::One(chain) => !whom.is_about(chain),
             Whom::All(_) => *before != whom,
         });
         self.choices.push((whom, is_automatic));
+    }
+
+    pub(crate) fn leaves_the_air_to_the_staffs(&mut self, is_automatic: bool) {
+        self.air = is_automatic;
     }
 
     /// What the player has chosen for the last one of these, if anything.
@@ -139,6 +150,14 @@ impl Front {
         if !was_led && self.general_is_the_ai() {
             self.general.takes_over(&self.sector);
         }
+    }
+
+    /// The player leaves every Air Mission to the Staffs, or takes them back. It changes nothing else.
+    pub fn automates_the_air(&mut self, is_automatic: bool) {
+        let mut automation = self.sector.automation.clone();
+        automation.leaves_the_air_to_the_staffs(is_automatic);
+        let number = self.sector.number;
+        self.sector.is_automated_as(&automation, number);
     }
 
     /// Whether the AI leads the player's division. While the player is its general, it does so only if they
@@ -242,6 +261,11 @@ impl Front {
 }
 
 impl Sector {
+    /// Whether the player decides where the aircraft of this division's corps fly.
+    pub(crate) fn has_its_aircraft_from_the_player(&self) -> bool {
+        self.is_under_the_player && !self.automation.air
+    }
+
     /// The player's choices count here from now on. The division has this number on the front.
     pub(crate) fn is_automated_as(&mut self, automation: &Automation, division: usize) {
         self.automation = automation.clone();
@@ -408,6 +432,19 @@ mod tests {
                 };
                 prop_assert_eq!(mixtures.get(&whom).copied(), told);
             }
+        }
+
+        /// Whoever is manual stays so when the player leaves the aircraft to the Staffs, and the other way around.
+        #[test]
+        fn the_air_is_automated_apart_from_everyone_else((mut front, who) in a_front(), is_manual: bool, is_automatic: bool) {
+            front.automates(Whom::One(who), !is_manual);
+            let before = front.mixtures();
+            front.automates_the_air(is_automatic);
+            prop_assert_eq!(front.mixtures(), before);
+            prop_assert_eq!(front.sector().automation().is_air_automatic(), is_automatic);
+            let rung = Whom::All(Rung::Division);
+            front.automates(rung, is_manual);
+            prop_assert_eq!(front.sector().automation().is_air_automatic(), is_automatic);
         }
 
         #[test]

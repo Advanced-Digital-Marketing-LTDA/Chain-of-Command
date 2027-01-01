@@ -109,6 +109,7 @@ fn numbers(all: &[usize]) -> PackedInt32Array {
 fn cut_name(by: Cut) -> &'static str {
     match by {
         Cut::Shells => "shells",
+        Cut::Bombs => "bombs",
         Cut::Raiders => "raiders",
         Cut::Retreat => "retreat",
         Cut::Taken => "taken",

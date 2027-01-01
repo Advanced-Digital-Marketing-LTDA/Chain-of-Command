@@ -33,6 +33,8 @@ A Report can be wrong in three ways:
 - **Remove a general:** someone else leads the division at once. The others fear the Corps General 15 more, and trust them 10 less if the one removed had done nothing wrong.
 - **Ask the army for a division:** the General of the Army lends one that is straight under the army, has almost no enemies and at least 75% of its men. It stays with the corps. They lend nobody to a corps that can hold out, or to a Corps General with a Standing under 35. When the War begins, the 1st Division is the only one under the army.
 
+- **Send aircraft:** all of the corps are theirs to send, and the divisions ask for them. [The air](air.md#who-decides) has the rules.
+
 Only whole divisions move. While the player has the corps, no AI gives its divisions Orders, and no broken division is pulled out by itself. A division that is automatic [from above](command-levels.md#automation) still gets its Orders from the AI.
 
 ## What a Division General does about an Order
@@ -62,7 +64,7 @@ The evening after, they judge the corps by it, if it had at least 12 hours. Obey
 
 ## Time
 
-The nights pass by themselves. The clock goes back to normal speed for trouble in a division, an Order from the army or its answer, and for nothing else. When one division of the corps has given up, the War goes on with the others.
+The nights pass by themselves. The clock goes back to normal speed for trouble in a division, a division that asks for aircraft, an Order from the army or its answer, and for nothing else. When one division of the corps has given up, the War goes on with the others.
 
 A Corps General whose division is wiped out or surrenders goes on with the others. Once none is left, they are the general of the nearest division elsewhere, whom nobody knows yet.
 

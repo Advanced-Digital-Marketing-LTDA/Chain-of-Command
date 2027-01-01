@@ -18,6 +18,7 @@ func play() -> void:
 	_check_what_is_known()
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
+	await _check_the_aircraft()
 	await _check_a_request()
 	await _check_a_removal()
 	await _check_the_night()
@@ -141,6 +142,60 @@ func _check_orders_on_the_map() -> void:
 	await press_button("Attack")
 	await press_key(KEY_ESCAPE)
 	check(not reads(CorpsScreen.PROMPTS["attack"] % divisions[0].name), "Esc cancels")
+
+
+## The corps sends its own aircraft, sees where they are, and answers its divisions.
+func _check_the_aircraft() -> void:
+	var war: WarSession = game.war
+	game.war.set_paused(true)
+	_screen._desk.show_tab(Desk.AIR)
+	await fast_forward_until(func() -> bool: return posmod(war.unix_time(), 86400) in range(10 * 3600, 12 * 3600))
+	war.set_paused(true)
+	await frames(2)
+	var air := war.corps_air()
+	for fleet: Dictionary in air.fleets:
+		check(reads(WarText.AIR_MISSIONS[fleet.mission]) and _screen._air.buttons[fleet.mission].text == WarText.aircraft_left(fleet), "the %s that are left are counted" % fleet.mission)
+		check(_screen._air.buttons[fleet.mission].disabled != WarText.can_set_out(fleet), "only aircraft that can fly are sent")
+	var keys: Dictionary[String, Key] = {"strike": KEY_T, "fighters": KEY_V, "reconnaissance": KEY_L}
+	for mission in keys:
+		if _screen._air.buttons[mission].disabled:
+			continue
+		var point: Dictionary = war.corps().points.pick_random()
+		await press_key(keys[mission])
+		await release_key(keys[mission])
+		check(reads(AirDesk.PROMPTS[mission]), "the player is asked where")
+		_screen.pick(Vector2(point.at))
+		check(war.corps_air().sent.any(func(sent: Dictionary) -> bool: return sent.mission == mission and sent.at == point.at), "aircraft go to the Strategic Point that was picked")
+		await fast_forward_until(func() -> bool: return war.corps_air().sent.is_empty(), 60)
+		war.set_paused(true)
+		await frames(2)
+		air = war.corps_air()
+		var flights: Array = air.flights.filter(func(flight: Dictionary) -> bool: return flight.mission == mission and flight.at == point.at)
+		check(flights.size() == 1 or air.last.refusal != "", "they set out, or the Staff says why not")
+		for flight: Dictionary in flights:
+			check(reads(WarText.air_mission(flight, war.corps().points)), "the player sees what they do")
+	await _check_an_answer()
+	var was_automatic := war.is_air_automatic()
+	var everyone := war.leaders()
+	await press_button(AirDesk.AUTOMATE)
+	check(war.is_air_automatic() != was_automatic and war.leaders() == everyone, "aircraft are automated alone")
+	await press_key(KEY_U)
+	await release_key(KEY_U)
+	check(war.is_air_automatic() == was_automatic, "and not any more")
+
+
+## A division that has asked gets what the player says.
+func _check_an_answer() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.corps_air().requests.is_empty())
+	war.set_paused(true)
+	await frames(2)
+	var request: Dictionary = war.corps_air().requests[0]
+	check(reads(WarText.air_request(request, war.corps().points)), "the player reads who wants what")
+	await press_button("Refuse")
+	check(request not in war.corps_air().requests, "and answers once")
+	await fast_forward_until(func() -> bool: return war.corps_air().last.get("refusal", "") == "corps_refuses", 60)
+	check(war.corps_air().last.name == request.name, "the division gets the answer")
 
 
 func _check_a_request() -> void:

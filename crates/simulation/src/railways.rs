@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::air::CUTS_WITHIN;
 use crate::convoys::weight;
 use crate::day::{DAY, HOUR};
 use crate::isthmus::Isthmus;
@@ -85,6 +86,7 @@ const LONG_GUNS_HIT: f32 = 0.5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Cut {
     Shells,
+    Bombs,
     /// Men who have come close to it.
     Raiders,
     /// Whoever had it before has blown it up and left.
@@ -97,7 +99,7 @@ impl Cut {
     /// How long a crew works on it.
     fn takes(self) -> u64 {
         match self {
-            Self::Shells => 3 * HOUR,
+            Self::Shells | Self::Bombs => 3 * HOUR,
             Self::Raiders => 8 * HOUR,
             Self::Retreat | Self::Taken => 24 * HOUR,
         }
@@ -623,6 +625,15 @@ impl Railways {
             }
             if self.random.chance(1.0 / FIRE_AGAIN_AFTER) {
                 self.long_guns_fire(sector);
+            }
+        }
+    }
+
+    /// Bombs have landed at these places, and cut every track that they hit.
+    pub(crate) fn are_bombed(&mut self, craters: &[Point]) {
+        for at in craters {
+            if let Some(on) = Network::get().track_near(*at, CUTS_WITHIN) {
+                self.is_cut_at(on, Cut::Bombs);
             }
         }
     }
@@ -1223,6 +1234,12 @@ impl Railways {
         books
     }
 
+    /// The place on a railway that is this close to another place.
+    pub fn track_at(at: Place, within: f32) -> Option<Place> {
+        let (section, metres) = Network::get().track_near(at.into(), within)?;
+        Some(point_on(&Network::get().sections[section].way, metres).into())
+    }
+
     /// Whether an Order to mend what is cut at this place means anything.
     pub fn is_cut_near(&self, side: Side, at: Place) -> bool {
         let mut cuts = self.cuts(side);
@@ -1382,6 +1399,32 @@ mod tests {
                     }
                 }
             }
+        }
+
+        /// A bomb cuts the railway that it hits, and nothing if it lands beside it.
+        #[test]
+        fn bombs_cut_only_the_tracks_that_they_hit(
+            seed: u64, section in any::<prop::sample::Index>(), part in 0.1..0.9_f32,
+            east in -40.0..40.0_f32, north in -40.0..40.0_f32,
+        ) {
+            let (mut rails, _) = front(seed);
+            let tracks = Network::get().sections.iter().filter(|it| !it.is_road && it.long > 200.0);
+            let tracks: Vec<_> = tracks.collect();
+            let track = tracks[section.index(tracks.len())];
+            let on = point_on(&track.way, track.long * part);
+            let lands = Point { east: on.east + east, north: on.north + north };
+            let is_hit = Network::get().track_near(lands, CUTS_WITHIN).is_some();
+            rails.are_bombed(&[]);
+            prop_assert!(rails.broken.is_empty());
+            rails.are_bombed(&[lands]);
+            prop_assert_eq!(rails.broken.len(), usize::from(is_hit));
+            prop_assert!(rails.broken.iter().all(|it| it.by == Cut::Bombs && it.at.distance(lands) <= CUTS_WITHIN + 1.0));
+            rails.are_bombed(&[on]);
+            prop_assert!(!rails.broken.is_empty());
+            // Whoever points close to a track means the track.
+            let snapped = Railways::track_at(lands.into(), 100.0).expect("it is close");
+            prop_assert!(Network::get().track_near(snapped.into(), 2.0).is_some());
+            prop_assert!(Point::from(snapped).distance(lands) <= east.hypot(north) + 3.0);
         }
 
         /// Nothing gets past a cut. A crew that mends it lets the trains through again, but they come later

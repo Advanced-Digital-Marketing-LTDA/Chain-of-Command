@@ -98,7 +98,7 @@ mod whole_front;
 mod wounds;
 
 pub use aim::Look;
-pub use air::{AirAnswer, AirMission, Flight, Refusal};
+pub use air::{AirAnswer, AirMission, AirOrder, AirRequest, Fleet, Flight, Refusal};
 pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use automation::{Automation, Chain, Leader, Mixture, Rung, Whom};

@@ -12,17 +12,30 @@
   },
   "finnish_airfield": [33000, 133000],
   "soviet_airfield": [104000, 4000],
-  "finnish_days": [
-    {"from": "1939-11-30", "aircraft": 114, "strike": 8.0, "reconnaissance": 8.0, "fighters": 42.0},
-    {"from": "1940-01-30", "aircraft": 114, "strike": 8.0, "reconnaissance": 8.0, "fighters": 110.0}
-  ],
+  "finnish_aircraft": {
+    "strike": {"sorties_a_day": 0.65, "come": [
+      {"from": "1939-11-30", "aircraft": 9},
+      {"from": "1940-01-21", "aircraft": 6},
+      {"from": "1940-02-26", "aircraft": 8}
+    ]},
+    "fighters": {"sorties_a_day": 2.0, "come": [
+      {"from": "1939-11-30", "aircraft": 25},
+      {"from": "1940-01-02", "aircraft": 1},
+      {"from": "1940-02-02", "aircraft": 19},
+      {"from": "1940-02-11", "aircraft": 8},
+      {"from": "1940-02-16", "aircraft": 19}
+    ]},
+    "reconnaissance": {"sorties_a_day": 0.23, "come": [
+      {"from": "1939-11-30", "aircraft": 38}
+    ]}
+  },
   "soviet_days": [
     {"from": "1939-11-30", "aircraft": 1000, "bombers": 425},
     {"from": "1940-01-01", "aircraft": 1300, "bombers": 550},
     {"from": "1940-02-01", "aircraft": 2000, "bombers": 850},
     {"from": "1940-03-01", "aircraft": 2500, "bombers": 1060}
   ],
-  "lost_in_the_war": {"finns": 49, "soviets": 269},
+  "soviets_lost_in_the_war": 269,
   "fighters_for_each_kill": 23,
   "finns_for_each_loss": 122,
   "guns": {
