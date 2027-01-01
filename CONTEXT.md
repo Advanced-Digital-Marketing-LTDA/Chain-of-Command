@@ -53,7 +53,7 @@ The part of the front that a Division General commands now, with its Units, thei
 _Avoid_: Zone, region, area
 
 **Line**:
-One of the places where a division can make a stand, one behind the other: the lines of its covering group, the main line, and for most divisions an intermediate and a rear one. The generals above order which one it holds.
+One of the places where a division can make a stand, one behind the other: the lines of its covering group, the main line, and for most divisions an intermediate and a rear one. Each has a name of its own, after a place on it or near it. The generals above order which one it holds.
 _Avoid_: Position, phase line, fallback
 
 **Unit**:

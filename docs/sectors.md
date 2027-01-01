@@ -38,6 +38,7 @@ They stand between the border and the main line and delay the Soviets. The Divis
 Every division has the lines that it can hold, from the border to the rear, along [the trenches that are on the ground](isthmus.md#the-lines-behind-the-main-line). Each line has its own posts and Headquarters.
 
 - **Which lines there are:** the lines of the covering group first, then the main line. The 4th, 5th, 1st and 11th Divisions have an intermediate and a rear line behind it. The 8th and 10th stand at the Vuoksi and Suvanto and have none, because III Corps held its line to the end of the real war.
+- **Names:** every line is named after a place on it or near it, such as the Kivennapa line. `sectors/isthmus.json` has them. The main lines, from the west to the east, are Kuolemajärvi, Summa, Oinala, Vuoksi and Taipale. These names are the game's own.
 - **The Sector moves with its men.** Every ten minutes the Staff looks where the companies are. Once more than half of them are nearest to another line, that one is the division's front: its Headquarters, its telephones and its posts are there from then on. Covering groups don't count.
 - **What stays as it is:** everyone's place, the Strategic Points and who holds them, and what each side has lost.
 - **The anti-tank guns** come along to the posts of the new line, unless a fight is going on beside them.

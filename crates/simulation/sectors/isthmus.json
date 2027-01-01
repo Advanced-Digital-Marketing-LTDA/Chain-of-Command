@@ -19,6 +19,7 @@
       ],
       "rear": 300,
       "headquarters": [22600, 46000],
+      "line_name": "Kuolemajärvi",
       "main_line": [{ "trench": "Inkila" }, { "trench": "Kuolemajarvi" }, { "trench": "Kolmikesala" }],
       "second_line": [],
       "tank_guns": 13,
@@ -45,17 +46,17 @@
         "name": "Group Uusikirkko",
         "companies": 12,
         "lines": [
-          [[80500, 17500], [81500, 22500]],
-          [[70500, 18000], [70000, 25500]],
-          [[60500, 16500], [62000, 28500]],
-          [[51000, 20500], [51500, 32000]],
-          [[43000, 20500], [43500, 35000]]
+          { "name": "Kellomäki", "corners": [[80500, 17500], [81500, 22500]] },
+          { "name": "Tyrisevä", "corners": [[70500, 18000], [70000, 25500]] },
+          { "name": "Neuvola", "corners": [[60500, 16500], [62000, 28500]] },
+          { "name": "Uusikirkko", "corners": [[51000, 20500], [51500, 32000]] },
+          { "name": "Halila", "corners": [[43000, 20500], [43500, 35000]] }
         ],
         "home": [[28500, 33500], [28500, 41000]]
       },
       "further_back": [
-        { "line": "Intermediate", "rear": 10, "headquarters": [25500, 66500], "trenches": [{ "trench": "Sommee" }], "majors": ["Sommee station", "Viipuri"] },
-        { "line": "Rear", "rear": 0, "headquarters": [26500, 75500], "trenches": [{ "trench": "Viipuri" }], "majors": ["Viipuri", "Viipuri station", "Viipuri Castle"] }
+        { "line": "Intermediate", "name": "Sommee", "rear": 10, "headquarters": [25500, 66500], "trenches": [{ "trench": "Sommee" }], "majors": ["Sommee station", "Viipuri"] },
+        { "line": "Rear", "name": "Viipuri", "rear": 0, "headquarters": [26500, 75500], "trenches": [{ "trench": "Viipuri" }], "majors": ["Viipuri", "Viipuri station", "Viipuri Castle"] }
       ],
       "soviets": {
         "commander": { "name": "Fyodor Prokhorov", "leads": "70th Rifle Division", "skill": 0.4 },
@@ -76,6 +77,7 @@
       ],
       "rear": 340,
       "headquarters": [38700, 58500],
+      "line_name": "Summa",
       "main_line": [{ "trench": "Summa" }, { "trench": "Leipasuo" }, { "trench": "Suurniemi" }],
       "second_line": [{ "trench": "Behind Summa" }],
       "tank_guns": 16,
@@ -100,17 +102,17 @@
         "name": "Group Muolaa",
         "companies": 15,
         "lines": [
-          [[82000, 25500], [84500, 30500], [88000, 34500]],
-          [[75500, 26500], [77500, 33500], [82500, 38500]],
-          [[66500, 28500], [68500, 34500], [72500, 41500]],
-          [[59500, 34500], [63000, 40500], [67000, 45000]],
-          [[53500, 43500], [58000, 46500], [62500, 50500]]
+          { "name": "Joutselkä", "corners": [[82000, 25500], [84500, 30500], [88000, 34500]] },
+          { "name": "Kivennapa", "corners": [[75500, 26500], [77500, 33500], [82500, 38500]] },
+          { "name": "Kuuterselkä", "corners": [[66500, 28500], [68500, 34500], [72500, 41500]] },
+          { "name": "Kanneljärvi", "corners": [[59500, 34500], [63000, 40500], [67000, 45000]] },
+          { "name": "Perkjärvi", "corners": [[53500, 43500], [58000, 46500], [62500, 50500]] }
         ],
         "home": [[44500, 56500], [50500, 60500]]
       },
       "further_back": [
-        { "line": "Intermediate", "rear": 350, "headquarters": [38000, 66500], "trenches": [{ "trench": "Naykkijarvi" }], "majors": ["Honkaniemi station", "Säiniö"] },
-        { "line": "Rear", "rear": 350, "headquarters": [34000, 77500], "trenches": [{ "trench": "Tali" }], "majors": ["Tali"] }
+        { "line": "Intermediate", "name": "Näykkijärvi", "rear": 350, "headquarters": [38000, 66500], "trenches": [{ "trench": "Naykkijarvi" }], "majors": ["Honkaniemi station", "Säiniö"] },
+        { "line": "Rear", "name": "Tali", "rear": 350, "headquarters": [34000, 77500], "trenches": [{ "trench": "Tali" }], "majors": ["Tali"] }
       ],
       "soviets": {
         "commander": { "name": "Filipp Gorelenko", "leads": "50th Rifle Corps", "skill": 0.4 },
@@ -132,6 +134,7 @@
       "rear": 330,
       "headquarters": [51000, 66800],
       "begins_in": "Intermediate",
+      "line_name": "Muolaa",
       "main_line": [{ "trench": "Muolaa" }, { "trench": "Behind Muolaa" }, { "trench": "Salmenkaita" }],
       "second_line": [],
       "tank_guns": 0,
@@ -142,7 +145,7 @@
       ],
       "covering": null,
       "further_back": [
-        { "line": "Rear", "rear": 0, "headquarters": [54000, 81000], "trenches": [{ "trench": "Kuparsaari" }, { "trench": "Behind Heinjoki" }], "majors": ["Kuparsaari"] }
+        { "line": "Rear", "name": "Kuparsaari", "rear": 0, "headquarters": [54000, 81000], "trenches": [{ "trench": "Kuparsaari" }, { "trench": "Behind Heinjoki" }], "majors": ["Kuparsaari"] }
       ],
       "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
     },
@@ -156,6 +159,7 @@
       ],
       "rear": 330,
       "headquarters": [63800, 70900],
+      "line_name": "Oinala",
       "main_line": [{ "trench": "Oinala" }, { "trench": "Lakes" }],
       "second_line": [],
       "tank_guns": 13,
@@ -177,15 +181,15 @@
         "name": "Group Lipola",
         "companies": 9,
         "lines": [
-          [[91500, 37500], [93500, 45500]],
-          [[86000, 42500], [88500, 49500]],
-          [[78500, 47500], [82500, 55500]]
+          { "name": "Korpikylä", "corners": [[91500, 37500], [93500, 45500]] },
+          { "name": "Siilanmäki", "corners": [[86000, 42500], [88500, 49500]] },
+          { "name": "Valkjärvi", "corners": [[78500, 47500], [82500, 55500]] }
         ],
         "home": [[67000, 62000], [72800, 66300]]
       },
       "further_back": [
-        { "line": "Intermediate", "rear": 345, "headquarters": [63800, 75000], "trenches": [{ "trench": "Salmenkaita" }], "majors": ["Äyräpää station", "Ristseppälä station"] },
-        { "line": "Rear", "rear": 30, "headquarters": [68200, 77000], "trenches": [{ "trench": "Ayrapaa" }], "majors": ["Äyräpää station", "Vuosalmi"] }
+        { "line": "Intermediate", "name": "Salmenkaita", "rear": 345, "headquarters": [63800, 75000], "trenches": [{ "trench": "Salmenkaita" }], "majors": ["Äyräpää station", "Ristseppälä station"] },
+        { "line": "Rear", "name": "Äyräpää", "rear": 30, "headquarters": [68200, 77000], "trenches": [{ "trench": "Ayrapaa" }], "majors": ["Äyräpää station", "Vuosalmi"] }
       ],
       "soviets": {
         "commander": { "name": "Filipp Starikov", "leads": "19th Rifle Corps", "skill": 0.55 },
@@ -210,6 +214,7 @@
       ],
       "rear": 0,
       "headquarters": [96200, 74400],
+      "line_name": "Vuoksi",
       "main_line": [{ "trench": "Vuoksi" }, { "trench": "Suvanto", "to_east": 103000 }],
       "second_line": [],
       "tank_guns": 12,
@@ -229,9 +234,9 @@
         "name": "Group Rautu",
         "companies": 9,
         "lines": [
-          [[98500, 51000], [104500, 50500]],
-          [[96500, 57000], [106500, 57500]],
-          [[93500, 64500], [102000, 66500]]
+          { "name": "Raasuli", "corners": [[98500, 51000], [104500, 50500]] },
+          { "name": "Mäkrä", "corners": [[96500, 57000], [106500, 57500]] },
+          { "name": "Petäjärvi", "corners": [[93500, 64500], [102000, 66500]] }
         ],
         "home": [[90000, 73500], [98500, 75500]]
       },
@@ -254,6 +259,7 @@
       ],
       "rear": 345,
       "headquarters": [110200, 68600],
+      "line_name": "Taipale",
       "main_line": [{ "trench": "Suvanto", "from_east": 103000 }, { "trench": "Taipale" }],
       "second_line": [],
       "tank_guns": 13,
@@ -273,8 +279,8 @@
         "name": "Group Metsäpirtti",
         "companies": 3,
         "lines": [
-          [[114000, 47000], [121500, 49500]],
-          [[114500, 53000], [122000, 55500]]
+          { "name": "Korlee", "corners": [[114000, 47000], [121500, 49500]] },
+          { "name": "Metsäpirtti", "corners": [[114500, 53000], [122000, 55500]] }
         ],
         "home": [[112000, 67500], [114500, 67500]]
       },
@@ -301,6 +307,7 @@
       "rear": 350,
       "headquarters": [37000, 68500],
       "begins_in": "Intermediate",
+      "line_name": "Näykkijärvi",
       "main_line": [{ "trench": "Naykkijarvi" }],
       "second_line": [],
       "tank_guns": 12,
@@ -311,7 +318,7 @@
       ],
       "covering": null,
       "further_back": [
-        { "line": "Rear", "rear": 340, "headquarters": [30000, 76000], "trenches": [{ "trench": "Viipuri" }, { "trench": "Tali" }], "majors": ["Kämärän kylä"] }
+        { "line": "Rear", "name": "Viipuri and Tali", "rear": 340, "headquarters": [30000, 76000], "trenches": [{ "trench": "Viipuri" }, { "trench": "Tali" }], "majors": ["Kämärän kylä"] }
       ],
       "soviets": { "commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0 }
     },
@@ -327,6 +334,7 @@
       "rear": 30,
       "headquarters": [68200, 79500],
       "begins_in": "Rear",
+      "line_name": "Äyräpää",
       "main_line": [{ "trench": "Ayrapaa" }],
       "second_line": [],
       "tank_guns": 0,
@@ -349,6 +357,7 @@
       "rear": 345,
       "headquarters": [34500, 79000],
       "begins_in": "Rear",
+      "line_name": "Tali",
       "main_line": [{ "trench": "Tali" }],
       "second_line": [],
       "tank_guns": 0,

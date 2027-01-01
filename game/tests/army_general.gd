@@ -45,7 +45,7 @@ func _check_what_is_known() -> void:
 	var army: Dictionary = game.war.army()
 	for corps: Dictionary in army.corps:
 		check(corps.reports.size() == 1 and corps.reports[0].men > 0, "the %s has written how it is" % corps.name)
-		check(corps.lines.all(func(line: Dictionary) -> bool: return line.courses.size() == _divisions_of(corps.name).size()), "each division of the %s has its part of every line" % corps.name)
+		check(corps.lines.all(func(line: Dictionary) -> bool: return line.courses.size() == _divisions_of(corps.name).size() and line.names.size() == line.courses.size()), "each division of the %s has its part of every line" % corps.name)
 	for point: Dictionary in army.points:
 		check(_screen._map.is_finnish(point) == point.is_finnish, "%s begins with its own side" % point.name)
 	check(not reads("Strategic Points. Longest wait"), "nobody tells the truth about the front")

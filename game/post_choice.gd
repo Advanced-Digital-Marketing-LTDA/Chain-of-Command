@@ -69,7 +69,7 @@ func _build_the_divisions() -> VBoxContainer:
 	made.add_child(_generals)
 	var place := Ui.section(made, "Where you stand")
 	_covers = Ui.button("", _stand_in_the_main_line.bind(false), &"ChoiceButton")
-	_holds = Ui.button("In the main line", _stand_in_the_main_line.bind(true), &"ChoiceButton")
+	_holds = Ui.button("", _stand_in_the_main_line.bind(true), &"ChoiceButton")
 	for button: Button in [_covers, _holds]:
 		button.toggle_mode = true
 		place.add_child(button)
@@ -133,7 +133,8 @@ func choose_division(number: int) -> void:
 	var against: Array = division.soviets.map(WarText.commander)
 	_generals.text = "Led by %s." % WarText.commander(division.general)
 	_generals.text += "\nAgainst it: %s." % "; ".join(against) if against else "\nIt is behind the others, in reserve."
-	_covers.text = "Before it, in %s" % division.covering_group
+	_holds.text = "In the %s line" % division.line
+	_covers.text = "Before the %s line, in %s" % [division.line, division.covering_group]
 	_covers.visible = division.covering_group != ""
 	_stand_in_the_main_line(division.covering_group == "")
 

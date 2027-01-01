@@ -88,7 +88,7 @@ func _build_the_chosen(stack: VBoxContainer) -> void:
 	stack.add_child(_told)
 	_lines = GridContainer.new()
 	_lines.columns = 2
-	Ui.section(stack, "Hold a line (H, then its number)").add_child(_lines)
+	Ui.section(stack, "Hold a line, from the border to the rear (H, then its number)").add_child(_lines)
 	var other := Ui.section(stack, "Or send it somewhere")
 	for task: Array in [[ATTACK, "Attack", "A"], [RELIEVE, "Take over a line", "R"], [WAIT, "Wait in reserve", "W"]]:
 		var button := Ui.tagged(task[1], task[2], pick_for.bind(task[0]), &"TaggedChoice")
@@ -222,8 +222,10 @@ func _show_the_chosen() -> void:
 		_told.text = "Your last Order, %s: %s." % [WarText.clock(division.told.written_at), WarText.goal(division.told)]
 	_clear(_lines)
 	for number: int in division.lines.size():
-		var title: String = division.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
-		_lines.add_child(Ui.tagged(title, str(number + 1), _hold.bind(number)))
+		var line: Dictionary = division.lines[number]
+		var button := Ui.tagged(line.name, str(number + 1), _hold.bind(number))
+		button.tooltip_text = WarText.which_line(line)
+		_lines.add_child(button)
 	Ui.share(_lines)
 	for task in _tasks:
 		_tasks[task].set_pressed_no_signal(task == _picking)

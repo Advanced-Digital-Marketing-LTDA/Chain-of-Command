@@ -23,7 +23,9 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 ## The map
 
 - The Signs button (F8) explains every sign that the map can show. The maps of the Corps General and the Army General have one too.
-- Paved roads are orange with dark edges, and dirt roads are thin and brown. Railways are black and white. Trenches are blue with teeth towards the enemy, and a line to go back to has gaps.
+- Paved roads are orange with dark edges, and dirt roads are thin and brown. Railways are black and white. Trenches are blue with teeth towards the enemy, and a line that the division can go to has gaps.
+- Every line has a name of its own, such as the Summa line, after a place on it or near it. It stands along the line on every map, on the buttons, and in Orders and Reports. Two divisions only share a name where they share the line. The name of a corps's line goes from its westernmost part to its easternmost one, such as "Kuolemajärvi to Oinala", and each part has its own name on the map.
+- The maps of the Corps General and the Army General show every line that the chosen unit can hold: a thick one where it stands, and thin ones where it can go.
 - Woods are green, open ground is white, swamps are olive, and villages and towns are peach. Water is blue, and paler the more its ice bears. Light and shade show the hills.
 - "Red-green color blind" in the Menu gives the ground other colors, which differ in how light and how blue or yellow they are. The game remembers it. Every map takes its colors from `game/map_colors.gd`.
 - Stations have the front of an engine, the division's supply depot has three shells, and airfields have an aircraft between two runways. Trucks look like trucks, and a column of sleds is a horse with a loaded sled. Trains have an engine and two wagons, hollow while they wait.

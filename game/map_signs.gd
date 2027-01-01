@@ -9,6 +9,8 @@ const SMALL := 13
 ## A trench has a tooth every so many pixels, this long, on the side of the enemy.
 const TEETH_APART := 9.0
 const TOOTH := 6.0
+## How finely a line is followed to write along it, in pixels.
+const STEP := 4.0
 ## In the list, a sign has this much room, and each line is so high.
 const SAMPLE := Vector2(34.0, 24.0)
 ## How much of it a color of the ground fills.
@@ -204,6 +206,53 @@ static func trench(on: Control, course: PackedVector2Array, wide := 3.0, is_held
 			on.draw_line(foot, foot + out * (wide / 2.0 + TOOTH), FINNISH, 2.0)
 			next += TEETH_APART
 		next -= long
+
+
+## Writes what a line is called along it, in the middle of the longest stretch that can be seen and has none of
+## these signs on it. The name is one of them from then on.
+static func name_along(on: Control, course: PackedVector2Array, title: String, signs: Array[Rect2]) -> void:
+	var font := on.get_theme_default_font()
+	var text := title + " line"
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
+	var room := Rect2(Vector2.ZERO, on.size)
+	var seen := _longest_part_in_sight(course, room, signs)
+	if seen.size() < 2:
+		seen = _longest_part_in_sight(course, room, [])
+	if seen.size() < 2:
+		return
+	var middle := seen.size() / 2
+	var reach := ceili(wide / 2.0 / STEP)
+	var along := seen[mini(middle + reach, seen.size() - 1)] - seen[maxi(middle - reach, 0)]
+	# It is read from the left to the right.
+	if along.x < 0.0:
+		along = -along
+	on.draw_set_transform(seen[middle], along.angle())
+	var plate := Rect2(-wide / 2.0 - 3.0, -SMALL - 8.0, wide + 6.0, SMALL + 3.0)
+	signs.append(Transform2D(along.angle(), seen[middle]) * plate)
+	on.draw_rect(plate, Color(PAPER, 0.8))
+	on.draw_string(font, Vector2(-wide / 2.0, -8.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, FINNISH)
+	on.draw_set_transform(Vector2.ZERO)
+
+
+## The longest stretch of a line inside this room and outside of these signs, as spots that are `STEP` pixels apart.
+static func _longest_part_in_sight(course: PackedVector2Array, room: Rect2, signs: Array[Rect2]) -> PackedVector2Array:
+	var longest := PackedVector2Array()
+	var part := PackedVector2Array()
+	# How far the next spot is from the start of the leg.
+	var next := 0.0
+	for index in course.size() - 1:
+		var long := course[index].distance_to(course[index + 1])
+		while next < long:
+			var at := course[index].lerp(course[index + 1], next / long)
+			if room.has_point(at) and not signs.any(func(box: Rect2) -> bool: return box.grow(SMALL).has_point(at)):
+				part.append(at)
+			else:
+				part.clear()
+			if part.size() > longest.size():
+				longest = part.duplicate()
+			next += STEP
+		next -= long
+	return longest
 
 
 ## What a railway or a road looks like on the picture of the Isthmus.

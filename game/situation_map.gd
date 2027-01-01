@@ -382,6 +382,8 @@ func _draw() -> void:
 		_draw_own()
 	for point in _points:
 		_name_point(point)
+	for line in _lines:
+		MapSigns.name_along(self, PackedVector2Array(Array(line.course).map(spot)), line.name, _written)
 	if picks_a_place:
 		_draw_target()
 	if _signs.button_pressed:
@@ -392,7 +394,6 @@ func _draw() -> void:
 func _draw_line_to_hold(line: Dictionary) -> void:
 	var course := PackedVector2Array(Array(line.course).map(spot))
 	MapSigns.trench(self, course, 4.0 if line.is_held else 2.5, line.is_held)
-	_write_below(course[course.size() / 2], line.name.trim_prefix("the ").capitalize(), FINNISH)
 
 
 ## Headquarters doesn't know the trenches of the Soviets, but smoke is seen from afar.
@@ -659,7 +660,7 @@ func _key_lines() -> Array[Dictionary]:
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
 	if _lines:
-		lines.append(MapSigns.line("Line to go back to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
+		lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
 	if _depots:
 		lines.append(MapSigns.line("Supply depot", func(at: Vector2) -> void: MapSigns.depot(self, at)))
 		lines.append(MapSigns.line("Truck", func(at: Vector2) -> void: MapSigns.truck(self, at)))

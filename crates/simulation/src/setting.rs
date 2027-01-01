@@ -210,7 +210,7 @@ impl Land {
         setting.ground.survey();
         setting.name = name.to_owned();
         setting.division = name.to_owned();
-        setting.line_name = Line::Main.to_string();
+        setting.line_name = "Summa".to_owned();
         Ok(Self::of(setting))
     }
 
@@ -252,7 +252,7 @@ impl Land {
         self.setting.line
     }
 
-    /// What that line is called.
+    /// What that line is called, such as "Summa". Only the same line of another division is called the same.
     pub fn line_name(self) -> &'static str {
         &self.setting.line_name
     }

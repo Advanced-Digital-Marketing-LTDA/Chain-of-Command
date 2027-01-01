@@ -7,7 +7,7 @@ use simulation::{
 };
 
 use crate::causes;
-use crate::divisions::{describe, describe_goal};
+use crate::divisions::{describe, describe_goal, describe_line};
 use crate::{WarSession, count, whole};
 
 pub fn at(place: Place) -> Vector2i {
@@ -30,10 +30,10 @@ pub fn word_name(word: Word) -> &'static str {
 }
 
 /// What the player has told a division, in words, and the place on the map if it is one.
-fn describe_order(order: CorpsOrder, rolls: &[Roll]) -> VarDictionary {
+fn describe_order(order: CorpsOrder, division: Land, rolls: &[Roll]) -> VarDictionary {
     match order {
-        CorpsOrder::Hold(line) => describe_goal(Goal::Hold(line)),
-        CorpsOrder::Attack(_, place) => describe_goal(Goal::Attack(place)),
+        CorpsOrder::Hold(line) => describe_goal(Goal::Hold(line), &[division]),
+        CorpsOrder::Attack(_, place) => describe_goal(Goal::Attack(place), &[division]),
         CorpsOrder::Relieve(other) => {
             let goal = format!("take over the line of the {}", rolls[other].name);
             vdict! { "goal" => goal.as_str() }
@@ -95,6 +95,7 @@ impl WarSession {
             return VarDictionary::new();
         };
         let above = &rolls[first].above;
+        let lands: Vec<Land> = numbers().map(|it| others.lands()[it]).collect();
         let divisions = numbers().map(|it| self.describe_division(desk, rolls, others.lands(), it));
         let points = numbers().flat_map(|it| {
             let points = others.lands()[it].setting().points.iter();
@@ -120,8 +121,8 @@ impl WarSession {
             "general" => &describe(&above[0]),
             "army" => &describe(above.last().expect("a corps is under an army")),
             "standing" => desk.standing(),
-            "order" => &self.describe_from_above(desk.from_the_army()),
-            "judged" => &describe_what_was_judged(desk.judged()),
+            "order" => &self.describe_from_above(desk.from_the_army(), &lands),
+            "judged" => &describe_what_was_judged(desk.judged(), &lands),
             "waits_for_an_answer" => desk.waits_for_an_answer(),
             "answer" => answer,
             "lends" => lends,
@@ -176,11 +177,11 @@ impl WarSession {
 }
 
 /// How the last Order from above turned out.
-pub fn describe_what_was_judged(judged: Option<&Judged>) -> VarDictionary {
+pub fn describe_what_was_judged(judged: Option<&Judged>, divisions: &[Land]) -> VarDictionary {
     let Some(it) = judged else {
         return VarDictionary::new();
     };
-    let mut told = describe_goal(it.goal);
+    let mut told = describe_goal(it.goal, divisions);
     told.set("was_obeyed", it.was_obeyed);
     told.set("went_well", it.went_well);
     told.set("standing", it.standing);
@@ -194,11 +195,15 @@ impl WarSession {
     }
 
     /// What those above the player want, and why.
-    pub fn describe_from_above(&self, order: Option<&FromAbove>) -> VarDictionary {
+    pub fn describe_from_above(
+        &self,
+        order: Option<&FromAbove>,
+        divisions: &[Land],
+    ) -> VarDictionary {
         let Some(it) = order else {
             return VarDictionary::new();
         };
-        let mut told = describe_goal(it.goal);
+        let mut told = describe_goal(it.goal, divisions);
         told.set("reason", causes::reason(it.reason));
         told.set("written_at", self.time_at(it.written_at));
         told.set("arrived_at", self.time_at(it.arrives_at));
@@ -216,18 +221,17 @@ impl WarSession {
         let lines = land.lines().into_iter().map(|line| {
             let course = line.setting().course().iter();
             let course = course.map(|at| Vector2::new(at.east as f32, at.north as f32));
-            vdict! {
-                "name" => line.line().to_string(),
-                "course" => &course.collect::<PackedVector2Array>(),
-            }
+            let mut told = describe_line(line.line_name(), line.line());
+            told.set("course", &course.collect::<PackedVector2Array>());
+            told
         });
         let now = self.steps();
         let reports = desk
             .reports(division, now)
-            .map(|it| self.describe_report(it));
+            .map(|it| self.describe_report(it, land));
         let it = desk.subordinate(division);
         let told = it.and_then(|it| it.told).map(|it: Told| {
-            let mut told = describe_order(it.order, rolls);
+            let mut told = describe_order(it.order, land, rolls);
             told.set("written_at", self.time_at(it.written_at));
             told
         });
@@ -243,10 +247,10 @@ impl WarSession {
         }
     }
 
-    fn describe_report(&self, it: &DivisionReport) -> VarDictionary {
+    fn describe_report(&self, it: &DivisionReport, division: Land) -> VarDictionary {
         vdict! {
             "word" => word_name(it.word),
-            "line" => it.line.to_string(),
+            "line" => Land::name_of_line(it.line, &[division]),
             "at" => &it.at.map(at).into_iter().collect::<Array<Vector2i>>(),
             "men" => count(it.men),
             "losses" => count(it.losses_today),

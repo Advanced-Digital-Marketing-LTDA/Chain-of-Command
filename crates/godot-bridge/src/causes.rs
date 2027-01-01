@@ -355,12 +355,18 @@ fn job_done(job: JobKind) -> &'static str {
     }
 }
 
-/// What a division is told to do from above, with `{place}` for where.
-pub fn goal(goal: Goal) -> String {
+/// What these divisions are told to do from above, with `{place}` for where.
+pub fn goal(goal: Goal, divisions: &[Land]) -> String {
     match goal {
-        Goal::Hold(line) => format!("hold {line}"),
+        Goal::Hold(line) => format!("hold the {} line", Land::name_of_line(line, divisions)),
         Goal::Attack(_) => "attack the Soviets {place}".into(),
-        Goal::Relieve(land) => format!("take over {} of the {}", land.line(), land.division()),
+        Goal::Relieve(land) => {
+            format!(
+                "take over the {} line of the {}",
+                land.line_name(),
+                land.division()
+            )
+        }
         Goal::FillUp(_) => "leave the front and fill up {place}".into(),
     }
 }
@@ -447,11 +453,14 @@ fn words(sector: &Sector, what: What) -> String {
         What::Directs(what, why) => {
             format!(
                 "orders the division to {}, because {}",
-                goal(what),
+                goal(what, &[sector.land()]),
                 reason(why)
             )
         }
-        What::IsDirected(what) => format!("gets the Order from above to {}", goal(what)),
+        What::IsDirected(what) => format!(
+            "gets the Order from above to {}",
+            goal(what, &[sector.land()])
+        ),
         What::AsksForRelief => "asks those above to pull the broken division out".into(),
         What::AnswersTheCorps(response) => match response {
             Response::Obeys => "obeys the Order of the Corps General",
@@ -502,7 +511,10 @@ fn words(sector: &Sector, what: What) -> String {
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
         What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
         What::ShootsDownAircraft(side) => format!("shoots down a {} aircraft", whose(side)),
-        What::MovesTheFront(line) => format!("the front is at {line} from now on"),
+        What::MovesTheFront(line) => {
+            let name = Land::name_of_line(line, &[sector.land()]);
+            format!("the front is at the {name} line from now on")
+        }
         What::IsSentOn(_) => "is told to go on to {place}".into(),
         What::IsToldTo(what) => format!("is told to {}", effort(what)),
         What::SendsMenAway(number) => format!("sends {} to another division", men(number)),
