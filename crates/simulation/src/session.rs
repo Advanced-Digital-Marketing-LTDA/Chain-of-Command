@@ -15,21 +15,22 @@ pub struct Session {
 impl Session {
     /// A War in which death is permanent.
     pub fn new(seed: u64, post: Post) -> Self {
+        Self::of(Front::at_a_post(seed, post), seed)
+    }
+
+    /// The War on the whole Isthmus, in which the player begins with this division.
+    pub fn on_the_isthmus(seed: u64, post: Post, division: usize) -> Self {
+        Self::of(Front::of_many(seed, post, Land::isthmus(), division), seed)
+    }
+
+    fn of(front: Front, seed: u64) -> Self {
         Self {
             clock: Clock::new(false),
             rules: Rules {
                 seed,
                 reloads: false,
             },
-            front: Box::new(Front::at_a_post(seed, post)),
-        }
-    }
-
-    /// The War on the whole Isthmus, in which the player begins with this division.
-    pub fn on_the_isthmus(seed: u64, post: Post, division: usize) -> Self {
-        Self {
-            front: Box::new(Front::of_many(seed, post, Land::isthmus(), division)),
-            ..Self::new(seed, post)
+            front: Box::new(front),
         }
     }
 

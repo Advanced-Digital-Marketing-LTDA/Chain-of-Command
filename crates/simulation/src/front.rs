@@ -197,7 +197,8 @@ impl Front {
                 });
                 front
             }
-            Post::BranchGeneral | Post::CorpsGeneral => {
+            Post::CorpsGeneral => panic!("one division alone has no corps"),
+            Post::BranchGeneral => {
                 let sector = Sector::at(land, seed);
                 let general = General::who_waits(&sector);
                 let random = SeededRandom::new(seed);
@@ -209,7 +210,12 @@ impl Front {
     /// The player's battle is one of many that go on side by side, at this place in their line.
     pub fn of_many(seed: u64, post: Post, lands: &[Land], own: usize) -> Self {
         let others = WholeFront::new(seed, lands, Some(own));
-        let mut front = Self::at_a_post_on(lands[own], seed, post);
+        // The Corps General is above the general of one of the divisions.
+        let begins_as = match post {
+            Post::CorpsGeneral => Post::BranchGeneral,
+            _ => post,
+        };
+        let mut front = Self::at_a_post_on(lands[own], seed, begins_as);
         front.others = Some(others);
         front.sector.is_automated_as(&Automation::default(), own);
         front.others_go_along();

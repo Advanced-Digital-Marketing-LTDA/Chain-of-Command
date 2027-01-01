@@ -668,7 +668,9 @@ func _press(key: Key) -> void:
 func _press_as_corps_general(key: Key) -> void:
 	match key:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-			_corps.choose(key - KEY_1)
+			_corps.press_number(key - KEY_1)
+		KEY_H:
+			_corps.pick_for(CorpsScreen.HOLD)
 		KEY_A:
 			_corps.pick_for(CorpsScreen.ATTACK)
 		KEY_R:

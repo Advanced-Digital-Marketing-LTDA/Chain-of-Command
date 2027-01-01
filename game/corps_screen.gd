@@ -10,11 +10,13 @@ const MAP := 3
 ## The map shows this much around the divisions when it opens, in metres.
 const AROUND := 9000.0
 const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
-## What is picked next on the map.
+## What is picked next, with a number key for a line and on the map for anything else.
+const HOLD := "hold"
 const ATTACK := "attack"
 const RELIEVE := "relieve"
 const WAIT := "wait"
 const PROMPTS: Dictionary[String, String] = {
+	HOLD: "Press the number of the line that the %s should hold, counted from the first button. Esc cancels.",
 	ATTACK: "Click the Strategic Point that the %s should take. Esc cancels.",
 	RELIEVE: "Click the division whose line the %s should take over. That one fills up behind the front, and comes back later. Esc cancels.",
 	WAIT: "Click the division behind which the %s should wait as a reserve, or its own sign. Its line is open then. Esc cancels.",
@@ -102,8 +104,9 @@ func _build_the_side() -> VBoxContainer:
 	_lines = HFlowContainer.new()
 	side.add_child(_lines)
 	var tasks := HFlowContainer.new()
-	for task: Array in [[ATTACK, "Attack"], [RELIEVE, "Take over a line"], [WAIT, "Wait in reserve"]]:
+	for task: Array in [[ATTACK, "Attack", "A"], [RELIEVE, "Take over a line", "R"], [WAIT, "Wait in reserve", "W"]]:
 		var button := Ui.button(task[1], pick_for.bind(task[0]))
+		button.tooltip_text = "Key %s" % task[2]
 		button.toggle_mode = true
 		_tasks[task[0]] = button
 		tasks.add_child(button)
@@ -223,7 +226,7 @@ func _show_the_chosen() -> void:
 	_lines.add_child(Ui.label("Hold", &"QuietLabel"))
 	for number: int in division.lines.size():
 		var line := Ui.button(division.lines[number].name.trim_prefix("the ").replace("line", "").capitalize(), _hold.bind(number))
-		line.tooltip_text = "Hold this line."
+		line.tooltip_text = "Hold this line. Key H, then %d." % (number + 1)
 		_lines.add_child(line)
 	for task in _tasks:
 		_tasks[task].set_pressed_no_signal(task == _picking)
@@ -234,6 +237,14 @@ func _show_the_chosen() -> void:
 	for report: Dictionary in reports:
 		var text := "%s, %s. %s" % [WarText.date(report.written_at), WarText.clock(report.written_at), WarText.of_a_division(report)]
 		_reports.add_child(Ui.paragraph(text, 0.0))
+
+
+## A number key picks a line to hold after H, and a division otherwise.
+func press_number(number: int) -> void:
+	if _picking != HOLD:
+		choose(number)
+	elif number < _division().lines.size():
+		_hold(number)
 
 
 ## Chooses a division by its place in the list.

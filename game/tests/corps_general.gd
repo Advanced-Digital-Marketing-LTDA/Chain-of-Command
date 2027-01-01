@@ -51,6 +51,10 @@ func _check_an_order_to_hold() -> void:
 	var division: Dictionary = war.corps().divisions[number]
 	check(reads(division.general.name), "its general is named")
 	await press_button(division.lines[0].name.trim_prefix("the ").replace("line", "").capitalize())
+	var last: int = division.lines.size() - 1
+	await press_key(KEY_H)
+	await press_key(KEY_1 + last as Key)
+	check(division.lines[last].name in war.corps().divisions[number].told.goal, "the keys give the same Order")
 	check(reads("Your last Order") and reads(WarText.goal(war.corps().divisions[number].told)), "the screen shows what was ordered")
 	await _hears_from(number, ["obeys", "puts_off", "refuses"])
 
