@@ -2533,18 +2533,6 @@ mod tests {
     }
 
     #[test]
-    fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back() {
-        let mut front = Front::new(1);
-        let mut damaged = front.war.battle().works().clone();
-        damaged.bunkers_mut()[0].destroyed = true;
-        let site = front.site;
-        front.war.is_measured_from(&site, &site, damaged.clone());
-        front.switch();
-        front.switch();
-        assert_eq!(front.war.battle().works(), &damaged);
-    }
-
-    #[test]
     fn a_leader_who_comes_back_is_sent_where_the_company_went_meanwhile() {
         let mut front = Front::new(5);
         front.step();
@@ -2595,6 +2583,26 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
+
+        /// The same bunkers are destroyed when the leader comes back, and the sector has heard of them by then.
+        #[test]
+        fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back(
+            seed: u64, lost in proptest::collection::vec(proptest::prelude::any::<bool>(), 2),
+        ) {
+            let mut front = Front::new(seed);
+            let mut damaged = front.war.battle().works().clone();
+            for (bunker, is_lost) in damaged.bunkers_mut().iter_mut().zip(&lost) {
+                bunker.destroyed = *is_lost;
+            }
+            let site = front.site;
+            front.war.is_measured_from(&site, &site, damaged.clone());
+            front.switch();
+            front.switch();
+            for bunker in damaged.bunkers_mut() {
+                bunker.is_known = bunker.destroyed;
+            }
+            proptest::prop_assert_eq!(front.war.battle().works(), &damaged);
+        }
 
         /// The sector knows of each bunker that is lost around the player once, and what became of it. Once engineers
         /// have repaired them, they stand around the player as well.
