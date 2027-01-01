@@ -11,6 +11,8 @@ const TEETH_APART := 9.0
 const TOOTH := 6.0
 ## How finely a line is followed to write along it, in pixels.
 const STEP := 4.0
+## From far away, a line is too short for its name. It gets one from this part of the name's length on.
+const NAMED_FROM := 0.6
 ## In the list, a sign has this much room, and each line is so high.
 const SAMPLE := Vector2(34.0, 24.0)
 ## How much of it a color of the ground fills.
@@ -252,7 +254,7 @@ static func name_along(on: Control, course: PackedVector2Array, title: String, s
 	var seen := _longest_part_in_sight(course, room, signs)
 	if seen.size() < 2:
 		seen = _longest_part_in_sight(course, room, [])
-	if seen.size() < 2:
+	if seen.size() < 2 or seen.size() * STEP < wide * NAMED_FROM:
 		return
 	var middle := seen.size() / 2
 	var reach := ceili(wide / 2.0 / STEP)
