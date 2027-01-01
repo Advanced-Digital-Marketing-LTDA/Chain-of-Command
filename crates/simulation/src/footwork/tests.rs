@@ -315,6 +315,9 @@ fn bearings_and_places_fit_together() {
 }
 
 proptest! {
+    // Some mistakes show in only one of 200 ways.
+    #![proptest_config(ProptestConfig { cases: 2048, ..Default::default() })]
+
     /// Also at the edge of the map, and beyond it.
     #[test]
     fn the_trunks_near_a_place_are_all_those_that_stand_there(
@@ -364,15 +367,15 @@ proptest! {
     fn a_way_is_clear_if_nothing_stands_on_it(
         (east, north) in (0.0..1.0_f32, 0.0..1.0_f32),
         bearing in 0.0..std::f32::consts::TAU,
-        metres in prop_oneof![1.0..3.0_f32, 1.0..40.0_f32],
-        house in prop::option::of((any::<prop::sample::Index>(), prop::sample::select(vec![3.0 * HOUSE, 30.0]))),
+        metres in prop_oneof![1.0..2.0_f32, 1.0..40.0_f32],
+        house in prop::option::weighted(0.75, (any::<prop::sample::Index>(), prop_oneof![
+            2 => HOUSE..HOUSE + 1.0,
+            1 => 0.0..20.0_f32,
+        ])),
     ) {
         const CLOSE_CALL: f32 = 0.01;
         let from = match house {
-            Some((house, around)) => {
-                let house = house.get(every_house());
-                Point { east: house.east + around * (east - 0.5), north: house.north + around * (north - 0.5) }
-            }
+            Some((house, away)) => beside(*house.get(every_house()), east * std::f32::consts::TAU, away, 0.0),
             None => Point {
                 east: 100.0 + east * (Terrain::WIDTH as f32 - 200.0),
                 north: 100.0 + north * (Terrain::DEPTH as f32 - 200.0),

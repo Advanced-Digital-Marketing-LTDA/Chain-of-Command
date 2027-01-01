@@ -564,7 +564,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 96, ..Default::default() })]
 
     /// Whoever is too far off to be told apart is who he was when he comes back, and whoever has no
     /// place any more has left.
@@ -920,7 +920,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 96, ..Default::default() })]
 
     /// When the player goes from one platoon to another, the men on both sides of the fight that they leave
     /// stay who and where they are, and so do Soviets who haven't set out against it yet.
@@ -974,7 +974,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 256, ..Default::default() })]
 
     /// The men and the tanks of a group that goes far away get as far as they can, and everyone knows where
     /// it was before.
@@ -1144,8 +1144,8 @@ proptest! {
     fn those_who_attack_next_come_to_where_they_set_out_in_time(
         (metres, right) in (20.0..400.0f32, -100.0..100.0f32),
         (barrage, stays) in (any::<bool>(), prop::bool::weighted(0.1)),
-        // They are on their way in most of the cases.
-        seconds in prop_oneof![3 => 1u64..60, 1 => 1u64..600],
+        // They have about the time that they need in most of the cases.
+        spare in prop_oneof![3 => -3.0..3.0f32, 1 => -20.0..20.0f32],
         (attacks, follows) in (prop::bool::weighted(0.9), any::<bool>()),
     ) {
         let mut front = with_soviets(metres, 50);
@@ -1162,13 +1162,14 @@ proptest! {
             front.war.battle.will_meet(next, soviets, there);
         }
         let next = front.war.battle().next_wave_at();
-        front.war.goes_on_at(next.saturating_sub(steps_in(seconds)));
-        prop_assume!(front.awaits_a_wave());
-        let known = front.sector.formation_of_soviets(0);
-        let goes = front.formation((Side::Soviets, 0));
         let here = front.site.spot(at);
         let begins = NEAREST_START + front.war.battle().wave_starts_ahead();
         let there = Spot::new(here.x.clamp(-SIDE, SIDE), begins);
+        let steps = (here.distance(there) + spare * SLACK) / ATTACK;
+        front.war.goes_on_at(next.saturating_sub(steps.max(1.0) as u64));
+        prop_assume!(front.awaits_a_wave());
+        let known = front.sector.formation_of_soviets(0);
+        let goes = front.formation((Side::Soviets, 0));
         let left = (next - front.war.steps()) as f32 * ATTACK;
         let has_time = left > here.distance(there) + SLACK;
         if !attacks || stays || here.z >= begins || has_time {

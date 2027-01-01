@@ -36,7 +36,9 @@
         { "name": "Makslahti station", "place": [19350, 42750], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
         { "name": "Johannes station", "place": [18300, 54400], "feature": "Supplies", "is_major": true, "belongs_to": "Finns" },
         { "name": "Sommee station", "place": [22900, 62300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
-        { "name": "Viipuri", "place": [23800, 73300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns" },
+        { "name": "Viipuri", "place": [23800, 73300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns", "is_in_the_city": true },
+        { "name": "Viipuri station", "place": [23740, 74460], "feature": "Village", "is_major": false, "belongs_to": "Finns", "is_in_the_city": true },
+        { "name": "Viipuri Castle", "place": [22600, 74300], "feature": "Village", "is_major": false, "belongs_to": "Finns", "is_in_the_city": true },
         { "name": "Beloostrov", "place": [95000, 11500], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets" }
       ],
       "covering": {
@@ -53,7 +55,7 @@
       },
       "further_back": [
         { "line": "Intermediate", "rear": 10, "headquarters": [25500, 66500], "trenches": [{ "trench": "Sommee" }], "majors": ["Sommee station", "Viipuri"] },
-        { "line": "Rear", "rear": 0, "headquarters": [26500, 75500], "trenches": [{ "trench": "Viipuri" }], "majors": ["Viipuri"] }
+        { "line": "Rear", "rear": 0, "headquarters": [26500, 75500], "trenches": [{ "trench": "Viipuri" }], "majors": ["Viipuri", "Viipuri station", "Viipuri Castle"] }
       ],
       "soviets": {
         "commander": { "name": "Fyodor Prokhorov", "leads": "70th Rifle Division", "skill": 0.4 },

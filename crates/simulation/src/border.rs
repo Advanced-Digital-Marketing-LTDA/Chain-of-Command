@@ -152,7 +152,7 @@ impl Sector {
         let mut group = group.in_the_sector(self.land);
         group.detachment += DETACHMENTS_FROM_ELSEWHERE * (from + 1);
         group.gaps.clear();
-        let wanted = targets(&self.holders);
+        let wanted = targets(&self.holders, self.army.further);
         let away = |place: Place| Point::from(place).distance(group.at);
         let nearest = wanted
             .iter()
