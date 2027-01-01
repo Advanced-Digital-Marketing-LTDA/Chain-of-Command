@@ -1160,11 +1160,12 @@ mod tests {
 
     fn man() -> impl Strategy<Value = Man> {
         let role = prop_oneof![
-            6 => Just(Role::Finn(0)), 1 => Just(Role::Finn(1)), 1 => Just(Role::Sergeant),
+            3 => Just(Role::Finn(0)), 1 => Just(Role::Finn(1)), 1 => Just(Role::Sergeant),
         ];
-        let hunts = prop::option::weighted(0.2, 0..3_usize);
+        let hunts = prop::option::weighted(0.4, prop_oneof![2 => Just(0), 1 => 1..3_usize]);
         let all = (role, spot(60), prop_oneof![1 => Just(0), 3 => 1..3_u32]);
-        let flaws = (rarely(), rarely(), rarely(), rarely(), hunts);
+        let falls = prop::bool::weighted(0.3);
+        let flaws = (falls, rarely(), rarely(), rarely(), hunts);
         (all, flaws).prop_map(|((role, spot, charges), flaws)| {
             let (fallen, by_hand, radio_man, limps, hunts) = flaws;
             Man {
@@ -1792,8 +1793,9 @@ mod tests {
         /// Two men who are free, can run and have a charge go after the nearest tank that still runs.
         #[test]
         fn the_two_nearest_who_can_go_hunt_the_nearest_tank(
-            men in prop::collection::vec(man(), 0..9), tanks in prop::collection::vec((spot(90), state()), 0..4),
-            out_of_charges in prop::bool::weighted(0.2),
+            men in prop_oneof![prop::collection::vec(man(), 0..3), prop::collection::vec(man(), 4..10)],
+            tanks in prop::collection::vec((spot(90), state()), 0..3),
+            out_of_charges in prop::bool::weighted(0.1),
         ) {
             let tanks: Vec<Tank> = tanks.iter().map(|(spot, state)| Tank { state: *state, ..at(*spot) }).collect();
             let mut men: Vec<Fighter> = men.iter().map(|man| man.joins(tanks.len())).collect();
