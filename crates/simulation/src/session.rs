@@ -211,6 +211,7 @@ impl Session {
 mod tests {
     use proptest::prelude::*;
 
+    use std::sync::mpsc;
     use std::time::Instant;
 
     use super::*;
@@ -245,8 +246,8 @@ mod tests {
     }
 
     proptest! {
-        // Each try takes a second, so a failure isn't made much smaller.
-        #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 20, ..Default::default() })]
+        // A failure takes five seconds, so it isn't made smaller.
+        #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 0, ..Default::default() })]
 
         /// The player sees the game go on while the other Sectors take their time.
         #[test]
@@ -257,9 +258,10 @@ mod tests {
             let mut session = Session::new(seed, Post::BranchGeneral);
             *session.front = Front::of_many(seed, Post::BranchGeneral, &lands, 0);
             let goes_on = session.front.other_sectors().unwrap().is_held_up();
-            // Whoever waits for them all the same gets there only after this long.
+            // They go on when the test says so. Whoever waits for them before that gets there only after this long.
+            let (go_on, told) = mpsc::channel::<()>();
             let holds_up = thread::spawn(move || {
-                thread::sleep(Duration::from_secs(1));
+                let _ = told.recv_timeout(Duration::from_secs(5));
                 drop(goes_on);
             });
             let meeting = session.front.other_sectors().unwrap().next_meeting();
@@ -277,6 +279,7 @@ mod tests {
             let began = Instant::now();
             session.advance_while(0.25, || began.elapsed() < Duration::from_millis(300));
             prop_assert_eq!(session.sector().steps(), meeting - 1);
+            drop(go_on);
             holds_up.join().unwrap();
             session.advance(0.25);
             prop_assert!(session.sector().steps() >= meeting);
