@@ -294,7 +294,7 @@ The player can order this as a Division General or above, for a road and a colum
 
 ### What the surrounded side can do
 
-- **Hold out,** with tanks dug in as bunkers. The 54th Division at Kuhmo held [a stretch of 28 miles until the peace](https://en.wikipedia.org/wiki/Battle_of_Kuhmo), about 45 km, supplied from the air.
+- **Hold out,** with tanks dug in as bunkers. The 54th Division at Kuhmo held [a stretch of 28 miles until the peace](https://en.wikipedia.org/wiki/Battle_of_Kuhmo), about 45 km, [supplied from the air](cut-off-supply.md#supply-from-the-air).
 - **Break out** along the road or through the woods, and leave the heavy equipment behind.
 - **Be relieved** from outside. Both attempts at Kuhmo failed.
 - **Surrender,** once Morale breaks.
@@ -333,6 +333,7 @@ Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest
 6. **Requesting defenses,** which needs those engineers.
 7. **Captured supplies.** They need only phase 2, so they can also come earlier.
 8. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
+9. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 

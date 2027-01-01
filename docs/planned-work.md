@@ -46,6 +46,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | [What helps and hurts a unit:](effects.md) a box at the mouse tells what a place does to attack, defense and speed, and a tab tells it for the chosen unit, from corps to squad | COC-118 |
 | [Kinds of Air Mission:](air-and-reconnaissance.md#kinds-of-air-mission) close air support, interdiction, strategic bombing, interception and combat air patrol | COC-119 |
 | [Enemies on every map:](air-and-reconnaissance.md#enemies-on-every-map) what aircraft, Patrols and platoons report is shown at every level, up to enemy divisions and corps | COC-120 |
+| [No Supply past enemy lines:](cut-off-supply.md#no-supply-past-enemy-lines) the second the enemy takes a strategic point between units and their supply point, they are cut off | COC-121 |
 
 ## Phase 4: the country
 
@@ -82,6 +83,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | [Requesting defenses:](phase-5.md#requesting-defenses) trenches, wire, bunkers and gun positions, in a realistic building time | COC-105 |
 | [Captured supplies:](phase-5.md#captured-supplies) whoever overruns a place or convoy takes what is really left there | COC-91 |
 | [Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics) against columns stuck on forest roads | COC-92 |
+| [Supply from the air](cut-off-supply.md#supply-from-the-air) for units that are cut off, with a number of supply aircraft for each side and War that can be 0 | COC-122 |
 | Germany's invasion of the Soviet Union in 1941: several fronts, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |
 | A [playable air force](command-levels.md#air-force-and-navy) general, who decides which Air Missions are flown | COC-26 |
 | All of Europe, then Asia and the rest of the world | COC-73 |

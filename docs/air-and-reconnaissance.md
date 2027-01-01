@@ -78,4 +78,4 @@ Andrew hasn't confirmed these.
 - Who sends which kind
 - Which sizes of enemy each map shows
 - When Sightings become a division, a corps or an army, and that its name has to be found out
-- Three more kinds that could be added: fighters that escort bombers, attacks on airfields, and dropping Supply to surrounded troops
+- Two more kinds that could be added: fighters that escort bombers, and attacks on airfields. [Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is planned for phase 5
