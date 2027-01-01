@@ -3378,6 +3378,26 @@ mod tests {
            }
 
            #[test]
+           fn every_lost_train_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]), trains in 1..4_usize,
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32), cut in prop::option::of(Just(crate::Cut::Shells)),
+           ) {
+               let mut sector = Sector::new(seed);
+               let at = Point { east, north };
+               if let Some(by) = cut {
+                   sector.line_is_cut(whose, crate::LineCut { at: at.into(), by, since: 0, mended_at: None });
+               }
+               for _ in 0..trains {
+                   sector.train_is_lost(whose, at, Goods::default(), 0);
+               }
+               let lost = |it: &What| matches!(it, What::TrainIsLost(..));
+               let all: Vec<_> = sector.trace.all().filter(|(_, it)| lost(&it.what)).collect();
+               prop_assert_eq!(all.len(), trains);
+               prop_assert!(all.iter().all(|(_, it)| !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| lost(&it.what)));
+           }
+
+           #[test]
            fn the_lost_depot_of_another_division_has_a_cause(
                seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
                (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32),

@@ -4,7 +4,7 @@ What should lead to what, and whether it has in 37 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 117
+## Without effect: 123
 
 The cause happened, but nothing came of it.
 
@@ -13,6 +13,12 @@ The cause happened, but nothing came of it.
 | Branch General: the guns fire | Soviet group: tanks that are cut off are given up | 0 of 1886 |
 | Branch General: the guns fire | Squad: loses men or Morale to its own guns | 0 of 1886 |
 | Branch General: the guns fire | Platoon: a wire is cut by its own guns | 0 of 1886 |
+| Branch General: a day begins | Branch General: a train is lost far away | 0 of 181 |
+| Branch General: a day begins | Soviet commander: a train is lost far away | 0 of 181 |
+| Branch General: the day ends | Branch General: a train is lost far away | 0 of 169 |
+| Branch General: the day ends | Soviet commander: a train is lost far away | 0 of 169 |
+| Branch General: the day ends | Branch General: loses the depot of another division | 0 of 169 |
+| Branch General: the day ends | Soviet commander: loses the depot of another division | 0 of 169 |
 | Branch General: the day ends | Soviet commander: the supplies come to a closer station | 0 of 169 |
 | Branch General: the day ends | Branch General: the depots are filled at midnight | 0 of 169 |
 | Platoon: takes a Strategic Point | Branch General: the supplies come to another station | 0 of 56 |
