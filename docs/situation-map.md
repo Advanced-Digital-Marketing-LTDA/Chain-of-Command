@@ -17,7 +17,7 @@ The game itself now starts on [the whole Isthmus on 30 November 1939](sectors.md
 
 ## Commanding
 
-- Orders go to the whole regiment, a battalion, a company or a single platoon. Companies that are sent together line up side by side, with a third of them behind. The Staff places their platoons. Regiment and battalions have no commanders of their own yet: they are a way to choose many companies at once.
+- Orders go to the whole regiment, a battalion, a company or a single platoon. Companies that are sent together gather close to the place: side by side 750 m apart, and 500 m behind each other once they have no more room there. On open ground a battalion stays within about 1 km of the place and a regiment within about 2 km. Nobody is sent onto water, even if it is frozen, or anywhere that they can't walk to from the place. An Order for a place on water is for the closest dry land instead. The Staff places their platoons. Regiment and battalions have no commanders of their own yet: they are a way to choose many companies at once.
 - A company can be sent anywhere. Prepared trenches protect best. Elsewhere the men have only trees and snow for cover.
 - The Orders are: defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, and report now. Lost trenches can be retaken.
 - The guns can fire anywhere on the map, with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.

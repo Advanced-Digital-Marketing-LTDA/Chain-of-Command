@@ -198,7 +198,7 @@ impl WarSession {
         self.give(unit, task);
     }
 
-    /// Orders a whole battalion to defend, attack or withdraw_to a place. Its companies line up there.
+    /// Orders a whole battalion to defend, attack or withdraw_to a place. Its companies gather close to it, where they can stand.
     #[func]
     fn order_battalion(&mut self, battalion: i32, task: GString, to: Vector2i) {
         self.session.command_sector(SectorCommand::OrderBattalion {
