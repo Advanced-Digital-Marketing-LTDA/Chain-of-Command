@@ -16,8 +16,8 @@ use crate::tactics::Mastery;
 use crate::temperament::{Temperament, steadied};
 use crate::trace::{EventId, Thing, What, Who};
 use crate::{
-    AirMission, AirPlan, Alert, Goal, Judged, Line, Place, Punishment, Reason, Regard, Relations,
-    SeededRandom, Side, StrategicPoint,
+    AirMission, AirPlan, Alert, Goal, GunsAt, Judged, Line, Place, Punishment, Reason, Regard,
+    Relations, SeededRandom, Side, StrategicPoint,
 };
 
 /// A division writes this often, and looks this often whether something has gone wrong.
@@ -67,6 +67,12 @@ pub enum CorpsCommand {
     AnswerForAircraft(usize, AirMission, Option<AirPlan>),
     /// Whether the player wants to hear when it becomes good to fly.
     HearOfFlyingWeather(bool),
+    /// Moves the anti-aircraft guns with this number from one place to another.
+    MoveGuns {
+        from: GunsAt,
+        number: usize,
+        to: GunsAt,
+    },
 }
 
 /// What a Division General does about an Order.
@@ -242,6 +248,7 @@ pub struct Desk {
     /// Which ones that were planned the player has called off since then.
     called_off: Vec<u32>,
     hears_of_flying_weather: bool,
+    gun_moves: Vec<(GunsAt, usize, GunsAt)>,
     #[serde(skip)]
     news: Vec<Alert>,
 }
@@ -510,6 +517,7 @@ impl Desk {
             air_missions: Vec::new(),
             called_off: Vec::new(),
             hears_of_flying_weather: true,
+            gun_moves: Vec::new(),
             news: Vec::new(),
         }
     }
@@ -598,6 +606,14 @@ impl Desk {
         self.hears_of_flying_weather
     }
 
+    /// Which guns the player has told to go from where to where since the Sectors last met. The last ones of each place
+    /// come first, so that the others keep their numbers.
+    pub(crate) fn takes_gun_moves(&mut self) -> Vec<(GunsAt, usize, GunsAt)> {
+        let mut moves = std::mem::take(&mut self.gun_moves);
+        moves.sort_by_key(|(_, number, _)| std::cmp::Reverse(*number));
+        moves
+    }
+
     /// Whether the player has answered this request, and the division hears of it within a minute.
     pub fn has_answered(&self, division: usize, mission: AirMission) -> bool {
         let is_it = |it: &CorpsCommand| matches!(it, CorpsCommand::AnswerForAircraft(to, what, _) if (*to, *what) == (division, mission));
@@ -633,6 +649,11 @@ impl Desk {
             CorpsCommand::SendAircraft(plan) => self.air_missions.push(plan),
             CorpsCommand::CallOffAircraft(id) => self.called_off.push(id),
             CorpsCommand::HearOfFlyingWeather(wants) => self.hears_of_flying_weather = wants,
+            CorpsCommand::MoveGuns { from, number, to } => {
+                let is_another = |it: &(GunsAt, usize, GunsAt)| (it.0, it.1) != (from, number);
+                self.gun_moves.retain(is_another);
+                self.gun_moves.push((from, number, to));
+            }
             _ => self.commands.push(command),
         }
     }
@@ -647,6 +668,7 @@ impl Desk {
         self.commands.clear();
         self.air_missions.clear();
         self.called_off.clear();
+        self.gun_moves.clear();
         self.reports.clear();
         self.news.clear();
         self.from_the_army = None;

@@ -9,6 +9,7 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"bombs_fall": "Aircraft are dropping bombs close to you. Time is back to normal speed.",
+	"airfield_bombed": "Soviet aircraft have bombed one of our airfields. The Air tab shows the damage.",
 	"aircraft_answered": "Your corps has answered you about aircraft.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"soviets_close": "Soviets are close by. Time is back to normal speed.",

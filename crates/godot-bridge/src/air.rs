@@ -4,9 +4,9 @@ use std::f32::consts::PI;
 
 use godot::prelude::*;
 use simulation::{
-    AirAnswer, AirMission, AirPlan, AirReport, Aircraft, CorpsCommand, CrewsTell, Deeds, Fleet, Flight,
-    FlyingWeather, InBadWeather, PlannedMission, Point, Railways, Refusal, Roll, SectorCommand,
-    Side, Site, Target, Toll, War,
+    AirAnswer, AirMission, AirPlan, AirReport, Aircraft, CorpsCommand, CrewsTell, Deeds, Fleet,
+    Flight, FlyingWeather, InBadWeather, PlannedMission, Point, Railways, Refusal, Roll,
+    SectorCommand, Side, Site, Target, Toll, War,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -64,6 +64,7 @@ pub(crate) fn refusal_name(refusal: Refusal) -> &'static str {
         Refusal::InTheAir => "in_the_air",
         Refusal::OthersFirst => "others_first",
         Refusal::CorpsRefuses => "corps_refuses",
+        Refusal::NoAirfield => "no_airfield",
     }
 }
 
@@ -96,6 +97,8 @@ fn describe_toll(toll: &Toll) -> VarDictionary {
         "trucks" => count(toll.trucks),
         "goods" => toll.goods,
         "cuts" => count(toll.cuts),
+        "craters" => count(toll.craters),
+        "aircraft" => count(toll.aircraft),
     }
 }
 
@@ -169,7 +172,10 @@ impl WarSession {
             fleet.set("can_be_asked_for", !sector.has_asked_for_aircraft(mission));
             fleet
         };
-        AirMission::FOR_DIVISIONS.into_iter().map(describe).collect()
+        AirMission::FOR_DIVISIONS
+            .into_iter()
+            .map(describe)
+            .collect()
     }
 
     /// Everything about the aircraft of the player's corps: how many of each kind there are, the requests of the
@@ -203,8 +209,8 @@ impl WarSession {
         let sent = desk.air_missions().iter();
         let sent = sent.map(|it| self.describe_plan(it));
         let planned = others.air_plans();
-        let planned = planned
-            .filter(|it| desk.commands(&rolls[it.division]) && !desk.has_called_off(it.id));
+        let planned =
+            planned.filter(|it| desk.commands(&rolls[it.division]) && !desk.has_called_off(it.id));
         let planned = planned.map(|it| self.describe_planned(it, &rolls[it.division].name));
         let orders = others.air_orders().iter().rev();
         let orders = orders.filter(|it| desk.commands(&rolls[it.division]));
@@ -289,6 +295,9 @@ impl WarSession {
             "free_escort" => count(it.free_escort),
             "can_have_an_escort" => plan.mission.can_have_an_escort(),
         };
+        if let Some(craters) = it.craters {
+            all.set("craters", craters);
+        }
         if let Some(destroys) = it.destroys {
             all.set("destroys", destroys);
         }
@@ -306,18 +315,14 @@ impl WarSession {
     #[func]
     fn corps_calls_off_aircraft(&mut self, id: i64) {
         let id = u32::try_from(id).expect("it is one of corps_air()");
-        self.session.command_corps(CorpsCommand::CallOffAircraft(id));
+        self.session
+            .command_corps(CorpsCommand::CallOffAircraft(id));
     }
 
     /// Grants a division the aircraft that it has asked for, with the plan for them, or refuses them with an empty
     /// one.
     #[func]
-    fn corps_answers_for_aircraft(
-        &mut self,
-        division: i32,
-        mission: GString,
-        plan: VarDictionary,
-    ) {
+    fn corps_answers_for_aircraft(&mut self, division: i32, mission: GString, plan: VarDictionary) {
         let mission = by_name(&mission, &AirMission::ALL, mission_name);
         let plan = (!plan.is_empty()).then(|| self.plan_from(&plan));
         let answer = CorpsCommand::AnswerForAircraft(whole(division), mission, plan);
@@ -393,14 +398,22 @@ impl WarSession {
         here.collect()
     }
 
-    /// The Finnish anti-aircraft guns around: where they stand, how large they are in millimetres, and how many.
+    /// The Finnish anti-aircraft guns of the division and of every airfield: where they stand, how large they are in millimetres, and how many.
     #[func]
     fn anti_aircraft_guns(&self) -> Array<VarDictionary> {
         let guns = self.session.sector().anti_aircraft_guns();
         let describe = |(at, mm, guns): (simulation::Place, u32, usize)| {
             vdict! { "at" => vector(at), "mm" => mm, "guns" => count(guns) }
         };
-        guns.map(describe).collect()
+        let now = self.session.sector().steps();
+        let others = self.session.front().other_sectors().into_iter();
+        let fields = others.flat_map(|it| it.airfields());
+        let fields = fields.filter(|it| it.side() == Side::Finns);
+        let at_airfields = fields.flat_map(|field| {
+            let there = field.guns().filter(|(_, _, from)| *from <= now);
+            there.map(|(mm, guns, _)| (field.place(), mm, guns))
+        });
+        guns.chain(at_airfields).map(describe).collect()
     }
 
     /// The aircraft of one side within so many metres of a drawn x and z, as the buffer of a MultiMesh, either
@@ -419,10 +432,9 @@ impl WarSession {
         let around = point_under(around.x, around.y);
         let sector = self.session.sector();
         let (now, part) = (sector.steps(), self.session.part_of_step());
-        let flights = sector
-            .flights()
-            .iter()
-            .filter(|it| it.side == side && (it.mission.aircraft() == Aircraft::Bombers) == bombers);
+        let flights = sector.flights().iter().filter(|it| {
+            it.side == side && (it.mission.aircraft() == Aircraft::Bombers) == bombers
+        });
         let near = flights.filter_map(|flight| {
             let (at, ahead) = flight.at(now, part)?;
             (at.distance(around) <= within).then_some((flight, at, ahead))

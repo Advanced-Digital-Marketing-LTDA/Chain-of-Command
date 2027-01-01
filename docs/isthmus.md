@@ -16,7 +16,7 @@ The [war](sectors.md) is fought on it. "Walk in Finland" on the first screen lea
 | Houses | 17,401 | The army's maps |
 | Trenches | 223 km, besides Summa's | Points put in by hand along the Mannerheim Line. Between them a program looks for dry ground. |
 | Bunkers | 81 on their real spots and 19 more, besides Summa's | The spots are from OpenStreetMap. The 19 are known to have stood in a part of the line and are spread along its trenches |
-| Airfields | [Suur-Merijoki](https://forgottenairfields.com/airfield-seleznyovo-750.html), and the one from which the Soviet aircraft [of the game](air.md) start | Put in by hand |
+| Airfields | Every one from which aircraft [of the game](repairs.md#guns-at-airfields) start, such as [Suur-Merijoki](https://forgottenairfields.com/airfield-seleznyovo-750.html) | Put in by hand |
 | Names | 183 | The army's maps |
 
 - **Summa keeps the ground it has**, trees and houses included. Its roads lead on into those around it, and its height goes over into the real height within 500 m.

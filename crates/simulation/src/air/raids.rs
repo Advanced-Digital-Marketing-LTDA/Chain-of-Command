@@ -20,7 +20,7 @@ const COLDEST: f32 = -40.0;
 const IN_THE_DARK: f32 = 0.5;
 const SEES_NOTHING: f32 = 0.5;
 /// A bomb destroys the goods of a depot this close to where it lands, in metres, and sets houses on fire this close.
-const DESTROYS_WITHIN: f32 = 15.0;
+pub(crate) const DESTROYS_WITHIN: f32 = 15.0;
 const BURNS_WITHIN: f32 = 30.0;
 /// Nothing useful is left of a target once so much of it is destroyed.
 const LEVELED: f32 = 0.9;
@@ -61,7 +61,10 @@ pub struct AirOutlook {
     pub can_fly: bool,
     /// How many bombs should land where they are aimed.
     pub bombs: usize,
-    /// Which part of the depot or the village would be destroyed if all bombers got there.
+    /// How many of them should land on the runway, if it is an airfield.
+    pub craters: Option<f32>,
+    /// Which part of the depot or the village, or of the aircraft and the supplies at an airfield, would be destroyed
+    /// if all bombers got there.
     pub destroys: Option<f32>,
     /// How many aircraft could go then, and how many fighters along with them.
     pub free: usize,
@@ -99,11 +102,16 @@ pub(crate) fn chance_in(weather: Weather, is_dark: bool) -> f32 {
     clear_in(weather) * if is_dark { IN_THE_DARK } else { 1.0 }
 }
 
-/// Which part of everything within `reach` metres so many bombs destroy, if each does so within `each`. Those that
-/// fall on what is destroyed already add nothing.
-fn part_destroyed(bombs: f32, reach: f32, each: f32) -> f32 {
+/// Which part of everything within `reach` metres so many bombs hit, if each does so within `each`. Those that fall on
+/// what is destroyed already add nothing.
+fn part_hit(bombs: f32, reach: f32, each: f32) -> f32 {
     let spared = (1.0 - (each / reach).powi(2)).max(0.0);
-    let destroyed = 1.0 - spared.powf(bombs);
+    1.0 - spared.powf(bombs)
+}
+
+/// The same for a target that is of no use once most of it is gone.
+fn part_destroyed(bombs: f32, reach: f32, each: f32) -> f32 {
+    let destroyed = part_hit(bombs, reach, each);
     if destroyed >= LEVELED { 1.0 } else { destroyed }
 }
 
@@ -172,8 +180,10 @@ pub(super) fn destroys(target: Target, bombs: f32, reach: f32) -> Option<f32> {
     let (goods, houses) = destroyed(bombs, reach);
     match target {
         Target::Depot => Some(goods),
+        // Every aircraft and every store there is hit or spared for itself.
+        Target::Airfield => Some(part_hit(bombs, reach, DESTROYS_WITHIN)),
         Target::Houses(_) => Some(houses),
-        Target::Railway | Target::Airfield | Target::Ground => None,
+        Target::Railway | Target::Ground => None,
     }
 }
 
@@ -187,7 +197,8 @@ impl FlyingWeather {
     pub fn of(land: Land, now: u64) -> Self {
         let (at, is_dark) = (land.ground.headquarters.into(), land.is_dark(now));
         // Now, and then every full and half hour.
-        let next = (1..=LOOKS_AHEAD * HOUR / LOOKS_EACH).map(|it| (now / LOOKS_EACH + it) * LOOKS_EACH);
+        let next =
+            (1..=LOOKS_AHEAD * HOUR / LOOKS_EACH).map(|it| (now / LOOKS_EACH + it) * LOOKS_EACH);
         let times = std::iter::once(now).chain(next);
         let is_good =
             |then: &u64| !land.is_dark(*then) && is_good_to_fly(land.expects(at, now, *then));

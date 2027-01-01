@@ -181,8 +181,24 @@ impl Sector {
 
     /// Where the Finnish anti-aircraft guns stand, how large they are in millimetres, and how many.
     pub fn anti_aircraft_guns(&self) -> impl Iterator<Item = (Place, u32, usize)> {
-        let own = self.sky.flak.iter().filter(|it| it.side() == Side::Finns);
-        own.filter_map(|it| Some((self.emplacement(it)?.into(), it.mm, it.guns)))
+        self.guns_to_move().map(|(_, at, mm, guns)| (at, mm, guns))
+    }
+
+    /// The same, with the number that an Order to move them names.
+    pub fn guns_to_move(&self) -> impl Iterator<Item = (usize, Place, u32, usize)> {
+        let all = self.sky.flak.iter().enumerate();
+        let own = all.filter(|(_, it)| it.side() == Side::Finns);
+        own.filter_map(|(number, it)| Some((number, self.emplacement(it)?.into(), it.mm, it.guns)))
+    }
+
+    /// Finnish guns leave for somewhere else, from the place where they were.
+    pub(crate) fn gives_guns(&mut self, number: usize) -> Option<(Flak, Point)> {
+        let its = self.sky.flak.get(number)?;
+        if its.side() != Side::Finns {
+            return None;
+        }
+        let at = self.emplacement(its)?;
+        Some((self.sky.flak.remove(number), at))
     }
 
     /// Where these guns can fire from now, if anywhere.
@@ -196,6 +212,8 @@ impl Sector {
                 let place = Point::from(place);
                 (self.holders.holder_at(place) == Side::Finns).then_some(place)
             }
+            // Its airfield counts them.
+            Emplacement::Airfield(_) => None,
             Emplacement::BehindTheSoviets(number) => {
                 let held = self
                     .holders
@@ -234,7 +252,7 @@ impl Sector {
     }
 
     /// Why a flight is here.
-    fn why_it_flies(&self, flight: Flight) -> Vec<EventId> {
+    pub(crate) fn why_it_flies(&self, flight: Flight) -> Vec<EventId> {
         let why = match flight.side {
             Side::Finns => self
                 .trace

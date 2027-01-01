@@ -1024,7 +1024,7 @@ impl Sector {
     pub(crate) fn has_an_effect(&self, command: SectorCommand) -> bool {
         match command {
             SectorCommand::SendEngineers(unit) => {
-                self.units[unit].dispatches().engineers().is_none()
+                self.units[unit].dispatches().engineers().is_none() && self.engineers().0 > 0
             }
             SectorCommand::SendRadio(unit, _) => {
                 let radio = self.units[unit].dispatches().radio();

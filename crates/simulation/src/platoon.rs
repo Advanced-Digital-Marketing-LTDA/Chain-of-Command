@@ -155,6 +155,8 @@ pub(crate) struct Watched {
     pub soviets: usize,
     pub tanks: usize,
     pub bunkers: usize,
+    /// How many bunkers were blown up since someone watches it.
+    pub blown_up: usize,
     pub outcome: Option<Outcome>,
     /// Whether the platoon has run against its Orders.
     pub flees: bool,
@@ -707,6 +709,7 @@ impl Fight {
             soviets: underway.left.0,
             tanks: underway.left.1,
             bunkers: underway.bunkers,
+            blown_up: 0,
             outcome: None,
             flees: false,
             withdraws: matches!(&self.kind, Kind::Defence(battle) if battle.withdraws()),
@@ -775,6 +778,15 @@ impl Fight {
             // They run half the time.
             from(scene.soviets_shoot, soviets) / 2.0,
         )
+    }
+
+    /// How many bunkers Soviets with charges have blown up around it.
+    pub fn blown_up(&self) -> usize {
+        match &self.kind {
+            Kind::Defence(battle) => battle.blown_up(),
+            Kind::Attack(_) | Kind::ByHand { .. } => 0,
+            Kind::Watched(fight) => fight.blown_up,
+        }
     }
 
     /// The bunkers that still stand around the platoon, if it defends.

@@ -264,6 +264,12 @@ func spot(at: Vector2) -> Vector2:
 	return _ground.spot(at)
 
 
+## Moves the map so that this place is in the middle, unless it is in sight already.
+func brings_into_view(at: Vector2) -> void:
+	_ground.brings_into_view(at)
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key and key.pressed and picks_a_place:
@@ -514,7 +520,7 @@ func _get_tooltip(at: Vector2) -> String:
 				return "A train that waits until the railway is mended" if waits else "A train with supplies"
 	for guns in _air_guns:
 		if _air_gun(guns).has_point(at):
-			return "%d anti-aircraft guns of %d mm" % [guns.guns, guns.mm]
+			return "Against aircraft: %s" % WarText.air_guns(guns)
 	for point in _points:
 		if spot(point.at).distance_to(at) <= POINT:
 			var holder := "The Finns" if point.held_by == "finns" else "The Soviets"

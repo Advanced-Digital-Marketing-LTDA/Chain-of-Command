@@ -9,6 +9,7 @@ const COUNTS: Dictionary[String, String] = {"Left": "left", "In the air": "in_th
 
 var _tab: VBoxContainer
 var _shown := []
+var _airfields := AirfieldList.new(false)
 ## What came of the Air Missions of each corps, by its name. They stay when everything else is made anew,
 ## as long as the corps is shown.
 var _reports: Dictionary[String, AirReports] = {}
@@ -21,6 +22,7 @@ func _init(tab: VBoxContainer) -> void:
 ## The names of the corps, and the Strategic Points that places are named by. Returns when each Air Mission for the
 ## player's own division ended.
 func show_war(war: WarSession, corps: Array, points: Array) -> Array:
+	_airfields.show_airfields(war)
 	var reports := war.air_reports()
 	var own := reports.filter(func(report: Dictionary) -> bool: return report.is_for_the_player)
 	var times := own.map(func(report: Dictionary) -> int: return report.ended_at)
@@ -36,6 +38,8 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 		else:
 			# It goes with the rest of its corps.
 			_reports.erase(its)
+	if _airfields.get_parent() != null:
+		_airfields.get_parent().remove_child(_airfields)
 	Ui.clear(_tab)
 	for number in corps.size():
 		var stack := Ui.section(_tab, corps[number])
@@ -51,6 +55,7 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 		var list := _reports[corps[number]]
 		stack.add_child(list)
 		list.show_reports(reports.filter(func(report: Dictionary) -> bool: return report.corps == corps[number]), points)
+	Ui.section(_tab, "Airfields").add_child(_airfields)
 	return times
 
 

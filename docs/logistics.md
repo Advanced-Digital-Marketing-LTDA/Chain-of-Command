@@ -146,7 +146,7 @@ This is how Supply and new men get to the divisions on the Isthmus. Both sides f
 
 **Repair crews**
 
-- Each division has two on each side. They go to the closest cut within 40 km, and first to one on their own division's railway. They wait until no enemy is within 600 m.
+- Each division has two on each side, with 50 men each. Shells and bombs hit them at work, and new men take the place of the fallen. [Repairs](repairs.md) has what makes them slower. They go to the closest cut within 40 km, and first to one on their own division's railway. They wait until no enemy is within 600 m.
 - The general can name the cut that they mend first, with "Repair" or M and a click on the map.
 
 **What the general sees**

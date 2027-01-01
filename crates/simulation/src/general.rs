@@ -379,7 +379,8 @@ impl General {
                     Claim::NeedSupplies => {
                         sector.command(SectorCommand::Prioritise(unit, Priority::High));
                     }
-                    Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
+                    // Engineers go to every cut wire by themselves.
+                    Claim::NeedEngineers => {}
                     Claim::NeedHelp
                     | Claim::BrokenThrough
                     | Claim::Withdrawing

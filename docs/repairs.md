@@ -1,12 +1,8 @@
 # Repairs, and guns at airfields
 
-**Plan only.** Andrew asked for both on 1 January 2027, for the next phase, which is [phase 3](command-levels.md#when-each-level-comes). Tasks: COC-123 for airfields and COC-124 for repairs. Words in capitals are in the [glossary](../CONTEXT.md).
+Andrew asked for both on 1 January 2027, and gave his go the same day. Tasks: COC-123 for airfields and COC-124 for repairs. What isn't built yet is [at the end](#not-built-yet). Words in capitals are in the [glossary](../CONTEXT.md).
 
 ## Guns at airfields
-
-### What the game does today
-
-No airfield of either side has an anti-aircraft gun. [The guns](air.md#anti-aircraft-guns) stand in Viipuri and four other places behind the line, at the Headquarters of each division, and at two Soviet places in front of each division. Bombs do nothing to an airfield either.
 
 ### What was really there
 
@@ -18,52 +14,49 @@ No airfield of either side has an anti-aircraft gun. [The guns](air.md#anti-airc
 
 ### The rules
 
-- **Every airfield of both sides has guns.** They fire at whoever flies within their reach, by the same rules as the other guns.
-- **The numbers stay historical.** Finnish airfields start with two light machine guns each, and Värtsilä gets its battery on the real date.
-- **The general can move guns.** Whoever wants a better protected airfield takes guns from a town, a station or a Headquarters, and they are missing there.
-- **Attacks on airfields** become a [kind of Air Mission](air-and-reconnaissance.md#kinds-of-air-mission), for both sides.
-- **Craters close the runway.** Nobody takes off or lands until a long enough strip is filled. Aircraft in the air land at the next airfield of their side.
-- **Aircraft on the ground can be destroyed,** and are then gone from the count of their corps.
-- **Moving away:** aircraft can go to another airfield, or to an airfield on ice that a crew has prepared, if [the ice is thick enough](weather.md).
+- **The airfields:** the Finns have Suur-Merijoki, Immola, Ruokolahti, Värtsilä and Rovaniemi, and the Soviets Levashovo, Besovets, Ukhta and Murmashi. Aircraft take off from the closest one to their target that is open and has fuel and bombs for them.
+- **Guns:** every airfield has some. They fire at every enemy aircraft within reach, by the same rules as [the other guns](air.md#anti-aircraft-guns).
+
+| Airfields | Guns |
+| --- | --- |
+| Every Finnish one | 2 machine guns of 7.62 mm, which reach 1,000 m |
+| Värtsilä | 2 guns of 40 mm more, from 9 December 1939 |
+| Every Soviet one | 4 guns of 40 mm |
+
+- **A general can move guns.** The Corps General does it in the Air tab, between the airfields and the divisions of the corps. The guns go 4 m/s, need two hours to dig in, and are missing at both places until then.
+- **Craters close the runway.** It is 600 by 50 m, and one bomb on it is enough. Nobody takes off or lands until the crew has filled every crater. Aircraft in the air turn to the next open airfield of their side.
+- **Aircraft on the ground** stand up to 300 m from the middle, where the bombs fall too. One that a bomb hits is gone from the count of its corps, or of the Soviets.
+- **Fuel and bombs** lie in ten stores around the airfield. A bomb on one destroys it, and one a day is filled again. Nobody takes off without fuel and bombs.
+- **Every bomb counts** for itself, so more bombers do more damage. The crews' report tells of it, and a raid on a Finnish airfield is an alert.
+- **Ice:** Ruokolahti is on a lake, and is open while the [ice](weather.md) is at least 40 cm thick.
+- **Enemies** on the ground within 5 km close an airfield.
+- **The Soviets** go for the airfield closest to a division in one of 300 flights. Finnish bombers go for a Soviet one if the Corps General sends them there.
 
 ## Repairs
 
-### What the game does today
-
-| What is broken | Who repairs it | By itself? | Time |
-| --- | --- | --- | --- |
-| [Railways and roads](logistics.md#trains-to-the-front) | Two crews for each division | Yes | 3 hours after shells or bombs, 8 after raiders, 24 after a retreat |
-| Telephone wire | Engineers from Headquarters | Only if an AI commands the division. Otherwise the player sends them | 5 minutes |
-| A bunker that was destroyed | The same engineers, while they are with its company | No. An AI general sends them only for a cut wire | 3 hours of darkness |
-| [A new concrete bunker](long-war.md#what-men-make-of-the-ground) | Any platoon within 500 m | No, the player orders it. The AI never does | 146 days |
-| Goods in a supply depot | Nobody | | Gone |
-
-There is no limit to how many engineers can be sent at the same time.
-
 ### The rules
 
-- **Repairs happen by themselves,** from the start of a War and on every Post. "Automate repairs" switches that off, like "Automate air missions" does for aircraft. It also counts in divisions that the player commands by hand.
-- **What comes first:** whatever cuts units off from Supply, then bunkers in a line that is under attack, then airfields, then everything else. The player can name one place that comes before all others.
-- **One list for everything:** what is broken, where, since when, who works on it and when it is done, or what it waits for. A click shows the place on the map.
-- **Nobody works under fire.** Crews wait until no enemy is within 600 m, as railway crews do today.
-- **The time depends on the men and the ground.** Half a crew takes twice as long. Frozen ground, deep snow, darkness and tired men make it longer.
+- **Repairs happen by themselves,** from the start of a War and on every Post. The Division General can switch that off with "Automate repairs" in the Overview tab. Then crews only go where the player sends them, and the repairs of every other division still happen by themselves.
+- **What comes first:** the place that the player has named with "Repair", then bunkers in a line that is under attack, then telephone wires, then every other bunker. Railway crews and airfield crews have work of their own.
+- **One list for everything** is in the Overview tab of every general: what is broken, where, since when, how many men work on it and when they are done, or what it waits for. A click shows the place on the map.
+- **Nobody works under fire.** Crews wait until no enemy is within 600 m. An airfield's crew takes cover while enemy aircraft are within 5 km.
+- **Bunkers are repaired in the dark,** because the men have to hide.
+- **The time depends on the men and the ground.** Half a crew takes twice as long. The times below are for frost of up to 10 °C and snow of up to 40 cm. They double with 40 °C more frost or 1 m more snow, and in a storm. Darkness makes railways and runways take a third longer. Men who have worked for a day and a night without rest are half as fast.
+- **Crews lose men.** Shells and bombs hit them at work like anyone else.
 - **Skill counts** as [today](skill-and-experience.md): engineers get faster with every repair.
 - **A supply depot has nothing to repair.** What burned is gone, and what is left can still be used. New goods have to come by train, truck or sled.
-- **Both sides** follow the same rules.
+- **Both sides** repair railways, roads and airfields by the same rules. Only the Finns have bunkers and telephone wires in the game.
 
 ### A fixed number of crews
 
 Only these can go out and repair. Whoever works in one place can't be in another. The dead are replaced only by [new men](long-war.md#new-men).
 
-| Crew | Finns | What they repair |
+| Crew | How many | What they repair |
 | --- | --- | --- |
-| Engineers of a division | [Two companies of 280 men](https://www.oocities.org/finnmilpge/fmp_pion_toe39_40.html), with three platoons each | Bunkers, roads, bridges, wire |
-| Engineers of the Supreme Commander | [Three companies](https://www.oocities.org/finnmilpge/fmp_pion_toe39_40.html), for the most important parts of the front | The same |
-| Railway crews | Two for each division, as today | Tracks, stations, railway bridges |
-| Airfield crews | [25 platoons](https://www.oocities.org/finnmilpge/fmp_faf39_40.html) in the whole country. A full one has 52 men, and most had little more than half of that | Runways, and airfields on ice |
-
-- **One pool for everything.** The engineers who lay mines, build [requested defenses](phase-5.md#requesting-defenses) or fight are the same men, so each of these jobs delays the others.
-- **A general can lend them** to another division below the same corps or army.
+| Engineers of a division | [Two companies of 280 men](https://www.oocities.org/finnmilpge/fmp_pion_toe39_40.html), with three platoons each | Bunkers and wire |
+| Engineers of the Supreme Commander | [Three companies](https://www.oocities.org/finnmilpge/fmp_pion_toe39_40.html). Their nine platoons go where most waits | The same |
+| Railway crews | Two for each division, with 50 men each | Tracks, and roads on the way from a station |
+| Airfield crews | [25 platoons](https://www.oocities.org/finnmilpge/fmp_faf39_40.html) in the whole country. A full one has 52 men, and most had little more than half of that, so each airfield has 30 men | Runways |
 
 ### How long it takes
 
@@ -73,17 +66,15 @@ The times are for a full crew in winter.
 | --- | --- | --- |
 | One crater in a runway | 2 hours | Worked out below |
 | A runway after a raid by nine bombers | About 12 hours, or a day with half a crew | Worked out below |
-| Railway cut by shells or bombs | 3 hours, as today | Finnish trains ran again [in a matter of hours](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War) |
-| Railway cut by raiders, or blown up in a retreat | 8 and 24 hours, as today | Chosen |
-| A bombed station | 3 hours for each cut track, the through track first. Until the others are done, it unloads half as much | Kouvola, a large junction, [kept working as a through line](https://rkka.ru/docs/zimn/z4.htm) between the raids, as a Soviet air commander told Stalin |
-| A bridge | 3 days | In 1944, about 9,000 American engineers opened [a railway with five broken bridges in 75 hours](https://warfarehistorynetwork.com/article/the-trains-that-fueled-the-normandy-breakout/) |
-| A crater in a road | 2 hours, for a platoon of engineers | As on a runway |
-| A concrete bunker that is damaged | 5 days | Bunker Sk 2 at Summa was badly damaged on 15 January 1940, and [repaired after a fashion](https://www.sotahistoriallisetkohteet.fi/app/sights/view/-/id/1570) before it was hit again on the 20th |
-| A bunker that is destroyed | Two nights for two squads, who build one of logs and earth in its place | A trained squad needs [18 to 20 hours](https://archive.org/download/MManuals/FieldFortificationsEn0065.pdf) in good conditions. The game takes three times as long, because work in frozen ground often took [many times the normal](https://lonesentry.com/articles/ttt07/winter-fortifications.html) |
-| A new concrete bunker | 146 days, as today, and only when ordered | Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
-| Telephone wire | 5 minutes, as today | Chosen |
+| Railway cut by shells or bombs | 3 hours | Finnish trains ran again [in a matter of hours](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War) |
+| Railway cut by raiders, or blown up in a retreat | 8 and 24 hours | Chosen |
+| A concrete bunker that is damaged | 5 nights, 75 hours of darkness | Bunker Sk 2 at Summa was badly damaged on 15 January 1940, and [repaired after a fashion](https://www.sotahistoriallisetkohteet.fi/app/sights/view/-/id/1570) before it was hit again on the 20th |
+| A bunker that is destroyed | Two nights, 30 hours of darkness, for a platoon that builds one of logs and earth in its place | A trained squad needs [18 to 20 hours](https://archive.org/download/MManuals/FieldFortificationsEn0065.pdf) in good conditions. The game takes three times as long, because work in frozen ground often took [many times the normal](https://lonesentry.com/articles/ttt07/winter-fortifications.html) |
+| A new concrete bunker | 146 days, and only when ordered | Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line) |
+| Telephone wire | 5 minutes | Chosen |
 
-- **Log bunkers are weaker.** They keep out bullets and small shells, but not a direct hit by a heavy one.
+- **Damaged or destroyed:** tanks damage a bunker with their guns. Soviet soldiers who get to it blow it up, and then it is destroyed.
+- **Log bunkers are weaker.** The shells before an attack bring one down one time in ten, and then it has to be built again.
 - **Too much damage wins.** From the end of February 1940, the railway from Kouvola to Viipuri was [cut almost completely](https://www.sshs.fi/content/uploads/2025/10/Rautatiet-puolustussuunnittelun-osana-1918-1940.pdf), although each single cut could be mended. The same happens in the game once there are more cuts than crews.
 
 **How long a cratered airfield really took**
@@ -100,18 +91,12 @@ The times are for a full crew in winter.
 - Manston filled about four craters an hour in summer, and the battalion on Guadalcanal about one an hour under attack. A Finnish platoon has 52 men, shovels, a few trucks and frozen ground, so the game gives it one crater every two hours.
 - Nine bombers drop 54 bombs over 300 m to each side. A strip of 600 by 50 m is a tenth of that ground, so about six bombs hit it. That makes 12 hours.
 
-## Steps
+## Not built yet
 
-Each is a pull request of its own.
-
-1. Engineers, railway crews and airfield crews are counted, with the numbers above, and every repair needs one of them.
-2. Everything broken is in one list. Crews go there by themselves, and the player can name what comes first.
-3. Bunkers are damaged or destroyed, and get the new times.
-4. Guns at airfields, and guns that can be moved.
-5. Airfields can be bombed and repaired, and aircraft move to another one.
-6. Stations, bridges and roads can be bombed and repaired, which [interdiction](air-and-reconnaissance.md#kinds-of-air-mission) needs.
-
-**Done when:** everything that can be repaired is repaired without an Order, more damage than there are crews has to wait, fewer men or frost make every repair take longer, a raid on any airfield is fired at, and a cratered runway sends no aircraft until it is filled.
+- **Stations, bridges and roads** that bombs break and crews repair, which [interdiction](air-and-reconnaissance.md#kinds-of-air-mission) needs. Railways and roads are cut as [before](logistics.md#trains-to-the-front).
+- **Lending engineers** to another division by hand. Those of the Supreme Commander go by themselves.
+- **An AI Corps General** never moves guns.
+- **Mines and [requested defenses](phase-5.md#requesting-defenses)** will take the same engineers.
 
 Seeing the engineers walk to a bunker and work there stays in [phase 5](phase-5.md#engineers-who-repair-bunkers).
 
@@ -127,8 +112,15 @@ Seeing the engineers walk to a bunker and work there stays in [phase 5](phase-5.
 
 Andrew hasn't confirmed these.
 
-- That "the next phase" is phase 3
 - That airfields get only the guns that they really had, and that the general can move more there
-- What is repaired first
+- What is repaired first, and how fast engineers and crews get around
 - That a destroyed concrete bunker comes back as one of logs, and that a new one of concrete is still ordered by hand
-- Every time marked "Chosen", half the unloading at a bombed station, and everything under "Worked out from that"
+- Every time marked "Chosen", and everything under "Worked out from that"
+- How much frost, snow, darkness, storms and tired men slow a repair
+- 50 men in a railway crew, and 1 in 20 of them hit when shells or bombs land where they work
+- Värtsilä's two 40 mm guns, and everything about the guns of the Soviet airfields
+- 4,000 shots of a machine gun for each aircraft shot down, and how fast guns move
+- The size of a runway, where aircraft stand, and how close enemies close an airfield
+- The ten stores: each has enough for 30 Finnish or 250 Soviet aircraft a day, at 1.5 t for each aircraft
+- That the Soviets go for an airfield in one of 300 flights
+- That an airfield's crew loses nobody

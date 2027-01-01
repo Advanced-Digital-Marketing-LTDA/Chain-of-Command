@@ -136,8 +136,12 @@ The man in a platoon or company who carries and works its radio. Headquarters se
 _Avoid_: Operator, signaller
 
 **Engineer**:
-A man from Headquarters who is trained to repair a cut telephone wire.
+A man from Headquarters who is trained to repair telephone wires and bunkers.
 _Avoid_: Sapper, technician
+
+**Repair Crew**:
+Men who repair together and can only be in one place: a platoon of Engineers, a railway crew, or the crew of an airfield.
+_Avoid_: Work party, gang
 
 **Charge**:
 Explosives that a man carries to destroy a tank from a few metres away.

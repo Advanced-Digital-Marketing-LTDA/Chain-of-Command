@@ -150,6 +150,7 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 	"lost": "the corps has none",
 	"in_the_air": "all of them are in the air",
 	"corps_refuses": "the Corps General didn't allow it",
+	"no_airfield": "no airfield that they could leave from is open",
 }
 const AIRCRAFT: Dictionary[String, String] = {
 	"bombers": "bomber",
@@ -420,7 +421,10 @@ static func air_outlook(mission: String, outlook: Dictionary) -> String:
 	if bombs and outlook.target in TARGETS:
 		var text := "They go for %s there." % TARGETS[outlook.target]
 		if outlook.has("destroys"):
-			text += " If all of them get through, they %s." % ("level everything" if outlook.destroys >= 1.0 else "destroy about %s" % percent(outlook.destroys))
+			text += " If all of them get through, they %s" % ("level everything" if outlook.destroys >= 1.0 else "destroy about %s" % percent(outlook.destroys))
+			text += " of the aircraft, fuel and bombs there." if outlook.target == "airfield" else "."
+		if outlook.has("craters"):
+			text += " About %d %s should hit the runway. One is enough to close it until it is repaired." % [roundi(outlook.craters), "bomb" if roundi(outlook.craters) == 1 else "bombs"]
 		lines.append(text)
 	elif bombs:
 		lines.append("Their bombs fall up to 300 m from there and hit anyone.")
@@ -512,6 +516,10 @@ static func _toll(toll: Dictionary, who: String) -> Array[String]:
 		all.append("%d %s destroyed" % [toll.trucks, "truck or sled column" if toll.trucks == 1 else "trucks or sled columns"])
 	if toll.cuts:
 		all.append("railway cut" if toll.cuts == 1 else "railway cut in %d places" % toll.cuts)
+	if toll.aircraft:
+		all.append("%d aircraft destroyed on the ground" % toll.aircraft)
+	if toll.craters:
+		all.append("%d %s in the runway" % [toll.craters, "crater" if toll.craters == 1 else "craters"])
 	return all
 
 
@@ -536,6 +544,11 @@ static func fleet(of: Dictionary) -> String:
 static func clock(unix_time: int) -> String:
 	var time := Time.get_datetime_dict_from_unix_time(unix_time)
 	return "%02d:%02d" % [time.hour, time.minute]
+
+
+## The time, with the date if it isn't today.
+static func moment(unix_time: int, now: int) -> String:
+	return clock(unix_time) if date(unix_time) == date(now) else "%s, %s" % [clock(unix_time), date(unix_time)]
 
 
 static func date(unix_time: int) -> String:
@@ -639,6 +652,61 @@ const CUT_BY: Dictionary[String, String] = {
 	"retreat": "It was blown up when men went back there.",
 	"taken": "The Soviets hold a station on it.",
 }
+
+
+## What can be repaired.
+const BROKEN: Dictionary[String, String] = {
+	"damaged_bunker": "Damaged bunker",
+	"destroyed_bunker": "Destroyed bunker, a new one of logs",
+	"wire": "Telephone wire",
+	"railway": "Railway",
+	"road": "Road",
+	"runway": "Runway",
+}
+## What the repair crews do about it.
+const REPAIRS: Dictionary[String, String] = {
+	"goes": "%d men on the way",
+	"works": "%d men at work",
+	"waits_for_a_crew": "waits for a free crew",
+	"waits_for_enemies": "waits, because enemies are too close",
+	"waits_for_darkness": "%d men wait there for the dark",
+	"waits_for_an_order": "waits for your Order",
+}
+
+
+## One thing that is broken, as `WarSession.repairs()` describes it.
+static func repair(of: Dictionary, points: Array, now: int) -> String:
+	var what := BROKEN[of.what]
+	if of.what == "runway":
+		what = "%s of %s airfield, %d %s" % [what, of.airfield, of.craters, "crater" if of.craters == 1 else "craters"]
+	else:
+		what = "%s %s" % [what, near(of.at, points)] if points else what
+	if of.division:
+		what += ", %s" % of.division
+	var who := REPAIRS[of.progress]
+	if "%d" in who:
+		who %= of.men
+	var text := "%s\nSince %s: %s" % [what, moment(of.since, now), who]
+	return text + (", done by %s." % moment(of.done_at, now) if of.men else ".")
+
+
+## An airfield, as `WarSession.airfields()` describes it.
+static func airfield(field: Dictionary) -> String:
+	var state := "open"
+	if field.is_under_threat:
+		state = "closed, because enemies are too close"
+	elif field.craters:
+		state = "closed, with %d %s in the runway" % [field.craters, "crater" if field.craters == 1 else "craters"]
+	elif not field.has_ice:
+		state = "closed until the ice bears aircraft"
+	var guns: Array = field.guns.map(func(its: Dictionary) -> String:
+		return air_guns(its) + ("" if its.is_there else " from %s, %s" % [clock(its.comes_at), date(its.comes_at)]))
+	return "%s: %s. %d aircraft there, %d%% of its fuel and bombs left. Guns: %s." % [field.name, state, field.aircraft, roundi(100.0 * field.stores), ", ".join(guns) if guns else "none"]
+
+
+## So many anti-aircraft guns of a kind. The smallest are machine guns.
+static func air_guns(guns: Dictionary) -> String:
+	return "%d machine guns" % guns.guns if guns.mm < 20 else "%d × %d mm" % [guns.guns, guns.mm]
 
 
 ## The newest Supply Report, one fact a line.
