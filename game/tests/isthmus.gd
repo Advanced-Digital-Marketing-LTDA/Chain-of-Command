@@ -88,11 +88,31 @@ func _check_the_menu() -> void:
 	await press_button("Menu")
 	check(offers("Load") and game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
 	await press_button("Menu")
+	await _check_the_speed_buttons()
 	await press_key(KEY_ESCAPE)
 	await release_key(KEY_ESCAPE)
 	check(game._isthmus == null and offers("Walk the Isthmus"), "Escape leads back to the choice of a Post")
 	game._daylight.show_time(time)
 	check(sees_far and game._daylight.sight() == sight, "men in a battle see as far as before, and less far than on the walk")
+
+
+## In any order, each does to the walk what it says, and the player sees it.
+func _check_the_speed_buttons() -> void:
+	var speeds := Array(WarSession.speeds()).filter(func(it: int) -> bool: return it <= IsthmusView.FASTEST)
+	var obeys := true
+	for _try in MAP_TRIES:
+		var speed: int = speeds.pick_random()
+		await press_button("%d×" % speed)
+		obeys = obeys and game._isthmus.speed == speed and not game._isthmus.is_paused and _pressed_speeds() == ["%d×" % speed]
+		if randf() < 0.5:
+			await press_button("Pause")
+			obeys = obeys and game._isthmus.is_paused and _pressed_speeds().is_empty()
+	check(obeys, "the buttons for speed and pause work on a walk, and show how fast time passes")
+
+
+func _pressed_speeds() -> Array:
+	var buttons: Array = game._hud._speeds.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text.ends_with("×") and button.is_visible_in_tree() and button.button_pressed)
+	return buttons.map(func(button: Button) -> String: return button.text)
 
 
 ## Someone else goes the same way without keys and has to come to the same place.

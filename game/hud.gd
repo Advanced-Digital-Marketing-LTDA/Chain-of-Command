@@ -194,6 +194,16 @@ func show_a_war(there_is_one: bool) -> void:
 	_front.text = ""
 
 
+## On a walk time passes at the player's speed, though no war goes on.
+func show_a_walk() -> void:
+	show_a_war(false)
+	for other: Control in [_speeds, _clock]:
+		other.show()
+	_bar.self_modulate.a = 1.0
+	_weather.text = ""
+	_weather.tooltip_text = ""
+
+
 ## The Posts in the same battle, with the player's own pressed. Only those in `open` can be taken now.
 func offer_the_posts(post: String, open: Array[String]) -> void:
 	_post = post

@@ -530,7 +530,7 @@ func walk_the_isthmus() -> void:
 	_isthmus.told.connect(_hud.announce)
 	_isthmus.left.connect(_choose_post)
 	add_child(_isthmus)
-	_hud.show_a_war(false)
+	_hud.show_a_walk()
 	_sounds.begin_a_walk()
 
 
