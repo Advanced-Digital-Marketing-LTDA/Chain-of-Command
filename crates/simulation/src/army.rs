@@ -680,6 +680,7 @@ impl Army {
         let others = taken.flat_map(|point| {
             let there =
                 (0..self.groups.len()).filter(|index| self.groups[*index].holds(point.place));
+            let there = there.filter(|index| !self.groups[*index].is_surrounded());
             there.skip(IN_A_DETACHMENT)
         });
         // Where the front has gone on from, or in the Sector of another division, nobody stays.
@@ -694,7 +695,8 @@ impl Army {
         };
         let left = (0..self.groups.len()).filter(|index| {
             let place = self.groups[*index].aim.target;
-            self.groups[*index].holds(place) && is_left_behind(place)
+            let group = &self.groups[*index];
+            group.holds(place) && !group.is_surrounded() && is_left_behind(place)
         });
         others.chain(left).collect()
     }

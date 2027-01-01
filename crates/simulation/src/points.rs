@@ -51,6 +51,11 @@ pub struct StrategicPoint {
 }
 
 impl StrategicPoint {
+    /// Whether trucks are loaded here.
+    pub(crate) fn is_a_depot(&self) -> bool {
+        matches!(self.feature, Feature::Supplies | Feature::Road)
+    }
+
     /// Whether the men and supplies of the side it belongs to come through here.
     pub fn brings_supplies(&self) -> bool {
         matches!(

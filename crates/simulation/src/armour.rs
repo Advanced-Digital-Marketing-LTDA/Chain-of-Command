@@ -406,7 +406,6 @@ impl Sector {
 mod tests {
     use proptest::prelude::*;
 
-    use crate::Land;
 
     use super::*;
     use crate::Ground;
@@ -415,7 +414,7 @@ mod tests {
     use crate::platoon::Attackers;
     use crate::soviets::{Doing, Group};
     use crate::tactics::FinnishDrill;
-    use crate::terrain::tests::on_the_isthmus;
+    use crate::terrain::tests::{a_land_at, on_the_isthmus};
     use crate::war::steps_in;
 
     /// A sector with nothing but these tanks: Finns behind Summa, and Soviets this far south of them.
@@ -452,7 +451,7 @@ mod tests {
         fn deep_snow_hinders_our_tanks_less_than_men(
             seed: u64, at in on_the_isthmus(), hour in 0..100 * 24_u64,
         ) {
-            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
+            let land = a_land_at(at).in_the_winter_of(seed);
             let mut sector = Sector::at(land, 1);
             sector.steps = hour * HOUR;
             sector.army.groups.clear();

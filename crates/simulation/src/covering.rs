@@ -42,12 +42,16 @@ impl Land {
         covers.map_or(&[], |unit| &finns.covering[unit])
     }
 
-    /// Whether this Finnish Strategic Point lies so far behind the line that it doesn't matter yet.
+    /// Whether this Finnish Strategic Point lies so far behind the line that it doesn't matter yet. Whatever
+    /// supplies the division from closest by always does.
     pub(crate) fn is_far_behind(self, point: &StrategicPoint) -> bool {
-        let at = Point::from(point.place);
-        point.belongs_to == Side::Finns
-            && !self.is_covered(point)
-            && self.away_from_the_line(at) > FAR_BEHIND
+        let away = |point: &StrategicPoint| self.away_from_the_line(point.place.into());
+        let is_ours = |it: &StrategicPoint| it.belongs_to == Side::Finns && !self.is_covered(it);
+        if !is_ours(point) || away(point) <= FAR_BEHIND {
+            return false;
+        }
+        let depots = self.points.iter().filter(|it| is_ours(it) && it.is_a_depot());
+        !point.is_a_depot() || depots.into_iter().any(|it| away(it) < away(point))
     }
 
     /// Whether goods for this side come through here. Nothing comes to the Finns from before their line.
@@ -284,6 +288,24 @@ mod tests {
                     unit / (crate::sector::REGIMENT * crate::sector::BATTALION) == regiment && !covers.contains(&unit)
                 };
                 prop_assert_eq!(is_new, is_meant, "{}", unit);
+            }
+        }
+
+        /// Every division has a depot from its first day, wherever its line is.
+        #[test]
+        fn only_places_behind_a_closer_depot_are_too_far_behind(
+            division in any::<prop::sample::Index>(), line in any::<prop::sample::Index>(),
+        ) {
+            let lines = division.get(Land::whole_war()).lines();
+            let land = *line.get(&lines);
+            let away = |it: &StrategicPoint| land.away_from_the_line(it.place.into());
+            let ours = || land.points.iter().filter(|it| it.belongs_to == Side::Finns);
+            let depots: Vec<_> = ours().filter(|it| it.is_a_depot() && land.supplies_come_through(it)).collect();
+            prop_assert!(!depots.is_empty());
+            let farthest = depots.iter().map(|it| away(it)).fold(0.0, f32::max);
+            for point in ours().filter(|it| land.is_far_behind(it)) {
+                prop_assert!(away(point) > FAR_BEHIND);
+                prop_assert!(!point.is_a_depot() || away(point) >= farthest);
             }
         }
 

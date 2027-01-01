@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9412ae91f824104818e9c7c8cf866fc95aa0f87a2ea5384061a53c1523c2bb64 # shrinks to seed = 56971, in_a_war = true, day = 38, over = 3
+cc ae2cdffb72344563600be49de2229b9a26fe3e14789721d767fe320f8b4f0101 # shrinks to seed = 0, in_a_war = false, day = 0, asks = [(0, Strike, Place { east: 17843, north: 77821 }, 3, 27)]

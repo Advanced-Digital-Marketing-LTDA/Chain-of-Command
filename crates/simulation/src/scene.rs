@@ -533,8 +533,11 @@ impl Sector {
         let platoon = self.platoon(which);
         let fight = platoon.fight.as_ref().expect("it fights");
         let there = Site::bearing(platoon.at, self.soviets()[fight.group].at);
+        if !platoon.is_entrenched() {
+            return there;
+        }
         let ahead = self.land.ground.trench_faces(platoon.at);
-        if platoon.is_entrenched() && (there - ahead).cos() > 0.5 {
+        if (there - ahead).cos() > 0.5 {
             ahead
         } else {
             there

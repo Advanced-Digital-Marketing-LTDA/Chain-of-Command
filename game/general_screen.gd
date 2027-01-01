@@ -555,6 +555,7 @@ func show_war() -> void:
 		_show_the_order_from_above()
 		_show_the_defenses()
 		_map.show_railways(_war.railway_map())
+		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way())
 	_show_unit(units)
 	_show_guns(guns)
 	_weather.text = WarText.forecast(_war.forecast())
@@ -778,7 +779,7 @@ func _show_more_or_less(units: Array[Dictionary]) -> void:
 		var orders := _latest_orders(_since_dawn(company)).get_slice("\n", 0)
 		lines.append("%s: %s. %s" % [WarText.units[company], WarText.men(units[company].men), orders])
 	_strength.text = "%s left, %d lost." % [WarText.men(men), losses]
-	_strength.text += " One Order goes to all of its companies, and they line up side by side with a third of them behind."
+	_strength.text += " One Order goes to all of its companies, and they gather close to the place, on dry land."
 	_orders.text = "\n".join(lines)
 
 

@@ -138,10 +138,14 @@ struct Stand {
 #[derive(Clone, Debug, Deserialize)]
 struct PartOfTrench {
     trench: String,
-    #[serde(default)]
+    #[serde(default = "from_the_start")]
     from_east: f32,
     #[serde(default = "to_the_end")]
     to_east: f32,
+}
+
+fn from_the_start() -> f32 {
+    f32::NEG_INFINITY
 }
 
 fn to_the_end() -> f32 {

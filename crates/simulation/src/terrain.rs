@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -352,7 +352,11 @@ impl Terrain {
             // Some trenches go on behind a lake or a bay, but nobody stands in the water.
             let mut parts = std::mem::take(&mut self.known.parts);
             for parts in &mut parts {
-                parts.retain(|part| self.shore(part.at, Frozen::OPEN) == part.at);
+                parts.retain(|part| {
+                    let is_on_the_map = self.within(part.at) == part.at;
+                    let square = self.known.squares.square_at(part.at);
+                    is_on_the_map && self.is_firm(square, Mover::Foot, Frozen::OPEN)
+                });
             }
             self.known.parts = parts;
         } else {
@@ -674,8 +678,41 @@ impl Terrain {
             .min_by(|a, b| away(a).total_cmp(&away(b)));
         match nearest {
             Some(part) if away(&part) <= BETWEEN_PLATOONS => part.at,
-            _ => self.cover_near(spot),
+            _ => self.shore(self.cover_near(spot), Frozen::OPEN),
         }
+    }
+
+    /// Every dry place that someone on foot can get to from here without going over water, however thick its
+    /// ice is. Those that cost the least come first, but never before a place on the way to them.
+    pub(crate) fn dry_land_around(
+        &self,
+        from: Point,
+        costs: impl Fn(Point) -> f32,
+    ) -> impl Iterator<Item = Point> {
+        let squares = self.known.squares;
+        let steps = GroundSteps::of(Mover::Skis, Frozen::OPEN);
+        let first = squares.square_at(from);
+        let mut is_known = HashSet::from([first]);
+        let mut open = BinaryHeap::from([Reverse((0, first))]);
+        let goes_on = move || {
+            let Reverse((_, here)) = open.pop()?;
+            for next in squares.around(here).into_iter().flatten() {
+                if self.step_into(next, &steps).is_some() && is_known.insert(next) {
+                    let cost = (costs(squares.middle_of(next)) * 1_000.0) as u32;
+                    open.push(Reverse((cost, next)));
+                }
+            }
+            Some(here)
+        };
+        let dry =
+            std::iter::from_fn(goes_on).filter(|it| self.is_firm(*it, Mover::Foot, Frozen::OPEN));
+        dry.map(move |it| {
+            if it == first {
+                from
+            } else {
+                squares.middle_of(it)
+            }
+        })
     }
 
     fn cover_near(&self, spot: Point) -> Point {
@@ -730,7 +767,7 @@ impl Terrain {
     }
 
     /// The same for someone who may have bridges.
-    fn shore_for(&self, point: Point, mover: Mover, ice: Frozen) -> Point {
+    pub(crate) fn shore_for(&self, point: Point, mover: Mover, ice: Frozen) -> Point {
         let point = self.within(point);
         if self.is_firm(self.known.squares.square_at(point), mover, ice) {
             return point;
@@ -1333,11 +1370,13 @@ impl Window {
 
     /// The squares that have fewer than all eight around them.
     fn edge(self) -> impl Iterator<Item = usize> {
-        let is_on_it = move |square: &usize| {
-            let (column, row) = (square % self.columns, square / self.columns);
-            column == 0 || row == 0 || column + 1 == self.columns || row + 1 == self.rows
-        };
-        (0..self.count()).filter(is_on_it)
+        (0..self.rows).flat_map(move |row| {
+            let is_whole = row == 0 || row + 1 == self.rows;
+            let apart = if is_whole { 1 } else { (self.columns - 1).max(1) };
+            (0..self.columns)
+                .step_by(apart)
+                .map(move |column| row * self.columns + column)
+        })
     }
 
     /// The other way round.
@@ -1480,6 +1519,14 @@ pub(crate) mod tests {
     /// Any place on one of the grounds where someone can stand at first.
     pub(crate) fn on_the_isthmus() -> impl Strategy<Value = Point> {
         anywhere().prop_map(|at| ground_at(at).shore(at, Frozen::OPEN))
+    }
+
+    /// One of the divisions on the ground that this is on.
+    pub(crate) fn a_land_at(at: Point) -> Land {
+        let here = Some(Extent::of(at));
+        let all = Land::on_the_first_day().iter();
+        let its: Vec<_> = all.filter(|it| it.ground.region == here).collect();
+        *its[at.east.abs() as usize % its.len()]
     }
 
     /// Somewhere on a lake, a river or the sea.

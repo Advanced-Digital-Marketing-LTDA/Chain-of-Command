@@ -1,227 +1,223 @@
 {
   "notes": [
-    [
-      "T",
-      "h",
-      "e",
-      " ",
-      "W",
-      "a",
-      "r",
-      " ",
-      "o",
-      "n",
-      " ",
-      "t",
-      "h",
-      "e",
-      " ",
-      "K",
-      "a",
-      "r",
-      "e",
-      "l",
-      "i",
-      "a",
-      "n",
-      " ",
-      "I",
-      "s",
-      "t",
-      "h",
-      "m",
-      "u",
-      "s",
-      " ",
-      "o",
-      "n",
-      " ",
-      "3",
-      "0",
-      " ",
-      "N",
-      "o",
-      "v",
-      "e",
-      "m",
-      "b",
-      "e",
-      "r",
-      " ",
-      "1",
-      "9",
-      "3",
-      "9",
-      ".",
-      " ",
-      "T",
-      "h",
-      "e",
-      " ",
-      "s",
-      "o",
-      "u",
-      "r",
-      "c",
-      "e",
-      "s",
-      " ",
-      "f",
-      "o",
-      "r",
-      " ",
-      "t",
-      "h",
-      "e",
-      " ",
-      "m",
-      "e",
-      "n",
-      ",",
-      " ",
-      "t",
-      "a",
-      "n",
-      "k",
-      "s",
-      ",",
-      " ",
-      "g",
-      "u",
-      "n",
-      "s",
-      " ",
-      "a",
-      "n",
-      "d",
-      " ",
-      "c",
-      "o",
-      "m",
-      "m",
-      "a",
-      "n",
-      "d",
-      "e",
-      "r",
-      "s",
-      " ",
-      "a",
-      "r",
-      "e",
-      " ",
-      "i",
-      "n",
-      " ",
-      "d",
-      "o",
-      "c",
-      "s",
-      "/",
-      "r",
-      "e",
-      "a",
-      "l",
-      "-",
-      "f",
-      "o",
-      "r",
-      "c",
-      "e",
-      "s",
-      ".",
-      "m",
-      "d",
-      ",",
-      " ",
-      "a",
-      "n",
-      "d",
-      " ",
-      "t",
-      "h",
-      "o",
-      "s",
-      "e",
-      " ",
-      "f",
-      "o",
-      "r",
-      " ",
-      "t",
-      "h",
-      "e",
-      " ",
-      "g",
-      "r",
-      "o",
-      "u",
-      "n",
-      "d",
-      " ",
-      "i",
-      "n",
-      " ",
-      "d",
-      "o",
-      "c",
-      "s",
-      "/",
-      "i",
-      "s",
-      "t",
-      "h",
-      "m",
-      "u",
-      "s",
-      ".",
-      "m",
-      "d",
-      "."
-    ],
+    "The War on the Karelian Isthmus on 30 November 1939. The sources for the men, tanks, guns and commanders are in docs/real-forces.md, and those for the ground in docs/isthmus.md.",
     "Each division holds its own part of the main line. The trenches are those of isthmus/isthmus.json, by their names.",
     "Soviet riflemen: nine battalions of 778 men for each division, in proportion to how full its rolls were.",
     "The covering groups had about 21,600 men between them. Each is with the division whose ground it falls back to."
   ],
   "first_midnight": -949536000,
-  "soviet_army": {"name": "Vsevolod Yakovlev", "leads": "7th Army", "skill": 0.55},
+  "soviet_army": {
+    "name": "Vsevolod Yakovlev",
+    "leads": "7th Army",
+    "skill": 0.55
+  },
   "divisions": [
     {
       "name": "4th Division",
-      "general": {"name": "Oscar Nordenswan", "leads": "4th Division", "skill": 0.7},
-      "regiments": ["Infantry Regiment 10", "Infantry Regiment 11", "Infantry Regiment 12"],
+      "general": {
+        "name": "Oscar Nordenswan",
+        "leads": "4th Division",
+        "skill": 0.7
+      },
+      "regiments": [
+        "Infantry Regiment 10",
+        "Infantry Regiment 11",
+        "Infantry Regiment 12"
+      ],
       "battalions": 9,
-      "above": [{"name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Harald Öhquist",
+          "leads": "II Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 300,
       "headquarters": [22600, 46000],
-      "main_line": {"trenches": [{"trench": "Inkila"}, {"trench": "Kuolemajarvi"}, {"trench": "Kolmikesala"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Inkila"
+          },
+          {
+            "trench": "Kuolemajarvi"
+          },
+          {
+            "trench": "Kolmikesala"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 13,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Terijoki", "place": [75600, 17200], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Vammelsuu", "place": [68000, 17900], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Inoniemi", "place": [60200, 13400], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Vammeljärvi", "place": [57850, 25050], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Uusikirkko", "place": [51000, 30600], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Halila", "place": [44000, 33400], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Karjalainen", "place": [36300, 26200], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Pihkala", "place": [37700, 37900], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Koivisto", "place": [16300, 34900], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Rautanen", "place": [28200, 42900], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Makslahti station", "place": [19350, 42750], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Johannes station", "place": [18300, 54400], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Sommee station", "place": [22900, 62300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Viipuri", "place": [23800, 73300], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Viipuri station", "place": [23740, 74460], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Viipuri Castle", "place": [22600, 74300], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Virojoki", "place": [-33748, 60886], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Hamina", "place": [-62227, 60236], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kotka", "place": [-76120, 49282], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Loviisa", "place": [-115479, 50141], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Porvoo", "place": [-147032, 44865], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Östersundom", "place": [-172926, 31551], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Helsinki", "place": [-187947, 22446], "feature": "Village", "is_major": false, "belongs_to": "Finns", "is_in_the_city": true},
+        {
+          "name": "Terijoki",
+          "place": [75600, 17200],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vammelsuu",
+          "place": [68000, 17900],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Inoniemi",
+          "place": [60200, 13400],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vammeljärvi",
+          "place": [57850, 25050],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Uusikirkko",
+          "place": [51000, 30600],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Halila",
+          "place": [44000, 33400],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Karjalainen",
+          "place": [36300, 26200],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pihkala",
+          "place": [37700, 37900],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Koivisto",
+          "place": [16300, 34900],
+          "feature": "Village",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Rautanen",
+          "place": [28200, 42900],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Makslahti station",
+          "place": [19350, 42750],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Johannes station",
+          "place": [18300, 54400],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Sommee station",
+          "place": [22900, 62300],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Viipuri",
+          "place": [23800, 73300],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Viipuri station",
+          "place": [23740, 74460],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Viipuri Castle",
+          "place": [22600, 74300],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Virojoki",
+          "place": [-33748, 60886],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Hamina",
+          "place": [-62227, 60236],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kotka",
+          "place": [-76120, 49282],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Loviisa",
+          "place": [-115479, 50141],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Porvoo",
+          "place": [-147032, 44865],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Östersundom",
+          "place": [-172926, 31551],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Helsinki",
+          "place": [-187947, 22446],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns",
+          "is_in_the_city": true
+        },
         {
           "name": "Helsinki station",
           "place": [-188595, 22833],
@@ -230,666 +226,2125 @@
           "belongs_to": "Finns",
           "is_in_the_city": true
         },
-        {"name": "Pasila station", "place": [-188788, 25838], "feature": "Village", "is_major": false, "belongs_to": "Finns", "is_in_the_city": true},
-        {"name": "Harju", "place": [-42653, 55801], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Vähä Ahvenkoski", "place": [-104020, 53939], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Haksi", "place": [-152833, 46767], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Vartiokylä", "place": [-179598, 27603], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Pasila station",
+          "place": [-188788, 25838],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns",
+          "is_in_the_city": true
+        },
+        {
+          "name": "Harju",
+          "place": [-42653, 55801],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vähä Ahvenkoski",
+          "place": [-104020, 53939],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Haksi",
+          "place": [-152833, 46767],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vartiokylä",
+          "place": [-179598, 27603],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Beloostrov",
+          "place": [95000, 11500],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Soviets"
+        }
       ],
       "covering": {
         "name": "Group Uusikirkko",
         "companies": 12,
         "lines": [
-          [[80500, 17500], [81500, 22500]],
-          [[70500, 18000], [70000, 25500]],
-          [[60500, 16500], [62000, 28500]],
-          [[51000, 20500], [51500, 32000]],
-          [[43000, 20500], [43500, 35000]]
+          [
+            [80500, 17500],
+            [81500, 22500]
+          ],
+          [
+            [70500, 18000],
+            [70000, 25500]
+          ],
+          [
+            [60500, 16500],
+            [62000, 28500]
+          ],
+          [
+            [51000, 20500],
+            [51500, 32000]
+          ],
+          [
+            [43000, 20500],
+            [43500, 35000]
+          ]
         ],
-        "home": [[28500, 33500], [28500, 41000]]
+        "home": [
+          [28500, 33500],
+          [28500, 41000]
+        ]
       },
       "further_back": [
         {
           "line": "Intermediate",
           "rear": 10,
           "headquarters": [25500, 66500],
-          "trenches": [{"trench": "Sommee"}],
-          "majors": ["Sommee station", "Viipuri"]
+          "trenches": [
+            {
+              "trench": "Sommee"
+            }
+          ],
+          "majors": [
+            "Sommee station",
+            "Viipuri"
+          ]
         },
         {
           "line": "Rear",
           "rear": 0,
           "headquarters": [26500, 75500],
-          "trenches": [{"trench": "Viipuri"}],
-          "majors": ["Viipuri", "Viipuri station", "Viipuri Castle"]
+          "trenches": [
+            {
+              "trench": "Viipuri"
+            }
+          ],
+          "majors": [
+            "Viipuri",
+            "Viipuri station",
+            "Viipuri Castle"
+          ]
         },
         {
-          "line": {"Behind": 0},
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-44728, 59075],
-          "corners": [[-39300, 55000], [-37704, 61207]],
-          "majors": ["Harju"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-39300, 55000],
+            [-37704, 61207]
+          ],
+          "majors": [
+            "Harju"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-108837, 57386],
-          "corners": [[-104000, 54000], [-102000, 60000], [-101953, 60471]],
-          "majors": ["Vähä Ahvenkoski"],
-          "bases": [[-62227, 60236]]
+          "corners": [
+            [-104000, 54000],
+            [-102000, 60000],
+            [-101953, 60471]
+          ],
+          "majors": [
+            "Vähä Ahvenkoski"
+          ],
+          "bases": [
+            [-62227, 60236]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-157200, 46328],
-          "corners": [[-150500, 43000], [-151914, 49600]],
-          "majors": ["Haksi"],
-          "bases": [[-115479, 50141]]
+          "corners": [
+            [-150500, 43000],
+            [-151914, 49600]
+          ],
+          "majors": [
+            "Haksi"
+          ],
+          "bases": [
+            [-115479, 50141]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 246,
           "headquarters": [-181138, 26775],
-          "trenches": [{"trench": "Helsinki 1"}],
-          "majors": ["Vartiokylä", "Helsinki", "Helsinki station", "Pasila station"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 1"
+            }
+          ],
+          "majors": [
+            "Vartiokylä",
+            "Helsinki",
+            "Helsinki station",
+            "Pasila station"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
       "soviets": {
-        "commander": {"name": "Fyodor Prokhorov", "leads": "70th Rifle Division", "skill": 0.4},
+        "commander": {
+          "name": "Fyodor Prokhorov",
+          "leads": "70th Rifle Division",
+          "skill": 0.4
+        },
         "divisions": [],
         "men": 5628,
         "tanks": 35,
-        "bases": [[95000, 11500]],
+        "bases": [
+          [95000, 11500]
+        ],
         "shells_a_day": 500,
-        "goals": [[23800, 73300], [-187947, 22446]]
+        "goals": [
+          [23800, 73300],
+          [-187947, 22446]
+        ]
       }
     },
     {
       "name": "5th Division",
-      "general": {"name": "Selim Isakson", "leads": "5th Division", "skill": 0.7},
-      "regiments": ["Infantry Regiment 13", "Infantry Regiment 14", "Infantry Regiment 15"],
+      "general": {
+        "name": "Selim Isakson",
+        "leads": "5th Division",
+        "skill": 0.7
+      },
+      "regiments": [
+        "Infantry Regiment 13",
+        "Infantry Regiment 14",
+        "Infantry Regiment 15"
+      ],
       "battalions": 9,
-      "above": [{"name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Harald Öhquist",
+          "leads": "II Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 340,
       "headquarters": [38700, 58500],
-      "main_line": {"trenches": [{"trench": "Summa"}, {"trench": "Leipasuo"}, {"trench": "Suurniemi"}]},
-      "second_line": [{"trench": "Behind Summa"}],
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Summa"
+          },
+          {
+            "trench": "Leipasuo"
+          },
+          {
+            "trench": "Suurniemi"
+          }
+        ]
+      },
+      "second_line": [
+        {
+          "trench": "Behind Summa"
+        }
+      ],
       "tank_guns": 16,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Joutselkä", "place": [83000, 25300], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Raivola", "place": [70200, 23600], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Mustamäki", "place": [63800, 28000], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kanneljärvi", "place": [60550, 34350], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Lounatjoki", "place": [57300, 40700], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Perkjärvi", "place": [57900, 46700], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Perkjärvi station", "place": [53200, 47700], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Summa", "place": [38300, 50950], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Lähde road junction", "place": [39700, 52350], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Leipäsuo station", "place": [46100, 56100], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Kämärä station", "place": [40200, 60500], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Honkaniemi station", "place": [35000, 64400], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Säiniö", "place": [31000, 68600], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Tali", "place": [33200, 75200], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Simola", "place": [-8769, 96486], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Luumäki", "place": [-40086, 98929], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kouvola", "place": [-87303, 94601], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Koria", "place": [-92924, 92498], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Riihimäki", "place": [-192904, 86390], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Suur-Miehikkälä", "place": [-41103, 76530], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Mäenpää", "place": [-94793, 71342], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Purola", "place": [-156647, 64722], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Siltamäki", "place": [-184918, 34054], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Joutselkä",
+          "place": [83000, 25300],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Raivola",
+          "place": [70200, 23600],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Mustamäki",
+          "place": [63800, 28000],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kanneljärvi",
+          "place": [60550, 34350],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Lounatjoki",
+          "place": [57300, 40700],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Perkjärvi",
+          "place": [57900, 46700],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Perkjärvi station",
+          "place": [53200, 47700],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Summa",
+          "place": [38300, 50950],
+          "feature": "Village",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Lähde road junction",
+          "place": [39700, 52350],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Leipäsuo station",
+          "place": [46100, 56100],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kämärä station",
+          "place": [40200, 60500],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Honkaniemi station",
+          "place": [35000, 64400],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Säiniö",
+          "place": [31000, 68600],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Tali",
+          "place": [33200, 75200],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Simola",
+          "place": [-8769, 96486],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Luumäki",
+          "place": [-40086, 98929],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kouvola",
+          "place": [-87303, 94601],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Koria",
+          "place": [-92924, 92498],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Riihimäki",
+          "place": [-192904, 86390],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Suur-Miehikkälä",
+          "place": [-41103, 76530],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Mäenpää",
+          "place": [-94793, 71342],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Purola",
+          "place": [-156647, 64722],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Siltamäki",
+          "place": [-184918, 34054],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "The road to Mainila",
+          "place": [88500, 19000],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Soviets"
+        }
       ],
       "covering": {
         "name": "Group Muolaa",
         "companies": 15,
         "lines": [
-          [[82000, 25500], [84500, 30500], [88000, 34500]],
-          [[75500, 26500], [77500, 33500], [82500, 38500]],
-          [[66500, 28500], [68500, 34500], [72500, 41500]],
-          [[59500, 34500], [63000, 40500], [67000, 45000]],
-          [[53500, 43500], [58000, 46500], [62500, 50500]]
+          [
+            [82000, 25500],
+            [84500, 30500],
+            [88000, 34500]
+          ],
+          [
+            [75500, 26500],
+            [77500, 33500],
+            [82500, 38500]
+          ],
+          [
+            [66500, 28500],
+            [68500, 34500],
+            [72500, 41500]
+          ],
+          [
+            [59500, 34500],
+            [63000, 40500],
+            [67000, 45000]
+          ],
+          [
+            [53500, 43500],
+            [58000, 46500],
+            [62500, 50500]
+          ]
         ],
-        "home": [[44500, 56500], [50500, 60500]]
+        "home": [
+          [44500, 56500],
+          [50500, 60500]
+        ]
       },
       "further_back": [
         {
           "line": "Intermediate",
           "rear": 350,
           "headquarters": [38000, 66500],
-          "trenches": [{"trench": "Naykkijarvi"}],
-          "majors": ["Honkaniemi station", "Säiniö"]
+          "trenches": [
+            {
+              "trench": "Naykkijarvi"
+            }
+          ],
+          "majors": [
+            "Honkaniemi station",
+            "Säiniö"
+          ]
         },
-        {"line": "Rear", "rear": 350, "headquarters": [34000, 77500], "trenches": [{"trench": "Tali"}], "majors": ["Tali"]},
         {
-          "line": {"Behind": 0},
+          "line": "Rear",
+          "rear": 350,
+          "headquarters": [34000, 77500],
+          "trenches": [
+            {
+              "trench": "Tali"
+            }
+          ],
+          "majors": [
+            "Tali"
+          ]
+        },
+        {
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-45157, 77203],
-          "corners": [[-37817, 73633], [-40500, 79000], [-40567, 79403]],
-          "majors": ["Suur-Miehikkälä"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-37817, 73633],
+            [-40500, 79000],
+            [-40567, 79403]
+          ],
+          "majors": [
+            "Suur-Miehikkälä"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-97559, 70898],
-          "corners": [[-94517, 68858], [-94000, 69000], [-89500, 73000], [-89443, 73234]],
-          "majors": ["Mäenpää"],
-          "bases": [[-62227, 60236]]
+          "corners": [
+            [-94517, 68858],
+            [-94000, 69000],
+            [-89500, 73000],
+            [-89443, 73234]
+          ],
+          "majors": [
+            "Mäenpää"
+          ],
+          "bases": [
+            [-62227, 60236]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-162030, 65639],
-          "corners": [[-154950, 62752], [-156000, 68000], [-155930, 69396]],
-          "majors": ["Purola"],
-          "bases": [[-116077, 68925]]
+          "corners": [
+            [-154950, 62752],
+            [-156000, 68000],
+            [-155930, 69396]
+          ],
+          "majors": [
+            "Purola"
+          ],
+          "bases": [
+            [-116077, 68925]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 197,
           "headquarters": [-186163, 31942],
-          "trenches": [{"trench": "Helsinki 4"}],
-          "majors": ["Siltamäki"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 4"
+            }
+          ],
+          "majors": [
+            "Siltamäki"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
       "soviets": {
-        "commander": {"name": "Filipp Gorelenko", "leads": "50th Rifle Corps", "skill": 0.4},
+        "commander": {
+          "name": "Filipp Gorelenko",
+          "leads": "50th Rifle Corps",
+          "skill": 0.4
+        },
         "divisions": [
-          {"name": "Filipp Alyabushev", "leads": "123rd Rifle Division", "skill": 0.4},
-          {"name": "Alexander Pastrevich", "leads": "138th Rifle Division", "skill": 0.4}
+          {
+            "name": "Filipp Alyabushev",
+            "leads": "123rd Rifle Division",
+            "skill": 0.4
+          },
+          {
+            "name": "Alexander Pastrevich",
+            "leads": "138th Rifle Division",
+            "skill": 0.4
+          }
         ],
         "men": 11070,
         "tanks": 361,
-        "bases": [[88500, 19000]],
+        "bases": [
+          [88500, 19000]
+        ],
         "shells_a_day": 1000,
-        "goals": [[23800, 73300], [-187947, 22446]]
+        "goals": [
+          [23800, 73300],
+          [-187947, 22446]
+        ]
       }
     },
     {
       "name": "1st Division",
-      "general": {"name": "Taavetti Laatikainen", "leads": "1st Division", "skill": 0.55},
-      "regiments": ["1st Brigade", "2nd Brigade", "3rd Brigade"],
+      "general": {
+        "name": "Taavetti Laatikainen",
+        "leads": "1st Division",
+        "skill": 0.55
+      },
+      "regiments": [
+        "1st Brigade",
+        "2nd Brigade",
+        "3rd Brigade"
+      ],
       "battalions": 9,
-      "above": [{"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 330,
       "headquarters": [51000, 66800],
       "begins_in": "Intermediate",
-      "main_line": {"trenches": [{"trench": "Muolaa"}, {"trench": "Behind Muolaa"}, {"trench": "Salmenkaita"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Muolaa"
+          },
+          {
+            "trench": "Behind Muolaa"
+          },
+          {
+            "trench": "Salmenkaita"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 0,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Muolaa station", "place": [53600, 62800], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Heinjoki station", "place": [47350, 76150], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Kuparsaari", "place": [53000, 80800], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Purho", "place": [-47419, 84051], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Pitkäsilta", "place": [-91182, 76260], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Sääksjärvi", "place": [-160808, 68161], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Paloheinä", "place": [-188091, 32075], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Muolaa station",
+          "place": [53600, 62800],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Heinjoki station",
+          "place": [47350, 76150],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kuparsaari",
+          "place": [53000, 80800],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Purho",
+          "place": [-47419, 84051],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pitkäsilta",
+          "place": [-91182, 76260],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Sääksjärvi",
+          "place": [-160808, 68161],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Paloheinä",
+          "place": [-188091, 32075],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        }
       ],
       "further_back": [
         {
           "line": "Rear",
           "rear": 0,
           "headquarters": [54000, 81000],
-          "trenches": [{"trench": "Kuparsaari"}, {"trench": "Behind Heinjoki"}],
-          "majors": ["Kuparsaari"]
+          "trenches": [
+            {
+              "trench": "Kuparsaari"
+            },
+            {
+              "trench": "Behind Heinjoki"
+            }
+          ],
+          "majors": [
+            "Kuparsaari"
+          ]
         },
         {
-          "line": {"Behind": 0},
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-46958, 83104],
-          "corners": [[-40567, 79403], [-41621, 85725]],
-          "majors": ["Purho"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-40567, 79403],
+            [-41621, 85725]
+          ],
+          "majors": [
+            "Purho"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-94648, 76482],
-          "corners": [[-89443, 73234], [-87839, 79839]],
-          "majors": ["Pitkäsilta"],
-          "bases": [[-62227, 60236]]
+          "corners": [
+            [-89443, 73234],
+            [-87839, 79839]
+          ],
+          "majors": [
+            "Pitkäsilta"
+          ],
+          "bases": [
+            [-62227, 60236]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-161498, 72439],
-          "corners": [[-155930, 69396], [-155593, 76138]],
-          "majors": ["Sääksjärvi"],
-          "bases": [[-116077, 68925]]
+          "corners": [
+            [-155930, 69396],
+            [-155593, 76138]
+          ],
+          "majors": [
+            "Sääksjärvi"
+          ],
+          "bases": [
+            [-116077, 68925]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 180,
           "headquarters": [-188692, 31295],
-          "trenches": [{"trench": "Helsinki 5"}],
-          "majors": ["Paloheinä"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 5"
+            }
+          ],
+          "majors": [
+            "Paloheinä"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
-      "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0, "goals": []}
+      "soviets": {
+        "commander": null,
+        "divisions": [],
+        "men": 0,
+        "tanks": 0,
+        "bases": [
+          [88500, 19000]
+        ],
+        "shells_a_day": 0,
+        "goals": []
+      }
     },
     {
       "name": "11th Division",
-      "general": {"name": "Eino Koskimies", "leads": "11th Division", "skill": 0.7},
-      "regiments": ["Infantry Regiment 31", "Infantry Regiment 32", "Infantry Regiment 33"],
+      "general": {
+        "name": "Eino Koskimies",
+        "leads": "11th Division",
+        "skill": 0.7
+      },
+      "regiments": [
+        "Infantry Regiment 31",
+        "Infantry Regiment 32",
+        "Infantry Regiment 33"
+      ],
       "battalions": 9,
-      "above": [{"name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Harald Öhquist",
+          "leads": "II Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 330,
       "headquarters": [63800, 70900],
-      "main_line": {"trenches": [{"trench": "Oinala"}, {"trench": "Lakes"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Oinala"
+          },
+          {
+            "trench": "Lakes"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 13,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Hartonen", "place": [90900, 29300], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kekrola", "place": [87800, 34300], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kivennapa", "place": [77800, 33800], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Ahijärvi", "place": [79300, 38200], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kaukolempiälä", "place": [67500, 38900], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Parkkila", "place": [63100, 51200], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Muolaa", "place": [67200, 56300], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Peippola", "place": [65200, 63200], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Äyräpää station", "place": [67100, 73100], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Ristseppälä station", "place": [56400, 71200], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Vuosalmi", "place": [68200, 75600], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Pavunkylä", "place": [-47081, 90790], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Sulento", "place": [-90278, 83034], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kaukalampi", "place": [-159953, 80039], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kaarela", "place": [-191167, 31100], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Hartonen",
+          "place": [90900, 29300],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kekrola",
+          "place": [87800, 34300],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kivennapa",
+          "place": [77800, 33800],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Ahijärvi",
+          "place": [79300, 38200],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kaukolempiälä",
+          "place": [67500, 38900],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Parkkila",
+          "place": [63100, 51200],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Muolaa",
+          "place": [67200, 56300],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Peippola",
+          "place": [65200, 63200],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Äyräpää station",
+          "place": [67100, 73100],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Ristseppälä station",
+          "place": [56400, 71200],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vuosalmi",
+          "place": [68200, 75600],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pavunkylä",
+          "place": [-47081, 90790],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Sulento",
+          "place": [-90278, 83034],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kaukalampi",
+          "place": [-159953, 80039],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kaarela",
+          "place": [-191167, 31100],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "The road to Hartonen",
+          "place": [96500, 28500],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Soviets"
+        }
       ],
       "covering": {
         "name": "Group Lipola",
         "companies": 9,
-        "lines": [[[91500, 37500], [93500, 45500]], [[86000, 42500], [88500, 49500]], [[78500, 47500], [82500, 55500]]],
-        "home": [[67000, 62000], [72800, 66300]]
+        "lines": [
+          [
+            [91500, 37500],
+            [93500, 45500]
+          ],
+          [
+            [86000, 42500],
+            [88500, 49500]
+          ],
+          [
+            [78500, 47500],
+            [82500, 55500]
+          ]
+        ],
+        "home": [
+          [67000, 62000],
+          [72800, 66300]
+        ]
       },
       "further_back": [
         {
           "line": "Intermediate",
           "rear": 345,
           "headquarters": [63800, 75000],
-          "trenches": [{"trench": "Salmenkaita"}],
-          "majors": ["Äyräpää station", "Ristseppälä station"]
+          "trenches": [
+            {
+              "trench": "Salmenkaita"
+            }
+          ],
+          "majors": [
+            "Äyräpää station",
+            "Ristseppälä station"
+          ]
         },
-        {"line": "Rear", "rear": 30, "headquarters": [68200, 77000], "trenches": [{"trench": "Ayrapaa"}], "majors": ["Äyräpää station", "Vuosalmi"]},
         {
-          "line": {"Behind": 0},
+          "line": "Rear",
+          "rear": 30,
+          "headquarters": [68200, 77000],
+          "trenches": [
+            {
+              "trench": "Ayrapaa"
+            }
+          ],
+          "majors": [
+            "Äyräpää station",
+            "Vuosalmi"
+          ]
+        },
+        {
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-47699, 89449],
-          "corners": [[-41621, 85725], [-42000, 88000], [-41805, 92098]],
-          "majors": ["Pavunkylä"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-41621, 85725],
+            [-42000, 88000],
+            [-41805, 92098]
+          ],
+          "majors": [
+            "Pavunkylä"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-94474, 83292],
-          "corners": [[-87839, 79839], [-87800, 80000], [-87966, 86630]],
-          "majors": ["Sulento"],
-          "bases": [[-56001, 75050]]
+          "corners": [
+            [-87839, 79839],
+            [-87800, 80000],
+            [-87966, 86630]
+          ],
+          "majors": [
+            "Sulento"
+          ],
+          "bases": [
+            [-56001, 75050]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-161546, 79205],
-          "corners": [[-155593, 76138], [-155500, 78000], [-155014, 82862]],
-          "majors": ["Kaukalampi"],
-          "bases": [[-116077, 68925]]
+          "corners": [
+            [-155593, 76138],
+            [-155500, 78000],
+            [-155014, 82862]
+          ],
+          "majors": [
+            "Kaukalampi"
+          ],
+          "bases": [
+            [-116077, 68925]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 162,
           "headquarters": [-190651, 29853],
-          "trenches": [{"trench": "Helsinki 6"}],
-          "majors": ["Kaarela"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 6"
+            }
+          ],
+          "majors": [
+            "Kaarela"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
       "soviets": {
-        "commander": {"name": "Filipp Starikov", "leads": "19th Rifle Corps", "skill": 0.55},
+        "commander": {
+          "name": "Filipp Starikov",
+          "leads": "19th Rifle Corps",
+          "skill": 0.55
+        },
         "divisions": [
-          {"name": "Pyotr Veshchev", "leads": "24th Rifle Division", "skill": 0.4},
-          {"name": "Vladimir Kirpichnikov", "leads": "43rd Rifle Division", "skill": 0.55},
-          {"name": "Panteleimon Zaitsev", "leads": "90th Rifle Division", "skill": 0.4}
+          {
+            "name": "Pyotr Veshchev",
+            "leads": "24th Rifle Division",
+            "skill": 0.4
+          },
+          {
+            "name": "Vladimir Kirpichnikov",
+            "leads": "43rd Rifle Division",
+            "skill": 0.55
+          },
+          {
+            "name": "Panteleimon Zaitsev",
+            "leads": "90th Rifle Division",
+            "skill": 0.4
+          }
         ],
         "men": 15567,
         "tanks": 105,
-        "bases": [[96500, 28500]],
+        "bases": [
+          [96500, 28500]
+        ],
         "shells_a_day": 1500,
-        "goals": [[23800, 73300], [-187947, 22446]]
+        "goals": [
+          [23800, 73300],
+          [-187947, 22446]
+        ]
       }
     },
     {
       "name": "8th Division",
-      "general": {"name": "Claës Winell", "leads": "8th Division", "skill": 0.7},
-      "regiments": ["Infantry Regiment 23", "Infantry Regiment 24", "Infantry Regiment 26"],
+      "general": {
+        "name": "Claës Winell",
+        "leads": "8th Division",
+        "skill": 0.7
+      },
+      "regiments": [
+        "Infantry Regiment 23",
+        "Infantry Regiment 24",
+        "Infantry Regiment 26"
+      ],
       "battalions": 9,
-      "above": [{"name": "Erik Heinrichs", "leads": "III Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Erik Heinrichs",
+          "leads": "III Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 0,
       "headquarters": [96200, 74400],
-      "main_line": {"trenches": [{"trench": "Vuoksi"}, {"trench": "Suvanto", "to_east": 103000}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Vuoksi"
+          },
+          {
+            "trench": "Suvanto",
+            "to_east": 103000
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 12,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Lipola", "place": [93100, 48600], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Raasuli", "place": [104400, 48700], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Valkjärvi", "place": [85000, 58400], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Nurmijärvi", "place": [93800, 62100], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Pasuri", "place": [80800, 65500], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Petäjärvi", "place": [101000, 66000], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Vuoksela", "place": [78800, 74000], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Haitermaa", "place": [96200, 74400], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "The railway north of Kiviniemi", "place": [98000, 77500], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Inginmaa", "place": [-98311, 93830], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Keituri", "place": [-156577, 95421], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Leppävaara", "place": [-195125, 28452], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Lipola",
+          "place": [93100, 48600],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Raasuli",
+          "place": [104400, 48700],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Valkjärvi",
+          "place": [85000, 58400],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Nurmijärvi",
+          "place": [93800, 62100],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pasuri",
+          "place": [80800, 65500],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Petäjärvi",
+          "place": [101000, 66000],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Vuoksela",
+          "place": [78800, 74000],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Haitermaa",
+          "place": [96200, 74400],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "The railway north of Kiviniemi",
+          "place": [98000, 77500],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Inginmaa",
+          "place": [-98311, 93830],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Keituri",
+          "place": [-156577, 95421],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Leppävaara",
+          "place": [-195125, 28452],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "The road to Lipola",
+          "place": [101500, 42500],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Soviets"
+        }
       ],
       "covering": {
         "name": "Group Rautu",
         "companies": 9,
-        "lines": [[[98500, 51000], [104500, 50500]], [[96500, 57000], [106500, 57500]], [[93500, 64500], [102000, 66500]]],
-        "home": [[90000, 73500], [98500, 75500]]
+        "lines": [
+          [
+            [98500, 51000],
+            [104500, 50500]
+          ],
+          [
+            [96500, 57000],
+            [106500, 57500]
+          ],
+          [
+            [93500, 64500],
+            [102000, 66500]
+          ]
+        ],
+        "home": [
+          [90000, 73500],
+          [98500, 75500]
+        ]
       },
       "further_back": [
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-99998, 92702],
-          "corners": [[-92462, 91089], [-94500, 92500], [-95122, 96773]],
-          "majors": ["Inginmaa"],
-          "bases": [[-54823, 96950]]
+          "corners": [
+            [-92462, 91089],
+            [-94500, 92500],
+            [-95122, 96773]
+          ],
+          "majors": [
+            "Inginmaa"
+          ],
+          "bases": [
+            [-54823, 96950]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-160921, 92937],
-          "corners": [[-154599, 89583], [-155000, 96000], [-155045, 96318]],
-          "majors": ["Keituri"],
-          "bases": [[-111484, 95020]]
+          "corners": [
+            [-154599, 89583],
+            [-155000, 96000],
+            [-155045, 96318]
+          ],
+          "majors": [
+            "Keituri"
+          ],
+          "bases": [
+            [-111484, 95020]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 119,
           "headquarters": [-194316, 27161],
-          "trenches": [{"trench": "Helsinki 8"}],
-          "majors": ["Leppävaara"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 8"
+            }
+          ],
+          "majors": [
+            "Leppävaara"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
       "soviets": {
-        "commander": {"name": "Pyotr Pshennikov", "leads": "142nd Rifle Division", "skill": 0.7},
+        "commander": {
+          "name": "Pyotr Pshennikov",
+          "leads": "142nd Rifle Division",
+          "skill": 0.7
+        },
         "divisions": [],
         "men": 7002,
         "tanks": 469,
-        "bases": [[101500, 42500]],
+        "bases": [
+          [101500, 42500]
+        ],
         "shells_a_day": 500,
-        "goals": [[23800, 73300], [-187947, 22446]]
+        "goals": [
+          [23800, 73300],
+          [-187947, 22446]
+        ]
       }
     },
     {
       "name": "10th Division",
-      "general": {"name": "Viljo Kauppila", "leads": "10th Division", "skill": 0.55},
-      "regiments": ["Infantry Regiment 28", "Infantry Regiment 29", "Infantry Regiment 30"],
+      "general": {
+        "name": "Viljo Kauppila",
+        "leads": "10th Division",
+        "skill": 0.55
+      },
+      "regiments": [
+        "Infantry Regiment 28",
+        "Infantry Regiment 29",
+        "Infantry Regiment 30"
+      ],
       "battalions": 9,
-      "above": [{"name": "Erik Heinrichs", "leads": "III Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Erik Heinrichs",
+          "leads": "III Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 345,
       "headquarters": [110200, 68600],
-      "main_line": {"trenches": [{"trench": "Suvanto", "from_east": 103000}, {"trench": "Taipale"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Suvanto",
+            "from_east": 103000
+          },
+          {
+            "trench": "Taipale"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 13,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Huhti", "place": [113300, 46600], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Korlee", "place": [120000, 48600], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Palkeala", "place": [114200, 52700], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Rautu", "place": [107000, 57000], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Metsäpirtti", "place": [120800, 56500], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Terenttilä", "place": [117300, 64300], "feature": "Village", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Kaarnajoki", "place": [115400, 66800], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Volossula", "place": [112400, 66500], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Sakkola", "place": [103000, 73000], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Peräsaari", "place": [-96439, 103217], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Nummenkulma", "place": [-161841, 98789], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Pohjois-Tapiola", "place": [-196298, 25069], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Huhti",
+          "place": [113300, 46600],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Korlee",
+          "place": [120000, 48600],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Palkeala",
+          "place": [114200, 52700],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Rautu",
+          "place": [107000, 57000],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Metsäpirtti",
+          "place": [120800, 56500],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Terenttilä",
+          "place": [117300, 64300],
+          "feature": "Village",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kaarnajoki",
+          "place": [115400, 66800],
+          "feature": "Crossroads",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Volossula",
+          "place": [112400, 66500],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Sakkola",
+          "place": [103000, 73000],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Peräsaari",
+          "place": [-96439, 103217],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Nummenkulma",
+          "place": [-161841, 98789],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pohjois-Tapiola",
+          "place": [-196298, 25069],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "The road to Metsäpirtti",
+          "place": [120000, 41500],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Soviets"
+        }
       ],
       "covering": {
         "name": "Group Metsäpirtti",
         "companies": 3,
-        "lines": [[[114000, 47000], [121500, 49500]], [[114500, 53000], [122000, 55500]]],
-        "home": [[112000, 67500], [114500, 67500]]
+        "lines": [
+          [
+            [114000, 47000],
+            [121500, 49500]
+          ],
+          [
+            [114500, 53000],
+            [122000, 55500]
+          ]
+        ],
+        "home": [
+          [112000, 67500],
+          [114500, 67500]
+        ]
       },
       "further_back": [
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-101170, 98600],
-          "corners": [[-95122, 96773], [-95300, 98000], [-94500, 103500]],
-          "majors": ["Peräsaari"],
-          "bases": [[-54823, 96950]]
+          "corners": [
+            [-95122, 96773],
+            [-95300, 98000],
+            [-94500, 103500]
+          ],
+          "majors": [
+            "Peräsaari"
+          ],
+          "bases": [
+            [-54823, 96950]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-161549, 99640],
-          "corners": [[-155045, 96318], [-156000, 103000]],
-          "majors": ["Nummenkulma"],
-          "bases": [[-111484, 95020]]
+          "corners": [
+            [-155045, 96318],
+            [-156000, 103000]
+          ],
+          "majors": [
+            "Nummenkulma"
+          ],
+          "bases": [
+            [-111484, 95020]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 98,
           "headquarters": [-194813, 24304],
-          "trenches": [{"trench": "Helsinki 9"}],
-          "majors": ["Pohjois-Tapiola"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 9"
+            }
+          ],
+          "majors": [
+            "Pohjois-Tapiola"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
       "soviets": {
-        "commander": {"name": "Pavel Vorobyev", "leads": "49th Rifle Division", "skill": 0.55},
-        "divisions": [{"name": "Sergei Knyazkov", "leads": "150th Rifle Division", "skill": 0.55}],
+        "commander": {
+          "name": "Pavel Vorobyev",
+          "leads": "49th Rifle Division",
+          "skill": 0.55
+        },
+        "divisions": [
+          {
+            "name": "Sergei Knyazkov",
+            "leads": "150th Rifle Division",
+            "skill": 0.55
+          }
+        ],
         "men": 11315,
         "tanks": 70,
-        "bases": [[120000, 41500]],
+        "bases": [
+          [120000, 41500]
+        ],
         "shells_a_day": 1000,
-        "goals": [[23800, 73300], [-187947, 22446]]
+        "goals": [
+          [23800, 73300],
+          [-187947, 22446]
+        ]
       }
     }
   ],
   "later": [
     {
       "name": "6th Division",
-      "arrives": {"from": "1939-12-19", "at": [23800, 73300]},
-      "general": {"name": "Paavo Paalu", "leads": "6th Division", "skill": 0.55},
-      "regiments": ["Infantry Regiment 17", "Infantry Regiment 18", "Infantry Regiment 22"],
+      "arrives": {
+        "from": "1939-12-19",
+        "at": [23800, 73300]
+      },
+      "general": {
+        "name": "Paavo Paalu",
+        "leads": "6th Division",
+        "skill": 0.55
+      },
+      "regiments": [
+        "Infantry Regiment 17",
+        "Infantry Regiment 18",
+        "Infantry Regiment 22"
+      ],
       "battalions": 9,
-      "above": [{"name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Harald Öhquist",
+          "leads": "II Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 350,
       "headquarters": [37000, 68500],
       "begins_in": "Intermediate",
-      "main_line": {"trenches": [{"trench": "Naykkijarvi"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Naykkijarvi"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 12,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Ylä-Sommee", "place": [26900, 62300], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Huumola", "place": [33100, 58100], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kämärän kylä", "place": [43600, 66800], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Säkkijärvi", "place": [-15225, 77099], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Elimäki", "place": [-102165, 79008], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kerava", "place": [-177875, 47781], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Korvenmäki", "place": [-39600, 70725], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Koskisto", "place": [-100331, 68187], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Silakanoja", "place": [-157317, 60270], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Tapanila", "place": [-183144, 33090], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Ylä-Sommee",
+          "place": [26900, 62300],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Huumola",
+          "place": [33100, 58100],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kämärän kylä",
+          "place": [43600, 66800],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Säkkijärvi",
+          "place": [-15225, 77099],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Elimäki",
+          "place": [-102165, 79008],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kerava",
+          "place": [-177875, 47781],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Korvenmäki",
+          "place": [-39600, 70725],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Koskisto",
+          "place": [-100331, 68187],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Silakanoja",
+          "place": [-157317, 60270],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Tapanila",
+          "place": [-183144, 33090],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        }
       ],
       "further_back": [
         {
           "line": "Rear",
           "rear": 340,
           "headquarters": [30000, 76000],
-          "trenches": [{"trench": "Viipuri"}, {"trench": "Tali"}],
-          "majors": ["Kämärän kylä"]
+          "trenches": [
+            {
+              "trench": "Viipuri"
+            },
+            {
+              "trench": "Tali"
+            }
+          ],
+          "majors": [
+            "Kämärän kylä"
+          ]
         },
         {
-          "line": {"Behind": 0},
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-42342, 70673],
-          "corners": [[-36883, 67556], [-36500, 71000], [-37817, 73633]],
-          "majors": ["Korvenmäki"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-36883, 67556],
+            [-36500, 71000],
+            [-37817, 73633]
+          ],
+          "majors": [
+            "Korvenmäki"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-103846, 67462],
-          "corners": [[-101073, 67062], [-94517, 68858]],
-          "majors": ["Koskisto"],
-          "bases": [[-62227, 60236]]
+          "corners": [
+            [-101073, 67062],
+            [-94517, 68858]
+          ],
+          "majors": [
+            "Koskisto"
+          ],
+          "bases": [
+            [-62227, 60236]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-159913, 59531],
-          "corners": [[-153538, 56152], [-154000, 58000], [-154950, 62752]],
-          "majors": ["Silakanoja"],
-          "bases": [[-116077, 68925]]
+          "corners": [
+            [-153538, 56152],
+            [-154000, 58000],
+            [-154950, 62752]
+          ],
+          "majors": [
+            "Silakanoja"
+          ],
+          "bases": [
+            [-116077, 68925]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 213,
           "headquarters": [-183357, 31446],
-          "trenches": [{"trench": "Helsinki 3"}],
-          "majors": ["Tapanila"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 3"
+            }
+          ],
+          "majors": [
+            "Tapanila"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
-      "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0, "goals": []}
+      "soviets": {
+        "commander": null,
+        "divisions": [],
+        "men": 0,
+        "tanks": 0,
+        "bases": [
+          [88500, 19000]
+        ],
+        "shells_a_day": 0,
+        "goals": []
+      }
     },
     {
       "name": "21st Division",
-      "arrives": {"from": "1940-01-19", "at": [53000, 80800]},
-      "general": {"name": "Niilo Hersalo", "leads": "21st Division", "skill": 0.4},
-      "regiments": ["Infantry Regiment 61", "Infantry Regiment 62", "Infantry Regiment 63"],
+      "arrives": {
+        "from": "1940-01-19",
+        "at": [53000, 80800]
+      },
+      "general": {
+        "name": "Niilo Hersalo",
+        "leads": "21st Division",
+        "skill": 0.4
+      },
+      "regiments": [
+        "Infantry Regiment 61",
+        "Infantry Regiment 62",
+        "Infantry Regiment 63"
+      ],
       "battalions": 9,
-      "above": [{"name": "Erik Heinrichs", "leads": "III Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Erik Heinrichs",
+          "leads": "III Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 30,
       "headquarters": [68200, 79500],
       "begins_in": "Rear",
-      "main_line": {"trenches": [{"trench": "Ayrapaa"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Ayrapaa"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 0,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Paakkola", "place": [63800, 77000], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Uusi-Heimala", "place": [-48001, 94146], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Metsäkulma", "place": [-92901, 88795], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Levanto", "place": [-157041, 86343], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Konala", "place": [-193185, 30493], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Paakkola",
+          "place": [63800, 77000],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Uusi-Heimala",
+          "place": [-48001, 94146],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Metsäkulma",
+          "place": [-92901, 88795],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Levanto",
+          "place": [-157041, 86343],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Konala",
+          "place": [-193185, 30493],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        }
       ],
       "further_back": [
         {
-          "line": {"Behind": 0},
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-47328, 96119],
-          "corners": [[-41805, 92098], [-41500, 98500]],
-          "majors": ["Uusi-Heimala"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-41805, 92098],
+            [-41500, 98500]
+          ],
+          "majors": [
+            "Uusi-Heimala"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-96217, 89765],
-          "corners": [[-87966, 86630], [-88000, 88000], [-92462, 91089]],
-          "majors": ["Metsäkulma"],
-          "bases": [[-54823, 96950]]
+          "corners": [
+            [-87966, 86630],
+            [-88000, 88000],
+            [-92462, 91089]
+          ],
+          "majors": [
+            "Metsäkulma"
+          ],
+          "bases": [
+            [-54823, 96950]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-160833, 86190],
-          "corners": [[-155014, 82862], [-154500, 88000], [-154599, 89583]],
-          "majors": ["Levanto"],
-          "bases": [[-116077, 68925]]
+          "corners": [
+            [-155014, 82862],
+            [-154500, 88000],
+            [-154599, 89583]
+          ],
+          "majors": [
+            "Levanto"
+          ],
+          "bases": [
+            [-116077, 68925]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 141,
           "headquarters": [-192485, 28386],
-          "trenches": [{"trench": "Helsinki 7"}],
-          "majors": ["Konala"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 7"
+            }
+          ],
+          "majors": [
+            "Konala"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
-      "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0, "goals": []}
+      "soviets": {
+        "commander": null,
+        "divisions": [],
+        "men": 0,
+        "tanks": 0,
+        "bases": [
+          [88500, 19000]
+        ],
+        "shells_a_day": 0,
+        "goals": []
+      }
     },
     {
       "name": "23rd Division",
-      "arrives": {"from": "1940-02-07", "at": [26600, 75200]},
-      "general": {"name": "Gunnar Heinrichs", "leads": "23rd Division", "skill": 0.55},
-      "regiments": ["Infantry Regiment 67", "Infantry Regiment 68", "Infantry Regiment 69"],
+      "arrives": {
+        "from": "1940-02-07",
+        "at": [26600, 75200]
+      },
+      "general": {
+        "name": "Gunnar Heinrichs",
+        "leads": "23rd Division",
+        "skill": 0.55
+      },
+      "regiments": [
+        "Infantry Regiment 67",
+        "Infantry Regiment 68",
+        "Infantry Regiment 69"
+      ],
       "battalions": 9,
-      "above": [{"name": "Harald Öhquist", "leads": "II Corps", "skill": 0.4}, {"name": "Hugo Österman", "leads": "Army of the Isthmus", "skill": 0.7}],
+      "above": [
+        {
+          "name": "Harald Öhquist",
+          "leads": "II Corps",
+          "skill": 0.4
+        },
+        {
+          "name": "Hugo Österman",
+          "leads": "Army of the Isthmus",
+          "skill": 0.7
+        }
+      ],
       "rear": 345,
       "headquarters": [34500, 79000],
       "begins_in": "Rear",
-      "main_line": {"trenches": [{"trench": "Tali"}]},
+      "main_line": {
+        "trenches": [
+          {
+            "trench": "Tali"
+          }
+        ]
+      },
       "second_line": [],
       "tank_guns": 0,
       "shells_a_day": 1200,
       "points": [
-        {"name": "Tammisuo station", "place": [26600, 75200], "feature": "Supplies", "is_major": true, "belongs_to": "Finns"},
-        {"name": "Miehikkälä", "place": [-33886, 70622], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Inkeroinen", "place": [-80781, 74745], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Lapinjärvi", "place": [-116077, 68925], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Sipoo", "place": [-168809, 44259], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Haavisto", "place": [-41116, 61048], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kuninkaankylä", "place": [-102702, 64011], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Pohjakka", "place": [-153928, 52268], "feature": "Village", "is_major": false, "belongs_to": "Finns"},
-        {"name": "Kontula", "place": [-180175, 29337], "feature": "Village", "is_major": false, "belongs_to": "Finns"}
+        {
+          "name": "Tammisuo station",
+          "place": [26600, 75200],
+          "feature": "Supplies",
+          "is_major": true,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Miehikkälä",
+          "place": [-33886, 70622],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Inkeroinen",
+          "place": [-80781, 74745],
+          "feature": "Supplies",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Lapinjärvi",
+          "place": [-116077, 68925],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Sipoo",
+          "place": [-168809, 44259],
+          "feature": "Crossroads",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Haavisto",
+          "place": [-41116, 61048],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kuninkaankylä",
+          "place": [-102702, 64011],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Pohjakka",
+          "place": [-153928, 52268],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        },
+        {
+          "name": "Kontula",
+          "place": [-180175, 29337],
+          "feature": "Village",
+          "is_major": false,
+          "belongs_to": "Finns"
+        }
       ],
       "further_back": [
         {
-          "line": {"Behind": 0},
+          "line": {
+            "Behind": 0
+          },
           "rear": 275,
           "headquarters": [-43732, 64432],
-          "corners": [[-37704, 61207], [-37500, 62000], [-36883, 67556]],
-          "majors": ["Haavisto"],
-          "bases": [[-15225, 77099]]
+          "corners": [
+            [-37704, 61207],
+            [-37500, 62000],
+            [-36883, 67556]
+          ],
+          "majors": [
+            "Haavisto"
+          ],
+          "bases": [
+            [-15225, 77099]
+          ]
         },
         {
-          "line": {"Behind": 1},
+          "line": {
+            "Behind": 1
+          },
           "rear": 270,
           "headquarters": [-107568, 64014],
-          "corners": [[-101953, 60471], [-101300, 67000], [-101073, 67062]],
-          "majors": ["Kuninkaankylä"],
-          "bases": [[-62227, 60236]]
+          "corners": [
+            [-101953, 60471],
+            [-101300, 67000],
+            [-101073, 67062]
+          ],
+          "majors": [
+            "Kuninkaankylä"
+          ],
+          "bases": [
+            [-62227, 60236]
+          ]
         },
         {
-          "line": {"Behind": 2},
+          "line": {
+            "Behind": 2
+          },
           "rear": 270,
           "headquarters": [-158664, 52953],
-          "corners": [[-151914, 49600], [-152000, 50000], [-153538, 56152]],
-          "majors": ["Pohjakka"],
-          "bases": [[-115479, 50141]]
+          "corners": [
+            [-151914, 49600],
+            [-152000, 50000],
+            [-153538, 56152]
+          ],
+          "majors": [
+            "Pohjakka"
+          ],
+          "bases": [
+            [-115479, 50141]
+          ]
         },
         {
-          "line": {"Behind": 3},
+          "line": {
+            "Behind": 3
+          },
           "rear": 229,
           "headquarters": [-181781, 29519],
-          "trenches": [{"trench": "Helsinki 2"}],
-          "majors": ["Kontula"],
-          "bases": [[-168809, 44259]]
+          "trenches": [
+            {
+              "trench": "Helsinki 2"
+            }
+          ],
+          "majors": [
+            "Kontula"
+          ],
+          "bases": [
+            [-168809, 44259]
+          ]
         }
       ],
-      "soviets": {"commander": null, "divisions": [], "men": 0, "tanks": 0, "bases": [[88500, 19000]], "shells_a_day": 0, "goals": []}
+      "soviets": {
+        "commander": null,
+        "divisions": [],
+        "men": 0,
+        "tanks": 0,
+        "bases": [
+          [88500, 19000]
+        ],
+        "shells_a_day": 0,
+        "goals": []
+      }
     }
   ]
 }

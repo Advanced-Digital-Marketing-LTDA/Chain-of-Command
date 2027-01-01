@@ -276,6 +276,14 @@ def once(lines):
     return kept
 
 
+def paved(ways, roads):
+    """The numbers of the roads that are main roads today."""
+    main = [w["line"] for w in ways if w["what"] == "road" and w["kind"] in ("trunk", "primary")]
+    along = lambda l, step: np.concatenate([np.linspace(a, b, max(int(np.hypot(b[0] - a[0], b[1] - a[1]) / step), 2)) for a, b in zip(l, l[1:])])
+    tree = cKDTree(np.concatenate([along(l, 10) for l in main if len(l) > 1]))
+    return [i for i, l in enumerate(roads) if (tree.query(along(l, 20))[0] < 12).mean() > 0.95]
+
+
 def main(name):
     sheet = SHEETS[name]
     ways, places = extracts(sheet)
@@ -290,12 +298,13 @@ def main(name):
         its = [thinned(l, metres) for l in its]
         its = [l for l in its if len(l) > 1 and l[0] != l[-1]]
         lines[what + "s"] = once(its) if what == "railway" and its else its
+    lines["paved"] = paved(ways, lines["roads"])
     lines["houses"] = houses(sheet, out, places, lines["roads"] + lines["railways"])
     built = np.zeros(out.shape, np.uint8)
     for x, y in lines["houses"]:
         cv2.circle(built, (int((x - sheet.east) // PIXEL), int((y - sheet.north) // PIXEL)), 1, 1, -1)
     out[(built > 0) & (out != ICE) & (out != SWAMP)] = VILLAGE
-    print(name, {k: (len(v), sum(map(len, v)) if k != "houses" else 0) for k, v in lines.items()})
+    print(name, {k: (len(v), sum(map(len, v)) if k not in ("houses", "paved") else 0) for k, v in lines.items()})
     print(name, "covers", (np.bincount(out.ravel(), minlength=5) / out.size).round(3))
     side = BLOCK // PIXEL
     blocks(OUT / f"{name}.covers.bin", [out[y : y + side, x : x + side].tobytes() for y in range(0, out.shape[0], side) for x in range(0, out.shape[1], side)])

@@ -37,6 +37,7 @@ mod footwork;
 mod forts;
 mod front;
 mod front_line;
+mod gathering;
 mod general;
 mod grenades;
 mod ground;
@@ -59,6 +60,7 @@ mod own_men;
 mod patrol;
 mod people;
 mod platoon;
+mod pocket;
 mod points;
 mod railways;
 mod random;
@@ -125,7 +127,8 @@ pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
 pub use isthmus::{
-    Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
+    Airfield, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface,
+    Walk,
 };
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};

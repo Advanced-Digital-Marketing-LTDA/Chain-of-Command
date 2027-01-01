@@ -2082,7 +2082,7 @@ mod tests {
     /// The platoon by the main road, in the company in front of Summa.
     const PLATOON: (usize, usize) = (4, 0);
     use crate::platoon::Attackers;
-    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
     use crate::{Role, Water};
 
     #[test]
@@ -2106,10 +2106,13 @@ mod tests {
         /// Whoever leads the platoon.
         #[test]
         fn nobody_marches_on_over_ice_that_thaws(
-            at in on_the_water(), leads: bool, division in 0..Land::on_the_first_day().len(),
+            at in on_the_water(), leads: bool,
         ) {
+            let its = a_land_at(at).division();
+            let all = Land::on_the_first_day();
+            let division = all.iter().position(|it| it.division() == its).expect("it is there");
             let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
-            let mut front = Front::of_many(1, post, Land::on_the_first_day(), division);
+            let mut front = Front::of_many(1, post, all, division);
             let home = front.within(front.leader_at());
             (front.way, front.own_way) = (vec![at, home], vec![at, home]);
             let thick = Frozen::of([100.0; Water::ALL.len()]);

@@ -444,8 +444,10 @@ const INKS: Inks = Inks {
     waters: [[0.5, 0.0, 0.0]; 4],
     nothing: [0.0, 0.0, 0.0],
     road: [0.5, 0.0, 0.0],
+    paved_road: [0.5, 0.0, 0.0],
+    dark: [0.5, 0.0, 0.0],
+    light: [0.5, 0.0, 0.0],
     river: [0.5, 0.0, 0.0],
-    railway: [0.5, 0.0, 0.0],
     trench: [0.0, 1.0, 0.0],
     border: [0.0, 0.0, 1.0],
 };
@@ -655,7 +657,7 @@ proptest! {
             covers: std::array::from_fn(|index| [if index == kind { 1.0 } else { 0.0 }, 0.0, 0.0]),
             village: [if kind == 4 { 1.0 } else { 0.0 }, 0.0, 0.0],
             waters: [[if kind == 3 { 1.0 } else { 0.0 }, 0.0, 0.0]; 4],
-            nothing: lines, road: lines, river: lines, railway: lines, trench: lines, border: lines,
+            nothing: lines, road: lines, paved_road: lines, dark: lines, light: lines, river: lines, trench: lines, border: lines,
         };
         let sheet = sheet_around(at, metres as f32);
         let picture = isthmus().map(sheet, &inks);
@@ -716,6 +718,51 @@ proptest! {
         let picture = isthmus().map(sheet, &INKS);
         let pixel = &picture[(row * sheet.width + column) * 3..][..3];
         prop_assert!(pixel[1] > 200, "{pixel:?}");
+    }
+
+    /// Aircraft need dry and even ground.
+    #[test]
+    fn airfields_lie_on_dry_ground(which in 0..isthmus().airfields().len(), east in -200i32..200, north in -200i32..200) {
+        let field = Point::from(isthmus().airfields()[which].at);
+        prop_assert!(Isthmus::inside(field).distance(field) < 1.0);
+        let at = Point { east: field.east + east as f32, north: field.north + north as f32 };
+        prop_assert!(isthmus().mostly(at) != Ground::Ice);
+    }
+
+    /// From close up and from afar.
+    #[test]
+    fn the_map_tells_paved_roads_from_others(
+        which in any::<prop::sample::Index>(), place in any::<prop::sample::Index>(), is_paved in any::<bool>(),
+        region in 0..REGIONS.len(), metres in 2i32..120,
+    ) {
+        let inks = Inks {
+            road: [1.0, 0.0, 0.0],
+            paved_road: [0.0, 1.0, 0.0],
+            dark: [0.0; 3],
+            light: [0.0; 3],
+            trench: [0.0; 3],
+            border: [0.0; 3],
+            river: [0.0; 3],
+            covers: [[0.0; 3]; 3],
+            village: [0.0; 3],
+            waters: [[0.0; 3]; 4],
+            ..INKS
+        };
+        let here = isthmus();
+        let of_this_kind: Vec<_> = here.roads_in(region).iter().filter(|it| here.paved_roads_in(region).contains(it) == is_paved).collect();
+        let road = of_this_kind[which.index(of_this_kind.len())];
+        let at = road[place.index(road.len())];
+        let metres = metres as f32;
+        // Nothing else may be drawn on top of it.
+        let clear = 6.0 * metres;
+        let is_near = |lines: &[Vec<Point>]| lines.iter().any(|it| crate::terrain::is_near(it, at, clear));
+        prop_assume!(!is_near(here.railways_in(region)) && !is_near(here.region_of(region).trenches.all()) && !is_near(&[here.border(region)]));
+        prop_assume!(is_paved || !is_near(here.paved_roads_in(region)));
+        let sheet = sheet_around(at, metres);
+        let picture = here.map(sheet, &inks);
+        let middle = (sheet.height / 2 * sheet.width + sheet.width / 2) * 3;
+        let [red, green, _] = picture[middle..middle + 3] else { unreachable!() };
+        prop_assert!(if is_paved { green > red } else { red > green }, "{red} {green}");
     }
 
     #[test]

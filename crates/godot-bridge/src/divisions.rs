@@ -102,7 +102,7 @@ impl WarSession {
         self.session.take_in(whole(division), Seat::BranchGeneral);
     }
 
-    /// When the Soviets win the War if they keep all of Viipuri until then, in seconds from 1970. Nothing while
+    /// When the Soviets win the War if they keep all of Helsinki until then, in seconds from 1970. Nothing while
     /// they don't have all of it.
     #[func]
     fn viipuri_falls_at(&self) -> Variant {

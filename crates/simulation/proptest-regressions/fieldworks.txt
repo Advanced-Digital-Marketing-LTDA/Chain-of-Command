@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 414ae37101d08195c7128330c4d0f48de66d05ddc208885ce4088eb8ecbb1977 # shrinks to seed = 1274501253315265, part = Index(1741650920), left = 15, minutes = [true, true, false, true, false, true, true, false, true, true, true, true, false, false, true, false, false, true, true, true, false, true, false, true, true, true, true, true, false, false, true, false, true, false, true, true, false]
+cc 7193ab9a3dc1e8b7cc5103f479a06bfd21e658abb405aa667913d82528e5919e # shrinks to seed = 0, (land, place) = (Land(4th Division), Place { east: 75600, north: 17200 }), away = 0, men = 0, orders = 1
+cc 81bd0eaab4f89b83b51dcc63e44e073067a7942e11a664b489ae723570c78697 # shrinks to seed = 0, (land, place) = (Land(4th Division), Place { east: 16300, north: 34900 }), away = 1
+cc 296801b033302822be828b19edc5453cb195d987d9062548566d18e9bdd9d998 # shrinks to seed = 0, (land, place) = (Land(4th Division), Place { east: 75600, north: 17200 }), stayed = 0, away = 23

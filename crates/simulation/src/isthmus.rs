@@ -20,7 +20,7 @@ use serde::Deserialize;
 use crate::ground::LINE;
 use crate::land::{CELL, trees_where};
 use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
-use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
+use crate::{Ground, Land, Place, Point, SeededRandom, Side, Site, Strongpoint, Terrain, Tree};
 use lines::{Lines, Places};
 use packed::{Covers, Heights};
 use way::Ways;
@@ -83,6 +83,16 @@ struct ByHand {
     roads: Vec<Vec<Place>>,
     /// Water that is too narrow to be seen on the maps at this size, but that nobody wades through.
     straits: Vec<Vec<Place>>,
+    airfields: Vec<Airfield>,
+}
+
+/// Where aircraft start and land.
+#[derive(Debug, Deserialize)]
+pub struct Airfield {
+    pub name: String,
+    pub at: Place,
+    /// Whose it was on the first day.
+    pub side: Side,
 }
 
 /// The same for what lies beyond the Isthmus.
@@ -106,6 +116,9 @@ struct Known {
 #[derive(Debug, Default, Deserialize)]
 struct Traced {
     roads: Vec<Vec<Place>>,
+    /// The numbers of the roads that are paved.
+    #[serde(default)]
+    paved: Vec<usize>,
     railways: Vec<Vec<Place>>,
     rivers: Vec<Vec<Place>>,
     houses: Vec<Place>,
@@ -118,6 +131,8 @@ struct Region {
     covers: Covers,
     heights: Heights,
     roads: Lines,
+    /// Those of the roads that are paved.
+    paved: Vec<Vec<Point>>,
     railways: Lines,
     rivers: Lines,
     trenches: Lines,
@@ -269,6 +284,8 @@ impl Isthmus {
             let text = miniz_oxide::inflate::decompress_to_vec(packed);
             let more = serde_json::from_slice(&text.expect("the lines can be unpacked"));
             let more: Traced = more.expect("the lines can be read");
+            let before = traced.roads.len();
+            (traced.paved).extend(more.paved.iter().map(|road| before + road));
             traced.roads.extend(more.roads);
             traced.railways.extend(more.railways);
             traced.rivers.extend(more.rivers);
@@ -287,6 +304,9 @@ impl Isthmus {
             extent,
             covers: Covers::packed(extent),
             heights: Heights::packed(extent),
+            paved: (traced.paved.iter())
+                .map(|road| points(&traced.roads[*road]))
+                .collect(),
             roads: lines(traced.roads),
             railways: lines(traced.railways),
             rivers: lines(traced.rivers),
@@ -319,6 +339,15 @@ impl Isthmus {
     pub(crate) fn in_summa(&self, at: Point) -> Option<Point> {
         let (there, outside) = self.on_summas_map(at);
         (outside == 0.0).then_some(there)
+    }
+
+    pub fn airfields(&self) -> &[Airfield] {
+        &self.by_hand.airfields
+    }
+
+    /// The widest roads on the maps of the time in a region, which had a hard surface.
+    pub fn paved_roads_in(&self, region: usize) -> &[Vec<Point>] {
+        &self.region_of(region).paved
     }
 
     /// Every road in a region, from corner to corner.

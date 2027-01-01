@@ -324,6 +324,11 @@ pub enum What {
     IsToldTo(Effort),
     /// The commander has nothing left to take, and is told to go on to a place beyond the division.
     IsSentOn(Place),
+    /// No way leads back to the base of so many of their men any more, or one does again.
+    AreSurrounded(usize),
+    AreFreeAgain(usize),
+    /// So many who are surrounded fight their way back.
+    BreakOut(usize),
     /// So many who waited behind the front leave for another division, or come from one.
     SendsMenAway(usize),
     GetsMen(usize),
@@ -357,6 +362,8 @@ pub(crate) enum Thing {
     Weather,
     /// Why a division is pulled out.
     Relief,
+    /// What the Soviets who are surrounded have heard last about it.
+    Pocket,
     /// Why a village is burnt.
     Fire,
     /// What the generals above have ordered last.

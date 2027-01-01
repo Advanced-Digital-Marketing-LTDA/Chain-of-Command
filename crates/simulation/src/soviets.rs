@@ -66,6 +66,8 @@ pub struct Group {
     pub(crate) morale: Morale,
     /// What it has with it.
     pub(crate) stores: Stores,
+    /// Since when no way has led back to its base.
+    pub(crate) surrounded_since: Option<u64>,
     /// The places of those whom the player shot today, which nobody takes.
     pub(crate) gaps: Vec<usize>,
 }
@@ -116,6 +118,7 @@ impl Group {
             radio: GroupRadio::new(men),
             gunners: Gunners::trained(men),
             told: None,
+            surrounded_since: None,
             digging: Digging::DONE,
             gaps: Vec::new(),
             morale: Self::usual_morale(1.0),
@@ -155,7 +158,7 @@ impl Group {
     /// Whether it can be sent out now.
     pub(crate) fn sets_out(&self, now: u64) -> bool {
         let waits = matches!(self.doing, Doing::Waiting(until) if now >= until);
-        waits && self.is_there() && !self.fights
+        waits && self.is_there() && !self.fights && !self.is_surrounded()
     }
 
     /// Goes to the woods in front of the line.
@@ -187,6 +190,7 @@ impl Group {
             crosses_at: self.at,
             aim: Aim::directly(self.at.into()),
             told: None,
+            surrounded_since: None,
             ..self.clone()
         }
     }
@@ -255,7 +259,39 @@ impl Group {
             self.doing,
             Doing::Waiting(_) | Doing::Gathering(_) | Doing::Retreating
         );
-        waits && self.is_there() && !self.fights && !self.guards
+        waits && self.is_there() && !self.fights && !self.guards && !self.is_surrounded()
+    }
+
+    pub(crate) fn is_surrounded(&self) -> bool {
+        self.surrounded_since.is_some()
+    }
+
+    /// It is surrounded, and digs in where it is.
+    pub(crate) fn holds_out(&mut self, now: u64) {
+        self.surrounded_since = self.surrounded_since.or(Some(now));
+        self.aim = Aim::directly(self.at.into());
+        (self.gathers_at, self.crosses_at, self.told) = (self.at, self.at, None);
+        self.doing = Doing::Holding;
+        self.way.clear();
+    }
+
+    /// It fights its way back to its base. Tanks without fuel stay where they are.
+    pub(crate) fn breaks_out(&mut self, now: u64) {
+        if !self.stores.has_fuel() {
+            self.tanks = 0;
+        }
+        self.defends(self.land.base_near(self.at).into(), now);
+    }
+
+    /// A way leads to its base again, and its commander can send it out.
+    pub(crate) fn is_free_again(&mut self, now: u64) {
+        self.surrounded_since = None;
+        self.waits_until(now, false);
+    }
+
+    /// How much its men lack of all that lets them hold out, from 0 to 1.
+    pub(crate) fn is_in_need(&self) -> f32 {
+        1.0 - self.stores.comfort() * self.stores.firepower(self.men)
     }
 
     /// Whether its men rest, so that a Patrol can surprise them at night.
@@ -572,7 +608,7 @@ mod tests {
     use super::*;
     use crate::day::HOUR;
     use crate::supply::{Good, Goods};
-    use crate::terrain::tests::{aside, close_to, on_the_isthmus, on_the_water};
+    use crate::terrain::tests::{a_land_at, aside, close_to, on_the_isthmus, on_the_water};
     use crate::weather::tests::before_and_in_a_storm;
     use crate::{Ground, Ice, Water};
 
@@ -694,7 +730,7 @@ mod tests {
         fn deep_snow_hinders_tanks_less_than_men_and_little_snow_helps_them_less(
             seed: u64, at in on_the_isthmus(), hour in 0..100 * 24_u64, closes_in: bool,
         ) {
-            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
+            let land = a_land_at(at).in_the_winter_of(seed);
             let (now, weather) = (hour * HOUR, land.weather(at, hour * HOUR));
             let ahead = Point { north: at.north + 1_000.0, ..at };
             let goes = |men: usize, tanks: usize, faster: f32| {
@@ -724,7 +760,7 @@ mod tests {
         fn a_group_only_goes_over_ice_that_bears_all_of_it(
             seed: u64, at in on_the_water(), aside in aside(), tanks in 0..3_usize, day in 0..100_u64,
         ) {
-            let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
+            let land = a_land_at(at).in_the_winter_of(seed);
             let needs = if tanks > 0 { Ice::Tanks } else { Ice::Men };
             let shore = land.ground.shore(at, Frozen::OPEN);
             let mut group = Group::arriving(land, 50, tanks, shore);

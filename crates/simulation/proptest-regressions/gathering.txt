@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 80604d33424f31216d9fbec6786e0d5088171c5f0adbfd5837cadc5e4206d009 # shrinks to to = Point { east: -86001.0, north: 78200.0 }, companies = 1
+cc da35d4341cd17a0cd9c9ee188954cabe060ed7255f3e6ed54fee8e6fffde2281 # shrinks to at = Point { east: 15650.0, north: 24750.0 }, companies = 1
+cc 1c96925ebc507df4ba30fbdebff1e205f4ae0fcd1e0edbbc1b53cebc681678c4 # shrinks to seed = 0, at = Point { east: 15650.0, north: 24750.0 }, which = Index(0)
+cc c337c41076fdc7b5a294389b3bf1980786daf99ef6aaf962b622c87109769016 # shrinks to seed = 0, at = Point { east: 15650.0, north: 24750.0 }, task = 0x55d9e8920340, which = Index(0), platoon = 0, attacks = false

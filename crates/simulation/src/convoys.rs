@@ -14,7 +14,7 @@ use crate::trace::{EventId, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
 use crate::water::Frozen;
-use crate::{Feature, Ground, Place, Sector, SeededRandom, Side, StrategicPoint, UnitBattle};
+use crate::{Ground, Place, Sector, SeededRandom, Side, StrategicPoint, UnitBattle};
 
 /// What a truck of the time carries, in kg, and what a man weighs with everything he has on him.
 const CARRIES: f32 = 1_500.0;
@@ -34,6 +34,11 @@ const LOOKS_AGAIN_AFTER: u64 = HOUR;
 /// Trucks keep this far away from enemies that their Staff knows of, and from where others were lost for so
 /// long after they should have been back.
 const AVOIDS_WITHIN: f32 = 300.0;
+/// In the great forests north of Lake Ladoga Soviet trucks can't get around whoever stands on their road: they
+/// don't drive through woods or swamps this close to them, in metres. Only this far from either end of their way
+/// do they have tracks.
+const NO_WAY_AROUND: f32 = 2_000.0;
+const FROM_THE_ROAD: f32 = 1_500.0;
 const AVOIDS_FOR: u64 = DAY;
 /// Enemies this close can stop one, with this chance for every minute.
 const ATTACKED_WITHIN: f32 = 250.0;
@@ -354,7 +359,7 @@ impl Convoys {
     /// Everyone has what they need, and the depots have enough for a day, except shells.
     pub fn at_first(land: Land) -> Self {
         let companies = land.finns.companies.len();
-        let is_near = |it: &&StrategicPoint| is_a_depot(it) && !land.is_far_behind(it);
+        let is_near = |it: &&StrategicPoint| it.is_a_depot() && !land.is_far_behind(it);
         let depots: Vec<Depot> = land
             .points
             .iter()
@@ -425,6 +430,11 @@ impl Convoys {
         let waiting: usize = self.depots.iter().map(|it| it.men).sum();
         let finns = self.trucks.iter().filter(|it| it.side == Side::Finns);
         waiting + finns.map(|it| it.men).sum::<usize>()
+    }
+
+    pub(crate) fn places_held_by(&self, side: Side, holders: &Holders) -> Vec<Point> {
+        let held = self.held_by(side, holders).into_iter();
+        held.map(|depot| self.depots[depot].at).collect()
     }
 
     fn held_by(&self, side: Side, holders: &Holders) -> Vec<usize> {
@@ -587,10 +597,6 @@ impl Convoys {
     }
 }
 
-fn is_a_depot(point: &StrategicPoint) -> bool {
-    matches!(point.feature, Feature::Supplies | Feature::Road)
-}
-
 /// The part of this that fits on a truck.
 fn fits(goods: Goods, men: usize) -> (Goods, usize) {
     let part = (CARRIES / weight(goods, men)).min(1.0);
@@ -721,7 +727,7 @@ impl Sector {
             .filter(|it| it.is_looking())
             .map(|it| (Side::Finns, it.at()));
         let goes_for_supplies = |group: &&crate::Group| {
-            let mut points = self.land.points.iter().filter(|it| is_a_depot(it));
+            let mut points = self.land.points.iter().filter(|it| it.is_a_depot());
             points.any(|it| it.place == group.aim.target)
         };
         let groups = self.army.groups.iter();
@@ -917,7 +923,7 @@ impl Sector {
 
     /// The way to someone past every enemy that the Staff knows of, with the next point last. A truck
     /// stops as soon as it is close enough.
-    fn way_for_a_truck(&self, side: Side, from: Point, to: Point) -> Option<Vec<Point>> {
+    pub(crate) fn way_for_a_truck(&self, side: Side, from: Point, to: Point) -> Option<Vec<Point>> {
         let is_avoided = self.trucks_avoid(side, from, to);
         let ground = &self.land.ground;
         let way = ground.route_around(
@@ -942,7 +948,7 @@ impl Sector {
     }
 
     /// Whether there is such a way at all.
-    fn is_there_a_way_for_a_truck(&self, side: Side, from: Point, to: Point) -> bool {
+    pub(crate) fn is_there_a_way_for_a_truck(&self, side: Side, from: Point, to: Point) -> bool {
         let is_avoided = self.trucks_avoid(side, from, to);
         let ground = &self.land.ground;
         ground.is_there_a_way_around(
@@ -957,15 +963,23 @@ impl Sector {
     /// The places close to enemies, except around both ends of the way.
     fn trucks_avoid(&self, side: Side, from: Point, to: Point) -> impl Fn(Point) -> bool {
         let ground = &self.land.ground;
-        let enemies = ground.squares_near(&self.avoided_by(side), AVOIDS_WITHIN);
+        let all = self.avoided_by(side);
+        let enemies = ground.squares_near(&all, AVOIDS_WITHIN);
+        let keeps_to_the_road = side == Side::Soviets && self.land.is_without_a_front();
         move |at| {
-            let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
-            !is_an_end && ground.is_in_one_of(at, &enemies)
+            let is_within = |metres| at.distance(to) <= metres || at.distance(from) <= metres;
+            if !is_within(AVOIDS_WITHIN) && ground.is_in_one_of(at, &enemies) {
+                return true;
+            }
+            keeps_to_the_road
+                && matches!(ground.ground(at), Ground::Woods | Ground::Swamp)
+                && !is_within(FROM_THE_ROAD)
+                && all.iter().any(|it| it.is_within(NO_WAY_AROUND, at))
         }
     }
 
     /// Where the Staff of a side thinks that enemies are, also because trucks don't come back from there.
-    fn enemies_known_to(&self, side: Side) -> Vec<Point> {
+    pub(crate) fn enemies_known_to(&self, side: Side) -> Vec<Point> {
         let points = self.known_holders();
         let points = points.filter(|(point, holder)| point.belongs_to == side && *holder != side);
         let mut enemies: Vec<Point> = points.map(|(point, _)| point.place.into()).collect();
@@ -1448,7 +1462,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
     use crate::trace::What;
     use crate::water::tests::ever_more_frozen;
     use crate::weather::tests::before_and_in_a_storm;
@@ -1593,7 +1607,7 @@ mod tests {
             at in on_the_water(), which in any::<prop::sample::Index>(), goes: bool,
             (ice, before) in ever_more_frozen(),
         ) {
-            let mut sector = Sector::at(Land::on_the_first_day()[0], 1);
+            let mut sector = Sector::at(a_land_at(at), 1);
             let truck = which.index(sector.convoys.trucks.len());
             let truck = &mut sector.convoys.trucks[truck];
             (truck.at, truck.way) = (at, if goes { vec![at] } else { Vec::new() });
@@ -1945,7 +1959,7 @@ mod tests {
         // They hold a supply point of ours, as everybody has known since midnight.
         let held = sector
             .known_holders()
-            .filter(|(point, _)| is_a_depot(point));
+            .filter(|(point, _)| point.is_a_depot());
         let own: Vec<Point> = held
             .filter(|(point, _)| point.belongs_to == Side::Finns)
             .map(|(point, _)| point.place.into())

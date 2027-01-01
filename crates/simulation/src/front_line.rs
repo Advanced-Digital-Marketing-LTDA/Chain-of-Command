@@ -114,6 +114,12 @@ impl Land {
     }
 
     /// The nearest place that the Soviets come from.
+    /// Whether the divisions here stand far apart, each on its road through the woods, and no line goes from one
+    /// to the next. That is so everywhere north of Lake Ladoga.
+    pub(crate) fn is_without_a_front(self) -> bool {
+        self.ground.region.is_some_and(|region| region != 0)
+    }
+
     pub(crate) fn base_near(self, at: Point) -> Point {
         let bases = self.setting().soviets.bases.iter();
         let bases = bases.map(|base| Point::from(*base));

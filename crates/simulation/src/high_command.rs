@@ -565,8 +565,9 @@ mod tests {
 
     /// A division under one of two corps or straight under the army.
     fn a_situation() -> impl Strategy<Value = Situation> {
-        let lines = [Line::Ahead(1), Line::Main, Line::Intermediate, Line::Rear];
-        let its_lines = prop::sample::subsequence(lines.to_vec(), 1..=4);
+        let mut lines = vec![Line::Ahead(1), Line::Main, Line::Intermediate, Line::Rear];
+        lines.extend((0..3).map(Line::Behind));
+        let its_lines = prop::sample::subsequence(lines, 1..=7);
         (
             0..3_usize,
             its_lines,
@@ -574,7 +575,7 @@ mod tests {
             hundredths(0..400),
             0..5_u32,
             prop::option::of(a_place()),
-            a_place(),
+            prop_oneof![a_place(), in_the_north()],
         )
             .prop_map(
                 |(corps, lines, holds, pressure, breached_for, lost, middle)| {
@@ -661,7 +662,11 @@ mod tests {
                 let beside = all.iter().zip(&plans).filter(|(other, _)| other.is_beside(it));
                 let deepest = beside.map(|(other, (goal, _))| other.depth_after(*goal)).max();
                 let is_alone = |goal| deepest > Some(it.depth_after(goal) + 1);
-                let has_a_line_behind = it.holds + 1 < it.lines.len();
+                // It doesn't go further behind the others than one line.
+                let is_worth_it = |next: &Line| {
+                    it.is_broken() || deepest.is_some_and(|it_is| it.depth_after(Goal::Hold(*next)) <= it_is + 1)
+                };
+                let has_a_line_behind = it.lines.get(it.holds + 1).is_some_and(is_worth_it);
                 if ends > it.holds {
                     prop_assert_eq!(*reason == Reason::BrokenThrough, it.is_broken());
                     prop_assert!(it.is_broken() || is_alone(Goal::Hold(it.lines[it.holds])));
@@ -679,7 +684,8 @@ mod tests {
                     let helped = |other: &&Situation| {
                         other.lost.map(Goal::Attack) == Some(goal)
                             && other.pressure > it.pressure
-                            && other.middle.distance(it.middle) <= HELPS_WITHIN
+                            && (other.middle.distance(it.middle) <= HELPS_WITHIN
+                                || Extent::of(it.middle) != 0 && other.under[0] == it.under[0])
                     };
                     prop_assert!(all.iter().any(|other| helped(&other)));
                 }
@@ -726,6 +732,22 @@ mod tests {
     }
 
     proptest! {
+        /// They take one after the other, and then stay at the last.
+        #[test]
+        fn soviets_want_the_first_goal_that_is_not_taken(
+            goals in prop::collection::vec((a_place(), any::<bool>()), 0..5),
+        ) {
+            let all: Vec<Place> = goals.iter().map(|it| it.0).collect();
+            let is_taken = |place: Place| goals.iter().any(|it| it.0 == place && it.1);
+            let next = next_goal(&all, is_taken);
+            prop_assert_eq!(next.is_none(), all.is_empty());
+            if let Some(next) = next {
+                let before = all.iter().take_while(|it| **it != next);
+                prop_assert!(before.copied().all(is_taken));
+                prop_assert!(!is_taken(next) || Some(&next) == all.last() && all.iter().copied().all(is_taken));
+            }
+        }
+
         #[test]
         fn soviets_with_nothing_left_to_take_go_on_towards_their_goal(
             from in a_place(), goal in a_place(), held in prop::collection::vec(a_place(), 0..8),
@@ -743,6 +765,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn in_the_north() -> impl Strategy<Value = Place> {
+        a_place().prop_map(|at| Place {
+            north: at.north + 450_000,
+            ..at
+        })
     }
 
     fn a_place() -> impl Strategy<Value = Place> {

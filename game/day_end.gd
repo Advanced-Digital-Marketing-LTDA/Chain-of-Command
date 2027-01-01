@@ -27,7 +27,7 @@ const VICTORIES: Dictionary[String, String] = {
 	"wiped_out": "The other side has nobody left.",
 	"surrender": "The other side has surrendered.",
 	"called_off": "Five nights of attacks gained nothing, so the Soviets call the attack off.",
-	"city": "They have held all of Viipuri for 24 hours.",
+	"city": "They have held all of Helsinki for 24 hours.",
 	"freed": "No Soviets are left in Finland.",
 }
 const WAR_WINNERS: Dictionary[String, String] = {

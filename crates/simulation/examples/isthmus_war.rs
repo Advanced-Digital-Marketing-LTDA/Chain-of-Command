@@ -1,4 +1,4 @@
-//! Measures and shows the War on the whole Isthmus: `isthmus_war <days> [seed]`.
+//! Measures and shows the War on the whole border: `isthmus_war <days> [seed]`.
 //!
 //! `isthmus_war watch <days> [seed]` plays as many days at 960x with nobody at the controls, as on screen, and
 //! times every frame.
@@ -126,7 +126,7 @@ fn tells(sector: &Sector) -> String {
     let men: usize = sector.soviets().iter().map(|group| group.men()).sum();
     let finns: usize = sector.units().iter().map(|unit| unit.standing()).sum();
     format!(
-        "{} ({}, {:.0} %) at {}, told {:?}, Standing {}, Soviets {:?}: {finns} Finns left, {} lost, {} Soviets lost, {} tanks lost, {} companies cover, {} Soviets on the map, {:?}",
+        "{} ({}, {:.0} %) at {}, told {:?}, Standing {}, Soviets {:?}: {finns} Finns left, {} lost, {} Soviets lost, {} tanks lost, {} companies cover, {} Soviets on the map, {} surrounded, {:?}",
         sector.roll().name,
         sector.roll().general.name,
         sector.strength() * 100.0,
@@ -139,6 +139,7 @@ fn tells(sector: &Sector) -> String {
         sector.tanks_destroyed(),
         covering.count(),
         men,
+        sector.surrounded(),
         sector.supply_report().map(|it| (
             it.trucks,
             it.men_waiting,

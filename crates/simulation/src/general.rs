@@ -387,6 +387,7 @@ impl General {
         }
         if self.tactics.raids_at_night {
             self.raids(sector);
+            self.cuts_their_road(sector);
         }
     }
 
@@ -461,6 +462,32 @@ impl General {
             let task = Task::Patrol(place);
             sector.trace.acts_on(sector.trace.why(Thing::Day));
             sector.command(SectorCommand::Order { unit, task });
+        }
+    }
+
+    /// North of Lake Ladoga the enemy hangs on a single road. Companies that nobody needs elsewhere go around him
+    /// through the woods, and take the closest place on it that he isn't at.
+    fn cuts_their_road(&mut self, sector: &mut Sector) {
+        let now = sector.steps();
+        let lately = |seen: &&Sighting| seen.men > 0 && now < seen.seen_at + SEEN_LATELY;
+        let seen = self.seen.iter().filter(lately);
+        let seen: Vec<Point> = seen.map(|it| it.at.into()).collect();
+        let Some(place) = sector.place_to_cut_their_road(&seen) else {
+            return;
+        };
+        let units = (0..sector.units().len()).filter(|unit| self.can_help(sector, *unit));
+        let from = units.filter_map(|unit| {
+            let at = middle(&sector.units()[unit].believed_at(now))?;
+            Some((unit, distance(at, place)))
+        });
+        let mut free: Vec<(usize, f32)> = from.collect();
+        free.sort_by(|(_, a), (_, b)| a.total_cmp(b));
+        // The others may be needed at the front.
+        free.truncate(free.len().div_ceil(2));
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
+        for (unit, _) in free {
+            self.posts[unit] = Some(place);
+            self.send(sector, unit, Task::Attack(place));
         }
     }
 
