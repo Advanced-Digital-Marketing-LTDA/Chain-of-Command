@@ -683,7 +683,8 @@ impl Sector {
         let ground = &self.land.ground;
         for truck in &mut self.convoys.trucks {
             let mover = mover_of(truck.side);
-            if ground.has_thawed(&truck.way, mover, before, ice) {
+            let has_thawed = |way: &[Point]| ground.has_thawed(way, mover, before, ice);
+            if has_thawed(&truck.way) || has_thawed(&[truck.at]) {
                 truck.way = ground.way_ashore(truck.at, mover, ice);
             }
         }
@@ -1333,13 +1334,13 @@ mod tests {
         /// From firm ground it looks for another way.
         #[test]
         fn a_truck_leaves_ice_that_thaws(
-            at in on_the_water(), which in any::<prop::sample::Index>(),
+            at in on_the_water(), which in any::<prop::sample::Index>(), goes: bool,
             (ice, before) in ever_more_frozen(),
         ) {
             let mut sector = Sector::at(Land::isthmus()[0], 1);
             let truck = which.index(sector.convoys.trucks.len());
             let truck = &mut sector.convoys.trucks[truck];
-            (truck.at, truck.way) = (at, vec![at]);
+            (truck.at, truck.way) = (at, if goes { vec![at] } else { Vec::new() });
             let (mover, way) = (mover_of(truck.side), truck.way.clone());
             let thaws = bears_them(at, mover, before) && !bears_them(at, mover, ice);
             let number = which.index(sector.convoys.trucks.len());

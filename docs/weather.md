@@ -22,7 +22,7 @@ Every War has a winter of its own. Its random seed decides the weather of each d
 - **Sight:** snow, fog and darkness shorten how far everyone sees, on both sides, from a patrol to a tank gun. Nobody sees further than the air lets him.
 - **Snowstorm:** it snows, the wind blows at 10 m/s or more, and one sees 500 m at most. Soviets who attack stop where they are until it is over, also right in front of the Finns, and nobody sets out to attack. Trucks of both sides stand still. Whoever goes back goes on. Everyone else moves at 60% of the usual pace.
 - **Plans:** the Soviet commander waits with an attack for a day if Headquarters expects three hours of storm in its daylight. The Finnish general sends nobody to strike back or to raid in a storm.
-- **Snow on the ground** slows men on foot, tanks and trucks away from the roads, the more the deeper it lies. Roads are kept clear. Men on skis need 10 cm of it.
+- **Snow on the ground** slows men on foot, tanks and trucks away from the roads, the more the deeper it lies. It slows tanks less than men. Roads are kept clear. Men on skis need 10 cm of it.
 - **Cold** makes men use up their winter goods faster, up to two and a half times as fast as at -10 °C. In houses they need half as much, as long as the houses stand.
 - **Frostbite** takes Soviet men who aren't in a fight, every hour that it feels colder than -15 °C. Wind makes it feel colder.
 

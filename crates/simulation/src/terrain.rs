@@ -1345,7 +1345,7 @@ pub(crate) mod tests {
     }
 
     /// Any place on the Isthmus where someone can stand at first.
-    fn on_the_isthmus() -> impl Strategy<Value = Point> {
+    pub(crate) fn on_the_isthmus() -> impl Strategy<Value = Point> {
         let (wide, deep) = Terrain::of_the_isthmus().size();
         (0..wide, 0..deep).prop_map(|(east, north)| {
             let ground = Terrain::of_the_isthmus();

@@ -710,6 +710,13 @@ impl Land {
         Some(usual * self.weather(at, now).pace(mover, ground))
     }
 
+    /// The same for tanks that find their way where men do. Only the snow hinders them as it does tanks.
+    pub(crate) fn pace_of_tanks(self, at: Point, now: u64) -> Option<f32> {
+        let ground = self.ground.ground(at);
+        let usual = ground.pace(Mover::Foot)?;
+        Some(usual * self.weather(at, now).pace(Mover::Tanks, ground))
+    }
+
     fn middle(self) -> Point {
         self.ground.headquarters.into()
     }

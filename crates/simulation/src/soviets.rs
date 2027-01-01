@@ -424,15 +424,17 @@ impl Group {
         };
         let has_fuel = !self.is_only_tanks() || self.stores.has_fuel();
         if has_fuel && !self.is_held_up(now) {
-            self.at = advance(
-                self.land,
-                self.at,
-                &mut self.way,
-                Mover::Foot,
-                now,
-                seconds * faster,
-            );
+            self.moves_on(now, seconds * faster);
         }
+    }
+
+    fn moves_on(&mut self, now: u64, seconds: f32) {
+        let (land, at, way) = (self.land, self.at, &mut self.way);
+        self.at = if self.men == 0 {
+            drive(land, at, way, now, seconds)
+        } else {
+            advance(land, at, way, Mover::Foot, now, seconds)
+        };
     }
 
     /// Goes straight at these Finns, but not in a snowstorm.
@@ -440,8 +442,8 @@ impl Group {
         if self.is_in_a_storm(now) {
             return;
         }
-        let mut way = vec![on];
-        self.at = advance(self.land, self.at, &mut way, Mover::Foot, now, seconds);
+        self.way = vec![on];
+        self.moves_on(now, seconds);
         // Whatever comes after the fight begins from here.
         self.way.clear();
     }
@@ -522,16 +524,28 @@ impl Group {
 /// Where someone gets to in this many seconds from now along a way whose next point is last.
 pub(crate) fn advance(
     land: Land,
-    mut at: Point,
+    at: Point,
     way: &mut Vec<Point>,
     mover: Mover,
     now: u64,
+    seconds: f32,
+) -> Point {
+    goes_along(at, way, seconds, |at| land.pace(at, mover, now))
+}
+
+/// The same for tanks without infantry.
+pub(crate) fn drive(land: Land, at: Point, way: &mut Vec<Point>, now: u64, seconds: f32) -> Point {
+    goes_along(at, way, seconds, |at| land.pace_of_tanks(at, now))
+}
+
+fn goes_along(
+    mut at: Point,
+    way: &mut Vec<Point>,
     mut seconds: f32,
+    pace: impl Fn(Point) -> Option<f32>,
 ) -> Point {
     while let Some(next) = way.last().copied() {
-        let pace = land
-            .pace(at, mover, now)
-            .expect("nobody sets out where they can't go");
+        let pace = pace(at).expect("nobody sets out where they can't go");
         let distance = at.distance(next);
         let takes = distance / pace;
         if takes > seconds {
@@ -549,10 +563,11 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::day::HOUR;
     use crate::supply::{Good, Goods};
-    use crate::terrain::tests::{aside, close_to, on_the_water};
+    use crate::terrain::tests::{aside, close_to, on_the_isthmus, on_the_water};
     use crate::weather::tests::before_and_in_a_storm;
-    use crate::{Ice, Water};
+    use crate::{Ground, Ice, Water};
 
     #[test]
     fn an_order_to_defend_reaches_a_group_that_attacks_and_waits_for_the_end_of_its_fight() {
@@ -665,6 +680,36 @@ mod tests {
                 group.at.distance(finns) < at.distance(finns)
             };
             prop_assert_eq!(before_and_in_a_storm(seed, at).map(closes_in), [true, false]);
+        }
+
+        /// At 30 cm of snow everyone goes as fast as usual.
+        #[test]
+        fn deep_snow_hinders_tanks_less_than_men_and_little_snow_helps_them_less(
+            seed: u64, at in on_the_isthmus(), hour in 0..100 * 24_u64, closes_in: bool,
+        ) {
+            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let (now, weather) = (hour * HOUR, land.weather(at, hour * HOUR));
+            let ahead = Point { north: at.north + 1_000.0, ..at };
+            let goes = |men: usize, tanks: usize, faster: f32| {
+                let mut group = Group::arriving(land, men, tanks, at);
+                if closes_in {
+                    group.close_in(ahead, now, 60.0);
+                } else {
+                    (group.doing, group.way) = (Doing::Retreating, vec![ahead]);
+                    group.go_on(now, 60.0, &mut SeededRandom::new(seed));
+                }
+                group.at.distance(at) / faster
+            };
+            let (men, tanks) = (goes(50, 0, 1.0), goes(0, 3, if closes_in { 1.0 } else { FASTER_ALONE }));
+            let is_hindered = !matches!(land.ground.ground(at), Ground::Road | Ground::Village);
+            let differ = is_hindered && (weather.snow - 30.0).abs() > 1.0;
+            if closes_in && weather.is_a_storm() {
+                prop_assert_eq!((men, tanks), (0.0, 0.0));
+            } else if differ {
+                prop_assert_eq!(tanks > men, weather.snow > 30.0, "{} and {}", tanks, men);
+            } else {
+                prop_assert!((tanks / men - 1.0).abs() < 0.03, "{} and {}", tanks, men);
+            }
         }
 
         /// Ice that bears only its men is no way for a group with tanks.
