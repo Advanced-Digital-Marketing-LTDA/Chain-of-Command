@@ -30,7 +30,8 @@ func play() -> void:
 	await click_map(QUIET)
 	check(_has_chosen(WarText.units[5]) and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
 	await _check_levels(war)
-	_check_the_signs()
+	await _check_the_signs()
+	_check_the_colors()
 	await _check_zoom()
 	await _check_priorities(war)
 	await press_key(KEY_6)
@@ -241,6 +242,72 @@ func _check_the_signs() -> void:
 		var columns := roundi((room.x - MapSigns.GAP) / MapSigns.COLUMN)
 		check(room.y <= high and rows * columns >= lines and rows * (columns - 1) < lines, "%d signs fit within %.0f" % [lines, high])
 	check(Rect2(Vector2.ZERO, map.size).encloses(map._key()), "the list of signs is on the map")
+	for _turn in 2:
+		var was := map._signs.button_pressed
+		await press_key(KEY_F8)
+		check(map._signs.button_pressed != was, "its key opens and closes it")
+
+
+	await _check_signs_far_away()
+
+
+## The engine can't fill a shape whose corners are so far out that they fall together.
+func _check_signs_far_away() -> void:
+	var errors := Errors.new()
+	var map := Control.new()
+	map.size = Vector2(1200.0, 700.0)
+	root.add_child(map)
+	map.draw.connect(func() -> void:
+		for _try in 200:
+			var at := Vector2(randfn(0.0, 1.0), randfn(0.0, 1.0)) * pow(10.0, randf_range(1.0, 7.0))
+			MapSigns.truck(map, at)
+			MapSigns.train(map, at, randf() < 0.5)
+			MapSigns.station(map, at)
+			MapSigns.depot(map, at)
+			MapSigns.fort(map, at)
+			MapSigns.airfield(map, at, "finns")
+			MapSigns.aircraft(map, at, WarText.AIR_MISSIONS.keys().pick_random())
+		errors.has_drawn = true)
+	OS.add_logger(errors)
+	await frames(3)
+	OS.remove_logger(errors)
+	check(errors.has_drawn and errors.count == 0, "signs are drawn without errors wherever they are (%d)" % errors.count)
+	map.free()
+
+
+class Errors:
+	extends Logger
+	var count := 0
+	var has_drawn := false
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		count += 1
+
+
+## Without red and green, the grounds are easier to tell apart with the colors made for that.
+func _check_the_colors() -> void:
+	var was := MapColors.is_for_color_blind
+	var apart: Dictionary[bool, float] = {}
+	for on: bool in [true, false]:
+		game._hud._color_blind.button_pressed = on
+		var grounds := MapColors.WATERS.duplicate()
+		grounds.append_array(["woods", "open", "swamp", "village"].map(MapColors.of))
+		var closest := INF
+		for one in grounds.size():
+			for other in one:
+				closest = minf(closest, _without_red_and_green(grounds[one]).distance_to(_without_red_and_green(grounds[other])))
+		apart[on] = closest
+		MapColors.is_for_color_blind = not on
+		MapColors.remember()
+		check(MapColors.is_for_color_blind == on, "the next game begins with the same choice")
+	check(apart[true] > 2.0 * apart[false], "the other colors are much easier to tell apart (%.2f, not %.2f)" % [apart[true], apart[false]])
+	game._hud._color_blind.button_pressed = was
+
+
+## How light a color is and how blue or yellow, which is all that is left of it.
+func _without_red_and_green(color: Color) -> Vector2:
+	var yellow := (color.r + color.g) / 2.0
+	return Vector2(color.get_luminance(), yellow - color.b)
 
 
 func _check_zoom() -> void:

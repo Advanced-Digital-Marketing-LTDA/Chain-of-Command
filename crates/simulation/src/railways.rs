@@ -895,7 +895,12 @@ impl Railways {
                         sector.supplies_come_elsewhere_now(side, station);
                     }
                 }
-                let cut = if stays { cut } else { None };
+                // Whoever has no station left stays cut off until trains get to one again.
+                let cut = match railhead {
+                    Some(_) if !stays => None,
+                    Some(_) => cut,
+                    None => cut.or(line.cut),
+                };
                 let (was, is) = (line.cut, cut);
                 line.cut = cut;
                 match (was, is) {
@@ -1640,6 +1645,40 @@ mod tests {
                 }
             }
             prop_assert_ne!(rails.lines[side as usize][division].railhead, Some(station));
+        }
+
+        /// Whatever stations a side loses or gets back, a division hears that its railway is cut exactly as long
+        /// as no train gets to it, also when it has no station left. The report says since when.
+        #[test]
+        fn a_division_hears_of_a_cut_until_trains_get_through(
+            seed: u64, side in sides(), lost in prop::collection::vec(prop_oneof![
+                Just(vec![true; 6]), Just(vec![false; 6]), prop::collection::vec(any::<bool>(), 6),
+            ], 1..6),
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let at_first: Vec<_> = sectors.iter().map(|it| it.holders.clone()).collect();
+            let mut before = rails.lines[side as usize].clone();
+            for (minute, lost) in (1..).zip(lost) {
+                for ((sector, lost), at_first) in sectors.iter_mut().zip(lost).zip(&at_first) {
+                    sector.holders.clone_from(at_first);
+                    if lost {
+                        sector.holders.are_known_from(|_| side.other());
+                    }
+                }
+                goes_on(&mut rails, &mut sectors, minute..minute + 1);
+                let lines = rails.lines[side as usize].clone();
+                for (line, before) in lines.iter().zip(before) {
+                    let gets_there = line.railhead.is_some_and(|stop| {
+                        Railways::from_a_depot(side, |from| rails.whole_way(side, from, stop)).is_some()
+                    });
+                    prop_assert_eq!(line.cut.is_none(), gets_there);
+                    if let (Some(cut), Some(before)) = (line.cut, before.cut) {
+                        prop_assert_eq!(cut.since, before.since);
+                    }
+                }
+                before = lines;
+            }
         }
 
         /// Crews mend only what their side holds, away from enemies, and no two go to the same place. The

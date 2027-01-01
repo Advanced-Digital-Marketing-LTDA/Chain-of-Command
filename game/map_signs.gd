@@ -11,8 +11,12 @@ const TEETH_APART := 9.0
 const TOOTH := 6.0
 ## In the list, a sign has this much room, and each line is so high.
 const SAMPLE := Vector2(34.0, 24.0)
+## How much of it a color of the ground fills.
+const COVER := Vector2(28.0, 16.0)
 const COLUMN := 184.0
 const GAP := 8.0
+## No sign reaches further than this from its spot.
+const LARGEST := 40.0
 
 ## A bomber has two engines and a wide wing, a fighter is small and short, and a plane for reconnaissance has
 ## one long straight wing. All of them fly to the top.
@@ -35,6 +39,12 @@ const SCOUT: PackedVector2Array = [
 const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"strike": BOMBER, "fighters": FIGHTER, "reconnaissance": SCOUT}
 
 
+## Whether a sign at this spot can be seen. Far outside of a map, its corners are too close together for the
+## engine to fill what is between them.
+static func _is_near(on: Control, at: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, on.size).grow(LARGEST).has_point(at)
+
+
 static func _shape(on: Control, at: Vector2, corners: PackedVector2Array, fill: Color, times := 1.0) -> void:
 	var its := Transform2D(0.0, Vector2.ONE * times, 0.0, at) * corners
 	var around := its.duplicate()
@@ -45,6 +55,8 @@ static func _shape(on: Control, at: Vector2, corners: PackedVector2Array, fill: 
 
 ## The aircraft of an Air Mission, with what they do beside them: bombs, a gunsight or an eye.
 static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH) -> void:
+	if not _is_near(on, at):
+		return
 	_shape(on, at, AIRCRAFT[mission], fill)
 	var badge := at + Vector2(15.0, 11.0)
 	on.draw_circle(badge, 9.0, PAPER)
@@ -66,6 +78,8 @@ static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH)
 
 ## A steam engine with two wagons. It is hollow while it waits.
 static func train(on: Control, at: Vector2, waits: bool) -> void:
+	if not _is_near(on, at):
+		return
 	on.draw_rect(Rect2(at + Vector2(-19.0, -9.0), Vector2(38.0, 17.0)), PAPER)
 	var parts: Array[Rect2] = [
 		Rect2(-17.0, -4.0, 10.0, 7.0), Rect2(-6.0, -4.0, 10.0, 7.0), Rect2(5.0, -7.0, 5.0, 10.0), Rect2(10.0, -3.0, 7.0, 6.0),
@@ -79,6 +93,8 @@ static func train(on: Control, at: Vector2, waits: bool) -> void:
 
 
 static func truck(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
 	on.draw_rect(Rect2(at + Vector2(-10.0, -7.0), Vector2(20.0, 14.0)), PAPER)
 	on.draw_rect(Rect2(at + Vector2(-8.0, -5.0), Vector2(10.0, 7.0)), FINNISH)
 	on.draw_colored_polygon([at + Vector2(3.0, -3.0), at + Vector2(6.0, -3.0), at + Vector2(8.5, 0.0), at + Vector2(8.5, 2.0), at + Vector2(3.0, 2.0)], FINNISH)
@@ -88,6 +104,8 @@ static func truck(on: Control, at: Vector2) -> void:
 
 ## A horse that pulls a sled with a load.
 static func sled(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
 	on.draw_rect(Rect2(at + Vector2(-14.0, -8.5), Vector2(28.0, 16.0)), PAPER)
 	on.draw_rect(Rect2(at + Vector2(-11.0, -3.0), Vector2(9.0, 5.0)), FINNISH)
 	on.draw_polyline([at + Vector2(-12.0, 5.0), at + Vector2(-2.0, 5.0), at + Vector2(0.5, 2.0), at + Vector2(3.0, 0.0)], INK, 1.5, true)
@@ -103,6 +121,8 @@ static func sled(on: Control, at: Vector2) -> void:
 
 ## The front of an engine on its rails, in a dark box.
 static func station(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
 	var box := Rect2(at - Vector2(8.0, 8.0), Vector2(16.0, 16.0))
 	on.draw_rect(box.grow(1.5), PAPER)
 	on.draw_rect(box, INK)
@@ -115,6 +135,8 @@ static func station(on: Control, at: Vector2) -> void:
 
 ## Three shells in a blue box.
 static func depot(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
 	var box := Rect2(at - Vector2(13.0, 10.0), Vector2(26.0, 20.0))
 	on.draw_rect(box.grow(2.0), PAPER)
 	on.draw_rect(box, FINNISH)
@@ -128,6 +150,8 @@ static func depot(on: Control, at: Vector2) -> void:
 
 ## An aircraft on two runways.
 static func airfield(on: Control, at: Vector2, side: String) -> void:
+	if not _is_near(on, at):
+		return
 	var fill := FINNISH if side == "finns" else SOVIET
 	on.draw_circle(at, 14.0, PAPER)
 	on.draw_circle(at, 12.5, fill)
@@ -140,6 +164,8 @@ static func airfield(on: Control, at: Vector2, side: String) -> void:
 
 ## A wall with battlements and a long gun that looks over it.
 static func fort(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
 	on.draw_line(at + Vector2(0.0, -7.0), at + Vector2(21.0, -15.0), PAPER, 7.0)
 	var wall: PackedVector2Array = [Vector2(-15, 11), Vector2(-15, -7)]
 	for left: float in [-15.0, -5.0, 5.0]:
@@ -183,13 +209,26 @@ static func trench(on: Control, course: PackedVector2Array, wide := 3.0, is_held
 ## What a railway or a road looks like on the picture of the Isthmus.
 static func way(on: Control, from: Vector2, to: Vector2, kind: String) -> void:
 	if kind == "road":
-		on.draw_line(from, to, IsthmusPicture.INKS[5], 3.0)
+		on.draw_line(from, to, MapColors.of("road"), 3.0)
 		return
-	on.draw_line(from, to, IsthmusPicture.INKS[7], 6.0)
+	on.draw_line(from, to, MapColors.of("dark"), 6.0)
 	if kind == "paved":
-		on.draw_line(from, to, IsthmusPicture.INKS[6], 3.5)
+		on.draw_line(from, to, MapColors.of("paved"), 3.5)
 	else:
-		on.draw_dashed_line(from, to, IsthmusPicture.INKS[8], 3.5, 6.0)
+		on.draw_dashed_line(from, to, MapColors.of("light"), 3.5, 6.0)
+
+
+## Opens and closes the list.
+static func button(action: Callable) -> Button:
+	var key := InputEventKey.new()
+	key.keycode = KEY_F8
+	var made := Ui.tagged("Signs", "F8", action)
+	made.toggle_mode = true
+	made.tooltip_text = "What the signs on the map mean"
+	made.shortcut = Shortcut.new()
+	made.shortcut.events = [key]
+	made.shortcut_in_tooltip = false
+	return made
 
 
 ## How much room the list takes with so many lines, if no column is higher than this.
@@ -217,10 +256,34 @@ static func line(text: String, sign: Callable, times := 0.85) -> Dictionary:
 	return {"text": text, "sign": sign, "times": times}
 
 
+## Two sides of a hill in the woods.
+static func _slopes(on: Control, at: Vector2) -> void:
+	var woods := MapColors.of("woods")
+	var half := Vector2(COVER.x / 2.0, COVER.y)
+	on.draw_rect(Rect2(at - COVER / 2.0, half), woods.lightened(0.35))
+	on.draw_rect(Rect2(at - Vector2(0.0, COVER.y / 2.0), half), woods.darkened(0.35))
+
+
+static func cover(on: Control, text: String, color: Color) -> Dictionary:
+	return line(text, func(at: Vector2) -> void: on.draw_rect(Rect2(at - COVER / 2.0, COVER), color), 1.0)
+
+
+## The colors of the ground, on every map.
+static func lines_of_the_covers(on: Control) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	for its: Array in [["woods", "Woods"], ["open", "Open ground"], ["swamp", "Swamp"], ["village", "Village or town"]]:
+		lines.append(cover(on, its[1], MapColors.of(its[0])))
+	return lines
+
+
 ## What the picture of the Isthmus itself shows.
 static func lines_of_the_ground(on: Control) -> Array[Dictionary]:
 	var left := Vector2(-SAMPLE.x / 2.0, 0.0)
-	var lines: Array[Dictionary] = []
+	var lines := lines_of_the_covers(on)
+	var waters := ["Water", "Ice that bears men", "Ice that bears tanks"]
+	for bears in waters.size():
+		lines.append(cover(on, waters[bears], MapColors.WATERS[bears]))
+	lines.append(line("Hills", func(at: Vector2) -> void: _slopes(on, at), 1.0))
 	for kind: Array in [["paved", "Paved road"], ["road", "Dirt road"], ["railway", "Railway"]]:
 		lines.append(line(kind[1], func(at: Vector2) -> void: way(on, at + left, at - left, kind[0])))
 	lines.append(line("Trench", func(at: Vector2) -> void: trench(on, [at + left, at - left])))
