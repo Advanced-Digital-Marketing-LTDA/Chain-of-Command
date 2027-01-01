@@ -80,7 +80,7 @@ The number of teams is the historical one. A lost team is gone, and new men need
 
 ## Air command
 
-Phase 2 already has [Air Missions](whole-front.md#aircraft) that generals request. Phase 5 adds choosing targets, from the top down.
+Phase 2 already has [Air Missions](whole-front.md#aircraft) that generals request. Phase 3 adds [the kinds of Air Mission](air-and-reconnaissance.md), such as interdiction and strategic bombing. Phase 5 adds choosing targets, from the top down.
 
 ### What each side really did
 
