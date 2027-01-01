@@ -2,6 +2,8 @@ class_name CorpsScreen
 extends CanvasLayer
 ## What a Corps General knows and decides. They see only what their Division Generals write.
 
+signal takes_corps(name: String)
+
 ## The number of the picture that the map draws, which no other map has.
 const MAP := 3
 ## The map shows this much around the divisions when it opens, in metres.
@@ -30,7 +32,8 @@ var _map: CorpsMap
 var _desk: Desk
 var _air: AirDesk
 var _flights: Flights
-var _title: Label
+## One button for every corps on the front.
+var _every_corps: HBoxContainer
 var _leader: Label
 var _order_from: Label
 var _order: Label
@@ -80,8 +83,8 @@ func _ready() -> void:
 func _build_the_top(top: HBoxContainer) -> void:
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", 2)
-	_title = Ui.label("", &"TitleLabel")
-	who.add_child(_title)
+	_every_corps = HBoxContainer.new()
+	who.add_child(_every_corps)
 	_leader = Ui.label("", &"SmallLabel")
 	who.add_child(_leader)
 	top.add_child(who)
@@ -178,7 +181,7 @@ func show_war() -> void:
 
 
 func _show_the_army(corps: Dictionary) -> void:
-	_title.text = corps.name
+	_offer_every_corps(corps.every_corps)
 	_leader.text = corps.general.name
 	_standing.text = "Standing %d" % corps.standing
 	_standing.tooltip_text = "With %s. Below 25 you lose the corps." % corps.army.name
@@ -190,6 +193,25 @@ func _show_the_army(corps: Dictionary) -> void:
 	_ask.disabled = corps.waits_for_an_answer
 	_army.text = "%s has to answer your request." % corps.army.name if corps.waits_for_an_answer else WarText.army_answer(corps)
 	_army.visible = _army.text != ""
+
+
+func _offer_every_corps(every: Array) -> void:
+	_clear(_every_corps)
+	for one: Dictionary in every:
+		var button := Ui.button(one.name, _take_corps.bind(one))
+		button.toggle_mode = true
+		button.set_pressed_no_signal(one.is_own)
+		button.disabled = not one.is_own and not one.can_be_taken
+		button.tooltip_text = "You lead it." if one.is_own else "Take over from %s." % WarText.commander(one.general)
+		_every_corps.add_child(button)
+
+
+func _take_corps(one: Dictionary) -> void:
+	if one.is_own:
+		# A click has let go of the button.
+		_offer_every_corps(_shown.every_corps)
+	else:
+		takes_corps.emit(one.name)
 
 
 func _offer_the_divisions(corps: Dictionary) -> void:

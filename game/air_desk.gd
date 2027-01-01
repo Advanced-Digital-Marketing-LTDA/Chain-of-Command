@@ -116,7 +116,7 @@ func _show_the_orders(orders: Array, points: Array) -> void:
 
 func _show_the_fleets(fleets: Array) -> void:
 	_clear(_fleets)
-	for title: String in ["", "Left", "In the air", "Can fly", "Lost"]:
+	for title: String in ["", "Left", "In the air", "Flights left", "Lost"]:
 		_fleets.add_child(Ui.label(title, &"SmallLabel"))
 	for fleet: Dictionary in fleets:
 		_fleets.add_child(Ui.label(WarText.AIR_MISSIONS[fleet.mission]))

@@ -229,6 +229,7 @@ func _ready() -> void:
 	_general.surrendered.connect(_surrender)
 	_general.taken.connect(_become)
 	_general.goes_over.connect(go_over_to)
+	_corps.takes_corps.connect(take_corps)
 	if OS.has_feature("template"):
 		var here := OS.get_executable_path().get_base_dir()
 		log_path = here.path_join("play-log.txt")
@@ -418,6 +419,13 @@ func go_over_to(division: int) -> void:
 	war.go_over_to(division)
 	_begin()
 	_hud.announce("You are %s now." % WarText.commander(war.own_forces().general))
+
+
+## The player leads this corps from now on, and the AI the one before.
+func take_corps(corps: String) -> void:
+	war.take_corps(corps)
+	_begin()
+	_hud.announce("You are %s now." % WarText.commander(war.corps().general))
 
 
 func start_next_day() -> void:

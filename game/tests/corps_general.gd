@@ -13,6 +13,7 @@ func play() -> void:
 	print("Drawn from CORPS_SEED=", war_seed)
 	_screen = game.get_node("CorpsScreen")
 	await _start()
+	await _check_every_corps()
 	await _check_the_tabs()
 	_check_the_news()
 	_check_what_is_known()
@@ -29,23 +30,35 @@ func play() -> void:
 
 func _start() -> void:
 	var divisions := WarSession.divisions()
-	var choice: PostChoice = game.get_node("PostChoice")
-	for number in divisions.size():
-		choice.choose_division(number)
-		check(choice._corps.disabled == (divisions[number].above.size() < 2), "only a division under a corps has a Corps General")
+	for division in divisions:
+		if division.above.size() > 1:
+			check(offers("%s General" % division.above[0].leads), "%s can be led from the start" % division.above[0].leads)
 	var under_one := range(divisions.size()).filter(func(number: int) -> bool: return divisions[number].above.size() > 1)
 	var chosen: Dictionary = divisions[under_one.pick_random()]
-	await press_button(chosen.name)
-	await press_button("Corps General")
+	await press_button(divisions.pick_random().name)
+	await press_button("%s General" % chosen.above[0].leads)
 	var war: WarSession = game.war
 	check(war.is_corps_general() and _screen.visible, "the player starts as a Corps General")
-	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that the division is under")
+	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that they chose")
 	var its := divisions.filter(func(division: Dictionary) -> bool: return division.above[0].leads == war.corps().name)
 	await press_button("Menu")
 	for button: String in ["Causes", "Soldier"]:
 		check(is_on_screen(button), "%s can be reached" % button)
 	await press_button("Menu")
 	check(war.corps().divisions.size() == its.size() and its.all(func(division: Dictionary) -> bool: return offers(division.name)), "with every division of it and no other")
+
+
+func _check_every_corps() -> void:
+	var war: WarSession = game.war
+	var own: String = war.corps().name
+	var others: Array = war.corps().every_corps.filter(func(one: Dictionary) -> bool: return one.name != own).map(func(one: Dictionary) -> String: return one.name)
+	check(not others.is_empty(), "there is another corps")
+	for corps: String in others + [own]:
+		await press_button(corps)
+		check(war.is_corps_general() and war.corps().name == corps and _screen.visible, "%s can be taken from the map" % corps)
+		check(reads(war.corps().general.name), "with its general")
+		await press_button(corps)
+		check(war.corps().name == corps, "and is kept by another click")
 
 
 func _check_the_tabs() -> void:

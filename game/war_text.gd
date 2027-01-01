@@ -363,7 +363,7 @@ static func can_set_out(fleet: Dictionary) -> bool:
 
 
 static func fleet(of: Dictionary) -> String:
-	return "Your corps has %d left and has lost %d. %d are in the air, and %d more can fly today." % [of.left, of.lost, of.in_the_air, of.can_fly]
+	return "Your corps has %d left and has lost %d. %d are in the air, and there are %d more flights today." % [of.left, of.lost, of.in_the_air, of.can_fly]
 
 
 static func clock(unix_time: int) -> String:

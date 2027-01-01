@@ -1497,8 +1497,8 @@ mod tests {
                 for (minute, (division, mission, at, falls)) in asks.iter().enumerate() {
                     let now = day * DAY + 11 * HOUR + steps_in(60 * minute as u64);
                     is_asked(&mut sectors[*division], *mission, *at, 100, now);
-                    let ours = force.flights.iter().filter(|it| it.side == Side::Finns);
-                    if let Some(flight) = ours.last().filter(|it| it.aircraft > 0) {
+                    let mut ours = force.flights.iter().filter(|it| it.side == Side::Finns);
+                    if let Some(flight) = ours.next_back().filter(|it| it.aircraft > 0) {
                         sectors[*division].sky.shot_down.push((flight.id, *falls));
                         shot_down += (*falls).min(flight.aircraft);
                     }

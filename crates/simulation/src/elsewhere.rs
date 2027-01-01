@@ -8,7 +8,7 @@ use crate::front::{Character, ENOUGH_TO_LEAD};
 use crate::ranks::Held;
 use crate::trace::Thing;
 use crate::whole_front::Quarter;
-use crate::{Front, Seat, Site, Works};
+use crate::{Commander, Front, Seat, Site, Works};
 
 /// What waits in a division for the player, until they come back to it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -78,6 +78,38 @@ impl Front {
         {
             self.take(seat);
         }
+    }
+
+    /// Every corps on the front and who leads it, in the order of their divisions.
+    pub fn every_corps(&self) -> Vec<&Commander> {
+        let mut all: Vec<&Commander> = Vec::new();
+        for roll in self.rolls().iter().filter(|it| it.above.len() > 1) {
+            if all.iter().all(|it| it.leads != roll.above[0].leads) {
+                all.push(&roll.above[0]);
+            }
+        }
+        all
+    }
+
+    /// A division in which the player can become the general of this corps now, if there is one. That is their
+    /// own if it is under that corps.
+    pub fn where_to_take_corps(&self, corps: &str) -> Option<usize> {
+        let rolls = self.rolls();
+        let own = self.division();
+        let all = own.into_iter().chain(0..rolls.len());
+        let mut its = all.filter(|it| rolls[*it].above[0].leads == corps);
+        its.find(|it| self.can_take_in(*it, Seat::CorpsGeneral))
+    }
+
+    /// A division in which the player can become a Corps General now, if they aren't one. That is their own if
+    /// it is under a corps.
+    pub fn where_to_take_a_corps(&self) -> Option<usize> {
+        if self.seat() == Seat::CorpsGeneral {
+            return None;
+        }
+        let all = self.division().into_iter().chain(0..self.rolls().len());
+        all.into_iter()
+            .find(|it| self.can_take_in(*it, Seat::CorpsGeneral))
     }
 
     /// This one, if the player can be them, or else someone with the same Post in the strongest platoon
@@ -380,6 +412,43 @@ mod tests {
             prop_assert_eq!(front.seat(), seat);
             prop_assert_eq!(corps(&front), None);
             prop_assert!(!front.sector.is_under_the_player);
+        }
+
+        /// From any Post and any division, the player can lead every corps but the one that they lead already.
+        #[test]
+        fn a_player_can_lead_every_corps(
+            seed: u64, own in 0..6_usize, post in a_post(),
+            order in prop::collection::vec(any::<prop::sample::Index>(), 1..4),
+        ) {
+            let mut front = isthmus(seed, post, own);
+            let all: Vec<String> = front.every_corps().iter().map(|it| it.leads.clone()).collect();
+            for roll in front.rolls().iter().filter(|it| it.above.len() > 1) {
+                prop_assert_eq!(all.iter().filter(|it| **it == roll.above[0].leads).count(), 1);
+            }
+            let first = front.where_to_take_a_corps();
+            prop_assert!(first.is_some_and(|it| front.can_take_in(it, Seat::CorpsGeneral)));
+            prop_assert_eq!(first == Some(own), front.can_take(Seat::CorpsGeneral));
+            let mut led = None;
+            for which in order {
+                for corps in &all {
+                    prop_assert_eq!(front.where_to_take_corps(corps).is_none(), led.as_ref() == Some(corps));
+                }
+                let army = &front.rolls()[own].above.last().unwrap().leads;
+                prop_assert_eq!(front.where_to_take_corps(army), None);
+                let corps = which.get(&all);
+                let Some(division) = front.where_to_take_corps(corps) else { continue };
+                front.take_in(division, Seat::CorpsGeneral);
+                led = Some(corps.clone());
+                let its = |it: &crate::Roll| it.above.len() > 1 && it.above[0].leads == *corps;
+                prop_assert_eq!(front.post(), Post::CorpsGeneral);
+                prop_assert_eq!(front.where_to_take_a_corps(), None);
+                prop_assert!(its(&front.sector.roll));
+                let others = front.other_sectors().unwrap();
+                prop_assert_eq!(others.desk().corps(), Some(corps.as_str()));
+                for roll in front.rolls() {
+                    prop_assert_eq!(others.desk().commands(roll), its(roll));
+                }
+            }
         }
 
         /// A Corps General goes on with the others when one of their divisions is gone, and is the general of
