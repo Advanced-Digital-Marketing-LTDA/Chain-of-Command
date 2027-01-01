@@ -226,6 +226,12 @@ impl Front {
         }
     }
 
+    /// Whether the next step doesn't have to wait for the rest of the front.
+    pub(crate) fn others_are_ready(&self) -> bool {
+        let others = self.others.as_ref();
+        others.is_none_or(|others| others.is_ready_after(self.sector.steps()))
+    }
+
     /// The rest of the front gets as far as the player's Sector has. Returns whether a Strategic Point has
     /// been lost anywhere.
     pub(crate) fn others_go_along(&mut self) -> bool {

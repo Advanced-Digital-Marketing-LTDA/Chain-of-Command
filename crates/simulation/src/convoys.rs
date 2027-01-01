@@ -694,21 +694,31 @@ impl Sector {
     /// The way to someone past every enemy that the Staff knows of, with the next point last. A truck
     /// stops as soon as it is close enough.
     fn way_for_a_truck(&self, side: Side, from: Point, to: Point) -> Option<Vec<Point>> {
+        let is_avoided = self.trucks_avoid(side, from, to);
         let ground = &self.land.ground;
-        let enemies = ground.squares_near(&self.enemies_known_to(side), AVOIDS_WITHIN);
-        let is_avoided = |at: Point| {
-            let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
-            !is_an_end && ground.is_in_one_of(at, &enemies)
-        };
-        let way =
-            self.land
-                .ground
-                .route_around(from, to, mover_of(side), self.steps, is_avoided)?;
+        let way = ground.route_around(from, to, mover_of(side), self.steps, is_avoided)?;
         let near = |at: &Point| at.distance(to) <= UNLOADS_WITHIN;
         let stops = way.iter().position(near).expect("it ends there");
         let mut way = way[..=stops].to_vec();
         way.reverse();
         Some(way)
+    }
+
+    /// Whether there is such a way at all.
+    fn is_there_a_way_for_a_truck(&self, side: Side, from: Point, to: Point) -> bool {
+        let is_avoided = self.trucks_avoid(side, from, to);
+        let ground = &self.land.ground;
+        ground.is_there_a_way_around(from, to, mover_of(side), self.steps, is_avoided)
+    }
+
+    /// The places close to enemies, except around both ends of the way.
+    fn trucks_avoid(&self, side: Side, from: Point, to: Point) -> impl Fn(Point) -> bool {
+        let ground = &self.land.ground;
+        let enemies = ground.squares_near(&self.enemies_known_to(side), AVOIDS_WITHIN);
+        move |at| {
+            let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
+            !is_an_end && ground.is_in_one_of(at, &enemies)
+        }
     }
 
     /// Where the Staff of a side thinks that enemies are.
@@ -928,7 +938,20 @@ impl Sector {
             if self.convoys.no_way.iter().any(had_no_way) {
                 continue;
             }
-            let way = self.way_for_a_truck(side, depot.at, need.at);
+            let has_fuel_for =
+                |metres| burns_for(metres) <= depot.goods[Good::Fuel] - goods[Good::Fuel];
+            // The fastest way takes long to find, and most of the time the Staff of a depot with hardly any fuel
+            // needs only the map to see that it is too far.
+            let (way, is_cut_off) = if has_fuel_for(at_least_metres(depot.at, need.at)) {
+                let way = self.way_for_a_truck(side, depot.at, need.at);
+                let is_cut_off = way.is_none();
+                (way, is_cut_off)
+            } else {
+                // Nobody asks the Soviets who is cut off.
+                let is_there = side == Side::Soviets
+                    || self.is_there_a_way_for_a_truck(side, depot.at, need.at);
+                (None, !is_there)
+            };
             let looks_again = NoWay {
                 depot: from,
                 side,
@@ -939,23 +962,22 @@ impl Sector {
                 self.convoys.no_way.push(looks_again);
             }
             if let (To::Unit(unit), Side::Finns) = (need.to, side) {
-                self.convoys.cut_off[unit] = way.is_none();
-                self.is_cut_off_from_supply(unit, way.is_none());
+                self.convoys.cut_off[unit] = is_cut_off;
+                self.is_cut_off_from_supply(unit, is_cut_off);
             }
             let Some(way) = way else {
                 continue;
             };
             let takes = steps_in(seconds_for(self.land, depot.at, &way) as u64);
             let metres = takes_metres(depot.at, &way);
-            let burns = 2.0 * metres / 1_000.0 * BURNS_A_KM;
-            if depot.goods[Good::Fuel] - goods[Good::Fuel] < burns {
+            if !has_fuel_for(metres) {
                 // It may be enough for someone closer.
                 self.convoys.no_way.push(looks_again);
                 continue;
             }
             let depot = &mut self.convoys.depots[from];
             depot.goods -= goods;
-            depot.goods[Good::Fuel] -= burns;
+            depot.goods[Good::Fuel] -= burns_for(metres);
             depot.men -= men;
             let now = self.steps;
             let number = truck;
@@ -1143,6 +1165,18 @@ fn seconds_for(land: Land, mut from: Point, way: &[Point]) -> f32 {
     seconds
 }
 
+/// How much fuel a truck needs for a way this long and back, in kg.
+fn burns_for(metres: f32) -> f32 {
+    2.0 * metres / 1_000.0 * BURNS_A_KM
+}
+
+/// No way from a depot to someone is shorter than this, because a truck stops close to them.
+fn at_least_metres(from: Point, to: Point) -> f32 {
+    /// Long ways are added up from many short legs, which are rounded.
+    const ROUNDED: f32 = 10.0;
+    (from.distance(to) - UNLOADS_WITHIN - ROUNDED).max(0.0)
+}
+
 fn takes_metres(mut from: Point, way: &[Point]) -> f32 {
     let mut metres = 0.0;
     for &to in way.iter().rev() {
@@ -1158,7 +1192,7 @@ mod tests {
 
     use super::*;
     use crate::trace::What;
-    use crate::{Claim, Group, SectorCommand};
+    use crate::{Claim, Group, SectorCommand, Sighting};
 
     const RIGHT: usize = 7;
     const RESERVE: usize = 8;
@@ -1308,6 +1342,64 @@ mod tests {
             sector.runs_the_convoys();
             let went = [0, 1].map(|it| sector.convoys.trucks[it].doing != Doing::Waiting);
             prop_assert_eq!(went, [false, true]);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// The map tells at once who is too far away for the fuel, and that is never too much.
+        #[test]
+        fn no_way_is_shorter_than_the_map_says(
+            from in 0..RESERVE, unit in 0..RESERVE, side in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+        ) {
+            let sector = quiet(None);
+            let ends = [
+                sector.convoys.depots[from % sector.convoys.depots.len()].at,
+                sector.units[unit].command_post(),
+            ];
+            for [from, to] in [ends, [ends[1], ends[0]]] {
+                let way = sector.way_for_a_truck(side, from, to);
+                prop_assert_eq!(way.is_some(), sector.is_there_a_way_for_a_truck(side, from, to));
+                let Some(way) = way else { continue };
+                let least = at_least_metres(from, to);
+                prop_assert!(least <= takes_metres(from, &way));
+                // It isn't useless either.
+                prop_assert!(least >= from.distance(to) - 2.0 * UNLOADS_WITHIN);
+            }
+        }
+
+        /// The Staff knows who is cut off by enemies, whether or not it has the fuel to send anyone.
+        #[test]
+        fn enemies_cut_a_company_off_and_a_lack_of_fuel_does_not(
+            unit in 0..RESERVE, fuel in prop::sample::select(vec![0.0, 1.0, 10_000.0_f32]),
+            around in 0..=16_usize, away in 600.0..900.0_f32,
+        ) {
+            const ALL_AROUND: usize = 16;
+            let mut sector = quiet(None);
+            let mut truck = own_trucks(&sector)[0].clone();
+            truck.doing = Doing::Waiting;
+            let (depot, to) = (truck.depot, sector.units[unit].command_post());
+            let from = sector.convoys.depots[depot].at;
+            sector.convoys.trucks = vec![truck];
+            for number in 0..around {
+                let bearing = std::f32::consts::TAU * number as f32 / ALL_AROUND as f32;
+                let at = Point { east: to.east + away * bearing.sin(), north: to.north + away * bearing.cos() };
+                let seen = Sighting { at: at.into(), men: 50, tanks: 0, seen_at: sector.steps };
+                sector.report(number % RESERVE, Claim::Spotted(seen), &[]);
+            }
+            let reports = sector.units.iter().flat_map(|unit| unit.dispatches().reports());
+            let arrive = reports.filter(|it| !it.is_lost()).map(|it| it.arrives_at);
+            sector.steps = arrive.max().unwrap_or(0);
+            has_nothing(&mut sector, unit);
+            sector.command(SectorCommand::Prioritise(unit, Priority::High));
+            sector.convoys.depots[depot].goods[Good::Fuel] = fuel;
+            let is_cut_off = sector.way_for_a_truck(Side::Finns, from, to).is_none();
+            sector.runs_the_convoys();
+            // Nobody looks any further once the only truck has left for someone else.
+            let truck = &sector.convoys.trucks[0];
+            prop_assume!(truck.doing == Doing::Waiting || truck.to == To::Unit(unit));
+            prop_assert_eq!(sector.convoys.cut_off[unit], is_cut_off);
         }
     }
 
