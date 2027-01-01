@@ -21,7 +21,7 @@ An instruction passed from a Post to one below it in the chain of command. It na
 _Avoid_: Mission, quest, objective
 
 **Staff**:
-The unseen layers of command between Division General and Platoon Leader that turn large Orders into small ones.
+The unseen people at a Headquarters who pass messages on and turn an Order to a company into Orders for its platoons. The commanders of regiments, battalions and companies are not part of it, because each of them is a person with a name.
 _Avoid_: Middle command, AI officers
 
 **Replacement**:

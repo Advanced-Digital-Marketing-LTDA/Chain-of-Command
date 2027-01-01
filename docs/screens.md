@@ -15,6 +15,7 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 ## By Post
 
 - **Army, Corps and Division General:** the right side has tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, Air has the aircraft, and Overview holds the weather, the supplies and who commands. N goes through them.
+- **Division General:** Orders shows the commander of the chosen regiment, battalion or company, and under each Order who has passed it on and what they changed.
 - **Corps General:** the Air tab also holds the requests for aircraft. It counts requests and reports that have come in since the player last looked.
 - **Aircraft:** the maps of all three generals show every flight over the front, with its mission and how many aircraft it has. The Air tab lists the Air Missions underway and how many aircraft are left: of every corps for the Army General, and of the own one for the others. Below them, "Back from Air Missions" tells what each one did in the last day, the newest five first.
 - **Platoon Leader:** each squad has a card with its men and Morale. I opens everything about the platoon, and H lists every key. An Order that waits for an answer darkens the rest of the screen.
