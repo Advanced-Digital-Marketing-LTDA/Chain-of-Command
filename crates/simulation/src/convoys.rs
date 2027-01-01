@@ -1373,20 +1373,25 @@ mod tests {
         #[test]
         fn enemies_cut_a_company_off_and_a_lack_of_fuel_does_not(
             unit in 0..RESERVE, fuel in prop::sample::select(vec![0.0, 1.0, 10_000.0_f32]),
-            around in 0..=16_usize, away in 600.0..900.0_f32,
+            around in prop_oneof![0..16_usize, Just(16)], away in 1_050.0..1_200.0_f32,
         ) {
             const ALL_AROUND: usize = 16;
             let mut sector = quiet(None);
             let mut truck = own_trucks(&sector)[0].clone();
             truck.doing = Doing::Waiting;
-            let (depot, to) = (truck.depot, sector.units[unit].command_post());
+            let depot = truck.depot;
+            // Where its Headquarters thinks that it is.
+            let needs = sector.needs_of(Side::Finns).into_iter();
+            let to = needs.filter(|it| it.to == To::Unit(unit)).map(|it| it.at).next().unwrap();
             let from = sector.convoys.depots[depot].at;
             sector.convoys.trucks = vec![truck];
             for number in 0..around {
                 let bearing = std::f32::consts::TAU * number as f32 / ALL_AROUND as f32;
                 let at = Point { east: to.east + away * bearing.sin(), north: to.north + away * bearing.cos() };
                 let seen = Sighting { at: at.into(), men: 50, tanks: 0, seen_at: sector.steps };
-                sector.report(number % RESERVE, Claim::Spotted(seen), &[]);
+                // The others write, because whoever writes tells what it has too.
+                let writes = (unit + 1 + number % (RESERVE - 1)) % RESERVE;
+                sector.report(writes, Claim::Spotted(seen), &[]);
             }
             let reports = sector.units.iter().flat_map(|unit| unit.dispatches().reports());
             let arrive = reports.filter(|it| !it.is_lost()).map(|it| it.arrives_at);

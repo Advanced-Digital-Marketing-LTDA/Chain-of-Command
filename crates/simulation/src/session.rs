@@ -245,7 +245,8 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(ProptestConfig::with_cases(12))]
+        // Each try takes a second, so a failure isn't made much smaller.
+        #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 20, ..Default::default() })]
 
         /// The player sees the game go on while the other Sectors take their time.
         #[test]
