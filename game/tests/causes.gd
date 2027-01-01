@@ -8,7 +8,7 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return not war.events("platoons", "fights", war.event_count(), 1).is_empty())
 	# So that the fight has cost men, and nobody has written about it yet.
 	await fast_forward_until(func() -> bool: return war.event(war.events("platoons", "fates", war.event_count(), 1)[0]).began > war.unix_time() - 600)
-	await press_button("Causes")
+	await press_in_the_menu("Causes")
 	check(game._causes.visible and war.is_paused(), "the button shows what has happened, and time stands still")
 	var before := war.event_count()
 	await frames(30)

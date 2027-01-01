@@ -9,6 +9,7 @@ func play() -> void:
 	await press_button("Obey")
 	var war: WarSession = game.war
 	check(reads(WarText.where(war.leader_place())), "the small map says where the platoon is")
+	await press_key(KEY_I)
 	check(not war.wire().is_empty() and not reads(WarText.TELEPHONE.none), "there is a telephone in the strongpoint")
 	await press_key(KEY_M)
 	await click_map(REAR)

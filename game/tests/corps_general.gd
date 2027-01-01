@@ -38,8 +38,10 @@ func _start() -> void:
 	check(war.is_corps_general() and _screen.visible, "the player starts as a Corps General")
 	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that the division is under")
 	var its := divisions.filter(func(division: Dictionary) -> bool: return division.above[0].leads == war.corps().name)
+	await press_button("Menu")
 	for button: String in ["Causes", "Soldier"]:
 		check(is_on_screen(button), "%s can be reached" % button)
+	await press_button("Menu")
 	check(war.corps().divisions.size() == its.size() and its.all(func(division: Dictionary) -> bool: return offers(division.name)), "with every division of it and no other")
 
 
@@ -142,8 +144,8 @@ func _check_a_save() -> void:
 	war.set_paused(true)
 	var saved := war.save()
 	var corps := war.corps()
-	await press_button("Save")
-	await press_button("Load")
+	await press_in_the_menu("Save")
+	await press_in_the_menu("Load")
 	war = game.war
 	DirAccess.remove_absolute(game.save_path)
 	check(war.save() == saved and war.corps() == corps, "the save holds everything on the desk")

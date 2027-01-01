@@ -19,6 +19,7 @@ const STATES: Dictionary[String, String] = {
 }
 const HOW_IT_WORKS := "Automatic: they act by themselves. Manual: they only do what you tell them. A choice also counts for everyone below them, and never for anyone above. Mixed: some of them are automatic and some are manual."
 const STATE_WIDTH := 170
+const LEVELS_WIDTH := 480.0
 
 var _war: WarSession
 var _was_paused := false
@@ -29,7 +30,7 @@ var _tree := Tree.new()
 ## In the order of `WarSession.leaders()`.
 var _items: Array[TreeItem] = []
 var _leaders: Array[Dictionary] = []
-var _chosen := Ui.label("", &"QuietLabel")
+var _chosen := Ui.paragraph("", LEVELS_WIDTH)
 
 
 func _ready() -> void:
@@ -49,11 +50,18 @@ func _ready() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	heading.add_child(Ui.button("Close", close))
-	stack.add_child(Ui.paragraph(HOW_IT_WORKS, 0.0, &"QuietLabel"))
+	var sides := HBoxContainer.new()
+	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sides.add_theme_constant_override("separation", 32)
+	stack.add_child(sides)
+	var left := VBoxContainer.new()
+	sides.add_child(left)
 	var table := GridContainer.new()
 	table.columns = 2
 	table.add_theme_constant_override("h_separation", 24)
-	stack.add_child(table)
+	left.add_child(table)
+	left.add_child(Ui.paragraph(HOW_IT_WORKS, LEVELS_WIDTH, &"QuietLabel"))
+	left.add_child(_chosen)
 	for level in LEVELS:
 		_add_level(table, level)
 	_tree.columns = 2
@@ -63,8 +71,8 @@ func _ready() -> void:
 	_tree.set_column_custom_minimum_width(1, STATE_WIDTH)
 	_tree.item_edited.connect(_on_checked)
 	_tree.item_selected.connect(_describe_the_chosen)
-	stack.add_child(_tree)
-	stack.add_child(_chosen)
+	_tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sides.add_child(_tree)
 
 
 func open(war: WarSession) -> void:

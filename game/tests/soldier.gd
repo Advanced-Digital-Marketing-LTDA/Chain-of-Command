@@ -9,6 +9,7 @@ func play() -> void:
 	check(war.post() == "soldier" and eyes.is_current(), "a soldier sees through their own eyes")
 	await frames(3)
 	check(war.own_squad() >= 0, "in a squad")
+	await press_key(KEY_I)
 	check(reads(WarText.squad_order(war.duty(), war.player_place())) and shows([war.duty().standing], game._leader._squads), "they read what their Squad Leader wants and thinks of them")
 	check(not game._leader.waits_for_an_answer(), "no Order waits for an answer")
 	var held := war.is_down(war.own_squad())

@@ -163,6 +163,7 @@ Runners are real men who run across the Sector: from Headquarters to the platoon
 ## What is on the screen
 
 - Enemies are never marked.
+- [The screens](screens.md) has the rest of the layout.
 - The player has a compass, binoculars and a paper map of their own platoon or company, with the enemies it reported.
 
 ## How far every man is real
@@ -200,6 +201,6 @@ Both views use one set of simple low-poly models. The dead stay on the ground, w
 - A bullet that passes within 4 metres is heard.
 - The fight can be heard at normal speed only.
 - An Order to the Platoon Leader rings the field telephone, unless a shell has cut the wire. Reports arrive without a sound.
-- The **Sound** button at the top turns all sound on or off.
+- **Sound** in the Menu turns all sound on or off.
 
 [Models and sounds](assets.md) lists every one of them, with its source and license.

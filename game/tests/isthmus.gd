@@ -85,7 +85,9 @@ func _check_the_menu() -> void:
 	var sight: float = game._daylight.sight()
 	await press_button("Walk the Isthmus")
 	var sees_far: bool = game._daylight.sight() > sight
-	check(game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
+	await press_button("Menu")
+	check(offers("Load") and game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
+	await press_button("Menu")
 	await press_key(KEY_ESCAPE)
 	await release_key(KEY_ESCAPE)
 	check(game._isthmus == null and offers("Walk the Isthmus"), "Escape leads back to the choice of a Post")

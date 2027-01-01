@@ -1,0 +1,24 @@
+# The screens
+
+Andrew's decision of 1 January 2027: every command level gets a new screen, because the old ones had "gotten very cluttered". Words in capitals are in the [glossary](../CONTEXT.md).
+
+## One layout for every Post
+
+- **Top bar:** the time and weather, pause and speeds, how the front stands, all five Posts with the military sign of what each leads, and the Menu. The Menu holds Save, Load, Causes, Automation, sound and the frame rate.
+- **Top left:** who the player is, their Order, and what others think of them.
+- **Middle:** the map or the battlefield. It gets all the room that is left.
+- **Right:** details.
+- **Bottom:** what the player can do. Each button shows its key.
+
+Gold marks whoever the next Order goes to, and nothing else on the map or the buttons. Red words are for what can't be undone.
+
+## By Post
+
+- **Corps and Division General:** the right side has three tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, and Overview holds the weather, the supplies and who commands.
+- **Platoon Leader:** each squad has a card with its men and Morale. I opens everything about the platoon, and H lists every key. An Order that waits for an answer darkens the rest of the screen.
+- **Squad Leader and Soldier:** only the Order, the compass and the weapon are on the screen. While the mouse turns the player's head, the top bar shrinks to a clock. Pausing brings it back.
+
+## The map
+
+- The Signs button explains the military signs.
+- From afar a company is one small sign. Its platoons appear when the player chooses it or zooms in.

@@ -24,6 +24,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | [Step 8:](winter-war-plan.md#8-trains-railheads-and-raids) trains, railheads, repair crews and raids | COC-53, COC-55 |
 | [Step 9:](corps.md) the Corps General | COC-51 |
 | [Step 10:](air.md) Air Missions, aerial reconnaissance and anti-aircraft guns | COC-63, COC-39, COC-71 |
+| [New screens](screens.md) for every command level | COC-116 |
 
 **To be built**
 

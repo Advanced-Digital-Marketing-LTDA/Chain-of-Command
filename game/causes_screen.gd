@@ -67,8 +67,11 @@ func _ready() -> void:
 	heading.add_child(title)
 	heading.add_child(Ui.button("Every link", _show_every_link))
 	heading.add_child(Ui.button("Close", close))
-	stack.add_child(_choices(LEVELS, func(level: String) -> void: _level = level))
-	stack.add_child(_choices(MATTERS, func(matter: String) -> void: _matter = matter))
+	var filters := HBoxContainer.new()
+	filters.add_child(_choices(LEVELS, func(level: String) -> void: _level = level))
+	filters.add_child(VSeparator.new())
+	filters.add_child(_choices(MATTERS, func(matter: String) -> void: _matter = matter))
+	stack.add_child(filters)
 	var sides := HBoxContainer.new()
 	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sides.add_theme_constant_override("separation", 24)
@@ -103,6 +106,7 @@ func choose(number: int) -> void:
 
 func _choices(names: Dictionary[String, String], choose_it: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
 	var group := ButtonGroup.new()
 	for key in names:
 		var button := Ui.button(names[key], func() -> void:
@@ -125,6 +129,7 @@ func _column(buttons: Array[Button], scroll: ScrollContainer, content: VBoxConta
 	column.add_child(row)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_theme_constant_override("separation", 4)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	column.add_child(scroll)
