@@ -42,7 +42,7 @@ Andrew asked for this later the same day. Whoever sends an Air Mission plans the
 
 ## How many aircraft
 
-Andrew asked for this on 1 January 2027 too. Today every flight of bombers has the same 3 aircraft. Instead, whoever sends an Air Mission chooses how many go, from one aircraft to all that they have.
+Andrew asked for this on 1 January 2027 too. Today every Finnish flight of bombers has 3 aircraft, and every Soviet one has 9. Instead, whoever sends an Air Mission chooses how many go, from one aircraft to all that they have.
 
 - **The damage follows from the number.** Damage is the share of the target that is destroyed, from 0 to 100%. Every bomber that reaches the target adds to it, so 30 bombers do far more than 3.
 - **Everything else counts too:** darkness, clouds, fog and snowfall, as in [When to fly](#when-to-fly), the bombs that each type carries, and the bombers that guns and fighters shoot down or turn back on the way.
