@@ -19,7 +19,7 @@ The War starts on 30 November 1939 with every Finnish division on the Isthmus, e
 
 - **The player** picks a division, a Post, and whether to begin in the main line or in the covering group.
 - **Any other character:** they can go over to any Finnish character in any division at any time. They are there within a minute of the War. If this one can't be played any more by then, they are someone with the same Post in the strongest platoon that has one. The division they leave goes on under its AI general, and whoever they were there waits for them.
-- **At most 6,000 Soviets** come at a division at a time. The others wait behind them.
+- **At most 6,000 Soviets** come at a division at a time. The others wait behind them. Good leaders bring up more at once, and the best up to 13,500.
 
 ## Covering groups
 
@@ -61,7 +61,7 @@ A division goes one line at a time. The AI Division Generals carry these Orders 
 
 **The Soviets.** The Army General picks one division for the main attack: many Soviets for each Finn, and close to Viipuri. A quarter of the men and tanks who wait behind the other divisions leave for it every night and get there a day later. The main attack doesn't wait for more men. Elsewhere they attack once they are strong enough, stay with fewer men than the Finns have, and go back to what they hold with fewer than 0.6 for each Finn.
 
-Attacks that have cost too many of their men without taking a place are [called off for eight days](balance.md#what-was-changed), the main attack too. Every further time that they fail, they prepare twice as long for the next one. Before they are at the main line, they always go on. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
+Attacks that have cost too many of their men without taking a place are [called off for two to ten days](balance.md#what-was-changed), the main attack too. The better their leaders, the shorter. Every further time that they fail, they prepare twice as long for the next one. Before they are at the main line, they always go on. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
 
 A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 

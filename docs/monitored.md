@@ -52,7 +52,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.guns.finns_hit`: GunsFire
 - `sector.guns.shells`: CallsShells, GunsAreSupplied, DepotsAreFilled, DayBegins
 - `sector.holders.land`: MovesTheFront
-- `sector.holders.sides`: TakesPoint
+- `sector.holders.sides`: TakesPoint, NeighboursTakePoint
 - `sector.judged`: DayEnds
 - `sector.known_holders.land`: MovesTheFront
 - `sector.land`: MovesTheFront

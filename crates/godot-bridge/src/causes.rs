@@ -150,7 +150,8 @@ fn matter(what: What) -> &'static str {
         | What::BunkerIsBuilt(_)
         | What::DigsATrench(_)
         | What::HousesBurn(_)
-        | What::TakesPoint(..) => "fights",
+        | What::TakesPoint(..)
+        | What::NeighboursTakePoint(..) => "fights",
         What::Fares { .. }
         | What::MovesTheFront(_)
         | What::GetsMen(_)
@@ -556,6 +557,12 @@ fn words(sector: &Sector, what: What) -> String {
         What::TakesPoint(whose, _) => {
             format!("takes the ground {{place}} for the {} side", side(whose))
         }
+        What::NeighboursTakePoint(whose, _) => {
+            format!(
+                "the next division takes the ground {{place}} for the {} side",
+                side(whose)
+            )
+        }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
         What::Plans => "makes a plan for the day".into(),
         What::WaitsBehind => "waits behind the front with those who are left".into(),
@@ -608,6 +615,7 @@ fn place(what: What) -> Option<Place> {
         | What::SendsAPatrol(place)
         | What::GunsFire(place)
         | What::TakesPoint(_, place)
+        | What::NeighboursTakePoint(_, place)
         | What::DepotIsLost(_, place)
         | What::IsSentOn(place)
         | What::Sends(_, place)

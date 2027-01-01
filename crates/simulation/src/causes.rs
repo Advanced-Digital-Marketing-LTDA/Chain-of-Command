@@ -4,6 +4,7 @@ use crate::convoys::LostTruck;
 use crate::day::DAY;
 use crate::morale::Morale;
 use crate::platoon::Platoon;
+use crate::points::TAKEN_WITHIN;
 use crate::sector::Sector;
 use crate::soviets::Doing;
 use crate::terrain::Point;
@@ -780,18 +781,34 @@ impl Sector {
         }
     }
 
-    /// The nearest men of this side have taken a point.
+    /// The nearest men of this side have taken a point, or those of the division next door.
     pub(crate) fn point_is_taken(&mut self, point: &StrategicPoint, holder: Side) -> EventId {
         let place = point.place.into();
+        let is_near = |at: Point| at.distance(place) <= TAKEN_WITHIN;
         let taker = match holder {
-            Side::Finns => self.nearest_platoon(place).map(who),
-            Side::Soviets => self.nearest_group(place).map(Who::Soviets),
+            Side::Finns => self
+                .nearest_platoon(place)
+                .filter(|it| is_near(self.platoon(*it).at))
+                .map(who),
+            Side::Soviets => self
+                .nearest_group(place)
+                .filter(|it| is_near(self.army.groups[*it].at))
+                .map(Who::Soviets),
         };
-        let taker = taker.expect("someone has taken it");
         // Whoever takes it back does so because the others had taken it.
         let number = Thing::Point(self.land.number_of(point));
-        let because = self.trace.why_all([Thing::Post(taker), number]);
-        let id = self.happens(taker, What::TakesPoint(holder, point.place), because);
+        let id = if let Some(taker) = taker {
+            let because = self.trace.why_all([Thing::Post(taker), number]);
+            self.happens(taker, What::TakesPoint(holder, point.place), because)
+        } else {
+            let because = self.trace.why_all([Thing::Day, number]);
+            let whose = match holder {
+                Side::Finns => Who::General,
+                Side::Soviets => Who::SovietCommander,
+            };
+            let what = What::NeighboursTakePoint(holder, point.place);
+            self.happens(whose, what, because)
+        };
         self.trace.is_because(number, [id]);
         id
     }

@@ -46,14 +46,16 @@ const RAIDS: f32 = 0.1;
 const MAIN_TARGET: f32 = 0.7;
 
 /// So many times the men of the first echelon can attack at once under the best leaders.
-const BRINGS_UP: f32 = 2.0;
+const BRINGS_UP: f32 = 2.25;
 
 /// Attacks that have cost this part of their men and taken nothing are called off, for so many days. The
 /// best leaders keep their men going until this much more has fallen. Every further time that they have
-/// taken nothing, they prepare twice as long for the next attack.
+/// taken nothing, they prepare twice as long for the next attack. The best leaders need only this part of the
+/// time of the worst.
 const CALLED_OFF_AT: f32 = 0.03;
 const WELL_LED: f32 = 0.2;
-const CALLED_OFF_FOR: u64 = 8;
+const CALLED_OFF_FOR: f32 = 10.0;
+const READY_SOONER: f32 = 0.2;
 
 /// What their attacks have cost since they last held more places than ever before, or rested.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -89,7 +91,8 @@ impl Toll {
             && since > 0
         {
             (self.lost_until_then, self.held) = (lost, held);
-            self.rests_until = now + (CALLED_OFF_FOR << self.failed) * DAY;
+            let days = CALLED_OFF_FOR * leaders.at_best(1.0, READY_SOONER - 1.0);
+            self.rests_until = now + ((days.round() as u64) << self.failed) * DAY;
             self.failed += 1;
         }
         now < self.rests_until
@@ -285,8 +288,8 @@ impl Army {
         }
     }
 
-    /// How many they bring up at once. Leaders who are better than average find room for more, and the best
-    /// for twice as many.
+    /// How many they bring up at once. Good leaders find room for more than the usual number, and the best
+    /// for more than twice as many.
     fn first_echelon(&self) -> usize {
         let brings = self.leaders.at_best(0.0, BRINGS_UP).max(1.0);
         (self.land.soviets.first_echelon as f32 * brings) as usize
@@ -750,6 +753,13 @@ mod tests {
             prop_assert!(!rests(falls, held) || rests(falls + more, held));
             prop_assert!(!rests(0, held) && rests(left, held));
             prop_assert!(!rests(falls, held + taken));
+            // The better they are led, the sooner they are ready again.
+            let ready = |leaders| {
+                let mut toll = toll;
+                toll.makes_them_rest(before + left, leaders, held, midnight);
+                toll.rests_until
+            };
+            prop_assert!(ready(better) <= ready(worse) && ready(led(100)) < ready(led(0)));
             // Taking back what the Finns have just taken back is no progress.
             if held > 0 {
                 let mut toll = toll;
@@ -1175,8 +1185,9 @@ mod tests {
             let (there, left) = brings_up(fewer, behind);
             proptest::prop_assert_eq!(there + left, behind);
             proptest::prop_assert!(brings_up(more, behind).0 >= there);
-            proptest::prop_assert!(there >= brings_up(0.5, behind).0);
-            proptest::prop_assert!(brings_up(1.0, 60_000).0 > brings_up(0.5, 60_000).0);
+            let usual = brings_up(0.0, 60_000).0;
+            proptest::prop_assert!(usual > land.soviets.first_echelon / 2);
+            proptest::prop_assert!(brings_up(1.0, 60_000).0 > usual);
         }
 
         /// However much it costs, nobody calls it off as long as the Finns hold anything before their main line.

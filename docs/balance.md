@@ -39,10 +39,21 @@ Played with the same seeds before and after, from 1 to 2 January 2027:
 | A Finnish division goes back to the next line | After two evenings with Soviets behind its line | After four, without those of days when they rest | The main line was left in December in 2 of 3 Wars. The real order came [four days after the breakthrough of 11 February](https://fi.wikipedia.org/wiki/Mannerheim-linja) |
 | A Finnish division takes back what it has lost | Under 1.2 Soviets for each Finn | Under 0.6 | One day of such attacks cost a division 1,350 men |
 | A Finnish division goes ahead to the line before | Under 0.5 Soviets for each Finn | Under 0.2 | Divisions left the main line in December |
-| Soviet attacks that take nothing | Went on every day | Are called off for eight days, and then twice as long each further time | One division lost 5,000 Soviets in a day. The real Soviets prepared from late December to February |
+| Soviet attacks that take nothing | Went on every day | Are called off for ten days under the worst leaders and two under the best, and then twice as long each further time | One division lost 5,000 Soviets in a day. The real Soviets prepared from late December to February |
 | When they are called off | Never | After losing 3% of their men with the worst leaders, 23% with the best | So that the attack of February goes on for longer than those of December |
+| Soviets that come at a division at once | 6,000 | 6,000 under bad leaders, 13,500 under the best | Divisions with tens of thousands of men attacked with 6,000 in February too, and never took Viipuri |
 | Pace on mined roads before the main line | 35% | 15% | The covering groups were gone by 4 December |
 | An enemy close to a truck stops it, each minute | 30% | 10% | One division had 2 of 36 trucks left on 18 December, and up to 650 of its men fell sick in a day |
 | Lost trucks that are replaced each night | One | A twelfth of all trucks, so three of 36 | The same |
 | Trucks keep away from where others were lost | Never | For a day | The same |
 | Fuel for each truck and day | 100 kg | 350 kg | Trucks stood still on the long roads |
+
+## Results
+
+Three Wars from 29 January 1940 on, with everything in the table, on 1 January 2027. Until 29 January they were played with up to 6,000 Soviets at a time under any leaders.
+
+| Seed | Soviets had held Viipuri for 24 hours | Finns lost | Soviets lost |
+| --- | --- | --- | --- |
+| 1 | 5 March | 48,200 | 245,100 |
+| 2 | 20 March | 58,900 | 284,200 |
+| 3 | 14 March | 48,200 | 232,000 |
