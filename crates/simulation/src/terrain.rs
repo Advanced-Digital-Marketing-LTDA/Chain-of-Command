@@ -789,7 +789,10 @@ impl Terrain {
         let starts = ashore.first().copied().unwrap_or(from);
         *way = self.way_for_men(starts, to, mover, ice);
         way.reverse();
-        way.extend(ashore);
+        // It can lead no further than the shore.
+        if way.last() != ashore.first() {
+            way.extend(ashore);
+        }
     }
 
     /// The fastest way there that leads past every place that has to be avoided.
@@ -1430,6 +1433,7 @@ pub(crate) mod tests {
                 prop_assert_eq!(way, planned);
             } else if bears_them(from, mover, before) {
                 prop_assert!(way.iter().all(bears));
+                prop_assert!(way.windows(2).all(|it| it[0] != it[1]));
                 let there = way.first().copied().unwrap_or(from);
                 prop_assert!(bears(&there));
                 let ashore = ground.shore_for(from, mover, ice);

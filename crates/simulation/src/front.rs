@@ -1974,11 +1974,12 @@ mod tests {
             let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
             let mut front = Front::of_many(1, post, Land::isthmus(), division);
             let home = front.within(front.leader_at());
-            (front.way, front.own_way) = (vec![home, at], vec![home, at]);
+            (front.way, front.own_way) = (vec![at, home], vec![at, home]);
             let thick = Frozen::of([100.0; Water::ALL.len()]);
             front.marches_around((thick, thick));
             prop_assert!(front.way.contains(&at) && front.own_way.contains(&at));
             front.marches_around((thick, Frozen::OPEN));
+            prop_assert!(!front.way.contains(&at) && !front.own_way.contains(&at));
             for next in front.way.iter().chain(&front.own_way) {
                 prop_assert!(bears_them(*next, Mover::Skis, Frozen::OPEN));
             }

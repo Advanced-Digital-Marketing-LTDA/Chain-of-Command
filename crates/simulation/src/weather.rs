@@ -446,6 +446,11 @@ impl Winter {
     }
 
     fn weather(&self, at: Point, now: u64) -> Weather {
+        self.weather_if(at, now, true)
+    }
+
+    /// The same with or without the snow and rain that fall.
+    fn weather_if(&self, at: Point, now: u64, falls: bool) -> Weather {
         // It has come from the west.
         let late = (at.east.max(0.0) / MOVES_AT) as u64 * steps_in(1);
         let then = now.saturating_sub(late);
@@ -462,8 +467,12 @@ impl Winter {
         );
         let of = |what: fn(&Day) -> f32| blend(what(from), what(to), part);
         let its = self.day(day);
-        let falls = its.falls_at(hours)
-            + (day.checked_sub(1)).map_or(0.0, |it| self.day(it).falls_at(hours + 24.0));
+        let falls = if falls {
+            its.falls_at(hours)
+                + (day.checked_sub(1)).map_or(0.0, |it| self.day(it).falls_at(hours + 24.0))
+        } else {
+            0.0
+        };
         // The sun is the same everywhere.
         let clock = (now % DAY) as f32 / HOUR as f32;
         let warmer = ((clock - WARMEST_AT) / 24.0 * TAU).cos();
@@ -531,18 +540,8 @@ impl Winter {
         const EACH: u64 = HOUR / 2;
         let its = self.day(now / DAY);
         let late = (its.late_by * HOUR as f32) as i64;
-        let expected = |then: u64| {
-            let real = self.weather(at, then.saturating_add_signed(-late));
-            if its.misses_snow {
-                Weather {
-                    snowfall: 0.0,
-                    rain: 0.0,
-                    ..real
-                }
-            } else {
-                real
-            }
-        };
+        let expected =
+            |then: u64| self.weather_if(at, then.saturating_add_signed(-late), !its.misses_snow);
         let times: Vec<(u64, Weather)> = (0..=hours * HOUR / EACH)
             .map(|step| now + step * EACH)
             .map(|then| (then, expected(then)))
@@ -997,6 +996,13 @@ pub(crate) mod tests {
         }
 
         /// Headquarters can be wrong about when a storm comes and can miss one, but it never makes one up.
+        /// Nobody takes snow that the forecast misses for fog.
+        #[test]
+        fn fog_is_only_forecast_around_a_day_that_has_some(land in a_land(), day in 1..130_u64) {
+            let mut around = (day - 1..=day + 2).map(|it| land.winter().day(it).fog);
+            prop_assert!(!land.forecast(day * DAY, 24).fog || around.any(|it| it.is_some()));
+        }
+
         #[test]
         fn a_storm_that_is_forecast_comes_within_a_few_hours(land in a_land(), day in 1..130_u64) {
             let told = land.forecast(day * DAY, 24);
