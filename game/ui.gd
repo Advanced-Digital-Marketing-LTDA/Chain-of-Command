@@ -9,6 +9,8 @@ const BACKGROUND := Color(0.086, 0.094, 0.102)
 const SCRIM := Color(0.04, 0.045, 0.05, 0.72)
 const GAP := 12
 const TAG_FROM_THE_EDGE := 10.0
+## The keys of a list, in the order in which they lie side by side.
+const KEYS_IN_A_ROW: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 
 
 static func label(text: String, variation := &"") -> Label:
@@ -33,6 +35,11 @@ static func button(text: String, action: Callable, variation := &"") -> Button:
 	made.theme_type_variation = variation
 	made.pressed.connect(action)
 	return made
+
+
+## What is written on the key for a place in a list. After the tenth there is none.
+static func key_in_a_row(number: int) -> String:
+	return char(KEYS_IN_A_ROW[number]) if number < KEYS_IN_A_ROW.size() else ""
 
 
 ## A button with a small tag at its right end: the key that does the same, or the military sign of a level.

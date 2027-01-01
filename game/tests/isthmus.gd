@@ -91,7 +91,7 @@ func _check_the_menu() -> void:
 	var time := randi_range(0, Daylight.SECONDS_PER_DAY)
 	game._daylight.show_time(time)
 	var sight: float = game._daylight.sight()
-	await press_button("Walk the Isthmus")
+	await press_button("Walk in Finland")
 	var sees_far: bool = game._daylight.sight() > sight
 	await press_button("Menu")
 	check(offers("Load") and game._isthmus != null and not offers("Save") and not offers("Causes"), "a walk begins, and offers nothing that needs a war")
@@ -99,7 +99,7 @@ func _check_the_menu() -> void:
 	await _check_the_speed_buttons()
 	await press_key(KEY_ESCAPE)
 	await release_key(KEY_ESCAPE)
-	check(game._isthmus == null and offers("Walk the Isthmus"), "Escape leads back to the choice of a Post")
+	check(game._isthmus == null and offers("Walk in Finland"), "Escape leads back to the choice of a Post")
 	game._daylight.show_time(time)
 	check(sees_far and game._daylight.sight() == sight, "men in a battle see as far as before, and less far than on the walk")
 

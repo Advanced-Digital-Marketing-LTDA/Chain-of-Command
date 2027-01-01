@@ -88,7 +88,7 @@ func _build_the_chosen(stack: VBoxContainer) -> void:
 	stack.add_child(_told)
 	_lines = GridContainer.new()
 	_lines.columns = 2
-	Ui.section(stack, "Hold a line (H, then its number)").add_child(_lines)
+	Ui.section(stack, "Hold a line (H, then its key)").add_child(_lines)
 	var other := Ui.section(stack, "Or send it somewhere")
 	for task: Array in [[ATTACK, "Attack", "A"], [RELIEVE, "Take over a line", "R"], [WAIT, "Wait in reserve", "W"]]:
 		var button := Ui.tagged(task[1], task[2], pick_for.bind(task[0]), &"TaggedChoice")
@@ -132,14 +132,15 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	show_war()
 
 
-## Moves the map to the part of the border where the chosen division is, with everyone else who is there.
+## Moves the map to the part of the border where the chosen division is, with everyone else who is there. Whoever
+## has written nothing yet may be at any of their lines.
 func _show_the_front(corps: Dictionary) -> void:
 	_front = _front_of(corps, _chosen)
 	var places := PackedVector2Array()
 	for division: Dictionary in corps.divisions:
 		if division.front == _front:
 			for line: Dictionary in division.lines:
-				if line.name == division.reports[-1].line:
+				if division.reports.is_empty() or line.name == division.reports[-1].line:
 					places.append_array(line.course)
 	_map.looks_at(places, get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP))
 
@@ -232,7 +233,7 @@ func _show_the_chosen() -> void:
 	_clear(_lines)
 	for number: int in division.lines.size():
 		var title: String = division.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
-		_lines.add_child(Ui.tagged(title, str(number + 1), _hold.bind(number)))
+		_lines.add_child(Ui.tagged(title, Ui.key_in_a_row(number), _hold.bind(number)))
 	Ui.share(_lines)
 	for task in _tasks:
 		_tasks[task].set_pressed_no_signal(task == _picking)

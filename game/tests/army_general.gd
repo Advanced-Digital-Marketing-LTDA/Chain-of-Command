@@ -31,7 +31,7 @@ func _start() -> void:
 	var war: WarSession = game.war
 	var army := war.army()
 	check(war.is_army_general() and _screen.visible, "the player starts as the General of the Army")
-	var divisions := WarSession.divisions()
+	var divisions := WarSession.divisions().filter(func(division: Dictionary) -> bool: return division.is_in_an_army)
 	check(army.divisions.size() == divisions.size(), "with every division of the Isthmus")
 	var corps := {}
 	for division: Dictionary in divisions:
@@ -65,9 +65,9 @@ func _check_an_order_to_hold() -> void:
 	await press_key(KEY_1 + number as Key)
 	var corps: Dictionary = war.army().corps[number]
 	check(reads(corps.general.name), "its general is named")
-	var line := randi_range(0, corps.lines.size() - 1)
+	var line := randi_range(0, mini(corps.lines.size(), Ui.KEYS_IN_A_ROW.size()) - 1)
 	await press_key(KEY_H)
-	await press_key(KEY_1 + line as Key)
+	await press_key(Ui.KEYS_IN_A_ROW[line])
 	check(corps.lines[line].name in _corps(corps.name).told.goal, "the keys give the Order")
 	check(reads("Your last Order") and reads(WarText.goal(_corps(corps.name).told)), "the screen shows what was ordered")
 	var from := war.unix_time()

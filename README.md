@@ -119,7 +119,7 @@ As the Corps General:
 | Key | Does |
 | --- | --- |
 | 1 to 9, or left click on a division | Choose a division |
-| H, then a number | Have it hold that line |
+| H, then 1 to 9 or 0 | Have it hold that line |
 | A, R, W | Have it attack, take over a line, or wait in reserve, at the place you click next |
 | T, V, L | Send bombers, fighters or reconnaissance to the place you click next |
 | U | Automate air missions, or stop it |

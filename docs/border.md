@@ -64,11 +64,11 @@ North of Lake Ladoga no line goes from one division to the next. Each holds its 
 
 ### Surrounded Soviets
 
-Once an hour every Soviet group finds out whether a truck can still get to it. If not, it is surrounded.
+Once an hour every Soviet group finds out whether a truck or a sled can still get to it. If not, it is surrounded.
 
 - **It holds out:** it digs in where it is, and its commander can't send it anywhere. It lives on what it has.
 - **It breaks out:** at 7:00 the commander lets everyone who is surrounded fight their way back to the base, if they are at least one and a half times as many as the Finns whom they see. The best commanders dare to after one day and the worst after eight. Tanks without fuel stay behind.
 - **It surrenders:** every hour, a group that lacks food, warmth or rounds can give up. Without anything left, and under the worst leaders, the chance is 1.5% an hour. Under the best it is a third of that.
-- **It is free again** as soon as a truck can get through.
+- **It is free again** as soon as a truck or a sled can get through.
 
 The real war had such columns too. The 168th Division was surrounded at Kitelä in January and [got some of its supplies over the ice of Lake Ladoga](https://talvisota.fi/api/wp/v2/pages/1672). The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.

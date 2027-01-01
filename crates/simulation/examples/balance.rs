@@ -1,4 +1,4 @@
-//! Plays the War on the Isthmus with nobody at the controls, and compares it with the real one. Only for
+//! Plays the War on the whole border with nobody at the controls, and compares it with the real one. Only for
 //! this machine, and never for GitHub. docs/balance.md says how to use it.
 //!
 //! `balance war <seed> <folder>` plays a whole War up to 31 March 1940 at most, and saves it at four points.
