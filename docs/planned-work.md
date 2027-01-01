@@ -36,7 +36,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 
 **After phase 4, once all eight command levels work**
 
-- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** soldiers, textures and animations at the level of Easy Red 2, plus explosions, smoke, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more and made with free tools. Ground, trees, buildings and light get better too.
+- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** land, light, vehicles and smoke at the level of War Thunder and men at the level of Easy Red 2, plus explosions, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more and made with free tools. [Graphics that run on modest computers](graphics.md) has the steps.
 - **[A more detailed map](pilot-plan.md#later-a-more-detailed-map):** real villages, farms, roads, woods and trench systems in place of small houses dotted around a trench.
 - **[A command wheel for the squad](pilot-plan.md#later-a-command-wheel-for-the-squad):** one key opens a wheel with categories and the options inside them, in place of a long list of keys.
 
