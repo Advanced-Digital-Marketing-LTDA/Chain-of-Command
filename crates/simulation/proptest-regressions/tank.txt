@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ad3c670524b6893787569ed2000945f01ab5a1d4c8ac26e6b698e65c1af2eb5f # shrinks to seed = 15844789228475718368, men = [Spot { x: 7.75, z: 8.75 }, Spot { x: 12.75, z: 17.25 }, Spot { x: -10.25, z: 4.0 }], is_soviet = false
+cc 57079836cdb3e2d99e2501ba49797ab90793712be05e83c0d89c87892ffcc2e7 # shrinks to away = 0.0, is_down = false, x = 0.0
