@@ -1052,7 +1052,7 @@ impl Sector {
             let storm = self.happens(Who::General, what, because);
             self.trace.is_because(Thing::Weather, [storm]);
         }
-        if !now.is_multiple_of(DAY) || !land.ground.is_isthmus {
+        if !now.is_multiple_of(DAY) || land.ground.region.is_none() {
             return;
         }
         let (before, after) = (land.ice(now - 1), land.ice(now));
@@ -1850,7 +1850,7 @@ impl Sector {
 
     /// How many of the bunkers around here don't stand. A trench that was dug in the field never had any.
     pub(crate) fn bunkers_lost_at(&self, line: Point) -> usize {
-        if self.land.ground.is_isthmus && Isthmus::get().is_field_trench(line) {
+        if self.land.ground.region.is_some() && Isthmus::get().is_field_trench(line) {
             return BUNKERS.saturating_sub(self.fieldworks.bunkers_built_at(line));
         }
         let near = |(at, _): &&(Point, usize)| at.distance(line) < PART_OF_A_TRENCH;

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::scene::Standing;
 use crate::terrain::Point;
-use crate::{Formation, Place, Side, Terrain, UnitBattle};
+use crate::{Extent, Formation, Place, Side, Terrain, UnitBattle};
 
 /// Groups with an enemy this close go in rushes, in metres.
 pub(crate) const RUSHES_WITHIN: f32 = 300.0;
@@ -120,16 +120,18 @@ struct Block {
 /// Trunks and houses, which are worked out once someone comes close to them.
 #[derive(Debug, Default)]
 pub(crate) struct Obstacles {
+    corner: Place,
     columns: i32,
     rows: i32,
     blocks: Vec<OnceLock<Block>>,
 }
 
 impl Obstacles {
-    /// On a map this large, in metres.
-    pub fn on(wide: i32, deep: i32) -> Self {
-        let (columns, rows) = (wide / BLOCK, deep / BLOCK);
+    /// On a whole map.
+    pub fn on(extent: Extent) -> Self {
+        let (columns, rows) = (extent.wide / BLOCK, extent.deep / BLOCK);
         Self {
+            corner: extent.corner,
             columns,
             rows,
             blocks: (0..columns * rows).map(|_| OnceLock::new()).collect(),
@@ -147,8 +149,8 @@ fn block(ground: &Terrain, column: i32, row: i32) -> &Block {
     let all = ground.obstacles();
     all.blocks[(row * all.columns + column) as usize].get_or_init(|| {
         let corner = Place {
-            east: column * BLOCK,
-            north: row * BLOCK,
+            east: all.corner.east + column * BLOCK,
+            north: all.corner.north + row * BLOCK,
         };
         Block {
             houses: ground.houses(corner, BLOCK),
@@ -160,8 +162,8 @@ fn block(ground: &Terrain, column: i32, row: i32) -> &Block {
 /// The middle of each house this close to a place.
 fn houses_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
     let all = ground.obstacles();
-    let columns = squares_near(at.east, within, BLOCK, all.columns);
-    let rows = squares_near(at.north, within, BLOCK, all.rows);
+    let columns = squares_near(at.east - all.corner.east as f32, within, BLOCK, all.columns);
+    let rows = squares_near(at.north - all.corner.north as f32, within, BLOCK, all.rows);
     let blocks = columns.flat_map(move |column| rows.clone().map(move |row| (column, row)));
     let houses = blocks.flat_map(move |(column, row)| block(ground, column, row).houses.iter());
     houses
@@ -174,8 +176,8 @@ fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
     let patch = row % PATCHES * PATCHES + column % PATCHES;
     its_block.trees[patch as usize].get_or_init(|| {
         let corner = Place {
-            east: column * PATCH,
-            north: row * PATCH,
+            east: ground.obstacles().corner.east + column * PATCH,
+            north: ground.obstacles().corner.north + row * PATCH,
         };
         let trees = ground.trees(corner, PATCH).into_iter();
         let on_the_map = trees.map(|tree| Point {
@@ -189,8 +191,8 @@ fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
 /// The trunks this close to a place.
 fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
     let all = ground.obstacles();
-    let columns = squares_near(at.east, within, PATCH, all.columns * PATCHES);
-    let rows = squares_near(at.north, within, PATCH, all.rows * PATCHES);
+    let columns = squares_near(at.east - all.corner.east as f32, within, PATCH, all.columns * PATCHES);
+    let rows = squares_near(at.north - all.corner.north as f32, within, PATCH, all.rows * PATCHES);
     let trees = columns.flat_map(move |column| {
         let rows = rows.clone();
         rows.flat_map(move |row| trees_of(ground, column, row).iter().copied())

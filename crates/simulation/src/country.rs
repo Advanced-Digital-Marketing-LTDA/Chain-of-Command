@@ -1,9 +1,9 @@
-//! The whole Isthmus as the rules see it: one kind of ground for each square of 100 metres, and what kind
-//! of water lies under the ice. Every Sector of the war on the Isthmus shares it.
+//! A whole region as the rules see it: one kind of ground for each square of 100 metres, and what kind of
+//! water lies under the ice. Every Sector in the region shares it.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, OnceLock};
 
-use crate::isthmus::{Isthmus, Surface};
+use crate::isthmus::{Extent, Isthmus, REGIONS, Surface};
 use crate::terrain::{Joined, SQUARE, Squares, every_metres};
 use crate::{Ground, Land, Place, Point, Water};
 
@@ -14,13 +14,31 @@ const AROUND_A_HILL: f32 = 300.0;
 /// Any piece of land with fewer squares than this and water around it is an island.
 const AN_ISLAND: usize = 1_000;
 
-/// Where the Vuoksi is water with a current, by the corners of rectangles.
+/// The rivers of the south that have a current: the Vuoksi with Suvanto, and the Kymi. Each has a place in
+/// the middle of it, and the rectangles that it is in, by their corners.
+const RIVERS: [(Place, &[[Place; 2]]); 3] = [
+    (at(76_000, 68_000), &VUOKSI),
+    (at(100_500, 71_000), &VUOKSI),
+    (KYMI_AT, &[[at(-117_000, 52_000), at(-79_000, 94_000)]]),
+];
 const VUOKSI: [[Place; 2]; 2] = [
-    [at(60_000, 64_000), at(93_500, 92_000)],
+    [at(60_000, 64_000), at(93_500, 104_000)],
     [at(91_000, 57_500), at(119_900, 74_500)],
 ];
-/// One place in the Gulf of Finland, one in the Bay of Viipuri and one in Lake Ladoga.
-const SEAS: [Place; 3] = [at(45_000, 6_000), at(16_000, 66_000), at(131_000, 70_000)];
+const KYMI_AT: Place = at(-86_000, 90_000);
+/// In each region, places in the sea and the great lake: in the Gulf of Finland, in the Bay of Viipuri, in
+/// Lake Ladoga, and in the Arctic Ocean.
+const SEAS: [&[(Place, Water)]; REGIONS.len()] = [
+    &[
+        (at(45_000, 6_000), Water::Sea),
+        (at(16_000, 66_000), Water::Sea),
+        (at(131_000, 70_000), Water::Sea),
+    ],
+    &[(at(150_000, 145_000), Water::Sea)],
+    &[],
+    &[],
+    &[(at(130_000, 1_090_000), Water::Ocean)],
+];
 
 const fn at(east: i32, north: i32) -> Place {
     Place { east, north }
@@ -37,14 +55,15 @@ pub(crate) struct Country {
 }
 
 impl Country {
-    pub fn get() -> &'static Self {
-        static COUNTRY: LazyLock<Country> = LazyLock::new(|| Country::of(Isthmus::get()));
-        &COUNTRY
+    pub fn get(region: usize) -> &'static Self {
+        static COUNTRIES: [OnceLock<Country>; REGIONS.len()] = [const { OnceLock::new() }; REGIONS.len()];
+        COUNTRIES[region].get_or_init(|| Country::of(Isthmus::get(), region))
     }
 
     /// Which water this is. What is too small for a square of its own is a lake like any other.
-    pub fn water_at(&self, at: Point) -> Water {
-        let squares = Squares::whole(Isthmus::WIDTH, Isthmus::DEPTH);
+    pub fn water_at(at: Point) -> Water {
+        let region = Extent::of(at);
+        let squares = Squares::of(REGIONS[region]);
         let here = squares.square_at(at);
         let beside = (-1..=1).flat_map(|east| (-1..=1).map(move |north| (east, north)));
         let beside = beside.map(|(east, north)| {
@@ -54,23 +73,24 @@ impl Country {
             })
         });
         let mut waters = std::iter::once(here).chain(beside);
-        let found = waters.find_map(|square| self.waters[square]);
+        let found = waters.find_map(|square| Self::get(region).waters[square]);
         found.unwrap_or(Water::Lake)
     }
 
-    fn of(isthmus: &Isthmus) -> Self {
-        let squares = Squares::whole(Isthmus::WIDTH, Isthmus::DEPTH);
+    fn of(isthmus: &Isthmus, region: usize) -> Self {
+        let squares = Squares::of(REGIONS[region]);
         let mut grounds: Vec<Ground> = (0..squares.count())
             .map(|square| isthmus.mostly(squares.middle_of(square)))
             .collect();
-        for strait in isthmus.straits() {
+        let is_here = |line: &[Point]| Extent::of(line[0]) == region;
+        for strait in isthmus.straits().filter(|line| is_here(line)) {
             for along in every_metres(&strait, 25.0) {
                 grounds[squares.square_at(along)] = Ground::Ice;
             }
         }
-        let waters = waters(squares, &grounds);
+        let waters = waters(region, squares, &grounds);
         // The trenches on a shore are dry, but only the Finns in them can come and go before it freezes.
-        for trench in isthmus.trenches() {
+        for trench in isthmus.trenches().iter().filter(|line| is_here(line)) {
             for along in every_metres(trench, 25.0) {
                 let square = squares.square_at(along);
                 if let Surface::Ground(dry) = isthmus.exactly(along)
@@ -81,7 +101,7 @@ impl Country {
                 }
             }
         }
-        for road in isthmus.roads() {
+        for road in isthmus.roads_in(region) {
             for along in every_metres(road, 25.0) {
                 let square = squares.square_at(along);
                 if grounds[square] != Ground::Village {
@@ -135,15 +155,8 @@ fn mainland(squares: Squares, grounds: &[Ground]) -> Vec<bool> {
     mainland
 }
 
-fn waters(squares: Squares, grounds: &[Ground]) -> Vec<Option<Water>> {
+fn waters(region: usize, squares: Squares, grounds: &[Ground]) -> Vec<Option<Water>> {
     let is_water = |square: usize| grounds[square] == Ground::Ice;
-    let in_the_vuoksi = |square: usize| {
-        let middle = Place::from(squares.middle_of(square));
-        VUOKSI.iter().any(|[from, to]| {
-            (from.east..to.east).contains(&middle.east)
-                && (from.north..to.north).contains(&middle.north)
-        })
-    };
     let mut waters: Vec<Option<Water>> = (0..grounds.len())
         .map(|square| is_water(square).then_some(Water::Lake))
         .collect();
@@ -165,10 +178,20 @@ fn waters(squares: Squares, grounds: &[Ground]) -> Vec<Option<Water>> {
             }));
         }
     };
-    let in_the_middle = [at(76_000, 68_000), at(100_500, 71_000)];
-    let square_at = |place: &Place| squares.square_at((*place).into());
-    let vuoksi = in_the_middle.iter().map(square_at).collect();
-    fills(vuoksi, Water::Vuoksi, &in_the_vuoksi);
-    fills(SEAS.iter().map(square_at).collect(), Water::Sea, &|_| true);
+    let square_at = |place: Place| squares.square_at(place.into());
+    if region == 0 {
+        for (place, parts) in RIVERS {
+            fills(vec![square_at(place)], Water::Vuoksi, &|square| {
+                let middle = Place::from(squares.middle_of(square));
+                parts.iter().any(|[from, to]| {
+                    (from.east..to.east).contains(&middle.east)
+                        && (from.north..to.north).contains(&middle.north)
+                })
+            });
+        }
+    }
+    for (place, water) in SEAS[region] {
+        fills(vec![square_at(*place)], *water, &|_| true);
+    }
     waters
 }

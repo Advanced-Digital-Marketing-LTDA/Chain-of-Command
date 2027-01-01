@@ -688,7 +688,7 @@ impl Army {
             points.any(|point| point.place == place && matters(self.land, point))
         };
         let is_left_behind = |place: Place| {
-            self.land.ground.is_isthmus
+            self.land.ground.region.is_some()
                 && !matters_here(place)
                 && targets.iter().all(|target| target.place != place)
         };

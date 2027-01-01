@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 89c4fa3ccff410a448cb05e7b0621dc34b0aac78747c6dccbab438427070e7fd # shrinks to division = 2, left = 0, more = 0, is_finnish = false
+cc d15565e9653fe3a79030ef5e568e8536c488b303767640bf74c918f76909de37 # shrinks to at = Point { east: 137500.0, north: 209800.0 }, which = Index(297), goes = false, (ice, before) = (Frozen([Men, None, Men, None]), Frozen([Men, Tanks, Tanks, Tanks]))

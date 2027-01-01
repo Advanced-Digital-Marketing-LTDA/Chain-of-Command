@@ -384,8 +384,9 @@ fn effort(effort: Effort) -> &'static str {
 pub fn on_the(water: Water) -> &'static str {
     match water {
         Water::Lake => "the lakes",
-        Water::Vuoksi => "the Vuoksi",
+        Water::Vuoksi => "the Vuoksi and the Kymi",
         Water::Sea => "the sea and Lake Ladoga",
+        Water::Ocean => "the Arctic Ocean",
     }
 }
 

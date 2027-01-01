@@ -30,7 +30,8 @@ const HOLDS_STILL := 5.0
 ## The place on the ground in the middle, in metres from the south-western corner of the Isthmus.
 var middle := Vector2.ZERO:
 	set(at):
-		middle = at.clamp(Vector2.ZERO, IsthmusWalk.size())
+		var bounds := IsthmusWalk.bounds()
+		middle = at.clamp(bounds.position, bounds.end)
 		queue_redraw()
 ## How many metres each pixel is.
 var metres := FIRST:
@@ -109,7 +110,7 @@ func _gui_input(event: InputEvent) -> void:
 		MOUSE_BUTTON_LEFT when click.pressed:
 			_dragged = 0.0
 		MOUSE_BUTTON_LEFT when _dragged < HOLDS_STILL:
-			picked.emit(place(click.position).clamp(Vector2.ZERO, IsthmusWalk.size()))
+			picked.emit(IsthmusWalk.inside(place(click.position)))
 		MOUSE_BUTTON_WHEEL_UP when click.pressed:
 			_zoom(1.0 / ZOOM_STEP, click.position)
 		MOUSE_BUTTON_WHEEL_DOWN when click.pressed:
@@ -125,7 +126,7 @@ func _press(key: Key) -> void:
 	elif key == KEY_PAGEDOWN:
 		_zoom(ZOOM_STEP, size / 2.0)
 	elif key in [KEY_ENTER, KEY_KP_ENTER] and _aims:
-		picked.emit(middle)
+		picked.emit(IsthmusWalk.inside(middle))
 	else:
 		return
 	accept_event()
@@ -134,7 +135,7 @@ func _press(key: Key) -> void:
 ## Keeps the place under the mouse where it is.
 func _zoom(by: float, at: Vector2) -> void:
 	var fixed := place(at)
-	var whole := Vector2(IsthmusWalk.size()) / size
+	var whole := IsthmusWalk.bounds().size / size
 	metres = clampf(metres * by, CLOSEST, maxf(whole.x, whole.y))
 	middle += fixed - place(at)
 

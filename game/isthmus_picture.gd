@@ -21,9 +21,9 @@ const BESIDE := 7.0
 ## The picture reaches this far beyond what is shown, as part of it, so that the map can move at once.
 const BEYOND := 0.2
 
-## All of them bear tanks.
-const FROZEN: PackedColorArray = [ICE[2], ICE[2], ICE[2]]
-## How the lakes, the Vuoksi and the sea are drawn on every map.
+## All but the Arctic Ocean bear tanks.
+const FROZEN: PackedColorArray = [ICE[2], ICE[2], ICE[2], ICE[0]]
+## How the lakes, the rivers with a current, the sea and the Arctic Ocean are drawn on every map.
 static var waters := FROZEN
 
 ## What the picture shows, in metres from the south-western corner of the Isthmus.

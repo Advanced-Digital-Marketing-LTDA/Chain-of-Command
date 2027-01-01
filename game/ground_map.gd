@@ -69,7 +69,7 @@ func begin(walk: IsthmusWalk) -> void:
 	if walk == null:
 		_terrain = WarSession.terrain()
 		_houses = WarSession.house_places()
-	shown = Rect2(Vector2.ZERO, metres())
+	shown = bounds()
 
 
 func _process(_delta: float) -> void:
@@ -86,7 +86,7 @@ func _draw() -> void:
 		_picture.draw_names_on(self, spot, 1.0 / _scale())
 		_draw_scale()
 		return
-	draw_rect(Rect2(spot(Vector2(0.0, metres().y)), metres() * _scale()), COLORS.woods)
+	draw_rect(Rect2(spot(Vector2(0.0, bounds().size.y)), bounds().size * _scale()), COLORS.woods)
 	for area: Dictionary in _terrain.areas:
 		if area.ground == "village":
 			draw_colored_polygon(_spots(area.corners), COLORS.village)
@@ -118,7 +118,7 @@ func _draw() -> void:
 
 ## Shows more or less of the ground, and keeps the place under this spot where it is.
 func zoom(by: float, at: Vector2) -> void:
-	var whole := metres()
+	var whole := bounds().size
 	var wide := clampf(shown.size.x * by, CLOSEST, whole.x)
 	var part := (at - _corner()) / (shown.size * _scale())
 	var fixed := shown.position + Vector2(part.x, 1.0 - part.y) * shown.size
@@ -132,7 +132,7 @@ func drag(by: Vector2) -> void:
 
 
 func _show(corner: Vector2, its_size: Vector2) -> void:
-	shown = Rect2(corner.clamp(Vector2.ZERO, metres() - its_size), its_size)
+	shown = Rect2(corner.clamp(bounds().position, bounds().end - its_size), its_size)
 
 
 ## Where a place on the ground is on this control.
@@ -147,13 +147,13 @@ func place(at: Vector2) -> Vector2i:
 
 
 func is_on_the_map(at: Vector2) -> bool:
-	return Rect2(Vector2.ZERO, size).has_point(at) and Rect2(Vector2.ZERO, metres()).has_point(place(at))
+	return Rect2(Vector2.ZERO, size).has_point(at) and bounds().has_point(place(at))
 
 
 ## The ground that fits on this control, which is wider or higher than `shown` when it isn't square.
 func _in_view() -> Rect2:
 	var view := Rect2(shown.position - Vector2(_corner().x, _corner().y) / _scale(), size / _scale())
-	return view.intersection(Rect2(Vector2.ZERO, metres()))
+	return view.intersection(bounds())
 
 
 ## Where the names of places are written.
@@ -188,9 +188,9 @@ func pixels(length: float) -> float:
 	return length * _scale()
 
 
-## How far the map reaches east and north.
-func metres() -> Vector2:
-	return WarSession.map_size()
+## What the map reaches over, in metres.
+func bounds() -> Rect2:
+	return WarSession.map_bounds()
 
 
 func _scale() -> float:
@@ -233,7 +233,7 @@ func _draw_marks() -> void:
 func _draw_trees() -> void:
 	var view := _in_view()
 	var first := Vector2i((view.position / SQUARE).floor()).max(Vector2i.ZERO)
-	var last := Vector2i((view.end / SQUARE).ceil()).min(Vector2i(metres()) / SQUARE)
+	var last := Vector2i((view.end / SQUARE).ceil()).min(Vector2i(bounds().size) / SQUARE)
 	for column in range(first.x, last.x):
 		for row in range(first.y, last.y):
 			for tree in WarSession.tree_places(Vector2i(column, row) * SQUARE, SQUARE):
@@ -277,7 +277,7 @@ func _name_box(text: String, at: Vector2) -> Rect2:
 
 func _draw_scale() -> void:
 	var length := LENGTHS[LENGTHS.find_custom(func(metres_long: int) -> bool: return metres_long <= shown.size.x / 4.0)]
-	var corner := (_corner() + shown.size * _scale()).max(size if shown.size.x < metres().x else Vector2.ZERO)
+	var corner := (_corner() + shown.size * _scale()).max(size if shown.size.x < bounds().size.x else Vector2.ZERO)
 	var right := corner - Vector2(20.0, 20.0)
 	var left := right - Vector2(pixels(length), 0.0)
 	draw_line(left, right, INK, 3.0)

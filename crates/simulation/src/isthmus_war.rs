@@ -11,7 +11,7 @@ use crate::sector::BATTALION;
 use crate::setting::{Commander, Finns, Land, Line, Setting, Soviets};
 use crate::terrain::{Point, every_metres};
 use crate::unit::PLATOONS;
-use crate::{Frozen, Isthmus, Place, StrategicPoint, Terrain};
+use crate::{Extent, Frozen, Isthmus, Place, StrategicPoint, Terrain};
 
 const FILE: &str = include_str!("../sectors/isthmus.json");
 
@@ -183,6 +183,11 @@ impl PartOfTrench {
 }
 
 impl Division {
+    /// Where it fights.
+    fn region(&self) -> usize {
+        Extent::of(self.headquarters.into())
+    }
+
     /// Its own trenches, those of the main line first, and how many are in the main line.
     fn trenches(&self) -> (Vec<Vec<Point>>, usize) {
         let lines = |parts: &[PartOfTrench]| parts.iter().flat_map(PartOfTrench::lines).collect();
@@ -230,7 +235,7 @@ impl Division {
                 line: Line::Ahead(number),
                 name: format!("the line at {near}"),
                 rear: self.rear,
-                headquarters: Terrain::of_the_isthmus()
+                headquarters: Terrain::of_region(self.region())
                     .shore(headquarters, Frozen::OPEN)
                     .into(),
                 trenches: Vec::new(),
@@ -293,7 +298,7 @@ impl Division {
         ground.main_trenches = stand.main;
         ground.telephones = posts.iter().chain(&towns).copied().collect();
         ground.towns = towns;
-        ground.is_isthmus = true;
+        ground.region = Some(self.region());
         ground.survey();
         ground
     }
@@ -308,7 +313,7 @@ impl Division {
             behind: BEHIND,
         };
         let (sin, cos) = stand.rear.to_radians().sin_cos();
-        let plain = Terrain::of_the_isthmus();
+        let plain = Terrain::of_region(self.region());
         // Two companies of each battalion in the line, and the third behind them.
         let is_dry = |at: &Point| plain.shore(*at, Frozen::OPEN) == *at;
         let in_line = evenly_where(line, COMPANIES / BATTALION * 2, is_dry);
@@ -479,7 +484,7 @@ impl Land {
 
     /// Every line that the division here can hold, from the border to the rear.
     pub fn lines(self) -> Vec<Self> {
-        if !self.ground.is_isthmus {
+        if self.ground.region.is_none() {
             return vec![self];
         }
         let mut divisions = LINES.iter();
@@ -497,7 +502,7 @@ impl Land {
 
     /// The line that the division here began in. The ground is the same in all of its lines.
     pub(crate) fn at_the_start(self) -> Self {
-        if !self.ground.is_isthmus {
+        if self.ground.region.is_none() {
             return self;
         }
         let mut divisions = Self::whole_war().iter();

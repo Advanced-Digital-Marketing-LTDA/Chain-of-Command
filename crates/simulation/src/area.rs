@@ -48,7 +48,7 @@ impl Sector {
 
     /// The Sector goes where its men have gone, and the guns follow them.
     pub(crate) fn goes_with_its_men(&mut self) {
-        if !self.steps.is_multiple_of(LOOKS_EVERY) || !self.land.ground.is_isthmus {
+        if !self.steps.is_multiple_of(LOOKS_EVERY) || self.land.ground.region.is_none() {
             return;
         }
         // Whoever fills up behind the front, or holds the line of others, comes back to their own.

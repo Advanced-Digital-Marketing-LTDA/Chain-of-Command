@@ -217,7 +217,7 @@ mod tests {
     use crate::terrain::Mover;
     use crate::water::tests::any_frozen;
     use crate::whole_front::MEETS_EVERY;
-    use crate::{Alert, Land, Post, SectorCommand, Unit};
+    use crate::{Alert, Land, Post, REGIONS, SectorCommand, Unit};
 
     const HOUR: u64 = DAY / 24;
     /// Of the Isthmus, few enough to be fast. The first one has the city.
@@ -254,12 +254,24 @@ mod tests {
         side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b)
     }
 
-    fn somewhere() -> impl Strategy<Value = Point> {
-        // The border doesn't go on beyond the first and the last place on it.
-        let border = Isthmus::get().border();
+    /// Where a region has a border on both sides, which doesn't go on beyond its first and its last place.
+    fn somewhere_in(number: usize) -> impl Strategy<Value = Point> {
+        let region = REGIONS[number];
+        let border = Isthmus::get().border(number);
         let (first, last) = (border[0], border[border.len() - 1]);
-        let (deep, wide) = (Isthmus::DEPTH as f32, last.east - 1.0);
-        (1.0..wide, first.north + 1.0..deep).prop_map(|(east, north)| Point { east, north })
+        let low = Point::from(region.corner);
+        let (high, far) = (low.north + region.deep as f32, low.east + region.wide as f32);
+        let wide = if last.north < high { last.east } else { far };
+        (low.east + 1.0..wide - 1.0, first.north.max(low.north) + 1.0..high - 1.0)
+            .prop_map(|(east, north)| Point { east, north })
+    }
+
+    fn somewhere() -> impl Strategy<Value = Point> {
+        (0..REGIONS.len()).prop_flat_map(somewhere_in)
+    }
+
+    fn two_in_one_region() -> impl Strategy<Value = (usize, Point, Point)> {
+        (0..REGIONS.len()).prop_flat_map(|it| (Just(it), somewhere_in(it), somewhere_in(it)))
     }
 
     proptest! {
@@ -296,8 +308,8 @@ mod tests {
 
         /// Whoever goes straight on is in the other country after each time they cross the border.
         #[test]
-        fn the_border_divides_finland_from_the_soviet_union(from in somewhere(), to in somewhere()) {
-            let border = Isthmus::get().border();
+        fn the_border_divides_finland_from_the_soviet_union((region, from, to) in two_in_one_region()) {
+            let border = Isthmus::get().border(region);
             let crossed = border.windows(2).filter(|it| cross((from, to), (it[0], it[1]))).count();
             let [from, to] = [from, to].map(|it| Isthmus::get().is_in_finland(it));
             prop_assert_eq!(from == to, crossed % 2 == 0);

@@ -739,15 +739,13 @@ impl Sector {
         if !self.has_generals_above() {
             return None;
         }
-        let isthmus = crate::Isthmus::get();
-        let ways = isthmus.roads().iter().chain(isthmus.railways());
-        let near = ways.flatten().filter(|at| at.is_within(within, from));
-        let is_theirs = |at: &&Point| {
-            !self.land.is_behind_the_line(**at) && self.land.away_from_the_line(**at) >= AHEAD
+        let near = crate::Isthmus::get().ways_near(from, within);
+        let is_theirs = |at: &Point| {
+            !self.land.is_behind_the_line(*at) && self.land.away_from_the_line(*at) >= AHEAD
         };
         let all = near.filter(is_theirs);
         let nearest = all.min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)));
-        nearest.map(|at| (*at).into())
+        nearest.map(Place::from)
     }
 
     /// Whether a road by which the enemies of this side get their supplies is this close.

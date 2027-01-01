@@ -1,13 +1,15 @@
-//! The ground of the Karelian Isthmus as it was in 1939, from the Gulf of Finland to Lake Ladoga, one to
-//! one. The scripts in `art/isthmus` make it from maps and heights, and Summa keeps the ground it has.
+//! The ground of the whole war as it was in 1939, one to one: the Karelian Isthmus and the south as far as
+//! Helsinki, and the grounds in the north where the roads cross the border. The scripts in `art/isthmus` and
+//! `art/finland` make it from maps and heights, and Summa keeps the ground it has.
 
 mod far;
 mod lines;
 mod map;
 mod packed;
 mod piece;
+mod region;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod walk;
 mod way;
 
@@ -26,6 +28,7 @@ use way::Ways;
 pub use far::Far;
 pub use map::{Inks, Sheet};
 pub use piece::{Paint, Piece};
+pub use region::{Extent, REGIONS};
 pub use walk::Walk;
 
 /// What lies on the ground at one point, as the map draws it.
@@ -82,6 +85,17 @@ struct ByHand {
     straits: Vec<Vec<Place>>,
 }
 
+/// The same for what lies beyond the Isthmus.
+#[derive(Debug, Deserialize)]
+struct Beyond {
+    names: Vec<Name>,
+    /// The border in every region after the first.
+    borders: Vec<Vec<Place>>,
+    trenches: Vec<PieceOfLine>,
+    roads: Vec<Vec<Place>>,
+    straits: Vec<Vec<Place>>,
+}
+
 /// A bunker whose place is known.
 #[derive(Debug, Deserialize)]
 struct Known {
@@ -89,7 +103,7 @@ struct Known {
 }
 
 /// What was traced from the maps.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct Traced {
     roads: Vec<Vec<Place>>,
     railways: Vec<Vec<Place>>,
@@ -97,9 +111,10 @@ struct Traced {
     houses: Vec<Place>,
 }
 
+/// The ground of one region, and what lies on it.
 #[derive(Debug)]
-pub struct Isthmus {
-    by_hand: ByHand,
+struct Region {
+    extent: Extent,
     covers: Covers,
     heights: Heights,
     roads: Lines,
@@ -107,10 +122,33 @@ pub struct Isthmus {
     rivers: Lines,
     trenches: Lines,
     houses: Places,
-    bunkers: Vec<Stands>,
-    parts: Vec<Strongpoint>,
     ways: OnceLock<Ways>,
 }
+
+#[derive(Debug)]
+pub struct Isthmus {
+    by_hand: ByHand,
+    /// Between Finland and the Soviet Union, in each region.
+    borders: Vec<Vec<Place>>,
+    /// Each is there once someone asks for it.
+    regions: [OnceLock<Region>; REGIONS.len()],
+    /// Those of Summa come first.
+    trenches: Vec<Vec<Point>>,
+    bunkers: Vec<Stands>,
+    parts: Vec<Strongpoint>,
+}
+
+/// What was traced in each region, as it is packed.
+static TRACED: [&[&[u8]]; REGIONS.len()] = [
+    &[
+        include_bytes!("../isthmus/south.lines.bin"),
+        include_bytes!("../isthmus/north-of-the-isthmus.lines.bin"),
+    ],
+    &[include_bytes!("../isthmus/ladoga.lines.bin")],
+    &[include_bytes!("../isthmus/kainuu.lines.bin")],
+    &[include_bytes!("../isthmus/salla.lines.bin")],
+    &[include_bytes!("../isthmus/petsamo.lines.bin")],
+];
 
 /// Where a bunker stands, and where its men look, as a bearing in radians to the right of north.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,10 +187,6 @@ fn wandering(at: Point, bend: f32, which: u64) -> f32 {
 }
 
 impl Isthmus {
-    /// How far it reaches from west to east and from south to north, in metres.
-    pub const WIDTH: i32 = 140_000;
-    pub const DEPTH: i32 = 92_000;
-
     pub fn get() -> &'static Self {
         static ISTHMUS: LazyLock<Isthmus> = LazyLock::new(Isthmus::read);
         &ISTHMUS
@@ -160,28 +194,23 @@ impl Isthmus {
 
     fn read() -> Self {
         let by_hand = include_str!("../isthmus/isthmus.json");
-        let by_hand: ByHand = serde_json::from_str(by_hand).expect("the places can be read");
-        let traced = include_str!("../isthmus/lines.json");
-        let traced: Traced = serde_json::from_str(traced).expect("the lines can be read");
+        let mut by_hand: ByHand = serde_json::from_str(by_hand).expect("the places can be read");
+        let beyond = include_str!("../isthmus/beyond.json");
+        let beyond: Beyond = serde_json::from_str(beyond).expect("the places beyond can be read");
+        by_hand.names.extend(beyond.names);
+        by_hand.trenches.extend(beyond.trenches);
+        by_hand.roads.extend(beyond.roads);
+        by_hand.straits.extend(beyond.straits);
+        let mut borders = vec![by_hand.border.clone()];
+        borders.extend(beyond.borders);
         let known = include_str!("../isthmus/bunkers.json");
         let known: Vec<Known> = serde_json::from_str(known).expect("the bunkers can be read");
-        let line = |line: &Vec<Place>| line.iter().map(|at| Point::from(*at)).collect();
-        let lines = |all: &[Vec<Place>]| all.iter().map(line).collect::<Vec<Vec<Point>>>();
         let corner = Point::from(by_hand.summa);
-        // Those of Summa come first.
-        let with_summas = |its_own: &[Vec<Place>], others: Vec<Vec<Point>>| {
-            let mut all = lines(its_own);
-            for at in all.iter_mut().flatten() {
-                *at = moved(*at, corner);
-            }
-            all.extend(others);
-            all
-        };
         let summa = Self::summa();
         let pieces: Vec<Vec<Point>> = by_hand
             .trenches
             .iter()
-            .map(|it| line(&it.corners))
+            .map(|it| points(&it.corners))
             .collect();
         let summas_parts = summa.strongpoints().map(|mut part| {
             part.at = moved(part.at, corner);
@@ -202,21 +231,68 @@ impl Isthmus {
         }));
         let mut parts = summas_parts;
         parts.extend(pieces.iter().flat_map(|trench| divide(trench)));
+        let mut trenches = on_the_map(&summa.trenches, corner);
+        trenches.extend(pieces);
         Self {
-            covers: Covers::packed(),
-            heights: Heights::packed(),
-            roads: Lines::new(with_summas(
-                &summa.roads,
-                lines(&[traced.roads, by_hand.roads.clone()].concat()),
-            )),
-            railways: Lines::new(lines(&traced.railways)),
-            rivers: Lines::new(lines(&[traced.rivers, by_hand.straits.clone()].concat())),
-            trenches: Lines::new(with_summas(&summa.trenches, pieces)),
-            houses: Places::new(traced.houses.iter().map(|at| (*at).into()).collect()),
+            regions: Default::default(),
+            trenches,
             bunkers,
             parts,
-            ways: OnceLock::new(),
+            borders,
             by_hand,
+        }
+    }
+
+    /// The region that this is in, or the one closest to it.
+    fn region(&self, at: Point) -> &Region {
+        self.region_of(Extent::of(at))
+    }
+
+    fn region_of(&self, number: usize) -> &Region {
+        self.regions[number].get_or_init(|| self.reads_region(number))
+    }
+
+    fn reads_region(&self, number: usize) -> Region {
+        let extent = REGIONS[number];
+        let mut traced = Traced::default();
+        if number == 0 {
+            let of_the_isthmus = include_str!("../isthmus/lines.json");
+            traced = serde_json::from_str(of_the_isthmus).expect("the lines can be read");
+            let corner = Point::from(self.by_hand.summa);
+            traced.roads.extend(
+                on_the_map(&Self::summa().roads, corner)
+                    .into_iter()
+                    .map(|road| road.into_iter().map(Place::from).collect()),
+            );
+        }
+        for packed in TRACED[number] {
+            let text = miniz_oxide::inflate::decompress_to_vec(packed);
+            let more = serde_json::from_slice(&text.expect("the lines can be unpacked"));
+            let more: Traced = more.expect("the lines can be read");
+            traced.roads.extend(more.roads);
+            traced.railways.extend(more.railways);
+            traced.rivers.extend(more.rivers);
+            traced.houses.extend(more.houses);
+        }
+        let is_here = |line: &&Vec<Place>| Extent::of(line[0].into()) == number;
+        let by_hand = |all: &[Vec<Place>]| all.iter().filter(is_here).cloned().collect::<Vec<_>>();
+        traced.roads.extend(by_hand(&self.by_hand.roads));
+        traced.rivers.extend(by_hand(&self.by_hand.straits));
+        let lines = |all: Vec<Vec<Place>>| {
+            Lines::new(extent, all.iter().map(|line| points(line)).collect())
+        };
+        let trenches = self.trenches.iter();
+        let trenches = trenches.filter(|line| Extent::of(line[0]) == number);
+        Region {
+            extent,
+            covers: Covers::packed(extent),
+            heights: Heights::packed(extent),
+            roads: lines(traced.roads),
+            railways: lines(traced.railways),
+            rivers: lines(traced.rivers),
+            trenches: Lines::new(extent, trenches.cloned().collect()),
+            houses: Places::new(extent, points(&traced.houses)),
+            ways: OnceLock::new(),
         }
     }
 
@@ -245,14 +321,21 @@ impl Isthmus {
         (outside == 0.0).then_some(there)
     }
 
-    /// Every road, from corner to corner.
-    pub(crate) fn roads(&self) -> &[Vec<Point>] {
-        self.roads.all()
+    /// Every road in a region, from corner to corner.
+    pub(crate) fn roads_in(&self, region: usize) -> &[Vec<Point>] {
+        self.region_of(region).roads.all()
     }
 
-    /// Every railway on the maps.
-    pub(crate) fn railways(&self) -> &[Vec<Point>] {
-        self.railways.all()
+    /// The corners of the roads and railways within so many metres.
+    pub(crate) fn ways_near(&self, at: Point, within: f32) -> impl Iterator<Item = Point> {
+        let region = self.region(at);
+        let roads = region.roads.corners_within(at, within);
+        roads.chain(region.railways.corners_within(at, within))
+    }
+
+    /// Every railway on the maps of a region. Those of the Isthmus come first in the south.
+    pub(crate) fn railways_in(&self, region: usize) -> &[Vec<Point>] {
+        self.region_of(region).railways.all()
     }
 
     pub(crate) fn straits(&self) -> impl Iterator<Item = Vec<Point>> {
@@ -262,22 +345,19 @@ impl Isthmus {
 
     /// Whether a road is this close, up to 60 metres.
     pub(crate) fn is_by_a_road(&self, at: Point, within: f32) -> bool {
-        self.roads.is_near(at, within)
+        self.region(at).roads.is_near(at, within)
     }
 
-    /// The nearest place that is on this map.
+    /// The nearest place that is on a map.
     pub fn inside(at: Point) -> Point {
-        Point {
-            east: at.east.clamp(0.0, (Self::WIDTH - 1) as f32),
-            north: at.north.clamp(0.0, (Self::DEPTH - 1) as f32),
-        }
+        REGIONS[Extent::of(at)].inside(at)
     }
 
     /// How high the ground is here, in metres above the sea.
     pub fn height(&self, at: Point) -> f32 {
         let (there, outside) = self.on_summas_map(at);
         if outside >= HEIGHTS_MEET_WITHIN {
-            return self.heights.at(at);
+            return self.region(at).heights.at(at);
         }
         let own = self.by_hand.summa_lies + Self::summa().height(there);
         if outside == 0.0 {
@@ -285,7 +365,7 @@ impl Isthmus {
         }
         let part = outside / HEIGHTS_MEET_WITHIN;
         let part = part * part * (3.0 - 2.0 * part);
-        own + (self.heights.at(at) - own) * part
+        own + (self.region(at).heights.at(at) - own) * part
     }
 
     /// The ground at exactly this point, as the map draws it.
@@ -300,13 +380,14 @@ impl Isthmus {
                 Surface::Ground(ground)
             };
         }
-        if self.roads.is_near(at, HALF_A_ROAD) {
+        let region = self.region(at);
+        if region.roads.is_near(at, HALF_A_ROAD) {
             return Surface::Ground(Ground::Road);
         }
-        if self.railways.is_near(at, HALF_A_RAILWAY) {
+        if region.railways.is_near(at, HALF_A_RAILWAY) {
             return Surface::Railway;
         }
-        if self.rivers.is_near(at, HALF_A_RIVER) {
+        if region.rivers.is_near(at, HALF_A_RIVER) {
             return Surface::River;
         }
         let is_summas =
@@ -315,7 +396,7 @@ impl Isthmus {
             Self::summa().lies_here(Self::summa().within(there))
         } else {
             let aside = |which| (wandering(at, BEND, which) - 0.5) * 2.0 * WANDERS;
-            self.covers.at(Point {
+            region.covers.at(Point {
                 east: at.east + aside(1),
                 north: at.north + aside(2),
             })
@@ -329,7 +410,8 @@ impl Isthmus {
 
     /// Whether everything that could hide someone is gone here, in front of a trench.
     fn is_cleared(&self, at: Point) -> bool {
-        self.trenches
+        self.region(at)
+            .trenches
             .legs_around(at)
             .any(|leg| is_cleared_by(leg, at))
     }
@@ -403,7 +485,7 @@ impl Isthmus {
         });
         let is_in = |at: &Point| is_in_square(*at, corner, side);
         let own = summas.iter().copied().filter(is_in);
-        let others = self.houses.in_square(corner, side);
+        let others = self.region(corner.into()).houses.in_square(corner, side);
         own.chain(others.filter(|at| !self.is_cleared(*at)))
             .collect()
     }
@@ -416,11 +498,9 @@ impl Isthmus {
             .collect()
     }
 
-    /// The parts of the trenches with their middle in a square.
-    pub fn strongpoints(&self, corner: Place, side: i32) -> Vec<Strongpoint> {
-        let all = self.parts.iter().copied();
-        all.filter(|part| is_in_square(part.at, corner, side))
-            .collect()
+    /// The parts of all trenches.
+    pub fn strongpoints(&self) -> &[Strongpoint] {
+        &self.parts
     }
 
     /// The middle of the field in front of a platoon's part of a trench, from which its barbed wire is
@@ -431,7 +511,7 @@ impl Isthmus {
 
     /// Every trench, from corner to corner.
     pub fn trenches(&self) -> &[Vec<Point>] {
-        self.trenches.all()
+        &self.trenches
     }
 
     /// Whether the trench here was dug in the field and has no bunkers.
@@ -463,26 +543,32 @@ impl Isthmus {
         &self.by_hand.names
     }
 
-    /// The border between Finland and the Soviet Union, from the Gulf of Finland to Lake Ladoga.
-    pub fn border(&self) -> Vec<Point> {
-        let border = self.by_hand.border.iter();
-        border.map(|at| (*at).into()).collect()
+    /// The border between Finland and the Soviet Union in a region, with Finland to the left of its way.
+    pub fn border(&self, region: usize) -> Vec<Point> {
+        points(&self.borders[region])
     }
 
-    /// Whether this is on the Finnish side of the border, which runs from the south to the east.
+    /// Whether this is on the Finnish side of the border, which runs from the south of each region to its
+    /// north or its east.
     pub(crate) fn is_in_finland(&self, at: Point) -> bool {
-        let border = self.border();
+        let region = Extent::of(at);
+        let extent = REGIONS[region];
+        let border = self.border(region);
         let corner = |east: f32, north: f32| Point { east, north };
-        let (wide, deep) = (Self::WIDTH as f32, Self::DEPTH as f32);
+        let low = Point::from(extent.corner);
+        let high = corner(
+            low.east + extent.wide as f32,
+            low.north + extent.deep as f32,
+        );
         let (first, last) = (border[0], border[border.len() - 1]);
         // The rest of the way around Finland, along the edges of the map.
         let mut around = border;
         around.extend([
-            corner(wide, last.north),
-            corner(wide, deep),
-            corner(0.0, deep),
-            corner(0.0, 0.0),
-            corner(first.east, 0.0),
+            corner(high.east, last.north),
+            high,
+            corner(low.east, high.north),
+            low,
+            corner(first.east, low.north),
         ]);
         let next = around.iter().cycle().skip(1);
         let crossed = around.iter().zip(next).filter(|(a, b)| {
@@ -501,9 +587,19 @@ impl Isthmus {
         if outside == 0.0 {
             Self::summa().lies_here(there)
         } else {
-            self.covers.mostly(at)
+            self.region(at).covers.mostly(at)
         }
     }
+}
+
+fn points(places: &[Place]) -> Vec<Point> {
+    places.iter().map(|at| Point::from(*at)).collect()
+}
+
+/// Lines on a map whose south-western corner is here.
+fn on_the_map(lines: &[Vec<Place>], corner: Point) -> Vec<Vec<Point>> {
+    let moved = |line: &Vec<Place>| line.iter().map(|at| moved((*at).into(), corner)).collect();
+    lines.iter().map(moved).collect()
 }
 
 /// A place on a map whose south-western corner is here.

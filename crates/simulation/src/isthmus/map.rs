@@ -5,6 +5,7 @@ use crate::{Ground, Isthmus, Point, Water};
 
 use super::packed::WIDE_PIXEL;
 use super::piece::{Paint, bytes, shade};
+use super::region::{Extent, REGIONS};
 
 /// What a map shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +49,16 @@ impl Sheet {
         }
     }
 
+    /// Whether any of a region is on it.
+    fn shows(&self, region: Extent) -> bool {
+        let wide = |pixels: usize| pixels as f32 * self.metres;
+        let corner = Point::from(region.corner);
+        corner.east < self.from.east + wide(self.width)
+            && corner.north < self.from.north + wide(self.height)
+            && corner.east + region.wide as f32 > self.from.east
+            && corner.north + region.deep as f32 > self.from.north
+    }
+
     /// Where a place on the ground is on it, in pixels from its north-western corner.
     fn pixel(&self, at: Point) -> [f32; 2] {
         [
@@ -68,7 +79,7 @@ impl Isthmus {
                     bytes(inks.nothing, 1.0)
                 } else {
                     let covers = match self.on_a_map(at, sheet.metres) {
-                        Ground::Ice => inks.waters[Country::get().water_at(at) as usize],
+                        Ground::Ice => inks.waters[Country::water_at(at) as usize],
                         Ground::Village => inks.village,
                         ground => inks.covers[cover_number(ground)],
                     };
@@ -79,16 +90,22 @@ impl Isthmus {
         let mut drawing = Drawing { sheet, picture };
         let road = (ROAD / sheet.metres).clamp(THINNEST, WIDEST);
         // Close to the ground they are as wide as they are.
-        let border = [self.border()];
-        for (lines, wide, ink) in [
-            (self.rivers.all(), road, inks.river),
-            (self.roads.all(), road, inks.road),
-            (self.railways.all(), road * 1.4, inks.railway),
-            (&border, 2.0, inks.border),
-            (self.trenches.all(), 2.4, inks.trench),
-        ] {
-            for leg in lines.iter().flat_map(|line| line.windows(2)) {
-                drawing.draws(leg[0], leg[1], wide, ink);
+        for (number, extent) in REGIONS.into_iter().enumerate() {
+            if !sheet.shows(extent) {
+                continue;
+            }
+            let region = self.region_of(number);
+            let border = [self.border(number)];
+            for (lines, wide, ink) in [
+                (region.rivers.all(), road, inks.river),
+                (region.roads.all(), road, inks.road),
+                (region.railways.all(), road * 1.4, inks.railway),
+                (&border, 2.0, inks.border),
+                (region.trenches.all(), 2.4, inks.trench),
+            ] {
+                for leg in lines.iter().flat_map(|line| line.windows(2)) {
+                    drawing.draws(leg[0], leg[1], wide, ink);
+                }
             }
         }
         drawing.picture
@@ -101,7 +118,7 @@ impl Isthmus {
         } else if outside == 0.0 {
             Self::summa().lies_here(there)
         } else {
-            self.covers.at(at)
+            self.region(at).covers.at(at)
         }
     }
 

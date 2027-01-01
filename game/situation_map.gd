@@ -141,7 +141,7 @@ func _init() -> void:
 ## Shows the ground of the war that is drawn now. The walk makes the pictures of the Isthmus.
 func begin(walk: IsthmusWalk) -> void:
 	_ground.begin(walk)
-	_target = _ground.metres() / 2.0
+	_target = _ground.bounds().get_center()
 	queue_redraw()
 
 
@@ -170,7 +170,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Shows only the ground this close to a place, in metres.
 func show_only_around(at: Vector2, reach: Vector2) -> void:
-	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
+	var corner := (at - reach).clamp(_ground.bounds().position, _ground.bounds().end - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
 	_target = at
 	queue_redraw()
@@ -193,8 +193,8 @@ func show_tank_guns(places: Array[Vector2i]) -> void:
 
 
 func show_everything() -> void:
-	_ground.shown = Rect2(Vector2.ZERO, _ground.metres())
-	_target = _ground.metres() / 2.0
+	_ground.shown = _ground.bounds()
+	_target = _ground.bounds().get_center()
 	queue_redraw()
 
 
@@ -281,7 +281,7 @@ func _zoom(by: float, at: Vector2) -> void:
 
 func _press(key: Key) -> void:
 	if key in ARROWS:
-		_target = (_target + ARROWS[key]).clamp(Vector2.ZERO, _ground.metres())
+		_target = (_target + ARROWS[key]).clamp(_ground.bounds().position, _ground.bounds().end)
 		queue_redraw()
 	elif key in [KEY_ENTER, KEY_KP_ENTER]:
 		place_pressed.emit(Vector2i(_target))

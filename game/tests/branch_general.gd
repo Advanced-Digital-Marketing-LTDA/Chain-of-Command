@@ -236,7 +236,7 @@ func _check_zoom() -> void:
 	check(map.spot(SUMMA).distance_to(fixed) < 1.0, "and keeps the place under the mouse where it is")
 	for _turn in 40:
 		await _send_to_map(MOUSE_BUTTON_WHEEL_DOWN, fixed)
-	check(map._ground.shown.is_equal_approx(Rect2(Vector2.ZERO, map._ground.metres())), "and back out to all of it")
+	check(map._ground.shown.is_equal_approx(map._ground.bounds()), "and back out to all of it")
 
 
 ## Clicks the Situation Map where this place is drawn.

@@ -980,7 +980,7 @@ func _look_around(by: Vector2) -> void:
 	# The camera looks down at an angle, so the ground is longer than it looks from top to bottom.
 	by.y /= CAMERA_SIDE.y
 	var place := WarSession.place_under(_looks_at + by.rotated(SCREEN_TO_GROUND))
-	_looks_at = WarSession.drawn_at(place.clamp(Vector2.ZERO, WarSession.map_size()))
+	_looks_at = WarSession.drawn_at(place.clamp(WarSession.map_bounds().position, WarSession.map_bounds().end))
 
 
 func _zoom(by: float) -> void:

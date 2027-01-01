@@ -532,7 +532,7 @@ impl Winter {
         let cold: f32 = (first..=today).map(|it| -self.day(it).mean).sum();
         let cold = cold / (today - first + 1) as f32;
         let lacks = self.day(today).waters[water as usize].lacks(ice, water);
-        (cold > 0.0).then(|| (lacks / cold).ceil().max(0.0) as u64)
+        (cold > 0.0 && lacks.is_finite()).then(|| (lacks / cold).ceil().max(0.0) as u64)
     }
 
     /// What Headquarters thinks of the hours from now on.
@@ -901,11 +901,13 @@ pub(crate) mod tests {
             prop_assert!(melted.lacks(melted.ice, water).abs() < 0.5);
         }
 
-        /// The current keeps the Vuoksi open for longer than a lake, and the sea freezes last.
+        /// The current keeps the Vuoksi open for longer than a lake, and the Gulf of Finland freezes last.
         #[test]
         fn the_sea_freezes_after_the_vuoksi_and_the_lakes(days in cold_days()) {
-            let [lake, vuoksi, sea] = Water::ALL.map(|water| after(&days, water).ice);
-            prop_assert!(lake >= vuoksi && vuoksi >= sea);
+            let [lake, vuoksi, sea, ocean] = Water::ALL.map(|water| after(&days, water).ice);
+            prop_assert!(lake >= vuoksi && vuoksi >= sea && sea >= ocean);
+            // The Gulf Stream keeps the Arctic Ocean open.
+            prop_assert!(ocean == 0.0);
         }
 
         #[test]

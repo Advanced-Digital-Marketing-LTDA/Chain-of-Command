@@ -2,14 +2,16 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The waters of the Isthmus, which don't freeze at the same time.
+/// The waters of the war, which don't freeze at the same time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Water {
     Lake,
-    /// The Vuoksi with Suvanto and the river Taipale, where the current keeps it open for longer.
+    /// The Vuoksi with Suvanto and the river Taipale, and the Kymi, where the current keeps it open for longer.
     Vuoksi,
     /// The Gulf of Finland, the Bay of Viipuri and Lake Ladoga.
     Sea,
+    /// The Arctic Ocean with its fjords, which the Gulf Stream keeps open all winter.
+    Ocean,
 }
 
 /// Whom the ice bears.
@@ -27,7 +29,7 @@ pub enum Ice {
 pub struct Frozen([Ice; Water::ALL.len()]);
 
 impl Water {
-    pub const ALL: [Self; 3] = [Self::Lake, Self::Vuoksi, Self::Sea];
+    pub const ALL: [Self; 4] = [Self::Lake, Self::Vuoksi, Self::Sea, Self::Ocean];
 
     /// How fast its ice grows with the root of the cold, in centimetres, and how many degree-days it gives
     /// off before there is any. They come from the days on which it froze in the war and the temperatures
@@ -37,6 +39,7 @@ impl Water {
             Self::Lake => (3.16, 40.0),
             Self::Vuoksi => (1.94, 81.5),
             Self::Sea => (1.54, 358.0),
+            Self::Ocean => (0.0, f32::INFINITY),
         }
     }
 }
@@ -102,7 +105,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn any_frozen() -> impl Strategy<Value = Frozen> {
-        [any_ice(), any_ice(), any_ice()].prop_map(Frozen)
+        [any_ice(), any_ice(), any_ice(), any_ice()].prop_map(Frozen)
     }
 
     /// Two states, of which the second one bears everyone that the first one does.

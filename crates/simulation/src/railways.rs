@@ -266,7 +266,7 @@ impl Network {
                 let ends = [number(&two[0]), number(&two[1])];
                 let [from, to] = ends.map(|end| stops[end].at);
                 let way = match line.track {
-                    Some(track) => part_of(&Isthmus::get().railways()[track], from, to),
+                    Some(track) => part_of(&Isthmus::get().railways_in(0)[track], from, to),
                     None => vec![from, to],
                 };
                 sections.push(Section {
