@@ -8,7 +8,7 @@ const MAP := 4
 const AROUND := 9000.0
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
-const RULES := "You know only what your Corps Generals write, every six hours and when something goes wrong. They know only what their Division Generals write, so mistakes and lies add up. They obey, put off or refuse your Orders, or say that they obey and don't. A division that changes its corps does so after a few hours, and every corps keeps at least one. A division in your reserve waits where it is for your Orders. The corps with the main effort gets twice its share of new men, and its divisions dare to attack a stronger enemy. Every evening at 21:00 the Supreme Commander judges the army by the last Order and writes the next one. Below 25 Standing you lose the army. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
+const RULES := "You know only what your Corps Generals write, every six hours and when something goes wrong. They know only what their Division Generals write, so mistakes and lies add up. They obey, put off or refuse your Orders, or say that they obey and don't. A division changes its corps within half an hour, and every corps keeps at least one. A division in your reserve waits where it is until you put it under a corps. The corps with the main effort gets twice its share of new men, and its divisions dare to attack a stronger enemy. Every evening at 21:00 the Supreme Commander judges the army by the last Order and writes the next one. It went well if most divisions have no enemy behind their line. Below 25 Standing you lose the army. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
 const ATTACK := "attack"
@@ -142,7 +142,7 @@ func _offer_the_main_effort() -> void:
 	_main_effort.add_child(Ui.label("Main effort", &"SmallLabel"))
 	var names: Array = _shown.corps.map(func(corps: Dictionary) -> String: return corps.name)
 	for corps: String in names + [""]:
-		var button := Ui.button(corps if corps else "Nowhere", _war.army_puts_the_main_effort.bind(corps), &"TaggedChoice")
+		var button := Ui.button(corps if corps else "Nowhere", _war.army_puts_the_main_effort.bind(corps))
 		button.toggle_mode = true
 		button.button_pressed = corps == _shown.main_effort
 		button.tooltip_text = "No corps comes before the others." if corps.is_empty() else "The %s gets twice its share of new men, and dares to attack a stronger enemy." % corps

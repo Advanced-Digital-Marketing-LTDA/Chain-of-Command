@@ -410,16 +410,23 @@ pub(crate) fn someone_else_leads(leads: &str, sectors: &mut [&mut Sector]) {
     }
 }
 
+/// How many of these divisions have the enemy behind their line.
+pub(crate) fn breached(divisions: &[usize], sectors: &[&mut Sector]) -> usize {
+    let breached = |it: &&usize| sectors[**it].is_breached();
+    divisions.iter().filter(breached).count()
+}
+
 /// Whether those who got this from above did it, and whether that went well. Nobody has the place that they
-/// were told to take, unless it is theirs or they have `sent` someone there.
+/// were told to take, unless it is theirs or they have `sent` someone there. Whoever `holds_out` has done well
+/// without taking anything.
 pub(crate) fn turned_out(
     it: FromAbove,
     wanted_now: Goal,
     divisions: &[usize],
     sectors: &[&mut Sector],
+    holds_out: bool,
     sent: impl Fn(Place) -> bool,
 ) -> (bool, bool) {
-    let holds_out = divisions.iter().all(|it| !sectors[*it].is_breached());
     let furthest_back = divisions.iter().map(|it| sectors[*it].land.line()).max();
     match it.goal {
         Goal::Attack(place) => {
@@ -1058,7 +1065,8 @@ impl Desk {
             let mut told = told.filter(|told| told.written_at >= it.arrives_at);
             told.any(|told| matches!(told.order, CorpsOrder::Attack(_, at) if at == place))
         };
-        turned_out(it, wanted_now, divisions, sectors, sent)
+        let holds_out = breached(divisions, sectors) == 0;
+        turned_out(it, wanted_now, divisions, sectors, holds_out, sent)
     }
 
     fn is_judged_by_the_army(&mut self, standing: i32, sectors: &mut [&mut Sector]) {

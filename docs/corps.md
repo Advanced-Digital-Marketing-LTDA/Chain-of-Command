@@ -1,6 +1,6 @@
 # The Corps General
 
-A Corps General commands whole divisions from a map. They know only what the Division Generals write. The player can take this Post wherever a division is under a corps, at the start of a War or at any time in it. Step 9 of [the plan](winter-war-plan.md#9-corps-general-and-army-general) has what comes next: the Army General.
+A Corps General commands whole divisions from a map. They know only what the Division Generals write. The player can take this Post wherever a division is under a corps, at the start of a War or at any time in it. Above them is [the Army General](army.md).
 
 ## What they see
 

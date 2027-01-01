@@ -391,7 +391,8 @@ mod tests {
         fn an_army_is_led_only_by_its_general(seed: u64, own in 0..6_usize, to in 0..6_usize, seat in a_seat(), from_a_corps: bool) {
             let mut front = isthmus(seed, Post::BranchGeneral, own);
             let desk = |front: &Front| front.other_sectors().unwrap().army_desk().clone();
-            let asks = || ArmyCommand::Give(to, None);
+            let corps = front.rolls().iter().find_map(|it| it.corps()).unwrap().leads.clone();
+            let asks = || ArmyCommand::MainEffort(Some(corps.clone()));
             if from_a_corps && front.can_take(Seat::CorpsGeneral) {
                 front.take(Seat::CorpsGeneral);
             }

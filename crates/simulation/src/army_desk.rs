@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::corps::{
     Career, Desk, FINDS_OUT_AFTER, HAS_TIME_FOR_IT, KEEPS, Kind, LOOKS_EVERY, PUTS_OFF_FOR, Truth,
-    WRITES_EVERY, everyone, is_put_under, miscounts, objects, responds, someone_else_leads,
-    turned_out, wants, who_counts, writes,
+    WRITES_EVERY, breached, everyone, is_put_under, miscounts, objects, responds,
+    someone_else_leads, turned_out, wants, who_counts, writes,
 };
 use crate::dispatches::STAFF_TAKES;
 use crate::high_command::{HighCommand, PlayersArmy};
@@ -753,7 +753,10 @@ impl ArmyDesk {
                 let mut told = told.filter(|told| told.written_at >= before.arrives_at);
                 told.any(|told| told.order == ArmyOrder::Attack(place))
             };
-            let (was_obeyed, went_well) = turned_out(before, goal, &counts, sectors, sent);
+            // An army this long has a hole somewhere on most days. It holds out while most of it does.
+            let holds_out = 2 * breached(&counts, sectors) < counts.len();
+            let (was_obeyed, went_well) =
+                turned_out(before, goal, &counts, sectors, holds_out, sent);
             let standing = Relations::judge_an_order(was_obeyed, went_well);
             self.judged = Some(Judged {
                 goal: before.goal,
@@ -1291,15 +1294,16 @@ mod tests {
         /// once their Standing is too low.
         #[test]
         fn the_supreme_commander_judges_what_they_have_ordered(
-            seed: u64, wanted in a_line(), holds: bool, given in 1..30_u64, standing in COMMANDER_REMOVED_BELOW..=MOST,
+            seed: u64, wanted in a_line(), breached in 0..=6_usize, given in 1..30_u64, standing in COMMANDER_REMOVED_BELOW..=MOST,
         ) {
             let mut it = Headquarters::new(seed);
             let army = it.desk.army().unwrap().to_owned();
             it.desk.careers.insert(army.clone(), Career { standing, ..Career::default() });
-            it.everyone_meets(if holds { 5 } else { 30 });
-            if !holds {
-                it.is_held_by(Side::Soviets);
+            it.everyone_meets(30);
+            for sector in &mut it.sectors[..breached] {
+                sector.holders.are_known_from(|_| Side::Soviets);
             }
+            let holds = 2 * breached < it.sectors.len();
             let plans = vec![(Goal::Hold(wanted), Reason::StandFast); it.sectors.len()];
             it.meets(Some(&plans));
             prop_assert!(it.desk.from_above().is_none() && it.desk.judged().is_none());
