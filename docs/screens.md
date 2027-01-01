@@ -23,6 +23,7 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 ## The map
 
 - The Signs button (F8) explains every sign that the map can show. The maps of the Corps General and the Army General have one too.
+- A major Strategic Point is a white star on a disc in the color of whoever holds it. A minor one is a small dot on the maps of the Corps General and the Army General, and a flag on the Division General's, where major ones have the flag too and say "major point". The tooltip says which one it is.
 - Surrounded Soviets have a blue ring around them with teeth that point inward. Overview says how many they are.
 - The lists of divisions are sorted by part of the border, and the map of a general opens on the part where the chosen division is.
 - Paved roads are orange with dark edges, and dirt roads are thin and brown. Railways are black and white. Trenches are blue with teeth towards the enemy, and a line that the division can go to has gaps.

@@ -12,7 +12,8 @@ const BESIDE_A_TITLE := 8.0
 ## What stands above the sign of whoever has up to so many companies.
 const SIZES: Array[Array] = [[3, "II"], [9, "III"], [INF, "XX"]]
 const KINDS: Array[String] = ["Division", "Detachment", "Separate Battalion", "Infantry Regiment", "Brigade"]
-const POINT := 9.0
+## The names of major Strategic Points are written from this close, in metres for each pixel.
+const NAMES_POINTS := 100.0
 const LINE_WIDTH := 5.0
 ## The map shows this much around the lines that are held when it opens, in metres.
 const AROUND := 28000.0
@@ -86,7 +87,7 @@ func _draw() -> void:
 	points.assign(_corps.points.map(func(point: Dictionary) -> Vector2: return point.at))
 	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
-	_draw_points()
+	_draw_points(_corps.points)
 	var signs: Array[Rect2] = []
 	for division: Dictionary in _corps.divisions:
 		if division.reports and division.reports[-1].at:
@@ -104,9 +105,7 @@ func _key_lines() -> Array[Dictionary]:
 	var lines := MapSigns.lines_of_the_ground(self)
 	lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: _draw_line([at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0)], true, false)))
 	lines.append(MapSigns.line("Line that is held", func(at: Vector2) -> void: draw_line(at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0), FINNISH, LINE_WIDTH)))
-	for color: Color in [FINNISH, SOVIET]:
-		var whose := "Finnish place" if color == FINNISH else "Soviet place"
-		lines.append(MapSigns.line(whose, func(at: Vector2) -> void: _draw_point(at, color)))
+	lines.append_array(MapSigns.lines_of_the_points(func(at: Vector2, is_ours: bool, is_major: bool) -> void: MapSigns.strategic_point(self, at, is_ours, is_major)))
 	for flight: Array in Flights.SIGNS:
 		lines.append(Flights.line(self, flight))
 	return lines
@@ -167,14 +166,32 @@ func is_finnish(point: Dictionary) -> bool:
 	return point.is_finnish
 
 
-func _draw_points() -> void:
-	for point: Dictionary in _corps.points:
-		_draw_point(spot(Vector2(point.at)), FINNISH if is_finnish(point) else SOVIET)
+## The major ones come on top, with their names.
+func _draw_points(points: Array) -> void:
+	for is_major: bool in [false, true]:
+		for point: Dictionary in points:
+			if point.is_major == is_major:
+				MapSigns.strategic_point(self, spot(Vector2(point.at)), is_finnish(point), is_major)
+	if metres > NAMES_POINTS:
+		return
+	for point: Dictionary in points:
+		if point.is_major:
+			var around := Rect2(spot(Vector2(point.at)), Vector2.ZERO).grow(MapSigns.MAJOR_POINT)
+			_write_by(around, around.size.y + 13.0, point.name)
 
 
-func _draw_point(at: Vector2, color: Color) -> void:
-	draw_circle(at, POINT, PAPER)
-	draw_circle(at, POINT - 2.5, color)
+func _every_point() -> Array:
+	return _corps.points if _corps else []
+
+
+func _get_tooltip(at: Vector2) -> String:
+	for is_major: bool in [true, false]:
+		for point: Dictionary in _every_point():
+			var reach := MapSigns.MAJOR_POINT if is_major else MapSigns.MINOR_POINT
+			if point.is_major == is_major and spot(Vector2(point.at)).distance_to(at) <= reach:
+				var holder := "The Finns" if is_finnish(point) else "The Soviets"
+				return "%s, %s. %s hold it, as far as the Reports say." % [point.name, MapSigns.kind_of_point(point), holder]
+	return ""
 
 
 ## The sign of a division is a box with two crosses above it, and smaller units have bars. A red dot with a !

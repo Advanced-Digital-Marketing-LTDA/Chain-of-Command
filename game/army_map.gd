@@ -39,8 +39,7 @@ func _draw() -> void:
 	points.assign(_army.points.map(func(point: Dictionary) -> Vector2: return point.at))
 	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
-	for point: Dictionary in _army.points:
-		_draw_point(spot(Vector2(point.at)), FINNISH if is_finnish(point) else SOVIET)
+	_draw_points(_army.points)
 	var signs: Array[Rect2] = []
 	for division: Dictionary in reserve:
 		if division.course.size() > 0:
@@ -83,6 +82,10 @@ func is_finnish(point: Dictionary) -> bool:
 			if point.at in last.lost or point.at in last.taken:
 				return not point.is_finnish
 	return point.is_finnish
+
+
+func _every_point() -> Array:
+	return _army.points if _army else []
 
 
 func _draw_corps(corps: Dictionary) -> void:

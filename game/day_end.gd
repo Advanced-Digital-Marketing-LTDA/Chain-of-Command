@@ -209,8 +209,9 @@ func _changed_hands(points: Array[Dictionary]) -> String:
 			majors[point.held_by].append(point.name)
 	var lines: PackedStringArray = []
 	for side: Array in [["The Finns", "finns"], ["The Soviets", "soviets"]]:
-		var its_majors := ", ".join(majors[side[1]]) if majors[side[1]] else "none"
-		lines.append("%s hold %d Strategic Points. Major ones: %s." % [side[0], held[side[1]], its_majors])
+		var its_majors := majors[side[1]]
+		var which := "%d of them major: %s" % [its_majors.size(), ", ".join(its_majors)] if its_majors else "none of them major"
+		lines.append("%s hold %d Strategic Point%s, %s." % [side[0], held[side[1]], "" if held[side[1]] == 1 else "s", which])
 	return "\n".join(lines)
 
 
