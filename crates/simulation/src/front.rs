@@ -2182,20 +2182,40 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(proptest::prelude::ProptestConfig { cases: 6, ..Default::default() })]
 
-        /// The Soviets shell the player's platoon on quiet days too, but not without guns that reach it.
+        /// The Soviets shell the player's platoon on quiet days too, but only while their guns reach it. Guns
+        /// whose infantry goes back stop in the middle of a barrage.
         #[test]
-        fn only_guns_that_reach_the_platoon_shell_it(seed: u64) {
-            let shelled = |holder: Side| {
-                let mut front = Front::new(seed);
-                front.sector.army.groups.clear();
-                let guns = Point::from(Land::summa().soviets.guns);
-                let own = front.sector.holders.clone();
-                front.sector.holders.are_known_from(|at| if at == guns { holder } else { own.holder_at(at) });
-                let alerts = (0..20 * 16 * 60).flat_map(|_| front.step());
-                alerts.filter(|it| *it == Alert::ShellingBegan).count() > 0
+        fn only_guns_that_reach_the_platoon_shell_it(
+            division in 0..Land::on_the_first_day().len(), seed: u64,
+            trench: proptest::sample::Index, ahead in 2_000.0..4_000.0_f32,
+        ) {
+            let land = Land::on_the_first_day()[division];
+            let mut front = Front::on(land, seed);
+            proptest::prop_assume!(!front.strongpoints.is_empty());
+            // The platoon holds any of the division's strongpoints.
+            let (site, works) = trench.get(&front.strongpoints).clone();
+            (front.site, front.war.battle.works) = (site, works);
+            let line = site.line();
+            front.sector.units[front.platoon.0].platoons[front.platoon.1].at = line;
+            let all = front.sector.army.groups.clone();
+            // The Soviets stay this far ahead of the line, so that nobody attacks.
+            let shells = |front: &mut Front, metres: f32, minutes: u64| {
+                let mut groups = all.clone();
+                groups.iter_mut().for_each(|it| it.at = land.beside(line, (0.0, -metres)));
+                let before = front.war.craters().len();
+                for _ in 0..steps_in(minutes * 60) {
+                    front.sector.army.groups.clone_from(&groups);
+                    front.step();
+                    if front.war.craters().len() > before {
+                        break;
+                    }
+                }
+                front.sector.army.groups.clone_from(&groups);
+                (front.war.craters().len() > before, front.sector.soviet_guns_reach(line))
             };
-            proptest::prop_assert!(shelled(Side::Soviets));
-            proptest::prop_assert!(!shelled(Side::Finns));
+            let (fall, reach) = shells(&mut front, ahead, 16);
+            proptest::prop_assert_eq!(fall, reach);
+            proptest::prop_assert_eq!(shells(&mut front, 60_000.0, 1), (false, false));
         }
     }
 

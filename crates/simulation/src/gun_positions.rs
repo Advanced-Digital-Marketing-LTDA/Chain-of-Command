@@ -127,8 +127,8 @@ impl Sector {
         reaches(&self.soviet_gun_positions(), SOVIETS_REACH, at)
     }
 
-    /// Whether those who fire this mission can also fire it at each of these places.
-    pub(crate) fn can_be_moved_to(&self, mission: Mission) -> impl Fn(Point) -> bool + use<> {
+    /// Which places those who fire this mission can fire at now.
+    pub(crate) fn reach_of(&self, mission: Mission) -> impl Fn(Point) -> bool + use<> {
         let (from, reach) = match mission.fort {
             Some(fort) => Battery::stands_at(fort),
             None => (self.gun_positions(), FINNS_REACH),
@@ -295,6 +295,26 @@ mod tests {
                 let line = ahead.unwrap();
                 prop_assert!(line.is_behind_the_line(*at) && line.away_from_the_line(*at) < FINNS_REACH);
             }
+        }
+
+        /// A mission goes on only as long as some gun still reaches it, whether it has begun yet or not.
+        #[test]
+        fn guns_that_are_overrun_end_their_missions(
+            land in a_line(), seed in 0..9_u64, gun: Index, part in 0.0..1.0_f32, turn in a_turn(),
+            overrun in prop::collection::vec(any::<bool>(), BATTALIONS), into in 0..Mission::LASTS,
+        ) {
+            let mut sector = quiet(land, seed);
+            let positions = sector.gun_positions();
+            let at = Place::from(away(*gun.get(&positions), part * (FINNS_REACH - 2.0), turn));
+            sector.guns.get(Mission::SHELLS);
+            sector.command(SectorCommand::Shell(at));
+            prop_assert_eq!(sector.guns().missions().len(), 1);
+            let lost = positions.iter().zip(overrun).filter(|(_, it)| *it);
+            sector.army.groups = lost.map(|(at, _)| soviets(land, *at)).collect();
+            let reaches = sector.guns_reach(at);
+            sector.steps = sector.guns().missions()[0].begins_at + into;
+            sector.fire_the_guns();
+            prop_assert_eq!(!sector.guns().missions().is_empty(), reaches);
         }
 
         /// Observers move shells onto the enemy, but never to where the guns don't reach.

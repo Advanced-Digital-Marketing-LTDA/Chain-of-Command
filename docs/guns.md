@@ -5,15 +5,15 @@ Where the artillery of both sides stands, and how far it fires from there. The c
 ## Rules
 
 - **Positions:** each line that a division can hold has its own gun positions, spread evenly along it. When the front moves to another line, the guns go to the positions there.
-- **Range:** nobody fires at a place that is out of reach of every position. Such an Order costs no shells. Observers who move the shells onto the enemy can't move them out of reach either.
+- **Range:** nobody fires at a place that is out of reach of every position. Such an Order costs no shells. Observers who move the shells onto the enemy can't move them out of reach either. Guns that lose their reach after the Order, because the enemy or the line has moved, don't fire or stop firing. Those shells are lost.
 - **Overrun:** a position is silent while an enemy is within 1 km of it.
 - **The covering group** has one battalion of its own behind the line that it holds, until it is back at the main line.
-- **The Soviet guns** stand on the other side of each line by the same rules. They come up only once some of their infantry is ahead of them. An attack beyond their range comes without a barrage, and they don't shell the player's platoon there.
+- **The Soviet guns** stand on the other side of each line by the same rules. They come up only once some of their infantry is ahead of them. An attack beyond their range comes without a barrage, and they don't shell the player's platoon there. A barrage stops when they lose their reach.
 - **At Summa,** the Soviet guns are a Strategic Point. If the Finns take it, they are silent.
 
 | | Positions of a division | Away from the line | Range |
 | --- | --- | --- | --- |
-| Finns | 3, or 1 to 2 where fewer than 1,200 shells come a day | 3.5 km | 10.6 km |
+| Finns | 3, or one for every 400 shells a day where no more than 800 come | 3.5 km | 10.6 km |
 | Soviets | 3 | 4.5 km | 13.5 km |
 | Long Soviet guns, which fire at [railways](logistics.md) | the same | 4.5 km | 17.2 km |
 

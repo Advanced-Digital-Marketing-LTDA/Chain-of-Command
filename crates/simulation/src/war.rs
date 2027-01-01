@@ -491,12 +491,12 @@ impl War {
         self.battle.will_meet(self.steps + 1, soviets, there);
     }
 
-    /// Whether a barrage that isn't for an attack begins on the next step.
+    /// Whether a shell of the Soviet guns falls on the next step, unless it is the first before an attack.
     pub(crate) fn is_about_to_be_shelled(&self) -> bool {
-        self.shelling.begins_at(self.steps + 1)
+        self.shelling.falls_at(self.steps + 1)
     }
 
-    /// The Soviet guns are too far away for the barrage that would begin now.
+    /// The Soviet guns are too far away to begin a barrage, or to go on with it.
     pub(crate) fn is_out_of_their_reach(&mut self) {
         self.shelling
             .is_lost_from_sight(self.steps + 1, &mut self.random);

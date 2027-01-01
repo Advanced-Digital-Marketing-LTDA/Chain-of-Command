@@ -855,6 +855,11 @@ func _show_guns(guns: Dictionary) -> void:
 	var button := _place_buttons[GUNS]
 	button.text = "Guns, %d shells" % guns.shells
 	button.disabled = guns.shells < guns.shells_a_mission or guns.positions.is_empty()
+	button.tooltip_text = ""
+	if guns.positions.is_empty():
+		button.tooltip_text = "No guns can fire: the enemy is too close to them, or there are none."
+	elif button.disabled:
+		button.tooltip_text = "Too few shells are left. One mission takes %d." % guns.shells_a_mission
 	if button.disabled and _picking == GUNS:
 		pick_a_place_for("")
 	for task in _place_buttons:
