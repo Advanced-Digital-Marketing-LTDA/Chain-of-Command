@@ -125,7 +125,17 @@ impl Fieldworks {
 
     /// Whether someone here is in a trench that was dug during the War.
     pub(crate) fn is_trench(&self, at: Point) -> bool {
-        self.trenches.iter().any(|it| it.away(at) <= IN_IT)
+        // Only those that begin close enough in the east or in the west, because there are thousands of them.
+        const FAR: f32 = 2.0 * TRENCH_REACHES + IN_IT + 1.0;
+        [false, true].into_iter().any(|by_finns| {
+            let begins_west_of = |east: f32| {
+                let place = |it: &Dug| (it.by == Side::Finns, it.from.east);
+                self.trenches
+                    .partition_point(|it| place(it) < (by_finns, east))
+            };
+            let near = begins_west_of(at.east - FAR)..begins_west_of(at.east + FAR);
+            self.trenches[near].iter().any(|it| it.away(at) <= IN_IT)
+        })
     }
 
     /// Whether the houses here burn or have burnt.
@@ -533,6 +543,24 @@ mod tests {
             sector.steps += STILL_BURNS_IT;
             sector.fieldworks_go_on();
             prop_assert_eq!(sector.villages_to_burn().count(), 0, "the Order is not carried out later");
+        }
+
+        /// Whoever is in any of the trenches is found, however many there are and whoever has dug them.
+        #[test]
+        fn every_trench_is_found_among_many(
+            dug in prop::collection::vec((any::<bool>(), 0..8_usize, 0..2_000_u16, 0..2_000_u16), 0..60),
+            (east, north) in (0..2_000_u16, 0..2_000_u16),
+        ) {
+            let at = |east: u16, north: u16| Point { east: east.into(), north: north.into() };
+            let mut works = Fieldworks::default();
+            for (by_finns, land, east, north) in dug {
+                let by = if by_finns { Side::Finns } else { Side::Soviets };
+                works.digs(by, Land::isthmus()[land % Land::isthmus().len()], at(east, north));
+                prop_assert!(works.is_trench(at(east, north)));
+            }
+            let here = at(east, north);
+            let is_one = works.trenches.iter().any(|it| it.away(here) <= IN_IT);
+            prop_assert_eq!(works.is_trench(here), is_one);
         }
 
         /// Neighbours who tell each other what they know end up knowing the same, whoever tells first.
