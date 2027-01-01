@@ -390,6 +390,7 @@ mod tests {
 
     const HERE: Spot = Spot::new(0.0, 0.0);
     const FAR: Spot = Spot::new(0.0, 5_000.0);
+    const NIGHT: u64 = crate::war::steps_in(60 * 60);
     /// Two platoons of one company. Nobody else is there.
     const FIRST: (usize, usize) = (1, 2);
     const SECOND: (usize, usize) = (1, 0);
@@ -496,6 +497,86 @@ mod tests {
         }
         sector.army.groups = groups;
         sector
+    }
+
+    fn away(metres: f32) -> Spot {
+        Spot::new(metres, 0.0)
+    }
+
+    fn stranger(spot: Spot, is_soviet: bool) -> Stranger {
+        Stranger::in_the_open(spot, is_soviet)
+    }
+
+    /// A tank with its infantry around it and no Finn in its own fight.
+    fn a_tank() -> Battle {
+        let mut battle = Battle::new(&mut SeededRandom::new(1));
+        battle.tanks = vec![Tank::that_stays(HERE, 0).with_a_crew_on_guard()];
+        battle.fighters.truncate(4);
+        for man in &mut battle.fighters {
+            (man.role, man.spot, man.was) = (Role::Soviet(0), away(3.0), away(3.0));
+        }
+        battle
+    }
+
+    fn cannon_shots(battle: &mut Battle, now: u64) -> Vec<Shot> {
+        let mut random = SeededRandom::new(2);
+        battle.tanks_shoot(now, &mut random, &mut Vec::new());
+        let shots = battle.shots.drain(..);
+        shots.filter(|shot| shot.weapon == Weapon::Cannon).collect()
+    }
+
+    #[test]
+    fn a_tank_shells_men_in_other_fights_within_a_kilometre() {
+        let fires = |metres, now, is_soviet| {
+            let mut battle = a_tank();
+            battle.crossfire.strangers = vec![stranger(away(metres), is_soviet)];
+            let shots = cannon_shots(&mut battle, now);
+            assert_eq!(shots.len(), battle.crossfire.heavy.len());
+            !shots.is_empty()
+        };
+        assert!(fires(500.0, NOON, false) && fires(999.0, NOON, false));
+        assert!(!fires(1_001.0, NOON, false) && !fires(500.0, NOON, true));
+        assert!(fires(399.0, NIGHT, false) && !fires(401.0, NIGHT, false));
+    }
+
+    #[test]
+    fn a_tank_alone_or_with_only_hidden_men_ahead_doesnt_fire_far() {
+        let mut battle = a_tank();
+        battle.crossfire.strangers = vec![stranger(away(500.0), false)];
+        battle.crossfire.strangers[0].keeps_down = true;
+        assert!(cannon_shots(&mut battle, NOON).is_empty());
+        battle.crossfire.strangers[0].keeps_down = false;
+        battle.fighters.clear();
+        assert!(cannon_shots(&mut battle, NOON).is_empty());
+    }
+
+    #[test]
+    fn a_tank_fires_at_a_gun_in_another_fight_before_anyone_else() {
+        let (mut hits, gun) = (0, away(300.0));
+        for seed in 0..400 {
+            let mut battle = a_tank();
+            let fight = Fight::Neighbour(3);
+            battle.crossfire.strangers = vec![stranger(away(50.0), false)];
+            battle.crossfire.hard = vec![
+                (fight, Hard::Tank(0, Model::T26), away(10.0)),
+                (fight, Hard::Gun, gun),
+            ];
+            let random = &mut SeededRandom::new(seed);
+            battle.tanks_shoot(NOON, random, &mut Vec::new());
+            assert!(battle.shots.iter().any(|shot| shot.to == gun));
+            let blows = &battle.crossfire.heavy;
+            assert!(
+                blows
+                    .iter()
+                    .all(|it| *it == (Some(fight), Blow::HitsTheGun))
+            );
+            hits += blows.len();
+        }
+        // 20% right in front of it, and 70% of that from here.
+        assert!((38..75).contains(&hits), "{hits}");
+        let mut battle = a_tank();
+        battle.crossfire.hard = vec![(Fight::OfThePlayer, Hard::Gun, away(1_001.0))];
+        assert!(cannon_shots(&mut battle, NOON).is_empty());
     }
 
     proptest! {
