@@ -1,6 +1,6 @@
 # Graphics that run on modest computers
 
-**Plan only.** On 31 December 2026 Andrew asked how War Thunder looks so good on computers that aren't, and how this game can do the same. This page has the answer and the steps. It says how to build the [better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects) and the [more detailed map](pilot-plan.md#later-a-more-detailed-map), both after [phase 4](command-levels.md#when-each-level-comes).
+**Plan only.** On 31 December 2026 Andrew asked how War Thunder looks so good on computers that aren't, and how this game can do the same. This page has the answer and the steps. It says how to build the [better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects) and the [more detailed map](pilot-plan.md#later-a-more-detailed-map), both in phase 4.5, after [phase 4](command-levels.md#when-each-level-comes).
 
 ## How War Thunder does it
 

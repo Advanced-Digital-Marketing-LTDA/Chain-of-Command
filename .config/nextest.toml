@@ -176,13 +176,18 @@ not (
 filter = "test(=ranks::tests::whoever_joins_a_group_gets_a_free_place) | test(=ranks::tests::two_who_ran_from_one_group_never_have_the_same_place)"
 priority = 100
 
-# These find most mutations of how men and tanks move, so they go first. A game that never ends because of the
+# These take no time, and find mutations with which a whole battle never ends.
+[[profile.mutants.overrides]]
+filter = "test(/^footwork::/)"
+priority = 60
+
+# These find most mutations of how men and tanks move, so they go next. A game that never ends because of the
 # mutation would otherwise keep them waiting until it has run out of time.
 [[profile.mutants.overrides]]
-filter = "test(/^(footwork|ranks|people|battle|scene|site|tank|wounds)::/)"
+filter = "test(/^(ranks|people|battle|bands|scene|site|tank|wounds)::/)"
 priority = 50
 
 # These find the rest of them, but take longer.
 [[profile.mutants.overrides]]
-filter = "test(/^neighbours::/)"
+filter = "test(/^neighbours::/) | test(/^front::tests::a_(fallen|strongpoint)_/)"
 priority = 40

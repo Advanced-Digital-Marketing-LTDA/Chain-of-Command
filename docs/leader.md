@@ -13,6 +13,11 @@ In the Winter War, the Leader starts on the day the War starts. Delaying or prev
 - Men and equipment can now run out. New units have to be raised and equipped.
 - The Leader doesn't build single factories in the Winter War. Larger Wars have that, as in Hearts of Iron 4.
 
+## The armed forces
+
+- The Leader decides how many men are mobilized.
+- They appoint and remove commanders, the [Supreme Commander](whole-front.md#the-generals) too, whom nobody could remove before. How they fight stays the Supreme Commander's decision.
+
 ## Diplomacy
 
 - It can bring weapons and volunteers from other countries, and make peace.
@@ -33,3 +38,8 @@ Everyone below can be [automatic or manual](command-levels.md#automation) from p
 - At zero, the Leader is replaced and the War goes on. In a dictatorship they are assassinated. In a democracy an election brings in someone else.
 - The Leader can also step down at any time.
 - The player goes on as the successor, from zero, as after any [death or Removal](command-levels.md#changing-level).
+
+## How a War ends
+
+- It can end earlier than the real one, through peace talks, or go on for longer.
+- Both the country's result and that of the player's own Post count. For Finland, better terms than the real ones are a win.

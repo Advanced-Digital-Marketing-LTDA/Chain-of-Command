@@ -9,6 +9,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
 - [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
+- [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): how trucks bring Supply, and the plan for the rest

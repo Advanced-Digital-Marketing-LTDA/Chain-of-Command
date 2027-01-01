@@ -339,14 +339,10 @@ mod tests {
 
     use super::*;
     use crate::Land;
+    use crate::drawn::quarters;
 
     /// From the worst to the best.
     const COVERS: [Cover; 4] = [Cover::None, Cover::Trees, Cover::Trench, Cover::Bunker];
-
-    /// Quarters of a metre, so that some are exactly on every line of the works.
-    fn quarters(from: i32, to: i32) -> impl Strategy<Value = f32> {
-        (4 * from..=4 * to).prop_map(|it| it as f32 / 4.0)
-    }
 
     /// Along the works, and often close to where they end.
     fn along() -> impl Strategy<Value = f32> {
