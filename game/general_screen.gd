@@ -19,9 +19,6 @@ const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
 const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"]
 const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
-## How many Reports the list shows at first, and how many more with each press of its button. A division gets
-## hundreds a day, and it takes long to write them all out again with each new one.
-const LISTS := 20
 const GUNS := "guns"
 const FORT := "fort"
 const BURN := "burn"
@@ -87,10 +84,7 @@ var _supply_row: HBoxContainer
 var _surrender: Button
 ## Asks once more before the battle is given up.
 var _sure: HBoxContainer
-var _reports: VBoxContainer
-## Those that have arrived, the newest first, and how many of them are on the list.
-var _arrived: Array[Dictionary] = []
-var _listed := LISTS
+var _reports: ReportList
 var _reports_shown := -1
 ## When the Supply Report that is shown was written.
 var _supply_shown := 0
@@ -158,8 +152,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	side.add_child(scroll)
-	_reports = VBoxContainer.new()
-	_reports.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reports = ReportList.new(SIDE_WIDTH - 30.0)
 	scroll.add_child(_reports)
 
 
@@ -307,7 +300,7 @@ func _add_place_button(row: HBoxContainer, task: String, text: String) -> void:
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_war = war
 	_reports_shown = -1
-	_listed = LISTS
+	_reports.start_over()
 	_chosen = 0
 	_map.begin(walk)
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
@@ -530,7 +523,7 @@ func _show_the_order_from_above() -> void:
 
 
 func _read_reports(units: int) -> void:
-	_arrived = []
+	var arrived: Array[Dictionary] = []
 	_refused_at.clear()
 	_patrolled_at.clear()
 	for unit in units:
@@ -539,15 +532,14 @@ func _read_reports(units: int) -> void:
 		for report in _war.unit_reports(unit):
 			if report.has_arrived:
 				report.unit = unit
-				_arrived.append(report)
+				arrived.append(report)
 				if report.read_claim == "refuses":
 					refused_at = maxf(refused_at, report.written_at)
 				if report.read_claim in PATROL_NEWS:
 					patrolled_at = maxf(patrolled_at, report.written_at)
 		_refused_at.append(refused_at)
 		_patrolled_at.append(patrolled_at)
-	_arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
-	_list()
+	_reports.show_reports(_war.supply_report(), arrived)
 
 
 ## What the map shows at this level.
@@ -767,32 +759,6 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 			task += ", %s" % WarText.where(order.to)
 		lines.append("%s  %s: %s." % [WarText.clock(order.written_at), task, progress])
 	return "\n".join(lines)
-
-
-func _list() -> void:
-	for old in _reports.get_children():
-		_reports.remove_child(old)
-		old.queue_free()
-	var supply := _war.supply_report()
-	if supply:
-		_reports.add_child(Ui.label("Supply Report of the Staff at %s" % WarText.clock(supply.written_at), &"QuietLabel"))
-		_reports.add_child(Ui.paragraph(WarText.supply_report(supply), SIDE_WIDTH - 30.0))
-	if _arrived.is_empty():
-		_reports.add_child(Ui.label("None yet.", &"QuietLabel"))
-	for report in _arrived.slice(0, _listed):
-		var facts := [WarText.units[report.unit], WarText.clock(report.written_at), WarText.CARRIERS[report.carrier], WarText.clock(report.arrives_at)]
-		_reports.add_child(Ui.label("%s at %s, by %s, here at %s" % facts, &"QuietLabel"))
-		_reports.add_child(Ui.paragraph(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies), SIDE_WIDTH - 30.0))
-		if report.contradicts:
-			_reports.add_child(Ui.label("An earlier Report gave higher losses.", &"QuietLabel"))
-	var older := _arrived.size() - _listed
-	if older > 0:
-		_reports.add_child(Ui.button("Show older Reports (%d)" % older, _list_more))
-
-
-func _list_more() -> void:
-	_listed += LISTS
-	_list()
 
 
 func _pick(place: Vector2i) -> void:
