@@ -1020,6 +1020,11 @@ mod tests {
             }
         }
 
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 12, ..Default::default() })]
+
         /// The Soviets fly as many bombers as they had that day, only while it is light, and never to a place
         /// where nobody fights any more.
         #[test]
@@ -1053,6 +1058,11 @@ mod tests {
             prop_assert!(seen <= today, "{seen} of {today}");
             prop_assert!(in_a_war || seen * 10 >= today * 8, "{seen} of {today}");
         }
+
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
 
         /// Flights fight only where they meet, each Finnish one once. Whoever is shot down is missing from
         /// his flight and counted, and only fighters shoot anyone down.

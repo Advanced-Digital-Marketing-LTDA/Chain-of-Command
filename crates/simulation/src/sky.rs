@@ -518,6 +518,39 @@ mod tests {
             prop_assert!(on_the_isthmus || sector.sky.flak.is_empty());
         }
 
+        /// The AI asks for fighters once Soviets have bombed its division by day, and not before. It asks
+        /// for nothing twice, and for nothing more once it was refused.
+        #[test]
+        fn the_ai_asks_for_what_it_needs(
+            number in 0..6_usize, seed: u64, is_bombed: bool, is_refused: bool, hour in 0..24_u64,
+        ) {
+            let land = Land::isthmus()[number];
+            let mut sector = Sector::at(land, seed);
+            let mut general = General::new(&mut sector);
+            sector.steps = hour * crate::day::HOUR;
+            let now = sector.steps;
+            let place = land.ground.headquarters;
+            sector.sky.bombed = is_bombed.then_some((place, now));
+            for mission in [AirMission::Fighters, AirMission::Reconnaissance] {
+                if is_refused {
+                    sector.hears_from_the_air_force(AirAnswer {
+                        mission, at: place, answered_at: now, answer: Err(crate::Refusal::NoneLeft),
+                    });
+                }
+            }
+            for _ in 0..3 {
+                general.acts_on(&[], &mut sector);
+            }
+            let asked = |mission| sector.sky.asked.iter().filter(|it| it.mission == mission).count();
+            let can = !land.is_dark(now) && !is_refused;
+            prop_assert_eq!(asked(AirMission::Fighters), usize::from(can && is_bombed));
+            prop_assert_eq!(asked(AirMission::Reconnaissance), usize::from(can));
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
         /// The AI asks for bombs on many enemies whom a crew has just seen, and never close to its own men. What
         /// it asks for fewer of them, it also asks for more.
         #[test]
@@ -553,35 +586,6 @@ mod tests {
             prop_assert!(!asks(at, 0));
             let lonely = Place { east: 60_000, north: -20_000 };
             prop_assert_eq!(asks(lonely, 1_000), just_now);
-        }
-
-        /// The AI asks for fighters once Soviets have bombed its division by day, and not before. It asks
-        /// for nothing twice, and for nothing more once it was refused.
-        #[test]
-        fn the_ai_asks_for_what_it_needs(
-            number in 0..6_usize, seed: u64, is_bombed: bool, is_refused: bool, hour in 0..24_u64,
-        ) {
-            let land = Land::isthmus()[number];
-            let mut sector = Sector::at(land, seed);
-            let mut general = General::new(&mut sector);
-            sector.steps = hour * crate::day::HOUR;
-            let now = sector.steps;
-            let place = land.ground.headquarters;
-            sector.sky.bombed = is_bombed.then_some((place, now));
-            for mission in [AirMission::Fighters, AirMission::Reconnaissance] {
-                if is_refused {
-                    sector.hears_from_the_air_force(AirAnswer {
-                        mission, at: place, answered_at: now, answer: Err(crate::Refusal::NoneLeft),
-                    });
-                }
-            }
-            for _ in 0..3 {
-                general.acts_on(&[], &mut sector);
-            }
-            let asked = |mission| sector.sky.asked.iter().filter(|it| it.mission == mission).count();
-            let can = !land.is_dark(now) && !is_refused;
-            prop_assert_eq!(asked(AirMission::Fighters), usize::from(can && is_bombed));
-            prop_assert_eq!(asked(AirMission::Reconnaissance), usize::from(can));
         }
     }
 }
