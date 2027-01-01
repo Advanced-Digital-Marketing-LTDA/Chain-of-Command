@@ -94,8 +94,7 @@ impl Sector {
     }
 
     fn has_soviets_in_finland(&self) -> bool {
-        let there = self.army.groups.iter().filter(|it| it.is_there());
-        let mut there = there.filter(|it| it.men > 0);
+        let mut there = self.army.groups.iter().filter(|it| it.is_there());
         there.any(|it| Isthmus::get().is_in_finland(it.at))
     }
 
@@ -190,10 +189,14 @@ impl Front {
     /// The player is someone with the same Post in the nearest other division. Returns whether they are.
     pub(crate) fn starts_over_elsewhere(&mut self) -> bool {
         let seat = self.seat();
-        let nearest = self.nearest_general();
-        nearest
-            .inspect(|division| self.take_in(*division, seat))
-            .is_some()
+        let Some(division) = self.nearest_general() else {
+            return false;
+        };
+        self.take_in(division, Seat::BranchGeneral);
+        if let Some(seat) = self.someone_like(seat) {
+            self.take(seat);
+        }
+        true
     }
 
     /// Whether the player is a general on the whole front who leaves everything to the AI. The War goes on by
@@ -307,6 +310,24 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// Finland isn't free while any Soviets are in it, be it only a tank.
+        #[test]
+        fn soviets_are_in_finland_until_the_last_man_and_tank_has_left(
+            groups in prop::collection::vec((0..3_usize, 0..3_usize, somewhere()), 1..6),
+        ) {
+            let mut front = front(1, 0);
+            let army = &mut front.sector.army.groups;
+            army.truncate(groups.len());
+            prop_assert_eq!(army.len(), groups.len());
+            for (group, (men, tanks, at)) in army.iter_mut().zip(&groups) {
+                (group.men, group.tanks, group.at) = (*men, *tanks, *at);
+            }
+            let stays = |(men, tanks, at): &(usize, usize, Point)| {
+                men + tanks > 0 && Isthmus::get().is_in_finland(*at)
+            };
+            prop_assert_eq!(front.sector().has_soviets_in_finland(), groups.iter().any(stays));
+        }
 
         /// A place that nobody can walk to could never change hands. Soviets come from their own side, because
         /// only the Finns have bridges over open water.
