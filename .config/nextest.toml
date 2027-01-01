@@ -167,7 +167,11 @@ not (
     test(=forts::tests::a_fort_fires_what_it_has_and_no_more) |
     test(=sector::tests::only_those_who_are_new_above_the_general_are_told) |
     test(=a_general_and_a_platoon_leader_see_different_things) |
-    test(=a_platoon_leader_sees_the_reserve_arrive_and_writes_their_own_reports)
+    test(=a_platoon_leader_sees_the_reserve_arrive_and_writes_their_own_reports) |
+    test(=army::tests::better_leaders_attack_with_more_men_at_once) |
+    test(=army::tests::only_those_at_a_place_that_no_longer_matters_all_go_on) |
+    test(=outcome::tests::soviets_and_finns_can_get_to_every_place_in_the_city) |
+    test(=session::tests::nights_pass_by_themselves_only_with_nobody_at_the_controls)
 )
 """
 
@@ -189,5 +193,5 @@ priority = 50
 
 # These find the rest of them, but take longer.
 [[profile.mutants.overrides]]
-filter = "test(/^neighbours::/) | test(/^front::tests::a_(fallen|strongpoint)_/)"
+filter = "test(/^neighbours::/) | test(/^front::tests::a_(fallen|strongpoint)_/) | test(=outcome::tests::nobody_else_leaves_their_division)"
 priority = 40

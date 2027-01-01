@@ -385,6 +385,24 @@ mod tests {
             prop_assert!(!front.can_take_in(own, Seat::BranchGeneral));
         }
 
+        /// Only a general without men goes over to another division. A platoon leader never does, nor does a
+        /// general who still has someone.
+        #[test]
+        fn nobody_else_leaves_their_division(seed: u64, own in 0..DIVISIONS, leads_a_platoon: bool, is_lost: bool) {
+            let mut front = front(seed, own);
+            if leads_a_platoon {
+                front.take(Seat::Platoon(0, 0));
+            }
+            if is_lost {
+                front.sector.command(SectorCommand::Surrender);
+            }
+            let (seat, leaves) = (front.seat(), is_lost && !leads_a_platoon);
+            prop_assert_eq!(front.is_led(), leads_a_platoon);
+            prop_assert_eq!(front.leaves_a_lost_division(), leaves);
+            prop_assert_eq!(front.division() != Some(own), leaves);
+            prop_assert_eq!(front.seat(), seat);
+        }
+
         /// The War is over everywhere once nobody is left to surrender.
         #[test]
         fn the_soviets_win_once_every_division_has_surrendered(seed: u64, own in 0..DIVISIONS) {
