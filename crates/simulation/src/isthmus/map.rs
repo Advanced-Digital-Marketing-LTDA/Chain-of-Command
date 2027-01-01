@@ -5,6 +5,7 @@ use crate::{Ground, Isthmus, Point, Water};
 
 use super::packed::WIDE_PIXEL;
 use super::piece::{Paint, bytes, shade};
+use super::region::{Extent, REGIONS};
 
 /// What a map shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +63,16 @@ impl Sheet {
         }
     }
 
+    /// Whether any of a region is on it.
+    fn shows(&self, region: Extent) -> bool {
+        let wide = |pixels: usize| pixels as f32 * self.metres;
+        let corner = Point::from(region.corner);
+        corner.east < self.from.east + wide(self.width)
+            && corner.north < self.from.north + wide(self.height)
+            && corner.east + region.wide as f32 > self.from.east
+            && corner.north + region.deep as f32 > self.from.north
+    }
+
     /// Where a place on the ground is on it, in pixels from its north-western corner.
     fn pixel(&self, at: Point) -> [f32; 2] {
         [
@@ -82,7 +93,7 @@ impl Isthmus {
                     bytes(inks.nothing, 1.0)
                 } else {
                     let covers = match self.on_a_map(at, sheet.metres) {
-                        Ground::Ice => inks.waters[Country::get().water_at(at) as usize],
+                        Ground::Ice => inks.waters[Country::water_at(at) as usize],
                         Ground::Village => inks.village,
                         ground => inks.covers[cover_number(ground)],
                     };
@@ -93,25 +104,32 @@ impl Isthmus {
         let mut drawing = Drawing { sheet, picture };
         let road = (ROAD / sheet.metres).clamp(THINNEST, WIDEST);
         // Close to the ground they are as wide as they are.
-        let border = [self.border()];
         let paved = (road * 1.3).max(PAVED);
         let cased = paved + (2.0 * EDGE * road).max(1.0);
-        drawing.draws_all(self.rivers.all(), road, inks.river);
-        drawing.draws_all(self.roads.all(), road, inks.road);
-        drawing.draws_all(self.paved_roads(), cased, inks.dark);
-        drawing.draws_all(self.paved_roads(), paved, inks.paved_road);
         let rail = cased.max(RAILWAY);
-        drawing.draws_all(self.railways.all(), rail, inks.dark);
         let dash = DASH * rail * sheet.metres;
-        for (from, to) in (self.railways.all().iter()).flat_map(|line| dashes(line, dash)) {
-            drawing.draws(from, to, rail * 0.5, inks.light);
-        }
-        drawing.draws_all(&border, 2.0, inks.border);
-        // Nothing may hide them.
-        drawing.draws_all(self.trenches.all(), TRENCH, inks.trench);
         let (apart, long) = (TEETH_APART * sheet.metres, TOOTH * sheet.metres);
-        for (from, to) in (self.trenches.all().iter()).flat_map(|line| teeth(line, apart, long)) {
-            drawing.draws(from, to, TRENCH * 0.8, inks.trench);
+        for (number, extent) in REGIONS.into_iter().enumerate() {
+            if !sheet.shows(extent) {
+                continue;
+            }
+            let region = self.region_of(number);
+            drawing.draws_all(region.rivers.all(), road, inks.river);
+            drawing.draws_all(region.roads.all(), road, inks.road);
+            drawing.draws_all(&region.paved, cased, inks.dark);
+            drawing.draws_all(&region.paved, paved, inks.paved_road);
+            let railways = region.railways.all();
+            drawing.draws_all(railways, rail, inks.dark);
+            for (from, to) in railways.iter().flat_map(|line| dashes(line, dash)) {
+                drawing.draws(from, to, rail * 0.5, inks.light);
+            }
+            drawing.draws_all(&[self.border(number)], 2.0, inks.border);
+            // Nothing may hide them.
+            let trenches = region.trenches.all();
+            drawing.draws_all(trenches, TRENCH, inks.trench);
+            for (from, to) in (trenches.iter()).flat_map(|line| teeth(line, apart, long)) {
+                drawing.draws(from, to, TRENCH * 0.8, inks.trench);
+            }
         }
         drawing.picture
     }
@@ -123,7 +141,7 @@ impl Isthmus {
         } else if outside == 0.0 {
             Self::summa().lies_here(there)
         } else {
-            self.covers.at(at)
+            self.region(at).covers.at(at)
         }
     }
 

@@ -2,7 +2,7 @@
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the war on the whole Karelian Isthmus from 30 November 1939, in rough form, in any Finnish division there and from five positions: a Soldier or a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader with 38 men, the general who commands a division on a map of the real ground, through Orders and Reports, or the general of a corps, who moves whole divisions and knows only what their generals write. New divisions, new men and other generals come on the days when they really did. The Soviets win once they have held all of Viipuri for a day, and Finland wins if no Soviets are in the country on 13 March 1940 or later. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks and horse sleds bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
+The pilot is being built one step at a time. So far you can play the war on the whole border from 30 November 1939, in rough form, in any Finnish division and from six positions: a Soldier or a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader with 38 men, the general who commands a division on a map of the real ground, through Orders and Reports, or the general of a corps, who moves whole divisions and knows only what their generals write, or the General of the Army of the Isthmus, who splits the front between the corps. New divisions, new men and other generals come on the days when they really did. The Soviets win once they have held all of Helsinki for a day, and Finland wins if no Soviets are in the country on 13 March 1940 or later. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks and horse sleds bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
@@ -15,6 +15,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
 - [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and for showing what reconnaissance finds at every level
+- [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): the plan for units behind enemy lines, and for dropping Supply to them, with what really happened in the Winter War
 - [The Leader](docs/leader.md): the plan for running the country
 - [Logistics](docs/logistics.md): how trucks, sleds and trains bring Supply, and the plan for the rest
 - [Morale](docs/morale.md): when men run, and who is blamed
@@ -23,9 +24,10 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The Army General](docs/army.md): splitting the divisions between the corps, and the main effort
 - [The Corps General](docs/corps.md): commanding whole divisions, and how their generals report, refuse and lie
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
-- [The long war](docs/long-war.md): what changes on the Isthmus from day to day
+- [The whole border](docs/border.md): who fights north of Lake Ladoga, the lines back to Helsinki, and surrounded Soviets
+- [The long war](docs/long-war.md): what changes from day to day
 - [Weather and daylight](docs/weather.md): what the winter is like, what it does and how the water freezes
-- [Winning the war on the Isthmus](docs/winning.md): how a war ends, and what it costs to surrender
+- [Winning the war](docs/winning.md): how a war ends, and what it costs to surrender
 - [Balance](docs/balance.md): how the war compares with the real one, and how to check that
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
 - [Models and sounds](docs/assets.md): every asset, with its source and license
@@ -117,14 +119,14 @@ As the Corps General:
 | Key | Does |
 | --- | --- |
 | 1 to 9, or left click on a division | Choose a division |
-| H, then a number | Have it hold that line |
+| H, then 1 to 9 or 0 | Have it hold that line |
 | A, R, W | Have it attack, take over a line, or wait in reserve, at the place you click next |
 | T, V, L | Send bombers, fighters or reconnaissance to the place you click next |
 | U | Automate air missions, or stop it |
 | N | Show the next tab on the right |
 | Esc | Pick no place after all |
 
-On a walk over the Isthmus:
+On a walk in Finland:
 
 | Key | Does |
 | --- | --- |
@@ -149,4 +151,4 @@ You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/down
 
 Every pull request also builds both games, which can be downloaded from its Checks page.
 
-All rights reserved. Art and sound in this repo are CC0 (public domain) only. The ground of the Isthmus is made from maps and measurements of others, [named here](docs/isthmus.md#sources).
+All rights reserved. Art and sound in this repo are CC0 (public domain) only. The ground is made from maps and measurements of others, [named here](docs/isthmus.md#sources).

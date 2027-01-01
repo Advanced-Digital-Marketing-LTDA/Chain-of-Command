@@ -3,6 +3,8 @@
 use crate::land::CELL;
 use crate::{Isthmus, Place, Point, Site, Tree};
 
+use super::region::{Extent, REGIONS};
+
 /// Where the walker is, in metres. A step of a slow walk is smaller than what an `f32` can tell apart this
 /// far from the corner of the map.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,8 +119,12 @@ impl Walk {
     }
 
     fn stays_on_the_map(&mut self) {
-        self.east = self.east.clamp(0.0, f64::from(Isthmus::WIDTH - 1));
-        self.north = self.north.clamp(0.0, f64::from(Isthmus::DEPTH - 1));
+        let region = REGIONS[Extent::of(self.at())];
+        let clamp = |metres: f64, from: i32, far: i32| {
+            metres.clamp(f64::from(from), f64::from(from + far - 1))
+        };
+        self.east = clamp(self.east, region.corner.east, region.wide);
+        self.north = clamp(self.north, region.corner.north, region.deep);
     }
 
     /// Nobody walks through what stands here.
@@ -193,15 +199,13 @@ pub(super) fn leaves_room(isthmus: &Isthmus, corner: Place, side: i32, trees: &m
 mod tests {
     use proptest::prelude::*;
 
+    use super::super::tests::{any_region, anywhere_in};
     use super::super::way::pace;
     use super::*;
     use crate::{Ground, Surface};
 
     fn on_the_map() -> impl Strategy<Value = Point> {
-        (100..Isthmus::WIDTH - 100, 100..Isthmus::DEPTH - 100).prop_map(|(east, north)| Point {
-            east: east as f32,
-            north: north as f32,
-        })
+        any_region().prop_flat_map(|region| anywhere_in(region, 100))
     }
 
     proptest! {
@@ -253,14 +257,16 @@ mod tests {
         /// So nobody passes a tree in a step that they take because they see none.
         #[test]
         fn every_tree_that_a_step_could_pass_is_seen(
-            east in 100..Isthmus::WIDTH - 100, north in 100..Isthmus::DEPTH - 100, tenths in (0..10, 0..10),
+            from in on_the_map(), tenths in (0..10, 0..10),
         ) {
             let isthmus = Isthmus::get();
             let at = Point {
-                east: east as f32 + tenths.0 as f32 / 10.0,
-                north: north as f32 + tenths.1 as f32 / 10.0,
+                east: from.east + tenths.0 as f32 / 10.0,
+                north: from.north + tenths.1 as f32 / 10.0,
             };
-            let corner = Place { east: east / CELL * CELL - 5 * CELL, north: north / CELL * CELL - 5 * CELL };
+            let Place { east, north } = from.into();
+            let cell = |metres: i32| metres.div_euclid(CELL) * CELL - 5 * CELL;
+            let corner = Place { east: cell(east), north: cell(north) };
             let seen = isthmus.trunks_around(at);
             for tree in isthmus.trees(corner, 11 * CELL) {
                 let trunk = Point { east: -tree.x, north: tree.z };

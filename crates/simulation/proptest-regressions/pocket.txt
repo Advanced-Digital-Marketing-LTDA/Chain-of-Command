@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2c60fb3e0b3b49c791c41c6866727962a3cbe63a0c39dc4a668f797377bd4402 # shrinks to land = Land(Separate Battalion 11), along = (0.0, 0.0), (a, b) = ((0.0, 0.0), (0.0, 0.0)), fights = false

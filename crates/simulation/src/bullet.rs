@@ -704,7 +704,7 @@ fn height_in(stance: Stance) -> f32 {
 }
 
 fn square_of_trees(point: Point) -> Place {
-    let corner = |metres: f32| (metres as i32).div_euclid(TREES_APART) * TREES_APART;
+    let corner = |metres: f32| (metres.floor() as i32).div_euclid(TREES_APART) * TREES_APART;
     Place {
         east: corner(point.east),
         north: corner(point.north),

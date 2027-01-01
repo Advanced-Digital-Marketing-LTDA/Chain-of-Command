@@ -61,6 +61,7 @@ mod own_men;
 mod patrol;
 mod people;
 mod platoon;
+mod pocket;
 mod points;
 mod railways;
 mod random;
@@ -130,7 +131,8 @@ pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
 pub use isthmus::{
-    Airfield, Far, Inks, Isthmus, Kind, Name, Paint, Piece, Sheet, Stands, Surface, Walk,
+    Airfield, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands,
+    Surface, Walk,
 };
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};

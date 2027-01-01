@@ -143,7 +143,7 @@ mod tests {
     use crate::Land;
 
     fn front(seed: u64) -> Vec<Sector> {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         lands.map(|land| Sector::at(*land, seed)).collect()
     }
 

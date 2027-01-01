@@ -404,7 +404,7 @@ pub(crate) fn who_arrives(now: u64, sectors: &[&Sector], random: &mut SeededRand
             .iter()
             .any(|it| it.land.division() == land.division())
     };
-    if !now.is_multiple_of(DAY) || !Land::isthmus().iter().all(is_there) {
+    if !now.is_multiple_of(DAY) || !Land::on_the_first_day().iter().all(is_there) {
         return Vec::new();
     }
     let due = Land::whole_war().iter().filter(|land| !is_there(land));
@@ -611,7 +611,7 @@ mod tests {
     use crate::soviets::Doing;
 
     fn front(seed: u64) -> Vec<Sector> {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         lands.map(|land| Sector::at(*land, seed)).collect()
     }
 
@@ -636,7 +636,10 @@ mod tests {
 
     /// What each division looks like: how many tenths of its men are left, and whether its general asks and has enemies.
     fn states() -> impl Strategy<Value = Vec<(usize, bool, bool)>> {
-        prop::collection::vec((1..=10_usize, any::<bool>(), any::<bool>()), 6)
+        prop::collection::vec(
+            (1..=10_usize, any::<bool>(), any::<bool>()),
+            Land::on_the_first_day().len(),
+        )
     }
 
     proptest! {
@@ -675,8 +678,8 @@ mod tests {
         /// their real place but the enemy.
         #[test]
         fn nobody_arrives_among_the_enemy(
-            seed: u64, lost in prop::collection::vec(any::<bool>(), 6),
-            near in prop::collection::vec((0..6_usize, any::<prop::sample::Index>()), 0..12),
+            seed: u64, lost in prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
+            near in prop::collection::vec((0..Land::on_the_first_day().len(), any::<prop::sample::Index>()), 0..12),
             there in any::<prop::sample::Index>(),
         ) {
             let mut sectors = front(seed);
@@ -757,7 +760,7 @@ mod tests {
 
         /// The corps with the main effort gets more of the new men, and the others fewer.
         #[test]
-        fn the_main_effort_gets_more_new_men(seed: u64, day in 1..200_u64, which in 0..6_usize, left in 1..8_usize) {
+        fn the_main_effort_gets_more_new_men(seed: u64, day in 1..200_u64, which in 0..Land::on_the_first_day().len(), left in 1..8_usize) {
             let men = |main: Option<usize>| {
                 let mut sectors = front(seed);
                 sectors.iter_mut().for_each(|it| loses(it, left));
@@ -780,7 +783,7 @@ mod tests {
         /// Only broken divisions are pulled out, the weakest first, and only for one that is fit and free.
         #[test]
         fn a_broken_division_is_relieved_by_one_that_can(
-            seed: u64, states in states(), players in prop::collection::vec(any::<bool>(), 6),
+            seed: u64, states in states(), players in prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
         ) {
             let mut sectors = front(seed);
             for (sector, (left, asks, _)) in sectors.iter_mut().zip(&states) {
@@ -815,8 +818,8 @@ mod tests {
             for refit in &refits {
                 prop_assert!(asked[refit.broken] && can(refit.relief, refit.broken));
             }
-            for broken in (0..6).filter(|it| asked[*it] && !busy.contains(it)) {
-                for relief in (0..6).filter(|it| *it != broken && can(*it, broken)) {
+            for broken in (0..sectors.len()).filter(|it| asked[*it] && !busy.contains(it)) {
+                for relief in (0..sectors.len()).filter(|it| *it != broken && can(*it, broken)) {
                     let served = refits.iter().find(|it| it.relief == relief);
                     let served = served.expect("nobody who could help stays idle").broken;
                     prop_assert!(sectors[served].strength() <= sectors[broken].strength());
@@ -836,7 +839,7 @@ mod tests {
             let line = sectors[broken].land;
             loses(&mut sectors[broken], left);
             let mut refits = vec![Refit { broken, relief, since: 0, stage: Stage::Relieved }];
-            let reserves = vec![Reserve { has_enemies: true, is_the_players: false, helps: None }; 6];
+            let reserves = vec![Reserve { has_enemies: true, is_the_players: false, helps: None }; sectors.len()];
             let mut now = evenings * DAY;
             let goes_on = |now: u64, refits: &mut Vec<Refit>, sectors: &mut [Sector]| {
                 refits_go_on(refits, now, &mut everyone(sectors), &reserves);
@@ -853,7 +856,7 @@ mod tests {
             prop_assert_eq!(refits[0].holds_for(broken), Some(relief));
             prop_assert!(line.is_behind_the_line(camp.into()));
             prop_assert!(line.away_from_the_line(camp.into()) >= BEHIND_THE_FRONT);
-            let plans = vec![(Goal::Hold(line.line()), Reason::StandFast); 6];
+            let plans = vec![(Goal::Hold(line.line()), Reason::StandFast); sectors.len()];
             let orders = refits[0].orders(&everyone(&mut sectors), &plans);
             prop_assert_eq!(orders[0], (broken, (Goal::FillUp(camp), Reason::IsBroken)));
             prop_assert_eq!(orders[1], (relief, (Goal::Relieve(line), Reason::OneIsBroken)));

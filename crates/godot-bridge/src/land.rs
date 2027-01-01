@@ -1,9 +1,9 @@
 //! The ground of the whole sector as it is drawn: in metres, with north towards +z and east towards -x.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
 use godot::prelude::*;
-use simulation::{Ground, Isthmus, Land, Place, Point, Site, Spot, Terrain, Works};
+use simulation::{Extent, Ground, Isthmus, Land, Place, Point, Site, Spot, Terrain, Works};
 
 use crate::map::place;
 use crate::{WarSession, buffer, own_number, standing_at};
@@ -18,14 +18,16 @@ const GROUNDS: [Ground; 6] = [
     Ground::Road,
 ];
 
-/// Whether the ground of the Isthmus is drawn, or else that of Summa.
-static IS_THE_ISTHMUS: AtomicBool = AtomicBool::new(false);
+/// The number of the region whose ground is drawn, or this for Summa.
+static REGION: AtomicUsize = AtomicUsize::new(SUMMA);
+const SUMMA: usize = usize::MAX;
 /// The place that everything is measured from. Far from it, the numbers of the engine are too coarse.
 static FROM_EAST: AtomicI32 = AtomicI32::new(0);
 static FROM_NORTH: AtomicI32 = AtomicI32::new(0);
 
-fn is_the_isthmus() -> bool {
-    IS_THE_ISTHMUS.load(Ordering::Relaxed)
+fn region() -> Option<usize> {
+    let region = REGION.load(Ordering::Relaxed);
+    (region != SUMMA).then_some(region)
 }
 
 /// The place on the map that everything is measured from.
@@ -38,17 +40,19 @@ fn from() -> Place {
 
 /// The ground that is drawn.
 pub fn ground() -> &'static Terrain {
-    let land = if is_the_isthmus() {
-        Land::isthmus()[0]
-    } else {
-        Land::summa()
-    };
-    &land.setting().ground
+    region().map_or_else(|| &Land::summa().setting().ground, Terrain::of_region)
+}
+
+pub fn rectangle(extent: Extent) -> Rect2 {
+    Rect2::new(
+        Vector2::new(extent.corner.east as f32, extent.corner.north as f32),
+        Vector2::new(extent.wide as f32, extent.deep as f32),
+    )
 }
 
 /// How high the ground is drawn here.
 fn height(point: Point) -> f32 {
-    if is_the_isthmus() {
+    if region().is_some() {
         Isthmus::get().drawn_height(point.east.into(), point.north.into())
     } else {
         ground().height(point)
@@ -102,8 +106,8 @@ fn slope_shade(east: i32, north: i32) -> f32 {
 
 /// Every house of Summa. Those of the whole Isthmus come with their pieces of ground.
 fn all_houses() -> Vec<Point> {
-    let (east, north) = ground().size();
-    ground().houses(Place::default(), east.max(north))
+    let extent = ground().extent();
+    ground().houses(extent.corner, extent.wide.max(extent.deep))
 }
 
 #[godot_api(secondary)]
@@ -111,8 +115,8 @@ impl WarSession {
     /// From now on, the ground of this War is the one that is drawn.
     #[func]
     fn is_drawn(&self) {
-        let is_the_isthmus = self.session.front().division().is_some();
-        IS_THE_ISTHMUS.store(is_the_isthmus, Ordering::Relaxed);
+        let drawn = self.session.sector().land().setting().ground.region();
+        REGION.store(drawn.unwrap_or(SUMMA), Ordering::Relaxed);
         Self::measure_from(Vector2i::ZERO);
     }
 
@@ -137,11 +141,10 @@ impl WarSession {
         Vector2::new(from.east as f32 - place.x, place.y - from.north as f32)
     }
 
-    /// How far the map reaches east and north, in metres.
+    /// The rectangle that the map reaches over, in metres.
     #[func]
-    fn map_size() -> Vector2i {
-        let (east, north) = ground().size();
-        Vector2i::new(east, north)
+    fn map_bounds() -> Rect2 {
+        rectangle(ground().extent())
     }
 
     /// How high the ground is where something is drawn, by its x and z.

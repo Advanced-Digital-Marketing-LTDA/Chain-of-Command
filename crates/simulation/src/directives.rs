@@ -257,7 +257,7 @@ mod tests {
     fn a_division() -> impl Strategy<Value = (Sector, Line)> {
         let which = any::<prop::sample::Index>;
         (
-            prop::sample::select(Land::isthmus()),
+            prop::sample::select(Land::on_the_first_day()),
             which(),
             which(),
             0..9_u64,
@@ -339,7 +339,8 @@ mod tests {
         fn sending_more_companies_to_a_place_never_disobeys_an_attack(
             seed in 0..9_u64, which in any::<prop::sample::Index>(), sent in 0..6_usize,
         ) {
-            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            let mut sector = Sector::at(*which.get(Land::on_the_first_day()), seed);
+            let sent = sent.min(sector.land.companies());
             let place = which.get(&sector.land.points).place;
             let is_it = |at| at == Point::from(place);
             sector.holders.change(|side, at, _| side == Side::Soviets && is_it(at));

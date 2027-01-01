@@ -1,7 +1,7 @@
 //! Trees and houses, one by one. They are the same in every war, on the map and on the ground.
 
 use crate::isthmus::is_in_square;
-use crate::{Battlefield, Ground, Isthmus, Place, Point, SeededRandom, Terrain, Tree};
+use crate::{Battlefield, Extent, Ground, Isthmus, Place, Point, SeededRandom, Terrain, Tree};
 
 /// Trees grow at most one to a square this wide.
 pub(crate) const CELL: i32 = 4;
@@ -56,7 +56,7 @@ impl Terrain {
     /// The trees in a square on the map, by its south-western corner. The corner and the sides are in
     /// steps of 4 metres, so that squares next to each other share no tree.
     pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
-        if self.is_isthmus {
+        if self.region.is_some() {
             return Isthmus::get().trees(corner, side);
         }
         trees_where(corner, side, |at| {
@@ -66,10 +66,10 @@ impl Terrain {
 
     /// Where the houses in a square stand, by its south-western corner.
     pub fn houses(&self, corner: Place, side: i32) -> Vec<Point> {
-        if self.is_isthmus {
+        if self.region.is_some() {
             return Isthmus::get().houses(corner, side);
         }
-        let (wide, deep) = self.size();
+        let Extent { wide, deep, .. } = self.extent();
         let cells = |from: i32, all: i32| {
             from.max(0) / HOUSES_APART..((from + side) / HOUSES_APART + 1).min(all / HOUSES_APART)
         };

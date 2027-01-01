@@ -6,34 +6,22 @@ use std::collections::{BinaryHeap, HashMap};
 use crate::terrain::Mover;
 use crate::{Ground, Isthmus, Place, Point, Surface};
 
+use super::Region;
+use super::region::Extent;
+
 /// Side of the squares that the ground between the roads is looked at in, in metres.
 const SQUARE: i32 = 100;
 /// How often the ground on a way is looked at, in metres.
 const LOOKS_EVERY: f32 = 10.0;
-const COLUMNS: usize = (Isthmus::WIDTH / SQUARE) as usize;
-const ROWS: usize = (Isthmus::DEPTH / SQUARE) as usize;
-const SQUARES: usize = COLUMNS * ROWS;
-
-fn square_at(at: Point) -> usize {
-    let Point { east, north } = Isthmus::inside(at);
-    (north as i32 / SQUARE) as usize * COLUMNS + (east as i32 / SQUARE) as usize
-}
-
-fn middle_of(square: usize) -> Point {
-    Point {
-        east: ((square % COLUMNS) as f32 + 0.5) * SQUARE as f32,
-        north: ((square / COLUMNS) as f32 + 0.5) * SQUARE as f32,
-    }
-}
-
 /// Metres each second on skis.
 pub(super) fn pace(ground: Ground) -> f32 {
     ground.pace(Mover::Skis).expect("skis go everywhere")
 }
 
 /// Where one can go from where. The squares come first, by their number, and then the points of the roads.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Ways {
+    region: Extent,
     /// How fast one is in each square, off the roads.
     paces: Vec<f32>,
     roads: Vec<Point>,
@@ -44,12 +32,19 @@ pub struct Ways {
 }
 
 impl Ways {
-    fn new(isthmus: &Isthmus) -> Self {
-        let pace_in = |square| pace(isthmus.mostly(middle_of(square)));
+    fn new(isthmus: &Isthmus, region: &Region) -> Self {
+        let extent = region.extent;
+        let count = (extent.wide / SQUARE * (extent.deep / SQUARE)) as usize;
         let mut ways = Self {
-            paces: (0..SQUARES).map(pace_in).collect(),
-            ..Self::default()
+            region: extent,
+            paces: Vec::with_capacity(count),
+            roads: Vec::new(),
+            along: Vec::new(),
+            in_square: HashMap::new(),
         };
+        let pace_in = |square| pace(isthmus.mostly(ways.middle_of(square)));
+        let paces: Vec<f32> = (0..count).map(pace_in).collect();
+        ways.paces = paces;
         // Roads that meet have a point in common.
         let mut numbers = HashMap::new();
         let mut number = |ways: &mut Self, at: Point| {
@@ -57,24 +52,23 @@ impl Ways {
             *numbers
                 .entry((its_own.east, its_own.north))
                 .or_insert_with(|| {
-                    let number = SQUARES + ways.roads.len();
+                    let number = ways.squares() + ways.roads.len();
                     ways.roads.push(at);
                     ways.along.push(Vec::new());
-                    ways.in_square
-                        .entry(square_at(at))
-                        .or_default()
-                        .push(number);
+                    let square = ways.square_at(at);
+                    ways.in_square.entry(square).or_default().push(number);
                     number
                 })
         };
-        for road in isthmus.roads.all() {
+        let squares = ways.squares();
+        for road in region.roads.all() {
             for leg in road.windows(2) {
                 let count = (leg[0].distance(leg[1]) / SQUARE as f32).ceil().max(1.0);
                 let mut before = number(&mut ways, leg[0]);
                 for step in 1..=count as usize {
                     let next = number(&mut ways, leg[0].towards(leg[1], step as f32 / count));
-                    ways.along[before - SQUARES].push(next);
-                    ways.along[next - SQUARES].push(before);
+                    ways.along[before - squares].push(next);
+                    ways.along[next - squares].push(before);
                     before = next;
                 }
             }
@@ -82,27 +76,58 @@ impl Ways {
         ways
     }
 
-    fn at(&self, number: usize) -> Point {
-        if number < SQUARES {
-            middle_of(number)
-        } else {
-            self.roads[number - SQUARES]
+    fn squares(&self) -> usize {
+        self.paces.len()
+    }
+
+    fn columns(&self) -> usize {
+        (self.region.wide / SQUARE) as usize
+    }
+
+    fn square_at(&self, at: Point) -> usize {
+        let (column, row) = self.region.square(at, SQUARE);
+        row as usize * self.columns() + column as usize
+    }
+
+    fn middle_of(&self, square: usize) -> Point {
+        let middle = |from: i32, index: usize| from as f32 + (index as f32 + 0.5) * SQUARE as f32;
+        let corner = self.region.corner;
+        Point {
+            east: middle(corner.east, square % self.columns()),
+            north: middle(corner.north, square / self.columns()),
         }
+    }
+
+    fn at(&self, number: usize) -> Point {
+        if number < self.squares() {
+            self.middle_of(number)
+        } else {
+            self.roads[number - self.squares()]
+        }
+    }
+
+    fn beside(&self, square: usize) -> impl Iterator<Item = usize> {
+        let (wide, rows) = (self.columns(), (self.region.deep / SQUARE) as usize);
+        let (column, row) = (square % wide, square / wide);
+        let columns = column.saturating_sub(1)..=(column + 1).min(wide - 1);
+        let rows = row.saturating_sub(1)..=(row + 1).min(rows - 1);
+        rows.flat_map(move |row| columns.clone().map(move |column| row * wide + column))
+            .filter(move |next| *next != square)
     }
 
     /// Everywhere one can go to from here at once, and how many seconds it takes.
     fn from(&self, here: usize) -> Vec<(usize, f32)> {
         let at = self.at(here);
         let away = |there: usize| at.distance(self.at(there));
-        if here >= SQUARES {
-            let square = square_at(at);
-            let along = self.along[here - SQUARES].iter();
+        if here >= self.squares() {
+            let square = self.square_at(at);
+            let along = self.along[here - self.squares()].iter();
             let along = along.map(|next| (*next, away(*next) / pace(Ground::Road)));
             return along
                 .chain([(square, away(square) / self.paces[square])])
                 .collect();
         }
-        let across = beside(here).map(|next| {
+        let across = self.beside(here).map(|next| {
             let half = away(next) / 2.0;
             (next, half / self.paces[here] + half / self.paces[next])
         });
@@ -113,17 +138,22 @@ impl Ways {
 }
 
 impl Isthmus {
+    fn ways_in<'a>(&'a self, region: &'a Region) -> &'a Ways {
+        region.ways.get_or_init(|| Ways::new(self, region))
+    }
+
     /// The fastest way there, along the roads where that is faster, ending exactly at `to`.
     pub fn way(&self, from: Point, to: Point) -> Vec<Point> {
-        let from = Self::inside(from);
-        let ways = self.ways.get_or_init(|| Ways::new(self));
-        let to = Self::inside(to);
-        let (start, goal) = (square_at(from), square_at(to));
-        let end = middle_of(goal);
+        let region = self.region(from);
+        let ways = self.ways_in(region);
+        // Nobody skis from one region to another.
+        let (from, to) = (region.extent.inside(from), region.extent.inside(to));
+        let (start, goal) = (ways.square_at(from), ways.square_at(to));
+        let end = ways.middle_of(goal);
         let left = |here| ways.at(here).distance(end) / pace(Ground::Road);
         // Times are never negative, and so their bits are in the same order as they are.
         let first = |takes: f32, here: usize| Reverse((takes.to_bits(), here));
-        let count = SQUARES + ways.roads.len();
+        let count = ways.squares() + ways.roads.len();
         let mut takes = vec![f32::INFINITY; count];
         let mut before = vec![start; count];
         let mut open = BinaryHeap::from([first(left(start), start)]);
@@ -187,18 +217,11 @@ impl Isthmus {
     }
 }
 
-fn beside(square: usize) -> impl Iterator<Item = usize> {
-    let (column, row) = (square % COLUMNS, square / COLUMNS);
-    let columns = column.saturating_sub(1)..=(column + 1).min(COLUMNS - 1);
-    let rows = row.saturating_sub(1)..=(row + 1).min(ROWS - 1);
-    rows.flat_map(move |row| columns.clone().map(move |column| row * COLUMNS + column))
-        .filter(move |next| *next != square)
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
+    use super::super::tests::{any_region, anywhere};
     use super::*;
 
     proptest! {
@@ -207,11 +230,11 @@ mod tests {
         /// So no way is faster than a road in a straight line, which the search counts on.
         #[test]
         fn every_step_can_be_taken_back_and_none_is_faster_than_a_road(
-            on_a_road in any::<bool>(), which in any::<prop::sample::Index>(),
+            on_a_road in any::<bool>(), region in any_region(), which in any::<prop::sample::Index>(),
         ) {
             let isthmus = Isthmus::get();
-            let ways = isthmus.ways.get_or_init(|| Ways::new(isthmus));
-            let here = if on_a_road { SQUARES + which.index(ways.roads.len()) } else { which.index(SQUARES) };
+            let ways = isthmus.ways_in(isthmus.region(region.corner.into()));
+            let here = if on_a_road { ways.squares() + which.index(ways.roads.len()) } else { which.index(ways.squares()) };
             let steps = ways.from(here);
             // Every square has at least three others beside it, and every point of a road a next one.
             let fewest = if on_a_road { 2 } else { 3 };
@@ -228,14 +251,13 @@ mod tests {
         /// Mostly close by, where the squares of the search are too coarse to find the fastest way.
         #[test]
         fn no_way_is_slower_than_going_straight(
-            east in 0..Isthmus::WIDTH, north in 0..Isthmus::DEPTH,
+            from in anywhere(),
             to_the_east in -2_000..=2_000_i32, to_the_north in -2_000..=2_000_i32,
         ) {
             let isthmus = Isthmus::get();
-            let from = Point { east: east as f32, north: north as f32 };
-            let to = Isthmus::inside(Point {
-                east: (east + to_the_east) as f32,
-                north: (north + to_the_north) as f32,
+            let to = Extent::around(from).inside(Point {
+                east: from.east + to_the_east as f32,
+                north: from.north + to_the_north as f32,
             });
             let way = isthmus.way(from, to);
             let (on_the_way, straight) = (isthmus.takes(from, &way), isthmus.takes(from, &[to]));

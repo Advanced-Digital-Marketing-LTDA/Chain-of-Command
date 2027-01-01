@@ -1,6 +1,6 @@
 # The air
 
-Aircraft and anti-aircraft guns over the Isthmus, step 10 of [the full Winter War](winter-war-plan.md#10-the-air). All numbers are in `crates/simulation/sectors/air.json`.
+Aircraft and anti-aircraft guns over the whole border, step 10 of [the full Winter War](winter-war-plan.md#10-the-air). All numbers are in `crates/simulation/sectors/air.json`.
 
 The battle for Summa, where the checks play every Post, has no aircraft. It keeps the rules of the pilot.
 
@@ -28,6 +28,7 @@ Andrew's decisions of 1 January 2027:
 - **[Weather](weather.md)** grounds both sides alike. Nobody flies to a place where clouds cover more than half of the sky, where one sees less than 3 km, in a storm, or below -40 °C.
 - **Standing:** if the AI decides, a general with 50 or more gets aircraft as long as any are left. Below that, some are kept for the others, and with a Standing of 0 only the first of the day are granted.
 - **The AI's Corps General** sends fighters to where bombs fell in the last hour, as long as half of the day's flights are left for the divisions. From the middle of the day on, bombers that no division has asked for go for a supply point of the Soviets.
+- **They start** from the airfield closest to the target. The Finns have Suur-Merijoki, [Värtsilä](https://www.geocities.ws/finnmilpge/fmp_faf_lelv16.html) and [Rovaniemi](https://www.geocities.ws/finnmilpge/fmp_faf_f19.html), and the Soviets Levashovo, [Besovets and Murmashi](https://slon-76.livejournal.com/5822.html), and [Ukhta](https://slon-76.livejournal.com/11424.html).
 - **On the map,** a mission on its way has an orange ring with the time of arrival.
 - **The player's men hear and see them,** from above and in first person, and see the bombs fall.
 
@@ -62,33 +63,33 @@ Each shot has the same small chance to hit. It takes 474 shots of 20 mm for each
 ## Worked out from them
 
 - **Flying weather:** the Soviets flew on 39 of the 105 days, and with the limits above the game has flying weather in about 38% of its daylight.
-- **Sorties on a day with flying weather** over the Isthmus: 63% of all of them, divided by those days. For the Soviets, 425 bombers at first and 1,060 in March. The number for the Finns follows from the aircraft that they have left. Each hour of bad weather keeps its share of the Soviet bombers at home.
+- **Sorties on a day with flying weather:** all of them, divided by those days. For the Soviets, 675 bombers at first and 1,680 in March. The number for the Finns follows from the aircraft that they have left. Each hour of bad weather keeps its share of the Soviet bombers at home.
 - **Bombs of a Soviet bomber:** 590 kg, from the tons and the sorties.
 - **Fights:** one Soviet aircraft for every 23 fighters who meet them, and one Finnish one for every 122 aircraft.
 - **Shells a day for each gun:** 13 of 20 mm and 17 of 40 mm, from the aircraft that they shot down and the shots that each took.
 - **Losses:** the Finns lose the aircraft themselves. Soviets who lose more than the real ones have fewer flights from then on.
-- **Finnish aircraft,** 63% of those in the whole country:
+- **Finnish aircraft,** all those in the country:
 
 | Kind | 30 November | Later | Flights a day for each |
 | --- | --- | --- | --- |
-| Fighters | 25 | 1 on 2 January, 19 on 2 February, 8 on 11 February, 19 on 16 February | 2 |
-| Bombers | 9 | 6 on 21 January, 8 on 26 February | 0.65 |
-| Reconnaissance | 38 | None | 0.23 |
+| Fighters | 40 | 2 on 2 January, 30 on 2 February, 13 on 11 February, 30 on 16 February | 2 |
+| Bombers | 15 | 10 on 21 January, 12 on 26 February | 0.65 |
+| Reconnaissance | 60 | None | 0.23 |
 
-The country had [about 40 Fokker D.XXI, 15 Blenheims and 60 aircraft for reconnaissance](https://www.mannerheim.fi/13_erity/ilmasota.htm). [30 Gladiators, 30 Moranes and the Fiats](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html) came during the War, and so did 22 Blenheims. The flights a day are set so that they fly about as often as the real ones did: 42 fighters a day at first and about 110 later, with 8 bombers and 8 aircraft for reconnaissance.
+The country had [about 40 Fokker D.XXI, 15 Blenheims and 60 aircraft for reconnaissance](https://www.mannerheim.fi/13_erity/ilmasota.htm). [30 Gladiators, 30 Moranes and the Fiats](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html) came during the War, and so did 22 Blenheims. The flights a day are set so that they fly about as often as the real ones did: 67 fighters a day at first and about 175 later, with 13 bombers and 13 aircraft for reconnaissance.
 
 ## Chosen by Claude
 
 Andrew hasn't confirmed these.
 
 - The limits for clouds and for how far one sees. Only the cold is from a source, which says that [flights stopped at -40 to -42 °C](https://uchzap.petrsu.ru/).
-- The same 63% for the Finns as for the Soviets
+- That the Finns have three airfields and the Soviets four
 - How many aircraft fly together, how fast and how high, and that Soviet bombers fly in nines
 - Bombs of 100 kg that fall up to 300 m from the place
 - 2 guns at each place, and the chance of a 40 mm gun for the Soviet ones
 - No heavy 76 mm guns, because no source says how many shots they needed
 - The rule for Standing, and that it counts only with a corps of the AI
-- That new aircraft go to whichever division has the fewest, and that the 1st Division, which is straight under the army, has some of its own until a corps gets it
+- That new aircraft go to whichever division has the fewest for its companies, so that the Isthmus gets about two thirds of them, and that the 1st Division, which is straight under the army, has some of its own until a corps gets it
 - That a division takes its aircraft along when it goes to another corps, except for those in the air, and that those of a division that is wiped out stay with its corps
 - That a request that nobody could fly doesn't count, and that a player's silence means no
 - When the AI's Corps General sends aircraft on its own

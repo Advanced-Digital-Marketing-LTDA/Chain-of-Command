@@ -115,24 +115,17 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::Ground;
     use crate::sector::REGIMENT;
-    use crate::terrain::tests::on_the_water;
-    use crate::{Ground, Terrain};
-
-    fn a_division() -> impl Strategy<Value = Land> {
-        prop::sample::select(Land::isthmus())
-    }
+    use crate::terrain::tests::{a_land_at, ground_at, on_the_isthmus, on_the_water};
 
     /// Any place on the map. Half of them are on water.
     fn anywhere() -> impl Strategy<Value = Point> {
-        let (wide, deep) = Terrain::of_the_isthmus().size();
-        let anywhere = (0..wide, 0..deep).prop_map(|(east, north)| Place { east, north }.into());
-        prop_oneof![anywhere, on_the_water()]
+        prop_oneof![on_the_isthmus(), on_the_water()]
     }
 
     /// A place without any water within two kilometres.
     fn with_room() -> impl Strategy<Value = Point> {
-        let ground = Terrain::of_the_isthmus();
         let around = |at: Point| {
             let each = || (-20..=20).map(|it| (it * 100) as f32);
             each().flat_map(move |east| {
@@ -142,8 +135,8 @@ mod tests {
                 })
             })
         };
-        anywhere().prop_filter("there is water", move |at| {
-            around(*at).all(|it| ground.shore(it, Frozen::OPEN) == it)
+        anywhere().prop_filter("there is water", move |at: &Point| {
+            around(*at).all(|it| ground_at(*at).shore(it, Frozen::OPEN) == it)
         })
     }
 
@@ -173,8 +166,9 @@ mod tests {
         /// the others.
         #[test]
         fn companies_gather_where_they_can_stand(
-            land in a_division(), at in anywhere(), companies in 1..=18_usize,
+            at in anywhere(), companies in 1..=18_usize,
         ) {
+            let land = a_land_at(at);
             let to = land.ground.shore(at, Frozen::OPEN);
             let spots = land.gather_at(to, companies);
             prop_assert_eq!(spots.len(), companies);
@@ -194,8 +188,9 @@ mod tests {
         /// than behind, and nobody is a whole row in front.
         #[test]
         fn companies_stay_close_together_where_they_have_room(
-            land in a_division(), to in with_room(), companies in 1..=9_usize,
+            to in with_room(), companies in 1..=9_usize,
         ) {
+            let land = a_land_at(to);
             let spots = land.gather_at(to, companies).into_iter().map(|it| land.seen_from(to, it));
             let spots: Vec<(f32, f32)> = spots.collect();
             let between = |of: fn(&(f32, f32)) -> f32| {
@@ -212,9 +207,10 @@ mod tests {
         /// The same goes for a single company or platoon, a battalion, a regiment and tanks.
         #[test]
         fn nobody_is_sent_onto_water(
-            land in a_division(), seed: u64, at in anywhere(), task in a_task(), which in any::<prop::sample::Index>(),
+            seed: u64, at in anywhere(), task in a_task(), which in any::<prop::sample::Index>(),
             platoon in 0..crate::unit::PLATOONS, attacks: bool,
         ) {
+            let land = a_land_at(at);
             let sector = Sector::at(land, seed);
             let place = Place::from(at);
             let task = task(place);
@@ -248,11 +244,12 @@ mod tests {
         /// whoever was further to the west goes further to the west.
         #[test]
         fn battalions_stay_in_their_order_from_west_to_east(
-            land in a_division(), seed: u64, at in anywhere(), which in any::<prop::sample::Index>(),
+            seed: u64, at in anywhere(), which in any::<prop::sample::Index>(),
         ) {
+            let land = a_land_at(at);
             let mut sector = Sector::at(land, seed);
             let regiment = which.index(sector.roll.regiments.len());
-            let battalions: Vec<usize> = (regiment * REGIMENT..(regiment + 1) * REGIMENT).collect();
+            let battalions: Vec<usize> = (regiment * REGIMENT..(regiment + 1) * REGIMENT).filter(|it| it * BATTALION < land.companies()).collect();
             let to = land.ground.shore(at, Frozen::OPEN);
             let right = |at: Point| land.seen_from(to, at).0;
             let now = sector.steps;

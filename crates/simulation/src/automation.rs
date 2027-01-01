@@ -401,11 +401,11 @@ mod tests {
 
     /// The whole Isthmus, and one of those who lead there.
     fn a_front() -> impl Strategy<Value = (Front, Chain)> {
-        let divisions = Land::isthmus().len();
+        let divisions = Land::on_the_first_day().len();
         let some = (any::<u64>(), prop::sample::select(&POSTS[..]), 0..divisions);
         (some, any::<prop::sample::Index>(), 0..6_usize).prop_map(
             |((seed, post, own), who, rungs)| {
-                let front = Front::of_many(seed, post, Land::isthmus(), own);
+                let front = Front::of_many(seed, post, Land::on_the_first_day(), own);
                 let mut who = who.get(&front.everyone_who_leads()).clone();
                 who.truncate(rungs + 1);
                 (front, who)
@@ -475,10 +475,10 @@ mod tests {
 
         #[test]
         fn a_general_sends_only_those_who_are_automatic(
-            seed: u64, division in 0..Land::isthmus().len(),
+            seed: u64, division in 0..Land::on_the_first_day().len(),
             manual in prop::collection::vec(any::<bool>(), 12), place: prop::sample::Index,
         ) {
-            let mut sector = Sector::at(Land::isthmus()[division], seed);
+            let mut sector = Sector::at(Land::on_the_first_day()[division], seed);
             let mut general = General::new(&mut sector);
             let place = place.get(&sector.land.finns.posts);
             sector.is_directed(0, (Goal::Attack(*place), Reason::CanBeTakenBack), 0);

@@ -1,4 +1,4 @@
-//! Plays the War on the Isthmus with nobody at the controls, and compares it with the real one. Only for
+//! Plays the War on the whole border with nobody at the controls, and compares it with the real one. Only for
 //! this machine, and never for GitHub. docs/balance.md says how to use it.
 //!
 //! `balance war <seed> <folder>` plays a whole War up to 31 March 1940 at most, and saves it at four points.
@@ -140,7 +140,7 @@ fn reaches(front: &WholeFront, day: u64) -> Vec<&'static str> {
 
 fn war(seed: u64, folder: &Path) {
     fs::create_dir_all(folder).expect("the folder can be made");
-    let mut front = WholeFront::new(seed, Land::isthmus(), None);
+    let mut front = WholeFront::new(seed, Land::on_the_first_day(), None);
     let mut saved: Vec<&str> = Vec::new();
     for day in 0..=LAST_DAY {
         for point in reaches(&front, day) {

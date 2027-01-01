@@ -297,7 +297,7 @@ fn writes(claim: Claim, losses: usize) -> Command {
 }
 
 fn on_the_isthmus(seed: u64, days: u32) -> Vec<Trace> {
-    let mut front = WholeFront::new(seed, Land::isthmus(), None);
+    let mut front = WholeFront::new(seed, Land::on_the_first_day(), None);
     front.go_on(24 * HOUR * u64::from(days));
     let traces = (0..front.sectors()).map(|it| front.look_at(it, |sector| sector.trace().clone()));
     traces
@@ -328,7 +328,7 @@ fn above_the_divisions(
     post: Post,
     commands: impl Fn(&mut Front, u64),
 ) -> Vec<Trace> {
-    let mut front = Front::of_many(seed, post, Land::isthmus(), 0);
+    let mut front = Front::of_many(seed, post, Land::on_the_first_day(), 0);
     let until = 24 * HOUR * u64::from(days);
     while front.sector().steps() < until {
         let now = front.sector().steps();

@@ -1,5 +1,5 @@
-//! The War on the Isthmus on 30 November 1939: every Finnish division with its part of the main line, its
-//! covering group, and the Soviets who come at it. They all share the ground of the whole Isthmus.
+//! The War on the whole border on 30 November 1939: every Finnish division with its part of the main line, its
+//! covering group, and the Soviets who come at it. Those who fight in the same region share its ground.
 
 use std::sync::LazyLock;
 
@@ -11,12 +11,12 @@ use crate::sector::BATTALION;
 use crate::setting::{Commander, Finns, Land, Line, Setting, Soviets};
 use crate::terrain::{Point, every_metres};
 use crate::unit::PLATOONS;
-use crate::{Frozen, Isthmus, Place, StrategicPoint, Terrain};
+use crate::{Extent, Frozen, Isthmus, Place, StrategicPoint, Terrain};
 
-const FILE: &str = include_str!("../sectors/isthmus.json");
+const ISTHMUS: &str = include_str!("../sectors/isthmus.json");
+/// From Lake Ladoga to the Arctic Ocean.
+const BORDER: &str = include_str!("../sectors/border.json");
 
-/// A division has three regiments with three battalions of three companies each.
-const COMPANIES: usize = 9 * BATTALION;
 /// The third company of each battalion waits this far behind the other two, in metres.
 const RESERVE_BEHIND: f32 = 1_500.0;
 /// How far apart the parts of the front are, as its Soviet commander thinks of it.
@@ -33,19 +33,30 @@ const FIRST_ECHELON: usize = 6_000;
 const FED_FOR_EACH: f32 = 1.2;
 const FINNISH_LEADERS: f32 = 0.75;
 const SOVIET_LEADERS: f32 = 0.2;
-const FINNISH_SHELLS_A_DAY: usize = 1_200;
-const FINNISH_TRUCKS: usize = 36;
+const TRUCKS_OF_A_BATTALION: usize = 4;
 const SOVIET_TRUCKS: usize = 36;
-/// Columns of horse sleds. The Soviets came with few of them.
+/// Columns of horse sleds of a division, and fewer for those with fewer battalions. The Soviets came with few.
+const BATTALIONS_OF_A_DIVISION: usize = 9;
 const FINNISH_SLEDS: usize = 24;
 const SOVIET_SLEDS: usize = 12;
 
 #[derive(Debug, Deserialize)]
 struct War {
     first_midnight: i64,
-    /// Who commands all the Soviets here, and where they want to get.
+    #[serde(flatten)]
+    front: Front,
+}
+
+#[derive(Debug, Deserialize)]
+struct Border {
+    fronts: Vec<Front>,
+}
+
+/// Where one Soviet army attacks.
+#[derive(Debug, Deserialize)]
+struct Front {
+    /// Who commands all the Soviets here.
     soviet_army: Commander,
-    soviet_goal: Place,
     divisions: Vec<Division>,
     /// Those that arrive during the War.
     later: Vec<Division>,
@@ -66,6 +77,8 @@ struct Division {
     arrives: Option<Arrival>,
     general: Commander,
     regiments: Vec<String>,
+    /// Each has three companies.
+    battalions: usize,
     /// Who commands the general, from the closest to the highest.
     above: Vec<Commander>,
     rear: f32,
@@ -73,9 +86,11 @@ struct Division {
     /// Which of the three lines behind each other it begins in.
     #[serde(default)]
     begins_in: Line,
-    main_line: Vec<PartOfTrench>,
+    main_line: Course,
+    #[serde(default)]
     second_line: Vec<PartOfTrench>,
     tank_guns: usize,
+    shells_a_day: usize,
     points: Vec<StrategicPoint>,
     covering: Option<Covering>,
     /// Where it can make its next stands, from the closest to the furthest back.
@@ -90,9 +105,20 @@ struct FurtherBack {
     line: Line,
     rear: f32,
     headquarters: Place,
-    trenches: Vec<PartOfTrench>,
+    #[serde(flatten)]
+    course: Course,
     /// The Strategic Points that count most once the division is there.
     majors: Vec<String>,
+    /// Where the Soviets come from by then, if it isn't the border any more.
+    bases: Option<Vec<Place>>,
+}
+
+/// Where a line runs: along trenches, or from corner to corner where nobody has dug any.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Course {
+    Trenches(Vec<PartOfTrench>),
+    Corners(Vec<Place>),
 }
 
 /// A line that a division can hold.
@@ -108,16 +134,22 @@ struct Stand {
     /// The line itself, from corner to corner.
     corners: Vec<Point>,
     points: Vec<StrategicPoint>,
+    /// Where the Soviets come from who come at it.
+    bases: Vec<Place>,
 }
 
 /// A piece of the line by its name, or what is of it between these metres east.
 #[derive(Clone, Debug, Deserialize)]
 struct PartOfTrench {
     trench: String,
-    #[serde(default)]
+    #[serde(default = "from_the_start")]
     from_east: f32,
     #[serde(default = "to_the_end")]
     to_east: f32,
+}
+
+fn from_the_start() -> f32 {
+    f32::NEG_INFINITY
 }
 
 fn to_the_end() -> f32 {
@@ -141,8 +173,8 @@ struct Attackers {
     commander: Option<Commander>,
     #[serde(skip)]
     above: Vec<Commander>,
-    #[serde(skip)]
-    goal: Option<Place>,
+    /// Where they want to get, one place after the other.
+    goals: Vec<Place>,
     /// The generals under them.
     divisions: Vec<Commander>,
     men: usize,
@@ -185,28 +217,41 @@ impl PartOfTrench {
     }
 }
 
+impl Course {
+    /// Its trenches, and the line from corner to corner.
+    fn drawn(&self) -> (Vec<Vec<Point>>, Vec<Point>) {
+        match self {
+            Self::Trenches(parts) => {
+                let trenches: Vec<_> = parts.iter().flat_map(PartOfTrench::lines).collect();
+                let corners = trenches.concat();
+                (trenches, corners)
+            }
+            Self::Corners(corners) => (Vec::new(), points(corners)),
+        }
+    }
+}
+
 impl Division {
-    /// Its own trenches, those of the main line first, and how many are in the main line.
-    fn trenches(&self) -> (Vec<Vec<Point>>, usize) {
-        let lines = |parts: &[PartOfTrench]| parts.iter().flat_map(PartOfTrench::lines).collect();
-        let mut all: Vec<_> = lines(&self.main_line);
-        let main = all.len();
-        all.extend(lines(&self.second_line));
-        (all, main)
+    /// Where it fights.
+    fn region(&self) -> usize {
+        Extent::of(self.headquarters.into())
     }
 
     /// The line that it begins in.
     fn first_stand(&self) -> Stand {
-        let (trenches, main) = self.trenches();
+        let (mut trenches, corners) = self.main_line.drawn();
+        let main = trenches.len();
+        trenches.extend(self.second_line.iter().flat_map(PartOfTrench::lines));
         Stand {
             line: self.begins_in,
             name: self.begins_in.to_string(),
             rear: self.rear,
             headquarters: self.headquarters,
-            corners: trenches[..main].concat(),
+            corners,
             trenches,
             main,
             points: self.points.clone(),
+            bases: self.soviets.bases.clone(),
         }
     }
 
@@ -233,13 +278,14 @@ impl Division {
                 line: Line::Ahead(number),
                 name: format!("the line at {near}"),
                 rear: self.rear,
-                headquarters: Terrain::of_the_isthmus()
+                headquarters: Terrain::of_region(self.region())
                     .shore(headquarters, Frozen::OPEN)
                     .into(),
                 trenches: Vec::new(),
                 main: 0,
                 corners,
                 points: self.points.clone(),
+                bases: self.soviets.bases.clone(),
             }
         });
         ahead.collect()
@@ -247,7 +293,7 @@ impl Division {
 
     fn stands_behind(&self) -> Vec<Stand> {
         let behind = self.further_back.iter().map(|it| {
-            let trenches: Vec<_> = it.trenches.iter().flat_map(PartOfTrench::lines).collect();
+            let (trenches, corners) = it.course.drawn();
             let points = self.points.iter().cloned().map(|point| StrategicPoint {
                 is_major: it.majors.contains(&point.name),
                 ..point
@@ -258,9 +304,10 @@ impl Division {
                 rear: it.rear,
                 headquarters: it.headquarters,
                 main: trenches.len(),
-                corners: trenches.concat(),
+                corners,
                 trenches,
                 points: points.collect(),
+                bases: it.bases.as_ref().unwrap_or(&self.soviets.bases).clone(),
             }
         });
         behind.collect()
@@ -296,13 +343,15 @@ impl Division {
         ground.main_trenches = stand.main;
         ground.telephones = posts.iter().chain(&towns).copied().collect();
         ground.towns = towns;
-        ground.is_isthmus = true;
+        ground.region = Some(self.region());
         ground.survey();
         ground
     }
 
     fn setting(self, first_midnight: i64, stand: Stand) -> Setting {
         let line = &stand.corners;
+        let battalions = self.battalions;
+        let commanded = battalions * BATTALION;
         let parts = (length(line) / PARTS_APART).ceil() as usize;
         let front = FrontLine {
             rear: stand.rear,
@@ -311,11 +360,11 @@ impl Division {
             behind: BEHIND,
         };
         let (sin, cos) = stand.rear.to_radians().sin_cos();
-        let plain = Terrain::of_the_isthmus();
+        let plain = Terrain::of_region(self.region());
         // Two companies of each battalion in the line, and the third behind them.
         let is_dry = |at: &Point| plain.shore(*at, Frozen::OPEN) == *at;
-        let in_line = evenly_where(line, COMPANIES / BATTALION * 2, is_dry);
-        let behind = evenly(line, COMPANIES / BATTALION).into_iter().map(|at| {
+        let in_line = evenly_where(line, battalions * 2, is_dry);
+        let behind = evenly(line, battalions).into_iter().map(|at| {
             let there = Point {
                 east: at.east + sin * RESERVE_BEHIND,
                 north: at.north + cos * RESERVE_BEHIND,
@@ -334,15 +383,15 @@ impl Division {
         ground.main_guns = if stand.main > 0 {
             by_the_roads(ground.main_line().map(|part| part.at), self.tank_guns)
         } else {
-            let fine = evenly_where(line, COMPANIES * PLATOONS, is_dry);
+            let fine = evenly_where(line, commanded * PLATOONS, is_dry);
             by_the_roads(fine.into_iter(), self.tank_guns)
         };
         let stands = self.covering.as_ref().map_or_else(Vec::new, |covering| {
             covering.stands(|at| plain.shore(at, Frozen::OPEN).into())
         });
-        assert_eq!(companies.len(), COMPANIES);
+        assert_eq!(companies.len(), commanded);
         // Someone who begins in a covering group is in the war from its first morning.
-        let player = if stands.is_empty() { 0 } else { COMPANIES };
+        let player = if stands.is_empty() { 0 } else { commanded };
         companies.extend(stands.iter().map(|stands| stands[0]));
         let finns = Finns {
             companies,
@@ -357,9 +406,9 @@ impl Division {
             covering: stands,
             covering_group: self.covering.map(|covering| covering.name),
             leaders_skill: FINNISH_LEADERS.into(),
-            shells_a_day: FINNISH_SHELLS_A_DAY,
-            trucks: FINNISH_TRUCKS,
-            sleds: FINNISH_SLEDS,
+            shells_a_day: self.shells_a_day,
+            trucks: battalions * TRUCKS_OF_A_BATTALION,
+            sleds: battalions * FINNISH_SLEDS / BATTALIONS_OF_A_DIVISION,
         };
         // The line that a division begins in goes by the division's own name.
         let name = if stand.line == self.begins_in {
@@ -374,7 +423,7 @@ impl Division {
             points: stand.points,
             front,
             finns,
-            soviets: self.soviets.forces(),
+            soviets: self.soviets.forces(stand.bases),
             name,
             division: self.name,
             line: stand.line,
@@ -397,17 +446,17 @@ impl Covering {
 }
 
 impl Attackers {
-    fn forces(self) -> Soviets {
+    fn forces(self, bases: Vec<Place>) -> Soviets {
         let first_echelon = self.men.min(FIRST_ECHELON);
         Soviets {
             men: self.men,
             first_echelon,
             tanks: self.tanks,
-            guns: self.bases[0],
-            bases: self.bases,
+            guns: bases[0],
+            bases,
             commander: self.commander,
             above: self.above,
-            goal: self.goal,
+            goals: self.goals,
             divisions: self.divisions,
             leaders_skill: SOVIET_LEADERS.into(),
             shells_a_day: self.shells_a_day,
@@ -439,19 +488,20 @@ fn by_the_roads(line: impl Iterator<Item = Point>, guns: usize) -> Vec<Place> {
 
 /// Every line of every division, from the border to the rear, and from the west to the east.
 static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
-    let war: War = serde_json::from_str(FILE).expect("the file is in order");
+    let war: War = serde_json::from_str(ISTHMUS).expect("the file is in order");
+    let border: Border = serde_json::from_str(BORDER).expect("the file is in order");
     let midnight = war.first_midnight;
-    let divisions = war
-        .divisions
-        .into_iter()
-        .chain(war.later)
-        .map(|mut division| {
+    let fronts = std::iter::once(war.front).chain(border.fronts);
+    let divisions = fronts.flat_map(|front| {
+        let army = front.soviet_army;
+        let all = front.divisions.into_iter().chain(front.later);
+        all.map(move |mut division| {
             if division.soviets.commander.is_some() {
-                division.soviets.above = vec![war.soviet_army.clone()];
-                division.soviets.goal = Some(war.soviet_goal);
+                division.soviets.above = vec![army.clone()];
             }
             division
-        });
+        })
+    });
     let lines = |division: Division| division.settings(midnight).into_iter().map(Land::of);
     divisions
         .map(|division| lines(division).collect())
@@ -459,9 +509,9 @@ static LINES: LazyLock<Vec<Vec<Land>>> = LazyLock::new(|| {
 });
 
 impl Land {
-    /// Every division on the Isthmus on the first day in the line that it begins in, from the west to the
-    /// east.
-    pub fn isthmus() -> &'static [Self] {
+    /// Every division on the whole border on the first day in the line that it begins in: those on the Isthmus
+    /// from the west to the east, and then the others from the south to the north.
+    pub fn on_the_first_day() -> &'static [Self] {
         static DIVISIONS: LazyLock<Vec<Land>> = LazyLock::new(|| {
             let all = Land::whole_war().iter().copied();
             all.filter(|land| land.arrives.is_none()).collect()
@@ -484,12 +534,12 @@ impl Land {
 
     /// Every line that the division here can hold, from the border to the rear.
     pub fn lines(self) -> Vec<Self> {
-        if !self.ground.is_isthmus {
+        if self.ground.region.is_none() {
             return vec![self];
         }
         let mut divisions = LINES.iter();
         let its = divisions.find(|lines| lines[0].division() == self.division());
-        let its = its.expect("it is on the Isthmus").iter();
+        let its = its.expect("it is on the border").iter();
         its.map(|line| line.in_winter(self.winter())).collect()
     }
 
@@ -510,12 +560,12 @@ impl Land {
 
     /// The line that the division here began in. The ground is the same in all of its lines.
     pub(crate) fn at_the_start(self) -> Self {
-        if !self.ground.is_isthmus {
+        if self.ground.region.is_none() {
             return self;
         }
         let mut divisions = Self::whole_war().iter();
         let its = divisions.find(|land| land.name() == self.division());
-        its.expect("it is on the Isthmus").in_winter(self.winter())
+        its.expect("it is on the border").in_winter(self.winter())
     }
 }
 

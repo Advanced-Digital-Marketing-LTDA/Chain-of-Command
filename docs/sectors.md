@@ -1,10 +1,10 @@
 # Sectors side by side
 
-A War on the whole Isthmus holds many Sectors next to each other. That they can go on at once is step 1 of [the full Winter War](winter-war-plan.md), and the War on the Isthmus is step 6. Terms are in the [glossary](../CONTEXT.md).
+A War on the whole border holds many Sectors next to each other. That they can go on at once is step 1 of [the full Winter War](winter-war-plan.md), and the War on the Isthmus is step 6. Terms are in the [glossary](../CONTEXT.md).
 
 ## The start
 
-The War starts on 30 November 1939 with every Finnish division on the Isthmus, each with its real general, regiments and part of the main line, and with whoever came at it. The numbers of men and tanks and the names are those of [the real forces](real-forces.md). A general is a named, real person on both sides. Platoon Leaders and everyone below them are made up.
+The War starts on 30 November 1939 with every Finnish division on the whole border, each with its real general, regiments and part of the main line, and with whoever came at it. The numbers of men and tanks and the names are those of [the real forces](real-forces.md). A general is a named, real person on both sides. Platoon Leaders and everyone below them are made up.
 
 | Division | General | Covering group | Soviets against it |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ The War starts on 30 November 1939 with every Finnish division on the Isthmus, e
 | 8th | Claës Winell | Group Rautu, 9 companies | 7,002 men, 469 tanks |
 | 10th | Viljo Kauppila | Group Metsäpirtti, 3 companies | 11,315 men, 70 tanks |
 
-[The long war](long-war.md) says who comes later, who takes over from whom, and how new men and supplies come.
+These are the ones on the Isthmus. [The whole border](border.md) lists those in the north. [The long war](long-war.md) says who comes later, who takes over from whom, and how new men and supplies come.
 
 - **The player** picks a division, a Post, and whether to begin in the main line or in the covering group.
 - **Any other character:** they can go over to any Finnish character in any division at any time. They are there within a minute of the War. If this one can't be played any more by then, they are someone with the same Post in the strongest platoon that has one. The division they leave goes on under its AI general, and whoever they were there waits for them.
@@ -73,7 +73,7 @@ A Finnish general whom the player has made [manual](command-levels.md#automation
 
 ## A Sector is data
 
-The roads and trenches, the Strategic Points, the starting places, the units and the direction of the enemy are in files. Those of the Isthmus are in [isthmus.json](../crates/simulation/sectors/isthmus.json). They all lie on [the same ground](isthmus.md). Summa's own is [summa.json](../crates/simulation/sectors/summa.json), where tests check that every Post works.
+The roads and trenches, the Strategic Points, the starting places, the units and the direction of the enemy are in files. Those of the Isthmus are in [isthmus.json](../crates/simulation/sectors/isthmus.json), and the others in [border.json](../crates/simulation/sectors/border.json). They all lie on [the same ground](isthmus.md). Summa's own is [summa.json](../crates/simulation/sectors/summa.json), where tests check that every Post works.
 
 ## Where Sectors meet
 

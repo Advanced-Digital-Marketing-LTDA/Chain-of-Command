@@ -148,7 +148,7 @@ func _init() -> void:
 ## Shows the ground of the war that is drawn now. The walk makes the pictures of the Isthmus.
 func begin(walk: IsthmusWalk) -> void:
 	_ground.begin(walk)
-	_target = _ground.metres() / 2.0
+	_target = _ground.bounds().get_center()
 	queue_redraw()
 
 
@@ -177,7 +177,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Shows only the ground this close to a place, in metres.
 func show_only_around(at: Vector2, reach: Vector2) -> void:
-	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
+	var corner := (at - reach).clamp(_ground.bounds().position, _ground.bounds().end - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
 	_target = at
 	queue_redraw()
@@ -200,8 +200,8 @@ func show_tank_guns(places: Array[Vector2i]) -> void:
 
 
 func show_everything() -> void:
-	_ground.shown = Rect2(Vector2.ZERO, _ground.metres())
-	_target = _ground.metres() / 2.0
+	_ground.shown = _ground.bounds()
+	_target = _ground.bounds().get_center()
 	queue_redraw()
 
 
@@ -298,7 +298,7 @@ func _zoom(by: float, at: Vector2) -> void:
 
 func _press(key: Key) -> void:
 	if key in ARROWS:
-		_target = (_target + ARROWS[key]).clamp(Vector2.ZERO, _ground.metres())
+		_target = (_target + ARROWS[key]).clamp(_ground.bounds().position, _ground.bounds().end)
 		queue_redraw()
 	elif key in [KEY_ENTER, KEY_KP_ENTER]:
 		place_pressed.emit(Vector2i(_target))
@@ -472,7 +472,7 @@ func _draw_point(point: Dictionary) -> void:
 
 ## Unless the ground has its name already.
 func _name_point(point: Dictionary) -> void:
-	if _ground.has_name_at(point.at):
+	if _ground.has_name_at(point.at, point.name):
 		return
 	var at := spot(point.at)
 	if at.y + POINT + SMALL < size.y:
@@ -568,10 +568,13 @@ func _draw_enemies(enemies: Dictionary) -> void:
 		types.append("tanks")
 	# Side by side, with the place in the middle.
 	var apart := ENEMY.x + 5.0
+	if enemies.is_surrounded:
+		MapSigns.surrounded(self, at)
 	for index in types.size():
 		var middle := at + Vector2((index - (types.size() - 1) / 2.0) * apart, 0.0)
 		_draw_box(types[index], _around(middle, ENEMY), SOVIET, left)
-	_write_below(at + Vector2(0.0, ENEMY.y / 2.0 + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
+	var below := 40.0 if enemies.is_surrounded else ENEMY.y / 2.0 + 15.0
+	_write_below(at + Vector2(0.0, below), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
 
 
 ## The gun's sign, with a line to its place, because a platoon stands there too.
@@ -678,6 +681,7 @@ func _key_lines() -> Array[Dictionary]:
 		for flight: Array in Flights.SIGNS:
 			lines.append(Flights.line(self, flight))
 	lines.append(MapSigns.line("Finns", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), FINNISH)))
+	lines.append(MapSigns.line("Surrounded", func(at: Vector2) -> void: MapSigns.surrounded(self, at), 0.45))
 	lines.append(MapSigns.line("Soviets", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), SOVIET)))
 	return lines
 

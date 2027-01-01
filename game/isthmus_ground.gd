@@ -198,7 +198,7 @@ func _from_square(corner: Vector2i, side: int, here: Vector2) -> float:
 func _ask_for_ground(here: Vector2) -> void:
 	var side := IsthmusWalk.side()
 	_leave_behind(_pieces, side, here, KEEPS_WITHIN)
-	var is_on_the_map := func(corner: Vector2) -> bool: return Rect2i(Vector2i.ZERO, IsthmusWalk.size()).has_point(corner)
+	var is_on_the_map := func(corner: Vector2) -> bool: return IsthmusWalk.region_around(corner).has_point(corner)
 	_walk.ask_for(_missing(_pieces, side, here, LOADS_WITHIN, is_on_the_map), _colors)
 	if reaches_far == 0.0:
 		return
@@ -281,8 +281,9 @@ static func far_material(corner: Vector2i, picture: Image, drifts: Texture2D) ->
 	material.set_shader_parameter("sinks_within", pieces_end().x)
 	material.set_shader_parameter("rises_beyond", pieces_end().y)
 	material.set_shader_parameter("sinks_by", FAR_SINKS_BY)
-	material.set_shader_parameter("map_begins", Vector2(-corner))
-	material.set_shader_parameter("map_ends", Vector2(IsthmusWalk.size() - corner))
+	var region := IsthmusWalk.region_around(Vector2(corner) + Vector2.ONE * IsthmusWalk.far_side() / 2.0)
+	material.set_shader_parameter("map_begins", region.position - Vector2(corner))
+	material.set_shader_parameter("map_ends", region.end - Vector2(corner))
 	return material
 
 

@@ -4,8 +4,6 @@ extends CanvasLayer
 
 ## The number of the picture that the map draws, which no other map has.
 const MAP := 4
-## The map shows this much around the corps when it opens, in metres.
-const AROUND := 9000.0
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
 const RULES := "You know only what your Corps Generals write, every six hours and when something goes wrong. They know only what their Division Generals write, so mistakes and lies add up. They obey, put off or refuse your Orders, or say that they obey and don't. A division changes its corps within half an hour, and every corps keeps at least one. A division in your reserve waits where it is until you put it under a corps. The corps with the main effort gets twice its share of new men, and its divisions dare to attack a stronger enemy. Every evening at 21:00 the Supreme Commander judges the army by the last Order and writes the next one. It went well if most divisions have no enemy behind their line. Below 25 Standing you lose the army. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
@@ -78,7 +76,7 @@ func _build_the_chosen(stack: VBoxContainer) -> void:
 	stack.add_child(_told)
 	_lines = GridContainer.new()
 	_lines.columns = 2
-	Ui.section(stack, "Hold a line (H, then its number)").add_child(_lines)
+	Ui.section(stack, "Hold a line (H, then its key)").add_child(_lines)
 	_attack = Ui.tagged("Attack", "A", pick_for.bind(ATTACK), &"TaggedChoice")
 	_attack.toggle_mode = true
 	Ui.section(stack, "Or take a place").add_child(_attack)
@@ -121,13 +119,13 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 
 
 func _show_all_of(army: Dictionary) -> void:
-	var around := Rect2(Vector2(army.points[0].at), Vector2.ZERO)
-	for point: Dictionary in army.points:
-		around = around.expand(Vector2(point.at))
-	around = around.grow(AROUND)
-	_map.middle = around.get_center()
-	var room := get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP)
-	_map.metres = maxf(around.size.x / room.x, around.size.y / room.y)
+	var places := PackedVector2Array()
+	for corps: Dictionary in army.corps:
+		for line: Dictionary in corps.lines:
+			if line.name == corps.reports[-1].line:
+				for course: PackedVector2Array in line.courses:
+					places.append_array(course)
+	_map.looks_at(places, get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP))
 
 
 func show_war() -> void:
@@ -192,7 +190,7 @@ func _show_the_chosen() -> void:
 	Ui.clear(_lines)
 	for number: int in corps.lines.size():
 		var title: String = corps.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
-		_lines.add_child(Ui.tagged(title, str(number + 1), _hold.bind(number)))
+		_lines.add_child(Ui.tagged(title, Ui.key_in_a_row(number), _hold.bind(number)))
 	Ui.share(_lines)
 	_attack.set_pressed_no_signal(_picking == ATTACK)
 	Ui.clear(_divisions)

@@ -27,7 +27,7 @@ const VICTORIES: Dictionary[String, String] = {
 	"wiped_out": "The other side has nobody left.",
 	"surrender": "The other side has surrendered.",
 	"called_off": "Five nights of attacks gained nothing, so the Soviets call the attack off.",
-	"city": "They have held all of Viipuri for 24 hours.",
+	"city": "They have held all of Helsinki for 24 hours.",
 	"freed": "No Soviets are left in Finland.",
 }
 const WAR_WINNERS: Dictionary[String, String] = {
@@ -126,7 +126,7 @@ func show_result(war: WarSession) -> void:
 			_stack.add_child(Ui.label(VICTORIES[war.victory()], &"QuietLabel"))
 		if war.division() >= 0:
 			var cost := war.cost_of_the_war()
-			_stack.add_child(Ui.label("On the whole Isthmus the Finns lost %d men, and the Soviets %d men and %d tanks." % [cost.finns, cost.soviets, cost.tanks]))
+			_stack.add_child(Ui.label("On the whole border the Finns lost %d men, and the Soviets %d men and %d tanks." % [cost.finns, cost.soviets, cost.tanks]))
 	if war.is_general():
 		_show_sector(war)
 	elif not war.is_corps_general() and not war.is_army_general():

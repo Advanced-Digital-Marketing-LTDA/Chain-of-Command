@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc e628f6223f8fa81df77c9ada7c3b4990a5c570491c65b0c53785432ce88a7265 # shrinks to seed = 0, side = Soviets, division = 0, forwards = true, at = 0, ahead = 300.0
 cc 69d87ed6913f2acee390c6cda1e73dd850380b2006ce9ba70d455bad5a9e1ab4 # shrinks to seed = 0, side = Soviets, division = 0, forwards = true, at = 0, ahead = 301.0
+cc 6988660748d86cc5a1a020e0606261e75dcbbc53b620a59c2764b4499703145f # shrinks to seed = 0, side = Finns, which = Index(17070121381709168411)

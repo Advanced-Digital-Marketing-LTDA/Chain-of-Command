@@ -31,8 +31,9 @@ const LORRIES_GO: f32 = 3.5;
 /// How long it takes to load a train and to unload it. A station unloads one at a time.
 const LOADS_FOR: u64 = 3 * HOUR;
 const UNLOADS_FOR: u64 = 2 * HOUR;
-/// How many trains each side has for the Isthmus, Finns first. It gets one a day for those that it lost.
-const TRAINS: [usize; 2] = [24, 40];
+/// How many trains each side has, Finns first: 24 and 40 for the Isthmus, and for the rest of the border as many
+/// for each battalion there. It gets one a day for those that it lost.
+const TRAINS: [usize; 2] = [34, 56];
 /// Finland could send 44 trains a day to the Isthmus and back, and the Soviet Union 36. That is one this
 /// often in each direction, on each of three Finnish and two Soviet lines.
 const ONE_EVERY: [u64; 2] = [steps_in(98 * 60), steps_in(80 * 60)];
@@ -51,6 +52,8 @@ const IS_FULL_AFTER: u64 = 4 * HOUR;
 /// The Staff has the supplies come elsewhere only if that is this much closer, in metres, or once the
 /// railway has been cut for this long.
 const WORTH_A_MOVE: f32 = 3_000.0;
+/// How far from its men a station of another division may be.
+const FETCHES_WITHIN: f32 = 60_000.0;
 const WAITS_FOR_REPAIRS: u64 = DAY;
 
 /// Repair crews of each division on each side, how fast they get around, in metres a second, and how far
@@ -150,8 +153,11 @@ struct DrawnStop {
 
 #[derive(Deserialize)]
 struct DrawnLine {
-    /// Which of the railways on the maps it is. The others go straight from one stop to the next.
+    /// Which of the railways on the maps of the Isthmus it is.
     track: Option<usize>,
+    /// Where it runs from its first stop to its last one, if it only has two. Whatever has neither goes
+    /// straight from one stop to the next.
+    way: Option<Vec<Place>>,
     #[serde(default)]
     is_road: bool,
     stops: Vec<String>,
@@ -176,7 +182,7 @@ struct Section {
     is_road: bool,
 }
 
-/// Every railway that brings supplies to the Isthmus.
+/// Every railway that brings supplies to the front.
 #[derive(Debug)]
 struct Network {
     stops: Vec<Stop>,
@@ -270,9 +276,10 @@ impl Network {
             for two in line.stops.windows(2) {
                 let ends = [number(&two[0]), number(&two[1])];
                 let [from, to] = ends.map(|end| stops[end].at);
-                let way = match line.track {
-                    Some(track) => part_of(&Isthmus::get().railways()[track], from, to),
-                    None => vec![from, to],
+                let way = match (line.track, &line.way) {
+                    (Some(track), _) => part_of(&Isthmus::get().railways_in(0)[track], from, to),
+                    (None, Some(way)) => way.iter().map(|at| (*at).into()).collect(),
+                    (None, None) => vec![from, to],
                 };
                 sections.push(Section {
                     ends,
@@ -862,8 +869,8 @@ impl Railways {
         ways.min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Each division gets its supplies at the closest station that trains get to. The Staff waits a day for
-    /// repairs before it moves everything.
+    /// Each division gets its supplies at the closest station that trains get to, its own or one of another
+    /// division nearby. The Staff waits a day for repairs before it moves everything.
     fn railheads_are_chosen(&mut self, now: u64, sectors: &mut [&mut Sector]) {
         let network = Network::get();
         for side in SIDES {
@@ -880,8 +887,12 @@ impl Railways {
                 let men = sector.middle_of(side);
                 let away = |stop: usize| network.stops[stop].at.distance(men);
                 let line = self.lines[side as usize][division];
-                let all = whole.iter().copied();
-                let nearest = all.min_by(|a, b| away(*a).total_cmp(&away(*b)));
+                let own: Vec<Point> = sector.railheads(side).collect();
+                let is_near = |it: &usize| {
+                    away(*it) <= FETCHES_WITHIN || own.contains(&network.stops[*it].at)
+                };
+                let nearest = whole.iter().copied().filter(is_near);
+                let nearest = nearest.min_by(|a, b| away(*a).total_cmp(&away(*b)));
                 let cut = line
                     .railhead
                     .and_then(|it| self.cut_before(side, it, now, line.cut));
@@ -1293,7 +1304,7 @@ mod tests {
 
     /// The divisions of the first day, with nobody and no shells to cut anything.
     fn front(seed: u64) -> (Railways, Vec<Sector>) {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         let sectors = lands.map(|land| {
             let mut sector = Sector::at(*land, seed);
             sector.army.groups.clear();
@@ -1382,10 +1393,10 @@ mod tests {
         }
 
         /// Whoever holds what, supplies come to a station that their side holds and that trains get to. No
-        /// other one is much closer.
+        /// other one is much closer. One of another division counts only if it is near.
         #[test]
         fn supplies_come_to_the_closest_station_that_trains_get_to(
-            seed: u64, lost in prop::collection::vec(any::<bool>(), 6),
+            seed: u64, lost in prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
             cuts in prop::collection::vec((any::<prop::sample::Index>(), 0..=4_u8), 0..4),
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1412,6 +1423,12 @@ mod tests {
                 for (division, sector) in sectors.iter().enumerate() {
                     let men = sector.middle_of(side);
                     let away = |stop: usize| Network::get().stops[stop].at.distance(men);
+                    let own: Vec<Point> = sector.railheads(side).collect();
+                    let is_near = |stop: usize| {
+                        away(stop) <= FETCHES_WITHIN || own.contains(&Network::get().stops[stop].at)
+                    };
+                    let held = held.iter().copied().filter(|it| is_near(*it));
+                    let held: Vec<usize> = held.collect();
                     let railhead = rails.lines[side as usize][division].railhead;
                     let station = railhead.map(|it| Network::get().stops[it].at);
                     prop_assert_eq!(sector.convoys.station(side), station);
@@ -1465,8 +1482,10 @@ mod tests {
             // Nobody sends trains where no Soviets have to be fed.
             let fed = (0..sectors.len()).filter(|it| sectors[*it].needs_a_day(side).weight() > 0.0);
             let fed: Vec<usize> = fed.collect();
-            let division = fed[which.index(fed.len())];
             goes_on(&mut rails, &mut sectors, 0..1);
+            // Lorries alone go to some of those in the north.
+            let fed: Vec<usize> = fed.into_iter().filter(|it| on_the_way_of(&rails, side, *it, 0.0).is_some()).collect();
+            let division = fed[which.index(fed.len())];
             stations_are_empty(&mut sectors);
             let cut = on_the_way_of(&rails, side, division, f32::from(part) / 4.0);
             let cut = cut.expect("trains get there at first");
@@ -1522,7 +1541,8 @@ mod tests {
             let (division, good) = all[which.index(all.len())];
             goes_on(&mut rails, &mut sectors, 0..LONG_ENOUGH);
             sectors[division].convoys.depots_use_up(&[good]);
-            goes_on(&mut rails, &mut sectors, LONG_ENOUGH..2 * LONG_ENOUGH);
+            // Lorries take more than a day to the far north.
+            goes_on(&mut rails, &mut sectors, LONG_ENOUGH..3 * LONG_ENOUGH);
             prop_assert!(sectors[division].at_the_station(side)[good] > 0.0);
         }
 
@@ -1531,7 +1551,7 @@ mod tests {
         fn no_load_appears_or_disappears(
             seed: u64,
             events in prop::collection::vec(
-                (1..600_u64, 0..6_usize, any::<prop::sample::Index>(), 0..3_u8), 1..8,
+                (1..600_u64, 0..Land::on_the_first_day().len(), any::<prop::sample::Index>(), 0..3_u8), 1..8,
             ),
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1606,12 +1626,15 @@ mod tests {
         /// A train is lost if the track is cut right under it. Any other one never gets past the cut.
         #[test]
         fn a_train_stops_before_a_cut(
-            seed: u64, side in sides(), division in 0..6_usize, forwards: bool,
+            seed: u64, side in sides(), division in 0..Land::on_the_first_day().len(), forwards: bool,
             at in 0..=20_u8, ahead in prop_oneof![Just(0.0), Just(IS_HIT_WITHIN - 1.0), Just(IS_HIT_WITHIN + 1.0), (-40..40_i32).prop_map(|it| it as f32 * 50.0)],
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);
-            let (section, _) = on_the_way_of(&rails, side, division, 0.0).expect("there is one");
+            // Lorries alone go to some of those in the north.
+            let on_rails = on_the_way_of(&rails, side, division, 0.0);
+            prop_assume!(on_rails.is_some());
+            let (section, _) = on_rails.unwrap();
             let its = &Network::get().sections[section];
             let from = its.ends[usize::from(forwards)];
             let middle = its.long * (0.4 + 0.01 * f32::from(at));
@@ -1655,7 +1678,7 @@ mod tests {
         /// come somewhere else.
         #[test]
         fn a_station_that_is_taken_is_cut_off_and_its_trains_are_lost(
-            seed: u64, side in sides(), division in 0..6_usize,
+            seed: u64, side in sides(), division in 0..Land::on_the_first_day().len(),
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);
@@ -1696,7 +1719,7 @@ mod tests {
         #[test]
         fn a_division_hears_of_a_cut_until_trains_get_through(
             seed: u64, side in sides(), lost in prop::collection::vec(prop_oneof![
-                Just(vec![true; 6]), Just(vec![false; 6]), prop::collection::vec(any::<bool>(), 6),
+                Just(vec![true; Land::on_the_first_day().len()]), Just(vec![false; Land::on_the_first_day().len()]), prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
             ], 1..6),
         ) {
             let (mut rails, mut sectors) = front(seed);
@@ -1730,7 +1753,7 @@ mod tests {
         #[test]
         fn crews_mend_what_they_can_get_to(
             seed: u64, cuts in prop::collection::vec((any::<prop::sample::Index>(), 1..=7_u8, any::<bool>()), 1..8),
-            ordered in any::<prop::sample::Index>(), division in 0..6_usize, minutes in 1..900_u64,
+            ordered in any::<prop::sample::Index>(), division in 0..Land::on_the_first_day().len(), minutes in 1..900_u64,
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);

@@ -304,7 +304,7 @@ impl Front {
             platoon: player,
             at,
             met: None,
-            site: Site::strongpoint(land, at),
+            site: Site::in_the_country(land, at, land.faces()),
             strongpoints: land.ground.own_strongpoints().map(built).collect(),
             home: at,
             post: sector.units()[player.0].post(player.1),
@@ -331,11 +331,7 @@ impl Front {
             sector,
         };
         front.starts_with_what_there_is();
-        if land.ground.is_entrenched(at) {
-            front.settles_at(at);
-        } else {
-            front.goes_on_from(at);
-        }
+        front.begins_at(at);
         if front.is_led() {
             front.ranks_go_on();
         }
@@ -638,7 +634,9 @@ impl Front {
             && seat != self.seat()
             && !self.has_fallen(seat)
             && match seat {
-                Seat::ArmyGeneral => self.others.is_some() && self.sector.roll.army().is_some(),
+                Seat::ArmyGeneral => {
+                    self.others.is_some() && self.sector.roll.army_general().is_some()
+                }
                 Seat::CorpsGeneral => self.others.is_some() && self.sector.roll.corps().is_some(),
                 Seat::BranchGeneral => true,
                 Seat::Platoon(unit, index) => self.has_enough_men((unit, index), None),
@@ -2059,7 +2057,19 @@ impl Front {
         );
         self.starts_with_what_there_is();
         self.met = None;
-        self.settles_at(self.at);
+        self.begins_at(self.at);
+    }
+
+    /// In a trench, or in the open where the line has none.
+    fn begins_at(&mut self, at: Point) {
+        if self.sector.land.ground.is_entrenched(at) {
+            self.settles_at(at);
+        } else {
+            let (unit, index) = self.platoon;
+            self.post = self.sector.units()[unit].post(index);
+            self.home = at;
+            self.goes_on_from(at);
+        }
     }
 
     /// The platoon has its line here from now on.
@@ -2115,7 +2125,7 @@ mod tests {
     /// The platoon by the main road, in the company in front of Summa.
     const PLATOON: (usize, usize) = (4, 0);
     use crate::platoon::Attackers;
-    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
     use crate::{Role, Water};
 
     #[test]
@@ -2139,10 +2149,13 @@ mod tests {
         /// Whoever leads the platoon.
         #[test]
         fn nobody_marches_on_over_ice_that_thaws(
-            at in on_the_water(), leads: bool, division in 0..Land::isthmus().len(),
+            at in on_the_water(), leads: bool,
         ) {
+            let its = a_land_at(at).division();
+            let all = Land::on_the_first_day();
+            let division = all.iter().position(|it| it.division() == its).expect("it is there");
             let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
-            let mut front = Front::of_many(1, post, Land::isthmus(), division);
+            let mut front = Front::of_many(1, post, all, division);
             let home = front.within(front.leader_at());
             (front.way, front.own_way) = (vec![at, home], vec![at, home]);
             let thick = Frozen::of([100.0; Water::ALL.len()]);

@@ -49,7 +49,8 @@ impl Front {
         is_open
             && match seat {
                 Seat::ArmyGeneral => {
-                    others.rolls()[division].army().is_some() && others.left()[division].a_platoon
+                    others.rolls()[division].army_general().is_some()
+                        && others.left()[division].a_platoon
                 }
                 Seat::CorpsGeneral => {
                     others.rolls()[division].corps().is_some() && others.left()[division].a_platoon
@@ -204,7 +205,7 @@ mod tests {
 
     use super::LeftBehind;
     use crate::whole_front::MEETS_EVERY;
-    use crate::{ArmyCommand, CorpsCommand, Front, Land, Post, Seat, Sector, SectorCommand};
+    use crate::{ArmyCommand, CorpsCommand, Front, Land, Post, Roll, Seat, Sector, SectorCommand};
 
     const DIVISIONS: usize = 3;
 
@@ -373,7 +374,7 @@ mod tests {
     }
 
     fn isthmus(seed: u64, post: Post, own: usize) -> Front {
-        Front::of_many(seed, post, Land::isthmus(), own)
+        Front::of_many(seed, post, Land::on_the_first_day(), own)
     }
 
     proptest! {
@@ -382,7 +383,7 @@ mod tests {
         /// The corps is the player's for as long as they are its general, and only where there is one.
         #[test]
         fn a_corps_is_led_only_by_its_general(
-            seed: u64, own in 0..6_usize, to in 0..6_usize, post in a_post(), seat in a_seat(),
+            seed: u64, own in 0..Land::on_the_first_day().len(), to in 0..Land::on_the_first_day().len(), post in a_post(), seat in a_seat(),
         ) {
             let mut front = isthmus(seed, post, own);
             let corps = |front: &Front| {
@@ -423,7 +424,7 @@ mod tests {
         /// The army is the player's for as long as they are its general. Nobody else commands it, and the AI leads
         /// every division.
         #[test]
-        fn an_army_is_led_only_by_its_general(seed: u64, own in 0..6_usize, to in 0..6_usize, seat in a_seat(), from_a_corps: bool) {
+        fn an_army_is_led_only_by_its_general(seed: u64, own in 0..Land::on_the_first_day().len(), to in 0..Land::on_the_first_day().len(), seat in a_seat(), from_a_corps: bool) {
             let mut front = isthmus(seed, Post::BranchGeneral, own);
             let desk = |front: &Front| front.other_sectors().unwrap().army_desk().clone();
             let corps = front.rolls().iter().find_map(|it| it.corps()).unwrap().leads.clone();
@@ -434,7 +435,14 @@ mod tests {
             let before = desk(&front);
             front.command_army(asks());
             prop_assert_eq!(&desk(&front), &before);
-            prop_assert!(before.army().is_none() && front.can_take_in(to, Seat::ArmyGeneral));
+            prop_assert!(before.army().is_none());
+            // Nobody stands between the corps in the north and the Supreme Commander.
+            let has_one = |division: usize| {
+                front.rolls()[division].above.last().is_some_and(|it| it.leads != Roll::supreme_commander().leads)
+            };
+            prop_assert_eq!(front.can_take_in(to, Seat::ArmyGeneral), has_one(to));
+            prop_assert_eq!(front.can_take(Seat::ArmyGeneral), has_one(own));
+            prop_assume!(has_one(own));
             front.take(Seat::ArmyGeneral);
             prop_assert_eq!(front.post(), Post::ArmyGeneral);
             prop_assert!(!front.can_take(Seat::ArmyGeneral) && !front.is_led() && !front.goes_by_itself());
@@ -462,8 +470,10 @@ mod tests {
 
         /// The General of the Army goes on for as long as any division has men, whichever corps it is in.
         #[test]
-        fn an_army_fights_on_without_some_of_its_divisions(seed: u64, own in 0..6_usize, lost in 1..6_usize) {
-            let mut front = isthmus(seed, Post::ArmyGeneral, own);
+        fn an_army_fights_on_without_some_of_its_divisions(seed: u64, own in 0..Land::on_the_first_day().len(), lost in 1..6_usize) {
+            let mut front = isthmus(seed, Post::BranchGeneral, own);
+            prop_assume!(front.can_take(Seat::ArmyGeneral));
+            front.take(Seat::ArmyGeneral);
             for _ in 0..lost {
                 let gone = front.division();
                 front.sector.division_gives_up();
@@ -478,7 +488,7 @@ mod tests {
         /// From any Post and any division, the player can lead every corps but the one that they lead already.
         #[test]
         fn a_player_can_lead_every_corps(
-            seed: u64, own in 0..6_usize, post in a_post(),
+            seed: u64, own in 0..Land::on_the_first_day().len(), post in a_post(),
             order in prop::collection::vec(any::<prop::sample::Index>(), 1..4),
         ) {
             let mut front = isthmus(seed, post, own);
@@ -515,7 +525,7 @@ mod tests {
         /// A Corps General goes on with the others when one of their divisions is gone, and is the general of
         /// a division elsewhere once all of them are. Their War never goes by itself.
         #[test]
-        fn a_corps_fights_on_without_one_of_its_divisions(seed: u64, own in 0..6_usize) {
+        fn a_corps_fights_on_without_one_of_its_divisions(seed: u64, own in 0..Land::on_the_first_day().len()) {
             let mut front = isthmus(seed, Post::BranchGeneral, own);
             prop_assume!(front.can_take(Seat::CorpsGeneral));
             front.take(Seat::CorpsGeneral);

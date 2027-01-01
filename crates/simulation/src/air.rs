@@ -253,8 +253,8 @@ struct Kinds {
 #[derive(Debug, Deserialize)]
 struct Records {
     kinds: Kinds,
-    finnish_airfield: Place,
-    soviet_airfield: Place,
+    finnish_airfields: Vec<Place>,
+    soviet_airfields: Vec<Place>,
     finnish_aircraft: FinnishAircraft,
     soviet_days: Vec<SovietDays>,
     soviets_lost_in_the_war: usize,
@@ -394,7 +394,7 @@ impl Flight {
     }
 
     fn airfield(&self) -> Point {
-        airfield(self.side)
+        airfield(self.side, self.target.into())
     }
 
     /// In metres.
@@ -563,12 +563,17 @@ fn kind(side: Side, mission: AirMission) -> &'static Kind {
     }
 }
 
-fn airfield(side: Side) -> Point {
+/// The airfield of this side that is closest to there.
+fn airfield(side: Side, target: Point) -> Point {
     let records = records();
-    match side {
-        Side::Finns => records.finnish_airfield.into(),
-        Side::Soviets => records.soviet_airfield.into(),
-    }
+    let all = match side {
+        Side::Finns => &records.finnish_airfields,
+        Side::Soviets => &records.soviet_airfields,
+    };
+    let away = |at: &Point| at.distance(target);
+    let all = all.iter().map(|at| Point::from(*at));
+    let nearest = all.min_by(|a, b| away(a).total_cmp(&away(b)));
+    nearest.expect("both sides have airfields")
 }
 
 /// Why nobody of either side flies to this place to be there then, if anything keeps them on the ground.
@@ -868,7 +873,8 @@ impl AirForce {
         its.map(|it| it.aircraft).sum()
     }
 
-    /// New aircraft go to the divisions with the fewest, and so do those of a division that is under no corps.
+    /// New aircraft go to the divisions with the fewest for their companies, and so do those of a division that is
+    /// under no corps.
     fn aircraft_come(&mut self, today: Day, sectors: &[&mut Sector]) {
         let open = self.open(sectors);
         if open.is_empty() {
@@ -883,8 +889,17 @@ impl AirForce {
                 coming += std::mem::take(&mut self.squadrons[division][kind].left);
             }
             for _ in 0..coming {
-                let fewest = open.iter().min_by_key(|it| self.squadrons[**it][kind].left);
-                self.squadrons[*fewest.expect("one is open")][kind].left += 1;
+                // Counting half of the new one too keeps the shares closest to the companies.
+                let would_have = |it: usize| 2 * self.squadrons[it][kind].left + 1;
+                let companies = |it: usize| sectors[it].land().companies();
+                let fewest = open.iter().copied().min_by(|a, b| {
+                    let (one, other) = (
+                        would_have(*a) * companies(*b),
+                        would_have(*b) * companies(*a),
+                    );
+                    one.cmp(&other)
+                });
+                self.squadrons[fewest.expect("one is open")][kind].left += 1;
             }
         }
         self.came_until = Some(today.0);
@@ -1252,7 +1267,8 @@ mod tests {
     }
 
     fn a_place() -> impl Strategy<Value = Place> {
-        (15_000..125_000_i32, 10_000..85_000_i32).prop_map(|(east, north)| Place { east, north })
+        let all = (15_000..250_000_i32, 10_000..1_080_000_i32);
+        all.prop_map(|(east, north)| Place { east, north })
     }
 
     fn a_flight() -> impl Strategy<Value = Flight> {
@@ -1263,7 +1279,7 @@ mod tests {
 
     /// In the winter of a war, or in calm and clear weather.
     fn front(seed: u64, in_a_war: bool) -> Vec<Sector> {
-        let lands = Land::isthmus().iter();
+        let lands = Land::on_the_first_day().iter();
         let lands = lands.map(|land| {
             if in_a_war {
                 land.in_the_winter_of(seed)
@@ -1327,6 +1343,20 @@ mod tests {
             .collect()
     }
 
+    /// The aircraft are there, and some of those of this division's corps can fly. A small corps has few.
+    fn can_fly(
+        force: &mut AirForce,
+        sectors: &mut [Sector],
+        division: usize,
+        mission: AirMission,
+    ) -> bool {
+        meets(force, 0, sectors);
+        force
+            .fleet(&sectors[division].roll.above[0].leads, mission, 0)
+            .ready()
+            .is_ok()
+    }
+
     fn sent_by_a_corps(force: &AirForce, mission: AirMission) -> Vec<AirOrder> {
         let all = force.orders().iter().copied();
         all.filter(|it| {
@@ -1342,6 +1372,11 @@ mod tests {
         fn a_flight_goes_to_its_target_and_back(flight in a_flight(), part in 0.0..1.0_f32) {
             prop_assert!(flight.leaves_at == 0 || flight.is_at(flight.leaves_at - 1).is_none());
             let home = flight.airfield();
+            let all = [&records().finnish_airfields, &records().soviet_airfields];
+            let own = all[usize::from(flight.side == Side::Soviets)];
+            let target = Point::from(flight.target);
+            let is_closer = |it: &Place| target.distance((*it).into()) < target.distance(home);
+            prop_assert!(own.contains(&home.into()) && !own.iter().any(is_closer));
             prop_assert!(flight.is_at(flight.leaves_at).unwrap().distance(home) <= 1.0);
             let over_it = flight.is_at(flight.arrives_at()).unwrap();
             prop_assert!(over_it.distance(flight.target.into()) <= 2.0 * flight.step());
@@ -1485,7 +1520,7 @@ mod tests {
             sector in any::<prop::sample::Index>(), number in any::<prop::sample::Index>(),
             passes in prop::collection::vec((0.0..8_000.0_f32, 500.0..4_000.0_f32), 1..80),
         ) {
-            let mut all = Flak::of(*sector.get(Land::isthmus()));
+            let mut all = Flak::of(*sector.get(Land::on_the_first_day()));
             let flak = number.get_mut(&mut all);
             let had = flak.shells;
             prop_assert_eq!(had, flak.guns * flak.gun().shells_a_day);
@@ -1515,7 +1550,7 @@ mod tests {
         #[test]
         fn every_request_is_granted_or_refused_for_a_reason(
             seed: u64, in_a_war: bool, day in 0..104_u64,
-            asks in prop::collection::vec((0..6_usize, a_mission(), a_place(), 0..100_i32, 1..180_u64), 1..30),
+            asks in prop::collection::vec((0..Land::on_the_first_day().len(), a_mission(), a_place(), 0..100_i32, 1..180_u64), 1..30),
         ) {
             let (mut sectors, mut force) = (front(seed, in_a_war), AirForce::new(seed));
             let mut now = day * DAY + 6 * HOUR;
@@ -1573,14 +1608,28 @@ mod tests {
             }
         }
 
+        /// A single battalion gets no more aircraft than a whole division.
+        #[test]
+        fn larger_divisions_never_get_fewer_aircraft(seed: u64, day in 0..104_u64) {
+            let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            meets(&mut force, day * DAY, &mut sectors);
+            for (larger, other) in (0..sectors.len()).flat_map(|it| (0..sectors.len()).map(move |other| (it, other))) {
+                if sectors[larger].land.companies() > sectors[other].land.companies() {
+                    for kind in AirMission::ALL.map(|it| it as usize) {
+                        prop_assert!(force.squadrons[larger][kind].left >= force.squadrons[other][kind].left);
+                    }
+                }
+            }
+        }
+
         /// No aircraft appears but on a day when some came, and none is gone without being counted as lost. No
         /// more are in the air than there are.
         #[test]
         fn every_aircraft_is_there_or_was_lost(
             seed: u64, days in prop::collection::btree_set(0..104_u64, 1..6),
-            asks in prop::collection::vec((0..6_usize, a_mission(), a_place(), 0..6_usize), 1..12),
+            asks in prop::collection::vec((0..Land::on_the_first_day().len(), a_mission(), a_place(), 0..6_usize), 1..12),
             (over, over_at) in (0..5_usize, 1..30_usize),
-            (moves, to, moves_at) in (0..6_usize, 0..6_usize, 1..30_usize),
+            (moves, to, moves_at) in (0..Land::on_the_first_day().len(), 0..Land::on_the_first_day().len(), 1..30_usize),
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
             let (mut shot_down, mut met) = (0, 0);
@@ -1666,9 +1715,10 @@ mod tests {
         /// Whoever is shot down is missing from the corps that sent them, and from no other one.
         #[test]
         fn a_corps_loses_its_own_aircraft(
-            seed: u64, number in 0..6_usize, mission in a_mission(), at in a_place(), falls in 0..6_usize,
+            seed: u64, number in 0..Land::on_the_first_day().len(), mission in a_mission(), at in a_place(), falls in 0..6_usize,
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            prop_assume!(can_fly(&mut force, &mut sectors, number, mission));
             let now = 12 * HOUR;
             is_asked(&mut sectors[number], mission, at, 100, now);
             meets(&mut force, now, &mut sectors);
@@ -1721,6 +1771,7 @@ mod tests {
             at in a_place(), is_automatic: bool, says in any::<Option<bool>>(), after in 0..15_u64,
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            prop_assume!(can_fly(&mut force, &mut sectors, asks, mission));
             let led = in_a_corps(&sectors);
             let mut desk = leads_the_corps_of(led[which.index(led.len())], &mut sectors);
             air_is_automatic(&mut sectors, is_automatic);
@@ -1765,7 +1816,9 @@ mod tests {
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
             let led = in_a_corps(&sectors);
-            let mut desk = leads_the_corps_of(led[which.index(led.len())], &mut sectors);
+            let led = led[which.index(led.len())];
+            prop_assume!(can_fly(&mut force, &mut sectors, led, mission));
+            let mut desk = leads_the_corps_of(led, &mut sectors);
             air_is_automatic(&mut sectors, is_automatic);
             desk.command(crate::CorpsCommand::SendAircraft(mission, at), 0);
             meets_with(&mut desk, &mut force, 11 * HOUR, &mut sectors);
@@ -1785,7 +1838,7 @@ mod tests {
         fn the_staff_guards_what_is_bombed_and_goes_for_supplies(
             seed: u64, which in any::<prop::sample::Index>(), is_automatic: bool, at in a_place(),
             bombed in any::<Option<prop::sample::Index>>(), ago in 0..3 * HOUR, hour in 10..14_u64,
-            lost in prop::collection::vec(any::<bool>(), 6),
+            lost in prop::collection::vec(any::<bool>(), Land::on_the_first_day().len()),
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
             let now = hour * HOUR;
@@ -1818,8 +1871,12 @@ mod tests {
                 });
                 prop_assert!(is_one);
             }
+            let has_bombers: Vec<bool> = (0..sectors.len()).map(|it| {
+                let its = force.fleet(&sectors[it].roll.above[0].leads, AirMission::Strike, now);
+                its.in_the_air > 0 || its.ready().is_ok()
+            }).collect();
             let all: std::collections::BTreeSet<_> = (0..sectors.len())
-                .filter(|it| thinks_for(*it) && lost[*it])
+                .filter(|it| thinks_for(*it) && lost[*it] && has_bombers[*it])
                 .map(|it| sectors[it].roll.above[0].leads.clone())
                 .collect();
             prop_assert!(!is_late || raids.len() >= all.len(), "a corps without requests goes for the rear");
@@ -1834,7 +1891,7 @@ mod tests {
         /// where nobody fights any more.
         #[test]
         fn the_soviets_fly_by_day_where_there_is_a_war(
-            seed: u64, in_a_war: bool, day in 0..104_u64, over in 0..6_usize,
+            seed: u64, in_a_war: bool, day in 0..104_u64, over in 0..Land::on_the_first_day().len(),
         ) {
             let land = front(seed, in_a_war)[0].land;
             let (mut sectors, mut force) = (front(seed, in_a_war), AirForce::new(seed));

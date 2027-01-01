@@ -66,6 +66,8 @@ pub struct CorpsReport {
     pub men: usize,
     pub losses_today: usize,
     pub enemies: usize,
+    /// How many of them are surrounded.
+    pub surrounded: usize,
     /// The Strategic Points that it has lost.
     pub lost: Vec<Place>,
     /// The Strategic Points of the enemy that it has taken.
@@ -595,6 +597,7 @@ impl ArmyDesk {
             men: 0,
             losses_today: 0,
             enemies: 0,
+            surrounded: 0,
             is_breached: false,
             asks_for_relief: false,
         };
@@ -602,10 +605,12 @@ impl ArmyDesk {
             let sector = &*sectors[*division];
             let who = desk.temperament_of(*division, sector.roll.served);
             let miscounts = counts(&mut self.random, sector.roll.general.skill);
-            let (word, men, losses, enemies) = writes(Truth::of(sector), who, miscounts, false);
+            let truth = Truth::of(sector);
+            let (word, men, losses, enemies) = writes(truth, who, miscounts, false);
             all.men += men;
             all.losses_today += losses;
             all.enemies += enemies;
+            all.surrounded += truth.surrounded_of(enemies);
             all.is_breached |= word == Word::BrokenThrough;
             all.asks_for_relief |= word == Word::AsksForRelief;
         }
@@ -645,19 +650,30 @@ impl ArmyDesk {
             (it.temperament, it.regard.lies())
         };
         let hides = self.random.chance(lies) && !is_from_the_staff;
-        let (honest, written) = if is_from_the_staff {
+        let (honest, written, surrounded) = if is_from_the_staff {
             let truths = divisions.iter().map(|it| Truth::of(sectors[*it]));
-            let (men, losses, enemies) = truths.fold((0, 0, 0), |(men, losses, enemies), it| {
-                (men + it.men, losses + it.losses_today, enemies + it.enemies)
-            });
-            (Word::HasLied, (Word::HasLied, men, losses, enemies))
+            let (men, losses, enemies, surrounded) =
+                truths.fold((0, 0, 0, 0), |(men, losses, enemies, surrounded), it| {
+                    (
+                        men + it.men,
+                        losses + it.losses_today,
+                        enemies + it.enemies,
+                        surrounded + it.surrounded,
+                    )
+                });
+            (
+                Word::HasLied,
+                (Word::HasLied, men, losses, enemies),
+                surrounded,
+            )
         } else {
             let known = self.as_its_divisions_write(&divisions, sectors, desk, |random, skill| {
                 miscounts(skill, random)
             });
             // What their divisions have counted, they only judge again.
             let (honest, ..) = writes(known, who, 1.0, false);
-            (honest, writes(known, who, 1.0, hides))
+            let written = writes(known, who, 1.0, hides);
+            (honest, written, known.surrounded_of(written.3))
         };
         let (word, men, losses_today, enemies) = written;
         let is_a_lie = hides && honest != word;
@@ -683,6 +699,7 @@ impl ArmyDesk {
             men,
             losses_today,
             enemies,
+            surrounded,
             lost: lost
                 .iter()
                 .filter(|_| !is_a_lie)
@@ -822,9 +839,9 @@ mod tests {
 
     impl Headquarters {
         fn without_the_player(seed: u64) -> Self {
-            let lands = Land::isthmus();
+            let lands = Land::on_the_first_day();
             Self {
-                sectors: Sector::on_the_whole_isthmus(seed),
+                sectors: Sector::on_the_whole_border(seed),
                 corps: Desk::new(seed),
                 desk: ArmyDesk::new(seed),
                 high_command: HighCommand::new(lands.len(), seed),
@@ -976,8 +993,9 @@ mod tests {
             it.passes(hours);
             for division in 0..it.sectors.len() {
                 let sector = &it.sectors[division];
-                prop_assert!(it.desk.commands(&sector.roll));
-                prop_assert_eq!(sector.is_under_the_player, it.corps_of(division).is_none());
+                let is_its = sector.roll.army().unwrap().leads == it.desk.army().unwrap();
+                prop_assert_eq!(it.desk.commands(&sector.roll), is_its);
+                prop_assert_eq!(sector.is_under_the_player, is_its && it.corps_of(division).is_none());
             }
             it.is_led(false);
             prop_assert!(it.sectors.iter().all(|it| !it.is_under_the_player));
@@ -1339,7 +1357,10 @@ mod tests {
             for sector in &mut it.sectors[..breached] {
                 sector.holders.are_known_from(|_| Side::Soviets);
             }
-            let holds = 2 * breached < it.sectors.len();
+            // The divisions of this army come first. The others have no say in it.
+            let is_its = |it: &&Sector| it.roll.army().unwrap().leads == army;
+            let its = it.sectors.iter().filter(is_its).count();
+            let holds = 2 * breached < its;
             let plans = vec![(Goal::Hold(wanted), Reason::StandFast); it.sectors.len()];
             it.meets(Some(&plans));
             prop_assert!(it.desk.from_above().is_none() && it.desk.judged().is_none());
@@ -1350,12 +1371,14 @@ mod tests {
             let alerts = it.meets(Some(&plans));
             let has_had_time = it.now >= order.arrives_at + HAS_TIME_FOR_IT;
             prop_assert_eq!(it.desk.judged().is_some(), has_had_time);
-            let furthest_back = it.sectors.iter().map(|it| it.land.line()).max().unwrap();
+            let furthest_back = it.sectors[..its].iter().map(|it| it.land.line()).max().unwrap();
             let judged = it.desk.judged().map_or(0, |it| it.standing);
             prop_assert_eq!(judged > 0, has_had_time && holds && furthest_back <= wanted);
             let is_removed = standing + judged < COMMANDER_REMOVED_BELOW;
             prop_assert_eq!(alerts.contains(&Alert::LostTheArmy), is_removed);
-            prop_assert!(it.sectors.iter().all(|it| (it.roll.army().unwrap().name != name) == is_removed));
+            prop_assert!(it.sectors[..its].iter().all(|it| (it.roll.army().unwrap().name != name) == is_removed));
+            let supreme = &Roll::supreme_commander().name;
+            prop_assert!(it.sectors[its..].iter().all(|it| it.roll.army().unwrap().name == *supreme));
             prop_assert_eq!(it.desk.standing(), if is_removed { 0 } else { (standing + judged).min(MOST) });
         }
 

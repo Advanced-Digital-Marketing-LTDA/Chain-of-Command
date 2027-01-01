@@ -6,8 +6,6 @@ signal takes_corps(name: String)
 
 ## The number of the picture that the map draws, which no other map has.
 const MAP := 3
-## The map shows this much around the divisions when it opens, in metres.
-const AROUND := 9000.0
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
 const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, and your divisions have to ask you for them, each once a day for every kind. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
@@ -51,6 +49,8 @@ var _sure: VBoxContainer
 var _prompt: Label
 var _reports: VBoxContainer
 var _chosen := -1
+## The part of the border that the map was moved to last.
+var _front := ""
 var _picking := ""
 var _shown := {}
 
@@ -88,7 +88,7 @@ func _build_the_chosen(stack: VBoxContainer) -> void:
 	stack.add_child(_told)
 	_lines = GridContainer.new()
 	_lines.columns = 2
-	Ui.section(stack, "Hold a line (H, then its number)").add_child(_lines)
+	Ui.section(stack, "Hold a line (H, then its key)").add_child(_lines)
 	var other := Ui.section(stack, "Or send it somewhere")
 	for task: Array in [[ATTACK, "Attack", "A"], [RELIEVE, "Take over a line", "R"], [WAIT, "Wait in reserve", "W"]]:
 		var button := Ui.tagged(task[1], task[2], pick_for.bind(task[0]), &"TaggedChoice")
@@ -127,19 +127,29 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_air.begin(war)
 	var corps := war.corps()
 	_chosen = corps.divisions[0].number
-	_show_all_of(corps)
+	_show_the_front(corps)
 	pick_for("")
 	show_war()
 
 
-func _show_all_of(corps: Dictionary) -> void:
-	var around := Rect2(Vector2(corps.points[0].at), Vector2.ZERO)
-	for point: Dictionary in corps.points:
-		around = around.expand(Vector2(point.at))
-	around = around.grow(AROUND)
-	_map.middle = around.get_center()
-	var room := get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP)
-	_map.metres = maxf(around.size.x / room.x, around.size.y / room.y)
+## Moves the map to the part of the border where the chosen division is, with everyone else who is there. Whoever
+## has written nothing yet may be at any of their lines.
+func _show_the_front(corps: Dictionary) -> void:
+	_front = _front_of(corps, _chosen)
+	var places := PackedVector2Array()
+	for division: Dictionary in corps.divisions:
+		if division.front == _front:
+			for line: Dictionary in division.lines:
+				if division.reports.is_empty() or line.name == division.reports[-1].line:
+					places.append_array(line.course)
+	_map.looks_at(places, get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP))
+
+
+func _front_of(corps: Dictionary, number: int) -> String:
+	for division: Dictionary in corps.divisions:
+		if division.number == number:
+			return division.front
+	return ""
 
 
 func show_war() -> void:
@@ -223,7 +233,7 @@ func _show_the_chosen() -> void:
 	_clear(_lines)
 	for number: int in division.lines.size():
 		var title: String = division.lines[number].name.trim_prefix("the ").replace("line", "").capitalize()
-		_lines.add_child(Ui.tagged(title, str(number + 1), _hold.bind(number)))
+		_lines.add_child(Ui.tagged(title, Ui.key_in_a_row(number), _hold.bind(number)))
 	Ui.share(_lines)
 	for task in _tasks:
 		_tasks[task].set_pressed_no_signal(task == _picking)
@@ -262,6 +272,8 @@ func choose(number: int) -> void:
 		return
 	_desk.show_tab(Desk.ORDERS)
 	_chosen = _shown.divisions[number].number
+	if _front_of(_shown, _chosen) != _front:
+		_show_the_front(_shown)
 	pick_for("")
 
 

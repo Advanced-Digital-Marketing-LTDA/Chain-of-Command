@@ -87,6 +87,9 @@ fn matter(what: What) -> &'static str {
         | What::IsToldTo(_)
         | What::IsSentOn(_)
         | What::SendsMenAway(_)
+        | What::AreSurrounded(_)
+        | What::AreFreeAgain(_)
+        | What::BreakOut(_)
         | What::Orders(..)
         | What::CallsShells(_)
         | What::SendsEngineers(_)
@@ -394,8 +397,9 @@ fn effort(effort: Effort) -> &'static str {
 pub fn on_the(water: Water) -> &'static str {
     match water {
         Water::Lake => "the lakes",
-        Water::Vuoksi => "the Vuoksi",
+        Water::Vuoksi => "the Vuoksi and the Kymi",
         Water::Sea => "the sea and Lake Ladoga",
+        Water::Ocean => "the Arctic Ocean",
     }
 }
 
@@ -432,7 +436,7 @@ fn words(sector: &Sector, what: What) -> String {
                 Victory::WipedOut => "the other has nobody left",
                 Victory::Surrender => "the other has given up",
                 Victory::CalledOff => "the attack is called off",
-                Victory::City => "it has held all of Viipuri for 24 hours",
+                Victory::City => "it has held all of Helsinki for 24 hours",
                 Victory::Freed => "no Soviets are left in Finland",
             };
             let won = match victory {
@@ -505,6 +509,11 @@ fn words(sector: &Sector, what: What) -> String {
         What::MovesTheFront(line) => format!("the front is at {line} from now on"),
         What::IsSentOn(_) => "is told to go on to {place}".into(),
         What::IsToldTo(what) => format!("is told to {}", effort(what)),
+        What::AreSurrounded(number) => format!("{} are surrounded", men(number)),
+        What::AreFreeAgain(number) => {
+            format!("{} who were surrounded have a way back again", men(number))
+        }
+        What::BreakOut(number) => format!("has {} break out", men(number)),
         What::SendsMenAway(number) => format!("sends {} to another division", men(number)),
         What::GetsMen(number) => format!("gets {} from another division", men(number)),
         What::IsReinforced(number) => format!("a new division of {} arrives", men(number)),
