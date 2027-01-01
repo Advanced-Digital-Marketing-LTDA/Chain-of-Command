@@ -37,10 +37,10 @@ In larger Wars a country fights on several fronts at once. Germany is the exampl
 
 ## Done when
 
-- An objective for all corps makes every one of them go after it, and one for chosen corps changes nothing in the Orders of the others.
+- An objective for all corps makes every one whose general obeys go after it, and one for chosen corps changes nothing in the Orders of the others.
 - No corps starts a dated attack before its first day, unless its general disobeys.
 - In a larger War, moving divisions from one front to another makes the first weaker and the second stronger.
 
 ## Chosen by Claude
 
-Andrew chose the two kinds of Order, the two dates, that an objective is for all corps or for chosen ones, and that the Supreme Commander decides what each front gets and goes after. Claude proposes the rest: that places are Strategic Points, what the corps do before the first day, that Orders pass through the Army General, how the last day is judged, and that an attack goes on after it.
+Andrew chose the two kinds of Order, the two dates, that an objective is for all corps or for chosen ones, and that the Supreme Commander decides what each front gets and goes after. Claude proposes the rest: that places are Strategic Points, what the corps do before the first day, that Orders pass through the Army General, what generals can object to, how the last day is judged, that an attack goes on after it, that an Order can be changed at any time, what the map shows, and that moving between fronts takes time.
