@@ -119,6 +119,14 @@ impl Sector {
         });
     }
 
+    /// The army takes the division into its reserve, where nothing from before counts any more. Everyone goes back
+    /// to the line that it holds.
+    pub(crate) fn waits_in_the_reserve(&mut self) {
+        self.directives.clear();
+        let holds = Goal::Hold(self.land.line());
+        self.is_directed(0, (holds, Reason::ArmyWantsIt), 0);
+    }
+
     /// The player writes the division an Order as its Corps General. Its general hears of it later.
     pub(crate) fn is_ordered_by_the_corps(&mut self, goal: Goal) -> EventId {
         self.trace.acts_as_the_player();
