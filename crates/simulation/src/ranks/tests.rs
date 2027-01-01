@@ -564,7 +564,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 96, ..Default::default() })]
 
     /// Whoever is too far off to be told apart is who he was when he comes back, and whoever has no
     /// place any more has left.
@@ -920,7 +920,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 96, ..Default::default() })]
 
     /// When the player goes from one platoon to another, the men on both sides of the fight that they leave
     /// stay who and where they are, and so do Soviets who haven't set out against it yet.
@@ -974,7 +974,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 48, ..Default::default() })]
+    #![proptest_config(ProptestConfig { cases: 256, ..Default::default() })]
 
     /// The men and the tanks of a group that goes far away get as far as they can, and everyone knows where
     /// it was before.

@@ -315,6 +315,9 @@ fn bearings_and_places_fit_together() {
 }
 
 proptest! {
+    // Some mistakes show in only one of 200 ways.
+    #![proptest_config(ProptestConfig { cases: 2048, ..Default::default() })]
+
     /// Also at the edge of the map, and beyond it.
     #[test]
     fn the_trunks_near_a_place_are_all_those_that_stand_there(
