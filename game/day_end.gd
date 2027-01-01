@@ -235,8 +235,9 @@ func _add_units(war: WarSession) -> void:
 ## Those who pass on every Order and Report between the general and the companies, and what they did to them.
 func _add_superiors(war: WarSession) -> void:
 	var superiors := war.superiors()
-	var changed: Array[PackedStringArray] = []
-	changed.resize(superiors.size())
+	var changed: Array[Dictionary] = []
+	for superior in superiors:
+		changed.append({})
 	for unit in war.units().size():
 		for order in war.unit_orders(unit):
 			_note_changes(changed, order, "Order to the %s" % WarText.units[unit])
@@ -247,16 +248,31 @@ func _add_superiors(war: WarSession) -> void:
 		var superior := superiors[number]
 		table.add_child(Ui.label(WarText.led_by(superior)))
 		table.add_child(Ui.label("%s, %s" % [superior.name, superior.temperament]))
-		table.add_child(Ui.paragraph("\n".join(changed[number]) if changed[number] else "Nothing", WIDEST_WORDS))
+		table.add_child(Ui.paragraph(_what_changed(changed[number]), WIDEST_WORDS))
 		table.add_child(Ui.label(str(superior.lies)))
 		_offer_to_punish(table, war, superior, war.remove_superior.bind(number), war.execute_superior.bind(number))
+	for cell: Control in table.get_children():
+		cell.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_stack.add_child(table)
 
 
-func _note_changes(changed: Array[PackedStringArray], message: Dictionary, what: String) -> void:
+## Keeps when an officer made each change, under what they changed and how.
+func _note_changes(changed: Array[Dictionary], message: Dictionary, what: String) -> void:
 	for officer in message.passed_on:
 		if officer.change:
-			changed[officer.by].append("%s %s: %s." % [WarText.clock(officer.at), what, WarText.CHANGES[officer.change]])
+			changed[officer.by].get_or_add("%s: %s" % [what, WarText.CHANGES[officer.change]], []).append(officer.at)
+
+
+## The same change to the same unit takes one line, however often it was made.
+func _what_changed(changes: Dictionary) -> String:
+	if changes.is_empty():
+		return "Nothing"
+	var lines: PackedStringArray = []
+	for change: String in changes:
+		var times: Array = changes[change]
+		var often := ", %d times" % times.size() if times.size() > 1 else ""
+		lines.append("%s %s%s." % [WarText.clock(times.min()), change, often])
+	return "\n".join(lines)
 
 
 func _offer_to_punish(table: GridContainer, war: WarSession, officer: Dictionary, remove: Callable, execute: Callable) -> void:
