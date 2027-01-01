@@ -86,10 +86,10 @@ struct Block<T> {
     values: OnceLock<Box<[T]>>,
 }
 
-/// Blocks o/// Turns the bytes of a block into its values.
+/// Turns the bytes of a block into its values.
 type Unpack<T> = fn(&[u8]) -> Box<[T]>;
 
-f `side` by `side` values, `apart` metres from each other, from the south-west.
+/// Blocks of `side` by `side` values, `apart` metres from each other, from the south-west.
 #[derive(Debug)]
 struct Blocks<T> {
     blocks: Vec<Block<T>>,
