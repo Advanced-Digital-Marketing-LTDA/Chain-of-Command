@@ -8,7 +8,8 @@ const COUNTS: Dictionary[String, String] = {"Left": "left", "In the air": "in_th
 
 var _tab: VBoxContainer
 var _shown := []
-## What came of the Air Missions of each corps, by its name. They stay when everything else is made anew.
+## What came of the Air Missions of each corps, by its name. They stay when everything else is made anew,
+## as long as the corps is shown.
 var _reports: Dictionary[String, AirReports] = {}
 
 
@@ -28,8 +29,12 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 	if all == _shown:
 		return times
 	_shown = all
-	for list: AirReports in _reports.values():
-		list.get_parent().remove_child(list)
+	for its: String in _reports.keys():
+		if its in corps:
+			_reports[its].get_parent().remove_child(_reports[its])
+		else:
+			# It goes with the rest of its corps.
+			_reports.erase(its)
 	Ui.clear(_tab)
 	for number in corps.size():
 		var stack := Ui.section(_tab, corps[number])
