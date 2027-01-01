@@ -1459,7 +1459,7 @@ impl Sector {
         };
         let keeps = SHELLS_KEPT[number(side)];
         let of_shells = |shells: f32| Goods::of(Good::Shells, shells.max(0.0) * A_SHELL_WEIGHS);
-        if side == Side::Finns || self.holders.holder_at(at.into()) == side {
+        if side == Side::Finns || !self.holders.is_finnish(at.into()) {
             needs.push(Need {
                 to: To::Guns,
                 at: at.into(),
