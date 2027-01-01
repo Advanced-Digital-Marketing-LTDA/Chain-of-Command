@@ -9,7 +9,7 @@ const INKS: Array[Color] = [
 	Color(0.12, 0.155, 0.215), Color(0.55, 0.4, 0.27), Color(0.42, 0.63, 0.8), Color(0.2, 0.2, 0.22), Color(0.08, 0.22, 0.5), Color(0.72, 0.16, 0.2),
 ]
 ## Water that is open, that bears men and that bears tanks.
-const ICE: Array[Color] = [Color(0.3, 0.5, 0.72), Color(0.66, 0.82, 0.94), Color(0.88, 0.93, 0.97)]
+const ICE: Array[Color] = [Color(0.3, 0.5, 0.72), Color(0.5, 0.71, 0.89), Color(0.72, 0.86, 0.97)]
 const INK := Color(0.12, 0.15, 0.2)
 const PAPER := Color(0.97, 0.97, 0.94)
 const NAME_INKS: Dictionary[String, Color] = {"place": INK, "water": Color(0.1, 0.32, 0.6), "swamp": Color(0.4, 0.36, 0.14)}
@@ -21,8 +21,10 @@ const BESIDE := 7.0
 ## The picture reaches this far beyond what is shown, as part of it, so that the map can move at once.
 const BEYOND := 0.2
 
+## All of them bear tanks.
+const FROZEN: PackedColorArray = [ICE[2], ICE[2], ICE[2]]
 ## How the lakes, the Vuoksi and the sea are drawn on every map.
-static var waters := PackedColorArray([ICE[2], ICE[2], ICE[2]])
+static var waters := FROZEN
 
 ## What the picture shows, in metres from the south-western corner of the Isthmus.
 var pictured := Rect2()
