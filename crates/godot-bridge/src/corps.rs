@@ -3,7 +3,7 @@
 use godot::prelude::*;
 use simulation::{
     ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, Goal, Land, Place, Post, Roll,
-    Told, Word,
+    Side, Told, Word,
 };
 
 use crate::causes;
@@ -77,6 +77,7 @@ impl WarSession {
                 vdict! {
                     "name" => point.name.as_str(),
                     "at" => at(point.place),
+                    "is_finnish" => point.belongs_to == Side::Finns,
                     "division" => count(it),
                 }
             })
@@ -223,6 +224,7 @@ impl WarSession {
             "losses" => count(it.losses_today),
             "enemies" => count(it.enemies),
             "lost" => &it.lost.iter().copied().map(at).collect::<Array<Vector2i>>(),
+            "taken" => &it.taken.iter().copied().map(at).collect::<Array<Vector2i>>(),
             "written_at" => self.time_at(it.written_at),
             "arrived_at" => self.time_at(it.arrives_at),
         }

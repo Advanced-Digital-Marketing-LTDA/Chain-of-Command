@@ -4,7 +4,13 @@ extends "res://tests/playtest.gd"
 var _screen: CorpsScreen
 
 
+func _init() -> void:
+	randomize()
+	war_seed = OS.get_environment("CORPS_SEED").to_int() if OS.has_environment("CORPS_SEED") else randi()
+
+
 func play() -> void:
+	print("Drawn from CORPS_SEED=", war_seed)
 	_screen = game.get_node("CorpsScreen")
 	await _start()
 	_check_what_is_known()
@@ -41,6 +47,8 @@ func _check_what_is_known() -> void:
 	var war: WarSession = game.war
 	for division: Dictionary in war.corps().divisions:
 		check(division.reports.size() == 1 and division.reports[0].men > 0, "the %s has written how it is" % division.name)
+	for point: Dictionary in war.corps().points:
+		check(_screen._map.is_finnish(point) == point.is_finnish, "%s begins with its own side" % point.name)
 	check(not reads("Strategic Points. Longest wait"), "nobody tells the truth about the front")
 
 

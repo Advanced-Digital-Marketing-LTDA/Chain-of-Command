@@ -1,6 +1,6 @@
 class_name CorpsMap
 extends IsthmusMap
-## The map of a Corps General. It shows the divisions, their lines and the lost Strategic Points only as the
+## The map of a Corps General. It shows the divisions, their lines and the Strategic Points only as the
 ## last Reports have them.
 
 const FINNISH := Color(0.08, 0.22, 0.5)
@@ -71,15 +71,21 @@ func _draw_lines(division: Dictionary) -> void:
 			draw_polyline(course, Color(FINNISH, 0.45), 2.0, true)
 
 
-func _draw_points() -> void:
-	var lost: Array = []
+## Whether the corps holds this Strategic Point, as far as the last Reports say.
+func is_finnish(point: Dictionary) -> bool:
 	for division: Dictionary in _corps.divisions:
 		if division.reports:
-			lost.append_array(division.reports[-1].lost)
+			var last: Dictionary = division.reports[-1]
+			if point.at in last.lost or point.at in last.taken:
+				return not point.is_finnish
+	return point.is_finnish
+
+
+func _draw_points() -> void:
 	for point: Dictionary in _corps.points:
 		var at := spot(Vector2(point.at))
 		draw_circle(at, POINT, PAPER)
-		draw_circle(at, POINT - 2.5, SOVIET if point.at in lost else FINNISH)
+		draw_circle(at, POINT - 2.5, FINNISH if is_finnish(point) else SOVIET)
 
 
 ## The sign of a division is a box with two crosses above it. A red dot with a ! means that its last word was

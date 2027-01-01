@@ -530,6 +530,8 @@ static func of_a_division(report: Dictionary) -> String:
 	var told := "%s It is at %s with %d men, lost %d today, and counts %d enemies." % [WORDS[report.word], report.line, report.men, report.losses, report.enemies]
 	if report.lost:
 		told += " Strategic Points lost: %d." % report.lost.size()
+	if report.taken:
+		told += " Strategic Points taken: %d." % report.taken.size()
 	return told
 
 

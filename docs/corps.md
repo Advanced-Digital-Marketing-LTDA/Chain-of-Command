@@ -4,7 +4,7 @@ A Corps General commands whole divisions from a map. They know only what the Div
 
 ## What they see
 
-- **The map** shows each division where its last Report said it was, the line it said it holds, and the Strategic Points it said it has lost. There is no word about how the front really stands.
+- **The map** shows each division where its last Report said it was, the line it said it holds, and the Strategic Points it said it has lost or taken. There is no word about how the front really stands.
 - **Reports** come from each division every six hours, and within the hour when something has gone wrong. They take as long as the Staff of the division needs.
 - **A Report** has the line, the men who are left, the losses of the day, the enemies, and one word about it all: the division holds, needs help, was broken through, or asks to be pulled out.
 

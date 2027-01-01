@@ -17,6 +17,7 @@ use crate::temperament::{Temperament, steadied};
 use crate::trace::{EventId, Thing, What, Who};
 use crate::{
     Alert, Goal, Judged, Line, Place, Punishment, Reason, Regard, Relations, SeededRandom, Side,
+    StrategicPoint,
 };
 
 /// A division writes this often, and looks this often whether something has gone wrong.
@@ -111,6 +112,8 @@ pub struct DivisionReport {
     pub enemies: usize,
     /// The Strategic Points that it has lost.
     pub lost: Vec<Place>,
+    /// The Strategic Points of the enemy that it has taken.
+    pub taken: Vec<Place>,
     pub written_at: u64,
     pub arrives_at: u64,
 }
@@ -798,9 +801,12 @@ impl Desk {
             self.subordinates[division].last = Some(honest);
         }
         let sector = &mut *sectors[division];
-        let lost = sector.holders().filter(|(point, holder)| {
-            point.belongs_to == Side::Finns && *holder == Side::Soviets && !is_a_lie
-        });
+        let (lost, taken): (Vec<_>, Vec<_>) = sector
+            .holders()
+            .filter(|(point, holder)| point.belongs_to != *holder)
+            .map(|(point, _)| point)
+            .partition(|point| point.belongs_to == Side::Finns);
+        let places = |points: &[&StrategicPoint]| points.iter().map(|it| it.place).collect();
         let report = DivisionReport {
             division,
             word: says.unwrap_or(word),
@@ -809,7 +815,8 @@ impl Desk {
             men,
             losses_today,
             enemies,
-            lost: lost.map(|(point, _)| point.place).collect(),
+            lost: if is_a_lie { Vec::new() } else { places(&lost) },
+            taken: places(&taken),
             written_at: now.max(sector.steps()),
             arrives_at: if now == 0 { 0 } else { now + takes },
         };
@@ -1672,10 +1679,10 @@ mod tests {
 
         /// What an honest Report says is what there is, as far as its general can count.
         #[test]
-        fn a_report_is_about_the_division(seed: u64, which: prop::sample::Index, one: prop::sample::Index, tenths in 0..30_usize, lost: bool) {
+        fn a_report_is_about_the_division(seed: u64, which: prop::sample::Index, one: prop::sample::Index, tenths in 0..30_usize, winner in prop::option::of(prop::sample::select(vec![Side::Finns, Side::Soviets]))) {
             let mut it = Headquarters::without_a_corps(seed);
-            if lost {
-                it.sectors.iter_mut().for_each(|it| it.holders.are_known_from(|_| Side::Soviets));
+            if let Some(winner) = winner {
+                it.sectors.iter_mut().for_each(|it| it.holders.are_known_from(|_| winner));
             }
             (0..it.sectors.len()).for_each(|division| it.meets_enemies(division, tenths));
             it.is_led(which);
@@ -1686,7 +1693,14 @@ mod tests {
             let counts = |by: f32| sector.army.standing() as f32 * by;
             prop_assert!((counts(0.7 * 0.5) - 1.0..=counts(1.4 * 1.5) + 1.0).contains(&(report.enemies as f32)));
             prop_assert_eq!(report.line, sector.land.line());
-            prop_assert_eq!(!report.lost.is_empty(), lost);
+            for point in &sector.land.points {
+                let (lost, taken) = (report.lost.contains(&point.place), report.taken.contains(&point.place));
+                let has_changed_hands = winner.is_some_and(|it| it != point.belongs_to);
+                prop_assert_eq!((lost, taken), match point.belongs_to {
+                    Side::Finns => (has_changed_hands, false),
+                    Side::Soviets => (false, has_changed_hands),
+                });
+            }
             let at = Point::from(report.at.unwrap());
             prop_assert!(at.distance(middle(sector.companies_at()).unwrap()) < 2.0);
         }
