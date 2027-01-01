@@ -156,6 +156,38 @@ impl General {
         }
     }
 
+    /// Asks for aircraft and does nothing else, if the player has left that to the Staff of a division that they
+    /// command themselves.
+    pub fn asks_for_aircraft_alone(&self, alerts: &[Alert], sector: &mut Sector) {
+        if !sector.automation.is_air_automatic() || !sector.has_generals_above() {
+            return;
+        }
+        let now = sector.steps();
+        if alerts.contains(&Alert::ReportArrived) {
+            let mut new = Vec::new();
+            for report in sector
+                .units()
+                .iter()
+                .flat_map(|it| it.dispatches().arriving(now))
+            {
+                if let Claim::Spotted(seen) | Claim::PatrolSaw(seen) = report.read.claim {
+                    new.push((Vec::from_iter(report.event), seen));
+                }
+            }
+            let crews = sector.seen_from_the_air().iter();
+            let crews = crews.filter(|it| it.seen_at == now);
+            new.extend(crews.map(|it| (sector.trace.why(at(it.at)), *it)));
+            for (why, seen) in new {
+                sector.trace.acts_on(why);
+                self.bombs(sector, seen);
+            }
+            sector.trace.has_acted();
+        }
+        if now.is_multiple_of(LOOKS_EVERY) {
+            looks_to_the_sky(sector);
+        }
+    }
+
     /// Acts on whomever aircraft have just seen, as if a company had written about them.
     fn hears_from_crews(&mut self, sector: &mut Sector) {
         let now = sector.steps();
@@ -387,6 +419,7 @@ impl General {
         }
         if self.tactics.raids_at_night {
             self.raids(sector);
+            self.cuts_their_road(sector);
         }
     }
 
@@ -461,6 +494,32 @@ impl General {
             let task = Task::Patrol(place);
             sector.trace.acts_on(sector.trace.why(Thing::Day));
             sector.command(SectorCommand::Order { unit, task });
+        }
+    }
+
+    /// North of Lake Ladoga the enemy hangs on a single road. Companies that nobody needs elsewhere go around him
+    /// through the woods, and take the closest place on it that he isn't at.
+    fn cuts_their_road(&mut self, sector: &mut Sector) {
+        let now = sector.steps();
+        let lately = |seen: &&Sighting| seen.men > 0 && now < seen.seen_at + SEEN_LATELY;
+        let seen = self.seen.iter().filter(lately);
+        let seen: Vec<Point> = seen.map(|it| it.at.into()).collect();
+        let Some(place) = sector.place_to_cut_their_road(&seen) else {
+            return;
+        };
+        let units = (0..sector.units().len()).filter(|unit| self.can_help(sector, *unit));
+        let from = units.filter_map(|unit| {
+            let at = middle(&sector.units()[unit].believed_at(now))?;
+            Some((unit, distance(at, place)))
+        });
+        let mut free: Vec<(usize, f32)> = from.collect();
+        free.sort_by(|(_, a), (_, b)| a.total_cmp(b));
+        // The others may be needed at the front.
+        free.truncate(free.len().div_ceil(2));
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
+        for (unit, _) in free {
+            self.posts[unit] = Some(place);
+            self.send(sector, unit, Task::Attack(place));
         }
     }
 
@@ -629,16 +688,14 @@ fn distance(a: Place, b: Place) -> f32 {
 fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
     sector.has_generals_above()
         && crate::air::grounds(sector.land, sector.land.front.parts[0], sector.steps()).is_none()
-        && !sector.has_been_refused(mission)
-        && !sector.waits_for_aircraft(mission)
+        && !sector.has_asked_for_aircraft(mission)
+        && !sector.has_just_been_refused(mission)
 }
 
 /// Every morning someone looks at the ground in front of the line, and fighters come once bombs have fallen.
 fn looks_to_the_sky(sector: &mut Sector) {
     let now = sector.steps();
-    if can_ask_for(sector, AirMission::Reconnaissance)
-        && !sector.has_been_sent(AirMission::Reconnaissance)
-    {
+    if can_ask_for(sector, AirMission::Reconnaissance) {
         let parts = &sector.land.front.parts;
         let middle = parts[parts.len() / 2];
         sector.trace.acts_on(sector.trace.why(Thing::Day));
@@ -648,8 +705,10 @@ fn looks_to_the_sky(sector: &mut Sector) {
     }
     let bombed = sector.sky.bombed.filter(|(_, at)| now < at + BOMBED_LATELY);
     let Some((place, _)) = bombed else { return };
-    if can_ask_for(sector, AirMission::Fighters) && !sector.has_been_sent(AirMission::Fighters) {
-        sector.trace.acts_on(sector.trace.why(Thing::Bombed));
+    if can_ask_for(sector, AirMission::Fighters) {
+        sector
+            .trace
+            .acts_on(sector.trace.why(Thing::Bombed(Side::Finns)));
         sector.command(SectorCommand::AskForAircraft(AirMission::Fighters, place));
         sector.trace.has_acted();
     }
@@ -735,7 +794,7 @@ mod tests {
         fn the_whole_division_goes_where_it_is_told_to(
             division in 0usize..6, held in 0usize..4, other in 0usize..4, seed in 0u64..9,
         ) {
-            let lines = Land::isthmus()[division].lines();
+            let lines = Land::on_the_first_day()[division].lines();
             let (held, other) = (lines[held % lines.len()], lines[other % lines.len()]);
             let sector = &mut Sector::at(held, seed);
             let mut general = good_general(sector);
@@ -761,7 +820,7 @@ mod tests {
             division in 0usize..6, seed in 0u64..9, men in 0usize..900, more in 0usize..900,
         ) {
             let attackers = |men: usize| {
-                let sector = &mut Sector::at(Land::isthmus()[division], seed);
+                let sector = &mut Sector::at(Land::on_the_first_day()[division], seed);
                 let mut general = good_general(sector);
                 let place = sector.land.points[0].place;
                 general.seen = vec![Sighting { at: place, men, tanks: 0, seen_at: 0 }];
@@ -986,7 +1045,7 @@ mod tests {
         fn a_company_goes_for_the_closest_supplies_of_the_enemy(
             seed: u64, land in any::<prop::sample::Index>(), is_alone: bool,
         ) {
-            let lands = Land::isthmus();
+            let lands = Land::on_the_first_day();
             let mut sector = Sector::at(lands[land.index(lands.len())], seed);
             if is_alone {
                 sector.roll.above.clear();

@@ -48,7 +48,7 @@ impl Sector {
 
     /// The Sector goes where its men have gone, and the guns follow them.
     pub(crate) fn goes_with_its_men(&mut self) {
-        if !self.steps.is_multiple_of(LOOKS_EVERY) || !self.land.ground.is_isthmus {
+        if !self.steps.is_multiple_of(LOOKS_EVERY) || self.land.ground.region.is_none() {
             return;
         }
         // Whoever fills up behind the front, or holds the line of others, comes back to their own.
@@ -141,10 +141,15 @@ mod tests {
     /// A division, and two of its lines. They can be the same one.
     fn a_division() -> impl Strategy<Value = (Land, Land)> {
         let which = any::<prop::sample::Index>;
-        (prop::sample::select(Land::isthmus()), which(), which()).prop_map(|(land, held, other)| {
-            let lines = land.lines();
-            (*held.get(&lines), *other.get(&lines))
-        })
+        (
+            prop::sample::select(Land::on_the_first_day()),
+            which(),
+            which(),
+        )
+            .prop_map(|(land, held, other)| {
+                let lines = land.lines();
+                (*held.get(&lines), *other.get(&lines))
+            })
     }
 
     /// Every company of the line goes to a part of this one.

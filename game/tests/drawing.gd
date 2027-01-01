@@ -67,6 +67,9 @@ func _run() -> void:
 	_check(Vector2(game.war.leader_place()).distance_to(Vector2(3300, 3300)) < 10.0, "the platoon marches to a place")
 	_check(not game.war.trucks("finns", Vector2.ZERO, 9000.0).is_empty(), "trucks can be seen")
 	_check(game.war.trucks("finns", AWAY, 1.0).is_empty(), "but only those close by")
+	_check(not game.war.sleds("finns", Vector2.ZERO, 9000.0).is_empty(), "sleds can be seen")
+	_check(game.war.sleds("finns", AWAY, 1.0).is_empty(), "but only those close by")
+	_check(_places(game.war.sleds("finns", Vector2.ZERO, 9000.0)).all(func(sled: Vector2) -> bool: return _places(game.war.trucks("finns", Vector2.ZERO, 9000.0)).all(func(truck: Vector2) -> bool: return sled.distance_to(truck) > 3.0)), "and none stands in a truck")
 	_check(not game.war.other_men("finns", AWAY, 900.0).is_empty(), "the other platoons are around")
 	game.load_war()
 	DirAccess.remove_absolute(SAVE)
@@ -102,3 +105,8 @@ func _trees_on(piece: MeshInstance3D) -> int:
 func _check(held: bool, what: String) -> void:
 	print("ok: " if held else "FAILED: ", what)
 	_failed = _failed or not held
+
+
+## Where everything in a MultiMesh buffer stands.
+func _places(buffer: PackedFloat32Array) -> Array:
+	return range(0, buffer.size(), 12).map(func(start: int) -> Vector2: return Vector2(buffer[start + 3], buffer[start + 11]))

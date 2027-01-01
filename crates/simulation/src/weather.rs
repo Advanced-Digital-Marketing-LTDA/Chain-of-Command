@@ -532,7 +532,7 @@ impl Winter {
         let cold: f32 = (first..=today).map(|it| -self.day(it).mean).sum();
         let cold = cold / (today - first + 1) as f32;
         let lacks = self.day(today).waters[water as usize].lacks(ice, water);
-        (cold > 0.0).then(|| (lacks / cold).ceil().max(0.0) as u64)
+        (cold > 0.0 && lacks.is_finite()).then(|| (lacks / cold).ceil().max(0.0) as u64)
     }
 
     /// What Headquarters thinks of the hours from now on.
@@ -611,6 +611,7 @@ impl Weather {
             Mover::Foot => (1.3 - snow / 100.0).max(0.5),
             Mover::Tanks => (1.15 - snow / 200.0).max(0.6),
             Mover::Trucks | Mover::SovietTrucks => (1.5 - snow / 60.0).max(0.3),
+            Mover::Sleds | Mover::SovietSleds => (1.1 - snow / 200.0).max(0.75),
         };
         let storm = if self.is_a_storm() {
             PACE_IN_A_STORM
@@ -739,7 +740,7 @@ pub(crate) mod tests {
     }
 
     fn a_land() -> impl Strategy<Value = Land> {
-        any::<u64>().prop_map(|seed| Land::isthmus()[0].in_the_winter_of(seed))
+        any::<u64>().prop_map(|seed| Land::on_the_first_day()[0].in_the_winter_of(seed))
     }
 
     /// At any time in two years.
@@ -901,11 +902,13 @@ pub(crate) mod tests {
             prop_assert!(melted.lacks(melted.ice, water).abs() < 0.5);
         }
 
-        /// The current keeps the Vuoksi open for longer than a lake, and the sea freezes last.
+        /// The current keeps the Vuoksi open for longer than a lake, and the Gulf of Finland freezes last.
         #[test]
         fn the_sea_freezes_after_the_vuoksi_and_the_lakes(days in cold_days()) {
-            let [lake, vuoksi, sea] = Water::ALL.map(|water| after(&days, water).ice);
-            prop_assert!(lake >= vuoksi && vuoksi >= sea);
+            let [lake, vuoksi, sea, ocean] = Water::ALL.map(|water| after(&days, water).ice);
+            prop_assert!(lake >= vuoksi && vuoksi >= sea && sea >= ocean);
+            // The Gulf Stream keeps the Arctic Ocean open.
+            prop_assert!(ocean == 0.0);
         }
 
         #[test]
@@ -953,6 +956,17 @@ pub(crate) mod tests {
             for ground in [Ground::Open, Ground::Road] {
                 prop_assert!(pace(&storm, ground) < pace(&weather, ground) && pace(&storm, ground) > 0.0);
             }
+        }
+
+        /// Sleds keep more of their pace than trucks, and the deeper the snow the more they gain on them.
+        #[test]
+        fn snow_hinders_sleds_less_than_trucks(
+            weather in dry(), deeper in 1.0..60.0_f32,
+            ground in prop::sample::select(vec![Ground::Open, Ground::Woods, Ground::Swamp, Ground::Ice]),
+        ) {
+            let deep = Weather { snow: weather.snow + deeper, ..weather };
+            let gains = |it: &Weather| it.pace(Mover::Sleds, ground) / it.pace(Mover::Trucks, ground);
+            prop_assert!(gains(&deep) >= gains(&weather) - 1e-4);
         }
 
         #[test]

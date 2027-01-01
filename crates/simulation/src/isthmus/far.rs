@@ -4,6 +4,7 @@ use crate::{Battlefield, Ground, Isthmus, Place, Point};
 
 use super::map::cover_number;
 use super::piece::{Paint, bytes};
+use super::region::{Extent, REGIONS};
 
 /// One large square of ground as it looks from afar, measured from its south-western corner. Beyond the edge
 /// of the map, the ground goes on as in a mirror.
@@ -68,10 +69,14 @@ impl Far {
 impl Isthmus {
     /// This place, or the one on the map that it mirrors.
     pub(super) fn mirrored(at: Point) -> Point {
-        let back = |at: f32, end: i32| (end as f32 - (end as f32 - at.abs()).abs()).abs();
-        Self::inside(Point {
-            east: back(at.east, Self::WIDTH),
-            north: back(at.north, Self::DEPTH),
+        let region = REGIONS[Extent::of(at)];
+        let back = |at: f32, from: i32, far: i32| {
+            let (from, far) = (from as f32, far as f32);
+            from + (far - (far - (at - from).abs()).abs()).abs()
+        };
+        region.inside(Point {
+            east: back(at.east, region.corner.east, region.wide),
+            north: back(at.north, region.corner.north, region.deep),
         })
     }
 

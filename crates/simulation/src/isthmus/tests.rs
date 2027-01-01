@@ -1,5 +1,6 @@
 use proptest::prelude::*;
 
+use super::between::{Cover, MAPPED, cover};
 use super::map::cover_number;
 use super::way::pace;
 use super::*;
@@ -9,13 +10,21 @@ fn isthmus() -> &'static Isthmus {
     Isthmus::get()
 }
 
-/// Anywhere on the map, in decimetres.
-fn anywhere() -> impl Strategy<Value = Point> {
-    let far = |metres: i32| 0..metres * 10;
-    (far(Isthmus::WIDTH), far(Isthmus::DEPTH)).prop_map(|(east, north)| Point {
-        east: east as f32 / 10.0,
-        north: north as f32 / 10.0,
-    })
+pub(crate) fn any_region() -> impl Strategy<Value = Extent> {
+    prop::sample::select(REGIONS.to_vec())
+}
+
+/// Anywhere in this rectangle, in metres, and so far from its edges.
+pub(crate) fn anywhere_in(extent: Extent, from_the_edge: i32) -> impl Strategy<Value = Point> {
+    let along = |from: i32, far: i32| from + from_the_edge..from + far - from_the_edge;
+    let east = along(extent.corner.east, extent.wide);
+    let north = along(extent.corner.north, extent.deep);
+    (east, north).prop_map(|(east, north)| Place { east, north }.into())
+}
+
+/// Anywhere on any of the grounds.
+pub(crate) fn anywhere() -> impl Strategy<Value = Point> {
+    any_region().prop_flat_map(|region| anywhere_in(region, 0))
 }
 
 /// Anywhere on Summa's own map, its edges included.
@@ -55,8 +64,8 @@ fn beside(at: Point, bearing: f32, metres: f32) -> Point {
 fn corner_of(at: Point, step: i32) -> Place {
     let Place { east, north } = Isthmus::inside(at).into();
     Place {
-        east: east / step * step,
-        north: north / step * step,
+        east: east.div_euclid(step) * step,
+        north: north.div_euclid(step) * step,
     }
 }
 
@@ -96,7 +105,7 @@ fn is_covered_so(at: Point) -> bool {
     let aside = || (-wanders..=wanders).map(|metres| metres as f32);
     let mut nearby = aside().flat_map(|east| {
         aside().map(move |north| {
-            isthmus().covers.at(Point {
+            isthmus().region(at).covers.at(Point {
                 east: at.east + east,
                 north: at.north + north,
             })
@@ -281,7 +290,7 @@ proptest! {
         house in 0..isthmus().by_hand.trenches.len() * 100, near_a_bunker in any::<bool>(),
         from in bearings(), away in 6i32..30, off in -20i32..=20, seconds in 1i32..60,
     ) {
-        let houses = isthmus().houses.in_square(Place { east: 60_000, north: 20_000 }, 40_000);
+        let houses = isthmus().region_of(0).houses.in_square(Place { east: 60_000, north: 20_000 }, 40_000);
         let houses: Vec<Point> = houses.collect();
         let stands = if near_a_bunker {
             isthmus().bunkers[house % isthmus().bunkers.len()].at
@@ -433,7 +442,7 @@ const KINDS: [Surface; 8] = [
 const INKS: Inks = Inks {
     covers: [[0.5, 0.0, 0.0]; 3],
     village: [0.5, 0.0, 0.0],
-    waters: [[0.5, 0.0, 0.0]; 3],
+    waters: [[0.5, 0.0, 0.0]; 4],
     nothing: [0.0, 0.0, 0.0],
     road: [0.5, 0.0, 0.0],
     paved_road: [0.5, 0.0, 0.0],
@@ -449,11 +458,7 @@ const ONE_COLOR: [Paint; 5] = [[0.5; 3]; 5];
 /// On the map, or up to 12 kilometres beyond its edge.
 fn around_the_map() -> impl Strategy<Value = Point> {
     const BEYOND: i32 = 12_000;
-    let beyond = (
-        -BEYOND..Isthmus::WIDTH + BEYOND,
-        -BEYOND..Isthmus::DEPTH + BEYOND,
-    );
-    let beyond = beyond.prop_map(|(east, north)| Place { east, north }.into());
+    let beyond = any_region().prop_flat_map(|region| anywhere_in(region, -BEYOND));
     prop_oneof![places(), beyond]
 }
 
@@ -631,12 +636,14 @@ proptest! {
     #[test]
     fn beyond_the_edge_the_ground_is_a_mirror(at in anywhere(), edge in 0usize..4, out in 1i32..12_000) {
         let out = out as f32;
-        let (width, depth) = (Isthmus::WIDTH as f32, Isthmus::DEPTH as f32);
+        let region = Extent::around(at);
+        let low = Point::from(region.corner);
+        let high = Point { east: low.east + region.wide as f32, north: low.north + region.deep as f32 };
         let (beyond, within) = match edge {
-            0 => (Point { east: -out, ..at }, Point { east: out, ..at }),
-            1 => (Point { east: width + out, ..at }, Point { east: width - out, ..at }),
-            2 => (Point { north: -out, ..at }, Point { north: out, ..at }),
-            _ => (Point { north: depth + out, ..at }, Point { north: depth - out, ..at }),
+            0 => (Point { east: low.east - out, ..at }, Point { east: low.east + out, ..at }),
+            1 => (Point { east: high.east + out, ..at }, Point { east: high.east - out, ..at }),
+            2 => (Point { north: low.north - out, ..at }, Point { north: low.north + out, ..at }),
+            _ => (Point { north: high.north + out, ..at }, Point { north: high.north - out, ..at }),
         };
         let mirrored = Isthmus::mirrored(beyond);
         prop_assert!(mirrored.distance(Isthmus::inside(within)) < 0.1);
@@ -650,7 +657,7 @@ proptest! {
         let inks = Inks {
             covers: std::array::from_fn(|index| [if index == kind { 1.0 } else { 0.0 }, 0.0, 0.0]),
             village: [if kind == 4 { 1.0 } else { 0.0 }, 0.0, 0.0],
-            waters: [[if kind == 3 { 1.0 } else { 0.0 }, 0.0, 0.0]; 3],
+            waters: [[if kind == 3 { 1.0 } else { 0.0 }, 0.0, 0.0]; 4],
             nothing: lines, road: lines, paved_road: lines, dark: lines, light: lines, river: lines, trench: lines, border: lines,
         };
         let sheet = sheet_around(at, metres as f32);
@@ -669,7 +676,7 @@ proptest! {
                 } else if is_summas {
                     Land::summa().ground.lies_here(isthmus().on_summas_map(there).0)
                 } else {
-                    isthmus().covers.at(there)
+                    isthmus().region(there).covers.at(there)
                 };
                 let ground = if ground == Ground::Road { Ground::Open } else { ground };
                 prop_assert_eq!(pixel[0] > 0, ground == grounds[kind]);
@@ -727,7 +734,7 @@ proptest! {
     #[test]
     fn the_map_tells_paved_roads_from_others(
         which in any::<prop::sample::Index>(), place in any::<prop::sample::Index>(), is_paved in any::<bool>(),
-        metres in 2i32..120,
+        region in 0..REGIONS.len(), metres in 2i32..120,
     ) {
         let inks = Inks {
             road: [1.0, 0.0, 0.0],
@@ -739,19 +746,19 @@ proptest! {
             river: [0.0; 3],
             covers: [[0.0; 3]; 3],
             village: [0.0; 3],
-            waters: [[0.0; 3]; 3],
+            waters: [[0.0; 3]; 4],
             ..INKS
         };
         let here = isthmus();
-        let of_this_kind: Vec<_> = here.roads().iter().filter(|it| here.paved_roads().contains(it) == is_paved).collect();
+        let of_this_kind: Vec<_> = here.roads_in(region).iter().filter(|it| here.paved_roads_in(region).contains(it) == is_paved).collect();
         let road = of_this_kind[which.index(of_this_kind.len())];
         let at = road[place.index(road.len())];
         let metres = metres as f32;
         // Nothing else may be drawn on top of it.
         let clear = 6.0 * metres;
         let is_near = |lines: &[Vec<Point>]| lines.iter().any(|it| crate::terrain::is_near(it, at, clear));
-        prop_assume!(!is_near(here.railways()) && !is_near(here.trenches.all()) && !is_near(&[here.border()]));
-        prop_assume!(is_paved || !is_near(here.paved_roads()));
+        prop_assume!(!is_near(here.railways_in(region)) && !is_near(here.region_of(region).trenches.all()) && !is_near(&[here.border(region)]));
+        prop_assume!(is_paved || !is_near(here.paved_roads_in(region)));
         let sheet = sheet_around(at, metres);
         let picture = here.map(sheet, &inks);
         let middle = (sheet.height / 2 * sheet.width + sheet.width / 2) * 3;
@@ -759,30 +766,64 @@ proptest! {
         prop_assert!(if is_paved { green > red } else { red > green }, "{red} {green}");
     }
 
+    /// Between the grounds of the war the map shows the land, but paler, and beyond that nothing.
     #[test]
-    fn beyond_the_edge_the_map_shows_nothing(
-        along in 0i32..90_000, out in 1i32..19, metres in 2i32..100, edge in 0..4,
+    fn between_the_grounds_the_map_shows_the_land(
+        east in -500_000i32..500_000, north in -220_000i32..1_300_000, metres in 2i32..2_000, kind in 0usize..7,
     ) {
-        let (along, metres) = (along as f32, metres as f32);
-        let out = (out as f32 + 1.0) * metres;
-        let (width, depth) = (Isthmus::WIDTH as f32, Isthmus::DEPTH as f32);
-        let at = match edge {
-            0 => Point { east: -out, north: along },
-            1 => Point { east: width + out, north: along },
-            2 => Point { east: along, north: -out },
-            _ => Point { east: along, north: depth + out },
+        let at = Point { east: east as f32, north: north as f32 };
+        prop_assume!(Isthmus::inside(at).distance(at) > 1.0);
+        let is_kind = |number: usize| [if number == kind { 1.0 } else { 0.0 }, 0.0, 0.0];
+        // No line may cover it.
+        let line = [0.0, 1.0, 0.0];
+        let inks = Inks {
+            covers: std::array::from_fn(is_kind),
+            village: line,
+            waters: std::array::from_fn(|water| is_kind(3 + water)),
+            nothing: [0.0, 0.0, 1.0],
+            road: line, paved_road: line, dark: line, light: line, river: line, trench: line, border: line,
         };
-        let sheet = sheet_around(at, metres);
-        let picture = isthmus().map(sheet, &INKS);
+        let sheet = sheet_around(at, metres as f32);
+        let picture = isthmus().map(sheet, &inks);
         let middle = (sheet.height / 2 * sheet.width + sheet.width / 2) * 3;
-        prop_assert_eq!(&picture[middle..middle + 3], &[0, 0, 0]);
+        let [red, green, blue] = picture[middle..middle + 3] else { unreachable!() };
+        prop_assume!(green == 0);
+        let number = cover(at).map(|it| match it {
+            Cover::Land(ground) => cover_number(ground),
+            Cover::Water(water) => 3 + water as usize,
+        });
+        prop_assert_eq!(number.is_some(), MAPPED.has(at));
+        prop_assert_eq!(red > 0, number == Some(kind));
+        prop_assert!(red < 255 && blue > 0);
+        prop_assert_eq!(blue == 255, number.is_none());
+    }
+
+    /// The land between the grounds of the war goes on where they end: seen from afar, it has its lakes and
+    /// coasts where they have theirs.
+    #[test]
+    fn the_land_between_them_fits_the_grounds(region in any_region(), around in any::<prop::sample::Index>()) {
+        const APART: i32 = 2_000;
+        let side = region.wide.min(region.deep) / APART;
+        let aside = around.index(((region.wide.max(region.deep)) / APART - side + 1) as usize) as i32;
+        let (east, north) = if region.wide > region.deep { (aside, 0) } else { (0, aside) };
+        let all = (0..side * side).map(|it| Point {
+            east: (region.corner.east + (east + it % side) * APART + APART / 2) as f32,
+            north: (region.corner.north + (north + it / side) * APART + APART / 2) as f32,
+        });
+        let differ = all.filter(|at| {
+            let is_water = matches!(cover(*at), Some(Cover::Water(_)));
+            is_water != (isthmus().mostly(*at) == Ground::Ice)
+        });
+        let part = differ.count() as f32 / (side * side) as f32;
+        prop_assert!(part < 0.15, "{part} of it differs");
     }
 
     /// Whoever stands at one end of a road needs no longer to its other end than the road takes. Two minutes
     /// are for getting onto it and off it.
     #[test]
-    fn marches_use_the_roads(which in any::<prop::sample::Index>(), turned in any::<bool>()) {
-        let road = &isthmus().roads.all()[which.index(isthmus().roads.all().len())];
+    fn marches_use_the_roads(region in any_region(), which in any::<prop::sample::Index>(), turned in any::<bool>()) {
+        let roads = isthmus().region(region.corner.into()).roads.all();
+        let road = &roads[which.index(roads.len())];
         let (mut from, mut to) = (road[0], road[road.len() - 1]);
         if turned {
             std::mem::swap(&mut from, &mut to);

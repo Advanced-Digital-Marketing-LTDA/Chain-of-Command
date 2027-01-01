@@ -1,10 +1,10 @@
 # Balance
 
-How a War on the Isthmus that nobody plays compares with the real one, and how to check that. It is only for one's own machine, never for GitHub. The rules for the end of a War are in [Winning the war](winning.md).
+How a War on the whole border that nobody plays compares with the real one, and how to check that. It is only for one's own machine, never for GitHub. The rules for the end of a War are in [Winning the war](winning.md).
 
 ## The goal
 
-- **Who wins:** the Soviets have held all of Viipuri for 24 hours by 31 March 1940 in 3 of 4 Wars. Of 30 Wars that is 23. Fewer than 20 or more than 27 is too far off.
+- **Who wins:** the Soviets take Helsinki in 3 of 4 Wars, and are held in the others. Of 30 Wars that is 23. Fewer than 20 or more than 27 is too far off. [Step 13](winter-war-plan.md#13-balance-and-playtest) tunes that, and every value below was tuned while holding Viipuri was enough to win.
 - **Like the real war:** the same things happen at about the same time, and cost about as much.
 
 | What happened | The real war |

@@ -53,7 +53,7 @@ The part of the front that a Division General commands now, with its Units, thei
 _Avoid_: Zone, region, area
 
 **Line**:
-One of the places where a division can make a stand, one behind the other: the lines of its covering group, the main line, and for most divisions an intermediate and a rear one. The generals above order which one it holds.
+One of the places where a division can make a stand, one behind the other: the lines of its covering group, the main line, and for most divisions an intermediate and a rear one. Each has a name of its own, after a place on it or near it. The generals above order which one it holds.
 _Avoid_: Position, phase line, fallback
 
 **Unit**:
@@ -63,6 +63,9 @@ _Avoid_: Group, army, squad
 **Strategic Point**:
 A marked place in the Sector that both sides want. Holding all the major ones wins the battle, and minor ones bring an advantage.
 _Avoid_: Objective, capture point, victory location
+
+**Surrounded**:
+Soviets north of Lake Ladoga whom neither a truck nor a sled can get to any more, because Finns hold their road. They dig in, break out, or give up once they starve.
 
 **Morale**:
 How willing a man or a group is to keep fighting. When it breaks, they run to the rear against their Orders, or surrender if they are surrounded.
@@ -153,7 +156,7 @@ The count of a platoon's men after a battle. It always exposes a false Report ab
 _Avoid_: Debrief, summary
 
 **Air Mission**:
-A flight that a general requests from the air force over a place: bombers, fighters or reconnaissance. The air force decides how it is flown, or refuses it with a reason.
+A flight over a place: bombers, fighters or reconnaissance. A Corps General sends the aircraft of the corps, and a Division General asks the corps for them as close air support.
 _Avoid_: Airstrike ability, air support power
 
 **Special Mission**:

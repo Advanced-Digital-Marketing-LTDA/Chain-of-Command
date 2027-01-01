@@ -84,15 +84,26 @@ impl Mixture {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Automation {
     choices: Vec<(Whom, bool)>,
+    /// Whether the Staffs ask for aircraft and send them on their own, whoever else is manual.
+    air: bool,
 }
 
 impl Automation {
+    /// Whether the Staffs decide about all aircraft, and not the player.
+    pub fn is_air_automatic(&self) -> bool {
+        self.air
+    }
+
     pub(crate) fn choose(&mut self, whom: Whom, is_automatic: bool) {
         self.choices.retain(|(before, _)| match before {
             Whom::One(chain) => !whom.is_about(chain),
             Whom::All(_) => *before != whom,
         });
         self.choices.push((whom, is_automatic));
+    }
+
+    pub(crate) fn leaves_the_air_to_the_staffs(&mut self, is_automatic: bool) {
+        self.air = is_automatic;
     }
 
     /// What the player has chosen for the last one of these, if anything.
@@ -141,6 +152,14 @@ impl Front {
         }
     }
 
+    /// The player leaves every Air Mission to the Staffs, or takes them back. It changes nothing else.
+    pub fn automates_the_air(&mut self, is_automatic: bool) {
+        let mut automation = self.sector.automation.clone();
+        automation.leaves_the_air_to_the_staffs(is_automatic);
+        let number = self.sector.number;
+        self.sector.is_automated_as(&automation, number);
+    }
+
     /// Whether the AI leads the player's division. While the player is its general, it does so only if they
     /// have chosen that.
     pub fn general_is_the_ai(&self) -> bool {
@@ -158,6 +177,11 @@ impl Front {
             Seat::CorpsGeneral => {
                 let above = self.sector.roll.chain_above();
                 return above == chain && self.sector.automation.chosen(chain).is_none();
+            }
+            Seat::ArmyGeneral => {
+                let above = self.sector.roll.chain_above();
+                return above.get(..1) == Some(chain)
+                    && self.sector.automation.chosen(chain).is_none();
             }
             Seat::Platoon(unit, index) => {
                 own.extend([Leader::Company(unit), Leader::Platoon(index)]);
@@ -242,6 +266,12 @@ impl Front {
 }
 
 impl Sector {
+    /// Whether the player decides where the aircraft of this division's corps fly. The General of the Army
+    /// decides about none, not even for a division in the army's reserve.
+    pub(crate) fn has_its_aircraft_from_the_player(&self) -> bool {
+        self.is_under_the_player && self.roll.corps().is_some() && !self.automation.air
+    }
+
     /// The player's choices count here from now on. The division has this number on the front.
     pub(crate) fn is_automated_as(&mut self, automation: &Automation, division: usize) {
         self.automation = automation.clone();
@@ -371,11 +401,11 @@ mod tests {
 
     /// The whole Isthmus, and one of those who lead there.
     fn a_front() -> impl Strategy<Value = (Front, Chain)> {
-        let divisions = Land::isthmus().len();
+        let divisions = Land::on_the_first_day().len();
         let some = (any::<u64>(), prop::sample::select(&POSTS[..]), 0..divisions);
         (some, any::<prop::sample::Index>(), 0..6_usize).prop_map(
             |((seed, post, own), who, rungs)| {
-                let front = Front::of_many(seed, post, Land::isthmus(), own);
+                let front = Front::of_many(seed, post, Land::on_the_first_day(), own);
                 let mut who = who.get(&front.everyone_who_leads()).clone();
                 who.truncate(rungs + 1);
                 (front, who)
@@ -410,6 +440,19 @@ mod tests {
             }
         }
 
+        /// Whoever is manual stays so when the player leaves the aircraft to the Staffs, and the other way around.
+        #[test]
+        fn the_air_is_automated_apart_from_everyone_else((mut front, who) in a_front(), is_manual: bool, is_automatic: bool) {
+            front.automates(Whom::One(who), !is_manual);
+            let before = front.mixtures();
+            front.automates_the_air(is_automatic);
+            prop_assert_eq!(front.mixtures(), before);
+            prop_assert_eq!(front.sector().automation().is_air_automatic(), is_automatic);
+            let rung = Whom::All(Rung::Division);
+            front.automates(rung, is_manual);
+            prop_assert_eq!(front.sector().automation().is_air_automatic(), is_automatic);
+        }
+
         #[test]
         fn everyone_on_a_level_changes_at_once((mut front, who) in a_front(), is_automatic: bool) {
             let rung = who[who.len() - 1].rung();
@@ -432,10 +475,10 @@ mod tests {
 
         #[test]
         fn a_general_sends_only_those_who_are_automatic(
-            seed: u64, division in 0..Land::isthmus().len(),
+            seed: u64, division in 0..Land::on_the_first_day().len(),
             manual in prop::collection::vec(any::<bool>(), 12), place: prop::sample::Index,
         ) {
-            let mut sector = Sector::at(Land::isthmus()[division], seed);
+            let mut sector = Sector::at(Land::on_the_first_day()[division], seed);
             let mut general = General::new(&mut sector);
             let place = place.get(&sector.land.finns.posts);
             sector.is_directed(0, (Goal::Attack(*place), Reason::CanBeTakenBack), 0);

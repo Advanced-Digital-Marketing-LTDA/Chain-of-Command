@@ -2,7 +2,7 @@
 
 Andrew's decisions for step 9 of the [pilot plan](pilot-plan.md), from four rounds of questions on 27 December 2026. All three parts are built: the map, movement, Orders, guns, Sightings, whole days, Strategic Points, night, [Morale](morale.md), the shells and men that arrive at midnight, the Soviet commander, Patrols, surrender and [Skills](skill-and-experience.md). Terms are in [CONTEXT.md](../CONTEXT.md).
 
-The game itself now starts on [the whole Isthmus on 30 November 1939](sectors.md). What is said here about Summa's places and dates holds for the battle on which the tests check every Post.
+The game itself now starts on [the whole border on 30 November 1939](border.md). What is said here about Summa's places and dates holds for the battle on which the tests check every Post.
 
 ## The map
 

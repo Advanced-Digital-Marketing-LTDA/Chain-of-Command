@@ -9,7 +9,7 @@ pub(crate) const TAKEN_WITHIN: f32 = 300.0;
 const HASTE: f32 = 1.25;
 const HASTENS_WITHIN: f32 = 1_500.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash, PartialOrd, Ord)]
 pub enum Side {
     Finns,
     Soviets,
@@ -51,6 +51,11 @@ pub struct StrategicPoint {
 }
 
 impl StrategicPoint {
+    /// Whether trucks are loaded here.
+    pub(crate) fn is_a_depot(&self) -> bool {
+        matches!(self.feature, Feature::Supplies | Feature::Road)
+    }
+
     /// Whether the men and supplies of the side it belongs to come through here.
     pub fn brings_supplies(&self) -> bool {
         matches!(
@@ -117,6 +122,13 @@ impl Holders {
         let mut all = self.each();
         let there = all.find(|(point, _)| Point::from(point.place) == place);
         there.expect("it is a Strategic Point").1
+    }
+
+    /// Whether the Finns hold a Strategic Point of this division here. Those behind the next line of the Finns
+    /// belong to others.
+    pub fn is_finnish(&self, place: Point) -> bool {
+        self.each()
+            .any(|(point, side)| side == Side::Finns && Point::from(point.place) == place)
     }
 
     /// Each is held by whoever has the place.

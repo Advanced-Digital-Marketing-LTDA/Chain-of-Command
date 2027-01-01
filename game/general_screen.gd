@@ -22,7 +22,7 @@ const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
 const MEND := "mend"
-## What the air force can be asked for.
+## What the corps can be asked for.
 const STRIKE := "strike"
 const FIGHTERS := "fighters"
 const SCOUTS := "reconnaissance"
@@ -48,7 +48,7 @@ const PROMPTS: Dictionary[String, String] = {
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
 	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
-	STRIKE: "Choose what the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
+	STRIKE: "Choose the troops that the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
 	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
 	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
 }
@@ -73,6 +73,7 @@ var _rules: Label
 ## The name of the division, which opens the list of all of them.
 var _division: Button
 var _divisions: DropDown
+var _division_buttons: Array[Button] = []
 ## Who the player is there.
 var _leader: Label
 var _generals: Label
@@ -131,8 +132,11 @@ var _picking := ""
 ## Whether the last place that was picked for it was a wrong one.
 var _is_not_there := false
 var _relief: Button
-## What the air force has answered last.
+## What the corps has answered last.
 var _air: Label
+var _flights: Flights
+var _air_overview: AirOverview
+var _automate: Button
 var _for_the_isthmus: Array[Control] = []
 ## The minute of the war whose fieldworks are on the map.
 var _works_of := -1
@@ -144,11 +148,14 @@ func _ready() -> void:
 	_map = SituationMap.new()
 	_map.mark_pressed.connect(_choose_mark)
 	_map.place_pressed.connect(_pick)
+	_flights = Flights.new(_map.spot, _map.key)
+	_map.add_child(_flights)
 	_prompt = _desk.show_map(_map)
 	_build_support(_desk.bottom)
 	_build_unit(_desk.add_tab(Desk.ORDERS))
 	_reports = ReportList.new(Desk.TEXT_WIDTH)
 	_desk.add_tab(Desk.REPORTS).add_child(_reports)
+	_air_overview = AirOverview.new(_desk.add_tab(Desk.AIR))
 	_build_overview(_desk.add_tab(Desk.OVERVIEW))
 	_divisions = DropDown.new(_division)
 	add_child(_divisions)
@@ -189,16 +196,17 @@ func _build_support(bottom: VBoxContainer) -> void:
 	_add_place_button(row, FORT, "", "F")
 	for mission: String in WarText.AIR_MISSIONS:
 		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
-		_place_buttons[mission].tooltip_text = "Ask the air force for aircraft."
 	_add_place_button(row, BURN, "Burn a village", "B")
 	_add_place_button(row, BUNKER, "Build a bunker", "K")
 	_add_place_button(row, MEND, "Repair", "M")
 	_relief = Ui.tagged("", "R", func() -> void: _war.ask_for_relief())
 	row.add_child(_relief)
+	_automate = AirDesk.make_the_automate_button(func() -> void: AirDesk.automate(_war))
+	row.add_child(_automate)
 	for task in FOR_THE_DIVISION:
 		if task != GUNS:
 			_for_the_isthmus.append(_place_buttons[task])
-	_for_the_isthmus.append_array([_relief, _air])
+	_for_the_isthmus.append_array([_relief, _air, _automate])
 
 
 func _build_overview(stack: VBoxContainer) -> void:
@@ -222,12 +230,13 @@ func name_the_generals() -> void:
 		list.remove_child(old)
 		old.queue_free()
 	var all := _war.divisions_now()
-	for number in all.size():
-		var division := all[number]
-		var button := Ui.button(division.name, goes_over.emit.bind(number))
+	_division_buttons.clear()
+	Ui.by_front(list, all, func(number: int) -> Button:
+		var button := Ui.button(all[number].name, goes_over.emit.bind(number))
 		button.toggle_mode = true
-		button.tooltip_text = "Take over from %s." % WarText.commander(division.general)
-		_divisions.offer(button)
+		button.tooltip_text = "Take over from %s." % WarText.commander(all[number].general)
+		_division_buttons.append(button)
+		return _divisions.closes_it(button))
 	if WarText.is_the_isthmus:
 		var forces := _war.own_forces()
 		_generals.text = _who_leads(forces)
@@ -374,6 +383,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
 	_rules.hide()
 	_division.visible = WarText.is_the_isthmus
+	_desk.offer_tab(Desk.AIR, WarText.is_the_isthmus)
 	_leader.visible = WarText.is_the_isthmus
 	_generals.visible = WarText.is_the_isthmus
 	_order_from.visible = WarText.is_the_isthmus
@@ -520,7 +530,7 @@ func _take(post: String, squad: int) -> void:
 
 ## The same as a click on the button for this task, if there is one now.
 func press(task: String) -> void:
-	if _place_buttons[task].is_visible_in_tree():
+	if _place_buttons[task].is_visible_in_tree() and not _place_buttons[task].disabled:
 		pick_a_place_for(task)
 
 
@@ -550,12 +560,13 @@ func show_war() -> void:
 	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
 	_map.show_tank_guns(_war.known_tank_guns())
+	_flights.show_flights(_war.flights_in_the_air())
 	if WarText.is_the_isthmus:
 		_map.show_lines(_war.lines())
 		_show_the_order_from_above()
 		_show_the_defenses()
 		_map.show_railways(_war.railway_map())
-		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way())
+		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way(), _war.sleds_on_the_way())
 	_show_unit(units)
 	_show_guns(guns)
 	_weather.text = WarText.forecast(_war.forecast())
@@ -577,6 +588,9 @@ func _show_the_staff() -> void:
 	if not WarText.is_the_isthmus:
 		lines.append(WarText.supply(_war.supply_points()))
 		lines.append("Your skill as a General: %d%%. %s" % [_war.general_skill(), WarText.nights(_war.nights_held())])
+	var surrounded := _war.surrounded()
+	if surrounded:
+		lines.append("%s Soviets are surrounded. Hold the road behind them and they starve." % surrounded)
 	var leaders := _war.leaders_skill()
 	lines.append("Skill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y])
 	_staff.text = "\n".join(lines)
@@ -598,10 +612,29 @@ func _show_the_defenses() -> void:
 	if answers:
 		_air.text = WarText.air_answer(answers[-1])
 	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
+	_automate.set_pressed_no_signal(_war.is_air_automatic())
+	_desk.count_the_arrivals(Desk.AIR, _air_overview.show_war(_war, [_war.own_corps()], _war.strategic_points()))
+	for fleet: Dictionary in _war.air_support():
+		_offer_aircraft(fleet)
 	var relief := _war.relief()
 	_relief.visible = relief.is_broken or relief.is_asked_for
 	_relief.disabled = relief.is_asked_for
 	_relief.text = "Asked to be pulled out" if relief.is_asked_for else "Ask to be pulled out"
+
+
+## Each kind can be asked for once a day.
+func _offer_aircraft(fleet: Dictionary) -> void:
+	var button := _place_buttons[fleet.mission]
+	button.text = WarText.aircraft_left(fleet)
+	button.disabled = not fleet.can_be_asked_for or not WarText.can_set_out(fleet)
+	if fleet.is_asked_for:
+		button.tooltip_text = "The corps has to answer you."
+	elif not fleet.can_be_asked_for:
+		button.tooltip_text = "You have asked for these today. You can ask again tomorrow."
+	else:
+		button.tooltip_text = "Ask the Corps General, once a day. " + WarText.fleet(fleet)
+	if button.disabled and _picking == fleet.mission:
+		pick_a_place_for("")
 
 
 func _show_the_order_from_above() -> void:
@@ -792,8 +825,8 @@ func _show_choices() -> void:
 		button.set_pressed_no_signal(group == _group())
 		# Gold is only for what the Order goes to.
 		button.theme_type_variation = &"ChoiceButton" if _level == Level.REGIMENT else &""
-	for division in _divisions.stack.get_child_count():
-		var button: Button = _divisions.stack.get_child(division)
+	for division in _division_buttons.size():
+		var button := _division_buttons[division]
 		button.set_pressed_no_signal(division == _war.division())
 		button.disabled = WarText.is_the_isthmus and division != _war.division() and not _war.can_go_over_to(division)
 	var names: Array = []

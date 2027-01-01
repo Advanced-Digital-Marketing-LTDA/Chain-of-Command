@@ -2,8 +2,8 @@ use std::thread;
 use std::time::Duration;
 
 use crate::{
-    Alert, Clock, Command, CorpsCommand, Formation, Front, Land, Look, Post, SaveError, Seat,
-    Sector, SectorCommand, Spot, War, Whom,
+    Alert, ArmyCommand, Clock, Command, CorpsCommand, Formation, Front, Land, Look, Post,
+    SaveError, Seat, Sector, SectorCommand, Spot, War, Whom,
     save::{self, Rules},
 };
 
@@ -23,7 +23,10 @@ impl Session {
 
     /// The War on the whole Isthmus, in which the player begins with this division.
     pub fn on_the_isthmus(seed: u64, post: Post, division: usize) -> Self {
-        Self::of(Front::of_many(seed, post, Land::isthmus(), division), seed)
+        Self::of(
+            Front::of_many(seed, post, Land::on_the_first_day(), division),
+            seed,
+        )
     }
 
     fn of(front: Front, seed: u64) -> Self {
@@ -110,6 +113,11 @@ impl Session {
         self.front.automates(whom, is_automatic);
     }
 
+    /// The player leaves every Air Mission to the Staffs, or takes them back.
+    pub fn automates_the_air(&mut self, is_automatic: bool) {
+        self.front.automates_the_air(is_automatic);
+    }
+
     /// The Platoon Leader's War.
     pub fn war(&self) -> &War {
         self.front().war()
@@ -159,6 +167,11 @@ impl Session {
     /// The player does something as the general of a corps. Nobody else can.
     pub fn command_corps(&mut self, command: CorpsCommand) {
         self.front.command_corps(command);
+    }
+
+    /// The player does something as the General of the Army. Nobody else can.
+    pub fn command_army(&mut self, command: ArmyCommand) {
+        self.front.command_army(command);
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal
@@ -245,21 +258,20 @@ mod tests {
     use crate::{Rung, Speed};
 
     proptest! {
-        #![proptest_config(ProptestConfig { cases: 4, ..Default::default() })]
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
 
         #[test]
-        fn anyone_can_begin_in_the_main_line_of_every_division(seed: u64) {
-            for division in 0..Land::isthmus().len() {
-                for post in [Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader, Post::Soldier] {
-                    let mut session = Session::on_the_isthmus(seed, post, division);
-                    session.begins_in_the_main_line();
-                    prop_assert_eq!(session.post(), post);
-                    prop_assert_eq!(session.front().division(), Some(division));
-                    let (unit, _) = session.front().platoon();
-                    let covers = session.sector().units()[unit].is_covering();
-                    prop_assert!(post == Post::BranchGeneral || !covers);
-                }
-            }
+        fn anyone_can_begin_in_the_main_line_of_every_division(
+            seed: u64, division in 0..Land::on_the_first_day().len(),
+            post in prop::sample::select(vec![Post::BranchGeneral, Post::PlatoonLeader, Post::SquadLeader, Post::Soldier]),
+        ) {
+            let mut session = Session::on_the_isthmus(seed, post, division);
+            session.begins_in_the_main_line();
+            prop_assert_eq!(session.post(), post);
+            prop_assert_eq!(session.front().division(), Some(division));
+            let (unit, _) = session.front().platoon();
+            let covers = session.sector().units()[unit].is_covering();
+            prop_assert!(post == Post::BranchGeneral || !covers);
         }
     }
 

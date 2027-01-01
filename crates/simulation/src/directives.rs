@@ -54,6 +54,8 @@ pub enum Reason {
     OneIsBroken,
     /// The player wants it, who is the Corps General.
     CorpsWantsIt,
+    /// The player wants it, who is the General of the Army.
+    ArmyWantsIt,
 }
 
 /// An Order from a general above the division.
@@ -115,6 +117,14 @@ impl Sector {
             has_arrived: false,
             is_judged: false,
         });
+    }
+
+    /// The army takes the division into its reserve, where nothing from before counts any more. Everyone goes back
+    /// to the line that it holds.
+    pub(crate) fn waits_in_the_reserve(&mut self) {
+        self.directives.clear();
+        let holds = Goal::Hold(self.land.line());
+        self.is_directed(0, (holds, Reason::ArmyWantsIt), 0);
     }
 
     /// The player writes the division an Order as its Corps General. Its general hears of it later.
@@ -247,7 +257,7 @@ mod tests {
     fn a_division() -> impl Strategy<Value = (Sector, Line)> {
         let which = any::<prop::sample::Index>;
         (
-            prop::sample::select(Land::isthmus()),
+            prop::sample::select(Land::on_the_first_day()),
             which(),
             which(),
             0..9_u64,
@@ -329,7 +339,8 @@ mod tests {
         fn sending_more_companies_to_a_place_never_disobeys_an_attack(
             seed in 0..9_u64, which in any::<prop::sample::Index>(), sent in 0..6_usize,
         ) {
-            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            let mut sector = Sector::at(*which.get(Land::on_the_first_day()), seed);
+            let sent = sent.min(sector.land.companies());
             let place = which.get(&sector.land.points).place;
             let is_it = |at| at == Point::from(place);
             sector.holders.change(|side, at, _| side == Side::Soviets && is_it(at));

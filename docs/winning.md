@@ -1,20 +1,20 @@
-# Winning the war on the Isthmus
+# Winning the war
 
-How a War on the Isthmus ends, from part 4 of [step 6](winter-war-plan.md#6-the-war-on-the-isthmus). The battle for Summa, where the checks play every Post, keeps the rules of the pilot.
+How a War ends, from part 4 of [step 6](winter-war-plan.md#6-the-war-on-the-isthmus). The battle for Summa, where the checks play every Post, keeps the rules of the pilot.
 
 ## The three ends
 
 | Who wins | When |
 | --- | --- |
-| The Soviets | They have held all of Viipuri for 24 hours without a break |
-| The Soviets | No Finnish division on the Isthmus has anyone left |
+| The Soviets | They have held all of Helsinki for 24 hours without a break |
+| The Soviets | No Finnish division has anyone left |
 | Finland | No Soviets are in Finland on 13 March 1940, or at any moment after it |
 
-- **All of Viipuri** is three Strategic Points: Viipuri, [its station and the shore at its castle](https://www.openstreetmap.org/#map=15/60.7157/28.7400). One Finnish platoon that takes one of them back starts the 24 hours again.
+- **All of Helsinki** is three Strategic Points: Helsinki, its station and Pasila station. One Finnish platoon that takes one of them back starts the 24 hours again. The Soviets go for Viipuri first and then for Helsinki. Between the two are [four more lines](border.md#the-lines-behind-viipuri) that the Finns can hold.
 - **Finland** is everything on its side of the border of 1939.
 - Every Sector looks once a minute of the War. The War is then over in all of them at once, also in the middle of a day.
-- While the Soviets hold all of Viipuri, the bar at the top of the screen says when they win.
-- At the end, the screen shows what the War cost both sides on the whole Isthmus.
+- While the Soviets hold all of Helsinki, the bar at the top of the screen says when they win.
+- At the end, the screen shows what the War cost both sides on the whole border.
 
 ## Surrender
 
@@ -25,9 +25,9 @@ How a War on the Isthmus ends, from part 4 of [step 6](winter-war-plan.md#6-the-
 
 ## After a breakthrough
 
-Soviets who have taken every major Strategic Point of a division have nothing left to take there. Every evening their Army General then names the next place for them: the closest one the Finns still hold anywhere that is closer to Viipuri than they are. If there is none, it is the closest one of all.
+Soviets who have taken every major Strategic Point of a division have nothing left to take there. Every evening their Army General then names the next place for them: the closest one the Finns still hold anywhere that is closer to where their army has to get than they are. If there is none, it is the closest one of all.
 
-When the Army General picks the main attack, more than 3 Soviets for each Finn count as 3. Otherwise the main attack stays where a division has almost nobody left, however far that is from Viipuri.
+When the Army General picks the main attack, more than 3 Soviets for each Finn count as 3. Otherwise the main attack stays where a division has almost nobody left, however far that is from there.
 
 ## Nobody at the controls
 

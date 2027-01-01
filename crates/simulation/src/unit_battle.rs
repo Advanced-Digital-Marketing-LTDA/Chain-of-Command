@@ -245,13 +245,15 @@ impl UnitBattle {
     }
 
     /// Shells that hit each of the attackers who still come with this chance.
-    pub(crate) fn shell_the_attackers(&mut self, chance: f32, random: &mut SeededRandom) {
-        if let Some(attack) = &mut self.attack {
-            let fallen = hits(attack.men as f32, chance, random);
-            attack.men -= fallen;
-            attack.fallen += fallen;
-            self.soviet_losses += fallen;
-        }
+    pub(crate) fn shell_the_attackers(&mut self, chance: f32, random: &mut SeededRandom) -> usize {
+        let Some(attack) = &mut self.attack else {
+            return 0;
+        };
+        let fallen = hits(attack.men as f32, chance, random);
+        attack.men -= fallen;
+        attack.fallen += fallen;
+        self.soviet_losses += fallen;
+        fallen
     }
 
     /// One of the attackers is shot by someone else, before anyone who is past the line already.
@@ -1417,7 +1419,10 @@ mod tests {
                     Happens::Shot => if battle.attack.is_some_and(|attack| attack.men > 0) || battle.past_the_line > 0 { battle.loses_an_attacker(); },
                     Happens::TankStopped => battle.sees_a_tank_stopped(),
                     Happens::Shells(shells) => battle.shell_the_platoon(shells, SHELLED_AREA, random),
-                    Happens::ShellsOnThem(chance) => battle.shell_the_attackers(chance, random),
+                    Happens::ShellsOnThem(chance) => {
+                        let told = battle.shell_the_attackers(chance, random);
+                        prop_assert_eq!(told, battle.soviet_losses - before.soviet_losses);
+                    }
                     Happens::RunAway(men) => {
                         battle.run_away(men);
                         prop_assert_eq!(battle.standing(), before.standing().saturating_sub(men));

@@ -70,6 +70,7 @@ impl WarSession {
             "men" => count(seen.men),
             "tanks" => count(seen.tanks),
             "seen_at" => self.time_at(seen.seen_at),
+            "is_surrounded" => self.session.sector().is_surrounded_at(seen.at),
         }
     }
 

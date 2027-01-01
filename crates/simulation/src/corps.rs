@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::{Roll, Successor};
+use crate::calendar::{Day, Roll};
 use crate::day::HOUR;
 use crate::dispatches::STAFF_TAKES;
 use crate::high_command::{HighCommand, NOBODY, TOO_STRONG};
@@ -16,27 +16,27 @@ use crate::tactics::Mastery;
 use crate::temperament::{Temperament, steadied};
 use crate::trace::{EventId, Thing, What, Who};
 use crate::{
-    Alert, Goal, Judged, Line, Place, Punishment, Reason, Regard, Relations, SeededRandom, Side,
-    StrategicPoint,
+    AirMission, Alert, Goal, Judged, Line, Place, Punishment, Reason, Regard, Relations,
+    SeededRandom, Side, StrategicPoint,
 };
 
 /// A division writes this often, and looks this often whether something has gone wrong.
-const WRITES_EVERY: u64 = 6 * HOUR;
-const LOOKS_EVERY: u64 = HOUR;
+pub(crate) const WRITES_EVERY: u64 = 6 * HOUR;
+pub(crate) const LOOKS_EVERY: u64 = HOUR;
 /// Whoever puts an Order off begins so much later.
-const PUTS_OFF_FOR: std::ops::RangeInclusive<u64> = 6 * HOUR..=12 * HOUR;
+pub(crate) const PUTS_OFF_FOR: std::ops::RangeInclusive<u64> = 6 * HOUR..=12 * HOUR;
 /// How long the Staff of the corps takes to find out about a lie.
-const FINDS_OUT_AFTER: std::ops::RangeInclusive<u64> = 24 * HOUR..=48 * HOUR;
+pub(crate) const FINDS_OUT_AFTER: std::ops::RangeInclusive<u64> = 24 * HOUR..=48 * HOUR;
 /// A Division General with average judgement is this far off when they count the enemy.
-const MISCOUNTS: f32 = 0.3;
+pub(crate) const MISCOUNTS: f32 = 0.3;
 /// Someone who disobeys for a reason that weighs this much says so, and puts it off for a smaller one.
 const REFUSES_FROM: f32 = 0.75;
 /// The General of the Army lends nobody a division below this Standing.
 const LENDS_FROM: i32 = 35;
 /// The General of the Army judges nobody by an Order that they have had for less than this.
-const HAS_TIME_FOR_IT: u64 = 12 * HOUR;
+pub(crate) const HAS_TIME_FOR_IT: u64 = 12 * HOUR;
 /// So many Reports of each division are kept.
-const KEEPS: usize = 8;
+pub(crate) const KEEPS: usize = 8;
 
 /// What a Corps General tells a division to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +59,10 @@ pub enum CorpsCommand {
     Remove(usize),
     /// Asks the General of the Army for a division of the army's reserve.
     AskForADivision,
+    /// Sends aircraft of the corps to a place.
+    SendAircraft(AirMission, Place),
+    /// Grants or refuses this division the aircraft of this kind that it has asked for.
+    AnswerForAircraft(usize, AirMission, bool),
 }
 
 /// What a Division General does about an Order.
@@ -94,7 +98,7 @@ pub enum Word {
 
 impl Word {
     /// Whether the player should hear of it at once.
-    fn is_trouble(self) -> bool {
+    pub(crate) fn is_trouble(self) -> bool {
         !matches!(self, Self::Holds | Self::Obeys | Self::TakesOver)
     }
 }
@@ -110,6 +114,8 @@ pub struct DivisionReport {
     pub men: usize,
     pub losses_today: usize,
     pub enemies: usize,
+    /// How many of them are surrounded.
+    pub surrounded: usize,
     /// The Strategic Points that it has lost.
     pub lost: Vec<Place>,
     /// The Strategic Points of the enemy that it has taken.
@@ -149,9 +155,9 @@ pub struct Subordinate {
     last: Option<Word>,
 }
 
-/// What the General of the Army wants from the corps.
+/// What those above want from a corps or an army.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FromTheArmy {
+pub struct FromAbove {
     /// No division goes further back than this line, or one of them takes this place.
     pub goal: Goal,
     pub reason: Reason,
@@ -173,14 +179,12 @@ pub enum ArmyAnswer {
     HasNoConfidence,
 }
 
-/// What the General of the Army thinks of whoever leads a corps.
+/// What those above think of whoever leads a corps or an army.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Career {
-    standing: i32,
+pub(crate) struct Career {
+    pub standing: i32,
     /// Whether they started from zero and haven't earned any Standing to lose yet.
-    has_to_earn_it: bool,
-    /// How many Corps Generals have been removed before them.
-    served: usize,
+    pub(crate) has_to_earn_it: bool,
 }
 
 impl Default for Career {
@@ -188,27 +192,24 @@ impl Default for Career {
         Self {
             standing: START,
             has_to_earn_it: false,
-            served: 0,
         }
     }
 }
 
 impl Career {
-    /// Returns who has the corps after such a day, and whether that is someone else.
-    fn after(self, standing: i32) -> (Self, bool) {
+    /// Returns who has the Post after such a day, and whether that is someone else.
+    pub(crate) fn after(self, standing: i32) -> (Self, bool) {
         let now = within(self.standing + standing);
         if !self.has_to_earn_it && now < COMMANDER_REMOVED_BELOW {
             let next = Self {
                 standing: 0,
                 has_to_earn_it: true,
-                served: self.served + 1,
             };
             return (next, true);
         }
         let next = Self {
             standing: now,
             has_to_earn_it: self.has_to_earn_it && now < COMMANDER_REMOVED_BELOW,
-            ..self
         };
         (next, false)
     }
@@ -227,18 +228,20 @@ pub struct Desk {
     commands: Vec<CorpsCommand>,
     /// Those on their way too, in the order in which they were written.
     reports: Vec<DivisionReport>,
-    from_the_army: Option<FromTheArmy>,
+    from_the_army: Option<FromAbove>,
     judged: Option<Judged>,
     /// When the answer of the General of the Army arrives, and the last one.
     asked_until: Option<u64>,
     answer: Option<ArmyAnswer>,
+    /// Where the player has sent aircraft since the Sectors last met.
+    air_missions: Vec<(AirMission, Place)>,
     #[serde(skip)]
     news: Vec<Alert>,
 }
 
 /// What kind of Order it is for the general who gets it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Stays,
     GoesBack,
     /// Attacks, goes ahead or takes over a line where the enemy is.
@@ -248,7 +251,7 @@ enum Kind {
 
 /// How much a Division General has against an Order, from 0 to 1, if there are this many enemies for each
 /// of their men where they are sent.
-fn objects(who: Temperament, judgement: f32, kind: Kind, pressure: f32) -> f32 {
+pub(crate) fn objects(who: Temperament, judgement: f32, kind: Kind, pressure: f32) -> f32 {
     let limit = |of: fn(Temperament) -> f32| steadied(of(who), of(Temperament::Steady), judgement);
     let too_many = |limit: f32| match pressure / limit - 1.0 {
         ..=0.0 => 0.0,
@@ -282,7 +285,11 @@ fn objects(who: Temperament, judgement: f32, kind: Kind, pressure: f32) -> f32 {
 }
 
 /// What someone does about an Order that they have this much against. Each chance is from 0 to 1.
-fn responds(objection: f32, regard: &Regard, [resists, lies, dares]: [f32; 3]) -> Response {
+pub(crate) fn responds(
+    objection: f32,
+    regard: &Regard,
+    [resists, lies, dares]: [f32; 3],
+) -> Response {
     let trusts = share(regard.trust, 2 * MOST);
     if resists >= (objection * (1.0 - trusts)).max(regard.refuses()) {
         Response::Obeys
@@ -299,17 +306,18 @@ fn responds(objection: f32, regard: &Regard, [resists, lies, dares]: [f32; 3]) -
 
 /// How a division really is.
 #[derive(Clone, Copy, Debug)]
-struct Truth {
-    men: usize,
-    losses_today: usize,
-    enemies: usize,
-    is_breached: bool,
-    asks_for_relief: bool,
+pub(crate) struct Truth {
+    pub men: usize,
+    pub losses_today: usize,
+    pub enemies: usize,
+    pub surrounded: usize,
+    pub is_breached: bool,
+    pub asks_for_relief: bool,
 }
 
 /// What its general writes: the word, the men who are left, the losses of the day and the enemies. They
 /// count this many times as many enemies as there are.
-fn writes(
+pub(crate) fn writes(
     truth: Truth,
     who: Temperament,
     miscounts: f32,
@@ -351,18 +359,18 @@ fn nearest_place(sector: &Sector) -> Option<Place> {
     middle(sector.companies_at()).map(Place::from)
 }
 
-fn everyone(sector: &Sector) -> usize {
+pub(crate) fn everyone(sector: &Sector) -> usize {
     sector.units().iter().map(|it| it.everyone()).sum()
 }
 
 /// How many enemies there are at one division for each man of another one.
-fn pressure(at: &Sector, of: &Sector) -> f32 {
+pub(crate) fn pressure(at: &Sector, of: &Sector) -> f32 {
     at.army.standing() as f32 / everyone(of).max(1) as f32
 }
 
-/// What the corps should do if its divisions should do this: take back a place, or hold the last line that
-/// any of them needs.
-fn wants(plans: impl Iterator<Item = (Goal, Reason)> + Clone) -> Option<(Goal, Reason)> {
+/// What a corps or an army should do if its divisions should do this: take back a place, or hold the last line
+/// that any of them needs.
+pub(crate) fn wants(plans: impl Iterator<Item = (Goal, Reason)> + Clone) -> Option<(Goal, Reason)> {
     let attack = plans
         .clone()
         .find(|(goal, _)| matches!(goal, Goal::Attack(_)));
@@ -372,6 +380,92 @@ fn wants(plans: impl Iterator<Item = (Goal, Reason)> + Clone) -> Option<(Goal, R
     });
     let last = holds.max_by_key(|(line, _)| *line);
     attack.or(last.map(|(line, reason)| (Goal::Hold(line), reason)))
+}
+
+/// Those of these divisions that fight. One without enemies holds whatever line it likes, so they count only if
+/// nobody fights.
+pub(crate) fn who_counts(divisions: &[usize], sectors: &[&mut Sector]) -> Vec<usize> {
+    let fights = |it: &&usize| pressure(sectors[**it], sectors[**it]) >= NOBODY;
+    let fighting: Vec<usize> = divisions.iter().filter(fights).copied().collect();
+    if fighting.is_empty() {
+        divisions.to_vec()
+    } else {
+        fighting
+    }
+}
+
+/// The divisions are under this corps from now on, or straight under the army. They know who has taken over
+/// there before.
+pub(crate) fn is_put_under(division: usize, corps: Option<String>, sectors: &mut [&mut Sector]) {
+    let leads = |roll: &Roll| roll.corps().map(|it| it.leads.clone());
+    let there = sectors.iter().find(|it| leads(&it.roll) == corps);
+    let successors = there.map(|it| it.roll.successors.clone());
+    let sector = &mut *sectors[division];
+    if let Some(successors) = successors {
+        sector.roll.successors = successors;
+    }
+    let day = Day::at(sector.steps());
+    sector.roll.is_assigned(sector.land, day, corps);
+    sector.commands_change_because(false, sector.trace.why(Thing::Day));
+}
+
+/// Someone unknown takes over from the general of this corps or army.
+pub(crate) fn someone_else_leads(leads: &str, sectors: &mut [&mut Sector]) {
+    let is_above = |it: &Sector| it.roll.above.iter().any(|it| it.leads == leads);
+    for sector in sectors.iter_mut().filter(|it| is_above(it)) {
+        let day = Day::at(sector.steps());
+        sector.roll.someone_else_leads(leads, day);
+        sector.commands_change_because(false, sector.trace.why(Thing::Day));
+    }
+}
+
+/// How many of these divisions have the enemy behind their line.
+pub(crate) fn breached(divisions: &[usize], sectors: &[&mut Sector]) -> usize {
+    let breached = |it: &&usize| sectors[**it].is_breached();
+    divisions.iter().filter(breached).count()
+}
+
+/// Whether those who got this from above did it, and whether that went well. Nobody has the place that they
+/// were told to take, unless it is theirs or they have `sent` someone there. Whoever `holds_out` has done well
+/// without taking anything.
+pub(crate) fn turned_out(
+    it: FromAbove,
+    wanted_now: Goal,
+    divisions: &[usize],
+    sectors: &[&mut Sector],
+    holds_out: bool,
+    sent: impl Fn(Place) -> bool,
+) -> (bool, bool) {
+    let furthest_back = divisions.iter().map(|it| sectors[*it].land.line()).max();
+    match it.goal {
+        Goal::Attack(place) => {
+            let is_ours = is_finnish(place, sectors);
+            let was_obeyed = is_ours || sent(place);
+            (was_obeyed, if was_obeyed { is_ours } else { holds_out })
+        }
+        Goal::Hold(line) => {
+            let was_obeyed = furthest_back <= Some(line);
+            let is_wanted_now =
+                matches!(wanted_now, Goal::Hold(line) if furthest_back <= Some(line));
+            (
+                was_obeyed,
+                if was_obeyed { holds_out } else { is_wanted_now },
+            )
+        }
+        Goal::Relieve(_) | Goal::FillUp(_) => unreachable!("no corps is told that"),
+    }
+}
+
+/// Whether the Finns hold this Strategic Point, wherever it is.
+pub(crate) fn is_finnish(place: Place, sectors: &[&mut Sector]) -> bool {
+    let mut points = sectors.iter().flat_map(|it| it.holders());
+    points.any(|(point, side)| point.place == place && side == Side::Finns)
+}
+
+/// How many times as many enemies someone with this judgement counts as there are.
+pub(crate) fn miscounts(skill: Mastery, random: &mut SeededRandom) -> f32 {
+    let off = MISCOUNTS * skill.misjudges();
+    random.between(1.0 - off, 1.0 + off)
 }
 
 impl Subordinate {
@@ -406,6 +500,7 @@ impl Desk {
             judged: None,
             asked_until: None,
             answer: None,
+            air_missions: Vec::new(),
             news: Vec::new(),
         }
     }
@@ -417,7 +512,7 @@ impl Desk {
 
     /// Whether this division is under the player.
     pub fn commands(&self, roll: &Roll) -> bool {
-        roll.above.len() > 1 && self.corps.as_ref() == Some(&roll.above[0].leads)
+        self.corps.is_some() && self.corps.as_ref() == roll.corps().map(|it| &it.leads)
     }
 
     /// The Standing of the player with the General of the Army.
@@ -428,6 +523,12 @@ impl Desk {
     fn career(&self) -> Career {
         let career = self.corps.as_ref().and_then(|it| self.careers.get(it));
         career.copied().unwrap_or_default()
+    }
+
+    /// What kind of person leads this division after so many others.
+    pub(crate) fn temperament_of(&self, division: usize, served: usize) -> Temperament {
+        let regard = Regard::new(START, 0);
+        Subordinate::new(self.seed, division, served, regard).temperament
     }
 
     /// The general of this division.
@@ -446,7 +547,7 @@ impl Desk {
     }
 
     /// What the General of the Army wants, once it has arrived.
-    pub fn from_the_army(&self) -> Option<&FromTheArmy> {
+    pub fn from_the_army(&self) -> Option<&FromAbove> {
         self.from_the_army.as_ref().filter(|it| it.has_arrived)
     }
 
@@ -463,6 +564,25 @@ impl Desk {
     /// The last answer to a request for a division.
     pub fn answer(&self) -> Option<ArmyAnswer> {
         self.answer
+    }
+
+    /// Where the player has sent aircraft that nobody has told the air force of yet.
+    pub fn air_missions(&self) -> &[(AirMission, Place)] {
+        &self.air_missions
+    }
+
+    pub(crate) fn takes_air_missions(&mut self) -> Vec<(AirMission, Place)> {
+        std::mem::take(&mut self.air_missions)
+    }
+
+    /// Whether the player has answered this request, and the division hears of it within a minute.
+    pub fn has_answered(&self, division: usize, mission: AirMission) -> bool {
+        let is_it = |it: &CorpsCommand| matches!(it, CorpsCommand::AnswerForAircraft(to, what, _) if (*to, *what) == (division, mission));
+        self.commands.iter().any(is_it)
+    }
+
+    pub(crate) fn hears(&mut self, news: Alert) {
+        self.news.push(news);
     }
 
     /// What the player has to hear of now.
@@ -487,6 +607,7 @@ impl Desk {
             }
             CorpsCommand::Remove(_) if self.commands.contains(&command) => {}
             CorpsCommand::AskForADivision if self.waits_for_an_answer() => {}
+            CorpsCommand::SendAircraft(mission, at) => self.air_missions.push((mission, at)),
             _ => self.commands.push(command),
         }
     }
@@ -499,6 +620,7 @@ impl Desk {
         }
         self.corps = corps;
         self.commands.clear();
+        self.air_missions.clear();
         self.reports.clear();
         self.news.clear();
         self.from_the_army = None;
@@ -549,7 +671,7 @@ impl Desk {
         now: u64,
         sectors: &mut [&mut Sector],
         high_command: &mut HighCommand,
-        plans: Option<Vec<(Goal, Reason)>>,
+        plans: Option<&[(Goal, Reason)]>,
     ) {
         if self.corps.is_none() {
             return;
@@ -570,6 +692,11 @@ impl Desk {
                 CorpsCommand::AskForADivision => {
                     self.asked_until = Some(now + 2 * self.random.pick(STAFF_TAKES));
                 }
+                CorpsCommand::AnswerForAircraft(division, mission, is_allowed)
+                    if divisions.contains(&division) =>
+                {
+                    sectors[division].is_allowed_aircraft(mission, is_allowed);
+                }
                 _ => {}
             }
         }
@@ -587,7 +714,7 @@ impl Desk {
         }
         if let Some(plans) = plans {
             self.day_is_judged(&divisions, sectors);
-            self.army_plans(&divisions, sectors, &plans, now);
+            self.army_plans(&divisions, sectors, plans, now);
         }
         if let Some(it) = &mut self.from_the_army
             && !it.has_arrived
@@ -732,8 +859,7 @@ impl Desk {
     }
 
     fn miscounts(&mut self, skill: Mastery) -> f32 {
-        let off = MISCOUNTS * skill.misjudges();
-        self.random.between(1.0 - off, 1.0 + off)
+        miscounts(skill, &mut self.random)
     }
 
     fn has_lied(&mut self, division: usize, now: u64) {
@@ -815,6 +941,7 @@ impl Desk {
             men,
             losses_today,
             enemies,
+            surrounded: truth.surrounded_of(enemies),
             lost: if is_a_lie { Vec::new() } else { places(&lost) },
             taken: places(&taken),
             written_at: now.max(sector.steps()),
@@ -882,7 +1009,7 @@ impl Desk {
         });
         let is_free = |number: &usize| {
             let sector = &*sectors[*number];
-            sector.roll.above.len() == 1
+            sector.roll.corps().is_none()
                 && pressure(sector, sector) < NOBODY
                 && sector.strength() >= IS_READY
                 && sector.winner().is_none()
@@ -896,13 +1023,7 @@ impl Desk {
             Some(division) => ArmyAnswer::Lends(division),
         };
         if let ArmyAnswer::Lends(division) = answer {
-            let sector = &mut *sectors[division];
-            sector.roll.lent_to.clone_from(&self.corps);
-            // Whoever has taken over the corps is known there too.
-            let successors = sectors[divisions[0]].roll.successors.clone();
-            let sector = &mut *sectors[division];
-            sector.roll.successors = successors;
-            sector.commands_change_because(false, sector.trace.why(Thing::Day));
+            is_put_under(division, self.corps.clone(), sectors);
             self.knows_its_divisions(sectors);
             self.gets_a_report(division, sectors, None, now);
         }
@@ -933,21 +1054,14 @@ impl Desk {
         plans: &[(Goal, Reason)],
         now: u64,
     ) {
-        // A division without enemies holds whatever line it likes.
-        let fights = |it: &&usize| pressure(sectors[**it], sectors[**it]) >= NOBODY;
-        let fighting: Vec<usize> = divisions.iter().filter(fights).copied().collect();
-        let counts = if fighting.is_empty() {
-            divisions
-        } else {
-            &fighting
-        };
+        let counts = who_counts(divisions, sectors);
         let Some((goal, reason)) = wants(counts.iter().map(|it| plans[*it])) else {
             return;
         };
         let due = self.from_the_army;
         let due = due.filter(|it| it.has_arrived && now >= it.arrives_at + HAS_TIME_FOR_IT);
         if let Some(before) = due {
-            let (was_obeyed, went_well) = self.turned_out(before, goal, counts, sectors);
+            let (was_obeyed, went_well) = self.has_done(before, goal, &counts, sectors);
             let standing = Relations::judge_an_order(was_obeyed, went_well);
             self.judged = Some(Judged {
                 goal: before.goal,
@@ -957,14 +1071,14 @@ impl Desk {
             });
             self.is_judged_by_the_army(standing, sectors);
         }
-        let army = sectors[divisions[0]].roll.above.last();
+        let army = sectors[divisions[0]].roll.army();
         let skill = army.expect("a corps is under an army").skill;
         let takes = self.takes(skill);
         let is_the_same = self
             .from_the_army
             .is_some_and(|it| it.has_arrived && it.goal == goal);
         // Nobody needs to be told the same again, but it counts for another day.
-        self.from_the_army = Some(FromTheArmy {
+        self.from_the_army = Some(FromAbove {
             goal,
             reason,
             written_at: now,
@@ -974,40 +1088,22 @@ impl Desk {
     }
 
     /// Whether the corps did what it was told, and whether that went well.
-    fn turned_out(
+    fn has_done(
         &self,
-        it: FromTheArmy,
+        it: FromAbove,
         wanted_now: Goal,
         divisions: &[usize],
         sectors: &[&mut Sector],
     ) -> (bool, bool) {
-        let holds_out = divisions.iter().all(|it| !sectors[*it].is_breached());
-        let furthest_back = divisions.iter().map(|it| sectors[*it].land.line()).max();
-        match it.goal {
-            Goal::Attack(place) => {
-                let mut points = sectors.iter().flat_map(|it| it.holders());
-                let is_ours =
-                    points.any(|(point, side)| point.place == place && side == Side::Finns);
-                let told = divisions
-                    .iter()
-                    .filter_map(|it| self.subordinates[*it].told);
-                let mut told = told.filter(|told| told.written_at >= it.arrives_at);
-                let is_sent =
-                    told.any(|told| matches!(told.order, CorpsOrder::Attack(_, at) if at == place));
-                let was_obeyed = is_ours || is_sent;
-                (was_obeyed, if was_obeyed { is_ours } else { holds_out })
-            }
-            Goal::Hold(line) => {
-                let was_obeyed = furthest_back <= Some(line);
-                let is_wanted_now =
-                    matches!(wanted_now, Goal::Hold(line) if furthest_back <= Some(line));
-                (
-                    was_obeyed,
-                    if was_obeyed { holds_out } else { is_wanted_now },
-                )
-            }
-            Goal::Relieve(_) | Goal::FillUp(_) => unreachable!("no corps is told that"),
-        }
+        let sent = |place: Place| {
+            let told = divisions
+                .iter()
+                .filter_map(|it| self.subordinates[*it].told);
+            let mut told = told.filter(|told| told.written_at >= it.arrives_at);
+            told.any(|told| matches!(told.order, CorpsOrder::Attack(_, at) if at == place))
+        };
+        let holds_out = breached(divisions, sectors) == 0;
+        turned_out(it, wanted_now, divisions, sectors, holds_out, sent)
     }
 
     fn is_judged_by_the_army(&mut self, standing: i32, sectors: &mut [&mut Sector]) {
@@ -1017,24 +1113,7 @@ impl Desk {
         if !is_removed {
             return;
         }
-        let name = Roll::invented(&corps, career.served);
-        for division in self.divisions(sectors) {
-            let sector = &mut *sectors[division];
-            let instead_of = Roll::on(
-                sector.land,
-                crate::calendar::Day::at(sector.steps()),
-                sector.roll.served,
-            );
-            let real = instead_of.above.into_iter().find(|it| it.leads == corps);
-            let real = real.map_or_else(|| sector.roll.above[0].name.clone(), |it| it.name);
-            sector.roll.successors.retain(|it| it.leads != corps);
-            sector.roll.successors.push(Successor {
-                leads: corps.clone(),
-                instead_of: real,
-                name: name.clone(),
-            });
-            sector.commands_change_because(false, sector.trace.why(Thing::Day));
-        }
+        someone_else_leads(&corps, sectors);
         // Nobody holds against the new one what the old one has done.
         for it in &mut self.subordinates {
             it.regard = Regard::new(START, 0);
@@ -1044,14 +1123,20 @@ impl Desk {
 }
 
 impl Truth {
-    fn of(sector: &Sector) -> Self {
+    pub(crate) fn of(sector: &Sector) -> Self {
         Self {
             men: everyone(sector),
             losses_today: sector.losses_today(),
             enemies: sector.army.standing(),
+            surrounded: sector.surrounded(),
             is_breached: sector.is_breached(),
             asks_for_relief: sector.asks_for_relief(),
         }
+    }
+
+    /// Of so many enemies that someone counts, the surrounded ones are the same part as they really are.
+    pub(crate) fn surrounded_of(self, counted: usize) -> usize {
+        counted * self.surrounded / self.enemies.max(1)
     }
 }
 
@@ -1086,11 +1171,12 @@ mod tests {
 
     fn a_truth() -> impl Strategy<Value = Truth> {
         let numbers = (1..12_000_usize, 0..4_000_usize, 0..40_000_usize);
-        (numbers, any::<(bool, bool)>()).prop_map(
-            |((men, losses_today, enemies), (is_breached, asks_for_relief))| Truth {
+        (numbers, any::<(bool, bool)>(), any::<prop::sample::Index>()).prop_map(
+            |((men, losses_today, enemies), (is_breached, asks_for_relief), part)| Truth {
                 men,
                 losses_today,
                 enemies,
+                surrounded: part.index(enemies + 1),
                 is_breached,
                 asks_for_relief,
             },
@@ -1247,6 +1333,19 @@ mod tests {
             }
         }
 
+        /// Nobody writes of more surrounded enemies than enemies, and of none or all only if that is so.
+        #[test]
+        fn a_report_tells_how_many_are_surrounded(truth in a_truth(), counted in 0..60_000_usize, more in 0..5_000_usize) {
+            let surrounded = truth.surrounded_of(counted);
+            prop_assert!(surrounded <= counted);
+            let more = Truth { surrounded: (truth.surrounded + more).min(truth.enemies), ..truth };
+            prop_assert!(more.surrounded_of(counted) >= surrounded);
+            prop_assert_eq!(Truth { surrounded: 0, ..truth }.surrounded_of(counted), 0);
+            if truth.enemies > 0 {
+                prop_assert_eq!(Truth { surrounded: truth.enemies, ..truth }.surrounded_of(counted), counted);
+            }
+        }
+
         /// A lie hides bad news, and nothing else.
         #[test]
         fn a_lie_sounds_better_than_the_truth(truth in a_truth(), who in who(), miscounts in 0.5..1.5_f32) {
@@ -1284,14 +1383,11 @@ mod tests {
         #[test]
         fn a_corps_general_is_removed_once_for_what_they_did(days in prop::collection::vec(-40..40_i32, 0..40)) {
             let mut career = Career::default();
-            let mut removed = 0;
             for day in days {
                 let (next, is_removed) = career.after(day);
                 let reached = (career.standing + day).clamp(0, MOST);
                 let has_earned_it = !career.has_to_earn_it;
                 prop_assert_eq!(is_removed, has_earned_it && reached < COMMANDER_REMOVED_BELOW);
-                removed += usize::from(is_removed);
-                prop_assert_eq!(next.served, removed);
                 prop_assert_eq!(next.standing, if is_removed { 0 } else { reached });
                 let still = is_removed || career.has_to_earn_it && reached < COMMANDER_REMOVED_BELOW;
                 prop_assert_eq!(next.has_to_earn_it, still);
@@ -1315,10 +1411,9 @@ mod tests {
 
     impl Headquarters {
         fn without_a_corps(seed: u64) -> Self {
-            let lands = Land::isthmus();
-            let all = lands.iter().zip(0..);
+            let lands = Land::on_the_first_day();
             Self {
-                sectors: all.map(|(land, it)| Sector::at(*land, seed ^ it)).collect(),
+                sectors: Sector::on_the_whole_border(seed),
                 desk: Desk::new(seed),
                 high_command: HighCommand::new(lands.len(), seed),
                 now: 0,
@@ -1358,8 +1453,12 @@ mod tests {
                 sector.steps = self.now;
             }
             let mut sectors: Vec<_> = self.sectors.iter_mut().collect();
-            self.desk
-                .goes_on(self.now, &mut sectors, &mut self.high_command, plans);
+            self.desk.goes_on(
+                self.now,
+                &mut sectors,
+                &mut self.high_command,
+                plans.as_deref(),
+            );
             self.desk.takes_news()
         }
 
@@ -1765,7 +1864,7 @@ mod tests {
             }
             let corps = it.desk.corps().unwrap().to_owned();
             it.desk.careers.insert(corps.clone(), Career { standing, ..Career::default() });
-            let straight_under_the_army = it.sectors.iter().position(|it| it.roll.above.len() == 1);
+            let straight_under_the_army = it.sectors.iter().position(|it| it.roll.corps().is_none());
             let free = straight_under_the_army.expect("there is one");
             if is_busy {
                 it.high_command.exchanges(it.now, divisions[0], free);
@@ -1853,7 +1952,7 @@ mod tests {
             if is_sent {
                 it.orders(division, CorpsOrder::Attack(division, place));
             }
-            let order = FromTheArmy {
+            let order = FromAbove {
                 goal: Goal::Attack(place),
                 reason: Reason::CanBeTakenBack,
                 written_at: 0,
@@ -1862,7 +1961,7 @@ mod tests {
             };
             let divisions = it.divisions();
             let sectors: Vec<_> = it.sectors.iter_mut().collect();
-            let (was_obeyed, went_well) = it.desk.turned_out(order, order.goal, &divisions, &sectors);
+            let (was_obeyed, went_well) = it.desk.has_done(order, order.goal, &divisions, &sectors);
             prop_assert_eq!(was_obeyed, is_ours || is_sent);
             if was_obeyed {
                 prop_assert_eq!(went_well, is_ours);
@@ -1871,7 +1970,7 @@ mod tests {
 
         /// Divisions without enemies hold whatever line they like, and nobody judges the corps by them.
         #[test]
-        fn the_army_looks_only_at_divisions_that_fight(seed: u64, which: prop::sample::Index, one: prop::sample::Index, lines in prop::collection::vec(a_line(), 6)) {
+        fn the_army_looks_only_at_divisions_that_fight(seed: u64, which: prop::sample::Index, one: prop::sample::Index, lines in prop::collection::vec(a_line(), Land::on_the_first_day().len())) {
             let mut it = Headquarters::new(seed, which);
             let fights = it.some(one);
             for division in it.divisions() {

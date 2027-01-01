@@ -27,6 +27,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.army.groups[].doing`: Moves, Joins
 - `sector.army.groups[].land`: MovesTheFront
 - `sector.army.groups[].men`: Fares, Frostbite, Joins, WaitsBehind
+- `sector.army.groups[].surrounded_since`: AreFreeAgain, AreSurrounded
 - `sector.army.groups[].tanks`: Fares, Joins, TanksBreakDown, WaitsBehind
 - `sector.army.land`: MovesTheFront
 - `sector.army.leaders`: DayBegins
@@ -59,12 +60,12 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.land`: MovesTheFront
 - `sector.leaders`: DayBegins
 - `sector.roll.above`: ReplacementArrives
+- `sector.roll.assigned`: ReplacementArrives
 - `sector.roll.general.leads`: ReplacementArrives
 - `sector.sky.answers`: AircraftAreSent, AircraftAreRefused, DayBegins, DayEnds
 - `sector.sky.asked`: AsksForAircraft, AircraftAreSent, AircraftAreRefused
 - `sector.roll.general.name`: ReplacementArrives
 - `sector.roll.general.skill`: ReplacementArrives
-- `sector.roll.lent_to`: ReplacementArrives
 - `sector.roll.served`: ReplacementArrives
 - `sector.roll.soviet_divisions`: ReplacementArrives
 - `sector.roll.soviets.leads`: ReplacementArrives
@@ -799,6 +800,8 @@ What it counts is noted itself.
 - `sector.convoys.report.men_waiting`
 - `sector.convoys.report.rail`
 - `sector.convoys.report.short`
+- `sector.convoys.report.sleds`
+- `sector.convoys.report.sleds_lost`
 - `sector.convoys.report.trucks_lost`
 - `sector.convoys.report.trucks`
 - `sector.convoys.report.written_at`
@@ -859,6 +862,7 @@ What it counts is noted itself.
 - `war.left_line[]`
 - `war.men_ran`
 - `war.bombs`
+- `war.hit_by_bombs`
 - `war.our_shell`
 - `war.parted`
 - `war.relations.day`
@@ -891,6 +895,7 @@ What it counts is noted itself.
 - `sector.convoys.wrecks`
 - `sector.convoys.trucks[].arrives_at`
 - `sector.convoys.trucks[].due_back`
+- `sector.convoys.trucks[].is_rested_at`
 - `sector.fieldworks.fires`
 - `sector.guns.missions[].begins_at`
 - `sector.nights_held`
@@ -998,6 +1003,7 @@ Each truck that is loaded, unloads or is lost is noted, and so is every depot th
 - `sector.convoys.depots[].goods`
 - `sector.convoys.report`
 - `sector.convoys.trucks[].brought`
+- `sector.convoys.trucks[].by`
 - `sector.convoys.trucks[].depot`
 - `sector.convoys.trucks[].doing`
 - `sector.convoys.trucks[].event`
@@ -1035,6 +1041,7 @@ Each of them is stored like the player's Sector and has a trace of its own. What
 - `sector.beyond.finns`
 - `sector.beyond.soviets`
 - `sector.sky.bombed`
+- `sector.sky.deeds`
 - `sector.sky.flak`
 - `sector.sky.flights`
 - `sector.sky.has_an_answer`

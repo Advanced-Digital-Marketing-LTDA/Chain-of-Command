@@ -22,9 +22,14 @@ func _init(opener: Button) -> void:
 
 ## Adds a button that closes the list and does this.
 func offer(made: Button) -> void:
+	stack.add_child(closes_it(made))
+
+
+## The same for a button that goes somewhere else in the list.
+func closes_it(made: Button) -> Button:
 	made.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	made.pressed.connect(hide)
-	stack.add_child(made)
+	return made
 
 
 func _gui_input(event: InputEvent) -> void:

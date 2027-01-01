@@ -9,6 +9,8 @@ const BACKGROUND := Color(0.086, 0.094, 0.102)
 const SCRIM := Color(0.04, 0.045, 0.05, 0.72)
 const GAP := 12
 const TAG_FROM_THE_EDGE := 10.0
+## The keys of a list, in the order in which they lie side by side.
+const KEYS_IN_A_ROW: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 
 
 static func label(text: String, variation := &"") -> Label:
@@ -33,6 +35,11 @@ static func button(text: String, action: Callable, variation := &"") -> Button:
 	made.theme_type_variation = variation
 	made.pressed.connect(action)
 	return made
+
+
+## What is written on the key for a place in a list. After the tenth there is none.
+static func key_in_a_row(number: int) -> String:
+	return char(KEYS_IN_A_ROW[number]) if number < KEYS_IN_A_ROW.size() else ""
 
 
 ## A button with a small tag at its right end: the key that does the same, or the military sign of a level.
@@ -80,6 +87,22 @@ static func share(row: Container) -> void:
 		child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+## A heading for each part of the border, and below it a button for each of its divisions. `made` makes the
+## button of a division from its number.
+static func by_front(stack: VBoxContainer, divisions: Array[Dictionary], made: Callable) -> void:
+	var grids: Dictionary[String, GridContainer] = {}
+	for number in divisions.size():
+		var front: String = divisions[number].front
+		if front not in grids:
+			stack.add_child(label(front, &"SmallLabel"))
+			grids[front] = GridContainer.new()
+			grids[front].columns = 3
+			stack.add_child(grids[front])
+		grids[front].add_child(made.call(number))
+	for front in grids:
+		share(grids[front])
+
+
 ## A heading with a hairline above it, for one group of things in a stack.
 static func section(stack: VBoxContainer, title: String) -> VBoxContainer:
 	var made := VBoxContainer.new()
@@ -87,6 +110,12 @@ static func section(stack: VBoxContainer, title: String) -> VBoxContainer:
 	made.add_child(label(title, &"SmallLabel"))
 	stack.add_child(made)
 	return made
+
+
+static func clear(box: Container) -> void:
+	for old in box.get_children():
+		box.remove_child(old)
+		old.queue_free()
 
 
 static func background(parent: Node) -> void:

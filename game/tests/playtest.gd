@@ -114,6 +114,27 @@ func fast_forward_until(done: Callable, speed := 960) -> void:
 	check(false, "the wait is over within a day")
 
 
+## A general who doesn't decide about aircraft sees every flight on the map, and reads how many each of these
+## corps has and what they do.
+func check_the_sky(screen: CanvasLayer, tab: VBoxContainer, corps: Array, points: Array) -> void:
+	var war: WarSession = game.war
+	war.set_paused(true)
+	screen._desk.show_tab(Desk.AIR)
+	await frames(2)
+	check(screen._flights.is_visible_in_tree() and screen._flights._flights == war.flights_in_the_air(), "every flight is on the map")
+	var labels := tab.find_children("*", "Label", true, false).filter(func(label: Label) -> bool: return label.is_visible_in_tree())
+	var told := "|".join(labels.map(func(label: Label) -> String: return label.text))
+	for name: String in corps:
+		var part := told.substr(told.find(name))
+		for fleet: Dictionary in war.aircraft_of(name):
+			var row := "|".join([WarText.AIR_MISSIONS[fleet.mission], fleet.left, fleet.in_the_air, fleet.can_fly, fleet.lost])
+			check(row in part, "the %s has its %s counted" % [name, fleet.mission])
+		for mission: Dictionary in war.air_missions().filter(func(one: Dictionary) -> bool: return one.corps == name):
+			check(WarText.air_mission(mission, points) in part, "and the player reads what they do")
+		for report: Dictionary in war.air_reports().filter(func(one: Dictionary) -> bool: return one.corps == name).slice(0, AirReports.NEWEST):
+			check(WarText.air_report(report) in part, "and what came of it")
+
+
 func check(held: bool, what: String) -> void:
 	print("ok: " if held else "FAILED: ", what)
 	_failed = _failed or not held

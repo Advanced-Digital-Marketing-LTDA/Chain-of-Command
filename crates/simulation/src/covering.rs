@@ -19,6 +19,9 @@ const MINES_LEAVE: f32 = 0.15;
 /// It also goes back when the enemy holds a Strategic Point behind it that is no further aside than this,
 /// in metres. The further behind it that is, the further aside it can be.
 const PASSED_WITHIN: f32 = 10_000.0;
+/// What lies further behind the line than this, in metres, is for the lines behind it. No supplies come to
+/// those who hold this one from there, and no Soviets raid it.
+const FAR_BEHIND: f32 = 40_000.0;
 
 impl Land {
     /// Whether this Finnish Strategic Point lies between the border and the main line.
@@ -39,9 +42,24 @@ impl Land {
         covers.map_or(&[], |unit| &finns.covering[unit])
     }
 
+    /// Whether this Finnish Strategic Point lies so far behind the line that it doesn't matter yet. Whatever
+    /// supplies the division from closest by always does.
+    pub(crate) fn is_far_behind(self, point: &StrategicPoint) -> bool {
+        let away = |point: &StrategicPoint| self.away_from_the_line(point.place.into());
+        let is_ours = |it: &StrategicPoint| it.belongs_to == Side::Finns && !self.is_covered(it);
+        if !is_ours(point) || away(point) <= FAR_BEHIND {
+            return false;
+        }
+        let depots = self
+            .points
+            .iter()
+            .filter(|it| is_ours(it) && it.is_a_depot());
+        !point.is_a_depot() || depots.into_iter().any(|it| away(it) < away(point))
+    }
+
     /// Whether goods for this side come through here. Nothing comes to the Finns from before their line.
     pub(crate) fn supplies_come_through(self, point: &StrategicPoint) -> bool {
-        point.brings_supplies() && !self.is_covered(point)
+        point.brings_supplies() && !self.is_covered(point) && !self.is_far_behind(point)
     }
 }
 
@@ -119,7 +137,11 @@ mod tests {
     /// A division with a covering group, on the first day.
     fn a_division() -> impl Strategy<Value = Sector> {
         let covered = |land: &&Land| !land.finns.covering.is_empty();
-        let lands: Vec<Land> = Land::isthmus().iter().filter(covered).copied().collect();
+        let lands: Vec<Land> = Land::on_the_first_day()
+            .iter()
+            .filter(covered)
+            .copied()
+            .collect();
         (prop::sample::select(lands), any::<u64>()).prop_map(|(land, seed)| {
             let mut sector = Sector::at(land, seed);
             sector.steps = NOON;
@@ -273,6 +295,24 @@ mod tests {
                     unit / (crate::sector::REGIMENT * crate::sector::BATTALION) == regiment && !covers.contains(&unit)
                 };
                 prop_assert_eq!(is_new, is_meant, "{}", unit);
+            }
+        }
+
+        /// Every division has a depot from its first day, wherever its line is.
+        #[test]
+        fn only_places_behind_a_closer_depot_are_too_far_behind(
+            division in any::<prop::sample::Index>(), line in any::<prop::sample::Index>(),
+        ) {
+            let lines = division.get(Land::whole_war()).lines();
+            let land = *line.get(&lines);
+            let away = |it: &StrategicPoint| land.away_from_the_line(it.place.into());
+            let ours = || land.points.iter().filter(|it| it.belongs_to == Side::Finns);
+            let depots: Vec<_> = ours().filter(|it| it.is_a_depot() && land.supplies_come_through(it)).collect();
+            prop_assert!(!depots.is_empty());
+            let farthest = depots.iter().map(|it| away(it)).fold(0.0, f32::max);
+            for point in ours().filter(|it| land.is_far_behind(it)) {
+                prop_assert!(away(point) > FAR_BEHIND);
+                prop_assert!(!point.is_a_depot() || away(point) >= farthest);
             }
         }
 

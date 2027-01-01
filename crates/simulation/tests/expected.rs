@@ -8,7 +8,8 @@ use std::fmt::Write;
 use std::fs;
 
 use battles::Led::{
-    ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, InACorps, OnTheIsthmus,
+    ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, InACorps, InAnArmy,
+    OnTheIsthmus,
 };
 use proptest::prelude::*;
 use simulation::{Expected, Status, Times, Trace, expected, followed, unexpected};
@@ -68,6 +69,7 @@ proptest! {
             ByAGeneral(4),
             OnTheIsthmus(1),
             InACorps(1),
+            InAnArmy(1),
         ];
         let battles: Vec<_> = led.into_iter().zip(seeds).collect();
         nothing_is_unexpected(&battles::play(&battles));
@@ -83,12 +85,12 @@ fn every_link_is_in_the_docs() {
     }
 }
 
-/// Plays 35 battles and writes how every link has done.
+/// Plays 34 battles and writes how every link has done.
 #[test]
-#[ignore = "takes four minutes, and writes the list in the docs"]
+#[ignore = "takes half an hour, and writes the list in the docs"]
 fn writes_the_list() {
-    let mut battles = vec![(OnTheIsthmus(2), 1), (OnTheIsthmus(2), 2)];
-    battles.extend([(InACorps(3), 1), (InACorps(3), 2)]);
+    let mut battles = vec![(OnTheIsthmus(2), 1)];
+    battles.extend([(InACorps(3), 1), (InAnArmy(3), 2)]);
     battles.extend((0..7).map(|seed| (ByAPlatoonLeader(2), seed)));
     battles.extend((0..6).map(|seed| (ByASquadLeader(2), seed)));
     battles.extend((0..3).map(|seed| (BySoldier(2), seed)));

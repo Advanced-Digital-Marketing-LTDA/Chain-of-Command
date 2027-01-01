@@ -8,7 +8,8 @@ use simulation::{
 
 use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, whole};
 
-pub const POSTS: [Post; 5] = [
+pub const POSTS: [Post; 6] = [
+    Post::ArmyGeneral,
     Post::CorpsGeneral,
     Post::BranchGeneral,
     Post::PlatoonLeader,
@@ -18,6 +19,7 @@ pub const POSTS: [Post; 5] = [
 
 pub fn post_name(post: Post) -> &'static str {
     match post {
+        Post::ArmyGeneral => "army_general",
         Post::CorpsGeneral => "corps_general",
         Post::BranchGeneral => "general",
         Post::PlatoonLeader => "platoon_leader",
@@ -26,9 +28,13 @@ pub fn post_name(post: Post) -> &'static str {
     }
 }
 
+fn is_a_corps_general(post: &GString) -> bool {
+    crate::by_name(post, &POSTS, post_name) == Post::CorpsGeneral
+}
+
 #[godot_api(secondary)]
 impl WarSession {
-    /// The player's Post: corps_general, general, platoon_leader, squad_leader or soldier.
+    /// The player's Post: army_general, corps_general, general, platoon_leader, squad_leader or soldier.
     #[func]
     fn post(&self) -> GString {
         post_name(self.session.post()).into()
@@ -49,17 +55,27 @@ impl WarSession {
         squad.map_or(-1, count)
     }
 
-    /// Whether the player can become the holder of this Post now: the general, the leader of a platoon or
-    /// of a squad in it, or a soldier of a squad, by the numbers of its company, the platoon and the
-    /// squad.
+    /// Whether the player can become the holder of this Post now: the general of a corps, the general, the
+    /// leader of a platoon or of a squad in it, or a soldier of a squad, by the numbers of its company, the
+    /// platoon and the squad.
     #[func]
     fn can_take(&self, post: GString, platoon: Vector2i, squad: i32) -> bool {
+        if is_a_corps_general(&post) {
+            return self.session.front().where_to_take_a_corps().is_some();
+        }
         self.seat(&post, platoon, squad).is_some()
     }
 
-    /// Becomes them in the same battle, and pauses it.
+    /// Becomes them in the same battle, and pauses it. Whoever becomes a Corps General leads the corps of
+    /// their division, or another one if it has none.
     #[func]
     fn take(&mut self, post: GString, platoon: Vector2i, squad: i32) {
+        if is_a_corps_general(&post) {
+            if let Some(division) = self.session.front().where_to_take_a_corps() {
+                self.session.take_in(division, Seat::CorpsGeneral);
+            }
+            return;
+        }
         if let Some(seat) = self.seat(&post, platoon, squad) {
             self.session.take(seat);
         }
@@ -456,6 +472,7 @@ impl WarSession {
         let (unit, index) = (whole(platoon.x), whole(platoon.y));
         let front = self.session.front();
         let seat = match crate::by_name(post, &POSTS, post_name) {
+            Post::ArmyGeneral => Seat::ArmyGeneral,
             Post::CorpsGeneral => Seat::CorpsGeneral,
             Post::BranchGeneral => Seat::BranchGeneral,
             Post::PlatoonLeader => Seat::Platoon(unit, index),

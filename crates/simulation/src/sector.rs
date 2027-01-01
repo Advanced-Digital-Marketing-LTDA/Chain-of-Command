@@ -4,7 +4,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
-use crate::air::{AirMission, Flak};
+use crate::air::{AirMission, Deeds, Flak};
 use crate::armour::TankCompany;
 use crate::army::Army;
 use crate::automation::Automation;
@@ -82,7 +82,7 @@ const ON_THE_SPOT: f32 = 50.0;
 const TOGETHER: f32 = 500.0;
 /// A company doesn't write again about enemies this close to those it wrote about this recently,
 /// unless there are many more of them.
-const SAME_ENEMIES: f32 = 400.0;
+pub(crate) const SAME_ENEMIES: f32 = 400.0;
 const WROTE_WITHIN: u64 = steps_in(60 * 60);
 const MANY_MORE: usize = 2;
 /// Headquarters already knows of enemies that were reported this recently.
@@ -152,7 +152,7 @@ pub enum SectorCommand {
     Shell(Place),
     /// Asks a coastal fort to fire at a place.
     AskAFort(Place),
-    /// Asks the air force for aircraft over a place.
+    /// Asks the corps for aircraft over a place.
     AskForAircraft(AirMission, Place),
     /// Has whoever is there burn a village.
     Burn(Place),
@@ -629,10 +629,11 @@ impl Sector {
         let served = self.roll.served + usize::from(is_removed);
         let before = self.roll.clone();
         self.roll = (before.clone()).after(self.land, Day::at(self.steps), served);
-        // A corps that forms stands between the division and whoever commanded it until now.
-        let between = self.roll.above.len() - before.above.len();
+        // A corps can come to stand between the division and the army, or go.
         for directive in &mut self.directives {
-            directive.from += between;
+            let who = &before.above[directive.from].leads;
+            let mut above = self.roll.above.iter();
+            directive.from = above.position(|it| it.leads == *who).unwrap_or(0);
         }
         if self.roll.served != before.served {
             self.relations = if is_removed {
@@ -651,9 +652,9 @@ impl Sector {
             before.is_none_or(|before| (&before.name, &before.leads) != (&above.name, &above.leads))
         };
         let above = self.roll.above.iter().enumerate();
-        let new = above.filter(|(number, it)| {
-            let before = number.checked_sub(between).map(|it| &before.above[it]);
-            is_new(it, before)
+        let new = above.filter(|(_, it)| {
+            let mut before = before.above.iter();
+            before.all(|before| is_new(it, Some(before)))
         });
         let new: Vec<usize> = new.map(|(number, _)| number).collect();
         for number in new {
@@ -791,14 +792,12 @@ impl Sector {
     /// The battalions of a regiment. After the last regiment comes the group that covers the main line, however
     /// many it has.
     fn battalions_of(&self, regiment: usize) -> Vec<usize> {
+        let commanded = self.land.companies() / BATTALION;
+        if regiment == self.roll.regiments.len() {
+            return (commanded..self.units.len() / BATTALION).collect();
+        }
         let first = regiment * REGIMENT;
-        let covers = regiment == self.roll.regiments.len();
-        let last = if covers {
-            self.units.len() / BATTALION
-        } else {
-            first + REGIMENT
-        };
-        (first..last).collect()
+        (first..commanded.min(first + REGIMENT)).collect()
     }
 
     pub(crate) fn companies_of(battalion: usize) -> Range<usize> {
@@ -916,6 +915,7 @@ impl Sector {
             self.fieldworks_go_on();
             self.depots_fall();
             self.runs_the_convoys();
+            self.soviets_look_behind_them();
             self.watches_the_weather();
             self.everyone_lives_on_what_they_have();
             self.army.rests(LOOKS_EVERY);
@@ -1002,7 +1002,7 @@ impl Sector {
             let storm = self.happens(Who::General, what, because);
             self.trace.is_because(Thing::Weather, [storm]);
         }
-        if !now.is_multiple_of(DAY) || !land.ground.is_isthmus {
+        if !now.is_multiple_of(DAY) || land.ground.region.is_none() {
             return;
         }
         let (before, after) = (land.ice(now - 1), land.ice(now));
@@ -1800,7 +1800,7 @@ impl Sector {
 
     /// How many of the bunkers around here don't stand. A trench that was dug in the field never had any.
     pub(crate) fn bunkers_lost_at(&self, line: Point) -> usize {
-        if self.land.ground.is_isthmus && Isthmus::get().is_field_trench(line) {
+        if self.land.ground.region.is_some() && Isthmus::get().is_field_trench(line) {
             return BUNKERS.saturating_sub(self.fieldworks.bunkers_built_at(line));
         }
         let near = |(at, _): &&(Point, usize)| at.distance(line) < PART_OF_A_TRENCH;
@@ -2198,17 +2198,25 @@ impl Sector {
     }
 
     /// What one piece of a shelling does to everyone around where it is aimed.
-    pub(crate) fn fall_on_everyone(&mut self, falling: Falling, fires: EventId) {
+    pub(crate) fn fall_on_everyone(&mut self, falling: Falling, fires: EventId) -> Deeds {
+        let mut deeds = Deeds::default();
         let lost = self
             .convoys
             .are_shelled(|at| falling.hits(at), &mut self.random);
+        for ((side, _), ..) in &lost {
+            deeds.to(*side).trucks += 1;
+        }
         self.trucks_are_lost(lost, &[fires]);
-        self.fall_on_the_finns(falling, fires);
-        self.fall_on_the_soviets(falling, fires);
+        let (finns, attackers) = self.fall_on_the_finns(falling, fires);
+        deeds.finns.men = finns;
+        deeds.soviets.men = attackers + self.fall_on_the_soviets(falling, fires);
+        deeds
     }
 
-    /// What one piece of a shelling does to the Finns around where it is aimed.
-    fn fall_on_the_finns(&mut self, falling: Falling, fires: EventId) {
+    /// What one piece of a shelling does to the Finns around where it is aimed, and to whoever fights them. Returns
+    /// how many of each fall.
+    fn fall_on_the_finns(&mut self, falling: Falling, fires: EventId) -> (usize, usize) {
+        let mut attackers = 0;
         let (shells, area) = (falling.shells, falling.area());
         let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
@@ -2227,7 +2235,7 @@ impl Sector {
                 let enemies = platoon.fight.as_ref().map(|fight| fight.group);
                 let enemies = enemies.map(|it| &self.army.groups[it]);
                 if let Some(group) = enemies.filter(|group| within(group.at)) {
-                    platoon.shell_its_enemies(chance(group), &mut self.random);
+                    attackers += platoon.shell_its_enemies(chance(group), &mut self.random);
                     hit.push((number, index));
                 }
             }
@@ -2241,6 +2249,7 @@ impl Sector {
                 self.guns.finns_hit += fallen;
             }
         }
+        let finns = fell.iter().map(|(_, fallen, _)| fallen).sum();
         for (which, fallen, had_the_radio) in fell {
             self.falls(which, fallen);
             self.platoon_fares(which, &[fires]);
@@ -2251,10 +2260,12 @@ impl Sector {
         for which in hit {
             self.trace.is_also_because(Thing::Fight(who(which)), fires);
         }
+        (finns, attackers)
     }
 
-    /// What one piece of a shelling does to the Soviets around where it is aimed.
-    fn fall_on_the_soviets(&mut self, falling: Falling, fires: EventId) {
+    /// What one piece of a shelling does to the Soviets around where it is aimed. Returns how many fall.
+    fn fall_on_the_soviets(&mut self, falling: Falling, fires: EventId) -> usize {
+        let mut all = 0;
         let (shells, area) = (falling.shells, falling.area());
         let within = |at| falling.hits(at);
         let chance = |group: &Group| hit_by_shells(group.footing().shells, shells, area);
@@ -2266,12 +2277,14 @@ impl Sector {
             let (chance, before) = (chance(group), group.men);
             let has_had_enough = group.is_shelled(chance, self.steps, &mut self.random);
             let fallen = before - group.men;
+            all += fallen;
             self.soviets_fall(index, fallen);
             self.group_fares(index, &[fires]);
             if has_had_enough {
                 self.goes_back_or_gives_up(index, &[fires]);
             }
         }
+        all
     }
 
     /// This was the last straw for a group.
@@ -2420,10 +2433,14 @@ impl Sector {
                     }
                 }
                 Side::Soviets => {
-                    for group in self.army.groups.iter_mut().filter(|group| near(group.at)) {
-                        group.morale.takes_a_point(point.is_major);
+                    // Whoever has gone home or is further away has nothing to do with it.
+                    for number in 0..self.army.groups.len() {
+                        let group = &mut self.army.groups[number];
+                        if group.is_there() && near(group.at) {
+                            group.morale.takes_a_point(point.is_major);
+                            self.group_fares(number, &[taken]);
+                        }
                     }
-                    self.groups_fare(&[taken]);
                 }
             }
         }
@@ -3046,6 +3063,11 @@ impl Sector {
         &self.army.groups
     }
 
+    /// What the player has chosen about who acts by themselves.
+    pub fn automation(&self) -> &Automation {
+        &self.automation
+    }
+
     /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {
@@ -3199,6 +3221,21 @@ fn is_cut_off(enemies: impl Iterator<Item = (f32, f32)>) -> bool {
 
 #[cfg(test)]
 impl Sector {
+    /// Every division of the first day before the first step. It is one of two such fronts, because to make one takes
+    /// longer than most tests of whoever commands them.
+    pub(crate) fn on_the_whole_border(seed: u64) -> Vec<Self> {
+        static FRONTS: [std::sync::OnceLock<Vec<Sector>>; 2] =
+            [const { std::sync::OnceLock::new() }; 2];
+        let which = seed % FRONTS.len() as u64;
+        let all = || Land::on_the_first_day().iter().zip(0..);
+        let made = || {
+            all()
+                .map(|(land, it)| Self::at(*land, which ^ it))
+                .collect()
+        };
+        FRONTS[which as usize].get_or_init(made).clone()
+    }
+
     /// Leaves the Finns with nobody, which ends the battle in the next step.
     pub(crate) fn everyone_falls(&mut self) {
         for unit in &mut self.units {
@@ -3231,7 +3268,7 @@ mod tests {
     use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
-    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -3267,12 +3304,13 @@ mod tests {
         fn everyone_gets_off_ice_that_thaws(
             at in on_the_water(), unit in 0..9_usize, index in 0..PLATOONS, tanks in 1..20_usize,
         ) {
-            let land = Land::isthmus()[0];
+            let land = a_land_at(at);
             let mut sector = Sector::at(land, 1);
             let company = sector.is_lent_tanks(tanks, at.into());
             let company = &mut sector.tank_companies[company];
             (company.at, company.way) = (at, vec![at]);
             sector.army.groups = vec![Group::arriving(land, 50, 0, at)];
+            let unit = unit % sector.units.len();
             let its = &mut sector.units[unit];
             its.platoons[index].at = at;
             its.patrols = vec![Patrol::new(land, at, at.into(), 0)];
@@ -3342,6 +3380,70 @@ mod tests {
             let by_its_own = events.iter().any(|it| matches!(it, What::TakesPoint(side, at) if *side == whose && Point::from(*at) == place));
                let by_others = events.iter().any(|it| matches!(it, What::NeighboursTakePoint(side, at) if *side == whose && Point::from(*at) == place));
                prop_assert_eq!((by_its_own, by_others), (is_there(own), is_there(others) && !is_there(own)));
+           }
+
+           #[test]
+           fn only_soviets_who_are_there_are_glad_of_a_point(
+               seed: u64, point: prop::sample::Index, away in 0.0..2.0 * TAKEN_WITHIN, has_gone: bool,
+               (men, fallen) in (2..100_usize).prop_flat_map(|men| (Just(men), 1..men)),
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point::from(point.get(&sector.land.points).place);
+               let mut other = sector.army.groups[0].clone();
+               (other.men, other.at) = (men, place);
+               let mut group = other.clone();
+               group.at.east += away;
+               group.has_left(men - fallen, 0);
+               if has_gone {
+                   group.doing = Doing::Gone;
+               }
+               let felt = group.morale.left();
+               let is_there = !has_gone && group.at.distance(place) <= TAKEN_WITHIN;
+               sector.army.groups = vec![group];
+               sector.beyond.soviets = vec![other];
+               for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+                   platoon.men = 0;
+               }
+               sector.holders.are_known_from(|_| Side::Finns);
+               sector.take_points();
+               prop_assert_eq!(sector.holders.holder_at(place), Side::Soviets);
+               prop_assert_eq!(sector.army.groups[0].morale.left() > felt, is_there);
+           }
+
+           /// A train can be hit where the division knows of no cut. The loss has a cause all the same, and so has the
+           /// loss of the next one.
+           #[test]
+           fn every_lost_train_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]), trains in 1..4_usize,
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32), cut in prop::option::of(Just(crate::Cut::Shells)),
+           ) {
+               let mut sector = Sector::new(seed);
+               let at = Point { east, north };
+               if let Some(by) = cut {
+                   sector.line_is_cut(whose, crate::LineCut { at: at.into(), by, since: 0, mended_at: None });
+               }
+               for _ in 0..trains {
+                   sector.train_is_lost(whose, at, Goods::default(), 0);
+               }
+               let lost = |it: &What| matches!(it, What::TrainIsLost(..));
+               let all: Vec<_> = sector.trace.all().filter(|(_, it)| lost(&it.what)).collect();
+               prop_assert_eq!(all.len(), trains);
+               prop_assert!(all.iter().all(|(_, it)| !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| lost(&it.what)));
+           }
+
+           #[test]
+           fn the_lost_depot_of_another_division_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32),
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point { east, north };
+               prop_assume!(sector.land.points.iter().all(|it| Point::from(it.place) != place));
+               sector.depot_is_lost(whose, place, vec![]);
+               let is_lost = |it: &What| matches!(it, What::DepotIsLost(..));
+               prop_assert!(sector.trace.all().any(|(_, it)| is_lost(&it.what) && !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| is_lost(&it.what)));
            }
 
            #[test]
@@ -3610,8 +3712,8 @@ mod tests {
     proptest! {
         /// Whoever commands from above for the first time is noted, and nobody who has done so before.
         #[test]
-        fn only_those_who_are_new_above_the_general_are_told(division in 0..6_usize, day in 1..105_u64, seed: u64) {
-            let land = Land::isthmus()[division];
+        fn only_those_who_are_new_above_the_general_are_told(division in 0..Land::on_the_first_day().len(), day in 1..105_u64, seed: u64) {
+            let land = Land::on_the_first_day()[division];
             let mut sector = Sector::at(land, seed);
             sector.roll = Roll::on(land, Day(day - 1), 0);
             let before = sector.roll.above.clone();
@@ -4168,6 +4270,22 @@ mod tests {
         assert_eq!(look(&mut sector, 1), []);
     }
 
+    proptest! {
+        /// A company that sees Soviets before another division writes about them for a reason that is known.
+        #[test]
+        fn a_company_has_a_reason_to_write_about_soviets_before_another_division(
+            away in 50.0..300.0_f32, men in 60..500_usize,
+        ) {
+            let mut sector = alone(LINE, from_the_line(0.0, -away), 0);
+            sector.army.groups[0].men = men;
+            sector.beyond.soviets = std::mem::take(&mut sector.army.groups);
+            sector.look_around();
+            let is_about_them = |it: &crate::Happening| matches!(it.what, What::Writes { claim: Claim::Spotted(_), .. });
+            prop_assert!(sector.trace.all().any(|(_, it)| is_about_them(it)));
+            prop_assert!(!crate::unexpected(&sector.trace).any(|(_, it)| is_about_them(it)));
+        }
+    }
+
     #[test]
     fn a_company_knows_its_own_reports_and_what_the_platoon_saw() {
         let mut sector = alone(LINE, from_the_line(0.0, -300.0), 0);
@@ -4424,7 +4542,7 @@ mod tests {
         fn a_general_whom_nobody_above_trusts_is_replaced(
             which in any::<prop::sample::Index>(), seed in 0..9_u64, standing in 0..=100_i32,
         ) {
-            let mut sector = Sector::at(*which.get(Land::isthmus()), seed);
+            let mut sector = Sector::at(*which.get(Land::on_the_first_day()), seed);
             sector.relations.standing = standing;
             sector.end_the_day();
             let verdict = sector.verdict.unwrap();

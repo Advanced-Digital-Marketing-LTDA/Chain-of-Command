@@ -1,8 +1,8 @@
 {
   "notes": [
-    "Aircraft and anti-aircraft guns over the Isthmus. The sources, and everything that was worked out or chosen, are in docs/air.md.",
+    "Aircraft and anti-aircraft guns over the border. The sources, and everything that was worked out or chosen, are in docs/air.md.",
     "The numbers for a day are those for one on which the weather lets everyone fly from dawn to dusk.",
-    "Places are metres east and north on the map of the Isthmus. The airfields lie outside it."
+    "Places are metres east and north on the map of the Isthmus. Most airfields lie outside it."
   ],
   "kinds": {
     "strike": {"aircraft": 3, "bombs": 5, "bomb_kg": 100, "speed": 95, "height": 600, "turns": 0, "radius": 1500},
@@ -10,19 +10,32 @@
     "reconnaissance": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "speed": 80, "height": 600, "turns": 2, "radius": 1500},
     "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000}
   },
-  "finnish_airfield": [33000, 133000],
-  "soviet_airfield": [104000, 4000],
-  "finnish_days": [
-    {"from": "1939-11-30", "aircraft": 114, "strike": 8.0, "reconnaissance": 8.0, "fighters": 42.0},
-    {"from": "1940-01-30", "aircraft": 114, "strike": 8.0, "reconnaissance": 8.0, "fighters": 110.0}
-  ],
+  "finnish_airfields": [[33000, 133000], [123700, 236700], [-97300, 730700]],
+  "soviet_airfields": [[104000, 4000], [309400, 212900], [143500, 574900], [197300, 976700]],
+  "finnish_aircraft": {
+    "strike": {"sorties_a_day": 0.65, "come": [
+      {"from": "1939-11-30", "aircraft": 15},
+      {"from": "1940-01-21", "aircraft": 10},
+      {"from": "1940-02-26", "aircraft": 12}
+    ]},
+    "fighters": {"sorties_a_day": 2.0, "come": [
+      {"from": "1939-11-30", "aircraft": 40},
+      {"from": "1940-01-02", "aircraft": 2},
+      {"from": "1940-02-02", "aircraft": 30},
+      {"from": "1940-02-11", "aircraft": 13},
+      {"from": "1940-02-16", "aircraft": 30}
+    ]},
+    "reconnaissance": {"sorties_a_day": 0.23, "come": [
+      {"from": "1939-11-30", "aircraft": 60}
+    ]}
+  },
   "soviet_days": [
-    {"from": "1939-11-30", "aircraft": 1000, "bombers": 425},
-    {"from": "1940-01-01", "aircraft": 1300, "bombers": 550},
-    {"from": "1940-02-01", "aircraft": 2000, "bombers": 850},
-    {"from": "1940-03-01", "aircraft": 2500, "bombers": 1060}
+    {"from": "1939-11-30", "aircraft": 1000, "bombers": 675},
+    {"from": "1940-01-01", "aircraft": 1300, "bombers": 875},
+    {"from": "1940-02-01", "aircraft": 2000, "bombers": 1350},
+    {"from": "1940-03-01", "aircraft": 2500, "bombers": 1680}
   ],
-  "lost_in_the_war": {"finns": 49, "soviets": 269},
+  "soviets_lost_in_the_war": 269,
   "fighters_for_each_kill": 23,
   "finns_for_each_loss": 122,
   "guns": {

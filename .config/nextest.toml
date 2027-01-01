@@ -2,7 +2,7 @@
 [profile.default]
 fail-fast = { max-fail = 1, terminate = "immediate" }
 
-# The mutation tests use this profile. It leaves out the tests that take more than 5 seconds, so that a
+# The mutation tests use this profile. It leaves out the slow tests that no strict mutant needs, so that a
 # machine has a result within its 5 minutes. Only the tests of the player's surroundings may take longer, because
 # nothing else notices when someone there jumps or vanishes. The checks of every pull request run all tests.
 [profile.mutants]
@@ -184,27 +184,11 @@ not (
     test(=front::tests::nobody_marches_on_over_ice_that_thaws) |
     test(=terrain::tests::whoever_can_go_there_can_come_back) |
     test(=railways::tests::crews_mend_what_they_can_get_to) |
-    test(=corps::tests::lies_come_out) |
-    test(=corps::tests::every_division_writes_every_six_hours) |
-    test(=corps::tests::the_army_looks_only_at_divisions_that_fight) |
-    test(=corps::tests::what_is_asked_decides_who_resists) |
     test(=railways::tests::a_train_stops_before_a_cut) |
-    test(=corps::tests::a_removal_is_heard_by_everyone) |
-    test(=corps::tests::a_division_does_what_its_general_decides) |
-    test(=corps::tests::nobody_else_orders_the_players_divisions) |
-    test(=corps::tests::an_attack_is_judged_by_the_place) |
-    test(=corps::tests::the_army_judges_what_it_has_ordered) |
-    test(=corps::tests::a_desk_is_saved) |
-    test(=corps::tests::trouble_is_news_once) |
-    test(=corps::tests::only_the_last_order_counts) |
-    test(=corps::tests::a_corps_has_its_divisions) |
-    test(=corps::tests::the_army_lends_what_it_can_spare) |
-    test(=corps::tests::a_report_is_about_the_division) |
     test(=railways::tests::men_cut_only_what_the_enemy_has) |
     test(=elsewhere::tests::a_corps_is_led_only_by_its_general) |
     test(=railways::tests::a_cut_road_stops_lorries) |
     test(=railways::tests::a_station_that_is_taken_is_cut_off_and_its_trains_are_lost) |
-    test(=elsewhere::tests::a_corps_fights_on_without_one_of_its_divisions) |
     test(=railways::tests::supplies_come_to_the_closest_station_that_trains_get_to) |
     test(=air::tests::every_request_is_granted_or_refused_for_a_reason) |
     test(=air::tests::the_soviets_fly_by_day_where_there_is_a_war) |
@@ -219,7 +203,108 @@ not (
     test(=gathering::tests::companies_gather_where_they_can_stand) |
     test(=gathering::tests::companies_stay_close_together_where_they_have_room) |
     test(=gathering::tests::nobody_is_sent_onto_water) |
-    test(=gathering::tests::battalions_stay_in_their_order_from_west_to_east)
+    test(=gathering::tests::battalions_stay_in_their_order_from_west_to_east) |
+    test(=air::tests::the_staff_guards_what_is_bombed_and_goes_for_supplies) |
+    test(=air::tests::the_player_decides_for_their_own_corps) |
+    test(=air::tests::every_aircraft_is_there_or_was_lost) |
+    test(=air::tests::a_corps_loses_its_own_aircraft) |
+    test(=air::tests::a_corps_general_sends_their_own_aircraft) |
+    test(=elsewhere::tests::an_army_is_led_only_by_its_general) |
+    test(=elsewhere::tests::an_army_fights_on_without_some_of_its_divisions) |
+    test(=elsewhere::tests::a_player_can_lead_every_corps) |
+    test(=railways::tests::bombs_cut_only_the_tracks_that_they_hit) |
+    test(=long_war::tests::the_main_effort_gets_more_new_men) |
+    test(=automation::tests::the_air_is_automated_apart_from_everyone_else) |
+    test(=air::tests::a_corps_keeps_its_flights_when_divisions_change_places) |
+    test(=air::tests::larger_divisions_never_get_fewer_aircraft) |
+    test(=air::tests::losses_come_before_a_division_changes_its_corps) |
+    test(=armour::tests::deep_snow_hinders_our_tanks_less_than_men) |
+    test(=army::tests::a_better_staff_tells_them_sooner_to_go_back) |
+    test(=army_desk::tests::a_corps_does_what_its_general_decides) |
+    test(=army_desk::tests::a_corps_goes_on_with_its_order) |
+    test(=army_desk::tests::a_division_in_the_reserve_forgets_its_orders) |
+    test(=army_desk::tests::a_place_is_taken_by_whoever_can_best) |
+    test(=army_desk::tests::a_removal_is_heard_by_everyone) |
+    test(=army_desk::tests::a_report_is_about_the_whole_corps) |
+    test(=army_desk::tests::a_wrong_report_of_one_division_goes_on_to_the_army) |
+    test(=army_desk::tests::an_army_has_its_corps) |
+    test(=army_desk::tests::every_corps_writes_every_six_hours) |
+    test(=army_desk::tests::lies_come_out) |
+    test(=army_desk::tests::no_corps_is_ever_empty) |
+    test(=army_desk::tests::the_main_effort_is_with_one_corps) |
+    test(=army_desk::tests::the_supreme_commander_judges_what_they_have_ordered) |
+    test(=army_desk::tests::trouble_is_news_once) |
+    test(=army_desk::tests::what_is_asked_decides_who_resists) |
+    test(=automation::tests::everyone_on_a_level_changes_at_once) |
+    test(=automation::tests::it_is_mixed_only_where_both_are) |
+    test(=automation::tests::the_ai_leads_a_division_unless_the_player_does) |
+    test(=calendar::tests::a_day_later_everyone_still_has_a_place) |
+    test(=calendar::tests::a_division_stays_where_it_was_put) |
+    test(=calendar::tests::every_removal_brings_someone_else) |
+    test(=calendar::tests::nobody_who_has_led_a_division_leads_it_again) |
+    test(=calendar::tests::whoever_comes_last_knows_least) |
+    test(=convoys::rules::soviet_guns_get_shells_unless_the_finns_hold_their_place) |
+    test(=convoys::tests::a_truck_leaves_ice_that_thaws) |
+    test(=corps::tests::a_corps_has_its_divisions) |
+    test(=corps::tests::a_desk_is_saved) |
+    test(=corps::tests::a_division_does_what_its_general_decides) |
+    test(=corps::tests::a_removal_is_heard_by_everyone) |
+    test(=corps::tests::a_report_is_about_the_division) |
+    test(=corps::tests::an_attack_is_judged_by_the_place) |
+    test(=corps::tests::every_division_writes_every_six_hours) |
+    test(=corps::tests::lies_come_out) |
+    test(=corps::tests::nobody_else_orders_the_players_divisions) |
+    test(=corps::tests::only_the_last_order_counts) |
+    test(=corps::tests::the_army_judges_what_it_has_ordered) |
+    test(=corps::tests::the_army_lends_what_it_can_spare) |
+    test(=corps::tests::the_army_looks_only_at_divisions_that_fight) |
+    test(=corps::tests::trouble_is_news_once) |
+    test(=corps::tests::what_is_asked_decides_who_resists) |
+    test(=covering::tests::a_manual_covering_group_stays_until_it_is_sent) |
+    test(=covering::tests::one_order_reaches_everyone_in_a_regiment_or_in_the_covering_group_and_nobody_else) |
+    test(=covering::tests::roads_are_mined_only_before_places_that_the_covering_groups_still_hold) |
+    test(=covering::tests::the_more_enemies_there_are_the_sooner_they_leave) |
+    test(=directives::tests::a_general_obeys_by_holding_the_line_that_they_were_told_to) |
+    test(=directives::tests::an_order_counts_once_it_is_here_and_is_judged_once_there_was_time_for_it) |
+    test(=directives::tests::sending_more_companies_to_a_place_never_disobeys_an_attack) |
+    test(=directives::tests::whoever_ignored_an_order_is_right_if_a_newer_one_says_so) |
+    test(=fieldworks::tests::a_bunker_is_built_only_while_men_work_on_it) |
+    test(=fieldworks::tests::a_trench_is_dug_where_men_stay) |
+    test(=fieldworks::tests::a_village_burns_on_orders_only_if_men_are_there) |
+    test(=fieldworks::tests::men_keep_warm_in_houses_until_they_burn) |
+    test(=fieldworks::tests::shells_burn_only_the_houses_around) |
+    test(=general::tests::a_company_goes_for_the_closest_supplies_of_the_enemy) |
+    test(=general::tests::more_enemies_never_draw_fewer_companies) |
+    test(=high_command::tests::generals_plan_in_the_evening_only) |
+    test(=high_command::tests::generals_who_may_not_plan_write_nothing_and_plan_as_before_later) |
+    test(=high_command::tests::men_who_march_to_another_division_are_never_lost) |
+    test(=isthmus::tests::the_map_tells_paved_roads_from_others) |
+    test(=isthmus::way::tests::no_way_is_slower_than_going_straight) |
+    test(=long_war::tests::a_broken_division_is_relieved_by_one_that_can) |
+    test(=long_war::tests::a_line_is_never_left_empty_for_a_relief) |
+    test(=long_war::tests::divisions_arrive_once_and_not_before_their_day) |
+    test(=long_war::tests::new_men_are_those_who_really_came) |
+    test(=long_war::tests::nobody_arrives_among_the_enemy) |
+    test(=pocket::tests::a_group_is_surrounded_as_long_as_finns_are_on_its_only_road) |
+    test(=pocket::tests::no_truck_drives_around_finns_through_the_woods) |
+    test(=pocket::tests::only_starving_men_who_are_surrounded_give_up) |
+    test(=pocket::tests::whoever_breaks_out_goes_back_to_his_base_with_the_tanks_that_still_drive) |
+    test(=sector::tests::a_general_whom_nobody_above_trusts_is_replaced) |
+    test(=sector::tests::everyone_gets_off_ice_that_thaws) |
+    test(=session::tests::a_war_short_of_time_never_waits_for_the_other_sectors) |
+    test(=sky::tests::a_refusal_before_dawn_ends_with_the_night) |
+    test(=sky::tests::bombers_destroy_what_lies_in_a_depot) |
+    test(=sky::tests::bombs_hit_whoever_is_below) |
+    test(=sky::tests::crews_see_whoever_is_below) |
+    test(=sky::tests::each_kind_can_be_asked_for_once_a_day) |
+    test(=sky::tests::guns_fire_only_at_the_other_side) |
+    test(=sky::tests::requests_are_heard_only_where_aircraft_fly) |
+    test(=sky::tests::the_staff_asks_only_for_aircraft_and_only_if_it_may) |
+    test(=soviets::tests::a_group_only_goes_over_ice_that_bears_all_of_it) |
+    test(=weather::tests::more_snow_hides_more) |
+    test(=whole_front::tests::a_saved_front_goes_on_as_it_was_without_its_history) |
+    test(=whole_front::tests::bombs_cut_railways_when_the_sectors_meet) |
+    test(=whole_front::tests::the_same_seed_gives_the_same_war_on_any_number_of_cores)
 )
 """
 

@@ -136,7 +136,8 @@ fn own_points(land: Land) -> impl Iterator<Item = &'static StrategicPoint> {
 /// Whether losing this point loses the battle or a part of the supplies, or whether it is on the way to
 /// the main line.
 pub(crate) fn matters(land: Land, point: &StrategicPoint) -> bool {
-    point.is_major || point.brings_supplies() || land.is_covered(point)
+    let brings_supplies = point.brings_supplies() && !land.is_far_behind(point);
+    point.is_major || brings_supplies || land.is_covered(point)
 }
 
 /// How much harder than usual the ground in front of this part of the front makes an attack, and the

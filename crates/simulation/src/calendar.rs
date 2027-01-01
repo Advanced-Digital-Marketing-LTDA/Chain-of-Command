@@ -157,6 +157,8 @@ pub struct Fort {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Calendar {
+    /// Who tells the General of the Army what to do.
+    supreme_commander: Commander,
     finnish_posts: BTreeMap<String, Vec<Term>>,
     divisions: BTreeMap<String, Career>,
     invented_officers: Vec<String>,
@@ -185,12 +187,21 @@ pub struct Roll {
     pub(crate) companies: usize,
     /// How many generals the division has had before this one.
     pub(crate) served: usize,
-    /// The corps that the General of the Army has lent the division to.
+    /// Where the General of the Army has put the division themselves.
     #[serde(default)]
-    pub(crate) lent_to: Option<String>,
+    pub(crate) assigned: Option<Assigned>,
     /// Those who had to take over from someone above the division before their time.
     #[serde(default)]
     pub(crate) successors: Vec<Successor>,
+}
+
+/// The General of the Army has put a division somewhere else. That counts until the real war puts it under
+/// others than it did then.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub(crate) struct Assigned {
+    instead_of: Vec<String>,
+    /// Straight under the army without one.
+    corps: Option<String>,
 }
 
 /// Someone who has taken over from a general above the division, until the real one after him comes.
@@ -199,6 +210,8 @@ pub(crate) struct Successor {
     pub leads: String,
     pub instead_of: String,
     pub name: String,
+    /// How many have had to take over from this Post before.
+    pub before: usize,
 }
 
 /// The last of these that counts on this day.
@@ -248,11 +261,14 @@ impl Roll {
     /// Who commands here on this day, after what the generals above have changed themselves.
     pub(crate) fn after(self, land: Land, day: Day, served: usize) -> Self {
         let mut roll = Self::on(land, day, served);
-        if let Some(corps) = &self.lent_to
-            && roll.above.len() == 1
+        if let Some(it) = self
+            .assigned
+            .filter(|it| it.instead_of == roll.chain_of_posts())
         {
-            roll.above.insert(0, Self::who_leads_the_corps(corps, day));
-            roll.lent_to = self.lent_to;
+            let corps = it.corps.iter();
+            let corps = corps.map(|corps| Self::who_really_leads(corps, day));
+            roll.above = corps.chain(roll.above.pop()).collect();
+            roll.assigned = Some(it);
         }
         for it in &self.successors {
             let above = roll.above.iter_mut();
@@ -267,7 +283,57 @@ impl Roll {
         roll
     }
 
-    fn who_leads_the_corps(corps: &str, day: Day) -> Commander {
+    /// The general of the corps that the division is under, if any.
+    pub fn corps(&self) -> Option<&Commander> {
+        let (_, below) = self.above.split_last()?;
+        below.first()
+    }
+
+    /// The general of the army that the division is under.
+    pub fn army(&self) -> Option<&Commander> {
+        self.above.last()
+    }
+
+    /// The same, if someone stands between the corps and the Supreme Commander.
+    pub fn army_general(&self) -> Option<&Commander> {
+        let supreme = Self::supreme_commander();
+        self.army().filter(|it| it.leads != supreme.leads)
+    }
+
+    /// Who tells the General of the Army what to do.
+    pub fn supreme_commander() -> &'static Commander {
+        &Calendar::get().supreme_commander
+    }
+
+    fn chain_of_posts(&self) -> Vec<String> {
+        self.above.iter().map(|it| it.leads.clone()).collect()
+    }
+
+    /// The General of the Army puts the division under this corps, or straight under themselves. It counts from
+    /// when its commands change next.
+    pub(crate) fn is_assigned(&mut self, land: Land, day: Day, corps: Option<String>) {
+        self.assigned = Some(Assigned {
+            instead_of: Self::on(land, day, self.served).chain_of_posts(),
+            corps,
+        });
+    }
+
+    /// Someone unknown takes over from the general of this corps or army.
+    pub(crate) fn someone_else_leads(&mut self, leads: &str, day: Day) {
+        let mut others = self.successors.iter();
+        let before = others.find(|it| it.leads == leads);
+        let before = before.map_or(0, |it| it.before + 1);
+        self.successors.retain(|it| it.leads != leads);
+        self.successors.push(Successor {
+            leads: leads.to_owned(),
+            instead_of: Self::who_really_leads(leads, day).name,
+            name: Self::invented(leads, before),
+            before,
+        });
+    }
+
+    /// Who leads this corps or army on this day, if nobody has been removed.
+    fn who_really_leads(corps: &str, day: Day) -> Commander {
         let posts = &Calendar::get().finnish_posts;
         let first = || {
             let mut all = Land::whole_war()
@@ -280,7 +346,7 @@ impl Roll {
     }
 
     /// Who takes over after so many others when someone above a division is removed.
-    pub(crate) fn invented(leads: &str, served: usize) -> String {
+    fn invented(leads: &str, served: usize) -> String {
         let officers = &Calendar::get().invented_officers;
         let number = served + leads.bytes().map(usize::from).sum::<usize>();
         officers[number % officers.len()].clone()
@@ -308,7 +374,7 @@ impl Roll {
                 soviet_divisions: soviets.divisions.clone(),
                 companies: finns.companies.len(),
                 served,
-                lent_to: None,
+                assigned: None,
                 successors: Vec::new(),
             };
         }
@@ -384,7 +450,7 @@ impl Roll {
             soviet_divisions,
             companies: finns.companies.len(),
             served,
-            lent_to: None,
+            assigned: None,
             successors: Vec::new(),
         }
     }
@@ -441,6 +507,7 @@ impl Roll {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
+    use proptest::sample::Index;
 
     use super::*;
 
@@ -498,12 +565,68 @@ mod tests {
             }
         }
 
+        /// Everyone who is removed is followed by someone else, who stays until the next real general comes.
+        #[test]
+        fn every_removal_brings_someone_else(land in a_land(), day in 0..105_u64, removals in 1..6_usize, later in 0..30_u64) {
+            let day = Day(day);
+            let mut roll = Roll::on(land, day, 0);
+            for place in 0..roll.above.len() {
+                let leads = roll.above[place].leads.clone();
+                let mut names = vec![roll.above[place].name.clone()];
+                let others = roll.above.clone();
+                for _ in 0..removals {
+                    roll.someone_else_leads(&leads, day);
+                    roll = roll.after(land, day, 0);
+                    prop_assert!(!names.contains(&roll.above[place].name));
+                    names.push(roll.above[place].name.clone());
+                }
+                let untouched = (0..others.len()).filter(|it| *it != place);
+                for other in untouched {
+                    prop_assert_eq!(&roll.above[other], &others[other]);
+                }
+                let (then, real) = (roll.clone().after(land, Day(day.0 + later), 0), |day| Roll::who_really_leads(&leads, day).name);
+                if let Some(now) = then.above.iter().find(|it| it.leads == leads) {
+                    let has_come = real(day) != real(Day(day.0 + later));
+                    let expected = if has_come { real(Day(day.0 + later)) } else { names.pop().unwrap() };
+                    prop_assert_eq!(&now.name, &expected);
+                }
+            }
+        }
+
+        /// A division stays where the General of the Army has put it, until the real war puts it somewhere else.
+        #[test]
+        fn a_division_stays_where_it_was_put(land in a_land(), day in 0..105_u64, later in 0..60_u64, to in prop::option::of(any::<Index>())) {
+            let (day, later) = (Day(day), Day(day + later));
+            let mut roll = Roll::on(land, day, 0);
+            let all = Land::whole_war().iter().map(|it| Roll::on(*it, day, 0));
+            let all: Vec<String> = all.filter_map(|it| it.corps().map(|it| it.leads.clone())).collect();
+            let to = to.map(|it| it.get(&all).clone());
+            roll.is_assigned(land, day, to.clone());
+            let now = roll.after(land, day, 0);
+            let leads = |it: Option<&Commander>| it.map(|it| it.leads.clone());
+            prop_assert_eq!(leads(now.corps()), to.clone());
+            let (before, real) = (Roll::on(land, day, 0), Roll::on(land, later, 0));
+            prop_assert_eq!(now.army(), before.army());
+            let then = now.after(land, later, 0);
+            if before.chain_of_posts() == real.chain_of_posts() {
+                prop_assert_eq!(leads(then.corps()), to);
+                prop_assert_eq!(then.army(), real.army());
+            } else {
+                prop_assert_eq!(then.above, real.above);
+            }
+        }
+
         /// Nobody is ever without a general above, and a rename changes no more than names.
         #[test]
         fn a_day_later_everyone_still_has_a_place(land in a_land(), day in 0..200_u64) {
             let (first, now) = (Roll::at_first(land), Roll::on(land, Day(day), 0));
             prop_assert!(now.above.len() >= first.above.len());
-            prop_assert_eq!(&now.above.last().unwrap().leads, &first.above.last().unwrap().leads);
+            // Only the real war puts a division under someone else.
+            let highest = |roll: &Roll| roll.above.last().map(|it| it.leads.clone());
+            let career = Calendar::get().divisions.get(land.division());
+            let orders = career.and_then(|it| last(&it.under, Day(day), |it| it.from));
+            let under = orders.map_or(highest(&first), |it| it.posts.last().cloned());
+            prop_assert_eq!(highest(&now), under);
             prop_assert_eq!(now.regiments.len(), first.regiments.len());
             prop_assert_eq!(now.companies(), first.companies());
             prop_assert_eq!(&now.general.leads, &now.name);

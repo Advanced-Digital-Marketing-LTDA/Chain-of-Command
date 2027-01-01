@@ -6,11 +6,13 @@ extends RefCounted
 const ORDERS := "Orders"
 const REPORTS := "Reports"
 const OVERVIEW := "Overview"
+const AIR := "Air"
 const DOCK_WIDTH := 400.0
 ## How wide text in the dock gets, clear of its scroll bar.
 const TEXT_WIDTH := 356.0
 const BEFORE_ALL_TIMES := -(1 << 62)
 const LINE := 1
+const NEWS_FROM_THE_EDGE := 4.0
 const PROMPT_WIDTH := 620.0
 
 var top := HBoxContainer.new()
@@ -80,6 +82,9 @@ func add_tab(title: String) -> VBoxContainer:
 	opener.toggle_mode = true
 	opener.tooltip_text = "Key N goes through the tabs"
 	opener.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A longer name gets more room, and the number of news beside it stays clear of it.
+	opener.size_flags_stretch_ratio = title.length() + 4.0
+	(opener.get_child(0) as Label).offset_right = -NEWS_FROM_THE_EDGE
 	_openers[title] = opener
 	_tab_buttons.add_child(opener)
 	var scroll := ScrollContainer.new()
@@ -104,8 +109,15 @@ func show_tab(title: String) -> void:
 		count_the_news(title, _news[title])
 
 
+## Some battles have nothing to show in a tab.
+func offer_tab(title: String, is_offered: bool) -> void:
+	_openers[title].visible = is_offered
+	if title == _shown and not is_offered:
+		show_the_next_tab()
+
+
 func show_the_next_tab() -> void:
-	var titles := _tabs.keys()
+	var titles := _tabs.keys().filter(func(title: String) -> bool: return title == _shown or _openers[title].visible)
 	show_tab(titles[(titles.find(_shown) + 1) % titles.size()])
 
 

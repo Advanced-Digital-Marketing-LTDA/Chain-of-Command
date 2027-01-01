@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://first_person.gd" id="9"]
 [ext_resource type="Script" path="res://eye_level.gd" id="10"]
 [ext_resource type="Script" path="res://corps_screen.gd" id="11"]
+[ext_resource type="Script" path="res://army_screen.gd" id="12"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -83,6 +84,11 @@ script = ExtResource("5")
 layer = 0
 visible = false
 script = ExtResource("11")
+
+[node name="ArmyScreen" type="CanvasLayer" parent="."]
+layer = 0
+visible = false
+script = ExtResource("12")
 
 [node name="DayEnd" type="CanvasLayer" parent="."]
 layer = 2

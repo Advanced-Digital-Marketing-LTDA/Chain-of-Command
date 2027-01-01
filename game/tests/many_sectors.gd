@@ -33,7 +33,7 @@ func _start(divisions: Array, title: String) -> void:
 	check(division.soviets.all(func(general: Dictionary) -> bool: return reads(general.name)), "and those who come at it are named")
 	var stands_in_the_main_line: bool = randf() < 0.5 or division.covering_group == ""
 	if division.covering_group:
-		await press_button("In the main line" if stands_in_the_main_line else "Before it, in %s" % division.covering_group)
+		await press_button("In the %s line" % division.line if stands_in_the_main_line else "Before the %s line, in %s" % [division.line, division.covering_group])
 	await press_button(title)
 	var war: WarSession = game.war
 	check(war.post() == POSTS[title] and war.division() == number and war.is_paused(), "a %s starts in the %s" % [title, division.name])
@@ -208,7 +208,8 @@ func _check_the_defenses(divisions: Array) -> void:
 			screen.pick_a_place_for("")
 
 
-## The air force answers every request with a time or a reason, and aircraft that it sends fly over the place.
+## The corps answers every request with a time or a reason, and aircraft that it sends fly over the place. Nobody
+## asks twice a day for what they got.
 func _check_the_air() -> void:
 	var war: WarSession = game.war
 	game.take_post("general")
@@ -216,6 +217,13 @@ func _check_the_air() -> void:
 	var keys: Dictionary[String, Key] = {GeneralScreen.STRIKE: KEY_T, GeneralScreen.FIGHTERS: KEY_V, GeneralScreen.SCOUTS: KEY_L}
 	for mission: String in keys:
 		var place: Vector2i = war.strategic_points().pick_random().at
+		var fleet := func() -> Dictionary: return war.air_support().filter(func(one: Dictionary) -> bool: return one.mission == mission)[0]
+		var before: Dictionary = fleet.call()
+		var button: Button = screen._place_buttons[mission]
+		check(button.text == WarText.aircraft_left(before), "the general sees how many are left")
+		if not before.can_be_asked_for or not WarText.can_set_out(before):
+			check(button.disabled, "there is nothing to ask for")
+			continue
 		var its := func() -> Array: return war.air_answers().filter(func(answer: Dictionary) -> bool: return answer.mission == mission and answer.at == place)
 		await press_key(keys[mission])
 		screen._pick(place)
@@ -230,6 +238,17 @@ func _check_the_air() -> void:
 		await fast_forward_until(func() -> bool: return war.unix_time() >= answer.arrives_at, 60)
 		var there := WarSession.drawn_at(place)
 		check(not war.aircraft("finns", mission == GeneralScreen.STRIKE, there, 2500.0, INF).is_empty(), "aircraft fly over the place when they said")
+		await check_the_sky(screen, screen._air_overview._tab, [war.own_corps()], war.strategic_points())
+		check(not fleet.call().can_be_asked_for and button.disabled, "once a day is enough")
+	# With whoever is in the air now, or nobody.
+	await check_the_sky(screen, screen._air_overview._tab, [war.own_corps()], war.strategic_points())
+	var was_automatic := war.is_air_automatic()
+	var everyone := war.leaders()
+	await press_key(KEY_U)
+	check(war.is_air_automatic() != was_automatic and war.leaders() == everyone, "aircraft are automated alone")
+	await release_key(KEY_U)
+	await press_button(AirDesk.AUTOMATE)
+	check(war.is_air_automatic() == was_automatic, "and not any more")
 
 
 ## Whatever changes about the player's division and those above it is told, and nothing else.

@@ -1,6 +1,6 @@
 # Logistics
 
-Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). The trucks and depots of the pilot are [built](#what-the-pilot-uses), and so are the [trains of the Isthmus](#trains-to-the-front). The rest is a plan. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 27 December 2026 for how [Supply](../CONTEXT.md) works across the [command levels](command-levels.md). The trucks and depots of the pilot are [built](#what-the-pilot-uses), and so are the [trains of the Isthmus](#trains-to-the-front) and the [horse sleds](#horse-sleds). The rest is a plan. Terms are in the [glossary](../CONTEXT.md).
 
 ## Where Supply comes from
 
@@ -70,12 +70,12 @@ Commanders can ask for more than they need, or hide what they have. Fear and Tru
 ## When it is built
 
 - **Pilot, step 12, built on 29 December 2026:** trucks, depots, ammunition, food, fuel, shells and winter equipment, on the Summa map.
-- **Phase 2, step 8:** trains, repair crews and raids, on the Isthmus.
+- **Phase 2, step 8:** trains, repair crews and raids, on the Isthmus, and horse sleds.
 - **With the higher levels:** production, imports and the rest.
 
 ## What the pilot uses
 
-On the whole Isthmus, everything comes [by train](#trains-to-the-front) instead.
+On the whole front, everything comes [by train](#trains-to-the-front) instead.
 
 The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 
@@ -136,11 +136,12 @@ This is how Supply and new men get to the divisions on the Isthmus. Both sides f
 | Cause | How | Repair |
 | --- | --- | --- |
 | Shells | The long Soviet guns reach 15 km behind the front, fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
+| Bombs | Each bomb of either side that lands within 5 m of a track cuts it. Bombs around a depot destroy some of what lies there. | 3 hours |
 | Raiders | Men within 200 m of an enemy track blow it up with a chance of 10% each minute. Patrols and small groups of Soviets cut roads in the same way, and that stops the lorries that go by there. | 8 hours |
 | Whoever leaves a station | They blow up the tracks to it. | 24 hours |
 
 - Trains stop before a cut. They turn back if another way is faster. A train on the very spot, or in a station that is taken, is lost with everything on it.
-- If a station has been cut off for a day, the supplies come to another one.
+- If a station has been cut off for a day, the supplies come to another one. It may be a station of another division within 60 km. If there is none, trucks and sleds live off the depots until the track is mended.
 - Each night, an AI general who raids sends a Patrol to an enemy road or railway within 2.5 km, if his other raids leave a company free.
 
 **Repair crews**
@@ -164,7 +165,43 @@ Every load is counted from the day it comes into the War until it is used or los
 
 **Chosen by Claude**
 
-Andrew hasn't confirmed these yet: what a train carries, its speed, loading and unloading, the number of trains, how much a station holds, every chance, distance and repair time above, and two repair crews for each division.
+Andrew hasn't confirmed these yet: what a train carries, its speed, loading and unloading, the number of trains, how much a station holds, every chance, distance (also the 60 km to a station of another division) and repair time above, and two repair crews for each division.
+
+## Horse sleds
+
+Both sides send columns of horse sleds from the same depots as their trucks, and to the same units. Every load is in the same [books](#trains-to-the-front).
+
+| | Truck | Column of sleds |
+| --- | --- | --- |
+| Carries | 1,500 kg | 1,500 kg, on five sleds with a horse each |
+| Runs on | 1 kg of fuel for each km | 0.9 kg of oats for each km, out of the food at the depot |
+| On a road | 5 m/s | 1.5 m/s |
+| Open ground, woods, swamp, ice | 1.5, 1, 0.7 and 2.5 m/s | 1.2, 0.9, 0.8 and 1.4 m/s |
+| Deep snow beside the roads | Down to 30% of that pace | Down to 75% |
+| Snowstorm | Stands still | Goes on at 60% |
+| Ice that bears it | From 40 cm | From 10 cm, like men |
+| Furthest way to a unit | As far as its fuel lasts | 30 km |
+| Sets out again | At once | After a rest, so that no horse goes more than 30 km a day |
+| Each whole division | 36 on each side | 24 Finnish and 12 Soviet columns |
+| A single Finnish battalion | 4 | 2 columns |
+| Summa on its own | 12 Finnish and 6 Soviet | 8 Finnish and 4 Soviet columns |
+
+- **Who goes:** the Staff loads trucks first, because they are faster. Sleds take what is left, and go to whoever trucks can't reach.
+- **Danger:** enemies and shells stop a column like a truck, and both keep away from the same places. Of the lost ones, a twelfth of what the side began with is replaced each night.
+- **Thaw:** sleds on ice that no longer bears them go ashore and look for another way.
+- **Cut off:** a company is cut off only if neither trucks nor sleds can reach it.
+- **What the player sees:** the Supply Report counts trucks and columns of sleds. The general's map shows each that is on its way with a sign of its own. Around the player, each sled can be seen with its horse and driver.
+
+**Sources**
+
+- All supply columns of a Finnish regiment [were horse-drawn](https://www.geocities.ws/finnmilpge/fmp_div_units39_40.html), with 125 vehicles and 135 horses.
+- A horse at work [got up to 12 pounds of grain a day, and 30 km was the limit of a day](https://en.wikipedia.org/wiki/Horses_in_World_War_II).
+- The smallest sled of the German army [carried 300 kg](https://lonesentry.com/articles/ttt07/sled.html).
+- Ice of 4 inches [carries single horses](https://lonesentry.com/articles/ttt07/ice-crossing.html).
+
+**Chosen by Claude**
+
+Andrew hasn't confirmed these yet: how many columns each side has, five sleds to a column, and every pace above.
 
 ## Numbers from history
 

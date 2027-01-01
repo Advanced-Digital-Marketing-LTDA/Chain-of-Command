@@ -162,7 +162,7 @@ This is built. [Weather and daylight](weather.md) has the rules, the sources and
 
 ### 8. Trains, railheads and raids
 
-Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55. Built without sleds, and described in [trains to the front](logistics.md#trains-to-the-front).
+Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55. Built, and described in [horse sleds](logistics.md#horse-sleds) and [trains to the front](logistics.md#trains-to-the-front).
 
 - What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 4.
 - Repair crews and raids on supply roads work for both sides. [Captured supplies](phase-5.md#captured-supplies) come in phase 5.
@@ -177,7 +177,7 @@ Two Posts with a map and Reports of their own. Tasks: COC-51, COC-50.
 - **Corps General:** gives divisions their areas and objectives and moves reserves. They see Division Generals and nothing below.
 - **Army General:** splits the front between corps and picks the main effort. They see Corps Generals.
 - Their Orders are obeyed, bent, refused and lied about as at every other level.
-- The Corps General comes first, and is built: [The Corps General](corps.md) has the rules. The Army General is built once that is fun.
+- The Corps General comes first, and is built: [The Corps General](corps.md) has the rules. So is the Army General: [The Army General](army.md).
 
 **Done when:** a wrong Report from one division can make the player move the wrong reserve, and an Order from the Army General changes what a single platoon does the next day.
 
@@ -194,6 +194,7 @@ Task: COC-89.
 - **Ladoga Karelia,** where IV Corps fought the 8th Army, and **the north,** where the 9th and 14th Armies attacked.
 - There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles. The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.
 - **Southern Finland from Viipuri to Helsinki,** because the Soviets win by taking Helsinki.
+- [The whole border](border.md) has what is built.
 
 **Done when:** in AI Wars on the whole border the Soviets sometimes take Helsinki and are sometimes held, and a surrounded Soviet division can hold out, break out or surrender.
 

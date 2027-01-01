@@ -13,11 +13,14 @@ func play() -> void:
 	print("Drawn from CORPS_SEED=", war_seed)
 	_screen = game.get_node("CorpsScreen")
 	await _start()
+	await _check_every_corps()
 	await _check_the_tabs()
 	_check_the_news()
 	_check_what_is_known()
+	_check_where_names_go()
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
+	await _check_the_aircraft()
 	await _check_a_request()
 	await _check_a_removal()
 	await _check_the_night()
@@ -28,23 +31,35 @@ func play() -> void:
 
 func _start() -> void:
 	var divisions := WarSession.divisions()
-	var choice: PostChoice = game.get_node("PostChoice")
-	for number in divisions.size():
-		choice.choose_division(number)
-		check(choice._corps.disabled == (divisions[number].above.size() < 2), "only a division under a corps has a Corps General")
+	for division in divisions:
+		if division.above.size() > 1:
+			check(offers("%s General" % division.above[0].leads), "%s can be led from the start" % division.above[0].leads)
 	var under_one := range(divisions.size()).filter(func(number: int) -> bool: return divisions[number].above.size() > 1)
 	var chosen: Dictionary = divisions[under_one.pick_random()]
-	await press_button(chosen.name)
-	await press_button("Corps General")
+	await press_button(divisions.pick_random().name)
+	await press_button("%s General" % chosen.above[0].leads)
 	var war: WarSession = game.war
 	check(war.is_corps_general() and _screen.visible, "the player starts as a Corps General")
-	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that the division is under")
+	check(reads(chosen.above[0].name) and war.corps().name == chosen.above[0].leads, "of the corps that they chose")
 	var its := divisions.filter(func(division: Dictionary) -> bool: return division.above[0].leads == war.corps().name)
 	await press_button("Menu")
 	for button: String in ["Causes", "Soldier"]:
 		check(is_on_screen(button), "%s can be reached" % button)
 	await press_button("Menu")
 	check(war.corps().divisions.size() == its.size() and its.all(func(division: Dictionary) -> bool: return offers(division.name)), "with every division of it and no other")
+
+
+func _check_every_corps() -> void:
+	var war: WarSession = game.war
+	var own: String = war.corps().name
+	var others: Array = war.corps().every_corps.filter(func(one: Dictionary) -> bool: return one.name != own).map(func(one: Dictionary) -> String: return one.name)
+	check(not others.is_empty(), "there is another corps")
+	for corps: String in others + [own]:
+		await press_button(corps)
+		check(war.is_corps_general() and war.corps().name == corps and _screen.visible, "%s can be taken from the map" % corps)
+		check(reads(war.corps().general.name), "with its general")
+		await press_button(corps)
+		check(war.corps().name == corps, "and is kept by another click")
 
 
 func _check_the_tabs() -> void:
@@ -114,16 +129,39 @@ func _check_what_is_known() -> void:
 	check(not reads("Strategic Points. Longest wait"), "nobody tells the truth about the front")
 
 
+## The name of a line goes where the line can be seen and no sign is on it, and a further sign leaves it no more
+## room than before.
+func _check_where_names_go() -> void:
+	var room := Rect2(0.0, 0.0, 1000.0, 600.0)
+	var is_right := true
+	for _time in 200:
+		var course := PackedVector2Array()
+		for _corner in randi_range(2, 6):
+			course.append(Vector2(randf_range(-400.0, 1400.0), randf_range(-300.0, 900.0)))
+		var signs: Array[Rect2] = []
+		var before := INF
+		for _sign in 4:
+			var seen := MapSigns._longest_part_in_sight(course, room, signs)
+			for at in seen:
+				is_right = is_right and room.has_point(at) and not signs.any(func(box: Rect2) -> bool: return box.has_point(at))
+			is_right = is_right and seen.size() <= before
+			before = seen.size()
+			# The next sign is right where the name would go.
+			if seen:
+				signs.append(Rect2(seen[seen.size() / 2] - Vector2(20.0, 10.0), Vector2(40.0, 20.0)))
+	check(is_right, "names of lines stay in sight and clear of signs")
+
+
 func _check_an_order_to_hold() -> void:
 	var war: WarSession = game.war
 	var number := randi_range(0, war.corps().divisions.size() - 1)
 	await press_key(KEY_1 + number as Key)
 	var division: Dictionary = war.corps().divisions[number]
 	check(reads(division.general.name), "its general is named")
-	await press_button(division.lines[0].name.trim_prefix("the ").replace("line", "").capitalize())
-	var last: int = division.lines.size() - 1
+	await press_button(division.lines[0].name)
+	var last := mini(division.lines.size(), Ui.KEYS_IN_A_ROW.size()) - 1
 	await press_key(KEY_H)
-	await press_key(KEY_1 + last as Key)
+	await press_key(Ui.KEYS_IN_A_ROW[last])
 	check(division.lines[last].name in war.corps().divisions[number].told.goal, "the keys give the same Order")
 	check(reads("Your last Order") and reads(WarText.goal(war.corps().divisions[number].told)), "the screen shows what was ordered")
 	await _hears_from(number, ["obeys", "puts_off", "refuses"])
@@ -162,6 +200,99 @@ func _check_orders_on_the_map() -> void:
 	check(not reads(CorpsScreen.PROMPTS["attack"] % divisions[0].name), "Esc cancels")
 
 
+## The corps sends its own aircraft, sees where they are, and answers its divisions.
+func _check_the_aircraft() -> void:
+	var war: WarSession = game.war
+	game.war.set_paused(true)
+	_screen._desk.show_tab(Desk.AIR)
+	await fast_forward_until(func() -> bool: return posmod(war.unix_time(), 86400) in range(10 * 3600, 12 * 3600))
+	war.set_paused(true)
+	await frames(2)
+	var air := war.corps_air()
+	for fleet: Dictionary in air.fleets:
+		check(reads(WarText.AIR_MISSIONS[fleet.mission]) and _screen._air.buttons[fleet.mission].text == WarText.aircraft_left(fleet), "the %s that are left are counted" % fleet.mission)
+		check(_screen._air.buttons[fleet.mission].disabled != WarText.can_set_out(fleet), "only aircraft that can fly are sent")
+	var keys: Dictionary[String, Key] = {"strike": KEY_T, "fighters": KEY_V, "reconnaissance": KEY_L}
+	for mission in keys:
+		if _screen._air.buttons[mission].disabled:
+			continue
+		var point: Dictionary = war.corps().points.pick_random()
+		await press_key(keys[mission])
+		await release_key(keys[mission])
+		check(reads(AirDesk.PROMPTS[mission]), "the player is asked where")
+		_screen.pick(Vector2(point.at))
+		check(war.corps_air().sent.any(func(sent: Dictionary) -> bool: return sent.mission == mission and sent.at == point.at), "aircraft go to the Strategic Point that was picked")
+		await fast_forward_until(func() -> bool: return war.corps_air().sent.is_empty(), 60)
+		war.set_paused(true)
+		await frames(2)
+		air = war.corps_air()
+		var flights: Array = air.flights.filter(func(flight: Dictionary) -> bool: return flight.mission == mission and flight.at == point.at)
+		var order: Dictionary = air.orders.filter(func(one: Dictionary) -> bool: return one.mission == mission and one.at == point.at)[0]
+		check((flights.size() == 1) == (order.refusal == ""), "they set out, or the Staff says why not")
+		check(reads(WarText.air_order(order, war.corps().points)), "the player reads what was decided")
+		for flight: Dictionary in flights:
+			check(reads(WarText.air_mission(flight, war.corps().points)), "the player sees what they do")
+	await _check_the_reports()
+	await _check_an_answer()
+	var was_automatic := war.is_air_automatic()
+	var everyone := war.leaders()
+	await press_button(AirDesk.AUTOMATE)
+	check(war.is_air_automatic() != was_automatic and war.leaders() == everyone, "aircraft are automated alone")
+	await press_key(KEY_U)
+	await release_key(KEY_U)
+	check(war.is_air_automatic() == was_automatic, "and not any more")
+
+
+## Once aircraft are back, the player reads what each of their Air Missions did. The weather can keep all of them
+## on the ground.
+func _check_the_reports() -> void:
+	var war: WarSession = game.war
+	for _report in 20:
+		_check_a_report(_any_report())
+	if war.corps_air().flights.is_empty():
+		return
+	await fast_forward_until(func() -> bool: return not war.corps_air().reports.is_empty())
+	war.set_paused(true)
+	await frames(2)
+	for report: Dictionary in war.corps_air().reports.slice(0, AirReports.NEWEST):
+		check(reads(WarText.air_report_title(report, war.corps().points)) and reads(WarText.air_report(report)), "the player reads what the %s did" % report.mission)
+
+
+## What a mission could have done, with numbers that are all different. One cut is told without a number.
+func _any_report() -> Dictionary:
+	var numbers := range(2, 99)
+	numbers.shuffle()
+	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back()}
+	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back()}
+	var sent: int = randi_range(1, 4)
+	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "told": told}
+
+
+## The player reads every number that the crews know, and none if nobody came back to tell.
+func _check_a_report(report: Dictionary) -> void:
+	var text := WarText.air_report(report)
+	var told: Dictionary = report.told
+	var numbers: Array = [told.men, told.tanks, told.places, told.shot_down]
+	if report.mission == "strike":
+		numbers += told.finns.values() + told.soviets.values()
+	var words := RegEx.create_from_string("\\d+").search_all(text).map(func(found: RegExMatch) -> int: return int(found.get_string()))
+	var reads_all := numbers.all(func(number: float) -> bool: return int(number) in words)
+	check(reads_all if report.came_back else words.is_empty(), "the report of the %s says what is known" % report.mission)
+
+
+## A division that has asked gets what the player says.
+func _check_an_answer() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.corps_air().requests.is_empty())
+	war.set_paused(true)
+	await frames(2)
+	var request: Dictionary = war.corps_air().requests[0]
+	check(reads(WarText.air_request(request, war.corps().points)), "the player reads who wants what")
+	await press_button("Refuse")
+	check(request not in war.corps_air().requests, "and answers once")
+	await fast_forward_until(func() -> bool: return war.corps_air().orders.any(func(order: Dictionary) -> bool: return order.refusal == "corps_refuses" and order.name == request.name and order.mission == request.mission), 60)
+
+
 func _check_a_request() -> void:
 	var war: WarSession = game.war
 	await press_button("Ask the army for a division")
@@ -192,7 +323,7 @@ func _check_the_night() -> void:
 	var war: WarSession = game.war
 	await fast_forward_until(func() -> bool: return not war.corps().order.is_empty())
 	await frames(2)
-	check(reads(WarText.for_the_corps(war.corps().order)), "the Order from the army can be read")
+	check(reads(WarText.with_its_reason(war.corps().order)), "the Order from the army can be read")
 	var day := war.unix_time() / 86400
 	await fast_forward_until(func() -> bool: return war.unix_time() / 86400 > day)
 	check(war.ending() == "" and not game.get_node("DayEnd").visible and war.is_corps_general(), "nobody stops the war at midnight")

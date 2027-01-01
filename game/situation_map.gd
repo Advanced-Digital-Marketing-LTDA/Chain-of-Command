@@ -88,12 +88,13 @@ var _marks: Array[Dictionary] = []
 var _points: Array[Dictionary] = []
 var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
-## Where the trucks of the division are on their way, and the depots that they come from.
+## Where the trucks and the sleds of the division are on their way, and the depots that they come from.
 var _trucks: Array[Vector2i] = []
+var _sleds: Array[Vector2i] = []
 var _depots: Array[Vector2i] = []
 ## Trains, repair crews and cuts, as `WarSession.railway_map()` has them.
 var _railways: Dictionary = {}
-## Pairs of places along the roads that trucks keep off.
+## Pairs of places along the roads that trucks and sleds keep off.
 var _cut_roads: Array[Vector2i] = []
 ## The lines that a division can hold, as `WarSession.lines()` describes them.
 var _lines: Array[Dictionary] = []
@@ -147,7 +148,7 @@ func _init() -> void:
 ## Shows the ground of the war that is drawn now. The walk makes the pictures of the Isthmus.
 func begin(walk: IsthmusWalk) -> void:
 	_ground.begin(walk)
-	_target = _ground.metres() / 2.0
+	_target = _ground.bounds().get_center()
 	queue_redraw()
 
 
@@ -176,7 +177,7 @@ static func company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Shows only the ground this close to a place, in metres.
 func show_only_around(at: Vector2, reach: Vector2) -> void:
-	var corner := (at - reach).clamp(Vector2.ZERO, _ground.metres() - reach * 2.0)
+	var corner := (at - reach).clamp(_ground.bounds().position, _ground.bounds().end - reach * 2.0)
 	_ground.shown = Rect2(corner, reach * 2.0)
 	_target = at
 	queue_redraw()
@@ -199,8 +200,8 @@ func show_tank_guns(places: Array[Vector2i]) -> void:
 
 
 func show_everything() -> void:
-	_ground.shown = Rect2(Vector2.ZERO, _ground.metres())
-	_target = _ground.metres() / 2.0
+	_ground.shown = _ground.bounds()
+	_target = _ground.bounds().get_center()
 	queue_redraw()
 
 
@@ -237,10 +238,11 @@ func show_railways(railways: Dictionary) -> void:
 		queue_redraw()
 
 
-func show_supplies(depots: Array[Vector2i], trucks: Array[Vector2i]) -> void:
-	if depots != _depots or trucks != _trucks:
+func show_supplies(depots: Array[Vector2i], trucks: Array[Vector2i], sleds: Array[Vector2i]) -> void:
+	if depots != _depots or trucks != _trucks or sleds != _sleds:
 		_depots = depots
 		_trucks = trucks
+		_sleds = sleds
 		queue_redraw()
 
 
@@ -296,7 +298,7 @@ func _zoom(by: float, at: Vector2) -> void:
 
 func _press(key: Key) -> void:
 	if key in ARROWS:
-		_target = (_target + ARROWS[key]).clamp(Vector2.ZERO, _ground.metres())
+		_target = (_target + ARROWS[key]).clamp(_ground.bounds().position, _ground.bounds().end)
 		queue_redraw()
 	elif key in [KEY_ENTER, KEY_KP_ENTER]:
 		place_pressed.emit(Vector2i(_target))
@@ -349,8 +351,10 @@ func _draw() -> void:
 		_draw_railways()
 	for truck in _trucks:
 		MapSigns.truck(self, spot(truck))
+	for sled in _sleds:
+		MapSigns.sled(self, spot(sled))
 	if _signs.button_pressed:
-		_written.append(_key())
+		_written.append(key())
 	for point in _points:
 		_draw_point(point)
 	for depot in _depots:
@@ -378,6 +382,8 @@ func _draw() -> void:
 		_draw_own()
 	for point in _points:
 		_name_point(point)
+	for line in _lines:
+		MapSigns.name_along(self, PackedVector2Array(Array(line.course).map(spot)), line.name, _written)
 	if picks_a_place:
 		_draw_target()
 	if _signs.button_pressed:
@@ -388,7 +394,6 @@ func _draw() -> void:
 func _draw_line_to_hold(line: Dictionary) -> void:
 	var course := PackedVector2Array(Array(line.course).map(spot))
 	MapSigns.trench(self, course, 4.0 if line.is_held else 2.5, line.is_held)
-	_write_below(course[course.size() / 2], line.name.trim_prefix("the ").capitalize(), FINNISH)
 
 
 ## Headquarters doesn't know the trenches of the Soviets, but smoke is seen from afar.
@@ -444,37 +449,47 @@ func _draw_air_mission(mission: Dictionary) -> void:
 
 
 ## A flag for whoever held it at the last midnight, with a cross for the Finns and a crossed-out one
-## for the Soviets. Major points stand in a ring.
+## for the Soviets. Major points have a star below it.
 func _draw_point(point: Dictionary) -> void:
 	var at := spot(point.at)
-	var color := FINNISH if point.held_by == "finns" else SOVIET
-	if point.is_major:
-		draw_circle(at, POINT, Color(PAPER, 0.8))
-		draw_arc(at, POINT, 0.0, TAU, 40, color, 3.5, true)
-	# The pole stands right on the place.
-	var flag := Rect2(at + Vector2(0.0, -15.0), Vector2(14.0, 11.0))
-	draw_line(at, flag.position, INK, 2.0)
-	draw_circle(at, 2.5, INK)
-	draw_rect(flag, color)
-	if point.held_by == "finns":
+	_draw_flag(at, point.held_by == "finns", point.is_major)
+	if point.held_by != "finns" and point.has_guns:
+		_draw_box("artillery", _around(at + Vector2(-ENEMY.x / 2.0 - (MapSigns.MAJOR_POINT if point.is_major else 4.0), 2.0), ENEMY), SOVIET)
+
+
+func _draw_flag(at: Vector2, is_finnish: bool, is_major: bool) -> void:
+	if is_major:
+		MapSigns.strategic_point(self, at, is_finnish, true)
+	else:
+		draw_circle(at, 2.5, INK)
+	# The pole stands right on the place, or on the disc of a major point.
+	var foot := at - Vector2(0.0, MapSigns.MAJOR_POINT if is_major else 0.0)
+	var flag := Rect2(foot + Vector2(0.0, -15.0), Vector2(14.0, 11.0))
+	draw_line(foot, flag.position, INK, 2.0)
+	draw_rect(flag, FINNISH if is_finnish else SOVIET)
+	if is_finnish:
 		draw_line(flag.position + Vector2(0.0, 5.5), flag.position + Vector2(14.0, 5.5), PAPER, 2.5)
 		draw_line(flag.position + Vector2(5.0, 0.0), flag.position + Vector2(5.0, 11.0), PAPER, 2.5)
 	else:
 		draw_line(flag.position, flag.end, PAPER, 2.0)
 		draw_line(flag.position + Vector2(14.0, 0.0), flag.position + Vector2(0.0, 11.0), PAPER, 2.0)
-		if point.has_guns:
-			_draw_box("artillery", _around(at + Vector2(-ENEMY.x / 2.0 - 4.0, 2.0), ENEMY), SOVIET)
 
 
-## Unless the ground has its name already.
+## The ground may have its name already. Major points are always called so.
 func _name_point(point: Dictionary) -> void:
-	if _ground.has_name_at(point.at):
+	var words: PackedStringArray = []
+	if not _ground.has_name_at(point.at, point.name):
+		words.append(point.name)
+	if point.is_major:
+		words.append("major point" if words else "Major point")
+	if words.is_empty():
 		return
+	var text := ", ".join(words)
 	var at := spot(point.at)
 	if at.y + POINT + SMALL < size.y:
-		_write_below(at + Vector2(0.0, POINT + SMALL), point.name, INK)
+		_write_below(at + Vector2(0.0, POINT + SMALL), text, INK)
 	else:
-		_write_above(at - Vector2(0.0, POINT), point.name, INK)
+		_write_above(at - Vector2(0.0, POINT), text, INK)
 
 
 func _get_tooltip(at: Vector2) -> String:
@@ -490,6 +505,9 @@ func _get_tooltip(at: Vector2) -> String:
 	for truck in _trucks:
 		if spot(truck).distance_to(at) < NEAR:
 			return "A truck with supplies"
+	for sled in _sleds:
+		if spot(sled).distance_to(at) < NEAR:
+			return "A column of horse sleds with supplies"
 	for waits: bool in [false, true] if _railways else []:
 		for train: Vector2i in _railways.waiting if waits else _railways.trains:
 			if spot(train).distance_to(at) < NEAR:
@@ -499,9 +517,8 @@ func _get_tooltip(at: Vector2) -> String:
 			return "%d anti-aircraft guns of %d mm" % [guns.guns, guns.mm]
 	for point in _points:
 		if spot(point.at).distance_to(at) <= POINT:
-			var kind := "a major Strategic Point" if point.is_major else "a Strategic Point"
 			var holder := "The Finns" if point.held_by == "finns" else "The Soviets"
-			return "%s, %s. %s held it at midnight." % [point.name, kind, holder]
+			return "%s, %s. %s held it at midnight." % [point.name, MapSigns.kind_of_point(point), holder]
 	var near := _mark_near(at)
 	if near < 0:
 		for landmark in _ground.landmarks():
@@ -561,10 +578,13 @@ func _draw_enemies(enemies: Dictionary) -> void:
 		types.append("tanks")
 	# Side by side, with the place in the middle.
 	var apart := ENEMY.x + 5.0
+	if enemies.is_surrounded:
+		MapSigns.surrounded(self, at)
 	for index in types.size():
 		var middle := at + Vector2((index - (types.size() - 1) / 2.0) * apart, 0.0)
 		_draw_box(types[index], _around(middle, ENEMY), SOVIET, left)
-	_write_below(at + Vector2(0.0, ENEMY.y / 2.0 + 15.0), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
+	var below := 40.0 if enemies.is_surrounded else ENEMY.y / 2.0 + 15.0
+	_write_below(at + Vector2(0.0, below), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
 
 
 ## The gun's sign, with a line to its place, because a platoon stands there too.
@@ -617,7 +637,10 @@ func _draw_type(type: String, box: Rect2, color: Color) -> void:
 
 
 ## The corner where the signs are explained.
-func _key() -> Rect2:
+## What the list that explains the signs covers, if it is open.
+func key() -> Rect2:
+	if not _signs.button_pressed:
+		return Rect2()
 	var extent := MapSigns.key_size(_key_lines().size(), _signs.position.y - KEY_GAP * 2.0)
 	return Rect2(Vector2(KEY_GAP, _signs.position.y - extent.y - KEY_GAP), extent)
 
@@ -649,47 +672,49 @@ func _key_lines() -> Array[Dictionary]:
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
 	if _lines:
-		lines.append(MapSigns.line("Line to go back to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
+		lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
 	if _depots:
 		lines.append(MapSigns.line("Supply depot", func(at: Vector2) -> void: MapSigns.depot(self, at)))
 		lines.append(MapSigns.line("Truck", func(at: Vector2) -> void: MapSigns.truck(self, at)))
+		lines.append(MapSigns.line("Horse sleds", func(at: Vector2) -> void: MapSigns.sled(self, at)))
 	if _points:
-		lines.append(MapSigns.line("No trucks here", func(at: Vector2) -> void: _draw_cut_road(at - ASIDE, at + ASIDE)))
+		lines.append_array(MapSigns.lines_of_the_points(func(at: Vector2, is_ours: bool, is_major: bool) -> void:
+			if is_major:
+				MapSigns.strategic_point(self, at, is_ours, true)
+			else:
+				_draw_flag(at + Vector2(0.0, 7.0), is_ours, false)))
+		lines.append(MapSigns.line("No supplies here", func(at: Vector2) -> void: _draw_cut_road(at - ASIDE, at + ASIDE)))
 	if _railways:
 		lines.append(MapSigns.line("Train", func(at: Vector2) -> void: MapSigns.train(self, at, false)))
 		lines.append(MapSigns.line("Train that waits", func(at: Vector2) -> void: MapSigns.train(self, at, true)))
-		lines.append(MapSigns.line("Repair crew", _draw_crew))
+		lines.append(MapSigns.line("Repair crew", func(at: Vector2) -> void: MapSigns.repair_crew(self, at)))
 		lines.append(MapSigns.line("Cut", _draw_cut))
 	if _fieldworks:
 		lines.append(MapSigns.line("Houses on fire", func(at: Vector2) -> void: draw_rect(_around(at, Vector2.ONE * ENEMY.y), FIRE)))
 		lines.append(MapSigns.line("Burnt down", func(at: Vector2) -> void: draw_rect(_around(at, Vector2.ONE * ENEMY.y), BURNT)))
 		lines.append(MapSigns.line("Fort with naval guns", func(at: Vector2) -> void: MapSigns.fort(self, at), 0.7))
-		for mission: String in WarText.AIR_MISSIONS:
-			lines.append(MapSigns.line(WarText.AIR_MISSIONS[mission], func(at: Vector2) -> void: MapSigns.aircraft(self, at - Vector2(3.0, 3.0), mission), 0.7))
+		for flight: Array in Flights.SIGNS:
+			lines.append(Flights.line(self, flight))
 	lines.append(MapSigns.line("Finns", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), FINNISH)))
+	lines.append(MapSigns.line("Surrounded", func(at: Vector2) -> void: MapSigns.surrounded(self, at), 0.45))
 	lines.append(MapSigns.line("Soviets", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), SOVIET)))
 	return lines
 
 
 func _draw_key() -> void:
-	MapSigns.draw_key(self, _key(), _key_lines())
+	MapSigns.draw_key(self, key(), _key_lines())
 
 
-## Crews are rings, and whatever is cut has a cross.
+## Whatever is cut has a cross.
 func _draw_railways() -> void:
 	for train: Vector2i in _railways.trains:
 		MapSigns.train(self, spot(train), false)
 	for train: Vector2i in _railways.waiting:
 		MapSigns.train(self, spot(train), true)
 	for crew: Vector2i in _railways.crews:
-		_draw_crew(spot(crew))
+		MapSigns.repair_crew(self, spot(crew))
 	for cut: Vector2i in _railways.cuts:
 		_draw_cut(spot(cut))
-
-
-func _draw_crew(at: Vector2) -> void:
-	draw_circle(at, 5.5, PAPER)
-	draw_arc(at, 4.0, 0.0, TAU, 16, FINNISH, 2.0, true)
 
 
 func _draw_cut(at: Vector2) -> void:

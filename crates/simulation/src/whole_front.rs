@@ -9,6 +9,7 @@ use std::thread;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::air::AirForce;
+use crate::army_desk::ArmyDesk;
 use crate::border::{Area, Beyond, Prey};
 use crate::corps::Desk;
 use crate::crew::{Crew, Look, Shared};
@@ -22,7 +23,10 @@ use crate::points::Holders;
 use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
-use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory};
+use crate::{
+    AirMission, AirOrder, AirReport, AirRequest, ArmyCommand, Automation, Fleet, General, Land,
+    Roll, Sector, SeededRandom, Side, StrategicPoint, Victory,
+};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -62,6 +66,8 @@ pub struct WholeFront {
     air_force: AirForce,
     /// Of the player, while they are a Corps General.
     pub(crate) desk: Desk,
+    /// Of the player, while they are the General of the Army.
+    pub(crate) army_desk: ArmyDesk,
     crew: Arc<Crew>,
 }
 
@@ -77,6 +83,7 @@ struct Saved {
     railways: Railways,
     air_force: AirForce,
     desk: Desk,
+    army_desk: ArmyDesk,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -128,6 +135,9 @@ impl Quarter {
             let alerts = self.sector.step();
             if self.is_led_by_the_ai() {
                 self.general.acts_on(&alerts, &mut self.sector);
+            } else {
+                self.general
+                    .asks_for_aircraft_alone(&alerts, &mut self.sector);
             }
         }
     }
@@ -172,6 +182,7 @@ impl WholeFront {
             railways: Railways::new(random.next_u64()),
             air_force: AirForce::new(random.next_u64()),
             desk: Desk::new(random.next_u64()),
+            army_desk: ArmyDesk::new(random.next_u64()),
             quarters,
             lands,
         };
@@ -198,6 +209,7 @@ impl WholeFront {
             railways: saved.railways,
             air_force: saved.air_force,
             desk: saved.desk,
+            army_desk: saved.army_desk,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -262,20 +274,41 @@ impl WholeFront {
         self.taken.iter().any(|taken| taken.by == Side::Soviets)
     }
 
-    /// The player leads the corps with this name from now on, or none.
-    pub(crate) fn corps_is_led(&mut self, corps: Option<String>, own: &mut Sector) {
+    /// The player leads the corps or the army with this name from now on, or neither.
+    pub(crate) fn is_led(&mut self, corps: Option<String>, army: Option<String>, own: &mut Sector) {
         let mut own = Some(own);
         let mut quarters = all(&self.quarters);
         let sectors = quarters.iter_mut().map(|quarter| match quarter {
             Some(quarter) => &mut quarter.sector,
             None => own.take().expect("only the player's Sector is missing"),
         });
-        self.desk.is_led(corps, &mut sectors.collect::<Vec<_>>());
+        let mut sectors: Vec<_> = sectors.collect();
+        // Whoever leaves one of them gives its divisions back first.
+        let (desk, high_command) = (&mut self.desk, &mut self.high_command);
+        if army.is_none() {
+            self.army_desk
+                .is_led(None, &mut sectors, high_command, desk);
+        }
+        desk.is_led(corps, &mut sectors);
+        if army.is_some() {
+            self.army_desk
+                .is_led(army, &mut sectors, high_command, desk);
+        }
     }
 
     /// What lies on the desk of the player, while they are a Corps General.
     pub fn desk(&self) -> &Desk {
         &self.desk
+    }
+
+    /// What lies on the desk of the player, while they are the General of the Army.
+    pub fn army_desk(&self) -> &ArmyDesk {
+        &self.army_desk
+    }
+
+    pub(crate) fn command_army(&mut self, command: ArmyCommand, now: u64) {
+        let rolls: Vec<&Roll> = self.rolls.iter().collect();
+        self.army_desk.command(command, &rolls, now);
     }
 
     /// Who has won the War, and how, once it is over everywhere.
@@ -402,13 +435,23 @@ impl WholeFront {
                 self.next_meeting,
                 &mut sectors,
                 &mut self.high_command,
-                plans,
+                plans.as_deref(),
+            );
+            self.army_desk.goes_on(
+                self.next_meeting,
+                &mut sectors,
+                &mut self.high_command,
+                &self.desk,
+                plans.as_deref(),
             );
             self.railways.go_on(self.next_meeting, &mut sectors);
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
-            self.air_force.goes_on(self.next_meeting, &mut sectors);
+            self.air_force
+                .bombs_cut(self.next_meeting, &mut self.railways);
+            self.air_force
+                .goes_on(self.next_meeting, &mut sectors, &mut self.desk);
             self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
@@ -436,6 +479,26 @@ impl WholeFront {
     /// How many aircraft the Finns and the Soviets have lost over the front.
     pub fn aircraft_lost(&self) -> (usize, usize) {
         self.air_force.lost()
+    }
+
+    /// The aircraft of this kind that the corps with this name has.
+    pub fn fleet(&self, corps: &str, mission: AirMission) -> Fleet {
+        self.air_force.fleet(corps, mission, self.next_meeting)
+    }
+
+    /// What the divisions of the player's corps have asked for and have no answer to.
+    pub fn air_requests(&self) -> &[AirRequest] {
+        self.air_force.requests()
+    }
+
+    /// What every corps has decided about aircraft since midnight, the last one at the end.
+    pub fn air_orders(&self) -> &[AirOrder] {
+        self.air_force.orders()
+    }
+
+    /// What came of the Finnish Air Missions that ended in the last day, the last one at the end.
+    pub fn air_reports(&self) -> &[AirReport] {
+        self.air_force.reports()
     }
 
     /// Who held each Strategic Point of this Sector when they last met.
@@ -519,6 +582,7 @@ impl Clone for WholeFront {
             railways: self.railways.clone(),
             air_force: self.air_force.clone(),
             desk: self.desk.clone(),
+            army_desk: self.army_desk.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -543,6 +607,7 @@ impl PartialEq for WholeFront {
             && self.railways == other.railways
             && self.air_force == other.air_force
             && self.desk == other.desk
+            && self.army_desk == other.army_desk
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -560,7 +625,7 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 10)?;
+        let mut save = to.serialize_struct("WholeFront", 11)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
@@ -569,6 +634,7 @@ impl Serialize for WholeFront {
         save.serialize_field("railways", &self.railways)?;
         save.serialize_field("air_force", &self.air_force)?;
         save.serialize_field("desk", &self.desk)?;
+        save.serialize_field("army_desk", &self.army_desk)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);
@@ -664,10 +730,44 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 2, ..Default::default() })]
 
+        /// The Sectors meet after bombs have fallen around a railway, and it is cut where one hit it.
+        #[test]
+        fn bombs_cut_railways_when_the_sectors_meet(seed: u64, minute in 1..60_u64, bombers in 1..9_usize) {
+            let mut front = WholeFront::with(seed, Land::on_the_first_day(), None, Arc::new(Crew::of(4)));
+            // The stations are chosen when they meet for the first time.
+            front.meet(None);
+            let track = change(&front, 0, |sector| sector.convoys.station(Side::Finns).unwrap());
+            let now = crate::day::NOON + minute * MEETS_EVERY;
+            front.next_meeting = now;
+            for number in 0..front.sectors() {
+                change(&front, number, |sector| sector.steps = now);
+            }
+            for _ in 0..bombers {
+                front.air_force.have_just_bombed(Side::Finns, track.into(), now);
+            }
+            let craters = front.air_force.craters(now);
+            let hits = craters.iter().any(|at| {
+                let track = Railways::track_at((*at).into(), crate::air::CUTS_WITHIN - 2.0);
+                track.is_some()
+            });
+            front.meet(None);
+            let sides = [Side::Finns, Side::Soviets];
+            let is_cut = sides.into_iter().any(|it| {
+                front.railways.cuts(it).any(|(_, by)| by == crate::Cut::Bombs)
+            });
+            prop_assert!(!craters.is_empty() && (!hits || is_cut));
+            // Once they have landed, the reports tell of every cut.
+            front.air_force.have_landed(now + HOUR);
+            let told = front.air_reports().iter().filter_map(|it| it.told.as_ref());
+            let told: usize = told.map(|it| it.deeds.finns.cuts + it.deeds.soviets.cuts).sum();
+            let cuts = sides.into_iter().flat_map(|it| front.railways.cuts(it));
+            prop_assert_eq!(told, cuts.filter(|(_, by)| *by == crate::Cut::Bombs).count());
+        }
+
         /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.
         #[test]
         fn whatever_came_is_there_or_was_used_or_lost(seed: u64, hours in 4..8_u64) {
-            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            let mut front = WholeFront::with(seed, Land::on_the_first_day(), None, Arc::new(Crew::of(4)));
             front.go_on(hours * HOUR);
             for side in [Side::Finns, Side::Soviets] {
                 let books = front.books(side);

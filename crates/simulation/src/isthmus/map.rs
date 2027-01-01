@@ -3,8 +3,10 @@
 use crate::country::Country;
 use crate::{Ground, Isthmus, Point, Water};
 
+use super::between::{Cover, cover};
 use super::packed::WIDE_PIXEL;
 use super::piece::{Paint, bytes, shade};
+use super::region::{Extent, REGIONS};
 
 /// What a map shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,7 +27,7 @@ pub struct Inks {
     pub village: Paint,
     /// Each water in the order of `Water::ALL`, open or frozen.
     pub waters: [Paint; Water::ALL.len()],
-    /// Beyond the edge of the map.
+    /// Beyond the edge of the map. Where nobody can go, the land fades into it.
     pub nothing: Paint,
     pub road: Paint,
     pub paved_road: Paint,
@@ -53,6 +55,21 @@ const TEETH_APART: f32 = 9.0;
 const TOOTH: f32 = 5.0;
 const TRENCH: f32 = 2.4;
 
+/// How much of its color the land has where nobody can go.
+const FADED: f32 = 0.5;
+
+impl Inks {
+    /// What a place between the grounds of the war looks like.
+    fn between(&self, at: Point) -> Paint {
+        let ink = match cover(at) {
+            None => return self.nothing,
+            Some(Cover::Land(ground)) => self.covers[cover_number(ground)],
+            Some(Cover::Water(water)) => self.waters[water as usize],
+        };
+        std::array::from_fn(|part| ink[part] * FADED + self.nothing[part] * (1.0 - FADED))
+    }
+}
+
 impl Sheet {
     /// Where the middle of a pixel is on the ground. The rows run from north to south.
     fn at(&self, column: usize, row: usize) -> Point {
@@ -60,6 +77,16 @@ impl Sheet {
             east: self.from.east + (column as f32 + 0.5) * self.metres,
             north: self.from.north + ((self.height - row) as f32 - 0.5) * self.metres,
         }
+    }
+
+    /// Whether any of a region is on it.
+    fn shows(&self, region: Extent) -> bool {
+        let wide = |pixels: usize| pixels as f32 * self.metres;
+        let corner = Point::from(region.corner);
+        corner.east < self.from.east + wide(self.width)
+            && corner.north < self.from.north + wide(self.height)
+            && corner.east + region.wide as f32 > self.from.east
+            && corner.north + region.deep as f32 > self.from.north
     }
 
     /// Where a place on the ground is on it, in pixels from its north-western corner.
@@ -79,10 +106,10 @@ impl Isthmus {
             for column in 0..sheet.width {
                 let at = sheet.at(column, row);
                 picture.extend(if Self::inside(at).distance(at) > 1.0 {
-                    bytes(inks.nothing, 1.0)
+                    bytes(inks.between(at), 1.0)
                 } else {
                     let covers = match self.on_a_map(at, sheet.metres) {
-                        Ground::Ice => inks.waters[Country::get().water_at(at) as usize],
+                        Ground::Ice => inks.waters[Country::water_at(at) as usize],
                         Ground::Village => inks.village,
                         ground => inks.covers[cover_number(ground)],
                     };
@@ -93,25 +120,32 @@ impl Isthmus {
         let mut drawing = Drawing { sheet, picture };
         let road = (ROAD / sheet.metres).clamp(THINNEST, WIDEST);
         // Close to the ground they are as wide as they are.
-        let border = [self.border()];
         let paved = (road * 1.3).max(PAVED);
         let cased = paved + (2.0 * EDGE * road).max(1.0);
-        drawing.draws_all(self.rivers.all(), road, inks.river);
-        drawing.draws_all(self.roads.all(), road, inks.road);
-        drawing.draws_all(self.paved_roads(), cased, inks.dark);
-        drawing.draws_all(self.paved_roads(), paved, inks.paved_road);
         let rail = cased.max(RAILWAY);
-        drawing.draws_all(self.railways.all(), rail, inks.dark);
         let dash = DASH * rail * sheet.metres;
-        for (from, to) in (self.railways.all().iter()).flat_map(|line| dashes(line, dash)) {
-            drawing.draws(from, to, rail * 0.5, inks.light);
-        }
-        drawing.draws_all(&border, 2.0, inks.border);
-        // Nothing may hide them.
-        drawing.draws_all(self.trenches.all(), TRENCH, inks.trench);
         let (apart, long) = (TEETH_APART * sheet.metres, TOOTH * sheet.metres);
-        for (from, to) in (self.trenches.all().iter()).flat_map(|line| teeth(line, apart, long)) {
-            drawing.draws(from, to, TRENCH * 0.8, inks.trench);
+        for (number, extent) in REGIONS.into_iter().enumerate() {
+            if !sheet.shows(extent) {
+                continue;
+            }
+            let region = self.region_of(number);
+            drawing.draws_all(region.rivers.all(), road, inks.river);
+            drawing.draws_all(region.roads.all(), road, inks.road);
+            drawing.draws_all(&region.paved, cased, inks.dark);
+            drawing.draws_all(&region.paved, paved, inks.paved_road);
+            let railways = region.railways.all();
+            drawing.draws_all(railways, rail, inks.dark);
+            for (from, to) in railways.iter().flat_map(|line| dashes(line, dash)) {
+                drawing.draws(from, to, rail * 0.5, inks.light);
+            }
+            drawing.draws_all(&[self.border(number)], 2.0, inks.border);
+            // Nothing may hide them.
+            let trenches = region.trenches.all();
+            drawing.draws_all(trenches, TRENCH, inks.trench);
+            for (from, to) in (trenches.iter()).flat_map(|line| teeth(line, apart, long)) {
+                drawing.draws(from, to, TRENCH * 0.8, inks.trench);
+            }
         }
         drawing.picture
     }
@@ -123,7 +157,7 @@ impl Isthmus {
         } else if outside == 0.0 {
             Self::summa().lies_here(there)
         } else {
-            self.covers.at(at)
+            self.region(at).covers.at(at)
         }
     }
 

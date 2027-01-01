@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 9ed3544028988e5c67133230d9c452d7a2e813395d20f2b57c84d788a7572541 # shrinks to seed = 0, unit = 0, index = 0, men = 39, soviets = 20, is_manual = true
+cc 6d4e46c4244a5e80b77b98d1d2d5c439b719f4c0a6ffe3866fe755c345b40c0d # shrinks to which = Index(0), seed = 0, standing = 0
