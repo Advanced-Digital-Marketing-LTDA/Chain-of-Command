@@ -202,6 +202,8 @@ Task: COC-89.
 
 Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and decides on big retreats. Task: COC-20. Nobody can remove them until the Leader is in the game.
 
+They also mark [objectives](supreme-commander.md#objectives) for all Corps Generals or for chosen ones: attack here, or capture this place by a date, starting on a date.
+
 **Done when:** sending the reserve to one front and not to another decides a War, and the player can follow that decision down to one squad.
 
 ### 13. Balance and playtest
