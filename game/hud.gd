@@ -114,9 +114,8 @@ func has_a_front(there_are: bool) -> void:
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
-	var now := Time.get_datetime_dict_from_unix_time(unix_time)
-	_date.text = "%d %s %d" % [now.day, MONTHS[now.month - 1].left(3), now.year]
-	_time.text = "%02d:%02d" % [now.hour, now.minute]
+	_date.text = WarText.short_date(unix_time)
+	_time.text = WarText.clock(unix_time)
 	_pause.set_pressed_no_signal(paused)
 	for button_speed in _speed_buttons:
 		_speed_buttons[button_speed].set_pressed_no_signal(button_speed == speed and not paused)

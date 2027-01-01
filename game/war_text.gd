@@ -291,6 +291,12 @@ static func date(unix_time: int) -> String:
 	return "%d %s" % [day.day, Hud.MONTHS[day.month - 1]]
 
 
+## The date in the bar at the top, where there is little room.
+static func short_date(unix_time: int) -> String:
+	var day := Time.get_datetime_dict_from_unix_time(unix_time)
+	return "%d %s %d" % [day.day, Hud.MONTHS[day.month - 1].left(3), day.year]
+
+
 ## The midnight that ends the day this time is part of. Midnight itself is the end of a day.
 static func next_midnight(unix_time: int) -> int:
 	return ceili(unix_time / 86400.0) * 86400
