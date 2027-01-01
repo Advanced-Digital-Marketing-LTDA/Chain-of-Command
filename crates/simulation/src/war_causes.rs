@@ -113,7 +113,9 @@ impl War {
             return;
         }
         if let SoldierNews::ToldToFire(metres) = news {
-            let because = self.under_fire();
+            // Those who attack the next platoon can be closer to them than the rest of their group.
+            let mut because = self.under_fire();
+            because.extend(self.trace.why(Thing::InReach));
             self.happens(squad, What::TellsToFireAt(metres), because);
             return;
         }
@@ -697,6 +699,22 @@ mod tests {
     }
 
     proptest! {
+        /// Whoever attacks the platoon or is in reach of it is why a Squad Leader has his men fire.
+        #[test]
+        fn a_squad_is_told_to_fire_because_of_whoever_is_in_reach(
+            seed in 0..64_u64, there in proptest::collection::vec(any::<bool>(), 4), metres in 0..400,
+        ) {
+            let mut war = crate::Front::at_a_post(seed, Post::Soldier).war;
+            let reasons = [Thing::Fight(US), Thing::UnderFire, Thing::Close, Thing::InReach].into_iter().zip(there);
+            let expected: Vec<EventId> = reasons
+                .filter(|(_, is_there)| *is_there)
+                .map(|(thing, _)| cause(&mut war, thing))
+                .collect();
+            war.soldier_has_done(SoldierNews::ToldToFire(metres));
+            let told = war.trace.all().find(|(_, it)| it.what == What::TellsToFireAt(metres));
+            prop_assert_eq!(&told.expect("it is noted").1.causes, &expected);
+        }
+
         /// Only what shook the platoon and the squads whose men run is why they do.
         #[test]
         fn men_run_because_of_what_shook_their_squads(
