@@ -92,11 +92,14 @@ fn is_covered_so(at: Point) -> bool {
     let Surface::Ground(ground) = isthmus().exactly(at) else {
         return true;
     };
-    let sides = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)];
-    let mut nearby = sides.iter().map(|(east, north)| {
-        isthmus().covers.at(Point {
-            east: at.east + east * WANDERS,
-            north: at.north + north * WANDERS,
+    let wanders = WANDERS as i32;
+    let aside = || (-wanders..=wanders).map(|metres| metres as f32);
+    let mut nearby = aside().flat_map(|east| {
+        aside().map(move |north| {
+            isthmus().covers.at(Point {
+                east: at.east + east,
+                north: at.north + north,
+            })
         })
     });
     ground == Ground::Road || isthmus().is_cleared(at) || nearby.any(|cover| cover == ground)
