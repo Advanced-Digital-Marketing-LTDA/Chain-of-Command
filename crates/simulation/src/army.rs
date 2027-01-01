@@ -45,6 +45,9 @@ const SETS_OUT_BY_NIGHT: RangeInclusive<u64> = HOUR..=3 * HOUR;
 const RAIDS: f32 = 0.1;
 const MAIN_TARGET: f32 = 0.7;
 
+/// So many times the men of the first echelon can attack at once under the best leaders.
+const BRINGS_UP: f32 = 2.0;
+
 /// Attacks that have cost this part of their men and taken nothing are called off, for so many days. The
 /// best leaders keep their men going until this much more has fallen. Every further time that they have
 /// taken nothing, they prepare twice as long for the next attack.
@@ -282,6 +285,13 @@ impl Army {
         }
     }
 
+    /// How many they bring up at once. Leaders who are better than average find room for more, and the best
+    /// for twice as many.
+    fn first_echelon(&self) -> usize {
+        let brings = self.leaders.at_best(0.0, BRINGS_UP).max(1.0);
+        (self.land.soviets.first_echelon as f32 * brings) as usize
+    }
+
     /// Whether nobody attacks today.
     pub fn rest(&self) -> bool {
         self.waits
@@ -484,11 +494,7 @@ impl Army {
             .collect();
         free.extend(self.not_needed_where_they_are(&targets));
         let on_the_map: usize = free.iter().map(|index| self.groups[*index].men).sum();
-        let room = self
-            .land
-            .soviets
-            .first_echelon
-            .saturating_sub(self.on_the_map());
+        let room = self.first_echelon().saturating_sub(self.on_the_map());
         let new = room.min(self.men_behind);
         let men = new + on_the_map;
         let is_called_off = self.is_called_off(holders, midnight);
@@ -1146,6 +1152,31 @@ mod tests {
             for told in army.groups.iter().filter_map(|group| group.told) {
                 proptest::prop_assert!(goes_back && held.contains(&told.1));
             }
+        }
+
+        /// Better leaders bring up more men at once, as long as there are any, and nobody less than usual.
+        #[test]
+        fn better_leaders_attack_with_more_men_at_once(
+            division in proptest::sample::select(vec![0usize, 1, 3, 4, 5]), seed: u64,
+            skill in 0.0f32..=1.0, better in 0.0f32..=1.0, behind in 0usize..60_000,
+        ) {
+            let land = Land::isthmus()[division];
+            let brings_up = |skill: f32, behind: usize| {
+                let mut random = SeededRandom::new(seed);
+                let mut army = Army::new(land, &mut random);
+                (army.leaders, army.effort) = (skill.into(), Effort::Main);
+                army.groups.clear();
+                army.men_behind = behind;
+                army.men_came = army.men_came.max(behind);
+                army.plan_the_day(DAY, &Holders::at_first(land), &mut random);
+                (army.on_the_map(), army.men_behind)
+            };
+            let (fewer, more) = (skill.min(better), skill.max(better));
+            let (there, left) = brings_up(fewer, behind);
+            proptest::prop_assert_eq!(there + left, behind);
+            proptest::prop_assert!(brings_up(more, behind).0 >= there);
+            proptest::prop_assert!(there >= brings_up(0.5, behind).0);
+            proptest::prop_assert!(brings_up(1.0, 60_000).0 > brings_up(0.5, 60_000).0);
         }
 
         /// However much it costs, nobody calls it off as long as the Finns hold anything before their main line.
