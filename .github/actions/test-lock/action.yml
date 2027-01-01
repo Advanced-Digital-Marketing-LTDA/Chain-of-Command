@@ -1,0 +1,20 @@
+name: Newest test-lock
+description: Puts the newest test-lock release in the folder test-lock
+runs:
+  using: composite
+  steps:
+    # Looked up on every run, so each new release is used from the next run on.
+    - id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag=$(gh api repos/Advanced-Digital-Marketing-LTDA/test-lock/releases/latest --jq .tag_name)
+        echo "test-lock $tag"
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        repository: Advanced-Digital-Marketing-LTDA/test-lock
+        ref: refs/tags/${{ steps.release.outputs.tag }}
+        path: test-lock
