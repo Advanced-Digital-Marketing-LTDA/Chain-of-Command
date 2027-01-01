@@ -83,8 +83,26 @@ func _check_the_news() -> void:
 			desk.forget_the_news()
 			desk.count_the_news(Desk.REPORTS, randi_range(0, 100))
 		holds = holds and badge.text.is_empty()
+		holds = holds and _counts_a_list_that_forgets(desk, badge)
 		screen.free()
 	check(holds, "the tab counts what came in since the player looked at it, and nothing from before they took over")
+
+
+## Each Report that comes in pushes an older one out.
+func _counts_a_list_that_forgets(desk: Desk, badge: Label) -> bool:
+	desk.forget_the_news()
+	var keeps := randi_range(1, 20)
+	var times := range(keeps)
+	desk.count_the_arrivals(Desk.REPORTS, times)
+	var unread := 0
+	for _time in randi_range(1, 10):
+		var fresh := randi_range(0, keeps)
+		for _report in fresh:
+			times.append(times[-1] + randi_range(1, 500))
+		times = times.slice(-keeps)
+		desk.count_the_arrivals(Desk.REPORTS, times)
+		unread += fresh
+	return badge.text == (str(unread) if unread else "")
 
 
 func _check_what_is_known() -> void:

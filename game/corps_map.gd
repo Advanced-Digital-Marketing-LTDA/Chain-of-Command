@@ -11,8 +11,19 @@ const POINT := 9.0
 const LINE_WIDTH := 5.0
 const TROUBLE := 10.0
 
+## Opens the list that explains the signs.
+var _signs := Ui.button("Signs", queue_redraw, &"")
 var _corps := {}
 var _chosen := -1
+
+
+func _init(walk: IsthmusWalk, number: int) -> void:
+	super(walk, number)
+	_signs.toggle_mode = true
+	_signs.tooltip_text = "What the signs on the map mean"
+	add_child(_signs)
+	_signs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, int(MapSigns.GAP))
+	_signs.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 ## What the corps knows, and the number of the division that Orders go to.
@@ -44,14 +55,29 @@ func _draw() -> void:
 		return
 	for division: Dictionary in _corps.divisions:
 		_draw_lines(division)
+	var points: Array[Vector2] = []
+	points.assign(_corps.points.map(func(point: Dictionary) -> Vector2: return point.at))
+	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
 	_draw_points()
 	for division: Dictionary in _corps.divisions:
 		if division.reports and division.reports[-1].at:
 			_draw_division(division)
 	_draw_scale()
+	if _signs.button_pressed:
+		_draw_key()
 	if _aims:
 		_draw_the_aim()
+
+
+func _draw_key() -> void:
+	var lines := MapSigns.lines_of_the_ground(self)
+	lines.append(MapSigns.line("Line that is held", func(at: Vector2) -> void: draw_line(at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0), FINNISH, LINE_WIDTH)))
+	for color: Color in [FINNISH, SOVIET]:
+		var whose := "Finnish place" if color == FINNISH else "Soviet place"
+		lines.append(MapSigns.line(whose, func(at: Vector2) -> void: _draw_point(at, color)))
+	var extent := MapSigns.key_size(lines.size(), _signs.position.y - MapSigns.GAP * 2.0)
+	MapSigns.draw_key(self, Rect2(Vector2(MapSigns.GAP, _signs.position.y - extent.y - MapSigns.GAP), extent), lines)
 
 
 ## The line that the division wrote of last is a whole one, and those behind it are thin.
@@ -83,9 +109,12 @@ func is_finnish(point: Dictionary) -> bool:
 
 func _draw_points() -> void:
 	for point: Dictionary in _corps.points:
-		var at := spot(Vector2(point.at))
-		draw_circle(at, POINT, PAPER)
-		draw_circle(at, POINT - 2.5, FINNISH if is_finnish(point) else SOVIET)
+		_draw_point(spot(Vector2(point.at)), FINNISH if is_finnish(point) else SOVIET)
+
+
+func _draw_point(at: Vector2, color: Color) -> void:
+	draw_circle(at, POINT, PAPER)
+	draw_circle(at, POINT - 2.5, color)
 
 
 ## The sign of a division is a box with two crosses above it. A red dot with a ! means that its last word was

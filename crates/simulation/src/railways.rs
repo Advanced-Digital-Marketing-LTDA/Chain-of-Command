@@ -160,6 +160,7 @@ struct DrawnLine {
 /// A station, or a place where lorries take the supplies of a division.
 #[derive(Debug)]
 struct Stop {
+    name: String,
     at: Point,
     /// Whose it is, if nobody can take it.
     always: Option<Side>,
@@ -238,8 +239,9 @@ impl Network {
         let mut names: Vec<String> = Vec::new();
         let mut stops: Vec<Stop> = Vec::new();
         for stop in drawn.stops {
-            names.push(stop.name);
+            names.push(stop.name.clone());
             stops.push(Stop {
+                name: stop.name,
                 at: stop.at.into(),
                 always: Some(stop.always),
                 is_depot: stop.is_depot,
@@ -253,6 +255,7 @@ impl Network {
             let point = points.find(|point| point.name == *name);
             names.push(name.clone());
             stops.push(Stop {
+                name: name.clone(),
                 at: point.expect("it is a Strategic Point").place.into(),
                 always: None,
                 is_depot: false,
@@ -1246,6 +1249,15 @@ impl Railways {
         cuts.any(|(cut, _)| cut.is_within(MEANT_WITHIN, at.into()))
     }
 
+    /// The stations that trains stop at, with what they are called.
+    pub fn stations() -> impl Iterator<Item = (&'static str, Point)> {
+        let network = Network::get();
+        let tracks = || network.sections.iter().filter(|it| !it.is_road);
+        let stops = network.stops.iter().enumerate();
+        let on_a_track = stops.filter(move |(stop, _)| tracks().any(|it| it.ends.contains(stop)));
+        on_a_track.map(|(_, stop)| (stop.name.as_str(), stop.at))
+    }
+
     /// Where the trains of a side are, and whether each stands before a cut.
     pub fn trains(&self, side: Side) -> impl Iterator<Item = (Point, bool)> {
         let own = self.trains.iter().filter(move |it| it.side == side);
@@ -1354,6 +1366,15 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// Lorries stop at places without any railway, and no train gets there.
+        #[test]
+        fn a_station_is_where_a_track_ends(stop in 0..Network::get().stops.len()) {
+            let network = Network::get();
+            let has_a_track = network.sections.iter().any(|it| !it.is_road && it.ends.contains(&stop));
+            let at = network.stops[stop].at;
+            prop_assert_eq!(Railways::stations().any(|(_, there)| there == at), has_a_track);
+        }
 
         /// Whoever holds what, supplies come to a station that their side holds and that trains get to. No
         /// other one is much closer.
