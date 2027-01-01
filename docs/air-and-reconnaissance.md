@@ -42,7 +42,7 @@ What reconnaissance finds comes on the map of whoever is told of it, at every le
 
 - **Only what was reported.** An enemy whom nobody has reported isn't on the map, and no map shows the truth. Places and numbers [can be wrong](situation-map.md#the-enemy).
 - **Small Sightings add up to a large sign.** Several Sightings in one area become the sign of a division once they show enough men for one. Until then, the map shows a smaller sign or one of unknown size.
-- **The name is a fact of its own.** The sign says "a division" until someone finds out which one. A corps is shown once at least two of its divisions are known.
+- **The name is a fact of its own.** The sign says "a division" until someone finds out which one. A corps is shown once at least two of its divisions are known, and an army once at least two of its corps are.
 - **A sign covers an area.** A Corps General learns roughly where a division is, and never the exact place of its units, as Andrew decided for the corps.
 - **Each sign tells** who reported it, when, and about how many men. It fades as it gets old. A division moves slower than a company, so its sign lasts longer.
 - **It travels as a Report** up the chain of command, and can be late, wrong, a lie or lost. Whoever sent the aircraft or the men is told first.
@@ -63,7 +63,7 @@ Aircraft, Patrols, platoons in the line, and everything that comes later make th
 Each is a pull request of its own.
 
 1. Sightings from aircraft, Patrols and platoons all go through one list, with who saw it, when, and how sure they are.
-2. Sightings add up to signs of battalions, regiments, divisions and corps.
+2. Sightings add up to signs of every size in the table, from battalions to armies.
 3. Every Post's map shows them, in the look of [the new screens](screens.md).
 4. Close air support, interdiction, combat air patrol and interception can be chosen, by the player and the AI.
 5. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
@@ -77,5 +77,5 @@ Andrew hasn't confirmed these.
 - That "the next phase" is phase 3
 - Who sends which kind
 - Which sizes of enemy each map shows
-- When Sightings become a division or a corps, and that its name has to be found out
+- When Sightings become a division, a corps or an army, and that its name has to be found out
 - Three more kinds that could be added: fighters that escort bombers, attacks on airfields, and dropping Supply to surrounded troops
