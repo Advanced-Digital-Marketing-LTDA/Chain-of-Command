@@ -1,4 +1,4 @@
-//! The rules of the trucks and depots, each on its own.
+//! The rules of the trucks, sleds and depots, each on its own.
 
 use proptest::prelude::*;
 use proptest::sample::{Index, select};
@@ -26,6 +26,10 @@ fn goods() -> impl Strategy<Value = Goods> {
 
 fn side() -> impl Strategy<Value = Side> {
     select(&SIDES[..])
+}
+
+fn transport() -> impl Strategy<Value = Transport> {
+    select(&Transport::ALL[..])
 }
 
 /// The pilot's sector, or any part of the Isthmus.
@@ -140,20 +144,22 @@ proptest! {
     #[test]
     fn the_depots_start_with_enough_for_a_day(land in land(), side in side()) {
         let sector = Sector::at(land, 1);
-        let (men, tanks, trucks, shells) = match side {
+        let (men, tanks, [trucks, sleds], shells) = match side {
             Side::Finns => {
-                let men = land.finns.companies.len() * PLATOONS * PLATOON;
-                (men, 0, land.finns.trucks, land.finns.shells_a_day as f32)
+                let (it, men) = (&land.finns, land.finns.companies.len() * PLATOONS * PLATOON);
+                (men, 0, [it.trucks, it.sleds], it.shells_a_day as f32)
             }
             Side::Soviets => {
                 let it = &land.soviets;
-                (it.men_to_feed, it.tanks_to_fuel, it.trucks, it.shells_a_day)
+                (it.men_to_feed, it.tanks_to_fuel, [it.trucks, it.sleds], it.shells_a_day)
             }
         };
         let day = a_day_for(land, side);
         prop_assert!(is_about(day[Good::Shells], shells * A_SHELL_WEIGHS));
         let mut needs = Goods::for_a_day(men, tanks, FIRE_RATIONS_A_DAY);
         needs[Good::Fuel] += trucks as f32 * FUEL_FOR_A_TRUCK;
+        // Oats for as far as the horses can go.
+        needs[Good::Food] += sleds as f32 * HORSES_GO / 1_000.0 * EATS_A_KM;
         prop_assert!(are_about(day.beyond(Goods::of(Good::Shells, f32::MAX)), needs));
 
         let depots: Vec<&Depot> = sector.convoys.depots.iter().filter(|it| it.side == side).collect();
@@ -164,12 +170,15 @@ proptest! {
         prop_assert!(are_about(in_the_depots(&sector, side), needs));
         prop_assert!(depots.iter().all(|it| it.goods == depots[0].goods && it.men == 0));
         let all = trucks_of(&sector, side);
-        prop_assert_eq!(all.len(), trucks);
-        for depot in &depots {
-            let there = all.iter().filter(|it| it.at == depot.at && sector.convoys.depots[it.depot] == **depot);
-            prop_assert!(there.clone().all(|it| it.doing == Doing::Waiting));
-            let share = trucks / depots.len()..=trucks.div_ceil(depots.len());
-            prop_assert!(share.contains(&there.count()));
+        prop_assert_eq!(all.len(), trucks + sleds);
+        for (by, number) in [(Transport::Truck, trucks), (Transport::Sleds, sleds)] {
+            for depot in &depots {
+                let there = all.iter().filter(|it| it.by == by && it.at == depot.at);
+                let there = there.filter(|it| sector.convoys.depots[it.depot] == **depot);
+                prop_assert!(there.clone().all(|it| it.doing == Doing::Waiting));
+                let share = number / depots.len()..=number.div_ceil(depots.len());
+                prop_assert!(share.contains(&there.count()));
+            }
         }
     }
 
@@ -286,7 +295,7 @@ proptest! {
     #[test]
     fn whoever_takes_a_depot_destroys_what_is_there(
         land in land(), taken in prop::collection::vec(any::<bool>(), 1..12), men in 0..50_usize,
-        trucks in prop::collection::vec((any::<Index>(), 0..5_u8, 0..=8_u8, any::<bool>()), 0..12),
+        trucks in prop::collection::vec((any::<Index>(), 0..5_u8, 0..=8_u8, any::<bool>(), transport()), 0..12),
         is_empty: bool,
     ) {
         let mut sector = quiet(land, 1);
@@ -296,7 +305,7 @@ proptest! {
             if is_empty { depot.goods = Goods::default(); }
         }
         sector.convoys.trucks.clear();
-        for (which, doing, away, is_theirs) in trucks {
+        for (which, doing, away, is_theirs, by) in trucks {
             let depot = which.index(sector.convoys.depots.len());
             let it = sector.convoys.depots[depot];
             let side = if is_theirs { SIDES[1 - number(it.side)] } else { it.side };
@@ -305,7 +314,7 @@ proptest! {
             let doing = [
                 Doing::Waiting, Doing::Loading(9), Doing::Driving, Doing::Unloading(9), Doing::Returning,
             ][usize::from(doing)];
-            sector.convoys.trucks.push(Truck { doing, ..Truck::waiting(depot, side, at) });
+            sector.convoys.trucks.push(Truck { doing, ..Truck::waiting(by, depot, side, at) });
         }
         let before = sector.convoys.clone();
         let lost: Vec<Depot> = before.depots.iter().copied()
@@ -405,22 +414,25 @@ proptest! {
                     prop_assert!(weight(truck.goods, truck.men) >= 1.0);
                     prop_assert!(!truck.way.is_empty() && truck.way[0].distance(truck.there) <= UNLOADS_WITHIN);
                     gone += truck.goods;
-                    // It burns fuel for the way there and back.
+                    // It uses fuel or oats for the way there and back.
                     let way = truck.way.iter().rev().fold((0.0, was.at), |(all, at), to| (all + at.distance(*to), *to));
-                    gone[Good::Fuel] += burns_for(way.0);
+                    gone += truck.by.uses(way.0);
+                    prop_assert!(truck.by == Transport::Truck || way.0 <= HORSES_GO);
                     // It is missed only after it could have been there and back.
                     prop_assert!(truck.arrives_at > sector.steps + LOADS_FOR);
                     prop_assert!(truck.due_back - sector.steps > 2 * (truck.arrives_at - sector.steps));
                     let happened = sector.trace.get(truck.event.unwrap());
-                    let loaded = What::TruckIsLoaded { side, to: truck.is_for(), men: truck.men };
+                    let loaded = What::TruckIsLoaded { side, by: truck.by, to: truck.is_for(), men: truck.men };
                     prop_assert!(happened.what == loaded, "{:?}", happened);
                 }
                 prop_assert!(are_about(was.goods.beyond(is.goods), gone));
                 prop_assert!(Good::ALL.into_iter().all(|good| is.goods[good] >= -0.1));
                 prop_assert_eq!(was.men - is.men, left.iter().map(|it| it.men).sum::<usize>());
-                let loading = after.trucks.iter()
-                    .filter(|it| it.depot == index && matches!(it.doing, Doing::Loading(_)));
-                prop_assert!(loading.count() <= LOADED_AT_A_TIME);
+                for by in Transport::ALL {
+                    let loading = after.trucks.iter().filter(|it| (it.depot, it.by) == (index, by));
+                    let loading = loading.filter(|it| matches!(it.doing, Doing::Loading(_)));
+                    prop_assert!(loading.count() <= LOADED_AT_A_TIME);
+                }
             }
             // Those loaded so far drive off, and there is room for more.
             for truck in &mut sector.convoys.trucks {

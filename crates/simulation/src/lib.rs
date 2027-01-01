@@ -108,7 +108,7 @@ pub use battlefield::{Battlefield, Tree};
 pub use bullet::{Into, Landing};
 pub use calendar::{Fort, Roll};
 pub use clock::{Clock, Speed};
-pub use convoys::{SupplyReport, Truck};
+pub use convoys::{SupplyReport, Transport, Truck};
 pub use corps::{
     ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromTheArmy, Response, Subordinate,
     Told, Word,

@@ -137,7 +137,7 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 	"none_left": "all of them have flown as often as they can today",
 	"others_first": "the last ones today are kept for generals with a higher Standing",
 }
-## Whatever trucks carry.
+## Whatever trucks and sleds carry.
 const GOODS: Dictionary[String, String] = {
 	"ammunition": "ammunition",
 	"food": "food",
@@ -414,16 +414,16 @@ const CUT_BY: Dictionary[String, String] = {
 
 ## The newest Supply Report, one fact a line.
 static func supply_report(report: Dictionary) -> String:
-	var lines: PackedStringArray = ["Brought by our trucks: %s." % _load(report.came, report.men_came)]
+	var lines: PackedStringArray = ["Brought by our trucks and horse sleds: %s." % _load(report.came, report.men_came)]
 	if is_the_isthmus:
 		lines.append_array(_railway(report.rail))
-	if report.trucks_lost:
-		lines.append("Lost on the way: %s, with %s." % [_trucks(report.trucks_lost), _load(report.lost, report.men_lost)])
-	lines.append("At the depots: %s. We have %s." % [_load(report.depots, report.men_waiting), _trucks(report.trucks)])
+	if report.trucks_lost or report.sleds_lost:
+		lines.append("Lost on the way: %s, with %s." % [_trucks_and_sleds(report.trucks_lost, report.sleds_lost), _load(report.lost, report.men_lost)])
+	lines.append("At the depots: %s. We have %s." % [_load(report.depots, report.men_waiting), _trucks_and_sleds(report.trucks, report.sleds)])
 	for unit: int in report.short:
 		lines.append("The %s runs short of %s." % [units[unit], goods(report.short[unit])])
 	for unit: int in report.cut_off:
-		lines.append("No truck can reach the %s." % units[unit])
+		lines.append("Neither trucks nor sleds can reach the %s." % units[unit])
 	for number: int in report.cut_roads:
 		lines.append("No way through on %s." % road(number))
 	for number: int in report.full_roads:
@@ -469,8 +469,13 @@ static func _load(kg: Dictionary, its_men: int) -> String:
 	return _in_a_row(parts) if parts else "nothing"
 
 
-static func _trucks(number: int) -> String:
-	return "%d %s" % [number, "truck" if number == 1 else "trucks"]
+static func _trucks_and_sleds(trucks: int, sleds: int) -> String:
+	var parts: PackedStringArray = []
+	if trucks or not sleds:
+		parts.append("%d %s" % [trucks, "truck" if trucks == 1 else "trucks"])
+	if sleds:
+		parts.append("%d %s of horse sleds" % [sleds, "column" if sleds == 1 else "columns"])
+	return _in_a_row(parts)
 
 
 static func _in_a_row(words: PackedStringArray) -> String:
@@ -584,7 +589,7 @@ static func weather(now: Dictionary) -> String:
 	if now.visibility < CLEAR:
 		text += " You see no further than %d m through the air." % snappedi(now.visibility, 10)
 	if now.is_a_storm:
-		text += " Nobody starts an attack, and trucks wait until the storm is over."
+		text += " Nobody starts an attack, and trucks wait until the storm is over. Horse sleds go on."
 	return text
 
 

@@ -1,9 +1,9 @@
-//! What the trucks carry, who gets it first and what is left.
+//! What the trucks and sleds carry, who gets it first and what is left.
 
 use godot::prelude::*;
 use simulation::{
     Cut, Good, Goods, Place, Point, Priority, RailNews, Railways, Sector, SectorCommand, Side,
-    Site, UnitBattle, WholeFront,
+    Site, Transport, UnitBattle, WholeFront,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -12,13 +12,29 @@ use crate::{WarSession, buffer, by_name, count, side_name, whole};
 
 /// A truck further than this from where one was a moment ago is another one.
 const SAME_WITHIN: f32 = 150.0;
+/// How many sleds go in a column, and how far each is behind the one before it, in metres.
+const SLEDS: usize = 5;
+const SLEDS_APART: f32 = 8.0;
 
-/// A truck as it is drawn.
+/// A truck as it is drawn, or the first sled of a column.
 #[derive(Clone, Copy)]
 struct Drawn {
     side: Side,
+    by: Transport,
     at: Point,
     faces: f32,
+}
+
+impl Drawn {
+    /// Where the sled is that comes so many after the first one of its column.
+    fn behind(self, sleds: usize) -> Self {
+        let back = sleds as f32 * SLEDS_APART;
+        let at = Point {
+            east: self.at.east - back * self.faces.sin(),
+            north: self.at.north - back * self.faces.cos(),
+        };
+        Self { at, ..self }
+    }
 }
 
 /// The sector moves the trucks every few seconds. Until it does again, they are drawn on their way from
@@ -41,6 +57,7 @@ impl Trucks {
             let (at, to) = (truck.at(), truck.goes_to());
             Drawn {
                 side: truck.side(),
+                by: truck.by(),
                 at,
                 faces: to.map_or(0.0, |to| Site::bearing(at, to)),
             }
@@ -49,13 +66,16 @@ impl Trucks {
     }
 
     /// Everyone of a side where they are now. `part` is how much of the time until the next move is over.
-    fn now(&self, side: Side, part: f32) -> impl Iterator<Item = Drawn> {
+    fn now(&self, side: Side, by: Transport, part: f32) -> impl Iterator<Item = Drawn> {
         self.are
             .iter()
-            .filter(move |it| it.side == side)
+            .filter(move |it| (it.side, it.by) == (side, by))
             .map(move |now| {
                 let away = |was: &&Drawn| was.at.distance(now.at);
-                let were = self.were.iter().filter(|was| was.side == side);
+                let were = self
+                    .were
+                    .iter()
+                    .filter(|was| (was.side, was.by) == (side, by));
                 let was = were.min_by(|a, b| away(a).total_cmp(&away(b)));
                 let from = was
                     .filter(|was| away(was) < SAME_WITHIN)
@@ -216,7 +236,9 @@ impl WarSession {
             "lost" => &weights(report.lost),
             "men_lost" => count(report.men_lost),
             "trucks_lost" => count(report.trucks_lost),
+            "sleds_lost" => count(report.sleds_lost),
             "trucks" => count(report.trucks),
+            "sleds" => count(report.sleds),
             "depots" => &weights(report.depots),
             "men_waiting" => count(report.men_waiting),
             "short" => &short,
@@ -265,12 +287,32 @@ impl WarSession {
     /// The trucks of one side within so many metres of a drawn x and z, as the buffer of a MultiMesh.
     #[func]
     fn trucks(&self, side: GString, around: Vector2, within: f32) -> PackedFloat32Array {
-        let side = by_name(&side, &[Side::Finns, Side::Soviets], side_name);
+        let near = self.transports(&side, Transport::Truck, around, within);
+        buffer(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))))
+    }
+
+    /// The same for its sleds, each with its horse.
+    #[func]
+    fn sleds(&self, side: GString, around: Vector2, within: f32) -> PackedFloat32Array {
+        let near = self.transports(&side, Transport::Sleds, around, within);
+        let all = near.flat_map(|first| (0..SLEDS).map(move |sled| first.behind(sled)));
+        buffer(all.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))))
+    }
+}
+
+impl WarSession {
+    fn transports(
+        &self,
+        side: &GString,
+        by: Transport,
+        around: Vector2,
+        within: f32,
+    ) -> impl Iterator<Item = Drawn> {
+        let side = by_name(side, &[Side::Finns, Side::Soviets], side_name);
         let around = point_under(around.x, around.y);
         let steps = self.session.sector().steps() % UnitBattle::PIECE;
         let part = (steps as f32 + self.session.part_of_step()) / UnitBattle::PIECE as f32;
-        let near = self.trucks.now(side, part);
-        let near = near.filter(|it| it.at.distance(around) <= within);
-        buffer(near.map(|it| Transform3D::new(facing(it.faces), drawn(it.at, 0.0))))
+        let near = self.trucks.now(side, by, part);
+        near.filter(move |it| it.at.distance(around) <= within)
     }
 }

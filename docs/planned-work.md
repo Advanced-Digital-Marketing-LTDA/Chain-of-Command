@@ -22,6 +22,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | Step 6: [the long war](long-war.md) and [winning it](winning.md) | COC-17, COC-102, COC-103 |
 | [Step 7:](weather.md) weather, daylight and ice | COC-64 |
 | [Step 8:](winter-war-plan.md#8-trains-railheads-and-raids) trains, railheads, repair crews and raids | COC-53, COC-55 |
+| [Step 8:](logistics.md#horse-sleds) horse sleds, which cross snow and frozen lakes | COC-107 |
 | [Step 9:](corps.md) the Corps General | COC-51 |
 | [Step 10:](air.md) Air Missions, aerial reconnaissance and anti-aircraft guns | COC-63, COC-39, COC-71 |
 | [New screens](screens.md) for every command level | COC-116 |
@@ -30,7 +31,6 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 
 | What | Task |
 | --- | --- |
-| [Step 8:](logistics.md#moving-it) horse sleds, which cross snow and frozen lakes | COC-107 |
 | [Step 9:](winter-war-plan.md#9-corps-general-and-army-general) the Army General, who splits the front between corps and picks the main effort | COC-50 |
 | [Step 9:](logistics.md#what-each-level-decides) Army and Corps Generals choose supply routes and depots | COC-108 |
 | [Step 11:](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) Ladoga Karelia, the north, and southern Finland as far as Helsinki | COC-89 |

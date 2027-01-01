@@ -36,6 +36,9 @@ const SOVIET_LEADERS: f32 = 0.2;
 const FINNISH_SHELLS_A_DAY: usize = 1_200;
 const FINNISH_TRUCKS: usize = 36;
 const SOVIET_TRUCKS: usize = 36;
+/// Columns of horse sleds. The Soviets came with few of them.
+const FINNISH_SLEDS: usize = 24;
+const SOVIET_SLEDS: usize = 12;
 
 #[derive(Debug, Deserialize)]
 struct War {
@@ -356,6 +359,7 @@ impl Division {
             leaders_skill: FINNISH_LEADERS.into(),
             shells_a_day: FINNISH_SHELLS_A_DAY,
             trucks: FINNISH_TRUCKS,
+            sleds: FINNISH_SLEDS,
         };
         // The line that a division begins in goes by the division's own name.
         let name = if stand.line == self.begins_in {
@@ -410,6 +414,7 @@ impl Attackers {
             men_to_feed: (first_echelon as f32 * FED_FOR_EACH) as usize,
             tanks_to_fuel: self.tanks,
             trucks: if self.men > 0 { SOVIET_TRUCKS } else { 0 },
+            sleds: if self.men > 0 { SOVIET_SLEDS } else { 0 },
             gives_up_below: 0,
             groups_at_each_major_point: 0,
             more_tanks_the_first_night: 0.0,

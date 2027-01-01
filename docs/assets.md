@@ -18,6 +18,7 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 | `t28_hull.glb`, `t28_hull_wreck.glb`, `t28_turret.glb`, `t28_turret_wreck.glb` | T-28 tank, and its wreck | `art/models.py` | CC0 |
 | `truck_white.glb` | Finnish truck | `art/models.py` | CC0 |
 | `truck_green.glb` | Soviet truck | `art/models.py` | CC0 |
+| `sled_finnish.glb`, `sled_soviet.glb` | Horse sled with its driver | `art/models.py` | CC0 |
 | `bomber_finnish.glb`, `bomber_soviet.glb` | Bomber with two engines | `art/models.py` | CC0 |
 | `fighter_finnish.glb` | Finnish fighter, and the aircraft for reconnaissance | `art/models.py` | CC0 |
 | `bomb.glb` | Bomb | `art/models.py` | CC0 |

@@ -1,6 +1,6 @@
 //! What the sector writes into its trace. None of this changes anything in the battle.
 
-use crate::convoys::LostTruck;
+use crate::convoys::{LostTruck, Transport};
 use crate::day::DAY;
 use crate::morale::Morale;
 use crate::platoon::Platoon;
@@ -1040,12 +1040,12 @@ impl Sector {
 
 /// What happens around supplies and heavy weapons.
 impl Sector {
-    /// These trucks are lost, and whoever they were for goes without.
+    /// These trucks and sleds are lost, and whoever they were for goes without.
     pub(crate) fn trucks_are_lost(&mut self, lost: Vec<LostTruck>, because: &[EventId]) {
-        for (side, to, event) in lost {
+        for ((side, by), to, event) in lost {
             let staff = Self::staff_of(side);
             let because = because.iter().copied().chain(event);
-            let id = self.happens(staff, What::TruckIsLost(side), because);
+            let id = self.happens(staff, What::TruckIsLost(side, by), because);
             if let Some(to) = to {
                 self.trace.is_also_because(Thing::Goods(to), id);
             }
@@ -1125,8 +1125,13 @@ impl Sector {
         }
     }
 
-    /// The Staff sends a truck, because of what it knows and what it has.
-    pub(crate) fn truck_is_loaded(&mut self, side: Side, to: Option<Who>, men: usize) -> EventId {
+    /// The Staff sends a truck or sleds, because of what it knows and what it has.
+    pub(crate) fn truck_is_loaded(
+        &mut self,
+        (side, by): (Side, Transport),
+        to: Option<Who>,
+        men: usize,
+    ) -> EventId {
         let mut why = match to {
             Some(Who::Company(unit)) => vec![
                 Thing::Told(Who::Company(unit)),
@@ -1141,7 +1146,7 @@ impl Sector {
             why.extend((0..Good::ALL.len()).map(|good| Thing::Lacks(to, good)));
         }
         let because = self.trace.why_all(why);
-        let what = What::TruckIsLoaded { side, to, men };
+        let what = What::TruckIsLoaded { side, by, to, men };
         self.happens(Self::staff_of(side), what, because)
     }
 
@@ -1461,12 +1466,16 @@ mod tests {
     fn a_lost_truck_is_missed_by_whoever_it_was_for() {
         let mut sector = sector();
         let told = cause(&mut sector, Thing::Told(COMPANY));
-        let loaded = sector.truck_is_loaded(Side::Finns, Some(COMPANY), 10);
+        let by = Transport::Sleds;
+        let loaded = sector.truck_is_loaded((Side::Finns, by), Some(COMPANY), 10);
         let event = sector.trace.get(loaded);
         assert_eq!(event.who, Who::General);
         assert!(event.causes.contains(&told));
         let soviets = cause(&mut sector, Thing::Plan);
-        sector.trucks_are_lost(vec![(Side::Finns, Some(COMPANY), Some(loaded))], &[soviets]);
+        sector.trucks_are_lost(
+            vec![((Side::Finns, by), Some(COMPANY), Some(loaded))],
+            &[soviets],
+        );
         assert_eq!(causes_of_last(&sector), [loaded, soviets]);
         let lost = sector.trace.all().last().unwrap().0;
         assert!(sector.trace.why(Thing::Goods(COMPANY)).contains(&lost));

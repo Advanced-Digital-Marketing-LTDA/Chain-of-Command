@@ -5,7 +5,7 @@ use godot::prelude::*;
 use simulation::{
     AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
     Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Refusal,
-    Response, Roll, Sector, Side, SquadTask, Task, Victory, Water, What, Who, Word,
+    Response, Roll, Sector, Side, SquadTask, Task, Transport, Victory, Water, What, Who, Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -189,7 +189,7 @@ fn matter(what: What) -> &'static str {
         | What::MurdersAnOwnMan => "fates",
         What::DepotsAreFilled { .. }
         | What::TruckIsLoaded { .. }
-        | What::TruckIsLost(_)
+        | What::TruckIsLost(..)
         | What::NoWayThrough
         | What::IsSupplied { .. }
         | What::GunsAreSupplied(_)
@@ -225,6 +225,14 @@ fn side(side: Side) -> &'static str {
     match side {
         Side::Finns => "Finnish",
         Side::Soviets => "Soviet",
+    }
+}
+
+/// A truck or sleds of this side.
+fn transport(whose: Side, by: Transport) -> String {
+    match by {
+        Transport::Truck => format!("a {} truck", side(whose)),
+        Transport::Sleds => format!("a column of {} sleds", side(whose)),
     }
 }
 
@@ -617,6 +625,7 @@ fn words(sector: &Sector, what: What) -> String {
         }
         What::TruckIsLoaded {
             side: whose,
+            by,
             to,
             men: more,
         } => {
@@ -629,10 +638,11 @@ fn words(sector: &Sector, what: What) -> String {
             } else {
                 format!(" with {}", men(more))
             };
-            format!("a {} truck leaves for {to}{with}", side(whose))
+            let who = transport(whose, by);
+            format!("{who} leaves for {to}{with}")
         }
-        What::TruckIsLost(whose) => format!("a {} truck is lost", side(whose)),
-        What::NoWayThrough => "no truck can reach it".into(),
+        What::TruckIsLost(whose, by) => format!("{} is lost", transport(whose, by)),
+        What::NoWayThrough => "neither trucks nor sleds can reach it".into(),
         What::IsSupplied { men: 0 } => "gets supplies".into(),
         What::IsSupplied { men: more } => format!("gets supplies and {}", men(more)),
         What::GunsAreSupplied(whose) => format!("the {} guns get shells", side(whose)),

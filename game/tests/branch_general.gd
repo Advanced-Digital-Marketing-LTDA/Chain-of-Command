@@ -95,6 +95,7 @@ func play() -> void:
 	await frames(2)
 	check(reads(WarText.supply_report(war.supply_report())), "the Staff writes a Supply Report")
 	check(shows([war.supply_report().trucks], game._general._reports), "it counts the trucks")
+	check(shows([war.supply_report().sleds], game._general._reports), "it counts the sleds")
 	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
 	check(war.guns().missions.is_empty(), "the guns have fired")
 

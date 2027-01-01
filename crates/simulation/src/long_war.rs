@@ -714,7 +714,7 @@ mod tests {
                 let all = sectors.iter().chain(&new);
                 prop_assert!(all.flat_map(|it| it.stations(Side::Finns)).any(|it| it == station));
                 let trucks: Vec<_> = sector.trucks().iter().filter(|it| it.side() == Side::Finns).collect();
-                prop_assert_eq!(trucks.len(), sector.land.finns.trucks);
+                prop_assert_eq!(trucks.len(), sector.land.finns.trucks + sector.land.finns.sleds);
                 prop_assert!(trucks.iter().all(|it| it.at() == station), "all of its trucks come along");
                 prop_assert!(sector.companies_at().all(|at| !sector.land.ground.is_open_water(at, sector.land.ice(now))));
             }
