@@ -696,6 +696,8 @@ func _press_as_general(key: Key) -> void:
 			_general.press(GeneralScreen.BURN)
 		KEY_K:
 			_general.press(GeneralScreen.BUNKER)
+		KEY_M:
+			_general.press(GeneralScreen.MEND)
 		KEY_R:
 			_general.press_for_relief()
 		KEY_ESCAPE:

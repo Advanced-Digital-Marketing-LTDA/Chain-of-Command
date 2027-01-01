@@ -40,6 +40,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.arrived.shells`: DepotsAreFilled
 - `sector.convoys.cut_off`: NoWayThrough
 - `sector.convoys.depots[].side`: DepotIsLost
+- `sector.convoys.mend_first`: MendsFirst
 - `sector.convoys.priorities`: Prioritises
 - `sector.convoys.soviet_shells`: IsAttacked, SovietGunsFire, GunsAreSupplied, DepotsAreFilled, DayBegins
 - `sector.convoys.trucks[].is_lost`: TruckIsLost
@@ -188,6 +189,7 @@ They are noted for whoever they belong to as soon as they add up, or once someth
 - `sector.army.groups[].stores.cold`
 - `sector.army.groups[].stores.goods`
 - `sector.army.groups[].stores.hunger`
+- `sector.army.groups[].stores.used`
 - `sector.fieldworks.buildings`
 - `sector.tank_guns[][].armor_piercing`
 - `sector.tank_guns[][].high_explosive`
@@ -206,6 +208,7 @@ They are noted for whoever they belong to as soon as they add up, or once someth
 - `sector.units[].stores.cold`
 - `sector.units[].stores.goods`
 - `sector.units[].stores.hunger`
+- `sector.units[].stores.used`
 - `war.battle.fighters[].craft`
 - `war.battle.fighters[].leads.hard`
 - `war.battle.fighters[].leads.taught`
@@ -762,6 +765,7 @@ What it counts is noted itself.
 - `sector.army.lost_before`
 - `sector.army.men_behind`
 - `sector.army.men_came`
+- `sector.army.books`
 - `sector.army.replaced`
 - `sector.army.replacements.lost`
 - `sector.army.replacements.waiting`
@@ -770,11 +774,14 @@ What it counts is noted itself.
 - `sector.army.toll`
 - `sector.army.waits`
 - `sector.asks_for_relief`
+- `sector.convoys.books`
 - `sector.convoys.came`
+- `sector.convoys.cut_by_raiders`
 - `sector.convoys.depots[].lent`
 - `sector.convoys.depots[].men`
 - `sector.convoys.losses`
 - `sector.convoys.men_came`
+- `sector.convoys.rail`
 - `sector.convoys.report.came`
 - `sector.convoys.report.cut_off`
 - `sector.convoys.report.cut_roads`
@@ -784,6 +791,7 @@ What it counts is noted itself.
 - `sector.convoys.report.men_came`
 - `sector.convoys.report.men_lost`
 - `sector.convoys.report.men_waiting`
+- `sector.convoys.report.rail`
 - `sector.convoys.report.short`
 - `sector.convoys.report.trucks_lost`
 - `sector.convoys.report.trucks`

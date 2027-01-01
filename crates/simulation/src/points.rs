@@ -15,6 +15,15 @@ pub enum Side {
     Soviets,
 }
 
+impl Side {
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::Finns => Self::Soviets,
+            Self::Soviets => Self::Finns,
+        }
+    }
+}
+
 /// What is there to hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Feature {

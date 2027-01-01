@@ -16,6 +16,8 @@ use crate::high_command::HighCommand;
 use crate::long_war::{stations_are_watched, who_arrives, works_are_shared};
 use crate::outcome::Outcome;
 use crate::points::Holders;
+use crate::railways::Railways;
+use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory};
 
@@ -51,6 +53,7 @@ pub struct WholeFront {
     taken: Vec<Taken>,
     high_command: HighCommand,
     outcome: Outcome,
+    railways: Railways,
     crew: Arc<Crew>,
 }
 
@@ -63,6 +66,7 @@ struct Saved {
     holders: Vec<Holders>,
     high_command: HighCommand,
     outcome: Outcome,
+    railways: Railways,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -135,6 +139,7 @@ impl WholeFront {
             holders: holders.collect(),
             high_command: HighCommand::new(lands.len(), random.next_u64()),
             outcome: Outcome::default(),
+            railways: Railways::new(random.next_u64()),
             quarters,
         };
         Self::of(saved, crew)
@@ -150,6 +155,7 @@ impl WholeFront {
             taken: Vec::new(),
             high_command: saved.high_command,
             outcome: saved.outcome,
+            railways: saved.railways,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -318,6 +324,7 @@ impl WholeFront {
         soviets_go_over(&mut sectors);
         if sectors.iter().all(|sector| sector.has_generals_above()) {
             self.high_command.goes_on(self.next_meeting, &mut sectors);
+            self.railways.go_on(self.next_meeting, &mut sectors);
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
@@ -348,6 +355,19 @@ impl WholeFront {
     /// Who held each Strategic Point of this Sector when they last met.
     pub fn holders(&self, number: usize) -> impl Iterator<Item = (&'static StrategicPoint, Side)> {
         self.holders[number].each()
+    }
+
+    pub fn railways(&self) -> &Railways {
+        &self.railways
+    }
+
+    /// What became of everything that this side has had anywhere, if none of the Sectors is the player's.
+    pub fn books(&self, side: Side) -> Books {
+        let mut books = self.railways.books(side);
+        for quarter in self.all().iter().flatten() {
+            books += quarter.sector.books(side);
+        }
+        books
     }
 
     /// Shows one Sector to someone, unless it is the player's.
@@ -410,6 +430,7 @@ impl Clone for WholeFront {
             holders: self.holders.clone(),
             high_command: self.high_command.clone(),
             outcome: self.outcome,
+            railways: self.railways.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -431,6 +452,7 @@ impl PartialEq for WholeFront {
             )
             && self.high_command == other.high_command
             && self.outcome == other.outcome
+            && self.railways == other.railways
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -448,12 +470,13 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 7)?;
+        let mut save = to.serialize_struct("WholeFront", 8)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
         save.serialize_field("high_command", &self.high_command)?;
         save.serialize_field("outcome", &self.outcome)?;
+        save.serialize_field("railways", &self.railways)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);
@@ -477,7 +500,9 @@ mod tests {
 
     use super::*;
     use crate::Unit;
+    use crate::day::HOUR;
     use crate::soviets::Doing;
+    use crate::supply::Good;
     use crate::terrain::Point;
 
     /// So many Sectors on the same ground, and a crew of this many for them.
@@ -540,6 +565,27 @@ mod tests {
                     })
                 };
                 prop_assert!(now(&front) == now(&loaded));
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 2, ..Default::default() })]
+
+        /// Trucks, companies, guns and groups neither make nor hide anything while the War goes on.
+        #[test]
+        fn whatever_came_is_there_or_was_used_or_lost(seed: u64, hours in 4..8_u64) {
+            let mut front = WholeFront::with(seed, Land::isthmus(), None, Arc::new(Crew::of(4)));
+            front.go_on(hours * HOUR);
+            for side in [Side::Finns, Side::Soviets] {
+                let books = front.books(side);
+                let used = Good::ALL.iter().map(|it| books.used[*it]).sum::<f64>();
+                prop_assert!(used > 0.0);
+                for good in Good::ALL {
+                    let left = books.there[good] + books.used[good] + books.lost[good];
+                    let missing = books.came[good] - left;
+                    prop_assert!(missing.abs() < 1e-3 * books.came[good].max(1_000.0), "{good:?}: {books:?}");
+                }
             }
         }
     }

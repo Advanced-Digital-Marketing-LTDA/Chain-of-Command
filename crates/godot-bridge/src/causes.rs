@@ -3,7 +3,7 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
+    Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
     Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side,
     SquadTask, Task, Victory, What, Who,
 };
@@ -186,6 +186,11 @@ fn matter(what: What) -> &'static str {
         | What::RunsShort(_)
         | What::HasEnough(_)
         | What::Comfort(..)
+        | What::LineIsCut(..)
+        | What::LineIsOpen(_)
+        | What::TrainIsLost(..)
+        | What::SuppliesComeTo(..)
+        | What::MendsFirst(_)
         | What::DepotIsLost(..) => "supply",
         What::Begins | What::DayBegins | What::DayEnds(_) | What::Wins(..) => "days",
     }
@@ -564,6 +569,21 @@ fn words(sector: &Sector, what: What) -> String {
             )
         }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
+        What::LineIsCut(whose, _, by) => {
+            let by = match by {
+                Cut::Shells => "shells",
+                Cut::Raiders => "raiders",
+                Cut::Retreat => "men who went back",
+                Cut::Taken => "the enemy, who took a station on it",
+            };
+            format!("the {} railway is cut {{place}} by {by}", side(whose))
+        }
+        What::LineIsOpen(whose) => format!("{} trains get through again", side(whose)),
+        What::TrainIsLost(whose, _) => format!("a {} train is lost {{place}}", side(whose)),
+        What::SuppliesComeTo(whose, _) => {
+            format!("the {} supplies come in {{place}} from now on", side(whose))
+        }
+        What::MendsFirst(_) => "has the repair crews go {place} first".into(),
         What::Plans => "makes a plan for the day".into(),
         What::WaitsBehind => "waits behind the front with those who are left".into(),
         What::GoesBack => "is calm again and goes back to its post".into(),
@@ -618,6 +638,10 @@ fn place(what: What) -> Option<Place> {
         | What::NeighboursTakePoint(_, place)
         | What::DepotIsLost(_, place)
         | What::IsSentOn(place)
+        | What::LineIsCut(_, place, _)
+        | What::TrainIsLost(_, place)
+        | What::SuppliesComeTo(_, place)
+        | What::MendsFirst(place)
         | What::Sends(_, place)
         | What::Moves(_, place) => Some(place),
         _ => None,

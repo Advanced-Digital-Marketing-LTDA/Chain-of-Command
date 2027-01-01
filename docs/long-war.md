@@ -58,7 +58,7 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 
 ## Supplies
 
-- **Until step 8,** the full daily amount of each division comes to the nearest station that its side holds, whichever division's ground that is in. The Staff changes to another one only if it is more than 3 km closer.
+- **By train:** what each division really got comes [by train](logistics.md#trains-to-the-front) to the nearest station that its side holds and that trains get to, whichever division's ground that is in. The Staff changes to another one if it is more than 3 km closer, or once the railway has been cut for a day.
 - **Trucks** drive to the new station once their old depot has nothing that anyone needs.
 - **Stations that were taken from the enemy** don't count.
 

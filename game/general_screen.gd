@@ -23,8 +23,9 @@ const GUNS := "guns"
 const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
+const MEND := "mend"
 ## What the whole division does at a place, and not a unit of it.
-const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER]
+const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND]
 ## Squads in a platoon that hasn't been sent any more.
 const SQUADS := 4
 ## The buttons for companies and platoons. No group has more of either.
@@ -44,11 +45,13 @@ const PROMPTS: Dictionary[String, String] = {
 	FORT: "Choose where the coastal fort should fire. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
+	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 ## Why nothing can be done at the place that was picked.
 const NOT_THERE: Dictionary[String, String] = {
 	FORT: "No fort can fire there now. It has to be within reach, held by the Finns, and done with its last mission.",
 	BUNKER: "Bunkers are built in the trenches of the map, where one is missing. Choose a place closer to one.",
+	MEND: "Nothing that we hold is cut there. Choose a place closer to one of the crosses.",
 }
 
 const COSTS_THE_BATTLE := "The Soviets win the battle if you surrender."
@@ -264,6 +267,7 @@ func _build_unit(side: VBoxContainer) -> void:
 	_add_place_button(defenses, FORT, "")
 	_add_place_button(defenses, BURN, "Burn a village")
 	_add_place_button(defenses, BUNKER, "Build a bunker")
+	_add_place_button(defenses, MEND, "Repair")
 	side.add_child(defenses)
 	_relief = Ui.button("", func() -> void: _war.ask_for_relief())
 	side.add_child(_relief)
@@ -490,13 +494,14 @@ func show_war() -> void:
 		_map.show_lines(_war.lines())
 		_show_the_order_from_above()
 		_show_the_defenses()
+		_map.show_railways(_war.railway_map())
 	_show_unit(units)
 	_show_guns(guns)
 	var relations := _war.relations()
 	_relations.text = "Standing with %s: %d.  Trust of the commanders: %d.  Fear: %d." % [WarText.superior(), relations.standing, relations.trust, relations.fear]
 	var came := _war.arrived()
 	if came:
-		_relations.text += "\nCame to the depots at midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
+		_relations.text += "\nCame to the depots since midnight: %d shells and %s." % [came.shells, WarText.men(came.men)]
 	if not WarText.is_the_isthmus:
 		_relations.text += "\nYour skill as a General: %d%%.  " % _war.general_skill() + WarText.nights(_war.nights_held())
 	var leaders := _war.leaders_skill()
@@ -783,6 +788,9 @@ func _pick(place: Vector2i) -> void:
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)
 			_war.build_a_bunker(place)
+		MEND:
+			_is_not_there = not _war.can_mend_at(place)
+			_war.mend_first(place)
 		_:
 			_order(_picking, place)
 	if _is_not_there:

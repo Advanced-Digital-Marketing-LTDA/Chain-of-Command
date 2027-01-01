@@ -10,7 +10,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use simulation::{Land, Post, Rung, Sector, Session, Speed, WholeFront, Whom};
+use simulation::{Good, Land, Post, Rung, Sector, Session, Side, Speed, Tally, WholeFront, Whom};
 
 const MINUTE: u64 = 60 * 20;
 const DAY: u64 = 24 * 60 * MINUTE;
@@ -55,8 +55,62 @@ fn without_a_player(days: u64, seed: u64) {
         println!("day {day}: {:.1} s", began.elapsed().as_secs_f64());
         for sector in 0..front.sectors() {
             println!("  {}", front.look_at(sector, tells).expect("nobody plays"));
+            println!(
+                "    {}",
+                front
+                    .look_at(sector, tells_of_supply)
+                    .expect("nobody plays")
+            );
+        }
+        for side in [Side::Finns, Side::Soviets] {
+            println!("  {}", tells_of_the_railways(&front, side));
         }
     }
+}
+
+fn tells_of_supply(sector: &Sector) -> String {
+    let Some(report) = sector.supply_report() else {
+        return "no Supply Report yet".into();
+    };
+    let (rail, tons) = (&report.rail, |kg: f32| kg / 1_000.0);
+    let cut = rail
+        .cut
+        .map(|it| (it.by, (report.written_at - it.since) / HOUR));
+    format!(
+        "{} trains came, {} lost, {} wait, full {}, cut {cut:?}; depots {:.0} t, {} companies short, {} trucks, comes to {:?}",
+        rail.came,
+        rail.lost,
+        rail.waiting,
+        rail.is_full,
+        tons(report.depots.weight()),
+        report
+            .short
+            .iter()
+            .map(|(unit, _)| unit)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        report.trucks,
+        sector.supplies_come_to(),
+    )
+}
+
+fn tells_of_the_railways(front: &WholeFront, side: Side) -> String {
+    let (rails, books) = (front.railways(), front.books(side));
+    let all =
+        |tally: Tally| -> f64 { Good::ALL.iter().map(|good| tally[*good]).sum::<f64>() / 1_000.0 };
+    let (came, there, used, lost) = (
+        all(books.came),
+        all(books.there),
+        all(books.used),
+        all(books.lost),
+    );
+    format!(
+        "{side:?}: {} trains, {} cuts {:?}; {came:.1} t came, {there:.1} t there, {used:.1} t used, {lost:.1} t lost, {:.4} t missing",
+        rails.trains(side).count(),
+        rails.cuts(side).count(),
+        rails.cuts(side).map(|(_, by)| by).collect::<Vec<_>>(),
+        came - there - used - lost,
+    )
 }
 
 fn tells(sector: &Sector) -> String {

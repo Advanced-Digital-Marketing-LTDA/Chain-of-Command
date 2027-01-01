@@ -1,0 +1,30 @@
+{
+  "stops": [
+    {"name": "Kouvola", "at": {"east": -86600, "north": 90700}, "always": "Finns", "is_depot": true},
+    {"name": "Simola", "at": {"east": -11000, "north": 85500}, "always": "Finns"},
+    {"name": "Antrea", "at": {"east": 45600, "north": 100000}, "always": "Finns"},
+    {"name": "Elisenvaara", "at": {"east": 94000, "north": 158000}, "always": "Finns", "is_depot": true},
+    {"name": "Hiitola", "at": {"east": 88000, "north": 136000}, "always": "Finns"},
+    {"name": "Käkisalmi", "at": {"east": 100000, "north": 109000}, "always": "Finns"},
+    {"name": "Leningrad", "at": {"east": 112000, "north": -17500}, "always": "Soviets", "is_depot": true},
+    {"name": "Vaskelovo", "at": {"east": 116000, "north": 37500}, "always": "Soviets"}
+  ],
+  "lines": [
+    {"track": 0, "stops": ["Viipuri", "Säiniö", "Honkaniemi station", "Kämärä station", "Leipäsuo station", "Perkjärvi station", "Lounatjoki", "Kanneljärvi", "Mustamäki", "Raivola", "Terijoki", "Beloostrov"]},
+    {"track": 1, "stops": ["Säiniö", "Sommee station", "Johannes station", "Makslahti station", "Koivisto", "Inoniemi", "Vammelsuu", "Terijoki"]},
+    {"track": 2, "stops": ["Säiniö", "Heinjoki station", "Ristseppälä station", "Paakkola", "Äyräpää station", "Valkjärvi"]},
+    {"track": 3, "stops": ["Raasuli", "Rautu", "Petäjärvi", "Haitermaa", "The railway north of Kiviniemi"]},
+    {"stops": ["Kouvola", "Simola", "Viipuri", "Tammisuo station", "Tali", "Kuparsaari", "Antrea", "Hiitola", "Käkisalmi", "The railway north of Kiviniemi"]},
+    {"stops": ["Simola", "Antrea"]},
+    {"stops": ["Elisenvaara", "Hiitola"]},
+    {"stops": ["Leningrad", "Beloostrov"]},
+    {"stops": ["Leningrad", "Vaskelovo", "Raasuli"]},
+    {"is_road": true, "stops": ["Kämärä station", "Kämärän kylä", "Heinjoki station"]},
+    {"is_road": true, "stops": ["Äyräpää station", "Vuosalmi", "Antrea"]},
+    {"is_road": true, "stops": ["The railway north of Kiviniemi", "Sakkola", "Volossula", "Rautu"]},
+    {"is_road": true, "stops": ["Beloostrov", "The road to Mainila", "Terijoki"]},
+    {"is_road": true, "stops": ["Vaskelovo", "The road to Hartonen", "Valkjärvi"]},
+    {"is_road": true, "stops": ["Vaskelovo", "The road to Lipola", "Raasuli"]},
+    {"is_road": true, "stops": ["Vaskelovo", "The road to Metsäpirtti", "Volossula"]}
+  ]
+}

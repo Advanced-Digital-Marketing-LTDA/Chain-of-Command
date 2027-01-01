@@ -155,6 +155,7 @@ func _check_the_defenses(divisions: Array) -> void:
 	check(own in war.fieldworks().to_burn, "a village is burnt where the general says")
 	var tasks: Dictionary[String, Callable] = {
 		GeneralScreen.FORT: war.a_fort_can_fire_at, GeneralScreen.BUNKER: war.can_build_a_bunker_at,
+		GeneralScreen.MEND: war.can_mend_at,
 	}
 	var fort: Vector2i = war.forts()[0].at
 	var left := func() -> int: return war.forts().reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
@@ -250,6 +251,7 @@ func _check_the_end_of_the_day() -> void:
 	check(war.ending() == "" and not war.order_from_above().is_empty(), "and the last Order still counts on the next one")
 	var stations := war.supply_station()
 	check(stations.size() == 1 and reads(WarText.where(stations[0])), "the general reads where the division's supplies come in")
+	check(reads("Trains that came: %d." % war.supply_report().rail.came), "the Supply Report counts the trains")
 
 
 func _check_a_save() -> void:

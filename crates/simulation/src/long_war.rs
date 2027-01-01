@@ -34,9 +34,6 @@ const RELIEVED_WITHIN: u64 = 4 * DAY;
 /// A division that fills up gets so many new men for each one that another one gets.
 const FILLS_UP_FASTER: usize = 3;
 
-/// Supplies come to another station only if it is this much closer, in metres.
-const WORTH_A_MOVE: f32 = 3_000.0;
-
 /// How far the exchange of two divisions has got.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Stage {
@@ -172,7 +169,8 @@ impl Sector {
             .companies_left()
             .map(|unit| MEN.saturating_sub(unit.everyone()));
         let lacks: usize = lacks.sum();
-        lacks.saturating_sub(self.replacements.waiting() + self.convoys.new_men())
+        let on_the_way = self.convoys.new_men() + self.convoys.rail.men_on_the_way;
+        lacks.saturating_sub(self.replacements.waiting() + on_the_way)
     }
 
     fn companies_at(&self) -> impl Iterator<Item = Point> {
@@ -195,7 +193,27 @@ impl Sector {
         self.is_mostly(|at| at.distance(place.into()) <= AT_THE_LINE)
     }
 
-    /// The stations and roads by which the supplies of a side come here, as long as it holds them.
+    /// Where the men of a side are, or where they come from if there are none.
+    pub(crate) fn middle_of(&self, side: Side) -> Point {
+        match side {
+            Side::Finns => {
+                middle(self.companies_at()).unwrap_or_else(|| self.land.ground.headquarters.into())
+            }
+            Side::Soviets => {
+                (self.army.middle()).unwrap_or_else(|| self.land.soviets.bases[0].into())
+            }
+        }
+    }
+
+    /// Every station and road here by which supplies can come to a side, which holds it.
+    pub(crate) fn railheads(&self, side: Side) -> impl Iterator<Item = Point> {
+        let held = self.holders.each().filter(move |(point, holder)| {
+            matches!(point.feature, Feature::Supplies | Feature::Road) && *holder == side
+        });
+        held.map(|(point, _)| point.place.into())
+    }
+
+    /// The stations and roads by which the supplies of a side came here at first, as long as it holds them.
     fn stations(&self, side: Side) -> impl Iterator<Item = Point> {
         let held = self.holders.each().filter(move |(point, holder)| {
             let brings = matches!(point.feature, Feature::Supplies | Feature::Road);
@@ -238,7 +256,6 @@ pub(crate) fn a_day_begins(now: u64, sectors: &mut [&mut Sector], refits: &[Refi
     let armies: Vec<Option<String>> = sectors.iter().map(|it| army(it)).collect();
     finns_are_replaced(day, sectors, refits);
     soviets_are_replaced(day, sectors, &armies);
-    stations_are_chosen(sectors);
 }
 
 fn number_of(division: &str, sectors: &[&mut Sector]) -> Option<usize> {
@@ -334,36 +351,12 @@ fn soviets_are_replaced(day: Day, sectors: &mut [&mut Sector], armies: &[Option<
     }
 }
 
-/// The supplies of a day come to the station of their side that is closest to each division's men, whosever
-/// Sector it is in.
-fn stations_are_chosen(sectors: &mut [&mut Sector]) {
-    for side in [Side::Finns, Side::Soviets] {
-        let all: Vec<Point> = sectors.iter().flat_map(|it| it.stations(side)).collect();
-        for sector in sectors.iter_mut() {
-            let men = match side {
-                Side::Finns => middle(sector.companies_at())
-                    .unwrap_or_else(|| sector.land.ground.headquarters.into()),
-                Side::Soviets => {
-                    (sector.army.middle()).unwrap_or_else(|| sector.land.soviets.bases[0].into())
-                }
-            };
-            let nearest = nearest(men, all.iter().copied());
-            // The Staff doesn't move everything for a few metres.
-            let now = sector.convoys.station(side).filter(|at| all.contains(at));
-            let stays = now.filter(|now| {
-                nearest.is_some_and(|it| now.distance(men) <= it.distance(men) + WORTH_A_MOVE)
-            });
-            sector.convoys.comes_to(side, stays.or(nearest));
-        }
-    }
-}
-
 /// Stations that another division's supplies come to can be lost at any time.
 pub(crate) fn stations_are_watched(sectors: &mut [&mut Sector]) {
     if !sectors.iter().any(|it| it.convoys.uses_other_stations()) {
         return;
     }
-    let held = |side| sectors.iter().flat_map(move |it| it.stations(side));
+    let held = |side| sectors.iter().flat_map(move |it| it.railheads(side));
     let finns: Vec<Point> = held(Side::Finns).collect();
     let soviets: Vec<Point> = held(Side::Soviets).collect();
     for sector in sectors.iter_mut() {
@@ -803,33 +796,6 @@ mod tests {
             goes_to(&mut sectors[broken], |number| starts[number]);
             goes_on(now + 11 * DAY, &mut refits, &mut sectors);
             prop_assert!(refits.is_empty());
-        }
-
-        /// Supplies come only to a station that their side holds, and to a close one.
-        #[test]
-        fn supplies_come_to_a_station_that_is_held(seed: u64, lost in prop::collection::vec(any::<bool>(), 6)) {
-            let mut sectors = front(seed);
-            for (sector, lost) in sectors.iter_mut().zip(lost) {
-                if lost {
-                    sector.holders.are_known_from(|_| Side::Soviets);
-                }
-            }
-            stations_are_chosen(&mut everyone(&mut sectors));
-            let held: Vec<Point> = sectors.iter().flat_map(|it| it.stations(Side::Finns)).collect();
-            for sector in &sectors {
-                let Some(station) = sector.convoys.station(Side::Finns) else {
-                    prop_assert!(held.is_empty());
-                    continue;
-                };
-                prop_assert!(held.contains(&station));
-                let men = middle(sector.companies_at()).unwrap();
-                let nearest = nearest(men, held.iter().copied()).unwrap();
-                prop_assert!(station.distance(men) <= nearest.distance(men) + WORTH_A_MOVE);
-            }
-            let before: Vec<_> = sectors.iter().map(|it| it.convoys.station(Side::Finns)).collect();
-            stations_are_chosen(&mut everyone(&mut sectors));
-            let after: Vec<_> = sectors.iter().map(|it| it.convoys.station(Side::Finns)).collect();
-            prop_assert_eq!(before, after, "and stay there while nothing changes");
         }
     }
 }
