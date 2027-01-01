@@ -673,7 +673,7 @@ func _key_lines() -> Array[Dictionary]:
 	if _railways:
 		lines.append(MapSigns.line("Train", func(at: Vector2) -> void: MapSigns.train(self, at, false)))
 		lines.append(MapSigns.line("Train that waits", func(at: Vector2) -> void: MapSigns.train(self, at, true)))
-		lines.append(MapSigns.line("Repair crew", _draw_crew))
+		lines.append(MapSigns.line("Repair crew", func(at: Vector2) -> void: MapSigns.repair_crew(self, at)))
 		lines.append(MapSigns.line("Cut", _draw_cut))
 	if _fieldworks:
 		lines.append(MapSigns.line("Houses on fire", func(at: Vector2) -> void: draw_rect(_around(at, Vector2.ONE * ENEMY.y), FIRE)))
@@ -691,21 +691,16 @@ func _draw_key() -> void:
 	MapSigns.draw_key(self, key(), _key_lines())
 
 
-## Crews are rings, and whatever is cut has a cross.
+## Whatever is cut has a cross.
 func _draw_railways() -> void:
 	for train: Vector2i in _railways.trains:
 		MapSigns.train(self, spot(train), false)
 	for train: Vector2i in _railways.waiting:
 		MapSigns.train(self, spot(train), true)
 	for crew: Vector2i in _railways.crews:
-		_draw_crew(spot(crew))
+		MapSigns.repair_crew(self, spot(crew))
 	for cut: Vector2i in _railways.cuts:
 		_draw_cut(spot(cut))
-
-
-func _draw_crew(at: Vector2) -> void:
-	draw_circle(at, 5.5, PAPER)
-	draw_arc(at, 4.0, 0.0, TAU, 16, FINNISH, 2.0, true)
 
 
 func _draw_cut(at: Vector2) -> void:

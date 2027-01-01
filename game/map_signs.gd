@@ -132,6 +132,29 @@ static func sled(on: Control, at: Vector2) -> void:
 		on.draw_line(at + Vector2(leg, 1.0), at + Vector2(leg, 6.0), FINNISH, 1.6)
 
 
+## Two men at work on a track, one with a pickaxe and one with a shovel.
+static func repair_crew(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
+	on.draw_rect(Rect2(at + Vector2(-15.0, -13.0), Vector2(30.0, 25.0)), PAPER)
+	on.draw_line(at + Vector2(-14.0, 9.0), at + Vector2(14.0, 9.0), INK, 2.0)
+	for tie: float in [-11.0, -5.5, 0.0, 5.5, 11.0]:
+		on.draw_line(at + Vector2(tie, 9.0), at + Vector2(tie, 12.0), INK, 2.0)
+	for man: float in [-8.0, 8.5]:
+		on.draw_circle(at + Vector2(man, -7.5), 2.5, FINNISH)
+		on.draw_line(at + Vector2(man, -3.5), at + Vector2(man, 2.5), FINNISH, 4.0)
+		for foot: float in [-2.5, 2.5]:
+			on.draw_line(at + Vector2(man, 2.0), at + Vector2(man + foot, 8.0), FINNISH, 2.2)
+	# The pickaxe is up in the air.
+	on.draw_line(at + Vector2(-8.0, -2.5), at + Vector2(-3.0, -4.5), FINNISH, 2.2)
+	on.draw_line(at + Vector2(-5.0, -2.0), at + Vector2(0.5, -9.5), INK, 1.8)
+	on.draw_polyline([at + Vector2(-4.5, -11.0), at + Vector2(0.5, -9.5), at + Vector2(3.5, -5.5)], INK, 2.2, true)
+	# The shovel is in the ground.
+	on.draw_line(at + Vector2(8.5, -2.5), at + Vector2(4.0, 1.0), FINNISH, 2.2)
+	on.draw_line(at + Vector2(6.0, -1.5), at + Vector2(2.0, 4.5), INK, 1.8)
+	on.draw_line(at + Vector2(2.3, 4.0), at + Vector2(0.3, 7.0), INK, 4.0)
+
+
 ## The front of an engine on its rails, in a dark box.
 static func station(on: Control, at: Vector2) -> void:
 	if not _is_near(on, at):

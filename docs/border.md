@@ -4,7 +4,7 @@ The War is fought on the whole border, from the Gulf of Finland to the Arctic Oc
 
 ## The five grounds
 
-Nobody fought in the wilderness between them, so the game leaves it out. All five share one set of coordinates.
+Nobody fought in the wilderness between them, so nobody can go there. The maps show its woods, lakes and coasts in paler colors, as they are today, in squares of 250 m. All five share one set of coordinates.
 
 | Ground | Size | Who fights there |
 | --- | --- | --- |
