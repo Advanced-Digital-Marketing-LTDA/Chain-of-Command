@@ -29,6 +29,15 @@ The player's side in the Winter War is always Finland.
 
 In phases 1 and 2, regiments and battalions are only a way for the Division General to select many companies at once.
 
+## The commanders in between
+
+Phase 3 puts people in place of the unseen Staff between the Division General and the companies.
+
+- Each regiment, battalion and company has a commander with a name, a Temperament, Standing, Trust and Fear. Only the AI plays them.
+- Orders pass through each of them. They can change how an Order is carried out and what a Report says.
+
+**Done when:** the player can see which officer passed on each Order and how they changed it.
+
 ## What each level sees
 
 Every level has its own view of the map and its own list of units. In the end, each one plays in a way of its own.
