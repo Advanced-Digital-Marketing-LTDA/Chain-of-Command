@@ -19,6 +19,9 @@ const SAMPLE := Vector2(34.0, 24.0)
 const COVER := Vector2(28.0, 16.0)
 const COLUMN := 184.0
 const GAP := 8.0
+## How large the signs of Strategic Points are, from the middle to the edge.
+const MAJOR_POINT := 14.0
+const MINOR_POINT := 7.0
 ## No sign reaches further than this from its spot.
 const LARGEST := 40.0
 
@@ -132,6 +135,36 @@ static func sled(on: Control, at: Vector2) -> void:
 	], FINNISH)
 	for leg: float in [3.3, 8.6]:
 		on.draw_line(at + Vector2(leg, 1.0), at + Vector2(leg, 6.0), FINNISH, 1.6)
+
+
+## A major Strategic Point is a star on a disc, and a minor one a dot, in the color of whoever holds it.
+static func strategic_point(on: Control, at: Vector2, is_finnish: bool, is_major: bool) -> void:
+	if not _is_near(on, at):
+		return
+	var color := FINNISH if is_finnish else SOVIET
+	if not is_major:
+		on.draw_circle(at, MINOR_POINT, PAPER)
+		on.draw_circle(at, MINOR_POINT - 2.0, color)
+		return
+	on.draw_circle(at, MAJOR_POINT, PAPER)
+	on.draw_circle(at, MAJOR_POINT - 2.0, color)
+	var star: PackedVector2Array = []
+	for corner in 10:
+		star.append(at + Vector2.UP.rotated(corner * TAU / 10.0) * (9.5 if corner % 2 == 0 else 4.0))
+	on.draw_colored_polygon(star, PAPER)
+
+
+## What the name of a Strategic Point is followed by, such as in a tooltip.
+static func kind_of_point(point: Dictionary) -> String:
+	return "a major Strategic Point" if point.is_major else "a minor Strategic Point"
+
+
+static func lines_of_the_points(sign: Callable) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	for whose: String in ["Finnish", "Soviet"]:
+		for kind: String in ["Major", "Minor"]:
+			lines.append(line("%s point, %s" % [kind, whose], sign.bind(whose == "Finnish", kind == "Major"), 0.8))
+	return lines
 
 
 ## Two men at work on a track, one with a pickaxe and one with a shovel.

@@ -52,7 +52,7 @@ Those who come to the north are on [the page of the border](border.md#who-is-the
 
 - **Broken:** fewer than half of the men are left in the companies that it still has. From then on its general can ask to be pulled out. An AI general does so in the morning.
 - **Who relieves it:** the nearest division within 60 km that has no enemies and at least 75% of its men. If several are broken, the weakest comes first.
-- **The exchange:** the broken division stays until most companies of the other one are at its line, for up to four days. Then it goes to the nearest Finnish station at least 8 km behind the line, and fills up there.
+- **The exchange:** the broken division stays until most companies of the other one are at its line, for up to four days. Then it goes to the nearest Finnish station at least 8 km behind the line, and fills up there. Nobody walks further than 60 km to rest: without such a station, the division stays at the front.
 - **Back:** once it has 75% of its men again, it goes back to its line, and the other one is free.
 
 ## What men make of the ground

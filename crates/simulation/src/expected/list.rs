@@ -629,6 +629,7 @@ pub(super) static LINKS: &[Expected] = links![
     General: "a day begins" (is!(What::DayBegins)) => General: "asks for relief" (is!(What::AsksForRelief));
     General: "reads a Report" (is!(What::ReportArrives(..))) => General: "asks a coastal fort for fire" (is!(What::AsksAFort(_)));
     General: "an Order from above arrives" (is!(What::IsDirected(_))) => General: "orders a village to be burnt" (is!(What::OrdersToBurn(_)));
+    General: "a day begins" (is!(What::DayBegins)) => General: "orders a village to be burnt" (is!(What::OrdersToBurn(_)));
     Platoon: "is attacked" (is!(What::IsAttacked { .. })) => General: "houses burn" (is!(What::HousesBurn(_)));
     General: "the War begins" (is!(What::Begins)) => Platoon: "has dug a trench" (is!(What::DigsATrench(_)));
     Company: "an Order arrives" (is!(What::OrderArrives(_))) => Platoon: "has dug a trench" (is!(What::DigsATrench(_)));

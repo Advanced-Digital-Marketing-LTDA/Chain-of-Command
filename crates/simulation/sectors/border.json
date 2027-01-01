@@ -348,6 +348,7 @@
             {"name": "Palovaara", "place": [45135, 556321], "feature": "Crossroads", "is_major": false, "belongs_to": "Finns"},
             {"name": "Suomussalmi", "place": [37356, 539002], "feature": "Crossroads", "is_major": true, "belongs_to": "Finns"},
             {"name": "Hyrynsalmi", "place": [17141, 516063], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
+            {"name": "Kokkovaara", "place": [15531, 506347], "feature": "Supplies", "is_major": false, "belongs_to": "Finns"},
             {"name": "The road to Raate", "place": [83605, 532508], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"},
             {"name": "The road to Juntusranta", "place": [78524, 581844], "feature": "Supplies", "is_major": false, "belongs_to": "Soviets"}
           ],

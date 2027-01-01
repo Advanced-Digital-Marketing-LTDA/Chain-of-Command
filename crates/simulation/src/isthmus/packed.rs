@@ -160,9 +160,17 @@ fn part_of(packed: &[u8], count: usize, block: usize) -> &[u8] {
 fn finer(values: &[u8], wide: i32) -> Box<[u8]> {
     let wide = wide as usize;
     let many = COARSER as usize;
-    let rows = values.chunks(wide).flat_map(|row| vec![row; many]);
-    rows.flat_map(|row| row.iter().flat_map(move |value| vec![*value; many]))
-        .collect()
+    let mut fine = Vec::with_capacity(values.len() * many * many);
+    for row in values.chunks(wide) {
+        let begins = fine.len();
+        for value in row {
+            fine.extend([*value; COARSER as usize]);
+        }
+        for _ in 1..many {
+            fine.extend_from_within(begins..begins + row.len() * many);
+        }
+    }
+    fine.into()
 }
 
 #[derive(Debug)]

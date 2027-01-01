@@ -85,7 +85,18 @@ fn belongs_to((name, all): &Place, stored: &BTreeMap<Place, Value>) -> Vec<Optio
     let on_the_ground = ["site.", "war.battle.works.site.", "war.battle.tasks[]"];
     let (whose, numbers): (&[&str], _) = if name.starts_with("neighbours[]") {
         // Fights close to the player come and go, and another one takes the number of one that is over.
-        (&["neighbours[].platoon"], vec![all[0]])
+        if name.contains(".site.") {
+            // The platoon's next fight can be on other ground.
+            let ground = &[
+                "neighbours[].platoon",
+                "neighbours[].site.middle.east",
+                "neighbours[].site.middle.north",
+                "neighbours[].site.facing",
+            ];
+            (ground, vec![all[0]])
+        } else {
+            (&["neighbours[].platoon"], vec![all[0]])
+        }
     } else if name.starts_with("bands[]") {
         (&["bands[].who"], vec![all[0]])
     } else if on_the_ground.iter().any(|it| name.starts_with(it)) {
@@ -481,6 +492,31 @@ fn whatever_changes_without_an_event_is_found() {
 }
 
 proptest::proptest! {
+    #[test]
+    fn works_change_in_silence_only_if_the_fight_is_elsewhere(
+        (fight, was_built, is_built) in (0..4_usize, proptest::prelude::any::<bool>(), proptest::prelude::any::<bool>()),
+        (here, there) in ([0..3_i32, 0..3, 0..3], [0..3_i32, 0..3, 0..3]),
+    ) {
+        let fights_at = |at: [i32; 3], is_built: bool| {
+            let values = [
+                ("platoon", serde_json::json!([0, 1])),
+                ("site.middle.east", at[0].into()),
+                ("site.middle.north", at[1].into()),
+                ("site.facing", at[2].into()),
+                ("site.is_built", is_built.into()),
+                ("battle.works.site.is_built", is_built.into()),
+            ];
+            let values = values.map(|(name, value)| ((format!("neighbours[].{name}"), vec![fight]), value));
+            BTreeMap::from(values)
+        };
+        let (before, now) = (fights_at(here, was_built), fights_at(there, is_built));
+        for name in ["site.is_built", "battle.works.site.is_built"] {
+            let works = (format!("neighbours[].{name}"), vec![fight]);
+            let is_compared = belongs_to(&works, &before) == belongs_to(&works, &now);
+            proptest::prop_assert_eq!(is_compared, here == there);
+        }
+    }
+
     #[test]
     fn only_whoever_it_happened_to_tells_of_prisoners_and_new_fights(
         (unit, index) in (0..5_usize, 0..6_usize),

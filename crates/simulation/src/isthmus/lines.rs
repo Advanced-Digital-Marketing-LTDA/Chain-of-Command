@@ -25,10 +25,17 @@ impl Cells {
     fn new(region: Extent, mut pairs: Vec<(u32, u32)>) -> Self {
         pairs.sort_unstable();
         let cells = (region.wide / CELL * (region.deep / CELL)) as u32;
-        let starts = (0..=cells).map(|cell| pairs.partition_point(|pair| pair.0 < cell) as u32);
+        let mut starts = Vec::with_capacity(cells as usize + 1);
+        let mut before = 0;
+        for cell in 0..=cells {
+            while pairs.get(before).is_some_and(|pair| pair.0 < cell) {
+                before += 1;
+            }
+            starts.push(before as u32);
+        }
         Self {
             region,
-            starts: starts.collect(),
+            starts,
             numbers: pairs.iter().map(|pair| pair.1).collect(),
         }
     }

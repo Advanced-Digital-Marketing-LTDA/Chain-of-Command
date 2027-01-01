@@ -104,6 +104,7 @@ impl WarSession {
                     "name" => point.name.as_str(),
                     "at" => at(point.place),
                     "is_finnish" => point.belongs_to == Side::Finns,
+                    "is_major" => point.is_major,
                     "division" => count(it),
                 }
             })

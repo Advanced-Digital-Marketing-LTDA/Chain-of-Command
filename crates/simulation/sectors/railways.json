@@ -74,8 +74,8 @@
     {"stops": ["Läskelä", "Impilahti"], "way": [[143236, 192841], [142239, 192282], [142330, 191370], [143004, 190606], [143879, 190625], [144513, 190389], [145470, 190629], [146679, 190060], [147064, 189088], [147982, 188568], [149152, 186060], [149555, 185868], [150484, 186087], [151798, 185178], [152498, 182734], [150969, 182809]]},
     {"stops": ["Impilahti", "Koirinoja"], "way": [[150969, 182809], [152498, 182734], [152920, 182422], [154073, 182628], [154936, 182497], [156957, 183906], [160301, 184844], [164053, 184297], [164399, 183949], [164619, 182723], [164854, 179621], [164638, 180277]]},
     {"stops": ["Koirinoja", "Pitkäranta"], "way": [[164638, 180277], [164854, 179621], [165426, 176348], [165269, 174736], [167111, 171705], [167856, 171689]]},
-    {"stops": ["Kontiomäki", "Hyrynsalmi"]},
-    {"stops": ["Rovaniemi", "Kemijärvi"]},
+    {"stops": ["Kontiomäki", "Hyrynsalmi station", "Hyrynsalmi"]},
+    {"stops": ["Rovaniemi", "Kemijärvi station", "Kemijärvi"]},
     {"is_road": true, "stops": ["Viipuri", "Säkkijärvi", "Virojoki", "Hamina", "Kotka", "Loviisa", "Porvoo", "Sipoo", "Helsinki station"]},
     {"is_road": true, "stops": ["Luumäki", "Miehikkälä", "Virojoki"]},
     {"is_road": true, "stops": ["Kouvola", "Elimäki", "Lapinjärvi", "Porvoo"]},
@@ -87,15 +87,14 @@
     {"is_road": true, "stops": ["Suojärvi", "The road to Suojärvi", "Petrozavodsk"]},
     {"is_road": true, "stops": ["Pitkäranta", "Uuksu", "Salmi", "The road to Salmi", "Lodeynoye Pole"]},
     {"is_road": true, "stops": ["Koirinoja", "Lemetti", "Käsnäselkä", "The road to Käsnäselkä", "Lodeynoye Pole"]},
-    {"is_road": true, "stops": ["Kajaani", "The road to Kajaani", "Kuhmo", "Hotakka", "The road to Kiekinkoski", "Kem"]},
-    {"is_road": true, "stops": ["The road to Kajaani", "Katerma"]},
+    {"is_road": true, "stops": ["Kajaani", "Katerma", "The road to Kajaani", "Kuhmo", "Hotakka", "The road to Kiekinkoski", "Kem"]},
+    {"is_road": true, "stops": ["Kajaani", "The road to Puolanka"]},
     {"is_road": true, "stops": ["Kuhmo", "Kuhmo church"]},
-    {"is_road": true, "stops": ["Hyrynsalmi", "Hyrynsalmi station"]},
     {"is_road": true, "stops": ["Hyrynsalmi", "The road to Hyrynsalmi", "The road to Puolanka"]},
     {"is_road": true, "stops": ["Hyrynsalmi", "Suomussalmi", "Haukila", "Raate", "The road to Raate", "Kem"]},
     {"is_road": true, "stops": ["Suomussalmi", "Palovaara", "Juntusranta", "The road to Juntusranta", "Kem"]},
     {"is_road": true, "stops": ["Kemijärvi", "Joutsijärvi", "Kursu", "Salla", "Kuolajärvi", "The road to Kuolajärvi", "Kandalaksha"]},
-    {"is_road": true, "stops": ["Kemijärvi", "Kemijärvi station", "Pelkosenniemi", "Savukoski", "Saija", "Salla"]},
+    {"is_road": true, "stops": ["Kemijärvi station", "Pelkosenniemi", "Savukoski", "Saija", "Salla"]},
     {"is_road": true, "stops": ["Rovaniemi", "Ivalo", "The road to Ivalo", "Nautsi", "Salmijärvi", "Luostari", "Petsamo", "The road to Petsamo", "Murmansk"]},
     {"is_road": true, "stops": ["Luostari", "The road to Titovka", "Murmansk"]},
     {"is_road": true, "stops": ["Pasila station", "Laajalahti"]},
@@ -127,6 +126,6 @@
     {"is_road": true, "stops": ["Hamina", "Nopala"]},
     {"is_road": true, "stops": ["Luumäki", "Somerharju"]},
     {"is_road": true, "stops": ["Miehikkälä", "Maaskola"]},
-    {"is_road": true, "stops": ["Hyrynsalmi station", "Kokkovaara"]}
+    {"is_road": true, "stops": ["Kontiomäki", "Kokkovaara", "Hyrynsalmi station"]}
   ]
 }
