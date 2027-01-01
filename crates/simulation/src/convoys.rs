@@ -637,7 +637,7 @@ impl Sector {
 
     fn drives(&mut self, truck: &mut Truck, on_the_move: &[Point]) {
         let from = truck.at;
-        if truck.way.is_empty() {
+        if truck.way.is_empty() || self.land.weather(from, self.steps).is_a_storm() {
             return;
         }
         let is_on_a_road = self.land.ground.ground(from) == Ground::Road;
@@ -657,7 +657,23 @@ impl Sector {
             }
         }
         let seconds = UnitBattle::SECONDS as f32 * self.holders.haste(truck.side, from) / slows;
-        truck.at = advance(self.land, from, &mut truck.way, Mover::Trucks, seconds);
+        truck.at = advance(
+            self.land,
+            from,
+            &mut truck.way,
+            Mover::Trucks,
+            self.steps,
+            seconds,
+        );
+    }
+
+    /// How many trucks of both sides stand still in a snowstorm.
+    pub(crate) fn trucks_held_up(&self) -> usize {
+        let trucks = self.convoys.trucks.iter();
+        let waits = |truck: &&Truck| {
+            !truck.way.is_empty() && self.land.weather(truck.at, self.steps).is_a_storm()
+        };
+        trucks.filter(waits).count()
     }
 
     /// Where they really are, if anyone is left.
@@ -700,10 +716,13 @@ impl Sector {
             let is_an_end = at.distance(to) <= AVOIDS_WITHIN || at.distance(from) <= AVOIDS_WITHIN;
             !is_an_end && ground.is_in_one_of(at, &enemies)
         };
-        let way =
-            self.land
-                .ground
-                .route_around(from, to, mover_of(side), self.steps, is_avoided)?;
+        let way = self.land.ground.route_around(
+            from,
+            to,
+            mover_of(side),
+            self.land.ice(self.steps),
+            is_avoided,
+        )?;
         let near = |at: &Point| at.distance(to) <= UNLOADS_WITHIN;
         let stops = way.iter().position(near).expect("it ends there");
         let mut way = way[..=stops].to_vec();
@@ -750,11 +769,13 @@ impl Sector {
         let (from, to) = (truck.at, self.convoys.depots[depot].at);
         let is_avoided =
             |at: Point| at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies);
-        if let Some(mut way) =
-            self.land
-                .ground
-                .route_around(from, to, mover_of(truck.side), self.steps, is_avoided)
-        {
+        if let Some(mut way) = self.land.ground.route_around(
+            from,
+            to,
+            mover_of(truck.side),
+            self.land.ice(self.steps),
+            is_avoided,
+        ) {
             way.reverse();
             truck.way = way;
         }
@@ -1158,6 +1179,7 @@ mod tests {
 
     use super::*;
     use crate::trace::What;
+    use crate::weather::tests::before_and_in_a_storm;
     use crate::{Claim, Group, SectorCommand};
 
     const RIGHT: usize = 7;
@@ -1292,6 +1314,27 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        #[test]
+        fn a_snowstorm_stops_every_truck(seed: u64, which in any::<prop::sample::Index>(), on_the_move: bool) {
+            let mut sector = Sector::at(Land::summa().in_the_winter_of(seed), seed);
+            let index = which.index(sector.convoys.trucks.len());
+            let truck = &mut sector.convoys.trucks[index];
+            let at = truck.at;
+            if on_the_move {
+                truck.way = vec![Point { north: at.north + 2_000.0, ..at }];
+            }
+            let mut goes = |now: u64| {
+                sector.steps = now;
+                let mut truck = sector.convoys.trucks[index].clone();
+                let held_up = sector.trucks_held_up();
+                sector.drives(&mut truck, &[]);
+                (truck.at != at, held_up)
+            };
+            let [calm, storm] = before_and_in_a_storm(seed, at).map(&mut goes);
+            prop_assert_eq!(calm, (on_the_move, 0));
+            prop_assert_eq!(storm, (false, usize::from(on_the_move)));
+        }
 
         /// Whom one depot can't get to can still be supplied from another one.
         #[test]

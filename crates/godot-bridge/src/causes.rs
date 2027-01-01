@@ -3,9 +3,9 @@
 
 use godot::prelude::*;
 use simulation::{
-    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, JobKind,
+    Answer, Claim, Command, Effort, Ending, EventId, FightResult, Goal, Happening, Ice, JobKind,
     Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Roll, Sector, Side,
-    SquadTask, Task, Victory, What, Who,
+    SquadTask, Task, Victory, Water, What, Who,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -169,6 +169,7 @@ fn matter(what: What) -> &'static str {
         | What::GoesOver(_)
         | What::ComesOver { .. }
         | What::Joins(_)
+        | What::Frostbite(_)
         | What::WaitsBehind
         | What::TanksGoOnFrom(_)
         | What::Wanders
@@ -185,7 +186,14 @@ fn matter(what: What) -> &'static str {
         | What::HasEnough(_)
         | What::Comfort(..)
         | What::DepotIsLost(..) => "supply",
-        What::Begins | What::DayBegins | What::DayEnds(_) | What::Wins(..) => "days",
+        What::Begins
+        | What::DayBegins
+        | What::DayEnds(_)
+        | What::Wins(..)
+        | What::StormBegins { .. }
+        | What::StormIsOver
+        | What::Freezes(..)
+        | What::Thaws(..) => "days",
     }
 }
 
@@ -356,11 +364,35 @@ fn effort(effort: Effort) -> &'static str {
     }
 }
 
+pub fn on_the(water: Water) -> &'static str {
+    match water {
+        Water::Lake => "the lakes",
+        Water::Vuoksi => "the Vuoksi",
+        Water::Sea => "the sea and Lake Ladoga",
+    }
+}
+
+pub fn bears(ice: Ice) -> &'static str {
+    match ice {
+        Ice::None => "bears nobody",
+        Ice::Men => "bears men",
+        Ice::Tanks => "bears tanks and trucks",
+    }
+}
+
 /// What has happened, with `{place}` for where, and the claim or the like that GDScript has words for.
 fn words(sector: &Sector, what: What) -> String {
     match what {
         What::Begins => "the battle begins".into(),
         What::DayBegins => "a new day begins".into(),
+        What::StormBegins { groups, trucks } => {
+            format!("a snowstorm begins and holds up {groups} Soviet groups and {trucks} trucks")
+        }
+        What::StormIsOver => "the snowstorm is over".into(),
+        What::Freezes(water, ice) | What::Thaws(water, ice) => {
+            format!("the ice on {} now {}", on_the(water), bears(ice))
+        }
+        What::Frostbite(lost) => format!("loses {} to frostbite", men(lost)),
         What::DayEnds(ending) => match ending {
             Ending::Held => "the day ends, and the line is held",
             Ending::Overrun => "the day ends, and the line is overrun",

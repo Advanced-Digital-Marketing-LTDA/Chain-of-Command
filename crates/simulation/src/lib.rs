@@ -86,6 +86,7 @@ mod unit_battle;
 mod war;
 mod war_causes;
 mod water;
+mod weather;
 mod whole_front;
 mod wounds;
 
@@ -147,6 +148,7 @@ pub use trace::{EventId, FightResult, Happening, Move, Shape, Trace, What, Who};
 pub use unit::{PLATOONS, Unit, Whereabouts};
 pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};
-pub use water::{Ice, Water};
+pub use water::{Frozen, Ice, Water};
+pub use weather::{Forecast, Weather};
 pub use whole_front::{Taken, WholeFront};
 pub use wounds::{HitBy, Wounds};

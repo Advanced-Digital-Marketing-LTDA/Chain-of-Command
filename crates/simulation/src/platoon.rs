@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{
     ATTACK, BURST, FINNISH_AIM, FURTHEST_SHOT, MACHINE_GUN_RELOAD, RIFLE_TAKES, SOVIET_AIM,
 };
-use crate::day::is_dark;
 use crate::footing::{Digging, Footing};
 use crate::ground::hit_by_shells;
 use crate::jobs::{Craft, Gunners};
@@ -14,6 +13,7 @@ use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, Scene, hits, metres, rounds, shots};
+use crate::weather::Sight;
 use crate::{Land, Place, SeededRandom, UnitBattle};
 
 /// A platoon that attacks gives up at these losses, and Soviets who defend run at theirs.
@@ -277,12 +277,12 @@ impl Platoon {
             return;
         }
         let ground = &self.land.ground;
-        self.way = ground.way_for_men(self.at, to, Mover::Skis, now);
+        self.way = ground.way_for_men(self.at, to, Mover::Skis, self.land.ice(now));
         self.way.reverse();
     }
 
-    pub(crate) fn moves(&mut self, seconds: f32) {
-        self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, seconds);
+    pub(crate) fn moves(&mut self, now: u64, seconds: f32) {
+        self.at = advance(self.land, self.at, &mut self.way, Mover::Skis, now, seconds);
     }
 
     pub(crate) fn is_on_the_way(&self) -> bool {
@@ -516,7 +516,7 @@ impl Platoon {
         let fight = self.fight.as_mut()?;
         match &mut fight.kind {
             Kind::Defence(battle) => {
-                battle.fight_on(now, fire, random);
+                battle.fight_on(now, self.land.sight(now), fire, random);
                 self.men = battle.standing();
                 if battle.is_overrun_by(fight.soviets.men) {
                     Some(Outcome::Overrun)
@@ -527,7 +527,8 @@ impl Platoon {
                 }
             }
             Kind::Attack(assault) => {
-                let outcome = assault.goes_on(fight.soviets.men, is_dark(now), fire, random);
+                let outcome =
+                    assault.goes_on(fight.soviets.men, self.land.sight(now), fire, random);
                 self.men = assault.finns;
                 outcome
             }
@@ -745,7 +746,7 @@ impl Assault {
     fn goes_on(
         &mut self,
         soviets_before: usize,
-        dark: bool,
+        sight: Sight,
         fire: Odds,
         random: &mut SeededRandom,
     ) -> Option<Outcome> {
@@ -755,8 +756,13 @@ impl Assault {
         // They stop half the time to shoot.
         let is_close = self.distance <= 0.0;
         self.distance -= metres(ATTACK) / 2.0;
-        let closeness = 1.0 - self.distance.max(0.0) / FURTHEST_SHOT;
-        let seen = if dark { ATTACKS_AT_FLASHES } else { 1.0 };
+        let is_seen = self.distance <= sight.visibility;
+        let closeness = if is_seen {
+            1.0 - self.distance.max(0.0) / FURTHEST_SHOT
+        } else {
+            0.0
+        };
+        let seen = if sight.dark { ATTACKS_AT_FLASHES } else { 1.0 };
         let ours = ON_THE_ATTACK
             * seen
             * FINNISH_AIM
@@ -827,7 +833,7 @@ mod tests {
         platoon.runs(800.0, 0);
         assert_eq!((platoon.men(), platoon.away()), (0, 30));
         while platoon.is_on_the_way() {
-            platoon.moves(60.0);
+            platoon.moves(0, 60.0);
         }
         assert!(platoon.rests(1, usual, 0));
         assert_eq!((platoon.men(), platoon.away()), (30, 0));

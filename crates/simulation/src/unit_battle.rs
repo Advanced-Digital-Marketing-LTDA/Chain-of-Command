@@ -8,16 +8,15 @@ use crate::battle::{
     MEN_IN_A_WAVE, MEN_IN_THE_RESERVE, NEAREST_START, PLATOON, REAR, RIFLE_TAKES, SOVIET_AIM,
     SQUADS_OPEN_FIRE_WITHIN, STORM, WAVE_BREAKS_AT, WAVES,
 };
-use crate::day::is_dark;
 use crate::footing::Footing;
 use crate::ground::{BARBED_WIRE, CUTTING_TAKES, LINE, hit_by_shells};
 use crate::platoon::Attackers;
-use crate::sector::IN_THE_DARK;
 use crate::shelling::{SHELLED_AREA, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, grown};
 use crate::tactics::FinnishDrill;
 use crate::tank::{DRIVE, GUN_AIM, GUN_RELOAD, PAST_THE_LINE, SEES_ALONE_WITHIN, TANKS};
 use crate::war::{DARK, steps_in};
+use crate::weather::Sight;
 use crate::{Cover, Ending, SeededRandom, Temperament};
 
 /// How far the last attackers start behind the first.
@@ -329,7 +328,7 @@ impl UnitBattle {
             };
         }
         self.fire = Odds::EVEN;
-        self.goes_on(now, false, random);
+        self.goes_on(now, Sight::ON_A_CLEAR_DAY, random);
         if leader.gives_up(self.losses(), self.finns) {
             self.withdraw(now);
         }
@@ -343,14 +342,20 @@ impl UnitBattle {
     }
 
     /// The same, for a platoon whose attacks and leader are decided elsewhere.
-    pub(crate) fn fight_on(&mut self, now: u64, fire: Odds, random: &mut SeededRandom) {
+    pub(crate) fn fight_on(
+        &mut self,
+        now: u64,
+        sight: Sight,
+        fire: Odds,
+        random: &mut SeededRandom,
+    ) {
         self.fire = fire;
-        self.goes_on(now, is_dark(now), random);
+        self.goes_on(now, sight, random);
     }
 
-    fn goes_on(&mut self, now: u64, dark: bool, random: &mut SeededRandom) {
+    fn goes_on(&mut self, now: u64, sight: Sight, random: &mut SeededRandom) {
         if let Some(mut attack) = self.attack.take() {
-            self.fight(&mut attack, now, dark, random);
+            self.fight(&mut attack, now, sight, random);
             if attack.is_over() {
                 self.lose_a_man_afterwards(random);
             } else {
@@ -406,7 +411,7 @@ impl UnitBattle {
         }
     }
 
-    fn fight(&mut self, attack: &mut Attack, now: u64, dark: bool, random: &mut SeededRandom) {
+    fn fight(&mut self, attack: &mut Attack, now: u64, sight: Sight, random: &mut SeededRandom) {
         attack.moves();
         (attack.shoots, attack.is_shot_at) = (false, false);
         if attack.is_over() {
@@ -416,10 +421,11 @@ impl UnitBattle {
         let marching = self.withdrew_at.is_some() && marched < REAR - LINE;
         let distance = (LINE + marched - attack.front).abs();
         // At night nobody shoots before they are close. Then the flashes show where everyone is, until the
-        // attackers run.
-        let is_seen = !dark
-            || attack.shot_at_for > 0 && !attack.beaten
-            || distance <= FURTHEST_SHOT * IN_THE_DARK;
+        // attackers run. Through snow and fog nobody sees even those.
+        let dark = sight.dark;
+        let shows_itself = !dark || attack.shot_at_for > 0 && !attack.beaten;
+        let is_seen =
+            distance <= sight.of(FURTHEST_SHOT) || shows_itself && distance <= sight.visibility;
         let closeness = if is_seen {
             (1.0 - distance / FURTHEST_SHOT).max(0.0)
         } else {
@@ -779,6 +785,14 @@ mod tests {
         }
     }
 
+    /// Through clear air.
+    fn seen(dark: bool) -> Sight {
+        Sight {
+            dark,
+            ..Sight::ON_A_CLEAR_DAY
+        }
+    }
+
     fn only(ours: f32, theirs: f32) -> Odds {
         Odds { ours, theirs }
     }
@@ -806,7 +820,7 @@ mod tests {
         platoon.fight(
             &mut attack,
             FAR_FROM_THE_REAR,
-            dark,
+            seen(dark),
             &mut SeededRandom::new(seed),
         );
         platoon.losses()
@@ -1177,7 +1191,7 @@ mod tests {
                 Some(Quiet::Running) => { them.beaten = true; (true, false) }
             };
             let was = them;
-            there.fight(&mut them, now, dark, &mut SeededRandom::new(seed));
+            there.fight(&mut them, now, seen(dark), &mut SeededRandom::new(seed));
             prop_assert_eq!((them.is_shot_at, them.shoots), (finns, soviets));
             prop_assert_eq!((them.fallen > 0, there.losses() > 0), (finns, soviets));
             prop_assert_eq!(them.shot_at_for > was.shot_at_for, finns || matches!(quiet, Some(Quiet::TooFar)));
@@ -1195,8 +1209,8 @@ mod tests {
             let mut there = platoon(MANY, 0, 0);
             let mut them = attack_of(MANY, front as f32 / 100.0);
             (them.shot_at_for, them.beaten) = (shot_at_for, beaten);
-            there.fight(&mut them, FAR_FROM_THE_REAR, true, &mut SeededRandom::new(seed));
-            let is_close = LINE - them.front <= FURTHEST_SHOT * IN_THE_DARK;
+            there.fight(&mut them, FAR_FROM_THE_REAR, seen(true), &mut SeededRandom::new(seed));
+            let is_close = LINE - them.front <= seen(true).of(FURTHEST_SHOT);
             let sees = is_close || shot_at_for > 0 && !beaten;
             prop_assert_eq!(them.is_shot_at, sees);
             prop_assert_eq!(them.shot_at_for, shot_at_for + u32::from(sees));
@@ -1212,7 +1226,7 @@ mod tests {
             there.withdrew_at = withdrew.then_some(0);
             let mut them = attack_of(MANY, front as f32 / 100.0);
             them.shot_at_for = shot_at_for;
-            there.fight(&mut them, FAR_FROM_THE_REAR, false, &mut SeededRandom::new(seed));
+            there.fight(&mut them, FAR_FROM_THE_REAR, Sight::ON_A_CLEAR_DAY, &mut SeededRandom::new(seed));
             let distance = LINE - them.front;
             let shoots = if withdrew { distance + REAR - LINE < FURTHEST_SHOT } else { shot_at_for > 0 || distance <= HOLDS_FIRE_UNTIL };
             prop_assert_eq!(them.is_shot_at, shoots);
@@ -1233,7 +1247,7 @@ mod tests {
             there.withdrew_at = withdraws.then_some(FAR_FROM_THE_REAR);
             let mut them = attack_of(MANY, front as f32 / 100.0);
             them.beaten = beaten;
-            there.fight(&mut them, FAR_FROM_THE_REAR, false, &mut SeededRandom::new(seed));
+            there.fight(&mut them, FAR_FROM_THE_REAR, Sight::ON_A_CLEAR_DAY, &mut SeededRandom::new(seed));
             // From the first at the line to the last, a field and the woods behind it further back.
             let there_now = ((them.front - LINE) / (EDGE + NEAREST_START)).clamp(0.0, 1.0);
             let meets = if beaten || withdraws { 0.0 } else { there_now * MEETS_SOMEONE };
@@ -1303,7 +1317,7 @@ mod tests {
         fn tanks_shoot_at_whoever_they_see(tanks_at in -4_000..4_000_i32, seed: u64) {
             let mut there = platoon(0, MANY, 0);
             let mut them = Attack { tanks: 1_000, tanks_at: tanks_at as f32 / 100.0, ..attack_of(0, -90.0) };
-            there.fight(&mut them, FAR_FROM_THE_REAR, false, &mut SeededRandom::new(seed));
+            there.fight(&mut them, FAR_FROM_THE_REAR, Sight::ON_A_CLEAR_DAY, &mut SeededRandom::new(seed));
             prop_assert_eq!(there.losses() > 0, them.tanks_at > LINE - SEES_ALONE_WITHIN);
         }
 
@@ -1327,7 +1341,7 @@ mod tests {
             let (mut blown_up, mut distance) = (0, 0.0);
             for _ in 0..1_000 {
                 let (mut there, mut them) = (there.clone(), them);
-                there.fight(&mut them, FAR_FROM_THE_REAR, false, random);
+                there.fight(&mut them, FAR_FROM_THE_REAR, Sight::ON_A_CLEAR_DAY, random);
                 blown_up += 1 - there.bunkers;
                 distance = LINE - them.front;
             }
@@ -1346,7 +1360,7 @@ mod tests {
                 let mut there = platoon(men, 2, 0);
                 there.withdrew_at = withdraws.then_some(0);
                 there.attack = attacked.then(|| attack_of(usize::from(still_coming), NEAREST_START - 40.0));
-                there.fight_on(FAR_FROM_THE_REAR, Odds::EVEN, random);
+                there.fight_on(FAR_FROM_THE_REAR, Sight::ON_A_CLEAR_DAY, Odds::EVEN, random);
                 prop_assert_eq!(there.is_over(), !(attacked && still_coming) || there.attack.is_none());
                 prop_assert_eq!(there.outside, 2);
                 lost += men - there.in_the_trench;
@@ -1397,7 +1411,7 @@ mod tests {
             for what in what {
                 let before = battle.clone();
                 match what {
-                    Happens::Goes => { now += UnitBattle::PIECE; battle.fight_on(now, Odds::EVEN, random); }
+                    Happens::Goes => { now += UnitBattle::PIECE; battle.fight_on(now, Sight::ON_A_CLEAR_DAY, Odds::EVEN, random); }
                     Happens::Reserve => { battle.reserve_arrives(); came += MEN_IN_THE_RESERVE; }
                     Happens::Withdraws => { battle.withdraw(now); withdrew = withdrew.or(Some(now)); }
                     Happens::Shot => if battle.attack.is_some_and(|attack| attack.men > 0) || battle.past_the_line > 0 { battle.loses_an_attacker(); },

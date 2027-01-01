@@ -7,7 +7,7 @@ use crate::Land;
 use crate::battle::{Battle, Event, Fighter};
 use crate::causes::who;
 use crate::ground::LINE;
-use crate::heavy_fire::{Blow, FURTHEST_SHELL, FarShell, Hard, sight, takes_longer};
+use crate::heavy_fire::{Blow, FURTHEST_SHELL, FarShell, Hard, takes_longer};
 use crate::neighbours::Fight;
 use crate::sector::{PART_OF_A_TRENCH, Sector};
 use crate::tank::{Model, STAYS_ENGAGED};
@@ -121,7 +121,7 @@ impl Battle {
         if self.count(crew) == 0 {
             return;
         }
-        match self.tank_ahead_of_the_gun(sight(now)) {
+        match self.tank_ahead_of_the_gun(self.sight(now).of(FURTHEST_SHELL)) {
             Some(target) if gun.armor_piercing > 0 => self.pierces_armor(target, now, random),
             None if gun.high_explosive > 0 => self.shells_men_with_the_gun(now, random),
             _ => {}
@@ -165,7 +165,7 @@ impl Battle {
     }
 
     fn shells_men_with_the_gun(&mut self, now: u64, random: &mut SeededRandom) {
-        let within = TOO_CLOSE..=sight(now);
+        let within = TOO_CLOSE..=self.sight(now).of(FURTHEST_SHELL);
         let Some(at) = self.nearest_soft_target(TankGun::SPOT, false, within) else {
             return;
         };
@@ -302,7 +302,7 @@ impl Sector {
             if is_busy || !gun.can_fire(now) {
                 continue;
             }
-            match self.tanks_for_a_gun(at, sight(now)) {
+            match self.tanks_for_a_gun(at, self.shells_see()) {
                 Some(target) if gun.armor_piercing > 0 => {
                     self.tank_guns[index].1.armor_piercing -= 1;
                     self.tank_guns[index].1.fires(now);

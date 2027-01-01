@@ -21,7 +21,7 @@ The game's texts also change from "Branch General" to "Division General", and it
 - **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
 - **[Automation](command-levels.md#automation):** anyone can be automatic or manual, with everyone below them.
 - **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
-- **Air force, anti-aircraft guns, weather and daylight:** [The whole front](whole-front.md#aircraft) has the rules.
+- **Air force and anti-aircraft guns:** [The whole front](whole-front.md#aircraft) has the rules.
 - **Aerial reconnaissance** for the generals.
 - **Logistics beyond trucks:** [trains, railheads, repair crews and raids](logistics.md).
 - **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).

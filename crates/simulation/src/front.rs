@@ -207,7 +207,7 @@ impl Front {
     /// The player's battle is one of many that go on side by side, at this place in their line.
     pub fn of_many(seed: u64, post: Post, lands: &[Land], own: usize) -> Self {
         let others = WholeFront::new(seed, lands, Some(own));
-        let mut front = Self::at_a_post_on(lands[own], seed, post);
+        let mut front = Self::at_a_post_on(lands[own].in_the_winter_of(seed), seed, post);
         front.others = Some(others);
         front.sector.is_automated_as(&Automation::default(), own);
         front.others_go_along();
@@ -356,7 +356,12 @@ impl Front {
     /// The way of the platoon from one place to another.
     fn way_from(&self, from: Point, to: Point) -> Vec<Point> {
         let ground = &self.sector.land.ground;
-        ground.way_for_men(from, to, Mover::Skis, self.sector.steps())
+        ground.way_for_men(
+            from,
+            to,
+            Mover::Skis,
+            self.sector.land.ice(self.sector.steps()),
+        )
     }
 
     fn leader_at(&self) -> Point {
@@ -530,7 +535,7 @@ impl Front {
             return;
         };
         let spot = self.war.battle().player().spot;
-        let pace = self.sector.land.ground.ground(here).pace(Mover::Skis);
+        let pace = (self.sector.land).pace(here, Mover::Skis, self.sector.steps);
         self.war.player_marches(
             pace.map(crate::battle::pace),
             Spot::new(ahead.x - spot.x, ahead.z - spot.z),
@@ -1502,8 +1507,8 @@ impl Front {
             }
         }
         let is_on_the_way = !self.site.is_built || !self.way.is_empty();
-        let ground = self.sector.land.ground.ground(here);
-        let pace = ground.pace(Mover::Skis).filter(|_| is_on_the_way);
+        let pace = (self.sector.land).pace(here, Mover::Skis, self.sector.steps);
+        let pace = pace.filter(|_| is_on_the_way);
         self.war.is_on_the_way(pace.map(crate::battle::pace));
         let is_off = if self.site.is_built {
             leader.x.abs() > LEAVES_A_STRONGPOINT || leader.z.abs() > LEAVES_A_STRONGPOINT

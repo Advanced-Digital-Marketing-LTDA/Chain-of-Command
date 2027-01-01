@@ -41,6 +41,7 @@ var _automation := Ui.button("Automation", automation_pressed.emit)
 
 @onready var _date: Label = %Date
 @onready var _time: Label = %Time
+@onready var _weather: Label = %Weather
 @onready var _frame_rate: Label = %FrameRate
 @onready var _pause: Button = %Pause
 @onready var _speeds: HBoxContainer = %Speeds
@@ -119,6 +120,13 @@ func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 	_pause.set_pressed_no_signal(paused)
 	for button_speed in _speed_buttons:
 		_speed_buttons[button_speed].set_pressed_no_signal(button_speed == speed and not paused)
+
+
+## Snowstorms and the like stand out.
+func show_weather(weather: Dictionary) -> void:
+	_weather.text = WarText.weather_in_short(weather)
+	_weather.tooltip_text = WarText.weather(weather)
+	_weather.modulate = SituationMap.CHOSEN if weather.is_a_storm else Color.WHITE
 
 
 ## Without a war there is nothing to save, to explain or to take over.

@@ -1,8 +1,13 @@
 class_name FallingSnow
 extends GPUParticles3D
-## A few flakes that drift down around whoever looks.
+## Flakes that come down around whoever looks, as many and as fast as the weather has them.
 
-const FLAKES := 1400
+const FLAKES := 7000
+## All of them fall when so many millimetres of water come down in an hour.
+const AT_MOST := 1.5
+## In this much wind they fly so many times as fast, in metres a second.
+const WILD_WIND := 15.0
+const FASTER := 5.0
 const REACHES := Vector3(26.0, 9.0, 26.0)
 const FALLS_FOR := 12.0
 
@@ -57,9 +62,14 @@ func _round() -> GradientTexture2D:
 	return spot
 
 
-## Around this place, for as long as the war isn't paused.
-func fall(around: Vector3, light: Color, is_paused: bool) -> void:
+## Around this place, in the weather that `WarSession.weather()` describes, for as long as the war isn't
+## paused.
+func fall(around: Vector3, light: Color, is_paused: bool, weather: Dictionary) -> void:
+	visible = weather.snowfall > 0.0
+	if not visible:
+		return
 	position = around
-	speed_scale = 0.0 if is_paused else 1.0
+	amount_ratio = clampf(weather.snowfall / AT_MOST, 0.05, 1.0)
+	speed_scale = 0.0 if is_paused else lerpf(1.0, FASTER, clampf(weather.wind / WILD_WIND, 0.0, 1.0))
 	var white := (draw_pass_1 as QuadMesh).material as StandardMaterial3D
 	white.albedo_color = Color(light.r, light.g, light.b, 0.8)

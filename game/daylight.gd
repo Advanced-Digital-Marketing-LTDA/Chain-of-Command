@@ -1,12 +1,13 @@
 class_name Daylight
 extends Node3D
-## Moves the light through the short days and long nights of a Karelian December.
+## Moves the light through the days and nights of Karelia, and shows the weather.
 
 const SECONDS_PER_DAY := 86400
-const SUNRISE := 9.25
-const SUNSET := 15.0
-## Hours for dusk to become night, and night to become dawn.
-const TWILIGHT := 1.0
+## When the first light comes, the sun rises and sets, and the last light goes, in hours on a day early in
+## the war.
+const USUAL: Array[float] = [8.25, 9.25, 15.0, 16.0]
+## How much light heavy clouds leave of the sun.
+const THROUGH_CLOUDS := 0.35
 
 ## How far men see in metres. At night, this is 40% of how far their rifles reach.
 const SEES_BY_DAY := 520.0
@@ -38,6 +39,10 @@ var _sight := SEES_BY_DAY
 
 ## How far men see by day here, in metres.
 var sees_by_day := SEES_BY_DAY
+var _hours := PackedFloat32Array(USUAL)
+## How much of the sky is covered, from 0 to 1, and how far one sees through the air, in metres.
+var _clouds := 0.3
+var _visibility := INF
 
 @onready var _light: DirectionalLight3D = $Light
 @onready var _environment: Environment = ($World as WorldEnvironment).environment
@@ -62,6 +67,13 @@ func _ready() -> void:
 	_environment.glow_hdr_threshold = 1.3
 
 
+## The light and the weather from now on, as `WarSession.daylight()` and `WarSession.weather()` describe them.
+func show_weather(hours: PackedFloat32Array, weather: Dictionary) -> void:
+	_hours = hours
+	_clouds = weather.clouds
+	_visibility = weather.visibility
+
+
 func show_time(unix_time: int) -> void:
 	var hour := posmod(unix_time, SECONDS_PER_DAY) / 3600.0
 	var day := daylight_at(hour)
@@ -70,17 +82,18 @@ func show_time(unix_time: int) -> void:
 	var low := absf(crossed * 2.0 - 1.0) ** 2.0
 	_light.rotation_degrees = Vector3(lerpf(-24.0, -13.0, low), lerpf(40.0, 100.0, crossed), 0.0)
 	_light.light_color = MOON.lerp(SUN.lerp(LOW_SUN, low), day)
-	_light.light_energy = lerpf(0.3, 1.2, day)
+	_light.light_energy = lerpf(0.3, 1.2, day) * lerpf(1.0, THROUGH_CLOUDS, _clouds)
 	_environment.ambient_light_color = NIGHT_LIGHT.lerp(DAY_LIGHT, day)
 	_environment.ambient_light_energy = lerpf(0.85, 0.62, day)
 	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON.lerp(Color(0.88, 0.74, 0.66), 0.55 * low), day)
 	_environment.fog_light_color = horizon
-	_sight = lerpf(SEES_BY_NIGHT, sees_by_day, day)
+	_sight = minf(lerpf(SEES_BY_NIGHT, sees_by_day, day), _visibility)
 	var hazy := haze()
 	_environment.fog_depth_begin = hazy.x
 	_environment.fog_depth_end = hazy.y
 	_environment.tonemap_exposure = (EXPOSED_IN_PERSON if _is_hazy else EXPOSED_FROM_ABOVE) * lerpf(EXPOSED_BY_NIGHT, 1.0, day)
 	_sky.set_shader_parameter("day", day)
+	_sky.set_shader_parameter("cover", _clouds)
 	_sky.set_shader_parameter("above", NIGHT_SKY.lerp(DAY_SKY, day))
 	_sky.set_shader_parameter("horizon", horizon)
 	_sky.set_shader_parameter("glow", Color(0.32, 0.38, 0.5).lerp(_light.light_color, day))
@@ -116,14 +129,16 @@ func show_haze(is_hazy: bool) -> void:
 
 
 ## 1 in daylight and 0 at night.
-static func daylight_at(hour: float) -> float:
-	var dawn := smoothstep(SUNRISE - TWILIGHT, SUNRISE, hour)
-	var dusk := smoothstep(SUNSET, SUNSET + TWILIGHT, hour)
+func daylight_at(hour: float) -> float:
+	var dawn := smoothstep(_hours[0], _hours[1], hour)
+	var dusk := smoothstep(_hours[2], _hours[3], hour)
 	return dawn - dusk
 
 
 ## The sun crosses from 0 to 1 by day, and the moon crosses back by night.
 func _crossing(hour: float) -> float:
-	if hour >= SUNRISE and hour < SUNSET:
-		return inverse_lerp(SUNRISE, SUNSET, hour)
-	return 1.0 - fposmod(hour - SUNSET, 24.0) / (24.0 - SUNSET + SUNRISE)
+	var sunrise := _hours[1]
+	var sunset := _hours[2]
+	if hour >= sunrise and hour < sunset:
+		return inverse_lerp(sunrise, sunset, hour)
+	return 1.0 - fposmod(hour - sunset, 24.0) / (24.0 - sunset + sunrise)

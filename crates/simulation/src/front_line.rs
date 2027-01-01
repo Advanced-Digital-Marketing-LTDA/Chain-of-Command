@@ -75,7 +75,7 @@ impl Land {
     /// The nearest place that bears men so many metres to the rear.
     pub(crate) fn behind(self, from: Point, metres: f32, now: u64) -> Point {
         let there = self.beside(from, (0.0, metres));
-        self.ground.shore(there, now)
+        self.ground.shore(there, self.ice(now))
     }
 
     fn part_nearest_to(self, at: Point) -> usize {

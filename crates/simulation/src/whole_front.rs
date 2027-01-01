@@ -118,6 +118,9 @@ impl WholeFront {
 
     fn with(seed: u64, lands: &[Land], own: Option<usize>, crew: Arc<Crew>) -> Self {
         let mut random = SeededRandom::new(seed);
+        // They are all in the same winter.
+        let lands = lands.iter().map(|land| land.in_the_winter_of(seed));
+        let lands: Vec<Land> = lands.collect();
         let quarters = lands.iter().enumerate().map(|(number, land)| {
             let seed = random.next_u64();
             let is_there = Some(number) != own;
@@ -126,12 +129,12 @@ impl WholeFront {
         let quarters = quarters.collect();
         let holders = lands.iter().map(|land| Holders::at_first(*land));
         let saved = Saved {
-            lands: lands.to_vec(),
             rolls: lands.iter().map(|it| Roll::at_first(*it)).collect(),
             next_meeting: 0,
             holders: holders.collect(),
             high_command: HighCommand::new(lands.len(), random.next_u64()),
             quarters,
+            lands,
         };
         Self::of(saved, crew)
     }

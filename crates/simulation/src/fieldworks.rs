@@ -390,6 +390,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::supply::{Good, Stores};
 
     /// Squares with houses, all over the Isthmus.
     static HOUSES: LazyLock<Vec<(Land, Place)>> = LazyLock::new(|| {
@@ -486,6 +487,37 @@ mod tests {
             for square in fires(&sector) {
                 prop_assert!(sector.fieldworks.is_burnt(middle_of(square)));
             }
+        }
+
+        #[test]
+        fn men_keep_warm_in_houses_until_they_burn(
+            seed: u64, (land, place) in a_village(), away in 1..300_u16,
+        ) {
+            let ground = &land.ground;
+            let mut squares = squares_within(place.into(), 200.0).map(middle_of);
+            let Some(house) = squares.find(|at| ground.ground(*at) == Ground::Village) else {
+                return Err(TestCaseError::reject("no house there"));
+            };
+            let outside = (0..40).map(|it| Point { east: house.east + f32::from(away + it * 50), ..house });
+            let outside = outside.into_iter().find(|at| ground.ground(*at) != Ground::Village);
+            prop_assume!(outside.is_some());
+            let mut sector = Sector::at(land, seed);
+            sector.steps = 1;
+            let mut burns = |sector: &mut Sector, at: Point| {
+                let group = &mut sector.army.groups[0];
+                group.at = at;
+                group.stores = Stores::full(group.men, group.tanks);
+                let had = group.stores.goods[Good::Winter];
+                sector.everyone_lives_on_what_they_have();
+                had - sector.army.groups[0].stores.goods[Good::Winter]
+            };
+            let (inside, out) = (burns(&mut sector, house), burns(&mut sector, outside.unwrap()));
+            prop_assert!(inside < out);
+            let because = sector.trace.why(Thing::Day)[0];
+            while !sector.fieldworks.is_burnt(house) {
+                sector.shells_set_fire_to(house, 1.0, because);
+            }
+            prop_assert_eq!(burns(&mut sector, house), out);
         }
 
         /// An Order to burn a village is carried out by men who are there, and by nobody else.

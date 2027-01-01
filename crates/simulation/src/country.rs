@@ -4,7 +4,7 @@
 use std::sync::{Arc, LazyLock};
 
 use crate::isthmus::{Isthmus, Surface};
-use crate::terrain::{Joined, Squares, every_metres};
+use crate::terrain::{Joined, SQUARE, Squares, every_metres};
 use crate::{Ground, Land, Place, Point, Water};
 
 /// How much higher than the ground around it a hill is, and how far around it, in metres.
@@ -40,6 +40,22 @@ impl Country {
     pub fn get() -> &'static Self {
         static COUNTRY: LazyLock<Country> = LazyLock::new(|| Country::of(Isthmus::get()));
         &COUNTRY
+    }
+
+    /// Which water this is. What is too small for a square of its own is a lake like any other.
+    pub fn water_at(&self, at: Point) -> Water {
+        let squares = Squares::whole(Isthmus::WIDTH, Isthmus::DEPTH);
+        let here = squares.square_at(at);
+        let beside = (-1..=1).flat_map(|east| (-1..=1).map(move |north| (east, north)));
+        let beside = beside.map(|(east, north)| {
+            squares.square_at(Point {
+                east: at.east + (east * SQUARE) as f32,
+                north: at.north + (north * SQUARE) as f32,
+            })
+        });
+        let mut waters = std::iter::once(here).chain(beside);
+        let found = waters.find_map(|square| self.waters[square]);
+        found.unwrap_or(Water::Lake)
     }
 
     fn of(isthmus: &Isthmus) -> Self {
