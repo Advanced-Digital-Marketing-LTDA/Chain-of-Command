@@ -22,6 +22,8 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 
 - The Signs button (F8) explains every sign that the map can show. The Corps General's map has one too.
 - Paved roads are orange with dark edges, and dirt roads are thin and brown. Railways are black and white. Trenches are blue with teeth towards the enemy, and a line to go back to has gaps.
+- Woods are green, open ground is white, swamps are olive, and villages and towns are peach. Water is blue, and paler the more its ice bears. Light and shade show the hills.
+- "Red-green color blind" in the Menu gives the ground other colors, which differ in how light and how blue or yellow they are. The game remembers it. Every map takes its colors from `game/map_colors.gd`.
 - Stations have the front of an engine, the division's supply depot has three shells, and airfields have an aircraft between two runways. Trains have an engine and two wagons, hollow while they wait.
 - Bombers, fighters and reconnaissance each have their own aircraft, with bombs, a gunsight or an eye beside it. Forts are walls with a gun and an anchor.
 - All maps draw these signs with `game/map_signs.gd`. A new one is a function there and a line in the list.

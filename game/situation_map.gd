@@ -133,6 +133,7 @@ var _written: Array[Rect2] = []
 
 func _init() -> void:
 	clip_contents = true
+	add_to_group(MapColors.MAPS)
 	_ground = GroundMap.new()
 	_ground.show_behind_parent = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -639,6 +640,9 @@ func _key_lines() -> Array[Dictionary]:
 	var lines: Array[Dictionary] = []
 	if _ground.is_the_isthmus():
 		lines = MapSigns.lines_of_the_ground(self)
+	else:
+		lines = MapSigns.lines_of_the_covers(self)
+		lines.append(MapSigns.cover(self, "Ice", MapColors.WATERS[2]))
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
 	if _lines:
