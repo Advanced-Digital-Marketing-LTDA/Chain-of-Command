@@ -86,6 +86,8 @@ struct Division {
     /// Which of the three lines behind each other it begins in.
     #[serde(default)]
     begins_in: Line,
+    /// What that one is called.
+    line_name: String,
     main_line: Course,
     #[serde(default)]
     second_line: Vec<PartOfTrench>,
@@ -103,6 +105,7 @@ struct Division {
 #[derive(Clone, Debug, Deserialize)]
 struct FurtherBack {
     line: Line,
+    name: String,
     rear: f32,
     headquarters: Place,
     #[serde(flatten)]
@@ -124,8 +127,10 @@ enum Course {
 /// A line that a division can hold.
 struct Stand {
     line: Line,
-    /// What it is called.
+    /// What it goes by in a save.
     name: String,
+    /// What the player reads. Only the same line of another division is called the same.
+    line_name: String,
     rear: f32,
     headquarters: Place,
     trenches: Vec<Vec<Point>>,
@@ -161,10 +166,16 @@ fn to_the_end() -> f32 {
 struct Covering {
     name: String,
     companies: usize,
-    /// Where they make a stand, one line after the other, from corner to corner.
-    lines: Vec<Vec<Place>>,
+    /// Where they make a stand, one line after the other.
+    lines: Vec<CoveringLine>,
     /// Where they go when they are back behind the main line.
     home: Vec<Place>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct CoveringLine {
+    name: String,
+    corners: Vec<Place>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -245,6 +256,7 @@ impl Division {
         Stand {
             line: self.begins_in,
             name: self.begins_in.to_string(),
+            line_name: self.line_name.clone(),
             rear: self.rear,
             headquarters: self.headquarters,
             corners,
@@ -260,8 +272,8 @@ impl Division {
         let lines = self.covering.iter().flat_map(|covering| &covering.lines);
         // Two lines close to the same Strategic Point still need a name each.
         let mut unnamed: Vec<&StrategicPoint> = self.points.iter().collect();
-        let ahead = lines.enumerate().map(|(number, corners)| {
-            let corners = points(corners);
+        let ahead = lines.enumerate().map(|(number, its)| {
+            let corners = points(&its.corners);
             let middle = evenly(&corners, 1)[0];
             let (sin, cos) = self.rear.to_radians().sin_cos();
             let headquarters = Point {
@@ -277,6 +289,7 @@ impl Division {
             Stand {
                 line: Line::Ahead(number),
                 name: format!("the line at {near}"),
+                line_name: its.name.clone(),
                 rear: self.rear,
                 headquarters: Terrain::of_region(self.region())
                     .shore(headquarters, Frozen::OPEN)
@@ -301,6 +314,7 @@ impl Division {
             Stand {
                 line: it.line,
                 name: it.line.to_string(),
+                line_name: it.name.clone(),
                 rear: it.rear,
                 headquarters: it.headquarters,
                 main: trenches.len(),
@@ -427,7 +441,7 @@ impl Division {
             name,
             division: self.name,
             line: stand.line,
-            line_name: stand.name,
+            line_name: stand.line_name,
             arrives: self.arrives,
         }
     }
@@ -436,7 +450,8 @@ impl Division {
 impl Covering {
     /// Where each company makes a stand, one place after the other, and where it goes in the end.
     fn stands(&self, shore: impl Fn(Point) -> Place) -> Vec<Vec<Place>> {
-        let lines = self.lines.iter().chain([&self.home]);
+        let lines = self.lines.iter().map(|line| &line.corners);
+        let lines = lines.chain([&self.home]);
         let lines: Vec<Vec<Point>> = lines
             .map(|line| evenly(&points(line), self.companies))
             .collect();
@@ -558,6 +573,33 @@ impl Land {
         *there.unwrap_or(&lines[0])
     }
 
+    /// What a line is called that these divisions hold side by side, such as "Sommee to Salmenkaita". It goes
+    /// from the west to the east, or from the south to the north where that is further. Whoever has no such line
+    /// only counts if none of them has, and then with the closest one ahead of it.
+    pub fn name_of_line(line: Line, divisions: &[Self]) -> String {
+        let lines = divisions.iter().flat_map(|land| land.lines());
+        let mut its: Vec<Self> = lines.filter(|land| land.line() == line).collect();
+        if its.is_empty() {
+            its.extend(divisions.iter().map(|land| land.or_ahead(line)));
+        }
+        let middle = |land: &Self| land.course()[land.course().len() / 2];
+        let wide = |along: fn(Place) -> i32| {
+            let all = || its.iter().map(|land| along(middle(land)));
+            all().max().unwrap_or_default() - all().min().unwrap_or_default()
+        };
+        let goes_north = wide(|at| at.north) > wide(|at| at.east);
+        its.sort_by_key(|land| {
+            let at = middle(land);
+            if goes_north { at.north } else { at.east }
+        });
+        let (first, last) = (its[0].line_name(), its[its.len() - 1].line_name());
+        if first == last {
+            first.to_owned()
+        } else {
+            format!("{first} to {last}")
+        }
+    }
+
     /// The line that the division here began in. The ground is the same in all of its lines.
     pub(crate) fn at_the_start(self) -> Self {
         if self.ground.region.is_none() {
@@ -593,6 +635,65 @@ mod tests {
             prop_assert_eq!(land.at_line(one.line()).name(), one.name());
             prop_assert_eq!(lines.iter().filter(|it| it.name() == one.name()).count(), 1);
             prop_assert_eq!(lines.iter().filter(|it| it.line() == one.line()).count(), 1);
+        }
+
+        /// Two lines are called the same exactly when they are the same line on the ground.
+        #[test]
+        fn a_name_belongs_to_one_line_on_the_ground(
+            land in a_division(), which in any::<prop::sample::Index>(),
+        ) {
+            let one = *which.get(&land.lines());
+            prop_assert!(!one.line_name().is_empty());
+            for other in Land::whole_war().iter().flat_map(|land| land.lines()) {
+                prop_assert_eq!(one.line_name() == other.line_name(), one.course() == other.course());
+            }
+        }
+
+        /// A corps can tell its lines apart, in whatever order its divisions come.
+        #[test]
+        fn the_name_of_a_line_of_several_divisions_goes_from_one_end_to_the_other(
+            mut divisions in prop::sample::subsequence(Land::whole_war().to_vec(), 1..=12).prop_shuffle(),
+            line in any::<prop::sample::Index>(), other in any::<prop::sample::Index>(),
+        ) {
+            let mut lines: Vec<Line> =
+                divisions.iter().flat_map(|land| land.lines()).map(Land::line).collect();
+            lines.sort_unstable();
+            lines.dedup();
+            let (line, other) = (*line.get(&lines), *other.get(&lines));
+            let name = Land::name_of_line(line, &divisions);
+            prop_assert_eq!(name == Land::name_of_line(other, &divisions), line == other);
+
+            let has_it = |land: &Land| land.lines().iter().any(|it| it.line() == line);
+            divisions.reverse();
+            prop_assert_eq!(&name, &Land::name_of_line(line, &divisions));
+            divisions.retain(has_it);
+            prop_assert_eq!(&name, &Land::name_of_line(line, &divisions));
+            let middle = |land: &Land| {
+                let course = land.at_line(line).setting().course();
+                course[course.len() / 2]
+            };
+            // One end is the furthest from the other, either to the east or to the north.
+            let apart = |one: &Land, two: &Land| {
+                let (one, two) = (middle(one), middle(two));
+                (one.east - two.east).abs().max((one.north - two.north).abs())
+            };
+            let pairs = divisions.iter().flat_map(|one| divisions.iter().map(move |two| (one, two)));
+            let (one, two) = pairs.max_by_key(|(one, two)| apart(one, two)).expect("there is one");
+            let ends = [*one, *two];
+            let names = ends.map(|land| land.at_line(line).line_name());
+            prop_assert!(names.iter().any(|its| name.starts_with(its)));
+            prop_assert!(names.iter().any(|its| name.ends_with(its)));
+            // Whoever stands between the two ends changes nothing.
+            prop_assert_eq!(&name, &Land::name_of_line(line, &ends));
+        }
+
+        /// A division without such a line is where it would be told to go instead.
+        #[test]
+        fn a_line_that_a_division_does_not_have_is_called_like_the_one_ahead_of_it(
+            land in a_division(), number in 0..9_usize, kind in 0..4_usize,
+        ) {
+            let line = [Line::Ahead(number), Line::Main, Line::Intermediate, Line::Rear][kind];
+            prop_assert_eq!(Land::name_of_line(line, &[land]), land.or_ahead(line).line_name());
         }
 
         /// Nobody of a division begins on water, and everyone can get to its headquarters.

@@ -33,13 +33,19 @@ fn describe_land(land: Land, roll: &Roll) -> VarDictionary {
         "soviets" => &soviets.collect::<Array<VarDictionary>>(),
         "regiments" => &regiments.collect::<Array<GString>>(),
         "companies" => count(setting.companies()),
+        "line" => land.line_name(),
         "covering_group" => setting.covering_group().unwrap_or_default(),
     }
 }
 
-/// What the division has to do in words, and the place on the map if it is one.
-pub fn describe_goal(goal: Goal) -> VarDictionary {
-    let mut told = vdict! { "goal" => causes::goal(goal).as_str() };
+/// A line that a division can hold: its `name`, such as "Summa", and which of its lines it is.
+pub fn describe_line(name: &str, line: Line) -> VarDictionary {
+    vdict! { "name" => name, "kind" => line.to_string() }
+}
+
+/// What these divisions have to do in words, and the place on the map if it is one.
+pub fn describe_goal(goal: Goal, divisions: &[Land]) -> VarDictionary {
+    let mut told = vdict! { "goal" => causes::goal(goal, divisions).as_str() };
     if let Goal::Attack(place) | Goal::FillUp(place) = goal {
         told.set("to", Vector2i::new(place.east, place.north));
     }
@@ -50,7 +56,7 @@ pub fn describe_goal(goal: Goal) -> VarDictionary {
 impl WarSession {
     /// Every division on the Isthmus on 30 November 1939, from the west to the east: its name, its general,
     /// who is above him from the closest to the highest, the Soviet generals who come at it, its regiments,
-    /// how many companies they have together, and the group that covers the main line. Its companies come
+    /// how many companies they have together, the name of the line that it begins in, and the group that covers the main line. Its companies come
     /// after the others.
     #[func]
     fn divisions() -> Array<VarDictionary> {
@@ -171,7 +177,7 @@ impl WarSession {
         let Some(it) = sector.directives().next_back() else {
             return VarDictionary::new();
         };
-        let mut told = describe_goal(it.goal);
+        let mut told = describe_goal(it.goal, &[sector.land()]);
         told.extend_dictionary(
             &vdict! {
                 "reason" => causes::reason(it.reason),
@@ -188,8 +194,9 @@ impl WarSession {
     /// ended well, and what it did to the Standing of its general.
     #[func]
     fn judged_from_above(&self) -> Array<VarDictionary> {
-        let judged = self.session.sector().judged().iter().map(|it| {
-            let mut told = describe_goal(it.goal);
+        let sector = self.session.sector();
+        let judged = sector.judged().iter().map(|it| {
+            let mut told = describe_goal(it.goal, &[sector.land()]);
             told.set("was_obeyed", it.was_obeyed);
             told.set("went_well", it.went_well);
             told.set("standing", it.standing);
@@ -198,23 +205,20 @@ impl WarSession {
         judged.collect()
     }
 
-    /// The line that the player's division holds, and every other one from the main line to the rear: its name, its course on
-    /// the map, and whether the division holds it.
+    /// Every line that the player's division can hold, from the border to the rear: its name, which one it is, its
+    /// course on the map, and whether the division holds it.
     #[func]
     fn lines(&self) -> Array<VarDictionary> {
         let land = self.session.sector().land();
         let describe = |line: Land| {
             let course = line.setting().course().iter();
             let course = course.map(|at| Vector2::new(at.east as f32, at.north as f32));
-            vdict! {
-                "name" => line.line().to_string(),
-                "course" => &course.collect::<PackedVector2Array>(),
-                "is_held" => line == land,
-            }
+            let mut told = describe_line(line.line_name(), line.line());
+            told.set("course", &course.collect::<PackedVector2Array>());
+            told.set("is_held", line == land);
+            told
         };
-        let lines = land.lines().into_iter();
-        let shown = lines.filter(|line| *line == land || line.line() >= Line::Main);
-        shown.map(describe).collect()
+        land.lines().into_iter().map(describe).collect()
     }
 
     /// What is wrong at which companies, as Headquarters has just read.
