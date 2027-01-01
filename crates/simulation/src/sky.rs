@@ -137,14 +137,16 @@ impl Sector {
         self.sky.asked.iter().any(|it| it.mission == mission)
     }
 
-    /// Whether nobody could fly when this kind was last asked for, and it makes no sense to try again yet.
+    /// Whether nobody could fly when this kind was last asked for, and it makes no sense to try again yet. Who was
+    /// refused at dusk waits for the next day, and who was refused before dawn for the light.
     pub(crate) fn has_just_been_refused(&self, mission: AirMission) -> bool {
         let mut answers = self.sky.answers.iter();
         answers.any(|it| {
-            let is_lately = self.steps < it.answered_at + HOUR;
             it.mission == mission
-                && it.answer.is_err()
-                && (it.answer == Err(Refusal::Dark) || is_lately)
+                && it.answer.is_err_and(|why| match why {
+                    Refusal::Dark => !self.land.is_dark(it.answered_at),
+                    _ => self.steps < it.answered_at + HOUR,
+                })
         })
     }
 
@@ -584,6 +586,29 @@ mod tests {
             let can = !land.is_dark(now) && !is_refused;
             prop_assert_eq!(asked(AirMission::Fighters), usize::from(can && is_bombed));
             prop_assert_eq!(asked(AirMission::Reconnaissance), usize::from(can));
+        }
+    }
+
+    proptest! {
+        /// Whoever was refused because of the dark asks again once it is light, unless it was getting dark.
+        #[test]
+        fn a_refusal_before_dawn_ends_with_the_night(
+            number in 0..6_usize, seed: u64, minutes in prop::collection::btree_set(0..24 * 60_u64, 2),
+        ) {
+            let land = Land::isthmus()[number];
+            let mut sector = Sector::at(land, seed);
+            let mut general = General::new(&mut sector);
+            let minute = crate::day::HOUR / 60;
+            let (refused_at, now) = (minutes.first().unwrap() * minute, minutes.last().unwrap() * minute);
+            sector.steps = refused_at;
+            sector.hears_from_the_air_force(AirAnswer {
+                mission: AirMission::Reconnaissance, at: land.ground.headquarters, answered_at: refused_at,
+                answer: Err(Refusal::Dark),
+            });
+            sector.steps = now;
+            general.acts_on(&[], &mut sector);
+            let can = land.is_dark(refused_at) && !land.is_dark(now);
+            prop_assert_eq!(sector.waits_for_aircraft(AirMission::Reconnaissance), can);
         }
     }
 
