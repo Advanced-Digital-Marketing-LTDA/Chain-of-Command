@@ -28,3 +28,15 @@ Skill, tactics, Morale and other modifiers. **Never the numbers of men or materi
 - **After a change, about ten minutes:** `balance check <folder>` goes on for five days from each of four saved Wars: the border, the first attack on the main line, the day before the great attack of February, and the fight for Viipuri. Compare its RESULT lines with those from before the change. Skill is saved with a War, so a change of Skill only shows in a new one.
 - **At night:** `balance war <seed> <folder>` plays a whole War up to 31 March 1940 and saves it at these four points. Run as many as fit into eight hours, at most 30, and only if something changed that day that matters for the balance.
 
+## What was changed
+
+Played with the same seeds before and after, from 1 to 2 January 2027:
+
+| What | Before | Now | Why |
+| --- | --- | --- | --- |
+| Skill of the Finnish leaders | 60% | 75% | The Finns lost one man for two Soviets |
+| Skill of the Soviet leaders | 30% | 20% | The same. Everyone gains 1% a day, so by February they are far better |
+| A Finnish division takes back what it has lost | Under 1.2 Soviets for each Finn | Under 0.6 | One day of such attacks cost a division 1,350 men |
+| A Finnish division goes ahead to the line before | Under 0.5 Soviets for each Finn | Under 0.2 | Divisions left the main line in December |
+| Soviet attacks that take nothing | Went on every day | Are called off for eight days | One division lost 5,000 Soviets in a day |
+| When they are called off | Never | After losing 3% of their men with the worst leaders, 23% with the best | So that the attack of February goes on for longer than those of December |

@@ -308,18 +308,21 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
 
-        /// A place that nobody can walk to could never change hands.
+        /// A place that nobody can walk to could never change hands. Soviets come from their own side, because
+        /// only the Finns have bridges over open water.
         #[test]
         fn soviets_and_finns_can_get_to_every_place_in_the_city(
             land in prop::sample::select(Land::isthmus()), from in any::<prop::sample::Index>(),
-            now in 0..Day::THE_WAR_ENDED.0 * DAY,
+            base in any::<prop::sample::Index>(), now in 0..Day::THE_WAR_ENDED.0 * DAY,
         ) {
             let ground = &land.ground;
-            let from = Point::from(from.get(&land.setting().points).place);
-            let all = Land::isthmus().iter().flat_map(|land| &land.setting().points);
-            for point in all.filter(|point| point.is_in_the_city) {
+            let all_points = || Land::isthmus().iter().flat_map(|land| &land.setting().points);
+            let theirs: Vec<_> = all_points().filter(|it| it.belongs_to == Side::Soviets).collect();
+            let soviets = Point::from(base.get(&theirs).place);
+            let finns = Point::from(from.get(&land.setting().points).place);
+            for point in all_points().filter(|point| point.is_in_the_city) {
                 let to = Point::from(point.place);
-                for mover in [Mover::Foot, Mover::Skis] {
+                for (from, mover) in [(soviets, Mover::Foot), (finns, Mover::Skis)] {
                     let way = ground.way_for_men(from, to, mover, now);
                     let end = way.last().copied().unwrap_or(from);
                     prop_assert!(end.distance(to) <= crate::points::TAKEN_WITHIN, "{} from {from:?}", point.name);

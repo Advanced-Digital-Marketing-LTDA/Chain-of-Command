@@ -95,6 +95,11 @@ impl Mastery {
         INSPIRES * (self.0 - Self::AVERAGE)
     }
 
+    /// This much under the worst, and so much more under the best.
+    pub fn at_best(self, least: f32, more: f32) -> f32 {
+        least + more * self.0
+    }
+
     pub fn percent(self) -> u32 {
         (100.0 * self.0).round() as u32
     }

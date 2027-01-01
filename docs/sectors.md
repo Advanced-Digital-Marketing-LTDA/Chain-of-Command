@@ -61,7 +61,7 @@ A division goes one line at a time. The AI Division Generals carry these Orders 
 
 **The Soviets.** The Army General picks one division for the main attack: many Soviets for each Finn, and close to Viipuri. A quarter of the men and tanks who wait behind the other divisions leave for it every night and get there a day later. The main attack doesn't wait for more men. Elsewhere they attack once they are strong enough, stay with fewer men than the Finns have, and go back to what they hold with fewer than 0.6 for each Finn.
 
-Attacks that have cost a tenth of their men without taking a place are [called off for five days](balance.md#what-was-changed), the main attack too. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
+Attacks that have cost too many of their men without taking a place are [called off for eight days](balance.md#what-was-changed), the main attack too. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
 
 A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 

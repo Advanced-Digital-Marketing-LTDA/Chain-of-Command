@@ -45,11 +45,13 @@ const SETS_OUT_BY_NIGHT: RangeInclusive<u64> = HOUR..=3 * HOUR;
 const RAIDS: f32 = 0.1;
 const MAIN_TARGET: f32 = 0.7;
 
-/// Attacks that have cost this part of their men and taken nothing are called off, for this many days.
-const CALLED_OFF_AT: f32 = 0.1;
-const CALLED_OFF_FOR: u64 = 5;
+/// Attacks that have cost this part of their men and taken nothing are called off, for so many days. The
+/// best leaders keep their men going until this much more has fallen.
+const CALLED_OFF_AT: f32 = 0.03;
+const WELL_LED: f32 = 0.2;
+const CALLED_OFF_FOR: u64 = 8;
 
-/// What their attacks have cost since they last took a place or rested.
+/// What their attacks have cost since they last held more places than ever before, or rested.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Toll {
     lost_until_then: usize,
@@ -58,15 +60,24 @@ struct Toll {
 }
 
 impl Toll {
-    /// Whether they rest now. So many have fallen since the first day, so many are left, and they hold so
-    /// many places.
-    fn makes_them_rest(&mut self, lost: usize, left: usize, held: usize, now: u64) -> bool {
-        let takes_places = held > std::mem::replace(&mut self.held, held);
+    /// Whether they rest now. So many have fallen since the first day, so many are left under these
+    /// leaders, and they hold so many places.
+    fn makes_them_rest(
+        &mut self,
+        lost: usize,
+        (left, leaders): (usize, Mastery),
+        held: usize,
+        now: u64,
+    ) -> bool {
         let since = lost - self.lost_until_then;
-        if takes_places {
-            (self.lost_until_then, self.rests_until) = (lost, now);
-        } else if since as f32 >= left as f32 * CALLED_OFF_AT && since > 0 {
-            self.lost_until_then = lost;
+        // A place that goes back and forth counts only once.
+        if held > self.held {
+            (self.lost_until_then, self.held) = (lost, held);
+            self.rests_until = now;
+        } else if since as f32 >= left as f32 * leaders.at_best(CALLED_OFF_AT, WELL_LED)
+            && since > 0
+        {
+            (self.lost_until_then, self.held) = (lost, held);
             self.rests_until = now + CALLED_OFF_FOR * DAY;
         }
         now < self.rests_until
@@ -266,7 +277,10 @@ impl Army {
     fn is_called_off(&mut self, holders: &Holders, now: u64) -> bool {
         let held = holders.each().filter(|(_, side)| *side == Side::Soviets);
         let (lost, left) = (self.losses(), self.standing());
-        !self.land.can_be_won && self.toll.makes_them_rest(lost, left, held.count(), now)
+        !self.land.can_be_won
+            && self
+                .toll
+                .makes_them_rest(lost, (left, self.leaders), held.count(), now)
     }
 
     /// The commander reads what has come in, and tells whoever waits what to do now.
@@ -695,18 +709,33 @@ mod tests {
         fn attacks_that_cost_too_much_are_called_off_until_they_have_rested(
             before in 0..5_000_usize, falls in 0..5_000_usize, more in 0..5_000_usize,
             left in 1..20_000_usize, held in 0..10_usize, taken in 1..5_usize, day in 0..100_u64,
+            skill in 0..=100_u8, better in 0..=100_u8,
         ) {
+            let led = |skill: u8| (left, Mastery::from(f32::from(skill.min(100)) / 100.0));
+            let (worse, better) = (led(skill.min(better)), led(skill.max(better)));
             let midnight = day * DAY;
             let toll = Toll { lost_until_then: before, held, rests_until: 0 };
-            let rests = |falls, held| toll.clone().makes_them_rest(before + falls, left, held, midnight);
+            let under = |leaders, falls, held| {
+                let mut toll = toll;
+                toll.makes_them_rest(before + falls, leaders, held, midnight)
+            };
+            let rests = |falls, held| under(worse, falls, held);
+            prop_assert!(rests(falls, held) || !under(better, falls, held));
             prop_assert!(!rests(falls, held) || rests(falls + more, held));
             prop_assert!(!rests(0, held) && rests(left, held));
             prop_assert!(!rests(falls, held + taken));
+            // Taking back what the Finns have just taken back is no progress.
+            if held > 0 {
+                let mut toll = toll;
+                let first = toll.makes_them_rest(before, worse, held - 1, midnight);
+                let then = toll.makes_them_rest(before + falls, worse, held, midnight);
+                prop_assert_eq!((first, then), (false, rests(falls, held)));
+            }
             // Without new losses, they attack again after a while.
             let mut toll = toll;
             let mut rested = 0;
             let mut now = midnight;
-            while toll.makes_them_rest(before + falls, left, held, now) {
+            while toll.makes_them_rest(before + falls, worse, held, now) {
                 (rested, now) = (rested + 1, now + DAY);
                 prop_assert!(rested <= CALLED_OFF_FOR);
             }
