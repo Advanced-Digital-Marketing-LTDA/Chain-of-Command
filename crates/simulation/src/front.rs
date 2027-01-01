@@ -874,15 +874,15 @@ impl Front {
         }
     }
 
-    /// The war goes on where the corps still fights, once it is over for the division that the player has
-    /// been following. Returns whether there is such a division.
-    fn follows_another_division(&mut self) -> bool {
+    /// The war goes on where the corps still has men, once the division that the player has been following has
+    /// nobody left. Returns whether there is such a division.
+    pub(crate) fn follows_another_division(&mut self) -> bool {
         let Some((own, others)) = self.division().zip(self.others.as_ref()) else {
             return false;
         };
         let fights = |it: &usize| {
             let is_led = others.desk.commands(&others.rolls()[*it]);
-            is_led && others.look_at(*it, |sector| sector.winner().is_none()) == Some(true)
+            is_led && others.look_at(*it, Sector::has_anyone_left) == Some(true)
         };
         let next = (0..others.sectors()).find(fights);
         next.is_some_and(|next| {
@@ -893,7 +893,7 @@ impl Front {
 
     /// The general of a corps hears only of what their divisions write. Their nights pass without them.
     fn step_of_the_corps(&mut self) -> Vec<Alert> {
-        if self.sector.winner().is_some() && !self.follows_another_division() {
+        if self.sector.winner().is_some() {
             return vec![Alert::BattleOver];
         }
         if self.sector.is_day_over() && !self.next_day_of_the_general() {

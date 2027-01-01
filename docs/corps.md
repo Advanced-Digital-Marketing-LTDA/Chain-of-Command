@@ -64,6 +64,8 @@ The evening after, they judge the corps by it, if it had at least 12 hours. Obey
 
 The nights pass by themselves. The clock goes back to normal speed for trouble in a division, an Order from the army or its answer, and for nothing else. When one division of the corps has given up, the War goes on with the others.
 
+A Corps General whose division is wiped out or surrenders goes on with the others. Once none is left, they are the general of the nearest division elsewhere, whom nobody knows yet.
+
 ## Chosen by Claude
 
 Andrew chose that a Corps General moves whole divisions only. The rest was chosen while it was built: every number on this page, the six hours between Reports, who lends a division and when, that the Strategic Points on the map are only as the Reports have them, and that nights pass by themselves.

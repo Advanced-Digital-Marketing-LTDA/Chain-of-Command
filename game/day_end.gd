@@ -125,9 +125,7 @@ func show_result(war: WarSession) -> void:
 			_stack.add_child(Ui.label("On the whole Isthmus the Finns lost %d men, and the Soviets %d men and %d tanks." % [cost.finns, cost.soviets, cost.tanks]))
 	if war.is_general():
 		_show_sector(war)
-	elif war.is_corps_general():
-		_stack.add_child(Ui.label("No division of your corps fights on.", &"TitleLabel"))
-	else:
+	elif not war.is_corps_general():
 		_show_platoon(war)
 	if not war.winner():
 		_choices.add_child(Ui.button("On to %s" % WarText.date(WarText.next_midnight(war.unix_time())), next_day.emit))

@@ -168,9 +168,12 @@ impl Front {
     }
 
     /// A player whose division has nobody left is the general of the nearest other one, whom nobody knows
-    /// yet. Returns whether they are.
+    /// yet. Returns whether they are. A Corps General stays one while any of their divisions has men.
     pub(crate) fn leaves_a_lost_division(&mut self) -> bool {
         if self.is_led() || self.sector.has_anyone_left() {
+            return false;
+        }
+        if self.seat() == Seat::CorpsGeneral && self.follows_another_division() {
             return false;
         }
         let Some(division) = self.nearest_general() else {
@@ -199,10 +202,12 @@ impl Front {
         true
     }
 
-    /// Whether the player is a general on the whole front who leaves everything to the AI. The War goes on by
-    /// itself then.
+    /// Whether the player is a general on the whole front who leaves their division to the AI. The War goes on
+    /// by itself then.
     pub fn goes_by_itself(&self) -> bool {
-        !self.is_led() && self.other_sectors().is_some() && self.general_is_the_ai()
+        self.seat() == Seat::BranchGeneral
+            && self.other_sectors().is_some()
+            && self.general_is_the_ai()
     }
 }
 
