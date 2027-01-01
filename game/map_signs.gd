@@ -6,6 +6,7 @@ const SOVIET := Color(0.55, 0.05, 0.05)
 const PAPER := Color(0.97, 0.97, 0.94)
 const INK := Color(0.12, 0.15, 0.2)
 const SMALL := 13
+const TITLE := 15
 ## A trench has a tooth every so many pixels, this long, on the side of the enemy.
 const TEETH_APART := 9.0
 const TOOTH := 6.0
@@ -22,6 +23,15 @@ const GAP := 8.0
 ## How large the signs of Strategic Points are, from the middle to the edge.
 const MAJOR_POINT := 14.0
 const MINOR_POINT := 7.0
+## What stands above the sign of an enemy unit, and how large that is.
+const ENEMY_UNITS: Dictionary[String, Array] = {
+	"platoon": ["•••", Vector2(16.0, 11.0)], "company": ["I", Vector2(18.0, 12.0)], "battalion": ["II", Vector2(22.0, 14.0)], "regiment": ["III", Vector2(26.0, 17.0)],
+	"division": ["XX", Vector2(44.0, 24.0)], "corps": ["XXX", Vector2(50.0, 28.0)], "army": ["XXXX", Vector2(56.0, 32.0)],
+}
+## How much is left of a mark of the enemy before it goes.
+const FADED := 0.55
+## How much of the area that an enemy unit was seen in its color hides.
+const AREA := 0.1
 ## No sign reaches further than this from its spot.
 const LARGEST := 40.0
 
@@ -92,6 +102,72 @@ static func surrounded(on: Control, at: Vector2) -> void:
 	for tooth in 12:
 		var way := Vector2.from_angle(tooth * TAU / 12.0)
 		on.draw_line(at + way * 25.0, at + way * 19.0, FINNISH, 2.0)
+
+
+## An enemy unit as `WarSession.enemy_units()` describes it, in the area that it was seen in, this far around in
+## pixels. Divisions and whoever has some have their name in the box, or a question mark until someone finds it out.
+static func enemy_unit(on: Control, at: Vector2, around: float, unit: Dictionary, left: float) -> void:
+	if not Rect2(Vector2.ZERO, on.size).grow(LARGEST + around).has_point(at):
+		return
+	var color := Color(SOVIET, left)
+	var box := box_of_an_enemy_unit(at, unit)
+	if around > box.size.x / 2.0:
+		enemy_area(on, at, around, left)
+	on.draw_rect(box.grow(1.5), Color(PAPER, left))
+	on.draw_rect(box, color)
+	if box.size.x > 2.0 * COVER.y:
+		var title: String = unit.name.get_slice(" ", 0) if unit.name else "?"
+		on.draw_string(on.get_theme_default_font(), Vector2(box.position.x, at.y + TITLE * 0.36), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, TITLE, PAPER)
+	elif unit.men > 0:
+		on.draw_line(box.position, box.end, Color(PAPER, left), 1.5, true)
+		on.draw_line(Vector2(box.end.x, box.position.y), Vector2(box.position.x, box.end.y), Color(PAPER, left), 1.5, true)
+	else:
+		on.draw_arc(at, box.size.y * 0.3, 0.0, TAU, 20, Color(PAPER, left), 1.5, true)
+	var font := on.get_theme_default_font()
+	var above := Vector2(at.x - 30.0, box.position.y - 3.0)
+	on.draw_string_outline(font, above, ENEMY_UNITS[unit.size][0], HORIZONTAL_ALIGNMENT_CENTER, 60.0, SMALL, 4, PAPER)
+	on.draw_string(font, above, ENEMY_UNITS[unit.size][0], HORIZONTAL_ALIGNMENT_CENTER, 60.0, SMALL, SOVIET)
+
+
+## Everyone of an enemy unit was seen in here.
+static func enemy_area(on: Control, at: Vector2, around: float, left: float) -> void:
+	on.draw_circle(at, around, Color(SOVIET, AREA * left))
+	on.draw_arc(at, around, 0.0, TAU, 64, Color(SOVIET, left), 1.5, true)
+
+
+static func box_of_an_enemy_unit(at: Vector2, unit: Dictionary) -> Rect2:
+	var extent: Vector2 = ENEMY_UNITS[unit.size][1]
+	return Rect2(at - extent / 2.0, extent)
+
+
+## How much of its sign is left.
+static func left_of(unit: Dictionary, now: int) -> float:
+	return lerpf(1.0, FADED, clampf(float(now - unit.seen_at) / unit.lasts, 0.0, 1.0))
+
+
+## The one of these enemy units whose sign is at this spot, or nothing. The ones further back are on top.
+static func enemy_unit_at(units: Array[Dictionary], at: Vector2, spot: Callable) -> Dictionary:
+	for index in range(units.size() - 1, -1, -1):
+		if box_of_an_enemy_unit(spot.call(Vector2(units[index].at)), units[index]).has_point(at):
+			return units[index]
+	return {}
+
+
+## Small ones come first, so that nothing hides a large one.
+static func by_size(units: Array[Dictionary]) -> Array[Dictionary]:
+	var sizes := ENEMY_UNITS.keys()
+	var sorted := units.duplicate()
+	sorted.sort_custom(func(one: Dictionary, other: Dictionary) -> bool: return sizes.find(one.size) < sizes.find(other.size))
+	return sorted
+
+
+static func lines_of_the_enemy(on: Control, sizes: Array[String]) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	for its in sizes:
+		var unit := {"size": its, "name": "", "men": 1}
+		lines.append(line("Soviet " + its, func(at: Vector2) -> void: enemy_unit(on, at + Vector2(0.0, 5.0), 0.0, unit, 1.0), 0.65))
+	lines.append(line("Seen in this area", func(at: Vector2) -> void: enemy_area(on, at, 12.0, 1.0)))
+	return lines
 
 
 ## A steam engine with two wagons. It is hollow while it waits.

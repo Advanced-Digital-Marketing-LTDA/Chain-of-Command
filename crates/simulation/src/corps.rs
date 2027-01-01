@@ -323,12 +323,7 @@ pub(crate) fn writes(
     miscounts: f32,
     lies: bool,
 ) -> (Word, usize, usize, usize) {
-    let sees = miscounts
-        * match who {
-            Temperament::Cautious => 1.4,
-            Temperament::Steady => 1.0,
-            Temperament::Stubborn => 0.7,
-        };
+    let sees = miscounts * who.counts_enemies();
     let enemies = (truth.enemies as f32 * sees).round() as usize;
     let all = truth.men + truth.losses_today;
     let losses = who.writes(truth.losses_today).min(all);
@@ -862,7 +857,8 @@ impl Desk {
         miscounts(skill, &mut self.random)
     }
 
-    fn has_lied(&mut self, division: usize, now: u64) {
+    /// The Staff of the corps finds out in a day or two.
+    pub(crate) fn has_lied(&mut self, division: usize, now: u64) {
         let at = now + self.random.pick(FINDS_OUT_AFTER);
         self.subordinates[division].found_out_at.get_or_insert(at);
     }

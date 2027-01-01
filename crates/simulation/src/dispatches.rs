@@ -21,7 +21,7 @@ const RUNNER_DIES_IN_DANGER: f32 = 0.4;
 const PANIC: f32 = 0.25;
 const BAD_SIGNAL: f32 = 0.15;
 const SHAKEN_RUNNER: f32 = 0.25;
-const HUMAN_ERROR: f32 = 0.1;
+pub(crate) const HUMAN_ERROR: f32 = 0.1;
 
 /// What the Branch General wants done, as the Staff passes it to the platoon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -776,7 +776,11 @@ fn garble(
     }
 }
 
-fn garble_sighting(land: Land, sighting: Sighting, random: &mut SeededRandom) -> Sighting {
+pub(crate) fn garble_sighting(
+    land: Land,
+    sighting: Sighting,
+    random: &mut SeededRandom,
+) -> Sighting {
     // Without any men, there are only the tanks to get wrong.
     match random.pick(0..=if sighting.is_only_tanks() { 1 } else { 2 }) {
         0 => Sighting {

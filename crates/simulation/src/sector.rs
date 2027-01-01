@@ -29,6 +29,7 @@ use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::scene::{Dead, TheDead, Wreck};
 use crate::shelling::{SHELLED_WITHIN, SHELLS_BEFORE_AN_ATTACK};
+use crate::sightings::Contact;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::sky::Sky;
 use crate::soviets::{Doing, Group};
@@ -73,7 +74,7 @@ const SEEN_AT_MOST: f32 = crate::Ground::SEEN_FROM_AFAR * FROM_A_HILL;
 const TANKS_HEARD: f32 = 700.0;
 pub(crate) const LOOKS_EVERY: u64 = steps_in(60);
 /// How much less a Patrol is mistaken about what it has seen.
-const FROM_CLOSE_BY: f32 = 2.0;
+pub(crate) const FROM_CLOSE_BY: f32 = 2.0;
 /// Whoever has enemies this close in front of them and behind them is cut off.
 const CUT_OFF_WITHIN: f32 = 600.0;
 /// Whoever is closer than this has stormed the place, and isn't behind it.
@@ -89,6 +90,8 @@ const MANY_MORE: usize = 2;
 const REPORTED_WITHIN: u64 = steps_in(30 * 60);
 /// The Branch General isn't interrupted twice by the same company within this time.
 const TROUBLE_AGAIN_AFTER: u64 = steps_in(60 * 60);
+/// Whoever counts enemies from afar sees up to this much more than there are, for each one.
+const COUNTS_TOO_MANY: f32 = 0.5;
 /// How long a reported enemy stays on the map.
 pub(crate) const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
@@ -350,6 +353,8 @@ pub struct Sector {
     spotted: Vec<Vec<(Sighting, u64)>>,
     /// The enemies that each platoon of each company has seen in the last hour.
     platoons_saw: Vec<[Vec<Sighting>; PLATOONS]>,
+    /// Whom companies have fought lately.
+    pub(crate) contacts: Vec<Contact>,
     pub(crate) morning: Morning,
     arrived: Option<Arrivals>,
     pub(crate) relations: Relations,
@@ -408,6 +413,9 @@ pub struct Arrivals {
 }
 
 impl Sector {
+    /// How long enemies stay on the map of their division.
+    pub const ENEMIES_LAST: u64 = ON_THE_MAP_FOR;
+
     /// The Battle of Summa.
     pub fn new(seed: u64) -> Self {
         Self::at(Land::summa(), seed)
@@ -469,6 +477,7 @@ impl Sector {
             random,
             spotted: vec![Vec::new(); units.len()],
             platoons_saw: vec![Default::default(); units.len()],
+            contacts: Vec::new(),
             morning: Morning {
                 standing: units.iter().map(Unit::standing).sum(),
                 losses: 0,
@@ -908,6 +917,7 @@ impl Sector {
             self.covering_groups_look_around();
             self.platoons_look_around();
             self.patrols_look_around();
+            self.companies_learn_whom_they_fight();
             self.companies_see_each_other();
             self.lead_the_soviets();
             self.take_points();
@@ -1349,13 +1359,17 @@ impl Sector {
                     {
                         camp.has_left(camp.men - fallen.min(camp.men), camp.tanks);
                         camp.morale.is_raided();
-                        raided = Some(number);
+                        raided = Some((number, camp.at));
                     }
                 }
                 patrol.keeps_away(nearest, self.steps, company);
                 patrol.may_be_caught(nearest, self.steps, hides, company, &mut self.random);
                 let lost = men - patrol.men();
+                if let Some((_, camp)) = raided {
+                    self.a_patrol_meets(unit, camp);
+                }
                 if raided.is_some() || lost > 0 {
+                    let raided = raided.map(|(number, _)| number);
                     self.patrol_meets_them(unit, from, raided, lost);
                 }
             }
@@ -2571,7 +2585,9 @@ impl Sector {
     /// Nobody counts exactly from far away.
     pub(crate) fn estimate(&mut self, seen: Sighting, care: f32) -> Sighting {
         const OFF_BY: f32 = 100.0;
-        let guess = self.random.between(1.0 - 0.4 / care, 1.0 + 0.5 / care);
+        let guess = self
+            .random
+            .between(1.0 - 0.4 / care, 1.0 + COUNTS_TOO_MANY / care);
         let men = seen.men as f32 * guess;
         let off_by = OFF_BY / care;
         let mut off = |metres: i32| metres as f32 + self.random.between(-off_by, off_by);
@@ -3071,8 +3087,7 @@ impl Sector {
     /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {
-        let reported = self.units.iter().flat_map(|unit| self.reported_by(unit));
-        the_newest(reported.chain(self.seen_from_the_air().iter().copied()))
+        the_newest(self.found().into_iter().map(|it| it.seen))
     }
 
     /// The enemies on a Platoon Leader's map: what arrived Reports of their company say, and whom their
@@ -3089,11 +3104,20 @@ impl Sector {
 
     /// The enemies in the Reports of the last hour from this company that have arrived.
     fn reported_by<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = Sighting> + 'a {
+        self.reports_about_enemies(unit)
+            .filter_map(|report| report.read.claim.sighting())
+    }
+
+    /// Those Reports themselves.
+    pub(crate) fn reports_about_enemies<'a>(
+        &'a self,
+        unit: &'a Unit,
+    ) -> impl Iterator<Item = &'a Report> + 'a {
         let reports = unit.dispatches().reports().iter();
         reports
             .filter(|report| report.has_arrived(self.steps))
             .filter(|report| self.steps < report.written_at + ON_THE_MAP_FOR)
-            .filter_map(|report| report.read.claim.sighting())
+            .filter(|report| report.read.claim.sighting().is_some())
     }
 
     pub fn guns(&self) -> &Guns {
@@ -3166,16 +3190,29 @@ impl Sector {
 
 /// Leaves out whoever was seen again close by later on.
 fn the_newest(seen: impl IntoIterator<Item = Sighting>) -> Vec<Sighting> {
-    let mut seen: Vec<Sighting> = seen.into_iter().collect();
-    seen.sort_by_key(|sighting| std::cmp::Reverse(sighting.seen_at));
-    let mut known: Vec<Sighting> = Vec::new();
-    for sighting in seen {
-        let near = |newer: &Sighting| newer.is_same_kind_near(sighting, SAME_ENEMIES);
+    the_newest_of(seen, |it| *it)
+}
+
+/// The same for whatever tells of a sighting.
+pub(crate) fn the_newest_of<T>(
+    told: impl IntoIterator<Item = T>,
+    of: impl Fn(&T) -> Sighting,
+) -> Vec<T> {
+    let mut told: Vec<T> = told.into_iter().collect();
+    told.sort_by_key(|it| std::cmp::Reverse(of(it).seen_at));
+    let mut known: Vec<T> = Vec::new();
+    for it in told {
+        let near = |newer: &T| of(newer).is_same_kind_near(of(&it), SAME_ENEMIES);
         if !known.iter().any(near) {
-            known.push(sighting);
+            known.push(it);
         }
     }
     known
+}
+
+/// By how much someone who takes this much care can count too many men, in percent.
+pub(crate) fn miscounts_by(care: f32) -> u32 {
+    (100.0 * COUNTS_TOO_MANY / care).round() as u32
 }
 
 /// Whether these are the same enemies as before, as far as anyone can tell.
